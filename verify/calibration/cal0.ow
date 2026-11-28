@@ -1,0 +1,16 @@
+variables
+{
+	global:
+		0: a
+		1: b
+	player:
+		0: b
+}
+
+rule("OverRust element calibration")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+}

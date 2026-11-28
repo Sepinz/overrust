@@ -46,6 +46,10 @@ global seven: Number = 0;
 global big: Number = 0;
 global tenth: Number = 0;
 global hundred: Number = 0;
+// Run-time booleans and null (A11), untyped so arithmetic on them compiles.
+global yes = null;
+global no = null;
+global nothing = null;
 
 // Probes written by event rules.
 global probe_damage: Number = 0;
@@ -59,6 +63,9 @@ global sub_saw_player: Number = 0;
 global for_sum: Number = 0;
 global for_done: Number = 0;
 global after_return: Number = 0;
+global rule_dmg: Number = 0;
+global sub_dmg: Number = 0;
+global sub_victim_ok: Number = 0;
 
 // Never written anywhere: checks that globals start at 0 (A2).
 global never_written: Number;
@@ -112,13 +119,14 @@ fn inconclusive(row: Number, label: String, detail: String) {
     );
 }
 
-/// An informational row: a measured value, no pass/fail.
+/// An informational row: a measured value, no pass/fail. Shown on the
+/// right, so the left column has room for every check.
 fn info(row: Number, label: String, detail: String) {
     create_hud_text(
         visible_to: all_players(),
         header: format!("INFO   {}", label),
         subheader: detail,
-        location: HudLocation::Left,
+        location: HudLocation::Right,
         sort_order: row,
         header_color: Color::SkyBlue,
         subheader_color: Color::Gray,
@@ -129,6 +137,20 @@ fn info(row: Number, label: String, detail: String) {
 
 rule "probe: took damage" on took_damage(team: All, player: All) {
     probe_damage = 1;
+    rule_dmg = event_damage();
+    sub_dmg = 0;
+    sub_victim_ok = 0;
+    event_values_sub();
+}
+
+// A10: a subroutine called from an event rule sees that rule's event
+// values (Event Damage, Victim, Event Player).
+#[subroutine(player)]
+fn event_values_sub() {
+    sub_dmg = event_damage();
+    if victim() == event_player() {
+        sub_victim_ok = 1;
+    }
 }
 
 rule "probe: received healing" on received_healing(team: All, player: All) {
@@ -205,6 +227,8 @@ rule "OverRust verification" {
     two = 2;
     three = 3;
     seven = 7;
+    yes = true;
+    no = false;
     big = 16777216;
     tenth = 0.1;
     hundred = 100;
@@ -282,6 +306,11 @@ rule "OverRust verification" {
     kill(bot, null);
     let kill_seen = probe_kill;
     wait(1);
+    // A9: Is Dead(p) is !Is Alive(p), for a dead bot, a live player and
+    // null (the bot was killed above and has not respawned yet).
+    let dead_bot = is_dead(bot) == !is_alive(bot);
+    let live_host = is_dead(host_player()) == !is_alive(host_player());
+    let null_player = is_dead(null) == !is_alive(null);
     // If the event never fired (for example the bot could not be hurt),
     // the check says nothing about A1: show it as inconclusive.
     if probe_damage == 1 {
@@ -304,6 +333,14 @@ rule "OverRust verification" {
         format!("seen during: {}   after wait: {}", cond_seen, probe_cond));
     report(5, 1, "A1  Start Rule does not interrupt the rule", start_seen == 0 && probe_start == 1,
         format!("seen during: {}   after wait: {}", start_seen, probe_start));
+    report(30, 262144, "A9  Is Dead(p) == !Is Alive(p)", dead_bot && live_host && null_player,
+        format!("dead bot: {}   live player: {}   null: {}", dead_bot, live_host, null_player));
+    if probe_damage == 1 {
+        report(31, 524288, "A10 subroutine sees the event values", sub_dmg == rule_dmg && sub_dmg > 0 && sub_victim_ok == 1,
+            format!("damage in rule: {}   in subroutine: {}   victim: {}", rule_dmg, sub_dmg, sub_victim_ok));
+    } else {
+        inconclusive(31, "A10 subroutine event values: no damage event fired", "");
+    }
 
     stage = 4;
     // P1: a new player in a reused slot starts with variables at 0.
@@ -408,6 +445,16 @@ rule "OverRust verification" {
     report(29, 65536, "E9  filter / sort / map closures",
         filtered.len() == 2 && sorted[0] == 1 && sorted[3] == 7 && mapped[2] == 14,
         format!("filtered {}   sorted first {}   mapped {}", filtered.len(), sorted[0], mapped[2]));
+
+    // A11: True, False and Null act as 1, 0 and 0 in arithmetic and in
+    // comparisons with numbers.
+    let arith = yes + yes == 2 && no + one == 1 && nothing + one == 1 && yes * seven == 7;
+    let cmp = one == yes && zero == no && zero == nothing && seven != yes && !(two == yes);
+    s = one;
+    s += yes;
+    let modify = s == 2;
+    report(32, 1048576, "A11 True/False/Null act as 1/0/0", arith && cmp && modify,
+        format!("arithmetic: {}   comparisons: {}   += True: {}", arith, cmp, modify));
 
     stage = 13;
     // Measurements (no pass/fail).

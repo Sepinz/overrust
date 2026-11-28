@@ -85,6 +85,9 @@ number says which checks failed. `0` means everything passed.
 | A5 | 16 | Dividing or taking the modulo by 0 gives 0. |
 | A6 | 32 | Reading past the end of an array gives 0. |
 | A8 | 131072 | Whole numbers display without decimals (`100`, `-7`). |
+| A9 | 262144 | `Is Dead(p)` equals `Not(Is Alive(p))` for a dead bot, a live player and null. |
+| A10 | 524288 | A subroutine called from a damage rule sees that rule's `Event Damage` and `Victim`. |
+| A11 | 1048576 | `True`, `False` and `Null` act as 1, 0 and 0 in arithmetic and in comparisons with numbers. |
 | E1 | 64 | Setting and reading a variable of a player stored in a variable works. |
 | P1 | 128 | A new bot in a reused slot starts with its variables at 0. |
 | E2 | 256 | `For Player Variable` loops work. |
@@ -115,6 +118,8 @@ The INFO rows are measurements without a right answer:
 | I4 | Rounding of `0.1 * 3`. |
 | I5 | The element count OverRust predicts for this mode, to compare with the count the Workshop editor shows. |
 
+The INFO rows are on the right side of the screen.
+
 ## Check A7 (passed 2026-11-28)
 
 `omit-end.ow` is a separate, tiny mode. It tests whether the game accepts
@@ -126,6 +131,25 @@ Paste it the same way as `verify.ow` (step 3, using the Workshop editor's
 clipboard icon) into a fresh custom game and start. After 3 seconds a line
 at the top says **PASS A7** or **FAIL A7**. If the paste itself shows an
 error, that also counts as a FAIL: tell me the error text.
+
+## Element-count calibration
+
+OverRust's element counts come from a cost model, not from the game. The
+files in `calibration/` measure the real cost of eight common constructs.
+Nothing runs: you only paste each file and read one number.
+
+1. Open a custom game's Workshop editor and paste `calibration/cal0.ow`
+   (same clipboard icon as step 3).
+2. Write down the element count the editor shows (something like
+   `1 / 32768`; send the first number).
+3. Repeat with `cal1.ow`, `cal2.ow` and `cal3.ow`. Each paste replaces the
+   previous one. `cal1` to `cal3` hold over a thousand actions each, so
+   the editor may take a few seconds.
+4. Send the four numbers, in order.
+
+`python verify/calibration/gen.py decode C0 C1 C2 C3` turns them into the
+cost of each construct. `cal3` repeats `cal1`'s constructs in reverse
+order, so a wrong decoding shows up as a disagreement.
 
 ## Rebuilding
 
