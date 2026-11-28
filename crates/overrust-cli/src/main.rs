@@ -4,7 +4,6 @@ use overrust_compiler::experimental::FLAGS;
 use overrust_compiler::{Compilation, FsLoader, Options, compile};
 use overrust_syntax::diag::{RenderOptions, render};
 use overrust_syntax::{Severity, SourceMap};
-use overrust_workshop::EmitOptions;
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -25,6 +24,8 @@ OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE
     --no-opt              Disable optimisations
     --verbose-syntax      Emit function-call syntax instead of infix
+    --portable            Output other Workshop tools also read (every
+                          `End` written, no `^=`); a few more elements
     --experimental <LIST> Enable optimisations that rely on game behaviour
                           not yet verified in game (comma-separated, or
                           `all`; see `overrust --experimental help`)
@@ -90,7 +91,11 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
                     }
                 }
             }
-            "--verbose-syntax" => opts.emit = EmitOptions { infix: false },
+            "--verbose-syntax" => opts.emit.infix = false,
+            "--portable" => {
+                opts.portable = true;
+                opts.emit.portable = true;
+            }
             "-q" | "--quiet" => quiet = true,
             "--color" => {
                 color = match it.next().as_deref() {

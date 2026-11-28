@@ -1,0 +1,13 @@
+//@ portable
+// `--portable`: every `End` is written and `**=` uses the function form,
+// so tools that require them (WrightKit) read the output.
+global n: Number = 0;
+
+rule "tail if keeps its End" {
+    n **= 2;
+    if n > 1 {
+        n = 1;
+    } else {
+        n = 2;
+    }
+}

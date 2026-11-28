@@ -14,11 +14,17 @@ pub struct EmitOptions {
     /// Use infix operators / `Global.x` syntax (as the game exports). When
     /// false, every element is written in function-call form.
     pub infix: bool,
+    /// Avoid forms the game reads but other Workshop tools may not (such
+    /// as `^=`): `Raise To Power` modifications use the function form.
+    pub portable: bool,
 }
 
 impl Default for EmitOptions {
     fn default() -> Self {
-        EmitOptions { infix: true }
+        EmitOptions {
+            infix: true,
+            portable: false,
+        }
     }
 }
 
@@ -309,7 +315,9 @@ impl<'a> Emitter<'a> {
                 self.simple_action("While", &[*cond], depth);
                 // A loop body is never the rule's tail: its end loops back.
                 self.block(body, depth + 1, false);
-                self.end(depth, tail);
+                // A loop's `End` jumps back to its start: never omitted
+                // (check A7 verified only `If`/`Else`).
+                self.end(depth, false);
             }
             Stmt::For {
                 player,
@@ -338,7 +346,9 @@ impl<'a> Emitter<'a> {
                 }
                 self.out.push_str(");\n");
                 self.block(body, depth + 1, false);
-                self.end(depth, tail);
+                // A loop's `End` jumps back to its start: never omitted
+                // (check A7 verified only `If`/`Else`).
+                self.end(depth, false);
             }
         }
     }
@@ -376,6 +386,7 @@ impl<'a> Emitter<'a> {
             None => "=",
             Some(o) => match self.p.expr(o) {
                 Expr::Literal(_, v) => match sp.modify_infix(*v) {
+                    Some("^=") if self.opts.portable => return false,
                     Some(s) => s,
                     None => return false,
                 },

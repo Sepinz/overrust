@@ -119,8 +119,9 @@ impl<'a> Counter<'a> {
                     }
                 }
                 Stmt::While { cond, body } => {
-                    c.actions += 1 + end;
-                    c.elements += self.action(&[*cond]) + end;
+                    // A loop's `End` is never omitted (it jumps back).
+                    c.actions += 2;
+                    c.elements += self.action(&[*cond]) + 1;
                     self.block(body, c, false);
                 }
                 Stmt::For {
@@ -131,13 +132,13 @@ impl<'a> Counter<'a> {
                     body,
                     ..
                 } => {
-                    c.actions += 1 + end;
+                    c.actions += 2;
                     // control variable reference (1, top-level: 0)
                     let mut args = vec![*start, *stop, *step];
                     if let Some(p) = player {
                         args.push(*p);
                     }
-                    c.elements += self.action(&args) + end;
+                    c.elements += self.action(&args) + 1;
                     self.block(body, c, false);
                 }
             }

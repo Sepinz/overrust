@@ -1,5 +1,6 @@
-// Only blocks closing at the very end of a rule lose their `End`; loop
-// bodies and blocks followed by more actions keep it.
+// Only `If`/`Else` blocks closing at the very end of a rule lose their
+// `End` (verified in game, check A7). Loops always keep it: their `End`
+// jumps back to the start. Blocks followed by more actions keep it too.
 global n: Number = 0;
 
 rule "nested tail" {
@@ -28,5 +29,20 @@ rule "loop tail" {
         }
         n += 1;
         wait(0.1);
+    }
+}
+
+rule "for tail" {
+    for i in 0..3 {
+        n += i;
+    }
+}
+
+rule "loop inside tail if" {
+    if n > 1 {
+        while n < 10 {
+            n += 1;
+            wait(0.1);
+        }
     }
 }

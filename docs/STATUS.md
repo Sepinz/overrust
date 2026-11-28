@@ -16,7 +16,8 @@ _Last updated: 2026-11-28._
   arithmetic agree), constant vector arithmetic, boolean simplification
   (never merging `random*` values), constant `if`/`while` elimination, dead
   code after `Abort`, per-rule local slot sharing, and, verified in game on
-  2026-11-28: omitting the `End` of blocks that close a rule (A7),
+  2026-11-28: omitting the `End` of `If`/`Else` blocks that close a rule (A7; loops
+  always keep theirs, since their `End` jumps back),
   dropping zero initialisers of globals (A2), named vector constants (A3),
   `x[0]` → `First Of` (A4), folding division/modulo by zero (A5) and
   out-of-range indexing (A6), writing integer constants into format

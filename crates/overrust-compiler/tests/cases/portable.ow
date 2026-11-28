@@ -1,0 +1,23 @@
+variables
+{
+	global:
+		0: n
+}
+
+rule("tail if keeps its End")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Modify Global Variable(n, Raise To Power, 2);
+		If(Global.n > 1);
+			Global.n = 1;
+		Else;
+			Global.n = 2;
+		End;
+	}
+}

@@ -43,6 +43,10 @@ fn golden_cases() {
         // `//@ experimental: a,b` enables experimental optimisations.
         let mut opts = Options::default();
         for line in src.lines() {
+            if line == "//@ portable" {
+                opts.portable = true;
+                opts.emit.portable = true;
+            }
             if let Some(list) = line.strip_prefix("//@ experimental:") {
                 for f in list.split(',') {
                     assert!(opts.experimental.enable(f.trim()), "{name}: bad flag {f}");

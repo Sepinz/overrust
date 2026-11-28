@@ -46,6 +46,8 @@ overrust stats main.ovr                # elements, variables, heaviest rules, ti
 Options: `--no-opt`, `--verbose-syntax` (function-call form instead of
 infix), `--experimental <list>` (optimisations that rely on game behaviour
 not yet verified in game; `--experimental help` lists them),
+`--portable` (output other Workshop tools such as WrightKit also read:
+every `End` written, no `^=`; costs a few elements),
 `--color auto|always|never`, `-q`.
 
 ## Building

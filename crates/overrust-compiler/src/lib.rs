@@ -23,6 +23,9 @@ pub struct Options {
     pub emit: EmitOptions,
     /// Optimisations relying on unverified game behaviour (all off by default).
     pub experimental: experimental::Experimental,
+    /// Output that other Workshop tools also read (WrightKit, for one):
+    /// every block's `End` is written, and `emit.portable` is set.
+    pub portable: bool,
 }
 
 impl Default for Options {
@@ -31,6 +34,7 @@ impl Default for Options {
             optimize: true,
             emit: EmitOptions::default(),
             experimental: experimental::Experimental::default(),
+            portable: false,
         }
     }
 }
@@ -170,7 +174,7 @@ pub fn compile(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     // Verified in game (check A7): blocks that close a rule need no `End`.
-    prog.omit_trailing_end = true;
+    prog.omit_trailing_end = !opts.portable;
     let counts = count(&prog);
     fill_element_count(&mut prog, counts.elements);
     if counts.elements > ELEMENT_LIMIT {

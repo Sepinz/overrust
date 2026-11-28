@@ -20,6 +20,7 @@ rule("plain continue drops dead code")
 	{
 		For Global Variable(_tmp0, 0, 5, 1);
 			Global.n += 1;
+		End;
 	}
 }
 
@@ -37,6 +38,7 @@ rule("if continue becomes if not")
 				Global.n += Global.i;
 				Wait(0.1, Ignore Condition);
 			End;
+		End;
 	}
 }
 
@@ -58,6 +60,7 @@ rule("both branches fall through")
 				Global.n += 2;
 				Global.n += 10;
 			End;
+		End;
 	}
 }
 
@@ -86,6 +89,7 @@ rule("nested if and later continue")
 					Wait(0.1, Ignore Condition);
 				End;
 			End;
+		End;
 	}
 }
 
@@ -107,6 +111,7 @@ rule("inner loop keeps its own continue")
 			If(Global._tmp1 != 1);
 				Global.n += 100;
 			End;
+		End;
 	}
 }
 
@@ -127,5 +132,6 @@ rule("continue in match")
 			Else;
 				Global.n += 1;
 			End;
+		End;
 	}
 }

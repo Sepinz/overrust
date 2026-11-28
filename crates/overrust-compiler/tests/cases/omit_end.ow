@@ -2,6 +2,7 @@ variables
 {
 	global:
 		0: n
+		1: _tmp0
 }
 
 rule("nested tail")
@@ -54,5 +55,38 @@ rule("loop tail")
 			End;
 			Global.n += 1;
 			Wait(0.1, Ignore Condition);
+		End;
+	}
+}
+
+rule("for tail")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		For Global Variable(_tmp0, 0, 3, 1);
+			Global.n += Global._tmp0;
+		End;
+	}
+}
+
+rule("loop inside tail if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		If(Global.n > 1);
+			While(Global.n < 10);
+				Global.n += 1;
+				Wait(0.1, Ignore Condition);
+			End;
 	}
 }
