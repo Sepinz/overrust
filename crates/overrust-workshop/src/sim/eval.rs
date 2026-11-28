@@ -69,6 +69,9 @@ pub(crate) enum Op {
     Normalize,
     Magnitude,
     PositionOf,
+    Health,
+    MaxHealth,
+    NormalizedHealth,
     EventPlayer,
     Players(Life),
     CountPlayers(Life),
@@ -194,6 +197,9 @@ pub(crate) fn ops() -> &'static [Op] {
             ("normalize", Op::Normalize),
             ("magnitude_of", Op::Magnitude),
             ("position_of", Op::PositionOf),
+            ("health", Op::Health),
+            ("max_health", Op::MaxHealth),
+            ("normalized_health", Op::NormalizedHealth),
             ("event_player", Op::EventPlayer),
             ("all_players", Op::Players(Life::Any)),
             ("all_living_players", Op::Players(Life::Alive)),
@@ -328,13 +334,10 @@ impl Sim<'_> {
     pub(crate) fn as_vec(&mut self, v: &Value) -> [f64; 3] {
         match v {
             Value::Vector(v) => *v,
-            Value::Player(_) => {
-                let pos = self.position_of;
-                match self.oracle_typed(pos, std::slice::from_ref(v), None) {
-                    Value::Vector(v) => v,
-                    _ => [0.0; 3],
-                }
-            }
+            Value::Player(p) => self
+                .world
+                .get(usize::from(*p))
+                .map_or([0.0; 3], |p| p.position),
             Value::Array(a) => match a.first() {
                 Some(x) => {
                     let x = x.clone();
@@ -627,6 +630,15 @@ impl Sim<'_> {
             }
             // `Is Dead` is `Not(Is Alive)` for every value, null included:
             // the assumption behind the experimental `is-dead` rewrite (A9).
+            Op::Health => player(self).map_or(Value::ZERO, |p| Value::num(p.health)),
+            Op::MaxHealth => player(self).map_or(Value::ZERO, |p| Value::num(p.max_health)),
+            Op::NormalizedHealth => player(self).map_or(Value::ZERO, |p| {
+                Value::num(if p.max_health > 0.0 {
+                    p.health / p.max_health
+                } else {
+                    0.0
+                })
+            }),
             Op::IsAlive => Value::Bool(player(self).is_some_and(|p| p.alive)),
             Op::IsDead => Value::Bool(!player(self).is_some_and(|p| p.alive)),
             Op::SlotOf => player(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),

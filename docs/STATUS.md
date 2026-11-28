@@ -44,6 +44,32 @@ _Last updated: 2026-11-28._
   strings (A8), and folding negative modulo with truncation (I1).
 * Cross-rule shared temporaries: locals not live across a wait share
   variables across rules (verified in game, check A1, 2026-11-28).
+* Single-use locals are written where they are read
+  (`src/substitute.rs`) when nothing between the two can change the
+  value: only assignments to other variables in between, no wait, no
+  randomness, not into a loop, a lambda or a re-evaluating action. Saves
+  elements and work.
+* Hoisting (`src/hoist.rs`): an expression evaluated by several statements,
+  or by a loop on every iteration, is evaluated once into a temporary
+  before them, when nothing in between can change it (no wait or call,
+  no assignment to what it reads, no action on the world if it reads the
+  world, not in lambdas or re-evaluating actions). Temporaries are shared
+  by every rule (check A1). Each move is priced: elements saved, and
+  simulated work saved or added per second, at the goal's rate; only
+  moves that pay are made. With the substitution above, King of the Hill
+  786 → 777 elements, verify mode 2,210 → 2,145, the 87,602-element
+  stress program → 86,102.
+* Optimisation goals (`--goal size|balanced|speed|<rate>`, `src/goal.rs`):
+  the exchange rate between elements and simulated work, in elements per
+  action per second. `size` takes every element saving, `speed` no
+  trade that adds work, `balanced` (default) 0.25. Outlining and hoisting
+  are priced with it. A profile is taken only when a decision depends on
+  it: always for `speed`, and for `balanced` only when a move out of a
+  loop costs elements, so most programs compile without one.
+* `overrust cost FILE`: elements, simulated work (actions, values, rule
+  condition checks and their values, per second) and server load, kept
+  apart, with the busiest rules. Server load is not estimated until the
+  runtime calibration has run.
 * Experimental optimisations (`--experimental`):
   * `is-dead` (check A9): `!is_alive(p)` → `Is Dead(p)`.
   * `outline` (check A10): action sequences that repeat move into generated
@@ -85,6 +111,19 @@ _Last updated: 2026-11-28._
   pure values, in a world of four players whose events fire on a fixed
   schedule. It prints every action on the game and the work done (actions
   and values evaluated, per tick and in the busiest tick).
+* The simulator has a world: health, maximum health, position and life
+  of each player, changed by `Damage`, `Heal`, `Kill`, `Resurrect`,
+  `Respawn`, `Teleport` and `Set Max Health`, and read by `Health`,
+  `Max Health`, `Normalized Health`, `Position Of`, `Is Alive` and the
+  player lists. Before it, an optimisation that moved a `Health` read
+  across a `Damage` passed every test; now it fails (planted and caught).
+* Numbers are 32-bit in the simulator, and text shows non-integers with
+  two decimals, as measured in game (checks I2, I4).
+* The simulator is checked against the game: `verify/observed.txt` holds
+  what the game showed for every row of the verification mode, and
+  `tests/conformance.rs` runs the mode in the simulator and requires the
+  same results (26 rows). This reference comes from the game alone, so a
+  belief the compiler and the simulator share cannot pass it.
 * Differential tests: every repository program, compiled with each
   optimisation setting (each experimental flag alone and all together,
   portable), behaves exactly like its unoptimised build in the simulator,
@@ -110,6 +149,15 @@ Release build, Windows, one run each (not yet a rigorous benchmark):
 Binary size: about 800 KB (`lto = "fat"`, `strip`).
 
 ## Needs in-game verification (human)
+
+New: the server-load calibration mode, `verify/runtime/runtime.ow`
+(instructions in `verify/README.md`). It measures the real cost of eleven
+constructs through the game's `Server Load`, and answers two questions
+the simulator currently assumes: whether the game checks every rule's
+conditions every tick (S13/S14), and whether it stops at the first false
+condition (S12). Until it has run, simulated work is counted, not priced,
+and the goal rates (0.25 elements per action per second, a value worth
+0.25 actions) are first estimates.
 
 All open assumptions are now checked by one custom game: `verify/verify.ow`
 (instructions in `verify/README.md`). It reports PASS/FAIL per assumption,
@@ -153,9 +201,16 @@ on either.
 * The simulator is a model, not the game. Choices it makes where the game
   is unmeasured: a wait lasts at least one tick; `For` re-evaluates its
   stop and step every iteration; appending to a variable holding 0 gives
-  a one-element array; `And`/`Or` evaluate both operands. Unmodelled values
-  (positions, health, ...) are deterministic stand-ins, and HUDs and
-  effects record their arguments once, when created.
+  a one-element array; `And`/`Or` evaluate both operands; a rule's
+  conditions are checked every tick and stop at the first false one
+  (runtime calibration S12 to S14). Values the world does not model
+  (facing, ultimate charge, ...) are deterministic stand-ins, damage
+  ignores armour and modifiers, dummy bots are recorded but not added to
+  the world, and HUDs and effects record their arguments once, when
+  created.
+* Hoisting costs about 11 ms on the 87,602-element stress program (at
+  most about 4 ms within the Workshop's 32,768); the search rescans each
+  block after every move.
 * OSTW's 1,000-rule benchmark output declares global variables in slots
   128 to 171, beyond the Workshop's 128. The parser reports them.
 
@@ -172,10 +227,17 @@ Order chosen by dependency: each step builds on the one before it.
    re-evaluating actions (HUD text, effects) so that changes to what they
    read are visible, and more of the world (positions, damage).
 5. More optimisations, each judged by the simulator and the calibrated
-   cost model: common subexpressions into ephemeral locals (needs an
-   effect model of actions), single-use local substitution, `True`/`False`
-   for 1/0 where only numbers are read (check A11), a faster outline
-   search (37 ms of the 49 ms outlining takes on 1,000 rules).
+   cost model: ~~common subexpressions and loop-invariant code motion~~
+   and ~~single-use local substitution~~ (done 2026-11-28); condition
+   ordering by cost and by how often each is false, from the profile, if
+   the runtime calibration shows the game stops at the first false
+   condition; `True`/`False` for 1/0 where only numbers are read (check
+   A11); a faster outline search (37 ms of the 49 ms outlining takes on
+   1,000 rules).
+5a. Simulator: dummy bots and other world changes, event values from
+   modelled actions (`Event Damage`, `Attacker`), re-evaluating HUD text;
+   then a server-load estimate from simulated work once the runtime
+   calibration has run.
 6. Language server (diagnostics, hover with Workshop signatures,
    completion from the catalog, go-to-definition, formatting).
 7. OverPy import (translate `.opy` to `.ovr`).

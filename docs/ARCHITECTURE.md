@@ -204,6 +204,37 @@ per second times a price (`ELEMENTS_PER_CALL_PER_SECOND`). The profile
 comes from a model world, so it ranks code as hot or cold rather than
 predicting exact rates; the price awaits calibration in game.
 
+### D20. Three measures, one exchange rate
+Elements (the editor's limit), simulated work (actions and values per
+second in the simulator) and server load (the game's own `Server Load`)
+are reported separately (`overrust cost`) and never folded into one
+number for display. A decision that trades one for another needs an
+exchange rate, and the goal (`--goal`) supplies it: elements per
+simulated action per second, with a value evaluation worth 0.25 actions.
+Both numbers are estimates until `verify/runtime/` measures server load;
+the goals then become calibrated rather than chosen. Optimisations that
+improve both measures run under every goal.
+
+### D21. Moves are checked by an effect model, priced by a profile
+Substitution and hoisting move evaluations in time. Each move is allowed
+by a small, conservative effect model (assignments touch only their
+variable; waits and calls are barriers; any action other than an
+assignment, a flow action or a message may change the world) and priced
+by the simulator's profile. Hoisting runs on the final IR, after
+allocation, so it also improves decompiled and imported code, and its
+temporaries are shared by every rule because no hoisted range contains a
+wait (check A1). Profiling costs time, so it runs only when a decision
+depends on it.
+
+### D22. The simulator is checked against the game, not the compiler
+Differential tests compare the compiler with itself through the
+simulator; a belief both share passes them. Two defences: the simulator
+models the world wherever actions change what values read (so moving a
+world read across a world change shows), and `verify/observed.txt`
+records what the game itself showed for the verification mode, which the
+simulator must reproduce (`tests/conformance.rs`). Every new in-game
+measurement is added there.
+
 ### D17. The decompiler builds an AST and lets the compiler type it
 `decompile.rs` turns the IR into the syntax tree and prints it with the
 shared printer, so its output is formatted by construction. One Workshop
@@ -250,6 +281,13 @@ enum names get a `_` suffix.
   `tests/behaviour` must report `DONE ok` in every mode.
 * **Folding semantics** (`tests/fold_semantics.rs`): random expressions
   evaluate to the same value before and after constant folding.
+* **Conformance** (`tests/conformance.rs`): the simulator runs the
+  verification mode and must show what the game showed
+  (`verify/observed.txt`); the server-load mode must read back and run to
+  its end.
+* Every goal (`size`, `speed`) is a variant of the simulation tests and of
+  the fuzzer. Each new optimisation was checked by planting a bug in it
+  and seeing these tests fail.
 * **Formatter corpus** (`tests/format_corpus.rs`): every `.ovr` file in the
   repository formats, formats to the same text again, and compiles to
   the same output (with and without experimental flags).

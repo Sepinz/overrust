@@ -26,6 +26,8 @@ COMMANDS:
     simulate  Compile and run in the simulator: prints every action on the
               game (messages, HUDs, ...), the final variables and the work
               done per tick (`--seconds N`, default 10)
+    cost      Compile and report elements, simulated work and server load
+              separately, with the busiest rules (`--seconds N`)
     fmt       Format source files in place (`--check`: only report the
               files that are not formatted; `-`: stdin to stdout)
     decompile Turn Workshop text (as copied from the game) into OverRust
@@ -35,6 +37,10 @@ OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE
     --seconds <N>         How long `simulate` runs (default 10)
     --no-opt              Disable optimisations
+    --goal <GOAL>         What optimisations may trade elements for:
+                          size (fewest elements), balanced (default),
+                          speed (least work), or a number: elements one
+                          simulated action per second is worth
     --verbose-syntax      Emit function-call syntax instead of infix
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
@@ -53,6 +59,7 @@ enum Command {
     Check,
     Stats,
     Simulate,
+    Cost,
 }
 
 #[derive(Debug)]
@@ -148,6 +155,14 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
                 output = Some(PathBuf::from(it.next().ok_or("`-o` needs a file name")?));
             }
             "--no-opt" => opts.optimize = false,
+            "--goal" => {
+                let v = it
+                    .next()
+                    .ok_or("`--goal` needs size, balanced, speed or a number")?;
+                opts.goal = overrust_compiler::goal::Goal::parse(&v).ok_or_else(|| {
+                    format!("`--goal` takes size, balanced, speed or a number, not `{v}`")
+                })?;
+            }
             "--seconds" => {
                 let v = it.next().ok_or("`--seconds` needs a number")?;
                 seconds = v
@@ -192,6 +207,7 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
                     "check" => Command::Check,
                     "stats" => Command::Stats,
                     "simulate" | "sim" => Command::Simulate,
+                    "cost" => Command::Cost,
                     other => {
                         return Err(format!("unknown command `{other}` (try `overrust --help`)"));
                     }
@@ -279,6 +295,13 @@ fn run(args: &Args) -> ExitCode {
             }
         }
         Command::Stats => print_stats(&c, start.elapsed()),
+        Command::Cost => match simulate::cost_report(out, args.seconds, &args.opts.goal.name()) {
+            Ok(r) => print!("{r}"),
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
         Command::Simulate => match simulate::report(out, args.seconds) {
             Ok(r) => print!("{r}"),
             Err(e) => {

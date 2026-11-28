@@ -151,6 +151,28 @@ Nothing runs: you only paste each file and read one number.
 cost of each construct. `cal3` repeats `cal1`'s constructs in reverse
 order, so a wrong decoding shows up as a disagreement.
 
+## Server-load calibration
+
+`runtime/runtime.ow` measures what the server actually spends, through the
+game's own `Server Load` values, so that OverRust's simulated work can be
+turned into an estimate of real load. It also answers two questions that
+decide which optimisations pay off: whether the game checks every rule's
+conditions every tick, and whether it stops at the first false condition.
+
+1. Paste `runtime/runtime.ow` exactly like `verify.ow` (Settings →
+   clipboard icon). Start the game and pick any hero **except Ana and
+   Zenyatta** (the mode creates bots of those two).
+2. Stand still. The top line counts the stages from 0 to 14; each takes
+   about 8 seconds, the whole run about 2 minutes. Four bots appear near
+   you towards the end; that is part of the test.
+3. When the top says **done**, take a screenshot showing the left-hand
+   list (one row per stage: `S3 x = a + b   mean 12.34   avg 12.50`).
+
+`python verify/runtime/gen.py decode M0 M1 ... M14` (the fifteen `mean`
+numbers) turns them into the cost of each construct. Server load is noisy,
+so this first run is exploratory: if the differences are too small to read,
+the workloads will be made heavier.
+
 ## Rebuilding
 
 ```

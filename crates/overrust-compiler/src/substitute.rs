@@ -1,0 +1,458 @@
+//! Single-use local substitution.
+//!
+//! `let d = distance_between(a, b); if d < 5 { ... }` lowers to a
+//! `Set Global Variable(T, Distance Between(a, b))` followed by a read of
+//! `T`. When `T` is written once and read once, the value can be written
+//! where it is read and the variable dropped. That saves the `Set` action,
+//! its variable reference and the read: fewer elements, and less work
+//! every time the code runs.
+//!
+//! Moving an evaluation later is safe only if nothing between the two
+//! points can change its result. The effect model is deliberately small:
+//!
+//! * the read must be in the same block, in the arguments of a later
+//!   action or the condition of a later `If`, not inside a loop, a lambda
+//!   (`Filtered Array` and friends evaluate their body once per element)
+//!   or an action that keeps re-evaluating its arguments;
+//! * every statement in between must be an assignment (`Set`/`Modify`
+//!   variable) to a variable the value does not read. Assignments do not
+//!   change the world, and no other rule runs between two actions without
+//!   a wait (verified in game, check A1);
+//! * the value must not draw random numbers.
+//!
+//! Anything else keeps the variable.
+
+use crate::lower::{Local, Lowered, VIRTUAL_BASE};
+use overrust_catalog::{ActionId, ValueId, catalog};
+use overrust_workshop::build::Builder;
+use overrust_workshop::{Expr, ExprId, Stmt, VarScope};
+use std::sync::OnceLock;
+
+/// Actions and values the pass needs to recognise.
+struct Ids {
+    assigns: [ActionId; 8],
+    sets: [ActionId; 2],
+    wait_until: ActionId,
+    lambdas: [ValueId; 5],
+    random: [ValueId; 4],
+}
+
+fn ids() -> &'static Ids {
+    static I: OnceLock<Ids> = OnceLock::new();
+    I.get_or_init(|| {
+        let c = catalog();
+        let a = |n| c.action_by_ident(n).unwrap_or_else(|| panic!("action {n}"));
+        let v = |n| c.must_value(n);
+        Ids {
+            assigns: [
+                "set_global_var",
+                "set_player_var",
+                "set_global_var_at_index",
+                "set_player_var_at_index",
+                "modify_global_var",
+                "modify_player_var",
+                "modify_global_var_at_index",
+                "modify_player_var_at_index",
+            ]
+            .map(a),
+            sets: ["set_global_var", "set_player_var"].map(a),
+            wait_until: a("wait_until"),
+            lambdas: [
+                "filtered_array",
+                "mapped_array",
+                "sorted_array",
+                "is_true_for_all",
+                "is_true_for_any",
+            ]
+            .map(v),
+            random: [
+                "random_integer",
+                "random_real",
+                "random_value_in_array",
+                "randomized_array",
+            ]
+            .map(v),
+        }
+    })
+}
+
+/// The local a virtual variable index stands for.
+fn local_of(idx: u16) -> Option<usize> {
+    (idx >= VIRTUAL_BASE && idx != u16::MAX).then(|| usize::from(idx - VIRTUAL_BASE))
+}
+
+#[derive(Default, Clone, Copy)]
+struct Uses {
+    /// Variable references: the target of a `Set`, `Modify`, `For`, ...
+    refs: u32,
+    reads: u32,
+}
+
+fn count_expr(b: &Builder, e: ExprId, uses: &mut [Uses]) {
+    match b.get(e) {
+        Expr::Global(v) => {
+            if let Some(l) = local_of(v.0) {
+                uses[l].reads += 1;
+            }
+        }
+        Expr::Player(p, v) => {
+            if let Some(l) = local_of(v.0) {
+                uses[l].reads += 1;
+            }
+            count_expr(b, *p, uses);
+        }
+        Expr::VarRef(_, v) => {
+            if let Some(l) = local_of(v.0) {
+                uses[l].refs += 1;
+            }
+        }
+        Expr::Value(_, args) => args.iter().for_each(|&a| count_expr(b, a, uses)),
+        _ => {}
+    }
+}
+
+fn count_block(b: &Builder, stmts: &[Stmt], uses: &mut [Uses]) {
+    for s in stmts {
+        match s {
+            Stmt::Action { args, .. } => args.iter().for_each(|&a| count_expr(b, a, uses)),
+            Stmt::If {
+                cond,
+                then,
+                elifs,
+                els,
+            } => {
+                count_expr(b, *cond, uses);
+                count_block(b, then, uses);
+                for (c, body) in elifs {
+                    count_expr(b, *c, uses);
+                    count_block(b, body, uses);
+                }
+                if let Some(e) = els {
+                    count_block(b, e, uses);
+                }
+            }
+            Stmt::While { cond, body } => {
+                count_expr(b, *cond, uses);
+                count_block(b, body, uses);
+            }
+            Stmt::For {
+                player,
+                var,
+                start,
+                stop,
+                step,
+                body,
+            } => {
+                if let Some(l) = local_of(var.0) {
+                    uses[l].refs += 1;
+                }
+                for &e in player.iter().chain([start, stop, step]) {
+                    count_expr(b, e, uses);
+                }
+                count_block(b, body, uses);
+            }
+        }
+    }
+}
+
+/// Variables `e` reads, and whether it draws random numbers.
+fn reads_of(b: &Builder, e: ExprId, out: &mut Vec<(VarScope, u16)>) -> bool {
+    match b.get(e) {
+        Expr::Global(v) => out.push((VarScope::Global, v.0)),
+        Expr::Player(p, v) => {
+            out.push((VarScope::Player, v.0));
+            return reads_of(b, *p, out);
+        }
+        Expr::Value(v, args) => {
+            let mut random = ids().random.contains(v);
+            // `Global Variable(x)` and `Player Variable(p, x)` read `x`
+            // through a reference.
+            for &a in args.iter() {
+                if let Expr::VarRef(s, x) = b.get(a) {
+                    out.push((*s, x.0));
+                }
+                random |= reads_of(b, a, out);
+            }
+            return random;
+        }
+        _ => {}
+    }
+    false
+}
+
+/// Where a read of `target` sits in an expression.
+enum Found {
+    No,
+    /// Evaluated once each time the expression is.
+    Once,
+    /// Inside a lambda body: evaluated once per element.
+    Repeated,
+}
+
+fn find(b: &Builder, e: ExprId, target: &Expr) -> Found {
+    let here = b.get(e);
+    if here == target {
+        return Found::Once;
+    }
+    match here {
+        Expr::Player(p, _) => find(b, *p, target),
+        Expr::Value(v, args) => {
+            let lambda = ids().lambdas.contains(v);
+            let mut found = Found::No;
+            for (i, &a) in args.iter().enumerate() {
+                match find(b, a, target) {
+                    Found::No => {}
+                    _ if lambda && i > 0 => return Found::Repeated,
+                    f => found = f,
+                }
+            }
+            found
+        }
+        _ => Found::No,
+    }
+}
+
+fn replace(b: &mut Builder, e: ExprId, target: &Expr, with: ExprId) -> ExprId {
+    let here = b.get(e).clone();
+    if &here == target {
+        return with;
+    }
+    match here {
+        Expr::Player(p, v) => {
+            let p = replace(b, p, target, with);
+            b.add(Expr::Player(p, v))
+        }
+        Expr::Value(v, args) => {
+            let new: Vec<ExprId> = args.iter().map(|&a| replace(b, a, target, with)).collect();
+            if new[..] == args[..] {
+                e
+            } else {
+                b.add(Expr::Value(v, new.into()))
+            }
+        }
+        _ => e,
+    }
+}
+
+fn reevaluates(id: ActionId) -> bool {
+    id == ids().wait_until
+        || catalog()
+            .action(id)
+            .params
+            .iter()
+            .any(|p| p.name == "reevaluation")
+}
+
+/// If `s` is `Set Variable(T, e)` for a local `T`, returns `(T, e)` and
+/// the expression that reads `T`.
+fn single_set(b: &Builder, s: &Stmt) -> Option<(usize, ExprId, Expr)> {
+    let Stmt::Action {
+        id,
+        args,
+        disabled: false,
+        ..
+    } = s
+    else {
+        return None;
+    };
+    let ids = ids();
+    let (target, value, read) = if *id == ids.sets[0] {
+        let Expr::VarRef(VarScope::Global, v) = b.get(args[0]) else {
+            return None;
+        };
+        (v.0, args[1], Expr::Global(*v))
+    } else if *id == ids.sets[1] {
+        // A player-scope local always lives on the event player.
+        let Expr::VarRef(VarScope::Player, v) = b.get(args[1]) else {
+            return None;
+        };
+        (v.0, args[2], Expr::Player(args[0], *v))
+    } else {
+        return None;
+    };
+    Some((local_of(target)?, value, read))
+}
+
+/// A statement that cannot change the value of an expression reading
+/// `reads`: an assignment to some other variable.
+fn transparent(b: &Builder, s: &Stmt, reads: &[(VarScope, u16)]) -> bool {
+    let Stmt::Action { id, args, .. } = s else {
+        return false;
+    };
+    let ids = ids();
+    let Some(k) = ids.assigns.iter().position(|a| a == id) else {
+        return false;
+    };
+    // Global assignments name the variable first, player ones second.
+    let var = args[k % 2];
+    let Expr::VarRef(scope, v) = b.get(var) else {
+        return false;
+    };
+    !reads.contains(&(*scope, v.0))
+}
+
+/// The read's statement, if it may receive the value: the read is in its
+/// own arguments or condition, evaluated once.
+fn receives(b: &Builder, s: &Stmt, read: &Expr) -> Option<bool> {
+    match s {
+        Stmt::Action { id, args, .. } => {
+            let mut found = false;
+            for &a in args.iter() {
+                match find(b, a, read) {
+                    Found::No => {}
+                    Found::Once => found = true,
+                    Found::Repeated => return Some(false),
+                }
+            }
+            found.then(|| !reevaluates(*id))
+        }
+        Stmt::If { cond, .. } => match find(b, *cond, read) {
+            Found::No => None,
+            Found::Once => Some(true),
+            Found::Repeated => Some(false),
+        },
+        _ => None,
+    }
+}
+
+fn substitute_into(b: &mut Builder, s: &mut Stmt, read: &Expr, with: ExprId) {
+    match s {
+        Stmt::Action { args, .. } => {
+            for a in args.iter_mut() {
+                *a = replace(b, *a, read, with);
+            }
+        }
+        Stmt::If { cond, .. } => *cond = replace(b, *cond, read, with),
+        _ => unreachable!("receives() accepts only actions and Ifs"),
+    }
+}
+
+struct Pass<'a> {
+    uses: Vec<Uses>,
+    locals: &'a mut [Local],
+    done: u32,
+}
+
+impl Pass<'_> {
+    fn block(&mut self, b: &mut Builder, stmts: &mut Vec<Stmt>) {
+        let mut i = 0;
+        while i < stmts.len() {
+            if self.try_at(b, stmts, i) {
+                stmts.remove(i);
+                self.done += 1;
+                continue;
+            }
+            match &mut stmts[i] {
+                Stmt::Action { .. } => {}
+                Stmt::If {
+                    then, elifs, els, ..
+                } => {
+                    self.block(b, then);
+                    for (_, body) in elifs.iter_mut() {
+                        self.block(b, body);
+                    }
+                    if let Some(e) = els {
+                        self.block(b, e);
+                    }
+                }
+                Stmt::While { body, .. } | Stmt::For { body, .. } => self.block(b, body),
+            }
+            i += 1;
+        }
+    }
+
+    /// Substitutes the local set by `stmts[i]` into its only read, if that
+    /// is safe. The caller removes `stmts[i]`.
+    fn try_at(&mut self, b: &mut Builder, stmts: &mut [Stmt], i: usize) -> bool {
+        let Some((l, value, read)) = single_set(b, &stmts[i]) else {
+            return false;
+        };
+        let (Some(u), Some(local)) = (self.uses.get(l), self.locals.get(l)) else {
+            return false;
+        };
+        if u.refs != 1 || u.reads != 1 || local.pinned || local.removed {
+            return false;
+        }
+        let mut reads = Vec::new();
+        if reads_of(b, value, &mut reads) {
+            return false;
+        }
+        for s in &mut stmts[i + 1..] {
+            match receives(b, s, &read) {
+                Some(true) => {
+                    substitute_into(b, s, &read, value);
+                    self.locals[l].removed = true;
+                    return true;
+                }
+                Some(false) => return false,
+                None if transparent(b, s, &reads) => {}
+                None => return false,
+            }
+        }
+        false
+    }
+}
+
+/// Substitutes every safe single-use local. Returns how many it removed.
+pub fn substitute_single_use(l: &mut Lowered) -> u32 {
+    let mut uses = vec![Uses::default(); l.locals.len()];
+    for r in &l.rules {
+        r.conditions
+            .iter()
+            .for_each(|&c| count_expr(&l.b, c, &mut uses));
+        count_block(&l.b, &r.actions, &mut uses);
+    }
+    let mut pass = Pass {
+        uses,
+        locals: &mut l.locals,
+        done: 0,
+    };
+    for r in l.rules.iter_mut() {
+        pass.block(&mut l.b, &mut r.actions);
+    }
+    pass.done
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Options, compile_str};
+
+    /// The actions of the compiled program (rule headers stripped).
+    fn compile(body: &str) -> String {
+        let src =
+            format!("global a: Number = 0;\nglobal b: Number = 0;\nrule \"r\" {{\n{body}\n}}\n");
+        let c = compile_str("t.ovr", &src, Options::default()).0;
+        let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags));
+        let start = out.find("actions").expect("actions");
+        out[start..].to_string()
+    }
+
+    #[test]
+    fn single_use_local_is_written_where_it_is_read() {
+        let out = compile("let d = distance_between(event_player(), vector(1, 2, 3));\na = d * 2;");
+        assert!(out.contains("Global.a = Distance Between("), "{out}");
+        assert!(!out.contains("_tmp") && !out.contains("Global.d"), "{out}");
+    }
+
+    #[test]
+    fn substitution_moves_past_unrelated_assignments_only() {
+        let out = compile("let d = a + 1;\nb = 5;\na = d;");
+        assert!(out.contains("Global.a = Global.a + 1;"), "{out}");
+        // `a` changes between the definition and the read: keep the local.
+        let out = compile("let d = a + 1;\na = 5;\nb = d;");
+        assert!(!out.contains("Global.b = Global.a + 1;"), "{out}");
+    }
+
+    #[test]
+    fn substitution_stops_at_waits_randomness_and_loops() {
+        let out =
+            compile("let d = distance_between(event_player(), vector(1, 2, 3));\nwait(1);\na = d;");
+        assert!(!out.contains("Global.a = Distance Between("), "{out}");
+        let out = compile("let d = random_integer(1, 6);\nb = 5;\na = d;");
+        assert!(!out.contains("Global.a = Random Integer("), "{out}");
+        let out = compile(
+            "let d = distance_between(event_player(), vector(1, 2, 3));\nwhile a < d { a += 1; }",
+        );
+        assert!(!out.contains("While(Global.a < Distance Between("), "{out}");
+    }
+}

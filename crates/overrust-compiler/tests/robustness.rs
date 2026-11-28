@@ -240,6 +240,11 @@ fn compiles_without_panic(src: &str) -> bool {
         let all = Options {
             experimental: overrust_compiler::experimental::Experimental::all(),
             portable: true,
+            goal: overrust_compiler::goal::Goal::Speed,
+            ..Options::default()
+        };
+        let size = Options {
+            goal: overrust_compiler::goal::Goal::Size,
             ..Options::default()
         };
         let (all_c, _) = compile_str("fuzz.ovr", src, all);
@@ -249,13 +254,14 @@ fn compiles_without_panic(src: &str) -> bool {
                 optimize: false,
                 ..Options::default()
             };
-            if let (Some(a), Some(b), Some(x)) = (
+            if let (Some(a), Some(b), Some(x), Some(z)) = (
                 compile_str("fuzz.ovr", src, plain).0.output,
                 compile_str("fuzz.ovr", src, Options::default()).0.output,
                 all_c.output,
+                compile_str("fuzz.ovr", src, size).0.output,
             ) {
                 let base = simulate(&a);
-                for other in [b, x] {
+                for other in [b, x, z] {
                     if let Some(d) = behaviour_difference(&base, &simulate(&other)) {
                         panic!("optimising changed the behaviour: {d}");
                     }

@@ -7,9 +7,12 @@ pub mod alloc;
 pub mod decompile;
 pub mod defaults;
 pub mod experimental;
+pub mod goal;
+mod hoist;
 pub mod lower;
 pub mod opt;
 mod outline;
+mod substitute;
 pub mod types;
 
 use overrust_syntax::ast::{Ast, ItemKind};
@@ -28,6 +31,8 @@ pub struct Options {
     /// Output that other Workshop tools also read (WrightKit, for one):
     /// every block's `End` is written, and `emit.portable` is set.
     pub portable: bool,
+    /// How to trade elements against work (`--goal`).
+    pub goal: goal::Goal,
 }
 
 impl Default for Options {
@@ -37,6 +42,7 @@ impl Default for Options {
             emit: EmitOptions::default(),
             experimental: experimental::Experimental::default(),
             portable: false,
+            goal: goal::Goal::default(),
         }
     }
 }
@@ -95,7 +101,7 @@ pub struct Compilation {
 const HEAVIEST: usize = 10;
 
 /// Simulated ticks (5 seconds) profiled to price outlining.
-const OUTLINE_PROFILE_TICKS: u32 = 313;
+const PROFILE_TICKS: u32 = 313;
 
 /// Variable index used by `element_count!()` until the count is known. It
 /// is a variable read (never folded) with the same element cost as a
@@ -163,6 +169,7 @@ pub fn compile(
     let t = Instant::now();
     if opts.optimize {
         opt::optimize(&mut lowered.b, &mut lowered.rules, opts.experimental);
+        substitute::substitute_single_use(&mut lowered);
     }
     timings.optimize = t.elapsed();
 
@@ -178,15 +185,35 @@ pub fn compile(
     prog.rules = std::mem::take(&mut lowered.rules);
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
-    if opts.optimize && opts.experimental.outline {
-        // Charge outlining for the calls it adds: profile the program in
-        // the simulator first.
+    if opts.optimize {
+        // Moves that trade elements for work are priced with a profile of
+        // the program in the simulator (none is needed when work is free).
         let cfg = overrust_workshop::sim::Config {
-            ticks: OUTLINE_PROFILE_TICKS,
+            ticks: PROFILE_TICKS,
             ..Default::default()
         };
-        let (_, profile) = overrust_workshop::sim::profile(&prog, &cfg);
-        outline::outline(&mut prog, Some(&profile));
+        let run = |p: &overrust_workshop::Program| overrust_workshop::sim::profile(p, &cfg).1;
+        // `speed` always needs it. `balanced` needs it only for a move out
+        // of a loop that costs elements: hoist by elements first, and
+        // again from the start with a profile if such a move came up.
+        let mut profile = (opts.goal == goal::Goal::Speed).then(|| run(&prog));
+        let before = (profile.is_none() && opts.goal != goal::Goal::Size)
+            .then(|| (prog.rules.clone(), prog.global_names.clone()));
+        let mut done = hoist::hoist(&mut prog, profile.as_ref(), opts.goal);
+        if let Some(before) = before.filter(|_| done.wants_profile) {
+            (prog.rules, prog.global_names) = before;
+            let pr = run(&prog);
+            done = hoist::hoist(&mut prog, Some(&pr), opts.goal);
+            profile = Some(pr);
+        }
+        if done.moved > 0 {
+            // The profile describes the program before hoisting.
+            profile = None;
+        }
+        if opts.experimental.outline {
+            let profile = profile.unwrap_or_else(|| run(&prog));
+            outline::outline(&mut prog, Some(&profile), opts.goal.rate());
+        }
     }
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;

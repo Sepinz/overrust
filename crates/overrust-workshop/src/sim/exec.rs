@@ -252,6 +252,8 @@ impl<'p> Sim<'p> {
                 t.frames.pop();
                 continue;
             };
+            // Work in a subroutine counts towards the rule that runs it.
+            self.current = t.rule.unwrap_or(self.code_rule[t.frames[0].0]);
             if !self.count_action() {
                 return Turn::Done;
             }
@@ -510,8 +512,10 @@ impl<'p> Sim<'p> {
         if self.assign(id, args, ev) {
             return Next::Go(pc + 1);
         }
-        // Everything else acts on the game world: record it.
+        // Everything else acts on the game world: apply what the world
+        // model knows of it, and record it.
         let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
+        self.apply_to_world(id, &vals);
         self.effects.push(Effect {
             tick: self.tick,
             action: id,

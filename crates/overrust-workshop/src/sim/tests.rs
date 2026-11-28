@@ -54,11 +54,11 @@ fn arithmetic_arrays_and_strings() {
         } }"#,
     ));
     assert_eq!(global(&o, "b"), "{1, 2, 3, 7}");
-    assert_eq!(global(&o, "c"), "4 and 3.5");
+    assert_eq!(global(&o, "c"), "4 and 3.50");
     assert_eq!(global(&o, "a"), "{3, 1, 2, 7, 0, 0}");
     assert_eq!(
         log(&o),
-        ["0: Small Message({Player 0, Player 1, Player 2, Player 3}, 4 and 3.5)"]
+        ["0: Small Message({Player 0, Player 1, Player 2, Player 3}, 4 and 3.50)"]
     );
 }
 
@@ -219,14 +219,37 @@ fn profiles_count_each_action_list_entry() {
 fn unmodelled_values_are_deterministic_but_change_over_time() {
     let src = prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
-            Global.a = Health(Value In Array(All Players(All Teams), 0));
-            Global.b = Health(Value In Array(All Players(All Teams), 0));
+            Global.a = Ultimate Charge Percent(Value In Array(All Players(All Teams), 0));
+            Global.b = Ultimate Charge Percent(Value In Array(All Players(All Teams), 0));
             Wait(1, Ignore Condition);
-            Global.c = Health(Value In Array(All Players(All Teams), 0));
+            Global.c = Ultimate Charge Percent(Value In Array(All Players(All Teams), 0));
         } }"#,
     );
     let (x, y) = (run(&src), run(&src));
     assert_eq!(global(&x, "a"), global(&x, "b"));
     assert_eq!(global(&x, "a"), global(&y, "a"));
     assert_ne!(global(&x, "a"), global(&x, "c"));
+}
+
+#[test]
+fn actions_change_the_world() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Health(Value In Array(All Players(All Teams), 1));
+            Damage(Value In Array(All Players(All Teams), 1), Null, 30);
+            Teleport(Value In Array(All Players(All Teams), 1), Vector(3, 4, 0));
+            Global.b = Health(Value In Array(All Players(All Teams), 1));
+            Global.c = Distance Between(Value In Array(All Players(All Teams), 1), Vector(0, 0, 0));
+            Kill(Value In Array(All Players(All Teams), 1), Null);
+            Global.d = Count Of(All Living Players(All Teams));
+            Resurrect(Value In Array(All Players(All Teams), 1));
+            Heal(Value In Array(All Players(All Teams), 1), Null, 500);
+            Global.e = Normalized Health(Value In Array(All Players(All Teams), 1));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "200");
+    assert_eq!(global(&o, "b"), "170");
+    assert_eq!(global(&o, "c"), "5");
+    assert_eq!(global(&o, "d"), "3");
+    assert_eq!(global(&o, "e"), "1");
 }

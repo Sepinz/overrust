@@ -91,8 +91,7 @@ rule("Slot")
 	actions
 	{
 		Wait(1, Abort When False);
-		Event Player._tmp0 = (Event Player.kills > 1) ? Custom String("many") : Custom String("few");
-		Small Message(Event Player, Custom String("a{0}c", Event Player._tmp0));
+		Small Message(Event Player, Custom String("a{0}c", (Event Player.kills > 1) ? Custom String("many") : Custom String("few")));
 	}
 }
 

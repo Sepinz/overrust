@@ -31,14 +31,16 @@ pub enum Value {
 impl Value {
     pub const ZERO: Value = Value::Num(0.0);
 
-    /// A number, with -0 and non-finite results normalised to 0 (the game
-    /// has no NaN or infinity that a program can observe).
+    /// A number, rounded to 32 bits (measured in game, check I2:
+    /// `16777216 + 1` is 16777216), with -0 and non-finite results
+    /// normalised to 0 (the game has no NaN or infinity that a program can
+    /// observe).
     pub fn num(n: f64) -> Value {
-        Value::Num(if n.is_finite() && n != 0.0 { n } else { 0.0 })
+        Value::Num(f32_num(n))
     }
 
     pub fn vector(v: [f64; 3]) -> Value {
-        Value::Vector(v.map(|c| if c.is_finite() && c != 0.0 { c } else { 0.0 }))
+        Value::Vector(v.map(f32_num))
     }
 
     pub fn array(items: Vec<Value>) -> Value {
@@ -164,12 +166,20 @@ impl Value {
 
 /// Numbers as the game displays them in text: integers without decimals
 /// (check A8), others with up to two.
+/// Rounds to the game's 32-bit numbers; NaN, infinities and -0 become 0.
+pub fn f32_num(n: f64) -> f64 {
+    let r = f64::from(n as f32);
+    if r.is_finite() && r != 0.0 { r } else { 0.0 }
+}
+
+/// Writes a number as the game shows it in text: whole numbers without
+/// decimals (check A8), others with two (check I4: `0.1 * 3` shows as
+/// `0.30`).
 pub fn write_num(out: &mut String, n: f64) {
     if n.fract() == 0.0 && n.abs() < 1e15 {
         let _ = write!(out, "{}", n as i64);
     } else {
-        let s = format!("{n:.2}");
-        out.push_str(s.trim_end_matches('0').trim_end_matches('.'));
+        let _ = write!(out, "{n:.2}");
     }
 }
 
@@ -241,7 +251,9 @@ mod tests {
             Value::Num(2.5),
             Value::vector([0.0, 1.0, 0.126]),
         ]);
-        assert_eq!(v.to_string(), "{1, 2.5, (0, 1, 0.13)}");
+        assert_eq!(v.to_string(), "{1, 2.50, (0, 1, 0.13)}");
+        assert_eq!(Value::num(0.1 * 3.0).to_string(), "0.30");
+        assert_eq!(Value::num(16_777_216.0 + 1.0).to_string(), "16777216");
     }
 
     #[test]

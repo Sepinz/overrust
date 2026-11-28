@@ -22,9 +22,11 @@
 //! Elements are not the only cost. Each run of an outlined occurrence also
 //! runs a `Call Subroutine`, so outlining code that runs often trades a few
 //! elements for steady server load. Given a [`Profile`] from the simulator,
-//! each candidate is charged for the calls it adds per second, at
-//! [`ELEMENTS_PER_CALL_PER_SECOND`], and only candidates that still save
-//! something are taken. Without a profile, element savings alone decide.
+//! each candidate is charged for the calls it adds per second, at the
+//! rate of the optimisation goal (`crate::goal`: none for `size`, 0.25
+//! elements per call per second for `balanced`, prohibitive for `speed`),
+//! and only candidates that still save something are taken. Without a
+//! profile, element savings alone decide.
 
 mod weights;
 
@@ -45,16 +47,10 @@ const MAX_SUBROUTINES: usize = 128;
 const CALL_COST: u32 = 1;
 /// Elements of the generated subroutine rule itself.
 const RULE_COST: u32 = 1;
-/// What one extra `Call Subroutine` per second of game time costs, in
-/// elements: a sequence entered every tick (62.5 times a second) must save
-/// more than 15 elements to be outlined. A first estimate, to be replaced by
-/// the calibrated costs of `verify/calibration`.
-pub const ELEMENTS_PER_CALL_PER_SECOND: f64 = 0.25;
-
 /// Outlines repeated sequences in `p`, charging for the calls each one adds
 /// at run time when a profile is given. Returns how many subroutines were
 /// added.
-pub fn outline(p: &mut Program, profile: Option<&Profile>) -> usize {
+pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
     let kinds = Kinds::new();
     let seconds = profile.map_or(1.0, |pr| pr.seconds.max(1e-9));
     let mut weights: Vec<Vec<W>> = p
@@ -68,7 +64,7 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>) -> usize {
         .collect();
     let mut added = 0;
     while p.subroutine_names.len() < MAX_SUBROUTINES {
-        let Some(best) = best_candidate(p, &weights, &kinds, seconds) else {
+        let Some(best) = best_candidate(p, &weights, &kinds, seconds, rate) else {
             break;
         };
         let sub = SubIdx(p.subroutine_names.len() as u8);
@@ -159,6 +155,7 @@ fn best_candidate(
     weights: &[Vec<W>],
     kinds: &Kinds,
     seconds: f64,
+    rate: f64,
 ) -> Option<Vec<Stmt>> {
     let counter = Counter::new(p);
     let mut blocks: Vec<(&[Stmt], &[W])> = Vec::new();
@@ -182,7 +179,7 @@ fn best_candidate(
             continue;
         }
         let calls_per_second = g.runs as f64 / seconds;
-        let save = f64::from(gain - price) - calls_per_second * ELEMENTS_PER_CALL_PER_SECOND;
+        let save = f64::from(gain - price) - calls_per_second * rate;
         if save <= 0.0 {
             continue;
         }
@@ -521,7 +518,7 @@ mod tests {
                 .collect();
             p.rules = rules.clone();
             let before = overrust_workshop::count::count(&p).elements;
-            let added = outline(&mut p, None);
+            let added = outline(&mut p, None, 0.0);
             outlined_any |= added > 0;
             let after = overrust_workshop::count::count(&p).elements;
             assert!(after <= before, "seed {seed}: {before} -> {after}");
@@ -550,7 +547,12 @@ mod tests {
 
     /// Compiles with outlining and returns the number of outlined subroutines.
     fn outlined(src: &str) -> usize {
+        outlined_for(src, crate::goal::Goal::default())
+    }
+
+    fn outlined_for(src: &str, goal: crate::goal::Goal) -> usize {
         let opts = crate::Options {
+            goal,
             experimental: crate::experimental::Experimental {
                 outline: true,
                 ..Default::default()
@@ -584,5 +586,24 @@ mod tests {
              rule \"on death\" on died(team: All, player: All) {{ {SEQ} }}"
         );
         assert_eq!(outlined(&cold), 1);
+    }
+
+    #[test]
+    fn the_goal_sets_the_price_of_a_call() {
+        use crate::goal::Goal;
+        let hot = format!(
+            "rule \"hot\" {{ loop {{ {SEQ} wait(0.016); }} }}
+             rule \"also hot\" {{ loop {{ {SEQ} wait(0.016); }} }}"
+        );
+        let cold = format!(
+            "rule \"once\" {{ {SEQ} }}
+             rule \"on death\" on died(team: All, player: All) {{ {SEQ} }}"
+        );
+        // Size outlines anything that saves elements; speed only what adds
+        // no calls in the profile... which the death rule does, sometimes.
+        assert_eq!(outlined_for(&hot, Goal::Size), 1);
+        assert_eq!(outlined_for(&hot, Goal::Speed), 0);
+        assert_eq!(outlined_for(&cold, Goal::Speed), 0);
+        assert_eq!(outlined_for(&cold, Goal::Size), 1);
     }
 }

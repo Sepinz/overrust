@@ -1,0 +1,37 @@
+# What the game showed when running verify/verify.ow, recorded by hand from
+# in-game screenshots. crates/overrust-compiler/tests/conformance.rs runs
+# the same mode in the simulator and requires the same result on every row
+# listed here, so this file is the simulator's reference that the compiler
+# does not share: it comes from the game alone.
+#
+# Each line is `STATUS | label | detail`. A detail of `*` is not compared
+# (the in-game detail was not recorded or depends on the map). Rows the
+# game has not yet shown (checks awaiting a run) are simply absent.
+#
+# Run of 2026-11-28, current game build, 22 of 22 checks passed.
+PASS | A1  Damage does not interrupt the rule | *
+PASS | A1  Heal does not interrupt the rule | *
+PASS | A1  Kill does not interrupt the rule | *
+PASS | A1  conditions are not re-checked mid-rule | *
+PASS | A1  Start Rule does not interrupt the rule | *
+PASS | A2  globals start at 0 | *
+PASS | A3  Up/Down/Left/Right/Forward/Backward | *
+PASS | A4  First Of(x) == x[0] | *
+PASS | A5  x / 0 == 0 and x % 0 == 0 | *
+PASS | A6  out-of-range index == 0 | *
+PASS | A8  integers display without decimals | shown: 100 -7
+PASS | E1  Global.bot.pv = 7 | *
+PASS | P1  reused slot starts with variables at 0 | *
+PASS | E2  For Player Variable | *
+PASS | E5  return inside if stops the rule | *
+PASS | E3  **= %= += *= -= /= | *
+PASS | E4a continue (plain) | *
+PASS | E4b continue after an If | *
+PASS | E6  Call Subroutine runs to completion | *
+PASS | E7  match, else-if, ternary | *
+PASS | E8  push / remove / remove_at / a[i] = v | *
+PASS | E9  filter / sort / map closures | *
+INFO | I1  -7 % 3 | result: -1   (-1: truncated, 2: floored)
+INFO | I2  number precision | 16777216 + 1 = 16777216   (16777216 means 32-bit)
+INFO | I3  sqrt(-4) | result: 0
+INFO | I4  0.1 * 3 | result: 0.30

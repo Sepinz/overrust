@@ -90,6 +90,8 @@ pub struct Local {
     /// effects, ...). Such a local gets a slot no other local ever uses, so
     /// the displayed value stays the local's value.
     pub pinned: bool,
+    /// Substituted into its only read (`substitute.rs`): needs no slot.
+    pub removed: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -402,6 +404,7 @@ impl<'a> Lowerer<'a> {
             end: self.pos + 1,
             ephemeral: false,
             pinned: false,
+            removed: false,
         });
         id
     }

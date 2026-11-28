@@ -1,0 +1,775 @@
+//! Hoisting: loop-invariant code motion and common subexpressions, priced
+//! by the optimisation goal.
+//!
+//! An expression that a loop evaluates on every iteration without anything
+//! in the loop changing its inputs can be evaluated once, before the loop,
+//! into a temporary variable. An expression that several statements
+//! evaluate can be evaluated once, before the first. Both are the same
+//! move: evaluate `e` into a temporary before a range of statements and
+//! read the temporary at every occurrence in the range.
+//!
+//! The move costs a `Set Global Variable` (elements, and one action each
+//! time the range is entered) and saves `values(e) - 1` value evaluations
+//! per occurrence evaluated, plus `expr(e) - 2` elements per occurrence. It
+//! pays in elements only for repeated, large expressions; in work it pays
+//! when the occurrences run more often than the range is entered, as in a
+//! loop. The simulator's profile says how often each runs, and the goal
+//! (`crate::goal`) sets the exchange rate; a move is made only when it
+//! improves `elements + rate * work`.
+//!
+//! The move is safe when nothing in the range can change the value:
+//!
+//! * no wait, `Wait Until`, subroutine call or `Loop` in the range, so no
+//!   other rule runs inside it (check A1) and the temporary can be shared
+//!   by every rule;
+//! * no assignment in the range to a variable the expression reads;
+//! * if the expression reads the world (positions, players, ...), every
+//!   action in the range is an assignment, a flow action or a message;
+//! * no randomness, and no `Current Array Element`/`Index` of a lambda
+//!   outside the expression. Lambda bodies are left alone: they run once
+//!   per element, a count the profile does not give.
+//!
+//! Values have no side effects and no errors (division by zero is 0, check
+//! A5), so evaluating an expression the range would have skipped is
+//! harmless; the profile charges for it.
+
+use crate::goal::Goal;
+use overrust_catalog::{ActionId, Tags, ValueId, catalog};
+use overrust_syntax::FxHashMap;
+use overrust_syntax::intern::FxBuild;
+
+type FxHashSet<T> = std::collections::HashSet<T, FxBuild>;
+use overrust_workshop::count::Counter;
+use overrust_workshop::ir::{Expr, ExprId, Program, Stmt, VarIdx, VarScope};
+use overrust_workshop::sim::Profile;
+use std::sync::OnceLock;
+
+/// Simulated actions one value evaluation is worth: the exchange rate
+/// between the simulator's two counts, until the server-load calibration
+/// (`verify/runtime/`) measures it.
+pub const VALUE_WEIGHT: f64 = 0.25;
+
+/// Most temporaries the pass adds to a program.
+const MAX_TEMPS: usize = 8;
+
+struct Ids {
+    assigns: Vec<ActionId>,
+    barriers: Vec<ActionId>,
+    harmless: Vec<ActionId>,
+    lambdas: Vec<ValueId>,
+    lambda_ctx: Vec<ValueId>,
+    random: Vec<ValueId>,
+    var_reads: Vec<ValueId>,
+    /// Actions that keep re-evaluating their arguments (HUDs, effects,
+    /// chases, ...): a temporary read there would be read again later,
+    /// after other rules have reused it.
+    reevaluate: FxHashSet<ActionId>,
+    set_global: ActionId,
+}
+
+fn ids() -> &'static Ids {
+    static I: OnceLock<Ids> = OnceLock::new();
+    I.get_or_init(|| {
+        let c = catalog();
+        let a = |n: &str| c.action_by_ident(n).unwrap_or_else(|| panic!("action {n}"));
+        let v = |n: &str| c.must_value(n);
+        Ids {
+            assigns: [
+                "set_global_var",
+                "set_player_var",
+                "set_global_var_at_index",
+                "set_player_var_at_index",
+                "modify_global_var",
+                "modify_player_var",
+                "modify_global_var_at_index",
+                "modify_player_var_at_index",
+            ]
+            .map(a)
+            .to_vec(),
+            barriers: [
+                "wait",
+                "wait_until",
+                "call_subroutine",
+                "loop",
+                "loop_if",
+                "loop_if_condition_is_true",
+                "loop_if_condition_is_false",
+            ]
+            .map(a)
+            .to_vec(),
+            harmless: [
+                "abort",
+                "abort_if",
+                "abort_if_condition_is_false",
+                "abort_if_condition_is_true",
+                "break",
+                "continue",
+                "small_message",
+                "big_message",
+                "log_to_inspector",
+                "play_effect",
+            ]
+            .map(a)
+            .to_vec(),
+            lambdas: [
+                "filtered_array",
+                "mapped_array",
+                "sorted_array",
+                "is_true_for_all",
+                "is_true_for_any",
+            ]
+            .map(v)
+            .to_vec(),
+            lambda_ctx: ["current_array_element", "current_array_index"]
+                .map(v)
+                .to_vec(),
+            random: [
+                "random_integer",
+                "random_real",
+                "random_value_in_array",
+                "randomized_array",
+            ]
+            .map(v)
+            .to_vec(),
+            var_reads: ["global_var", "player_var"].map(v).to_vec(),
+            reevaluate: c
+                .actions
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| f.params.iter().any(|p| p.name == "reevaluation"))
+                .map(|(i, _)| ActionId(i as u16))
+                .collect(),
+            set_global: a("set_global_var"),
+        }
+    })
+}
+
+/// What a range of statements may do to an expression's inputs.
+#[derive(Default, Clone)]
+struct Effects {
+    writes: FxHashSet<(VarScope, u16)>,
+    /// A wait, call or `Loop`: the range cannot be hoisted over.
+    barrier: bool,
+    /// An action that may change what the world reads.
+    world: bool,
+}
+
+impl Effects {
+    fn merge(&mut self, o: &Effects) {
+        self.writes.extend(o.writes.iter().copied());
+        self.barrier |= o.barrier;
+        self.world |= o.world;
+    }
+}
+
+fn effects(p: &Program, s: &Stmt, out: &mut Effects) {
+    let ids = ids();
+    match s {
+        Stmt::Action { disabled: true, .. } => {}
+        Stmt::Action { id, args, .. } => {
+            if let Some(k) = ids.assigns.iter().position(|a| a == id) {
+                match args.get(k % 2).map(|&a| p.expr(a)) {
+                    Some(Expr::VarRef(sc, v)) => {
+                        out.writes.insert((*sc, v.0));
+                    }
+                    _ => out.barrier = true,
+                }
+            } else if ids.barriers.contains(id) {
+                out.barrier = true;
+            } else if !ids.harmless.contains(id) {
+                out.world = true;
+            }
+        }
+        Stmt::If {
+            then, elifs, els, ..
+        } => {
+            for b in std::iter::once(then)
+                .chain(elifs.iter().map(|(_, b)| b))
+                .chain(els.iter())
+            {
+                b.iter().for_each(|s| effects(p, s, out));
+            }
+        }
+        Stmt::While { body, .. } => body.iter().for_each(|s| effects(p, s, out)),
+        Stmt::For {
+            player, var, body, ..
+        } => {
+            let scope = if player.is_some() {
+                VarScope::Player
+            } else {
+                VarScope::Global
+            };
+            out.writes.insert((scope, var.0));
+            body.iter().for_each(|s| effects(p, s, out));
+        }
+    }
+}
+
+/// Facts about an expression, computed once per expression.
+#[derive(Clone, Copy, Default)]
+struct Shape {
+    /// Values the simulator evaluates (tree size).
+    values: u64,
+    /// Uses a lambda's element or index that the expression does not bind.
+    free_ctx: bool,
+    random: bool,
+    world: bool,
+}
+
+#[derive(Default)]
+struct Facts {
+    shapes: FxHashMap<ExprId, Shape>,
+    reads: FxHashMap<ExprId, Vec<(VarScope, u16)>>,
+}
+
+impl Facts {
+    fn shape(&mut self, p: &Program, e: ExprId) -> Shape {
+        if let Some(s) = self.shapes.get(&e) {
+            return *s;
+        }
+        let ids = ids();
+        let s = match p.expr(e).clone() {
+            Expr::Value(v, args) => {
+                let f = catalog().value(v);
+                let mut s = Shape {
+                    values: 1,
+                    free_ctx: ids.lambda_ctx.contains(&v),
+                    random: ids.random.contains(&v),
+                    world: !f.tags.has(Tags::CONST)
+                        && !f.tags.has(Tags::CTX)
+                        && !ids.var_reads.contains(&v),
+                };
+                let lambda = ids.lambdas.contains(&v);
+                for (i, &a) in args.iter().enumerate() {
+                    let k = self.shape(p, a);
+                    s.values += k.values;
+                    // A lambda binds the element in its body.
+                    s.free_ctx |= k.free_ctx && !(lambda && i > 0);
+                    s.random |= k.random;
+                    s.world |= k.world;
+                }
+                s
+            }
+            Expr::Player(pl, _) => {
+                let k = self.shape(p, pl);
+                Shape {
+                    values: k.values + 1,
+                    ..k
+                }
+            }
+            _ => Shape {
+                values: 1,
+                ..Shape::default()
+            },
+        };
+        self.shapes.insert(e, s);
+        s
+    }
+
+    fn reads(&mut self, p: &Program, e: ExprId) -> Vec<(VarScope, u16)> {
+        if let Some(r) = self.reads.get(&e) {
+            return r.clone();
+        }
+        let mut out = Vec::new();
+        match p.expr(e).clone() {
+            Expr::Global(v) => out.push((VarScope::Global, v.0)),
+            Expr::Player(pl, v) => {
+                out.push((VarScope::Player, v.0));
+                out.extend(self.reads(p, pl));
+            }
+            Expr::VarRef(sc, v) => out.push((sc, v.0)),
+            Expr::Value(_, args) => {
+                for a in args.iter() {
+                    out.extend(self.reads(p, *a));
+                }
+            }
+            _ => {}
+        }
+        self.reads.insert(e, out.clone());
+        out
+    }
+}
+
+/// Run counts of a statement from the profile.
+#[derive(Clone, Default)]
+struct Runs {
+    /// Entries.
+    runs: u64,
+    /// Loop iterations (`End` runs); 0 for other statements.
+    iters: u64,
+    kids: Vec<Vec<Runs>>,
+}
+
+fn runs_block(stmts: &[Stmt], counts: &[u64], at: &mut usize) -> Vec<Runs> {
+    stmts.iter().map(|s| runs_stmt(s, counts, at)).collect()
+}
+
+fn runs_stmt(s: &Stmt, counts: &[u64], at: &mut usize) -> Runs {
+    let c = |i: usize| counts.get(i).copied().unwrap_or(0);
+    let head = *at;
+    match s {
+        Stmt::Action { disabled: true, .. } => Runs::default(),
+        Stmt::Action { .. } => {
+            *at += 1;
+            Runs {
+                runs: c(head),
+                ..Runs::default()
+            }
+        }
+        Stmt::If {
+            then, elifs, els, ..
+        } => {
+            *at += 1;
+            let mut kids = vec![runs_block(then, counts, at)];
+            for (_, b) in elifs {
+                *at += 1;
+                kids.push(runs_block(b, counts, at));
+            }
+            if let Some(b) = els {
+                *at += 1;
+                kids.push(runs_block(b, counts, at));
+            }
+            *at += 1;
+            Runs {
+                runs: c(head),
+                iters: 0,
+                kids,
+            }
+        }
+        Stmt::While { body, .. } | Stmt::For { body, .. } => {
+            *at += 1;
+            let kids = vec![runs_block(body, counts, at)];
+            let end = c(*at);
+            *at += 1;
+            let runs = match s {
+                Stmt::While { .. } => c(head).saturating_sub(end),
+                _ => c(head),
+            };
+            Runs {
+                runs,
+                iters: end,
+                kids,
+            }
+        }
+    }
+}
+
+/// One evaluated occurrence of a hoistable expression.
+#[derive(Clone, Copy)]
+struct Occ {
+    stmt: usize,
+    evals: u64,
+    /// Inside a loop of the statement: evaluated per iteration.
+    looped: bool,
+}
+
+/// Collects the occurrences in statement `idx` of a block: every
+/// expression node outside lambda bodies, with how often it is evaluated.
+fn occurrences(
+    p: &Program,
+    s: &Stmt,
+    r: &Runs,
+    idx: usize,
+    looped: bool,
+    out: &mut Vec<(ExprId, Occ)>,
+) {
+    let add = |e: ExprId, evals: u64, looped: bool, out: &mut Vec<(ExprId, Occ)>| {
+        walk(p, e, &mut |x| {
+            // Leaves (numbers, variables, constants) are never worth a
+            // temporary.
+            if !matches!(p.expr(x), Expr::Value(_, a) if !a.is_empty())
+                && !matches!(p.expr(x), Expr::Player(..))
+            {
+                return;
+            }
+            out.push((
+                x,
+                Occ {
+                    stmt: idx,
+                    evals,
+                    looped,
+                },
+            ))
+        });
+    };
+    match s {
+        Stmt::Action { disabled: true, .. } => {}
+        Stmt::Action { id, .. } if ids().reevaluate.contains(id) => {}
+        Stmt::Action { args, .. } => args.iter().for_each(|&a| add(a, r.runs, looped, out)),
+        Stmt::If {
+            cond,
+            then,
+            elifs,
+            els,
+        } => {
+            add(*cond, r.runs, looped, out);
+            let blocks = std::iter::once(then)
+                .chain(elifs.iter().map(|(_, b)| b))
+                .chain(els.iter());
+            for (k, b) in blocks.enumerate() {
+                let rk = r.kids.get(k);
+                for (i, s) in b.iter().enumerate() {
+                    let ri = rk.and_then(|v| v.get(i)).cloned().unwrap_or_default();
+                    occurrences(p, s, &ri, idx, looped, out);
+                }
+            }
+            for (c, _) in elifs {
+                add(*c, r.runs, looped, out);
+            }
+        }
+        Stmt::While { cond, body } => {
+            add(*cond, r.runs + r.iters, true, out);
+            body_occ(p, body, r, idx, out);
+        }
+        Stmt::For {
+            player,
+            start,
+            stop,
+            step,
+            body,
+            ..
+        } => {
+            for &e in player.iter().chain([start]) {
+                add(e, r.runs, looped, out);
+            }
+            // The simulator re-evaluates the stop and the step on every
+            // iteration (an open question for the game).
+            for &e in [stop, step] {
+                add(e, r.runs + r.iters, true, out);
+            }
+            body_occ(p, body, r, idx, out);
+        }
+    }
+}
+
+fn body_occ(p: &Program, body: &[Stmt], r: &Runs, idx: usize, out: &mut Vec<(ExprId, Occ)>) {
+    let rk = r.kids.first();
+    for (i, s) in body.iter().enumerate() {
+        let ri = rk.and_then(|v| v.get(i)).cloned().unwrap_or_default();
+        occurrences(p, s, &ri, idx, true, out);
+    }
+}
+
+/// Calls `f` on `e` and its sub-expressions, not entering lambda bodies.
+fn walk(p: &Program, e: ExprId, f: &mut dyn FnMut(ExprId)) {
+    f(e);
+    match p.expr(e) {
+        Expr::Value(v, args) => {
+            let lambda = ids().lambdas.contains(v);
+            for (i, &a) in args.iter().enumerate() {
+                if !(lambda && i > 0) {
+                    walk(p, a, f);
+                }
+            }
+        }
+        Expr::Player(pl, _) => walk(p, *pl, f),
+        _ => {}
+    }
+}
+
+/// Replaces `target` by `with` in `e`, not entering lambda bodies.
+fn replace(p: &mut Program, e: ExprId, target: ExprId, with: ExprId) -> ExprId {
+    if e == target {
+        return with;
+    }
+    match p.expr(e).clone() {
+        Expr::Value(v, args) => {
+            let lambda = ids().lambdas.contains(&v);
+            let new: Vec<ExprId> = args
+                .iter()
+                .enumerate()
+                .map(|(i, &a)| {
+                    if lambda && i > 0 {
+                        a
+                    } else {
+                        replace(p, a, target, with)
+                    }
+                })
+                .collect();
+            if new[..] == args[..] {
+                e
+            } else {
+                p.add(Expr::Value(v, new.into()))
+            }
+        }
+        Expr::Player(pl, v) => {
+            let n = replace(p, pl, target, with);
+            if n == pl {
+                e
+            } else {
+                p.add(Expr::Player(n, v))
+            }
+        }
+        _ => e,
+    }
+}
+
+fn replace_stmt(p: &mut Program, s: &mut Stmt, target: ExprId, with: ExprId) {
+    let r = |p: &mut Program, e: &mut ExprId| *e = replace(p, *e, target, with);
+    match s {
+        Stmt::Action { id, .. } if ids().reevaluate.contains(id) => {}
+        Stmt::Action { args, .. } => args.iter_mut().for_each(|a| r(p, a)),
+        Stmt::If {
+            cond,
+            then,
+            elifs,
+            els,
+        } => {
+            r(p, cond);
+            then.iter_mut()
+                .for_each(|s| replace_stmt(p, s, target, with));
+            for (c, b) in elifs.iter_mut() {
+                r(p, c);
+                b.iter_mut().for_each(|s| replace_stmt(p, s, target, with));
+            }
+            if let Some(b) = els {
+                b.iter_mut().for_each(|s| replace_stmt(p, s, target, with));
+            }
+        }
+        Stmt::While { cond, body } => {
+            r(p, cond);
+            body.iter_mut()
+                .for_each(|s| replace_stmt(p, s, target, with));
+        }
+        Stmt::For {
+            player,
+            start,
+            stop,
+            step,
+            body,
+            ..
+        } => {
+            if let Some(pl) = player {
+                r(p, pl);
+            }
+            r(p, start);
+            r(p, stop);
+            r(p, step);
+            body.iter_mut()
+                .for_each(|s| replace_stmt(p, s, target, with));
+        }
+    }
+}
+
+/// The best move in a block: `(expr, first, last, score)`.
+type Move = (ExprId, usize, usize, f64);
+
+struct Pass {
+    rate: f64,
+    seconds: f64,
+    temps: Vec<u16>,
+    /// Temporaries live at this point, and most live at once.
+    used: usize,
+    peak: usize,
+    hoisted: u32,
+    facts: Facts,
+    /// Saw a move out of a loop that costs elements: only the work it
+    /// saves could justify it, which needs a profile.
+    wants_profile: bool,
+}
+
+impl Pass {
+    /// Finds the most valuable hoist in `stmts` (whose runs are `runs`).
+    fn best(&mut self, p: &Program, stmts: &[Stmt], runs: &[Runs]) -> Option<Move> {
+        let counter = Counter::new(p);
+        let fx: Vec<Effects> = stmts
+            .iter()
+            .map(|s| {
+                let mut e = Effects::default();
+                effects(p, s, &mut e);
+                e
+            })
+            .collect();
+        let mut occ = Vec::new();
+        for (i, s) in stmts.iter().enumerate() {
+            let r = runs.get(i).cloned().unwrap_or_default();
+            occurrences(p, s, &r, i, false, &mut occ);
+        }
+        let mut groups: FxHashMap<ExprId, Vec<Occ>> = FxHashMap::default();
+        for (e, o) in occ {
+            groups.entry(e).or_default().push(o);
+        }
+        // Deterministic order: the program's expression order.
+        let mut keys: Vec<ExprId> = groups.keys().copied().collect();
+        keys.sort_unstable_by_key(|e| e.0);
+        let mut best: Option<Move> = None;
+        for e in keys {
+            let list = &groups[&e];
+            // One occurrence outside a loop runs at most once per entry:
+            // moving it costs two elements and saves no work.
+            if list.len() < 2 && !list[0].looped {
+                continue;
+            }
+            let sh = self.facts.shape(p, e);
+            if sh.values < 2 || sh.free_ctx || sh.random {
+                continue;
+            }
+            let c = counter.expr(e);
+            if c < 3 {
+                continue;
+            }
+            let first = list.iter().map(|o| o.stmt).min().unwrap_or(0);
+            let last = list.iter().map(|o| o.stmt).max().unwrap_or(0);
+            let entries = runs.get(first).map_or(0, |r| r.runs);
+            let evals: u64 = list.iter().map(|o| o.evals).sum();
+            let k = list.len() as f64;
+            let d_elements = f64::from(c) - k * f64::from(c - 2);
+            let v = sh.values as f64;
+            let d_work = (entries as f64 * (1.0 + v * VALUE_WEIGHT)
+                - evals as f64 * (v - 1.0) * VALUE_WEIGHT)
+                / self.seconds;
+            let score = -(d_elements + self.rate * d_work);
+            let needs_work = d_elements > 0.0 && list.iter().any(|o| o.looped);
+            if score <= 1e-9 || best.is_some_and(|b| b.3 >= score) {
+                if needs_work && self.rate == 0.0 && !self.wants_profile {
+                    self.wants_profile = self.safe(p, e, sh, &fx[first..=last]);
+                }
+                continue;
+            }
+            if self.safe(p, e, sh, &fx[first..=last]) {
+                best = Some((e, first, last, score));
+            }
+        }
+        best
+    }
+
+    /// Nothing in the range can change `e`'s value (see the module docs).
+    fn safe(&mut self, p: &Program, e: ExprId, sh: Shape, fx: &[Effects]) -> bool {
+        let mut range = Effects::default();
+        fx.iter().for_each(|f| range.merge(f));
+        if range.barrier || (sh.world && range.world) {
+            return false;
+        }
+        !self
+            .facts
+            .reads(p, e)
+            .iter()
+            .any(|r| range.writes.contains(r))
+    }
+
+    fn block(&mut self, p: &mut Program, stmts: &mut Vec<Stmt>, runs: &mut Vec<Runs>) {
+        runs.resize(stmts.len(), Runs::default());
+        // Hoist at this level until nothing pays.
+        while self.used < self.temps.len() {
+            let Some((e, first, last, _)) = self.best(p, stmts, runs) else {
+                break;
+            };
+            let t = self.temps[self.used];
+            self.used += 1;
+            self.hoisted += 1;
+            let read = p.add(Expr::Global(VarIdx(t)));
+            for s in &mut stmts[first..=last] {
+                replace_stmt(p, s, e, read);
+            }
+            let target = p.add(Expr::VarRef(VarScope::Global, VarIdx(t)));
+            stmts.insert(
+                first,
+                Stmt::Action {
+                    id: ids().set_global,
+                    args: Box::new([target, e]),
+                    disabled: false,
+                    comment: None,
+                },
+            );
+            let entries = runs.get(first).map_or(0, |r| r.runs);
+            runs.insert(
+                first,
+                Runs {
+                    runs: entries,
+                    ..Runs::default()
+                },
+            );
+        }
+        self.peak = self.peak.max(self.used);
+        // Then inside nested blocks, with the temporaries taken here still
+        // live: they may be read anywhere below.
+        let mark = self.used;
+        for (s, r) in stmts.iter_mut().zip(runs.iter_mut()) {
+            let kids: Vec<&mut Vec<Stmt>> = match s {
+                Stmt::Action { .. } => Vec::new(),
+                Stmt::If {
+                    then, elifs, els, ..
+                } => std::iter::once(then)
+                    .chain(elifs.iter_mut().map(|(_, b)| b))
+                    .chain(els.iter_mut())
+                    .collect(),
+                Stmt::While { body, .. } | Stmt::For { body, .. } => vec![body],
+            };
+            if r.kids.len() < kids.len() {
+                r.kids.resize(kids.len(), Vec::new());
+            }
+            for (b, rk) in kids.into_iter().zip(r.kids.iter_mut()) {
+                self.block(p, b, rk);
+                self.used = mark;
+            }
+        }
+    }
+}
+
+/// Free global variable slots for temporaries.
+fn free_globals(p: &Program, n: usize) -> Vec<u16> {
+    (0..128u16)
+        .filter(|&i| {
+            p.global_names
+                .get(usize::from(i))
+                .is_none_or(|x| x.is_none())
+        })
+        .take(n)
+        .collect()
+}
+
+/// What [`hoist`] did.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Hoisted {
+    pub moved: u32,
+    /// Without a profile: a move out of a loop was possible that costs
+    /// elements, so only the work it saves could justify it. Every other
+    /// move is decided by elements: outside loops an occurrence runs at
+    /// most as often as the range is entered, so a move that saves
+    /// elements costs at most one action per entry.
+    pub wants_profile: bool,
+}
+
+/// Hoists what pays under `goal`, given the program's profile. Without
+/// one, only moves that save elements are made.
+pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted {
+    let temps = free_globals(p, MAX_TEMPS);
+    let mut pass = Pass {
+        wants_profile: false,
+        rate: if profile.is_some() { goal.rate() } else { 0.0 },
+        seconds: profile.map_or(1.0, |pr| pr.seconds.max(1e-9)),
+        temps,
+        used: 0,
+        peak: 0,
+        hoisted: 0,
+        facts: Facts::default(),
+    };
+    if pass.temps.is_empty() {
+        return Hoisted::default();
+    }
+    let mut rules = std::mem::take(&mut p.rules);
+    for (i, r) in rules.iter_mut().enumerate() {
+        if r.disabled {
+            continue;
+        }
+        let counts = profile
+            .and_then(|pr| pr.counts.get(i))
+            .map_or(&[][..], |c| &c[..]);
+        let mut at = 0;
+        let mut runs = runs_block(&r.actions, counts, &mut at);
+        pass.used = 0;
+        pass.block(p, &mut r.actions, &mut runs);
+    }
+    p.rules = rules;
+    for &t in &pass.temps[..pass.peak] {
+        let i = usize::from(t);
+        if p.global_names.len() <= i {
+            p.global_names.resize(i + 1, None);
+        }
+        p.global_names[i] = Some(format!("_hoist{t}"));
+    }
+    Hoisted {
+        moved: pass.hoisted,
+        wants_profile: pass.wants_profile,
+    }
+}

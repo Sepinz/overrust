@@ -148,6 +148,17 @@ fn variants() -> Vec<(String, Options)> {
             ..Options::default()
         },
     ));
+    use overrust_compiler::goal::Goal;
+    for (name, goal) in [("size", Goal::Size), ("speed", Goal::Speed)] {
+        v.push((
+            format!("--goal {name} --experimental all"),
+            Options {
+                goal,
+                experimental: Experimental::all(),
+                ..Options::default()
+            },
+        ));
+    }
     let portable = Options {
         portable: true,
         emit: EmitOptions {

@@ -27,7 +27,7 @@ global sub_calls: Number = 0;
 global seen: Array<Player> = [];
 player mine: Number = 0;
 
-const EXPECTED: Number = 61;
+const EXPECTED: Number = 65;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -256,6 +256,29 @@ rule "Players" on each_player(team: All, player: All) {
     wait(0.1);
     mine = slot_of(event_player()) + one;
     seen.push(event_player());
+}
+
+// The world: actions change what values read. An optimisation that moves
+// a read of the world across an action that changes it fails here.
+rule "World" {
+    wait(0.2);
+    let p = all_players()[1];
+    resurrect(p);
+    let d0 = distance_between(position_of(p), vector(0, 0, 0)) + health(p);
+    damage(p, null, 30);
+    teleport(p, vector(3, 4, 0));
+    let d1 = distance_between(position_of(p), vector(0, 0, 0)) + health(p);
+    check(d1 == 5 + 170, "damage and teleport");
+    check(d0 != d1, "world read again after a change");
+    total = 0;
+    for i in 0..3 {
+        heal(p, null, 10);
+        total += health(p);
+    }
+    check(total == 180 + 190 + 200, "heal in a loop");
+    kill(p, null);
+    check(!is_alive(p) && health(p) == 0, "kill");
+    resurrect(p);
 }
 
 rule "Report" {

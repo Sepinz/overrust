@@ -1,0 +1,1941 @@
+settings
+{
+	main
+	{
+		Description: "OverRust server-load calibration. Wait about 2 minutes without moving, then send a screenshot."
+	}
+	modes
+	{
+		Skirmish
+		{
+		}
+		General
+		{
+			Game Mode Start: Immediately
+		}
+	}
+}
+
+variables
+{
+	global:
+		0: stage
+		1: a
+		2: b
+		3: x
+		4: i
+		5: j
+		6: sum
+		7: mean
+		8: avg
+		9: peak
+		10: gate
+		11: arr
+}
+
+subroutines
+{
+	0: s
+}
+
+rule("s")
+{
+	event
+	{
+		Subroutine;
+		s;
+	}
+}
+
+rule("OverRust runtime calibration")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Global.a = 3;
+		Global.b = 4;
+		Global.mean = Empty Array;
+		Global.avg = Empty Array;
+		Global.peak = Empty Array;
+		Wait Until(Is Alive(Host Player), 99999);
+		Create HUD Text(All Players(All Teams), Custom String("OverRust server-load calibration   stage {0} of {1}", Global.stage, 14), Custom String("keep still for about 2 minutes, then take a screenshot"), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.stage = 0;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[0] = Global.sum / 16;
+		Global.avg[0] = Server Load Average;
+		Global.peak[0] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} idle   mean {1}   avg {2}", 0, Global.mean[0], Global.avg[0]), Left, 0, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 1;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[1] = Global.sum / 16;
+		Global.avg[1] = Server Load Average;
+		Global.peak[1] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} empty loop   mean {1}   avg {2}", 1, Global.mean[1], Global.avg[1]), Left, 1, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 2;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[2] = Global.sum / 16;
+		Global.avg[2] = Server Load Average;
+		Global.peak[2] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} x = 1   mean {1}   avg {2}", 2, Global.mean[2], Global.avg[2]), Left, 2, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 3;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[3] = Global.sum / 16;
+		Global.avg[3] = Server Load Average;
+		Global.peak[3] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} x = a + b   mean {1}   avg {2}", 3, Global.mean[3], Global.avg[3]), Left, 3, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 4;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[4] = Global.sum / 16;
+		Global.avg[4] = Server Load Average;
+		Global.peak[4] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} x = a+b+a+b+a   mean {1}   avg {2}", 4, Global.mean[4], Global.avg[4]), Left, 4, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 5;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[5] = Global.sum / 16;
+		Global.avg[5] = Server Load Average;
+		Global.peak[5] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} call empty subroutine   mean {1}   avg {2}", 5, Global.mean[5], Global.avg[5]), Left, 5, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 6;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[6] = Global.sum / 16;
+		Global.avg[6] = Server Load Average;
+		Global.peak[6] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} If a == b / End   mean {1}   avg {2}", 6, Global.mean[6], Global.avg[6]), Left, 6, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 7;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[7] = Global.sum / 16;
+		Global.avg[7] = Server Load Average;
+		Global.peak[7] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} custom string   mean {1}   avg {2}", 7, Global.mean[7], Global.avg[7]), Left, 7, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 8;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[8] = Global.sum / 16;
+		Global.avg[8] = Server Load Average;
+		Global.peak[8] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} distance between   mean {1}   avg {2}", 8, Global.mean[8], Global.avg[8]), Left, 8, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 9;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[9] = Global.sum / 16;
+		Global.avg[9] = Server Load Average;
+		Global.peak[9] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} filter all players   mean {1}   avg {2}", 9, Global.mean[9], Global.avg[9]), Left, 9, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 10;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[10] = Global.sum / 16;
+		Global.avg[10] = Server Load Average;
+		Global.peak[10] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} count of all players   mean {1}   avg {2}", 10, Global.mean[10], Global.avg[10]), Left, 10, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 11;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[11] = Global.sum / 16;
+		Global.avg[11] = Server Load Average;
+		Global.peak[11] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} x = a (array of 10)   mean {1}   avg {2}", 11, Global.mean[11], Global.avg[11]), Left, 11, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 12;
+		Global.gate = 1;
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[12] = Global.sum / 16;
+		Global.avg[12] = Server Load Average;
+		Global.peak[12] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} conditions: gate open   mean {1}   avg {2}", 12, Global.mean[12], Global.avg[12]), Left, 12, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 13;
+		Global.gate = 0;
+		Create Dummy Bot(Hero(Zenyatta), Team 2, 1, Position Of(Host Player) + Vector(2, 0, 3), Vector(0, 0, 1));
+		Create Dummy Bot(Hero(Zenyatta), Team 2, 2, Position Of(Host Player) + Vector(4, 0, 3), Vector(0, 0, 1));
+		Create Dummy Bot(Hero(Zenyatta), Team 2, 3, Position Of(Host Player) + Vector(6, 0, 3), Vector(0, 0, 1));
+		Create Dummy Bot(Hero(Zenyatta), Team 2, 4, Position Of(Host Player) + Vector(8, 0, 3), Vector(0, 0, 1));
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[13] = Global.sum / 16;
+		Global.avg[13] = Server Load Average;
+		Global.peak[13] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} 4 Zenyatta bots   mean {1}   avg {2}", 13, Global.mean[13], Global.avg[13]), Left, 13, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 14;
+		Destroy All Dummy Bots;
+		Wait(1, Ignore Condition);
+		Create Dummy Bot(Hero(Ana), Team 2, 1, Position Of(Host Player) + Vector(2, 0, 3), Vector(0, 0, 1));
+		Create Dummy Bot(Hero(Ana), Team 2, 2, Position Of(Host Player) + Vector(4, 0, 3), Vector(0, 0, 1));
+		Create Dummy Bot(Hero(Ana), Team 2, 3, Position Of(Host Player) + Vector(6, 0, 3), Vector(0, 0, 1));
+		Create Dummy Bot(Hero(Ana), Team 2, 4, Position Of(Host Player) + Vector(8, 0, 3), Vector(0, 0, 1));
+		Wait(4, Ignore Condition);
+		Global.sum = 0;
+		For Global Variable(j, 0, 16, 1);
+			Wait(0.25, Ignore Condition);
+			Global.sum += Server Load;
+		End;
+		Global.mean[14] = Global.sum / 16;
+		Global.avg[14] = Server Load Average;
+		Global.peak[14] = Server Load Peak;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("S{0} 4 Ana bots   mean {1}   avg {2}", 14, Global.mean[14], Global.avg[14]), Left, 14, Color(White), Color(White), Color(Sky Blue), Visible To and String, Default Visibility);
+		Global.stage = 99;
+		Destroy All Dummy Bots;
+		Create HUD Text(All Players(All Teams), Custom String("done: please send a screenshot"), Null, Null, Top, 1, Color(Green), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}
+
+rule("load S1: empty loop")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 1;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("load S2: x = 1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 2;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+			Global.x = 1;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("load S3: x = a + b")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 3;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+			Global.x = Global.a + Global.b;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("load S4: x = a+b+a+b+a")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 4;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+			Global.x = Global.a + Global.b + Global.a + Global.b + Global.a;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("load S5: call empty subroutine")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 5;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+			Call Subroutine(s);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("load S6: If a == b / End")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 6;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+			If(Global.a == Global.b);
+			End;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("load S7: custom string")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 7;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+			Global.x = Custom String("{0}", Global.a);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("load S8: distance between")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 8;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+			Global.x = Distance Between(Vector(1, 2, 3), Vector(4, 5, 6));
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("load S9: filter all players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 9;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+			Global.x = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("load S10: count of all players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 10;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+			Global.x = Count Of(All Players(All Teams));
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("load S11: x = a (array of 10)")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.stage == 11;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 100, 1);
+			Global.x = Global.arr;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("gated 0")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 3")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 4")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 5")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 6")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 8")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 9")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 10")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 11")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 12")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 13")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 14")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 15")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 16")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 17")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 18")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 19")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 20")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 21")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 22")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 23")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 24")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 25")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 26")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 27")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 28")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 29")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 30")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 31")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 32")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 33")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 34")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 35")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 36")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 37")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 38")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 39")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 40")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 41")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 42")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 43")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 44")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 45")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 46")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 47")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 48")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("gated 49")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gate == 1;
+		Distance Between(Vector(Global.a, 2, 3), Vector(4, 5, 6)) + Distance Between(Vector(Global.b, 5, 4), Vector(1, 2, 3)) == -1;
+	}
+}
+
+rule("ana 0")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 1")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 2")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 3")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 4")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 5")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 6")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 7")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 8")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 9")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 10")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 11")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 12")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 13")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 14")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 15")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 16")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 17")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 18")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 19")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 20")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 21")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 22")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 23")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 24")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 25")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 26")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 27")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 28")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 29")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 30")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 31")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 32")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 33")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 34")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 35")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 36")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 37")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 38")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 39")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 40")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 41")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 42")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 43")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 44")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 45")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 46")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 47")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 48")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}
+
+rule("ana 49")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+
+	conditions
+	{
+		Distance Between(Position Of(Event Player), Vector(1, 2, 3)) + Distance Between(Position Of(Event Player), Vector(3, 2, 1)) == -1;
+	}
+}

@@ -87,7 +87,7 @@ pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> All
             .locals
             .iter()
             .enumerate()
-            .filter(|(_, x)| x.scope == scope)
+            .filter(|(_, x)| x.scope == scope && !x.removed)
             .collect();
         let mut assigned: Vec<(usize, String, bool, u32)> = Vec::new(); // (local, name, ephemeral, slot-key)
 

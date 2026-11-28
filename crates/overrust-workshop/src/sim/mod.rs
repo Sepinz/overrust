@@ -24,12 +24,13 @@
 mod eval;
 mod exec;
 pub mod value;
+mod world;
 
 use crate::ir::{EventHeader, Program};
 use crate::special::Special;
 use eval::Op;
 use exec::{Ins, Thread, Turn, Wait};
-use overrust_catalog::{ActionId, Catalog, ValueId, catalog};
+use overrust_catalog::{ActionId, Catalog, catalog};
 pub use value::Value;
 
 /// Seconds per server tick.
@@ -45,6 +46,10 @@ pub struct SimPlayer {
     /// Variant of the Hero enum.
     pub hero: u16,
     pub alive: bool,
+    /// World state that actions change (`world.rs`).
+    pub health: f64,
+    pub max_health: f64,
+    pub position: [f64; 3],
 }
 
 #[derive(Clone, Debug)]
@@ -64,11 +69,18 @@ pub struct Config {
 impl Default for Config {
     /// Ten seconds with two players in each team.
     fn default() -> Config {
-        let p = |slot, team, hero| SimPlayer {
+        let p = |slot: u8, team: u8, hero| SimPlayer {
             slot,
             team,
             hero,
             alive: true,
+            health: 200.0,
+            max_health: 200.0,
+            position: [
+                10.0 * f64::from(team) + 3.0 * f64::from(slot),
+                0.0,
+                5.0 * f64::from(slot) - 7.0,
+            ],
         };
         Config {
             ticks: 625,
@@ -121,6 +133,19 @@ pub struct Cost {
     /// Actions and values in the busiest tick.
     pub peak_actions: u64,
     pub peak_values: u64,
+    /// Evaluations of a rule's condition list, and the values they took.
+    pub condition_checks: u64,
+    pub condition_values: u64,
+}
+
+/// Work attributed to one rule: its actions, including the subroutines it
+/// calls, and its conditions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RuleWork {
+    pub actions: u64,
+    pub values: u64,
+    pub condition_checks: u64,
+    pub condition_values: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -132,6 +157,8 @@ pub struct Outcome {
     pub players: Vec<Vec<(String, Value)>>,
     pub stop: Option<Stop>,
     pub cost: Cost,
+    /// Work per rule, by rule index (subroutines are rules too).
+    pub rules: Vec<RuleWork>,
 }
 
 /// Action ids the interpreter dispatches on.
@@ -209,7 +236,6 @@ pub(crate) struct Sim<'p> {
     cat: &'static Catalog,
     ops: &'static [Op],
     acts: Acts,
-    position_of: ValueId,
     world: Vec<SimPlayer>,
     seed: u64,
     rng: u64,
@@ -233,6 +259,12 @@ pub(crate) struct Sim<'p> {
     tick_values: u64,
     /// Executions per action list entry, when profiling.
     profile: Option<Vec<Vec<u64>>>,
+    /// Rule each action list belongs to, the rule whose work is being
+    /// counted, and the counts.
+    code_rule: Vec<usize>,
+    current: usize,
+    in_conditions: bool,
+    work: Vec<RuleWork>,
 }
 
 /// Runs a program and returns what it did.
@@ -340,7 +372,6 @@ impl<'p> Sim<'p> {
             cat,
             ops: eval::ops(),
             acts: Acts::load(sp, cat),
-            position_of: cat.must_value("position_of"),
             world: cfg.players.iter().copied().take(255).collect(),
             seed: cfg.seed,
             rng: cfg.seed | 1,
@@ -360,8 +391,12 @@ impl<'p> Sim<'p> {
             tick_actions: 0,
             tick_values: 0,
             profile: None,
+            code_rule: Vec::new(),
+            current: 0,
+            in_conditions: false,
+            work: vec![RuleWork::default(); prog.rules.len()],
         };
-        for r in &prog.rules {
+        for (ri, r) in prog.rules.iter().enumerate() {
             if r.disabled {
                 s.rule_code.push(None);
                 continue;
@@ -370,6 +405,7 @@ impl<'p> Sim<'p> {
             s.code
                 .push(exec::flatten(&r.actions, sp.r#break, sp.r#continue));
             s.rule_code.push(Some(at));
+            s.code_rule.push(ri);
             if let EventHeader::Subroutine(i) = r.event {
                 let i = usize::from(i.0);
                 if s.subs.len() <= i {
@@ -531,15 +567,26 @@ impl<'p> Sim<'p> {
 
     pub(crate) fn conditions(&mut self, rule: usize, ev: Option<u8>) -> bool {
         let prog = self.prog;
-        prog.rules[rule]
+        let saved = (self.current, self.in_conditions);
+        (self.current, self.in_conditions) = (rule, true);
+        self.cost.condition_checks += 1;
+        if let Some(w) = self.work.get_mut(rule) {
+            w.condition_checks += 1;
+        }
+        let ok = prog.rules[rule]
             .conditions
             .iter()
-            .all(|&c| self.eval(c, ev).truthy())
+            .all(|&c| self.eval(c, ev).truthy());
+        (self.current, self.in_conditions) = saved;
+        ok
     }
 
     pub(crate) fn count_action(&mut self) -> bool {
         self.cost.actions += 1;
         self.tick_actions += 1;
+        if let Some(w) = self.work.get_mut(self.current) {
+            w.actions += 1;
+        }
         if self.tick_actions > self.max_actions {
             self.stop = Some(Stop::ActionLimit { tick: self.tick });
             return false;
@@ -550,6 +597,15 @@ impl<'p> Sim<'p> {
     pub(crate) fn count_value(&mut self) {
         self.cost.values += 1;
         self.tick_values += 1;
+        let w = self.work.get_mut(self.current);
+        if self.in_conditions {
+            self.cost.condition_values += 1;
+            if let Some(w) = w {
+                w.condition_values += 1;
+            }
+        } else if let Some(w) = w {
+            w.values += 1;
+        }
     }
 
     pub(crate) fn random(&mut self) -> u64 {
@@ -624,6 +680,7 @@ impl<'p> Sim<'p> {
             players,
             stop: self.stop,
             cost: self.cost,
+            rules: self.work,
         }
     }
 }
