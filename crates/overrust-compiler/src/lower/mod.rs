@@ -8,6 +8,7 @@
 //! Workshop variables afterwards by [`crate::alloc`].
 
 mod call;
+mod cont;
 mod expr;
 mod stmt;
 mod strings;

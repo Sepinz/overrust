@@ -1,0 +1,149 @@
+variables
+{
+	global:
+		0: n
+		1: a
+		2: b
+		3: i
+		4: i_2
+		5: i_3
+		6: j
+		7: i_4
+		8: i_5
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.n = 0;
+		Global.a = 0;
+		Global.b = 0;
+	}
+}
+
+rule("plain continue drops dead code")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 5, 1);
+			Global.n += 1;
+	}
+}
+
+rule("if continue becomes if not")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		For Global Variable(i_2, 0, 5, 1);
+			If(Global.i_2 != Global.a);
+				Global.n += Global.i_2;
+				Wait(0.1, Ignore Condition);
+			End;
+	}
+}
+
+rule("both branches fall through")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		For Global Variable(i_3, 0, 5, 1);
+			If(Global.i_3 == Global.a);
+				Global.n += 1;
+				Global.n += 10;
+			Else If(Global.i_3 == Global.b);
+			Else;
+				Global.n += 2;
+				Global.n += 10;
+			End;
+	}
+}
+
+rule("nested if and later continue")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		While(Global.n < 10);
+			Global.n += 1;
+			If(Global.n > Global.a);
+				If(Global.n != Global.b);
+					Global.a += 1;
+				End;
+				If(Global.a != 3);
+					Global.b += 1;
+					Wait(0.1, Ignore Condition);
+				End;
+			Else;
+				If(Global.a != 3);
+					Global.b += 1;
+					Wait(0.1, Ignore Condition);
+				End;
+			End;
+	}
+}
+
+rule("inner loop keeps its own continue")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		For Global Variable(i_4, 0, 3, 1);
+			For Global Variable(j, 0, 3, 1);
+				If(Global.j != 1);
+					Global.n += Global.j;
+				End;
+			End;
+			If(Global.i_4 != 1);
+				Global.n += 100;
+			End;
+	}
+}
+
+rule("continue in match")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		For Global Variable(i_5, 0, 4, 1);
+			If(Global.i_5 == 1);
+			Else If(Global.i_5 == 2);
+				Global.n += 2;
+				Global.n += 1;
+			Else;
+				Global.n += 1;
+			End;
+	}
+}

@@ -16,7 +16,7 @@
 // starts at once. If the game ignores this block, see verify/README.md.
 settings {
     main {
-        Description: "OverRust verification mode. Wait about 15 seconds for the report."
+        Description: "OverRust verification mode. Step out of the spawn room, then wait about 15 seconds for the report."
     }
     modes {
         Skirmish {
@@ -99,6 +99,19 @@ fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
     }
 }
 
+/// A check whose event never fired, so it could not be judged.
+fn inconclusive(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("??     {}", label),
+        subheader: detail,
+        location: HudLocation::Left,
+        sort_order: row,
+        header_color: Color::Yellow,
+        subheader_color: Color::Gray,
+    );
+}
+
 /// An informational row: a measured value, no pass/fail.
 fn info(row: Number, label: String, detail: String) {
     create_hud_text(
@@ -167,6 +180,17 @@ rule "test: return" on each_player(team: All, player: All) when event_player() =
 
 rule "OverRust verification" {
     disable_built_in_game_mode_completion();
+    // Spawn rooms protect players from damage, which would spoil the
+    // Damage and Heal checks, so the bots must be created outside.
+    create_hud_text(
+        visible_to: all_players(),
+        header: "OverRust verification: step out of the spawn room to start",
+        location: HudLocation::Top,
+        header_color: Color::Yellow,
+    );
+    wait(1);
+    wait_until(!is_in_spawn_room(host_player()), 9999);
+    destroy_all_hud_text();
     create_hud_text(
         visible_to: all_players(),
         header: format!("OverRust verification   {} passed   {} failed", passed, failed),
@@ -229,6 +253,7 @@ rule "OverRust verification" {
     // read immediately after the action, with no wait in between; it must
     // still be 0. The later check that it became 1 shows the event fired.
     probe_damage = 0;
+    let hp_before = health(bot);
     damage(bot, null, 50);
     let dmg_seen = probe_damage;
     probe_heal = 0;
@@ -240,14 +265,28 @@ rule "OverRust verification" {
     probe_start = 0;
     start_rule(started_rule, StartRuleBehavior::RestartRule);
     let start_seen = probe_start;
+    wait(1);
+    let hp_after = health(bot);
     probe_kill = 0;
     kill(bot, null);
     let kill_seen = probe_kill;
     wait(1);
-    report(1, 1, "A1  Damage does not interrupt the rule", dmg_seen == 0 && probe_damage == 1,
-        format!("seen during: {}   after wait: {}", dmg_seen, probe_damage));
-    report(2, 1, "A1  Heal does not interrupt the rule", heal_seen == 0 && probe_heal == 1,
-        format!("seen during: {}   after wait: {}", heal_seen, probe_heal));
+    // If the event never fired (for example the bot could not be hurt),
+    // the check says nothing about A1: show it as inconclusive.
+    if probe_damage == 1 {
+        report(1, 1, "A1  Damage does not interrupt the rule", dmg_seen == 0,
+            format!("seen during: {}   health {} -> {}", dmg_seen, hp_before, hp_after));
+    } else {
+        inconclusive(1, "A1  Damage: the damage event never fired",
+            format!("health {} -> {}", hp_before, hp_after));
+    }
+    if probe_heal == 1 {
+        report(2, 1, "A1  Heal does not interrupt the rule", heal_seen == 0,
+            format!("seen during: {}   health {} -> {}", heal_seen, hp_before, hp_after));
+    } else {
+        inconclusive(2, "A1  Heal: the healing event never fired",
+            format!("health {} -> {}", hp_before, hp_after));
+    }
     report(3, 1, "A1  Kill does not interrupt the rule", kill_seen == 0 && probe_kill == 1,
         format!("seen during: {}   after wait: {}", kill_seen, probe_kill));
     report(4, 1, "A1  conditions are not re-checked mid-rule", cond_seen == 0 && probe_cond == 1,
@@ -287,9 +326,10 @@ rule "OverRust verification" {
     s /= 5;
     report(23, 1024, "E3  **= %= += *= -= /=", pow_ok && mod_ok && s == 2, format!("((3^2 % 4 + 7) * 2 - 6) / 5 = {}", s));
 
-    // E4: `continue` (Workshop Continue), without and with a preceding If.
-    // `spins` stops a loop that never ends (if Continue does not advance
-    // the counter), so the game is not shut down for excessive load.
+    // E4: `continue`, without and with a preceding If. The Workshop's own
+    // `Continue` hangs inside an `If` (this check shut the server down on
+    // 2026-11-28), so OverRust no longer emits it: these check the
+    // rewrite. `spins` still stops a loop that would never end.
     stage = 7;
     let plain = 0;
     let spins = 0;

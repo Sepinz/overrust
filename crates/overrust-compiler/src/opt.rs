@@ -538,6 +538,16 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                 if else_b.is_none() && branches.iter().all(|(_, b)| b.is_empty()) {
                     continue;
                 }
+                // `if c {} else { B }` -> `if !c { B }` (an Else costs as much
+                // as a Not, and the Not often folds into a comparison).
+                if branches.len() == 1
+                    && branches[0].1.is_empty()
+                    && let Some(e) = else_b.take()
+                {
+                    let not = b.sp.not;
+                    let c = b.value(not, &[branches[0].0]);
+                    branches[0] = (f.fold(b, c), e);
+                }
                 // `if !c { A } else { B }` -> `if c { B } else { A }` (saves a Not).
                 if branches.len() == 1
                     && let (Expr::Value(v, args), Some(_)) =

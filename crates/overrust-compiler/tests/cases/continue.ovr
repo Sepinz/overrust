@@ -1,0 +1,80 @@
+// `continue` never becomes a Workshop `Continue` (it hangs inside an `If`,
+// check E4b): the code after it moves into the branches that fall through.
+
+global n: Number = 0;
+global a: Number = 0;
+global b: Number = 0;
+
+rule "plain continue drops dead code" {
+    for i in 0..5 {
+        n += 1;
+        continue;
+        n += 100;
+    }
+}
+
+rule "if continue becomes if not" {
+    for i in 0..5 {
+        if i == a {
+            continue;
+        }
+        n += i;
+        wait(0.1);
+    }
+}
+
+rule "both branches fall through" {
+    for i in 0..5 {
+        if i == a {
+            n += 1;
+        } else if i == b {
+            continue;
+        } else {
+            n += 2;
+        }
+        n += 10;
+    }
+}
+
+rule "nested if and later continue" {
+    while n < 10 {
+        n += 1;
+        if n > a {
+            if n == b {
+                continue;
+            }
+            a += 1;
+        }
+        if a == 3 {
+            continue;
+        }
+        b += 1;
+        wait(0.1);
+    }
+}
+
+rule "inner loop keeps its own continue" {
+    for i in 0..3 {
+        for j in 0..3 {
+            if j == 1 {
+                continue;
+            }
+            n += j;
+        }
+        if i == 1 {
+            continue;
+        }
+        n += 100;
+    }
+}
+
+rule "continue in match" {
+    for i in 0..4 {
+        match i {
+            1 => { continue; }
+            2 => n += 2,
+            _ => {}
+        }
+        n += 1;
+    }
+}

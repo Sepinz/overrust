@@ -22,6 +22,9 @@ _Last updated: 2026-11-28._
   dropping zero initialisers, named vector constants, `x[0]` → `First Of`,
   folding division/modulo by zero and out-of-range indexing, and writing
   integer constants into format strings.
+* `continue` never emits the Workshop `Continue`, which hangs inside an
+  `If` (found in game, 2026-11-28): the statements after an `if` that
+  continues move into the branches that fall through.
 * `x = x op y` (also `a[i] = a[i] + y`, and `y op x` for commutative
   operators) is emitted as one Modify action. Not when the index is random.
 * A function may end in an `if … { a } else { b }` value; such functions

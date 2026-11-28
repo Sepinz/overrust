@@ -35,10 +35,14 @@ current.
 4. **Start.** Leave the settings screens and press **Start** in the lobby.
    Pick any hero when asked.
 
-5. **Wait about 15 seconds.** Two Ana bots appear next to you, get damaged,
+5. **Step out of the spawn room.** A yellow line at the top asks you to.
+   The checks start as soon as you are outside (the spawn room protects
+   players from damage, which would spoil two checks).
+
+6. **Wait about 15 seconds.** Two Ana bots appear next to you, get damaged,
    healed and killed. That is the test running. Do not move far away.
 
-6. **Read the result.** At the top of the screen you will see:
+7. **Read the result.** At the top of the screen you will see:
 
    ```
    OverRust verification   N passed   M failed
@@ -48,9 +52,10 @@ current.
    The `/ 1` means the run finished (it shows `/ 0` while it is still
    running). `stage` counts up as the checks run (1 to 13); if the game
    stops early, the last stage you saw says which check was running. On the left there is one row per check, green **PASS**, red
-   **FAIL**, or blue **INFO**.
+   **FAIL**, blue **INFO**, or yellow **??** (a check that could not run,
+   for example because the bot could not be damaged).
 
-7. **Send the results back.** A screenshot of the whole screen is ideal
+8. **Send the results back.** A screenshot of the whole screen is ideal
    (press `Print Screen`, or the Game Bar's screenshot button). If that is
    awkward, the **report code** number plus the five blue **INFO** lines are
    enough.
@@ -88,9 +93,9 @@ number says which checks failed. `0` means everything passed.
 | E4a | 2048 | `continue` works in a loop. |
 | E4b | 4096 | `continue` works after an `If` inside a loop. |
 
-E4a and E4b stop their loop after 20 passes. A count above 5 (E4a) or
-`loop passes: 21` (E4b) means `Continue` restarts the loop without
-advancing its counter.
+The Workshop's own `Continue` action hangs when it is inside an `If`
+(found by E4b on 2026-11-28), so OverRust never emits it. E4a and E4b now
+check OverRust's replacement. Their loops still stop after 20 passes.
 | E6 | 8192 | `Call Subroutine` runs the subroutine to completion before the next action. |
 | E7 | 16384 | `match`, else-if chains and the ternary pick the right branch. |
 | E8 | 32768 | Array push / remove / remove-at / index assignment work. |

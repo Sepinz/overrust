@@ -27,6 +27,12 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// Lowers a loop body, without `Continue` actions (see [`super::cont`]).
+    fn loop_body(&mut self, b: &Block) -> Vec<Stmt> {
+        let body = self.sub_block(b);
+        super::cont::eliminate(body, self.sp.r#continue)
+    }
+
     /// Lowers a nested block into its own statement list.
     pub fn sub_block(&mut self, b: &Block) -> Vec<Stmt> {
         self.blocks.push(Vec::new());
@@ -45,7 +51,7 @@ impl<'a> Lowerer<'a> {
             StmtKind::While { cond, body } => {
                 self.begin_loop();
                 let c = self.loop_cond(*cond);
-                let body = self.sub_block(body);
+                let body = self.loop_body(body);
                 self.warn_if_no_wait(&body, s.span);
                 self.emit(Stmt::While { cond: c, body });
                 self.end_loop();
@@ -53,7 +59,7 @@ impl<'a> Lowerer<'a> {
             StmtKind::Loop { body } => {
                 let c = self.b.bool(true);
                 self.begin_loop();
-                let body = self.sub_block(body);
+                let body = self.loop_body(body);
                 self.warn_if_no_wait(&body, s.span);
                 self.emit(Stmt::While { cond: c, body });
                 self.end_loop();
@@ -599,7 +605,7 @@ impl<'a> Lowerer<'a> {
                 };
                 let l = self.new_local(var.sym, Type::NUMBER);
                 self.bind(var.sym, Binding::Local(l));
-                let body = self.sub_block(body);
+                let body = self.loop_body(body);
                 let (player, v) = self.for_var(l);
                 self.touch_local(l);
                 self.emit(Stmt::For {
@@ -646,7 +652,7 @@ impl<'a> Lowerer<'a> {
                 let elem = self.b.value(via, &[arr, ir]);
                 self.push_scope();
                 self.bind(var.sym, Binding::Value(elem, at.elem()));
-                let body = self.sub_block(body);
+                let body = self.loop_body(body);
                 // `elem` reads `__i` (and `__iter`) without `read_local`.
                 self.touch_local(i);
                 let iter_sym = self.int.intern("__iter");
