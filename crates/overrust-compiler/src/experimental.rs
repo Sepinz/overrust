@@ -6,26 +6,21 @@
 
 /// Switches for optimisations that depend on unverified assumptions.
 ///
-/// Promoted to defaults after passing in game (2026-11-28): zero
+/// Every optimisation added so far has passed its check in game
+/// (2026-11-28) and is on by default: shared temporaries (A1), zero
 /// initialisers (A2), named vectors (A3), `First Of` (A4), division by
-/// zero (A5), out-of-range indexing (A6), numbers in format strings (A8).
+/// zero (A5), out-of-range indexing (A6), omitted `End`s (A7), numbers in
+/// format strings (A8). New unverified optimisations get a field here, an
+/// entry in [`FLAGS`] and a check in `verify/`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Experimental {
-    /// Locals not live across a wait share variables across rules.
-    /// Assumes no action runs another rule's actions synchronously.
-    pub shared_temps: bool,
-}
+pub struct Experimental {}
 
 /// `(flag name, verification check id, description)`.
-pub const FLAGS: &[(&str, &str, &str)] = &[(
-    "shared-temps",
-    "A1",
-    "share temporaries across rules (atomicity between waits)",
-)];
+pub const FLAGS: &[(&str, &str, &str)] = &[];
 
 impl Experimental {
     pub fn all() -> Self {
-        Experimental { shared_temps: true }
+        Experimental {}
     }
 
     /// Enables a flag by name (`all` enables every flag). Returns false for
@@ -33,7 +28,6 @@ impl Experimental {
     pub fn enable(&mut self, name: &str) -> bool {
         match name {
             "all" => *self = Self::all(),
-            "shared-temps" => self.shared_temps = true,
             _ => return false,
         }
         true
@@ -41,15 +35,10 @@ impl Experimental {
 
     /// Names of the enabled flags.
     pub fn enabled(&self) -> Vec<&'static str> {
-        let on = [self.shared_temps];
-        FLAGS
-            .iter()
-            .zip(on)
-            .filter(|(_, on)| *on)
-            .map(|((n, _, _), _)| *n)
-            .collect()
+        Vec::new()
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -21,8 +21,10 @@ _Last updated: 2026-11-28._
   `x[0]` → `First Of` (A4), folding division/modulo by zero (A5) and
   out-of-range indexing (A6), writing integer constants into format
   strings (A8), and folding negative modulo with truncation (I1).
-* Experimental optimisations (`--experimental`, off by default until the
-  verification mode confirms them): cross-rule shared temporaries (A1).
+* Cross-rule shared temporaries: locals not live across a wait share
+  variables across rules (verified in game, check A1, 2026-11-28).
+* Experimental optimisations (`--experimental`): none at the moment; new
+  optimisations that rest on unverified game behaviour start there.
 * `continue` never emits the Workshop `Continue`, which hangs inside an
   `If` (found in game, 2026-11-28): the statements after an `if` that
   continues move into the branches that fall through.
@@ -60,9 +62,10 @@ Until a check passes, the matching optimisation stays behind
 
 Measured in game on 2026-11-28 (verification run, 20 of 20 checks
 passed): `-7 % 3` is -1 (truncated), `16777216 + 1` is 16777216 (32-bit
-numbers), `sqrt(-4)` is 0, `0.1 * 3` displays as 0.30. Still open: A1
-Damage and Heal (their events never fired with no source), and how the
-I5 element count compares with the editor's.
+numbers), `sqrt(-4)` is 0, `0.1 * 3` displays as 0.30. `Damage` and
+`Heal` with no source change health but fire no event; with a player as
+the source they fire, after the rule waits (A1 passed, 22 of 22 checks).
+Still open: how the I5 element count compares with the editor's.
 
 Still checked only by hand: whether every golden output imports without
 errors (paste `tests/cases/*.ow`).
@@ -74,10 +77,6 @@ errors (paste `tests/cases/*.ow`).
   across the function and is conservative.
 * Expression functions duplicate expensive arguments when inlined.
 * A single-use local is still stored in a variable (it could be substituted).
-* Without `--experimental shared-temps`, every loop counter and temporary
-  has variables of its own per rule, so very large modes (about 1,000
-  rules with loops) run out of the 128 globals (E0500). Verification check
-  A1 decides whether sharing becomes the default.
 * `!is_alive(p)` is not rewritten to `is_dead(p)`: whether the two agree
   for players that do not exist is unverified.
 * No localisation: output uses English Workshop names.
@@ -85,9 +84,7 @@ errors (paste `tests/cases/*.ow`).
 
 ## Roadmap (in priority order)
 
-1. Settle A1 (Damage/Heal events never fired with no source; the
-   verification mode now also tries the bot and the host as sources), then
-   decide on `shared-temps`.
+1. Compare the I5 element-count prediction with the Workshop editor.
 2. Benchmarks against OverPy 9.7.x (compile time, RSS, element count of
    equivalent programs); harness in `bench/`.
 3. Single-use local substitution; common

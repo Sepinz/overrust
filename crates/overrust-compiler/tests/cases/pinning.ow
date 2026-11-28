@@ -1,8 +1,8 @@
 variables
 {
 	global:
-		0: a
-		1: b
+		0: _tmp0
+		1: a
 }
 
 rule("pinned")
@@ -16,7 +16,7 @@ rule("pinned")
 	{
 		Global.a = 1 + Random Real(0, 1);
 		Create HUD Text(All Players(All Teams), Global.a, Null, Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
-		Global.b = 2 + Random Real(0, 1);
-		Small Message(All Players(All Teams), Global.b);
+		Global._tmp0 = 2 + Random Real(0, 1);
+		Small Message(All Players(All Teams), Global._tmp0);
 	}
 }

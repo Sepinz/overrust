@@ -158,12 +158,7 @@ pub fn compile(
     timings.optimize = t.elapsed();
 
     let t = Instant::now();
-    let alloc = alloc::allocate(
-        &mut lowered,
-        &int,
-        &mut diags,
-        opts.experimental.shared_temps,
-    );
+    let alloc = alloc::allocate(&mut lowered, &int, &mut diags);
     timings.alloc = t.elapsed();
     if diags.has_errors() {
         return fail(diags, timings);

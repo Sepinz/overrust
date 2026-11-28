@@ -102,8 +102,8 @@ check OverRust's replacement. Their loops still stop after 20 passes.
 | E9 | 65536 | Filter / sort / map closures work. |
 
 The `A` ids match OverRust's optimisations that rest on game behaviour.
-A2 to A8 passed on 2026-11-28 and are now on by default; A1 is still an
-experimental flag (`overrust --experimental help`).
+All of them (A1 to A8) passed on 2026-11-28 and are on by default. Re-run
+the mode after a major game update to check they still hold.
 
 The INFO rows are measurements without a right answer:
 

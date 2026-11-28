@@ -65,9 +65,9 @@ Timing note: in timed runs every tool writes the program to stdout, which is dis
 analysed `.ow` file comes from a separate, untimed run. Writing a fresh small output file
 added 10-35 ms of content-dependent file-system/antivirus latency on the reference machine,
 which would have distorted the start-up numbers. OverRust is benchmarked as a snapshot copy
-(`bench/out/tools/overrust.exe`), and it runs three times: with default flags, with
-`--experimental shared-temps`, and with `--experimental all` (every optimisation that waits on
-in-game verification).
+(`bench/out/tools/overrust.exe`), and it runs with default flags and with
+`--experimental all` (every optimisation that waits on in-game verification; none at the
+moment, since all have passed).
 
 ## Files
 

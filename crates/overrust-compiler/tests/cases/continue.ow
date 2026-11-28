@@ -4,12 +4,9 @@ variables
 		0: n
 		1: a
 		2: b
-		3: i
-		4: i_2
-		5: i_3
-		6: j
-		7: i_4
-		8: i_5
+		3: _tmp0
+		4: _tmp1
+		5: i
 }
 
 rule("plain continue drops dead code")
@@ -21,7 +18,7 @@ rule("plain continue drops dead code")
 
 	actions
 	{
-		For Global Variable(i, 0, 5, 1);
+		For Global Variable(_tmp0, 0, 5, 1);
 			Global.n += 1;
 	}
 }
@@ -35,9 +32,9 @@ rule("if continue becomes if not")
 
 	actions
 	{
-		For Global Variable(i_2, 0, 5, 1);
-			If(Global.i_2 != Global.a);
-				Global.n += Global.i_2;
+		For Global Variable(i, 0, 5, 1);
+			If(Global.i != Global.a);
+				Global.n += Global.i;
 				Wait(0.1, Ignore Condition);
 			End;
 	}
@@ -52,11 +49,11 @@ rule("both branches fall through")
 
 	actions
 	{
-		For Global Variable(i_3, 0, 5, 1);
-			If(Global.i_3 == Global.a);
+		For Global Variable(_tmp0, 0, 5, 1);
+			If(Global._tmp0 == Global.a);
 				Global.n += 1;
 				Global.n += 10;
-			Else If(Global.i_3 == Global.b);
+			Else If(Global._tmp0 == Global.b);
 			Else;
 				Global.n += 2;
 				Global.n += 10;
@@ -101,13 +98,13 @@ rule("inner loop keeps its own continue")
 
 	actions
 	{
-		For Global Variable(i_4, 0, 3, 1);
-			For Global Variable(j, 0, 3, 1);
-				If(Global.j != 1);
-					Global.n += Global.j;
+		For Global Variable(_tmp1, 0, 3, 1);
+			For Global Variable(_tmp0, 0, 3, 1);
+				If(Global._tmp0 != 1);
+					Global.n += Global._tmp0;
 				End;
 			End;
-			If(Global.i_4 != 1);
+			If(Global._tmp1 != 1);
 				Global.n += 100;
 			End;
 	}
@@ -122,9 +119,9 @@ rule("continue in match")
 
 	actions
 	{
-		For Global Variable(i_5, 0, 4, 1);
-			If(Global.i_5 == 1);
-			Else If(Global.i_5 == 2);
+		For Global Variable(_tmp0, 0, 4, 1);
+			If(Global._tmp0 == 1);
+			Else If(Global._tmp0 == 2);
 				Global.n += 2;
 				Global.n += 1;
 			Else;

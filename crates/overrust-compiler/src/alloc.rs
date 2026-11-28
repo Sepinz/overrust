@@ -60,16 +60,12 @@ fn sanitize(name: &str) -> String {
     s
 }
 
-/// Assigns Workshop variables to locals. With `shared_temps`, ephemeral
-/// locals of different rules share a pool (experimental: relies on
-/// atomicity between waits); otherwise every local gets slots exclusive to
-/// its rule, shared only with non-overlapping locals of the same rule.
-pub fn allocate(
-    l: &mut Lowered,
-    int: &Interner,
-    diags: &mut Diagnostics,
-    shared_temps: bool,
-) -> AllocStats {
+/// Assigns Workshop variables to locals. Ephemeral locals (not live across
+/// a wait) of different rules share a pool: no action runs another rule's
+/// actions mid-rule (verified in game, check A1, 2026-11-28). Other locals
+/// get slots exclusive to their rule, shared only with non-overlapping
+/// locals of the same rule.
+pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> AllocStats {
     let mut stats = AllocStats::default();
     let mut global_names: Vec<Option<String>> = vec![None; MAX_VARS];
     let mut player_names: Vec<Option<String>> = vec![None; MAX_VARS];
@@ -99,7 +95,7 @@ pub fn allocate(
         let mut by_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         let mut pers_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         for &(i, loc) in &locals {
-            if loc.ephemeral && !loc.pinned && shared_temps {
+            if loc.ephemeral && !loc.pinned {
                 by_owner.entry(loc.owner).or_default().push(i);
             } else {
                 pers_owner.entry(loc.owner).or_default().push(i);
@@ -154,18 +150,12 @@ pub fn allocate(
             } else {
                 "player"
             };
-            let mut d = Diagnostic::error(
+            let d = Diagnostic::error(
                 "E0500",
                 format!("out of {what} variables: locals need {total} slots but only {} of {MAX_VARS} are free", free.len()),
                 Span::DUMMY,
             )
             .with_help("reduce locals that are live across `wait()` calls, or declare fewer variables");
-            if !shared_temps {
-                d = d.with_help(
-                    "`--experimental shared-temps` lets short-lived locals of different rules share \
-                     variables (relies on behaviour not yet verified in game)",
-                );
-            }
             diags.push(d);
             return stats;
         }

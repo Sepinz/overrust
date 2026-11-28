@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check bench/wsstats.py against `overrust stats` on OverRust's own outputs.
 
-  python bench/validate_wsstats.py [--overrust PATH] [--experimental shared-temps]
+  python bench/validate_wsstats.py [--overrust PATH] [--experimental LIST]
 
 Compiles every crates/overrust-compiler/tests/cases/*.ovr that compiles, every generated
 workload in bench/gen and bench/modes/koth/koth.ovr, then compares the element / rule /
@@ -25,7 +25,7 @@ ROOT = BENCH.parent
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--overrust", default=str(ROOT / "target" / "release" / "overrust.exe"))
-    ap.add_argument("--experimental", default="shared-temps")
+    ap.add_argument("--experimental", default="")
     args = ap.parse_args()
     args.overrust = str(Path(args.overrust).resolve())
     extra = ["--experimental", args.experimental] if args.experimental else []

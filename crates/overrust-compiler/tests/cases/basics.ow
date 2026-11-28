@@ -2,7 +2,7 @@ variables
 {
 	global:
 		0: score
-		1: i
+		1: _tmp0
 
 	player:
 		0: kills
@@ -56,7 +56,7 @@ rule("Setup")
 	actions
 	{
 		Global.score = 5;
-		For Global Variable(i, 0, 3, 1);
-			Global.score += Global.i;
+		For Global Variable(_tmp0, 0, 3, 1);
+			Global.score += Global._tmp0;
 	}
 }

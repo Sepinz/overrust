@@ -141,9 +141,7 @@ fn main() -> ExitCode {
             for (name, check, what) in FLAGS {
                 println!("    {name:<15} {what} [verification check {check}]");
             }
-            println!(
-                "\nEnable with e.g. `--experimental shared-temps,zero-init` or `--experimental all`."
-            );
+            println!("\nEnable with e.g. `--experimental <name>,<name>` or `--experimental all`.");
             println!("Each flag becomes a default once its check passes in the verification mode.");
             ExitCode::SUCCESS
         }
@@ -297,12 +295,12 @@ mod tests {
 
     #[test]
     fn parses_experimental_flags() {
-        let Ok(Parsed::Run(a)) = args("compile a.ovr --experimental shared-temps,all") else {
+        let Ok(Parsed::Run(a)) = args("compile a.ovr --experimental all") else {
             panic!()
         };
-        assert_eq!(a.opts.experimental.enabled(), vec!["shared-temps"]);
+        assert!(a.opts.experimental.enabled().is_empty());
         // Flags promoted to defaults are no longer accepted.
-        assert!(args("compile a.ovr --experimental zero-init").is_err());
+        assert!(args("compile a.ovr --experimental shared-temps").is_err());
         assert!(matches!(
             args("--experimental help"),
             Ok(Parsed::ExperimentalHelp)

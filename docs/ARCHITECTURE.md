@@ -85,11 +85,10 @@ enclosing loop that a local outlives, because the next iteration reads it
 again. Ranges are coloured per rule, the ephemeral pool takes the maximum
 over rules, and persistent locals get exclusive slots. A 1,500-rule
 benchmark uses 2 pooled slots in total.
-**Assumption to verify in game (check A1):** no action other than wait-like
-ones (including `Damage`/`Kill`, which fire events) runs another rule's
-actions synchronously. Until verified, cross-rule pooling is
-`--experimental shared-temps`; by default slots are shared only within a
-rule.
+This rests on one assumption, verified in game (check A1, 2026-11-28): no
+action other than wait-like ones runs another rule's actions synchronously.
+`Damage`, `Heal` and `Kill` fire their events only after the rule waits,
+and neither a condition change nor `Start Rule` interrupts the rule.
 
 ### D9. Emit what the game exports
 The emitter writes the infix form the game itself exports (`Global.x += 1`,
@@ -121,8 +120,8 @@ Every optimisation that depends on game behaviour not yet observed in game
 sits behind a named flag (`--experimental <name>`, list with
 `--experimental help`). Each flag maps to one check in the verification
 mode (`verify/`), whose `A` ids are the flags' ids. A flag becomes a default
-only after its check passes in game. Golden tests cover both the default
-and the all-flags output.
+only after its check passes in game. All eight (A1 to A8) passed on
+2026-11-28, so the list is currently empty.
 
 ### D13. Re-evaluated arguments pin their locals
 Some actions keep reading their arguments after they ran: HUD and in-world
