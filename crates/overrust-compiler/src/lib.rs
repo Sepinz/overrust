@@ -145,7 +145,7 @@ pub fn compile(
     }
 
     let t = Instant::now();
-    let mut lowered = lower::lower(&ast, &mut int, sm, &mut diags, opts.experimental);
+    let mut lowered = lower::lower(&ast, &mut int, sm, &mut diags);
     timings.lower = t.elapsed();
     if diags.has_errors() {
         return fail(diags, timings);
@@ -153,7 +153,7 @@ pub fn compile(
 
     let t = Instant::now();
     if opts.optimize {
-        opt::optimize(&mut lowered.b, &mut lowered.rules, opts.experimental);
+        opt::optimize(&mut lowered.b, &mut lowered.rules);
     }
     timings.optimize = t.elapsed();
 

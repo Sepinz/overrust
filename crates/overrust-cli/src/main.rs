@@ -297,13 +297,12 @@ mod tests {
 
     #[test]
     fn parses_experimental_flags() {
-        let Ok(Parsed::Run(a)) = args("compile a.ovr --experimental shared-temps,zero-init") else {
+        let Ok(Parsed::Run(a)) = args("compile a.ovr --experimental shared-temps,all") else {
             panic!()
         };
-        assert_eq!(
-            a.opts.experimental.enabled(),
-            vec!["shared-temps", "zero-init"]
-        );
+        assert_eq!(a.opts.experimental.enabled(), vec!["shared-temps"]);
+        // Flags promoted to defaults are no longer accepted.
+        assert!(args("compile a.ovr --experimental zero-init").is_err());
         assert!(matches!(
             args("--experimental help"),
             Ok(Parsed::ExperimentalHelp)

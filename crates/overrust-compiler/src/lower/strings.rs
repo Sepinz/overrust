@@ -130,9 +130,9 @@ impl<'a> Lowerer<'a> {
             }
             return;
         }
-        // A small integer constant is written into the text itself.
-        if self.xf.inline_format_numbers
-            && let Expr::Num(n) = self.b.get(e)
+        // A small integer constant is written into the text itself
+        // (integers display without decimals: verified in game, check A8).
+        if let Expr::Num(n) = self.b.get(e)
             && n.fract() == 0.0
             && n.abs() < 1_000_000.0
         {

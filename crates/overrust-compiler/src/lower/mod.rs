@@ -144,8 +144,6 @@ pub struct Lowerer<'a> {
     in_subroutine: bool,
     pub rules: Vec<Rule>,
     owner_counter: u32,
-    /// Experimental optimisations enabled for this compilation.
-    xf: crate::experimental::Experimental,
     /// Start positions of the loops currently being lowered.
     loop_starts: Vec<u32>,
     /// Index of the first local of the current owner.
@@ -175,13 +173,7 @@ pub struct Lowered {
     pub subroutine_names: Vec<Option<String>>,
 }
 
-pub fn lower(
-    ast: &Ast,
-    int: &mut Interner,
-    sm: &SourceMap,
-    diags: &mut Diagnostics,
-    xf: crate::experimental::Experimental,
-) -> Lowered {
+pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
     let sym = Syms {
         subroutine: int.intern("subroutine"),
         index: int.intern("index"),
@@ -222,7 +214,6 @@ pub fn lower(
         in_subroutine: false,
         rules: Vec::new(),
         owner_counter: 0,
-        xf,
         loop_starts: Vec::new(),
         owner_first_local: 0,
         sym,
@@ -1274,10 +1265,9 @@ impl<'a> Lowerer<'a> {
                         _ => {}
                     }
                 }
-                // Global variables (probably) start at 0, making a zero
-                // initialiser redundant; experimental until verified in game.
-                if self.xf.zero_init && global && matches!(self.b.get(v), Expr::Num(n) if *n == 0.0)
-                {
+                // Global variables start at 0 (verified in game, check
+                // A2), making a zero initialiser redundant.
+                if global && matches!(self.b.get(v), Expr::Num(n) if *n == 0.0) {
                     continue;
                 }
                 any = true;

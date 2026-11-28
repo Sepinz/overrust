@@ -4,19 +4,6 @@ variables
 		0: s
 }
 
-rule("OverRust: initialize globals")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Global.s = 0;
-	}
-}
-
 rule("format")
 {
 	event

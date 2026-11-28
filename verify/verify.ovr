@@ -252,13 +252,24 @@ rule "OverRust verification" {
     // A1: no action runs another rule's actions mid-rule. Each probe is
     // read immediately after the action, with no wait in between; it must
     // still be 0. The later check that it became 1 shows the event fired.
+    // Damage and healing with no source change health but fire no event
+    // (2026-11-28: health 250 -> 220, no event), so each is also tried
+    // with the bot itself and the host as the source.
     probe_damage = 0;
     let hp_before = health(bot);
-    damage(bot, null, 50);
-    let dmg_seen = probe_damage;
+    damage(bot, null, 20);
+    let mut dmg_seen = probe_damage;
+    damage(bot, bot, 20);
+    dmg_seen += probe_damage;
+    damage(bot, host_player(), 20);
+    dmg_seen += probe_damage;
     probe_heal = 0;
-    heal(bot, null, 20);
-    let heal_seen = probe_heal;
+    heal(bot, null, 10);
+    let mut heal_seen = probe_heal;
+    heal(bot, bot, 10);
+    heal_seen += probe_heal;
+    heal(bot, host_player(), 10);
+    heal_seen += probe_heal;
     probe_cond = 0;
     cond_trigger = 1;
     let cond_seen = probe_cond;

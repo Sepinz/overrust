@@ -5,9 +5,9 @@
 //! * Arithmetic is folded only when the result is identical in 32-bit and
 //!   64-bit floating point, so folding is correct whichever precision the
 //!   game uses. Comparisons are folded only when both precisions agree.
-//! * Rewrites that rely on unverified game behaviour (division by zero,
-//!   out-of-range indexing, named vector constants, `First Of`) run only
-//!   when enabled in [`Experimental`].
+//! * Rewrites that rely on game behaviour (division by zero, out-of-range
+//!   indexing, named vector constants, `First Of`) were verified in game
+//!   (checks A3 to A6, 2026-11-28).
 //! * Identities that would drop or merge evaluations (`x && x`) are not
 //!   applied to non-deterministic values (`Random ...`).
 //! * Mixed-type comparisons are never folded.
@@ -16,7 +16,6 @@
 //!
 //! Because expressions are hash-consed, folding is memoised per node.
 
-use crate::experimental::Experimental;
 use overrust_catalog::{Tags, ValueId, catalog};
 use overrust_syntax::FxHashMap;
 use overrust_workshop::build::Builder;
@@ -84,21 +83,14 @@ fn boolean(b: &Builder, e: ExprId) -> Option<bool> {
     }
 }
 
-/// Folds a single expression with only assumption-free rewrites (used for
-/// constants during lowering).
+/// Folds a single expression (used for constants during lowering).
 pub fn fold_expr(b: &mut Builder, e: ExprId) -> ExprId {
-    fold_expr_with(b, e, Experimental::default())
-}
-
-/// Folds a single expression with the given experimental rewrites.
-pub fn fold_expr_with(b: &mut Builder, e: ExprId, x: Experimental) -> ExprId {
     let mut memo = FxHashMap::default();
-    Folder { memo: &mut memo, x }.fold(b, e)
+    Folder { memo: &mut memo }.fold(b, e)
 }
 
 struct Folder<'m> {
     memo: &'m mut FxHashMap<ExprId, ExprId>,
-    x: Experimental,
 }
 
 /// Applies a binary float operation in both 32- and 64-bit precision and
@@ -161,7 +153,7 @@ impl Folder<'_> {
                 } else {
                     b.value(v, &new_args)
                 };
-                simplify(b, e, self.x).unwrap_or(e)
+                simplify(b, e).unwrap_or(e)
             }
             _ => e,
         }
@@ -170,13 +162,13 @@ impl Folder<'_> {
 
 /// The components of a constant vector (`Vector(n, n, n)` or a named
 /// direction constant).
-fn const_vec(b: &Builder, e: ExprId, x: Experimental) -> Option<[f64; 3]> {
+fn const_vec(b: &Builder, e: ExprId) -> Option<[f64; 3]> {
     let sp = b.sp;
     match b.get(e) {
         Expr::Value(v, args) if *v == sp.vector && args.len() == 3 => {
             Some([num(b, args[0])?, num(b, args[1])?, num(b, args[2])?])
         }
-        Expr::Value(v, args) if args.is_empty() && x.named_vectors => {
+        Expr::Value(v, args) if args.is_empty() => {
             let v = *v;
             [
                 (sp.up, [0.0, 1.0, 0.0]),
@@ -196,12 +188,7 @@ fn const_vec(b: &Builder, e: ExprId, x: Experimental) -> Option<[f64; 3]> {
 
 /// Folds `vec ± vec`, `vec * num`, `num * vec` and `vec / num` (num ≠ 0)
 /// when every operand is constant and every component folds exactly.
-fn fold_vector_arith(
-    b: &mut Builder,
-    v: ValueId,
-    args: &[ExprId],
-    xf: Experimental,
-) -> Option<ExprId> {
+fn fold_vector_arith(b: &mut Builder, v: ValueId, args: &[ExprId]) -> Option<ExprId> {
     let sp = b.sp;
     if args.len() != 2 || ![sp.add, sp.subtract, sp.multiply, sp.divide].contains(&v) {
         return None;
@@ -209,7 +196,7 @@ fn fold_vector_arith(
     let (l, r) = (args[0], args[1]);
     let mut out = [0.0; 3];
     if v == sp.add || v == sp.subtract {
-        let (p, q) = (const_vec(b, l, xf)?, const_vec(b, r, xf)?);
+        let (p, q) = (const_vec(b, l)?, const_vec(b, r)?);
         for k in 0..3 {
             out[k] = if v == sp.add {
                 exact(p[k], q[k], |a, b| a + b, |a, b| a + b)?
@@ -218,12 +205,7 @@ fn fold_vector_arith(
             };
         }
     } else {
-        let (vec, s) = match (
-            const_vec(b, l, xf),
-            num(b, r),
-            num(b, l),
-            const_vec(b, r, xf),
-        ) {
+        let (vec, s) = match (const_vec(b, l), num(b, r), num(b, l), const_vec(b, r)) {
             (Some(vec), Some(s), _, _) => (vec, s),
             (_, _, Some(s), Some(vec)) if v == sp.multiply => (vec, s),
             _ => return None,
@@ -242,11 +224,11 @@ fn fold_vector_arith(
     // `+ 0.0` turns -0 into 0.
     let comps: Vec<ExprId> = out.iter().map(|&c| b.num(c + 0.0)).collect();
     let e = b.value(sp.vector, &comps);
-    Some(simplify(b, e, xf).unwrap_or(e))
+    Some(simplify(b, e).unwrap_or(e))
 }
 
 /// One local rewrite step; returns `None` if nothing applies.
-fn simplify(b: &mut Builder, e: ExprId, xf: Experimental) -> Option<ExprId> {
+fn simplify(b: &mut Builder, e: ExprId) -> Option<ExprId> {
     let sp = b.sp;
     let Expr::Value(v, args) = b.get(e).clone() else {
         return None;
@@ -254,7 +236,7 @@ fn simplify(b: &mut Builder, e: ExprId, xf: Experimental) -> Option<ExprId> {
     let a = |i: usize| args[i];
     let n = |b: &Builder, i: usize| num(b, args[i]);
 
-    if let Some(r) = fold_vector_arith(b, v, &args, xf) {
+    if let Some(r) = fold_vector_arith(b, v, &args) {
         return Some(r);
     }
 
@@ -283,18 +265,21 @@ fn simplify(b: &mut Builder, e: ExprId, xf: Experimental) -> Option<ExprId> {
         }
         let (x, y) = (n(b, 0)?, n(b, 1)?);
         if y == 0.0 {
-            return xf.div_zero.then(|| b.num(0.0));
+            // Verified in game (check A5).
+            return Some(b.num(0.0));
         }
         return Some(b.num(exact(x, y, |a, b| a / b, |a, b| a / b)? + 0.0));
     }
     if v == sp.modulo {
         let (x, y) = (n(b, 0)?, n(b, 1)?);
         if y == 0.0 {
-            return xf.div_zero.then(|| b.num(0.0));
+            // Verified in game (check A5).
+            return Some(b.num(0.0));
         }
-        // Only fold non-negative operands: negative modulo is unverified in game.
-        if x >= 0.0 && y > 0.0 {
-            return Some(b.num(exact(x, y, |a, b| a % b, |a, b| a % b)?));
+        // The game's modulo truncates like Rust's `%` (`-7 % 3` is -1,
+        // measured in game, check I1). A negative divisor is unmeasured.
+        if y > 0.0 {
+            return Some(b.num(exact(x, y, |a, b| a % b, |a, b| a % b)? + 0.0));
         }
         return None;
     }
@@ -387,9 +372,6 @@ fn simplify(b: &mut Builder, e: ExprId, xf: Experimental) -> Option<ExprId> {
         return None;
     }
     if v == sp.vector {
-        if !xf.named_vectors {
-            return None;
-        }
         let (x, y, z) = (n(b, 0)?, n(b, 1)?, n(b, 2)?);
         let named = match (x, y, z) {
             (0.0, 1.0, 0.0) => Some(sp.up),
@@ -412,13 +394,11 @@ fn simplify(b: &mut Builder, e: ExprId, xf: Experimental) -> Option<ExprId> {
             if i >= 0.0 && (i as usize) < elems.len() {
                 return Some(elems[i as usize]);
             }
-            if xf.oob_index {
-                return Some(b.num(0.0));
-            }
-            return None;
+            // Verified in game (check A6).
+            return Some(b.num(0.0));
         }
         // `x[0]` -> `First Of(x)` (saves the index literal).
-        if idx == Some(0.0) && xf.first_of {
+        if idx == Some(0.0) {
             let f = sp.first_of;
             return Some(b.value(f, &[arr]));
         }
@@ -450,13 +430,10 @@ fn op_ident(b: &Builder, lit: ExprId) -> Option<&'static str> {
 // ------------------------------------------------------------ statements
 
 /// Optimises all rules in place.
-pub fn optimize(b: &mut Builder, rules: &mut [Rule], xf: Experimental) {
+pub fn optimize(b: &mut Builder, rules: &mut [Rule]) {
     let mut memo = FxHashMap::default();
     for r in rules.iter_mut() {
-        let mut f = Folder {
-            memo: &mut memo,
-            x: xf,
-        };
+        let mut f = Folder { memo: &mut memo };
         let mut conds = Vec::with_capacity(r.conditions.len());
         for &c in &r.conditions {
             let c = f.fold(b, c);
@@ -624,15 +601,21 @@ mod tests {
         let div0 = b.value(sp.divide, &[two, zero]);
         {
             let r = fold_expr(&mut b, div0);
-            assert_eq!(show(&b, r), "2 / 0", "division by zero is experimental");
-            let r = fold_expr_with(&mut b, div0, Experimental::all());
-            assert_eq!(show(&b, r), "0")
+            assert_eq!(show(&b, r), "0", "verified in game (A5)")
         }
         let m = b.num(-7.0);
         let modneg = b.value(sp.modulo, &[m, three]);
         {
             let r = fold_expr(&mut b, modneg);
-            assert_eq!(show(&b, r), "(-7) % 3", "negative modulo is not folded")
+            assert_eq!(show(&b, r), "-1", "truncated, as measured in game (I1)");
+            let mneg = b.num(-3.0);
+            let negdiv = b.value(sp.modulo, &[m, mneg]);
+            let r = fold_expr(&mut b, negdiv);
+            assert_eq!(
+                show(&b, r),
+                "(-7) % (-3)",
+                "a negative divisor is not folded"
+            )
         }
     }
 
@@ -680,12 +663,6 @@ mod tests {
         let v = b.value(sp.vector, &[z, o, z]);
         {
             let r = fold_expr(&mut b, v);
-            assert_eq!(
-                show(&b, r),
-                "Vector(0, 1, 0)",
-                "named vectors are experimental"
-            );
-            let r = fold_expr_with(&mut b, v, Experimental::all());
             assert_eq!(show(&b, r), "Up")
         }
     }
@@ -714,7 +691,7 @@ mod tests {
         let z = b.num(0.0);
         let via = b.value(sp.value_in_array, &[g, z]);
         {
-            let r = fold_expr_with(&mut b, via, Experimental::all());
+            let r = fold_expr(&mut b, via);
             assert_eq!(show(&b, r), "First Of(Global._)")
         }
     }

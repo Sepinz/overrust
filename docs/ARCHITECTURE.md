@@ -101,10 +101,11 @@ reuse the same grammar. `--verbose-syntax` gives the function-call form.
 Folding declines whenever the game's result is not certain. A numeric
 fold happens only if the literals are exact in 32-bit floats and the result
 is the same in 32- and 64-bit arithmetic, so the outcome does not depend on
-the game's number precision. Behaviour that is documented but not yet
-observed (division and modulo by zero, out-of-range indexing, `First Of`,
-named vectors) folds only under the matching experimental flag. Negative
-modulo, mixed-type comparisons and `-0` are never folded, and expressions
+the game's number precision. Division and modulo by zero, out-of-range
+indexing, `First Of` and named vectors fold because their behaviour was
+observed in game (checks A3 to A6). Modulo folds with truncation, as
+measured (I1), but not with a negative divisor. Mixed-type comparisons and
+`-0` are never folded, and expressions
 containing `random*` values are never treated as equal. Every rule has a
 unit test.
 

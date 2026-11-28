@@ -8,19 +8,6 @@ variables
 		0: kills
 }
 
-rule("OverRust: initialize globals")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Global.score = 0;
-	}
-}
-
 rule("OverRust: initialize player variables")
 {
 	event

@@ -4,19 +4,6 @@ variables
 		0: n
 }
 
-rule("OverRust: initialize globals")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Global.n = 0;
-	}
-}
-
 rule("nested tail")
 {
 	event

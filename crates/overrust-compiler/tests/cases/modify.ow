@@ -18,7 +18,6 @@ rule("OverRust: initialize globals")
 
 	actions
 	{
-		Global.n = 0;
 		Global.v = Vector(0, 0, 0);
 		Global.a = Empty Array;
 	}

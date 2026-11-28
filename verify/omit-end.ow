@@ -5,20 +5,6 @@ variables
 		1: y
 }
 
-rule("OverRust: initialize globals")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Global.x = 0;
-		Global.y = 0;
-	}
-}
-
 rule("A7 setup")
 {
 	event

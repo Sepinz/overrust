@@ -15,13 +15,14 @@ _Last updated: 2026-11-28._
 * Optimisations (default, safe): constant folding (only when 32- and 64-bit
   arithmetic agree), constant vector arithmetic, boolean simplification
   (never merging `random*` values), constant `if`/`while` elimination, dead
-  code after `Abort`, per-rule local slot sharing, and omitting the `End`
-  of blocks that close a rule (verified in game, check A7, 2026-11-28).
+  code after `Abort`, per-rule local slot sharing, and, verified in game on
+  2026-11-28: omitting the `End` of blocks that close a rule (A7),
+  dropping zero initialisers of globals (A2), named vector constants (A3),
+  `x[0]` → `First Of` (A4), folding division/modulo by zero (A5) and
+  out-of-range indexing (A6), writing integer constants into format
+  strings (A8), and folding negative modulo with truncation (I1).
 * Experimental optimisations (`--experimental`, off by default until the
-  verification mode confirms them): cross-rule shared temporaries,
-  dropping zero initialisers, named vector constants, `x[0]` → `First Of`,
-  folding division/modulo by zero and out-of-range indexing, and writing
-  integer constants into format strings.
+  verification mode confirms them): cross-rule shared temporaries (A1).
 * `continue` never emits the Workshop `Continue`, which hangs inside an
   `If` (found in game, 2026-11-28): the statements after an `if` that
   continues move into the branches that fall through.
@@ -57,14 +58,17 @@ a report code, and measurements (negative modulo, precision, element count).
 Until a check passes, the matching optimisation stays behind
 `--experimental`.
 
+Measured in game on 2026-11-28 (verification run, 20 of 20 checks
+passed): `-7 % 3` is -1 (truncated), `16777216 + 1` is 16777216 (32-bit
+numbers), `sqrt(-4)` is 0, `0.1 * 3` displays as 0.30. Still open: A1
+Damage and Heal (their events never fired with no source), and how the
+I5 element count compares with the editor's.
+
 Still checked only by hand: whether every golden output imports without
 errors (paste `tests/cases/*.ow`).
 
 ## Known limitations
 
-* `continue` is emitted as the Workshop `Continue`. Reports say it can
-  misbehave after an `If` in the same loop; checks E4a/E4b decide whether to
-  lower it to a forward `Skip` instead.
 * Subroutines take no parameters; inlined functions have no early `return`.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name
   across the function and is conservative.
@@ -81,11 +85,12 @@ errors (paste `tests/cases/*.ow`).
 
 ## Roadmap (in priority order)
 
-1. Run the verification mode in game (needs the user) and promote the
-   experimental flags that pass.
+1. Settle A1 (Damage/Heal events never fired with no source; the
+   verification mode now also tries the bot and the host as sources), then
+   decide on `shared-temps`.
 2. Benchmarks against OverPy 9.7.x (compile time, RSS, element count of
    equivalent programs); harness in `bench/`.
-3. `continue` → `Skip`; single-use local substitution; common
+3. Single-use local substitution; common
    subexpression hoisting into ephemeral locals when it saves elements.
 4. Workshop text parser → decompiler (`overrust decompile`) and round-trip
    tests against emitted output.
