@@ -171,7 +171,16 @@ fn mask_rule_lines(out: Option<String>, file: &str) -> Option<String> {
 
 fn compiles_without_panic(src: &str) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
-        let _ = compile_str("fuzz.ovr", src, Options::default());
+        let (c, _) = compile_str("fuzz.ovr", src, Options::default());
+        // The Workshop parser reads back exactly what the compiler wrote.
+        if let Some(text) = c.output {
+            let mut d = overrust_syntax::Diagnostics::new();
+            let mut p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+            assert!(!d.has_errors(), "Workshop parser: {:?}", d.list);
+            p.omit_trailing_end = true;
+            let again = overrust_workshop::emit(&p, Default::default());
+            assert!(again == text, "Workshop round trip changed the text");
+        }
         // Every experimental optimisation, and the portable output.
         let all = Options {
             experimental: overrust_compiler::experimental::Experimental::all(),
@@ -224,6 +233,43 @@ fn mutated_sources_never_panic() {
         // Re-run with the hook restored to show the panic message.
         let _ = compiles_without_panic(&src);
         panic!("compiler panicked on input:\n-----\n{src}\n-----");
+    }
+}
+
+#[test]
+fn mutated_workshop_text_never_panics() {
+    let iters: usize = std::env::var("FUZZ_ITERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3000);
+    let texts: Vec<String> = corpus()
+        .iter()
+        .filter_map(|s| compile_str("fuzz.ovr", s, Options::default()).0.output)
+        .collect();
+    let mut rng = Rng(0xD1B5_4A32_D192_ED03);
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let parse = |t: &str| {
+        catch_unwind(AssertUnwindSafe(|| {
+            let mut d = overrust_syntax::Diagnostics::new();
+            let p = overrust_workshop::parse_workshop(t, 0, &mut d);
+            let _ = overrust_workshop::emit(&p, Default::default());
+            let _ = overrust_workshop::count::count(&p);
+        }))
+        .is_ok()
+    };
+    let mut failure = None;
+    for i in 0..iters {
+        let t = mutate(&mut rng, &texts[i % texts.len()]);
+        if !parse(&t) {
+            failure = Some(t);
+            break;
+        }
+    }
+    std::panic::set_hook(prev);
+    if let Some(t) = failure {
+        let _ = parse(&t);
+        panic!("Workshop parser panicked on input:\n-----\n{t}\n-----");
     }
 }
 

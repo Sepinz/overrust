@@ -243,7 +243,7 @@ impl<'a> Lowerer<'a> {
             _ => None,
         };
         let lambda = value_id.is_some_and(|v| is_lambda_value(self.sp, v));
-        let variadic = f.tags.has(Tags::VARIADIC) || value_id == Some(self.sp.array);
+        let variadic = f.tags.has(Tags::VARIADIC);
 
         // Assign arguments to parameter slots.
         let n = f.params.len();

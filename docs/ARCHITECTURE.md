@@ -16,13 +16,13 @@ code and this file together.
 |---|---|
 | `overrust-syntax` | Source map, spans, interner, diagnostics + rendering, lexer, AST, parser, printer, formatter |
 | `overrust-catalog` | The Workshop's actions, values, events and enums, as `.def` data files |
-| `overrust-workshop` | Workshop IR, hash-consing builder, element counter, text emitter |
+| `overrust-workshop` | Workshop IR, hash-consing builder, element counter, text emitter, text parser |
 | `overrust-compiler` | Name resolution, type checking, lowering, optimisation, allocation |
 | `overrust-cli` | The `overrust` binary |
 
 The direction of dependencies is strict: `syntax` and `catalog` know nothing
-of each other; `workshop` depends only on `catalog`; `compiler` ties them
-together. A future language server, decompiler and simulator reuse the
+of each other; `workshop` depends on `catalog`, and on `syntax` only for
+spans and diagnostics; `compiler` ties them together. A future language server, decompiler and simulator reuse the
 lower crates without the CLI.
 
 ## Decisions
@@ -152,6 +152,18 @@ formatter compares the canonical print of its input and of its reparsed
 output, and the comment lists, and returns an error instead of output if
 either differs. A printer bug therefore cannot change a file.
 
+### D16. The Workshop parser produces the compiler's IR
+`workshop/parse.rs` reads Workshop text into the same `Program` the
+compiler builds. It uses the same hash-consing `Builder`, so the counter,
+emitter and (later) simulator and decompiler work on pasted code
+unchanged. Function and infix forms become the same nodes:
+`Global Variable(x)` is `Global.x`, and `Set Global Variable(x, v)` is
+`Global.x = v`. Workshop names contain spaces, `-`, `.` and `: `, so the
+lexer yields single words. The parser joins neighbours while the result is
+still a prefix of a catalog name, and backs up to the longest complete
+one. Lone words are variable names. The emitter and parser are tested as
+a pair: emit, parse, emit must give the same text and the same count.
+
 ## Testing
 
 * Unit tests next to the code: lexer, parser, folding, colouring,
@@ -168,6 +180,12 @@ either differs. A printer bug therefore cannot change a file.
   literals). It has already found a parser hang and a stack overflow.
   Every input that parses is also formatted: the formatter must not fail
   its own check, and the formatted program must compile to the same text.
+* The fuzzer also parses each compiled output back (it must round-trip
+  exactly) and feeds mutated Workshop text to the parser.
+* **Workshop round trip** (`tests/workshop_roundtrip.rs`): every `.ovr` file
+  in the repository, compiled with default, portable, function-form,
+  experimental and unoptimised settings, parses back to identical text
+  with an identical element count.
 * **Formatter corpus** (`tests/format_corpus.rs`): every `.ovr` file in the
   repository formats, formats to the same text again, and compiles to
   the same output (with and without experimental flags).

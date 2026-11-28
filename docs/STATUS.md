@@ -14,6 +14,17 @@ _Last updated: 2026-11-28._
   `.ovr` file in the repository (same compiled output, idempotent), on
   generated trees (the printer adds exactly the parentheses a tree needs)
   and in the fuzzer. 46 ms for the 200 KB, 1,000-rule workload.
+* Workshop text parser (`overrust-workshop/src/parse.rs`): reads pasted
+  Workshop text, in infix and function form, into the compiler's IR.
+  Names with spaces and punctuation are joined against the catalog,
+  ignoring case. Missing arguments take the catalog defaults, and an
+  unclosed block ends with its rule. Every program in the repository,
+  compiled in five output modes, parses back to identical text with the
+  same element count. Fuzzed programs also round-trip. Mutated Workshop
+  text never crashes it. It reads every OverPy, WrightKit and OSTW
+  benchmark output, and the element counts it gives them match
+  `bench/wsstats.py` exactly on all 20 files. It parses the 1,000-rule
+  outputs in 5 to 8 ms.
 * Language: globals, player variables, `#[index]`, consts, enums, inlined
   functions, `#[subroutine]`, rules with events, filters and `when`,
   `if/while/loop/for/match/break/continue/return`, locals, compound
@@ -91,6 +102,13 @@ on the calibration files but counts 9 fewer on King of the Hill.
 Still checked only by hand: whether every golden output imports without
 errors (paste `tests/cases/*.ow`).
 
+Assumed by the Workshop parser, not yet checked in game: the game reads
+names regardless of case (OSTW writes `Visible To And String`), and its
+own exports nest mixed infix operators with the usual precedence
+(`||` < `&&` < comparisons < `+ -` < `* / %` < `^`). Our emitter
+parenthesises every nested operator, so our own output does not depend
+on either.
+
 ## Known limitations
 
 * Subroutines take no parameters; inlined functions have no early `return`.
@@ -100,6 +118,10 @@ errors (paste `tests/cases/*.ow`).
 * A single-use local is still stored in a variable (it could be substituted).
 * No localisation: output uses English Workshop names.
 * `E0500` (out of variables) does not yet point at the locals responsible.
+* The Workshop parser drops disabled conditions (with a warning): the IR
+  has no place for them. It does not read localised (non-English) text.
+* OSTW's 1,000-rule benchmark output declares global variables in slots
+  128 to 171, beyond the Workshop's 128. The parser reports them.
 
 ## Roadmap (in priority order)
 
@@ -108,9 +130,8 @@ Order chosen by dependency: each step builds on the one before it.
 1. In game: calibration pack, checks A9 to A11, I5 element count. Then
    promote the flags that pass and re-tune outlining with real costs.
 2. ~~Source printer~~ and ~~formatter~~: done (2026-11-28).
-3. Workshop text parser → IR, then the decompiler (`overrust decompile`:
-   IR → AST → printer). The parser also gives round-trip tests (compile,
-   parse back, compare) and reads other tools' output.
+3. ~~Workshop text parser~~: done (2026-11-28). Next, the decompiler
+   (`overrust decompile`: IR → AST → printer).
 4. Simulator: an interpreter for the IR. Differential tests run each
    program with and without every optimisation and compare the traces,
    which is the strongest correctness check available outside the game.

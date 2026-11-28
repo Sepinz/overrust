@@ -250,7 +250,7 @@ value update_every_frame "Update Every Frame" -> Any (value: Any = Position Of(E
 # ---------------------------------------------------------------------------
 
 # VARIADIC: "Array" accepts any number of values (the editor lets you add more slots).
-value array "Array" -> Array<Any> [const] (value: Any = Null)
+value array "Array" -> Array<Any> [const, variadic] (value: Any = Null)
 value empty_array "Empty Array" -> Array<Any> [const]
 value append_to_array "Append To Array" -> Array<Any> [const] (array: Array<Any>, value: Any)
 value remove_from_array "Remove From Array" -> Array<Any> [const] (array: Array<Any>, value: Any)
