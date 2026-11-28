@@ -1,0 +1,889 @@
+# OverRust Workshop catalog: events, action enums, and actions.
+#
+# Format: see FORMAT.md. Hero / Map / GameMode / Color / Button / Team constant
+# lists live in enums.def and are referenced here as typed values only.
+#
+# Default conventions (from the in-game editor / workshop.codes wiki):
+#   * "Number" placeholder default      -> 0   (or 1 where the editor uses Number(1))
+#   * "Vector" placeholder default      -> Vector(0, 0, 0)
+#   * "Color" placeholder default       -> Color(White)
+#   * "Team" placeholder default        -> All Teams
+#   * "All Players" visibility default  -> All Players(All Teams)
+#   * "String" placeholder default      -> Custom String("")  (the editor actually
+#     inserts a localized String value; Custom String("") is the neutral text form)
+#   * Percent parameters (move speed, damage dealt, ...) are given 100, the neutral
+#     value. The editor's placeholder may insert 0 instead; marked UNVERIFIED.
+#   * Bool "Condition" parameters of control flow have no default (the editor
+#     inserts a Compare(...) placeholder).
+#
+# Subroutine parameters (Call Subroutine / Start Rule) are written bare in
+# Workshop text, like variables, so they use type `Var`.
+
+# ---------------------------------------------------------------------------
+# Events
+# ---------------------------------------------------------------------------
+
+event ongoing_global             "Ongoing - Global"
+event ongoing_each_player        "Ongoing - Each Player"          player
+event player_earned_elimination  "Player Earned Elimination"      player
+event player_dealt_final_blow    "Player Dealt Final Blow"        player
+event player_dealt_damage        "Player Dealt Damage"            player
+event player_took_damage         "Player Took Damage"             player
+event player_died                "Player Died"                    player
+event player_dealt_healing       "Player Dealt Healing"           player
+event player_received_healing    "Player Received Healing"        player
+event player_joined_match        "Player Joined Match"            player
+event player_left_match          "Player Left Match"              player
+event player_dealt_knockback     "Player Dealt Knockback"         player
+event player_received_knockback  "Player Received Knockback"      player
+event subroutine                 "Subroutine"
+
+# ---------------------------------------------------------------------------
+# Enums used as bare-literal action parameters
+# ---------------------------------------------------------------------------
+
+enum WaitBehavior {
+  | IgnoreCondition "Ignore Condition"
+  | AbortWhenFalse "Abort When False"
+  | RestartWhenTrue "Restart When True"
+}
+
+enum StartRuleBehavior {
+  | RestartRule "Restart Rule"
+  | DoNothing "Do Nothing"
+}
+
+enum Operation {
+  | Add "Add"
+  | Subtract "Subtract"
+  | Multiply "Multiply"
+  | Divide "Divide"
+  | Modulo "Modulo"
+  | RaiseToPower "Raise To Power"
+  | Min "Min"
+  | Max "Max"
+  | AppendToArray "Append To Array"
+  | RemoveFromArrayByValue "Remove From Array By Value"
+  | RemoveFromArrayByIndex "Remove From Array By Index"
+}
+
+enum ChaseRateReevaluation {
+  | DestinationAndRate "Destination and Rate"
+  | None "None"
+}
+
+enum ChaseTimeReevaluation {
+  | DestinationAndDuration "Destination and Duration"
+  | None "None"
+}
+
+enum HudLocation {
+  | Left "Left"
+  | Top "Top"
+  | Right "Right"
+}
+
+enum SpectatorVisibility {
+  | DefaultVisibility "Default Visibility"
+  | VisibleAlways "Visible Always"
+  | VisibleNever "Visible Never"
+}
+
+# Commas shown in the editor are dropped in Workshop text form
+# (e.g. editor "Visible To, Sort Order, and String" -> "Visible To Sort Order and String").
+enum HudReevaluation {
+  | VisibleToAndString "Visible To and String"
+  | String "String"
+  | None "None"
+  | Color "Color"
+  | StringAndColor "String and Color"
+  | VisibleTo "Visible To"
+  | VisibleToAndColor "Visible To and Color"
+  | VisibleToStringAndColor "Visible To String and Color"
+  | SortOrder "Sort Order"
+  | SortOrderAndColor "Sort Order and Color"
+  | SortOrderAndString "Sort Order and String"
+  | SortOrderStringAndColor "Sort Order String and Color"
+  | VisibleToAndSortOrder "Visible To and Sort Order"
+  | VisibleToSortOrderAndColor "Visible To Sort Order and Color"
+  | VisibleToSortOrderAndString "Visible To Sort Order and String"
+  | VisibleToSortOrderStringAndColor "Visible To Sort Order String and Color"
+}
+
+enum InWorldTextReevaluation {
+  | VisibleToPositionAndString "Visible To Position and String"
+  | VisibleToPositionStringAndColor "Visible To Position String and Color"
+  | VisibleToPositionAndColor "Visible To Position and Color"
+  | VisibleToAndPosition "Visible To and Position"
+  | VisibleToAndString "Visible To and String"
+  | VisibleToStringAndColor "Visible To String and Color"
+  | VisibleToAndColor "Visible To and Color"
+  | VisibleTo "Visible To"
+  | String "String"
+  | StringAndColor "String and Color"
+  | Color "Color"
+  | None "None"
+}
+
+enum ProgressBarHudReevaluation {
+  | VisibleToValuesAndColor "Visible To Values and Color"
+  | VisibleToAndValues "Visible To and Values"
+  | VisibleToAndColor "Visible To and Color"
+  | VisibleTo "Visible To"
+  | ValuesAndColor "Values and Color"
+  | Values "Values"
+  | Color "Color"
+  | None "None"
+}
+
+enum ProgressBarInWorldReevaluation {
+  | VisibleToPositionValuesAndColor "Visible To Position Values and Color"
+  | VisibleToPositionAndValues "Visible To Position and Values"
+  | VisibleToPositionAndColor "Visible To Position and Color"
+  | VisibleToAndPosition "Visible To and Position"
+  | VisibleToValuesAndColor "Visible To Values and Color"
+  | VisibleToAndValues "Visible To and Values"
+  | VisibleToAndColor "Visible To and Color"
+  | VisibleTo "Visible To"
+  | PositionValuesAndColor "Position Values and Color"
+  | PositionAndValues "Position and Values"
+  | PositionAndColor "Position and Color"
+  | Position "Position"
+  | ValuesAndColor "Values and Color"
+  | Values "Values"
+  | Color "Color"
+  | None "None"
+}
+
+enum Clipping {
+  | ClipAgainstSurfaces "Clip Against Surfaces"
+  | DoNotClip "Do Not Clip"
+}
+
+enum IconReevaluation {
+  | VisibleToAndPosition "Visible To and Position"
+  | VisibleToPositionAndColor "Visible To Position and Color"
+  | VisibleToAndColor "Visible To and Color"
+  | VisibleTo "Visible To"
+  | PositionAndColor "Position and Color"
+  | Position "Position"
+  | Color "Color"
+  | None "None"
+}
+
+enum EffectReevaluation {
+  | VisibleToPositionAndRadius "Visible To Position and Radius"
+  | VisibleToPositionRadiusAndColor "Visible To Position Radius and Color"
+  | VisibleToAndColor "Visible To and Color"
+  | VisibleTo "Visible To"
+  | PositionAndRadius "Position and Radius"
+  | PositionRadiusAndColor "Position Radius and Color"
+  | Color "Color"
+  | None "None"
+}
+
+enum ProjectileEffectReevaluation {
+  | VisibleToPositionDirectionAndSize "Visible To Position Direction and Size"      # UNVERIFIED: text form derived from editor label
+  | PositionDirectionAndSize "Position Direction and Size"                          # UNVERIFIED: text form derived from editor label
+  | VisibleTo "Visible To"
+  | None "None"
+  | VisibleToFriendlyToPositionDirectionAndSize "Visible To Friendly To Position Direction and Size"  # UNVERIFIED
+  | FriendlyToPositionDirectionAndSize "Friendly To Position Direction and Size"    # UNVERIFIED
+  | VisibleToFriendlyTo "Visible To Friendly To"                                    # UNVERIFIED
+  | FriendlyTo "Friendly To"
+}
+
+enum Icon {
+  | ArrowDown "Arrow: Down"
+  | ArrowLeft "Arrow: Left"
+  | ArrowRight "Arrow: Right"
+  | ArrowUp "Arrow: Up"
+  | Asterisk "Asterisk"
+  | Bolt "Bolt"
+  | Checkmark "Checkmark"
+  | Circle "Circle"
+  | Club "Club"
+  | Diamond "Diamond"
+  | Dizzy "Dizzy"
+  | ExclamationMark "Exclamation Mark"
+  | Eye "Eye"
+  | Fire "Fire"
+  | Flag "Flag"
+  | Halo "Halo"
+  | Happy "Happy"
+  | Heart "Heart"
+  | Moon "Moon"
+  | No "No"
+  | Plus "Plus"
+  | Poison "Poison"
+  | Poison2 "Poison 2"
+  | QuestionMark "Question Mark"
+  | Radioactive "Radioactive"
+  | Recycle "Recycle"
+  | RingThick "Ring Thick"
+  | RingThin "Ring Thin"
+  | Sad "Sad"
+  | Skull "Skull"
+  | Spade "Spade"
+  | Spiral "Spiral"
+  | Stop "Stop"
+  | Trashcan "Trashcan"
+  | Warning "Warning"
+  | X "X"
+}
+
+# Create Effect types. Variants after the base set require Workshop Extensions.
+enum Effect {
+  | Sphere "Sphere"
+  | GoodAura "Good Aura"
+  | BadAura "Bad Aura"
+  | Ring "Ring"
+  | LightShaft "Light Shaft"
+  | Orb "Orb"
+  | Cloud "Cloud"
+  | Sparkles "Sparkles"
+  | GoodAuraSound "Good Aura Sound"
+  | BadAuraSound "Bad Aura Sound"
+  | BeaconSound "Beacon Sound"
+  | DecalSound "Decal Sound"
+  | EnergySound "Energy Sound"
+  | PickUpSound "Pick-up Sound"
+  | SmokeSound "Smoke Sound"
+  | SparklesSound "Sparkles Sound"
+  # ext: Beam Sounds
+  | OrisaAmplifierSound "Orisa Amplifier Sound"
+  | OrisaHaltTendrilSound "Orisa Halt Tendril Sound"
+  | MercyBoostBeamSound "Mercy Boost Beam Sound"
+  | MercyHealBeamSound "Mercy Heal Beam Sound"
+  | JunkratTrapChainSound "Junkrat Trap Chain Sound"
+  | EchoFocusingBeamSound "Echo Focusing Beam Sound"
+  | MoiraGraspConnectedSound "Moira Grasp Connected Sound"
+  | MoiraOrbDamageSound "Moira Orb Damage Sound"
+  | MoiraOrbHealSound "Moira Orb Heal Sound"                       # UNVERIFIED: wiki writes "Moira Orb heal Sound"
+  | MoiraCoalescenceSound "Moira Coalescence Sound"
+  | ZaryaParticleBeamSound "Zarya Particle Beam Sound"
+  | OmnicSlicerBeamSound "Omnic Slicer Beam Sound"
+  | WinstonTeslaCannonSound "Winston Tesla Cannon Sound"
+  | SymmetraProjectorSound "Symmetra Projector Sound"
+  # ext: Buff and Debuff Sounds
+  | AnaNanoBoostedSound "Ana Nano Boosted Sound"
+  | BaptisteImmortalityFieldProtectedSound "Baptiste Immortality Field Protected Sound"
+  | EchoCloningSound "Echo Cloning Sound"
+  | LucioSoundBarrierProtectedSound "Lúcio Sound Barrier Protected Sound"   # UNVERIFIED: accent (wiki writes "Lucio")
+  | MeiFrozenSound "Mei Frozen Sound"
+  | MercyDamageBoostedSound "Mercy Damage Boosted Sound"
+  | SigmaGraviticFluxTargetSound "Sigma Gravitic Flux Target Sound"         # UNVERIFIED: wiki writes "Gravitix"
+  | SombraHackingSound "Sombra Hacking Sound"
+  | SombraHackedSound "Sombra Hacked Sound"
+  | TorbjornOverloadingSound "Torbjörn Overloading Sound"
+  | WidowmakerVenomMineTargetSound "Widowmaker Venom Mine Target Sound"
+  | WinstonTeslaCannonTargetSound "Winston Tesla Cannon Target Sound"
+  | WinstonPrimalRageSound "Winston Primal Rage Sound"
+  | WreckingBallAdaptiveShieldTargetSound "Wrecking Ball Adaptive Shield Target Sound"
+  | WreckingBallPiledriverFireSound "Wrecking Ball Piledriver Fire Sound"
+  | ZenyattaOrbOfDiscordTargetSound "Zenyatta Orb Of Discord Target Sound"
+  # ext: Buff Status Effects
+  | HealTargetActiveEffect "Heal Target Active Effect"
+  | HealTargetEffect "Heal Target Effect"
+  | AnaBioticGrenadeIncreasedHealingEffect "Ana Biotic Grenade Increased Healing Effect"
+  | AnaNanoBoostedEffect "Ana Nano Boosted Effect"
+  | BaptisteImmortalityFieldProtectedEffect "Baptiste Immortality Field Protected Effect"
+  | EchoCloningEffect "Echo Cloning Effect"
+  | LucioSoundBarrierProtectedEffect "Lúcio Sound Barrier Protected Effect" # UNVERIFIED: accent (wiki writes "Lucio")
+  | MercyDamageBoostedEffect "Mercy Damage Boosted Effect"
+  | ReaperWraithFormEffect "Reaper Wraith Form Effect"
+  | Soldier76SprintingEffect "Soldier: 76 Sprinting Effect"                 # UNVERIFIED: wiki writes "Soldier:76"
+  | TorbjornOverloadingEffect "Torbjörn Overloading Effect"
+  | WinstonPrimalRageEffect "Winston Primal Rage Effect"
+  | WreckingBallAdaptiveShieldTargetEffect "Wrecking Ball Adaptive Shield Target Effect"
+  | WreckingBallPiledriverFireEffect "Wrecking Ball Piledriver Fire Effect"
+  # ext: Debuff Status Effects
+  | AnaBioticGrenadeNoHealingEffect "Ana Biotic Grenade No Healing Effect"
+  | AnaSleepingEffect "Ana Sleeping Effect"
+  | AsheDynamiteBurningParticleEffect "Ashe Dynamite Burning Particle Effect"
+  | AsheDynamiteBurningMaterialEffect "Ashe Dynamite Burning Material Effect"
+  | CassidyFlashbangStunnedEffect "Cassidy Flashbang Stunned Effect"        # UNVERIFIED: wiki writes "McCree" here (pre-rename name)
+  | MeiFrozenEffect "Mei Frozen Effect"
+  | SigmaGraviticFluxTargetEffect "Sigma Gravitic Flux Target Effect"
+  | SombraHackedLoopingEffect "Sombra Hacked Looping Effect"
+  | WidowmakerVenomMineTargetEffect "Widowmaker Venom Mine Target Effect"
+  | WinstonTeslaCannonTargetEffect "Winston Tesla Cannon Target Effect"
+  | ZenyattaOrbOfDiscordTargetEffect "Zenyatta Orb Of Discord Target Effect"
+}
+
+# Create Beam Effect types.
+enum BeamEffect {
+  | GoodBeam "Good Beam"
+  | BadBeam "Bad Beam"
+  | GrappleBeam "Grapple Beam"
+  # ext: Beam Effects
+  | BrigitteFlailChainBeam "Brigitte Flail Chain Beam"
+  | EchoFocusingBeam "Echo Focusing Beam"
+  | JunkratTrapChainBeam "Junkrat Trap Chain Beam"
+  | MercyHealBeam "Mercy Heal Beam"
+  | MercyBoostBeam "Mercy Boost Beam"
+  | MoiraOrbHealBeam "Moira Orb Heal Beam"
+  | MoiraOrbDamageBeam "Moira Orb Damage Beam"
+  | MoiraGraspConnectedBeam "Moira Grasp Connected Beam"
+  | MoiraCoalescenceBeam "Moira Coalescence Beam"
+  | OrisaHaltTendrilBeam "Orisa Halt Tendril Beam"
+  | OrisaAmplifierBeam "Orisa Amplifier Beam"
+  | SymmetraProjectorBeam "Symmetra Projector Beam"
+  | SymmetraTurretBeam "Symmetra Turret Beam"
+  | TorbjornTurretSightBeam "Torbjörn Turret Sight Beam"
+  | WinstonTeslaCannonBeam "Winston Tesla Cannon Beam"
+  | ZaryaParticleBeam "Zarya Particle Beam"
+  | OmnicSlicerBeam "Omnic Slicer Beam"
+}
+
+# Play Effect types (also used by Create Projectile explosion effect / sound).
+enum PlayEffect {
+  | GoodExplosion "Good Explosion"
+  | BadExplosion "Bad Explosion"
+  | RingExplosion "Ring Explosion"
+  | GoodPickupEffect "Good Pickup Effect"
+  | BadPickupEffect "Bad Pickup Effect"
+  | ExplosionSound "Explosion Sound"
+  | RingExplosionSound "Ring Explosion Sound"
+  | BuffExplosionSound "Buff Explosion Sound"
+  | BuffImpactSound "Buff Impact Sound"
+  | DebuffImpactSound "Debuff Impact Sound"
+  # ext: Buff and Debuff Sounds
+  | AnaBioticGrenadeIncreasedHealingSound "Ana Biotic Grenade Increased Healing Sound"
+  | AnaBioticGrenadeNoHealingSound "Ana Biotic Grenade No Healing Sound"
+  | AnaSleepingSound "Ana Sleeping Sound"
+  | ReaperWraithFormSound "Reaper Wraith Form Sound"
+  | SombraTranslocatingSound "Sombra Translocating Sound"
+  | Soldier76SprintStartSound "Soldier: 76 Sprint Start Sound"
+  # ext: Buff Status Effects
+  | HealTargetActiveEffect "Heal Target Active Effect"
+  | SombraTranslocatingMaterialEffect "Sombra Translocating Material Effect"
+  # ext: Debuff Status Effects
+  | CassidyFlashbangStunnedEffect "Cassidy Flashbang Stunned Effect"
+  | SombraHackedStartingEffect "Sombra Hacked Starting Effect"
+  # ext: Energy Explosion Effects
+  | BrigitteRepairPackImpactEffect "Brigitte Repair Pack Impact Effect"
+  | BrigitteRepairPackArmorEffect "Brigitte Repair Pack Armor Effect"
+  | BrigitteWhipShotHealAreaEffect "Brigitte Whip Shot Heal Area Effect"
+  | DvaMicroMissilesExplosionEffect "D.Va Micro Missiles Explosion Effect"   # UNVERIFIED: wiki writes "DVa"
+  | DvaSelfDestructExplosionEffect "D.Va Self-Destruct Explosion Effect"     # UNVERIFIED: wiki writes "DVa"
+  | EchoStickyBombExplosionEffect "Echo Sticky Bomb Explosion Effect"
+  | HanzoSonicArrowInitialPulseEffect "Hanzo Sonic Arrow Initial Pulse Effect"
+  | LucioSoundBarrierCastEffect "Lúcio Sound Barrier Cast Effect"
+  | MoiraFadeDisappearEffect "Moira Fade Disappear Effect"
+  | MoiraFadeReappearEffect "Moira Fade Reappear Effect"
+  | OrisaHaltImplosionEffect "Orisa Halt Implosion Effect"
+  | SigmaHypersphereImplosionEffect "Sigma Hypersphere Implosion Effect"
+  | SombraLogoEffect "Sombra Logo Effect"
+  | SombraTranslocatorDisappearEffect "Sombra Translocator Disappear Effect"
+  | SombraTranslocatorReappearEffect "Sombra Translocator Reappear Effect"
+  | SombraEmpExplosionEffect "Sombra EMP Explosion Effect"
+  | SymmetraTeleporterReappearEffect "Symmetra Teleporter Reappear Effect"
+  | TracerRecallDisappearEffect "Tracer Recall Disappear Effect"
+  | TracerRecallReappearEffect "Tracer Recall Reappear Effect"
+  | ZaryaParticleCannonExplosionEffect "Zarya Particle Cannon Explosion Effect"
+  # ext: Explosion Sounds
+  | AnaBioticGrenadeExplosionSound "Ana Biotic Grenade Explosion Sound"
+  | AsheDynamiteExplosionSound "Ashe Dynamite Explosion Sound"
+  | BaptisteBioticLauncherExplosionSound "Baptiste Biotic Launcher Explosion Sound"
+  | BastionTankCannonExplosionSound "Bastion Tank Cannon Explosion Sound"
+  | BrigitteWhipShotHealAreaSound "Brigitte Whip Shot Heal Area Sound"
+  | BrigitteRepairPackImpactSound "Brigitte Repair Pack Impact Sound"
+  | BrigitteRepairPackArmorSound "Brigitte Repair Pack Armor Sound"
+  | DvaMicroMissilesExplosionSound "D.Va Micro Missiles Explosion Sound"     # UNVERIFIED: wiki writes "DVa"
+  | DvaSelfDestructExplosionSound "D.Va Self-Destruct Explosion Sound"       # UNVERIFIED: wiki writes "DVa"
+  | DoomfistRisingUppercutLeapSound "Doomfist Rising Uppercut Leap Sound"
+  | DoomfistRisingUppercutImpactSound "Doomfist Rising Uppercut Impact Sound"
+  | DoomfistMeteorStrikeImpactSound "Doomfist Meteor Strike Impact Sound"
+  | EchoStickyBombExplosionSound "Echo Sticky Bomb Explosion Sound"
+  | JunkratFragLauncherExplosionSound "Junkrat Frag Launcher Explosion Sound"
+  | JunkratConcussionMineExplosionSound "Junkrat Concussion Mine Explosion Sound"
+  | JunkratRipTireExplosionSound "Junkrat Rip-Tire Explosion Sound"
+  | HanzoSonicArrowInitialPulseSound "Hanzo Sonic Arrow Initial Pulse Sound"
+  | LucioSoundBarrierCastSound "Lúcio Sound Barrier Cast Sound"
+  | CassidyFlashbangExplosionSound "Cassidy Flashbang Explosion Sound"       # UNVERIFIED: wiki writes "McCree" here
+  | MoiraFadeDisappearSound "Moira Fade Disappear Sound"
+  | MoiraFadeReappearSound "Moira Fade Reappear Sound"
+  | OrisaHaltImplosionSound "Orisa Halt Implosion Sound"
+  | PharahRocketLauncherExplosionSound "Pharah Rocket Launcher Explosion Sound"
+  | PharahConcussiveBlastSound "Pharah Concussive Blast Sound"
+  | PharahBarrageExplosionSound "Pharah Barrage Explosion Sound"
+  | ReinhardtFireStrikeTargetImpactSound "Reinhardt Fire Strike Target Impact Sound"
+  | SigmaHypersphereImplosionSound "Sigma Hypersphere Implosion Sound"
+  | SigmaAccretionImpactSound "Sigma Accretion Impact Sound"
+  | SombraLogoSound "Sombra Logo Sound"
+  | SombraTranslocatorDisappearSound "Sombra Translocator Disappear Sound"
+  | SombraTranslocatorReappearSound "Sombra Translocator Reappear Sound"
+  | SombraEmpExplosionSound "Sombra EMP Explosion Sound"
+  | SymmetraTeleporterReappearSound "Symmetra Teleporter Reappear Sound"
+  | TracerRecallDisappearSound "Tracer Recall Disappear Sound"
+  | TracerRecallReappearSound "Tracer Recall Reappear Sound"
+  | WidowmakerVenomMineExplosionSound "Widowmaker Venom Mine Explosion Sound"
+  | WinstonJumpPackLandingSound "Winston Jump Pack Landing Sound"
+  | WreckingBallPiledriverImpactSound "Wrecking Ball Piledriver Impact Sound"
+  | WreckingBallMinefieldExplosionSound "Wrecking Ball Minefield Explosion Sound"
+  | ZaryaParticleCannonExplosionSound "Zarya Particle Cannon Explosion Sound"
+  # ext: Kinetic Explosion Effects
+  | AnaBioticGrenadeExplosionEffect "Ana Biotic Grenade Explosion Effect"
+  | AsheDynamiteExplosionEffect "Ashe Dynamite Explosion Effect"
+  | BaptisteBioticLauncherExplosionEffect "Baptiste Biotic Launcher Explosion Effect"
+  | BastionTankCannonExplosionEffect "Bastion Tank Cannon Explosion Effect"
+  | DoomfistRisingUppercutLeapEffect "Doomfist Rising Uppercut Leap Effect"
+  | DoomfistRisingUppercutImpactEffect "Doomfist Rising Uppercut Impact Effect"
+  | DoomfistMeteorStrikeImpactEffect "Doomfist Meteor Strike Impact Effect"
+  | JunkratFragLauncherExplosionEffect "Junkrat Frag Launcher Explosion Effect"
+  | JunkratConcussionMineExplosionEffect "Junkrat Concussion Mine Explosion Effect"
+  | JunkratRipTireExplosionEffect "Junkrat Rip-Tire Explosion Effect"
+  | CassidyFlashbangExplosionEffect "Cassidy Flashbang Explosion Effect"
+  | PharahRocketLauncherExplosionEffect "Pharah Rocket Launcher Explosion Effect"
+  | PharahConcussiveBlastEffect "Pharah Concussive Blast Effect"
+  | PharahBarrageExplosionEffect "Pharah Barrage Explosion Effect"
+  | ReinhardtFireStrikeTargetImpactEffect "Reinhardt Fire Strike Target Impact Effect"
+  | SigmaAccretionImpactEffect "Sigma Accretion Impact Effect"
+  | WidowmakerVenomMineExplosionEffect "Widowmaker Venom Mine Explosion Effect"
+  | WinstonJumpPackLandingEffect "Winston Jump Pack Landing Effect"
+  | WreckingBallPiledriverImpactEffect "Wrecking Ball Piledriver Impact Effect"
+  | WreckingBallMinefieldExplosionEffect "Wrecking Ball Minefield Explosion Effect"
+}
+
+# Create Projectile / Create Homing Projectile / Create Projectile Effect types.
+enum ProjectileEffect {
+  | OrbProjectile "Orb Projectile"
+  | BaptisteBioticLauncher "Baptiste Biotic Launcher"          # UNVERIFIED: hero variants may require the Projectiles extension
+  | BastionA36TacticalGrenade "Bastion A-36 Tactical Grenade"
+  | EchoStickyBomb "Echo Sticky Bomb"
+  | GenjiShuriken "Genji Shuriken"
+  | LucioSonicAmplifier "Lucio Sonic Amplifier"                # UNVERIFIED: may be "Lúcio"
+  | MeiIcicle "Mei Icicle"
+  | MercyCaduceusBlaster "Mercy Caduceus Blaster"
+  | MoiraDamageOrb "Moira Damage Orb"
+  | MoiraHealOrb "Moira Heal Orb"
+  | OrisaFusionDriver "Orisa Fusion Driver"
+  | PharahRocket "Pharah Rocket"
+  | ReinhardtFireStrike "Reinhardt Fire Strike"
+  | RoadhogScrap "Roadhog Scrap"
+  | RoadhogScrapBall "Roadhog Scrap Ball"
+  | SigmaHypersphere "Sigma Hypersphere"
+  | SymmetraPhotonProjector "Symmetra Photon Projector"
+  | RamattraRavenousVortexSphere "Ramattra Ravenous Vortex Sphere"
+  | ZaryaGraviton "Zarya Graviton"
+  | ZaryaParticleCannon "Zarya Particle Cannon"
+}
+
+enum ModifyHealthType {
+  | Damage "Damage"
+  | Heal "Heal"
+}
+
+enum HealthType {
+  | Health "Health"
+  | Armor "Armor"
+  | Shields "Shields"
+}
+
+enum Status {
+  | Hacked "Hacked"
+  | Burning "Burning"
+  | KnockedDown "Knocked Down"
+  | Asleep "Asleep"
+  | Frozen "Frozen"
+  | Unkillable "Unkillable"
+  | Invincible "Invincible"
+  | PhasedOut "Phased Out"
+  | Rooted "Rooted"
+  | Stunned "Stunned"
+}
+
+enum Relative {
+  | ToWorld "To World"
+  | ToPlayer "To Player"
+}
+
+enum Motion {
+  | CancelContraryMotion "Cancel Contrary Motion"
+  | CancelContraryMotionXyz "Cancel Contrary Motion XYZ"
+  | IncorporateContraryMotion "Incorporate Contrary Motion"
+}
+
+enum ThrottleBehavior {
+  | ReplaceExistingThrottle "Replace Existing Throttle"
+  | AddToExistingThrottle "Add To Existing Throttle"     # UNVERIFIED: capitalization (wiki: "Add to existing throttle")
+}
+
+enum ThrottleReevaluation {
+  | DirectionAndMagnitude "Direction and Magnitude"
+  | None "None"
+}
+
+enum FacingReevaluation {
+  | DirectionAndTurnRate "Direction and Turn Rate"
+  | None "None"
+}
+
+enum AccelerationReevaluation {
+  | DirectionRateAndMaxSpeed "Direction Rate and Max Speed"
+  | None "None"
+}
+
+enum DamageModificationReevaluation {
+  | ReceiversDamagersAndDamagePercent "Receivers Damagers and Damage Percent"
+  | ReceiversAndDamagers "Receivers and Damagers"
+  | None "None"
+}
+
+enum HealingModificationReevaluation {
+  | ReceiversHealersAndHealingPercent "Receivers Healers and Healing Percent"
+  | ReceiversAndHealers "Receivers and Healers"
+  | None "None"
+}
+
+enum AssistReevaluation {
+  | AssistersAndTargets "Assisters and Targets"
+  | None "None"                                          # UNVERIFIED: only the default is documented
+}
+
+enum InvisibleTo {
+  | All "All"
+  | Enemies "Enemies"
+  | None "None"
+}
+
+enum OutlineType {
+  | Default "Default"
+  | Occluded "Occluded"
+  | Always "Always"
+}                                                        # UNVERIFIED: wiki "Outline" constant page missing
+
+enum CommunicateType {
+  | Acknowledge "Acknowledge"
+  | Attacking "Attacking"
+  | Countdown "Countdown"
+  | Defending "Defending"
+  | EmoteDown "Emote Down"
+  | EmoteLeft "Emote Left"
+  | EmoteRight "Emote Right"
+  | EmoteUp "Emote Up"
+  | FallBack "Fall Back"
+  | Go "Go"
+  | GoingIn "Going In"
+  | Goodbye "Goodbye"
+  | GroupUp "Group Up"
+  | Hello "Hello"
+  | Incoming "Incoming"
+  | NeedHealing "Need Healing"
+  | NeedHelp "Need Help"
+  | No "No"
+  | OnMyWay "On My Way"
+  | PressTheAttack "Press the Attack"
+  | PushForward "Push Forward"
+  | Ready "Ready"
+  | Sorry "Sorry"
+  | Thanks "Thanks"
+  | UltimateStatus "Ultimate Status"
+  | VoiceLineDown "Voice Line Down"
+  | VoiceLineLeft "Voice Line Left"
+  | VoiceLineRight "Voice Line Right"
+  | VoiceLineUp "Voice Line Up"
+  | WithYou "With You"
+  | Yes "Yes"
+  | YouAreWelcome "You are Welcome"
+}
+
+# ---------------------------------------------------------------------------
+# Actions: control flow
+# ---------------------------------------------------------------------------
+
+action wait "Wait" [flow] (time: Number = 0, behavior: @WaitBehavior = Ignore Condition)
+action wait_until "Wait Until" [flow] (continue_condition: Bool = False, timeout: Number = 0)
+action abort "Abort" [flow] ()
+action abort_if "Abort If" [flow] (condition: Bool)
+action abort_if_condition_is_false "Abort If Condition Is False" [flow] ()
+action abort_if_condition_is_true "Abort If Condition Is True" [flow] ()
+action loop "Loop" [flow] ()
+action loop_if "Loop If" [flow] (condition: Bool)
+action loop_if_condition_is_false "Loop If Condition Is False" [flow] ()
+action loop_if_condition_is_true "Loop If Condition Is True" [flow] ()
+action skip "Skip" [flow] (number_of_actions: Number = 0)
+action skip_if "Skip If" [flow] (condition: Bool, number_of_actions: Number = 0)
+action if "If" [flow] (condition: Bool)
+action else_if "Else If" [flow] (condition: Bool)
+action else "Else" [flow] ()
+action end "End" [flow] ()
+action while "While" [flow] (condition: Bool)
+action for_global_var "For Global Variable" [flow] (control_variable: Var, range_start: Number = 0, range_stop: Number, step: Number = 1)   # range_stop: editor default is a Count Of(...) placeholder
+action for_player_var "For Player Variable" [flow] (control_player: Player = Event Player, control_variable: Var, range_start: Number = 0, range_stop: Number, step: Number = 1)
+action break "Break" [flow] ()
+action continue "Continue" [flow] ()
+action call_subroutine "Call Subroutine" [flow] (subroutine: Var)
+action start_rule "Start Rule" [flow] (subroutine: Var, if_already_executing: @StartRuleBehavior = Restart Rule)
+
+# ---------------------------------------------------------------------------
+# Actions: variables
+# ---------------------------------------------------------------------------
+
+action set_global_var "Set Global Variable" (variable: Var, value: Any = 0)
+action set_global_var_at_index "Set Global Variable At Index" (variable: Var, index: Number = 0, value: Any = 0)
+action modify_global_var "Modify Global Variable" (variable: Var, operation: @Operation = Add, value: Any = 0)
+action modify_global_var_at_index "Modify Global Variable At Index" (variable: Var, index: Number = 0, operation: @Operation = Add, value: Any = 0)
+action chase_global_var_at_rate "Chase Global Variable At Rate" (variable: Var, destination: Any = 0, rate: Number = 0, reevaluation: @ChaseRateReevaluation = Destination and Rate)
+action chase_global_var_over_time "Chase Global Variable Over Time" (variable: Var, destination: Any = 0, duration: Number = 0, reevaluation: @ChaseTimeReevaluation = Destination and Duration)
+action stop_chasing_global_var "Stop Chasing Global Variable" (variable: Var)
+
+action set_player_var "Set Player Variable" (player: Players = Event Player, variable: Var, value: Any = 0)
+action set_player_var_at_index "Set Player Variable At Index" (player: Players = Event Player, variable: Var, index: Number = 0, value: Any = 0)
+action modify_player_var "Modify Player Variable" (player: Players = Event Player, variable: Var, operation: @Operation = Add, value: Any = 0)
+action modify_player_var_at_index "Modify Player Variable At Index" (player: Players = Event Player, variable: Var, index: Number = 0, operation: @Operation = Add, value: Any = 0)
+action chase_player_var_at_rate "Chase Player Variable At Rate" (player: Players = Event Player, variable: Var, destination: Any = 0, rate: Number = 0, reevaluation: @ChaseRateReevaluation = Destination and Rate)
+action chase_player_var_over_time "Chase Player Variable Over Time" (player: Players = Event Player, variable: Var, destination: Any = 0, duration: Number = 0, reevaluation: @ChaseTimeReevaluation = Destination and Duration)
+action stop_chasing_player_var "Stop Chasing Player Variable" (player: Players = Event Player, variable: Var)
+
+# ---------------------------------------------------------------------------
+# Actions: HUD, text, messages
+# ---------------------------------------------------------------------------
+
+action big_message "Big Message" (visible_to: Players = All Players(All Teams), header: Any = Custom String(""))
+action small_message "Small Message" (visible_to: Players = All Players(All Teams), header: Any = Custom String(""))
+action create_hud_text "Create HUD Text" (
+  | visible_to: Players = All Players(All Teams), header: Any = Custom String(""), subheader: Any = Null, text: Any = Null,
+  | location: @HudLocation = Left, sort_order: Number = 0, header_color: Color = Color(White), subheader_color: Color = Color(White),
+  | text_color: Color = Color(White), reevaluation: @HudReevaluation = Visible To and String, spectators: @SpectatorVisibility = Default Visibility)
+action create_in_world_text "Create In-World Text" (
+  | visible_to: Players = All Players(All Teams), header: Any = Custom String(""), position: Vector = Vector(0, 0, 0), scale: Number = 1,
+  | clipping: @Clipping = Clip Against Surfaces, reevaluation: @InWorldTextReevaluation = Visible To Position and String,
+  | text_color: Color = Color(White), spectators: @SpectatorVisibility = Default Visibility)
+action create_progress_bar_hud_text "Create Progress Bar HUD Text" (
+  | visible_to: Players = All Players(All Teams), value: Number = 0, text: Any = Custom String(""), location: @HudLocation = Left,
+  | sort_order: Number = 0, progress_bar_color: Color = Color(White), text_color: Color = Color(White),
+  | reevaluation: @ProgressBarHudReevaluation = Visible To Values and Color, non_team_spectators: @SpectatorVisibility = Default Visibility)
+action create_progress_bar_in_world_text "Create Progress Bar In-World Text" (
+  | visible_to: Players = All Players(All Teams), value: Number = 0, text: Any = Custom String(""), position: Vector = Event Player,
+  | scale: Number = 1, clipping: @Clipping = Clip Against Surfaces, progress_bar_color: Color = Color(White), text_color: Color = Color(White),
+  | reevaluation: @ProgressBarInWorldReevaluation = Visible To Values and Color, non_team_spectators: @SpectatorVisibility = Default Visibility)   # UNVERIFIED: scale default (wiki says Number); reevaluation default may be "Visible To Position Values and Color"
+action destroy_hud_text "Destroy HUD Text" (text_id: TextId = Last Text ID)
+action destroy_all_hud_text "Destroy All HUD Text" ()
+action destroy_in_world_text "Destroy In-World Text" (text_id: TextId = Last Text ID)
+action destroy_all_in_world_text "Destroy All In-World Text" ()
+action destroy_progress_bar_hud_text "Destroy Progress Bar HUD Text" (text_id: TextId = Last Text ID)
+action destroy_all_progress_bar_hud_text "Destroy All Progress Bar HUD Text" ()
+action destroy_progress_bar_in_world_text "Destroy Progress Bar In-World Text" (text_id: TextId = Last Text ID)
+action destroy_all_progress_bar_in_world_text "Destroy All Progress Bar In-World Text" ()
+action set_objective_description "Set Objective Description" (visible_to: Players = All Players(All Teams), header: Any = Custom String(""), reevaluation: @HudReevaluation = Visible To and String)
+action log_to_inspector "Log To Inspector" (text: Any = Custom String(""))
+action enable_inspector_recording "Enable Inspector Recording" ()
+action disable_inspector_recording "Disable Inspector Recording" ()
+action communicate "Communicate" (player: Players = Event Player, type: @CommunicateType = Voice Line Up)
+
+# ---------------------------------------------------------------------------
+# Actions: effects, icons, projectiles
+# ---------------------------------------------------------------------------
+
+action create_effect "Create Effect" (visible_to: Players = All Players(All Teams), type: @Effect = Sphere, color: Color = Color(White), position: Vector = Vector(0, 0, 0), radius: Number = 1, reevaluation: @EffectReevaluation = Visible To Position and Radius)
+action create_beam_effect "Create Beam Effect" (visible_to: Players = All Players(All Teams), type: @BeamEffect = Good Beam, start_position: Vector = Event Player, end_position: Vector = Event Player, color: Color = Color(White), reevaluation: @EffectReevaluation = Visible To Position and Radius)
+action play_effect "Play Effect" (visible_to: Players = All Players(All Teams), type: @PlayEffect = Good Explosion, color: Color = Color(White), position: Vector = Vector(0, 0, 0), radius: Number = 1)
+action create_icon "Create Icon" (visible_to: Players = All Players(All Teams), position: Vector = Vector(0, 0, 0), icon: @Icon = Arrow: Down, reevaluation: @IconReevaluation = Visible To and Position, icon_color: Color = Color(White), show_when_offscreen: Bool = True)
+action destroy_effect "Destroy Effect" (entity: EntityId = Last Created Entity)
+action destroy_all_effects "Destroy All Effects" ()
+action destroy_icon "Destroy Icon" (entity: EntityId = Last Created Entity)
+action destroy_all_icons "Destroy All Icons" ()
+action create_projectile "Create Projectile" (
+  | projectile_type: @ProjectileEffect = Orb Projectile, player: Player = Event Player, start_position: Vector = Null, direction: Vector = Null,
+  | relative: @Relative = To World, modify_health_type: @ModifyHealthType = Damage, affected_team: Team = All Teams, amount: Number = 1,
+  | amount_scalar: Number = 1, explosion_radius: Number = 0, explosion_effect: @PlayEffect = Bad Explosion,
+  | explosion_sound_effect: @PlayEffect = Explosion Sound, oversize: Number = 0, speed: Number = 1, lifetime: Number = 1,
+  | impulse: Number = 0, ricochet_count: Number = 0, gravity: Number = 0)
+action create_homing_projectile "Create Homing Projectile" (
+  | projectile_type: @ProjectileEffect = Orb Projectile, player: Player = Event Player, start_position: Vector = Null, direction: Vector = Null,
+  | relative: @Relative = To World, modify_health_type: @ModifyHealthType = Damage, affected_team: Team = All Teams, amount: Number = 1,
+  | amount_scalar: Number = 1, explosion_radius: Number = 0, explosion_effect: @PlayEffect = Bad Explosion,
+  | explosion_sound_effect: @PlayEffect = Explosion Sound, oversize: Number = 0, speed: Number = 1, lifetime: Number = 1,
+  | impulse: Number = 0, homing_target: Player = Null, homing_strength: Number = 1)
+action create_projectile_effect "Create Projectile Effect" (visible_to: Players = All Players(All Teams), projectile_type: @ProjectileEffect = Orb Projectile, friendly_to: Players = Null, position: Vector = Event Player, direction: Vector = Vector(0, 0, 0), oversize: Number = 0, reevaluation: @ProjectileEffectReevaluation = Visible To Position Direction and Size)
+
+# ---------------------------------------------------------------------------
+# Actions: health, damage, healing, status
+# ---------------------------------------------------------------------------
+
+action damage "Damage" (player: Players = Event Player, damager: Player = Null, amount: Number = 0)
+action heal "Heal" (player: Players = Event Player, healer: Player = Null, amount: Number = 0)
+action kill "Kill" (player: Players = Event Player, killer: Player = Null)
+action resurrect "Resurrect" (player: Players = Event Player)
+action respawn "Respawn" (player: Players = Event Player)
+action set_player_health "Set Player Health" (player: Players = Event Player, amount: Number = 0)
+action set_max_health "Set Max Health" (player: Players = Event Player, health_percent: Number = 100)   # UNVERIFIED: percent default
+action add_health_pool_to_player "Add Health Pool To Player" (player: Players = Event Player, health_type: @HealthType = Armor, max_health: Number = 100, recoverable: Bool = True, reevaluation: Bool = True)
+action remove_health_pool_from_player "Remove Health Pool From Player" (health_pool_id: Any = Last Created Health Pool)
+action remove_all_health_pools_from_player "Remove All Health Pools From Player" (player: Players = Event Player)
+action set_status "Set Status" (player: Players = Event Player, assister: Player = Null, status: @Status = Hacked, duration: Number = 0)
+action clear_status "Clear Status" (player: Players = Event Player, status: @Status = Hacked)
+action start_damage_over_time "Start Damage Over Time" (player: Players = Event Player, damager: Player = Null, duration: Number = 0, damage_per_second: Number = 0)
+action stop_damage_over_time "Stop Damage Over Time" (damage_over_time_id: DamageOverTimeId = Last Damage Over Time ID)
+action stop_all_damage_over_time "Stop All Damage Over Time" (player: Players = Event Player)
+action start_heal_over_time "Start Heal Over Time" (player: Players = Event Player, healer: Player = Null, duration: Number = 0, healing_per_second: Number = 0)
+action stop_heal_over_time "Stop Heal Over Time" (heal_over_time_id: HealOverTimeId = Last Heal Over Time ID)
+action stop_all_heal_over_time "Stop All Heal Over Time" (player: Players = Event Player)
+action start_damage_modification "Start Damage Modification" (receivers: Players = Event Player, damagers: Players = All Players(All Teams), damage_percent: Number = 100, reevaluation: @DamageModificationReevaluation = Receivers Damagers and Damage Percent)   # UNVERIFIED: percent default
+action stop_damage_modification "Stop Damage Modification" (damage_modification_id: DamageModId = Last Damage Modification ID)
+action stop_all_damage_modifications "Stop All Damage Modifications" ()
+action start_healing_modification "Start Healing Modification" (receivers: Players = Event Player, healers: Players = All Players(All Teams), healing_percent: Number = 100, reevaluation: @HealingModificationReevaluation = Receivers Healers and Healing Percent)   # UNVERIFIED: percent default; param order assumed to mirror Start Damage Modification
+action stop_healing_modification "Stop Healing Modification" (healing_modification_id: HealModId = Last Healing Modification ID)
+action stop_all_healing_modifications "Stop All Healing Modifications" ()
+action start_assist "Start Assist" (assisters: Players = Event Player, targets: Players = All Players(All Teams), reevaluation: @AssistReevaluation = Assisters and Targets)
+action stop_assist "Stop Assist" (assist_id: Any = Last Assist ID)
+action stop_all_assists "Stop All Assists" ()
+action set_environment_credit_player "Set Environment Credit Player" (target: Players = Event Player, environment_credit_player: Players = Null)
+action set_damage_dealt "Set Damage Dealt" (player: Players = Event Player, damage_dealt_percent: Number = 100)          # UNVERIFIED: percent default
+action set_damage_received "Set Damage Received" (player: Players = Event Player, damage_received_percent: Number = 100)  # UNVERIFIED: percent default
+action set_healing_dealt "Set Healing Dealt" (player: Players = Event Player, healing_dealt_percent: Number = 100)        # UNVERIFIED: percent default
+action set_healing_received "Set Healing Received" (player: Players = Event Player, healing_received_percent: Number = 100)  # UNVERIFIED: percent default
+action set_knockback_dealt "Set Knockback Dealt" (player: Players = Event Player, knockback_dealt_percent: Number = 100)  # UNVERIFIED: percent default
+action set_knockback_received "Set Knockback Received" (player: Players = Event Player, knockback_received_percent: Number = 100)  # UNVERIFIED: percent default
+action set_invisible "Set Invisible" (player: Players = Event Player, invisible_to: @InvisibleTo = All)
+
+# ---------------------------------------------------------------------------
+# Actions: movement, position, facing, camera
+# ---------------------------------------------------------------------------
+
+action teleport "Teleport" (player: Players = Event Player, position: Vector = Vector(0, 0, 0))
+action apply_impulse "Apply Impulse" (player: Players = Event Player, direction: Vector = Vector(0, 0, 0), speed: Number = 0, relative: @Relative = To World, motion: @Motion = Cancel Contrary Motion)
+action set_move_speed "Set Move Speed" (player: Players = Event Player, move_speed_percent: Number = 100)   # UNVERIFIED: wiki snippet shows 0
+action set_gravity "Set Gravity" (player: Players = Event Player, gravity_percent: Number = 100)          # UNVERIFIED: percent default
+action set_jump_vertical_speed "Set Jump Vertical Speed" (player: Players = Event Player, jump_vertical_speed_percent: Number = 100)  # UNVERIFIED: percent default
+action set_aim_speed "Set Aim Speed" (player: Players = Event Player, turn_speed_percent: Number = 100)    # UNVERIFIED: percent default
+action set_projectile_speed "Set Projectile Speed" (player: Players = Event Player, projectile_speed_percent: Number = 100)      # UNVERIFIED: percent default
+action set_projectile_gravity "Set Projectile Gravity" (player: Players = Event Player, projectile_gravity_percent: Number = 100)  # UNVERIFIED: percent default
+action set_facing "Set Facing" (player: Players = Event Player, direction: Vector = Vector(0, 0, 0), relative: @Relative = To World)
+action start_facing "Start Facing" (player: Players = Event Player, direction: Vector = Vector(0, 0, 0), turn_rate: Number = 0, relative: @Relative = To World, reevaluation: @FacingReevaluation = Direction and Turn Rate)
+action stop_facing "Stop Facing" (player: Players = Event Player)
+action start_accelerating "Start Accelerating" (player: Players = Event Player, direction: Vector = Vector(0, 0, 0), rate: Number = 0, max_speed: Number = 0, relative: @Relative = To World, reevaluation: @AccelerationReevaluation = Direction Rate and Max Speed)
+action stop_accelerating "Stop Accelerating" (player: Players = Event Player)
+action start_forcing_player_position "Start Forcing Player Position" (player: Players = Event Player, position: Vector = Vector(0, 0, 0), reevaluation: Bool = False)   # UNVERIFIED: reevaluation default
+action stop_forcing_player_position "Stop Forcing Player Position" (player: Players = Event Player)
+action start_throttle_in_direction "Start Throttle In Direction" (player: Players = Event Player, direction: Vector = Vector(0, 0, 0), magnitude: Number = 0, relative: @Relative = To World, behavior: @ThrottleBehavior = Replace Existing Throttle, reevaluation: @ThrottleReevaluation = Direction and Magnitude)
+action stop_throttle_in_direction "Stop Throttle In Direction" (player: Players = Event Player)
+action start_forcing_throttle "Start Forcing Throttle" (player: Players = Event Player, min_forward: Number = 0, max_forward: Number = 0, min_backward: Number = 0, max_backward: Number = 0, min_sideways: Number = 0, max_sideways: Number = 0)
+action stop_forcing_throttle "Stop Forcing Throttle" (player: Players = Event Player)
+action start_transforming_throttle "Start Transforming Throttle" (player: Players = Event Player, x_axis_scalar: Number = 0, y_axis_scalar: Number = 0, relative_direction: Vector = Vector(0, 0, 0))
+action stop_transforming_throttle "Stop Transforming Throttle" (player: Players = Event Player)
+action start_camera "Start Camera" (player: Players = Event Player, eye_position: Vector = Vector(0, 0, 0), look_at_position: Vector = Vector(0, 0, 0), blend_speed: Number = 0)
+action stop_camera "Stop Camera" (player: Players = Event Player)
+action attach_players "Attach Players" (child: Players = Event Player, parent: Player = Event Player, offset: Vector = Vector(0, 0, 0))   # UNVERIFIED: parent default
+action detach_players "Detach Players" (children: Players = Event Player)
+action start_scaling_player "Start Scaling Player" (player: Players = Event Player, scale: Number = 1, reevaluation: Bool = True)
+action stop_scaling_player "Stop Scaling Player" (player: Players = Event Player)
+action start_scaling_barriers "Start Scaling Barriers" (player: Players = Event Player, scale: Number = 1, reevaluation: Bool = True)
+action stop_scaling_barriers "Stop Scaling Barriers" (player: Players = Event Player)
+action set_slow_motion "Set Slow Motion" (speed_percent: Number = 100)   # UNVERIFIED: percent default
+action disable_movement_collision_with_environment "Disable Movement Collision With Environment" (player: Players = Event Player, include_floors: Bool = False)
+action enable_movement_collision_with_environment "Enable Movement Collision With Environment" (player: Players = Event Player)
+action disable_movement_collision_with_players "Disable Movement Collision With Players" (player: Players = Event Player)
+action enable_movement_collision_with_players "Enable Movement Collision With Players" (player: Players = Event Player)
+
+# ---------------------------------------------------------------------------
+# Actions: buttons, abilities, weapons
+# ---------------------------------------------------------------------------
+
+action allow_button "Allow Button" (player: Players = Event Player, button: Button = Button(Primary Fire))
+action disallow_button "Disallow Button" (player: Players = Event Player, button: Button = Button(Primary Fire))
+action press_button "Press Button" (player: Players = Event Player, button: Button = Button(Primary Fire))
+action start_holding_button "Start Holding Button" (player: Players = Event Player, button: Button = Button(Primary Fire))
+action stop_holding_button "Stop Holding Button" (player: Players = Event Player, button: Button = Button(Primary Fire))
+action cancel_primary_action "Cancel Primary Action" (player: Players = Event Player)
+action set_ability_cooldown "Set Ability Cooldown" (player: Players = Event Player, button: Button = Button(Primary Fire), cooldown: Number = 0)     # UNVERIFIED: button default
+action set_ability_charge "Set Ability Charge" (player: Players = Event Player, button: Button = Button(Primary Fire), charge_count: Number = 0)   # UNVERIFIED: button default
+action set_ability_resource "Set Ability Resource" (player: Players = Event Player, button: Button = Button(Primary Fire), resource_percent: Number = 0)
+action set_ability_1_enabled "Set Ability 1 Enabled" (player: Players = Event Player, enabled: Bool = True)
+action set_ability_2_enabled "Set Ability 2 Enabled" (player: Players = Event Player, enabled: Bool = True)
+action set_primary_fire_enabled "Set Primary Fire Enabled" (player: Players = Event Player, enabled: Bool = True)
+action set_secondary_fire_enabled "Set Secondary Fire Enabled" (player: Players = Event Player, enabled: Bool = True)
+action set_ultimate_ability_enabled "Set Ultimate Ability Enabled" (player: Players = Event Player, enabled: Bool = True)
+action set_melee_enabled "Set Melee Enabled" (player: Players = Event Player, enabled: Bool = True)
+action set_jump_enabled "Set Jump Enabled" (player: Players = Event Player, enabled: Bool = True)
+action set_crouch_enabled "Set Crouch Enabled" (player: Players = Event Player, enabled: Bool = True)
+action set_reload_enabled "Set Reload Enabled" (player: Players = Event Player, enabled: Bool = True)
+action set_ultimate_charge "Set Ultimate Charge" (player: Players = Event Player, charge_percent: Number = 0)
+action set_ammo "Set Ammo" (player: Players = Event Player, clip: Number = 0, ammo: Number = 0)
+action set_max_ammo "Set Max Ammo" (player: Players = Event Player, clip: Number = 0, max_ammo: Number = 0)
+action set_weapon "Set Weapon" (player: Players = Event Player, weapon: Number = 1)   # UNVERIFIED: weapon default
+
+# ---------------------------------------------------------------------------
+# Actions: heroes, players, bots, teams
+# ---------------------------------------------------------------------------
+
+action create_dummy_bot "Create Dummy Bot" (hero: Hero = Hero(Ana), team: Team = All Teams, slot: Number = -1, position: Vector = Vector(0, 0, 0), facing: Vector = Vector(0, 0, 0))   # UNVERIFIED: hero default (wiki snippet uses Hero(Tracer))
+action destroy_dummy_bot "Destroy Dummy Bot" (team: Team = All Teams, slot: Number = 0)
+action destroy_all_dummy_bots "Destroy All Dummy Bots" ()
+action start_forcing_dummy_bot_name "Start Forcing Dummy Bot Name" (player: Players = Event Player, name: String = Custom String(""))
+action stop_forcing_dummy_bot_name "Stop Forcing Dummy Bot Name" (player: Players = Event Player)
+action preload_hero "Preload Hero" (player: Players = Event Player, hero: Hero = Hero(Ana))   # UNVERIFIED: hero default
+action start_forcing_player_to_be_hero "Start Forcing Player To Be Hero" (player: Players = Event Player, hero: Hero = Hero(Ana))   # UNVERIFIED: hero default
+action stop_forcing_player_to_be_hero "Stop Forcing Player To Be Hero" (player: Players = Event Player)
+action set_player_allowed_heroes "Set Player Allowed Heroes" (player: Players = Event Player, hero: Array<Hero> = All Heroes)   # accepts a single Hero or an array
+action reset_player_hero_availability "Reset Player Hero Availability" (player: Players = Event Player)
+action move_player_to_team "Move Player To Team" (player: Players = Event Player, team: Team = All Teams, slot: Number = -1)
+action remove_player "Remove Player" (player: Players = Event Player)
+action set_respawn_max_time "Set Respawn Max Time" (player: Players = Event Player, time: Number = 0)
+action start_forcing_spawn_room "Start Forcing Spawn Room" (team: Team = All Teams, room: Number = 0)
+action stop_forcing_spawn_room "Stop Forcing Spawn Room" (team: Team = All Teams)
+action start_forcing_player_outlines "Start Forcing Player Outlines" (viewed_players: Players = Event Player, viewing_players: Players = All Players(All Teams), visible: Bool = True, color: Color = Color(White), type: @OutlineType = Default)
+action stop_forcing_player_outlines "Stop Forcing Player Outlines" (viewed_players: Players = Event Player, viewing_players: Players = All Players(All Teams))   # UNVERIFIED: param list assumed to mirror start
+action start_modifying_hero_voice_lines "Start Modifying Hero Voice Lines" (player: Players = Event Player, pitch_scalar: Number = 1, reevaluation: Bool = True)   # UNVERIFIED: wiki lists pitch default 0; valid range is 0.5-1.5
+action stop_modifying_hero_voice_lines "Stop Modifying Hero Voice Lines" (player: Players = Event Player)
+action stop_modifying_voice_lines "Stop Modifying Voice Lines" [deprecated] (player: Players = Event Player)   # UNVERIFIED: listed on workshop.codes alongside Stop Modifying Hero Voice Lines; possibly an old alias
+action disable_nameplates "Disable Nameplates" (viewed_players: Players = Event Player, viewing_players: Players = All Players(All Teams))
+action enable_nameplates "Enable Nameplates" (viewed_players: Players = Event Player, viewing_players: Players = All Players(All Teams))
+
+# ---------------------------------------------------------------------------
+# Actions: per-player UI / chat toggles
+# ---------------------------------------------------------------------------
+
+action disable_death_spectate_all_players "Disable Death Spectate All Players" (player: Players = Event Player)
+action enable_death_spectate_all_players "Enable Death Spectate All Players" (player: Players = Event Player)
+action disable_death_spectate_target_hud "Disable Death Spectate Target HUD" (player: Players = Event Player)
+action enable_death_spectate_target_hud "Enable Death Spectate Target HUD" (player: Players = Event Player)
+action disable_game_mode_hud "Disable Game Mode HUD" (player: Players = Event Player)
+action enable_game_mode_hud "Enable Game Mode HUD" (player: Players = Event Player)
+action disable_game_mode_in_world_ui "Disable Game Mode In-World UI" (player: Players = Event Player)
+action enable_game_mode_in_world_ui "Enable Game Mode In-World UI" (player: Players = Event Player)
+action disable_hero_hud "Disable Hero HUD" (player: Players = Event Player)
+action enable_hero_hud "Enable Hero HUD" (player: Players = Event Player)
+action disable_kill_feed "Disable Kill Feed" (player: Players = Event Player)
+action enable_kill_feed "Enable Kill Feed" (player: Players = Event Player)
+action disable_messages "Disable Messages" (player: Players = Event Player)
+action enable_messages "Enable Messages" (player: Players = Event Player)
+action disable_scoreboard "Disable Scoreboard" (player: Players = Event Player)
+action enable_scoreboard "Enable Scoreboard" (player: Players = Event Player)
+action disable_text_chat "Disable Text Chat" (player: Players = Event Player)
+action enable_text_chat "Enable Text Chat" (player: Players = Event Player)
+action disable_voice_chat "Disable Voice Chat" (player: Players = Event Player, team_voice_chat: Bool = True, match_voice_chat: Bool = True, group_voice_chat: Bool = True)
+action enable_voice_chat "Enable Voice Chat" (player: Players = Event Player, team_voice_chat: Bool = True, match_voice_chat: Bool = True, group_voice_chat: Bool = True)
+
+# ---------------------------------------------------------------------------
+# Actions: game mode, match, scoring
+# ---------------------------------------------------------------------------
+
+action disable_built_in_game_mode_announcer "Disable Built-In Game Mode Announcer" ()
+action enable_built_in_game_mode_announcer "Enable Built-In Game Mode Announcer" ()
+action disable_built_in_game_mode_completion "Disable Built-In Game Mode Completion" ()
+action enable_built_in_game_mode_completion "Enable Built-In Game Mode Completion" ()
+action disable_built_in_game_mode_music "Disable Built-In Game Mode Music" ()
+action enable_built_in_game_mode_music "Enable Built-In Game Mode Music" ()
+action disable_built_in_game_mode_respawning "Disable Built-In Game Mode Respawning" (player: Players = Event Player)
+action enable_built_in_game_mode_respawning "Enable Built-In Game Mode Respawning" (player: Players = Event Player)
+action disable_built_in_game_mode_scoring "Disable Built-In Game Mode Scoring" ()
+action enable_built_in_game_mode_scoring "Enable Built-In Game Mode Scoring" ()
+action declare_match_draw "Declare Match Draw" ()
+action declare_player_victory "Declare Player Victory" (player: Player = Event Player)
+action declare_round_draw "Declare Round Draw" ()
+action declare_round_victory "Declare Round Victory" (round_winning_team: Team = All Teams)
+action declare_team_victory "Declare Team Victory" (team: Team = All Teams)
+action go_to_assemble_heroes "Go To Assemble Heroes" ()
+action start_game_mode "Start Game Mode" ()
+action restart_match "Restart Match" ()
+action return_to_lobby "Return To Lobby" ()
+action pause_match_time "Pause Match Time" ()
+action unpause_match_time "Unpause Match Time" ()
+action set_match_time "Set Match Time" (time: Number = 0)
+action modify_player_score "Modify Player Score" (player: Players = Event Player, score: Number = 0)
+action set_player_score "Set Player Score" (player: Players = Event Player, score: Number = 0)
+action modify_team_score "Modify Team Score" (team: Team = All Teams, score: Number = 0)
+action set_team_score "Set Team Score" (team: Team = All Teams, score: Number = 0)

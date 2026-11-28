@@ -1,0 +1,554 @@
+//! Expression lowering and type checking.
+
+use super::*;
+use overrust_syntax::ast::{BinOp, ExprId as AstExpr, ExprKind, UnOp};
+
+impl<'a> Lowerer<'a> {
+    pub fn span_of(&self, e: AstExpr) -> Span {
+        self.ast.expr(e).span
+    }
+
+    /// Lowers an expression. `expected` guides literal resolution (bare enum
+    /// variants, lambdas) but is not itself enforced here.
+    pub fn expr(&mut self, id: AstExpr, expected: Option<Type>) -> (ExprId, Type) {
+        let ast = self.ast;
+        let e = ast.expr(id);
+        match &e.kind {
+            ExprKind::Num(n) => (self.b.num(*n), Type::NUMBER),
+            ExprKind::Bool(v) => (self.b.bool(*v), Type::BOOL),
+            ExprKind::Null => (self.b.null(), Type::ANY),
+            ExprKind::Str(s) => {
+                let text = self.name(*s).to_string();
+                (self.string_literal(&text, e.span), Type::STRING)
+            }
+            ExprKind::Paren(inner) => self.expr(*inner, expected),
+            ExprKind::Name(ident) => self.name_expr(*ident, expected),
+            ExprKind::Path(segs) => self.path_expr(segs, e.span),
+            ExprKind::Array(elems) => self.array_expr(elems, expected),
+            ExprKind::Unary { op, expr } => self.unary(*op, *expr, e.span),
+            ExprKind::Binary { op, lhs, rhs } => self.binary(*op, *lhs, *rhs, e.span),
+            ExprKind::Index { base, index } => {
+                let (b, bt) = self.expr(*base, None);
+                let (i, it) = self.expr(*index, Some(Type::NUMBER));
+                if !bt.is_array_like() {
+                    let s = self.ty_str(bt);
+                    self.err(
+                        "E0401",
+                        format!("cannot index into a value of type `{s}`"),
+                        self.span_of(*base),
+                    );
+                }
+                if !Type::NUMBER.accepts(it) {
+                    let s = self.ty_str(it);
+                    self.err(
+                        "E0402",
+                        format!("array index must be a `Number`, found `{s}`"),
+                        self.span_of(*index),
+                    );
+                }
+                let v = self.sp.value_in_array;
+                (self.b.value(v, &[b, i]), bt.elem())
+            }
+            ExprKind::If { cond, then, els } => {
+                let (c, ct) = self.expr(*cond, Some(Type::BOOL));
+                self.expect_bool(ct, self.span_of(*cond));
+                let (t, tt) = self.expr(*then, expected);
+                let (f, ft) = self.expr(*els, expected.or(Some(tt)));
+                let ty = self.unify(tt, ft, self.span_of(*els));
+                let v = self.sp.if_then_else;
+                (self.b.value(v, &[c, t, f]), ty)
+            }
+            ExprKind::Field { base, field } => self.field(*base, *field, e.span),
+            ExprKind::Call { callee, args } => self
+                .call_expr(*callee, args, e.span, false)
+                .unwrap_or((self.b.null(), Type::ERROR)),
+            ExprKind::MethodCall { recv, method, args } => self
+                .method_call(*recv, *method, args, e.span, false)
+                .unwrap_or((self.b.null(), Type::ERROR)),
+            ExprKind::Macro { name, args } => self.macro_expr(*name, args, e.span),
+            ExprKind::Lambda { .. } => {
+                self.err(
+                    "E0403",
+                    "closures can only be passed to array methods",
+                    e.span,
+                )
+                .with_help("e.g. `players.filter(|p| p.is_alive())`");
+                (self.b.null(), Type::ERROR)
+            }
+            ExprKind::Range { .. } => {
+                self.err("E0404", "ranges can only be used in `for` loops", e.span);
+                (self.b.null(), Type::ERROR)
+            }
+            ExprKind::Error => (self.b.null(), Type::ERROR),
+        }
+    }
+
+    /// The common type of two branches.
+    pub fn unify(&mut self, a: Type, b: Type, span: Span) -> Type {
+        if a == b || b.is_error() {
+            return a;
+        }
+        if a.is_error() {
+            return b;
+        }
+        if a.is_any() || b.is_any() {
+            return Type::ANY;
+        }
+        if a.accepts(b) {
+            return a;
+        }
+        if b.accepts(a) {
+            return b;
+        }
+        let (sa, sb) = (self.ty_str(a), self.ty_str(b));
+        self.err(
+            "E0405",
+            format!("branches have incompatible types `{sa}` and `{sb}`"),
+            span,
+        );
+        Type::ERROR
+    }
+
+    pub fn name_expr(&mut self, ident: Ident, expected: Option<Type>) -> (ExprId, Type) {
+        if let Some(b) = self.lookup(ident.sym) {
+            return match b {
+                Binding::Local(id) => (self.read_local(id), self.locals[id as usize].ty),
+                Binding::Value(e, t) => (e, t),
+                Binding::Lambda { depth, index, ty } => {
+                    if depth != self.lambda_depth {
+                        let n = self.name(ident.sym).to_string();
+                        self.err("E0406", format!("`{n}` belongs to an outer closure and cannot be used here"), ident.span)
+                            .with_note("the Workshop's `Current Array Element` always refers to the innermost array operation")
+                            .with_help("store the outer value in a `let` before the inner closure");
+                        return (self.b.null(), Type::ERROR);
+                    }
+                    let v = if index {
+                        self.sp.current_array_index
+                    } else {
+                        self.sp.current_array_element
+                    };
+                    (self.b.value0(v), ty)
+                }
+            };
+        }
+        match self.items.get(&ident.sym).copied() {
+            Some(ItemRef::Global(i)) => {
+                let g = &self.globals[i as usize];
+                let (idx, ty) = (g.idx, g.ty);
+                return (self.b.add(Expr::Global(idx)), ty);
+            }
+            Some(ItemRef::Player(i)) => {
+                let p = &self.players[i as usize];
+                let (idx, ty) = (p.idx, p.ty);
+                if self.ctx != Context::Player {
+                    let n = self.name(ident.sym).to_string();
+                    self.err(
+                        "E0407",
+                        format!("player variable `{n}` used without a player"),
+                        ident.span,
+                    )
+                    .with_help(format!(
+                        "this rule has no event player; write `some_player.{n}`"
+                    ));
+                    return (self.b.null(), Type::ERROR);
+                }
+                let ep = self.b.value0(self.sp.event_player);
+                return (self.b.add(Expr::Player(ep, idx)), ty);
+            }
+            Some(ItemRef::Const(c)) => return self.const_value(c, ident.span),
+            Some(ItemRef::Enum(_)) | Some(ItemRef::Fn(_)) => {
+                let n = self.name(ident.sym).to_string();
+                self.err("E0408", format!("`{n}` is not a value"), ident.span);
+                return (self.b.null(), Type::ERROR);
+            }
+            None => {}
+        }
+        let n = self.name(ident.sym).to_string();
+        // Bare variant of an expected catalog enum: `wait(1, AbortWhenFalse)`.
+        if let Some(Type {
+            base: Base::Literal(e),
+            depth: 0,
+        }) = expected
+        {
+            let eid = overrust_catalog::EnumId(e);
+            if let Some(v) = self.find_variant(eid, &n) {
+                return (self.b.literal(eid, v), Type::of(Base::Literal(e)));
+            }
+        }
+        // A parameterless catalog value: `event_player`, `true`.
+        if let Some(vid) = self.cat.value_by_ident(&n) {
+            let f = self.cat.value(vid);
+            if f.params.is_empty() {
+                return (self.b.value0(vid), Type::from_catalog(f.ret));
+            }
+            self.err("E0409", format!("`{n}` takes arguments"), ident.span)
+                .with_help(format!("call it: `{n}(...)`"));
+            return (self.b.null(), Type::ERROR);
+        }
+        self.unknown_name(&n, ident.span);
+        (self.b.null(), Type::ERROR)
+    }
+
+    pub fn unknown_name(&mut self, n: &str, span: Span) {
+        let mut cands: Vec<String> = Vec::new();
+        for s in self.scopes.iter().flatten() {
+            cands.push(self.name(s.0).to_string());
+        }
+        for k in self.items.keys() {
+            cands.push(self.name(*k).to_string());
+        }
+        for v in &self.cat.values {
+            if v.params.is_empty() {
+                cands.push(v.ident.to_string());
+            }
+        }
+        let s = suggest(n, cands.iter().map(String::as_str)).map(str::to_string);
+        let d = self
+            .err("E0410", format!("cannot find `{n}` in this scope"), span)
+            .with_label("not found");
+        if let Some(s) = s {
+            d.help.push(format!("did you mean `{s}`?"));
+        }
+    }
+
+    /// Finds an enum variant by ident, tolerating case and `_` differences.
+    pub fn find_variant(&self, e: overrust_catalog::EnumId, name: &str) -> Option<u16> {
+        let en = self.cat.enum_(e);
+        if let Some(v) = en.variant(name) {
+            return Some(v);
+        }
+        let norm = |s: &str| {
+            s.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        };
+        let want = norm(name);
+        en.variants
+            .iter()
+            .position(|v| norm(v.ident) == want || norm(v.wname) == want)
+            .map(|i| i as u16)
+    }
+
+    fn path_expr(&mut self, segs: &[Ident], span: Span) -> (ExprId, Type) {
+        if segs.len() != 2 {
+            self.err("E0411", "paths must have the form `Enum::Variant`", span);
+            return (self.b.null(), Type::ERROR);
+        }
+        let (en, var) = (segs[0], segs[1]);
+        let en_name = self.name(en.sym).to_string();
+        let var_name = self.name(var.sym).to_string();
+        // User enum
+        if let Some(ItemRef::Enum(ei)) = self.items.get(&en.sym).copied() {
+            let ue = &self.enums[ei as usize];
+            if let Some((_, v)) = ue.variants.iter().find(|(s, _)| *s == var.sym) {
+                let v = *v;
+                return (self.b.num(v), Type::of(Base::Enum(ei)));
+            }
+            let cands: Vec<String> = ue
+                .variants
+                .iter()
+                .map(|(s, _)| self.name(*s).to_string())
+                .collect();
+            let s = suggest(&var_name, cands.iter().map(String::as_str)).map(str::to_string);
+            let d = self.err(
+                "E0412",
+                format!("no variant `{var_name}` in enum `{en_name}`"),
+                var.span,
+            );
+            if let Some(s) = s {
+                d.help.push(format!("did you mean `{en_name}::{s}`?"));
+            }
+            return (self.b.null(), Type::ERROR);
+        }
+        // Catalog enum
+        let Some(eid) = self.cat.enum_by_name(&en_name) else {
+            let cands: Vec<&str> = self.cat.enums.iter().map(|e| e.name).collect();
+            let s = suggest(&en_name, cands);
+            let d = self.err("E0413", format!("unknown enum `{en_name}`"), en.span);
+            if let Some(s) = s {
+                d.help.push(format!("did you mean `{s}`?"));
+            }
+            return (self.b.null(), Type::ERROR);
+        };
+        let Some(v) = self.find_variant(eid, &var_name) else {
+            let cands: Vec<&str> = self
+                .cat
+                .enum_(eid)
+                .variants
+                .iter()
+                .map(|v| v.ident)
+                .collect();
+            let s = suggest(&var_name, cands);
+            let d = self.err(
+                "E0412",
+                format!("no variant `{var_name}` in enum `{en_name}`"),
+                var.span,
+            );
+            if let Some(s) = s {
+                d.help.push(format!("did you mean `{en_name}::{s}`?"));
+            }
+            return (self.b.null(), Type::ERROR);
+        };
+        let lit = self.b.literal(eid, v);
+        let sp = self.sp;
+        // Constant enums are wrapped by their value (`Hero(Ana)`).
+        let wrap = [
+            (sp.hero_enum, sp.hero, Base::Hero),
+            (sp.color_enum, sp.color, Base::Color),
+            (sp.button_enum, sp.button, Base::Button),
+            (sp.team_enum, sp.team, Base::Team),
+            (sp.map_enum, sp.map, Base::Map),
+            (sp.game_mode_enum, sp.game_mode, Base::GameMode),
+        ];
+        for (e, val, base) in wrap {
+            if e == eid {
+                return (self.b.value(val, &[lit]), Type::of(base));
+            }
+        }
+        (lit, Type::of(Base::Literal(eid.0)))
+    }
+
+    fn array_expr(&mut self, elems: &[AstExpr], expected: Option<Type>) -> (ExprId, Type) {
+        if elems.is_empty() {
+            let v = self.sp.empty_array;
+            let t = expected
+                .filter(|t| t.depth > 0)
+                .unwrap_or(Type::ANY.array());
+            return (self.b.value0(v), t);
+        }
+        let elem_expected = expected.filter(|t| t.depth > 0).map(Type::elem);
+        let mut args = Vec::with_capacity(elems.len());
+        let mut ty: Option<Type> = None;
+        for &e in elems {
+            let (x, t) = self.expr(e, elem_expected.or(ty));
+            ty = Some(match ty {
+                None => t,
+                Some(prev) if prev == t => prev,
+                Some(prev) if prev.accepts(t) => prev,
+                Some(prev) if t.accepts(prev) => t,
+                Some(_) => Type::ANY,
+            });
+            args.push(x);
+        }
+        if args.len() > 1000 {
+            self.err(
+                "E0414",
+                "arrays are limited to 1000 elements in the Workshop",
+                self.span_of(elems[0]),
+            );
+        }
+        let v = self.sp.array;
+        (self.b.value(v, &args), ty.unwrap_or(Type::ANY).array())
+    }
+
+    fn unary(&mut self, op: UnOp, operand: AstExpr, span: Span) -> (ExprId, Type) {
+        match op {
+            UnOp::Not => {
+                let (x, t) = self.expr(operand, Some(Type::BOOL));
+                self.expect_bool(t, self.span_of(operand));
+                let v = self.sp.not;
+                (self.b.value(v, &[x]), Type::BOOL)
+            }
+            UnOp::Neg => {
+                let (x, t) = self.expr(operand, Some(Type::NUMBER));
+                if !(t.is_numeric() || t == Type::VECTOR) {
+                    let s = self.ty_str(t);
+                    self.err(
+                        "E0415",
+                        format!("cannot negate a value of type `{s}`"),
+                        span,
+                    );
+                }
+                // The Workshop has no negate; `-x` is `x * -1`.
+                let m1 = self.b.num(-1.0);
+                let v = self.sp.multiply;
+                (self.b.value(v, &[x, m1]), t)
+            }
+        }
+    }
+
+    fn binary(&mut self, op: BinOp, l: AstExpr, r: AstExpr, span: Span) -> (ExprId, Type) {
+        let sp = self.sp;
+        match op {
+            BinOp::And | BinOp::Or => {
+                let (a, at) = self.expr(l, Some(Type::BOOL));
+                let (b, bt) = self.expr(r, Some(Type::BOOL));
+                self.expect_bool(at, self.span_of(l));
+                self.expect_bool(bt, self.span_of(r));
+                let v = if op == BinOp::And { sp.and } else { sp.or };
+                (self.b.value(v, &[a, b]), Type::BOOL)
+            }
+            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+                let (a, at) = self.expr(l, None);
+                let (b, bt) = self.expr(r, Some(at));
+                if matches!(op, BinOp::Eq | BinOp::Ne) {
+                    if !(at.accepts(bt) || bt.accepts(at)) {
+                        let (sa, sb) = (self.ty_str(at), self.ty_str(bt));
+                        self.err("E0416", format!("cannot compare `{sa}` with `{sb}`"), span);
+                    }
+                } else if !(at.is_numeric() && bt.is_numeric()) {
+                    let (sa, sb) = (self.ty_str(at), self.ty_str(bt));
+                    self.err(
+                        "E0417",
+                        format!(
+                            "`{}` requires numbers, found `{sa}` and `{sb}`",
+                            op.as_str()
+                        ),
+                        span,
+                    );
+                }
+                let opname = match op {
+                    BinOp::Eq => "Eq",
+                    BinOp::Ne => "Ne",
+                    BinOp::Lt => "Lt",
+                    BinOp::Le => "Le",
+                    BinOp::Gt => "Gt",
+                    _ => "Ge",
+                };
+                (self.b.compare(a, opname, b), Type::BOOL)
+            }
+            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod | BinOp::Pow => {
+                let (a, at) = self.expr(l, None);
+                let (b, bt) = self.expr(r, None);
+                if op == BinOp::Add && (at == Type::STRING || bt == Type::STRING) {
+                    return (self.concat(a, b), Type::STRING);
+                }
+                let ty = self.arith_type(op, at, bt, span);
+                let v = match op {
+                    BinOp::Add => sp.add,
+                    BinOp::Sub => sp.subtract,
+                    BinOp::Mul => sp.multiply,
+                    BinOp::Div => sp.divide,
+                    BinOp::Mod => sp.modulo,
+                    _ => sp.raise_to_power,
+                };
+                (self.b.value(v, &[a, b]), ty)
+            }
+        }
+    }
+
+    fn arith_type(&mut self, op: BinOp, a: Type, b: Type, span: Span) -> Type {
+        let num = |t: Type| t.is_numeric();
+        let vec = |t: Type| t == Type::VECTOR || t.is_any();
+        if a.is_error() || b.is_error() {
+            return Type::ERROR;
+        }
+        let r = match op {
+            BinOp::Add | BinOp::Sub => {
+                if num(a) && num(b) {
+                    Some(if a.is_any() || b.is_any() {
+                        Type::ANY
+                    } else {
+                        Type::NUMBER
+                    })
+                } else if vec(a) && vec(b) {
+                    Some(Type::VECTOR)
+                } else {
+                    None
+                }
+            }
+            BinOp::Mul => {
+                if num(a) && num(b) {
+                    Some(if a.is_any() || b.is_any() {
+                        Type::ANY
+                    } else {
+                        Type::NUMBER
+                    })
+                } else if (vec(a) && num(b)) || (num(a) && vec(b)) || (vec(a) && vec(b)) {
+                    Some(Type::VECTOR)
+                } else {
+                    None
+                }
+            }
+            BinOp::Div => {
+                if num(a) && num(b) {
+                    Some(if a.is_any() || b.is_any() {
+                        Type::ANY
+                    } else {
+                        Type::NUMBER
+                    })
+                } else if vec(a) && (num(b) || vec(b)) {
+                    Some(Type::VECTOR)
+                } else {
+                    None
+                }
+            }
+            _ => (num(a) && num(b)).then_some(Type::NUMBER),
+        };
+        match r {
+            Some(t) => t,
+            None => {
+                let (sa, sb) = (self.ty_str(a), self.ty_str(b));
+                self.err(
+                    "E0418",
+                    format!("cannot apply `{}` to `{sa}` and `{sb}`", op.as_str()),
+                    span,
+                );
+                Type::ERROR
+            }
+        }
+    }
+
+    fn field(&mut self, base: AstExpr, field: Ident, span: Span) -> (ExprId, Type) {
+        let fname = self.name(field.sym).to_string();
+        // Player variable on a player expression.
+        if let Some(ItemRef::Player(pi)) = self.items.get(&field.sym).copied() {
+            let (b, bt) = self.expr(base, Some(Type::PLAYER));
+            if !(Type::PLAYER.accepts(bt)) {
+                let s = self.ty_str(bt);
+                self.err(
+                    "E0419",
+                    format!("player variable `{fname}` accessed on a value of type `{s}`"),
+                    span,
+                );
+            }
+            let p = &self.players[pi as usize];
+            let (idx, ty) = (p.idx, p.ty);
+            return (self.b.add(Expr::Player(b, idx)), ty);
+        }
+        let (b, bt) = self.expr(base, None);
+        // Vector components.
+        let comp = match fname.as_str() {
+            "x" => Some(self.sp_value("x_component_of")),
+            "y" => Some(self.sp_value("y_component_of")),
+            "z" => Some(self.sp_value("z_component_of")),
+            _ => None,
+        };
+        if let Some(Some(v)) = comp
+            && Type::VECTOR.accepts(bt)
+        {
+            return (self.b.value(v, &[b]), Type::NUMBER);
+        }
+        let s = self.ty_str(bt);
+        let d = self.err(
+            "E0420",
+            format!("no field `{fname}` on type `{s}`"),
+            field.span,
+        );
+        if bt.base == Base::Player || bt.is_any() {
+            d.help
+                .push(format!("declare it with `player {fname}: Type;`"));
+        } else {
+            d.help
+                .push(format!("to call a function, write `.{fname}()`"));
+        }
+        (self.b.null(), Type::ERROR)
+    }
+
+    pub fn sp_value(&self, ident: &str) -> Option<overrust_catalog::ValueId> {
+        self.cat.value_by_ident(ident)
+    }
+
+    fn macro_expr(&mut self, name: Ident, args: &[Arg], span: Span) -> (ExprId, Type) {
+        let n = self.name(name.sym).to_string();
+        match n.as_str() {
+            "format" => (self.format_macro(args, span), Type::STRING),
+            _ => {
+                self.err("E0421", format!("unknown macro `{n}!`"), name.span)
+                    .with_help("available macros: `format!`");
+                (self.b.null(), Type::ERROR)
+            }
+        }
+    }
+}

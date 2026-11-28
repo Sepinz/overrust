@@ -1,0 +1,1327 @@
+//! Recursive-descent parser with Pratt expression parsing and error recovery.
+//!
+//! Grammar overview (see `docs/language.md` for the full reference):
+//!
+//! ```text
+//! item  := attr* 'pub'? ( global | player | const | enum | fn | rule | settings | mod )
+//! rule  := 'rule' STRING? ('on' IDENT ('(' args ')')?)? ('when' expr)? block
+//! fn    := 'fn' IDENT '(' params ')' ('->' type)? block
+//! ```
+
+use crate::ast::*;
+use crate::diag::{Diagnostic, Diagnostics};
+use crate::intern::{Interner, Sym};
+use crate::lexer::{self, Tok, Token};
+use crate::source::Span;
+
+/// Maximum nesting depth before the parser bails out (protects the stack
+/// against adversarial input such as 100k nested parentheses).
+const MAX_DEPTH: u32 = 256;
+/// Syntax errors reported per file before the rest are suppressed.
+const MAX_ERRORS: u32 = 50;
+
+pub struct Parser<'a> {
+    src: &'a str,
+    base: u32,
+    toks: Vec<Token>,
+    docs: Vec<lexer::DocComment>,
+    doc_cursor: usize,
+    pos: usize,
+    depth: u32,
+    ast: &'a mut Ast,
+    interner: &'a mut Interner,
+    diags: &'a mut Diagnostics,
+    /// Set after an error until the parser resynchronises, to avoid cascades.
+    panicking: bool,
+    /// Syntax errors reported so far in this file.
+    errors: u32,
+}
+
+/// Parses one file, appending its items to `ast`. Returns the number of items added.
+pub fn parse_file(
+    src: &str,
+    base: u32,
+    ast: &mut Ast,
+    interner: &mut Interner,
+    diags: &mut Diagnostics,
+) -> usize {
+    let lexed = lexer::lex(src, base, diags);
+    let before = ast.items.len();
+    let mut p = Parser {
+        src,
+        base,
+        toks: lexed.tokens,
+        docs: lexed.docs,
+        doc_cursor: 0,
+        pos: 0,
+        depth: 0,
+        ast,
+        interner,
+        diags,
+        panicking: false,
+        errors: 0,
+    };
+    p.parse_items();
+    p.ast.items.len() - before
+}
+
+impl<'a> Parser<'a> {
+    // ---------------------------------------------------------------- helpers
+
+    #[inline]
+    fn peek(&self) -> Tok {
+        self.toks[self.pos].kind
+    }
+    #[inline]
+    fn peek_at(&self, k: usize) -> Tok {
+        self.toks
+            .get(self.pos + k)
+            .map(|t| t.kind)
+            .unwrap_or(Tok::Eof)
+    }
+    #[inline]
+    fn span(&self) -> Span {
+        self.toks[self.pos].span
+    }
+    #[inline]
+    fn prev_span(&self) -> Span {
+        if self.pos == 0 {
+            self.toks[0].span
+        } else {
+            self.toks[self.pos - 1].span
+        }
+    }
+    #[inline]
+    fn bump(&mut self) -> Token {
+        let t = self.toks[self.pos];
+        if t.kind != Tok::Eof {
+            self.pos += 1;
+        }
+        t
+    }
+    #[inline]
+    fn eat(&mut self, k: Tok) -> bool {
+        if self.peek() == k {
+            self.bump();
+            true
+        } else {
+            false
+        }
+    }
+    fn text(&self, sp: Span) -> &'a str {
+        &self.src[(sp.lo - self.base) as usize..(sp.hi - self.base) as usize]
+    }
+
+    fn error(&mut self, d: Diagnostic) {
+        if !self.panicking {
+            self.errors += 1;
+            if self.errors <= MAX_ERRORS {
+                self.diags.push(d);
+            } else if self.errors == MAX_ERRORS + 1 {
+                self.diags.push(Diagnostic::error(
+                    "E0110",
+                    format!("too many syntax errors; stopped reporting after {MAX_ERRORS}"),
+                    d.span,
+                ));
+            }
+        }
+        self.panicking = true;
+    }
+
+    fn expect(&mut self, k: Tok) -> bool {
+        if self.eat(k) {
+            return true;
+        }
+        let found = self.peek();
+        let sp = if found == Tok::Eof || matches!(k, Tok::Semi | Tok::RParen | Tok::RBracket) {
+            // Point just after the previous token: that is where it is missing.
+            let p = self.prev_span();
+            Span::new(p.hi, p.hi)
+        } else {
+            self.span()
+        };
+        self.error(
+            Diagnostic::error(
+                "E0100",
+                format!("expected {}, found {}", k.describe(), found.describe()),
+                sp,
+            )
+            .with_label(format!("expected {}", k.describe())),
+        );
+        false
+    }
+
+    fn ident(&mut self) -> Option<Ident> {
+        if self.peek() == Tok::Ident {
+            let t = self.bump();
+            let sym = self.interner.intern(self.text(t.span));
+            Some(Ident { sym, span: t.span })
+        } else {
+            let sp = self.span();
+            let found = self.peek().describe();
+            self.error(
+                Diagnostic::error("E0101", format!("expected identifier, found {found}"), sp)
+                    .with_label("expected identifier"),
+            );
+            None
+        }
+    }
+
+    fn intern(&mut self, s: &str) -> Sym {
+        self.interner.intern(s)
+    }
+
+    fn alloc(&mut self, kind: ExprKind, span: Span) -> ExprId {
+        self.ast.alloc(kind, span)
+    }
+
+    fn err_expr(&mut self, span: Span) -> ExprId {
+        self.alloc(ExprKind::Error, span)
+    }
+
+    fn take_doc(&mut self) -> Option<String> {
+        let mut out: Option<String> = None;
+        while self.doc_cursor < self.docs.len()
+            && (self.docs[self.doc_cursor].token as usize) <= self.pos
+        {
+            let d = &self.docs[self.doc_cursor];
+            if d.token as usize == self.pos {
+                let line = self
+                    .text(d.span)
+                    .strip_prefix(' ')
+                    .unwrap_or(self.text(d.span));
+                let s = out.get_or_insert_with(String::new);
+                if !s.is_empty() {
+                    s.push('\n');
+                }
+                s.push_str(line.trim_end());
+            }
+            self.doc_cursor += 1;
+        }
+        out
+    }
+
+    /// Skips tokens until a plausible item start (top-level recovery).
+    fn recover_item(&mut self) {
+        let mut depth = 0i32;
+        loop {
+            match self.peek() {
+                Tok::Eof => break,
+                Tok::LBrace => depth += 1,
+                Tok::RBrace => {
+                    depth -= 1;
+                    if depth <= 0 {
+                        self.bump();
+                        if depth == 0 {
+                            break;
+                        }
+                        depth = 0;
+                        continue;
+                    }
+                }
+                Tok::KwRule
+                | Tok::KwFn
+                | Tok::KwGlobal
+                | Tok::KwPlayer
+                | Tok::KwConst
+                | Tok::KwEnum
+                | Tok::KwSettings
+                | Tok::KwMod
+                | Tok::Hash
+                | Tok::KwPub
+                    if depth == 0 =>
+                {
+                    break;
+                }
+                _ => {}
+            }
+            self.bump();
+        }
+        self.panicking = false;
+    }
+
+    /// Skips to the end of the current statement (statement-level recovery).
+    fn recover_stmt(&mut self) {
+        let mut depth = 0i32;
+        loop {
+            match self.peek() {
+                Tok::Eof => break,
+                Tok::Semi if depth == 0 => {
+                    self.bump();
+                    break;
+                }
+                Tok::LBrace | Tok::LParen | Tok::LBracket => depth += 1,
+                Tok::RBrace if depth == 0 => break,
+                Tok::RBrace | Tok::RParen | Tok::RBracket => {
+                    depth -= 1;
+                    if depth < 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            self.bump();
+        }
+        self.panicking = false;
+    }
+
+    // ------------------------------------------------------------------ items
+
+    fn parse_items(&mut self) {
+        while self.peek() != Tok::Eof {
+            let start = self.pos;
+            match self.parse_item() {
+                Some(item) => self.ast.items.push(item),
+                None => self.recover_item(),
+            }
+            if self.pos == start {
+                // Guarantee progress.
+                self.bump();
+                self.panicking = false;
+            }
+        }
+    }
+
+    fn parse_attrs(&mut self) -> Vec<Attr> {
+        let mut attrs = Vec::new();
+        while self.peek() == Tok::Hash {
+            let start = self.bump().span;
+            if !self.expect(Tok::LBracket) {
+                break;
+            }
+            let Some(name) = self.ident() else { break };
+            let args = if self.peek() == Tok::LParen {
+                self.parse_attr_args()
+            } else {
+                Vec::new()
+            };
+            self.expect(Tok::RBracket);
+            attrs.push(Attr {
+                name,
+                args,
+                span: start.to(self.prev_span()),
+            });
+        }
+        attrs
+    }
+
+    /// Attribute arguments: like call arguments, except a bare word (even a
+    /// keyword, as in `#[subroutine(player)]`) is a name.
+    fn parse_attr_args(&mut self) -> Vec<Arg> {
+        let mut args = Vec::new();
+        self.bump(); // `(`
+        while !matches!(self.peek(), Tok::RParen | Tok::Eof) {
+            let is_word = self.is_word();
+            let value = if is_word && matches!(self.peek_at(1), Tok::Comma | Tok::RParen) {
+                let t = self.bump();
+                let sym = self.intern(self.text(t.span));
+                self.alloc(ExprKind::Name(Ident { sym, span: t.span }), t.span)
+            } else {
+                self.parse_expr()
+            };
+            args.push(Arg { name: None, value });
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(Tok::RParen);
+        args
+    }
+
+    /// True if the current token is an identifier or keyword.
+    fn is_word(&self) -> bool {
+        let t = self.text(self.span());
+        t.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    }
+
+    fn parse_item(&mut self) -> Option<Item> {
+        let doc = self.take_doc();
+        let attrs = self.parse_attrs();
+        let start = self.span();
+        let is_pub = self.eat(Tok::KwPub);
+        let kind = match self.peek() {
+            Tok::KwGlobal => {
+                self.bump();
+                ItemKind::Global(self.parse_var_decl()?)
+            }
+            Tok::KwPlayer => {
+                self.bump();
+                ItemKind::Player(self.parse_var_decl()?)
+            }
+            Tok::KwConst => {
+                self.bump();
+                let name = self.ident()?;
+                let ty = if self.eat(Tok::Colon) {
+                    Some(self.parse_type()?)
+                } else {
+                    None
+                };
+                self.expect(Tok::Eq);
+                let value = self.parse_expr();
+                self.expect(Tok::Semi);
+                ItemKind::Const { name, ty, value }
+            }
+            Tok::KwEnum => {
+                self.bump();
+                self.parse_enum()?
+            }
+            Tok::KwFn => {
+                self.bump();
+                ItemKind::Fn(self.parse_fn()?)
+            }
+            Tok::KwRule => {
+                self.bump();
+                ItemKind::Rule(self.parse_rule()?)
+            }
+            Tok::KwSettings => {
+                self.bump();
+                self.parse_settings()?
+            }
+            Tok::KwMod => {
+                self.bump();
+                let name = self.ident()?;
+                self.expect(Tok::Semi);
+                ItemKind::Mod { name }
+            }
+            other => {
+                let sp = self.span();
+                self.error(
+                    Diagnostic::error("E0102", format!("expected an item, found {}", other.describe()), sp)
+                        .with_label("expected `rule`, `fn`, `global`, `player`, `const`, `enum`, `settings` or `mod`"),
+                );
+                return None;
+            }
+        };
+        Some(Item {
+            kind,
+            attrs,
+            doc,
+            is_pub,
+            span: start.to(self.prev_span()),
+        })
+    }
+
+    fn parse_var_decl(&mut self) -> Option<VarDecl> {
+        let name = self.ident()?;
+        let ty = if self.eat(Tok::Colon) {
+            Some(self.parse_type()?)
+        } else {
+            None
+        };
+        let init = if self.eat(Tok::Eq) {
+            Some(self.parse_expr())
+        } else {
+            None
+        };
+        self.expect(Tok::Semi);
+        Some(VarDecl { name, ty, init })
+    }
+
+    fn parse_enum(&mut self) -> Option<ItemKind> {
+        let name = self.ident()?;
+        self.expect(Tok::LBrace);
+        let mut variants = Vec::new();
+        while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
+            let vname = self.ident()?;
+            let value = if self.eat(Tok::Eq) {
+                Some(self.parse_expr())
+            } else {
+                None
+            };
+            variants.push(EnumVariant { name: vname, value });
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(Tok::RBrace);
+        Some(ItemKind::Enum { name, variants })
+    }
+
+    fn parse_fn(&mut self) -> Option<FnDecl> {
+        let name = self.ident()?;
+        self.expect(Tok::LParen);
+        let mut params = Vec::new();
+        while !matches!(self.peek(), Tok::RParen | Tok::Eof) {
+            let pname = self.ident()?;
+            let ty = if self.eat(Tok::Colon) {
+                Some(self.parse_type()?)
+            } else {
+                None
+            };
+            let default = if self.eat(Tok::Eq) {
+                Some(self.parse_expr())
+            } else {
+                None
+            };
+            params.push(Param {
+                name: pname,
+                ty,
+                default,
+            });
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(Tok::RParen);
+        let ret = if self.eat(Tok::Arrow) {
+            Some(self.parse_type()?)
+        } else {
+            None
+        };
+        let body = self.parse_block()?;
+        Some(FnDecl {
+            name,
+            params,
+            ret,
+            body,
+        })
+    }
+
+    fn parse_rule(&mut self) -> Option<RuleDecl> {
+        let name = if self.peek() == Tok::Str {
+            let t = self.bump();
+            let (s, _) = lexer::unescape(self.text(t.span));
+            Some((s, t.span))
+        } else {
+            None
+        };
+        let event = if self.peek() == Tok::KwOn {
+            let on = self.bump().span;
+            let ename = self.ident()?;
+            let args = if self.peek() == Tok::LParen {
+                self.parse_args(Tok::LParen, Tok::RParen)
+            } else {
+                Vec::new()
+            };
+            Some(EventSpec {
+                name: ename,
+                args,
+                span: on.to(self.prev_span()),
+            })
+        } else {
+            None
+        };
+        let cond = if self.eat(Tok::KwWhen) {
+            Some(self.parse_expr())
+        } else {
+            None
+        };
+        let body = self.parse_block()?;
+        Some(RuleDecl {
+            name,
+            event,
+            cond,
+            body,
+        })
+    }
+
+    fn parse_settings(&mut self) -> Option<ItemKind> {
+        let open = self.span();
+        if !self.expect(Tok::LBrace) {
+            return None;
+        }
+        let mut depth = 1u32;
+        loop {
+            match self.peek() {
+                Tok::Eof => {
+                    self.error(
+                        Diagnostic::error("E0103", "unclosed `settings` block", open)
+                            .with_label("opened here"),
+                    );
+                    return None;
+                }
+                Tok::LBrace => depth += 1,
+                Tok::RBrace => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            self.bump();
+        }
+        let close = self.bump().span;
+        Some(ItemKind::Settings {
+            raw: Span::new(open.lo, close.hi),
+        })
+    }
+
+    fn parse_type(&mut self) -> Option<Type> {
+        let start = self.span();
+        if self.eat(Tok::LBracket) {
+            let inner = self.parse_type()?;
+            self.expect(Tok::RBracket);
+            return Some(Type {
+                kind: TypeKind::Array(Box::new(inner)),
+                span: start.to(self.prev_span()),
+            });
+        }
+        let name = self.ident()?;
+        // `Array<T>` spelling is also accepted.
+        if self.peek() == Tok::Lt {
+            self.bump();
+            let inner = self.parse_type()?;
+            self.expect(Tok::Gt);
+            return Some(Type {
+                kind: TypeKind::Array(Box::new(inner)),
+                span: start.to(self.prev_span()),
+            });
+        }
+        Some(Type {
+            kind: TypeKind::Named(name),
+            span: name.span,
+        })
+    }
+
+    // ------------------------------------------------------------- statements
+
+    fn parse_block(&mut self) -> Option<Block> {
+        let start = self.span();
+        if !self.expect(Tok::LBrace) {
+            return None;
+        }
+        let mut stmts = Vec::new();
+        while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
+            let before = self.pos;
+            match self.parse_stmt() {
+                Some(s) => stmts.push(s),
+                None => self.recover_stmt(),
+            }
+            if self.pos == before {
+                self.bump();
+                self.panicking = false;
+            }
+        }
+        if !self.expect(Tok::RBrace)
+            && let Some(d) = self.diags.list.last_mut()
+        {
+            d.secondary.push(crate::diag::Label {
+                span: start,
+                message: "block opened here".into(),
+            })
+        }
+        Some(Block {
+            stmts,
+            span: start.to(self.prev_span()),
+        })
+    }
+
+    fn enter(&mut self) -> bool {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            let sp = self.span();
+            self.error(
+                Diagnostic::error("E0104", "nesting too deep", sp)
+                    .with_note(format!("the limit is {MAX_DEPTH}")),
+            );
+            return false;
+        }
+        true
+    }
+
+    fn parse_stmt(&mut self) -> Option<Stmt> {
+        if !self.enter() {
+            self.depth -= 1;
+            return None;
+        }
+        let r = self.parse_stmt_inner();
+        self.depth -= 1;
+        r
+    }
+
+    fn parse_stmt_inner(&mut self) -> Option<Stmt> {
+        let start = self.span();
+        let kind = match self.peek() {
+            Tok::KwLet => {
+                self.bump();
+                self.eat(Tok::KwMut);
+                let name = self.ident()?;
+                let ty = if self.eat(Tok::Colon) {
+                    Some(self.parse_type()?)
+                } else {
+                    None
+                };
+                let init = if self.eat(Tok::Eq) {
+                    Some(self.parse_expr())
+                } else {
+                    None
+                };
+                self.expect(Tok::Semi);
+                StmtKind::Let { name, ty, init }
+            }
+            Tok::KwIf => return self.parse_if_stmt(),
+            Tok::KwWhile => {
+                self.bump();
+                let cond = self.parse_expr();
+                let body = self.parse_block()?;
+                StmtKind::While { cond, body }
+            }
+            Tok::KwLoop => {
+                self.bump();
+                StmtKind::Loop {
+                    body: self.parse_block()?,
+                }
+            }
+            Tok::KwFor => {
+                self.bump();
+                let var = self.ident()?;
+                self.expect(Tok::KwIn);
+                let iter = self.parse_expr();
+                let step = if self.eat(Tok::KwStep) {
+                    Some(self.parse_expr())
+                } else {
+                    None
+                };
+                let body = self.parse_block()?;
+                StmtKind::For {
+                    var,
+                    iter,
+                    step,
+                    body,
+                }
+            }
+            Tok::KwMatch => {
+                self.bump();
+                return self.parse_match(start);
+            }
+            Tok::KwBreak => {
+                self.bump();
+                self.expect(Tok::Semi);
+                StmtKind::Break
+            }
+            Tok::KwContinue => {
+                self.bump();
+                self.expect(Tok::Semi);
+                StmtKind::Continue
+            }
+            Tok::KwReturn => {
+                self.bump();
+                let v = if matches!(self.peek(), Tok::Semi | Tok::RBrace) {
+                    None
+                } else {
+                    Some(self.parse_expr())
+                };
+                self.expect(Tok::Semi);
+                StmtKind::Return(v)
+            }
+            Tok::LBrace => StmtKind::Block(self.parse_block()?),
+            _ => {
+                let e = self.parse_expr();
+                let op = match self.peek() {
+                    Tok::Eq => Some(AssignOp::Set),
+                    Tok::PlusEq => Some(AssignOp::Add),
+                    Tok::MinusEq => Some(AssignOp::Sub),
+                    Tok::StarEq => Some(AssignOp::Mul),
+                    Tok::SlashEq => Some(AssignOp::Div),
+                    Tok::PercentEq => Some(AssignOp::Mod),
+                    Tok::StarStarEq => Some(AssignOp::Pow),
+                    _ => None,
+                };
+                if let Some(op) = op {
+                    self.bump();
+                    let value = self.parse_expr();
+                    self.expect(Tok::Semi);
+                    StmtKind::Assign {
+                        op,
+                        target: e,
+                        value,
+                    }
+                } else {
+                    if self.peek() == Tok::Semi {
+                        self.bump();
+                    } else if self.peek() != Tok::RBrace {
+                        self.expect(Tok::Semi);
+                    }
+                    StmtKind::Expr(e)
+                }
+            }
+        };
+        Some(Stmt {
+            kind,
+            span: start.to(self.prev_span()),
+        })
+    }
+
+    fn parse_if_stmt(&mut self) -> Option<Stmt> {
+        let start = self.bump().span; // `if`
+        let cond = self.parse_expr();
+        let then = self.parse_block()?;
+        let els = if self.eat(Tok::KwElse) {
+            if self.peek() == Tok::KwIf {
+                Some(Else::If(Box::new(self.parse_if_stmt()?)))
+            } else {
+                Some(Else::Block(self.parse_block()?))
+            }
+        } else {
+            None
+        };
+        Some(Stmt {
+            kind: StmtKind::If { cond, then, els },
+            span: start.to(self.prev_span()),
+        })
+    }
+
+    fn parse_match(&mut self, start: Span) -> Option<Stmt> {
+        let scrutinee = self.parse_expr();
+        self.expect(Tok::LBrace);
+        let mut arms = Vec::new();
+        while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
+            let before = self.pos;
+            let arm_start = self.span();
+            let mut patterns = Vec::new();
+            let mut wildcard = false;
+            loop {
+                if self.peek() == Tok::Ident && self.text(self.span()) == "_" {
+                    self.bump();
+                    wildcard = true;
+                } else {
+                    patterns.push(self.parse_expr_bp(4)); // above `||`/`|` level
+                }
+                if !self.eat(Tok::Pipe) {
+                    break;
+                }
+            }
+            self.expect(Tok::FatArrow);
+            let body = if self.peek() == Tok::LBrace {
+                self.parse_block()?
+            } else {
+                let s = self.parse_arm_stmt();
+                let sp = s.span;
+                Block {
+                    stmts: vec![s],
+                    span: sp,
+                }
+            };
+            self.eat(Tok::Comma);
+            arms.push(MatchArm {
+                patterns,
+                wildcard,
+                body,
+                span: arm_start.to(self.prev_span()),
+            });
+            // Guarantee progress on malformed input.
+            if self.pos == before {
+                self.bump();
+            }
+        }
+        self.expect(Tok::RBrace);
+        Some(Stmt {
+            kind: StmtKind::Match { scrutinee, arms },
+            span: start.to(self.prev_span()),
+        })
+    }
+
+    /// A single-statement match arm body: `expr` or `place op= expr`, no `;`.
+    fn parse_arm_stmt(&mut self) -> Stmt {
+        let start = self.span();
+        let e = self.parse_expr();
+        let op = match self.peek() {
+            Tok::Eq => Some(AssignOp::Set),
+            Tok::PlusEq => Some(AssignOp::Add),
+            Tok::MinusEq => Some(AssignOp::Sub),
+            Tok::StarEq => Some(AssignOp::Mul),
+            Tok::SlashEq => Some(AssignOp::Div),
+            Tok::PercentEq => Some(AssignOp::Mod),
+            Tok::StarStarEq => Some(AssignOp::Pow),
+            _ => None,
+        };
+        let kind = match op {
+            Some(op) => {
+                self.bump();
+                let value = self.parse_expr();
+                StmtKind::Assign {
+                    op,
+                    target: e,
+                    value,
+                }
+            }
+            None => StmtKind::Expr(e),
+        };
+        Stmt {
+            kind,
+            span: start.to(self.prev_span()),
+        }
+    }
+
+    // ------------------------------------------------------------ expressions
+
+    pub fn parse_expr(&mut self) -> ExprId {
+        self.parse_expr_bp(0)
+    }
+
+    fn binop(&self) -> Option<(BinOp, u8, u8)> {
+        // (op, left bp, right bp); higher binds tighter.
+        Some(match self.peek() {
+            Tok::OrOr => (BinOp::Or, 1, 2),
+            Tok::AndAnd => (BinOp::And, 3, 4),
+            Tok::EqEq => (BinOp::Eq, 5, 6),
+            Tok::Ne => (BinOp::Ne, 5, 6),
+            Tok::Lt => (BinOp::Lt, 5, 6),
+            Tok::Le => (BinOp::Le, 5, 6),
+            Tok::Gt => (BinOp::Gt, 5, 6),
+            Tok::Ge => (BinOp::Ge, 5, 6),
+            Tok::Plus => (BinOp::Add, 7, 8),
+            Tok::Minus => (BinOp::Sub, 7, 8),
+            Tok::Star => (BinOp::Mul, 9, 10),
+            Tok::Slash => (BinOp::Div, 9, 10),
+            Tok::Percent => (BinOp::Mod, 9, 10),
+            Tok::StarStar => (BinOp::Pow, 14, 13), // right assoc, tighter than unary
+            _ => return None,
+        })
+    }
+
+    fn parse_expr_bp(&mut self, min_bp: u8) -> ExprId {
+        if !self.enter() {
+            self.depth -= 1;
+            let sp = self.span();
+            return self.err_expr(sp);
+        }
+        let mut lhs = self.parse_unary();
+        // Every operator in a left-associative chain deepens the tree by one,
+        // so chains count against the nesting limit too.
+        let mut chain = 0;
+        loop {
+            // Ranges have the lowest precedence and are non-associative.
+            if min_bp == 0 && matches!(self.peek(), Tok::DotDot | Tok::DotDotEq) {
+                let inclusive = self.bump().kind == Tok::DotDotEq;
+                let hi = self.parse_expr_bp(1);
+                let span = self.ast.expr(lhs).span.to(self.ast.expr(hi).span);
+                lhs = self.alloc(
+                    ExprKind::Range {
+                        lo: lhs,
+                        hi,
+                        inclusive,
+                    },
+                    span,
+                );
+                break;
+            }
+            let Some((op, lbp, rbp)) = self.binop() else {
+                break;
+            };
+            if lbp < min_bp {
+                break;
+            }
+            chain += 1;
+            if !self.enter() {
+                break;
+            }
+            let op_span = self.bump().span;
+            let rhs = self.parse_expr_bp(rbp);
+            if op.is_comparison()
+                && let ExprKind::Binary { op: prev, .. } = self.ast.expr(lhs).kind
+                && prev.is_comparison()
+                && !matches!(self.ast.expr(lhs).kind, ExprKind::Paren(_))
+            {
+                self.diags.push(
+                    Diagnostic::error("E0105", "comparison operators cannot be chained", op_span)
+                        .with_help("use `&&` to combine comparisons, e.g. `a < b && b < c`"),
+                );
+            }
+            let span = self.ast.expr(lhs).span.to(self.ast.expr(rhs).span);
+            lhs = self.alloc(ExprKind::Binary { op, lhs, rhs }, span);
+        }
+        self.depth -= 1 + chain;
+        lhs
+    }
+
+    fn parse_unary(&mut self) -> ExprId {
+        let start = self.span();
+        let op = match self.peek() {
+            Tok::Minus => UnOp::Neg,
+            Tok::Bang => UnOp::Not,
+            _ => return self.parse_postfix(),
+        };
+        self.bump();
+        if !self.enter() {
+            self.depth -= 1;
+            return self.err_expr(start);
+        }
+        // Unary binds looser than `**`: `-2 ** 2 == -(2 ** 2)`.
+        let operand = self.parse_expr_bp(11);
+        self.depth -= 1;
+        let span = start.to(self.ast.expr(operand).span);
+        // Fold negative numeric literals immediately.
+        if op == UnOp::Neg
+            && let ExprKind::Num(n) = self.ast.expr(operand).kind
+        {
+            return self.alloc(ExprKind::Num(-n), span);
+        }
+        self.alloc(ExprKind::Unary { op, expr: operand }, span)
+    }
+
+    fn parse_postfix(&mut self) -> ExprId {
+        let mut e = self.parse_primary();
+        let mut chain = 0;
+        loop {
+            if matches!(self.peek(), Tok::LParen | Tok::LBracket | Tok::Dot) {
+                chain += 1;
+                if !self.enter() {
+                    break;
+                }
+            }
+            match self.peek() {
+                Tok::LParen => {
+                    let args = self.parse_args(Tok::LParen, Tok::RParen);
+                    let span = self.ast.expr(e).span.to(self.prev_span());
+                    e = self.alloc(ExprKind::Call { callee: e, args }, span);
+                }
+                Tok::LBracket => {
+                    self.bump();
+                    let index = self.parse_expr();
+                    self.expect(Tok::RBracket);
+                    let span = self.ast.expr(e).span.to(self.prev_span());
+                    e = self.alloc(ExprKind::Index { base: e, index }, span);
+                }
+                Tok::Dot => {
+                    self.bump();
+                    let Some(name) = self.ident() else {
+                        self.depth -= chain;
+                        let sp = self.span();
+                        return self.err_expr(sp);
+                    };
+                    if self.peek() == Tok::LParen {
+                        let args = self.parse_args(Tok::LParen, Tok::RParen);
+                        let span = self.ast.expr(e).span.to(self.prev_span());
+                        e = self.alloc(
+                            ExprKind::MethodCall {
+                                recv: e,
+                                method: name,
+                                args,
+                            },
+                            span,
+                        );
+                    } else {
+                        let span = self.ast.expr(e).span.to(name.span);
+                        e = self.alloc(
+                            ExprKind::Field {
+                                base: e,
+                                field: name,
+                            },
+                            span,
+                        );
+                    }
+                }
+                _ => break,
+            }
+        }
+        self.depth -= chain;
+        e
+    }
+
+    fn parse_args(&mut self, open: Tok, close: Tok) -> Vec<Arg> {
+        let mut args = Vec::new();
+        if !self.expect(open) {
+            return args;
+        }
+        while !matches!(self.peek(), t if t == close || t == Tok::Eof) {
+            // Keywords are allowed as argument labels (`player: All`).
+            let is_word = self.is_word();
+            let name = if is_word && self.peek_at(1) == Tok::Colon {
+                let t = self.bump();
+                self.bump();
+                Some(Ident {
+                    sym: self.intern(self.text(t.span)),
+                    span: t.span,
+                })
+            } else {
+                None
+            };
+            let value = self.parse_expr();
+            args.push(Arg { name, value });
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(close);
+        args
+    }
+
+    fn parse_primary(&mut self) -> ExprId {
+        let t = self.toks[self.pos];
+        match t.kind {
+            Tok::Num => {
+                self.bump();
+                match lexer::parse_number(self.text(t.span)) {
+                    Some(n) if n.is_finite() => self.alloc(ExprKind::Num(n), t.span),
+                    _ => {
+                        self.diags.error("E0106", "invalid number literal", t.span);
+                        self.err_expr(t.span)
+                    }
+                }
+            }
+            Tok::Str => {
+                self.bump();
+                let (s, bad) = lexer::unescape(self.text(t.span));
+                if let Some(off) = bad {
+                    let lo = t.span.lo + off as u32;
+                    self.diags.push(
+                        Diagnostic::error(
+                            "E0107",
+                            "unknown escape sequence",
+                            Span::new(lo - 1, lo + 1),
+                        )
+                        .with_help("valid escapes are \\n \\t \\\\ \\\" \\0"),
+                    );
+                }
+                let sym = self.intern(&s);
+                self.alloc(ExprKind::Str(sym), t.span)
+            }
+            Tok::KwTrue | Tok::KwFalse => {
+                self.bump();
+                self.alloc(ExprKind::Bool(t.kind == Tok::KwTrue), t.span)
+            }
+            Tok::KwNull => {
+                self.bump();
+                self.alloc(ExprKind::Null, t.span)
+            }
+            Tok::Ident | Tok::KwSelf => {
+                self.bump();
+                let first = Ident {
+                    sym: self.intern(self.text(t.span)),
+                    span: t.span,
+                };
+                if self.peek() == Tok::Bang && self.peek_at(1) == Tok::LParen {
+                    self.bump();
+                    let args = self.parse_args(Tok::LParen, Tok::RParen);
+                    let span = t.span.to(self.prev_span());
+                    return self.alloc(ExprKind::Macro { name: first, args }, span);
+                }
+                if self.peek() == Tok::ColonColon {
+                    let mut segs = vec![first];
+                    while self.eat(Tok::ColonColon) {
+                        match self.ident() {
+                            Some(id) => segs.push(id),
+                            None => break,
+                        }
+                    }
+                    let span = t.span.to(self.prev_span());
+                    return self.alloc(ExprKind::Path(segs), span);
+                }
+                self.alloc(ExprKind::Name(first), t.span)
+            }
+            Tok::LParen => {
+                self.bump();
+                let inner = self.parse_expr();
+                self.expect(Tok::RParen);
+                let span = t.span.to(self.prev_span());
+                self.alloc(ExprKind::Paren(inner), span)
+            }
+            Tok::LBracket => {
+                self.bump();
+                let mut elems = Vec::new();
+                while !matches!(self.peek(), Tok::RBracket | Tok::Eof) {
+                    elems.push(self.parse_expr());
+                    if !self.eat(Tok::Comma) {
+                        break;
+                    }
+                }
+                self.expect(Tok::RBracket);
+                let span = t.span.to(self.prev_span());
+                self.alloc(ExprKind::Array(elems), span)
+            }
+            Tok::KwIf => {
+                self.bump();
+                let cond = self.parse_expr();
+                let then = self.parse_block_expr();
+                let els = if self.eat(Tok::KwElse) {
+                    if self.peek() == Tok::KwIf {
+                        self.parse_primary()
+                    } else {
+                        self.parse_block_expr()
+                    }
+                } else {
+                    let sp = self.span();
+                    self.error(
+                        Diagnostic::error("E0108", "`if` expression requires an `else` branch", sp)
+                            .with_help("add `else { ... }`, or use `if` as a statement"),
+                    );
+                    self.err_expr(sp)
+                };
+                let span = t.span.to(self.prev_span());
+                self.alloc(ExprKind::If { cond, then, els }, span)
+            }
+            Tok::Pipe | Tok::OrOr => {
+                self.bump();
+                let mut params = Vec::new();
+                if t.kind == Tok::Pipe {
+                    while !matches!(self.peek(), Tok::Pipe | Tok::Eof) {
+                        match self.ident() {
+                            Some(id) => params.push(id),
+                            None => break,
+                        }
+                        if !self.eat(Tok::Comma) {
+                            break;
+                        }
+                    }
+                    self.expect(Tok::Pipe);
+                }
+                let body = self.parse_expr();
+                let span = t.span.to(self.ast.expr(body).span);
+                self.alloc(ExprKind::Lambda { params, body }, span)
+            }
+            other => {
+                self.error(
+                    Diagnostic::error(
+                        "E0109",
+                        format!("expected expression, found {}", other.describe()),
+                        t.span,
+                    )
+                    .with_label("expected expression"),
+                );
+                self.err_expr(t.span)
+            }
+        }
+    }
+
+    /// `{ expr }` used by `if` expressions.
+    fn parse_block_expr(&mut self) -> ExprId {
+        if !self.expect(Tok::LBrace) {
+            let sp = self.span();
+            return self.err_expr(sp);
+        }
+        let e = self.parse_expr();
+        self.expect(Tok::RBrace);
+        e
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::source::SourceMap;
+
+    fn parse(src: &str) -> (Ast, Interner, Diagnostics) {
+        let mut sm = SourceMap::new();
+        let f = sm.add("t.ovr", src);
+        let mut ast = Ast::default();
+        let mut i = Interner::new();
+        let mut d = Diagnostics::new();
+        parse_file(&sm.file(f).text, sm.file(f).base, &mut ast, &mut i, &mut d);
+        (ast, i, d)
+    }
+
+    fn ok(src: &str) -> Ast {
+        let (ast, _, d) = parse(src);
+        assert!(!d.has_errors(), "unexpected errors: {:#?}", d.list);
+        ast
+    }
+
+    #[test]
+    fn items() {
+        let ast = ok(r#"
+            global score: Number = 0;
+            player money: Number;
+            const MAX = 10;
+            enum Phase { Lobby, Playing = 5, End }
+            fn add(a: Number, b: Number = 1) -> Number { a + b }
+            rule "Init" on each_player(team: Team1) when event_player.is_alive() && score > 1 {
+                money = 5;
+                wait(1);
+            }
+            settings { main { Description: "hi" } }
+            mod util;
+        "#);
+        assert_eq!(ast.items.len(), 8);
+        assert!(matches!(ast.items[5].kind, ItemKind::Rule(_)));
+        assert!(matches!(ast.items[6].kind, ItemKind::Settings { .. }));
+    }
+
+    #[test]
+    fn precedence() {
+        let ast = ok("const X = 1 + 2 * 3 ** 2 ** 2 - -4;");
+        let ItemKind::Const { value, .. } = ast.items[0].kind else {
+            panic!()
+        };
+        // (1 + (2 * (3 ** (2 ** 2)))) - (-4)
+        let ExprKind::Binary {
+            op: BinOp::Sub,
+            lhs,
+            rhs,
+        } = ast.expr(value).kind
+        else {
+            panic!()
+        };
+        assert!(matches!(ast.expr(rhs).kind, ExprKind::Num(n) if n == -4.0));
+        let ExprKind::Binary {
+            op: BinOp::Add,
+            rhs: mul,
+            ..
+        } = ast.expr(lhs).kind
+        else {
+            panic!()
+        };
+        let ExprKind::Binary {
+            op: BinOp::Mul,
+            rhs: pow,
+            ..
+        } = ast.expr(mul).kind
+        else {
+            panic!()
+        };
+        let ExprKind::Binary {
+            op: BinOp::Pow,
+            rhs: pow2,
+            ..
+        } = ast.expr(pow).kind
+        else {
+            panic!()
+        };
+        assert!(matches!(
+            ast.expr(pow2).kind,
+            ExprKind::Binary { op: BinOp::Pow, .. }
+        ));
+    }
+
+    #[test]
+    fn statements() {
+        ok(r#"
+            rule {
+                let x = [1, 2, 3];
+                x[0] += 1;
+                for i in 0..10 step 2 { if i == 3 { continue; } else if i > 5 { break; } else { wait(); } }
+                for p in all_players() { p.money = 0; }
+                while true { loop { return; } }
+                let y = if x[0] > 1 { 2 } else { 3 };
+                let ps = all_players().filter(|p| p.is_alive());
+                big_message(visible_to: all_players(), header: format!("Hi {}", y));
+                match y { 1 | 2 => wait(1), _ => { wait(2); } }
+                Hero::Ana;
+            }
+        "#);
+    }
+
+    #[test]
+    fn recovers_and_reports() {
+        let (ast, _, d) = parse("rule { let = 5; wait(1); }\nfn ok() { }\nglobal ;\nconst Y = 2;");
+        assert!(d.error_count() >= 2, "{:#?}", d.list);
+        // `fn ok` and `const Y` still parsed
+        assert!(ast.items.iter().any(|i| matches!(i.kind, ItemKind::Fn(_))));
+        assert!(
+            ast.items
+                .iter()
+                .any(|i| matches!(i.kind, ItemKind::Const { .. }))
+        );
+    }
+
+    #[test]
+    fn chained_comparison_rejected() {
+        let (_, _, d) = parse("const X = 1 < 2 < 3;");
+        assert!(d.list.iter().any(|d| d.code == "E0105"));
+    }
+
+    #[test]
+    fn deep_nesting_does_not_overflow() {
+        let src = format!("const X = {}1{};", "(".repeat(100_000), ")".repeat(100_000));
+        let (_, _, d) = parse(&src);
+        assert!(d.list.iter().any(|d| d.code == "E0104"));
+    }
+
+    #[test]
+    fn doc_comments_attach() {
+        let (ast, _, _) = parse("/// Hello\n/// world\nrule \"x\" {}");
+        assert_eq!(ast.items[0].doc.as_deref(), Some("Hello\nworld"));
+    }
+}

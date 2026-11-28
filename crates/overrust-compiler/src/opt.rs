@@ -1,0 +1,600 @@
+//! IR optimisation.
+//!
+//! Every rewrite here must preserve Workshop semantics exactly. Rules:
+//!
+//! * Numbers are folded only where the Workshop result is documented
+//!   (`docs/research/workshop.md` §4): division and modulo by zero give 0,
+//!   square roots of negatives give 0, out-of-bounds indexing gives 0.
+//! * Mixed-type comparisons are never folded.
+//! * Identities whose validity depends on the (untracked) operand type are
+//!   only applied when they hold for every Workshop type (`x * 1`, `x / 1`).
+//!
+//! Because expressions are hash-consed, folding is memoised per node.
+
+use overrust_catalog::{Tags, ValueId, catalog};
+use overrust_syntax::FxHashMap;
+use overrust_workshop::build::Builder;
+use overrust_workshop::{Expr, ExprId, Program, Rule, Special, Stmt};
+
+/// Is `e` a compile-time constant (no game-state dependence)?
+pub fn is_constant(b: &Builder, e: ExprId) -> bool {
+    match b.get(e) {
+        Expr::Num(_) | Expr::Literal(..) | Expr::Text(_) | Expr::VarRef(..) | Expr::SubRef(_) => {
+            true
+        }
+        Expr::Global(_) | Expr::Player(..) => false,
+        Expr::Value(v, args) => {
+            let f = catalog().value(*v);
+            f.tags.has(Tags::CONST)
+                && !f.tags.has(Tags::CTX)
+                && args.iter().all(|&a| is_constant(b, a))
+        }
+    }
+}
+
+/// Reads that are cheap and whose value cannot change between two adjacent
+/// evaluations without an intervening assignment: variable reads, the event
+/// player and constants.
+pub fn is_stable_read(b: &Builder, e: ExprId) -> bool {
+    let sp = b.sp;
+    match b.get(e) {
+        Expr::Global(_) => true,
+        Expr::Player(p, _) => matches!(b.get(*p), Expr::Value(v, _) if *v == sp.event_player),
+        Expr::Value(v, a) if a.is_empty() && *v == sp.event_player => true,
+        _ => is_constant(b, e),
+    }
+}
+
+/// Does the block contain a wait (directly or nested)?
+pub fn contains_wait(sp: &Special, body: &[Stmt]) -> bool {
+    let wait_until = catalog().action_by_ident("wait_until");
+    body.iter().any(|s| match s {
+        Stmt::Action { id, .. } => {
+            *id == sp.wait || Some(*id) == wait_until || *id == sp.call_subroutine
+        }
+        Stmt::If {
+            then, elifs, els, ..
+        } => {
+            contains_wait(sp, then)
+                || elifs.iter().any(|(_, b)| contains_wait(sp, b))
+                || els.as_ref().is_some_and(|b| contains_wait(sp, b))
+        }
+        Stmt::While { body, .. } | Stmt::For { body, .. } => contains_wait(sp, body),
+    })
+}
+
+fn num(b: &Builder, e: ExprId) -> Option<f64> {
+    match b.get(e) {
+        Expr::Num(n) => Some(*n),
+        _ => None,
+    }
+}
+
+fn boolean(b: &Builder, e: ExprId) -> Option<bool> {
+    match b.get(e) {
+        Expr::Value(v, _) if *v == b.sp.r#true => Some(true),
+        Expr::Value(v, _) if *v == b.sp.r#false => Some(false),
+        _ => None,
+    }
+}
+
+/// Folds a single expression (used for constants during lowering).
+pub fn fold_expr(b: &mut Builder, e: ExprId) -> ExprId {
+    let mut memo = FxHashMap::default();
+    Folder { memo: &mut memo }.fold(b, e)
+}
+
+struct Folder<'m> {
+    memo: &'m mut FxHashMap<ExprId, ExprId>,
+}
+
+/// Workshop number literals: the game rejects over-long numbers; we keep
+/// results finite and within the range OSTW/OverPy are known to emit.
+fn sane(n: f64) -> Option<f64> {
+    (n.is_finite() && n.abs() <= 999_999_999_999_999.0).then_some(n)
+}
+
+impl Folder<'_> {
+    fn fold(&mut self, b: &mut Builder, e: ExprId) -> ExprId {
+        if let Some(&r) = self.memo.get(&e) {
+            return r;
+        }
+        let r = self.fold_uncached(b, e);
+        self.memo.insert(e, r);
+        r
+    }
+
+    fn fold_uncached(&mut self, b: &mut Builder, e: ExprId) -> ExprId {
+        let node = b.get(e).clone();
+        match node {
+            Expr::Player(p, v) => {
+                let p2 = self.fold(b, p);
+                if p2 == p {
+                    e
+                } else {
+                    b.add(Expr::Player(p2, v))
+                }
+            }
+            Expr::Value(v, args) => {
+                let new_args: Vec<ExprId> = args.iter().map(|&a| self.fold(b, a)).collect();
+                let e = if new_args[..] == args[..] {
+                    e
+                } else {
+                    b.value(v, &new_args)
+                };
+                simplify(b, e).unwrap_or(e)
+            }
+            _ => e,
+        }
+    }
+}
+
+/// The components of a constant vector (`Vector(n, n, n)` or a named
+/// direction constant).
+fn const_vec(b: &Builder, e: ExprId) -> Option<[f64; 3]> {
+    let sp = b.sp;
+    match b.get(e) {
+        Expr::Value(v, args) if *v == sp.vector && args.len() == 3 => {
+            Some([num(b, args[0])?, num(b, args[1])?, num(b, args[2])?])
+        }
+        Expr::Value(v, args) if args.is_empty() => {
+            let v = *v;
+            [
+                (sp.up, [0.0, 1.0, 0.0]),
+                (sp.down, [0.0, -1.0, 0.0]),
+                (sp.left, [1.0, 0.0, 0.0]),
+                (sp.right, [-1.0, 0.0, 0.0]),
+                (sp.forward, [0.0, 0.0, 1.0]),
+                (sp.backward, [0.0, 0.0, -1.0]),
+            ]
+            .iter()
+            .find(|(c, _)| *c == v)
+            .map(|(_, xyz)| *xyz)
+        }
+        _ => None,
+    }
+}
+
+/// Folds `vec ± vec`, `vec * num`, `num * vec` and `vec / num` (num ≠ 0)
+/// when every operand is constant.
+fn fold_vector_arith(b: &mut Builder, v: ValueId, args: &[ExprId]) -> Option<ExprId> {
+    let sp = b.sp;
+    if args.len() != 2 || ![sp.add, sp.subtract, sp.multiply, sp.divide].contains(&v) {
+        return None;
+    }
+    let (l, r) = (args[0], args[1]);
+    let out: [f64; 3] = if v == sp.add || v == sp.subtract {
+        let (x, y) = (const_vec(b, l)?, const_vec(b, r)?);
+        let sign = if v == sp.add { 1.0 } else { -1.0 };
+        [x[0] + sign * y[0], x[1] + sign * y[1], x[2] + sign * y[2]]
+    } else {
+        let (vec, k) = match (const_vec(b, l), num(b, r), num(b, l), const_vec(b, r)) {
+            (Some(x), Some(k), _, _) => (x, k),
+            (_, _, Some(k), Some(x)) if v == sp.multiply => (x, k),
+            _ => return None,
+        };
+        if v == sp.divide {
+            if k == 0.0 {
+                return None;
+            }
+            vec.map(|c| c / k)
+        } else {
+            vec.map(|c| c * k)
+        }
+    };
+    let comps: Vec<ExprId> = out
+        .iter()
+        .map(|&c| sane(c).map(|c| b.num(c + 0.0)))
+        .collect::<Option<_>>()?;
+    let e = b.value(sp.vector, &comps);
+    Some(simplify(b, e).unwrap_or(e))
+}
+
+/// One local rewrite step; returns `None` if nothing applies.
+fn simplify(b: &mut Builder, e: ExprId) -> Option<ExprId> {
+    let sp = b.sp;
+    let Expr::Value(v, args) = b.get(e).clone() else {
+        return None;
+    };
+    let a = |i: usize| args[i];
+    let n = |b: &Builder, i: usize| num(b, args[i]);
+
+    if let Some(r) = fold_vector_arith(b, v, &args) {
+        return Some(r);
+    }
+
+    if v == sp.add {
+        let (x, y) = (n(b, 0)?, n(b, 1)?);
+        return Some(b.num(sane(x + y)?));
+    }
+    if v == sp.subtract {
+        let (x, y) = (n(b, 0)?, n(b, 1)?);
+        return Some(b.num(sane(x - y)?));
+    }
+    if v == sp.multiply {
+        // x * 1 and 1 * x are identities for numbers and vectors alike.
+        if n(b, 1) == Some(1.0) {
+            return Some(a(0));
+        }
+        if n(b, 0) == Some(1.0) {
+            return Some(a(1));
+        }
+        let (x, y) = (n(b, 0)?, n(b, 1)?);
+        return Some(b.num(sane(x * y)?));
+    }
+    if v == sp.divide {
+        if n(b, 1) == Some(1.0) {
+            return Some(a(0));
+        }
+        let (x, y) = (n(b, 0)?, n(b, 1)?);
+        return Some(b.num(if y == 0.0 { 0.0 } else { sane(x / y)? }));
+    }
+    if v == sp.modulo {
+        let (x, y) = (n(b, 0)?, n(b, 1)?);
+        if y == 0.0 {
+            return Some(b.num(0.0));
+        }
+        // Only fold non-negative operands: negative modulo is unverified in game.
+        if x >= 0.0 && y > 0.0 {
+            return Some(b.num(x % y));
+        }
+        return None;
+    }
+    if v == sp.raise_to_power {
+        let (x, y) = (n(b, 0)?, n(b, 1)?);
+        if x > 0.0 || (x == 0.0 && y > 0.0) {
+            return Some(b.num(sane(x.powf(y))?));
+        }
+        return None;
+    }
+    if v == sp.abs {
+        return Some(b.num(n(b, 0)?.abs()));
+    }
+    if v == sp.min || v == sp.max {
+        let (x, y) = (n(b, 0)?, n(b, 1)?);
+        return Some(b.num(if v == sp.min { x.min(y) } else { x.max(y) }));
+    }
+    if v == sp.not {
+        let inner = a(0);
+        if let Some(x) = boolean(b, inner) {
+            return Some(b.bool(!x));
+        }
+        match b.get(inner).clone() {
+            // !!x == x (operands of `!` are type-checked as Bool)
+            Expr::Value(w, iargs) if w == sp.not => return Some(iargs[0]),
+            // !(a == b) == (a != b), and vice versa: valid for every type.
+            Expr::Value(w, iargs) if w == sp.compare => {
+                let op = op_ident(b, iargs[1])?;
+                let neg = match op {
+                    "Eq" => "Ne",
+                    "Ne" => "Eq",
+                    _ => return None,
+                };
+                return Some(b.compare(iargs[0], neg, iargs[2]));
+            }
+            _ => return None,
+        }
+    }
+    if v == sp.and || v == sp.or {
+        let is_and = v == sp.and;
+        for (i, j) in [(0, 1), (1, 0)] {
+            if let Some(x) = boolean(b, a(i)) {
+                return Some(if x == is_and { a(j) } else { b.bool(x) });
+            }
+        }
+        if a(0) == a(1) {
+            return Some(a(0));
+        }
+        return None;
+    }
+    if v == sp.if_then_else {
+        if let Some(c) = boolean(b, a(0)) {
+            return Some(if c { a(1) } else { a(2) });
+        }
+        if a(1) == a(2) {
+            return Some(a(1));
+        }
+        return None;
+    }
+    if v == sp.compare {
+        let op = op_ident(b, a(1))?;
+        if let (Some(x), Some(y)) = (num(b, a(0)), num(b, a(2))) {
+            let r = match op {
+                "Eq" => x == y,
+                "Ne" => x != y,
+                "Lt" => x < y,
+                "Le" => x <= y,
+                "Gt" => x > y,
+                "Ge" => x >= y,
+                _ => return None,
+            };
+            return Some(b.bool(r));
+        }
+        if let (Some(x), Some(y)) = (boolean(b, a(0)), boolean(b, a(2))) {
+            return match op {
+                "Eq" => Some(b.bool(x == y)),
+                "Ne" => Some(b.bool(x != y)),
+                _ => None,
+            };
+        }
+        return None;
+    }
+    if v == sp.vector {
+        let (x, y, z) = (n(b, 0)?, n(b, 1)?, n(b, 2)?);
+        let named = match (x, y, z) {
+            (0.0, 1.0, 0.0) => Some(sp.up),
+            (0.0, -1.0, 0.0) => Some(sp.down),
+            (1.0, 0.0, 0.0) => Some(sp.left),
+            (-1.0, 0.0, 0.0) => Some(sp.right),
+            (0.0, 0.0, 1.0) => Some(sp.forward),
+            (0.0, 0.0, -1.0) => Some(sp.backward),
+            _ => None,
+        };
+        return named.map(|c| b.value0(c));
+    }
+    if v == sp.value_in_array {
+        let arr = a(0);
+        let idx = n(b, 1);
+        if let (Expr::Value(w, elems), Some(i)) = (b.get(arr).clone(), idx)
+            && w == sp.array
+            && i.fract() == 0.0
+        {
+            if i >= 0.0 && (i as usize) < elems.len() {
+                return Some(elems[i as usize]);
+            }
+            return Some(b.num(0.0));
+        }
+        // `x[0]` -> `First Of(x)` (saves the index literal).
+        if idx == Some(0.0) {
+            let f = sp.first_of;
+            return Some(b.value(f, &[arr]));
+        }
+        return None;
+    }
+    if v == sp.count_of {
+        if let Expr::Value(w, elems) = b.get(a(0)).clone() {
+            if w == sp.array {
+                return Some(b.num(elems.len() as f64));
+            }
+            if w == sp.empty_array {
+                return Some(b.num(0.0));
+            }
+        }
+        return None;
+    }
+    None
+}
+
+fn op_ident(b: &Builder, lit: ExprId) -> Option<&'static str> {
+    match b.get(lit) {
+        Expr::Literal(e, v) if *e == b.sp.operator => {
+            Some(catalog().enum_(*e).variants[*v as usize].ident)
+        }
+        _ => None,
+    }
+}
+
+// ------------------------------------------------------------ statements
+
+pub struct Stats {
+    pub folded_branches: u32,
+}
+
+/// Optimises all rules in place.
+pub fn optimize(b: &mut Builder, rules: &mut [Rule]) {
+    let mut memo = FxHashMap::default();
+    for r in rules.iter_mut() {
+        let mut f = Folder { memo: &mut memo };
+        let mut conds = Vec::with_capacity(r.conditions.len());
+        for &c in &r.conditions {
+            let c = f.fold(b, c);
+            match boolean(b, c) {
+                Some(true) => {} // always-true condition: drop it
+                _ => conds.push(condition_form(b, c)),
+            }
+        }
+        r.conditions = conds;
+        let actions = std::mem::take(&mut r.actions);
+        r.actions = opt_block(b, &mut f, actions);
+    }
+}
+
+/// `!x` as a condition is cheaper written `x == False`.
+fn condition_form(b: &mut Builder, c: ExprId) -> ExprId {
+    if let Expr::Value(v, args) = b.get(c).clone()
+        && v == b.sp.not
+    {
+        let f = b.bool(false);
+        return b.compare(args[0], "Eq", f);
+    }
+    c
+}
+
+fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt> {
+    let mut out = Vec::with_capacity(stmts.len());
+    for s in stmts {
+        match s {
+            Stmt::Action {
+                id,
+                args,
+                disabled,
+                comment,
+            } => {
+                let args: Box<[ExprId]> = args.iter().map(|&a| f.fold(b, a)).collect();
+                let is_abort = id == b.sp.abort && !disabled;
+                out.push(Stmt::Action {
+                    id,
+                    args,
+                    disabled,
+                    comment,
+                });
+                if is_abort {
+                    // Everything after an unconditional abort is dead.
+                    break;
+                }
+            }
+            Stmt::If {
+                cond,
+                then,
+                elifs,
+                els,
+            } => {
+                let mut branches: Vec<(ExprId, Vec<Stmt>)> = Vec::with_capacity(elifs.len() + 1);
+                let mut else_b = els.map(|e| opt_block(b, f, e));
+                for (c, body) in std::iter::once((cond, then)).chain(elifs) {
+                    let c = f.fold(b, c);
+                    match boolean(b, c) {
+                        Some(false) => continue,
+                        Some(true) => {
+                            // This branch always runs: it becomes the else.
+                            else_b = Some(opt_block(b, f, body));
+                            break;
+                        }
+                        None => branches.push((c, opt_block(b, f, body))),
+                    }
+                }
+                if branches.is_empty() {
+                    if let Some(e) = else_b {
+                        out.extend(e);
+                    }
+                    continue;
+                }
+                // Drop an empty trailing else, and an If with only empty bodies.
+                if else_b.as_ref().is_some_and(|e| e.is_empty()) {
+                    else_b = None;
+                }
+                if else_b.is_none() && branches.iter().all(|(_, b)| b.is_empty()) {
+                    continue;
+                }
+                // `if !c { A } else { B }` -> `if c { B } else { A }` (saves a Not).
+                if branches.len() == 1
+                    && let (Expr::Value(v, args), Some(_)) =
+                        (b.get(branches[0].0).clone(), else_b.as_ref())
+                    && v == b.sp.not
+                {
+                    let (_, then) = branches.pop().unwrap();
+                    let new_then = else_b.take().unwrap();
+                    branches.push((args[0], new_then));
+                    else_b = Some(then);
+                }
+                let (cond, then) = branches.remove(0);
+                out.push(Stmt::If {
+                    cond,
+                    then,
+                    elifs: branches,
+                    els: else_b,
+                });
+            }
+            Stmt::While { cond, body } => {
+                let cond = f.fold(b, cond);
+                if boolean(b, cond) == Some(false) {
+                    continue;
+                }
+                let body = opt_block(b, f, body);
+                out.push(Stmt::While { cond, body });
+            }
+            Stmt::For {
+                player,
+                var,
+                start,
+                stop,
+                step,
+                body,
+            } => {
+                let start = f.fold(b, start);
+                let stop = f.fold(b, stop);
+                let step = f.fold(b, step);
+                let player = player.map(|p| f.fold(b, p));
+                let body = opt_block(b, f, body);
+                out.push(Stmt::For {
+                    player,
+                    var,
+                    start,
+                    stop,
+                    step,
+                    body,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Drops unused nodes from the arena (after optimisation many are garbage).
+pub fn compact(prog: &mut Program) {
+    let _ = prog; // The emitter walks from roots, so garbage is harmless; kept for future use.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use overrust_workshop::emit::{EmitOptions, emit_expr};
+
+    fn show(b: &Builder, e: ExprId) -> String {
+        emit_expr(&b.prog, e, EmitOptions::default())
+    }
+
+    #[test]
+    fn folds_arithmetic_with_workshop_semantics() {
+        let mut b = Builder::new();
+        let sp = b.sp;
+        let (two, three, zero) = (b.num(2.0), b.num(3.0), b.num(0.0));
+        let add = b.value(sp.add, &[two, three]);
+        {
+            let r = fold_expr(&mut b, add);
+            assert_eq!(show(&b, r), "5")
+        }
+        let div0 = b.value(sp.divide, &[two, zero]);
+        {
+            let r = fold_expr(&mut b, div0);
+            assert_eq!(show(&b, r), "0")
+        }
+        let m = b.num(-7.0);
+        let modneg = b.value(sp.modulo, &[m, three]);
+        {
+            let r = fold_expr(&mut b, modneg);
+            assert_eq!(show(&b, r), "(-7) % 3", "negative modulo is not folded")
+        }
+    }
+
+    #[test]
+    fn vectors_become_named_constants() {
+        let mut b = Builder::new();
+        let sp = b.sp;
+        let (z, o) = (b.num(0.0), b.num(1.0));
+        let v = b.value(sp.vector, &[z, o, z]);
+        {
+            let r = fold_expr(&mut b, v);
+            assert_eq!(show(&b, r), "Up")
+        }
+    }
+
+    #[test]
+    fn boolean_simplification() {
+        let mut b = Builder::new();
+        let sp = b.sp;
+        let g = b.add(Expr::Global(overrust_workshop::VarIdx(0)));
+        let t = b.bool(true);
+        let and = b.value(sp.and, &[t, g]);
+        let r = fold_expr(&mut b, and);
+        assert_eq!(r, g);
+        let one = b.num(1.0);
+        let eq = b.compare(g, "Eq", one);
+        let not = b.value(sp.not, &[eq]);
+        let r = fold_expr(&mut b, not);
+        assert_eq!(show(&b, r), "Global._ != 1");
+    }
+
+    #[test]
+    fn index_zero_becomes_first_of() {
+        let mut b = Builder::new();
+        let sp = b.sp;
+        let g = b.add(Expr::Global(overrust_workshop::VarIdx(0)));
+        let z = b.num(0.0);
+        let via = b.value(sp.value_in_array, &[g, z]);
+        {
+            let r = fold_expr(&mut b, via);
+            assert_eq!(show(&b, r), "First Of(Global._)")
+        }
+    }
+}

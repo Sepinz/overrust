@@ -1,0 +1,18 @@
+error[E0459]: recursive call to `f`
+ --> recursion.err.ovr:1:29
+  |
+1 | fn f(x: Number) -> Number { f(x) }
+  |                             ^^^^
+  |
+  = note: functions are inlined; recursion is not supported
+  = help: use a loop, or a `#[subroutine]` with explicit state
+
+warning[W0101]: loop body never waits
+ --> recursion.err.ovr:4:5
+  |
+4 |     while true { }
+  |     ^^^^^^^^^^^^^^
+  |
+  = note: a Workshop loop that runs many iterations without `wait()` can crash the server
+  = help: add `wait(0.016)` if the loop may iterate more than a few hundred times
+

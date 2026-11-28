@@ -1,0 +1,169 @@
+//! Element counting.
+//!
+//! The Workshop caps a mode at 32,768 *elements*. The cost model below follows
+//! the community research summarised in `docs/research/workshop.md` §2.1
+//! (workshop.codes "element count calculation", cross-checked against the
+//! models used by other tools). It has NOT yet been calibrated against the
+//! in-game counter; see `docs/STATUS.md` for the calibration task.
+//!
+//! * rule, condition, action, value node, enum literal, variable reference: 1
+//! * number literal: 2; custom-string text: 1
+//! * `Array(..)`, `Evaluate Once`: +1; `Workshop Setting Integer/Real`: -3; Combo: -2
+//! * `Global.x`: 2 (value + variable reference); `p.x`: 2 + cost(p)
+//! * each *top-level* argument of an action or condition operand costs 1 less
+//! * disabled items are free
+
+use crate::ir::*;
+use crate::special::Special;
+
+pub const ELEMENT_LIMIT: u32 = 32_768;
+
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Counts {
+    pub elements: u32,
+    pub rules: u32,
+    pub actions: u32,
+    pub conditions: u32,
+}
+
+pub struct Counter<'a> {
+    p: &'a Program,
+    sp: &'static Special,
+}
+
+impl<'a> Counter<'a> {
+    pub fn new(p: &'a Program) -> Self {
+        Counter {
+            p,
+            sp: Special::get(),
+        }
+    }
+
+    /// Cost of an expression in a nested (non-top-level) position.
+    pub fn expr(&self, id: ExprId) -> u32 {
+        match self.p.expr(id) {
+            Expr::Num(_) => 2,
+            Expr::Text(_) | Expr::Literal(..) | Expr::VarRef(..) | Expr::SubRef(_) => 1,
+            Expr::Global(_) => 2,
+            Expr::Player(pl, _) => 2 + self.expr(*pl),
+            Expr::Value(v, args) => {
+                let base: i32 = if *v == self.sp.array || *v == self.sp.evaluate_once {
+                    2
+                } else if *v == self.sp.workshop_setting_integer
+                    || *v == self.sp.workshop_setting_real
+                {
+                    -2
+                } else if *v == self.sp.workshop_setting_combo {
+                    -1
+                } else {
+                    1
+                };
+                let sum: u32 = args.iter().map(|&a| self.expr(a)).sum();
+                (base + sum as i32).max(1) as u32
+            }
+        }
+    }
+
+    /// Cost of a top-level argument (one less than nested).
+    pub fn top(&self, id: ExprId) -> u32 {
+        self.expr(id).saturating_sub(1)
+    }
+
+    fn action(&self, args: &[ExprId]) -> u32 {
+        1 + args.iter().map(|&a| self.top(a)).sum::<u32>()
+    }
+
+    pub fn condition(&self, id: ExprId) -> u32 {
+        // A condition is `lhs op rhs`; a non-comparison is emitted `x == True`.
+        match self.p.expr(id) {
+            Expr::Value(v, args) if *v == self.sp.compare => {
+                1 + self.top(args[0]) + self.top(args[2])
+            }
+            _ => 1 + self.top(id), // `== True`: the `True` literal top-level costs 0
+        }
+    }
+
+    fn block(&self, b: &[Stmt], c: &mut Counts) {
+        for s in b {
+            match s {
+                Stmt::Action { args, disabled, .. } => {
+                    if *disabled {
+                        continue;
+                    }
+                    c.actions += 1;
+                    c.elements += self.action(args);
+                }
+                Stmt::If {
+                    cond,
+                    then,
+                    elifs,
+                    els,
+                } => {
+                    c.actions += 2;
+                    c.elements += self.action(&[*cond]) + 1;
+                    self.block(then, c);
+                    for (e, b) in elifs {
+                        c.actions += 1;
+                        c.elements += self.action(&[*e]);
+                        self.block(b, c);
+                    }
+                    if let Some(b) = els {
+                        c.actions += 1;
+                        c.elements += 1;
+                        self.block(b, c);
+                    }
+                }
+                Stmt::While { cond, body } => {
+                    c.actions += 2;
+                    c.elements += self.action(&[*cond]) + 1;
+                    self.block(body, c);
+                }
+                Stmt::For {
+                    player,
+                    start,
+                    stop,
+                    step,
+                    body,
+                    ..
+                } => {
+                    c.actions += 2;
+                    // control variable reference (1, top-level: 0)
+                    let mut args = vec![*start, *stop, *step];
+                    if let Some(p) = player {
+                        args.push(*p);
+                    }
+                    c.elements += self.action(&args) + 1;
+                    self.block(body, c);
+                }
+            }
+        }
+    }
+
+    pub fn rule(&self, r: &Rule) -> Counts {
+        let mut c = Counts::default();
+        if r.disabled {
+            return c;
+        }
+        c.rules = 1;
+        c.elements = 1;
+        for &cond in &r.conditions {
+            c.conditions += 1;
+            c.elements += self.condition(cond);
+        }
+        self.block(&r.actions, &mut c);
+        c
+    }
+}
+
+pub fn count(p: &Program) -> Counts {
+    let counter = Counter::new(p);
+    let mut total = Counts::default();
+    for r in &p.rules {
+        let c = counter.rule(r);
+        total.elements += c.elements;
+        total.rules += c.rules;
+        total.actions += c.actions;
+        total.conditions += c.conditions;
+    }
+    total
+}

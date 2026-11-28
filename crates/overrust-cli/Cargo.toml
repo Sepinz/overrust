@@ -1,0 +1,18 @@
+[package]
+name = "overrust-cli"
+description = "Command-line interface for the OverRust Workshop compiler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "overrust"
+path = "src/main.rs"
+
+[dependencies]
+overrust-syntax.workspace = true
+overrust-compiler.workspace = true
+overrust-workshop.workspace = true
+
+[lints]
+workspace = true

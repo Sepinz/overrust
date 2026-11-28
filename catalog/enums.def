@@ -1,0 +1,339 @@
+# OverRust Workshop catalog: constant enums
+#
+# Names are the exact English (en-US) strings the Workshop writes in pasted
+# text, including punctuation and diacritics. Variant idents are PascalCase
+# ASCII. Written by hand in our own format; facts cross-checked against:
+#   - overwatch.blizzard.com/en-us/heroes  (official hero roster, 54 heroes)
+#   - workshop.codes/wiki  (Color, Button, Icon Reference Sheet, Map,
+#     Game Mode, OW2 Workshop Changes/Bugs articles)
+#   - Blizzard / press coverage of seasons 2025-2026 (Wuyang S18, Vendetta S20,
+#     2026 S1 Domina/Emre/Mizuki/Anran/Jetpack Cat, S2 Sierra, S3 Shion,
+#     S4 D.Mon, S5 Doctrine; Neon Junction S3, Grimsvotn S5)
+#   - OverPy (github.com/Zezombye/overpy) public name lists, used only to
+#     cross-check English spellings of maps / game modes / heroes.
+# Compiled: 2026-11-28.
+
+# ---------------------------------------------------------------------------
+# Heroes (54, as of 2026-11-28)
+# ---------------------------------------------------------------------------
+enum Hero {
+  | Ana "Ana"
+  | Anran "Anran"
+  | Ashe "Ashe"
+  | Baptiste "Baptiste"
+  | Bastion "Bastion"
+  | Brigitte "Brigitte"
+  | Cassidy "Cassidy"
+  | DMon "D.Mon"
+  | Doctrine "Doctrine"
+  | Domina "Domina"
+  | Doomfist "Doomfist"
+  | Dva "D.Va"
+  | Echo "Echo"
+  | Emre "Emre"
+  | Freja "Freja"
+  | Genji "Genji"
+  | Hanzo "Hanzo"
+  | Hazard "Hazard"
+  | Illari "Illari"
+  | JetpackCat "Jetpack Cat"
+  | JunkerQueen "Junker Queen"
+  | Junkrat "Junkrat"
+  | Juno "Juno"
+  | Kiriko "Kiriko"
+  | Lifeweaver "Lifeweaver"
+  | Lucio "Lúcio"
+  | Mauga "Mauga"
+  | Mei "Mei"
+  | Mercy "Mercy"
+  | Mizuki "Mizuki"
+  | Moira "Moira"
+  | Orisa "Orisa"
+  | Pharah "Pharah"
+  | Ramattra "Ramattra"
+  | Reaper "Reaper"
+  | Reinhardt "Reinhardt"
+  | Roadhog "Roadhog"
+  | Shion "Shion"
+  | Sierra "Sierra"
+  | Sigma "Sigma"
+  | Sojourn "Sojourn"
+  | Soldier76 "Soldier: 76"
+  | Sombra "Sombra"
+  | Symmetra "Symmetra"
+  | Torbjorn "Torbjörn"
+  | Tracer "Tracer"
+  | Vendetta "Vendetta"
+  | Venture "Venture"
+  | Widowmaker "Widowmaker"
+  | Winston "Winston"
+  | WreckingBall "Wrecking Ball"
+  | Wuyang "Wuyang"
+  | Zarya "Zarya"
+  | Zenyatta "Zenyatta"
+}
+# Not yet released: "Hudson" (announced for Season 6, 2026-12-08). Add once
+# live and its Workshop spelling is confirmed.
+
+# ---------------------------------------------------------------------------
+# Maps (Map value constant). Event / seasonal variants are separate entries.
+# OW1-only maps (Busan Stadium, Busan Stadium Classic, Estádio das Rãs,
+# Sydney Harbour Arena, Sydney Harbour Arena Classic) are omitted.
+# ---------------------------------------------------------------------------
+enum Map {
+  | Aatlis "Aatlis"
+  | AntarcticPeninsula "Antarctic Peninsula"
+  | ArenaVictoriae "Arena Victoriae"  # UNVERIFIED: Stadium map; availability as a Workshop Map constant not confirmed
+  | Ayutthaya "Ayutthaya"
+  | BlackForest "Black Forest"
+  | BlackForestWinter "Black Forest Winter"
+  | BlizzardWorld "Blizzard World"
+  | BlizzardWorldWinter "Blizzard World Winter"
+  | Busan "Busan"
+  | BusanDowntownLunarNewYear "Busan Downtown Lunar New Year"
+  | BusanSanctuaryLunarNewYear "Busan Sanctuary Lunar New Year"
+  | Castillo "Castillo"
+  | ChateauGuillard "Château Guillard"
+  | ChateauGuillardHalloween "Château Guillard Halloween"
+  | CircuitRoyal "Circuit Royal"
+  | Colosseo "Colosseo"
+  | Dorado "Dorado"
+  | EcopointAntarctica "Ecopoint: Antarctica"
+  | EcopointAntarcticaWinter "Ecopoint: Antarctica Winter"
+  | Eichenwalde "Eichenwalde"
+  | EichenwaldeHalloween "Eichenwalde Halloween"
+  | Esperanca "Esperança"
+  | Gogadoro "Gogadoro"  # UNVERIFIED: Stadium map; availability as a Workshop Map constant not confirmed
+  | Grimsvotn "Grímsvötn"  # UNVERIFIED: new S5 2026 escort map; marketed as "Watchpoint: Grímsvötn", Workshop spelling taken from OverPy
+  | Hanamura "Hanamura"
+  | HanamuraWinter "Hanamura Winter"
+  | Hanaoka "Hanaoka"
+  | Havana "Havana"
+  | Hollywood "Hollywood"
+  | HollywoodHalloween "Hollywood Halloween"
+  | HorizonLunarColony "Horizon Lunar Colony"
+  | Ilios "Ilios"
+  | IliosLighthouse "Ilios Lighthouse"
+  | IliosRuins "Ilios Ruins"
+  | IliosWell "Ilios Well"
+  | JunkensteinsRevenge "Junkenstein's Revenge"
+  | Junkertown "Junkertown"
+  | Kanezaka "Kanezaka"
+  | KingsRow "King's Row"
+  | KingsRowWinter "King's Row Winter"
+  | LijiangControlCenter "Lijiang Control Center"
+  | LijiangControlCenterLunarNewYear "Lijiang Control Center Lunar New Year"
+  | LijiangGarden "Lijiang Garden"
+  | LijiangGardenLunarNewYear "Lijiang Garden Lunar New Year"
+  | LijiangNightMarket "Lijiang Night Market"
+  | LijiangNightMarketLunarNewYear "Lijiang Night Market Lunar New Year"
+  | LijiangTower "Lijiang Tower"
+  | LijiangTowerLunarNewYear "Lijiang Tower Lunar New Year"
+  | Malevento "Malevento"
+  | Midtown "Midtown"
+  | Necropolis "Necropolis"
+  | NeonJunction "Neon Junction"
+  | Nepal "Nepal"
+  | NepalSanctum "Nepal Sanctum"
+  | NepalShrine "Nepal Shrine"
+  | NepalVillage "Nepal Village"
+  | NepalVillageWinter "Nepal Village Winter"
+  | NewJunkCity "New Junk City"
+  | NewQueenStreet "New Queen Street"
+  | Numbani "Numbani"
+  | Oasis "Oasis"
+  | OasisCityCenter "Oasis City Center"
+  | OasisGardens "Oasis Gardens"
+  | OasisUniversity "Oasis University"
+  | Paraiso "Paraíso"
+  | Paris "Paris"
+  | Petra "Petra"
+  | PlaceLacroix "Place Lacroix"  # UNVERIFIED: Stadium map; availability as a Workshop Map constant not confirmed
+  | PracticeRange "Practice Range"
+  | RedwoodDam "Redwood Dam"  # UNVERIFIED: Stadium map; availability as a Workshop Map constant not confirmed
+  | Rialto "Rialto"
+  | Route66 "Route 66"
+  | Runasapi "Runasapi"
+  | Samoa "Samoa"
+  | ShambaliMonastery "Shambali Monastery"
+  | Suravasa "Suravasa"
+  | TempleOfAnubis "Temple of Anubis"
+  | ThroneOfAnubis "Throne of Anubis"
+  | VolskayaIndustries "Volskaya Industries"
+  | WatchpointGibraltar "Watchpoint: Gibraltar"
+  | WorkshopChamber "Workshop Chamber"
+  | WorkshopExpanse "Workshop Expanse"
+  | WorkshopExpanseNight "Workshop Expanse Night"
+  | WorkshopGreenScreen "Workshop Green Screen"
+  | WorkshopIsland "Workshop Island"
+  | WorkshopIslandNight "Workshop Island Night"
+}
+
+# ---------------------------------------------------------------------------
+# Game modes (Game Mode value constant)
+# ---------------------------------------------------------------------------
+enum GameMode {
+  | Assault "Assault"
+  | BountyHunter "Bounty Hunter"
+  | CaptureTheFlag "Capture The Flag"
+  | Clash "Clash"
+  | Control "Control"
+  | Deathmatch "Deathmatch"
+  | Elimination "Elimination"
+  | Escort "Escort"
+  | Flashpoint "Flashpoint"
+  | FreezethawElimination "Freezethaw Elimination"
+  | Hybrid "Hybrid"
+  | JunkensteinsRevenge "Junkenstein's Revenge"
+  | MeisSnowballOffensive "Mei's Snowball Offensive"
+  | PracticeRange "Practice Range"
+  | Push "Push"
+  | Skirmish "Skirmish"
+  | SnowballDeathmatch "Snowball Deathmatch"
+  | StadiumPracticeRange "Stadium Practice Range"  # UNVERIFIED: newer mode; may exist only in lobby settings
+  | TeamDeathmatch "Team Deathmatch"
+  | YetiHunter "Yeti Hunter"
+  | ControlAprilFools "Control April Fools"  # UNVERIFIED: limited-time variant; may exist only in lobby settings
+  | EscortAprilFools "Escort April Fools"  # UNVERIFIED: limited-time variant; may exist only in lobby settings
+  | FlashpointAprilFools "Flashpoint April Fools"  # UNVERIFIED: limited-time variant; may exist only in lobby settings
+  | HybridAprilFools "Hybrid April Fools"  # UNVERIFIED: limited-time variant; may exist only in lobby settings
+  | PushAprilFools "Push April Fools"  # UNVERIFIED: limited-time variant; may exist only in lobby settings
+  | ControlCommunity "Control Community"  # UNVERIFIED: reportedly removed; may exist only in lobby settings
+  | EscortCommunity "Escort Community"  # UNVERIFIED: reportedly removed; may exist only in lobby settings
+  | HybridCommunity "Hybrid Community"  # UNVERIFIED: reportedly removed; may exist only in lobby settings
+  | PushCommunity "Push Community"  # UNVERIFIED: reportedly removed; may exist only in lobby settings
+  | AssaultBalancedOverwatch "Assault Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
+  | ControlBalancedOverwatch "Control Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
+  | EscortBalancedOverwatch "Escort Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
+  | HybridBalancedOverwatch "Hybrid Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
+  | PushBalancedOverwatch "Push Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
+}
+# "Lúcioball" is OW1-only and omitted.
+
+# ---------------------------------------------------------------------------
+# Colors (Color value constant), 17 entries
+# ---------------------------------------------------------------------------
+enum Color {
+  | White "White"
+  | Yellow "Yellow"
+  | Green "Green"
+  | Purple "Purple"
+  | Red "Red"
+  | Blue "Blue"
+  | Aqua "Aqua"
+  | Orange "Orange"
+  | SkyBlue "Sky Blue"
+  | Turquoise "Turquoise"
+  | LimeGreen "Lime Green"
+  | Black "Black"
+  | Gray "Gray"
+  | Rose "Rose"
+  | Violet "Violet"
+  | Team1 "Team 1"
+  | Team2 "Team 2"
+}
+
+# ---------------------------------------------------------------------------
+# Buttons (Button value constant; also the type of Event Ability).
+# There is no "Ability 3" button in the Workshop.
+# ---------------------------------------------------------------------------
+enum Button {
+  | PrimaryFire "Primary Fire"
+  | SecondaryFire "Secondary Fire"
+  | Ability1 "Ability 1"
+  | Ability2 "Ability 2"
+  | Ultimate "Ultimate"
+  | Interact "Interact"
+  | Jump "Jump"
+  | Crouch "Crouch"
+  | Melee "Melee"
+  | Reload "Reload"
+}
+
+# ---------------------------------------------------------------------------
+# Teams (Team value constant)
+# ---------------------------------------------------------------------------
+enum Team {
+  | AllTeams "All Teams"
+  | Team1 "Team 1"
+  | Team2 "Team 2"
+}
+
+# Team filter of a player event, written bare in the rule's event block
+# (e.g. "Ongoing - Each Player; All; All;"). Note "All", not "All Teams".
+enum EventTeam {
+  | All "All"
+  | Team1 "Team 1"
+  | Team2 "Team 2"
+}
+
+# Player filter of a player event, written bare in the rule's event block.
+# The filter may also be a hero name (see enum Hero).
+enum PlayerSlot {
+  | All "All"
+  | Slot0 "Slot 0"
+  | Slot1 "Slot 1"
+  | Slot2 "Slot 2"
+  | Slot3 "Slot 3"
+  | Slot4 "Slot 4"
+  | Slot5 "Slot 5"
+  | Slot6 "Slot 6"
+  | Slot7 "Slot 7"
+  | Slot8 "Slot 8"
+  | Slot9 "Slot 9"
+  | Slot10 "Slot 10"
+  | Slot11 "Slot 11"
+}
+
+# ---------------------------------------------------------------------------
+# Icons (Create Icon / Icon String), written bare. 36 entries.
+# ---------------------------------------------------------------------------
+enum Icon {
+  | ArrowDown "Arrow: Down"
+  | ArrowLeft "Arrow: Left"
+  | ArrowRight "Arrow: Right"
+  | ArrowUp "Arrow: Up"
+  | Asterisk "Asterisk"
+  | Bolt "Bolt"
+  | Checkmark "Checkmark"
+  | Circle "Circle"
+  | Club "Club"
+  | Diamond "Diamond"
+  | Dizzy "Dizzy"
+  | ExclamationMark "Exclamation Mark"
+  | Eye "Eye"
+  | Fire "Fire"
+  | Flag "Flag"
+  | Halo "Halo"
+  | Happy "Happy"
+  | Heart "Heart"
+  | Moon "Moon"
+  | No "No"
+  | Plus "Plus"
+  | Poison "Poison"
+  | Poison2 "Poison 2"
+  | QuestionMark "Question Mark"
+  | Radioactive "Radioactive"
+  | Recycle "Recycle"
+  | RingThick "Ring Thick"
+  | RingThin "Ring Thin"
+  | Sad "Sad"
+  | Skull "Skull"
+  | Spade "Spade"
+  | Spiral "Spiral"
+  | Stop "Stop"
+  | Trashcan "Trashcan"
+  | Warning "Warning"
+  | X "X"
+}
+
+# ---------------------------------------------------------------------------
+# Health pool types (Add Health Pool To Player etc.), written bare.
+# ---------------------------------------------------------------------------
+enum HealthType {
+  | Health "Health"
+  | Armor "Armor"
+  | Shields "Shields"
+}
+
+# No separate Ability enum: "Event Ability" yields a Button value.

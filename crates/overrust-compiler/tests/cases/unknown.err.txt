@@ -1,0 +1,22 @@
+error[E0410]: cannot find `scor` in this scope
+ --> unknown.err.ovr:3:5
+  |
+3 |     scor = 1;
+  |     ^^^^ not found
+  |
+  = help: did you mean `score`?
+
+error[E0443]: cannot find function `big_mesage`
+ --> unknown.err.ovr:4:5
+  |
+4 |     big_mesage(all_players(), "hi");
+  |     ^^^^^^^^^^ not found
+  |
+  = help: did you mean `big_message`?
+
+error[E0313]: mismatched types: expected `Number`, found `String`
+ --> unknown.err.ovr:5:13
+  |
+5 |     score = "text";
+  |             ^^^^^^
+

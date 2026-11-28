@@ -1,0 +1,13 @@
+[package]
+name = "overrust-workshop"
+description = "Workshop IR, text emitter, element counter and Workshop text parser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+overrust-catalog.workspace = true
+overrust-syntax.workspace = true
+
+[lints]
+workspace = true

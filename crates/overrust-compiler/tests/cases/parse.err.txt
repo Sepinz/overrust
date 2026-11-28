@@ -1,0 +1,14 @@
+error[E0109]: expected expression, found `;`
+ --> parse.err.ovr:2:18
+  |
+2 |     let x = (1 + ;
+  |                  ^ expected expression
+
+error[E0105]: comparison operators cannot be chained
+ --> parse.err.ovr:3:14
+  |
+3 |     if x < 1 < 2 { }
+  |              ^
+  |
+  = help: use `&&` to combine comparisons, e.g. `a < b && b < c`
+

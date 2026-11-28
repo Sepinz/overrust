@@ -1,0 +1,23 @@
+//! Basic smoke test.
+global score: Number = 0;
+player kills: Number = 0;
+const MAX: Number = 10;
+
+rule "Count kills" on each_player(team: All, player: All) when kills < MAX {
+    kills += 1;
+    score = score + 2 * 3;
+    big_message(all_players(), format!("Kills: {}", kills));
+    wait(1);
+}
+
+rule "Setup" {
+    let x = 5;
+    if x > 3 {
+        score = x;
+    } else {
+        score = 0;
+    }
+    for i in 0..3 {
+        score += i;
+    }
+}

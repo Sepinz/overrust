@@ -1,0 +1,123 @@
+variables
+{
+	global:
+		0: players_alive
+		1: round
+		2: best
+		3: phase
+		4: _tmp0
+
+	player:
+		0: speed
+		1: hp_mult
+}
+
+subroutines
+{
+	0: reset_player
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.players_alive = Empty Array;
+		Global.round = 1;
+		Global.best = Null;
+	}
+}
+
+rule("OverRust: initialize player variables")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.speed = 100;
+		Event Player.hp_mult = 1;
+	}
+}
+
+rule("Round start")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.phase == 1;
+		Global.round > 0;
+	}
+
+	actions
+	{
+		Global.players_alive = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+		Global.best = First Of(Sorted Array(Global.players_alive, Score Of(Current Array Element)));
+		For Global Variable(_tmp0, 0, Count Of(Global.players_alive), 1);
+			Small Message(Global.players_alive[Global._tmp0], Custom String("Go!"));
+		End;
+		Global.round += 1;
+		Wait(2, Ignore Condition);
+		While(True);
+			If(Count Of(Global.players_alive) <= 1);
+				Break;
+			End;
+			Wait(0.5, Ignore Condition);
+		End;
+		Global.phase = 2;
+	}
+}
+
+rule("Player died")
+{
+	event
+	{
+		Player Died;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Call Subroutine(reset_player);
+		Event Player.hp_mult = (Event Player.hp_mult * 2) - 1;
+		If(Global.round == 1);
+			Small Message(Event Player, Custom String("first"));
+		Else If((Global.round == 2) || (Global.round == 3));
+			Small Message(Event Player, Custom String("early"));
+		Else;
+			Small Message(Event Player, Custom String("late"));
+		End;
+		Teleport(Event Player, Vector(-1, -3, -3));
+		If((!Is Alive(Event Player)) && (Global.round == 2));
+			Event Player.speed = Max(Event Player.speed - 10, 50);
+		End;
+	}
+}
+
+rule("reset_player")
+{
+	event
+	{
+		Subroutine;
+		reset_player;
+	}
+
+	actions
+	{
+		Event Player.speed = 100;
+		Set Move Speed(Event Player, Event Player.speed);
+	}
+}

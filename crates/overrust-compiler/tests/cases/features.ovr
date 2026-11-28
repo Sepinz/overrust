@@ -1,0 +1,49 @@
+//! Exercises most language features.
+global players_alive: Array<Player> = [];
+global round: Number = 1;
+global best: Player = null;
+player speed: Number = 100;
+player hp_mult: Number = 1;
+
+enum Phase { Lobby, Playing, Ended }
+global phase: Phase = Phase::Lobby;
+
+fn half(x: Number) -> Number { x / 2 }
+
+#[subroutine]
+fn reset_player() {
+    speed = 100;
+    set_move_speed(event_player(), speed);
+}
+
+rule "Round start" when phase == Phase::Playing && round > 0 {
+    players_alive = all_players().filter(|p| p.is_alive());
+    best = players_alive.sorted(|p| p.score()).first();
+    for p in players_alive {
+        small_message(p, "Go!");
+    }
+    round += 1;
+    wait(half(4));
+    loop {
+        if players_alive.len() <= 1 {
+            break;
+        }
+        wait(0.5);
+    }
+    phase = Phase::Ended;
+}
+
+rule "Player died" on died(team: All, player: All) {
+    reset_player();
+    hp_mult = hp_mult * 2 - 1;
+    match round {
+        1 => small_message(event_player(), "first"),
+        2 | 3 => small_message(event_player(), "early"),
+        _ => small_message(event_player(), "late"),
+    }
+    let v = vector(1, 2, 3) + up();
+    teleport(event_player(), v * -1);
+    if !event_player().is_alive() && round == 2 {
+        speed = max(speed - 10, 50);
+    }
+}

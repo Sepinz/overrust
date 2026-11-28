@@ -1,0 +1,12 @@
+[package]
+name = "overrust-catalog"
+description = "The Overwatch Workshop element catalog (actions, values, events, constants)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+overrust-syntax.workspace = true
+
+[lints]
+workspace = true

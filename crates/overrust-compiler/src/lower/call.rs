@@ -1,0 +1,825 @@
+//! Calls: catalog actions/values, user functions (inlined), subroutines,
+//! methods and array closures.
+
+use super::*;
+use crate::defaults::lower_default;
+use overrust_catalog::{BaseTy, Func, Tags, ValueId};
+use overrust_syntax::ast::{Arg, ExprId as AstExpr, ExprKind};
+
+/// Method names that map to differently named catalog elements.
+const METHOD_ALIASES: &[(&str, &str)] = &[
+    ("len", "count_of"),
+    ("count", "count_of"),
+    ("contains", "array_contains"),
+    ("index_of", "index_of_array_value"),
+    ("first", "first_of"),
+    ("last", "last_of"),
+    ("random", "random_value_in_array"),
+    ("shuffled", "randomized_array"),
+    ("slice", "array_slice"),
+    ("with", "append_to_array"),
+    ("without", "remove_from_array"),
+    ("filter", "filtered_array"),
+    ("map", "mapped_array"),
+    ("sort_by", "sorted_array"),
+    ("sorted", "sorted_array"),
+    ("all", "is_true_for_all"),
+    ("any", "is_true_for_any"),
+    ("position", "position_of"),
+    ("facing", "facing_direction_of"),
+    ("velocity", "velocity_of"),
+    ("speed", "speed_of"),
+    ("hero", "hero_of"),
+    ("team", "team_of"),
+    ("slot", "slot_of"),
+    ("score", "score_of"),
+    ("magnitude", "magnitude_of"),
+    ("distance_to", "distance_between"),
+    ("direction_to", "direction_towards"),
+    ("dot", "dot_product"),
+    ("cross", "cross_product"),
+    ("abs", "abs"),
+];
+
+/// Values whose second argument is evaluated per array element.
+fn is_lambda_value(sp: &Special, v: ValueId) -> bool {
+    v == sp.filtered_array
+        || v == sp.mapped_array
+        || v == sp.sorted_array
+        || v == sp.is_true_for_all
+        || v == sp.is_true_for_any
+}
+
+pub enum Callee {
+    Action(overrust_catalog::ActionId),
+    Value(ValueId),
+}
+
+impl<'a> Lowerer<'a> {
+    /// `f(args)` — returns `None` after reporting an error.
+    pub fn call_expr(
+        &mut self,
+        callee: AstExpr,
+        args: &[Arg],
+        span: Span,
+        stmt: bool,
+    ) -> Option<(ExprId, Type)> {
+        let ExprKind::Name(name) = self.ast.expr(callee).kind else {
+            self.err(
+                "E0440",
+                "only named functions can be called",
+                self.span_of(callee),
+            );
+            return None;
+        };
+        if self.lookup(name.sym).is_some() {
+            let n = self.name(name.sym).to_string();
+            self.err(
+                "E0441",
+                format!("`{n}` is a variable, not a function"),
+                name.span,
+            );
+            return None;
+        }
+        if let Some(ItemRef::Fn(fi)) = self.items.get(&name.sym).copied() {
+            return self.user_call(fi as usize, None, args, span, stmt);
+        }
+        if let Some(r) = self.items.get(&name.sym) {
+            let _ = r;
+            let n = self.name(name.sym).to_string();
+            self.err("E0442", format!("`{n}` is not a function"), name.span);
+            return None;
+        }
+        let n = self.name(name.sym).to_string();
+        let callee = self.resolve_catalog(&n, stmt);
+        match callee {
+            Some(c) => self.catalog_call(c, None, args, span, name.span, stmt),
+            None => {
+                self.unknown_function(&n, name.span, stmt);
+                None
+            }
+        }
+    }
+
+    fn resolve_catalog(&self, n: &str, stmt: bool) -> Option<Callee> {
+        let a = self.cat.action_by_ident(n);
+        let v = self.cat.value_by_ident(n);
+        match (stmt, a, v) {
+            (true, Some(a), _) => Some(Callee::Action(a)),
+            (_, _, Some(v)) => Some(Callee::Value(v)),
+            (false, Some(a), None) => Some(Callee::Action(a)),
+            _ => None,
+        }
+    }
+
+    fn unknown_function(&mut self, n: &str, span: Span, stmt: bool) {
+        let mut cands: Vec<&str> = self.cat.values.iter().map(|f| f.ident).collect();
+        if stmt {
+            cands.extend(self.cat.actions.iter().map(|f| f.ident));
+        }
+        let user: Vec<String> = self
+            .items
+            .iter()
+            .filter(|(_, r)| matches!(r, ItemRef::Fn(_)))
+            .map(|(k, _)| self.name(*k).to_string())
+            .collect();
+        cands.extend(user.iter().map(String::as_str));
+        let s = suggest(n, cands).map(str::to_string);
+        // Also find catalog entries whose Workshop name matches loosely.
+        let wn = self
+            .cat
+            .values
+            .iter()
+            .chain(self.cat.actions.iter())
+            .find(|f| f.wname.eq_ignore_ascii_case(&n.replace('_', " ")))
+            .map(|f| f.ident);
+        let d = self
+            .err("E0443", format!("cannot find function `{n}`"), span)
+            .with_label("not found");
+        if let Some(s) = s.or(wn.map(str::to_string)) {
+            d.help.push(format!("did you mean `{s}`?"));
+        }
+    }
+
+    /// `recv.method(args)`
+    pub fn method_call(
+        &mut self,
+        recv: AstExpr,
+        method: Ident,
+        args: &[Arg],
+        span: Span,
+        stmt: bool,
+    ) -> Option<(ExprId, Type)> {
+        let m = self.name(method.sym).to_string();
+        // Array mutation methods (statements on a place).
+        if stmt && matches!(m.as_str(), "push" | "remove" | "remove_at") {
+            self.array_mutation(recv, &m, args, span);
+            return Some((self.b.null(), Type::VOID));
+        }
+        if let Some(ItemRef::Fn(fi)) = self.items.get(&method.sym).copied()
+            && self.fns[fi as usize].sub.is_none()
+        {
+            let r = self.expr(recv, None);
+            return self.user_call(fi as usize, Some(r), args, span, stmt);
+        }
+        let alias = METHOD_ALIASES
+            .iter()
+            .find(|(a, _)| *a == m)
+            .map(|(_, t)| *t);
+        let mut candidates: Vec<String> = Vec::new();
+        if let Some(a) = alias {
+            candidates.push(a.to_string());
+        }
+        candidates.push(m.clone());
+        candidates.push(format!("{m}_of"));
+        for c in &candidates {
+            if let Some(callee) = self.resolve_catalog(c, stmt) {
+                let f = match callee {
+                    Callee::Action(a) => self.cat.action(a),
+                    Callee::Value(v) => self.cat.value(v),
+                };
+                if f.params.is_empty() {
+                    continue;
+                }
+                let expected = Type::from_catalog(f.params[0].ty);
+                let r = self.expr(recv, Some(expected));
+                return self.catalog_call(callee, Some(r), args, span, method.span, stmt);
+            }
+        }
+        let (_, rt) = self.expr(recv, None);
+        let ts = self.ty_str(rt);
+        let mut cands: Vec<&str> = METHOD_ALIASES.iter().map(|(a, _)| *a).collect();
+        cands.extend(
+            self.cat
+                .values
+                .iter()
+                .filter(|f| !f.params.is_empty())
+                .map(|f| f.ident),
+        );
+        let s = suggest(&m, cands).map(str::to_string);
+        let d = self.err(
+            "E0444",
+            format!("no method `{m}` on type `{ts}`"),
+            method.span,
+        );
+        if let Some(s) = s {
+            d.help.push(format!("did you mean `.{s}()`?"));
+        }
+        None
+    }
+
+    /// Lowers a call to a catalog action or value.
+    fn catalog_call(
+        &mut self,
+        callee: Callee,
+        recv: Option<(ExprId, Type)>,
+        args: &[Arg],
+        span: Span,
+        name_span: Span,
+        stmt: bool,
+    ) -> Option<(ExprId, Type)> {
+        let (f, is_action): (&'static Func, bool) = match callee {
+            Callee::Action(a) => (self.cat.action(a), true),
+            Callee::Value(v) => (self.cat.value(v), false),
+        };
+        if is_action && !stmt {
+            self.err(
+                "E0445",
+                format!("`{}` is an action and does not produce a value", f.ident),
+                name_span,
+            );
+            return None;
+        }
+        if is_action && self.in_condition {
+            self.err(
+                "E0446",
+                format!("action `{}` cannot be used in a condition", f.ident),
+                name_span,
+            );
+            return None;
+        }
+        let value_id = match callee {
+            Callee::Value(v) => Some(v),
+            _ => None,
+        };
+        let lambda = value_id.is_some_and(|v| is_lambda_value(self.sp, v));
+        let variadic = f.tags.has(Tags::VARIADIC) || value_id == Some(self.sp.array);
+
+        // Assign arguments to parameter slots.
+        let n = f.params.len();
+        let mut slots: Vec<Option<(ExprId, Type)>> = vec![None; n];
+        let mut extra: Vec<(ExprId, Type)> = Vec::new();
+        let mut next = 0usize;
+        if let Some(r) = recv
+            && n > 0
+        {
+            slots[0] = Some(r);
+            next = 1;
+        }
+        let mut arr_ty = recv.map(|r| r.1);
+        for a in args {
+            let idx = match a.name {
+                Some(nm) => {
+                    let pn = self.name(nm.sym).to_string();
+                    match f.params.iter().position(|p| p.name == pn) {
+                        Some(i) => i,
+                        None => {
+                            let cands: Vec<&str> = f.params.iter().map(|p| p.name).collect();
+                            let s = suggest(&pn, cands).map(str::to_string);
+                            let list = f
+                                .params
+                                .iter()
+                                .map(|p| p.name)
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                            let d = self
+                                .err(
+                                    "E0447",
+                                    format!("`{}` has no parameter named `{pn}`", f.ident),
+                                    nm.span,
+                                )
+                                .with_note(format!("parameters: {list}"));
+                            if let Some(s) = s {
+                                d.help.push(format!("did you mean `{s}`?"));
+                            }
+                            continue;
+                        }
+                    }
+                }
+                None => {
+                    while next < n && slots[next].is_some() {
+                        next += 1;
+                    }
+                    if next >= n {
+                        if variadic {
+                            let elem_expected = arr_ty.map(Type::elem);
+                            let v = self.expr(a.value, elem_expected);
+                            extra.push(v);
+                        } else {
+                            let sig = format!("signature: {}", self.signature(f));
+                            let sp = self.span_of(a.value);
+                            self.err(
+                                "E0448",
+                                format!(
+                                    "`{}` takes {} argument{}",
+                                    f.ident,
+                                    n,
+                                    if n == 1 { "" } else { "s" }
+                                ),
+                                sp,
+                            )
+                            .with_label("unexpected argument")
+                            .with_note(sig);
+                        }
+                        continue;
+                    }
+                    next
+                }
+            };
+            if slots[idx].is_some() {
+                self.err(
+                    "E0449",
+                    format!("parameter `{}` given more than once", f.params[idx].name),
+                    self.span_of(a.value),
+                );
+                continue;
+            }
+            let p = &f.params[idx];
+            let lowered = if lambda && idx == 1 {
+                self.lambda_arg(a.value, arr_ty.unwrap_or(Type::ANY.array()))
+            } else if p.ty.base == BaseTy::Var {
+                self.var_arg(f, idx, a.value)
+            } else {
+                let expected = Type::from_catalog(p.ty);
+                let (e, t) = self.expr(a.value, Some(expected));
+                self.check_arg(f, idx, expected, t, e, self.span_of(a.value));
+                (e, t)
+            };
+            if idx == 0 {
+                arr_ty = Some(lowered.1);
+            }
+            slots[idx] = Some(lowered);
+        }
+        let mut out: Vec<ExprId> = Vec::with_capacity(n + extra.len());
+        let mut tys: Vec<Type> = Vec::with_capacity(n);
+        for (i, slot) in slots.into_iter().enumerate() {
+            match slot {
+                Some((e, t)) => {
+                    out.push(e);
+                    tys.push(t);
+                }
+                None => {
+                    let p = &f.params[i];
+                    match p.default.and_then(|d| lower_default(&mut self.b, d, p.ty)) {
+                        Some(e) => {
+                            out.push(e);
+                            tys.push(Type::from_catalog(p.ty));
+                        }
+                        None => {
+                            let sig = format!("signature: {}", self.signature(f));
+                            self.err(
+                                "E0450",
+                                format!("missing argument `{}` for `{}`", p.name, f.ident),
+                                span,
+                            )
+                            .with_note(sig);
+                            out.push(self.b.null());
+                            tys.push(Type::ERROR);
+                        }
+                    }
+                }
+            }
+        }
+        out.extend(extra.iter().map(|x| x.0));
+        match callee {
+            Callee::Action(a) => {
+                if a == self.sp.wait || f.ident == "wait_until" || a == self.sp.call_subroutine {
+                    self.mark_yield();
+                }
+                self.emit(action(a, &out));
+                Some((self.b.null(), Type::VOID))
+            }
+            Callee::Value(v) => {
+                let ret = self.refine_return(v, f, &tys, &extra);
+                Some((self.b.value(v, &out), ret))
+            }
+        }
+    }
+
+    pub fn signature(&self, f: &Func) -> String {
+        let ps: Vec<String> = f
+            .params
+            .iter()
+            .map(|p| {
+                let t = self.ty_str(Type::from_catalog(p.ty));
+                match p.default {
+                    Some(_) => format!("{}: {t} = ..", p.name),
+                    None => format!("{}: {t}", p.name),
+                }
+            })
+            .collect();
+        let ret = if f.ret == overrust_catalog::Ty::VOID {
+            String::new()
+        } else {
+            format!(" -> {}", self.ty_str(Type::from_catalog(f.ret)))
+        };
+        format!("{}({}){ret}", f.ident, ps.join(", "))
+    }
+
+    fn check_arg(
+        &mut self,
+        f: &Func,
+        idx: usize,
+        expected: Type,
+        actual: Type,
+        _e: ExprId,
+        span: Span,
+    ) {
+        if expected.accepts(actual) {
+            return;
+        }
+        let p = &f.params[idx];
+        let (es, as_) = (self.ty_str(expected), self.ty_str(actual));
+        let msg = if let Base::Literal(_) = expected.base {
+            format!(
+                "argument `{}` of `{}` must be a `{es}` constant, found `{as_}`",
+                p.name, f.ident
+            )
+        } else {
+            format!(
+                "mismatched types for argument `{}` of `{}`: expected `{es}`, found `{as_}`",
+                p.name, f.ident
+            )
+        };
+        let hint = match expected.base {
+            Base::Literal(e) => {
+                let en = &self.cat.enums[e as usize];
+                Some(format!(
+                    "write e.g. `{}::{}`",
+                    en.name,
+                    en.variants.first().map(|v| v.ident).unwrap_or("Variant")
+                ))
+            }
+            _ => None,
+        };
+        let d = self.err("E0451", msg, span);
+        if let Some(h) = hint {
+            d.help.push(h);
+        }
+    }
+
+    /// Refines generic `Array<Any>` / `Any` return types from argument types.
+    fn refine_return(&self, v: ValueId, f: &Func, tys: &[Type], extra: &[(ExprId, Type)]) -> Type {
+        let sp = self.sp;
+        let ret = Type::from_catalog(f.ret);
+        let arg0 = tys.first().copied().unwrap_or(Type::ANY);
+        let names = |s: &str| self.cat.value_by_ident(s) == Some(v);
+        if (v == sp.filtered_array
+            || v == sp.sorted_array
+            || names("randomized_array")
+            || names("remove_from_array")
+            || names("array_slice"))
+            && arg0.depth > 0
+        {
+            return arg0;
+        }
+        if v == sp.append_to_array && arg0.depth > 0 {
+            return arg0;
+        }
+        if v == sp.mapped_array {
+            return tys.get(1).copied().unwrap_or(Type::ANY).array();
+        }
+        if v == sp.first_of || v == sp.last_of || v == sp.random_value_in_array {
+            return arg0.elem();
+        }
+        if v == sp.array {
+            let mut t = arg0;
+            for (_, et) in extra {
+                if *et != t {
+                    t = Type::ANY;
+                }
+            }
+            return t.array();
+        }
+        if (v == sp.add || v == sp.subtract || v == sp.multiply || v == sp.divide) && tys.len() == 2
+        {
+            if tys[0] == Type::VECTOR || tys[1] == Type::VECTOR {
+                return Type::VECTOR;
+            }
+            if tys[0] == Type::NUMBER && tys[1] == Type::NUMBER {
+                return Type::NUMBER;
+            }
+        }
+        if (v == sp.min || v == sp.max) && tys.len() == 2 {
+            return Type::NUMBER;
+        }
+        ret
+    }
+
+    /// A closure argument of an array value: binds the parameter(s) to
+    /// `Current Array Element` / `Current Array Index`.
+    fn lambda_arg(&mut self, arg: AstExpr, arr_ty: Type) -> (ExprId, Type) {
+        let ExprKind::Lambda { params, body } = &self.ast.expr(arg).kind else {
+            // A plain expression (may use `current_array_element` directly).
+            self.lambda_depth += 1;
+            let r = self.expr(arg, None);
+            self.lambda_depth -= 1;
+            return r;
+        };
+        if params.len() > 2 {
+            self.err(
+                "E0452",
+                "array closures take at most two parameters: `|element, index|`",
+                self.span_of(arg),
+            );
+        }
+        self.lambda_depth += 1;
+        self.push_scope();
+        let depth = self.lambda_depth;
+        if let Some(p) = params.first()
+            && p.sym != self.sym.underscore
+        {
+            self.bind(
+                p.sym,
+                Binding::Lambda {
+                    depth,
+                    index: false,
+                    ty: arr_ty.elem(),
+                },
+            );
+        }
+        if let Some(p) = params.get(1) {
+            self.bind(
+                p.sym,
+                Binding::Lambda {
+                    depth,
+                    index: true,
+                    ty: Type::NUMBER,
+                },
+            );
+        }
+        let saved = std::mem::replace(&mut self.in_condition, true);
+        let r = self.expr(*body, None);
+        self.in_condition = saved;
+        // Closure scopes hold no locals; drop without touching live ranges.
+        self.scopes.pop();
+        self.lambda_depth -= 1;
+        r
+    }
+
+    /// A bare variable/subroutine name argument (`Var` parameter).
+    fn var_arg(&mut self, f: &Func, idx: usize, arg: AstExpr) -> (ExprId, Type) {
+        let sp_ = self.span_of(arg);
+        let ExprKind::Name(id) = self.ast.expr(arg).kind else {
+            self.err(
+                "E0453",
+                format!(
+                    "argument `{}` of `{}` must be a variable name",
+                    f.params[idx].name, f.ident
+                ),
+                sp_,
+            );
+            return (self.b.null(), Type::ERROR);
+        };
+        let player_family = f.wname.contains("Player Variable");
+        if f.ident == "call_subroutine" || f.ident == "start_rule" {
+            if let Some(ItemRef::Fn(fi)) = self.items.get(&id.sym).copied()
+                && let Some(s) = self.fns[fi as usize].sub
+            {
+                return (self.b.add(Expr::SubRef(s)), Type::VOID);
+            }
+            let n = self.name(id.sym).to_string();
+            self.err("E0454", format!("`{n}` is not a subroutine"), sp_)
+                .with_help("declare it with `#[subroutine] fn ...`");
+            return (self.b.null(), Type::ERROR);
+        }
+        if let Some(Binding::Local(l)) = self.lookup(id.sym) {
+            let local = &self.locals[l as usize];
+            let scope = local.scope;
+            let ty = local.ty;
+            if (scope == VarScope::Player) != player_family {
+                let n = self.name(id.sym).to_string();
+                self.err(
+                    "E0455",
+                    format!(
+                        "local `{n}` is stored in a {} variable here; use the {} form of `{}`",
+                        if scope == VarScope::Player {
+                            "player"
+                        } else {
+                            "global"
+                        },
+                        if scope == VarScope::Player {
+                            "player"
+                        } else {
+                            "global"
+                        },
+                        f.ident
+                    ),
+                    sp_,
+                );
+            }
+            let v = self.local_var(l);
+            return (self.b.add(Expr::VarRef(scope, v)), ty);
+        }
+        match self.items.get(&id.sym).copied() {
+            Some(ItemRef::Global(g)) if !player_family => {
+                let g = &self.globals[g as usize];
+                let (idx, ty) = (g.idx, g.ty);
+                (self.b.add(Expr::VarRef(VarScope::Global, idx)), ty)
+            }
+            Some(ItemRef::Player(p)) if player_family => {
+                let p = &self.players[p as usize];
+                let (idx, ty) = (p.idx, p.ty);
+                (self.b.add(Expr::VarRef(VarScope::Player, idx)), ty)
+            }
+            _ => {
+                let n = self.name(id.sym).to_string();
+                let kind = if player_family { "player" } else { "global" };
+                self.err("E0456", format!("`{n}` is not a {kind} variable"), sp_);
+                (self.b.null(), Type::ERROR)
+            }
+        }
+    }
+
+    /// Calls a user function: a subroutine call or an inline expansion.
+    pub fn user_call(
+        &mut self,
+        fi: usize,
+        recv: Option<(ExprId, Type)>,
+        args: &[Arg],
+        span: Span,
+        stmt: bool,
+    ) -> Option<(ExprId, Type)> {
+        let item = &self.ast.items[self.fns[fi].item];
+        let ItemKind::Fn(f) = &item.kind else {
+            return None;
+        };
+        if let Some(sub) = self.fns[fi].sub {
+            if !stmt || self.in_condition {
+                self.err(
+                    "E0457",
+                    "subroutine calls are statements and produce no value",
+                    span,
+                );
+                return None;
+            }
+            if !args.is_empty() || recv.is_some() {
+                self.err("E0458", "subroutines take no arguments", span);
+            }
+            let r = self.b.add(Expr::SubRef(sub));
+            self.mark_yield();
+            self.emit(action(self.sp.call_subroutine, &[r]));
+            return Some((self.b.null(), Type::VOID));
+        }
+        if self.inline_stack.contains(&fi) {
+            let n = self.name(f.name.sym).to_string();
+            self.err("E0459", format!("recursive call to `{n}`"), span)
+                .with_note("functions are inlined; recursion is not supported")
+                .with_help("use a loop, or a `#[subroutine]` with explicit state");
+            return None;
+        }
+        // Evaluate arguments in the caller's scope.
+        let mut vals: Vec<Option<(ExprId, Type, Span)>> = vec![None; f.params.len()];
+        let mut next = 0;
+        if let Some((e, t)) = recv
+            && !vals.is_empty()
+        {
+            vals[0] = Some((e, t, span));
+            next = 1;
+        }
+        for a in args {
+            let idx = match a.name {
+                Some(nm) => match f.params.iter().position(|p| p.name.sym == nm.sym) {
+                    Some(i) => i,
+                    None => {
+                        let pn = self.name(nm.sym).to_string();
+                        self.err("E0447", format!("no parameter named `{pn}`"), nm.span);
+                        continue;
+                    }
+                },
+                None => {
+                    while next < vals.len() && vals[next].is_some() {
+                        next += 1;
+                    }
+                    if next >= vals.len() {
+                        let n = self.name(f.name.sym).to_string();
+                        self.err(
+                            "E0448",
+                            format!("`{n}` takes {} arguments", f.params.len()),
+                            self.span_of(a.value),
+                        );
+                        continue;
+                    }
+                    next
+                }
+            };
+            let expected = f.params[idx].ty.as_ref().map(|t| self.resolve_type(t));
+            let (e, t) = self.expr(a.value, expected);
+            if let Some(et) = expected {
+                self.check_assign(et, t, self.span_of(a.value));
+            }
+            vals[idx] = Some((e, t, self.span_of(a.value)));
+        }
+        let expr_fn = f.body.stmts.len() == 1
+            && matches!(
+                f.body.stmts[0].kind,
+                overrust_syntax::ast::StmtKind::Expr(_)
+            )
+            && f.ret.is_some();
+        if !expr_fn && self.in_condition {
+            let n = self.name(f.name.sym).to_string();
+            self.err(
+                "E0460",
+                format!("`{n}` contains statements and cannot be used in a condition or closure"),
+                span,
+            )
+            .with_help("only single-expression functions can be used here");
+            return None;
+        }
+        // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
+        let saved_scopes = std::mem::take(&mut self.scopes);
+        let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
+        self.push_scope();
+        for (i, p) in f.params.iter().enumerate() {
+            let declared = p.ty.as_ref().map(|t| self.resolve_type(t));
+            let (e, t) = match vals[i] {
+                Some((e, t, _)) => (e, t),
+                None => match p.default {
+                    Some(d) => {
+                        // Defaults are evaluated without caller locals.
+                        let r = self.expr(d, declared);
+                        (r.0, r.1)
+                    }
+                    None => {
+                        let pn = self.name(p.name.sym).to_string();
+                        let n = self.name(f.name.sym).to_string();
+                        self.err("E0450", format!("missing argument `{pn}` for `{n}`"), span);
+                        (self.b.null(), Type::ERROR)
+                    }
+                },
+            };
+            let ty = declared.unwrap_or(t);
+            if expr_fn || crate::opt::is_constant(&self.b, e) {
+                self.bind(p.name.sym, Binding::Value(e, ty));
+            } else {
+                let l = self.new_local(p.name.sym, ty);
+                self.write_local(l, e);
+                self.bind(p.name.sym, Binding::Local(l));
+            }
+        }
+        self.inline_stack.push(fi);
+        let ret_ty = f.ret.as_ref().map(|t| self.resolve_type(t));
+        let mut result = (self.b.null(), Type::VOID);
+        let stmts = &f.body.stmts;
+        for (i, s) in stmts.iter().enumerate() {
+            let last = i + 1 == stmts.len();
+            match &s.kind {
+                overrust_syntax::ast::StmtKind::Expr(e) if last && ret_ty.is_some() => {
+                    result = self.expr(*e, ret_ty);
+                }
+                overrust_syntax::ast::StmtKind::Return(Some(e)) if last => {
+                    result = self.expr(*e, ret_ty);
+                }
+                overrust_syntax::ast::StmtKind::Return(_) if !last => {
+                    self.err(
+                        "E0461",
+                        "early `return` is not supported in inlined functions",
+                        s.span,
+                    )
+                    .with_help(
+                        "restructure with `if`/`else`, or make the function a `#[subroutine]`",
+                    );
+                }
+                overrust_syntax::ast::StmtKind::Return(None) => {}
+                _ => self.stmt(s),
+            }
+        }
+        if let Some(rt) = ret_ty {
+            let sp = stmts.last().map(|s| s.span).unwrap_or(span);
+            if result.1 == Type::VOID {
+                let n = self.name(f.name.sym).to_string();
+                self.err(
+                    "E0462",
+                    format!("`{n}` must end with a value of type `{}`", self.ty_str(rt)),
+                    sp,
+                );
+            } else {
+                self.check_assign(rt, result.1, sp);
+                result.1 = rt;
+            }
+        }
+        self.inline_stack.pop();
+        // Close the callee scope (ends parameter live ranges).
+        self.pop_scope();
+        self.scopes = saved_scopes;
+        self.loop_depth = saved_loop;
+        Some(result)
+    }
+
+    /// `arr.push(x)`, `arr.remove(x)`, `arr.remove_at(i)` on a variable.
+    fn array_mutation(&mut self, recv: AstExpr, m: &str, args: &[Arg], span: Span) {
+        let op = match m {
+            "push" => "AppendToArray",
+            "remove" => "RemoveFromArrayByValue",
+            _ => "RemoveFromArrayByIndex",
+        };
+        if args.len() != 1 {
+            self.err(
+                "E0463",
+                format!("`.{m}()` takes exactly one argument"),
+                span,
+            );
+            return;
+        }
+        let Some(place) = self.place(recv) else {
+            return;
+        };
+        let (v, _) = self.expr(args[0].value, None);
+        let opid = self.sp.operation;
+        let Some(vi) = self.cat.enum_(opid).variant(op) else {
+            return;
+        };
+        let lit = self.b.literal(opid, vi);
+        self.modify_place(&place, lit, v);
+    }
+}

@@ -1,0 +1,229 @@
+//! Robustness: the compiler must never panic, whatever the input.
+//!
+//! A dependency-free mutation fuzzer: it takes the golden-test sources and
+//! repeatedly deletes, duplicates, swaps and inserts fragments, then compiles
+//! the result. Any panic fails the test and prints the offending input.
+//! The seed is fixed so failures are reproducible; set `FUZZ_ITERS` to run
+//! longer (e.g. `FUZZ_ITERS=200000 cargo test --release --test robustness`).
+
+use overrust_compiler::{Options, compile_str};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
+
+/// xorshift64*: tiny, deterministic, good enough for fuzzing.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+    fn below(&mut self, n: usize) -> usize {
+        if n == 0 {
+            0
+        } else {
+            (self.next() % n as u64) as usize
+        }
+    }
+}
+
+const FRAGMENTS: &[&str] = &[
+    "{",
+    "}",
+    "(",
+    ")",
+    "[",
+    "]",
+    ";",
+    ",",
+    ":",
+    "::",
+    "=",
+    "==",
+    "+=",
+    "&&",
+    "||",
+    "!",
+    "-",
+    "..",
+    "..=",
+    "|x|",
+    "|e, i|",
+    "=>",
+    "_",
+    "0",
+    "1.5",
+    "-3",
+    "\"s\"",
+    "\"{}\"",
+    "\"\\\"\"",
+    "rule",
+    "on",
+    "when",
+    "fn",
+    "let",
+    "const",
+    "global",
+    "player",
+    "enum",
+    "if",
+    "else",
+    "while",
+    "for",
+    "in",
+    "loop",
+    "break",
+    "continue",
+    "return",
+    "match",
+    "step",
+    "true",
+    "null",
+    "mod",
+    "settings",
+    "#[subroutine]",
+    "#[disabled]",
+    "#[index(3)]",
+    "wait(1)",
+    "format!(\"{} {}\", 1)",
+    "event_player()",
+    "all_players()",
+    "Hero::Ana",
+    "x",
+    "score",
+    "kills",
+    ".len()",
+    ".filter(|p| p.is_alive())",
+    "/*",
+    "*/",
+    "//",
+    "\n",
+    " ",
+    "€",
+    "\u{0}",
+];
+
+fn mutate(rng: &mut Rng, src: &str) -> String {
+    let mut s: Vec<char> = src.chars().collect();
+    for _ in 0..1 + rng.below(4) {
+        let len = s.len();
+        match rng.below(5) {
+            0 if len > 0 => {
+                let a = rng.below(len);
+                let b = (a + 1 + rng.below(16)).min(len);
+                s.drain(a..b);
+            }
+            1 if len > 0 => {
+                let a = rng.below(len);
+                let b = (a + 1 + rng.below(32)).min(len);
+                let chunk: Vec<char> = s[a..b].to_vec();
+                let at = rng.below(s.len() + 1);
+                s.splice(at..at, chunk);
+            }
+            2 if len > 1 => {
+                let (a, b) = (rng.below(len), rng.below(len));
+                s.swap(a, b);
+            }
+            _ => {
+                let frag = FRAGMENTS[rng.below(FRAGMENTS.len())];
+                let at = rng.below(len + 1);
+                s.splice(at..at, frag.chars());
+            }
+        }
+    }
+    s.into_iter().collect()
+}
+
+fn corpus() -> Vec<String> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
+    let mut out: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "ovr"))
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect();
+    out.sort();
+    out
+}
+
+fn last_input_path() -> std::path::PathBuf {
+    std::env::temp_dir().join("overrust-fuzz-last.ovr")
+}
+
+fn compiles_without_panic(src: &str) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        let _ = compile_str("fuzz.ovr", src, Options::default());
+    }))
+    .is_ok()
+}
+
+#[test]
+fn mutated_sources_never_panic() {
+    let iters: usize = std::env::var("FUZZ_ITERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3000);
+    let corpus = corpus();
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+    // Silence the default hook so expected-free runs stay quiet; we report ourselves.
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let mut failure = None;
+    for i in 0..iters {
+        let base = &corpus[i % corpus.len()];
+        let src = mutate(&mut rng, base);
+        // Leave the current input on disk so a hang can be diagnosed.
+        let _ = std::fs::write(last_input_path(), &src);
+        if !compiles_without_panic(&src) {
+            failure = Some(src);
+            break;
+        }
+    }
+    std::panic::set_hook(prev);
+    if let Some(src) = failure {
+        // Re-run with the hook restored to show the panic message.
+        let _ = compiles_without_panic(&src);
+        panic!("compiler panicked on input:\n-----\n{src}\n-----");
+    }
+}
+
+#[test]
+fn pathological_inputs_do_not_crash() {
+    let deep_parens = format!(
+        "rule {{ let x = {}1{}; }}",
+        "(".repeat(5000),
+        ")".repeat(5000)
+    );
+    let deep_blocks = format!("rule {{ {} }}", "if true { ".repeat(3000));
+    let deep_unary = format!("rule {{ let x = {}1; }}", "-".repeat(5000));
+    let long_chain = format!("rule {{ let x = 1{}; }}", " + 1".repeat(20000));
+    let many_rules = "rule { }\n".repeat(5000);
+    for (name, src) in [
+        ("deep_parens", deep_parens),
+        ("deep_blocks", deep_blocks),
+        ("deep_unary", deep_unary),
+        ("long_chain", long_chain),
+        ("many_rules", many_rules),
+        ("empty", String::new()),
+        // Regression: used to loop forever in match-arm recovery.
+        (
+            "match arm stray paren",
+            "rule { match 1 { 2 => f(a b, 1), _ => g(), } }".into(),
+        ),
+        ("unterminated string", "rule { let s = \"abc".into()),
+        ("unterminated comment", "/* /* */".into()),
+    ] {
+        // Run on a big stack only for the generous chain case; the others must
+        // be handled by the depth limits.
+        let ok = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(move || compiles_without_panic(&src))
+            .unwrap()
+            .join()
+            .unwrap_or(false);
+        assert!(ok, "{name} crashed the compiler");
+    }
+}

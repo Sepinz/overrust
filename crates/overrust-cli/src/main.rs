@@ -1,0 +1,261 @@
+//! `overrust`: the OverRust command-line compiler.
+
+use overrust_compiler::{Compilation, FsLoader, Options, compile};
+use overrust_syntax::diag::{RenderOptions, render};
+use overrust_syntax::{Severity, SourceMap};
+use overrust_workshop::EmitOptions;
+use std::io::{IsTerminal, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+const USAGE: &str = "\
+overrust - a Rust-inspired language for the Overwatch Workshop
+
+USAGE:
+    overrust <COMMAND> <FILE> [OPTIONS]
+
+COMMANDS:
+    compile   Compile to Workshop text (stdout, or -o FILE)
+    check     Report diagnostics only
+    stats     Compile and print element counts, variable use and timings
+
+OPTIONS:
+    -o, --output <FILE>   Write Workshop text to FILE
+    --no-opt              Disable optimisations
+    --verbose-syntax      Emit function-call syntax instead of infix
+    --color <WHEN>        auto | always | never (default: auto)
+    -q, --quiet           Suppress warnings
+    -h, --help            Show this help
+    -V, --version         Show the version
+";
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Command {
+    Compile,
+    Check,
+    Stats,
+}
+
+#[derive(Debug)]
+struct Args {
+    cmd: Command,
+    input: PathBuf,
+    output: Option<PathBuf>,
+    opts: Options,
+    color: Option<bool>,
+    quiet: bool,
+}
+
+#[derive(Debug)]
+enum Parsed {
+    Run(Args),
+    Help,
+    Version,
+}
+
+fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
+    let mut it = argv.into_iter();
+    let mut cmd = None;
+    let mut input = None;
+    let mut output = None;
+    let mut opts = Options::default();
+    let mut color = None;
+    let mut quiet = false;
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-h" | "--help" => return Ok(Parsed::Help),
+            "-V" | "--version" => return Ok(Parsed::Version),
+            "-o" | "--output" => {
+                output = Some(PathBuf::from(it.next().ok_or("`-o` needs a file name")?));
+            }
+            "--no-opt" => opts.optimize = false,
+            "--verbose-syntax" => opts.emit = EmitOptions { infix: false },
+            "-q" | "--quiet" => quiet = true,
+            "--color" => {
+                color = match it.next().as_deref() {
+                    Some("auto") => None,
+                    Some("always") => Some(true),
+                    Some("never") => Some(false),
+                    _ => return Err("`--color` takes auto, always or never".into()),
+                }
+            }
+            s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option `{s}`")),
+            s if cmd.is_none() => {
+                cmd = Some(match s {
+                    "compile" | "c" => Command::Compile,
+                    "check" => Command::Check,
+                    "stats" => Command::Stats,
+                    other => {
+                        return Err(format!("unknown command `{other}` (try `overrust --help`)"));
+                    }
+                })
+            }
+            s if input.is_none() => input = Some(PathBuf::from(s)),
+            s => return Err(format!("unexpected argument `{s}`")),
+        }
+    }
+    let Some(cmd) = cmd else {
+        return Ok(Parsed::Help);
+    };
+    let input = input.ok_or("missing input file")?;
+    Ok(Parsed::Run(Args {
+        cmd,
+        input,
+        output,
+        opts,
+        color,
+        quiet,
+    }))
+}
+
+fn main() -> ExitCode {
+    match parse_args(std::env::args().skip(1)) {
+        Ok(Parsed::Run(a)) => run(&a),
+        Ok(Parsed::Help) => {
+            print!("{USAGE}");
+            ExitCode::SUCCESS
+        }
+        Ok(Parsed::Version) => {
+            println!("overrust {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run(args: &Args) -> ExitCode {
+    let start = Instant::now();
+    let src = match std::fs::read_to_string(&args.input) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read `{}`: {e}", args.input.display());
+            return ExitCode::from(2);
+        }
+    };
+    let mut sm = SourceMap::new();
+    let root = sm.add(args.input.to_string_lossy().into_owned(), src);
+    let c = compile(&mut sm, root, &FsLoader, args.opts);
+    report(&c, &sm, args);
+
+    let Some(out) = &c.output else {
+        // Still useful when the only problem is the element limit.
+        if args.cmd == Command::Stats && c.counts.elements > 0 {
+            print_stats(&c, start.elapsed());
+        }
+        return ExitCode::FAILURE;
+    };
+    match args.cmd {
+        Command::Check => {}
+        Command::Compile => {
+            let res = match &args.output {
+                Some(p) => std::fs::write(p, out),
+                None => std::io::stdout().lock().write_all(out.as_bytes()),
+            };
+            if let Err(e) = res {
+                eprintln!("error: cannot write output: {e}");
+                return ExitCode::from(2);
+            }
+        }
+        Command::Stats => print_stats(&c, start.elapsed()),
+    }
+    ExitCode::SUCCESS
+}
+
+fn plural(n: usize) -> &'static str {
+    if n == 1 { "" } else { "s" }
+}
+
+fn report(c: &Compilation, sm: &SourceMap, args: &Args) {
+    let color = args
+        .color
+        .unwrap_or_else(|| std::io::stderr().is_terminal());
+    let mut err = std::io::stderr().lock();
+    let mut list: Vec<_> = c
+        .diags
+        .list
+        .iter()
+        .filter(|d| !args.quiet || d.severity == Severity::Error)
+        .collect();
+    list.sort_by_key(|d| (d.span.lo, d.span.hi));
+    for d in &list {
+        let _ = writeln!(err, "{}", render(d, sm, RenderOptions { color }));
+    }
+    let (e, w) = (c.diags.error_count(), c.diags.warning_count());
+    if e > 0 {
+        let _ = writeln!(err, "error: compilation failed with {e} error{}", plural(e));
+    } else if w > 0 && !args.quiet {
+        let _ = writeln!(err, "warning: {w} warning{} emitted", plural(w));
+    }
+}
+
+fn print_stats(c: &Compilation, total: Duration) {
+    use overrust_workshop::count::ELEMENT_LIMIT;
+    let k = &c.counts;
+    let pct = f64::from(k.elements) * 100.0 / ELEMENT_LIMIT as f64;
+    println!(
+        "elements    {:>7} / {ELEMENT_LIMIT} ({pct:.1}%)",
+        k.elements
+    );
+    println!("rules       {:>7}", k.rules);
+    println!("conditions  {:>7}", k.conditions);
+    println!("actions     {:>7}", k.actions);
+    let a = &c.alloc;
+    println!(
+        "global vars {:>7} / 128 ({} shared temporaries)",
+        a.global_slots, a.shared_global
+    );
+    println!(
+        "player vars {:>7} / 128 ({} shared temporaries)",
+        a.player_slots, a.shared_player
+    );
+    if !c.heaviest.is_empty() {
+        println!("heaviest rules:");
+        for (name, n) in &c.heaviest {
+            println!("    {n:>7}  {name}");
+        }
+    }
+    let t = &c.timings;
+    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+    println!(
+        "time        {:>7.2} ms (parse {:.2}, lower {:.2}, optimise {:.2}, allocate {:.2}, emit {:.2})",
+        ms(total),
+        ms(t.parse),
+        ms(t.lower),
+        ms(t.optimize),
+        ms(t.alloc),
+        ms(t.emit)
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(s: &str) -> Result<Parsed, String> {
+        parse_args(s.split_whitespace().map(String::from))
+    }
+
+    #[test]
+    fn parses_compile_with_output() {
+        let Ok(Parsed::Run(a)) = args("compile main.ovr -o out.txt --no-opt") else {
+            panic!()
+        };
+        assert_eq!(a.cmd, Command::Compile);
+        assert_eq!(a.input, PathBuf::from("main.ovr"));
+        assert_eq!(a.output, Some(PathBuf::from("out.txt")));
+        assert!(!a.opts.optimize);
+    }
+
+    #[test]
+    fn rejects_bad_input() {
+        assert!(args("frobnicate x.ovr").is_err());
+        assert!(args("compile").is_err());
+        assert!(args("compile a.ovr --bogus").is_err());
+        assert!(args("compile a.ovr --color sometimes").is_err());
+        assert!(matches!(args(""), Ok(Parsed::Help)));
+    }
+}

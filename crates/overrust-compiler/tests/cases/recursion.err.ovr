@@ -1,0 +1,5 @@
+fn f(x: Number) -> Number { f(x) }
+rule "Loop" {
+    let y = f(1);
+    while true { }
+}

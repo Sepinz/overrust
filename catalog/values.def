@@ -1,0 +1,560 @@
+# Overwatch 2 Workshop VALUES catalog.
+# Format: see FORMAT.md. Facts compiled from public documentation
+# (workshop.codes wiki value/constant articles, Blizzard patch notes) and
+# written in our own format.
+#
+# Constant enums @Hero, @Map, @GameMode, @Color, @Button, @Team are declared in
+# enums.def (not here).
+#
+# Default notation used below:
+#   Player params      = Event Player
+#   Team params        = All Teams          (Team constants are written bare in Workshop text)
+#   Hero params        = Hero(Ana)
+#   Button params      = Button(Primary Fire)
+#   Vector params      = Vector(0, 0, 0)
+#   Player-array params = All Players(All Teams)
+
+# ---------------------------------------------------------------------------
+# Enums used by values
+# ---------------------------------------------------------------------------
+
+enum Operator {
+  | Eq "=="
+  | Ne "!="
+  | Lt "<"
+  | Le "<="
+  | Gt ">"
+  | Ge ">="
+}
+
+enum Rounding { Up "Up", Down "Down", ToNearest "To Nearest" }
+
+# "Transform" constant, used by World Vector Of / Local Vector Of.
+enum Transform { Rotation "Rotation", RotationAndTranslation "Rotation And Translation" }
+
+# "Barrier Line of Sight" constant, used by Is In Line of Sight.
+enum BarrierLos {
+  | EnemyBarriersBlock "Enemy Barriers Block LOS"
+  | AllBarriersBlock "All Barriers Block LOS"
+  | BarriersDoNotBlock "Barriers Do Not Block LOS"
+}
+
+# "Line of Sight Check" constant, used by Players Within Radius.
+enum LosCheck {
+  | Off "Off"
+  | Surfaces "Surfaces"
+  | SurfacesAndEnemyBarriers "Surfaces And Enemy Barriers"
+  | SurfacesAndAllBarriers "Surfaces And All Barriers"
+}
+
+# "Health" constant (type of health), used by Health Of Type / Max Health of Type.
+enum HealthType { Health "Health", Armor "Armor", Shields "Shields" }
+
+# "Status" constant, used by Has Status (also by Set Status action).
+enum Status {
+  | Asleep "Asleep"
+  | Burning "Burning"
+  | Frozen "Frozen"
+  | Hacked "Hacked"
+  | Invincible "Invincible"
+  | KnockedDown "Knocked Down"
+  | PhasedOut "Phased Out"
+  | Rooted "Rooted"
+  | Stunned "Stunned"
+  | Unkillable "Unkillable"
+}
+
+# "Communication" constant, used by Is Communicating (also by Communicate action).
+enum Communication {
+  | Acknowledge "Acknowledge"
+  | Attacking "Attacking"
+  | Countdown "Countdown"
+  | Defending "Defending"
+  | EmoteDown "Emote Down"
+  | EmoteLeft "Emote Left"
+  | EmoteRight "Emote Right"
+  | EmoteUp "Emote Up"
+  | FallBack "Fall Back"
+  | Go "Go"
+  | GoingIn "Going In"
+  | Goodbye "Goodbye"
+  | GroupUp "Group Up"
+  | Hello "Hello"
+  | Incoming "Incoming"
+  | NeedHealing "Need Healing"
+  | NeedHelp "Need Help"
+  | No "No"
+  | OnMyWay "On My Way"
+  | PressTheAttack "Press the Attack"
+  | PushForward "Push Forward"
+  | Ready "Ready"
+  | Sorry "Sorry"
+  | Thanks "Thanks"
+  | UltimateStatus "Ultimate Status"
+  | VoiceLineDown "Voice Line Down"
+  | VoiceLineLeft "Voice Line Left"
+  | VoiceLineRight "Voice Line Right"
+  | VoiceLineUp "Voice Line Up"
+  | WithYou "With You"
+  | Yes "Yes"
+  | YouAreWelcome "You are Welcome"
+}
+
+# "Icon" constant, used by Icon String (also by Create Icon action).
+enum Icon {
+  | ArrowDown "Arrow: Down"
+  | ArrowLeft "Arrow: Left"
+  | ArrowRight "Arrow: Right"
+  | ArrowUp "Arrow: Up"
+  | Asterisk "Asterisk"
+  | Bolt "Bolt"
+  | Checkmark "Checkmark"
+  | Circle "Circle"
+  | Club "Club"
+  | Diamond "Diamond"
+  | Dizzy "Dizzy"
+  | ExclamationMark "Exclamation Mark"
+  | Eye "Eye"
+  | Fire "Fire"
+  | Flag "Flag"
+  | Halo "Halo"
+  | Happy "Happy"
+  | Heart "Heart"
+  | Moon "Moon"
+  | No "No"
+  | Plus "Plus"
+  | Poison "Poison"
+  | Poison2 "Poison 2"
+  | QuestionMark "Question Mark"
+  | Radioactive "Radioactive"
+  | Recycle "Recycle"
+  | RingThick "Ring Thick"
+  | RingThin "Ring Thin"
+  | Sad "Sad"
+  | Skull "Skull"
+  | Spade "Spade"
+  | Spiral "Spiral"
+  | Stop "Stop"
+  | Trashcan "Trashcan"
+  | Warning "Warning"
+  | X "X"
+}
+
+# "Statistic" constant, used by Player Stat / Player Hero Stat.
+# UNVERIFIED: no public page listing the full option set was found; compiled from memory
+# of the in-game editor. Exact names/casing (esp. the Scoped/Critical entries) need a check.
+enum Statistic {
+  | AllDamageDealt "All Damage Dealt"
+  | BarrierDamageDealt "Barrier Damage Dealt"
+  | DamageBlocked "Damage Blocked"
+  | DamageTaken "Damage Taken"
+  | Deaths "Deaths"
+  | DefensiveAssists "Defensive Assists"
+  | Eliminations "Eliminations"
+  | EnvironmentalDeaths "Environmental Deaths"
+  | EnvironmentalKills "Environmental Kills"
+  | FinalBlows "Final Blows"
+  | HealingDealt "Healing Dealt"
+  | HealingReceived "Healing Received"
+  | HeroDamageDealt "Hero Damage Dealt"
+  | MeleeFinalBlows "Melee Final Blows"
+  | MultikillBest "Multikill Best"
+  | Multikills "Multikills"
+  | ObjectiveKills "Objective Kills"
+  | OffensiveAssists "Offensive Assists"
+  | SelfHealing "Self Healing"
+  | ShotsFired "Shots Fired"
+  | ShotsHit "Shots Hit"
+  | ShotsMissed "Shots Missed"
+  | SoloKills "Solo Kills"
+  | UltimatesEarned "Ultimates Earned"
+  | UltimatesUsed "Ultimates Used"
+  | WeaponAccuracy "Weapon Accuracy"
+  | CriticalHits "Critical Hits"
+  | CriticalHitAccuracy "Critical Hit Accuracy"
+  | ScopedAccuracy "Scoped Accuracy"
+  | ScopedCriticalHitAccuracy "Scoped Critical Hit Accuracy"
+  | ScopedCriticalHitKills "Scoped Critical Hit Kills"
+  | ScopedCriticalHits "Scoped Critical Hits"
+  | ScopedHits "Scoped Hits"
+  | ScopedShots "Scoped Shots"
+}
+
+# Built-in localized strings for the String value.
+# TODO: incomplete -- a later pass fills in the full built-in string list.
+enum LocalizedString {
+  | Hello "Hello"
+  | Goodbye "Goodbye"
+  | Ready "Ready"
+  | Score "Score"
+  | Round "Round"
+  | Victory "Victory"
+  | Defeat "Defeat"
+  | Empty ""
+  | Placeholder0 "{0}"
+  | Pair "{0} {1}"
+  | Colon "{0}: {1}"
+  | Versus "{0} vs {1}"
+}
+
+# ---------------------------------------------------------------------------
+# Math
+# ---------------------------------------------------------------------------
+
+value number "Number" -> Number [const] (value: Number = 0)   # Workshop text normally writes number literals bare
+value abs "Absolute Value" -> Number [const] (value: Number = 0)
+value add "Add" -> Any [const] (left: Any = 0, right: Any = 0)          # works on numbers and vectors
+value subtract "Subtract" -> Any [const] (left: Any = 0, right: Any = 0)
+value multiply "Multiply" -> Any [const] (left: Any = 0, right: Any = 0)
+value divide "Divide" -> Any [const] (left: Any = 0, right: Any = 0)
+value modulo "Modulo" -> Number [const] (left: Number = 0, right: Number = 0)
+value raise_to_power "Raise To Power" -> Number [const] (base: Number = 0, exponent: Number = 0)
+value sqrt "Square Root" -> Number [const] (value: Number = 0)
+value min "Min" -> Number [const] (left: Number = 0, right: Number = 0)
+value max "Max" -> Number [const] (left: Number = 0, right: Number = 0)
+value round_to_integer "Round To Integer" -> Number [const] (value: Number = 0, rounding: @Rounding = Up)   # UNVERIFIED: editor default rounding may be To Nearest
+value sin_deg "Sine From Degrees" -> Number [const] (angle: Number = 0)
+value sin_rad "Sine From Radians" -> Number [const] (angle: Number = 0)
+value cos_deg "Cosine From Degrees" -> Number [const] (angle: Number = 0)
+value cos_rad "Cosine From Radians" -> Number [const] (angle: Number = 0)
+value tan_deg "Tangent From Degrees" -> Number [const] (angle: Number = 0)
+value tan_rad "Tangent From Radians" -> Number [const] (angle: Number = 0)
+value asin_deg "Arcsine In Degrees" -> Number [const] (value: Number = 0)
+value asin_rad "Arcsine In Radians" -> Number [const] (value: Number = 0)
+value acos_deg "Arccosine In Degrees" -> Number [const] (value: Number = 0)
+value acos_rad "Arccosine In Radians" -> Number [const] (value: Number = 0)
+value atan_deg "Arctangent In Degrees" -> Number [const] (numerator: Number = 0, denominator: Number = 1)   # UNVERIFIED: denominator default
+value atan_rad "Arctangent In Radians" -> Number [const] (numerator: Number = 0, denominator: Number = 1)   # UNVERIFIED: denominator default
+value random_integer "Random Integer" -> Number (min: Number = 0, max: Number = 1)
+value random_real "Random Real" -> Number (min: Number = 0, max: Number = 1)
+value random_value_in_array "Random Value In Array" -> Any (array: Array<Any>)
+value randomized_array "Randomized Array" -> Array<Any> (array: Array<Any>)
+
+# ---------------------------------------------------------------------------
+# Logic and literals
+# ---------------------------------------------------------------------------
+
+value true "True" -> Bool [const]
+value false "False" -> Bool [const]
+value null "Null" -> Any [const]
+value and "And" -> Bool [const] (left: Bool = True, right: Bool = True)
+value or "Or" -> Bool [const] (left: Bool = True, right: Bool = True)
+value not "Not" -> Bool [const] (value: Bool = True)
+value compare "Compare" -> Bool [const] (left: Any = 0, op: @Operator = ==, right: Any = 0)
+value if_then_else "If-Then-Else" -> Any [const] (condition: Bool = True, then_value: Any = 0, else_value: Any = 0)   # UNVERIFIED: editor defaults for then/else
+value evaluate_once "Evaluate Once" -> Any (value: Any)
+value update_every_frame "Update Every Frame" -> Any (value: Any = Position Of(Event Player))
+
+# ---------------------------------------------------------------------------
+# Arrays
+# ---------------------------------------------------------------------------
+
+# VARIADIC: "Array" accepts any number of values (the editor lets you add more slots).
+value array "Array" -> Array<Any> [const] (value: Any = Null)
+value empty_array "Empty Array" -> Array<Any> [const]
+value append_to_array "Append To Array" -> Array<Any> [const] (array: Array<Any>, value: Any)
+value remove_from_array "Remove From Array" -> Array<Any> [const] (array: Array<Any>, value: Any)
+value array_contains "Array Contains" -> Bool [const] (array: Array<Any> = All Players(All Teams), value: Any = Event Player)
+value array_slice "Array Slice" -> Array<Any> [const] (array: Array<Any>, start_index: Number = 0, count: Number = 0)
+value count_of "Count Of" -> Number [const] (array: Array<Any>)
+value first_of "First Of" -> Any [const] (array: Array<Any>)
+value last_of "Last Of" -> Any [const] (array: Array<Any>)
+value index_of_array_value "Index Of Array Value" -> Number [const] (array: Array<Any>, value: Any)
+value value_in_array "Value In Array" -> Any [const] (array: Array<Any>, index: Number = 0)
+value filtered_array "Filtered Array" -> Array<Any> (array: Array<Any> = All Players(All Teams), condition: Bool = Compare(Current Array Element, ==, 0))   # UNVERIFIED: condition default
+value mapped_array "Mapped Array" -> Array<Any> (array: Array<Any> = All Players(All Teams), mapping: Any = Current Array Element)
+value sorted_array "Sorted Array" -> Array<Any> (array: Array<Any> = All Players(All Teams), value_rank: Any = Current Array Element)
+value is_true_for_all "Is True For All" -> Bool (array: Array<Any> = All Players(All Teams), condition: Bool = Compare(Current Array Element, ==, 0))   # UNVERIFIED: condition default
+value is_true_for_any "Is True For Any" -> Bool (array: Array<Any> = All Players(All Teams), condition: Bool = Compare(Current Array Element, ==, 0))   # UNVERIFIED: condition default
+value current_array_element "Current Array Element" -> Any [ctx]
+value current_array_index "Current Array Index" -> Number [ctx]
+
+# ---------------------------------------------------------------------------
+# Vectors and geometry
+# ---------------------------------------------------------------------------
+
+value vector "Vector" -> Vector [const] (x: Number = 0, y: Number = 0, z: Number = 0)
+value up "Up" -> Vector [const]
+value down "Down" -> Vector [const]
+value left "Left" -> Vector [const]
+value right "Right" -> Vector [const]
+value forward "Forward" -> Vector [const]
+value backward "Backward" -> Vector [const]
+value x_component_of "X Component Of" -> Number [const] (value: Vector = Vector(0, 0, 0))
+value y_component_of "Y Component Of" -> Number [const] (value: Vector = Vector(0, 0, 0))
+value z_component_of "Z Component Of" -> Number [const] (value: Vector = Vector(0, 0, 0))
+value vector_towards "Vector Towards" -> Vector [const] (start_pos: Vector = Vector(0, 0, 0), end_pos: Vector = Vector(0, 0, 0))
+value direction_towards "Direction Towards" -> Vector [const] (start_pos: Vector = Vector(0, 0, 0), end_pos: Vector = Vector(0, 0, 0))
+value direction_from_angles "Direction From Angles" -> Vector [const] (horizontal_angle: Number = 0, vertical_angle: Number = 0)
+value distance_between "Distance Between" -> Number [const] (start_pos: Vector = Vector(0, 0, 0), end_pos: Vector = Vector(0, 0, 0))
+value dot_product "Dot Product" -> Number [const] (a: Vector = Vector(0, 0, 0), b: Vector = Vector(0, 0, 0))
+value cross_product "Cross Product" -> Vector [const] (a: Vector = Vector(0, 0, 0), b: Vector = Vector(0, 0, 0))
+value normalize "Normalize" -> Vector [const] (vector: Vector = Vector(0, 0, 0))
+value magnitude_of "Magnitude Of" -> Number [const] (vector: Vector = Vector(0, 0, 0))
+value angle_between_vectors "Angle Between Vectors" -> Number [const] (a: Vector = Vector(0, 0, 0), b: Vector = Vector(0, 0, 0))
+value angle_difference "Angle Difference" -> Number [const] (a: Number = 0, b: Number = 0)
+value horizontal_angle_from_direction "Horizontal Angle From Direction" -> Number [const] (direction: Vector = Vector(0, 0, 0))
+value vertical_angle_from_direction "Vertical Angle From Direction" -> Number [const] (direction: Vector = Vector(0, 0, 0))
+value horizontal_angle_towards "Horizontal Angle Towards" -> Number (player: Player = Event Player, position: Vector = Vector(0, 0, 0))
+value vertical_angle_towards "Vertical Angle Towards" -> Number (player: Player = Event Player, position: Vector = Vector(0, 0, 0))
+value world_vector_of "World Vector Of" -> Vector (local_vector: Vector = Vector(0, 0, 0), relative_player: Player = Event Player, transformation: @Transform = Rotation)
+value local_vector_of "Local Vector Of" -> Vector (world_vector: Vector = Vector(0, 0, 0), relative_player: Player = Event Player, transformation: @Transform = Rotation)
+value nearest_walkable_position "Nearest Walkable Position" -> Vector (position: Vector = Vector(0, 0, 0))
+value ray_cast_hit_position "Ray Cast Hit Position" -> Vector
+  | (start_pos: Vector = Vector(0, 0, 0), end_pos: Vector = Vector(0, 0, 0),
+  |  include: Players = All Players(All Teams), exclude: Players = Event Player,
+  |  include_player_objects: Bool = True)   # UNVERIFIED: default of include_player_objects
+value ray_cast_hit_normal "Ray Cast Hit Normal" -> Vector
+  | (start_pos: Vector = Vector(0, 0, 0), end_pos: Vector = Vector(0, 0, 0),
+  |  include: Players = All Players(All Teams), exclude: Players = Event Player,
+  |  include_player_objects: Bool = True)   # UNVERIFIED: default of include_player_objects
+value ray_cast_hit_player "Ray Cast Hit Player" -> Player
+  | (start_pos: Vector = Vector(0, 0, 0), end_pos: Vector = Vector(0, 0, 0),
+  |  include: Players = All Players(All Teams), exclude: Players = Event Player,
+  |  include_player_objects: Bool = True)   # UNVERIFIED: default of include_player_objects
+value is_in_line_of_sight "Is In Line of Sight" -> Bool
+  | (start_pos: Vector = Vector(0, 0, 0), end_pos: Vector = Vector(0, 0, 0),
+  |  barriers: @BarrierLos = Barriers Do Not Block LOS)
+value closest_player_to "Closest Player To" -> Player (center: Vector = Vector(0, 0, 0), team: Team = All Teams)
+value farthest_player_from "Farthest Player From" -> Player (center: Vector = Vector(0, 0, 0), team: Team = All Teams)
+value players_within_radius "Players Within Radius" -> Array<Player>
+  | (center: Vector = Vector(0, 0, 0), radius: Number = 0, team: Team = All Teams,
+  |  los_check: @LosCheck = Off)
+value players_in_view_angle "Players in View Angle" -> Array<Player> (player: Player = Event Player, team: Team = All Teams, view_angle: Number = 90)   # UNVERIFIED: view_angle default
+value is_in_view_angle "Is In View Angle" -> Bool (player: Player = Event Player, location: Vector = Vector(0, 0, 0), view_angle: Number = 90)   # UNVERIFIED: view_angle default
+value player_closest_to_reticle "Player Closest To Reticle" -> Player (player: Player = Event Player, team: Team = All Teams)
+
+# ---------------------------------------------------------------------------
+# Player position / motion
+# ---------------------------------------------------------------------------
+
+value position_of "Position Of" -> Vector (player: Player = Event Player)   # also accepts entities
+value eye_position "Eye Position" -> Vector (player: Player = Event Player)
+value facing_direction_of "Facing Direction Of" -> Vector (player: Player = Event Player)
+value horizontal_facing_angle_of "Horizontal Facing Angle Of" -> Number (player: Player = Event Player)
+value vertical_facing_angle_of "Vertical Facing Angle Of" -> Number (player: Player = Event Player)
+value throttle_of "Throttle Of" -> Vector (player: Player = Event Player)
+value velocity_of "Velocity Of" -> Vector (player: Player = Event Player)
+value speed_of "Speed Of" -> Number (player: Player = Event Player)
+value speed_of_in_direction "Speed Of In Direction" -> Number (player: Player = Event Player, direction: Vector = Vector(0, 0, 0))
+value horizontal_speed_of "Horizontal Speed Of" -> Number (player: Player = Event Player)
+value vertical_speed_of "Vertical Speed Of" -> Number (player: Player = Event Player)
+value altitude_of "Altitude Of" -> Number (player: Player = Event Player)
+
+# ---------------------------------------------------------------------------
+# Players: selection
+# ---------------------------------------------------------------------------
+
+value event_player "Event Player" -> Player [ctx]
+value attacker "Attacker" -> Player [ctx]
+value victim "Victim" -> Player [ctx]
+value healer "Healer" -> Player [ctx]
+value healee "Healee" -> Player [ctx]
+value host_player "Host Player" -> Player
+value local_player "Local Player" -> Player   # per-client; only for HUD/visual actions, cannot be stored
+value all_players "All Players" -> Array<Player> (team: Team = All Teams)
+value all_living_players "All Living Players" -> Array<Player> (team: Team = All Teams)
+value all_dead_players "All Dead Players" -> Array<Player> (team: Team = All Teams)
+value all_players_on_objective "All Players On Objective" -> Array<Player> (team: Team = All Teams)
+value all_players_not_on_objective "All Players Not On Objective" -> Array<Player> (team: Team = All Teams)
+value players_on_hero "Players On Hero" -> Array<Player> (hero: Hero = Hero(Ana), team: Team = All Teams)
+value players_in_slot "Players In Slot" -> Players (slot: Number = 0, team: Team = All Teams)
+value player_carrying_flag "Player Carrying Flag" -> Player (team: Team = All Teams)
+value number_of_players "Number of Players" -> Number (team: Team = All Teams)
+value number_of_living_players "Number of Living Players" -> Number (team: Team = All Teams)
+value number_of_dead_players "Number of Dead Players" -> Number (team: Team = All Teams)
+value number_of_players_on_objective "Number of Players On Objective" -> Number (team: Team = All Teams)
+value number_of_slots "Number of Slots" -> Number (team: Team = All Teams)
+value number_of_heroes "Number of Heroes" -> Number (hero: Hero = Hero(Ana), team: Team = All Teams)
+
+# ---------------------------------------------------------------------------
+# Players: state
+# ---------------------------------------------------------------------------
+
+value is_alive "Is Alive" -> Bool (player: Player = Event Player)
+value is_dead "Is Dead" -> Bool (player: Player = Event Player)
+value has_spawned "Has Spawned" -> Bool (player: Player = Event Player)
+value is_on_ground "Is On Ground" -> Bool (player: Player = Event Player)
+value is_in_air "Is In Air" -> Bool (player: Player = Event Player)
+value is_on_wall "Is On Wall" -> Bool (player: Player = Event Player)
+value is_standing "Is Standing" -> Bool (player: Player = Event Player)
+value is_crouching "Is Crouching" -> Bool (player: Player = Event Player)
+value is_jumping "Is Jumping" -> Bool (player: Player = Event Player)
+value is_moving "Is Moving" -> Bool (player: Player = Event Player)
+value is_meleeing "Is Meleeing" -> Bool (player: Player = Event Player)
+value is_reloading "Is Reloading" -> Bool (player: Player = Event Player)
+value is_firing_primary "Is Firing Primary" -> Bool (player: Player = Event Player)
+value is_firing_secondary "Is Firing Secondary" -> Bool (player: Player = Event Player)
+value is_using_ability_1 "Is Using Ability 1" -> Bool (player: Player = Event Player)
+value is_using_ability_2 "Is Using Ability 2" -> Bool (player: Player = Event Player)
+value is_using_ultimate "Is Using Ultimate" -> Bool (player: Player = Event Player)
+value is_in_alternate_form "Is In Alternate Form" -> Bool (player: Player = Event Player)
+value is_button_held "Is Button Held" -> Bool (player: Player = Event Player, button: Button = Button(Primary Fire))
+value is_communicating "Is Communicating" -> Bool (player: Player = Event Player, type: @Communication = Voice Line Up)
+value is_communicating_any "Is Communicating Any" -> Bool (player: Player = Event Player)
+value is_communicating_any_emote "Is Communicating Any Emote" -> Bool (player: Player = Event Player)
+value is_communicating_any_spray "Is Communicating Any Spray" -> Bool (player: Player = Event Player)
+value is_communicating_any_voice_line "Is Communicating Any Voice line" -> Bool (player: Player = Event Player)   # UNVERIFIED: lowercase "line" as listed on workshop.codes
+value is_hero_being_played "Is Hero Being Played" -> Bool (hero: Hero = Hero(Ana), team: Team = All Teams)
+value is_dummy_bot "Is Dummy Bot" -> Bool (player: Player = Event Player)
+value is_duplicating "Is Duplicating" -> Bool (player: Player = Event Player)
+value hero_being_duplicated "Hero Being Duplicated" -> Hero (player: Player = Event Player)
+value is_portrait_on_fire "Is Portrait On Fire" -> Bool (player: Player = Event Player)
+value is_on_objective "Is On Objective" -> Bool (player: Player = Event Player)
+value is_in_spawn_room "Is In Spawn Room" -> Bool (player: Player = Event Player)
+value has_status "Has Status" -> Bool (player: Player = Event Player, status: @Status = Hacked)   # UNVERIFIED: status default
+value health "Health" -> Number (player: Player = Event Player)
+value max_health "Max Health" -> Number (player: Player = Event Player)
+value normalized_health "Normalized Health" -> Number (player: Player = Event Player)
+value health_of_type "Health Of Type" -> Number (player: Player = Event Player, health: @HealthType = Health)
+value max_health_of_type "Max Health of Type" -> Number (player: Player = Event Player, health: @HealthType = Health)
+value ultimate_charge_percent "Ultimate Charge Percent" -> Number (player: Player = Event Player)
+value ability_cooldown "Ability Cooldown" -> Number (player: Player = Event Player, button: Button = Button(Primary Fire))
+value ability_charge "Ability Charge" -> Number (player: Player = Event Player, button: Button = Button(Primary Fire))
+value ability_resource "Ability Resource" -> Number (player: Player = Event Player, button: Button = Button(Primary Fire))
+value ammo "Ammo" -> Number (player: Player = Event Player, clip: Number = 0)
+value max_ammo "Max Ammo" -> Number (player: Player = Event Player, clip: Number = 0)
+value weapon "Weapon" -> Number (player: Player = Event Player)
+value hero_of "Hero Of" -> Hero (player: Player = Event Player)
+value team_of "Team Of" -> Team (player: Player = Event Player)
+value slot_of "Slot Of" -> Number (player: Player = Event Player)
+value score_of "Score Of" -> Number (player: Player = Event Player)
+value allowed_heroes "Allowed Heroes" -> Array<Hero> (player: Player = Event Player)
+value number_of_deaths "Number of Deaths" -> Number (player: Player = Event Player)
+value number_of_eliminations "Number of Eliminations" -> Number (player: Player = Event Player)
+value number_of_final_blows "Number of Final Blows" -> Number (player: Player = Event Player)
+value player_stat "Player Stat" -> Number (player: Player = Event Player, stat: @Statistic = All Damage Dealt)
+value player_hero_stat "Player Hero Stat" -> Number (player: Player = Event Player, hero: Hero = Hero(Ana), stat: @Statistic = All Damage Dealt)
+
+# ---------------------------------------------------------------------------
+# Event context
+# ---------------------------------------------------------------------------
+
+value event_damage "Event Damage" -> Number [ctx]
+value event_healing "Event Healing" -> Number [ctx]
+value event_was_critical_hit "Event Was Critical Hit" -> Bool [ctx]
+value event_was_health_pack "Event Was Health Pack" -> Bool [ctx]
+value event_was_environment "Event Was Environment" -> Bool [ctx]
+value event_ability "Event Ability" -> Button [ctx]
+value event_direction "Event Direction" -> Vector [ctx]
+
+# ---------------------------------------------------------------------------
+# Created-object handles and counts
+# ---------------------------------------------------------------------------
+
+value last_created_entity "Last Created Entity" -> EntityId
+value last_text_id "Last Text ID" -> TextId
+value last_damage_modification_id "Last Damage Modification ID" -> DamageModId
+value last_healing_modification_id "Last Healing Modification ID" -> HealModId
+value last_heal_over_time_id "Last Heal Over Time ID" -> HealOverTimeId
+value last_damage_over_time_id "Last Damage Over Time ID" -> DamageOverTimeId
+value last_created_health_pool "Last Created Health Pool" -> Any
+value last_assist_id "Last Assist ID" -> Any
+value entity_exists "Entity Exists" -> Bool (entity: Any = Last Created Entity)
+value entity_count "Entity Count" -> Number
+value text_count "Text Count" -> Number
+value damage_modification_count "Damage Modification Count" -> Number
+value healing_modification_count "Healing Modification Count" -> Number
+value damage_over_time_count "Damage Over Time Count" -> Number
+value heal_over_time_count "Heal Over Time Count" -> Number
+value assist_count "Assist Count" -> Number
+
+# ---------------------------------------------------------------------------
+# Variables
+# ---------------------------------------------------------------------------
+
+value global_var "Global Variable" -> Any (variable: Var)
+value player_var "Player Variable" -> Any (player: Player = Event Player, variable: Var)
+
+# ---------------------------------------------------------------------------
+# Strings
+# ---------------------------------------------------------------------------
+
+value custom_string "Custom String" -> String [const]
+  | (string: String, arg0: Any = Null, arg1: Any = Null, arg2: Any = Null)
+value string "String" -> String
+  | (string: @LocalizedString, arg0: Any = Null, arg1: Any = Null, arg2: Any = Null)
+value string_contains "String Contains" -> Bool [const] (string: String, substring: String)
+value string_length "String Length" -> Number [const] (string: String)
+value string_slice "String Slice" -> String [const] (string: String, start_index: Number = 0, length: Number = 0)
+value string_replace "String Replace" -> String [const] (string: String, pattern: String, replacement: String)
+value string_split "String Split" -> Array<String> [const] (string: String, separator: String)
+value char_in_string "Char In String" -> String [const] (string: String, index: Number = 0)
+value index_of_string_char "Index Of String Char" -> Number [const] (string: String, char: String)
+value input_binding_string "Input Binding String" -> String (button: Button = Button(Primary Fire))
+value hero_icon_string "Hero Icon String" -> String (hero: Hero = Hero(Ana))
+value ability_icon_string "Ability Icon String" -> String (hero: Hero = Hero(Ana), button: Button = Button(Primary Fire))
+value icon_string "Icon String" -> String (icon: @Icon = Arrow: Down)
+
+# ---------------------------------------------------------------------------
+# Constant wrappers
+# ---------------------------------------------------------------------------
+
+value hero "Hero" -> Hero [const] (hero: @Hero)
+value button "Button" -> Button [const] (button: @Button)
+value map "Map" -> Map [const] (map: @Map)
+value game_mode "Game Mode" -> GameMode [const] (game_mode: @GameMode)
+value color "Color" -> Color [const] (color: @Color)
+value team "Team" -> Team [const] (team: @Team)   # UNVERIFIED: not on the workshop.codes value list; Workshop text appears to write team constants bare (All Teams, Team 1)
+value custom_color "Custom Color" -> Color [const] (red: Number = 255, green: Number = 255, blue: Number = 255, alpha: Number = 255)
+value all_heroes "All Heroes" -> Array<Hero>
+value all_tank_heroes "All Tank Heroes" -> Array<Hero>
+value all_damage_heroes "All Damage Heroes" -> Array<Hero>
+value all_support_heroes "All Support Heroes" -> Array<Hero>
+
+# ---------------------------------------------------------------------------
+# Match / game state
+# ---------------------------------------------------------------------------
+
+value current_map "Current Map" -> Map
+value current_game_mode "Current Game Mode" -> GameMode
+value is_game_in_progress "Is Game In Progress" -> Bool
+value is_in_setup "Is In Setup" -> Bool
+value is_assembling_heroes "Is Assembling Heroes" -> Bool
+value is_waiting_for_players "Is Waiting For Players" -> Bool
+value is_match_complete "Is Match Complete" -> Bool
+value is_between_rounds "Is Between Rounds" -> Bool
+value match_round "Match Round" -> Number
+value match_time "Match Time" -> Number
+value total_time_elapsed "Total Time Elapsed" -> Number
+value server_load "Server Load" -> Number
+value server_load_average "Server Load Average" -> Number
+value server_load_peak "Server Load Peak" -> Number
+value is_team_on_offense "Is Team On Offense" -> Bool (team: Team = All Teams)
+value is_team_on_defense "Is Team On Defense" -> Bool (team: Team = All Teams)
+value opposite_team_of "Opposite Team Of" -> Team [const] (team: Team = All Teams)
+value team_score "Team Score" -> Number (team: Team = All Teams)
+value spawn_points "Spawn Points" -> Array<EntityId> (team: Team = All Teams)
+
+# ---------------------------------------------------------------------------
+# Objectives
+# ---------------------------------------------------------------------------
+
+value is_control_mode_point_locked "Is Control Mode Point Locked" -> Bool
+value control_mode_scoring_team "Control Mode Scoring Team" -> Team
+value control_mode_scoring_percentage "Control Mode Scoring Percentage" -> Number (team: Team = All Teams)
+value objective_index "Objective Index" -> Number
+value objective_position "Objective Position" -> Vector (number: Number = 0)
+value is_objective_complete "Is Objective Complete" -> Bool (number: Number = 0)
+value payload_position "Payload Position" -> Vector
+value payload_progress_percentage "Payload Progress Percentage" -> Number
+value point_capture_percentage "Point Capture Percentage" -> Number
+value flag_position "Flag Position" -> Vector (team: Team = All Teams)
+value is_flag_at_base "Is Flag At Base" -> Bool (team: Team = All Teams)
+value is_flag_being_carried "Is Flag Being Carried" -> Bool (team: Team = All Teams)
+value is_ctf_mode_in_sudden_death "Is CTF Mode In Sudden Death" -> Bool
+
+# ---------------------------------------------------------------------------
+# Workshop settings (Category / Name must be constant Custom String literals)
+# ---------------------------------------------------------------------------
+
+value workshop_setting_integer "Workshop Setting Integer" -> Number
+  | (category: String, name: String, default: Number = 0, min: Number = 0, max: Number = 100, sort_order: Number = 0)
+value workshop_setting_real "Workshop Setting Real" -> Number
+  | (category: String, name: String, default: Number = 0, min: Number = 0, max: Number = 100, sort_order: Number = 0)
+value workshop_setting_toggle "Workshop Setting Toggle" -> Bool
+  | (category: String, name: String, default: Bool = True, sort_order: Number = 0)   # UNVERIFIED: default of default
+value workshop_setting_combo "Workshop Setting Combo" -> Number
+  | (category: String, name: String, default: Number = 0, options: Array<String>, sort_order: Number = 0)
+value workshop_setting_hero "Workshop Setting Hero" -> Hero
+  | (category: String, name: String, default: @Hero = Ana, sort_order: Number = 0)   # default is a bare hero constant

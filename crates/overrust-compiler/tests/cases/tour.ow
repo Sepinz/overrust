@@ -1,0 +1,126 @@
+variables
+{
+	global:
+		0: arr
+		5: pinned
+
+	player:
+		0: kills
+		1: _tmp0
+		2: p
+}
+
+subroutines
+{
+	0: bump
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.pinned = 3;
+		Global.arr = Empty Array;
+	}
+}
+
+rule("OverRust: initialize player variables")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.kills = 0;
+	}
+}
+
+disabled rule("Disabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("Filters")
+{
+	event
+	{
+		Player Dealt Final Blow;
+		Team 1;
+		Ana;
+	}
+
+	conditions
+	{
+		Event Player.kills > 2;
+		Is Alive(Event Player) == True;
+	}
+
+	actions
+	{
+		Heal(Event Player, Null, 50);
+		Call Subroutine(bump);
+		Event Player.kills ^= 2;
+		Modify Global Variable(arr, Append To Array, Event Player.kills);
+		Modify Global Variable(arr, Remove From Array By Value, 1);
+		Modify Global Variable(arr, Remove From Array By Index, 0);
+		Global.arr[2] = 7;
+		For Player Variable(Event Player, _tmp0, 0, 11, 2);
+			Global.pinned += Event Player._tmp0;
+		End;
+		Event Player.p = First Of(Filtered Array(All Players(All Teams), Is Alive(Current Array Element)));
+		Event Player.p.kills = 10;
+		Wait(1, Ignore Condition);
+		If(Event Player.kills > 10);
+			Abort;
+		End;
+		Small Message(Event Player, Custom String("{0} has {1} kills", Event Player.p, Event Player.kills));
+	}
+}
+
+rule("Slot")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Slot 3;
+	}
+
+	actions
+	{
+		Wait(1, Abort When False);
+		Event Player._tmp0 = (Event Player.kills > 1) ? Custom String("many") : Custom String("few");
+		Small Message(Event Player, Custom String("a{0}c", Event Player._tmp0));
+	}
+}
+
+rule("bump")
+{
+	event
+	{
+		Subroutine;
+		bump;
+	}
+
+	actions
+	{
+		Event Player.kills += 1;
+	}
+}

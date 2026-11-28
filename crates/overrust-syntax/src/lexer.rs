@@ -1,0 +1,534 @@
+//! Hand-written byte-oriented lexer.
+//!
+//! Produces the whole token vector up front: it is cache friendly, makes
+//! arbitrary lookahead free, and on typical inputs runs at several hundred
+//! MB/s. Unknown characters become [`Tok::Unknown`] tokens rather than hard
+//! errors so the parser can recover (and so raw `settings { }` blocks may
+//! contain arbitrary text).
+
+use crate::diag::{Diagnostic, Diagnostics};
+use crate::source::Span;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[repr(u8)]
+pub enum Tok {
+    Ident,
+    Num,
+    Str,
+    // keywords
+    KwRule,
+    KwOn,
+    KwWhen,
+    KwFn,
+    KwLet,
+    KwConst,
+    KwGlobal,
+    KwPlayer,
+    KwEnum,
+    KwIf,
+    KwElse,
+    KwWhile,
+    KwFor,
+    KwIn,
+    KwLoop,
+    KwBreak,
+    KwContinue,
+    KwReturn,
+    KwTrue,
+    KwFalse,
+    KwNull,
+    KwMod,
+    KwUse,
+    KwPub,
+    KwSettings,
+    KwMatch,
+    KwAs,
+    KwMut,
+    KwStruct,
+    KwSelf,
+    KwStep,
+    // punctuation
+    LParen,
+    RParen,
+    LBrace,
+    RBrace,
+    LBracket,
+    RBracket,
+    Comma,
+    Semi,
+    Colon,
+    ColonColon,
+    Dot,
+    DotDot,
+    DotDotEq,
+    Arrow,
+    FatArrow,
+    Eq,
+    EqEq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Percent,
+    StarStar,
+    PlusEq,
+    MinusEq,
+    StarEq,
+    SlashEq,
+    PercentEq,
+    StarStarEq,
+    Bang,
+    AndAnd,
+    OrOr,
+    Pipe,
+    Hash,
+    Question,
+    At,
+    Unknown,
+    Eof,
+}
+
+impl Tok {
+    pub fn describe(self) -> &'static str {
+        use Tok::*;
+        match self {
+            Ident => "identifier",
+            Num => "number",
+            Str => "string",
+            KwRule => "`rule`",
+            KwOn => "`on`",
+            KwWhen => "`when`",
+            KwFn => "`fn`",
+            KwLet => "`let`",
+            KwConst => "`const`",
+            KwGlobal => "`global`",
+            KwPlayer => "`player`",
+            KwEnum => "`enum`",
+            KwIf => "`if`",
+            KwElse => "`else`",
+            KwWhile => "`while`",
+            KwFor => "`for`",
+            KwIn => "`in`",
+            KwLoop => "`loop`",
+            KwBreak => "`break`",
+            KwContinue => "`continue`",
+            KwReturn => "`return`",
+            KwTrue => "`true`",
+            KwFalse => "`false`",
+            KwNull => "`null`",
+            KwMod => "`mod`",
+            KwUse => "`use`",
+            KwPub => "`pub`",
+            KwSettings => "`settings`",
+            KwMatch => "`match`",
+            KwAs => "`as`",
+            KwMut => "`mut`",
+            KwStruct => "`struct`",
+            KwSelf => "`self`",
+            KwStep => "`step`",
+            LParen => "`(`",
+            RParen => "`)`",
+            LBrace => "`{`",
+            RBrace => "`}`",
+            LBracket => "`[`",
+            RBracket => "`]`",
+            Comma => "`,`",
+            Semi => "`;`",
+            Colon => "`:`",
+            ColonColon => "`::`",
+            Dot => "`.`",
+            DotDot => "`..`",
+            DotDotEq => "`..=`",
+            Arrow => "`->`",
+            FatArrow => "`=>`",
+            Eq => "`=`",
+            EqEq => "`==`",
+            Ne => "`!=`",
+            Lt => "`<`",
+            Le => "`<=`",
+            Gt => "`>`",
+            Ge => "`>=`",
+            Plus => "`+`",
+            Minus => "`-`",
+            Star => "`*`",
+            Slash => "`/`",
+            Percent => "`%`",
+            StarStar => "`**`",
+            PlusEq => "`+=`",
+            MinusEq => "`-=`",
+            StarEq => "`*=`",
+            SlashEq => "`/=`",
+            PercentEq => "`%=`",
+            StarStarEq => "`**=`",
+            Bang => "`!`",
+            AndAnd => "`&&`",
+            OrOr => "`||`",
+            Pipe => "`|`",
+            Hash => "`#`",
+            Question => "`?`",
+            At => "`@`",
+            Unknown => "unknown character",
+            Eof => "end of file",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Token {
+    pub kind: Tok,
+    pub span: Span,
+}
+
+fn keyword(s: &[u8]) -> Option<Tok> {
+    use Tok::*;
+    Some(match s {
+        b"rule" => KwRule,
+        b"on" => KwOn,
+        b"when" => KwWhen,
+        b"fn" => KwFn,
+        b"let" => KwLet,
+        b"const" => KwConst,
+        b"global" => KwGlobal,
+        b"player" => KwPlayer,
+        b"enum" => KwEnum,
+        b"if" => KwIf,
+        b"else" => KwElse,
+        b"while" => KwWhile,
+        b"for" => KwFor,
+        b"in" => KwIn,
+        b"loop" => KwLoop,
+        b"break" => KwBreak,
+        b"continue" => KwContinue,
+        b"return" => KwReturn,
+        b"true" => KwTrue,
+        b"false" => KwFalse,
+        b"null" => KwNull,
+        b"mod" => KwMod,
+        b"use" => KwUse,
+        b"pub" => KwPub,
+        b"settings" => KwSettings,
+        b"match" => KwMatch,
+        b"as" => KwAs,
+        b"mut" => KwMut,
+        b"struct" => KwStruct,
+        b"self" => KwSelf,
+        b"step" => KwStep,
+        _ => return None,
+    })
+}
+
+#[inline]
+fn is_ident_start(b: u8) -> bool {
+    b.is_ascii_alphabetic() || b == b'_' || b >= 0x80
+}
+#[inline]
+fn is_ident_cont(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80
+}
+
+/// A doc comment (`/// ...`) attached to the token that follows it.
+#[derive(Clone, Debug)]
+pub struct DocComment {
+    /// Index of the token the comment precedes.
+    pub token: u32,
+    pub span: Span,
+}
+
+pub struct Lexed {
+    pub tokens: Vec<Token>,
+    pub docs: Vec<DocComment>,
+}
+
+/// Lexes `src` whose first byte has global offset `base`.
+pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
+    let bytes = src.as_bytes();
+    let mut tokens = Vec::with_capacity(src.len() / 4 + 1);
+    let mut docs = Vec::new();
+    let mut i = 0usize;
+    let n = bytes.len();
+    let sp = |lo: usize, hi: usize| Span::new(base + lo as u32, base + hi as u32);
+
+    while i < n {
+        let b = bytes[i];
+        // whitespace
+        if b.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        // comments
+        if b == b'/' && i + 1 < n {
+            if bytes[i + 1] == b'/' {
+                let is_doc =
+                    i + 2 < n && bytes[i + 2] == b'/' && !(i + 3 < n && bytes[i + 3] == b'/');
+                while i < n && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                if is_doc {
+                    docs.push(DocComment {
+                        token: tokens.len() as u32,
+                        span: sp(start + 3, i),
+                    });
+                }
+                continue;
+            }
+            if bytes[i + 1] == b'*' {
+                let mut depth = 1u32;
+                i += 2;
+                while i < n && depth > 0 {
+                    if bytes[i] == b'/' && i + 1 < n && bytes[i + 1] == b'*' {
+                        depth += 1;
+                        i += 2;
+                    } else if bytes[i] == b'*' && i + 1 < n && bytes[i + 1] == b'/' {
+                        depth -= 1;
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                if depth > 0 {
+                    diags.push(
+                        Diagnostic::error(
+                            "E0001",
+                            "unterminated block comment",
+                            sp(start, start + 2),
+                        )
+                        .with_label("comment starts here"),
+                    );
+                }
+                continue;
+            }
+        }
+
+        let kind = if is_ident_start(b) {
+            while i < n && is_ident_cont(bytes[i]) {
+                i += 1;
+            }
+            keyword(&bytes[start..i]).unwrap_or(Tok::Ident)
+        } else if b.is_ascii_digit() {
+            lex_number(bytes, &mut i);
+            Tok::Num
+        } else if b == b'"' {
+            i += 1;
+            let mut closed = false;
+            while i < n {
+                match bytes[i] {
+                    b'\\' => i += 2,
+                    b'"' => {
+                        i += 1;
+                        closed = true;
+                        break;
+                    }
+                    _ => i += 1,
+                }
+            }
+            i = i.min(n);
+            if !closed {
+                diags.push(
+                    Diagnostic::error("E0002", "unterminated string literal", sp(start, start + 1))
+                        .with_label("string starts here"),
+                );
+            }
+            Tok::Str
+        } else {
+            let peek = |k: usize| if i + k < n { bytes[i + k] } else { 0 };
+            let (t, len) = match (b, peek(1), peek(2)) {
+                (b'(', _, _) => (Tok::LParen, 1),
+                (b')', _, _) => (Tok::RParen, 1),
+                (b'{', _, _) => (Tok::LBrace, 1),
+                (b'}', _, _) => (Tok::RBrace, 1),
+                (b'[', _, _) => (Tok::LBracket, 1),
+                (b']', _, _) => (Tok::RBracket, 1),
+                (b',', _, _) => (Tok::Comma, 1),
+                (b';', _, _) => (Tok::Semi, 1),
+                (b':', b':', _) => (Tok::ColonColon, 2),
+                (b':', _, _) => (Tok::Colon, 1),
+                (b'.', b'.', b'=') => (Tok::DotDotEq, 3),
+                (b'.', b'.', _) => (Tok::DotDot, 2),
+                (b'.', _, _) => (Tok::Dot, 1),
+                (b'-', b'>', _) => (Tok::Arrow, 2),
+                (b'-', b'=', _) => (Tok::MinusEq, 2),
+                (b'-', _, _) => (Tok::Minus, 1),
+                (b'=', b'>', _) => (Tok::FatArrow, 2),
+                (b'=', b'=', _) => (Tok::EqEq, 2),
+                (b'=', _, _) => (Tok::Eq, 1),
+                (b'!', b'=', _) => (Tok::Ne, 2),
+                (b'!', _, _) => (Tok::Bang, 1),
+                (b'<', b'=', _) => (Tok::Le, 2),
+                (b'<', _, _) => (Tok::Lt, 1),
+                (b'>', b'=', _) => (Tok::Ge, 2),
+                (b'>', _, _) => (Tok::Gt, 1),
+                (b'+', b'=', _) => (Tok::PlusEq, 2),
+                (b'+', _, _) => (Tok::Plus, 1),
+                (b'*', b'*', b'=') => (Tok::StarStarEq, 3),
+                (b'*', b'*', _) => (Tok::StarStar, 2),
+                (b'*', b'=', _) => (Tok::StarEq, 2),
+                (b'*', _, _) => (Tok::Star, 1),
+                (b'/', b'=', _) => (Tok::SlashEq, 2),
+                (b'/', _, _) => (Tok::Slash, 1),
+                (b'%', b'=', _) => (Tok::PercentEq, 2),
+                (b'%', _, _) => (Tok::Percent, 1),
+                (b'&', b'&', _) => (Tok::AndAnd, 2),
+                (b'|', b'|', _) => (Tok::OrOr, 2),
+                (b'|', _, _) => (Tok::Pipe, 1),
+                (b'#', _, _) => (Tok::Hash, 1),
+                (b'?', _, _) => (Tok::Question, 1),
+                (b'@', _, _) => (Tok::At, 1),
+                _ => (Tok::Unknown, 1),
+            };
+            i += len;
+            t
+        };
+        tokens.push(Token {
+            kind,
+            span: sp(start, i),
+        });
+    }
+    tokens.push(Token {
+        kind: Tok::Eof,
+        span: sp(n, n),
+    });
+    Lexed { tokens, docs }
+}
+
+fn lex_number(bytes: &[u8], i: &mut usize) {
+    let n = bytes.len();
+    while *i < n && (bytes[*i].is_ascii_digit() || bytes[*i] == b'_') {
+        *i += 1;
+    }
+    // fraction: `1.5` but not `1..2` and not `1.foo()`
+    if *i + 1 < n && bytes[*i] == b'.' && bytes[*i + 1].is_ascii_digit() {
+        *i += 1;
+        while *i < n && (bytes[*i].is_ascii_digit() || bytes[*i] == b'_') {
+            *i += 1;
+        }
+    }
+    // exponent
+    if *i < n && (bytes[*i] == b'e' || bytes[*i] == b'E') {
+        let mut j = *i + 1;
+        if j < n && (bytes[j] == b'+' || bytes[j] == b'-') {
+            j += 1;
+        }
+        if j < n && bytes[j].is_ascii_digit() {
+            while j < n && bytes[j].is_ascii_digit() {
+                j += 1;
+            }
+            *i = j;
+        }
+    }
+}
+
+/// Parses the text of a `Num` token. Underscores are ignored.
+pub fn parse_number(text: &str) -> Option<f64> {
+    if text.contains('_') {
+        text.replace('_', "").parse().ok()
+    } else {
+        text.parse().ok()
+    }
+}
+
+/// Decodes the escapes of a string token's text (including the quotes).
+/// Returns the decoded string and the byte offset (relative to the token) of
+/// any invalid escape.
+pub fn unescape(text: &str) -> (String, Option<usize>) {
+    let inner = text.strip_prefix('"').unwrap_or(text);
+    let inner = inner.strip_suffix('"').unwrap_or(inner);
+    if !inner.contains('\\') {
+        return (inner.to_string(), None);
+    }
+    let mut out = String::with_capacity(inner.len());
+    let mut bad = None;
+    let mut chars = inner.char_indices();
+    while let Some((idx, c)) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some((_, 'n')) => out.push('\n'),
+            Some((_, 't')) => out.push('\t'),
+            Some((_, '\\')) => out.push('\\'),
+            Some((_, '"')) => out.push('"'),
+            Some((_, '0')) => out.push('\0'),
+            Some((_, other)) => {
+                bad.get_or_insert(idx + 1);
+                out.push(other);
+            }
+            None => {
+                bad.get_or_insert(idx + 1);
+            }
+        }
+    }
+    (out, bad)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kinds(src: &str) -> Vec<Tok> {
+        let mut d = Diagnostics::new();
+        let l = lex(src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        l.tokens.into_iter().map(|t| t.kind).collect()
+    }
+
+    #[test]
+    fn basic_tokens() {
+        use Tok::*;
+        assert_eq!(
+            kinds("rule \"x\" { a += 1.5; b **= 2 } // hi\n"),
+            vec![
+                KwRule, Str, LBrace, Ident, PlusEq, Num, Semi, Ident, StarStarEq, Num, RBrace, Eof
+            ]
+        );
+        assert_eq!(
+            kinds("0..10 1..=2 a.b x::y -> =>"),
+            vec![
+                Num, DotDot, Num, Num, DotDotEq, Num, Ident, Dot, Ident, Ident, ColonColon, Ident,
+                Arrow, FatArrow, Eof
+            ]
+        );
+    }
+
+    #[test]
+    fn numbers() {
+        assert_eq!(
+            kinds("1.5e3 1_000 7.x"),
+            vec![Tok::Num, Tok::Num, Tok::Num, Tok::Dot, Tok::Ident, Tok::Eof]
+        );
+        assert_eq!(parse_number("1_000"), Some(1000.0));
+        assert_eq!(parse_number("1.5e3"), Some(1500.0));
+    }
+
+    #[test]
+    fn nested_comments_and_docs() {
+        let mut d = Diagnostics::new();
+        let l = lex("/* a /* b */ c */ /// doc\nfn", 0, &mut d);
+        assert!(!d.has_errors());
+        assert_eq!(l.tokens.len(), 2);
+        assert_eq!(l.docs.len(), 1);
+        assert_eq!(l.docs[0].token, 0);
+    }
+
+    #[test]
+    fn errors() {
+        let mut d = Diagnostics::new();
+        lex("\"abc", 0, &mut d);
+        assert_eq!(d.error_count(), 1);
+        let mut d = Diagnostics::new();
+        lex("/* abc", 0, &mut d);
+        assert_eq!(d.error_count(), 1);
+    }
+
+    #[test]
+    fn unescaping() {
+        assert_eq!(unescape(r#""a\nb\"c""#), ("a\nb\"c".to_string(), None));
+        assert_eq!(unescape(r#""\q""#).1, Some(1));
+    }
+}

@@ -1,0 +1,262 @@
+//! Variable allocation for locals.
+//!
+//! The Workshop has no local variables: every `let` must live in one of 128
+//! global or 128 player variables. We minimise slot usage with two facts:
+//!
+//! 1. Within one rule, locals whose lexical live ranges do not overlap can
+//!    share a slot (interval colouring).
+//! 2. Actions between two waits run atomically (no other rule interleaves),
+//!    so a local whose live range contains no yield point (`wait`,
+//!    `wait_until`, subroutine call) is *ephemeral*: its slot may be shared
+//!    with ephemeral locals of every other rule. All ephemeral locals of a
+//!    scope draw from one small shared pool.
+//!
+//! Locals that are live across a yield are *persistent* and get slots that
+//! no other rule touches.
+
+use crate::lower::{Local, Lowered, MAX_VARS, VIRTUAL_BASE};
+use overrust_syntax::{Diagnostic, Diagnostics, FxHashMap, Interner, Span};
+use overrust_workshop::{Expr, Stmt, VarIdx, VarScope};
+
+#[derive(Default, Debug, Clone, Copy)]
+pub struct AllocStats {
+    pub global_slots: u32,
+    pub player_slots: u32,
+    pub shared_global: u32,
+    pub shared_player: u32,
+}
+
+/// Greedy interval colouring; returns a colour per input (in input order).
+fn colour(intervals: &[(u32, u32)]) -> (Vec<u32>, u32) {
+    let mut order: Vec<usize> = (0..intervals.len()).collect();
+    order.sort_by_key(|&i| intervals[i]);
+    let mut slot_end: Vec<u32> = Vec::new();
+    let mut out = vec![0; intervals.len()];
+    for i in order {
+        let (s, e) = intervals[i];
+        match slot_end.iter().position(|&end| end <= s) {
+            Some(k) => {
+                slot_end[k] = e;
+                out[i] = k as u32;
+            }
+            None => {
+                slot_end.push(e);
+                out[i] = slot_end.len() as u32 - 1;
+            }
+        }
+    }
+    (out, slot_end.len() as u32)
+}
+
+fn sanitize(name: &str) -> String {
+    let mut s: String = name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
+    if s.is_empty() || s.as_bytes()[0].is_ascii_digit() {
+        s.insert(0, '_');
+    }
+    s.truncate(24);
+    s
+}
+
+pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> AllocStats {
+    let mut stats = AllocStats::default();
+    let mut global_names: Vec<Option<String>> = vec![None; MAX_VARS];
+    let mut player_names: Vec<Option<String>> = vec![None; MAX_VARS];
+    for g in &l.globals {
+        global_names[g.idx.0 as usize] = Some(int.resolve(g.name).to_string());
+    }
+    for p in &l.players {
+        player_names[p.idx.0 as usize] = Some(int.resolve(p.name).to_string());
+    }
+    let mut mapping: FxHashMap<u16, u16> = FxHashMap::default();
+
+    for scope in [VarScope::Global, VarScope::Player] {
+        let names = if scope == VarScope::Global {
+            &mut global_names
+        } else {
+            &mut player_names
+        };
+        let locals: Vec<(usize, &Local)> = l
+            .locals
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| x.scope == scope)
+            .collect();
+        let mut assigned: Vec<(usize, String, bool, u32)> = Vec::new(); // (local, name, ephemeral, slot-key)
+
+        // Ephemeral pool: colour per owner, pool size = max colours.
+        let mut by_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
+        let mut pers_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
+        for &(i, loc) in &locals {
+            if loc.ephemeral {
+                by_owner.entry(loc.owner).or_default().push(i);
+            } else {
+                pers_owner.entry(loc.owner).or_default().push(i);
+            }
+        }
+        let mut pool = 0u32;
+        let mut eph_colour: FxHashMap<usize, u32> = FxHashMap::default();
+        for list in by_owner.values() {
+            let iv: Vec<(u32, u32)> = list
+                .iter()
+                .map(|&i| (l.locals[i].start, l.locals[i].end))
+                .collect();
+            let (c, n) = colour(&iv);
+            pool = pool.max(n);
+            for (k, &i) in list.iter().enumerate() {
+                eph_colour.insert(i, c[k]);
+            }
+        }
+        // Persistent: per-owner colouring, exclusive slots.
+        let mut pers_slot: FxHashMap<usize, u32> = FxHashMap::default();
+        let mut next_pers = pool;
+        let mut owners: Vec<_> = pers_owner.keys().copied().collect();
+        owners.sort_unstable();
+        for o in owners {
+            let list = &pers_owner[&o];
+            let iv: Vec<(u32, u32)> = list
+                .iter()
+                .map(|&i| (l.locals[i].start, l.locals[i].end))
+                .collect();
+            let (c, n) = colour(&iv);
+            for (k, &i) in list.iter().enumerate() {
+                pers_slot.insert(i, next_pers + c[k]);
+            }
+            next_pers += n;
+        }
+        let total = next_pers;
+        // Map logical slots to free Workshop indices.
+        let free: Vec<u16> = (0..MAX_VARS as u16)
+            .filter(|&i| names[i as usize].is_none())
+            .collect();
+        if total as usize > free.len() {
+            let what = if scope == VarScope::Global {
+                "global"
+            } else {
+                "player"
+            };
+            diags.push(
+                Diagnostic::error(
+                    "E0500",
+                    format!("out of {what} variables: locals need {total} slots but only {} of {MAX_VARS} are free", free.len()),
+                    Span::DUMMY,
+                )
+                .with_help("reduce locals that are live across `wait()` calls, or declare fewer variables"),
+            );
+            return stats;
+        }
+        let mut slot_name: Vec<Option<String>> = vec![None; total as usize];
+        for &(i, loc) in &locals {
+            let (slot, eph) = match eph_colour.get(&i) {
+                Some(&c) => (c, true),
+                None => (pers_slot[&i], false),
+            };
+            let nm = if eph {
+                format!("_tmp{slot}")
+            } else {
+                sanitize(int.resolve(loc.name))
+            };
+            if slot_name[slot as usize].is_none() {
+                slot_name[slot as usize] = Some(nm.clone());
+            }
+            assigned.push((i, nm, eph, slot));
+        }
+        // Commit names (ensuring uniqueness) and the virtual -> real mapping.
+        let mut used: Vec<String> = names.iter().flatten().cloned().collect();
+        for (slot, nm) in slot_name.iter().enumerate() {
+            let real = free[slot];
+            let mut nm = nm.clone().unwrap_or_else(|| format!("_v{slot}"));
+            if used.contains(&nm) {
+                let base = nm.clone();
+                let mut k = 2;
+                while used.contains(&nm) {
+                    nm = format!("{base}_{k}");
+                    k += 1;
+                }
+            }
+            used.push(nm.clone());
+            names[real as usize] = Some(nm);
+        }
+        for (i, _, _, slot) in &assigned {
+            mapping.insert(VIRTUAL_BASE + *i as u16, free[*slot as usize]);
+        }
+        let shared = pool;
+        match scope {
+            VarScope::Global => {
+                stats.global_slots = l.globals.len() as u32 + total;
+                stats.shared_global = shared;
+            }
+            VarScope::Player => {
+                stats.player_slots = l.players.len() as u32 + total;
+                stats.shared_player = shared;
+            }
+        }
+    }
+
+    // Rewrite virtual indices in the arena and in `For` statements.
+    let remap = |v: &mut VarIdx| {
+        if v.0 >= VIRTUAL_BASE
+            && let Some(&r) = mapping.get(&v.0)
+        {
+            v.0 = r;
+        }
+    };
+    for e in l.b.prog.exprs.iter_mut() {
+        match e {
+            Expr::Global(v) | Expr::Player(_, v) | Expr::VarRef(_, v) => remap(v),
+            _ => {}
+        }
+    }
+    fn walk(stmts: &mut [Stmt], f: &dyn Fn(&mut VarIdx)) {
+        for s in stmts {
+            match s {
+                Stmt::For { var, body, .. } => {
+                    f(var);
+                    walk(body, f);
+                }
+                Stmt::If {
+                    then, elifs, els, ..
+                } => {
+                    walk(then, f);
+                    for (_, b) in elifs {
+                        walk(b, f);
+                    }
+                    if let Some(b) = els {
+                        walk(b, f);
+                    }
+                }
+                Stmt::While { body, .. } => walk(body, f),
+                Stmt::Action { .. } => {}
+            }
+        }
+    }
+    for r in &mut l.rules {
+        walk(&mut r.actions, &remap);
+    }
+    // Trim trailing unused name slots.
+    while global_names.last().is_some_and(Option::is_none) {
+        global_names.pop();
+    }
+    while player_names.last().is_some_and(Option::is_none) {
+        player_names.pop();
+    }
+    l.b.prog.global_names = global_names;
+    l.b.prog.player_names = player_names;
+    stats
+}
+
+#[cfg(test)]
+mod tests {
+    use super::colour;
+
+    #[test]
+    fn interval_colouring_reuses_slots() {
+        // [0,5) and [5,9) can share; [2,7) overlaps both.
+        let (c, n) = colour(&[(0, 5), (5, 9), (2, 7)]);
+        assert_eq!(n, 2);
+        assert_eq!(c[0], c[1]);
+        assert_ne!(c[0], c[2]);
+    }
+}

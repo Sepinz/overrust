@@ -1,0 +1,33 @@
+//! Every construct claimed in docs/language.md.
+#[index(5)] global pinned: Number = 3;
+global arr: Array<Number> = [];
+player kills: Number = 0;
+const MAX: Number = 10;
+
+#[subroutine(player)]
+fn bump() { kills += 1; }
+
+#[disabled]
+rule "Disabled" { wait(1); }
+
+rule "Filters" on final_blow(team: Team1, player: Hero::Ana) when kills > 2 && event_player().is_alive() {
+    heal(event_player(), null, 50);
+    bump();
+    kills **= 2;
+    arr.push(kills);
+    arr.remove(1);
+    arr.remove_at(0);
+    arr[2] = 7;
+    for i in 0..=10 step 2 { pinned += i; }
+    let p = all_players().filter(|e| e.is_alive()).first();
+    p.kills = MAX;
+    wait(time: 1);
+    if kills > MAX { return; }
+    small_message(event_player(), format!("{} has {kills} kills", p));
+}
+
+rule "Slot" on each_player(team: All, player: slot3) {
+    wait(1, WaitBehavior::AbortWhenFalse);
+    let s = if kills > 1 { "many" } else { "few" };
+    small_message(event_player(), "a" + s + "c");
+}

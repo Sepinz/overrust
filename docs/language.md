@@ -1,0 +1,111 @@
+# The OverRust language
+
+OverRust source files use the `.ovr` extension. Syntax follows Rust where
+that makes sense; semantics follow the Workshop, because that is what runs.
+
+## Items
+
+```rust
+global score: Number = 0;            // a global variable
+player kills: Number = 0;            // a player variable (one per player)
+#[index(5)] global pinned: Number;   // pin to Workshop slot 5
+const MAX: Number = 10;              // compile-time constant (no variable used)
+enum Phase { Lobby, Playing, Ended } // numbered 0, 1, 2 (or `= n`)
+fn half(x: Number) -> Number { x / 2 }   // inlined at each call
+#[subroutine] fn reset() { ... }     // a real Workshop subroutine
+rule "Name" on event(filters) when cond { ... }
+settings { ... }                     // raw Workshop settings, copied verbatim
+mod util;                            // includes util.ovr next to this file
+```
+
+Variable types are optional when the initialiser makes them clear.
+Variables are created only for what you declare; initialisers run in
+generated rules named `OverRust: initialize globals` and
+`OverRust: initialize player variables`. Global variables start at 0 in the
+Workshop, so zero initialisers for globals cost nothing.
+
+## Types
+
+`Number`, `Bool`, `String`, `Vector`, `Player`, `Team`, `Hero`, `Button`,
+`Color`, `Map`, `GameMode`, the Workshop handle types, user enums, and arrays
+`Array<T>` (written `[T]` in messages). `Any` opts out of checking.
+
+## Rules
+
+```rust
+rule "Heal on kill" on final_blow(team: All, player: All) when kills > 2 && is_alive(event_player()) {
+    heal(event_player(), null, 50);
+}
+```
+
+* With no `on`, a rule is `Ongoing - Global`.
+* Event names: `global`/`ongoing`, `each_player`/`player`, `died`/`death`,
+  `final_blow`, `elimination`, `dealt_damage`, `took_damage`, `dealt_healing`,
+  `received_healing`, `joined`, `left`, `dealt_knockback`,
+  `received_knockback`, or the full catalog names.
+* Filters: `team: All | Team1 | Team2` and `player: All | slot0..slot11 |
+  Hero::Ana`.
+* Top-level `&&` in `when` splits into separate Workshop conditions.
+* `#[disabled]` emits the rule disabled.
+
+In a player rule, a bare player variable means the event player's:
+`kills += 1` is `Event Player.kills += 1`. Another player's variable is
+`p.kills`.
+
+## Statements
+
+```rust
+let x = 5;                 // locals: constants need no variable at all
+x += 1;  arr[i] = v;       // = += -= *= /= %= **=
+arr.push(v); arr.remove(v); arr.remove_at(i);
+if c { } else if d { } else { }
+while c { }   loop { }   break;   continue;
+for i in 0..10 { }   for i in 0..=10 step 2 { }   for p in all_players() { }
+match round { 1 => a(), 2 | 3 => b(), _ => c() }
+return;                    // ends the rule (Abort)
+wait(1);                   // and every other Workshop action
+```
+
+The compiler warns (W0101) about loops whose body never waits.
+
+## Expressions
+
+* Arithmetic `+ - * / % **`, comparisons, `&& || !`, `if c { a } else { b }`
+  (an expression).
+* Calls use snake_case catalog names: `small_message(event_player(), "hi")`.
+  Named arguments are allowed in any order: `wait(time: 1)`. Omitted
+  arguments take the Workshop defaults.
+* Methods: `p.position()`, `arr.len()`, `arr.contains(x)`,
+  `players.filter(|p| p.is_alive())`, `.map`, `.sorted`, `.all`, `.any`,
+  `.first()`, `.last()`, `.random()` and more. `x.method()` falls back to the
+  catalog function `method(x)` or `method_of(x)`.
+* Closures `|e, i|` bind the Current Array Element and Index.
+* Enum paths: `Hero::Ana`, `Color::Red`, `WaitBehavior::AbortWhenFalse`.
+  Bare variant names work where a literal is expected.
+* Strings: `"text"`, `"a" + b + "c"`, `format!("{} has {kills} kills", p)`.
+  Long strings and strings with more than 3 arguments are split into nested
+  `Custom String`s automatically.
+* Vectors: `vector(1, 2, 3)`, `.x/.y/.z`, constant arithmetic is folded,
+  and `vector(0, 1, 0)` becomes `Up`.
+
+## Functions
+
+Plain `fn`s are inlined. A function whose body is a single expression can
+be used anywhere, including conditions and closures. Recursion and early
+`return` are not supported in inlined functions. `#[subroutine]` functions
+become Workshop subroutines (no parameters yet). Their locals live in
+player variables if every caller is a player rule, otherwise in globals.
+`#[subroutine(player)]` or `#[subroutine(global)]` sets that explicitly.
+
+## Locals and variable slots
+
+The Workshop has no local variables, so every runtime `let` occupies a
+Workshop variable. The allocator keeps that cheap:
+
+* Locals whose lifetimes do not overlap share a slot.
+* Locals not live across a `wait()` or subroutine call are *ephemeral*.
+  Because actions between waits run atomically, ephemeral locals of all
+  rules share one small pool (`_tmp0`, `_tmp1`, ...).
+* Only locals live across a wait need slots of their own.
+
+`overrust stats` shows how many slots are used.

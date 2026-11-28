@@ -1,0 +1,1310 @@
+//! Semantic analysis and lowering from the AST to the Workshop IR.
+//!
+//! Name resolution, type checking and lowering happen in a single walk: each
+//! expression is checked and lowered to (hash-consed) IR at once, which keeps
+//! the compiler a single fast pass over the source.
+//!
+//! Locals are lowered to *virtual* variables (index >= 128) and assigned real
+//! Workshop variables afterwards by [`crate::alloc`].
+
+mod call;
+mod expr;
+mod stmt;
+mod strings;
+
+use crate::types::{Base, Type, builtin_type};
+use overrust_catalog::{Catalog, EventId, catalog};
+use overrust_syntax::ast::*;
+use overrust_syntax::diag::suggest;
+use overrust_syntax::{
+    DiagExt, Diagnostic, Diagnostics, FxHashMap, Interner, SourceMap, Span, Sym,
+};
+use overrust_workshop::build::Builder;
+use overrust_workshop::{EventHeader, Expr, ExprId, Rule, Special, Stmt, SubIdx, VarIdx, VarScope};
+
+pub const MAX_VARS: usize = 128;
+pub const MAX_SUBROUTINES: usize = 128;
+pub const MAX_NAME_LEN: usize = 32;
+pub const MAX_RULE_NAME_LEN: usize = 128;
+/// Virtual (unallocated) variable indices start here.
+pub const VIRTUAL_BASE: u16 = 128;
+
+#[derive(Clone, Copy, Debug)]
+pub enum ItemRef {
+    Global(u16),
+    Player(u16),
+    Const(u16),
+    Enum(u16),
+    Fn(u16),
+}
+
+pub struct VarInfo {
+    pub name: Sym,
+    pub ty: Type,
+    pub idx: VarIdx,
+    pub span: Span,
+}
+
+#[derive(Clone, Copy)]
+enum ConstState {
+    Pending,
+    InProgress,
+    Done(ExprId, Type),
+    Failed,
+}
+
+pub struct UserEnum {
+    pub name: Sym,
+    pub variants: Vec<(Sym, f64)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Context {
+    Global,
+    Player,
+}
+
+pub struct FnInfo {
+    pub item: usize,
+    pub sub: Option<SubIdx>,
+    /// Storage context of a subroutine's locals.
+    pub ctx: Context,
+}
+
+/// A local variable (lowered to a virtual variable).
+#[derive(Clone, Debug)]
+pub struct Local {
+    pub name: Sym,
+    pub ty: Type,
+    pub scope: VarScope,
+    /// Rule (or subroutine) the local belongs to.
+    pub owner: u32,
+    /// Live range in statement positions within the owner.
+    pub start: u32,
+    pub end: u32,
+    /// True if the live range contains no yield point (wait / subroutine call),
+    /// so the slot may be shared with other rules.
+    pub ephemeral: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Binding {
+    Local(u32),
+    /// An inlined parameter or other substituted value.
+    Value(ExprId, Type),
+    /// The element (`index == false`) or index of the array lambda at `depth`.
+    Lambda {
+        depth: u32,
+        index: bool,
+        ty: Type,
+    },
+}
+
+pub struct Lowerer<'a> {
+    pub cat: &'static Catalog,
+    pub sp: &'static Special,
+    pub ast: &'a Ast,
+    pub int: &'a mut Interner,
+    pub sm: &'a SourceMap,
+    pub diags: &'a mut Diagnostics,
+    pub b: Builder,
+
+    pub items: FxHashMap<Sym, ItemRef>,
+    pub globals: Vec<VarInfo>,
+    pub players: Vec<VarInfo>,
+    consts: Vec<(usize, ConstState)>,
+    pub enums: Vec<UserEnum>,
+    pub fns: Vec<FnInfo>,
+    pub subroutine_names: Vec<Option<String>>,
+
+    // ---- per-body state
+    pub locals: Vec<Local>,
+    scopes: Vec<Vec<(Sym, Binding)>>,
+    /// Output blocks; statements are appended to the last one.
+    blocks: Vec<Vec<Stmt>>,
+    pub ctx: Context,
+    owner: u32,
+    /// Statement position counter within the current body.
+    pos: u32,
+    /// Positions at which a yield (wait / subroutine call) was emitted.
+    yields: Vec<u32>,
+    lambda_depth: u32,
+    /// Inline-function call stack (recursion detection).
+    inline_stack: Vec<usize>,
+    /// Loop nesting depth (for `break`/`continue` validation).
+    loop_depth: u32,
+    /// Lowering a condition: statements cannot be emitted.
+    in_condition: bool,
+    /// Whether the current body is a subroutine (affects `return`).
+    in_subroutine: bool,
+    pub rules: Vec<Rule>,
+    owner_counter: u32,
+    /// Start positions of the loops currently being lowered.
+    loop_starts: Vec<u32>,
+    /// Index of the first local of the current owner.
+    owner_first_local: usize,
+    // Cached symbols
+    sym: Syms,
+}
+
+pub struct Syms {
+    pub subroutine: Sym,
+    pub index: Sym,
+    pub disabled: Sym,
+    pub team: Sym,
+    pub player: Sym,
+    pub format: Sym,
+    pub self_: Sym,
+    pub underscore: Sym,
+    pub global: Sym,
+}
+
+pub struct Lowered {
+    pub rules: Vec<Rule>,
+    pub b: Builder,
+    pub globals: Vec<VarInfo>,
+    pub players: Vec<VarInfo>,
+    pub locals: Vec<Local>,
+    pub subroutine_names: Vec<Option<String>>,
+}
+
+pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
+    let sym = Syms {
+        subroutine: int.intern("subroutine"),
+        index: int.intern("index"),
+        disabled: int.intern("disabled"),
+        team: int.intern("team"),
+        player: int.intern("player"),
+        format: int.intern("format"),
+        self_: int.intern("self"),
+        underscore: int.intern("_"),
+        global: int.intern("global"),
+    };
+    let mut l = Lowerer {
+        cat: catalog(),
+        sp: Special::get(),
+        ast,
+        int,
+        sm,
+        diags,
+        b: Builder::new(),
+        items: FxHashMap::default(),
+        globals: Vec::new(),
+        players: Vec::new(),
+        consts: Vec::new(),
+        enums: Vec::new(),
+        fns: Vec::new(),
+        subroutine_names: Vec::new(),
+        locals: Vec::new(),
+        scopes: Vec::new(),
+        blocks: Vec::new(),
+        ctx: Context::Global,
+        owner: 0,
+        pos: 0,
+        yields: Vec::new(),
+        lambda_depth: 0,
+        inline_stack: Vec::new(),
+        loop_depth: 0,
+        in_condition: false,
+        in_subroutine: false,
+        rules: Vec::new(),
+        owner_counter: 0,
+        loop_starts: Vec::new(),
+        owner_first_local: 0,
+        sym,
+    };
+    l.collect();
+    l.infer_subroutine_contexts();
+    l.lower_inits();
+    l.lower_rules();
+    l.lower_subroutines();
+    Lowered {
+        rules: l.rules,
+        b: l.b,
+        globals: l.globals,
+        players: l.players,
+        locals: l.locals,
+        subroutine_names: l.subroutine_names,
+    }
+}
+
+impl<'a> Lowerer<'a> {
+    // ---------------------------------------------------------------- utils
+
+    pub fn name(&self, s: Sym) -> &str {
+        self.int.resolve(s)
+    }
+
+    pub fn err(
+        &mut self,
+        code: &'static str,
+        msg: impl Into<String>,
+        span: Span,
+    ) -> &mut Diagnostic {
+        self.diags.push(Diagnostic::error(code, msg, span));
+        self.diags.list.last_mut().unwrap()
+    }
+
+    pub fn warn(
+        &mut self,
+        code: &'static str,
+        msg: impl Into<String>,
+        span: Span,
+    ) -> &mut Diagnostic {
+        self.diags.push(Diagnostic::warning(code, msg, span));
+        self.diags.list.last_mut().unwrap()
+    }
+
+    pub fn ty_str(&self, t: Type) -> String {
+        let names = |i: u16| self.int.resolve(self.enums[i as usize].name).to_string();
+        t.display(&names, self.cat).to_string()
+    }
+
+    pub fn resolve_type(&mut self, t: &overrust_syntax::ast::Type) -> Type {
+        match &t.kind {
+            TypeKind::Array(inner) => self.resolve_type(inner).array(),
+            TypeKind::Named(id) => {
+                let n = self.name(id.sym).to_string();
+                if let Some(t) = builtin_type(&n) {
+                    return t;
+                }
+                if let Some(ItemRef::Enum(e)) = self.items.get(&id.sym) {
+                    return Type::of(Base::Enum(*e));
+                }
+                let cands = [
+                    "Any", "Number", "Bool", "String", "Vector", "Player", "Team", "Hero",
+                    "Button", "Color", "Map", "GameMode",
+                ];
+                let s = suggest(&n, cands);
+                let d = self.err("E0301", format!("unknown type `{n}`"), id.span);
+                if let Some(s) = s {
+                    d.help.push(format!("did you mean `{s}`?"));
+                }
+                Type::ERROR
+            }
+        }
+    }
+
+    pub fn emit(&mut self, s: Stmt) {
+        self.pos += 1;
+        if let Some(b) = self.blocks.last_mut() {
+            b.push(s);
+        }
+    }
+
+    pub fn mark_yield(&mut self) {
+        self.yields.push(self.pos);
+    }
+
+    pub fn push_scope(&mut self) {
+        self.scopes.push(Vec::new());
+    }
+    /// Pops a scope, finalising the live ranges of its locals.
+    ///
+    /// A local is live on `[start, end)`, where `end` is one past its last
+    /// use (extended over enclosing loops by [`Self::end_loop`]). It is
+    /// ephemeral if no yield point falls inside that range.
+    pub fn pop_scope(&mut self) {
+        if let Some(scope) = self.scopes.pop() {
+            for (_, b) in scope {
+                if let Binding::Local(id) = b {
+                    let l = &self.locals[id as usize];
+                    let (start, end) = (l.start, l.end);
+                    let crosses = self.yields.iter().any(|&y| y >= start && y < end);
+                    self.locals[id as usize].ephemeral = !crosses;
+                }
+            }
+        }
+    }
+
+    /// Records a use (read or write) of local `id` at the current position.
+    pub fn touch_local(&mut self, id: u32) {
+        let pos = self.pos + 1;
+        let l = &mut self.locals[id as usize];
+        l.end = l.end.max(pos);
+    }
+
+    /// Marks the start of a loop (before its condition is lowered).
+    pub fn begin_loop(&mut self) {
+        self.loop_starts.push(self.pos);
+        self.loop_depth += 1;
+    }
+
+    /// Ends a loop: a local defined before the loop and used inside it is
+    /// read again by the next iteration, so it stays live to the loop's end.
+    pub fn end_loop(&mut self) {
+        self.loop_depth -= 1;
+        let Some(ls) = self.loop_starts.pop() else {
+            return;
+        };
+        // Called after the loop statement is emitted: `pos` is one past it.
+        let end = self.pos;
+        for l in &mut self.locals[self.owner_first_local..] {
+            if l.start < ls && l.end > ls {
+                l.end = l.end.max(end);
+            }
+        }
+    }
+    pub fn bind(&mut self, name: Sym, b: Binding) {
+        if let Some(s) = self.scopes.last_mut() {
+            s.push((name, b));
+        }
+    }
+    pub fn lookup(&self, name: Sym) -> Option<Binding> {
+        self.scopes
+            .iter()
+            .rev()
+            .flat_map(|s| s.iter().rev())
+            .find(|(n, _)| *n == name)
+            .map(|(_, b)| *b)
+    }
+
+    /// Creates a new local in the current body's storage context.
+    pub fn new_local(&mut self, name: Sym, ty: Type) -> u32 {
+        let id = self.locals.len() as u32;
+        let scope = match self.ctx {
+            Context::Global => VarScope::Global,
+            Context::Player => VarScope::Player,
+        };
+        self.locals.push(Local {
+            name,
+            ty,
+            scope,
+            owner: self.owner,
+            start: self.pos,
+            end: self.pos + 1,
+            ephemeral: false,
+        });
+        id
+    }
+
+    pub fn local_var(&self, id: u32) -> VarIdx {
+        VarIdx(VIRTUAL_BASE + id as u16)
+    }
+
+    /// IR expression reading local `id`.
+    pub fn read_local(&mut self, id: u32) -> ExprId {
+        self.touch_local(id);
+        let v = self.local_var(id);
+        match self.locals[id as usize].scope {
+            VarScope::Global => self.b.add(Expr::Global(v)),
+            VarScope::Player => {
+                let ep = self.b.value0(self.sp.event_player);
+                self.b.add(Expr::Player(ep, v))
+            }
+        }
+    }
+
+    /// `Set Global/Player Variable` for local `id`.
+    pub fn write_local(&mut self, id: u32, value: ExprId) {
+        self.touch_local(id);
+        let v = self.local_var(id);
+        let stmt = match self.locals[id as usize].scope {
+            VarScope::Global => {
+                let r = self.b.add(Expr::VarRef(VarScope::Global, v));
+                action(self.sp.set_global_var, &[r, value])
+            }
+            VarScope::Player => {
+                let ep = self.b.value0(self.sp.event_player);
+                let r = self.b.add(Expr::VarRef(VarScope::Player, v));
+                action(self.sp.set_player_var, &[ep, r, value])
+            }
+        };
+        self.emit(stmt);
+    }
+
+    fn begin_body(&mut self, ctx: Context) -> u32 {
+        self.owner_counter += 1;
+        self.owner = self.owner_counter;
+        self.ctx = ctx;
+        self.pos = 0;
+        self.yields.clear();
+        self.loop_starts.clear();
+        self.owner_first_local = self.locals.len();
+        self.lambda_depth = 0;
+        self.loop_depth = 0;
+        self.scopes.clear();
+        self.push_scope();
+        self.blocks.push(Vec::new());
+        self.owner
+    }
+
+    fn end_body(&mut self) -> Vec<Stmt> {
+        while !self.scopes.is_empty() {
+            self.pop_scope();
+        }
+        self.blocks.pop().unwrap_or_default()
+    }
+
+    // --------------------------------------------------------- collection
+
+    fn check_ident_name(&mut self, id: Ident, what: &str) {
+        let n = self.name(id.sym);
+        let bad =
+            n.len() > MAX_NAME_LEN || !n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        if bad {
+            let n = n.to_string();
+            self.err("E0302", format!("{what} name `{n}` is not a valid Workshop name"), id.span)
+                .with_note(format!("Workshop names must be ASCII letters, digits or `_`, at most {MAX_NAME_LEN} characters"));
+        }
+    }
+
+    fn declare(&mut self, id: Ident, r: ItemRef) {
+        if let Some(prev) = self.items.get(&id.sym) {
+            let _ = prev;
+            let n = self.name(id.sym).to_string();
+            self.err("E0303", format!("`{n}` is defined more than once"), id.span);
+            return;
+        }
+        self.items.insert(id.sym, r);
+    }
+
+    fn pinned_index(&mut self, item: &Item) -> Option<u16> {
+        let a = item.attr(self.sym.index)?;
+        if let Some(arg) = a.args.first()
+            && let ExprKind::Num(n) = self.ast.expr(arg.value).kind
+            && n >= 0.0
+            && n < MAX_VARS as f64
+            && n.fract() == 0.0
+        {
+            return Some(n as u16);
+        }
+        self.err("E0304", "`#[index(n)]` requires an integer 0..=127", a.span);
+        None
+    }
+
+    fn collect(&mut self) {
+        let ast = self.ast;
+        // Pinned indices first so automatic allocation can avoid them.
+        let mut used_g = [false; MAX_VARS];
+        let mut used_p = [false; MAX_VARS];
+        let mut pending_vars: Vec<(usize, bool, Option<u16>)> = Vec::new();
+        for (i, item) in ast.items.iter().enumerate() {
+            match &item.kind {
+                ItemKind::Global(_) | ItemKind::Player(_) => {
+                    let global = matches!(item.kind, ItemKind::Global(_));
+                    let pin = self.pinned_index(item);
+                    if let Some(p) = pin {
+                        let used = if global { &mut used_g } else { &mut used_p };
+                        if used[p as usize] {
+                            self.err(
+                                "E0305",
+                                format!("variable index {p} is pinned twice"),
+                                item.span,
+                            );
+                        }
+                        used[p as usize] = true;
+                    }
+                    pending_vars.push((i, global, pin));
+                }
+                _ => {}
+            }
+        }
+        let (mut next_g, mut next_p) = (0usize, 0usize);
+        for (i, global, pin) in pending_vars {
+            let item = &ast.items[i];
+            let (ItemKind::Global(d) | ItemKind::Player(d)) = &item.kind else {
+                continue;
+            };
+            self.check_ident_name(d.name, "variable");
+            let idx = match pin {
+                Some(p) => p,
+                None => {
+                    let (used, next) = if global {
+                        (&mut used_g, &mut next_g)
+                    } else {
+                        (&mut used_p, &mut next_p)
+                    };
+                    while *next < MAX_VARS && used[*next] {
+                        *next += 1;
+                    }
+                    if *next >= MAX_VARS {
+                        self.err(
+                            "E0306",
+                            format!(
+                                "too many {} variables (the Workshop allows {MAX_VARS})",
+                                if global { "global" } else { "player" }
+                            ),
+                            d.name.span,
+                        );
+                        continue;
+                    }
+                    used[*next] = true;
+                    *next as u16
+                }
+            };
+            let ty = match &d.ty {
+                Some(t) => self.resolve_type_deferred(t),
+                None => Type::ANY,
+            };
+            let info = VarInfo {
+                name: d.name.sym,
+                ty,
+                idx: VarIdx(idx),
+                span: d.name.span,
+            };
+            if global {
+                self.globals.push(info);
+                self.declare(d.name, ItemRef::Global(self.globals.len() as u16 - 1));
+            } else {
+                self.players.push(info);
+                self.declare(d.name, ItemRef::Player(self.players.len() as u16 - 1));
+            }
+        }
+
+        for (i, item) in ast.items.iter().enumerate() {
+            match &item.kind {
+                ItemKind::Const { name, .. } => {
+                    self.consts.push((i, ConstState::Pending));
+                    self.declare(*name, ItemRef::Const(self.consts.len() as u16 - 1));
+                }
+                ItemKind::Enum { name, variants } => {
+                    let mut vs = Vec::new();
+                    let mut next = 0.0;
+                    for v in variants {
+                        let val = match v.value {
+                            Some(e) => match self.ast.expr(e).kind {
+                                ExprKind::Num(n) => n,
+                                _ => {
+                                    self.err(
+                                        "E0307",
+                                        "enum discriminants must be number literals",
+                                        self.ast.expr(e).span,
+                                    );
+                                    next
+                                }
+                            },
+                            None => next,
+                        };
+                        if vs.iter().any(|(s, _)| *s == v.name.sym) {
+                            let n = self.name(v.name.sym).to_string();
+                            self.err("E0308", format!("duplicate variant `{n}`"), v.name.span);
+                        }
+                        vs.push((v.name.sym, val));
+                        next = val + 1.0;
+                    }
+                    self.enums.push(UserEnum {
+                        name: name.sym,
+                        variants: vs,
+                    });
+                    self.declare(*name, ItemRef::Enum(self.enums.len() as u16 - 1));
+                }
+                ItemKind::Fn(f) => {
+                    let sub = if item.attr(self.sym.subroutine).is_some() {
+                        self.check_ident_name(f.name, "subroutine");
+                        if self.subroutine_names.len() >= MAX_SUBROUTINES {
+                            self.err(
+                                "E0309",
+                                format!(
+                                    "too many subroutines (the Workshop allows {MAX_SUBROUTINES})"
+                                ),
+                                f.name.span,
+                            );
+                            None
+                        } else {
+                            self.subroutine_names
+                                .push(Some(self.name(f.name.sym).to_string()));
+                            if !f.params.is_empty() || f.ret.is_some() {
+                                self.err("E0310", "subroutines cannot take parameters or return values yet", f.name.span)
+                                    .with_help("pass data through global or player variables, or remove `#[subroutine]` to inline the function");
+                            }
+                            Some(SubIdx(self.subroutine_names.len() as u8 - 1))
+                        }
+                    } else {
+                        None
+                    };
+                    self.fns.push(FnInfo {
+                        item: i,
+                        sub,
+                        ctx: Context::Global,
+                    });
+                    self.declare(f.name, ItemRef::Fn(self.fns.len() as u16 - 1));
+                }
+                _ => {}
+            }
+        }
+        // Resolve deferred global/player types now that enums are known.
+        for g in 0..self.globals.len() {
+            self.fix_var_type(true, g);
+        }
+        for p in 0..self.players.len() {
+            self.fix_var_type(false, p);
+        }
+    }
+
+    /// Types of variables may name enums declared later; they are resolved
+    /// after collection (see `fix_var_type`).
+    fn resolve_type_deferred(&mut self, _t: &overrust_syntax::ast::Type) -> Type {
+        Type::ANY
+    }
+
+    fn fix_var_type(&mut self, global: bool, i: usize) {
+        let sym = if global {
+            self.globals[i].name
+        } else {
+            self.players[i].name
+        };
+        let item = self.ast.items.iter().find(|it| match &it.kind {
+            ItemKind::Global(d) if global => d.name.sym == sym,
+            ItemKind::Player(d) if !global => d.name.sym == sym,
+            _ => false,
+        });
+        let Some(item) = item else { return };
+        let (ItemKind::Global(d) | ItemKind::Player(d)) = &item.kind else {
+            return;
+        };
+        if let Some(t) = &d.ty {
+            let ty = self.resolve_type(t);
+            if global {
+                self.globals[i].ty = ty
+            } else {
+                self.players[i].ty = ty
+            }
+        }
+    }
+
+    /// Lowers a `const` on demand (with cycle detection).
+    pub fn const_value(&mut self, ci: u16, span: Span) -> (ExprId, Type) {
+        let (item, state) = self.consts[ci as usize];
+        match state {
+            ConstState::Done(e, t) => return (e, t),
+            ConstState::Failed => return (self.b.null(), Type::ERROR),
+            ConstState::InProgress => {
+                self.err("E0311", "constant depends on itself", span);
+                self.consts[ci as usize].1 = ConstState::Failed;
+                return (self.b.null(), Type::ERROR);
+            }
+            ConstState::Pending => {}
+        }
+        self.consts[ci as usize].1 = ConstState::InProgress;
+        let ItemKind::Const { ty, value, .. } = &self.ast.items[item].kind else {
+            unreachable!()
+        };
+        let declared = ty.as_ref().map(|t| self.resolve_type(t));
+        // Constants are lowered in an isolated, statement-free context.
+        let saved_cond = std::mem::replace(&mut self.in_condition, true);
+        let saved_scopes = std::mem::take(&mut self.scopes);
+        let (e, t) = self.expr(*value, declared);
+        self.scopes = saved_scopes;
+        self.in_condition = saved_cond;
+        let e = crate::opt::fold_expr(&mut self.b, e);
+        if !crate::opt::is_constant(&self.b, e) {
+            self.err(
+                "E0312",
+                "constant value must be computable at compile time",
+                self.ast.expr(*value).span,
+            )
+            .with_help("use a `global` variable for values that depend on the game state");
+        }
+        let t = match declared {
+            Some(d) => {
+                if !d.accepts(t) {
+                    let (ds, ts) = (self.ty_str(d), self.ty_str(t));
+                    self.err(
+                        "E0313",
+                        format!("mismatched types: expected `{ds}`, found `{ts}`"),
+                        self.ast.expr(*value).span,
+                    );
+                }
+                d
+            }
+            None => t,
+        };
+        self.consts[ci as usize].1 = ConstState::Done(e, t);
+        (e, t)
+    }
+
+    // ------------------------------------------------------- subroutines
+
+    /// Decides whether each subroutine stores its locals on the event player.
+    /// A subroutine called only from player contexts uses player variables.
+    fn infer_subroutine_contexts(&mut self) {
+        let n = self.fns.len();
+        // calls[f] = set of contexts that call fn f (bit 0 = global, bit 1 = player).
+        let mut calls = vec![0u8; n];
+        let mut edges: Vec<Vec<usize>> = vec![Vec::new(); n]; // caller fn -> callees
+        let ast = self.ast;
+        for item in &ast.items {
+            if let ItemKind::Rule(r) = &item.kind {
+                let ctx = self.rule_context(r);
+                let mut found = Vec::new();
+                self.scan_calls_block(&r.body, &mut found, &mut Vec::new());
+                if let Some(c) = r.cond {
+                    self.scan_calls_expr(c, &mut found, &mut Vec::new());
+                }
+                for f in found {
+                    calls[f] |= if ctx == Context::Player { 2 } else { 1 };
+                }
+            }
+        }
+        for (fi, info) in self.fns.iter().enumerate() {
+            if info.sub.is_some() {
+                let ItemKind::Fn(f) = &ast.items[info.item].kind else {
+                    continue;
+                };
+                let mut found = Vec::new();
+                self.scan_calls_block(&f.body, &mut found, &mut Vec::new());
+                edges[fi] = found;
+            }
+        }
+        // Fixpoint propagation through subroutine-to-subroutine calls.
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for f in 0..n {
+                for &g in &edges[f] {
+                    let new = calls[g] | calls[f];
+                    if new != calls[g] {
+                        calls[g] = new;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        for (fi, c) in calls.iter().enumerate() {
+            let item = &ast.items[self.fns[fi].item];
+            let explicit = item
+                .attr(self.sym.subroutine)
+                .and_then(|a| a.args.first())
+                .and_then(|a| match self.ast.expr(a.value).kind {
+                    ExprKind::Name(id) if id.sym == self.sym.player => Some(Context::Player),
+                    ExprKind::Name(id) if id.sym == self.sym.global => Some(Context::Global),
+                    _ => None,
+                });
+            self.fns[fi].ctx = explicit.unwrap_or(if *c == 2 {
+                Context::Player
+            } else {
+                Context::Global
+            });
+        }
+    }
+
+    /// Collects subroutine fns called (directly or through inline fns).
+    fn scan_calls_block(&self, b: &Block, out: &mut Vec<usize>, seen: &mut Vec<usize>) {
+        for s in &b.stmts {
+            self.scan_calls_stmt(s, out, seen);
+        }
+    }
+    fn scan_calls_stmt(
+        &self,
+        s: &overrust_syntax::ast::Stmt,
+        out: &mut Vec<usize>,
+        seen: &mut Vec<usize>,
+    ) {
+        use overrust_syntax::ast::StmtKind as K;
+        match &s.kind {
+            K::Let { init, .. } => {
+                if let Some(e) = init {
+                    self.scan_calls_expr(*e, out, seen)
+                }
+            }
+            K::Assign { target, value, .. } => {
+                self.scan_calls_expr(*target, out, seen);
+                self.scan_calls_expr(*value, out, seen);
+            }
+            K::Expr(e) => self.scan_calls_expr(*e, out, seen),
+            K::If { cond, then, els } => {
+                self.scan_calls_expr(*cond, out, seen);
+                self.scan_calls_block(then, out, seen);
+                match els {
+                    Some(Else::Block(b)) => self.scan_calls_block(b, out, seen),
+                    Some(Else::If(s)) => self.scan_calls_stmt(s, out, seen),
+                    None => {}
+                }
+            }
+            K::While { cond, body } => {
+                self.scan_calls_expr(*cond, out, seen);
+                self.scan_calls_block(body, out, seen);
+            }
+            K::For {
+                iter, step, body, ..
+            } => {
+                self.scan_calls_expr(*iter, out, seen);
+                if let Some(s) = step {
+                    self.scan_calls_expr(*s, out, seen);
+                }
+                self.scan_calls_block(body, out, seen);
+            }
+            K::Loop { body } | K::Block(body) => self.scan_calls_block(body, out, seen),
+            K::Match { scrutinee, arms } => {
+                self.scan_calls_expr(*scrutinee, out, seen);
+                for a in arms {
+                    self.scan_calls_block(&a.body, out, seen);
+                }
+            }
+            K::Return(Some(e)) => self.scan_calls_expr(*e, out, seen),
+            _ => {}
+        }
+    }
+    fn scan_calls_expr(
+        &self,
+        e: overrust_syntax::ast::ExprId,
+        out: &mut Vec<usize>,
+        seen: &mut Vec<usize>,
+    ) {
+        let ex = self.ast.expr(e);
+        let visit_fn = |sym: Sym, out: &mut Vec<usize>, seen: &mut Vec<usize>| {
+            if let Some(ItemRef::Fn(fi)) = self.items.get(&sym) {
+                let fi = *fi as usize;
+                if self.fns[fi].sub.is_some() {
+                    out.push(fi);
+                } else if !seen.contains(&fi) {
+                    seen.push(fi);
+                    if let ItemKind::Fn(f) = &self.ast.items[self.fns[fi].item].kind {
+                        self.scan_calls_block(&f.body, out, seen);
+                    }
+                }
+            }
+        };
+        match &ex.kind {
+            ExprKind::Call { callee, args } => {
+                if let ExprKind::Name(id) = self.ast.expr(*callee).kind {
+                    visit_fn(id.sym, out, seen);
+                }
+                for a in args {
+                    // `start_rule(foo)` passes a subroutine by name.
+                    if let ExprKind::Name(id) = self.ast.expr(a.value).kind
+                        && let Some(ItemRef::Fn(fi)) = self.items.get(&id.sym)
+                        && self.fns[*fi as usize].sub.is_some()
+                    {
+                        out.push(*fi as usize);
+                    }
+                    self.scan_calls_expr(a.value, out, seen);
+                }
+            }
+            ExprKind::MethodCall { recv, method, args } => {
+                visit_fn(method.sym, out, seen);
+                self.scan_calls_expr(*recv, out, seen);
+                for a in args {
+                    self.scan_calls_expr(a.value, out, seen);
+                }
+            }
+            ExprKind::Field { base, .. } => self.scan_calls_expr(*base, out, seen),
+            ExprKind::Index { base, index } => {
+                self.scan_calls_expr(*base, out, seen);
+                self.scan_calls_expr(*index, out, seen);
+            }
+            ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) => {
+                self.scan_calls_expr(*expr, out, seen)
+            }
+            ExprKind::Binary { lhs, rhs, .. }
+            | ExprKind::Range {
+                lo: lhs, hi: rhs, ..
+            } => {
+                self.scan_calls_expr(*lhs, out, seen);
+                self.scan_calls_expr(*rhs, out, seen);
+            }
+            ExprKind::Array(xs) => {
+                for &x in xs {
+                    self.scan_calls_expr(x, out, seen);
+                }
+            }
+            ExprKind::If { cond, then, els } => {
+                self.scan_calls_expr(*cond, out, seen);
+                self.scan_calls_expr(*then, out, seen);
+                self.scan_calls_expr(*els, out, seen);
+            }
+            ExprKind::Lambda { body, .. } => self.scan_calls_expr(*body, out, seen),
+            ExprKind::Macro { args, .. } => {
+                for a in args {
+                    self.scan_calls_expr(a.value, out, seen);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // --------------------------------------------------------------- rules
+
+    pub fn event_alias(name: &str) -> &str {
+        match name {
+            "global" | "ongoing" => "ongoing_global",
+            "each_player" | "player" => "ongoing_each_player",
+            "elimination" => "player_earned_elimination",
+            "final_blow" => "player_dealt_final_blow",
+            "dealt_damage" => "player_dealt_damage",
+            "took_damage" => "player_took_damage",
+            "died" | "death" => "player_died",
+            "dealt_healing" => "player_dealt_healing",
+            "received_healing" => "player_received_healing",
+            "joined" => "player_joined_match",
+            "left" => "player_left_match",
+            "dealt_knockback" => "player_dealt_knockback",
+            "received_knockback" => "player_received_knockback",
+            other => other,
+        }
+    }
+
+    fn event_id(&self, r: &RuleDecl) -> Option<EventId> {
+        match &r.event {
+            None => self.cat.event_by_ident("ongoing_global"),
+            Some(ev) => self
+                .cat
+                .event_by_ident(Self::event_alias(self.name(ev.name.sym))),
+        }
+    }
+
+    fn rule_context(&self, r: &RuleDecl) -> Context {
+        match self.event_id(r) {
+            Some(e) if self.cat.event(e).player => Context::Player,
+            _ => Context::Global,
+        }
+    }
+
+    /// Event filter argument: matches an identifier or path's last segment
+    /// against the variants of `enum_name` (case-insensitive, `_` ignored).
+    fn event_filter(&mut self, arg: &Arg, enums: &[&str]) -> Option<String> {
+        let e = self.ast.expr(arg.value);
+        let raw = match &e.kind {
+            ExprKind::Name(id) => self.name(id.sym).to_string(),
+            ExprKind::Path(segs) => self.name(segs.last()?.sym).to_string(),
+            ExprKind::Call { callee, args } if args.len() == 1 => {
+                // slot(3)
+                let ExprKind::Name(id) = self.ast.expr(*callee).kind else {
+                    return None;
+                };
+                let ExprKind::Num(n) = self.ast.expr(args[0].value).kind else {
+                    return None;
+                };
+                if self.name(id.sym) != "slot" {
+                    return None;
+                }
+                format!("slot{}", n as i64)
+            }
+            _ => return None,
+        };
+        let norm = |s: &str| {
+            s.chars()
+                .filter(|c| *c != '_' && *c != ' ')
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        };
+        let want = norm(&raw);
+        for en in enums {
+            let Some(eid) = self.cat.enum_by_name(en) else {
+                continue;
+            };
+            for v in &self.cat.enum_(eid).variants {
+                if norm(v.ident) == want || norm(v.wname) == want {
+                    return Some(v.wname.to_string());
+                }
+            }
+        }
+        None
+    }
+
+    fn rule_header(&mut self, r: &RuleDecl, span: Span) -> Option<EventHeader> {
+        let Some(eid) = self.event_id(r) else {
+            let ev = r.event.as_ref().unwrap();
+            let n = self.name(ev.name.sym).to_string();
+            let cands: Vec<&str> = self.cat.events.iter().map(|e| e.ident).collect();
+            let s = suggest(&n, cands);
+            let d = self.err("E0320", format!("unknown event `{n}`"), ev.name.span);
+            if let Some(s) = s {
+                d.help.push(format!("did you mean `{s}`?"));
+            }
+            return None;
+        };
+        let ev = self.cat.event(eid);
+        if ev.ident == "subroutine" {
+            self.err(
+                "E0321",
+                "use `#[subroutine] fn name() { ... }` to declare a subroutine",
+                span,
+            );
+            return None;
+        }
+        if !ev.player {
+            if let Some(spec) = &r.event
+                && !spec.args.is_empty()
+            {
+                self.err(
+                    "E0322",
+                    format!("event `{}` takes no filters", ev.ident),
+                    spec.span,
+                );
+            }
+            return Some(EventHeader::Global(eid));
+        }
+        let mut team = "All".to_string();
+        let mut player = "All".to_string();
+        if let Some(spec) = &r.event {
+            for (i, a) in spec.args.iter().enumerate() {
+                let key = a.name.map(|n| self.name(n.sym).to_string());
+                let is_team = match key.as_deref() {
+                    Some("team") => true,
+                    Some("player") | Some("hero") | Some("slot") => false,
+                    Some(other) => {
+                        let other = other.to_string();
+                        self.err(
+                            "E0323",
+                            format!("unknown event filter `{other}`"),
+                            a.name.unwrap().span,
+                        )
+                        .with_help("event filters are `team` and `player` (a slot or hero)");
+                        continue;
+                    }
+                    None => i == 0,
+                };
+                let sp = self.ast.expr(a.value).span;
+                if is_team {
+                    match self.event_filter(a, &["EventTeam"]) {
+                        Some(t) => team = t,
+                        None => {
+                            self.err("E0324", "invalid team filter", sp)
+                                .with_help("expected `all`, `team1` or `team2`");
+                        }
+                    }
+                } else {
+                    match self.event_filter(a, &["PlayerSlot", "Hero"]) {
+                        Some(p) => player = p,
+                        None => {
+                            self.err("E0325", "invalid player filter", sp).with_help("expected `all`, `slot0`..`slot11`, `slot(n)` or a hero such as `Ana`");
+                        }
+                    }
+                }
+            }
+        }
+        Some(EventHeader::Player {
+            event: eid,
+            team: team.into(),
+            player: player.into(),
+        })
+    }
+
+    fn lower_rules(&mut self) {
+        let ast = self.ast;
+        for (i, item) in ast.items.iter().enumerate() {
+            let ItemKind::Rule(r) = &item.kind else {
+                continue;
+            };
+            let Some(header) = self.rule_header(r, item.span) else {
+                continue;
+            };
+            let ctx = if matches!(header, EventHeader::Player { .. }) {
+                Context::Player
+            } else {
+                Context::Global
+            };
+            let name = match &r.name {
+                Some((n, sp)) => {
+                    if n.chars().count() > MAX_RULE_NAME_LEN {
+                        self.err(
+                            "E0326",
+                            format!("rule name is longer than {MAX_RULE_NAME_LEN} characters"),
+                            *sp,
+                        );
+                    }
+                    n.clone()
+                }
+                None => self.default_rule_name(item.span, i),
+            };
+            self.begin_body(ctx);
+            self.in_subroutine = false;
+            let conditions = match r.cond {
+                Some(c) => self.lower_conditions(c),
+                None => Vec::new(),
+            };
+            self.block(&r.body);
+            let actions = self.end_body();
+            let disabled = item.attr(self.sym.disabled).is_some();
+            self.rules.push(Rule {
+                name,
+                event: header,
+                conditions,
+                actions,
+                disabled,
+            });
+        }
+    }
+
+    fn default_rule_name(&self, span: Span, _i: usize) -> String {
+        match self.sm.lookup(span.lo) {
+            Some(f) => {
+                let file = self.sm.file(f);
+                let (line, _) = file.line_col(span.lo - file.base);
+                let base = file.name.rsplit(['/', '\\']).next().unwrap_or(&file.name);
+                format!("{base}:{}", line + 1)
+            }
+            None => "rule".to_string(),
+        }
+    }
+
+    fn lower_conditions(&mut self, c: overrust_syntax::ast::ExprId) -> Vec<ExprId> {
+        // Split top-level `&&` into separate Workshop conditions.
+        let mut parts = Vec::new();
+        let mut stack = vec![c];
+        while let Some(e) = stack.pop() {
+            match self.ast.expr(e).kind {
+                ExprKind::Binary {
+                    op: BinOp::And,
+                    lhs,
+                    rhs,
+                } => {
+                    stack.push(rhs);
+                    stack.push(lhs);
+                }
+                ExprKind::Paren(inner)
+                    if matches!(
+                        self.ast.expr(inner).kind,
+                        ExprKind::Binary { op: BinOp::And, .. }
+                    ) =>
+                {
+                    stack.push(inner)
+                }
+                _ => parts.push(e),
+            }
+        }
+        self.in_condition = true;
+        let mut out = Vec::new();
+        for p in parts {
+            let (e, t) = self.expr(p, Some(Type::BOOL));
+            self.expect_bool(t, self.ast.expr(p).span);
+            out.push(e);
+        }
+        self.in_condition = false;
+        out
+    }
+
+    pub fn expect_bool(&mut self, t: Type, span: Span) {
+        if !Type::BOOL.accepts(t) {
+            let ts = self.ty_str(t);
+            self.err("E0327", format!("expected `Bool`, found `{ts}`"), span)
+                .with_help("compare explicitly, e.g. `x != 0`");
+        }
+    }
+
+    fn lower_subroutines(&mut self) {
+        let ast = self.ast;
+        for fi in 0..self.fns.len() {
+            let Some(sub) = self.fns[fi].sub else {
+                continue;
+            };
+            let item = &ast.items[self.fns[fi].item];
+            let ItemKind::Fn(f) = &item.kind else {
+                continue;
+            };
+            let ctx = self.fns[fi].ctx;
+            self.begin_body(ctx);
+            self.in_subroutine = true;
+            self.block(&f.body);
+            let actions = self.end_body();
+            self.in_subroutine = false;
+            let disabled = item.attr(self.sym.disabled).is_some();
+            let name = self.name(f.name.sym).to_string();
+            self.rules.push(Rule {
+                name,
+                event: EventHeader::Subroutine(sub),
+                conditions: Vec::new(),
+                actions,
+                disabled,
+            });
+        }
+    }
+
+    /// Generates initialisation rules for `global x = ...` / `player x = ...`.
+    fn lower_inits(&mut self) {
+        let ast = self.ast;
+        for global in [true, false] {
+            let ctx = if global {
+                Context::Global
+            } else {
+                Context::Player
+            };
+            self.begin_body(ctx);
+            let mut any = false;
+            for item in &ast.items {
+                let d = match (&item.kind, global) {
+                    (ItemKind::Global(d), true) | (ItemKind::Player(d), false) => d,
+                    _ => continue,
+                };
+                let Some(init) = d.init else { continue };
+                let Some(r) = self.items.get(&d.name.sym).copied() else {
+                    continue;
+                };
+                let (vi, ty) = match r {
+                    ItemRef::Global(i) => {
+                        (self.globals[i as usize].idx, self.globals[i as usize].ty)
+                    }
+                    ItemRef::Player(i) => {
+                        (self.players[i as usize].idx, self.players[i as usize].ty)
+                    }
+                    _ => continue,
+                };
+                let (v, vt) = self.expr(init, Some(ty));
+                self.check_assign(ty, vt, self.ast.expr(init).span);
+                if ty.is_any() && !vt.is_any() {
+                    // Infer the variable's type from its initialiser.
+                    match r {
+                        ItemRef::Global(i) if d.ty.is_none() => self.globals[i as usize].ty = vt,
+                        ItemRef::Player(i) if d.ty.is_none() => self.players[i as usize].ty = vt,
+                        _ => {}
+                    }
+                }
+                // Global variables start at 0 when the game starts, so a
+                // zero initialiser is free. (Player variables are kept until
+                // in-game testing confirms reused slots are reset.)
+                if global && matches!(self.b.get(v), Expr::Num(n) if *n == 0.0) {
+                    continue;
+                }
+                any = true;
+                let s = if global {
+                    let r = self.b.add(Expr::VarRef(VarScope::Global, vi));
+                    action(self.sp.set_global_var, &[r, v])
+                } else {
+                    let ep = self.b.value0(self.sp.event_player);
+                    let r = self.b.add(Expr::VarRef(VarScope::Player, vi));
+                    action(self.sp.set_player_var, &[ep, r, v])
+                };
+                self.emit(s);
+            }
+            let actions = self.end_body();
+            if any {
+                let all = "All";
+                let header = if global {
+                    EventHeader::Global(self.cat.event_by_ident("ongoing_global").unwrap())
+                } else {
+                    EventHeader::Player {
+                        event: self.cat.event_by_ident("ongoing_each_player").unwrap(),
+                        team: all.into(),
+                        player: all.into(),
+                    }
+                };
+                let name = if global {
+                    "OverRust: initialize globals"
+                } else {
+                    "OverRust: initialize player variables"
+                };
+                self.rules.push(Rule {
+                    name: name.into(),
+                    event: header,
+                    conditions: Vec::new(),
+                    actions,
+                    disabled: false,
+                });
+            }
+        }
+    }
+
+    pub fn check_assign(&mut self, expected: Type, actual: Type, span: Span) -> bool {
+        if expected.accepts(actual) {
+            return true;
+        }
+        let (es, as_) = (self.ty_str(expected), self.ty_str(actual));
+        self.err(
+            "E0313",
+            format!("mismatched types: expected `{es}`, found `{as_}`"),
+            span,
+        );
+        false
+    }
+}
+
+pub fn action(id: overrust_catalog::ActionId, args: &[ExprId]) -> Stmt {
+    Stmt::Action {
+        id,
+        args: args.into(),
+        disabled: false,
+        comment: None,
+    }
+}

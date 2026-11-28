@@ -1,0 +1,6 @@
+global score: Number = 0;
+rule "Typos" {
+    scor = 1;
+    big_mesage(all_players(), "hi");
+    score = "text";
+}

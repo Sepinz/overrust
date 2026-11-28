@@ -1,0 +1,5 @@
+rule "Bad args" {
+    wait(1, 2, 3);
+    teleport(event_player());
+    small_message(event_player(), "x", wrong: 1);
+}

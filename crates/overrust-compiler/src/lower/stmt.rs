@@ -1,0 +1,701 @@
+//! Statement lowering.
+
+use super::*;
+use overrust_syntax::ast::{
+    AssignOp, Block, Else, ExprId as AstExpr, ExprKind, MatchArm, StmtKind,
+};
+
+/// An assignable location.
+#[derive(Clone, Copy, Debug)]
+pub enum PlaceBase {
+    Global(VarIdx),
+    Player(ExprId, VarIdx),
+    Local(u32),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Place {
+    pub base: PlaceBase,
+    pub index: Option<ExprId>,
+    pub ty: Type,
+}
+
+impl<'a> Lowerer<'a> {
+    pub fn block(&mut self, b: &Block) {
+        for s in &b.stmts {
+            self.stmt(s);
+        }
+    }
+
+    /// Lowers a nested block into its own statement list.
+    pub fn sub_block(&mut self, b: &Block) -> Vec<Stmt> {
+        self.blocks.push(Vec::new());
+        self.push_scope();
+        self.block(b);
+        self.pop_scope();
+        self.blocks.pop().unwrap_or_default()
+    }
+
+    pub fn stmt(&mut self, s: &overrust_syntax::ast::Stmt) {
+        match &s.kind {
+            StmtKind::Let { name, ty, init } => self.let_stmt(*name, ty.as_ref(), *init, s.span),
+            StmtKind::Assign { op, target, value } => self.assign(*op, *target, *value, s.span),
+            StmtKind::Expr(e) => self.expr_stmt(*e),
+            StmtKind::If { cond, then, els } => self.if_stmt(*cond, then, els.as_ref()),
+            StmtKind::While { cond, body } => {
+                self.begin_loop();
+                let c = self.loop_cond(*cond);
+                let body = self.sub_block(body);
+                self.warn_if_no_wait(&body, s.span);
+                self.emit(Stmt::While { cond: c, body });
+                self.end_loop();
+            }
+            StmtKind::Loop { body } => {
+                let c = self.b.bool(true);
+                self.begin_loop();
+                let body = self.sub_block(body);
+                self.warn_if_no_wait(&body, s.span);
+                self.emit(Stmt::While { cond: c, body });
+                self.end_loop();
+            }
+            StmtKind::For {
+                var,
+                iter,
+                step,
+                body,
+            } => self.for_stmt(*var, *iter, *step, body, s.span),
+            StmtKind::Match { scrutinee, arms } => self.match_stmt(*scrutinee, arms, s.span),
+            StmtKind::Break | StmtKind::Continue => {
+                let brk = matches!(s.kind, StmtKind::Break);
+                if self.loop_depth == 0 {
+                    self.err(
+                        "E0472",
+                        format!(
+                            "`{}` outside of a loop",
+                            if brk { "break" } else { "continue" }
+                        ),
+                        s.span,
+                    );
+                    return;
+                }
+                let a = if brk {
+                    self.sp.r#break
+                } else {
+                    self.sp.r#continue
+                };
+                self.emit(action(a, &[]));
+            }
+            StmtKind::Return(v) => {
+                if let Some(v) = v {
+                    self.err(
+                        "E0473",
+                        "rules and subroutines cannot return a value",
+                        self.span_of(*v),
+                    );
+                }
+                self.emit(action(self.sp.abort, &[]));
+            }
+            StmtKind::Block(b) => {
+                self.push_scope();
+                self.block(b);
+                self.pop_scope();
+            }
+        }
+    }
+
+    /// Loop conditions are re-evaluated by the Workshop, so they cannot
+    /// depend on statements emitted before the loop.
+    fn loop_cond(&mut self, cond: AstExpr) -> ExprId {
+        let saved = std::mem::replace(&mut self.in_condition, true);
+        let (c, t) = self.expr(cond, Some(Type::BOOL));
+        self.in_condition = saved;
+        self.expect_bool(t, self.span_of(cond));
+        c
+    }
+
+    fn warn_if_no_wait(&mut self, body: &[Stmt], span: Span) {
+        if !crate::opt::contains_wait(self.sp, body) {
+            self.warn("W0101", "loop body never waits", span)
+                .with_note("a Workshop loop that runs many iterations without `wait()` can crash the server")
+                .with_help("add `wait(0.016)` if the loop may iterate more than a few hundred times");
+        }
+    }
+
+    fn let_stmt(
+        &mut self,
+        name: Ident,
+        ty: Option<&overrust_syntax::ast::Type>,
+        init: Option<AstExpr>,
+        span: Span,
+    ) {
+        let declared = ty.map(|t| self.resolve_type(t));
+        let Some(init) = init else {
+            self.err("E0471", "`let` requires an initial value", span)
+                .with_help("e.g. `let x = 0;`");
+            return;
+        };
+        if self.in_condition {
+            self.err("E0474", "`let` is not allowed here", span);
+            return;
+        }
+        let (v, t) = self.expr(init, declared);
+        if let Some(d) = declared {
+            self.check_assign(d, t, self.span_of(init));
+        }
+        let ty = declared.unwrap_or(t);
+        // Immutable constants need no variable at all.
+        if crate::opt::is_constant(&self.b, v) && !self.assigned_later(name.sym) {
+            self.bind(name.sym, Binding::Value(v, ty));
+            return;
+        }
+        let l = self.new_local(name.sym, ty);
+        self.write_local(l, v);
+        self.bind(name.sym, Binding::Local(l));
+    }
+
+    /// Conservative: is `sym` the target of any assignment in the current body?
+    /// We don't track positions, so any assignment anywhere in the enclosing
+    /// item disables constant binding.
+    fn assigned_later(&self, sym: Sym) -> bool {
+        // The whole AST is scanned only for items containing this name; cheap
+        // enough because names are interned integers.
+        fn scan(ast: &Ast, b: &Block, sym: Sym) -> bool {
+            b.stmts.iter().any(|s| scan_stmt(ast, s, sym))
+        }
+        fn target_is(ast: &Ast, e: AstExpr, sym: Sym) -> bool {
+            match &ast.expr(e).kind {
+                ExprKind::Name(id) => id.sym == sym,
+                ExprKind::Index { base, .. } | ExprKind::Paren(base) => target_is(ast, *base, sym),
+                _ => false,
+            }
+        }
+        fn mutates(ast: &Ast, e: AstExpr, sym: Sym) -> bool {
+            match &ast.expr(e).kind {
+                ExprKind::MethodCall { recv, .. } => target_is(ast, *recv, sym),
+                ExprKind::Call { args, .. } => args.iter().any(|a| target_is(ast, a.value, sym)),
+                _ => false,
+            }
+        }
+        fn scan_stmt(ast: &Ast, s: &overrust_syntax::ast::Stmt, sym: Sym) -> bool {
+            match &s.kind {
+                StmtKind::Assign { target, .. } => target_is(ast, *target, sym),
+                StmtKind::Expr(e) => mutates(ast, *e, sym),
+                StmtKind::If { then, els, .. } => {
+                    scan(ast, then, sym)
+                        || match els {
+                            Some(Else::Block(b)) => scan(ast, b, sym),
+                            Some(Else::If(s)) => scan_stmt(ast, s, sym),
+                            None => false,
+                        }
+                }
+                StmtKind::While { body, .. } | StmtKind::Loop { body } | StmtKind::Block(body) => {
+                    scan(ast, body, sym)
+                }
+                StmtKind::For { var, body, .. } => var.sym == sym || scan(ast, body, sym),
+                StmtKind::Match { arms, .. } => arms.iter().any(|a| scan(ast, &a.body, sym)),
+                _ => false,
+            }
+        }
+        self.ast.items.iter().any(|it| match &it.kind {
+            ItemKind::Rule(r) => scan(self.ast, &r.body, sym),
+            ItemKind::Fn(f) => scan(self.ast, &f.body, sym),
+            _ => false,
+        })
+    }
+
+    /// Resolves an assignment target.
+    pub fn place(&mut self, e: AstExpr) -> Option<Place> {
+        let span = self.span_of(e);
+        match &self.ast.expr(e).kind {
+            ExprKind::Paren(inner) => self.place(*inner),
+            ExprKind::Name(id) => {
+                if let Some(b) = self.lookup(id.sym) {
+                    return match b {
+                        Binding::Local(l) => Some(Place {
+                            base: PlaceBase::Local(l),
+                            index: None,
+                            ty: self.locals[l as usize].ty,
+                        }),
+                        _ => {
+                            let n = self.name(id.sym).to_string();
+                            self.err("E0475", format!("cannot assign to `{n}`"), span)
+                                .with_note("function parameters bound to constants, loop elements and closure parameters are read-only");
+                            None
+                        }
+                    };
+                }
+                match self.items.get(&id.sym).copied() {
+                    Some(ItemRef::Global(g)) => {
+                        let g = &self.globals[g as usize];
+                        Some(Place {
+                            base: PlaceBase::Global(g.idx),
+                            index: None,
+                            ty: g.ty,
+                        })
+                    }
+                    Some(ItemRef::Player(p)) => {
+                        if self.ctx != Context::Player {
+                            let n = self.name(id.sym).to_string();
+                            self.err(
+                                "E0407",
+                                format!("player variable `{n}` used without a player"),
+                                span,
+                            )
+                            .with_help(format!("write `some_player.{n} = ...`"));
+                            return None;
+                        }
+                        let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
+                        let ep = self.b.value0(self.sp.event_player);
+                        Some(Place {
+                            base: PlaceBase::Player(ep, idx),
+                            index: None,
+                            ty,
+                        })
+                    }
+                    Some(ItemRef::Const(_)) => {
+                        let n = self.name(id.sym).to_string();
+                        self.err("E0476", format!("cannot assign to constant `{n}`"), span);
+                        None
+                    }
+                    _ => {
+                        let n = self.name(id.sym).to_string();
+                        self.unknown_name(&n, id.span);
+                        None
+                    }
+                }
+            }
+            ExprKind::Field { base, field } => {
+                let Some(ItemRef::Player(p)) = self.items.get(&field.sym).copied() else {
+                    let n = self.name(field.sym).to_string();
+                    self.err(
+                        "E0477",
+                        format!("`{n}` is not a player variable"),
+                        field.span,
+                    )
+                    .with_help(format!("declare it with `player {n}: Type;`"));
+                    return None;
+                };
+                let (pl, pt) = self.expr(*base, Some(Type::of(Base::Players)));
+                if !Type::of(Base::Players).accepts(pt) {
+                    let s = self.ty_str(pt);
+                    self.err(
+                        "E0419",
+                        format!("player variable assigned on a value of type `{s}`"),
+                        self.span_of(*base),
+                    );
+                }
+                let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
+                Some(Place {
+                    base: PlaceBase::Player(pl, idx),
+                    index: None,
+                    ty,
+                })
+            }
+            ExprKind::Index { base, index } => {
+                let mut p = self.place(*base)?;
+                if p.index.is_some() {
+                    self.err(
+                        "E0478",
+                        "nested index assignment is not supported by the Workshop",
+                        span,
+                    )
+                    .with_help("copy the inner array to a variable, modify it, and assign it back");
+                    return None;
+                }
+                if !p.ty.is_array_like() {
+                    let s = self.ty_str(p.ty);
+                    self.err(
+                        "E0401",
+                        format!("cannot index into a value of type `{s}`"),
+                        self.span_of(*base),
+                    );
+                }
+                let (i, it) = self.expr(*index, Some(Type::NUMBER));
+                if !Type::NUMBER.accepts(it) {
+                    self.err(
+                        "E0402",
+                        "array index must be a `Number`",
+                        self.span_of(*index),
+                    );
+                }
+                p.index = Some(i);
+                p.ty = p.ty.elem();
+                Some(p)
+            }
+            _ => {
+                self.err("E0470", "invalid assignment target", span)
+                    .with_help("assign to a variable, `player.var`, or `array[index]`");
+                None
+            }
+        }
+    }
+
+    /// Normalises a place to (player, scope, var).
+    fn place_parts(&mut self, p: &Place) -> (Option<ExprId>, VarScope, VarIdx) {
+        match p.base {
+            PlaceBase::Global(v) => (None, VarScope::Global, v),
+            PlaceBase::Player(pl, v) => (Some(pl), VarScope::Player, v),
+            PlaceBase::Local(l) => {
+                self.touch_local(l);
+                let v = self.local_var(l);
+                match self.locals[l as usize].scope {
+                    VarScope::Global => (None, VarScope::Global, v),
+                    VarScope::Player => (
+                        Some(self.b.value0(self.sp.event_player)),
+                        VarScope::Player,
+                        v,
+                    ),
+                }
+            }
+        }
+    }
+
+    pub fn set_place(&mut self, p: &Place, value: ExprId) {
+        let (pl, scope, v) = self.place_parts(p);
+        let r = self.b.add(Expr::VarRef(scope, v));
+        let sp = self.sp;
+        let s = match (pl, p.index) {
+            (None, None) => action(sp.set_global_var, &[r, value]),
+            (None, Some(i)) => action(sp.set_global_var_at_index, &[r, i, value]),
+            (Some(pl), None) => action(sp.set_player_var, &[pl, r, value]),
+            (Some(pl), Some(i)) => action(sp.set_player_var_at_index, &[pl, r, i, value]),
+        };
+        self.emit(s);
+    }
+
+    pub fn modify_place(&mut self, p: &Place, op: ExprId, value: ExprId) {
+        let (pl, scope, v) = self.place_parts(p);
+        let r = self.b.add(Expr::VarRef(scope, v));
+        let sp = self.sp;
+        let s = match (pl, p.index) {
+            (None, None) => action(sp.modify_global_var, &[r, op, value]),
+            (None, Some(i)) => action(sp.modify_global_var_at_index, &[r, i, op, value]),
+            (Some(pl), None) => action(sp.modify_player_var, &[pl, r, op, value]),
+            (Some(pl), Some(i)) => action(sp.modify_player_var_at_index, &[pl, r, i, op, value]),
+        };
+        self.emit(s);
+    }
+
+    /// IR reading the current value of a place.
+    pub fn read_place(&mut self, p: &Place) -> ExprId {
+        let base = match p.base {
+            PlaceBase::Global(v) => self.b.add(Expr::Global(v)),
+            PlaceBase::Player(pl, v) => self.b.add(Expr::Player(pl, v)),
+            PlaceBase::Local(l) => self.read_local(l),
+        };
+        match p.index {
+            Some(i) => {
+                let via = self.sp.value_in_array;
+                self.b.value(via, &[base, i])
+            }
+            None => base,
+        }
+    }
+
+    fn assign(&mut self, op: AssignOp, target: AstExpr, value: AstExpr, span: Span) {
+        if self.in_condition {
+            self.err("E0474", "assignment is not allowed here", span);
+            return;
+        }
+        let Some(place) = self.place(target) else {
+            // Still check the value for errors.
+            self.expr(value, None);
+            return;
+        };
+        let (v, vt) = self.expr(value, Some(place.ty));
+        if op == AssignOp::Set {
+            self.check_assign(place.ty, vt, self.span_of(value));
+            self.set_place(&place, v);
+            return;
+        }
+        if op == AssignOp::Add && (place.ty == Type::STRING || vt == Type::STRING) {
+            let cur = self.read_place(&place);
+            let joined = self.concat(cur, v);
+            self.set_place(&place, joined);
+            return;
+        }
+        let ok = match op {
+            AssignOp::Add | AssignOp::Sub => {
+                (place.ty.is_numeric() && vt.is_numeric())
+                    || (Type::VECTOR.accepts(place.ty) && Type::VECTOR.accepts(vt))
+            }
+            AssignOp::Mul | AssignOp::Div => {
+                place.ty.is_numeric() || Type::VECTOR.accepts(place.ty)
+            }
+            _ => place.ty.is_numeric() && vt.is_numeric(),
+        };
+        if !ok {
+            let (a, b) = (self.ty_str(place.ty), self.ty_str(vt));
+            self.err(
+                "E0479",
+                format!("cannot apply compound assignment to `{a}` with `{b}`"),
+                span,
+            );
+        }
+        let opname = match op {
+            AssignOp::Add => "Add",
+            AssignOp::Sub => "Subtract",
+            AssignOp::Mul => "Multiply",
+            AssignOp::Div => "Divide",
+            AssignOp::Mod => "Modulo",
+            AssignOp::Pow => "RaiseToPower",
+            AssignOp::Set => unreachable!(),
+        };
+        let opid = self.sp.operation;
+        let vi = self
+            .cat
+            .enum_(opid)
+            .variant(opname)
+            .expect("Operation variant");
+        let lit = self.b.literal(opid, vi);
+        self.modify_place(&place, lit, v);
+    }
+
+    fn expr_stmt(&mut self, e: AstExpr) {
+        let span = self.span_of(e);
+        match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, args } => {
+                if let Some((_, t)) = self.call_expr(*callee, args, span, true)
+                    && t != Type::VOID
+                    && !t.is_error()
+                {
+                    self.warn("W0102", "unused value", span)
+                        .with_note("calling a value function as a statement has no effect");
+                }
+            }
+            ExprKind::MethodCall { recv, method, args } => {
+                if let Some((_, t)) = self.method_call(*recv, *method, args, span, true)
+                    && t != Type::VOID
+                    && !t.is_error()
+                {
+                    self.warn("W0102", "unused value", span)
+                        .with_note("calling a value function as a statement has no effect");
+                }
+            }
+            ExprKind::Paren(inner) => self.expr_stmt(*inner),
+            _ => {
+                self.expr(e, None);
+                self.warn("W0103", "expression statement has no effect", span);
+            }
+        }
+    }
+
+    fn if_stmt(&mut self, cond: AstExpr, then: &Block, els: Option<&Else>) {
+        let (c, ct) = self.expr(cond, Some(Type::BOOL));
+        self.expect_bool(ct, self.span_of(cond));
+        let then = self.sub_block(then);
+        let mut elifs = Vec::new();
+        let mut else_block = None;
+        let mut cur = els;
+        while let Some(e) = cur {
+            match e {
+                Else::Block(b) => {
+                    else_block = Some(self.sub_block(b));
+                    cur = None;
+                }
+                Else::If(s) => {
+                    let StmtKind::If { cond, then, els } = &s.kind else {
+                        unreachable!()
+                    };
+                    // `else if` conditions are evaluated lazily by the Workshop.
+                    let c = self.loop_cond(*cond);
+                    let b = self.sub_block(then);
+                    elifs.push((c, b));
+                    cur = els.as_ref();
+                }
+            }
+        }
+        self.emit(Stmt::If {
+            cond: c,
+            then,
+            elifs,
+            els: else_block,
+        });
+    }
+
+    fn for_stmt(
+        &mut self,
+        var: Ident,
+        iter: AstExpr,
+        step: Option<AstExpr>,
+        body: &Block,
+        span: Span,
+    ) {
+        if self.in_condition {
+            return;
+        }
+        let iter_e = self.ast.expr(iter);
+        self.push_scope();
+        // The loop header (bounds, step, array) is re-read every iteration.
+        self.begin_loop();
+        match &iter_e.kind {
+            ExprKind::Range { lo, hi, inclusive } => {
+                let (start, st) = self.expr(*lo, Some(Type::NUMBER));
+                let (mut stop, et) = self.expr(*hi, Some(Type::NUMBER));
+                if !st.is_numeric() || !et.is_numeric() {
+                    self.err("E0480", "range bounds must be numbers", iter_e.span);
+                }
+                if *inclusive {
+                    let one = self.b.num(1.0);
+                    let add = self.sp.add;
+                    stop = self.b.value(add, &[stop, one]);
+                    stop = crate::opt::fold_expr(&mut self.b, stop);
+                }
+                let step = match step {
+                    Some(s) => self.expr(s, Some(Type::NUMBER)).0,
+                    None => self.b.num(1.0),
+                };
+                let l = self.new_local(var.sym, Type::NUMBER);
+                self.bind(var.sym, Binding::Local(l));
+                let body = self.sub_block(body);
+                let (player, v) = self.for_var(l);
+                self.touch_local(l);
+                self.emit(Stmt::For {
+                    player,
+                    var: v,
+                    start,
+                    stop,
+                    step,
+                    body,
+                });
+            }
+            _ => {
+                if step.is_some() {
+                    self.err("E0481", "`step` is only valid with ranges", span);
+                }
+                let (arr, at) = self.expr(iter, None);
+                if !at.is_array_like() {
+                    let s = self.ty_str(at);
+                    self.err(
+                        "E0482",
+                        format!("cannot iterate over a value of type `{s}`"),
+                        iter_e.span,
+                    );
+                }
+                // Evaluate the array once unless it is a plain variable read.
+                let arr = if crate::opt::is_stable_read(&self.b, arr) {
+                    arr
+                } else {
+                    let tmp_name = self.int.intern("__iter");
+                    let t = self.new_local(tmp_name, at);
+                    self.write_local(t, arr);
+                    self.bind(tmp_name, Binding::Local(t));
+                    self.read_local(t)
+                };
+                let idx_name = self.int.intern("__i");
+                let i = self.new_local(idx_name, Type::NUMBER);
+                self.bind(idx_name, Binding::Local(i));
+                let start = self.b.num(0.0);
+                let count = self.sp.count_of;
+                let stop = self.b.value(count, &[arr]);
+                let step = self.b.num(1.0);
+                let ir = self.read_local(i);
+                let via = self.sp.value_in_array;
+                let elem = self.b.value(via, &[arr, ir]);
+                self.push_scope();
+                self.bind(var.sym, Binding::Value(elem, at.elem()));
+                let body = self.sub_block(body);
+                // `elem` reads `__i` (and `__iter`) without `read_local`.
+                self.touch_local(i);
+                let iter_sym = self.int.intern("__iter");
+                if let Some(Binding::Local(t)) = self.lookup(iter_sym) {
+                    self.touch_local(t);
+                }
+                self.pop_scope();
+                let (player, v) = self.for_var(i);
+                self.emit(Stmt::For {
+                    player,
+                    var: v,
+                    start,
+                    stop,
+                    step,
+                    body,
+                });
+            }
+        }
+        self.end_loop();
+        self.pop_scope();
+    }
+
+    fn for_var(&mut self, l: u32) -> (Option<ExprId>, VarIdx) {
+        let v = self.local_var(l);
+        match self.locals[l as usize].scope {
+            VarScope::Global => (None, v),
+            VarScope::Player => (Some(self.b.value0(self.sp.event_player)), v),
+        }
+    }
+
+    fn match_stmt(&mut self, scrutinee: AstExpr, arms: &[MatchArm], span: Span) {
+        let (s, st) = self.expr(scrutinee, None);
+        self.push_scope();
+        let s = if crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s) {
+            s
+        } else {
+            let n = self.int.intern("__match");
+            let t = self.new_local(n, st);
+            self.write_local(t, s);
+            self.bind(n, Binding::Local(t));
+            self.read_local(t)
+        };
+        let mut branches: Vec<(ExprId, Vec<Stmt>)> = Vec::new();
+        let mut default: Option<Vec<Stmt>> = None;
+        for (ai, arm) in arms.iter().enumerate() {
+            if arm.wildcard {
+                if ai + 1 != arms.len() {
+                    self.warn("W0104", "unreachable match arms after `_`", arm.span);
+                }
+                default = Some(self.sub_block(&arm.body));
+                break;
+            }
+            let saved = std::mem::replace(&mut self.in_condition, true);
+            let mut cond: Option<ExprId> = None;
+            for &p in &arm.patterns {
+                let (pv, pt) = self.expr(p, Some(st));
+                if !(st.accepts(pt) || pt.accepts(st)) {
+                    let (a, b) = (self.ty_str(st), self.ty_str(pt));
+                    self.err(
+                        "E0483",
+                        format!("pattern of type `{b}` cannot match `{a}`"),
+                        self.span_of(p),
+                    );
+                }
+                let c = self.b.compare(s, "Eq", pv);
+                cond = Some(match cond {
+                    None => c,
+                    Some(prev) => {
+                        let or = self.sp.or;
+                        self.b.value(or, &[prev, c])
+                    }
+                });
+            }
+            self.in_condition = saved;
+            let body = self.sub_block(&arm.body);
+            if let Some(c) = cond {
+                branches.push((c, body));
+            }
+        }
+        if branches.is_empty() {
+            if let Some(d) = default {
+                for st in d {
+                    self.emit(st);
+                }
+            } else {
+                self.warn("W0105", "empty match", span);
+            }
+        } else {
+            let (c, then) = branches.remove(0);
+            self.emit(Stmt::If {
+                cond: c,
+                then,
+                elifs: branches,
+                els: default,
+            });
+        }
+        // Arm conditions reuse the scrutinee temp without `read_local`.
+        let match_sym = self.int.intern("__match");
+        if let Some(Binding::Local(t)) = self.lookup(match_sym) {
+            self.touch_local(t);
+        }
+        self.pop_scope();
+    }
+}

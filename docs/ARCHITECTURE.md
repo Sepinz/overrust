@@ -1,0 +1,124 @@
+# Architecture
+
+This document records how the compiler is built and **why**. Change the
+code and this file together.
+
+## Pipeline
+
+```
+.ovr source ──parse──▶ AST ──lower──▶ Workshop IR ──optimise──▶ IR
+            (syntax)       (compiler)               (compiler/opt)
+   ──allocate──▶ IR with real variable slots ──count/emit──▶ Workshop text
+     (compiler/alloc)                              (workshop)
+```
+
+| Crate | Role |
+|---|---|
+| `overrust-syntax` | Source map, spans, interner, diagnostics + rendering, lexer, AST, parser |
+| `overrust-catalog` | The Workshop's actions, values, events and enums, as `.def` data files |
+| `overrust-workshop` | Workshop IR, hash-consing builder, element counter, text emitter |
+| `overrust-compiler` | Name resolution, type checking, lowering, optimisation, allocation |
+| `overrust-cli` | The `overrust` binary |
+
+The direction of dependencies is strict: `syntax` and `catalog` know nothing
+of each other; `workshop` depends only on `catalog`; `compiler` ties them
+together. A future language server, decompiler and simulator reuse the
+lower crates without the CLI.
+
+## Decisions
+
+### D1. No external dependencies (so far)
+The binary stays small (about 800 KB), builds fast, and has no supply-chain
+surface. The few things we would take from crates (a fast hasher, colours,
+arg parsing) are small to write. Revisit only for something hard: an LSP
+transport, or a fuzzing harness that needs `cargo-fuzz`.
+
+### D2. Catalog as data, parsed at startup
+The Workshop's ~500 functions and their signatures live in
+`catalog/*.def`, a small line-based format ([catalog/FORMAT.md](../catalog/FORMAT.md)).
+They are embedded with `include_str!` and parsed once into a `OnceLock`
+(well under 1 ms). A data file is easier to review and update after game
+patches than generated Rust, and the same data drives the type checker,
+argument defaults, the emitter and (later) the decompiler and editor
+completions. Declarations are leaked to `&'static` because the catalog lives
+for the process.
+
+### D3. Spans in one global offset space
+Each file gets a base offset in the `SourceMap`, so a `Span` is two `u32`s
+with no file id. AST nodes stay small and span arithmetic is trivial.
+`Span::DUMMY` (`u32::MAX`) marks whole-program diagnostics.
+
+### D4. Arena AST, hash-consed IR
+The AST is an `ExprId` arena. The Workshop IR is **hash-consed**: building
+the same expression twice yields the same `ExprId`. Equality checks are then
+O(1), memoised folding is free, and common-subexpression detection (a future
+optimisation) is a lookup.
+
+### D5. Lower directly to Workshop IR
+There is no separate high-level IR. The Workshop is a small, structured
+target (rules of actions with `If/While/For` blocks), and the
+lowerer already does the interesting work: typing, inlining, string
+splitting and context resolution. A middle IR would add code without
+enabling anything we need yet. Revisit if we add data-flow optimisations
+that need a CFG.
+
+### D6. Types are checked, not inferred globally
+Each expression's type is computed bottom-up with an optional expected
+type passed down. That expected type resolves bare enum variants, empty
+arrays and numeric literal types. This gives good error messages cheaply
+and keeps lowering single-pass. `Any` is the escape hatch.
+
+### D7. Functions are inlined; subroutines are explicit
+The Workshop's subroutines take no parameters and share the caller's Event
+Player. Lowering arbitrary functions to subroutines would need
+argument-passing variables and a calling convention that costs elements and
+server time. Plain `fn`s are therefore inlined (the Workshop's natural
+model), and `#[subroutine]` is an explicit opt-in when code size matters
+more than speed.
+
+### D8. Local allocation exploits wait-atomicity
+The Workshop executes a rule's actions without interleaving until a `Wait`
+(or similar). So a local whose live range contains no yield point can share
+its slot with such locals in *every other rule*. Live ranges are
+`[definition, last use)` in statement order, extended to the end of any
+enclosing loop that a local outlives, because the next iteration reads it
+again. Ranges are coloured per rule, the ephemeral pool takes the maximum
+over rules, and persistent locals get exclusive slots. A 1,500-rule
+benchmark uses 2 pooled slots in total.
+**Assumption to verify in game:** no action other than wait-like ones
+(including `Damage`/`Kill`, which fire events) runs another rule's actions
+synchronously. If one does, it must be marked as a yield.
+
+### D9. Emit what the game exports
+The emitter writes the infix form the game itself exports (`Global.x += 1`,
+`a[i]`, `c ? a : b`), with conditions as `x == True` when not comparisons.
+Output then diffs cleanly against in-game exports, and the decompiler can
+reuse the same grammar. `--verbose-syntax` gives the function-call form.
+
+### D10. Correctness over cleverness in folding
+Folding follows Workshop semantics where they are known (division and
+modulo by zero give 0, out-of-range indexing gives 0) and declines where
+they are not: negative modulo, mixed-type comparisons, and `-0` are never
+folded. Every rule has a unit test.
+
+### D11. Diagnostics are data
+Diagnostics are structs with stable codes, a primary span and label,
+secondary spans, notes and help. Rendering is separate, so the same data
+serves the CLI, golden tests and a future LSP. The parser recovers at
+statement and item boundaries, caps nesting at 256 levels (operator and
+postfix chains included) and stops reporting after 50 syntax errors per file.
+
+## Testing
+
+* Unit tests next to the code: lexer, parser, folding, colouring,
+  rendering, catalog integrity.
+* `catalog` tests check that every catalog default parses and that every
+  function the compiler relies on exists.
+* **Golden tests** (`crates/overrust-compiler/tests/cases`): each `.ovr`
+  compiles to the adjacent `.ow`; each `.err.ovr` produces the diagnostics
+  in `.err.txt`. `BLESS=1 cargo test` updates expectations, so review the
+  diff.
+* **Robustness** (`tests/robustness.rs`): a deterministic mutation fuzzer
+  over the golden corpus (3,000 iterations by default; set `FUZZ_ITERS`),
+  plus pathological inputs (deep nesting, 20,000-term chains, unterminated
+  literals). It has already found a parser hang and a stack overflow.

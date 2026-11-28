@@ -1,0 +1,248 @@
+//! The OverRust compiler.
+//!
+//! Pipeline: parse (all modules) → lower (resolve + type check + IR) →
+//! optimise → allocate variables → count elements → emit Workshop text.
+
+pub mod alloc;
+pub mod defaults;
+pub mod lower;
+pub mod opt;
+pub mod types;
+
+use overrust_syntax::ast::{Ast, ItemKind};
+use overrust_syntax::{Diagnostic, Diagnostics, FileId, Interner, SourceMap, Span, parser};
+use overrust_workshop::count::{Counter, Counts, ELEMENT_LIMIT, count};
+use overrust_workshop::{EmitOptions, emit};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Options {
+    pub optimize: bool,
+    pub emit: EmitOptions,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            optimize: true,
+            emit: EmitOptions::default(),
+        }
+    }
+}
+
+/// Loads module files (`mod foo;` → `foo.ovr` next to the parent file).
+pub trait FileLoader {
+    fn load(&self, path: &Path) -> std::io::Result<String>;
+}
+
+pub struct FsLoader;
+
+impl FileLoader for FsLoader {
+    fn load(&self, path: &Path) -> std::io::Result<String> {
+        std::fs::read_to_string(path)
+    }
+}
+
+/// In-memory loader for tests and the language server.
+#[derive(Default)]
+pub struct MemLoader {
+    pub files: Vec<(PathBuf, String)>,
+}
+
+impl FileLoader for MemLoader {
+    fn load(&self, path: &Path) -> std::io::Result<String> {
+        self.files
+            .iter()
+            .find(|(p, _)| p == path)
+            .map(|(_, s)| s.clone())
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "not found"))
+    }
+}
+
+#[derive(Default, Debug, Clone, Copy)]
+pub struct Timings {
+    pub parse: Duration,
+    pub lower: Duration,
+    pub optimize: Duration,
+    pub alloc: Duration,
+    pub emit: Duration,
+}
+
+pub struct Compilation {
+    /// Workshop text, present when compilation succeeded.
+    pub output: Option<String>,
+    pub diags: Diagnostics,
+    pub counts: Counts,
+    pub alloc: alloc::AllocStats,
+    pub timings: Timings,
+    /// The most expensive rules by element count, heaviest first (at most 10).
+    pub heaviest: Vec<(String, u32)>,
+}
+
+const HEAVIEST: usize = 10;
+
+fn heaviest_rules(prog: &overrust_workshop::Program) -> Vec<(String, u32)> {
+    let counter = Counter::new(prog);
+    let mut v: Vec<(String, u32)> = prog
+        .rules
+        .iter()
+        .map(|r| (r.name.to_string(), counter.rule(r).elements))
+        .collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.truncate(HEAVIEST);
+    v
+}
+
+/// Compiles the program whose root file is already in `sm`.
+pub fn compile(
+    sm: &mut SourceMap,
+    root: FileId,
+    loader: &dyn FileLoader,
+    opts: Options,
+) -> Compilation {
+    let mut diags = Diagnostics::new();
+    let mut timings = Timings::default();
+    let mut int = Interner::new();
+    let mut ast = Ast::default();
+
+    let t = Instant::now();
+    parse_all(sm, root, loader, &mut ast, &mut int, &mut diags);
+    timings.parse = t.elapsed();
+    let fail = |diags: Diagnostics, timings| Compilation {
+        output: None,
+        diags,
+        counts: Counts::default(),
+        alloc: Default::default(),
+        timings,
+        heaviest: Vec::new(),
+    };
+    if diags.has_errors() {
+        return fail(diags, timings);
+    }
+
+    let t = Instant::now();
+    let mut lowered = lower::lower(&ast, &mut int, sm, &mut diags);
+    timings.lower = t.elapsed();
+    if diags.has_errors() {
+        return fail(diags, timings);
+    }
+
+    let t = Instant::now();
+    if opts.optimize {
+        opt::optimize(&mut lowered.b, &mut lowered.rules);
+    }
+    timings.optimize = t.elapsed();
+
+    let t = Instant::now();
+    let alloc = alloc::allocate(&mut lowered, &int, &mut diags);
+    timings.alloc = t.elapsed();
+    if diags.has_errors() {
+        return fail(diags, timings);
+    }
+
+    let t = Instant::now();
+    let mut prog = std::mem::take(&mut lowered.b.prog);
+    prog.rules = std::mem::take(&mut lowered.rules);
+    prog.subroutine_names = lowered.subroutine_names.clone();
+    prog.settings = settings_text(&ast, sm, &mut diags);
+    let counts = count(&prog);
+    if counts.elements > ELEMENT_LIMIT {
+        diags.push(
+            Diagnostic::error(
+                "E0501",
+                format!(
+                    "the program uses {} elements, over the Workshop limit of {ELEMENT_LIMIT}",
+                    counts.elements
+                ),
+                Span::DUMMY,
+            )
+            .with_help("run `overrust stats` to see which rules are heaviest"),
+        );
+    }
+    let output = emit(&prog, opts.emit);
+    timings.emit = t.elapsed();
+    let output = (!diags.has_errors()).then_some(output);
+    let heaviest = heaviest_rules(&prog);
+    Compilation {
+        output,
+        diags,
+        counts,
+        alloc,
+        timings,
+        heaviest,
+    }
+}
+
+fn settings_text(ast: &Ast, sm: &SourceMap, diags: &mut Diagnostics) -> Option<String> {
+    let mut found: Option<(String, Span)> = None;
+    for item in &ast.items {
+        if let ItemKind::Settings { raw } = &item.kind {
+            if let Some((_, prev)) = &found {
+                diags.push(
+                    Diagnostic::error("E0502", "only one `settings` block is allowed", item.span)
+                        .with_secondary(*prev, "first defined here"),
+                );
+                continue;
+            }
+            found = Some((sm.snippet(*raw).to_string(), item.span));
+        }
+    }
+    found.map(|(s, _)| s)
+}
+
+fn parse_all(
+    sm: &mut SourceMap,
+    root: FileId,
+    loader: &dyn FileLoader,
+    ast: &mut Ast,
+    int: &mut Interner,
+    diags: &mut Diagnostics,
+) {
+    let mut queue = vec![root];
+    let mut loaded: Vec<PathBuf> = vec![PathBuf::from(&sm.file(root).name)];
+    while let Some(fid) = queue.pop() {
+        let (text, base, name) = {
+            let f = sm.file(fid);
+            (f.text.clone(), f.base, f.name.clone())
+        };
+        let before = ast.items.len();
+        parser::parse_file(&text, base, ast, int, diags);
+        let dir = Path::new(&name)
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        let mods: Vec<(String, Span)> = ast.items[before..]
+            .iter()
+            .filter_map(|it| match &it.kind {
+                ItemKind::Mod { name } => Some((int.resolve(name.sym).to_string(), it.span)),
+                _ => None,
+            })
+            .collect();
+        for (m, span) in mods {
+            let path = dir.join(format!("{m}.ovr"));
+            if loaded.contains(&path) {
+                continue;
+            }
+            match loader.load(&path) {
+                Ok(src) => {
+                    loaded.push(path.clone());
+                    let id = sm.add(path.to_string_lossy().into_owned(), src);
+                    queue.push(id);
+                }
+                Err(e) => diags.push(
+                    Diagnostic::error("E0503", format!("cannot load module `{m}`: {e}"), span)
+                        .with_note(format!("looked for `{}`", path.display())),
+                ),
+            }
+        }
+    }
+}
+
+/// Convenience: compile a single in-memory source string.
+pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, SourceMap) {
+    let mut sm = SourceMap::new();
+    let root = sm.add(name, src);
+    let c = compile(&mut sm, root, &MemLoader::default(), opts);
+    (c, sm)
+}

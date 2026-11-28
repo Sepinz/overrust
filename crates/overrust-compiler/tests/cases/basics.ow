@@ -1,0 +1,63 @@
+variables
+{
+	global:
+		0: score
+		1: _tmp0
+
+	player:
+		0: kills
+}
+
+rule("OverRust: initialize player variables")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.kills = 0;
+	}
+}
+
+rule("Count kills")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player.kills < 10;
+	}
+
+	actions
+	{
+		Event Player.kills += 1;
+		Global.score = Global.score + 6;
+		Big Message(All Players(All Teams), Custom String("Kills: {0}", Event Player.kills));
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("Setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.score = 5;
+		For Global Variable(_tmp0, 0, 3, 1);
+			Global.score += Global._tmp0;
+		End;
+	}
+}

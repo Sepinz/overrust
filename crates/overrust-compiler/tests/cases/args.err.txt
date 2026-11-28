@@ -1,0 +1,24 @@
+error[E0451]: argument `behavior` of `wait` must be a `WaitBehavior` constant, found `Number`
+ --> args.err.ovr:2:13
+  |
+2 |     wait(1, 2, 3);
+  |             ^
+  |
+  = help: write e.g. `WaitBehavior::IgnoreCondition`
+
+error[E0448]: `wait` takes 2 arguments
+ --> args.err.ovr:2:16
+  |
+2 |     wait(1, 2, 3);
+  |                ^ unexpected argument
+  |
+  = note: signature: wait(time: Number = .., behavior: WaitBehavior = ..)
+
+error[E0447]: `small_message` has no parameter named `wrong`
+ --> args.err.ovr:4:40
+  |
+4 |     small_message(event_player(), "x", wrong: 1);
+  |                                        ^^^^^
+  |
+  = note: parameters: visible_to, header
+
