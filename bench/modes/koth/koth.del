@@ -1,0 +1,307 @@
+// King of the Hill -- benchmark gamemode (OSTW / DeltinScript version).
+//
+// Hand-written for the OverRust benchmark suite; implements the same logic as
+// koth.ovr and koth.opy rule by rule. See koth.ovr for a description.
+
+define WIN_SCORE: 100;
+define HILL_TIME: 60;
+define HILL_RADIUS: 6;
+define CAPTURE_RATE: 10;
+define STREAK_BONUS: 3;
+
+enum Phase { Setup, Playing, Overtime, Ended }
+
+globalvar Phase phase;
+globalvar Vector[] hill_positions;
+globalvar define hill_index;
+globalvar Vector hill_pos;
+globalvar define hill_timer;
+globalvar define owner;
+globalvar define progress;
+globalvar define capturer;
+globalvar define count1;
+globalvar define count2;
+globalvar define score1;
+globalvar define score2;
+globalvar Boolean contested;
+globalvar Player leader;
+globalvar define hill_effect;
+globalvar define hill_icon;
+
+playervar Boolean on_hill;
+playervar define hill_time;
+playervar define kills;
+playervar define streak;
+playervar define best_streak;
+playervar define hud;
+
+// ------------------------------------------------------------------ helpers
+
+Number TeamNumber(Player p): TeamOf(p) == Team.Team1 ? 1 : 2;
+Color OwnerColor(): owner == 1 ? Color.Team1 : (owner == 2 ? Color.Team2 : Color.White);
+
+void spawn_hill() "spawn_hill"
+{
+    DestroyEffect(hill_effect);
+    DestroyIcon(hill_icon);
+    hill_pos = hill_positions[hill_index];
+    CreateEffect(AllPlayers(), Effect.Ring, Color.White, hill_pos, HILL_RADIUS, EffectRev.VisibleToPositionRadiusAndColor);
+    hill_effect = LastCreatedEntity();
+    CreateIcon(AllPlayers(), hill_pos + Vector(0, 3, 0), Icon.Flag, IconRev.VisibleToPositionAndColor, Color.White, true);
+    hill_icon = LastCreatedEntity();
+    owner = 0;
+    progress = 0;
+    capturer = 0;
+    hill_timer = HILL_TIME;
+    BigMessage(AllPlayers(), <"The hill has moved! (<0> / <1>)", hill_index + 1, CountOf(hill_positions)>);
+}
+
+void reset_player() "reset_player"
+{
+    EventPlayer().streak = 0;
+    EventPlayer().on_hill = false;
+    SetMoveSpeed(EventPlayer(), 100);
+    ClearStatus(EventPlayer(), Status.Burning);
+}
+
+// -------------------------------------------------------------------- setup
+
+rule: "Setup: hills and global HUD"
+{
+    hill_positions = [Vector(0, 0, 0), Vector(40, 2, -15), Vector(-35, 4, 20), Vector(10, 8, 45)];
+    hill_index = 0;
+    spawn_hill();
+    CreateHudText(AllPlayers(), <"Team 1: <0> / <1>", score1, WIN_SCORE>, null, null, Location.Top, 0, Color.Team1, Color.White, Color.White, HudTextRev.VisibleToAndString, Spectators.DefaultVisibility);
+    CreateHudText(AllPlayers(), <"Team 2: <0> / <1>", score2, WIN_SCORE>, null, null, Location.Top, 1, Color.Team2, Color.White, Color.White, HudTextRev.VisibleToAndString, Spectators.DefaultVisibility);
+    CreateHudText(AllPlayers(), null, <"Hill moves in <0> s", hill_timer>, null, Location.Top, 2, Color.White, Color.Yellow, Color.White, HudTextRev.VisibleToAndString, Spectators.DefaultVisibility);
+    CreateHudText(AllPlayers(), null, null, <"Leader: <0> (<1> s on hill)", leader, leader.hill_time>, Location.Right, 0, Color.White, Color.White, Color.Orange, HudTextRev.VisibleToAndString, Spectators.DefaultVisibility);
+    CreateProgressBarHudText(AllPlayers(), progress, <"Capturing: team <0>", capturer>, Location.Top, 3, Color.White, Color.White, ProgressBarHudEvaluation.VisibleToValuesAndColor, Spectators.DefaultVisibility);
+    SetMatchTime(1200);
+    phase = Phase.Playing;
+}
+
+rule: "Player joined: personal HUD"
+Event.OngoingPlayer
+{
+    hill_time = 0;
+    kills = 0;
+    CreateHudText(EventPlayer(), null, <"Time on hill: <0> s", hill_time>, <"Kills: <0>   Best streak: <1>", kills, best_streak>, Location.Left, 0, Color.White, Color.SkyBlue, Color.White, HudTextRev.VisibleToAndString, Spectators.DefaultVisibility);
+    hud = LastTextID();
+}
+
+// ------------------------------------------------------------- hill presence
+
+rule: "Enter hill"
+Event.OngoingPlayer
+if (phase == Phase.Playing)
+if (IsAlive(EventPlayer()))
+if (DistanceBetween(PositionOf(EventPlayer()), hill_pos) <= HILL_RADIUS)
+{
+    on_hill = true;
+    SmallMessage(EventPlayer(), "You are on the hill");
+}
+
+rule: "Leave hill"
+Event.OngoingPlayer
+if (on_hill)
+if (!IsAlive(EventPlayer()) || DistanceBetween(PositionOf(EventPlayer()), hill_pos) > HILL_RADIUS)
+{
+    on_hill = false;
+}
+
+rule: "Time on hill"
+Event.OngoingPlayer
+if (on_hill)
+{
+    Wait(1, WaitBehavior.AbortWhenFalse);
+    hill_time += 1;
+    if (hill_time % 30 == 0)
+    {
+        SmallMessage(EventPlayer(), <"<0> seconds on the hill!", hill_time>);
+        PlayEffect(AllPlayers(), PlayEffect.GoodPickupEffect, Color.Yellow, PositionOf(EventPlayer()), 1);
+    }
+    LoopIfConditionIsTrue();
+}
+
+// --------------------------------------------------------------- capture logic
+
+rule: "Count players on hill"
+if (phase == Phase.Playing || phase == Phase.Overtime)
+{
+    count1 = CountOf(AllPlayers(Team.Team1).FilteredArray(p => p.on_hill && IsAlive(p)));
+    count2 = CountOf(AllPlayers(Team.Team2).FilteredArray(p => p.on_hill && IsAlive(p)));
+    contested = count1 > 0 && count2 > 0;
+    Wait(0.25);
+    LoopIfConditionIsTrue();
+}
+
+rule: "Capture progress"
+if (phase == Phase.Playing)
+if (!contested)
+if (count1 > 0 || count2 > 0)
+{
+    define team = count1 > 0 ? 1 : 2;
+    if (team == owner)
+    {
+        progress = 0;
+        capturer = 0;
+    }
+    else
+    {
+        if (capturer != team)
+        {
+            capturer = team;
+            progress = 0;
+        }
+        progress = Min(progress + CAPTURE_RATE * Max(count1, count2), 100);
+        if (progress >= 100)
+        {
+            owner = capturer;
+            capturer = 0;
+            progress = 0;
+            BigMessage(AllPlayers(), <"Team <0> captured the hill!", owner>);
+            PlayEffect(AllPlayers(), PlayEffect.RingExplosion, OwnerColor(), hill_pos, HILL_RADIUS * 2);
+        }
+    }
+    Wait(1);
+    LoopIfConditionIsTrue();
+}
+
+rule: "Contested"
+if (phase == Phase.Playing)
+if (contested)
+{
+    SmallMessage(AllPlayers(), "The hill is contested!");
+    PlayEffect(AllPlayers(), PlayEffect.BadExplosion, Color.Red, hill_pos, HILL_RADIUS);
+    Wait(2);
+    LoopIfConditionIsTrue();
+}
+
+rule: "Score"
+if (phase == Phase.Playing || phase == Phase.Overtime)
+if (owner != 0)
+{
+    Wait(1, WaitBehavior.AbortWhenFalse);
+    if (!contested)
+    {
+        if (owner == 1)
+            score1 += 1;
+        else
+            score2 += 1;
+    }
+    LoopIfConditionIsTrue();
+}
+
+rule: "Hill timer"
+if (phase == Phase.Playing)
+{
+    Wait(1, WaitBehavior.AbortWhenFalse);
+    hill_timer -= 1;
+    if (hill_timer <= 0)
+    {
+        hill_index = (hill_index + 1) % CountOf(hill_positions);
+        spawn_hill();
+    }
+    else if (hill_timer == 10)
+    {
+        SmallMessage(AllPlayers(), "The hill moves in 10 seconds");
+    }
+    LoopIfConditionIsTrue();
+}
+
+// ------------------------------------------------------------------ endgame
+
+rule: "Overtime"
+if (phase == Phase.Playing)
+if (MatchTime() < 30)
+if (contested)
+{
+    phase = Phase.Overtime;
+    BigMessage(AllPlayers(), "OVERTIME");
+    SetMatchTime(30);
+    WaitUntil(!contested, 30);
+    phase = Phase.Playing;
+}
+
+rule: "Team 1 wins"
+if (phase != Phase.Ended)
+if (score1 >= WIN_SCORE)
+{
+    phase = Phase.Ended;
+    BigMessage(AllPlayers(), <"Team 1 wins <0> to <1>", score1, score2>);
+    DeclareTeamVictory(Team.Team1);
+}
+
+rule: "Team 2 wins"
+if (phase != Phase.Ended)
+if (score2 >= WIN_SCORE)
+{
+    phase = Phase.Ended;
+    BigMessage(AllPlayers(), <"Team 2 wins <0> to <1>", score2, score1>);
+    DeclareTeamVictory(Team.Team2);
+}
+
+rule: "Time up"
+if (phase == Phase.Playing)
+if (MatchTime() <= 0)
+{
+    phase = Phase.Ended;
+    if (score1 > score2)
+        DeclareTeamVictory(Team.Team1);
+    else if (score2 > score1)
+        DeclareTeamVictory(Team.Team2);
+    else
+        DeclareRoundDraw();
+}
+
+// ---------------------------------------------------------- players & combat
+
+rule: "Kill streak"
+Event.OnFinalBlow
+if (Attacker() != Victim())
+{
+    kills += 1;
+    streak += 1;
+    if (streak > best_streak)
+        best_streak = streak;
+    if (streak >= STREAK_BONUS)
+    {
+        SmallMessage(AllPlayers(), <"<0> is on a <1> kill streak!", EventPlayer(), streak>);
+        SetMoveSpeed(EventPlayer(), 100 + Min(streak * 5, 30));
+        Heal(EventPlayer(), null, 50);
+    }
+    if (on_hill)
+        hill_time += 2;
+}
+
+rule: "Died"
+Event.OnDeath
+{
+    if (streak >= STREAK_BONUS)
+        SmallMessage(AllPlayers(), <"<0>'s streak of <1> was ended", EventPlayer(), streak>);
+    reset_player();
+}
+
+rule: "Leaderboard"
+if (phase != Phase.Setup)
+{
+    leader = LastOf(AllPlayers().SortedArray(p => p.hill_time));
+    foreach (Player p in AllPlayers().FilteredArray(q => q.hill_time > 0))
+    {
+        if (p.hill_time >= leader.hill_time - 5 && p != leader)
+            SmallMessage(p, <"You are close to the lead (<0> s behind)", leader.hill_time - p.hill_time>);
+    }
+    Wait(5);
+    LoopIfConditionIsTrue();
+}
+
+rule: "Respawn on hill team"
+Event.OngoingPlayer
+if (!IsAlive(EventPlayer()))
+{
+    Wait(1);
+    if (owner == TeamNumber(EventPlayer()))
+        SetRespawnMaxTime(EventPlayer(), 4);
+    else
+        SetRespawnMaxTime(EventPlayer(), 8);
+}

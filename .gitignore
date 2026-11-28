@@ -3,3 +3,7 @@
 /bench/out
 /bench/gen
 /bench/competitors
+/bench/__pycache__
+/bench/ostw-harness/obj
+/bench/ostw-harness/bin
+.wright/

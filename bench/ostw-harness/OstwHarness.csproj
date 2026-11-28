@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Tiny in-process driver for OSTW (Deltinteger) used only by the benchmark.
+    It references the *released* Deltinteger.dll from bench/competitors as a
+    black box (no OSTW source is copied). Build:
+      dotnet build -c Release bench/ostw-harness
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OstwDir Condition="'$(OstwDir)' == ''">$(MSBuildThisFileDirectory)..\competitors\ostw\bin\Release\v3.5.0-win-x64\</OstwDir>
+    <OutputPath>$(MSBuildThisFileDirectory)..\competitors\ostw-harness-bin\</OutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\competitors\ostw-harness-obj\</BaseIntermediateOutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Deltinteger">
+      <HintPath>$(OstwDir)Deltinteger.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

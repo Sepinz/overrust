@@ -1,0 +1,276 @@
+//! King of the Hill -- benchmark gamemode (OverRust version).
+//!
+//! Hand-written for the OverRust benchmark suite. The OverPy (koth.opy) and
+//! OSTW (koth.del) versions implement the same logic rule by rule.
+//!
+//! Two teams fight over a hill that moves every HILL_TIME seconds. A team that
+//! holds the hill alone builds capture progress; once captured, the hill
+//! scores one point per second for its owner. First team to WIN_SCORE wins.
+//! Players earn personal "time on hill", kill streaks give a speed buff, and a
+//! leaderboard HUD shows the player with the most time on the hill.
+
+const WIN_SCORE: Number = 100;
+const HILL_TIME: Number = 60;
+const HILL_RADIUS: Number = 6;
+const CAPTURE_RATE: Number = 10;
+const STREAK_BONUS: Number = 3;
+
+enum Phase { Setup, Playing, Overtime, Ended }
+
+global phase: Phase;
+global hill_positions: Array<Vector>;
+global hill_index: Number;
+global hill_pos: Vector;
+global hill_timer: Number;
+global owner: Number;            // 0 = neutral, 1 = team 1, 2 = team 2
+global progress: Number;         // capture progress 0..100 of `capturer`
+global capturer: Number;
+global count1: Number;
+global count2: Number;
+global score1: Number;
+global score2: Number;
+global contested: Bool;
+global leader: Player;
+global hill_effect: Any;
+global hill_icon: Any;
+
+player on_hill: Bool;
+player hill_time: Number;
+player kills: Number;
+player streak: Number;
+player best_streak: Number;
+player hud: Any;
+
+// ------------------------------------------------------------------ helpers
+
+fn team_number(p: Player) -> Number {
+    (if p.team_of() == Team::Team1 { 1 } else { 2 })
+}
+
+fn owner_color() -> Color {
+    (if owner == 1 { Color::Team1 } else if owner == 2 { Color::Team2 } else { Color::White })
+}
+
+#[subroutine(global)]
+fn spawn_hill() {
+    destroy_effect(hill_effect);
+    destroy_icon(hill_icon);
+    hill_pos = hill_positions[hill_index];
+    create_effect(all_players(), Effect::Ring, Color::White, hill_pos, HILL_RADIUS,
+        EffectReevaluation::VisibleToPositionRadiusAndColor);
+    hill_effect = last_created_entity();
+    create_icon(all_players(), hill_pos + vector(0, 3, 0), Icon::Flag,
+        IconReevaluation::VisibleToPositionAndColor, Color::White, true);
+    hill_icon = last_created_entity();
+    owner = 0;
+    progress = 0;
+    capturer = 0;
+    hill_timer = HILL_TIME;
+    big_message(all_players(), format!("The hill has moved! ({} / {})", hill_index + 1, hill_positions.len()));
+}
+
+#[subroutine(player)]
+fn reset_player() {
+    streak = 0;
+    on_hill = false;
+    set_move_speed(event_player(), 100);
+    clear_status(event_player(), Status::Burning);
+}
+
+// -------------------------------------------------------------------- setup
+
+rule "Setup: hills and global HUD" {
+    hill_positions = [vector(0, 0, 0), vector(40, 2, -15), vector(-35, 4, 20), vector(10, 8, 45)];
+    hill_index = 0;
+    spawn_hill();
+    create_hud_text(all_players(), format!("Team 1: {} / {}", score1, WIN_SCORE), null, null,
+        HudLocation::Top, 0, Color::Team1, Color::White, Color::White,
+        HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+    create_hud_text(all_players(), format!("Team 2: {} / {}", score2, WIN_SCORE), null, null,
+        HudLocation::Top, 1, Color::Team2, Color::White, Color::White,
+        HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+    create_hud_text(all_players(), null, format!("Hill moves in {} s", hill_timer), null,
+        HudLocation::Top, 2, Color::White, Color::Yellow, Color::White,
+        HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+    create_hud_text(all_players(), null, null, format!("Leader: {} ({} s on hill)", leader, leader.hill_time),
+        HudLocation::Right, 0, Color::White, Color::White, Color::Orange,
+        HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+    create_progress_bar_hud_text(all_players(), progress, format!("Capturing: team {}", capturer),
+        HudLocation::Top, 3, Color::White, Color::White,
+        ProgressBarHudReevaluation::VisibleToValuesAndColor, SpectatorVisibility::DefaultVisibility);
+    set_match_time(1200);
+    phase = Phase::Playing;
+}
+
+rule "Player joined: personal HUD" on each_player(team: All, player: All) {
+    hill_time = 0;
+    kills = 0;
+    create_hud_text(event_player(), null, format!("Time on hill: {} s", hill_time),
+        format!("Kills: {}   Best streak: {}", kills, best_streak),
+        HudLocation::Left, 0, Color::White, Color::SkyBlue, Color::White,
+        HudReevaluation::VisibleToAndString, SpectatorVisibility::DefaultVisibility);
+    hud = last_text_id();
+}
+
+// ------------------------------------------------------------- hill presence
+
+rule "Enter hill" on each_player(team: All, player: All)
+    when phase == Phase::Playing && event_player().is_alive()
+      && distance_between(event_player().position(), hill_pos) <= HILL_RADIUS {
+    on_hill = true;
+    small_message(event_player(), "You are on the hill");
+}
+
+rule "Leave hill" on each_player(team: All, player: All)
+    when on_hill && (!event_player().is_alive()
+      || distance_between(event_player().position(), hill_pos) > HILL_RADIUS) {
+    on_hill = false;
+}
+
+rule "Time on hill" on each_player(team: All, player: All) when on_hill {
+    wait(1, WaitBehavior::AbortWhenFalse);
+    hill_time += 1;
+    if hill_time % 30 == 0 {
+        small_message(event_player(), format!("{} seconds on the hill!", hill_time));
+        play_effect(all_players(), PlayEffect::GoodPickupEffect, Color::Yellow, event_player().position(), 1);
+    }
+    loop_if_condition_is_true();
+}
+
+// --------------------------------------------------------------- capture logic
+
+rule "Count players on hill" when phase == Phase::Playing || phase == Phase::Overtime {
+    count1 = all_players(Team::Team1).filter(|p| p.on_hill && p.is_alive()).len();
+    count2 = all_players(Team::Team2).filter(|p| p.on_hill && p.is_alive()).len();
+    contested = count1 > 0 && count2 > 0;
+    wait(0.25);
+    loop_if_condition_is_true();
+}
+
+rule "Capture progress" when phase == Phase::Playing && !contested && (count1 > 0 || count2 > 0) {
+    let team = if count1 > 0 { 1 } else { 2 };
+    if team == owner {
+        progress = 0;
+        capturer = 0;
+    } else {
+        if capturer != team {
+            capturer = team;
+            progress = 0;
+        }
+        progress = min(progress + CAPTURE_RATE * max(count1, count2), 100);
+        if progress >= 100 {
+            owner = capturer;
+            capturer = 0;
+            progress = 0;
+            big_message(all_players(), format!("Team {} captured the hill!", owner));
+            play_effect(all_players(), PlayEffect::RingExplosion, owner_color(), hill_pos, HILL_RADIUS * 2);
+        }
+    }
+    wait(1);
+    loop_if_condition_is_true();
+}
+
+rule "Contested" when phase == Phase::Playing && contested {
+    small_message(all_players(), "The hill is contested!");
+    play_effect(all_players(), PlayEffect::BadExplosion, Color::Red, hill_pos, HILL_RADIUS);
+    wait(2);
+    loop_if_condition_is_true();
+}
+
+rule "Score" when (phase == Phase::Playing || phase == Phase::Overtime) && owner != 0 {
+    wait(1, WaitBehavior::AbortWhenFalse);
+    if !contested {
+        if owner == 1 { score1 += 1; } else { score2 += 1; }
+    }
+    loop_if_condition_is_true();
+}
+
+rule "Hill timer" when phase == Phase::Playing {
+    wait(1, WaitBehavior::AbortWhenFalse);
+    hill_timer -= 1;
+    if hill_timer <= 0 {
+        hill_index = (hill_index + 1) % hill_positions.len();
+        spawn_hill();
+    } else if hill_timer == 10 {
+        small_message(all_players(), "The hill moves in 10 seconds");
+    }
+    loop_if_condition_is_true();
+}
+
+// ------------------------------------------------------------------ endgame
+
+rule "Overtime" when phase == Phase::Playing && match_time() < 30 && contested {
+    phase = Phase::Overtime;
+    big_message(all_players(), "OVERTIME");
+    set_match_time(30);
+    wait_until(!contested, 30);
+    phase = Phase::Playing;
+}
+
+rule "Team 1 wins" when phase != Phase::Ended && score1 >= WIN_SCORE {
+    phase = Phase::Ended;
+    big_message(all_players(), format!("Team 1 wins {} to {}", score1, score2));
+    declare_team_victory(Team::Team1);
+}
+
+rule "Team 2 wins" when phase != Phase::Ended && score2 >= WIN_SCORE {
+    phase = Phase::Ended;
+    big_message(all_players(), format!("Team 2 wins {} to {}", score2, score1));
+    declare_team_victory(Team::Team2);
+}
+
+rule "Time up" when phase == Phase::Playing && match_time() <= 0 {
+    phase = Phase::Ended;
+    if score1 > score2 {
+        declare_team_victory(Team::Team1);
+    } else if score2 > score1 {
+        declare_team_victory(Team::Team2);
+    } else {
+        declare_round_draw();
+    }
+}
+
+// ---------------------------------------------------------- players & combat
+
+rule "Kill streak" on final_blow(team: All, player: All) when attacker() != victim() {
+    kills += 1;
+    streak += 1;
+    if streak > best_streak {
+        best_streak = streak;
+    }
+    if streak >= STREAK_BONUS {
+        small_message(all_players(), format!("{} is on a {} kill streak!", event_player(), streak));
+        set_move_speed(event_player(), 100 + min(streak * 5, 30));
+        heal(event_player(), null, 50);
+    }
+    if on_hill {
+        hill_time += 2;
+    }
+}
+
+rule "Died" on died(team: All, player: All) {
+    if streak >= STREAK_BONUS {
+        small_message(all_players(), format!("{}'s streak of {} was ended", event_player(), streak));
+    }
+    reset_player();
+}
+
+rule "Leaderboard" when phase != Phase::Setup {
+    leader = all_players().sorted(|p| p.hill_time).last();
+    for p in all_players().filter(|p| p.hill_time > 0) {
+        if p.hill_time >= leader.hill_time - 5 && p != leader {
+            small_message(p, format!("You are close to the lead ({} s behind)", leader.hill_time - p.hill_time));
+        }
+    }
+    wait(5);
+    loop_if_condition_is_true();
+}
+
+rule "Respawn on hill team" on each_player(team: All, player: All) when !event_player().is_alive() {
+    wait(1);
+    if owner == team_number(event_player()) {
+        set_respawn_max_time(event_player(), 4);
+    } else {
+        set_respawn_max_time(event_player(), 8);
+    }
+}
