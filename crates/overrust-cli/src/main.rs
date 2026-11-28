@@ -15,6 +15,7 @@ overrust - a Rust-inspired language for the Overwatch Workshop
 USAGE:
     overrust <COMMAND> <FILE> [OPTIONS]
     overrust fmt [--check] <FILE>...
+    overrust decompile <FILE> [-o FILE]
 
 COMMANDS:
     compile   Compile to Workshop text (stdout, or -o FILE)
@@ -22,6 +23,8 @@ COMMANDS:
     stats     Compile and print element counts, variable use and timings
     fmt       Format source files in place (`--check`: only report the
               files that are not formatted; `-`: stdin to stdout)
+    decompile Turn Workshop text (as copied from the game) into OverRust
+              source (stdout, or -o FILE; `-` reads stdin)
 
 OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE
@@ -61,7 +64,36 @@ enum Parsed {
     Help,
     Version,
     ExperimentalHelp,
-    Fmt { files: Vec<PathBuf>, check: bool },
+    Fmt {
+        files: Vec<PathBuf>,
+        check: bool,
+    },
+    Decompile {
+        input: PathBuf,
+        output: Option<PathBuf>,
+    },
+}
+
+fn parse_decompile(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
+    let mut input = None;
+    let mut output = None;
+    let mut it = argv;
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-h" | "--help" => return Ok(Parsed::Help),
+            "-o" | "--output" => {
+                let o = it.next().ok_or("`-o` needs a file name")?;
+                output = Some(PathBuf::from(o));
+            }
+            s if s.starts_with('-') && s.len() > 1 => {
+                return Err(format!("unknown `decompile` option `{s}`"));
+            }
+            s if input.is_none() => input = Some(PathBuf::from(s)),
+            s => return Err(format!("unexpected argument `{s}`")),
+        }
+    }
+    let input = input.ok_or("`decompile` needs a file (or `-` for stdin)")?;
+    Ok(Parsed::Decompile { input, output })
 }
 
 fn parse_fmt(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
@@ -88,6 +120,10 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
     if it.peek().is_some_and(|a| a == "fmt") {
         it.next();
         return parse_fmt(it);
+    }
+    if it.peek().is_some_and(|a| a == "decompile") {
+        it.next();
+        return parse_decompile(it);
     }
     let mut cmd = None;
     let mut input = None;
@@ -165,6 +201,7 @@ fn main() -> ExitCode {
     match parse_args(std::env::args().skip(1)) {
         Ok(Parsed::Run(a)) => run(&a),
         Ok(Parsed::Fmt { files, check }) => fmt(&files, check),
+        Ok(Parsed::Decompile { input, output }) => decompile(&input, output.as_deref()),
         Ok(Parsed::Help) => {
             print!("{USAGE}");
             ExitCode::SUCCESS
@@ -227,6 +264,47 @@ fn run(args: &Args) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `overrust decompile`: Workshop text to OverRust source.
+fn decompile(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCode {
+    let stdin = input.as_os_str() == "-";
+    let text = if stdin {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map(|_| s)
+    } else {
+        std::fs::read_to_string(input)
+    };
+    let text = match text {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read `{}`: {e}", input.display());
+            return ExitCode::from(2);
+        }
+    };
+    let d = overrust_compiler::decompile::decompile_workshop(&text);
+    let mut sm = SourceMap::new();
+    sm.add(input.to_string_lossy().into_owned(), text);
+    let color = std::io::stderr().is_terminal();
+    for x in &d.diags.list {
+        eprintln!("{}", render(x, &sm, RenderOptions { color }));
+    }
+    if d.diags.has_errors() {
+        eprintln!(
+            "error: `{}` could not be read as Workshop text",
+            input.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    let res = match output {
+        Some(p) => std::fs::write(p, &d.source),
+        None => std::io::stdout().lock().write_all(d.source.as_bytes()),
+    };
+    if let Err(e) = res {
+        eprintln!("error: cannot write output: {e}");
+        return ExitCode::from(2);
+    }
+    ExitCode::SUCCESS
+}
+
 /// `overrust fmt`: formats each file in place, or with `check` lists the
 /// files that are not formatted. Exit status 1 when a file needs formatting
 /// (with `check`) or could not be formatted.
@@ -268,7 +346,7 @@ fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
             }
             Err(FormatError::Unstable(why)) => {
                 eprintln!(
-                    "error: formatter bug on `{}`: {why}; the file was left unchanged                      (please report it)",
+                    "error: formatter bug on `{}`: {why}; the file was left unchanged (please report it)",
                     path.display()
                 );
                 failed = true;
@@ -405,6 +483,12 @@ mod tests {
         assert!(check);
         assert_eq!(files, vec![PathBuf::from("a.ovr"), PathBuf::from("b.ovr")]);
         assert!(args("fmt").is_err());
+        let Ok(Parsed::Decompile { input, output }) = args("decompile a.ow -o b.ovr") else {
+            panic!()
+        };
+        assert_eq!(input, PathBuf::from("a.ow"));
+        assert_eq!(output, Some(PathBuf::from("b.ovr")));
+        assert!(args("decompile").is_err());
         assert!(args("fmt --bogus a.ovr").is_err());
     }
 

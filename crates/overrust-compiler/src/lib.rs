@@ -4,6 +4,7 @@
 //! optimise → allocate variables → count elements → emit Workshop text.
 
 pub mod alloc;
+pub mod decompile;
 pub mod defaults;
 pub mod experimental;
 pub mod lower;

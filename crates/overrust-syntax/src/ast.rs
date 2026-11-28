@@ -144,6 +144,11 @@ pub enum ExprKind {
     },
     /// `(e)`, kept so diagnostics and formatting can see parentheses.
     Paren(ExprId),
+    /// `e as T`: the value of `e`, type-checked as `T` (no runtime effect).
+    Cast {
+        expr: ExprId,
+        ty: Type,
+    },
     Error,
 }
 
@@ -214,6 +219,8 @@ pub enum StmtKind {
     /// `for i in lo..hi step s { }` or `for x in array { }`
     For {
         var: Ident,
+        /// Where the loop counter lives.
+        bind: ForBind,
         iter: ExprId,
         step: Option<ExprId>,
         body: Block,
@@ -229,6 +236,17 @@ pub enum StmtKind {
     Continue,
     Return(Option<ExprId>),
     Block(Block),
+}
+
+/// The variable a `for` loop counts in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ForBind {
+    /// `for i in ...`: a new local.
+    Local,
+    /// `for global i in ...`: the declared global variable `i`.
+    Global,
+    /// `for p.i in ...`: player variable `i` of the player `p`.
+    Player(ExprId),
 }
 
 #[derive(Clone, Debug)]

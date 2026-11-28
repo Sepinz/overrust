@@ -112,6 +112,12 @@ impl<'a> Parser<'a> {
         &self.src[(sp.lo - self.base) as usize..(sp.hi - self.base) as usize]
     }
 
+    /// An identifier's name: `r#loop` is `loop`.
+    fn ident_text(&self, sp: Span) -> &'a str {
+        let t = self.text(sp);
+        t.strip_prefix("r#").unwrap_or(t)
+    }
+
     fn error(&mut self, d: Diagnostic) {
         if !self.panicking {
             self.errors += 1;
@@ -154,7 +160,7 @@ impl<'a> Parser<'a> {
     fn ident(&mut self) -> Option<Ident> {
         if self.peek() == Tok::Ident {
             let t = self.bump();
-            let sym = self.interner.intern(self.text(t.span));
+            let sym = self.interner.intern(self.ident_text(t.span));
             Some(Ident { sym, span: t.span })
         } else {
             let sp = self.span();
@@ -314,7 +320,7 @@ impl<'a> Parser<'a> {
             let is_word = self.is_word();
             let value = if is_word && matches!(self.peek_at(1), Tok::Comma | Tok::RParen) {
                 let t = self.bump();
-                let sym = self.intern(self.text(t.span));
+                let sym = self.intern(self.ident_text(t.span));
                 self.alloc(ExprKind::Name(Ident { sym, span: t.span }), t.span)
             } else {
                 self.parse_expr()
@@ -671,7 +677,27 @@ impl<'a> Parser<'a> {
             }
             Tok::KwFor => {
                 self.bump();
-                let var = self.ident()?;
+                let (bind, var) = if self.eat(Tok::KwGlobal) {
+                    (ForBind::Global, self.ident()?)
+                } else if self.peek() == Tok::Ident && self.peek_at(1) == Tok::KwIn {
+                    (ForBind::Local, self.ident()?)
+                } else {
+                    // `for p.i in`: a player variable.
+                    let target = self.parse_postfix();
+                    match self.ast.expr(target).kind.clone() {
+                        ExprKind::Field { base, field } => (ForBind::Player(base), field),
+                        ExprKind::Name(id) => (ForBind::Local, id),
+                        _ => {
+                            let sp = self.ast.expr(target).span;
+                            self.error(Diagnostic::error(
+                                "E0111",
+                                "expected a loop variable: `i`, `global i` or `player.i`",
+                                sp,
+                            ));
+                            return None;
+                        }
+                    }
+                };
                 self.expect(Tok::KwIn);
                 let iter = self.parse_expr();
                 let step = if self.eat(Tok::KwStep) {
@@ -682,6 +708,7 @@ impl<'a> Parser<'a> {
                 let body = self.parse_block()?;
                 StmtKind::For {
                     var,
+                    bind,
                     iter,
                     step,
                     body,
@@ -878,6 +905,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_expr_bp(&mut self, min_bp: u8) -> ExprId {
+        const CAST_BP: u8 = 10;
         if !self.enter() {
             self.depth -= 1;
             let sp = self.span();
@@ -902,6 +930,16 @@ impl<'a> Parser<'a> {
                     span,
                 );
                 break;
+            }
+            // `e as T` binds tighter than `*` and looser than unary `-`.
+            if self.peek() == Tok::KwAs && CAST_BP >= min_bp {
+                self.bump();
+                let Some(ty) = self.parse_type() else {
+                    break;
+                };
+                let span = self.ast.expr(lhs).span.to(ty.span);
+                lhs = self.alloc(ExprKind::Cast { expr: lhs, ty }, span);
+                continue;
             }
             let Some((op, lbp, rbp)) = self.binop() else {
                 break;
@@ -1028,7 +1066,7 @@ impl<'a> Parser<'a> {
                 let t = self.bump();
                 self.bump();
                 Some(Ident {
-                    sym: self.intern(self.text(t.span)),
+                    sym: self.intern(self.ident_text(t.span)),
                     span: t.span,
                 })
             } else {
@@ -1085,7 +1123,7 @@ impl<'a> Parser<'a> {
             Tok::Ident | Tok::KwSelf => {
                 self.bump();
                 let first = Ident {
-                    sym: self.intern(self.text(t.span)),
+                    sym: self.intern(self.ident_text(t.span)),
                     span: t.span,
                 };
                 if self.peek() == Tok::Bang && self.peek_at(1) == Tok::LParen {

@@ -1,0 +1,30 @@
+// Loops that count in declared variables, casts, and raw identifiers.
+global i: Number = 0;
+global ticks: Any = 0;
+player j: Number = 0;
+
+rule "Count in a global" {
+    for global i in 0..10 step 2 {
+        wait(0.016);
+    }
+    // `i` keeps its last value, and other rules can read it.
+    small_message(all_players(), format!("i = {}", i));
+}
+
+rule "Count in a player variable" on each_player(team: All, player: All) {
+    for event_player().j in 0..=3 {
+        wait(0.016);
+    }
+}
+
+rule "Casts" {
+    // The Workshop reads an empty array as 0; `as` lets the types agree.
+    ticks = vector([] as Number, 1, 0) + vector(1, 2, 3);
+    ticks = -ticks as Number * 2;
+}
+
+rule "Restart" when i > 100 {
+    i = 0;
+    wait(1);
+    r#loop();
+}

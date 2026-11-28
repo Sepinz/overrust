@@ -122,7 +122,7 @@ impl<'a> Printer<'a> {
                 lo,
                 hi: it.span.hi,
                 trailing: false,
-                decl: decl.filter(|_| it.doc.is_none() && it.attrs.is_empty()),
+                decl: decl.filter(|_| it.doc.is_none() && inline_attrs(it)),
             });
             prev = it.span.hi;
         }
@@ -291,14 +291,16 @@ impl<'a> Printer<'a> {
                 v.push(Doc::Hard);
             }
         }
+        // A variable's attributes go on its line: `#[index(3)] global x;`.
+        let inline = inline_attrs(it);
         for a in &it.attrs {
-            v.push(text(format!("#[{}", self.name(a.name))));
+            v.push(text(format!("#[{}", self.int.resolve(a.name.sym))));
             if !a.args.is_empty() {
                 let args = self.args(&a.args);
                 v.push(args);
             }
             v.push(text("]"));
-            v.push(Doc::Hard);
+            v.push(if inline { text(" ") } else { Doc::Hard });
         }
         if it.is_pub {
             v.push(text("pub "));
@@ -434,7 +436,7 @@ impl<'a> Printer<'a> {
 
     fn block(&mut self, b: &Block) -> Doc {
         let mut pieces = Vec::new();
-        let mut prev = b.span.lo + 1;
+        let mut prev = b.span.lo.saturating_add(1);
         for s in &b.stmts {
             self.comments_before(s.span.lo, &mut prev, &mut pieces);
             let doc = self.stmt_piece(s);
@@ -534,14 +536,22 @@ impl<'a> Printer<'a> {
             }
             StmtKind::For {
                 var,
+                bind,
                 iter,
                 step,
                 body,
             } => {
-                let mut c = vec![
-                    text(format!("for {} in ", self.name(*var))),
-                    self.expr(*iter),
-                ];
+                let mut c = vec![text("for ")];
+                match bind {
+                    ForBind::Local => {}
+                    ForBind::Global => c.push(text("global ")),
+                    ForBind::Player(p) => {
+                        c.push(self.expr_at(*p, POSTFIX));
+                        c.push(text("."));
+                    }
+                }
+                c.push(text(format!("{} in ", self.name(*var))));
+                c.push(self.expr(*iter));
                 if let Some(st) = step {
                     c.push(text(" step "));
                     c.push(self.expr(*st));
@@ -704,14 +714,20 @@ impl<'a> Printer<'a> {
 
     // --------------------------------------------------------- expressions
 
-    fn name(&self, id: Ident) -> &'a str {
-        self.int.resolve(id.sym)
+    fn name(&self, id: Ident) -> std::borrow::Cow<'a, str> {
+        let n = self.int.resolve(id.sym);
+        if crate::lexer::is_keyword(n) && n != "self" {
+            format!("r#{n}").into()
+        } else {
+            n.into()
+        }
     }
 
     fn prec(&self, e: ExprId) -> u8 {
         match &self.ast.expr(e).kind {
             ExprKind::Binary { op, .. } => bin_prec(*op),
             ExprKind::Unary { .. } => UNARY,
+            ExprKind::Cast { .. } => CAST,
             ExprKind::Num(n) if n.is_sign_negative() => UNARY,
             ExprKind::Range { .. } | ExprKind::Lambda { .. } => LOWEST,
             _ => POSTFIX,
@@ -736,7 +752,7 @@ impl<'a> Printer<'a> {
             ExprKind::Null => text("null"),
             ExprKind::Name(id) => text(self.name(*id)),
             ExprKind::Path(segs) => {
-                let s: Vec<&str> = segs.iter().map(|id| self.name(*id)).collect();
+                let s: Vec<_> = segs.iter().map(|id| self.name(*id)).collect();
                 text(s.join("::"))
             }
             ExprKind::Call { callee, args } => {
@@ -784,7 +800,7 @@ impl<'a> Printer<'a> {
                 ]))
             }
             ExprKind::Lambda { params, body } => {
-                let ps: Vec<&str> = params.iter().map(|id| self.name(*id)).collect();
+                let ps: Vec<_> = params.iter().map(|id| self.name(*id)).collect();
                 let head = if ps.is_empty() {
                     "|| ".to_string()
                 } else {
@@ -802,6 +818,10 @@ impl<'a> Printer<'a> {
                 concat(vec![l, text(if *inclusive { "..=" } else { ".." }), h])
             }
             ExprKind::Paren(inner) => concat(vec![text("("), self.expr(*inner), text(")")]),
+            ExprKind::Cast { expr, ty } => {
+                let e = self.expr_at(*expr, UNARY);
+                concat(vec![e, text(format!(" as {}", self.ty(ty)))])
+            }
             ExprKind::Error => text("<error>"),
         }
     }
@@ -861,7 +881,7 @@ impl<'a> Printer<'a> {
             .map(|a| {
                 let v = self.expr(a.value);
                 match a.name {
-                    Some(n) => concat(vec![text(format!("{}: ", self.name(n))), v]),
+                    Some(n) => concat(vec![text(format!("{}: ", self.int.resolve(n.sym))), v]),
                     None => v,
                 }
             })
@@ -898,6 +918,8 @@ const LOWEST: u8 = 0;
 const OR: u8 = 1;
 /// Match patterns are parsed above `&&` and `||`.
 const PATTERN: u8 = 4;
+/// `as`: between `*` and unary operators.
+const CAST: u8 = 10;
 const UNARY: u8 = 11;
 const POW: u8 = 13;
 const POSTFIX: u8 = 15;
@@ -1023,6 +1045,13 @@ fn string_spans(t: &str) -> Vec<(usize, usize)> {
         .filter(|tok| tok.kind == Tok::Str)
         .map(|tok| (tok.span.lo as usize, tok.span.hi as usize))
         .collect()
+}
+
+/// Whether an item's attributes are written on its own line: variables
+/// with only short attributes (`#[index(3)]`).
+fn inline_attrs(it: &Item) -> bool {
+    matches!(it.kind, ItemKind::Global(_) | ItemKind::Player(_))
+        && it.attrs.iter().all(|a| a.args.len() <= 1)
 }
 
 #[cfg(test)]

@@ -61,12 +61,18 @@ arr.push(v); arr.remove(v); arr.remove_at(i);
 if c { } else if d { } else { }
 while c { }   loop { }   break;   continue;
 for i in 0..10 { }   for i in 0..=10 step 2 { }   for p in all_players() { }
+for global i in 0..10 { }  for p.j in 0..10 { }   // count in a declared variable
 match round { 1 => a(), 2 | 3 => b(), _ => c() }
 return;                    // ends the rule (Abort)
 wait(1);                   // and every other Workshop action
 ```
 
 The compiler warns (W0101) about loops whose body never waits.
+
+`for i in` declares a new local. `for global i in` counts in the declared
+global `i`, and `for p.j in` in player `p`'s variable `j` (the Workshop's
+`For Global Variable` and `For Player Variable`). Other rules see the
+counter, and it keeps its last value after the loop.
 
 ## Expressions
 
@@ -89,6 +95,11 @@ The compiler warns (W0101) about loops whose body never waits.
   `Custom String`s automatically.
 * Vectors: `vector(1, 2, 3)`, `.x/.y/.z`, constant arithmetic is folded,
   and `vector(0, 1, 0)` becomes `Up`.
+* Casts: `e as T` type-checks `e` as `T` and does nothing at run time (the
+  Workshop is untyped): `[] as Number`, `x as Any`. It binds tighter than
+  `*` and looser than unary `-`.
+* Raw identifiers: `r#loop()` calls the Workshop's `Loop` action, whose
+  name is a keyword (likewise `r#break()`, `r#continue()`).
 
 ## Functions
 

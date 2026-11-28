@@ -164,6 +164,18 @@ still a prefix of a catalog name, and backs up to the longest complete
 one. Lone words are variable names. The emitter and parser are tested as
 a pair: emit, parse, emit must give the same text and the same count.
 
+### D17. The decompiler builds an AST and lets the compiler type it
+`decompile.rs` turns the IR into the syntax tree and prints it with the
+shared printer, so its output is formatted by construction. One Workshop
+action becomes one statement, which keeps the recompiled count no higher
+than the input's. The Workshop is untyped and OverRust is not, so a
+program can read back with type errors (OSTW passes `Empty Array` where a
+number is expected). The decompiler does not reimplement type checking:
+it gives each expression a private span, runs the compiler's own lowering,
+wraps every expression an error points at in `as Any`, and repeats (at
+most 16 rounds). Names that clash with keywords, catalog functions or
+enum names get a `_` suffix.
+
 ## Testing
 
 * Unit tests next to the code: lexer, parser, folding, colouring,
@@ -186,6 +198,11 @@ a pair: emit, parse, emit must give the same text and the same count.
   in the repository, compiled with default, portable, function-form,
   experimental and unoptimised settings, parses back to identical text
   with an identical element count.
+* **Decompile round trip** (`tests/decompile_roundtrip.rs`): every `.ovr`
+  file, compiled unoptimised, decompiles to a program that compiles to
+  the same text (variables matched by slot); optimised, experimental and
+  portable output must not grow. The fuzzer decompiles and recompiles
+  every program it compiles.
 * **Formatter corpus** (`tests/format_corpus.rs`): every `.ovr` file in the
   repository formats, formats to the same text again, and compiles to
   the same output (with and without experimental flags).

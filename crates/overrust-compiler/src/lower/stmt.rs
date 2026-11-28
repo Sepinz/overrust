@@ -68,10 +68,18 @@ impl<'a> Lowerer<'a> {
             }
             StmtKind::For {
                 var,
+                bind: ForBind::Local,
                 iter,
                 step,
                 body,
             } => self.for_stmt(*var, *iter, *step, body, s.span),
+            StmtKind::For {
+                var,
+                bind,
+                iter,
+                step,
+                body,
+            } => self.for_in_variable(*var, *bind, *iter, *step, body),
             StmtKind::Match { scrutinee, arms } => self.match_stmt(*scrutinee, arms, s.span),
             StmtKind::Break | StmtKind::Continue => {
                 let brk = matches!(s.kind, StmtKind::Break);
@@ -672,6 +680,94 @@ impl<'a> Lowerer<'a> {
                     body,
                 });
             }
+        }
+        self.end_loop();
+        self.pop_scope();
+    }
+
+    /// `for global i in a..b` / `for p.i in a..b`: counts in a declared
+    /// variable, which other rules see and which keeps its last value.
+    fn for_in_variable(
+        &mut self,
+        var: Ident,
+        bind: ForBind,
+        iter: AstExpr,
+        step: Option<AstExpr>,
+        body: &Block,
+    ) {
+        if self.in_condition {
+            return;
+        }
+        let iter_e = self.ast.expr(iter);
+        let ExprKind::Range { lo, hi, inclusive } = iter_e.kind else {
+            self.err(
+                "E0486",
+                "only a range can be counted in a variable: `for global i in a..b`",
+                iter_e.span,
+            );
+            return;
+        };
+        let n = self.name(var.sym).to_string();
+        let target = match (bind, self.items.get(&var.sym).copied()) {
+            (ForBind::Global, Some(ItemRef::Global(g))) => {
+                Some((None, self.globals[g as usize].idx))
+            }
+            (ForBind::Player(p), Some(ItemRef::Player(pi))) => {
+                let (pe, pt) = self.expr(p, Some(Type::PLAYER));
+                if !Type::PLAYER.accepts(pt) {
+                    let s = self.ty_str(pt);
+                    self.err(
+                        "E0419",
+                        format!("player variable `{n}` accessed on a value of type `{s}`"),
+                        self.span_of(p),
+                    );
+                }
+                Some((Some(pe), self.players[pi as usize].idx))
+            }
+            (ForBind::Global, _) => {
+                self.err(
+                    "E0484",
+                    format!("`for global {n}` needs a declared global variable"),
+                    var.span,
+                );
+                None
+            }
+            _ => {
+                self.err(
+                    "E0485",
+                    format!("`for p.{n}` needs a declared player variable"),
+                    var.span,
+                );
+                None
+            }
+        };
+        self.push_scope();
+        self.begin_loop();
+        let (start, st) = self.expr(lo, Some(Type::NUMBER));
+        let (mut stop, et) = self.expr(hi, Some(Type::NUMBER));
+        if !st.is_numeric() || !et.is_numeric() {
+            self.err("E0480", "range bounds must be numbers", iter_e.span);
+        }
+        if inclusive {
+            let one = self.b.num(1.0);
+            let add = self.sp.add;
+            stop = self.b.value(add, &[stop, one]);
+            stop = crate::opt::fold_expr(&mut self.b, stop);
+        }
+        let step = match step {
+            Some(s) => self.expr(s, Some(Type::NUMBER)).0,
+            None => self.b.num(1.0),
+        };
+        let body = self.loop_body(body);
+        if let Some((player, v)) = target {
+            self.emit(Stmt::For {
+                player,
+                var: v,
+                start,
+                stop,
+                step,
+                body,
+            });
         }
         self.end_loop();
         self.pop_scope();

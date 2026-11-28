@@ -66,6 +66,15 @@ _Last updated: 2026-11-28._
   text, effects, `chase_*`, `start_*`) are pinned to their own slot.
 * `element_count!()` evaluates to the program's final element count.
 * In-game verification mode in `verify/` (see its README).
+* `overrust decompile` turns Workshop text (from OverRust, OverPy, OSTW,
+  WrightKit or by hand) into formatted OverRust: operators, `+=`,
+  `.push`, `if/else if`, `while`, counting loops, `format!`, enum paths,
+  trailing defaults dropped. Where the Workshop mixes types (OSTW writes
+  `Empty Array` for 0) it adds `as Any`. Decompiling and recompiling
+  every benchmark output never adds elements; OSTW's outputs shrink
+  (rules100: 2,724 to 2,606).
+* `for global i in a..b` and `for p.i in a..b` count in a declared
+  variable; `e as T` casts; `r#loop()` names keyword-named actions.
 * Tests: unit tests, golden tests (programs, experimental output, pinning,
   diagnostic cases, verification mode up to date) and a mutation fuzzer.
 
@@ -120,6 +129,7 @@ on either.
 * `E0500` (out of variables) does not yet point at the locals responsible.
 * The Workshop parser drops disabled conditions (with a warning): the IR
   has no place for them. It does not read localised (non-English) text.
+* The decompiler drops action comments (W0704) and disabled actions.
 * OSTW's 1,000-rule benchmark output declares global variables in slots
   128 to 171, beyond the Workshop's 128. The parser reports them.
 
@@ -130,8 +140,7 @@ Order chosen by dependency: each step builds on the one before it.
 1. In game: calibration pack, checks A9 to A11, I5 element count. Then
    promote the flags that pass and re-tune outlining with real costs.
 2. ~~Source printer~~ and ~~formatter~~: done (2026-11-28).
-3. ~~Workshop text parser~~: done (2026-11-28). Next, the decompiler
-   (`overrust decompile`: IR → AST → printer).
+3. ~~Workshop text parser~~ and ~~decompiler~~: done (2026-11-28).
 4. Simulator: an interpreter for the IR. Differential tests run each
    program with and without every optimisation and compare the traces,
    which is the strongest correctness check available outside the game.

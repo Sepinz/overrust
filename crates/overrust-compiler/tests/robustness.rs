@@ -180,6 +180,21 @@ fn compiles_without_panic(src: &str) -> bool {
             p.omit_trailing_end = true;
             let again = overrust_workshop::emit(&p, Default::default());
             assert!(again == text, "Workshop round trip changed the text");
+            // The decompiled program compiles, and is no bigger.
+            let d = overrust_compiler::decompile::decompile(&p);
+            let (c2, _) = compile_str("d.ovr", &d.source, Options::default());
+            assert!(
+                c2.output.is_some(),
+                "decompiled program does not compile: {:?}\n{}",
+                c2.diags.list.iter().map(|x| &x.message).collect::<Vec<_>>(),
+                d.source
+            );
+            assert!(
+                c2.counts.elements <= c.counts.elements,
+                "decompiling grew the program from {} to {} elements",
+                c.counts.elements,
+                c2.counts.elements
+            );
         }
         // Every experimental optimisation, and the portable output.
         let all = Options {

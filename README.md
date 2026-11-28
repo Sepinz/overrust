@@ -41,6 +41,7 @@ game, in the same infix form the game itself exports.
 overrust compile main.ovr -o main.ow   # Workshop text (stdout without -o)
 overrust check main.ovr                # diagnostics only
 overrust stats main.ovr                # elements, variables, heaviest rules, timings
+overrust decompile game.ow -o game.ovr   # Workshop text to OverRust
 overrust fmt src/*.ovr                 # format in place (--check: list unformatted files)
 ```
 

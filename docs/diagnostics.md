@@ -25,6 +25,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0108 | `if` expression requires an `else` branch |
 | E0109 | expected expression, found … |
 | E0110 | too many syntax errors; stopped reporting after … |
+| E0111 | expected a loop variable: `i`, `global i` or `player.i` |
 
 ## Declarations and rules
 
@@ -121,6 +122,9 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0480 | range bounds must be numbers |
 | E0481 | `step` is only valid with ranges |
 | E0482 | cannot iterate over a value of type `…` |
+| E0484 | `for global …` needs a declared global variable |
+| E0485 | `for p.…` needs a declared player variable |
+| E0486 | only a range can be counted in a variable: `for global i in a..b` |
 | E0483 | pattern of type `…` cannot match `…` |
 
 ## Program limits and modules
@@ -131,6 +135,17 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0501 | the program uses … elements, over the Workshop limit of … |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
+
+## Workshop text (parser and decompiler)
+
+| Code | Message |
+|---|---|
+| E0700 | Workshop text that cannot be read (the message says why) |
+| W0700 | a disabled condition is dropped |
+| W0701 | a loop without `End` (closed by the end of the rule) |
+| W0702 | variable or subroutine `…` is not declared; given slot … |
+| W0703 | decompiler: something it could not keep exactly (the message says what) |
+| W0704 | decompiler: action comments are left out |
 
 ## Warnings
 

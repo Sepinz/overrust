@@ -184,6 +184,11 @@ pub struct Token {
     pub span: Span,
 }
 
+/// Whether `s` is a keyword (a name spelled `r#s` to use it as an identifier).
+pub fn is_keyword(s: &str) -> bool {
+    keyword(s.as_bytes()).is_some()
+}
+
 fn keyword(s: &[u8]) -> Option<Tok> {
     use Tok::*;
     Some(match s {
@@ -314,7 +319,15 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
             }
         }
 
-        let kind = if is_ident_start(b) {
+        let kind = if b == b'r' && i + 2 < n && bytes[i + 1] == b'#' && is_ident_start(bytes[i + 2])
+        {
+            // A raw identifier: `r#loop` is the name `loop`.
+            i += 2;
+            while i < n && is_ident_cont(bytes[i]) {
+                i += 1;
+            }
+            Tok::Ident
+        } else if is_ident_start(b) {
             while i < n && is_ident_cont(bytes[i]) {
                 i += 1;
             }
@@ -517,6 +530,16 @@ mod tests {
         );
         assert_eq!(parse_number("1_000"), Some(1000.0));
         assert_eq!(parse_number("1.5e3"), Some(1500.0));
+    }
+
+    #[test]
+    fn raw_identifiers_are_identifiers() {
+        use Tok::*;
+        // `r#loop` is the identifier `loop`, not the keyword; `r` alone and
+        // `r#1` are not raw identifiers.
+        assert_eq!(kinds("r#loop r#x r"), vec![Ident, Ident, Ident, Eof]);
+        assert_eq!(kinds("loop"), vec![KwLoop, Eof]);
+        assert!(is_keyword("loop") && is_keyword("for") && !is_keyword("score"));
     }
 
     #[test]

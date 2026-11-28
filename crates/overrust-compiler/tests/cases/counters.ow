@@ -1,0 +1,76 @@
+variables
+{
+	global:
+		0: i
+		1: ticks
+
+	player:
+		0: j
+}
+
+rule("Count in a global")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 10, 2);
+			Wait(0.016, Ignore Condition);
+		End;
+		Small Message(All Players(All Teams), Custom String("i = {0}", Global.i));
+	}
+}
+
+rule("Count in a player variable")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		For Player Variable(Event Player, j, 0, 4, 1);
+			Wait(0.016, Ignore Condition);
+		End;
+	}
+}
+
+rule("Casts")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ticks = Vector(Empty Array, 1, 0) + Vector(1, 2, 3);
+		Global.ticks = (Global.ticks * (-1)) * 2;
+	}
+}
+
+rule("Restart")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.i > 100;
+	}
+
+	actions
+	{
+		Global.i = 0;
+		Wait(1, Ignore Condition);
+		Loop;
+	}
+}

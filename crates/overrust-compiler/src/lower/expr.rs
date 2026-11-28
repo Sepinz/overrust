@@ -22,6 +22,11 @@ impl<'a> Lowerer<'a> {
                 (self.string_literal(&text, e.span), Type::STRING)
             }
             ExprKind::Paren(inner) => self.expr(*inner, expected),
+            ExprKind::Cast { expr, ty } => {
+                let t = self.resolve_type(ty);
+                let (x, _) = self.expr(*expr, Some(t));
+                (x, t)
+            }
             ExprKind::Name(ident) => self.name_expr(*ident, expected),
             ExprKind::Path(segs) => self.path_expr(segs, e.span),
             ExprKind::Array(elems) => self.array_expr(elems, expected),
