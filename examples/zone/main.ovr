@@ -1,0 +1,46 @@
+//! A small game mode in two files: hold the zone to score.
+//!
+//! The team with players alone in the zone scores a point a second; the
+//! first to `TARGET` wins. `zone.ovr` holds what describes the zone, this
+//! file the rules.
+//!
+//! overrust compile examples/zone/main.ovr     (zone.ovr is found by `mod`)
+//! overrust cost examples/zone/main.ovr        (where the server's time goes)
+
+mod zone;
+
+const TARGET: Number = 60;
+
+global team1_score: Number = 0;
+global team2_score: Number = 0;
+
+rule "Show the zone" {
+    create_effect(all_players(), Effect::Ring, Color::White, CENTER, RADIUS);
+    create_hud_text(
+        header: format!("{} - {}", team1_score, team2_score),
+        location: HudLocation::Top,
+    );
+}
+
+/// Waits a second between checks, so the rule costs little however full
+/// the lobby is.
+rule "Score" {
+    loop {
+        wait(1);
+        let one = holders(Team::Team1);
+        let two = holders(Team::Team2);
+        if one > 0 && two == 0 {
+            team1_score += 1;
+        } else if two > 0 && one == 0 {
+            team2_score += 1;
+        }
+        if team1_score >= TARGET {
+            declare_team_victory(Team::Team1);
+            return;
+        }
+        if team2_score >= TARGET {
+            declare_team_victory(Team::Team2);
+            return;
+        }
+    }
+}

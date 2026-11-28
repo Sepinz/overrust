@@ -10,6 +10,7 @@ pub mod defaults;
 pub mod experimental;
 pub mod goal;
 mod hoist;
+pub mod index;
 pub mod lower;
 pub mod opt;
 mod outline;
@@ -103,6 +104,9 @@ pub struct Compilation {
     pub heaviest: Vec<(String, u32)>,
     /// Names of the experimental optimisations that were enabled.
     pub experimental: Vec<&'static str>,
+    /// For each emitted rule, in order: its name and the source item it
+    /// came from (`None` for generated rules).
+    pub rules: Vec<(String, Option<Span>)>,
 }
 
 const HEAVIEST: usize = 10;
@@ -135,6 +139,39 @@ fn heaviest_rules(prog: &overrust_workshop::Program) -> Vec<(String, u32)> {
     v
 }
 
+/// What the language server needs from a program: diagnostics from
+/// parsing and checking, the syntax tree and every name resolution.
+pub struct Analysis {
+    pub diags: Diagnostics,
+    pub ast: Ast,
+    pub interner: Interner,
+    pub index: index::Index,
+}
+
+/// Parses and checks the program whose root file is in `sm`, without
+/// optimising or emitting. Names are resolved even when the source has
+/// syntax errors, so hover and go-to-definition keep working while typing;
+/// checking diagnostics are kept only for a program that parses, since an
+/// incomplete tree would produce spurious ones.
+pub fn analyze(sm: &mut SourceMap, root: FileId, loader: &dyn FileLoader) -> Analysis {
+    let mut diags = Diagnostics::new();
+    let mut interner = Interner::new();
+    let mut ast = Ast::default();
+    parse_all(sm, root, loader, &mut ast, &mut interner, &mut diags);
+    let mut check = Diagnostics::new();
+    let (_, index) = lower::lower_indexed(&ast, &mut interner, sm, &mut check);
+    if !diags.has_errors() {
+        diags.extend(check);
+    }
+    diags.dedup();
+    Analysis {
+        diags,
+        ast,
+        interner,
+        index,
+    }
+}
+
 /// Compiles the program whose root file is already in `sm`.
 pub fn compile(
     sm: &mut SourceMap,
@@ -160,6 +197,7 @@ pub fn compile(
             timings,
             heaviest: Vec::new(),
             experimental: opts.experimental.enabled(),
+            rules: Vec::new(),
         }
     };
     if diags.has_errors() {
@@ -216,6 +254,11 @@ pub fn compile(
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
+    let rules = prog
+        .rules
+        .iter()
+        .map(|r| (r.name.clone(), r.origin))
+        .collect();
     diags.dedup();
     Compilation {
         output,
@@ -225,6 +268,7 @@ pub fn compile(
         timings,
         heaviest,
         experimental: opts.experimental.enabled(),
+        rules,
     }
 }
 

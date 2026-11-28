@@ -1,0 +1,56 @@
+{
+  "Rule": {
+    "prefix": "rule",
+    "body": ["rule \"${1:Name}\" {", "\t$0", "}"],
+    "description": "A global rule that runs once"
+  },
+  "Player rule": {
+    "prefix": "rulep",
+    "body": [
+      "rule \"${1:Name}\" on ${2|each_player,died,elimination,final_blow,took_damage,dealt_damage,joined,left|} when ${3:event_player().is_alive()} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "A rule that runs for each player"
+  },
+  "Function": {
+    "prefix": "fn",
+    "body": ["fn ${1:name}(${2}) {", "\t$0", "}"],
+    "description": "A function (inlined at each call)"
+  },
+  "Subroutine": {
+    "prefix": "sub",
+    "body": ["#[subroutine]", "fn ${1:name}() {", "\t$0", "}"],
+    "description": "A Workshop subroutine"
+  },
+  "Global variable": {
+    "prefix": "global",
+    "body": ["global ${1:name}: ${2:Number} = ${3:0};"],
+    "description": "A global variable"
+  },
+  "Player variable": {
+    "prefix": "player",
+    "body": ["player ${1:name}: ${2:Number} = ${3:0};"],
+    "description": "A player variable"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": ["enum ${1:Name} {", "\t${2:A},", "\t${3:B},", "}"],
+    "description": "An enum (numbers at run time)"
+  },
+  "For range": {
+    "prefix": "for",
+    "body": ["for ${1:i} in ${2:0}..${3:10} {", "\t$0", "}"],
+    "description": "A counted loop"
+  },
+  "While": {
+    "prefix": "while",
+    "body": ["while ${1:condition} {", "\t$0", "\twait(${2:0.016});", "}"],
+    "description": "A loop that waits each iteration"
+  },
+  "Message": {
+    "prefix": "msg",
+    "body": ["small_message(${1:event_player()}, format!(\"${2:\\{\\}}\", ${3:value}));"],
+    "description": "Show a formatted small message"
+  }
+}

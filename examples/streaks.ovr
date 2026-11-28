@@ -1,0 +1,66 @@
+//! Kill streaks: enums, constants, functions and subroutines.
+//!
+//! Each final blow extends the killer's streak; dying ends it. Long
+//! streaks are announced to everyone and reward the player.
+
+/// How a streak is shown.
+enum Tier {
+    None,
+    Hot,
+    Unstoppable,
+}
+
+const HOT: Number = 3;
+const UNSTOPPABLE: Number = 6;
+
+/// The current streak of the event player.
+player streak: Number = 0;
+/// The best streak this match, of anyone.
+global record: Number = 0;
+
+/// The tier a streak reaches (inlined: no subroutine call at run time).
+fn tier(n: Number) -> Tier {
+    if n >= UNSTOPPABLE {
+        Tier::Unstoppable
+    } else if n >= HOT {
+        Tier::Hot
+    } else {
+        Tier::None
+    }
+}
+
+/// A Workshop subroutine: one copy of these actions, however many rules call it.
+#[subroutine]
+fn announce() {
+    match tier(streak) {
+        Tier::Unstoppable => big_message(
+            all_players(),
+            format!("{} is unstoppable! ({streak})", event_player()),
+        ),
+        Tier::Hot => small_message(
+            all_players(),
+            format!("{} is on fire ({streak})", event_player()),
+        ),
+        _ => {}
+    }
+}
+
+rule "Extend streak" on final_blow {
+    streak += 1;
+    if streak > record {
+        record = streak;
+    }
+    announce();
+    if streak == UNSTOPPABLE {
+        heal(event_player(), null, 100);
+    }
+}
+
+rule "End streak" on died when streak >= HOT {
+    small_message(all_players(), format!("{}'s streak of {streak} is over", event_player()));
+    streak = 0;
+}
+
+rule "Reset quietly" on died when streak < HOT {
+    streak = 0;
+}

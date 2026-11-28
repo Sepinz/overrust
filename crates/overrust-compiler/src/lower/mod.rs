@@ -7,7 +7,7 @@
 //! Locals are lowered to *virtual* variables (index >= 128) and assigned real
 //! Workshop variables afterwards by [`crate::alloc`].
 
-mod call;
+pub(crate) mod call;
 mod cont;
 mod expr;
 mod stmt;
@@ -126,7 +126,11 @@ pub struct Lowerer<'a> {
 
     // ---- per-body state
     pub locals: Vec<Local>,
-    scopes: Vec<Vec<(Sym, Binding)>>,
+    /// Names in scope, with where each was declared (`None` for names the
+    /// compiler introduces).
+    scopes: Vec<Vec<(Sym, Binding, Option<Span>)>>,
+    /// Name resolutions, when an index was requested (language server).
+    pub index: Option<crate::index::Index>,
     /// Output blocks; statements are appended to the last one.
     blocks: Vec<Vec<Stmt>>,
     pub ctx: Context,
@@ -176,6 +180,27 @@ pub struct Lowered {
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
+    lower_impl(ast, int, sm, diags, false).0
+}
+
+/// Lowers and records every name resolution in an index.
+pub fn lower_indexed(
+    ast: &Ast,
+    int: &mut Interner,
+    sm: &SourceMap,
+    diags: &mut Diagnostics,
+) -> (Lowered, crate::index::Index) {
+    let (l, ix) = lower_impl(ast, int, sm, diags, true);
+    (l, ix.unwrap_or_default())
+}
+
+fn lower_impl(
+    ast: &Ast,
+    int: &mut Interner,
+    sm: &SourceMap,
+    diags: &mut Diagnostics,
+    indexed: bool,
+) -> (Lowered, Option<crate::index::Index>) {
     let sym = Syms {
         subroutine: int.intern("subroutine"),
         index: int.intern("index"),
@@ -204,6 +229,7 @@ pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnost
         subroutine_names: Vec::new(),
         locals: Vec::new(),
         scopes: Vec::new(),
+        index: None,
         blocks: Vec::new(),
         ctx: Context::Global,
         owner: 0,
@@ -220,19 +246,33 @@ pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnost
         owner_first_local: 0,
         sym,
     };
+    if indexed {
+        l.index = Some(crate::index::Index::default());
+    }
     l.collect();
+    l.index_declarations();
     l.infer_subroutine_contexts();
     l.lower_inits();
     l.lower_rules();
     l.lower_subroutines();
-    Lowered {
-        rules: l.rules,
-        b: l.b,
-        globals: l.globals,
-        players: l.players,
-        locals: l.locals,
-        subroutine_names: l.subroutine_names,
+    if indexed {
+        l.index_functions();
     }
+    let mut index = l.index.take();
+    if let Some(ix) = index.as_mut() {
+        ix.finish();
+    }
+    (
+        Lowered {
+            rules: l.rules,
+            b: l.b,
+            globals: l.globals,
+            players: l.players,
+            locals: l.locals,
+            subroutine_names: l.subroutine_names,
+        },
+        index,
+    )
 }
 
 impl<'a> Lowerer<'a> {
@@ -275,8 +315,9 @@ impl<'a> Lowerer<'a> {
                 if let Some(t) = builtin_type(&n) {
                     return t;
                 }
-                if let Some(ItemRef::Enum(e)) = self.items.get(&id.sym) {
-                    return Type::of(Base::Enum(*e));
+                if let Some(ItemRef::Enum(e)) = self.items.get(&id.sym).copied() {
+                    self.note_item(id.span, ItemRef::Enum(e));
+                    return Type::of(Base::Enum(e));
                 }
                 let cands = [
                     "Any", "Number", "Bool", "String", "Vector", "Player", "Team", "Hero",
@@ -313,7 +354,7 @@ impl<'a> Lowerer<'a> {
     /// ephemeral if no yield point falls inside that range.
     pub fn pop_scope(&mut self) {
         if let Some(scope) = self.scopes.pop() {
-            for (_, b) in scope {
+            for (_, b, _) in scope {
                 if let Binding::Local(id) = b {
                     let l = &self.locals[id as usize];
                     let (start, end) = (l.start, l.end);
@@ -374,18 +415,135 @@ impl<'a> Lowerer<'a> {
             }
         }
     }
+    /// Binds a name the compiler introduces.
     pub fn bind(&mut self, name: Sym, b: Binding) {
         if let Some(s) = self.scopes.last_mut() {
-            s.push((name, b));
+            s.push((name, b, None));
         }
     }
+
+    /// Binds a name declared in the source (a `let`, a loop variable, a
+    /// parameter) and records the declaration.
+    pub fn bind_at(&mut self, name: Ident, b: Binding, param: bool) {
+        if let Some(s) = self.scopes.last_mut() {
+            s.push((name.sym, b, Some(name.span)));
+        }
+        if self.index.is_some() {
+            let ty = self.binding_type(b);
+            let n = self.name(name.sym).to_string();
+            self.note_local(name.span, &n, ty, Some(name.span), param);
+        }
+    }
+
     pub fn lookup(&self, name: Sym) -> Option<Binding> {
+        self.lookup_decl(name).map(|(b, _)| b)
+    }
+
+    /// A binding and where it was declared.
+    pub fn lookup_decl(&self, name: Sym) -> Option<(Binding, Option<Span>)> {
         self.scopes
             .iter()
             .rev()
             .flat_map(|s| s.iter().rev())
-            .find(|(n, _)| *n == name)
-            .map(|(_, b)| *b)
+            .find(|(n, _, _)| *n == name)
+            .map(|(_, b, d)| (*b, *d))
+    }
+
+    pub fn binding_type(&self, b: Binding) -> Type {
+        match b {
+            Binding::Local(id) => self.locals[id as usize].ty,
+            Binding::Value(_, t) => t,
+            Binding::Lambda { ty, .. } => ty,
+        }
+    }
+
+    /// Records every item's own name, so hovering a declaration shows it.
+    fn index_declarations(&mut self) {
+        if self.index.is_none() {
+            return;
+        }
+        let names: Vec<(Ident, ItemRef)> = self
+            .ast
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                ItemKind::Global(d) | ItemKind::Player(d) => Some(d.name),
+                ItemKind::Const { name, .. } | ItemKind::Enum { name, .. } => Some(*name),
+                ItemKind::Fn(f) => Some(f.name),
+                _ => None,
+            })
+            .filter_map(|n| self.items.get(&n.sym).map(|r| (n, *r)))
+            .collect();
+        for (n, r) in names {
+            // Only the declaration that won (duplicates are errors).
+            self.note_item(n.span, r);
+        }
+        let variants: Vec<(Ident, Ident, Option<f64>)> = self
+            .ast
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                ItemKind::Enum { name, variants } => Some((name, variants)),
+                _ => None,
+            })
+            .flat_map(|(name, vs)| {
+                let ei = match self.items.get(&name.sym) {
+                    Some(ItemRef::Enum(e)) => Some(*e),
+                    _ => None,
+                };
+                vs.iter().map(move |v| (*name, v.name, ei))
+            })
+            .map(|(en, v, ei)| {
+                let val = ei.and_then(|e| {
+                    self.enums[e as usize]
+                        .variants
+                        .iter()
+                        .find(|(s, _)| *s == v.sym)
+                        .map(|(_, x)| *x)
+                });
+                (en, v, val)
+            })
+            .collect();
+        for (en, v, val) in variants {
+            let (a, b) = (self.name(en.sym).to_string(), self.name(v.sym).to_string());
+            self.note_variant(v.span, &a, &b, Some(v.span), val);
+        }
+        let events: Vec<(Span, String)> = self
+            .ast
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                ItemKind::Rule(r) => r.event.as_ref(),
+                _ => None,
+            })
+            .map(|e| {
+                (
+                    e.name.span,
+                    Self::event_alias(self.name(e.name.sym)).to_string(),
+                )
+            })
+            .collect();
+        for (s, e) in events {
+            self.note_event(s, &e);
+        }
+    }
+
+    /// Hover text of a constant: its declaration and type.
+    pub(crate) fn const_detail(&self, ci: u16) -> Option<(Span, String)> {
+        let (item, state) = *self.consts.get(ci as usize)?;
+        let ItemKind::Const { name, ty, value } = &self.ast.items[item].kind else {
+            return None;
+        };
+        let t = match (state, ty) {
+            (ConstState::Done(_, t), _) => self.ty_str(t),
+            (_, Some(t)) => self.sm.snippet(t.span).to_string(),
+            _ => "?".into(),
+        };
+        let v = self.sm.snippet(self.ast.expr(*value).span);
+        Some((
+            name.span,
+            format!("const {}: {t} = {v}", self.name(name.sym)),
+        ))
     }
 
     /// Creates a new local in the current body's storage context.
@@ -444,7 +602,7 @@ impl<'a> Lowerer<'a> {
         self.emit(stmt);
     }
 
-    fn begin_body(&mut self, ctx: Context) -> u32 {
+    pub(crate) fn begin_body(&mut self, ctx: Context) -> u32 {
         self.owner_counter += 1;
         self.owner = self.owner_counter;
         self.ctx = ctx;
@@ -460,7 +618,7 @@ impl<'a> Lowerer<'a> {
         self.owner
     }
 
-    fn end_body(&mut self) -> Vec<Stmt> {
+    pub(crate) fn end_body(&mut self) -> Vec<Stmt> {
         while !self.scopes.is_empty() {
             self.pop_scope();
         }
@@ -1141,6 +1299,7 @@ impl<'a> Lowerer<'a> {
                 conditions,
                 actions,
                 disabled,
+                origin: Some(item.span),
             });
         }
     }
@@ -1225,6 +1384,7 @@ impl<'a> Lowerer<'a> {
                 conditions: Vec::new(),
                 actions,
                 disabled,
+                origin: Some(item.span),
             });
         }
     }
@@ -1308,6 +1468,7 @@ impl<'a> Lowerer<'a> {
                     conditions: Vec::new(),
                     actions,
                     disabled: false,
+                    origin: None,
                 });
             }
         }

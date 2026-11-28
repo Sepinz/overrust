@@ -21,8 +21,9 @@ game, in the same infix form the game itself exports.
 
 ## Why OverRust
 
-* **Fast.** A single ~800 KB native binary with no runtime and no
-  dependencies. A 16,500-line, 1,500-rule program compiles in about 18 ms
+* **Fast.** A single ~1.5 MB native binary (compiler, simulator,
+  profiler, decompiler, formatter and language server) with no runtime and
+  no dependencies. A 16,500-line, 1,500-rule program compiles in about 18 ms
   (see [docs/STATUS.md](docs/STATUS.md) for how that is measured; competitor
   benchmarks are still to come).
 * **Small output.** Constant folding, inlined functions, and dead-branch
@@ -45,7 +46,21 @@ overrust cost main.ovr                 # profiler: costliest rules, conditions, 
 overrust simulate main.ovr             # run it headless: actions on the game, work per tick
 overrust decompile game.ow -o game.ovr   # Workshop text to OverRust
 overrust fmt src/*.ovr                 # format in place (--check: list unformatted files)
+overrust lsp                           # language server (editors start it)
 ```
+
+New to OverRust? [docs/getting-started.md](docs/getting-started.md) goes
+from installing to a program running in game, and [examples/](examples)
+has programs to start from.
+
+## Editor
+
+The [VS Code extension](editors/vscode/README.md) gives errors as you type,
+quick fixes, hover, completion, signature help, go to definition, rename,
+formatting and an outline, all answered by the compiler itself
+(`overrust lsp`), plus a command that compiles and copies the result for
+the game. Other editors can run `overrust lsp` as a standard language
+server.
 
 Options: `--no-opt`, `--verbose-syntax` (function-call form instead of
 infix), `--experimental <list>` (optimisations that rely on game behaviour
@@ -71,6 +86,7 @@ Requires Rust 1.85+ (edition 2024).
 
 | | |
 |---|---|
+| [docs/getting-started.md](docs/getting-started.md) | Install, first program, the everyday commands |
 | [docs/language.md](docs/language.md) | Language guide |
 | [docs/diagnostics.md](docs/diagnostics.md) | Error and warning codes |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler design and decisions |

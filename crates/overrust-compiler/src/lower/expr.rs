@@ -115,7 +115,8 @@ impl<'a> Lowerer<'a> {
     }
 
     pub fn name_expr(&mut self, ident: Ident, expected: Option<Type>) -> (ExprId, Type) {
-        if let Some(b) = self.lookup(ident.sym) {
+        if let Some((b, decl)) = self.lookup_decl(ident.sym) {
+            self.note_binding(ident, b, decl);
             return match b {
                 Binding::Local(id) => (self.read_local(id), self.locals[id as usize].ty),
                 Binding::Value(e, t) => (e, t),
@@ -135,6 +136,9 @@ impl<'a> Lowerer<'a> {
                     (self.b.value0(v), ty)
                 }
             };
+        }
+        if let Some(r) = self.items.get(&ident.sym).copied() {
+            self.note_item(ident.span, r);
         }
         match self.items.get(&ident.sym).copied() {
             Some(ItemRef::Global(i)) => {
@@ -177,6 +181,7 @@ impl<'a> Lowerer<'a> {
         {
             let eid = overrust_catalog::EnumId(e);
             if let Some(v) = self.find_variant(eid, &n) {
+                self.note_catalog_variant(ident.span, eid, v);
                 return (self.b.literal(eid, v), Type::of(Base::Literal(e)));
             }
         }
@@ -184,6 +189,7 @@ impl<'a> Lowerer<'a> {
         if let Some(vid) = self.cat.value_by_ident(&n) {
             let f = self.cat.value(vid);
             if f.params.is_empty() {
+                self.note_catalog(ident.span, None, Some(vid));
                 return (self.b.value0(vid), Type::from_catalog(f.ret));
             }
             self.err("E0409", format!("`{n}` takes arguments"), ident.span)
@@ -245,9 +251,12 @@ impl<'a> Lowerer<'a> {
         let var_name = self.name(var.sym).to_string();
         // User enum
         if let Some(ItemRef::Enum(ei)) = self.items.get(&en.sym).copied() {
+            self.note_item(en.span, ItemRef::Enum(ei));
             let ue = &self.enums[ei as usize];
             if let Some((_, v)) = ue.variants.iter().find(|(s, _)| *s == var.sym) {
                 let v = *v;
+                let decl = self.variant_span(en.sym, var.sym);
+                self.note_variant(var.span, &en_name, &var_name, decl, Some(v));
                 return (self.b.num(v), Type::of(Base::Enum(ei)));
             }
             let cands: Vec<String> = ue
@@ -295,6 +304,7 @@ impl<'a> Lowerer<'a> {
             }
             return (self.b.null(), Type::ERROR);
         };
+        self.note_catalog_variant(var.span, eid, v);
         let lit = self.b.literal(eid, v);
         let sp = self.sp;
         // Constant enums are wrapped by their value (`Hero(Ana)`).
@@ -508,6 +518,7 @@ impl<'a> Lowerer<'a> {
                     span,
                 );
             }
+            self.note_item(field.span, ItemRef::Player(pi));
             let p = &self.players[pi as usize];
             let (idx, ty) = (p.idx, p.ty);
             return (self.b.add(Expr::Player(b, idx)), ty);

@@ -125,6 +125,9 @@ pub struct Rule {
     pub conditions: Vec<ExprId>,
     pub actions: Vec<Stmt>,
     pub disabled: bool,
+    /// The source item this rule was compiled from (a rule or a
+    /// subroutine), for reports; `None` for generated rules.
+    pub origin: Option<overrust_syntax::Span>,
 }
 
 /// A complete Workshop program.

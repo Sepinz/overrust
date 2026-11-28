@@ -211,6 +211,24 @@ fn behaviour_difference(
 
 fn compiles_without_panic(src: &str) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
+        // The language server's analysis lowers even trees with syntax
+        // errors; its index must stay inside the source.
+        let mut sm = overrust_syntax::SourceMap::new();
+        let root = sm.add("fuzz.ovr", src);
+        let a = overrust_compiler::analyze(&mut sm, root, &overrust_compiler::MemLoader::default());
+        let end = sm.file(root).end();
+        for r in &a.index.refs {
+            assert!(
+                r.span.lo <= r.span.hi && r.span.hi <= end,
+                "index span {:?} outside the source",
+                r.span
+            );
+            assert!(
+                r.decl.is_none_or(|d| d.hi <= end),
+                "declaration {:?} outside the source",
+                r.decl
+            );
+        }
         let (c, _) = compile_str("fuzz.ovr", src, Options::default());
         // The Workshop parser reads back exactly what the compiler wrote.
         if let Some(text) = c.output {

@@ -88,6 +88,7 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
             conditions: Vec::new(),
             actions: best,
             disabled: false,
+            origin: None,
         });
         added += 1;
     }
@@ -514,6 +515,7 @@ mod tests {
                     conditions: Vec::new(),
                     actions: block(&mut r, &pool, &k, 0, false),
                     disabled: false,
+                    origin: None,
                 })
                 .collect();
             p.rules = rules.clone();

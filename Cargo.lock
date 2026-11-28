@@ -15,6 +15,7 @@ version = "0.1.0"
 dependencies = [
  "overrust-catalog",
  "overrust-compiler",
+ "overrust-lsp",
  "overrust-syntax",
  "overrust-workshop",
 ]
@@ -26,6 +27,15 @@ dependencies = [
  "overrust-catalog",
  "overrust-syntax",
  "overrust-workshop",
+]
+
+[[package]]
+name = "overrust-lsp"
+version = "0.1.0"
+dependencies = [
+ "overrust-catalog",
+ "overrust-compiler",
+ "overrust-syntax",
 ]
 
 [[package]]

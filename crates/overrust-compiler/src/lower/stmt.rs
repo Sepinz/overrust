@@ -161,12 +161,12 @@ impl<'a> Lowerer<'a> {
         let ty = declared.unwrap_or(t);
         // Immutable constants need no variable at all.
         if crate::opt::is_constant(&self.b, v) && !self.assigned_later(name.sym) {
-            self.bind(name.sym, Binding::Value(v, ty));
+            self.bind_at(name, Binding::Value(v, ty), false);
             return;
         }
         let l = self.new_local(name.sym, ty);
         self.write_local(l, v);
-        self.bind(name.sym, Binding::Local(l));
+        self.bind_at(name, Binding::Local(l), false);
     }
 
     /// Conservative: is `sym` the target of any assignment in the current body?
@@ -225,7 +225,8 @@ impl<'a> Lowerer<'a> {
         match &self.ast.expr(e).kind {
             ExprKind::Paren(inner) => self.place(*inner),
             ExprKind::Name(id) => {
-                if let Some(b) = self.lookup(id.sym) {
+                if let Some((b, decl)) = self.lookup_decl(id.sym) {
+                    self.note_binding(*id, b, decl);
                     return match b {
                         Binding::Local(l) => Some(Place {
                             base: PlaceBase::Local(l),
@@ -239,6 +240,9 @@ impl<'a> Lowerer<'a> {
                             None
                         }
                     };
+                }
+                if let Some(r) = self.items.get(&id.sym).copied() {
+                    self.note_item(id.span, r);
                 }
                 match self.items.get(&id.sym).copied() {
                     Some(ItemRef::Global(g)) => {
@@ -281,6 +285,9 @@ impl<'a> Lowerer<'a> {
                 }
             }
             ExprKind::Field { base, field } => {
+                if let Some(r @ ItemRef::Player(_)) = self.items.get(&field.sym).copied() {
+                    self.note_item(field.span, r);
+                }
                 let Some(ItemRef::Player(p)) = self.items.get(&field.sym).copied() else {
                     let n = self.name(field.sym).to_string();
                     self.err(
@@ -614,7 +621,7 @@ impl<'a> Lowerer<'a> {
                     None => self.b.num(1.0),
                 };
                 let l = self.new_local(var.sym, Type::NUMBER);
-                self.bind(var.sym, Binding::Local(l));
+                self.bind_at(var, Binding::Local(l), false);
                 let body = self.loop_body(body);
                 let (player, v) = self.for_var(l);
                 self.touch_local(l);
@@ -661,7 +668,7 @@ impl<'a> Lowerer<'a> {
                 let via = self.sp.value_in_array;
                 let elem = self.b.value(via, &[arr, ir]);
                 self.push_scope();
-                self.bind(var.sym, Binding::Value(elem, at.elem()));
+                self.bind_at(var, Binding::Value(elem, at.elem()), false);
                 let body = self.loop_body(body);
                 // `elem` reads `__i` (and `__iter`) without `read_local`.
                 self.touch_local(i);

@@ -1,0 +1,9 @@
+//! Where the zone is and who holds it.
+
+pub const CENTER: Vector = vector(0, 0, 0);
+pub const RADIUS: Number = 8;
+
+/// How many living players of `team` stand in the zone.
+pub fn holders(team: Team) -> Number {
+    players_within_radius(CENTER, RADIUS, team).filter(|p| p.is_alive()).len()
+}

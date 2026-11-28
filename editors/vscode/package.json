@@ -1,0 +1,134 @@
+{
+  "name": "overrust",
+  "displayName": "OverRust",
+  "description": "OverRust for the Overwatch Workshop: diagnostics, navigation, completion, formatting and one-command export to the game",
+  "version": "0.1.0",
+  "publisher": "overrust",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/overrust/overrust"
+  },
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters",
+    "Snippets"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:overrust"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "overrust",
+        "aliases": [
+          "OverRust",
+          "overrust"
+        ],
+        "extensions": [
+          ".ovr"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "overrust",
+        "scopeName": "source.overrust",
+        "path": "./syntaxes/overrust.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "overrust",
+        "path": "./snippets/overrust.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "overrust.copyWorkshop",
+        "title": "OverRust: Compile and Copy Workshop Code"
+      },
+      {
+        "command": "overrust.cost",
+        "title": "OverRust: Show Cost Profile"
+      },
+      {
+        "command": "overrust.simulate",
+        "title": "OverRust: Simulate"
+      },
+      {
+        "command": "overrust.restart",
+        "title": "OverRust: Restart Language Server"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "overrust.copyWorkshop",
+          "when": "editorLangId == overrust",
+          "group": "navigation"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "overrust.copyWorkshop",
+        "key": "ctrl+shift+b",
+        "mac": "cmd+shift+b",
+        "when": "editorLangId == overrust"
+      }
+    ],
+    "configuration": {
+      "title": "OverRust",
+      "properties": {
+        "overrust.path": {
+          "type": "string",
+          "default": "overrust",
+          "description": "The overrust executable: a name on PATH or a full path."
+        },
+        "overrust.goal": {
+          "type": "string",
+          "default": "balanced",
+          "description": "What optimisations may trade elements for when compiling: size, balanced, speed, or a number."
+        },
+        "overrust.simulateSeconds": {
+          "type": "number",
+          "default": 10,
+          "description": "How many game seconds Simulate and Cost Profile run."
+        },
+        "overrust.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Log the messages between VS Code and the language server."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[overrust]": {
+        "editor.formatOnSave": true
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "vscode-jsonrpc": "^8.2.1",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.2.0"
+  },
+  "scripts": {
+    "test:grammar": "node test/grammar.js syntaxes/overrust.tmLanguage.json ../../crates/overrust-compiler/tests/cases/tour.ovr ../../verify/verify.ovr",
+    "test:server": "node test/server.js"
+  }
+}

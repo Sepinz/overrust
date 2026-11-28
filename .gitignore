@@ -7,3 +7,5 @@
 /bench/ostw-harness/obj
 /bench/ostw-harness/bin
 .wright/
+/editors/vscode/node_modules
+*.vsix

@@ -1,0 +1,602 @@
+//! The server driven through its real transport: framed JSON-RPC in, framed
+//! JSON-RPC out.
+
+use overrust_lsp::json::{Json, obj, parse};
+use overrust_lsp::text::{Encoding, position, uri_of_path};
+use std::path::{Path, PathBuf};
+
+const TOUR: &str = include_str!("../../overrust-compiler/tests/cases/tour.ovr");
+const UNKNOWN: &str = include_str!("../../overrust-compiler/tests/cases/unknown.err.ovr");
+
+fn frame(msg: &Json) -> String {
+    let body = msg.to_string();
+    format!("Content-Length: {}\r\n\r\n{body}", body.len())
+}
+
+/// Splits the server's output into messages.
+fn messages(out: &[u8]) -> Vec<Json> {
+    let s = std::str::from_utf8(out).unwrap();
+    let mut rest = s;
+    let mut list = Vec::new();
+    while let Some(i) = rest.find("Content-Length: ") {
+        let after = &rest[i + 16..];
+        let (n, body) = after.split_once("\r\n\r\n").unwrap();
+        let n: usize = n.trim().parse().unwrap();
+        list.push(parse(&body[..n]).unwrap());
+        rest = &body[n..];
+    }
+    list
+}
+
+struct Session {
+    input: String,
+    next: u32,
+}
+
+impl Session {
+    fn new(utf8: bool) -> Session {
+        let mut s = Session {
+            input: String::new(),
+            next: 0,
+        };
+        let encs: Vec<Json> = if utf8 {
+            vec!["utf-8".into(), "utf-16".into()]
+        } else {
+            vec!["utf-16".into()]
+        };
+        let caps = obj([("general", obj([("positionEncodings", Json::Arr(encs))]))]);
+        s.request("initialize", obj([("capabilities", caps)]));
+        s.notify("initialized", obj([]));
+        s
+    }
+
+    fn notify(&mut self, method: &str, params: Json) {
+        let m = obj([
+            ("jsonrpc", "2.0".into()),
+            ("method", method.into()),
+            ("params", params),
+        ]);
+        self.input.push_str(&frame(&m));
+    }
+
+    fn request(&mut self, method: &str, params: Json) -> u32 {
+        self.next += 1;
+        let m = obj([
+            ("jsonrpc", "2.0".into()),
+            ("id", self.next.into()),
+            ("method", method.into()),
+            ("params", params),
+        ]);
+        self.input.push_str(&frame(&m));
+        self.next
+    }
+
+    fn open(&mut self, uri: &str, text: &str) {
+        let doc = obj([
+            ("uri", uri.into()),
+            ("languageId", "overrust".into()),
+            ("version", 1u32.into()),
+            ("text", text.into()),
+        ]);
+        self.notify("textDocument/didOpen", obj([("textDocument", doc)]));
+    }
+
+    /// A request at the byte offset of `needle` (plus `delta`) in `text`.
+    fn at(
+        &mut self,
+        method: &str,
+        uri: &str,
+        text: &str,
+        needle: &str,
+        delta: usize,
+        extra: Vec<(&str, Json)>,
+    ) -> u32 {
+        let off = text.find(needle).unwrap_or_else(|| panic!("{needle}")) + delta;
+        let (line, character) = position(text, off, Encoding::Utf16);
+        let mut kv = vec![
+            ("textDocument".to_string(), obj([("uri", uri.into())])),
+            (
+                "position".to_string(),
+                obj([("line", line.into()), ("character", character.into())]),
+            ),
+        ];
+        kv.extend(extra.into_iter().map(|(k, v)| (k.to_string(), v)));
+        self.request(method, Json::Obj(kv))
+    }
+
+    /// Ends the session and returns what the server wrote, and whether it
+    /// exited cleanly.
+    fn finish(mut self) -> (Vec<Json>, bool) {
+        self.request("shutdown", Json::Null);
+        self.notify("exit", Json::Null);
+        let mut out = Vec::new();
+        let clean = overrust_lsp::run(self.input.as_bytes(), &mut out).unwrap();
+        (messages(&out), clean)
+    }
+}
+
+fn response(msgs: &[Json], id: u32) -> &Json {
+    msgs.iter()
+        .find(|m| m.get("id").as_u32() == Some(id))
+        .unwrap_or_else(|| panic!("no response {id}"))
+        .get("result")
+}
+
+fn diagnostics_for<'a>(msgs: &'a [Json], uri: &str) -> &'a [Json] {
+    msgs.iter()
+        .rev()
+        .find(|m| {
+            m.get("method").as_str() == Some("textDocument/publishDiagnostics")
+                && m.at(&["params", "uri"]).as_str() == Some(uri)
+        })
+        .map_or(&[], |m| m.at(&["params", "diagnostics"]).as_arr())
+}
+
+/// A fresh directory for a test's files.
+fn scratch(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("overrust-lsp-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    overrust_lsp::text::normal(&d)
+}
+
+fn uri(dir: &Path, file: &str) -> String {
+    uri_of_path(&dir.join(file))
+}
+
+#[test]
+fn initialize_negotiates_the_position_encoding() {
+    for (utf8, want) in [(true, "utf-8"), (false, "utf-16")] {
+        let (msgs, clean) = Session::new(utf8).finish();
+        assert!(clean);
+        let caps = response(&msgs, 1).get("capabilities");
+        assert_eq!(caps.get("positionEncoding").as_str(), Some(want));
+        assert_eq!(caps.get("hoverProvider").as_bool(), Some(true));
+    }
+}
+
+#[test]
+fn diagnostics_and_quick_fixes() {
+    let d = scratch("diag");
+    let u = uri(&d, "unknown.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, UNKNOWN);
+    let (msgs, _) = {
+        // First learn the diagnostics, then ask for fixes for them.
+        let mut probe = Session::new(false);
+        probe.open(&u, UNKNOWN);
+        probe.finish()
+    };
+    let diags = diagnostics_for(&msgs, &u).to_vec();
+    let codes: Vec<&str> = diags
+        .iter()
+        .filter_map(|d| d.get("code").as_str())
+        .collect();
+    assert_eq!(codes, ["E0410", "E0443", "E0313"], "{diags:?}");
+    assert!(diags.iter().all(|d| d.get("severity").as_u32() == Some(1)));
+    let range0 = diags[0].get("range");
+    assert_eq!(range0.at(&["start", "line"]).as_u32(), Some(2));
+    assert_eq!(range0.at(&["start", "character"]).as_u32(), Some(4));
+    let ctx = obj([("diagnostics", Json::Arr(diags.clone()))]);
+    let id = s.request(
+        "textDocument/codeAction",
+        obj([
+            ("textDocument", obj([("uri", u.as_str().into())])),
+            ("range", range0.clone()),
+            ("context", ctx),
+        ]),
+    );
+    let (msgs, _) = s.finish();
+    let titles: Vec<&str> = response(&msgs, id)
+        .as_arr()
+        .iter()
+        .filter_map(|a| a.get("title").as_str())
+        .collect();
+    assert_eq!(titles, ["Change to `score`", "Change to `big_message`"]);
+}
+
+#[test]
+fn hover_definition_references_and_rename() {
+    let d = scratch("nav");
+    let u = uri(&d, "tour.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, TOUR);
+    let hover_var = s.at("textDocument/hover", &u, TOUR, "kills > 2", 1, vec![]);
+    let hover_cat = s.at("textDocument/hover", &u, TOUR, "heal(", 0, vec![]);
+    let hover_const = s.at("textDocument/hover", &u, TOUR, "p.kills = MAX", 11, vec![]);
+    let hover_local = s.at("textDocument/hover", &u, TOUR, "p.kills", 0, vec![]);
+    let def = s.at("textDocument/definition", &u, TOUR, "bump();", 0, vec![]);
+    let ctx = obj([("includeDeclaration", true.into())]);
+    let refs = s.at(
+        "textDocument/references",
+        &u,
+        TOUR,
+        "kills > MAX",
+        0,
+        vec![("context", ctx)],
+    );
+    let ren = s.at(
+        "textDocument/rename",
+        &u,
+        TOUR,
+        "kills > MAX",
+        0,
+        vec![("newName", "frags".into())],
+    );
+    let bad = s.at(
+        "textDocument/rename",
+        &u,
+        TOUR,
+        "kills > MAX",
+        0,
+        vec![("newName", "loop".into())],
+    );
+    let cat_ren = s.at("textDocument/prepareRename", &u, TOUR, "heal(", 0, vec![]);
+    let (msgs, _) = s.finish();
+
+    let text = |id| {
+        response(&msgs, id)
+            .at(&["contents", "value"])
+            .as_str()
+            .unwrap_or("")
+            .to_string()
+    };
+    assert!(
+        text(hover_var).contains("player kills: Number"),
+        "{}",
+        text(hover_var)
+    );
+    assert!(text(hover_cat).contains("fn heal(") && text(hover_cat).contains("Workshop: `Heal`"));
+    assert!(
+        text(hover_const).contains("const MAX"),
+        "{}",
+        text(hover_const)
+    );
+    assert!(
+        text(hover_local).contains("let p: Player"),
+        "{}",
+        text(hover_local)
+    );
+
+    let bump_decl = TOUR.find("fn bump").unwrap() + 3;
+    let (line, col) = position(TOUR, bump_decl, Encoding::Utf16);
+    let r = response(&msgs, def).get("range");
+    assert_eq!(r.at(&["start", "line"]).as_u32(), Some(line));
+    assert_eq!(r.at(&["start", "character"]).as_u32(), Some(col));
+
+    // `kills` is declared once and used throughout the file (`p.kills`
+    // included, as a player variable).
+    let n = response(&msgs, refs).as_arr().len();
+    let in_source = TOUR.matches("kills").count() - TOUR.matches("{kills}").count();
+    assert!(n >= in_source - 1 && n <= in_source, "{n} of {in_source}");
+    let edits = response(&msgs, ren).at(&["changes", u.as_str()]).as_arr();
+    assert_eq!(edits.len(), n);
+    assert!(
+        edits
+            .iter()
+            .all(|e| e.get("newText").as_str() == Some("frags"))
+    );
+    assert!(response(&msgs, bad).is_null(), "keywords are not names");
+    assert!(
+        response(&msgs, cat_ren).is_null(),
+        "catalog names are not renamed"
+    );
+}
+
+#[test]
+fn completion_and_signature_help() {
+    let d = scratch("complete");
+    let u = uri(&d, "c.ovr");
+    let src = "player kills: Number = 0;\nrule \"R\" on each_player {\n    wait(1, WaitBehavior::);\n    heal(event_player(), );\n    event_player().k;\n    let mine = 2;\n    \n}\n";
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let variants = s.at(
+        "textDocument/completion",
+        &u,
+        src,
+        "WaitBehavior::",
+        14,
+        vec![],
+    );
+    let methods = s.at("textDocument/completion", &u, src, ".k;", 2, vec![]);
+    let general = s.at("textDocument/completion", &u, src, "    \n}", 4, vec![]);
+    let sig = s.at(
+        "textDocument/signatureHelp",
+        &u,
+        src,
+        "heal(event_player(), ",
+        21,
+        vec![],
+    );
+    let sig_wait = s.at("textDocument/signatureHelp", &u, src, "wait(1", 5, vec![]);
+    let (msgs, _) = s.finish();
+
+    let labels = |r: &Json| -> Vec<String> {
+        let list = if r.get("items").is_null() {
+            r.as_arr()
+        } else {
+            r.get("items").as_arr()
+        };
+        list.iter()
+            .filter_map(|i| i.get("label").as_str().map(str::to_string))
+            .collect()
+    };
+    let v = labels(response(&msgs, variants));
+    assert!(v.iter().any(|l| l == "AbortWhenFalse"), "{v:?}");
+    let m = labels(response(&msgs, methods));
+    assert!(m.iter().any(|l| l == "kills") && m.iter().any(|l| l == "is_alive"));
+    let g = labels(response(&msgs, general));
+    for want in ["mine", "kills", "wait", "rule", "Hero"] {
+        assert!(g.iter().any(|l| l == want), "{want} missing");
+    }
+    let h = response(&msgs, sig);
+    assert_eq!(h.get("activeParameter").as_u32(), Some(1));
+    let label = h.get("signatures").as_arr()[0]
+        .get("label")
+        .as_str()
+        .unwrap();
+    assert!(label.starts_with("fn heal(player"), "{label}");
+    assert_eq!(
+        response(&msgs, sig_wait).get("activeParameter").as_u32(),
+        Some(0)
+    );
+}
+
+#[test]
+fn formatting_and_symbols() {
+    let d = scratch("fmt");
+    let u = uri(&d, "f.ovr");
+    let messy = "global  x : Number=1;\nrule \"A\"   { x+=1; }\nfn f(){}\nenum E { A, B }\n";
+    let mut s = Session::new(false);
+    s.open(&u, messy);
+    let doc = obj([("textDocument", obj([("uri", u.as_str().into())]))]);
+    let f = s.request("textDocument/formatting", doc.clone());
+    let syms = s.request("textDocument/documentSymbol", doc);
+    let (msgs, _) = s.finish();
+    let edits = response(&msgs, f).as_arr();
+    assert_eq!(edits.len(), 1);
+    let new = edits[0].get("newText").as_str().unwrap();
+    assert_eq!(
+        overrust_syntax::format::format(new).unwrap(),
+        new,
+        "formatting is stable"
+    );
+    let names: Vec<&str> = response(&msgs, syms)
+        .as_arr()
+        .iter()
+        .filter_map(|s| s.get("name").as_str())
+        .collect();
+    assert_eq!(names, ["x", "A", "f", "E"]);
+    let e = &response(&msgs, syms).as_arr()[3];
+    assert_eq!(e.get("children").as_arr().len(), 2);
+}
+
+#[test]
+fn projects_span_modules() {
+    let d = scratch("mods");
+    std::fs::write(d.join("main.ovr"), "mod util;\nrule \"R\" { bump(); }\n").unwrap();
+    let util = "pub fn bump() { wait(nope); }\n";
+    std::fs::write(d.join("util.ovr"), util).unwrap();
+    let (um, uu) = (uri(&d, "main.ovr"), uri(&d, "util.ovr"));
+    let main = std::fs::read_to_string(d.join("main.ovr")).unwrap();
+    let mut s = Session::new(false);
+    // Opening the module alone checks the program it belongs to.
+    s.open(&uu, util);
+    let def = s.at("textDocument/definition", &um, &main, "bump();", 0, vec![]);
+    let (msgs, _) = s.finish();
+    let diags = diagnostics_for(&msgs, &uu);
+    assert_eq!(diags.len(), 1, "{msgs:?}");
+    assert!(diags[0].get("message").as_str().unwrap().contains("nope"));
+    assert!(diagnostics_for(&msgs, &um).is_empty());
+    let loc = response(&msgs, def);
+    assert_eq!(loc.get("uri").as_str(), Some(uu.as_str()));
+}
+
+#[test]
+fn edits_republish_and_errors_are_reported() {
+    let d = scratch("edit");
+    let u = uri(&d, "e.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, "rule \"R\" { wait(x); }\n");
+    let change = obj([("text", "rule \"R\" { wait(1); }\n".into())]);
+    s.notify(
+        "textDocument/didChange",
+        obj([
+            (
+                "textDocument",
+                obj([("uri", u.as_str().into()), ("version", 2u32.into())]),
+            ),
+            ("contentChanges", Json::Arr(vec![change])),
+        ]),
+    );
+    let unknown = s.request("textDocument/inlayHint", obj([]));
+    let (msgs, clean) = s.finish();
+    assert!(clean);
+    let published: Vec<usize> = msgs
+        .iter()
+        .filter(|m| m.at(&["params", "uri"]).as_str() == Some(u.as_str()))
+        .map(|m| m.at(&["params", "diagnostics"]).as_arr().len())
+        .collect();
+    assert_eq!(published, [1, 0]);
+    let err = msgs
+        .iter()
+        .find(|m| m.get("id").as_u32() == Some(unknown))
+        .unwrap();
+    assert_eq!(err.at(&["error", "code"]).as_f64(), Some(-32601.0));
+}
+
+#[test]
+fn exit_without_shutdown_is_not_clean() {
+    let m = obj([("jsonrpc", "2.0".into()), ("method", "exit".into())]);
+    let mut out = Vec::new();
+    assert!(!overrust_lsp::run(frame(&m).as_bytes(), &mut out).unwrap());
+    // Malformed JSON gets a parse error, and the server carries on.
+    let input = "Content-Length: 3\r\n\r\n{x}".to_string() + &frame(&m);
+    let mut out = Vec::new();
+    overrust_lsp::run(input.as_bytes(), &mut out).unwrap();
+    let msgs = messages(&out);
+    assert_eq!(msgs[0].at(&["error", "code"]).as_f64(), Some(-32700.0));
+}
+
+/// Every request at every position of every prefix of a program: the server
+/// must answer, never panic, whatever half-typed text it is given.
+#[test]
+fn requests_on_partial_text_never_panic() {
+    let d = scratch("partial");
+    let u = uri(&d, "p.ovr");
+    let methods = [
+        "textDocument/hover",
+        "textDocument/definition",
+        "textDocument/completion",
+        "textDocument/signatureHelp",
+        "textDocument/references",
+    ];
+    let cuts: Vec<usize> = TOUR.char_indices().map(|(i, _)| i).step_by(37).collect();
+    for &cut in &cuts {
+        let text = &TOUR[..cut];
+        let mut s = Session::new(false);
+        s.open(&u, text);
+        for (k, (off, _)) in text.char_indices().step_by(23).enumerate() {
+            let (line, character) = position(text, off, Encoding::Utf16);
+            let ctx = obj([("includeDeclaration", true.into())]);
+            s.request(
+                methods[k % methods.len()],
+                obj([
+                    ("textDocument", obj([("uri", u.as_str().into())])),
+                    (
+                        "position",
+                        obj([("line", line.into()), ("character", character.into())]),
+                    ),
+                    ("context", ctx),
+                ]),
+            );
+        }
+        let (msgs, clean) = s.finish();
+        assert!(clean, "cut {cut}");
+        assert!(msgs.iter().all(|m| m.get("error").is_null()), "cut {cut}");
+    }
+}
+
+/// Occurrences of `word` as a whole name in `text`.
+fn whole_words(text: &str, word: &str) -> usize {
+    let b = text.as_bytes();
+    let is_name = |c: u8| c == b'_' || c.is_ascii_alphanumeric();
+    text.match_indices(word)
+        .filter(|(i, _)| {
+            let before = *i == 0 || !is_name(b[i - 1]);
+            let after = b.get(i + word.len()).is_none_or(|&c| !is_name(c));
+            before && after
+        })
+        .count()
+}
+
+/// Rename must reach every use, wherever the name appears: variable
+/// arguments, type annotations, named arguments, and functions nothing
+/// calls yet. A use it missed would be left with the old name.
+#[test]
+fn rename_reaches_every_use() {
+    let d = scratch("rename");
+    let u = uri(&d, "r.ovr");
+    let src = "global score: Number = 0;\nglobal unused_by_rules: Number = 0;\nenum Mode { A, B }\n\
+fn pick(m: Mode) -> Mode { m }\n\
+fn scale(x: Number, factor: Number = 2) -> Number { x * factor }\n\
+fn helper() { unused_by_rules = score + 1; }\n\
+rule \"R\" {\n    let m: Mode = pick(Mode::A);\n    chase_global_var_over_time(score, 10, 2);\n    score = scale(x: score, factor: 3);\n}\n";
+    let cases = [
+        // (name, text the cursor is in, cursor offset in it, new name)
+        ("score", "global score", 7, "points"),
+        ("Mode", "enum Mode", 5, "Phase"),
+        ("factor", "factor: Number", 0, "k"),
+        ("unused_by_rules", "global unused_by_rules", 7, "spare"),
+        ("helper", "fn helper", 3, "aid"),
+    ];
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let ids: Vec<u32> = cases
+        .iter()
+        .map(|(_, at, delta, new)| {
+            s.at(
+                "textDocument/rename",
+                &u,
+                src,
+                at,
+                *delta,
+                vec![("newName", (*new).into())],
+            )
+        })
+        .collect();
+    let clash = s.at(
+        "textDocument/rename",
+        &u,
+        src,
+        "global score",
+        7,
+        vec![("newName", "pick".into())],
+    );
+    let local_clash = s.at(
+        "textDocument/rename",
+        &u,
+        src,
+        "fn scale(x",
+        9,
+        vec![("newName", "factor".into())],
+    );
+    let (msgs, _) = s.finish();
+    for ((name, _, _, _), id) in cases.iter().zip(ids) {
+        let edits = response(&msgs, id).at(&["changes", u.as_str()]).as_arr();
+        assert_eq!(
+            edits.len(),
+            whole_words(src, name),
+            "renaming `{name}`: {edits:?}"
+        );
+    }
+    for id in [clash, local_clash] {
+        let m = msgs
+            .iter()
+            .find(|m| m.get("id").as_u32() == Some(id))
+            .unwrap();
+        assert_eq!(m.at(&["error", "code"]).as_f64(), Some(-32803.0), "{m:?}");
+    }
+}
+
+#[test]
+fn closing_a_module_keeps_the_programs_diagnostics() {
+    let d = scratch("close");
+    std::fs::write(d.join("main.ovr"), "mod part;\nrule \"R\" { go(); }\n").unwrap();
+    std::fs::write(d.join("part.ovr"), "pub fn go() { wait(oops); }\n").unwrap();
+    let (um, up) = (uri(&d, "main.ovr"), uri(&d, "part.ovr"));
+    let main = std::fs::read_to_string(d.join("main.ovr")).unwrap();
+    let part = std::fs::read_to_string(d.join("part.ovr")).unwrap();
+    let mut s = Session::new(false);
+    s.open(&um, &main);
+    s.open(&up, &part);
+    s.notify(
+        "textDocument/didClose",
+        obj([("textDocument", obj([("uri", up.as_str().into())]))]),
+    );
+    let (msgs, _) = s.finish();
+    // The error in the closed module is still reported: main.ovr is open.
+    assert_eq!(diagnostics_for(&msgs, &up).len(), 1);
+}
+
+#[test]
+fn module_declarations_and_cycles() {
+    use overrust_lsp::server::declares_mod;
+    assert!(declares_mod("mod util;", "util"));
+    assert!(declares_mod("  pub   mod  util ;  // x", "util"));
+    assert!(!declares_mod("mod utility;", "util"));
+    assert!(!declares_mod("module util;", "util"));
+    assert!(!declares_mod("// mod util;", "util"));
+    // `a` and `b` include each other: the server must still answer.
+    let d = scratch("cycle");
+    std::fs::write(d.join("a.ovr"), "mod b;\n").unwrap();
+    std::fs::write(d.join("b.ovr"), "mod a;\nrule \"R\" { wait(1); }\n").unwrap();
+    let ub = uri(&d, "b.ovr");
+    let b = std::fs::read_to_string(d.join("b.ovr")).unwrap();
+    let mut s = Session::new(false);
+    s.open(&ub, &b);
+    let h = s.at("textDocument/hover", &ub, &b, "wait", 0, vec![]);
+    let (msgs, clean) = s.finish();
+    assert!(clean);
+    assert!(!response(&msgs, h).is_null());
+}

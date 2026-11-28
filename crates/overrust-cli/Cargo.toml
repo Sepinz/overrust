@@ -14,6 +14,7 @@ overrust-syntax.workspace = true
 overrust-compiler.workspace = true
 overrust-workshop.workspace = true
 overrust-catalog.workspace = true
+overrust-lsp.workspace = true
 
 [lints]
 workspace = true

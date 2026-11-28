@@ -19,6 +19,7 @@ USAGE:
     overrust <COMMAND> <FILE> [OPTIONS]
     overrust fmt [--check] <FILE>...
     overrust decompile <FILE> [-o FILE]
+    overrust lsp
 
 COMMANDS:
     compile   Compile to Workshop text (stdout, or -o FILE)
@@ -34,6 +35,8 @@ COMMANDS:
               files that are not formatted; `-`: stdin to stdout)
     decompile Turn Workshop text (as copied from the game) into OverRust
               source (stdout, or -o FILE; `-` reads stdin)
+    lsp       Run the language server on stdin and stdout (editors start
+              this; see editors/vscode)
 
 OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE
@@ -80,6 +83,7 @@ struct Args {
 
 #[derive(Debug)]
 enum Parsed {
+    Lsp,
     Run(Args),
     Help,
     Version,
@@ -140,6 +144,9 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
     if it.peek().is_some_and(|a| a == "fmt") {
         it.next();
         return parse_fmt(it);
+    }
+    if it.peek().is_some_and(|a| a == "lsp") {
+        return Ok(Parsed::Lsp);
     }
     if it.peek().is_some_and(|a| a == "decompile") {
         it.next();
@@ -248,6 +255,18 @@ fn main() -> ExitCode {
         Ok(Parsed::Run(a)) => run(&a),
         Ok(Parsed::Fmt { files, check }) => fmt(&files, check),
         Ok(Parsed::Decompile { input, output }) => decompile(&input, output.as_deref()),
+        Ok(Parsed::Lsp) => {
+            let stdin = std::io::stdin();
+            match overrust_lsp::run(stdin.lock(), std::io::stdout()) {
+                // The protocol's exit code: 0 only after `shutdown`.
+                Ok(true) => ExitCode::SUCCESS,
+                Ok(false) => ExitCode::FAILURE,
+                Err(e) => {
+                    eprintln!("overrust lsp: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Ok(Parsed::Help) => {
             print!("{USAGE}");
             ExitCode::SUCCESS
@@ -308,6 +327,7 @@ fn run(args: &Args) -> ExitCode {
         Command::Stats => print_stats(&c, start.elapsed()),
         Command::Cost => match cost::report(
             out,
+            &rule_sources(&c, &sm),
             args.seconds,
             &args.opts.goal.name(),
             args.opts.scenarios,
@@ -508,6 +528,24 @@ fn print_stats(c: &Compilation, total: Duration) {
         ms(t.alloc),
         ms(t.emit)
     );
+}
+
+/// Each emitted rule's name and source position (`file:line`).
+fn rule_sources(c: &overrust_compiler::Compilation, sm: &SourceMap) -> Vec<(String, String)> {
+    c.rules
+        .iter()
+        .map(|(name, origin)| {
+            let at = origin
+                .and_then(|sp| {
+                    let f = sm.file(sm.lookup(sp.lo)?);
+                    let (line, _) = f.line_col(sp.lo - f.base);
+                    let base = f.name.rsplit(['/', '\\']).next().unwrap_or(&f.name);
+                    Some(format!("{base}:{}", line + 1))
+                })
+                .unwrap_or_default();
+            (name.clone(), at)
+        })
+        .collect()
 }
 
 #[cfg(test)]

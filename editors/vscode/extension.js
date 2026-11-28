@@ -1,0 +1,102 @@
+// The OverRust extension: starts `overrust lsp` and adds commands that run
+// the compiler on the current file.
+'use strict';
+
+const vscode = require('vscode');
+const { execFile } = require('child_process');
+const path = require('path');
+const { LanguageClient } = require('vscode-languageclient/node');
+
+let client;
+let output;
+
+function config() {
+  return vscode.workspace.getConfiguration('overrust');
+}
+
+function startClient(context) {
+  const command = config().get('path');
+  const server = { command, args: ['lsp'] };
+  client = new LanguageClient(
+    'overrust',
+    'OverRust',
+    { run: server, debug: server },
+    { documentSelector: [{ language: 'overrust' }], outputChannel: output }
+  );
+  return client.start().catch((e) => {
+    vscode.window.showErrorMessage(
+      `Could not start the OverRust language server (${command} lsp): ${e.message}. ` +
+        'Install overrust or set "overrust.path".'
+    );
+  });
+}
+
+/** Runs `overrust <args...> <file>` on the active document after saving it. */
+async function runOnActive(args) {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'overrust') {
+    vscode.window.showWarningMessage('Open an OverRust (.ovr) file first.');
+    return null;
+  }
+  await editor.document.save();
+  const file = editor.document.uri.fsPath;
+  return new Promise((resolve) => {
+    execFile(
+      config().get('path'),
+      [...args, file],
+      { cwd: path.dirname(file), maxBuffer: 64 << 20 },
+      (err, stdout, stderr) => resolve({ err, stdout, stderr, file })
+    );
+  });
+}
+
+async function copyWorkshop() {
+  const r = await runOnActive(['compile', '--color', 'never', '--goal', config().get('goal')]);
+  if (!r) return;
+  if (r.err) {
+    output.appendLine(r.stderr || String(r.err));
+    output.show(true);
+    vscode.window.showErrorMessage('OverRust: the program has errors; see the Problems panel.');
+    return;
+  }
+  await vscode.env.clipboard.writeText(r.stdout);
+  vscode.window.showInformationMessage(
+    `OverRust: Workshop code for ${path.basename(r.file)} copied. In the game, open Workshop and use "Paste Rule Set".`
+  );
+}
+
+async function report(cmd) {
+  const r = await runOnActive([cmd, '--color', 'never', '--seconds', String(config().get('simulateSeconds'))]);
+  if (!r) return;
+  output.clear();
+  output.append(r.stdout);
+  if (r.stderr) output.append(r.stderr);
+  output.show(true);
+}
+
+function activate(context) {
+  output = vscode.window.createOutputChannel('OverRust');
+  context.subscriptions.push(
+    output,
+    vscode.commands.registerCommand('overrust.copyWorkshop', copyWorkshop),
+    vscode.commands.registerCommand('overrust.cost', () => report('cost')),
+    vscode.commands.registerCommand('overrust.simulate', () => report('simulate')),
+    vscode.commands.registerCommand('overrust.restart', async () => {
+      if (client) await client.stop();
+      await startClient(context);
+    }),
+    vscode.workspace.onDidChangeConfiguration(async (e) => {
+      if (e.affectsConfiguration('overrust.path')) {
+        if (client) await client.stop();
+        await startClient(context);
+      }
+    })
+  );
+  return startClient(context);
+}
+
+function deactivate() {
+  return client ? client.stop() : undefined;
+}
+
+module.exports = { activate, deactivate };

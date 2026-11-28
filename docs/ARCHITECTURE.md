@@ -18,20 +18,25 @@ code and this file together.
 | `overrust-catalog` | The Workshop's actions, values, events and enums, as `.def` data files |
 | `overrust-workshop` | Workshop IR, hash-consing builder, element counter, text emitter, text parser |
 | `overrust-compiler` | Name resolution, type checking, lowering, optimisation, allocation |
+| `overrust-lsp` | The language server (`overrust lsp`): protocol, documents, editor features |
 | `overrust-cli` | The `overrust` binary |
 
 The direction of dependencies is strict: `syntax` and `catalog` know nothing
 of each other; `workshop` depends on `catalog`, and on `syntax` only for
-spans and diagnostics; `compiler` ties them together. A future language server, decompiler and simulator reuse the
-lower crates without the CLI.
+spans and diagnostics; `compiler` ties them together. The language server, decompiler and
+simulator reuse the lower crates without the CLI. The VS Code extension
+(`editors/vscode`) is a thin client of `overrust lsp`.
 
 ## Decisions
 
 ### D1. No external dependencies (so far)
-The binary stays small (about 800 KB), builds fast, and has no supply-chain
+The binary stays small (about 1.5 MB with everything, the language server 180 KB of it), builds fast, and has no supply-chain
 surface. The few things we would take from crates (a fast hasher, colours,
-arg parsing) are small to write. Revisit only for something hard: an LSP
-transport, or a fuzzing harness that needs `cargo-fuzz`.
+arg parsing) are small to write. Revisit only for something hard, such as
+a fuzzing harness that needs `cargo-fuzz`. The LSP transport turned out
+not to be hard (D24). The VS Code extension is JavaScript and uses
+Microsoft's `vscode-languageclient`, as every VS Code extension does; it is
+not part of the binary.
 
 ### D2. Catalog as data, parsed at startup
 The Workshop's ~500 functions and their signatures live in
@@ -247,6 +252,32 @@ ordering, which changes no elements, uses each scenario's exact cost and
 changes an order only when no scenario gets worse. The scenarios are
 named and selectable, so a mode with a known typical game can say so.
 
+### D24. The editor asks the compiler
+The language server has no resolver or checker of its own. Diagnostics
+come from a full `compile()`, so the editor shows exactly what `overrust
+check` shows. Hover, definition, references, highlights and rename read
+a **semantic index** that lowering records as it resolves names
+(`compiler/src/index.rs`): each name's span, its declaration, its kind,
+and the type or signature the checker found. A second resolver would
+drift from the compiler; this one cannot. `analyze()` lowers even a tree
+with syntax errors (dropping its checking diagnostics, which would be
+spurious), so navigation keeps working while a line is half typed; the
+fuzzer runs it on every mutated program and checks the index stays in
+the source. Inlined functions are lowered only where they are called, so
+`analyze()` also lowers each one once on its own, keeping only what it
+adds to the index: otherwise the names in a function nothing calls yet
+would be missing, and a rename would leave them behind. A rename is
+refused when the new name is already an item, or a local or parameter of
+the same item.
+
+The transport is JSON-RPC with `Content-Length` framing, hand-written in
+about 900 lines with its own JSON parser (depth-limited): D1 holds.
+Positions are UTF-16 unless the client offers UTF-8. A file belongs to the
+program whose root declares it with `mod`, found by walking up sibling
+files, so opening a module checks the whole program. Every request
+re-analyses the program: 25 to 30 ms on the 16,500-line stress file, so no
+cache yet (`cargo run --release -p overrust-lsp --example latency`).
+
 ### D17. The decompiler builds an AST and lets the compiler type it
 `decompile.rs` turns the IR into the syntax tree and prints it with the
 shared printer, so its output is formatted by construction. One Workshop
@@ -295,6 +326,18 @@ enum names get a `_` suffix.
   evaluate to the same value before and after constant folding.
 * **Differential tests run in three worlds** (two, four and twelve
   players): behaviour that differs only with many or few players shows.
+* **Language server** (`overrust-lsp/tests/protocol.rs`): the server is
+  driven through its real transport: diagnostics and quick fixes, hover,
+  definition, references, rename, completion, signature help, formatting,
+  symbols, multi-file programs, edits, shutdown; and every request at
+  positions across every prefix of a program, which must be answered
+  without an error. `editors/vscode/test/server.js` drives the release
+  binary with VS Code's own JSON-RPC library, so framing and UTF-16
+  columns are checked by code the server does not share;
+  `test/grammar.js` tokenizes the repository's programs with the
+  extension's grammar.
+* **Examples** (`tests/examples.rs`): every program in `examples/`
+  compiles with no diagnostic at all, is formatted, and reads back.
 * **Performance baseline** (`tests/perf_baseline.rs`): elements and
   simulated work of reference programs per goal must not get worse.
 * **Conformance** (`tests/conformance.rs`): the simulator runs the

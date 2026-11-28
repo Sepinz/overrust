@@ -1,0 +1,51 @@
+# OverRust for VS Code
+
+Editor support for [OverRust](../../README.md), the Rust-inspired language
+for the Overwatch Workshop.
+
+* **Diagnostics as you type**, the same ones `overrust check` prints, with
+  quick fixes for misspelt names.
+* **Hover** for types, signatures, doc comments and the Workshop name of
+  every action and value.
+* **Go to definition, find references, highlights and rename** across the
+  files of a program (`mod` included).
+* **Completion** for variables, functions, catalog actions and values,
+  `Enum::` variants, `.` methods and `on` events; **signature help** while
+  typing arguments.
+* **Formatting** (on save by default) and an **outline** of each file.
+* **Commands:** *Compile and Copy Workshop Code* (`Ctrl+Shift+B`, or the
+  button in the editor title) puts the compiled program on the clipboard,
+  ready for *Paste Rule Set* in the game. *Show Cost Profile* and
+  *Simulate* show `overrust cost` and `overrust simulate` for the file.
+
+Everything comes from the `overrust` executable (`overrust lsp`), so the
+editor and the compiler always agree.
+
+## Install
+
+1. Build or download `overrust` and put it on your `PATH` (or set
+   `overrust.path` to its full path).
+2. Build and install the extension:
+
+   ```text
+   cd editors/vscode
+   npm install
+   npx @vscode/vsce package
+   code --install-extension overrust-0.1.0.vsix
+   ```
+
+## Settings
+
+| Setting | Default | |
+|---|---|---|
+| `overrust.path` | `overrust` | The executable. |
+| `overrust.goal` | `balanced` | `--goal` for *Compile and Copy*. |
+| `overrust.simulateSeconds` | `10` | Game seconds *Simulate* and *Cost Profile* run. |
+| `overrust.trace.server` | `off` | Log protocol messages to the *OverRust* output. |
+
+## Tests
+
+```text
+npm run test:grammar    # tokenizes the repository's programs with this grammar
+npm run test:server     # drives `overrust lsp` with VS Code's JSON-RPC library
+```

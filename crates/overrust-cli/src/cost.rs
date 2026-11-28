@@ -27,6 +27,24 @@ const VALUE_WEIGHT: f64 = 0.25;
 /// Rows of each ranking.
 const TOP: usize = 10;
 
+/// Where each rule came from in the source (`file:line`), by rule index;
+/// empty when unknown.
+struct Places(Vec<String>);
+
+impl Places {
+    fn of(&self, i: usize) -> &str {
+        self.0.get(i).map_or("", String::as_str)
+    }
+
+    /// The place as a suffix for a bracketed note: `, file:line`.
+    fn note(&self, i: usize) -> String {
+        match self.of(i) {
+            "" => String::new(),
+            p => format!(", {p}"),
+        }
+    }
+}
+
 struct Run {
     scenario: &'static Scenario,
     outcome: Outcome,
@@ -35,12 +53,29 @@ struct Run {
 }
 
 /// Profiles Workshop text in each scenario and renders the report.
-pub fn report(text: &str, seconds: f64, goal: &str, set: ScenarioSet) -> Result<String, String> {
+///
+/// `sources` names, for each rule of the text in order, the rule and where
+/// it is in the source (as the compiler reports them); rules are matched by
+/// name, so a list that does not fit the text is ignored.
+pub fn report(
+    text: &str,
+    sources: &[(String, String)],
+    seconds: f64,
+    goal: &str,
+    set: ScenarioSet,
+) -> Result<String, String> {
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
     if d.has_errors() {
         return Err("the compiled program could not be read back".into());
     }
+    let fits = sources.len() == p.rules.len()
+        && sources.iter().zip(&p.rules).all(|((n, _), r)| *n == r.name);
+    let places = Places(if fits {
+        sources.iter().map(|(_, at)| at.clone()).collect()
+    } else {
+        Vec::new()
+    });
     let ticks = (seconds / TICK).round().clamp(1.0, 1e7) as u32;
     let runs: Vec<Run> = set
         .list()
@@ -58,9 +93,9 @@ pub fn report(text: &str, seconds: f64, goal: &str, set: ScenarioSet) -> Result<
         .collect();
     let mut s = String::new();
     summary(&mut s, &p, &runs, goal);
-    rules(&mut s, &p, &runs);
-    conditions(&mut s, &p, &runs);
-    actions(&mut s, &p, &runs);
+    rules(&mut s, &p, &runs, &places);
+    conditions(&mut s, &p, &runs, &places);
+    actions(&mut s, &p, &runs, &places);
     advice(&mut s, &p, &runs);
     Ok(s)
 }
@@ -131,7 +166,7 @@ fn heaviest<T: Copy>(
         .max_by(|a, b| a.0.total_cmp(&b.0))
 }
 
-fn rules(s: &mut String, p: &Program, runs: &[Run]) {
+fn rules(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
     let counter = overrust_workshop::count::Counter::new(p);
     let mut rows = Vec::new();
     for (i, r) in p.rules.iter().enumerate() {
@@ -156,15 +191,16 @@ fn rules(s: &mut String, p: &Program, runs: &[Run]) {
     }
     let _ = writeln!(
         s,
-        "\nbusiest rules, per second in their heaviest scenario\n  {:<28} {:>9} {:>9} {:>9} {:>11} {:>11} {:>8}  scenario",
-        "rule", "work", "actions", "values", "cond checks", "cond values", "elements"
+        "\nbusiest rules, per second in their heaviest scenario\n  {:<28} {:>9} {:>9} {:>9} {:>11} {:>11} {:>8}  {:<9} source",
+        "rule", "work", "actions", "values", "cond checks", "cond values", "elements", "scenario"
     );
     for (u, (a, v, c, cv), k, i, el) in rows.into_iter().take(TOP) {
         let _ = writeln!(
             s,
-            "  {:<28} {u:>9.1} {a:>9.1} {v:>9.1} {c:>11.1} {cv:>11.1} {el:>8}  {}",
+            "  {:<28} {u:>9.1} {a:>9.1} {v:>9.1} {c:>11.1} {cv:>11.1} {el:>8}  {:<9} {}",
             short(&p.rules[i].name, 28),
-            runs[k].scenario.name
+            runs[k].scenario.name,
+            places.of(i)
         );
     }
     let _ = writeln!(
@@ -173,7 +209,7 @@ fn rules(s: &mut String, p: &Program, runs: &[Run]) {
     );
 }
 
-fn conditions(s: &mut String, p: &Program, runs: &[Run]) {
+fn conditions(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
     let mut rows = Vec::new();
     for (i, r) in p.rules.iter().enumerate() {
         for (j, &c) in r.conditions.iter().enumerate() {
@@ -203,16 +239,17 @@ fn conditions(s: &mut String, p: &Program, runs: &[Run]) {
     for (v, (checks, per, f), k, i, c) in rows.into_iter().take(TOP) {
         let _ = writeln!(
             s,
-            "  {:<22} {v:>9.1} {checks:>8.1} {per:>9.1} {:>5.0}%  {}   [{}]",
+            "  {:<22} {v:>9.1} {checks:>8.1} {per:>9.1} {:>5.0}%  {}   [{}{}]",
             short(&p.rules[i].name, 22),
             f * 100.0,
             short(&text(p, c), 60),
-            runs[k].scenario.name
+            runs[k].scenario.name,
+            places.note(i)
         );
     }
 }
 
-fn actions(s: &mut String, p: &Program, runs: &[Run]) {
+fn actions(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
     let mut rows = Vec::new();
     for (i, r) in p.rules.iter().enumerate() {
         if r.disabled {
@@ -242,11 +279,12 @@ fn actions(s: &mut String, p: &Program, runs: &[Run]) {
     for (u, (n, v), k, i, j, label) in rows.into_iter().take(TOP) {
         let _ = writeln!(
             s,
-            "  {:<22} {:>4} {u:>9.1} {n:>9.1} {v:>9.1}  {}   [{}]",
+            "  {:<22} {:>4} {u:>9.1} {n:>9.1} {v:>9.1}  {}   [{}{}]",
             short(&p.rules[i].name, 22),
             j + 1,
             short(&label, 60),
-            runs[k].scenario.name
+            runs[k].scenario.name,
+            places.note(i)
         );
     }
 }
@@ -516,7 +554,16 @@ rule("Poll")
 
     #[test]
     fn the_report_ranks_costs_and_suggests_changes() {
-        let r = report(SRC, 5.0, "balanced", ScenarioSet::default()).expect("report");
+        let sources = [
+            ("Every player".to_string(), "poll.ovr:1".to_string()),
+            ("Poll".to_string(), "poll.ovr:3".to_string()),
+        ];
+        let r = report(SRC, &sources, 5.0, "balanced", ScenarioSet::default()).expect("report");
+        assert!(r.contains("poll.ovr:3"), "{r}");
+        // A list that does not match the rules is ignored.
+        let wrong = [("Other".to_string(), "x.ovr:1".to_string())];
+        let r2 = report(SRC, &wrong, 5.0, "balanced", ScenarioSet::default()).expect("report");
+        assert!(!r2.contains("x.ovr:1"));
         for want in [
             "skirmish",
             "brawl",

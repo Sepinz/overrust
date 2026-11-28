@@ -1,0 +1,550 @@
+//! The protocol loop: messages in and out, open documents, projects.
+
+use crate::json::{Json, obj, parse};
+use crate::text::{Encoding, normal, offset, path_of_uri, position, uri_of_path};
+use overrust_compiler::{Analysis, FileLoader, Options, analyze, compile};
+use overrust_syntax::diag::Severity;
+use overrust_syntax::{Diagnostic, FileId, SourceMap, Span};
+use std::collections::HashMap;
+use std::io::{self, BufRead, Write};
+use std::path::{Path, PathBuf};
+
+/// Largest message accepted (bytes).
+const MAX_MESSAGE: usize = 64 << 20;
+
+pub struct Doc {
+    pub uri: String,
+    pub text: String,
+}
+
+pub struct Server<W: Write> {
+    out: W,
+    /// Open documents by name: the normal path for `file:` URIs, the URI
+    /// itself otherwise.
+    pub docs: HashMap<String, Doc>,
+    pub enc: Encoding,
+    /// Files each project last published diagnostics for, by root.
+    published: HashMap<String, Vec<String>>,
+    shutdown: bool,
+}
+
+/// A program as the compiler sees it: its files and their analysis.
+pub struct Project {
+    pub sm: SourceMap,
+    pub root: FileId,
+    pub analysis: Analysis,
+}
+
+impl Project {
+    /// The file of `name` in this project.
+    pub fn file(&self, name: &str) -> Option<FileId> {
+        self.sm
+            .files()
+            .find(|(_, f)| f.name == name)
+            .map(|(id, _)| id)
+    }
+}
+
+/// Reads files from open documents first, then from disk.
+struct Overlay<'a> {
+    docs: &'a HashMap<String, Doc>,
+}
+
+impl FileLoader for Overlay<'_> {
+    fn load(&self, path: &Path) -> io::Result<String> {
+        let key = normal(path).to_string_lossy().into_owned();
+        match self.docs.get(&key) {
+            Some(d) => Ok(d.text.clone()),
+            None => std::fs::read_to_string(path),
+        }
+    }
+}
+
+/// Name of a document: see [`Server::docs`].
+pub fn name_of_uri(uri: &str) -> String {
+    path_of_uri(uri).map_or_else(|| uri.to_string(), |p| p.to_string_lossy().into_owned())
+}
+
+/// Whether a line declares `mod <stem>;` (spacing free, `pub` allowed).
+pub fn declares_mod(line: &str, stem: &str) -> bool {
+    let l = line.trim_start();
+    let l = l
+        .strip_prefix("pub")
+        .filter(|r| r.starts_with(char::is_whitespace))
+        .unwrap_or(l);
+    let Some(rest) = l.trim_start().strip_prefix("mod") else {
+        return false;
+    };
+    if !rest.starts_with(char::is_whitespace) {
+        return false;
+    }
+    let rest = rest.trim_start();
+    rest.strip_prefix(stem)
+        .is_some_and(|r| r.trim_start().starts_with(';'))
+}
+
+/// Runs the server until `exit`. Returns whether `shutdown` came first.
+pub fn run(input: impl BufRead, output: impl Write) -> io::Result<bool> {
+    let mut s = Server::new(output);
+    let mut input = input;
+    while let Some(body) = read_message(&mut input)? {
+        let msg = match parse(&body) {
+            Ok(m) => m,
+            Err(e) => {
+                s.send(&obj([
+                    ("jsonrpc", "2.0".into()),
+                    ("id", Json::Null),
+                    (
+                        "error",
+                        obj([("code", (-32700).into()), ("message", e.into())]),
+                    ),
+                ]))?;
+                continue;
+            }
+        };
+        if msg.get("method").as_str() == Some("exit") {
+            return Ok(s.shutdown);
+        }
+        s.handle(&msg)?;
+    }
+    Ok(s.shutdown)
+}
+
+fn read_message(r: &mut impl BufRead) -> io::Result<Option<String>> {
+    let mut len = None;
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if r.read_line(&mut line)? == 0 {
+            return Ok(None);
+        }
+        let l = line.trim_end();
+        if l.is_empty() {
+            if len.is_some() {
+                break;
+            }
+            continue;
+        }
+        if let Some((k, v)) = l.split_once(':')
+            && k.eq_ignore_ascii_case("content-length")
+        {
+            len = v.trim().parse::<usize>().ok();
+        }
+    }
+    let n = len.unwrap_or(0);
+    if n > MAX_MESSAGE {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "message too large",
+        ));
+    }
+    let mut buf = vec![0; n];
+    r.read_exact(&mut buf)?;
+    String::from_utf8(buf)
+        .map(Some)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
+impl<W: Write> Server<W> {
+    pub fn new(out: W) -> Server<W> {
+        Server {
+            out,
+            docs: HashMap::new(),
+            enc: Encoding::Utf16,
+            published: HashMap::new(),
+            shutdown: false,
+        }
+    }
+
+    pub fn send(&mut self, msg: &Json) -> io::Result<()> {
+        let body = msg.to_string();
+        write!(self.out, "Content-Length: {}\r\n\r\n{body}", body.len())?;
+        self.out.flush()
+    }
+
+    fn reply(&mut self, id: &Json, result: Json) -> io::Result<()> {
+        self.send(&obj([
+            ("jsonrpc", "2.0".into()),
+            ("id", id.clone()),
+            ("result", result),
+        ]))
+    }
+
+    fn reply_error(&mut self, id: &Json, code: i32, message: &str) -> io::Result<()> {
+        self.send(&obj([
+            ("jsonrpc", "2.0".into()),
+            ("id", id.clone()),
+            (
+                "error",
+                obj([("code", code.into()), ("message", message.into())]),
+            ),
+        ]))
+    }
+
+    fn notify(&mut self, method: &str, params: Json) -> io::Result<()> {
+        self.send(&obj([
+            ("jsonrpc", "2.0".into()),
+            ("method", method.into()),
+            ("params", params),
+        ]))
+    }
+
+    pub fn handle(&mut self, msg: &Json) -> io::Result<()> {
+        let method = msg.get("method").as_str().unwrap_or("");
+        let id = msg.get("id");
+        let p = msg.get("params");
+        let is_request = !id.is_null();
+        // A response to a request of ours (the server sends none yet).
+        if msg.get("method").is_null() {
+            return Ok(());
+        }
+        if self.shutdown && is_request && method != "shutdown" {
+            return self.reply_error(id, -32600, "the server is shutting down");
+        }
+        match method {
+            "initialize" => {
+                let r = self.initialize(p);
+                self.reply(id, r)
+            }
+            "initialized"
+            | "$/cancelRequest"
+            | "$/setTrace"
+            | "workspace/didChangeConfiguration" => Ok(()),
+            "shutdown" => {
+                self.shutdown = true;
+                self.reply(id, Json::Null)
+            }
+            "textDocument/didOpen" => {
+                let uri = p
+                    .at(&["textDocument", "uri"])
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
+                let text = p
+                    .at(&["textDocument", "text"])
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
+                self.docs.insert(
+                    name_of_uri(&uri),
+                    Doc {
+                        uri: uri.clone(),
+                        text,
+                    },
+                );
+                self.publish(&uri)
+            }
+            "textDocument/didChange" => {
+                let uri = p
+                    .at(&["textDocument", "uri"])
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
+                // Full synchronisation: the last change holds the whole text.
+                if let Some(text) = p
+                    .get("contentChanges")
+                    .as_arr()
+                    .last()
+                    .and_then(|c| c.get("text").as_str())
+                {
+                    self.docs.insert(
+                        name_of_uri(&uri),
+                        Doc {
+                            uri: uri.clone(),
+                            text: text.to_string(),
+                        },
+                    );
+                }
+                self.publish(&uri)
+            }
+            "textDocument/didSave" => {
+                let uri = p
+                    .at(&["textDocument", "uri"])
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
+                self.publish(&uri)
+            }
+            "textDocument/didClose" => {
+                let uri = p
+                    .at(&["textDocument", "uri"])
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
+                let name = name_of_uri(&uri);
+                let root = self.root_of(&name);
+                self.docs.remove(&name);
+                // While another file of the program is open, its diagnostics
+                // stay (now from the file on disk); otherwise they go.
+                if self.docs.keys().any(|k| self.root_of(k) == root) {
+                    return self.publish(&uri);
+                }
+                for u in self.published.remove(&root).unwrap_or_default() {
+                    self.notify(
+                        "textDocument/publishDiagnostics",
+                        obj([("uri", u.into()), ("diagnostics", Json::Arr(Vec::new()))]),
+                    )?;
+                }
+                self.notify(
+                    "textDocument/publishDiagnostics",
+                    obj([("uri", uri.into()), ("diagnostics", Json::Arr(Vec::new()))]),
+                )
+            }
+            _ if is_request => match crate::features::request(self, method, p) {
+                Some(Ok(r)) => self.reply(id, r),
+                // RequestFailed: the client shows the message.
+                Some(Err(why)) => self.reply_error(id, -32803, &why),
+                None => self.reply_error(id, -32601, &format!("unsupported request `{method}`")),
+            },
+            _ => Ok(()),
+        }
+    }
+
+    fn initialize(&mut self, p: &Json) -> Json {
+        let offered = p
+            .at(&["capabilities", "general", "positionEncodings"])
+            .as_arr();
+        if offered.iter().any(|e| e.as_str() == Some("utf-8")) {
+            self.enc = Encoding::Utf8;
+        }
+        let triggers = |cs: &[&str]| Json::Arr(cs.iter().map(|c| (*c).into()).collect());
+        obj([
+            (
+                "capabilities",
+                obj([
+                    ("positionEncoding", self.enc.name().into()),
+                    (
+                        "textDocumentSync",
+                        obj([
+                            ("openClose", true.into()),
+                            ("change", 1u32.into()),
+                            ("save", obj([("includeText", false.into())])),
+                        ]),
+                    ),
+                    ("hoverProvider", true.into()),
+                    ("definitionProvider", true.into()),
+                    ("referencesProvider", true.into()),
+                    ("documentHighlightProvider", true.into()),
+                    ("renameProvider", obj([("prepareProvider", true.into())])),
+                    (
+                        "completionProvider",
+                        obj([("triggerCharacters", triggers(&[".", ":"]))]),
+                    ),
+                    (
+                        "signatureHelpProvider",
+                        obj([("triggerCharacters", triggers(&["(", ","]))]),
+                    ),
+                    ("documentFormattingProvider", true.into()),
+                    ("documentSymbolProvider", true.into()),
+                    (
+                        "codeActionProvider",
+                        obj([("codeActionKinds", triggers(&["quickfix"]))]),
+                    ),
+                ]),
+            ),
+            (
+                "serverInfo",
+                obj([
+                    ("name", "overrust".into()),
+                    ("version", env!("CARGO_PKG_VERSION").into()),
+                ]),
+            ),
+        ])
+    }
+
+    /// Text of a file: the open document, or the file on disk.
+    pub fn text_of(&self, name: &str) -> Option<String> {
+        match self.docs.get(name) {
+            Some(d) => Some(d.text.clone()),
+            None => std::fs::read_to_string(name).ok(),
+        }
+    }
+
+    /// The URI to report a file under: the client's own spelling when the
+    /// file is open.
+    pub fn uri_of(&self, name: &str) -> String {
+        match self.docs.get(name) {
+            Some(d) => d.uri.clone(),
+            None if Path::new(name).is_absolute() => uri_of_path(Path::new(name)),
+            None => name.to_string(),
+        }
+    }
+
+    /// The root file of the program `name` belongs to: a file in the same
+    /// directory that declares `mod <name>;`, followed upwards.
+    pub fn root_of(&self, name: &str) -> String {
+        let mut cur = PathBuf::from(name);
+        if !cur.is_absolute() {
+            return name.to_string();
+        }
+        let mut seen = vec![cur.clone()];
+        for _ in 0..16 {
+            // A cycle of `mod`s has no root: stop where it closes.
+            match self.parent_module(&cur) {
+                Some(parent) if !seen.contains(&parent) => {
+                    seen.push(parent.clone());
+                    cur = parent;
+                }
+                _ => break,
+            }
+        }
+        cur.to_string_lossy().into_owned()
+    }
+
+    fn parent_module(&self, file: &Path) -> Option<PathBuf> {
+        let stem = file.file_stem()?.to_string_lossy().into_owned();
+        let dir = file.parent()?;
+        let mut candidates: Vec<PathBuf> = std::fs::read_dir(dir)
+            .ok()?
+            .flatten()
+            .map(|e| normal(&e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "ovr") && p != file)
+            .collect();
+        for k in self.docs.keys() {
+            let p = PathBuf::from(k);
+            if p.parent() == Some(dir) && p != file && !candidates.contains(&p) {
+                candidates.push(p);
+            }
+        }
+        candidates.sort();
+        candidates.into_iter().find(|c| {
+            self.text_of(&c.to_string_lossy())
+                .is_some_and(|t| t.lines().any(|l| declares_mod(l, &stem)))
+        })
+    }
+
+    /// The project of a document, analysed.
+    pub fn project(&self, name: &str) -> Option<Project> {
+        let root_name = self.root_of(name);
+        let text = self.text_of(&root_name)?;
+        let mut sm = SourceMap::new();
+        let root = sm.add(root_name, text);
+        let analysis = analyze(&mut sm, root, &Overlay { docs: &self.docs });
+        Some(Project { sm, root, analysis })
+    }
+
+    /// Compiles the program a document belongs to and publishes the
+    /// diagnostics of each of its files.
+    fn publish(&mut self, uri: &str) -> io::Result<()> {
+        let name = name_of_uri(uri);
+        let root_name = self.root_of(&name);
+        let Some(text) = self.text_of(&root_name) else {
+            return Ok(());
+        };
+        let mut sm = SourceMap::new();
+        let root = sm.add(root_name.clone(), text);
+        let c = compile(
+            &mut sm,
+            root,
+            &Overlay { docs: &self.docs },
+            Options::default(),
+        );
+        let mut by_file: HashMap<String, Vec<Json>> = sm
+            .files()
+            .map(|(_, f)| (f.name.clone(), Vec::new()))
+            .collect();
+        for d in &c.diags.list {
+            if let Some((file, j)) = self.diagnostic(&sm, d) {
+                by_file.entry(file).or_default().push(j);
+            }
+        }
+        let mut uris = Vec::new();
+        let mut files: Vec<(String, Vec<Json>)> = by_file.into_iter().collect();
+        files.sort_by(|a, b| a.0.cmp(&b.0));
+        for (file, list) in files {
+            let u = self.uri_of(&file);
+            self.notify(
+                "textDocument/publishDiagnostics",
+                obj([("uri", u.clone().into()), ("diagnostics", Json::Arr(list))]),
+            )?;
+            uris.push(u);
+        }
+        // Files the project no longer includes lose their diagnostics.
+        let stale: Vec<String> = self
+            .published
+            .get(&root_name)
+            .map(|old| old.iter().filter(|u| !uris.contains(u)).cloned().collect())
+            .unwrap_or_default();
+        for u in stale {
+            self.notify(
+                "textDocument/publishDiagnostics",
+                obj([("uri", u.into()), ("diagnostics", Json::Arr(Vec::new()))]),
+            )?;
+        }
+        self.published.insert(root_name, uris);
+        Ok(())
+    }
+
+    fn diagnostic(&self, sm: &SourceMap, d: &Diagnostic) -> Option<(String, Json)> {
+        let (file, range) = self.range(sm, d.span)?;
+        let mut message = d.message.clone();
+        if !d.label.is_empty() {
+            message.push_str(&format!(" ({})", d.label));
+        }
+        for n in &d.notes {
+            message.push_str(&format!("\nnote: {n}"));
+        }
+        for h in &d.help {
+            message.push_str(&format!("\nhelp: {h}"));
+        }
+        let related: Vec<Json> = d
+            .secondary
+            .iter()
+            .filter_map(|l| {
+                let (f, r) = self.range(sm, l.span)?;
+                Some(obj([
+                    (
+                        "location",
+                        obj([("uri", self.uri_of(&f).into()), ("range", r)]),
+                    ),
+                    ("message", l.message.clone().into()),
+                ]))
+            })
+            .collect();
+        let severity: u32 = match d.severity {
+            Severity::Error => 1,
+            Severity::Warning => 2,
+            Severity::Note => 3,
+        };
+        Some((
+            file,
+            obj([
+                ("range", range),
+                ("severity", severity.into()),
+                ("code", d.code.into()),
+                ("source", "overrust".into()),
+                ("message", message.into()),
+                ("relatedInformation", Json::Arr(related)),
+            ]),
+        ))
+    }
+
+    /// A span as (file name, protocol range).
+    pub fn range(&self, sm: &SourceMap, span: Span) -> Option<(String, Json)> {
+        let fid = sm.lookup(span.lo)?;
+        let f = sm.file(fid);
+        let lo = (span.lo - f.base) as usize;
+        let hi = (span.hi.max(span.lo) - f.base) as usize;
+        Some((f.name.clone(), self.range_in(&f.text, lo, hi)))
+    }
+
+    pub fn range_in(&self, text: &str, lo: usize, hi: usize) -> Json {
+        let pos = |o: usize| {
+            let (l, c) = position(text, o, self.enc);
+            obj([("line", l.into()), ("character", c.into())])
+        };
+        obj([("start", pos(lo)), ("end", pos(hi))])
+    }
+
+    /// The byte offset of a protocol position in a document.
+    pub fn offset_in(&self, text: &str, pos: &Json) -> usize {
+        // Clients may send a huge column to mean the end of the line.
+        let num = |k| {
+            pos.get(k)
+                .as_f64()
+                .map_or(0, |n| n.clamp(0.0, f64::from(u32::MAX)) as u32)
+        };
+        let (line, col) = (num("line"), num("character"));
+        offset(text, line, col, self.enc)
+    }
+}

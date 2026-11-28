@@ -1,0 +1,19 @@
+//! The smallest useful program: greet each player and keep a HUD counter.
+//!
+//! overrust compile examples/hello.ovr -o hello.ow
+//! Then paste hello.ow into the game (Workshop > Paste Rule Set).
+
+player deaths: Number = 0;
+
+rule "Welcome" on joined {
+    small_message(event_player(), format!("Welcome, {}!", event_player()));
+    create_hud_text(
+        visible_to: event_player(),
+        header: format!("Deaths: {deaths}"),
+        location: HudLocation::Right,
+    );
+}
+
+rule "Count deaths" on died {
+    deaths += 1;
+}

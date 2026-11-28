@@ -4,6 +4,23 @@ _Last updated: 2026-11-28._
 
 ## Working
 
+* Language server (`overrust lsp`, decision D24) and VS Code extension
+  (`editors/vscode`): diagnostics from the compiler itself, quick fixes for
+  "did you mean", hover with types, signatures, doc comments and Workshop
+  names, go to definition, references, highlights, rename (declared names
+  only), completion (variables, locals, functions, catalog actions and
+  values, `Enum::` variants, `.` methods, `on` events), signature help,
+  formatting, document symbols. Programs spanning `mod` files work from
+  any of their files. No dependencies; 25 to 30 ms per request on the
+  16,500-line stress file. The extension adds *Compile and Copy Workshop
+  Code*, *Simulate* and *Cost Profile* commands, a TextMate grammar
+  (checked on 280,000 tokens of the repository's programs), snippets and
+  format on save. Packaged with `vsce`; not yet tried in a VS Code
+  session by a person.
+* [Getting started](getting-started.md) guide and three examples
+  (`examples/`), kept compiling cleanly by a test.
+* `overrust cost` shows where each rule comes from (`file:line`): compiled
+  rules carry their source item through every optimisation.
 * Full pipeline: parse → type check/lower → optimise → allocate → count →
   emit, plus the `overrust compile | check | stats | fmt` CLI.
 * Source printer and formatter (`overrust fmt`, `--check`): comments,
@@ -185,7 +202,7 @@ Release build, Windows, one run each (not yet a rigorous benchmark):
 | `features.ovr` | 50 | ~1 ms | 143 elements |
 | `bench/gen/big.ovr` (generated) | 16,500 | ~18 ms | 1,502 rules, 87,605 elements; 2 pooled slots for 1,500 locals |
 
-Binary size: about 800 KB (`lto = "fat"`, `strip`).
+Binary size: 1.53 MB on Windows (`lto = "fat"`, `strip`), of which the language server is 183 KB.
 
 ## Needs in-game verification (human)
 
@@ -261,6 +278,12 @@ on either.
   are uniform per player, there is no movement, and `skirmish` is
   deliberately dense in events (a death per player every 0.75 s) to
   exercise event rules in the differential tests.
+* Language server: finding the program a file belongs to reads the
+  sibling `.ovr` files on each request (no cache yet). A panic in the
+  compiler ends the server, because release builds abort on panic; VS Code
+  restarts it. Signature help does not skip parentheses inside strings.
+  Renaming checks for clashes with items and with the locals of the same
+  item, not with every scope a use sits in.
 * OSTW's 1,000-rule benchmark output declares global variables in slots
   128 to 171, beyond the Workshop's 128. The parser reports them.
 
@@ -285,7 +308,8 @@ Order chosen by dependency: each step builds on the one before it.
    A11); a faster outline search (37 ms of the 49 ms outlining takes on
    1,000 rules).
 5b. Profiler: group rules into gameplay systems (by name prefix or
-   module), map rows back to source lines, and recommend hoists the
+   module), map ~~rules~~ (done) and actions back to source lines, show
+   costs in the editor, and recommend hoists the
    current goal declined with their price; record a profile from a real
    game (an instrumented build that counts rule runs into variables and
    shows them on screen) to replace the stand-in scenarios.
@@ -293,8 +317,9 @@ Order chosen by dependency: each step builds on the one before it.
    modelled actions (`Event Damage`, `Attacker`), re-evaluating HUD text;
    then a server-load estimate from simulated work once the runtime
    calibration has run.
-6. Language server (diagnostics, hover with Workshop signatures,
-   completion from the catalog, go-to-definition, formatting).
+6. ~~Language server~~ and ~~VS Code extension~~: done (2026-11-28).
+   Next: semantic tokens, inlay hints for argument names and types,
+   workspace symbols, an index cache if large programs need one.
 7. OverPy import (translate `.opy` to `.ovr`).
 8. Large original game mode as a stress test, feeding missing features
    and optimisation opportunities back into the compiler.

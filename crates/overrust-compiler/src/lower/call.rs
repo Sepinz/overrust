@@ -50,6 +50,7 @@ fn is_lambda_value(sp: &Special, v: ValueId) -> bool {
         || v == sp.is_true_for_any
 }
 
+#[derive(Clone, Copy)]
 pub enum Callee {
     Action(overrust_catalog::ActionId),
     Value(ValueId),
@@ -82,6 +83,7 @@ impl<'a> Lowerer<'a> {
             return None;
         }
         if let Some(ItemRef::Fn(fi)) = self.items.get(&name.sym).copied() {
+            self.note_item(name.span, ItemRef::Fn(fi));
             return self.user_call(fi as usize, None, args, span, stmt);
         }
         if let Some(r) = self.items.get(&name.sym) {
@@ -93,7 +95,10 @@ impl<'a> Lowerer<'a> {
         let n = self.name(name.sym).to_string();
         let callee = self.resolve_catalog(&n, stmt);
         match callee {
-            Some(c) => self.catalog_call(c, None, args, span, name.span, stmt),
+            Some(c) => {
+                self.note_callee(name.span, c);
+                self.catalog_call(c, None, args, span, name.span, stmt)
+            }
             None => {
                 self.unknown_function(&n, name.span, stmt);
                 None
@@ -159,6 +164,7 @@ impl<'a> Lowerer<'a> {
         if let Some(ItemRef::Fn(fi)) = self.items.get(&method.sym).copied()
             && self.fns[fi as usize].sub.is_none()
         {
+            self.note_item(method.span, ItemRef::Fn(fi));
             let r = self.expr(recv, None);
             return self.user_call(fi as usize, Some(r), args, span, stmt);
         }
@@ -182,6 +188,7 @@ impl<'a> Lowerer<'a> {
                     continue;
                 }
                 let expected = Type::from_catalog(f.params[0].ty);
+                self.note_callee(method.span, callee);
                 let r = self.expr(recv, Some(expected));
                 return self.catalog_call(callee, Some(r), args, span, method.span, stmt);
             }
@@ -526,23 +533,25 @@ impl<'a> Lowerer<'a> {
         if let Some(p) = params.first()
             && p.sym != self.sym.underscore
         {
-            self.bind(
-                p.sym,
+            self.bind_at(
+                *p,
                 Binding::Lambda {
                     depth,
                     index: false,
                     ty: arr_ty.elem(),
                 },
+                true,
             );
         }
         if let Some(p) = params.get(1) {
-            self.bind(
-                p.sym,
+            self.bind_at(
+                *p,
                 Binding::Lambda {
                     depth,
                     index: true,
                     ty: Type::NUMBER,
                 },
+                true,
             );
         }
         let saved = std::mem::replace(&mut self.in_condition, true);
@@ -568,6 +577,11 @@ impl<'a> Lowerer<'a> {
             );
             return (self.b.null(), Type::ERROR);
         };
+        if let Some((b, decl)) = self.lookup_decl(id.sym) {
+            self.note_binding(id, b, decl);
+        } else if let Some(r) = self.items.get(&id.sym).copied() {
+            self.note_item(id.span, r);
+        }
         let player_family = f.wname.contains("Player Variable");
         if f.ident == "call_subroutine" || f.ident == "start_rule" {
             if let Some(ItemRef::Fn(fi)) = self.items.get(&id.sym).copied()
@@ -677,7 +691,10 @@ impl<'a> Lowerer<'a> {
         for a in args {
             let idx = match a.name {
                 Some(nm) => match f.params.iter().position(|p| p.name.sym == nm.sym) {
-                    Some(i) => i,
+                    Some(i) => {
+                        self.note_named_arg(nm, f.params[i].name.span);
+                        i
+                    }
                     None => {
                         let pn = self.name(nm.sym).to_string();
                         self.err("E0447", format!("no parameter named `{pn}`"), nm.span);
@@ -747,11 +764,11 @@ impl<'a> Lowerer<'a> {
             };
             let ty = declared.unwrap_or(t);
             if expr_fn || crate::opt::is_constant(&self.b, e) {
-                self.bind(p.name.sym, Binding::Value(e, ty));
+                self.bind_at(p.name, Binding::Value(e, ty), true);
             } else {
                 let l = self.new_local(p.name.sym, ty);
                 self.write_local(l, e);
-                self.bind(p.name.sym, Binding::Local(l));
+                self.bind_at(p.name, Binding::Local(l), true);
             }
         }
         self.inline_stack.push(fi);
