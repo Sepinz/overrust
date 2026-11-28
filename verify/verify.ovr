@@ -33,6 +33,9 @@ global passed: Number = 0;
 global failed: Number = 0;
 global fail_mask: Number = 0;
 global done: Number = 0;
+// The check running now, shown at the top. If the game stops, the last
+// value shown says where.
+global stage: Number = 0;
 
 // Run-time constants (set at the start of the test rule, never folded).
 global zero: Number = 0;
@@ -167,7 +170,7 @@ rule "OverRust verification" {
     create_hud_text(
         visible_to: all_players(),
         header: format!("OverRust verification   {} passed   {} failed", passed, failed),
-        subheader: format!("report code: {} / {}", fail_mask, done),
+        subheader: format!("report code: {} / {}   stage {}", fail_mask, done, stage),
         location: HudLocation::Top,
         sort_order: 0,
         header_color: Color::White,
@@ -183,6 +186,7 @@ rule "OverRust verification" {
     hundred = 100;
     wait(2);
 
+    stage = 1;
     // A2: globals start at 0.
     report(10, 2, "A2  globals start at 0", never_written == 0, "a never-written global reads 0");
 
@@ -212,6 +216,7 @@ rule "OverRust verification" {
     let shown = format!("{} {}", hundred, 0 - seven);
     report(16, 131072, "A8  integers display without decimals", shown == "100 -7", format!("shown: {}", shown));
 
+    stage = 2;
     // E1: a player variable on a player held in a variable.
     create_dummy_bot(Hero::Ana, Team::Team1, 1, position_of(host_player()) + vector(3, 0, 0), vector(0, 0, 1));
     wait(1);
@@ -219,6 +224,7 @@ rule "OverRust verification" {
     bot.pv = 7;
     report(20, 64, "E1  Global.bot.pv = 7", bot.pv == 7, "set and read a variable of a stored player");
 
+    stage = 3;
     // A1: no action runs another rule's actions mid-rule. Each probe is
     // read immediately after the action, with no wait in between; it must
     // still be 0. The later check that it became 1 shows the event fired.
@@ -249,6 +255,7 @@ rule "OverRust verification" {
     report(5, 1, "A1  Start Rule does not interrupt the rule", start_seen == 0 && probe_start == 1,
         format!("seen during: {}   after wait: {}", start_seen, probe_start));
 
+    stage = 4;
     // P1: a new player in a reused slot starts with variables at 0.
     create_dummy_bot(Hero::Ana, Team::Team2, 2, position_of(host_player()) + vector(-3, 0, 0), vector(0, 0, 1));
     wait(1);
@@ -261,11 +268,13 @@ rule "OverRust verification" {
     bot2 = players_in_slot(2, Team::Team2);
     report(15, 128, "P1  reused slot starts with variables at 0", bot2.pv == 0, format!("new bot's variable: {}", bot2.pv));
 
+    stage = 5;
     // E2 / E5 run in their own rules; wait for them.
     wait_until(for_done == 1, 10);
     report(21, 256, "E2  For Player Variable", for_sum == 10, format!("0+1+2+3+4 = {}", for_sum));
     report(22, 512, "E5  return inside if stops the rule", after_return == 0, "code after `return` did not run");
 
+    stage = 6;
     // E3: compound assignments.
     s = three;
     s **= two;
@@ -279,21 +288,36 @@ rule "OverRust verification" {
     report(23, 1024, "E3  **= %= += *= -= /=", pow_ok && mod_ok && s == 2, format!("((3^2 % 4 + 7) * 2 - 6) / 5 = {}", s));
 
     // E4: `continue` (Workshop Continue), without and with a preceding If.
+    // `spins` stops a loop that never ends (if Continue does not advance
+    // the counter), so the game is not shut down for excessive load.
+    stage = 7;
     let plain = 0;
+    let spins = 0;
     for i in 0..5 {
+        spins += 1;
+        if spins > 20 {
+            break;
+        }
         plain += 1;
         continue;
     }
+    report(24, 2048, "E4a continue (plain)", plain == 5, format!("iterations: {} of 5", plain));
+    stage = 8;
     let with_if = 0;
+    spins = 0;
     for i in 0..5 {
+        spins += 1;
+        if spins > 20 {
+            break;
+        }
         if i == two {
             continue;
         }
         with_if += 1;
     }
-    report(24, 2048, "E4a continue (plain)", plain == 5, format!("iterations: {} of 5", plain));
-    report(25, 4096, "E4b continue after an If", with_if == 4, format!("counted: {} of 4", with_if));
+    report(25, 4096, "E4b continue after an If", with_if == 4, format!("counted: {} of 4   loop passes: {}", with_if, spins));
 
+    stage = 9;
     // E6: Call Subroutine runs the subroutine to completion before the
     // next action (called from a global rule, so only the call count is
     // checked).
@@ -301,6 +325,7 @@ rule "OverRust verification" {
     called_sub();
     report(26, 8192, "E6  Call Subroutine runs to completion", probe_sub == 1, "subroutine ran once before the next action");
 
+    stage = 10;
     // E7: match / else-if chains and the ternary.
     let picked = 0;
     match three {
@@ -311,6 +336,7 @@ rule "OverRust verification" {
     let tern = if picked == 20 { one } else { two };
     report(27, 16384, "E7  match, else-if, ternary", picked == 20 && tern == 1, format!("arm: {}   ternary: {}", picked, tern));
 
+    stage = 11;
     // E8: array mutation.
     arr = [];
     arr.push(one);
@@ -322,6 +348,7 @@ rule "OverRust verification" {
     report(28, 32768, "E8  push / remove / remove_at / a[i] = v", arr.len() == 2 && arr[0] == 3 && arr[1] == 7,
         format!("array: {}, {} (count {})", arr[0], arr[1], arr.len()));
 
+    stage = 12;
     // E9: closures over arrays.
     arr = [three, one, seven, two];
     let filtered = arr.filter(|x| x > 2);
@@ -331,6 +358,7 @@ rule "OverRust verification" {
         filtered.len() == 2 && sorted[0] == 1 && sorted[3] == 7 && mapped[2] == 14,
         format!("filtered {}   sorted first {}   mapped {}", filtered.len(), sorted[0], mapped[2]));
 
+    stage = 13;
     // Measurements (no pass/fail).
     info(40, "I1  -7 % 3", format!("result: {}   (-1: truncated, 2: floored)", (0 - seven) % three));
     info(41, "I2  number precision", format!("16777216 + 1 = {}   (16777216 means 32-bit)", big + one));

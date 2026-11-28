@@ -174,7 +174,8 @@ pub fn compile(
     prog.rules = std::mem::take(&mut lowered.rules);
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
-    prog.omit_trailing_end = opts.experimental.omit_end;
+    // Verified in game (check A7): blocks that close a rule need no `End`.
+    prog.omit_trailing_end = true;
     let counts = count(&prog);
     fill_element_count(&mut prog, counts.elements);
     if counts.elements > ELEMENT_LIMIT {

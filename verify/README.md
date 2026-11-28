@@ -10,7 +10,7 @@ know anything about the Workshop.
 | `verify.ow` | The mode to paste into Overwatch (game settings and rules). |
 | `verify-rules-only.ow` | The same rules without game settings. A fallback, see step 3. |
 | `verify.ovr` | The OverRust source the two files are compiled from. |
-| `omit-end.ow` | Optional second check (A7), from `omit-end.ovr`. See "Optional extra check". |
+| `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 
 A test keeps both `.ow` files in sync with the source, so they are always
 current.
@@ -42,17 +42,23 @@ current.
 
    ```
    OverRust verification   N passed   M failed
-   report code: X / 1
+   report code: X / 1   stage S
    ```
 
    The `/ 1` means the run finished (it shows `/ 0` while it is still
-   running). On the left there is one row per check, green **PASS**, red
+   running). `stage` counts up as the checks run (1 to 13); if the game
+   stops early, the last stage you saw says which check was running. On the left there is one row per check, green **PASS**, red
    **FAIL**, or blue **INFO**.
 
 7. **Send the results back.** A screenshot of the whole screen is ideal
    (press `Print Screen`, or the Game Bar's screenshot button). If that is
    awkward, the **report code** number plus the five blue **INFO** lines are
    enough.
+
+If the game closes with "The server closed due to excessive Workshop
+load", tell me the last `stage` number you saw. The loops in the checks
+have a safety limit so this should not happen, but the number pins down
+the cause if it does.
 
 A FAIL does not mean anything is broken on your side. It means one of the
 compiler's assumptions about the game is wrong, which is exactly what this
@@ -81,6 +87,10 @@ number says which checks failed. `0` means everything passed.
 | E3 | 1024 | Compound assignments (`**= %= += *= -= /=`) work. |
 | E4a | 2048 | `continue` works in a loop. |
 | E4b | 4096 | `continue` works after an `If` inside a loop. |
+
+E4a and E4b stop their loop after 20 passes. A count above 5 (E4a) or
+`loop passes: 21` (E4b) means `Continue` restarts the loop without
+advancing its counter.
 | E6 | 8192 | `Call Subroutine` runs the subroutine to completion before the next action. |
 | E7 | 16384 | `match`, else-if chains and the ternary pick the right branch. |
 | E8 | 32768 | Array push / remove / remove-at / index assignment work. |
@@ -100,7 +110,7 @@ The INFO rows are measurements without a right answer:
 | I4 | Rounding of `0.1 * 3`. |
 | I5 | The element count OverRust predicts for this mode, to compare with the count the Workshop editor shows. |
 
-## Optional extra check (A7)
+## Check A7 (passed 2026-11-28)
 
 `omit-end.ow` is a separate, tiny mode. It tests whether the game accepts
 rules whose last `If` has no closing `End`, which saves one element per

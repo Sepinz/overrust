@@ -1,4 +1,3 @@
-//@ experimental: omit-end
 // Only blocks closing at the very end of a rule lose their `End`; loop
 // bodies and blocks followed by more actions keep it.
 global n: Number = 0;

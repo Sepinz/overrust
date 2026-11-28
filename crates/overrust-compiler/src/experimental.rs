@@ -22,9 +22,6 @@ pub struct Experimental {
     pub div_zero: bool,
     /// Fold out-of-range indexing of array literals to 0.
     pub oob_index: bool,
-    /// Omit `End` of blocks that close at the end of a rule. Assumes the
-    /// game closes them implicitly (OverPy relies on this).
-    pub omit_end: bool,
     /// Write integer constants into format strings (`"{0} / 100"` instead
     /// of `"{0} / {1}", 100`). Assumes integers display without decimals.
     pub inline_format_numbers: bool,
@@ -51,11 +48,6 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     ("div-zero", "A5", "fold division and modulo by zero to 0"),
     ("oob-index", "A6", "fold out-of-range literal indexing to 0"),
     (
-        "omit-end",
-        "A7",
-        "omit End of blocks that close at the end of a rule",
-    ),
-    (
         "inline-format-numbers",
         "A8",
         "write integer constants into format strings",
@@ -71,7 +63,6 @@ impl Experimental {
             first_of: true,
             div_zero: true,
             oob_index: true,
-            omit_end: true,
             inline_format_numbers: true,
         }
     }
@@ -87,7 +78,6 @@ impl Experimental {
             "first-of" => self.first_of = true,
             "div-zero" => self.div_zero = true,
             "oob-index" => self.oob_index = true,
-            "omit-end" => self.omit_end = true,
             "inline-format-numbers" => self.inline_format_numbers = true,
             _ => return false,
         }
@@ -103,7 +93,6 @@ impl Experimental {
             self.first_of,
             self.div_zero,
             self.oob_index,
-            self.omit_end,
             self.inline_format_numbers,
         ];
         FLAGS

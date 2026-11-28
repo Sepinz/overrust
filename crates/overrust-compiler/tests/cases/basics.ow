@@ -71,6 +71,5 @@ rule("Setup")
 		Global.score = 5;
 		For Global Variable(i, 0, 3, 1);
 			Global.score += Global.i;
-		End;
 	}
 }

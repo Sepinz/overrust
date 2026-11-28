@@ -15,13 +15,13 @@ _Last updated: 2026-11-28._
 * Optimisations (default, safe): constant folding (only when 32- and 64-bit
   arithmetic agree), constant vector arithmetic, boolean simplification
   (never merging `random*` values), constant `if`/`while` elimination, dead
-  code after `Abort`, and per-rule local slot sharing.
+  code after `Abort`, per-rule local slot sharing, and omitting the `End`
+  of blocks that close a rule (verified in game, check A7, 2026-11-28).
 * Experimental optimisations (`--experimental`, off by default until the
   verification mode confirms them): cross-rule shared temporaries,
   dropping zero initialisers, named vector constants, `x[0]` → `First Of`,
-  folding division/modulo by zero and out-of-range indexing, omitting
-  the `End` of blocks that close a rule, and writing integer constants into
-  format strings.
+  folding division/modulo by zero and out-of-range indexing, and writing
+  integer constants into format strings.
 * `x = x op y` (also `a[i] = a[i] + y`, and `y op x` for commutative
   operators) is emitted as one Modify action. Not when the index is random.
 * A function may end in an `if … { a } else { b }` value; such functions

@@ -1,6 +1,6 @@
-//! Check A7 (experimental flag `omit-end`): the game accepts rules whose
-//! last `If` / `Else` blocks have no `End`, and runs them correctly.
-//! Compiled WITH `--experimental omit-end`. See verify/README.md.
+//! Check A7: the game accepts rules whose last `If` / `Else` blocks have
+//! no `End`, and runs them correctly. Passed in game on 2026-11-28, so
+//! OverRust now omits those `End`s by default. See verify/README.md.
 
 global x: Number = 0;
 global y: Number = 0;

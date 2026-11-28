@@ -89,9 +89,7 @@ fn verification_mode_is_up_to_date() {
     let src = std::fs::read_to_string(dir.join("omit-end.ovr"))
         .unwrap()
         .replace("\r\n", "\n");
-    let mut opts = Options::default();
-    opts.experimental.omit_end = true;
-    let (c, _) = compile_str("omit-end.ovr", &src, opts);
+    let (c, _) = compile_str("omit-end.ovr", &src, Options::default());
     assert!(c.diags.list.is_empty(), "omit-end.ovr has diagnostics");
     let out = c.output.expect("omit-end.ovr compiles");
     assert!(
