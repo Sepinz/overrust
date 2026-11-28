@@ -420,7 +420,9 @@ impl<'a> Lowerer<'a> {
         _e: ExprId,
         span: Span,
     ) {
-        if expected.accepts(actual) {
+        // The Workshop uses a player's position wherever a vector is
+        // expected (its own defaults put `Event Player` in vector slots).
+        if expected.accepts(actual) || (expected == Type::VECTOR && actual == Type::PLAYER) {
             return;
         }
         let p = &f.params[idx];
@@ -706,10 +708,10 @@ impl<'a> Lowerer<'a> {
             vals[idx] = Some((e, t, self.span_of(a.value)));
         }
         let expr_fn = f.body.stmts.len() == 1
-            && matches!(
+            && (matches!(
                 f.body.stmts[0].kind,
                 overrust_syntax::ast::StmtKind::Expr(_)
-            )
+            ) || is_value_if(&f.body.stmts[0]))
             && f.ret.is_some();
         if !expr_fn && self.in_condition {
             let n = self.name(f.name.sym).to_string();
@@ -764,6 +766,12 @@ impl<'a> Lowerer<'a> {
                 }
                 overrust_syntax::ast::StmtKind::Return(Some(e)) if last => {
                     result = self.expr(*e, ret_ty);
+                }
+                // `if c { a } else { b }` as the final value.
+                overrust_syntax::ast::StmtKind::If { .. }
+                    if last && ret_ty.is_some() && is_value_if(s) =>
+                {
+                    result = self.if_value(s, ret_ty);
                 }
                 overrust_syntax::ast::StmtKind::Return(_) if !last => {
                     self.err(
@@ -837,4 +845,58 @@ fn reevaluates(f: &overrust_catalog::Func) -> bool {
         || (id.starts_with("create_") && id != "create_dummy_bot")
         || id.starts_with("chase_")
         || (id.starts_with("start_") && id != "start_rule")
+}
+
+/// True if `s` is an `if` whose every branch is a single expression and
+/// which has a final `else`, so it can be used as a value.
+fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
+    use overrust_syntax::ast::{Else, StmtKind};
+    let single = |b: &overrust_syntax::ast::Block| matches!(b.stmts.as_slice(), [x] if matches!(x.kind, StmtKind::Expr(_)));
+    match &s.kind {
+        StmtKind::If { then, els, .. } => {
+            single(then)
+                && match els {
+                    Some(Else::Block(b)) => single(b),
+                    Some(Else::If(inner)) => is_value_if(inner),
+                    None => false,
+                }
+        }
+        _ => false,
+    }
+}
+
+impl Lowerer<'_> {
+    /// Lowers an `if` accepted by [`is_value_if`] to `If-Then-Else`.
+    fn if_value(
+        &mut self,
+        s: &overrust_syntax::ast::Stmt,
+        expected: Option<Type>,
+    ) -> (ExprId, Type) {
+        use overrust_syntax::ast::{Else, StmtKind};
+        let branch = |b: &overrust_syntax::ast::Block| match b.stmts[0].kind {
+            StmtKind::Expr(e) => e,
+            _ => unreachable!("checked by is_value_if"),
+        };
+        let StmtKind::If { cond, then, els } = &s.kind else {
+            unreachable!("checked by is_value_if")
+        };
+        let (c, ct) = self.expr(*cond, Some(Type::BOOL));
+        self.expect_bool(ct, self.span_of(*cond));
+        let (t, tt) = self.expr(branch(then), expected);
+        let (f, ft, fspan) = match els {
+            Some(Else::Block(b)) => {
+                let e = branch(b);
+                let (f, ft) = self.expr(e, expected.or(Some(tt)));
+                (f, ft, self.span_of(e))
+            }
+            Some(Else::If(inner)) => {
+                let (f, ft) = self.if_value(inner, expected.or(Some(tt)));
+                (f, ft, inner.span)
+            }
+            None => unreachable!("checked by is_value_if"),
+        };
+        let ty = self.unify(tt, ft, fspan);
+        let v = self.sp.if_then_else;
+        (self.b.value(v, &[c, t, f]), ty)
+    }
 }

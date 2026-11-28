@@ -1,0 +1,63 @@
+variables
+{
+	global:
+		0: n
+		1: v
+		2: a
+
+	player:
+		0: p
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.n = 0;
+		Global.v = Vector(0, 0, 0);
+		Global.a = Empty Array;
+	}
+}
+
+rule("OverRust: initialize player variables")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.p = 0;
+	}
+}
+
+rule("modify")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Global.n += 2;
+		Global.n *= 3;
+		Global.n -= 1;
+		Global.n = 1 - Global.n;
+		Modify Global Variable(n, Max, 4);
+		Global.v += Vector(1, 2, 3);
+		Global.a[Global.n] += 5;
+		Event Player.p /= 2;
+		Global.a[Random Integer(0, 3)] = Global.a[Random Integer(0, 3)] + 1;
+	}
+}

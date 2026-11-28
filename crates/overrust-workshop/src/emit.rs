@@ -210,7 +210,7 @@ impl<'a> Emitter<'a> {
         }
         if !r.actions.is_empty() {
             self.out.push_str("\n\tactions\n\t{\n");
-            self.block(&r.actions, 2);
+            self.block(&r.actions, 2, self.p.omit_trailing_end);
             self.out.push_str("\t}\n");
         }
         self.out.push_str("}\n");
@@ -235,9 +235,17 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    fn block(&mut self, stmts: &[Stmt], depth: usize) {
-        for s in stmts {
-            self.stmt(s, depth);
+    /// `tail`: the block ends the rule, so a trailing `End` may be omitted.
+    fn block(&mut self, stmts: &[Stmt], depth: usize, tail: bool) {
+        for (k, s) in stmts.iter().enumerate() {
+            self.stmt(s, depth, tail && k + 1 == stmts.len());
+        }
+    }
+
+    fn end(&mut self, depth: usize, tail: bool) {
+        if !tail {
+            self.tabs(depth);
+            self.out.push_str("End;\n");
         }
     }
 
@@ -249,7 +257,7 @@ impl<'a> Emitter<'a> {
         self.out.push_str(");\n");
     }
 
-    fn stmt(&mut self, s: &Stmt, depth: usize) {
+    fn stmt(&mut self, s: &Stmt, depth: usize, tail: bool) {
         match s {
             Stmt::Action {
                 id,
@@ -283,25 +291,25 @@ impl<'a> Emitter<'a> {
                 elifs,
                 els,
             } => {
+                let (n, has_else) = (elifs.len(), els.is_some());
                 self.simple_action("If", &[*cond], depth);
-                self.block(then, depth + 1);
-                for (c, b) in elifs {
+                self.block(then, depth + 1, tail && n == 0 && !has_else);
+                for (k, (c, b)) in elifs.iter().enumerate() {
                     self.simple_action("Else If", &[*c], depth);
-                    self.block(b, depth + 1);
+                    self.block(b, depth + 1, tail && k + 1 == n && !has_else);
                 }
                 if let Some(b) = els {
                     self.tabs(depth);
                     self.out.push_str("Else;\n");
-                    self.block(b, depth + 1);
+                    self.block(b, depth + 1, tail);
                 }
-                self.tabs(depth);
-                self.out.push_str("End;\n");
+                self.end(depth, tail);
             }
             Stmt::While { cond, body } => {
                 self.simple_action("While", &[*cond], depth);
-                self.block(body, depth + 1);
-                self.tabs(depth);
-                self.out.push_str("End;\n");
+                // A loop body is never the rule's tail: its end loops back.
+                self.block(body, depth + 1, false);
+                self.end(depth, tail);
             }
             Stmt::For {
                 player,
@@ -329,9 +337,8 @@ impl<'a> Emitter<'a> {
                     self.expr(a);
                 }
                 self.out.push_str(");\n");
-                self.block(body, depth + 1);
-                self.tabs(depth);
-                self.out.push_str("End;\n");
+                self.block(body, depth + 1, false);
+                self.end(depth, tail);
             }
         }
     }

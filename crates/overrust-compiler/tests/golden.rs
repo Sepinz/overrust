@@ -85,4 +85,18 @@ fn verification_mode_is_up_to_date() {
         .to_string();
     check(&dir.join("verify.ow"), &full);
     check(&dir.join("verify-rules-only.ow"), &rules_only);
+
+    let src = std::fs::read_to_string(dir.join("omit-end.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let mut opts = Options::default();
+    opts.experimental.omit_end = true;
+    let (c, _) = compile_str("omit-end.ovr", &src, opts);
+    assert!(c.diags.list.is_empty(), "omit-end.ovr has diagnostics");
+    let out = c.output.expect("omit-end.ovr compiles");
+    assert!(
+        out.matches("End;").count() == 0,
+        "omit-end.ow should contain no End"
+    );
+    check(&dir.join("omit-end.ow"), &out);
 }

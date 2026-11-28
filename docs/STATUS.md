@@ -19,7 +19,15 @@ _Last updated: 2026-11-28._
 * Experimental optimisations (`--experimental`, off by default until the
   verification mode confirms them): cross-rule shared temporaries,
   dropping zero initialisers, named vector constants, `x[0]` → `First Of`,
-  folding division/modulo by zero and out-of-range indexing.
+  folding division/modulo by zero and out-of-range indexing, omitting
+  the `End` of blocks that close a rule, and writing integer constants into
+  format strings.
+* `x = x op y` (also `a[i] = a[i] + y`, and `y op x` for commutative
+  operators) is emitted as one Modify action. Not when the index is random.
+* A function may end in an `if … { a } else { b }` value; such functions
+  are pure and usable in conditions.
+* A player is accepted wherever a vector is expected (its position), as in
+  the Workshop.
 * Locals read by actions the game keeps re-evaluating (HUDs, in-world
   text, effects, `chase_*`, `start_*`) are pinned to their own slot.
 * `element_count!()` evaluates to the program's final element count.
@@ -59,6 +67,12 @@ errors (paste `tests/cases/*.ow`).
   across the function and is conservative.
 * Expression functions duplicate expensive arguments when inlined.
 * A single-use local is still stored in a variable (it could be substituted).
+* Without `--experimental shared-temps`, every loop counter and temporary
+  has variables of its own per rule, so very large modes (about 1,000
+  rules with loops) run out of the 128 globals (E0500). Verification check
+  A1 decides whether sharing becomes the default.
+* `!is_alive(p)` is not rewritten to `is_dead(p)`: whether the two agree
+  for players that do not exist is unverified.
 * No localisation: output uses English Workshop names.
 * `E0500` (out of variables) does not yet point at the locals responsible.
 

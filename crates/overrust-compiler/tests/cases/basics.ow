@@ -53,7 +53,7 @@ rule("Count kills")
 	actions
 	{
 		Event Player.kills += 1;
-		Global.score = Global.score + 6;
+		Global.score += 6;
 		Big Message(All Players(All Teams), Custom String("Kills: {0}", Event Player.kills));
 		Wait(1, Ignore Condition);
 	}

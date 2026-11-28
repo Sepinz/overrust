@@ -1,0 +1,36 @@
+variables
+{
+	player:
+		0: s
+}
+
+rule("OverRust: initialize player variables")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.s = 0;
+	}
+}
+
+rule("values")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.s = (Event Player.s > 0) ? 1 : ((Event Player.s < 0) ? (-1) : 0);
+		Play Effect(All Players(All Teams), Good Explosion, Color(Red), Event Player, 2);
+	}
+}

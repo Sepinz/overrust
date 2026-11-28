@@ -1,0 +1,56 @@
+variables
+{
+	global:
+		0: x
+		1: y
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.x = 0;
+		Global.y = 0;
+	}
+}
+
+rule("A7 setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.x = 2;
+		Wait(1, Ignore Condition);
+		If(Global.x == 1);
+			Global.y = 10;
+		Else;
+			If(Global.x == 2);
+				Global.y = 20;
+	}
+}
+
+rule("A7 report")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(2, Ignore Condition);
+		If(Global.y == 20);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A7  rules ending without End import and run"), Null, Null, Top, 0, Color(Green), Color(White), Color(White), Visible To and String, Default Visibility);
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A7  rules ending without End (y = {0})", Global.y), Null, Null, Top, 0, Color(Red), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}

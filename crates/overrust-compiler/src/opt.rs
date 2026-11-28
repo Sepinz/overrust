@@ -116,7 +116,7 @@ fn exact(x: f64, y: f64, op64: fn(f64, f64) -> f64, op32: fn(f32, f32) -> f32) -
 }
 
 /// Does evaluating `e` twice possibly give two different values?
-fn nondeterministic(b: &Builder, e: ExprId) -> bool {
+pub(crate) fn nondeterministic(b: &Builder, e: ExprId) -> bool {
     match b.get(e) {
         Expr::Value(v, args) => {
             catalog().value(*v).ident.starts_with("random")

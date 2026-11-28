@@ -1,0 +1,10 @@
+// A function may end in an if/else value; a player stands in for a position.
+fn sign(a: Number) -> Number {
+    if a > 0 { 1 } else if a < 0 { -1 } else { 0 }
+}
+player s: Number = 0;
+
+rule "values" on each_player(team: All, player: All) {
+    s = sign(s);
+    play_effect(all_players(), PlayEffect::GoodExplosion, Color::Red, event_player(), 2);
+}

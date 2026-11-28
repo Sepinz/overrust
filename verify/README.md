@@ -10,6 +10,7 @@ know anything about the Workshop.
 | `verify.ow` | The mode to paste into Overwatch (game settings and rules). |
 | `verify-rules-only.ow` | The same rules without game settings. A fallback, see step 3. |
 | `verify.ovr` | The OverRust source the two files are compiled from. |
+| `omit-end.ow` | Optional second check (A7), from `omit-end.ovr`. See "Optional extra check". |
 
 A test keeps both `.ow` files in sync with the source, so they are always
 current.
@@ -72,6 +73,7 @@ number says which checks failed. `0` means everything passed.
 | A4 | 8 | `First Of(x)` equals `x[0]`, also for an empty array. |
 | A5 | 16 | Dividing or taking the modulo by 0 gives 0. |
 | A6 | 32 | Reading past the end of an array gives 0. |
+| A8 | 131072 | Whole numbers display without decimals (`100`, `-7`). |
 | E1 | 64 | Setting and reading a variable of a player stored in a variable works. |
 | P1 | 128 | A new bot in a reused slot starts with its variables at 0. |
 | E2 | 256 | `For Player Variable` loops work. |
@@ -97,6 +99,18 @@ The INFO rows are measurements without a right answer:
 | I3 | What `sqrt(-4)` returns. |
 | I4 | Rounding of `0.1 * 3`. |
 | I5 | The element count OverRust predicts for this mode, to compare with the count the Workshop editor shows. |
+
+## Optional extra check (A7)
+
+`omit-end.ow` is a separate, tiny mode. It tests whether the game accepts
+rules whose last `If` has no closing `End`, which saves one element per
+such rule. It is separate because if the game rejects it, the paste fails,
+and that must not stop the main checks.
+
+Paste it the same way as `verify.ow` (step 3, using the Workshop editor's
+clipboard icon) into a fresh custom game and start. After 3 seconds a line
+at the top says **PASS A7** or **FAIL A7**. If the paste itself shows an
+error, that also counts as a FAIL: tell me the error text.
 
 ## Rebuilding
 

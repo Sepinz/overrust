@@ -42,6 +42,7 @@ global three: Number = 0;
 global seven: Number = 0;
 global big: Number = 0;
 global tenth: Number = 0;
+global hundred: Number = 0;
 
 // Probes written by event rules.
 global probe_damage: Number = 0;
@@ -179,6 +180,7 @@ rule "OverRust verification" {
     seven = 7;
     big = 16777216;
     tenth = 0.1;
+    hundred = 100;
     wait(2);
 
     // A2: globals start at 0.
@@ -205,6 +207,10 @@ rule "OverRust verification" {
     // A6: out-of-range indexing.
     arr = [one, two, three];
     report(14, 32, "A6  out-of-range index == 0", arr[seven] == 0, "[1, 2, 3][7]");
+
+    // A8: integers display without decimals (strings compare by content).
+    let shown = format!("{} {}", hundred, 0 - seven);
+    report(16, 131072, "A8  integers display without decimals", shown == "100 -7", format!("shown: {}", shown));
 
     // E1: a player variable on a player held in a variable.
     create_dummy_bot(Hero::Ana, Team::Team1, 1, position_of(host_player()) + vector(3, 0, 0), vector(0, 0, 1));

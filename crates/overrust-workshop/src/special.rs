@@ -84,8 +84,8 @@ impl Special {
             "Divide" => "/=",
             "Modulo" => "%=",
             "RaiseToPower" => "^=",
-            "Min" => "min=",
-            "Max" => "max=",
+            // `min=` / `max=` are OverPy syntax; the game's own infix forms
+            // are not confirmed, so Min/Max use the function-call form.
             _ => return None,
         })
     }

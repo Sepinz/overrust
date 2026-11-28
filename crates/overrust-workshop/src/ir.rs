@@ -132,6 +132,9 @@ pub struct Rule {
 pub struct Program {
     pub exprs: Vec<Expr>,
     pub settings: Option<String>,
+    /// Omit the `End` of blocks that close at the very end of a rule
+    /// (experimental: the game is assumed to close them implicitly).
+    pub omit_trailing_end: bool,
     /// Names indexed by `VarIdx` (`None` = unused slot).
     pub global_names: Vec<Option<String>>,
     pub player_names: Vec<Option<String>>,

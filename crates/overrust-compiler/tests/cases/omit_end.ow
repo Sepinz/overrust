@@ -1,0 +1,71 @@
+variables
+{
+	global:
+		0: n
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.n = 0;
+	}
+}
+
+rule("nested tail")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		If(Global.n > 1);
+			Global.n = 1;
+		Else If(Global.n > 2);
+			Global.n = 2;
+		Else;
+			If(Global.n == 0);
+				Global.n = 3;
+	}
+}
+
+rule("not tail")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		If(Global.n > 1);
+			Global.n = 1;
+		End;
+		Global.n = 5;
+	}
+}
+
+rule("loop tail")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		While(Global.n < 10);
+			If(Global.n == 3);
+				Global.n = 4;
+			End;
+			Global.n += 1;
+			Wait(0.1, Ignore Condition);
+	}
+}

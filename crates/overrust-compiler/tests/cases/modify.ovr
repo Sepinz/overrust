@@ -1,0 +1,17 @@
+// `x = x op y` becomes one Modify action; a random index keeps Set.
+global n: Number = 0;
+global v: Vector = vector(0, 0, 0);
+global a: Array<Number> = [];
+player p: Number = 0;
+
+rule "modify" on each_player(team: All, player: All) {
+    n = n + 2;
+    n = 3 * n;
+    n = n - 1;
+    n = 1 - n;
+    n = max(n, 4);
+    v = v + vector(1, 2, 3);
+    a[n] = a[n] + 5;
+    p = p / 2;
+    a[random_integer(0, 3)] = a[random_integer(0, 3)] + 1;
+}

@@ -130,6 +130,16 @@ impl<'a> Lowerer<'a> {
             }
             return;
         }
+        // A small integer constant is written into the text itself.
+        if self.xf.inline_format_numbers
+            && let Expr::Num(n) = self.b.get(e)
+            && n.fract() == 0.0
+            && n.abs() < 1_000_000.0
+        {
+            // `as i64` also turns -0 into "0", which is how it displays.
+            out.push(Piece::Text((*n as i64).to_string()));
+            return;
+        }
         out.push(Piece::Arg(e));
     }
 

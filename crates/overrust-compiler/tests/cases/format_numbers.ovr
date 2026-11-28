@@ -1,0 +1,8 @@
+//@ experimental: inline-format-numbers
+// Integer constants go into the text; fractions and large numbers stay arguments.
+const MAX: Number = 100;
+global s: Number = 0;
+
+rule "format" {
+    small_message(all_players(), format!("{} / {} / {} / {} / {}", s, MAX, -7, 0.5, 2000000));
+}

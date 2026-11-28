@@ -405,7 +405,13 @@ impl<'a> Lowerer<'a> {
         let (v, vt) = self.expr(value, Some(place.ty));
         if op == AssignOp::Set {
             self.check_assign(place.ty, vt, self.span_of(value));
-            self.set_place(&place, v);
+            match self.as_modify(&place, v) {
+                Some((opname, rhs)) => {
+                    let lit = self.operation(opname);
+                    self.modify_place(&place, lit, rhs);
+                }
+                None => self.set_place(&place, v),
+            }
             return;
         }
         if op == AssignOp::Add && (place.ty == Type::STRING || vt == Type::STRING) {
@@ -441,14 +447,60 @@ impl<'a> Lowerer<'a> {
             AssignOp::Pow => "RaiseToPower",
             AssignOp::Set => unreachable!(),
         };
+        let lit = self.operation(opname);
+        self.modify_place(&place, lit, v);
+    }
+
+    /// An `Operation` enum literal.
+    fn operation(&mut self, name: &str) -> ExprId {
         let opid = self.sp.operation;
         let vi = self
             .cat
             .enum_(opid)
-            .variant(opname)
+            .variant(name)
             .expect("Operation variant");
-        let lit = self.b.literal(opid, vi);
-        self.modify_place(&place, lit, v);
+        self.b.literal(opid, vi)
+    }
+
+    /// Recognises `x = x op y` (and `x = y op x` for commutative `op`), which
+    /// one Modify action does with fewer elements. Only for numbers and
+    /// vectors, and never when the place's index is random (Set evaluates
+    /// it twice, Modify once).
+    fn as_modify(&mut self, place: &Place, v: ExprId) -> Option<(&'static str, ExprId)> {
+        if !(place.ty.is_numeric() || Type::VECTOR.accepts(place.ty)) || place.ty.is_error() {
+            return None;
+        }
+        if place
+            .index
+            .is_some_and(|i| crate::opt::nondeterministic(&self.b, i))
+        {
+            return None;
+        }
+        let Expr::Value(f, args) = self.b.get(v).clone() else {
+            return None;
+        };
+        if args.len() != 2 {
+            return None;
+        }
+        let (name, commutative) = match self.cat.value(f).ident {
+            "add" => ("Add", true),
+            "subtract" => ("Subtract", false),
+            "multiply" => ("Multiply", true),
+            "divide" => ("Divide", false),
+            "modulo" => ("Modulo", false),
+            "raise_to_power" => ("RaiseToPower", false),
+            "min" => ("Min", true),
+            "max" => ("Max", true),
+            _ => return None,
+        };
+        let cur = self.read_place(place);
+        if args[0] == cur {
+            Some((name, args[1]))
+        } else if commutative && args[1] == cur {
+            Some((name, args[0]))
+        } else {
+            None
+        }
     }
 
     fn expr_stmt(&mut self, e: AstExpr) {

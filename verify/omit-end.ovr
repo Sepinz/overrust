@@ -1,0 +1,37 @@
+//! Check A7 (experimental flag `omit-end`): the game accepts rules whose
+//! last `If` / `Else` blocks have no `End`, and runs them correctly.
+//! Compiled WITH `--experimental omit-end`. See verify/README.md.
+
+global x: Number = 0;
+global y: Number = 0;
+
+rule "A7 setup" {
+    x = 2;
+    wait(1);
+    if x == 1 {
+        y = 10;
+    } else {
+        if x == 2 {
+            y = 20;
+        }
+    }
+}
+
+rule "A7 report" {
+    wait(2);
+    if y == 20 {
+        create_hud_text(
+            visible_to: all_players(),
+            header: "PASS   A7  rules ending without End import and run",
+            location: HudLocation::Top,
+            header_color: Color::Green,
+        );
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   A7  rules ending without End (y = {})", y),
+            location: HudLocation::Top,
+            header_color: Color::Red,
+        );
+    }
+}

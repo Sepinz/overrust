@@ -83,8 +83,12 @@ impl<'a> Counter<'a> {
         }
     }
 
-    fn block(&self, b: &[Stmt], c: &mut Counts) {
-        for s in b {
+    /// `tail`: the block ends the rule and its trailing `End` is omitted.
+    fn block(&self, b: &[Stmt], c: &mut Counts, tail: bool) {
+        for (k, s) in b.iter().enumerate() {
+            let tail = tail && k + 1 == b.len();
+            // `End`: one action, one element, unless omitted.
+            let end = u32::from(!tail);
             match s {
                 Stmt::Action { args, disabled, .. } => {
                     if *disabled {
@@ -99,24 +103,25 @@ impl<'a> Counter<'a> {
                     elifs,
                     els,
                 } => {
-                    c.actions += 2;
-                    c.elements += self.action(&[*cond]) + 1;
-                    self.block(then, c);
-                    for (e, b) in elifs {
+                    let (n, has_else) = (elifs.len(), els.is_some());
+                    c.actions += 1 + end;
+                    c.elements += self.action(&[*cond]) + end;
+                    self.block(then, c, tail && n == 0 && !has_else);
+                    for (k, (e, b)) in elifs.iter().enumerate() {
                         c.actions += 1;
                         c.elements += self.action(&[*e]);
-                        self.block(b, c);
+                        self.block(b, c, tail && k + 1 == n && !has_else);
                     }
                     if let Some(b) = els {
                         c.actions += 1;
                         c.elements += 1;
-                        self.block(b, c);
+                        self.block(b, c, tail);
                     }
                 }
                 Stmt::While { cond, body } => {
-                    c.actions += 2;
-                    c.elements += self.action(&[*cond]) + 1;
-                    self.block(body, c);
+                    c.actions += 1 + end;
+                    c.elements += self.action(&[*cond]) + end;
+                    self.block(body, c, false);
                 }
                 Stmt::For {
                     player,
@@ -126,14 +131,14 @@ impl<'a> Counter<'a> {
                     body,
                     ..
                 } => {
-                    c.actions += 2;
+                    c.actions += 1 + end;
                     // control variable reference (1, top-level: 0)
                     let mut args = vec![*start, *stop, *step];
                     if let Some(p) = player {
                         args.push(*p);
                     }
-                    c.elements += self.action(&args) + 1;
-                    self.block(body, c);
+                    c.elements += self.action(&args) + end;
+                    self.block(body, c, false);
                 }
             }
         }
@@ -150,7 +155,7 @@ impl<'a> Counter<'a> {
             c.conditions += 1;
             c.elements += self.condition(cond);
         }
-        self.block(&r.actions, &mut c);
+        self.block(&r.actions, &mut c, self.p.omit_trailing_end);
         c
     }
 }

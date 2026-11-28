@@ -103,7 +103,6 @@ rule("Player died")
 		Teleport(Event Player, Vector(-1, -3, -3));
 		If((!Is Alive(Event Player)) && (Global.round == 2));
 			Event Player.speed = Max(Event Player.speed - 10, 50);
-		End;
 	}
 }
 

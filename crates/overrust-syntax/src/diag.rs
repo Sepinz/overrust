@@ -288,15 +288,29 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
     prev[b.len()]
 }
 
-/// Best "did you mean" candidate, if any is close enough.
+/// Best "did you mean" candidate, if any is close enough: the nearest by
+/// edit distance, else the shortest candidate that starts with `name`
+/// (`All` suggests `AllTeams`).
 pub fn suggest<'a>(name: &str, candidates: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
     let max = (name.len() / 3).max(1);
-    candidates
-        .into_iter()
-        .map(|c| (edit_distance(name, c), c))
+    let cands: Vec<&'a str> = candidates.into_iter().collect();
+    cands
+        .iter()
+        .map(|&c| (edit_distance(name, c), c))
         .filter(|(d, _)| *d <= max)
         .min_by_key(|(d, c)| (*d, c.len()))
         .map(|(_, c)| c)
+        .or_else(|| {
+            (name.len() >= 2)
+                .then(|| {
+                    cands
+                        .iter()
+                        .copied()
+                        .filter(|c| c.starts_with(name))
+                        .min_by_key(|c| c.len())
+                })
+                .flatten()
+        })
 }
 
 /// Builder methods on a diagnostic that has already been pushed (`&mut`).
@@ -357,5 +371,9 @@ mod tests {
         assert_eq!(suggest("flor", ["floor", "abs", "flag"]), Some("floor"));
         assert_eq!(suggest("zzzzzz", ["floor"]), None);
         assert_eq!(edit_distance("kitten", "sitting"), 3);
+        assert_eq!(
+            suggest("All", ["Team1", "AllTeams", "Team2"]),
+            Some("AllTeams")
+        );
     }
 }
