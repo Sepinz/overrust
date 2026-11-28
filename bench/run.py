@@ -545,7 +545,7 @@ def main() -> int:
     ap.add_argument("--warmup", type=int, default=5)
     ap.add_argument("--mem-runs", type=int, default=3)
     ap.add_argument("--quick", action="store_true", help="runs=3 warmup=1 mem-runs=1")
-    ap.add_argument("--tools", default="overrust,overpy,wrightkit,ostw")
+    ap.add_argument("--tools", default="overrust,overrust-portable,overrust-experimental,overpy,wrightkit,ostw")
     ap.add_argument("--workloads", default=",".join(WORKLOADS))
     ap.add_argument("--overrust", default=str(ROOT / "target" / "release" / "overrust.exe"),
                     help="OverRust binary to benchmark (copied to bench/out/tools first)")
@@ -581,6 +581,8 @@ def main() -> int:
     for name in wanted:
         if name == "overrust":
             tools.append(overrust_tool(snap, [], "overrust"))
+        elif name == "overrust-portable":
+            tools.append(overrust_tool(snap, ["--portable"], "overrust-portable"))
         elif name == "overrust-experimental":
             tools.append(overrust_tool(snap, ["--experimental", "all"], "overrust-experimental"))
         elif name == "overpy":
