@@ -13,6 +13,7 @@ dependencies = [
 name = "overrust-cli"
 version = "0.1.0"
 dependencies = [
+ "overrust-catalog",
  "overrust-compiler",
  "overrust-syntax",
  "overrust-workshop",

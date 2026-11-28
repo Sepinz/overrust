@@ -1,0 +1,152 @@
+//! Performance regression test: the elements and simulated work of
+//! reference programs under each goal must not get worse.
+//!
+//! `tests/perf/baseline.txt` records, per program and goal, the element
+//! count and the simulated work per second (actions, values in actions,
+//! values in conditions) in two scenarios. A change that makes any figure
+//! worse fails here; one that makes figures better asks for the baseline to
+//! be updated (`BLESS=1`), so every gain is recorded in the history. The
+//! figures are deterministic: the simulator has no hidden randomness.
+
+use overrust_compiler::goal::Goal;
+use overrust_compiler::{Options, compile_str};
+use overrust_syntax::Diagnostics;
+use overrust_workshop::count::count;
+use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::scenario::by_name;
+use overrust_workshop::sim::simulate;
+use std::collections::BTreeMap;
+use std::fmt::Write;
+use std::path::Path;
+
+/// Programs, relative to the repository root, and whether to simulate them.
+const PROGRAMS: &[(&str, bool)] = &[
+    ("bench/modes/koth/koth.ovr", true),
+    ("verify/verify.ovr", true),
+    ("crates/overrust-compiler/tests/cases/tour.ovr", true),
+    ("crates/overrust-compiler/tests/cases/features.ovr", true),
+    ("crates/overrust-compiler/tests/behaviour/checks.ovr", true),
+    ("bench/gen/big.ovr", false),
+];
+
+const GOALS: &[(&str, Goal)] = &[
+    ("size", Goal::Size),
+    ("balanced", Goal::Balanced),
+    ("speed", Goal::Speed),
+];
+
+const SCENARIOS: &[&str] = &["skirmish", "full"];
+
+/// Simulated seconds per scenario.
+const TICKS: u32 = 313;
+
+/// Allowed relative growth of a work figure (rounding of the printout).
+const TOLERANCE: f64 = 1e-3;
+
+fn measure() -> BTreeMap<String, f64> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut out = BTreeMap::new();
+    for &(file, sim) in PROGRAMS {
+        let src = std::fs::read_to_string(root.join(file)).expect(file);
+        let short = Path::new(file)
+            .file_stem()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        for &(gname, goal) in GOALS {
+            let opts = Options {
+                goal,
+                ..Options::default()
+            };
+            let (c, _) = compile_str(file, &src, opts);
+            let Some(text) = c.output else {
+                // Over the element limit: still measured, from the program.
+                continue;
+            };
+            let mut d = Diagnostics::new();
+            let p = parse_workshop(&text, 0, &mut d);
+            assert!(!d.has_errors(), "{file}: {:?}", d.list);
+            let key = |m: &str| format!("{short} {gname} {m}");
+            out.insert(key("elements"), count(&p).elements as f64);
+            if !sim {
+                continue;
+            }
+            for sc in SCENARIOS {
+                let cfg = by_name(sc).expect("scenario").config(TICKS);
+                let o = simulate(&p, &cfg);
+                let secs = f64::from(TICKS) * overrust_workshop::sim::TICK;
+                let c = o.cost;
+                let r = |n: u64| (n as f64 / secs * 10.0).round() / 10.0;
+                out.insert(key(&format!("{sc}.actions")), r(c.actions));
+                out.insert(
+                    key(&format!("{sc}.values")),
+                    r(c.values - c.condition_values),
+                );
+                out.insert(
+                    key(&format!("{sc}.condition_values")),
+                    r(c.condition_values),
+                );
+            }
+        }
+    }
+    out
+}
+
+fn render(m: &BTreeMap<String, f64>) -> String {
+    let mut s = String::from(
+        "# Elements and simulated work per second of reference programs, per goal.\n\
+         # Written by `BLESS=1 cargo test --release -p overrust-compiler --test perf_baseline`.\n",
+    );
+    for (k, v) in m {
+        let _ = writeln!(s, "{k} = {v}");
+    }
+    s
+}
+
+fn parse(text: &str) -> BTreeMap<String, f64> {
+    text.lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .filter_map(|l| {
+            let (k, v) = l.split_once(" = ")?;
+            Some((k.to_string(), v.trim().parse().ok()?))
+        })
+        .collect()
+}
+
+#[test]
+fn elements_and_work_do_not_regress() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/perf/baseline.txt");
+    let now = measure();
+    if std::env::var_os("BLESS").is_some() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, render(&now)).unwrap();
+        return;
+    }
+    let base = parse(&std::fs::read_to_string(&path).expect("baseline (run with BLESS=1)"));
+    let mut worse = Vec::new();
+    let mut better = Vec::new();
+    for (k, &v) in &now {
+        let Some(&b) = base.get(k) else {
+            worse.push(format!("{k}: new figure {v}; bless to record it"));
+            continue;
+        };
+        if v > b * (1.0 + TOLERANCE) + 1e-9 {
+            worse.push(format!("{k}: {b} -> {v}"));
+        } else if v < b * (1.0 - TOLERANCE) - 1e-9 {
+            better.push(format!("{k}: {b} -> {v}"));
+        }
+    }
+    for k in base.keys().filter(|k| !now.contains_key(*k)) {
+        worse.push(format!("{k}: no longer measured"));
+    }
+    assert!(
+        worse.is_empty(),
+        "worse than the baseline:\n  {}",
+        worse.join("\n  ")
+    );
+    assert!(
+        better.is_empty(),
+        "better than the baseline; record it with BLESS=1:\n  {}",
+        better.join("\n  ")
+    );
+}

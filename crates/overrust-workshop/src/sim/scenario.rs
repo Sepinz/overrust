@@ -1,0 +1,176 @@
+//! Scenarios: the worlds a program is simulated in.
+//!
+//! How often a rule runs depends on the game: how many players there are,
+//! how often they die, deal damage, use abilities. One world would let the
+//! optimiser fit its decisions to one game; a decision should pay in every
+//! plausible one. Each scenario is a small, deterministic stand-in for a
+//! kind of game, and profile-guided decisions take the envelope of the
+//! profiles of a set of them (see [`super::envelope`]), charging costs at
+//! the most and savings at the least.
+//!
+//! The set is deliberately broad rather than tuned: a quiet duel, the
+//! default skirmish, a full lobby and a full lobby in heavy combat. A mode
+//! with its own typical game can pass its own set (`--scenario`).
+
+use super::{Config, SimPlayer};
+
+/// A kind of game.
+#[derive(Clone, Copy, Debug)]
+pub struct Scenario {
+    pub name: &'static str,
+    pub about: &'static str,
+    /// Players in team 1 and team 2.
+    pub teams: (u8, u8),
+    /// Ticks between two firings of a player event for one player, on
+    /// average (0: never).
+    pub event_period: u32,
+    /// The same for deaths, eliminations, final blows, joining and leaving
+    /// (0: as `event_period`).
+    pub rare_event_period: u32,
+    pub seed: u64,
+}
+
+/// Every scenario, the default first.
+pub const SCENARIOS: &[Scenario] = &[
+    Scenario {
+        name: "skirmish",
+        about: "two against two, an event per player every 0.75 s",
+        teams: (2, 2),
+        event_period: 47,
+        rare_event_period: 0,
+        seed: 0x5eed,
+    },
+    Scenario {
+        name: "duel",
+        about: "one against one, an event per player every 3 s, a death every 12 s",
+        teams: (1, 1),
+        event_period: 188,
+        rare_event_period: 750,
+        seed: 0xd0e1,
+    },
+    Scenario {
+        name: "full",
+        about: "six against six, an event per player every 0.75 s, a death every 15 s",
+        teams: (6, 6),
+        event_period: 47,
+        rare_event_period: 940,
+        seed: 0xf011,
+    },
+    Scenario {
+        name: "brawl",
+        about: "six against six in heavy combat, an event per player every 0.13 s, a death every 5 s",
+        teams: (6, 6),
+        event_period: 8,
+        rare_event_period: 313,
+        seed: 0xb7a1,
+    },
+];
+
+/// The scenarios profile-guided decisions must pay in, unless a program
+/// names its own.
+pub const DEFAULT_SET: &[&str] = &["skirmish", "full", "brawl"];
+
+/// A scenario by name.
+pub fn by_name(name: &str) -> Option<&'static Scenario> {
+    SCENARIOS.iter().find(|s| s.name.eq_ignore_ascii_case(name))
+}
+
+/// A set of scenarios, the default set when empty.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScenarioSet(u16);
+
+impl ScenarioSet {
+    /// A comma-separated list of names, or `all`.
+    pub fn parse(list: &str) -> Result<ScenarioSet, String> {
+        let mut bits = 0u16;
+        for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            if name.eq_ignore_ascii_case("all") {
+                bits |= (1 << SCENARIOS.len()) - 1;
+                continue;
+            }
+            let i = SCENARIOS
+                .iter()
+                .position(|s| s.name.eq_ignore_ascii_case(name))
+                .ok_or_else(|| {
+                    let known: Vec<&str> = SCENARIOS.iter().map(|s| s.name).collect();
+                    format!("unknown scenario `{name}` (known: {})", known.join(", "))
+                })?;
+            bits |= 1 << i;
+        }
+        Ok(ScenarioSet(bits))
+    }
+
+    /// The scenarios of the set.
+    pub fn list(self) -> Vec<&'static Scenario> {
+        if self.0 == 0 {
+            return DEFAULT_SET.iter().filter_map(|n| by_name(n)).collect();
+        }
+        SCENARIOS
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| self.0 & (1 << i) != 0)
+            .map(|(_, s)| s)
+            .collect()
+    }
+}
+
+/// Number of heroes to spread players over (variants of the Hero enum).
+const HEROES: u16 = 12;
+
+impl Scenario {
+    /// The world of this scenario, run for `ticks` ticks.
+    pub fn config(&self, ticks: u32) -> Config {
+        let mut players = Vec::new();
+        for (team, n) in [(1u8, self.teams.0), (2, self.teams.1)] {
+            for slot in 0..n {
+                let k = players.len() as u16;
+                players.push(SimPlayer {
+                    slot,
+                    team,
+                    hero: k % HEROES,
+                    alive: true,
+                    health: 200.0,
+                    max_health: 200.0,
+                    position: [
+                        10.0 * f64::from(team) + 3.0 * f64::from(slot),
+                        0.0,
+                        5.0 * f64::from(slot) - 7.0,
+                    ],
+                });
+            }
+        }
+        Config {
+            ticks,
+            players,
+            seed: self.seed,
+            event_period: self.event_period,
+            rare_event_period: self.rare_event_period,
+            ..Config::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_scenario_is_the_default_world() {
+        let a = SCENARIOS[0].config(625);
+        let b = Config::default();
+        assert_eq!(a.players, b.players);
+        assert_eq!(
+            (a.ticks, a.seed, a.event_period),
+            (b.ticks, b.seed, b.event_period)
+        );
+        for n in DEFAULT_SET {
+            assert!(by_name(n).is_some());
+        }
+        let set = ScenarioSet::parse("duel, Brawl").expect("known");
+        let names: Vec<&str> = set.list().iter().map(|s| s.name).collect();
+        assert_eq!(names, ["duel", "brawl"]);
+        assert_eq!(ScenarioSet::default().list().len(), DEFAULT_SET.len());
+        assert!(ScenarioSet::parse("moon").is_err());
+        assert_eq!(by_name("Full").map(|s| s.config(1).players.len()), Some(12));
+    }
+}

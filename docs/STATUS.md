@@ -66,10 +66,40 @@ _Last updated: 2026-11-28._
   are priced with it. A profile is taken only when a decision depends on
   it: always for `speed`, and for `balanced` only when a move out of a
   loop costs elements, so most programs compile without one.
-* `overrust cost FILE`: elements, simulated work (actions, values, rule
-  condition checks and their values, per second) and server load, kept
-  apart, with the busiest rules. Server load is not estimated until the
-  runtime calibration has run.
+* Scenarios (`src/sim/scenario.rs` in the Workshop crate, `--scenario`):
+  `duel` (1 v 1, quiet), `skirmish` (2 v 2, the default world, dense in
+  events), `full` (6 v 6) and `brawl` (6 v 6 in heavy combat), with
+  common events (damage, healing) and rare ones (deaths, eliminations)
+  at separate rates. Profile-guided decisions take the envelope of the
+  profiles in `skirmish`, `full` and `brawl` (or the scenarios named):
+  each cost is charged at the most any scenario shows and each saving
+  credited at the least, so a decision must pay in every scenario. The
+  scenarios are profiled in parallel threads.
+* Profiling records, besides how often each action runs, the values each
+  action evaluates and, per rule condition, its checks, values and how
+  often it is false. While profiling every condition is evaluated at every
+  check (those after a false one quietly: not counted, random state
+  restored), so the statistics do not depend on the current order; and
+  which combination of results came up, so the cost of any order follows
+  exactly, correlations included.
+* `overrust cost FILE` is a profiler. It reports elements, and simulated
+  work per second in each scenario (actions, values in actions, rule
+  condition checks, values in conditions, busiest tick); server load is
+  not estimated until the runtime calibration has run. It ranks the
+  busiest rules, the costliest rule conditions and the costliest actions,
+  each in its heaviest scenario, and suggests changes with their predicted
+  saving: a better condition order; an each-player rule whose conditions
+  do not depend on the event player (checked once per player); a loop that
+  waits every tick.
+* Experimental `condition-order` (runtime check S12): rule conditions are
+  reordered when the profiles show another order is cheaper in total and
+  no more expensive in any scenario (exhaustive up to 6 conditions,
+  cheapest-per-falsehood beyond). The behaviour is the same; the saving
+  assumes the game stops at the first false condition. Measured (values in
+  rule conditions per second, skirmish / full): King of the Hill 8,292 →
+  7,789 / 17,829 → 17,324; the 1,000-rule workload 454,982 → 446,482 /
+  1,168,521 → 1,160,021. Most hand-written rules already put a cheap
+  condition first; the gain is small but free.
 * Experimental optimisations (`--experimental`):
   * `is-dead` (check A9): `!is_alive(p)` → `Is Dead(p)`.
   * `outline` (check A10): action sequences that repeat move into generated
@@ -136,6 +166,15 @@ _Last updated: 2026-11-28._
   variable; `e as T` casts; `r#loop()` names keyword-named actions.
 * Tests: unit tests, golden tests (programs, experimental output, pinning,
   diagnostic cases, verification mode up to date) and a mutation fuzzer.
+
+## Performance regression baseline
+
+`tests/perf_baseline.rs` compiles six reference programs under each goal
+and records their elements and simulated work (actions, values, values in
+conditions per second, in `skirmish` and `full`) in
+`tests/perf/baseline.txt`. A figure that gets worse fails the test; one
+that gets better asks for the baseline to be re-blessed, so each gain is
+recorded in the history.
 
 ## Measured
 
@@ -211,6 +250,17 @@ on either.
 * Hoisting costs about 11 ms on the 87,602-element stress program (at
   most about 4 ms within the Workshop's 32,768); the search rescans each
   block after every move.
+* Profiling in three scenarios costs time when a decision needs it (the
+  `speed` goal, the `outline` and `condition-order` flags): the 1,000-rule
+  workload (24,638 elements) compiles in about 72 ms with `--goal speed`
+  against 8 ms, the 87,602-element stress program in about 350 ms. The
+  default goal profiles only when a move out of a loop costs elements.
+  The simulator runs at about 8 ns per value; caching condition results
+  between writes to what they read would cut the cost of profiling.
+* The scenarios are stand-ins, not recordings of real games: event rates
+  are uniform per player, there is no movement, and `skirmish` is
+  deliberately dense in events (a death per player every 0.75 s) to
+  exercise event rules in the differential tests.
 * OSTW's 1,000-rule benchmark output declares global variables in slots
   128 to 171, beyond the Workshop's 128. The parser reports them.
 
@@ -234,6 +284,11 @@ Order chosen by dependency: each step builds on the one before it.
    condition; `True`/`False` for 1/0 where only numbers are read (check
    A11); a faster outline search (37 ms of the 49 ms outlining takes on
    1,000 rules).
+5b. Profiler: group rules into gameplay systems (by name prefix or
+   module), map rows back to source lines, and recommend hoists the
+   current goal declined with their price; record a profile from a real
+   game (an instrumented build that counts rule runs into variables and
+   shows them on screen) to replace the stand-in scenarios.
 5a. Simulator: dummy bots and other world changes, event values from
    modelled actions (`Event Damage`, `Attacker`), re-evaluating HUD text;
    then a server-load estimate from simulated work once the runtime

@@ -23,6 +23,7 @@
 
 mod eval;
 mod exec;
+pub mod scenario;
 pub mod value;
 mod world;
 
@@ -31,6 +32,7 @@ use crate::special::Special;
 use eval::Op;
 use exec::{Ins, Thread, Turn, Wait};
 use overrust_catalog::{ActionId, Catalog, catalog};
+use std::collections::BTreeMap;
 pub use value::Value;
 
 /// Seconds per server tick.
@@ -64,6 +66,9 @@ pub struct Config {
     /// On average, ticks between two firings of a player event for one
     /// player (0: player events never fire).
     pub event_period: u32,
+    /// The same for the rare events: deaths, eliminations, final blows,
+    /// players joining and leaving (0: as `event_period`).
+    pub rare_event_period: u32,
 }
 
 impl Default for Config {
@@ -88,6 +93,7 @@ impl Default for Config {
             seed: 0x5eed,
             max_actions_per_tick: 50_000,
             event_period: 47,
+            rare_event_period: 0,
         }
     }
 }
@@ -227,6 +233,8 @@ struct Instance {
     /// Conditions were true when it last started and have not been false
     /// since: it does not start again until they turn false and true.
     latched: bool,
+    /// Ticks between firings, on average, for a player event.
+    period: u32,
     thread: Option<Thread>,
 }
 
@@ -254,11 +262,24 @@ pub(crate) struct Sim<'p> {
     stop: Option<Stop>,
     max_actions: u64,
     event_period: u32,
+    rare_event_period: u32,
     cost: Cost,
     tick_actions: u64,
     tick_values: u64,
     /// Executions per action list entry, when profiling.
     profile: Option<Vec<Vec<u64>>>,
+    /// Values evaluated per action list entry, when profiling, and the
+    /// entry running.
+    entry_values: Option<Vec<Vec<u64>>>,
+    entry: (usize, usize),
+    /// When profiling, every condition is evaluated at every check, those
+    /// after a false one quietly (not counted as work, random state
+    /// restored), so that each condition's statistics are complete.
+    cond_stats: Option<Vec<Vec<CondStat>>>,
+    patterns: Vec<BTreeMap<u32, u64>>,
+    quiet: bool,
+    /// Values evaluated, counted or quiet.
+    evaluated: u64,
     /// Rule each action list belongs to, the rule whose work is being
     /// counted, and the counts.
     code_rule: Vec<usize>,
@@ -277,26 +298,105 @@ pub fn simulate(prog: &Program, cfg: &Config) -> Outcome {
 /// How often each action of each rule ran: `counts[rule][i]` for the
 /// `i`-th entry of the rule's Workshop action list (see [`flat_size`]).
 /// Disabled rules have no entries.
+///
+/// A profile can cover several scenarios (see [`envelope`]): then `counts`
+/// holds the most runs of each entry in any of them and `low` the fewest,
+/// so that a decision can charge its costs at the most and credit its
+/// savings at the least, and pay in every scenario.
 #[derive(Clone, Debug, Default)]
 pub struct Profile {
     pub counts: Vec<Vec<u64>>,
+    pub low: Vec<Vec<u64>>,
+    /// Values evaluated by each entry (its arguments, and conditions of
+    /// `If`, `While`, ... entries), most in any scenario.
+    pub values: Vec<Vec<u64>>,
+    /// Statistics of each rule condition, by rule.
+    pub conditions: Vec<Vec<CondStat>>,
+    /// Per rule, how often each combination of condition results came up:
+    /// bit `i` of the key is set when condition `i` was true (rules of at
+    /// most 32 conditions). The cost of any order of the conditions follows.
+    pub patterns: Vec<BTreeMap<u32, u64>>,
     /// Simulated seconds the counts cover.
     pub seconds: f64,
+}
+
+/// How a rule condition behaved: checks, values evaluated, and checks it
+/// was false. Every condition is evaluated at every check, so these are
+/// what the condition would cost in any position.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CondStat {
+    pub checks: u64,
+    pub values: u64,
+    pub falses: u64,
 }
 
 /// Runs a program and counts how often each action runs.
 pub fn profile(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
     let mut sim = Sim::new(prog, cfg);
-    sim.profile = Some(sim.code.iter().map(|c| vec![0; c.len()]).collect());
+    let zeros: Vec<Vec<u64>> = sim.code.iter().map(|c| vec![0; c.len()]).collect();
+    sim.profile = Some(zeros.clone());
+    sim.entry_values = Some(zeros);
+    sim.cond_stats = Some(
+        prog.rules
+            .iter()
+            .map(|r| vec![CondStat::default(); r.conditions.len()])
+            .collect(),
+    );
+    sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
     sim.run_ticks(cfg);
-    let per_code = sim.profile.take().unwrap_or_default();
-    let counts = sim
-        .rule_code
-        .iter()
-        .map(|c| c.and_then(|c| per_code.get(c).cloned()).unwrap_or_default())
-        .collect();
+    let p = sim.profile.take().unwrap_or_default();
+    let counts = sim.per_rule(p);
+    let v = sim.entry_values.take().unwrap_or_default();
+    let values = sim.per_rule(v);
+    let conditions = sim.cond_stats.take().unwrap_or_default();
+    let patterns = std::mem::take(&mut sim.patterns);
     let seconds = f64::from(sim.tick + 1) * TICK;
-    (sim.outcome(), Profile { counts, seconds })
+    let prof = Profile {
+        low: counts.clone(),
+        counts,
+        values,
+        conditions,
+        patterns,
+        seconds,
+    };
+    (sim.outcome(), prof)
+}
+
+/// The envelope of profiles of one program in several scenarios: per
+/// entry, the most and the fewest runs (scaled to the first profile's
+/// duration). Condition statistics are summed.
+pub fn envelope(ps: &[Profile]) -> Profile {
+    let Some(first) = ps.first() else {
+        return Profile::default();
+    };
+    let mut out = first.clone();
+    for p in &ps[1..] {
+        let k = first.seconds / p.seconds.max(1e-9);
+        let scale = |x: u64| (x as f64 * k).round() as u64;
+        let both = |a: &mut Vec<Vec<u64>>, b: &[Vec<u64>], f: fn(u64, u64) -> u64| {
+            for (ra, rb) in a.iter_mut().zip(b) {
+                for (x, &y) in ra.iter_mut().zip(rb) {
+                    *x = f(*x, scale(y));
+                }
+            }
+        };
+        both(&mut out.counts, &p.counts, u64::max);
+        both(&mut out.low, &p.low, u64::min);
+        both(&mut out.values, &p.values, u64::max);
+        for (ra, rb) in out.conditions.iter_mut().zip(&p.conditions) {
+            for (a, b) in ra.iter_mut().zip(rb) {
+                a.checks += b.checks;
+                a.values += b.values;
+                a.falses += b.falses;
+            }
+        }
+        for (ra, rb) in out.patterns.iter_mut().zip(&p.patterns) {
+            for (&k, &n) in rb {
+                *ra.entry(k).or_insert(0) += n;
+            }
+        }
+    }
+    out
 }
 
 /// Entries a statement takes in the Workshop action list: one per action,
@@ -387,10 +487,17 @@ impl<'p> Sim<'p> {
             stop: None,
             max_actions: cfg.max_actions_per_tick,
             event_period: cfg.event_period,
+            rare_event_period: cfg.rare_event_period,
             cost: Cost::default(),
             tick_actions: 0,
             tick_values: 0,
             profile: None,
+            entry_values: None,
+            entry: (0, 0),
+            cond_stats: None,
+            patterns: Vec::new(),
+            quiet: false,
+            evaluated: 0,
             code_rule: Vec::new(),
             current: 0,
             in_conditions: false,
@@ -422,6 +529,14 @@ impl<'p> Sim<'p> {
     fn instances(&self) -> Vec<Instance> {
         let global = self.cat.event_by_ident("ongoing_global");
         let each = self.cat.event_by_ident("ongoing_each_player");
+        let rare = [
+            "player_died",
+            "player_earned_elimination",
+            "player_dealt_final_blow",
+            "player_joined_match",
+            "player_left_match",
+        ]
+        .map(|e| self.cat.event_by_ident(e));
         let mut out = Vec::new();
         for (i, r) in self.prog.rules.iter().enumerate() {
             if self.rule_code[i].is_none() {
@@ -432,6 +547,7 @@ impl<'p> Sim<'p> {
                 ev,
                 fires: None,
                 latched: false,
+                period: self.event_period,
                 thread: None,
             };
             match &r.event {
@@ -448,6 +564,9 @@ impl<'p> Sim<'p> {
                     for (k, p) in self.world.iter().enumerate() {
                         if self.matches(p, team, player) {
                             let mut x = inst(Some(k as u8));
+                            if rare.contains(&Some(*event)) && self.rare_event_period > 0 {
+                                x.period = self.rare_event_period;
+                            }
                             x.fires = fires.map(|f| f + k as u64 * 104_729);
                             out.push(x);
                         }
@@ -518,7 +637,7 @@ impl<'p> Sim<'p> {
     /// and it is not already running.
     fn schedule_event(&mut self, inst: &mut Instance, spread: u64) {
         let mut th = inst.thread.take();
-        let period = u64::from(self.event_period.max(1));
+        let period = u64::from(inst.period.max(1));
         let mut h = spread ^ self.seed ^ (u64::from(self.tick) << 20);
         h = h.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         let fired = (h >> 32).is_multiple_of(period);
@@ -573,12 +692,69 @@ impl<'p> Sim<'p> {
         if let Some(w) = self.work.get_mut(rule) {
             w.condition_checks += 1;
         }
-        let ok = prog.rules[rule]
-            .conditions
-            .iter()
-            .all(|&c| self.eval(c, ev).truthy());
+        let conds = &prog.rules[rule].conditions;
+        let ok = if self.cond_stats.is_none() {
+            conds.iter().all(|&c| self.eval(c, ev).truthy())
+        } else {
+            self.observed_conditions(rule, conds, ev)
+        };
         (self.current, self.in_conditions) = saved;
         ok
+    }
+
+    /// Conditions when profiling: all evaluated, those after the first
+    /// false one quietly.
+    fn observed_conditions(
+        &mut self,
+        rule: usize,
+        conds: &[crate::ir::ExprId],
+        ev: Option<u8>,
+    ) -> bool {
+        let mut ok = true;
+        let mut rng_at_false = None;
+        let mut mask = 0u32;
+        for (i, &c) in conds.iter().enumerate() {
+            self.quiet = !ok;
+            let before = self.evaluated;
+            let t = self.eval(c, ev).truthy();
+            let values = self.evaluated - before;
+            if let Some(st) = self
+                .cond_stats
+                .as_mut()
+                .and_then(|s| s.get_mut(rule))
+                .and_then(|r| r.get_mut(i))
+            {
+                st.checks += 1;
+                st.values += values;
+                st.falses += u64::from(!t);
+            }
+            if t && i < 32 {
+                mask |= 1 << i;
+            }
+            if ok && !t {
+                ok = false;
+                rng_at_false = Some(self.rng);
+            }
+        }
+        if conds.len() <= 32
+            && let Some(m) = self.patterns.get_mut(rule)
+        {
+            *m.entry(mask).or_insert(0) += 1;
+        }
+        // Quiet evaluations must not change what follows.
+        if let Some(r) = rng_at_false {
+            self.rng = r;
+        }
+        self.quiet = false;
+        ok
+    }
+
+    /// Per-action-list counts by rule index.
+    fn per_rule(&self, per_code: Vec<Vec<u64>>) -> Vec<Vec<u64>> {
+        self.rule_code
+            .iter()
+            .map(|c| c.and_then(|c| per_code.get(c).cloned()).unwrap_or_default())
+            .collect()
     }
 
     pub(crate) fn count_action(&mut self) -> bool {
@@ -595,6 +771,18 @@ impl<'p> Sim<'p> {
     }
 
     pub(crate) fn count_value(&mut self) {
+        self.evaluated += 1;
+        if self.quiet {
+            return;
+        }
+        if !self.in_conditions
+            && let Some(v) = &mut self.entry_values
+            && let Some(x) = v
+                .get_mut(self.entry.0)
+                .and_then(|r| r.get_mut(self.entry.1))
+        {
+            *x += 1;
+        }
         self.cost.values += 1;
         self.tick_values += 1;
         let w = self.work.get_mut(self.current);

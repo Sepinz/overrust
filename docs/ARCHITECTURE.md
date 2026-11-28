@@ -235,6 +235,18 @@ records what the game itself showed for the verification mode, which the
 simulator must reproduce (`tests/conformance.rs`). Every new in-game
 measurement is added there.
 
+### D23. Decisions must pay in every scenario
+How often a rule runs depends on the game, and the simulator's single
+default world was a single guess. Profile-guided decisions now profile
+the program in several scenarios (few or many players, quiet or heavy
+combat) and take the envelope: costs at the most any scenario shows,
+savings at the least. That is a bound, not an average, so it can reject a
+move that would pay on average; when execution frequency is uncertain,
+the conservative answer is to keep the code as written. Condition
+ordering, which changes no elements, uses each scenario's exact cost and
+changes an order only when no scenario gets worse. The scenarios are
+named and selectable, so a mode with a known typical game can say so.
+
 ### D17. The decompiler builds an AST and lets the compiler type it
 `decompile.rs` turns the IR into the syntax tree and prints it with the
 shared printer, so its output is formatted by construction. One Workshop
@@ -281,6 +293,10 @@ enum names get a `_` suffix.
   `tests/behaviour` must report `DONE ok` in every mode.
 * **Folding semantics** (`tests/fold_semantics.rs`): random expressions
   evaluate to the same value before and after constant folding.
+* **Differential tests run in three worlds** (two, four and twelve
+  players): behaviour that differs only with many or few players shows.
+* **Performance baseline** (`tests/perf_baseline.rs`): elements and
+  simulated work of reference programs per goal must not get worse.
 * **Conformance** (`tests/conformance.rs`): the simulator runs the
   verification mode and must show what the game showed
   (`verify/observed.txt`); the server-load mode must read back and run to

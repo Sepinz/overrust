@@ -4,6 +4,7 @@
 //! optimise → allocate variables → count elements → emit Workshop text.
 
 pub mod alloc;
+pub mod condorder;
 pub mod decompile;
 pub mod defaults;
 pub mod experimental;
@@ -18,6 +19,8 @@ pub mod types;
 use overrust_syntax::ast::{Ast, ItemKind};
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, Interner, SourceMap, Span, parser};
 use overrust_workshop::count::{Counter, Counts, ELEMENT_LIMIT, count};
+use overrust_workshop::sim::scenario::ScenarioSet;
+use overrust_workshop::sim::{Profile, envelope};
 use overrust_workshop::{EmitOptions, emit};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -33,6 +36,9 @@ pub struct Options {
     pub portable: bool,
     /// How to trade elements against work (`--goal`).
     pub goal: goal::Goal,
+    /// Worlds profile-guided decisions must pay in (`--scenario`); empty:
+    /// the default set.
+    pub scenarios: ScenarioSet,
 }
 
 impl Default for Options {
@@ -43,6 +49,7 @@ impl Default for Options {
             experimental: experimental::Experimental::default(),
             portable: false,
             goal: goal::Goal::default(),
+            scenarios: ScenarioSet::default(),
         }
     }
 }
@@ -186,34 +193,7 @@ pub fn compile(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     if opts.optimize {
-        // Moves that trade elements for work are priced with a profile of
-        // the program in the simulator (none is needed when work is free).
-        let cfg = overrust_workshop::sim::Config {
-            ticks: PROFILE_TICKS,
-            ..Default::default()
-        };
-        let run = |p: &overrust_workshop::Program| overrust_workshop::sim::profile(p, &cfg).1;
-        // `speed` always needs it. `balanced` needs it only for a move out
-        // of a loop that costs elements: hoist by elements first, and
-        // again from the start with a profile if such a move came up.
-        let mut profile = (opts.goal == goal::Goal::Speed).then(|| run(&prog));
-        let before = (profile.is_none() && opts.goal != goal::Goal::Size)
-            .then(|| (prog.rules.clone(), prog.global_names.clone()));
-        let mut done = hoist::hoist(&mut prog, profile.as_ref(), opts.goal);
-        if let Some(before) = before.filter(|_| done.wants_profile) {
-            (prog.rules, prog.global_names) = before;
-            let pr = run(&prog);
-            done = hoist::hoist(&mut prog, Some(&pr), opts.goal);
-            profile = Some(pr);
-        }
-        if done.moved > 0 {
-            // The profile describes the program before hoisting.
-            profile = None;
-        }
-        if opts.experimental.outline {
-            let profile = profile.unwrap_or_else(|| run(&prog));
-            outline::outline(&mut prog, Some(&profile), opts.goal.rate());
-        }
+        optimize_ir(&mut prog, &opts);
     }
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
@@ -319,4 +299,56 @@ pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, Source
     let root = sm.add(name, src);
     let c = compile(&mut sm, root, &MemLoader::default(), opts);
     (c, sm)
+}
+
+/// Profile-guided passes on the final IR. A profile is taken only when a
+/// decision depends on one, and covers every scenario: costs are charged
+/// at the most any scenario shows and savings credited at the least.
+fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
+    let worlds = opts.scenarios.list();
+    // The scenarios are independent: one thread each.
+    let run = |p: &overrust_workshop::Program| -> Vec<Profile> {
+        std::thread::scope(|sc| {
+            let hs: Vec<_> = worlds
+                .iter()
+                .map(|s| {
+                    sc.spawn(move || overrust_workshop::sim::profile(p, &s.config(PROFILE_TICKS)).1)
+                })
+                .collect();
+            hs.into_iter()
+                .map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+                .collect()
+        })
+    };
+    let mut profiles: Option<Vec<Profile>> = None;
+    // Same behaviour and the same actions: the profiles stay valid.
+    if opts.experimental.condition_order {
+        let ps = run(prog);
+        condorder::order_conditions(prog, &ps);
+        profiles = Some(ps);
+    }
+    // `speed` always needs a profile. `balanced` needs one only for a move
+    // out of a loop that costs elements: hoist by elements first, and again
+    // from the start with a profile if such a move came up.
+    if opts.goal == goal::Goal::Speed && profiles.is_none() {
+        profiles = Some(run(prog));
+    }
+    let env = profiles.as_deref().map(envelope);
+    let before = (env.is_none() && opts.goal != goal::Goal::Size)
+        .then(|| (prog.rules.clone(), prog.global_names.clone()));
+    let mut done = hoist::hoist(prog, env.as_ref(), opts.goal);
+    if let Some(before) = before.filter(|_| done.wants_profile) {
+        (prog.rules, prog.global_names) = before;
+        let ps = run(prog);
+        done = hoist::hoist(prog, Some(&envelope(&ps)), opts.goal);
+        profiles = Some(ps);
+    }
+    if done.moved > 0 {
+        // The profiles describe the program before hoisting.
+        profiles = None;
+    }
+    if opts.experimental.outline {
+        let ps = profiles.unwrap_or_else(|| run(prog));
+        outline::outline(prog, Some(&envelope(&ps)), opts.goal.rate());
+    }
 }

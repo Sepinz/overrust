@@ -4,7 +4,7 @@
 //! is the reference, and then with the optimiser, with each experimental
 //! optimisation alone, with all of them together, and in portable form.
 //! Each output is read back from its Workshop text and simulated for ten
-//! seconds. Every variant must act on the game exactly as the reference
+//! seconds in three worlds (two, twelve and four players). Every variant must act on the game exactly as the reference
 //! does (same actions, same ticks, same arguments) and leave the declared
 //! variables with the same values. Running the optimisations together
 //! checks their interactions as well as each one.
@@ -16,6 +16,7 @@ use overrust_compiler::decompile::decompile_workshop;
 use overrust_compiler::experimental::{Experimental, FLAGS};
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
+use overrust_workshop::sim::scenario::by_name;
 use overrust_workshop::sim::{Config, Outcome, simulate};
 use overrust_workshop::{EmitOptions, parse_workshop};
 use std::path::{Path, PathBuf};
@@ -65,10 +66,37 @@ fn declared(src: &str) -> Vec<String> {
 }
 
 fn run(text: &str) -> Outcome {
+    run_in(text, &Config::default())
+}
+
+fn run_in(text: &str, cfg: &Config) -> Outcome {
     let mut d = Diagnostics::new();
     let p = parse_workshop(text, 0, &mut d);
     assert!(!d.has_errors(), "{:?}", d.list);
-    simulate(&p, &Config::default())
+    simulate(&p, cfg)
+}
+
+/// Worlds every variant is compared in: the default, a full lobby and a
+/// duel, so that behaviour that only differs with many or few players
+/// shows.
+fn worlds() -> Vec<(&'static str, Config)> {
+    ["skirmish", "full", "duel"]
+        .iter()
+        .map(|n| (*n, by_name(n).expect("scenario").config(625)))
+        .collect()
+}
+
+/// Outcomes in every world.
+fn run_all(text: &str) -> Vec<Outcome> {
+    worlds().iter().map(|(_, c)| run_in(text, c)).collect()
+}
+
+/// The first way `b` behaves differently from `a` in any world.
+fn difference_all(a: &[Outcome], b: &[Outcome], vars: &[String]) -> Option<String> {
+    worlds()
+        .iter()
+        .zip(a.iter().zip(b))
+        .find_map(|((n, _), (x, y))| difference(x, y, vars).map(|d| format!("[{n}] {d}")))
 }
 
 /// The first way `b` behaves differently from `a`, if any.
@@ -200,8 +228,11 @@ fn optimisations_do_not_change_behaviour() {
             continue;
         };
         let vars = declared(&src);
-        let base = run(&text);
-        if !base.effects.is_empty() || base.cost.actions > 0 {
+        let base = run_all(&text);
+        if base
+            .iter()
+            .any(|b| !b.effects.is_empty() || b.cost.actions > 0)
+        {
             active += 1;
         }
         for (label, opts) in &variants {
@@ -209,7 +240,7 @@ fn optimisations_do_not_change_behaviour() {
                 failures.push(format!("{name} ({label}): does not compile"));
                 continue;
             };
-            if let Some(d) = difference(&base, &run(&out), &vars) {
+            if let Some(d) = difference_all(&base, &run_all(&out), &vars) {
                 failures.push(format!("{name} ({label}): {d}"));
             }
             compared += 1;
@@ -223,7 +254,7 @@ fn optimisations_do_not_change_behaviour() {
         if let Some(again) = compile_str("d.ovr", &dec.source, Options::default())
             .0
             .output
-            && let Some(d) = difference(&base, &run(&again), &vars)
+            && let Some(d) = difference_all(&base, &run_all(&again), &vars)
         {
             failures.push(format!("{name} (decompiled): {d}"));
         }

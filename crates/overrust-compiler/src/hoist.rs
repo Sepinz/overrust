@@ -15,7 +15,10 @@
 //! when the occurrences run more often than the range is entered, as in a
 //! loop. The simulator's profile says how often each runs, and the goal
 //! (`crate::goal`) sets the exchange rate; a move is made only when it
-//! improves `elements + rate * work`.
+//! improves `elements + rate * work`. Over several scenarios the profile is
+//! an envelope: the assignment is charged at the most entries any scenario
+//! shows and the occurrences credited at the fewest evaluations, so a move
+//! pays in every scenario.
 //!
 //! The move is safe when nothing in the range can change the value:
 //!
@@ -293,8 +296,10 @@ impl Facts {
 /// Run counts of a statement from the profile.
 #[derive(Clone, Default)]
 struct Runs {
-    /// Entries.
+    /// Entries, fewest in any scenario (what evaluations inside count).
     runs: u64,
+    /// Entries, most in any scenario (what a hoisted assignment costs).
+    entries: u64,
     /// Loop iterations (`End` runs); 0 for other statements.
     iters: u64,
     kids: Vec<Vec<Runs>>,
@@ -313,6 +318,7 @@ fn runs_stmt(s: &Stmt, counts: &[u64], at: &mut usize) -> Runs {
             *at += 1;
             Runs {
                 runs: c(head),
+                entries: c(head),
                 ..Runs::default()
             }
         }
@@ -332,6 +338,7 @@ fn runs_stmt(s: &Stmt, counts: &[u64], at: &mut usize) -> Runs {
             *at += 1;
             Runs {
                 runs: c(head),
+                entries: c(head),
                 iters: 0,
                 kids,
             }
@@ -347,11 +354,28 @@ fn runs_stmt(s: &Stmt, counts: &[u64], at: &mut usize) -> Runs {
             };
             Runs {
                 runs,
+                entries: runs,
                 iters: end,
                 kids,
             }
         }
     }
+}
+
+/// Runs from the fewest counts, with entries from the most.
+fn with_entries(low: Vec<Runs>, high: &[Runs]) -> Vec<Runs> {
+    low.into_iter()
+        .zip(high)
+        .map(|(mut l, h)| {
+            l.entries = h.entries.max(l.runs);
+            l.kids = std::mem::take(&mut l.kids)
+                .into_iter()
+                .zip(&h.kids)
+                .map(|(lk, hk)| with_entries(lk, hk))
+                .collect();
+            l
+        })
+        .collect()
 }
 
 /// One evaluated occurrence of a hoistable expression.
@@ -610,7 +634,7 @@ impl Pass {
             }
             let first = list.iter().map(|o| o.stmt).min().unwrap_or(0);
             let last = list.iter().map(|o| o.stmt).max().unwrap_or(0);
-            let entries = runs.get(first).map_or(0, |r| r.runs);
+            let entries = runs.get(first).map_or(0, |r| r.entries);
             let evals: u64 = list.iter().map(|o| o.evals).sum();
             let k = list.len() as f64;
             let d_elements = f64::from(c) - k * f64::from(c - 2);
@@ -671,11 +695,12 @@ impl Pass {
                     comment: None,
                 },
             );
-            let entries = runs.get(first).map_or(0, |r| r.runs);
+            let (low, high) = runs.get(first).map_or((0, 0), |r| (r.runs, r.entries));
             runs.insert(
                 first,
                 Runs {
-                    runs: entries,
+                    runs: low,
+                    entries: high,
                     ..Runs::default()
                 },
             );
@@ -752,11 +777,15 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
         if r.disabled {
             continue;
         }
-        let counts = profile
+        let high = profile
             .and_then(|pr| pr.counts.get(i))
             .map_or(&[][..], |c| &c[..]);
-        let mut at = 0;
-        let mut runs = runs_block(&r.actions, counts, &mut at);
+        let low = profile
+            .and_then(|pr| pr.low.get(i))
+            .map_or(&[][..], |c| &c[..]);
+        let high = runs_block(&r.actions, high, &mut 0);
+        let low = runs_block(&r.actions, low, &mut 0);
+        let mut runs = with_entries(low, &high);
         pass.used = 0;
         pass.block(p, &mut r.actions, &mut runs);
     }
@@ -772,4 +801,9 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
         moved: pass.hoisted,
         wants_profile: pass.wants_profile,
     }
+}
+
+/// Whether evaluating an expression draws random values.
+pub(crate) fn is_random(p: &Program, e: ExprId) -> bool {
+    Facts::default().shape(p, e).random
 }

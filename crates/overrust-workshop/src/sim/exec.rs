@@ -260,6 +260,7 @@ impl<'p> Sim<'p> {
             if let Some(p) = &mut self.profile {
                 p[code][pc] += 1;
             }
+            self.entry = (code, pc);
             let next = self.step(t, ins, code, pc);
             match next {
                 Next::Go(to) => {

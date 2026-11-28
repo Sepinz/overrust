@@ -41,7 +41,7 @@ game, in the same infix form the game itself exports.
 overrust compile main.ovr -o main.ow   # Workshop text (stdout without -o)
 overrust check main.ovr                # diagnostics only
 overrust stats main.ovr                # elements, variables, heaviest rules, timings
-overrust cost main.ovr                 # elements, simulated work, busiest rules
+overrust cost main.ovr                 # profiler: costliest rules, conditions, actions; suggestions
 overrust simulate main.ovr             # run it headless: actions on the game, work per tick
 overrust decompile game.ow -o game.ovr   # Workshop text to OverRust
 overrust fmt src/*.ovr                 # format in place (--check: list unformatted files)
@@ -54,6 +54,8 @@ not yet verified in game; `--experimental help` lists them),
 every `End` written, no `^=`; costs a few elements),
 `--goal size|balanced|speed|<rate>` (how many elements one simulated
 action per second is worth when the two trade off; default `balanced`),
+`--scenario duel,skirmish,full,brawl|all` (the simulated games
+profile-guided decisions must pay in, and `cost` reports),
 `--color auto|always|never`, `-q`.
 
 ## Building

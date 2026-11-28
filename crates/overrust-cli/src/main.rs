@@ -1,5 +1,6 @@
 //! `overrust`: the OverRust command-line compiler.
 
+mod cost;
 mod simulate;
 
 use overrust_compiler::experimental::FLAGS;
@@ -26,8 +27,9 @@ COMMANDS:
     simulate  Compile and run in the simulator: prints every action on the
               game (messages, HUDs, ...), the final variables and the work
               done per tick (`--seconds N`, default 10)
-    cost      Compile and report elements, simulated work and server load
-              separately, with the busiest rules (`--seconds N`)
+    cost      Profile: elements, simulated work in each scenario and server
+              load kept apart; the costliest rules, conditions and
+              actions; suggested changes (`--seconds N`, `--scenario`)
     fmt       Format source files in place (`--check`: only report the
               files that are not formatted; `-`: stdin to stdout)
     decompile Turn Workshop text (as copied from the game) into OverRust
@@ -41,6 +43,9 @@ OPTIONS:
                           size (fewest elements), balanced (default),
                           speed (least work), or a number: elements one
                           simulated action per second is worth
+    --scenario <LIST>     Simulated games profile-guided decisions and
+                          `cost` use: duel, skirmish, full, brawl or all
+                          (comma-separated; default skirmish,full,brawl)
     --verbose-syntax      Emit function-call syntax instead of infix
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
@@ -162,6 +167,12 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
                 opts.goal = overrust_compiler::goal::Goal::parse(&v).ok_or_else(|| {
                     format!("`--goal` takes size, balanced, speed or a number, not `{v}`")
                 })?;
+            }
+            "--scenario" => {
+                let v = it
+                    .next()
+                    .ok_or("`--scenario` needs a comma-separated list of scenarios")?;
+                opts.scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse(&v)?;
             }
             "--seconds" => {
                 let v = it.next().ok_or("`--seconds` needs a number")?;
@@ -295,7 +306,12 @@ fn run(args: &Args) -> ExitCode {
             }
         }
         Command::Stats => print_stats(&c, start.elapsed()),
-        Command::Cost => match simulate::cost_report(out, args.seconds, &args.opts.goal.name()) {
+        Command::Cost => match cost::report(
+            out,
+            args.seconds,
+            &args.opts.goal.name(),
+            args.opts.scenarios,
+        ) {
             Ok(r) => print!("{r}"),
             Err(e) => {
                 eprintln!("error: {e}");
@@ -573,7 +589,10 @@ mod tests {
         let Ok(Parsed::Run(a)) = args("compile a.ovr --experimental all") else {
             panic!()
         };
-        assert_eq!(a.opts.experimental.enabled(), vec!["is-dead", "outline"]);
+        assert_eq!(
+            a.opts.experimental.enabled(),
+            vec!["is-dead", "outline", "condition-order"]
+        );
         // Flags promoted to defaults are no longer accepted.
         assert!(args("compile a.ovr --experimental shared-temps").is_err());
         assert!(matches!(

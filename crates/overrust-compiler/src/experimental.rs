@@ -19,6 +19,10 @@ pub struct Experimental {
     /// Move action sequences that repeat into generated subroutines.
     /// Assumes a subroutine sees the calling rule's event values.
     pub outline: bool,
+    /// Order rule conditions by their profiled cost and how often each is
+    /// false. Behaviour is unchanged; the saving assumes the game stops at
+    /// the first false condition.
+    pub condition_order: bool,
 }
 
 /// `(flag name, verification check id, description)`.
@@ -29,6 +33,11 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "A10",
         "move repeated action sequences into subroutines",
     ),
+    (
+        "condition-order",
+        "S12",
+        "order rule conditions cheapest-and-most-often-false first",
+    ),
 ];
 
 impl Experimental {
@@ -36,6 +45,7 @@ impl Experimental {
         Experimental {
             is_dead: true,
             outline: true,
+            condition_order: true,
         }
     }
 
@@ -46,6 +56,7 @@ impl Experimental {
             "all" => *self = Self::all(),
             "is-dead" => self.is_dead = true,
             "outline" => self.outline = true,
+            "condition-order" => self.condition_order = true,
             _ => return false,
         }
         true
@@ -53,7 +64,7 @@ impl Experimental {
 
     /// Names of the enabled flags.
     pub fn enabled(&self) -> Vec<&'static str> {
-        let on = [self.is_dead, self.outline];
+        let on = [self.is_dead, self.outline, self.condition_order];
         FLAGS
             .iter()
             .zip(on)
