@@ -61,6 +61,14 @@ fn split_decls(file: &'static str, src: &'static str) -> Vec<Decl> {
                 text: t.to_string(),
             });
         } else if let Some(d) = out.last_mut() {
+            // `|` marks a continuation line. In enums it also separates
+            // variants, so it is kept there; elsewhere it is dropped.
+            let is_enum = d.text.starts_with("enum");
+            let t = if is_enum {
+                t
+            } else {
+                t.strip_prefix('|').map_or(t, str::trim_start)
+            };
             d.text.push('\n');
             d.text.push_str(t);
         } else {

@@ -105,6 +105,13 @@ impl Diagnostics {
     pub fn extend(&mut self, other: Diagnostics) {
         self.list.extend(other.list);
     }
+    /// Removes repeated diagnostics (same code, span and message), keeping
+    /// the first. Inlining reports an error once per call site otherwise.
+    pub fn dedup(&mut self) {
+        let mut seen = std::collections::HashSet::new();
+        self.list
+            .retain(|d| seen.insert((d.code, d.span.lo, d.span.hi, d.message.clone())));
+    }
     /// Sorts by position for stable, readable output.
     pub fn sort(&mut self) {
         self.list.sort_by_key(|d| (d.span.lo, d.span.hi));

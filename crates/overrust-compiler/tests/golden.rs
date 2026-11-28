@@ -40,7 +40,16 @@ fn golden_cases() {
         n += 1;
         let src = std::fs::read_to_string(p).unwrap().replace("\r\n", "\n");
         let name = p.file_name().unwrap().to_string_lossy().into_owned();
-        let (c, sm) = compile_str(&name, &src, Options::default());
+        // `//@ experimental: a,b` enables experimental optimisations.
+        let mut opts = Options::default();
+        for line in src.lines() {
+            if let Some(list) = line.strip_prefix("//@ experimental:") {
+                for f in list.split(',') {
+                    assert!(opts.experimental.enable(f.trim()), "{name}: bad flag {f}");
+                }
+            }
+        }
+        let (c, sm) = compile_str(&name, &src, opts);
         let mut diag_text = String::new();
         for d in &c.diags.list {
             diag_text.push_str(&render(d, &sm, RenderOptions::default()));
@@ -57,4 +66,23 @@ fn golden_cases() {
         }
     }
     assert!(n > 0);
+}
+
+/// The in-game verification mode (`verify/`) compiles without warnings, and
+/// the checked-in `.ow` files are up to date (with and without settings).
+#[test]
+fn verification_mode_is_up_to_date() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
+    let src = std::fs::read_to_string(dir.join("verify.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let (c, _) = compile_str("verify.ovr", &src, Options::default());
+    assert!(c.diags.list.is_empty(), "verify.ovr has diagnostics");
+    let full = c.output.expect("verify.ovr compiles");
+    let rules_only = full
+        .find("variables\n")
+        .map_or(full.as_str(), |i| &full[i..])
+        .to_string();
+    check(&dir.join("verify.ow"), &full);
+    check(&dir.join("verify-rules-only.ow"), &rules_only);
 }

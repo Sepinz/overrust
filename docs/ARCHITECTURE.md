@@ -85,9 +85,11 @@ enclosing loop that a local outlives, because the next iteration reads it
 again. Ranges are coloured per rule, the ephemeral pool takes the maximum
 over rules, and persistent locals get exclusive slots. A 1,500-rule
 benchmark uses 2 pooled slots in total.
-**Assumption to verify in game:** no action other than wait-like ones
-(including `Damage`/`Kill`, which fire events) runs another rule's actions
-synchronously. If one does, it must be marked as a yield.
+**Assumption to verify in game (check A1):** no action other than wait-like
+ones (including `Damage`/`Kill`, which fire events) runs another rule's
+actions synchronously. Until verified, cross-rule pooling is
+`--experimental shared-temps`; by default slots are shared only within a
+rule.
 
 ### D9. Emit what the game exports
 The emitter writes the infix form the game itself exports (`Global.x += 1`,
@@ -96,10 +98,15 @@ Output then diffs cleanly against in-game exports, and the decompiler can
 reuse the same grammar. `--verbose-syntax` gives the function-call form.
 
 ### D10. Correctness over cleverness in folding
-Folding follows Workshop semantics where they are known (division and
-modulo by zero give 0, out-of-range indexing gives 0) and declines where
-they are not: negative modulo, mixed-type comparisons, and `-0` are never
-folded. Every rule has a unit test.
+Folding declines whenever the game's result is not certain. A numeric
+fold happens only if the literals are exact in 32-bit floats and the result
+is the same in 32- and 64-bit arithmetic, so the outcome does not depend on
+the game's number precision. Behaviour that is documented but not yet
+observed (division and modulo by zero, out-of-range indexing, `First Of`,
+named vectors) folds only under the matching experimental flag. Negative
+modulo, mixed-type comparisons and `-0` are never folded, and expressions
+containing `random*` values are never treated as equal. Every rule has a
+unit test.
 
 ### D11. Diagnostics are data
 Diagnostics are structs with stable codes, a primary span and label,
@@ -107,6 +114,28 @@ secondary spans, notes and help. Rendering is separate, so the same data
 serves the CLI, golden tests and a future LSP. The parser recovers at
 statement and item boundaries, caps nesting at 256 levels (operator and
 postfix chains included) and stops reporting after 50 syntax errors per file.
+
+### D12. Unverified optimisations are opt-in
+Every optimisation that depends on game behaviour not yet observed in game
+sits behind a named flag (`--experimental <name>`, list with
+`--experimental help`). Each flag maps to one check in the verification
+mode (`verify/`), whose `A` ids are the flags' ids. A flag becomes a default
+only after its check passes in game. Golden tests cover both the default
+and the all-flags output.
+
+### D13. Re-evaluated arguments pin their locals
+Some actions keep reading their arguments after they ran: HUD and in-world
+text, effects, beams, `chase_*`, `start_*`, anything with a `reevaluation`
+parameter. A local passed to them (directly or inside an expression) is
+pinned: it gets a slot no other local in the rule uses and is never pooled,
+so the display keeps showing that local's value. This costs variables only
+in rules that display locals.
+
+### D14. `element_count!()` is filled in after counting
+The macro lowers to a placeholder that costs exactly as much as a number
+literal, so substituting the final count afterwards does not change the
+count. The verification mode uses it to compare OverRust's prediction with
+the game's counter.
 
 ## Testing
 

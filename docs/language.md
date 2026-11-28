@@ -83,6 +83,8 @@ The compiler warns (W0101) about loops whose body never waits.
 * Enum paths: `Hero::Ana`, `Color::Red`, `WaitBehavior::AbortWhenFalse`.
   Bare variant names work where a literal is expected.
 * Strings: `"text"`, `"a" + b + "c"`, `format!("{} has {kills} kills", p)`.
+* `element_count!()` is the element count of the compiled program (a
+  number), handy for on-screen diagnostics.
   Long strings and strings with more than 3 arguments are split into nested
   `Custom String`s automatically.
 * Vectors: `vector(1, 2, 3)`, `.x/.y/.z`, constant arithmetic is folded,

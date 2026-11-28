@@ -1,5 +1,6 @@
 //! `overrust`: the OverRust command-line compiler.
 
+use overrust_compiler::experimental::FLAGS;
 use overrust_compiler::{Compilation, FsLoader, Options, compile};
 use overrust_syntax::diag::{RenderOptions, render};
 use overrust_syntax::{Severity, SourceMap};
@@ -24,6 +25,9 @@ OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE
     --no-opt              Disable optimisations
     --verbose-syntax      Emit function-call syntax instead of infix
+    --experimental <LIST> Enable optimisations that rely on game behaviour
+                          not yet verified in game (comma-separated, or
+                          `all`; see `overrust --experimental help`)
     --color <WHEN>        auto | always | never (default: auto)
     -q, --quiet           Suppress warnings
     -h, --help            Show this help
@@ -52,6 +56,7 @@ enum Parsed {
     Run(Args),
     Help,
     Version,
+    ExperimentalHelp,
 }
 
 fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
@@ -70,6 +75,21 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
                 output = Some(PathBuf::from(it.next().ok_or("`-o` needs a file name")?));
             }
             "--no-opt" => opts.optimize = false,
+            "--experimental" => {
+                let list = it
+                    .next()
+                    .ok_or("`--experimental` needs a flag list (try `help`)")?;
+                if list == "help" {
+                    return Ok(Parsed::ExperimentalHelp);
+                }
+                for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                    if !opts.experimental.enable(name) {
+                        return Err(format!(
+                            "unknown experimental flag `{name}` (try `--experimental help`)"
+                        ));
+                    }
+                }
+            }
             "--verbose-syntax" => opts.emit = EmitOptions { infix: false },
             "-q" | "--quiet" => quiet = true,
             "--color" => {
@@ -114,6 +134,17 @@ fn main() -> ExitCode {
         Ok(Parsed::Run(a)) => run(&a),
         Ok(Parsed::Help) => {
             print!("{USAGE}");
+            ExitCode::SUCCESS
+        }
+        Ok(Parsed::ExperimentalHelp) => {
+            println!("Experimental optimisations (off by default):\n");
+            for (name, check, what) in FLAGS {
+                println!("    {name:<15} {what} [verification check {check}]");
+            }
+            println!(
+                "\nEnable with e.g. `--experimental shared-temps,zero-init` or `--experimental all`."
+            );
+            println!("Each flag becomes a default once its check passes in the verification mode.");
             ExitCode::SUCCESS
         }
         Ok(Parsed::Version) => {
@@ -212,6 +243,9 @@ fn print_stats(c: &Compilation, total: Duration) {
         "player vars {:>7} / 128 ({} shared temporaries)",
         a.player_slots, a.shared_player
     );
+    if !c.experimental.is_empty() {
+        println!("experimental {}", c.experimental.join(", "));
+    }
     if !c.heaviest.is_empty() {
         println!("heaviest rules:");
         for (name, n) in &c.heaviest {
@@ -257,5 +291,22 @@ mod tests {
         assert!(args("compile a.ovr --bogus").is_err());
         assert!(args("compile a.ovr --color sometimes").is_err());
         assert!(matches!(args(""), Ok(Parsed::Help)));
+        assert!(args("compile a.ovr --experimental nope").is_err());
+        assert!(args("compile a.ovr --experimental").is_err());
+    }
+
+    #[test]
+    fn parses_experimental_flags() {
+        let Ok(Parsed::Run(a)) = args("compile a.ovr --experimental shared-temps,zero-init") else {
+            panic!()
+        };
+        assert_eq!(
+            a.opts.experimental.enabled(),
+            vec!["shared-temps", "zero-init"]
+        );
+        assert!(matches!(
+            args("--experimental help"),
+            Ok(Parsed::ExperimentalHelp)
+        ));
     }
 }

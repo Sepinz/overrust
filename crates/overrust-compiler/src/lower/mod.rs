@@ -85,6 +85,10 @@ pub struct Local {
     /// True if the live range contains no yield point (wait / subroutine call),
     /// so the slot may be shared with other rules.
     pub ephemeral: bool,
+    /// Read by an action that keeps re-evaluating its arguments (HUD text,
+    /// effects, ...). Such a local gets a slot no other local ever uses, so
+    /// the displayed value stays the local's value.
+    pub pinned: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -139,6 +143,8 @@ pub struct Lowerer<'a> {
     in_subroutine: bool,
     pub rules: Vec<Rule>,
     owner_counter: u32,
+    /// Experimental optimisations enabled for this compilation.
+    xf: crate::experimental::Experimental,
     /// Start positions of the loops currently being lowered.
     loop_starts: Vec<u32>,
     /// Index of the first local of the current owner.
@@ -168,7 +174,13 @@ pub struct Lowered {
     pub subroutine_names: Vec<Option<String>>,
 }
 
-pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
+pub fn lower(
+    ast: &Ast,
+    int: &mut Interner,
+    sm: &SourceMap,
+    diags: &mut Diagnostics,
+    xf: crate::experimental::Experimental,
+) -> Lowered {
     let sym = Syms {
         subroutine: int.intern("subroutine"),
         index: int.intern("index"),
@@ -209,6 +221,7 @@ pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnost
         in_subroutine: false,
         rules: Vec::new(),
         owner_counter: 0,
+        xf,
         loop_starts: Vec::new(),
         owner_first_local: 0,
         sym,
@@ -311,8 +324,30 @@ impl<'a> Lowerer<'a> {
                     let l = &self.locals[id as usize];
                     let (start, end) = (l.start, l.end);
                     let crosses = self.yields.iter().any(|&y| y >= start && y < end);
-                    self.locals[id as usize].ephemeral = !crosses;
+                    let pinned = self.locals[id as usize].pinned;
+                    self.locals[id as usize].ephemeral = !crosses && !pinned;
                 }
+            }
+        }
+    }
+
+    /// Pins every local read (transitively) by expression `e`.
+    pub fn pin_locals_in(&mut self, e: ExprId) {
+        let mut stack = vec![e];
+        while let Some(id) = stack.pop() {
+            match self.b.get(id) {
+                Expr::Global(v) | Expr::Player(_, v) if v.0 >= VIRTUAL_BASE && v.0 != u16::MAX => {
+                    let local = (v.0 - VIRTUAL_BASE) as usize;
+                    if let Expr::Player(p, _) = self.b.get(id) {
+                        stack.push(*p);
+                    }
+                    if let Some(l) = self.locals.get_mut(local) {
+                        l.pinned = true;
+                    }
+                }
+                Expr::Player(p, _) => stack.push(*p),
+                Expr::Value(_, args) => stack.extend(args.iter().copied()),
+                _ => {}
             }
         }
     }
@@ -374,6 +409,7 @@ impl<'a> Lowerer<'a> {
             start: self.pos,
             end: self.pos + 1,
             ephemeral: false,
+            pinned: false,
         });
         id
     }
@@ -793,11 +829,7 @@ impl<'a> Lowerer<'a> {
     ) {
         use overrust_syntax::ast::StmtKind as K;
         match &s.kind {
-            K::Let { init, .. } => {
-                if let Some(e) = init {
-                    self.scan_calls_expr(*e, out, seen)
-                }
-            }
+            K::Let { init: Some(e), .. } => self.scan_calls_expr(*e, out, seen),
             K::Assign { target, value, .. } => {
                 self.scan_calls_expr(*target, out, seen);
                 self.scan_calls_expr(*value, out, seen);
@@ -1241,10 +1273,10 @@ impl<'a> Lowerer<'a> {
                         _ => {}
                     }
                 }
-                // Global variables start at 0 when the game starts, so a
-                // zero initialiser is free. (Player variables are kept until
-                // in-game testing confirms reused slots are reset.)
-                if global && matches!(self.b.get(v), Expr::Num(n) if *n == 0.0) {
+                // Global variables (probably) start at 0, making a zero
+                // initialiser redundant; experimental until verified in game.
+                if self.xf.zero_init && global && matches!(self.b.get(v), Expr::Num(n) if *n == 0.0)
+                {
                     continue;
                 }
                 any = true;

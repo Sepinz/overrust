@@ -376,6 +376,11 @@ impl<'a> Lowerer<'a> {
                 if a == self.sp.wait || f.ident == "wait_until" || a == self.sp.call_subroutine {
                     self.mark_yield();
                 }
+                if reevaluates(f) {
+                    for &e in &out {
+                        self.pin_locals_in(e);
+                    }
+                }
                 self.emit(action(a, &out));
                 Some((self.b.null(), Type::VOID))
             }
@@ -822,4 +827,14 @@ impl<'a> Lowerer<'a> {
         let lit = self.b.literal(opid, vi);
         self.modify_place(&place, lit, v);
     }
+}
+
+/// True for actions whose arguments the game may re-evaluate after the
+/// action ran (HUDs, in-world text, effects, beams, chase/start actions).
+fn reevaluates(f: &overrust_catalog::Func) -> bool {
+    let id = f.ident;
+    f.params.iter().any(|p| p.name == "reevaluation")
+        || (id.starts_with("create_") && id != "create_dummy_bot")
+        || id.starts_with("chase_")
+        || (id.starts_with("start_") && id != "start_rule")
 }

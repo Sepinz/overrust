@@ -5,6 +5,7 @@
 
 pub mod alloc;
 pub mod defaults;
+pub mod experimental;
 pub mod lower;
 pub mod opt;
 pub mod types;
@@ -20,6 +21,8 @@ use std::time::{Duration, Instant};
 pub struct Options {
     pub optimize: bool,
     pub emit: EmitOptions,
+    /// Optimisations relying on unverified game behaviour (all off by default).
+    pub experimental: experimental::Experimental,
 }
 
 impl Default for Options {
@@ -27,6 +30,7 @@ impl Default for Options {
         Options {
             optimize: true,
             emit: EmitOptions::default(),
+            experimental: experimental::Experimental::default(),
         }
     }
 }
@@ -78,9 +82,24 @@ pub struct Compilation {
     pub timings: Timings,
     /// The most expensive rules by element count, heaviest first (at most 10).
     pub heaviest: Vec<(String, u32)>,
+    /// Names of the experimental optimisations that were enabled.
+    pub experimental: Vec<&'static str>,
 }
 
 const HEAVIEST: usize = 10;
+
+/// Variable index used by `element_count!()` until the count is known. It
+/// is a variable read (never folded) with the same element cost as a
+/// number literal, so substituting the count does not change the count.
+pub const ELEMENT_COUNT_PLACEHOLDER: u16 = u16::MAX;
+
+fn fill_element_count(prog: &mut overrust_workshop::Program, n: u32) {
+    for e in prog.exprs.iter_mut() {
+        if matches!(e, overrust_workshop::Expr::Global(v) if v.0 == ELEMENT_COUNT_PLACEHOLDER) {
+            *e = overrust_workshop::Expr::Num(f64::from(n));
+        }
+    }
+}
 
 fn heaviest_rules(prog: &overrust_workshop::Program) -> Vec<(String, u32)> {
     let counter = Counter::new(prog);
@@ -89,7 +108,7 @@ fn heaviest_rules(prog: &overrust_workshop::Program) -> Vec<(String, u32)> {
         .iter()
         .map(|r| (r.name.to_string(), counter.rule(r).elements))
         .collect();
-    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.sort_by_key(|a| std::cmp::Reverse(a.1));
     v.truncate(HEAVIEST);
     v
 }
@@ -109,20 +128,24 @@ pub fn compile(
     let t = Instant::now();
     parse_all(sm, root, loader, &mut ast, &mut int, &mut diags);
     timings.parse = t.elapsed();
-    let fail = |diags: Diagnostics, timings| Compilation {
-        output: None,
-        diags,
-        counts: Counts::default(),
-        alloc: Default::default(),
-        timings,
-        heaviest: Vec::new(),
+    let fail = |mut diags: Diagnostics, timings| {
+        diags.dedup();
+        Compilation {
+            output: None,
+            diags,
+            counts: Counts::default(),
+            alloc: Default::default(),
+            timings,
+            heaviest: Vec::new(),
+            experimental: opts.experimental.enabled(),
+        }
     };
     if diags.has_errors() {
         return fail(diags, timings);
     }
 
     let t = Instant::now();
-    let mut lowered = lower::lower(&ast, &mut int, sm, &mut diags);
+    let mut lowered = lower::lower(&ast, &mut int, sm, &mut diags, opts.experimental);
     timings.lower = t.elapsed();
     if diags.has_errors() {
         return fail(diags, timings);
@@ -130,12 +153,17 @@ pub fn compile(
 
     let t = Instant::now();
     if opts.optimize {
-        opt::optimize(&mut lowered.b, &mut lowered.rules);
+        opt::optimize(&mut lowered.b, &mut lowered.rules, opts.experimental);
     }
     timings.optimize = t.elapsed();
 
     let t = Instant::now();
-    let alloc = alloc::allocate(&mut lowered, &int, &mut diags);
+    let alloc = alloc::allocate(
+        &mut lowered,
+        &int,
+        &mut diags,
+        opts.experimental.shared_temps,
+    );
     timings.alloc = t.elapsed();
     if diags.has_errors() {
         return fail(diags, timings);
@@ -147,6 +175,7 @@ pub fn compile(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     let counts = count(&prog);
+    fill_element_count(&mut prog, counts.elements);
     if counts.elements > ELEMENT_LIMIT {
         diags.push(
             Diagnostic::error(
@@ -164,6 +193,7 @@ pub fn compile(
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
+    diags.dedup();
     Compilation {
         output,
         diags,
@@ -171,6 +201,7 @@ pub fn compile(
         alloc,
         timings,
         heaviest,
+        experimental: opts.experimental.enabled(),
     }
 }
 

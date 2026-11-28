@@ -5,7 +5,7 @@ variables
 		1: round
 		2: best
 		3: phase
-		4: _tmp0
+		4: __i
 
 	player:
 		0: speed
@@ -29,6 +29,7 @@ rule("OverRust: initialize globals")
 		Global.players_alive = Empty Array;
 		Global.round = 1;
 		Global.best = Null;
+		Global.phase = 0;
 	}
 }
 
@@ -65,8 +66,8 @@ rule("Round start")
 	{
 		Global.players_alive = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
 		Global.best = First Of(Sorted Array(Global.players_alive, Score Of(Current Array Element)));
-		For Global Variable(_tmp0, 0, Count Of(Global.players_alive), 1);
-			Small Message(Global.players_alive[Global._tmp0], Custom String("Go!"));
+		For Global Variable(__i, 0, Count Of(Global.players_alive), 1);
+			Small Message(Global.players_alive[Global.__i], Custom String("Go!"));
 		End;
 		Global.round += 1;
 		Wait(2, Ignore Condition);
@@ -100,7 +101,7 @@ rule("Player died")
 		Else;
 			Small Message(Event Player, Custom String("late"));
 		End;
-		Teleport(Event Player, Vector(-1, -3, -3));
+		Teleport(Event Player, (Vector(1, 2, 3) + Up) * (-1));
 		If((!Is Alive(Event Player)) && (Global.round == 2));
 			Event Player.speed = Max(Event Player.speed - 10, 50);
 		End;

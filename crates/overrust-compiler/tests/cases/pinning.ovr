@@ -1,0 +1,8 @@
+// A local shown in a HUD keeps its own variable: the HUD re-reads it, so
+// the later local `b` must not reuse its slot.
+rule "pinned" {
+    let a = 1 + random_real(0, 1);
+    create_hud_text(visible_to: all_players(), header: a);
+    let b = 2 + random_real(0, 1);
+    small_message(all_players(), b);
+}

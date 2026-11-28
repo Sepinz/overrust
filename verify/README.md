@@ -1,0 +1,106 @@
+# In-game verification mode
+
+This folder holds a small Overwatch custom game that checks, inside the real
+game, the Workshop behaviours OverRust relies on or would like to rely on.
+It runs by itself and shows a PASS / FAIL list on screen. You do not need to
+know anything about the Workshop.
+
+| File | What it is |
+|---|---|
+| `verify.ow` | The mode to paste into Overwatch (game settings and rules). |
+| `verify-rules-only.ow` | The same rules without game settings. A fallback, see step 3. |
+| `verify.ovr` | The OverRust source the two files are compiled from. |
+
+A test keeps both `.ow` files in sync with the source, so they are always
+current.
+
+## Running it (about 5 minutes)
+
+1. **Copy the mode.** Open `verify.ow` in any text editor (Notepad is fine),
+   press `Ctrl+A` to select everything, then `Ctrl+C` to copy it.
+
+2. **Create a custom game.** In Overwatch: **Play → Custom Games → Create**.
+
+3. **Paste it.** Open **Settings** (in the lobby). At the top of the settings
+   screen there is a small **clipboard icon (Paste / Import)**. Click it and
+   confirm. This loads the game settings and the rules in one go.
+
+   If the game refuses the paste, use the fallback: copy
+   `verify-rules-only.ow` instead, open the **Workshop** tile in Settings,
+   click the **clipboard icon** at the top of the Workshop editor and confirm.
+   Then go back to Settings → **Modes**, turn every mode off except
+   **Skirmish**, and pick any map.
+
+4. **Start.** Leave the settings screens and press **Start** in the lobby.
+   Pick any hero when asked.
+
+5. **Wait about 15 seconds.** Two Ana bots appear next to you, get damaged,
+   healed and killed. That is the test running. Do not move far away.
+
+6. **Read the result.** At the top of the screen you will see:
+
+   ```
+   OverRust verification   N passed   M failed
+   report code: X / 1
+   ```
+
+   The `/ 1` means the run finished (it shows `/ 0` while it is still
+   running). On the left there is one row per check, green **PASS**, red
+   **FAIL**, or blue **INFO**.
+
+7. **Send the results back.** A screenshot of the whole screen is ideal
+   (press `Print Screen`, or the Game Bar's screenshot button). If that is
+   awkward, the **report code** number plus the five blue **INFO** lines are
+   enough.
+
+A FAIL does not mean anything is broken on your side. It means one of the
+compiler's assumptions about the game is wrong, which is exactly what this
+mode is for. OverRust's default output never relies on an unverified
+assumption. The checks only decide which optional optimisations may become
+defaults.
+
+## What each check means
+
+The report code is the sum of the numbers of the failed checks, so a single
+number says which checks failed. `0` means everything passed.
+
+| Id | Code | Checks that |
+|---|---:|---|
+| A1 | 1 | Damage, Heal, Kill, a condition becoming true, and Start Rule do not run another rule's actions in the middle of the current rule. Shown as five rows. |
+| A2 | 2 | A variable that is never set reads as 0. |
+| A3 | 4 | Up / Down / Left / Right / Forward / Backward equal their documented vectors. |
+| A4 | 8 | `First Of(x)` equals `x[0]`, also for an empty array. |
+| A5 | 16 | Dividing or taking the modulo by 0 gives 0. |
+| A6 | 32 | Reading past the end of an array gives 0. |
+| E1 | 64 | Setting and reading a variable of a player stored in a variable works. |
+| P1 | 128 | A new bot in a reused slot starts with its variables at 0. |
+| E2 | 256 | `For Player Variable` loops work. |
+| E5 | 512 | `return` inside an `if` stops the rule. |
+| E3 | 1024 | Compound assignments (`**= %= += *= -= /=`) work. |
+| E4a | 2048 | `continue` works in a loop. |
+| E4b | 4096 | `continue` works after an `If` inside a loop. |
+| E6 | 8192 | `Call Subroutine` runs the subroutine to completion before the next action. |
+| E7 | 16384 | `match`, else-if chains and the ternary pick the right branch. |
+| E8 | 32768 | Array push / remove / remove-at / index assignment work. |
+| E9 | 65536 | Filter / sort / map closures work. |
+
+The `A` ids match OverRust's experimental flags (`overrust --experimental
+help`): when an `A` check passes in game, that optimisation can be enabled
+by default.
+
+The INFO rows are measurements without a right answer:
+
+| Id | Measures |
+|---|---|
+| I1 | The sign of `-7 % 3` (truncated or floored modulo). |
+| I2 | Number precision (`16777216 + 1`). |
+| I3 | What `sqrt(-4)` returns. |
+| I4 | Rounding of `0.1 * 3`. |
+| I5 | The element count OverRust predicts for this mode, to compare with the count the Workshop editor shows. |
+
+## Rebuilding
+
+```
+overrust compile verify/verify.ovr -o verify/verify.ow
+BLESS=1 cargo test -p overrust-compiler --test golden   # refreshes both .ow files
+```

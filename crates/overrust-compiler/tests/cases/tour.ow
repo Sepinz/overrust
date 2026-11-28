@@ -6,8 +6,8 @@ variables
 
 	player:
 		0: kills
-		1: _tmp0
-		2: p
+		1: i_p
+		2: s
 }
 
 subroutines
@@ -81,16 +81,16 @@ rule("Filters")
 		Modify Global Variable(arr, Remove From Array By Value, 1);
 		Modify Global Variable(arr, Remove From Array By Index, 0);
 		Global.arr[2] = 7;
-		For Player Variable(Event Player, _tmp0, 0, 11, 2);
-			Global.pinned += Event Player._tmp0;
+		For Player Variable(Event Player, i_p, 0, 11, 2);
+			Global.pinned += Event Player.i_p;
 		End;
-		Event Player.p = First Of(Filtered Array(All Players(All Teams), Is Alive(Current Array Element)));
-		Event Player.p.kills = 10;
+		Event Player.i_p = First Of(Filtered Array(All Players(All Teams), Is Alive(Current Array Element)));
+		Event Player.i_p.kills = 10;
 		Wait(1, Ignore Condition);
 		If(Event Player.kills > 10);
 			Abort;
 		End;
-		Small Message(Event Player, Custom String("{0} has {1} kills", Event Player.p, Event Player.kills));
+		Small Message(Event Player, Custom String("{0} has {1} kills", Event Player.i_p, Event Player.kills));
 	}
 }
 
@@ -106,8 +106,8 @@ rule("Slot")
 	actions
 	{
 		Wait(1, Abort When False);
-		Event Player._tmp0 = (Event Player.kills > 1) ? Custom String("many") : Custom String("few");
-		Small Message(Event Player, Custom String("a{0}c", Event Player._tmp0));
+		Event Player.s = (Event Player.kills > 1) ? Custom String("many") : Custom String("few");
+		Small Message(Event Player, Custom String("a{0}c", Event Player.s));
 	}
 }
 

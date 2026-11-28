@@ -2,3 +2,4 @@
 *.profraw
 /bench/out
 /bench/gen
+/bench/competitors

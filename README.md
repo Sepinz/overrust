@@ -44,7 +44,9 @@ overrust stats main.ovr                # elements, variables, heaviest rules, ti
 ```
 
 Options: `--no-opt`, `--verbose-syntax` (function-call form instead of
-infix), `--color auto|always|never`, `-q`.
+infix), `--experimental <list>` (optimisations that rely on game behaviour
+not yet verified in game; `--experimental help` lists them),
+`--color auto|always|never`, `-q`.
 
 ## Building
 
@@ -64,9 +66,12 @@ Requires Rust 1.85+ (edition 2024).
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler design and decisions |
 | [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations, roadmap |
 | [docs/research/](docs/research/) | Workshop semantics and competitor research |
+| [verify/README.md](verify/README.md) | In-game verification mode (PASS/FAIL report) |
 
 ## Status
 
 Early but working: the full pipeline (parse → check → optimise → allocate
 → emit) is implemented and tested. The generated code has **not yet been
-verified in game**; see [docs/STATUS.md](docs/STATUS.md).
+verified in game**. The [verification mode](verify/README.md) checks every
+assumption in one custom game; until a check passes, the optimisation that
+relies on it stays opt-in. See [docs/STATUS.md](docs/STATUS.md).

@@ -12,13 +12,20 @@ _Last updated: 2026-11-28._
   assignment, array push/remove, closures over arrays, method sugar, named
   and default arguments, `format!`, string concatenation and auto-splitting,
   `settings {}`, `mod` files.
-* Optimisations: constant folding (Workshop semantics), constant vector
-  arithmetic, named vector constants, `x[0]` → `First Of`, boolean
-  simplification, constant `if`/`while` elimination, dead code after
-  `Abort`, zero initialisers for globals dropped, and atomicity-aware local
-  allocation.
-* 36 tests: unit tests, golden tests (3 programs, 4 diagnostic cases) and a
-  mutation fuzzer (200,000 iterations clean).
+* Optimisations (default, safe): constant folding (only when 32- and 64-bit
+  arithmetic agree), constant vector arithmetic, boolean simplification
+  (never merging `random*` values), constant `if`/`while` elimination, dead
+  code after `Abort`, and per-rule local slot sharing.
+* Experimental optimisations (`--experimental`, off by default until the
+  verification mode confirms them): cross-rule shared temporaries,
+  dropping zero initialisers, named vector constants, `x[0]` → `First Of`,
+  folding division/modulo by zero and out-of-range indexing.
+* Locals read by actions the game keeps re-evaluating (HUDs, in-world
+  text, effects, `chase_*`, `start_*`) are pinned to their own slot.
+* `element_count!()` evaluates to the program's final element count.
+* In-game verification mode in `verify/` (see its README).
+* Tests: unit tests, golden tests (programs, experimental output, pinning,
+  diagnostic cases, verification mode up to date) and a mutation fuzzer.
 
 ## Measured
 
@@ -33,24 +40,20 @@ Binary size: about 800 KB (`lto = "fat"`, `strip`).
 
 ## Needs in-game verification (human)
 
-These are assumptions the compiler currently relies on:
+All open assumptions are now checked by one custom game: `verify/verify.ow`
+(instructions in `verify/README.md`). It reports PASS/FAIL per assumption,
+a report code, and measurements (negative modulo, precision, element count).
+Until a check passes, the matching optimisation stays behind
+`--experimental`.
 
-1. **The emitted text imports.** Paste `tests/cases/*.ow` into the Workshop.
-   Check especially `Event Player.p.kills = 10` (a player variable on a
-   player stored in a variable) and `For Player Variable(...)`.
-2. **Element counts.** Compare `overrust stats` with the in-game counter on
-   the same programs to calibrate `workshop/src/count.rs`.
-3. **Atomicity.** Do `Damage`, `Kill`, `Heal` and similar fire event rules
-   synchronously, mid-rule? If so, they must be yield points (ARCHITECTURE D8).
-4. **Player variable reset.** Are a new player's variables 0 when they
-   take a slot someone left? If yes, zero player initialisers can be
-   dropped too.
-5. **Negative modulo** (`-7 % 3`): result in game? Then fold it.
+Still checked only by hand: whether every golden output imports without
+errors (paste `tests/cases/*.ow`).
 
 ## Known limitations
 
-* `continue` is emitted as the Workshop `Continue`, which misbehaves after
-  an `If` in the same loop. The fix is to lower it to a forward `Skip`.
+* `continue` is emitted as the Workshop `Continue`. Reports say it can
+  misbehave after an `If` in the same loop; checks E4a/E4b decide whether to
+  lower it to a forward `Skip` instead.
 * Subroutines take no parameters; inlined functions have no early `return`.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name
   across the function and is conservative.
@@ -61,7 +64,8 @@ These are assumptions the compiler currently relies on:
 
 ## Roadmap (in priority order)
 
-1. In-game verification of the list above (needs the user).
+1. Run the verification mode in game (needs the user) and promote the
+   experimental flags that pass.
 2. Benchmarks against OverPy 9.7.x (compile time, RSS, element count of
    equivalent programs); harness in `bench/`.
 3. `continue` → `Skip`; single-use local substitution; common

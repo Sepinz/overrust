@@ -60,7 +60,16 @@ fn sanitize(name: &str) -> String {
     s
 }
 
-pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> AllocStats {
+/// Assigns Workshop variables to locals. With `shared_temps`, ephemeral
+/// locals of different rules share a pool (experimental: relies on
+/// atomicity between waits); otherwise every local gets slots exclusive to
+/// its rule, shared only with non-overlapping locals of the same rule.
+pub fn allocate(
+    l: &mut Lowered,
+    int: &Interner,
+    diags: &mut Diagnostics,
+    shared_temps: bool,
+) -> AllocStats {
     let mut stats = AllocStats::default();
     let mut global_names: Vec<Option<String>> = vec![None; MAX_VARS];
     let mut player_names: Vec<Option<String>> = vec![None; MAX_VARS];
@@ -90,7 +99,7 @@ pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> All
         let mut by_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         let mut pers_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         for &(i, loc) in &locals {
-            if loc.ephemeral {
+            if loc.ephemeral && !loc.pinned && shared_temps {
                 by_owner.entry(loc.owner).or_default().push(i);
             } else {
                 pers_owner.entry(loc.owner).or_default().push(i);
@@ -116,9 +125,17 @@ pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> All
         owners.sort_unstable();
         for o in owners {
             let list = &pers_owner[&o];
+            // Pinned locals occupy their slot for the whole rule.
             let iv: Vec<(u32, u32)> = list
                 .iter()
-                .map(|&i| (l.locals[i].start, l.locals[i].end))
+                .map(|&i| {
+                    let x = &l.locals[i];
+                    if x.pinned {
+                        (0, u32::MAX)
+                    } else {
+                        (x.start, x.end)
+                    }
+                })
                 .collect();
             let (c, n) = colour(&iv);
             for (k, &i) in list.iter().enumerate() {
@@ -137,14 +154,19 @@ pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> All
             } else {
                 "player"
             };
-            diags.push(
-                Diagnostic::error(
-                    "E0500",
-                    format!("out of {what} variables: locals need {total} slots but only {} of {MAX_VARS} are free", free.len()),
-                    Span::DUMMY,
-                )
-                .with_help("reduce locals that are live across `wait()` calls, or declare fewer variables"),
-            );
+            let mut d = Diagnostic::error(
+                "E0500",
+                format!("out of {what} variables: locals need {total} slots but only {} of {MAX_VARS} are free", free.len()),
+                Span::DUMMY,
+            )
+            .with_help("reduce locals that are live across `wait()` calls, or declare fewer variables");
+            if !shared_temps {
+                d = d.with_help(
+                    "`--experimental shared-temps` lets short-lived locals of different rules share \
+                     variables (relies on behaviour not yet verified in game)",
+                );
+            }
+            diags.push(d);
             return stats;
         }
         let mut slot_name: Vec<Option<String>> = vec![None; total as usize];
@@ -158,8 +180,16 @@ pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> All
             } else {
                 sanitize(int.resolve(loc.name))
             };
-            if slot_name[slot as usize].is_none() {
-                slot_name[slot as usize] = Some(nm.clone());
+            // A slot shared by several locals is named after all of them
+            // (`i_p`), as far as the Workshop's name length allows.
+            match &mut slot_name[slot as usize] {
+                None => slot_name[slot as usize] = Some(nm.clone()),
+                Some(existing) => {
+                    let joined = format!("{existing}_{nm}");
+                    if !eph && !existing.split('_').any(|part| part == nm) && joined.len() <= 24 {
+                        *existing = joined;
+                    }
+                }
             }
             assigned.push((i, nm, eph, slot));
         }

@@ -77,6 +77,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0419 | player variable `…` accessed on a value of type `…` |
 | E0420 | no field `…` on type `…` |
 | E0421 | unknown macro `…!` |
+| E0422 | `element_count!` takes no arguments |
 | E0430 | `format!` requires a format string |
 | E0431 | the first argument of `format!` must be a string literal |
 | E0432 | unclosed `{` in format string |

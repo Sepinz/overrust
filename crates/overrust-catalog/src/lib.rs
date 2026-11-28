@@ -229,6 +229,27 @@ mod tests {
         assert!(c.enum_by_name("Hero").is_some());
     }
 
+    /// Regression: continuation lines once leaked `|` into parameter names.
+    #[test]
+    fn parameter_names_are_identifiers() {
+        let c = catalog();
+        let mut bad = Vec::new();
+        for f in c.actions.iter().chain(c.values.iter()) {
+            for p in &f.params {
+                let ok = p
+                    .name
+                    .starts_with(|ch: char| ch.is_ascii_lowercase() || ch == '_')
+                    && p.name
+                        .chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+                if !ok {
+                    bad.push(format!("{}.{}", f.ident, p.name));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "malformed parameter names: {bad:?}");
+    }
+
     #[test]
     fn every_enum_reference_resolves() {
         // parse_catalog already validates this; re-check a few well-known ones.
