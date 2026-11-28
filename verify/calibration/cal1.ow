@@ -7,6 +7,20 @@ variables
 		0: b
 }
 
+subroutines
+{
+	0: s
+}
+
+rule("s")
+{
+	event
+	{
+		Subroutine;
+		s;
+	}
+}
+
 rule("OverRust element calibration")
 {
 	event

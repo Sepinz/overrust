@@ -135,19 +135,19 @@ error, that also counts as a FAIL: tell me the error text.
 ## Element-count calibration
 
 OverRust's element counts come from a cost model, not from the game. The
-files in `calibration/` measure the real cost of eight common constructs.
+files in `calibration/` measure the real cost of twelve common constructs.
 Nothing runs: you only paste each file and read one number.
 
 1. Open a custom game's Workshop editor and paste `calibration/cal0.ow`
    (same clipboard icon as step 3).
 2. Write down the element count the editor shows (something like
-   `1 / 32768`; send the first number).
-3. Repeat with `cal1.ow`, `cal2.ow` and `cal3.ow`. Each paste replaces the
-   previous one. `cal1` to `cal3` hold over a thousand actions each, so
+   `2 / 32768`; send the first number).
+3. Repeat with `cal1.ow`, `cal2.ow`, `cal3.ow` and `cal4.ow`. Each paste replaces the
+   previous one. `cal1` to `cal4` hold over a thousand items each, so
    the editor may take a few seconds.
-4. Send the four numbers, in order.
+4. Send the five numbers, in order.
 
-`python verify/calibration/gen.py decode C0 C1 C2 C3` turns them into the
+`python verify/calibration/gen.py decode C0 C1 C2 C3 C4` turns them into the
 cost of each construct. `cal3` repeats `cal1`'s constructs in reverse
 order, so a wrong decoding shows up as a disagreement.
 
