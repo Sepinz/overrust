@@ -94,6 +94,9 @@ pub struct Compilation {
 
 const HEAVIEST: usize = 10;
 
+/// Simulated ticks (5 seconds) profiled to price outlining.
+const OUTLINE_PROFILE_TICKS: u32 = 313;
+
 /// Variable index used by `element_count!()` until the count is known. It
 /// is a variable read (never folded) with the same element cost as a
 /// number literal, so substituting the count does not change the count.
@@ -176,7 +179,14 @@ pub fn compile(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     if opts.optimize && opts.experimental.outline {
-        outline::outline(&mut prog);
+        // Charge outlining for the calls it adds: profile the program in
+        // the simulator first.
+        let cfg = overrust_workshop::sim::Config {
+            ticks: OUTLINE_PROFILE_TICKS,
+            ..Default::default()
+        };
+        let (_, profile) = overrust_workshop::sim::profile(&prog, &cfg);
+        outline::outline(&mut prog, Some(&profile));
     }
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;

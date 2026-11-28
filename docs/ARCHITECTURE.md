@@ -164,6 +164,46 @@ still a prefix of a catalog name, and backs up to the longest complete
 one. Lone words are variable names. The emitter and parser are tested as
 a pair: emit, parse, emit must give the same text and the same count.
 
+### D18. A simulator judges the optimiser
+`workshop/sim` interprets the IR. Rule bodies are flattened into the
+Workshop's own action list, so `Skip` and the jumps of `If`, `While`,
+`For`, `Break` and `Continue` behave as in the game. Threads (one per rule
+instance or started subroutine) carry a stack of call frames and suspend at
+waits; each tick checks conditions, starts, aborts and restarts rules, and
+resumes due threads. Actions that act on the game are recorded with their
+evaluated arguments: that record is the program's behaviour.
+
+Values the simulator does not model come from an oracle: a hash of the
+value, its arguments, the event player and the tick, shaped by its return
+type. Equivalent computations see equal values; moving a read across a
+wait changes it. The hash rounds numbers, so floating-point reassociation
+by the folder does not change oracle results.
+
+Lowering is shared by every mode, so differential testing cannot judge
+it. Two things can: the folder is checked against the simulator's
+evaluation of random expressions, and `tests/behaviour` programs check
+their own results against hand-computed values. Planted bugs in the
+folder and in lowering are caught by these tests (checked when they were
+written).
+
+The simulator also counts work: actions executed and values evaluated,
+overall and in the busiest tick. Conditions are evaluated every tick, so
+they usually dominate. This is the measurement execution-cost-aware
+optimisations are judged by, once calibrated against the game.
+
+### D19. Outlining is priced in elements and in calls
+Outlining saves elements and adds a `Call Subroutine` to every run of the
+moved code. Before outlining, the compiler profiles the finished program
+in the simulator (`sim::profile`: runs per entry of each rule's action
+list) and turns the counts into a weight tree that mirrors the
+statements. Outlining edits the tree in step with the code: a call runs as
+often as the occurrence it replaces was entered, and the new subroutine's
+statements as often as at all call sites together, so one profile serves
+every step. A candidate's score is the elements it saves minus its calls
+per second times a price (`ELEMENTS_PER_CALL_PER_SECOND`). The profile
+comes from a model world, so it ranks code as hot or cold rather than
+predicting exact rates; the price awaits calibration in game.
+
 ### D17. The decompiler builds an AST and lets the compiler type it
 `decompile.rs` turns the IR into the syntax tree and prints it with the
 shared printer, so its output is formatted by construction. One Workshop
@@ -203,6 +243,13 @@ enum names get a `_` suffix.
   the same text (variables matched by slot); optimised, experimental and
   portable output must not grow. The fuzzer decompiles and recompiles
   every program it compiles.
+* **Simulation** (`tests/simulate.rs`): every repository program, compiled
+  with each optimisation setting, behaves like its unoptimised build for
+  ten simulated seconds (same game actions at the same ticks, same final
+  declared variables); so does its decompiled form. The programs in
+  `tests/behaviour` must report `DONE ok` in every mode.
+* **Folding semantics** (`tests/fold_semantics.rs`): random expressions
+  evaluate to the same value before and after constant folding.
 * **Formatter corpus** (`tests/format_corpus.rs`): every `.ovr` file in the
   repository formats, formats to the same text again, and compiles to
   the same output (with and without experimental flags).

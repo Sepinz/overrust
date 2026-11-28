@@ -1,0 +1,297 @@
+//! Differential tests: the simulator judges the optimiser.
+//!
+//! Every OverRust program in the repository is compiled unoptimised, which
+//! is the reference, and then with the optimiser, with each experimental
+//! optimisation alone, with all of them together, and in portable form.
+//! Each output is read back from its Workshop text and simulated for ten
+//! seconds. Every variant must act on the game exactly as the reference
+//! does (same actions, same ticks, same arguments) and leave the declared
+//! variables with the same values. Running the optimisations together
+//! checks their interactions as well as each one.
+//!
+//! The decompiler is judged the same way: decompiling the optimised output
+//! and compiling it again must not change what the program does.
+
+use overrust_compiler::decompile::decompile_workshop;
+use overrust_compiler::experimental::{Experimental, FLAGS};
+use overrust_compiler::{Options, compile_str};
+use overrust_syntax::Diagnostics;
+use overrust_workshop::sim::{Config, Outcome, simulate};
+use overrust_workshop::{EmitOptions, parse_workshop};
+use std::path::{Path, PathBuf};
+
+fn programs() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut out = Vec::new();
+    let mut stack = vec![root];
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if p.is_dir() {
+                if !matches!(name.as_str(), "target" | "competitors" | ".git") {
+                    stack.push(p);
+                }
+            } else if name.ends_with(".ovr") {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Names of the variables a program declares (`global x` / `player x`
+/// items), which every variant must leave with the same values. Locals are
+/// not compared: the optimiser may store them differently or not at all.
+fn declared(src: &str) -> Vec<String> {
+    src.lines()
+        .filter_map(|l| {
+            let l = l.trim_start();
+            let l = l.strip_prefix("pub ").unwrap_or(l);
+            let rest = l
+                .strip_prefix("global ")
+                .or_else(|| l.strip_prefix("player "))?;
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            (!name.is_empty()).then_some(name)
+        })
+        .collect()
+}
+
+fn run(text: &str) -> Outcome {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    simulate(&p, &Config::default())
+}
+
+/// The first way `b` behaves differently from `a`, if any.
+fn difference(a: &Outcome, b: &Outcome, vars: &[String]) -> Option<String> {
+    for (i, (x, y)) in a.effects.iter().zip(&b.effects).enumerate() {
+        if !x.same(y) {
+            return Some(format!(
+                "effect {i} differs:\n    reference: tick {} {}\n    variant:   tick {} {}",
+                x.tick,
+                x.describe(),
+                y.tick,
+                y.describe()
+            ));
+        }
+    }
+    if a.effects.len() != b.effects.len() {
+        let (n, m) = (a.effects.len(), b.effects.len());
+        let extra = if n > m { &a.effects[m] } else { &b.effects[n] };
+        return Some(format!(
+            "{n} effects against {m}; first unmatched: tick {} {}",
+            extra.tick,
+            extra.describe()
+        ));
+    }
+    if a.stop != b.stop {
+        return Some(format!("stopped {:?} against {:?}", a.stop, b.stop));
+    }
+    let get = |o: &Outcome, n: &str| {
+        o.globals
+            .iter()
+            .find(|(k, _)| k == n)
+            .map(|(_, v)| v.clone())
+    };
+    for n in vars {
+        if let (Some(x), Some(y)) = (get(a, n), get(b, n))
+            && !x.same(&y)
+        {
+            return Some(format!("global `{n}`: {x} against {y}"));
+        }
+    }
+    let pget = |o: &Outcome, p: usize, n: &str| {
+        o.players
+            .get(p)?
+            .iter()
+            .find(|(k, _)| k == n)
+            .map(|(_, v)| v.clone())
+    };
+    for p in 0..a.players.len() {
+        for n in vars {
+            if let (Some(x), Some(y)) = (pget(a, p, n), pget(b, p, n))
+                && !x.same(&y)
+            {
+                return Some(format!("player {p} `{n}`: {x} against {y}"));
+            }
+        }
+    }
+    None
+}
+
+fn variants() -> Vec<(String, Options)> {
+    let mut v = vec![("optimised".to_string(), Options::default())];
+    for (name, _, _) in FLAGS {
+        let mut x = Experimental::default();
+        x.enable(name);
+        v.push((
+            format!("--experimental {name}"),
+            Options {
+                experimental: x,
+                ..Options::default()
+            },
+        ));
+    }
+    v.push((
+        "--experimental all".into(),
+        Options {
+            experimental: Experimental::all(),
+            ..Options::default()
+        },
+    ));
+    let portable = Options {
+        portable: true,
+        emit: EmitOptions {
+            portable: true,
+            ..EmitOptions::default()
+        },
+        ..Options::default()
+    };
+    v.push(("portable".into(), portable));
+    v.push((
+        "unoptimised portable".into(),
+        Options {
+            optimize: false,
+            ..portable
+        },
+    ));
+    v
+}
+
+#[test]
+fn optimisations_do_not_change_behaviour() {
+    let variants = variants();
+    let mut failures = Vec::new();
+    let mut compared = 0;
+    let mut active = 0;
+    for p in programs() {
+        let src = std::fs::read_to_string(&p).unwrap();
+        // The element count is a value of the program, and the optimiser
+        // changes it on purpose.
+        if src.contains("element_count!") {
+            continue;
+        }
+        let name = p.display().to_string();
+        let reference = Options {
+            optimize: false,
+            ..Options::default()
+        };
+        let Some(text) = compile_str("a.ovr", &src, reference).0.output else {
+            continue;
+        };
+        let vars = declared(&src);
+        let base = run(&text);
+        if !base.effects.is_empty() || base.cost.actions > 0 {
+            active += 1;
+        }
+        for (label, opts) in &variants {
+            let Some(out) = compile_str("a.ovr", &src, *opts).0.output else {
+                failures.push(format!("{name} ({label}): does not compile"));
+                continue;
+            };
+            if let Some(d) = difference(&base, &run(&out), &vars) {
+                failures.push(format!("{name} ({label}): {d}"));
+            }
+            compared += 1;
+        }
+        // Decompiling the optimised output and compiling it again.
+        let opt = compile_str("a.ovr", &src, Options::default())
+            .0
+            .output
+            .unwrap_or_default();
+        let dec = decompile_workshop(&opt);
+        if let Some(again) = compile_str("d.ovr", &dec.source, Options::default())
+            .0
+            .output
+            && let Some(d) = difference(&base, &run(&again), &vars)
+        {
+            failures.push(format!("{name} (decompiled): {d}"));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(compared >= 100, "compared only {compared} variants");
+    assert!(
+        active >= 15,
+        "only {active} programs do anything in the simulator"
+    );
+}
+
+/// Messages a program showed.
+fn messages(o: &Outcome) -> Vec<String> {
+    o.effects
+        .iter()
+        .filter(|e| overrust_catalog::catalog().action(e.action).ident == "small_message")
+        .map(|e| e.args.get(1).map(|a| a.to_string()).unwrap_or_default())
+        .collect()
+}
+
+/// The self-checking programs in `tests/behaviour` compare what they
+/// compute with values worked out by hand. This judges lowering itself,
+/// which the comparison with unoptimised output cannot: every mode shares it.
+#[test]
+fn behaviour_checks_pass_in_every_mode() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/behaviour");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    files.retain(|p| p.extension().is_some_and(|e| e == "ovr"));
+    assert!(!files.is_empty());
+    let mut modes = variants();
+    modes.push((
+        "unoptimised".into(),
+        Options {
+            optimize: false,
+            ..Options::default()
+        },
+    ));
+    let mut failures = Vec::new();
+    for p in files {
+        let src = std::fs::read_to_string(&p).unwrap();
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        for (label, opts) in &modes {
+            let (c, _) = compile_str(&name, &src, *opts);
+            let Some(out) = c.output else {
+                failures.push(format!(
+                    "{name} ({label}): does not compile: {:?}",
+                    c.diags.list
+                ));
+                continue;
+            };
+            let msgs = messages(&run(&out));
+            let bad: Vec<&String> = msgs
+                .iter()
+                .filter(|m| m.starts_with("FAIL") || m.starts_with("DONE bad"))
+                .collect();
+            if !bad.is_empty() || !msgs.iter().any(|m| m == "DONE ok") {
+                failures.push(format!(
+                    "{name} ({label}): {bad:?} (messages: {})",
+                    msgs.len()
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{}",
+        failures.join(
+            "
+"
+        )
+    );
+}

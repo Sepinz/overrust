@@ -137,10 +137,11 @@ fn mutate(rng: &mut Rng, src: &str) -> String {
 }
 
 fn corpus() -> Vec<String> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
-    let mut out: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .flatten()
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dirs = [root.join("tests/cases"), root.join("tests/behaviour")];
+    let mut out: Vec<String> = dirs
+        .iter()
+        .flat_map(|d| std::fs::read_dir(d).unwrap().flatten())
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e == "ovr"))
         .map(|p| std::fs::read_to_string(p).unwrap())
@@ -167,6 +168,45 @@ fn mask_rule_lines(out: Option<String>, file: &str) -> Option<String> {
     }
     res.push_str(rest);
     Some(res)
+}
+
+fn simulate(text: &str) -> overrust_workshop::sim::Outcome {
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = overrust_workshop::parse_workshop(text, 0, &mut d);
+    let cfg = overrust_workshop::sim::Config {
+        ticks: 120,
+        max_actions_per_tick: 5_000,
+        ..Default::default()
+    };
+    overrust_workshop::sim::simulate(&p, &cfg)
+}
+
+/// How two runs differ. A run stopped for running too many actions in a
+/// tick is compared up to that tick only: optimised code runs fewer.
+fn behaviour_difference(
+    a: &overrust_workshop::sim::Outcome,
+    b: &overrust_workshop::sim::Outcome,
+) -> Option<String> {
+    use overrust_workshop::sim::Stop;
+    let stop_tick = |o: &overrust_workshop::sim::Outcome| match o.stop {
+        Some(Stop::ActionLimit { tick } | Stop::CallDepth { tick }) => tick,
+        None => u32::MAX,
+    };
+    let until = stop_tick(a).min(stop_tick(b));
+    let ea: Vec<_> = a.effects.iter().filter(|e| e.tick < until).collect();
+    let eb: Vec<_> = b.effects.iter().filter(|e| e.tick < until).collect();
+    for (x, y) in ea.iter().zip(&eb) {
+        if !x.same(y) {
+            return Some(format!(
+                "tick {} {} became tick {} {}",
+                x.tick,
+                x.describe(),
+                y.tick,
+                y.describe()
+            ));
+        }
+    }
+    (ea.len() != eb.len()).then(|| format!("{} effects became {}", ea.len(), eb.len()))
 }
 
 fn compiles_without_panic(src: &str) -> bool {
@@ -202,7 +242,26 @@ fn compiles_without_panic(src: &str) -> bool {
             portable: true,
             ..Options::default()
         };
-        let _ = compile_str("fuzz.ovr", src, all);
+        let (all_c, _) = compile_str("fuzz.ovr", src, all);
+        // The optimised programs behave like the unoptimised one.
+        if !src.contains("element_count!") {
+            let plain = Options {
+                optimize: false,
+                ..Options::default()
+            };
+            if let (Some(a), Some(b), Some(x)) = (
+                compile_str("fuzz.ovr", src, plain).0.output,
+                compile_str("fuzz.ovr", src, Options::default()).0.output,
+                all_c.output,
+            ) {
+                let base = simulate(&a);
+                for other in [b, x] {
+                    if let Some(d) = behaviour_difference(&base, &simulate(&other)) {
+                        panic!("optimising changed the behaviour: {d}");
+                    }
+                }
+            }
+        }
         // The formatter never produces a different program.
         match overrust_syntax::format::format(src) {
             Ok(out) => {

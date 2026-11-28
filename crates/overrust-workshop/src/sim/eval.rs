@@ -1,0 +1,815 @@
+//! Expression evaluation.
+//!
+//! The values the simulator models are listed in [`ops`]: arithmetic,
+//! logic, arrays, vectors, strings, variables and the players of the
+//! simulated world. Every other value is an *oracle*: a deterministic
+//! function of the value, its evaluated arguments, the event player and
+//! the tick, shaped by its return type. Two programs that compute the same
+//! thing see the same oracle values, and moving an evaluation to another
+//! tick (across a wait) changes them, as the game world would.
+
+use super::Sim;
+use super::value::Value;
+use crate::ir::{Expr, ExprId, VarScope};
+use overrust_catalog::{BaseTy, ValueId, catalog};
+use std::sync::OnceLock;
+
+type F1 = fn(f64) -> f64;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Op {
+    Oracle,
+    Number,
+    Unary(F1),
+    Binary(Arith),
+    Round,
+    Atan(bool),
+    RandInt,
+    RandReal,
+    RandValue,
+    Randomized,
+    Bool(bool),
+    Null,
+    And,
+    Or,
+    Not,
+    Compare,
+    IfThenElse,
+    /// The first argument (`Evaluate Once`, `Update Every Frame`, and the
+    /// constant wrappers `Hero(...)`, `Team(...)`, ...).
+    First,
+    /// A workshop setting: its default (argument 2).
+    Setting,
+    Array,
+    EmptyArray,
+    Append,
+    Remove,
+    Contains,
+    Slice,
+    CountOf,
+    FirstOf,
+    LastOf,
+    IndexOf,
+    ValueIn,
+    Filtered,
+    Mapped,
+    Sorted,
+    ForAll,
+    ForAny,
+    CurElem,
+    CurIdx,
+    Vector,
+    Const([f64; 3]),
+    Component(usize),
+    Towards,
+    Direction,
+    Distance,
+    Dot,
+    Cross,
+    Normalize,
+    Magnitude,
+    PositionOf,
+    EventPlayer,
+    Players(Life),
+    CountPlayers(Life),
+    IsAlive,
+    IsDead,
+    SlotOf,
+    TeamOf,
+    HeroOf,
+    InSlot,
+    OnHero,
+    GlobalVar,
+    PlayerVar,
+    CustomString,
+    LocalString,
+    StringContains,
+    StringLength,
+    TotalTime,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Arith {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Pow,
+    Min,
+    Max,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Life {
+    Any,
+    Alive,
+    Dead,
+}
+
+/// Op of every catalog value, indexed by `ValueId`.
+pub(crate) fn ops() -> &'static [Op] {
+    static T: OnceLock<Vec<Op>> = OnceLock::new();
+    T.get_or_init(|| {
+        let c = catalog();
+        let deg = |f: F1| f;
+        let table: Vec<(&str, Op)> = vec![
+            ("number", Op::Number),
+            ("abs", Op::Unary(f64::abs)),
+            ("sqrt", Op::Unary(|x| x.max(0.0).sqrt())),
+            ("add", Op::Binary(Arith::Add)),
+            ("subtract", Op::Binary(Arith::Sub)),
+            ("multiply", Op::Binary(Arith::Mul)),
+            ("divide", Op::Binary(Arith::Div)),
+            ("modulo", Op::Binary(Arith::Mod)),
+            ("raise_to_power", Op::Binary(Arith::Pow)),
+            ("min", Op::Binary(Arith::Min)),
+            ("max", Op::Binary(Arith::Max)),
+            ("round_to_integer", Op::Round),
+            ("sin_deg", Op::Unary(deg(|x| x.to_radians().sin()))),
+            ("sin_rad", Op::Unary(f64::sin)),
+            ("cos_deg", Op::Unary(deg(|x| x.to_radians().cos()))),
+            ("cos_rad", Op::Unary(f64::cos)),
+            ("tan_deg", Op::Unary(deg(|x| x.to_radians().tan()))),
+            ("tan_rad", Op::Unary(f64::tan)),
+            (
+                "asin_deg",
+                Op::Unary(|x| x.clamp(-1.0, 1.0).asin().to_degrees()),
+            ),
+            ("asin_rad", Op::Unary(|x| x.clamp(-1.0, 1.0).asin())),
+            (
+                "acos_deg",
+                Op::Unary(|x| x.clamp(-1.0, 1.0).acos().to_degrees()),
+            ),
+            ("acos_rad", Op::Unary(|x| x.clamp(-1.0, 1.0).acos())),
+            ("atan_deg", Op::Atan(true)),
+            ("atan_rad", Op::Atan(false)),
+            ("random_integer", Op::RandInt),
+            ("random_real", Op::RandReal),
+            ("random_value_in_array", Op::RandValue),
+            ("randomized_array", Op::Randomized),
+            ("true", Op::Bool(true)),
+            ("false", Op::Bool(false)),
+            ("null", Op::Null),
+            ("and", Op::And),
+            ("or", Op::Or),
+            ("not", Op::Not),
+            ("compare", Op::Compare),
+            ("if_then_else", Op::IfThenElse),
+            ("evaluate_once", Op::First),
+            ("update_every_frame", Op::First),
+            ("array", Op::Array),
+            ("empty_array", Op::EmptyArray),
+            ("append_to_array", Op::Append),
+            ("remove_from_array", Op::Remove),
+            ("array_contains", Op::Contains),
+            ("array_slice", Op::Slice),
+            ("count_of", Op::CountOf),
+            ("first_of", Op::FirstOf),
+            ("last_of", Op::LastOf),
+            ("index_of_array_value", Op::IndexOf),
+            ("value_in_array", Op::ValueIn),
+            ("filtered_array", Op::Filtered),
+            ("mapped_array", Op::Mapped),
+            ("sorted_array", Op::Sorted),
+            ("is_true_for_all", Op::ForAll),
+            ("is_true_for_any", Op::ForAny),
+            ("current_array_element", Op::CurElem),
+            ("current_array_index", Op::CurIdx),
+            ("vector", Op::Vector),
+            ("up", Op::Const([0.0, 1.0, 0.0])),
+            ("down", Op::Const([0.0, -1.0, 0.0])),
+            ("left", Op::Const([1.0, 0.0, 0.0])),
+            ("right", Op::Const([-1.0, 0.0, 0.0])),
+            ("forward", Op::Const([0.0, 0.0, 1.0])),
+            ("backward", Op::Const([0.0, 0.0, -1.0])),
+            ("x_component_of", Op::Component(0)),
+            ("y_component_of", Op::Component(1)),
+            ("z_component_of", Op::Component(2)),
+            ("vector_towards", Op::Towards),
+            ("direction_towards", Op::Direction),
+            ("distance_between", Op::Distance),
+            ("dot_product", Op::Dot),
+            ("cross_product", Op::Cross),
+            ("normalize", Op::Normalize),
+            ("magnitude_of", Op::Magnitude),
+            ("position_of", Op::PositionOf),
+            ("event_player", Op::EventPlayer),
+            ("all_players", Op::Players(Life::Any)),
+            ("all_living_players", Op::Players(Life::Alive)),
+            ("all_dead_players", Op::Players(Life::Dead)),
+            ("number_of_players", Op::CountPlayers(Life::Any)),
+            ("number_of_living_players", Op::CountPlayers(Life::Alive)),
+            ("number_of_dead_players", Op::CountPlayers(Life::Dead)),
+            ("is_alive", Op::IsAlive),
+            ("is_dead", Op::IsDead),
+            ("has_spawned", Op::Bool(true)),
+            ("is_game_in_progress", Op::Bool(true)),
+            ("slot_of", Op::SlotOf),
+            ("team_of", Op::TeamOf),
+            ("hero_of", Op::HeroOf),
+            ("players_in_slot", Op::InSlot),
+            ("players_on_hero", Op::OnHero),
+            ("global_var", Op::GlobalVar),
+            ("player_var", Op::PlayerVar),
+            ("custom_string", Op::CustomString),
+            ("string", Op::LocalString),
+            ("string_contains", Op::StringContains),
+            ("string_length", Op::StringLength),
+            ("hero", Op::First),
+            ("button", Op::First),
+            ("map", Op::First),
+            ("game_mode", Op::First),
+            ("color", Op::First),
+            ("team", Op::First),
+            ("total_time_elapsed", Op::TotalTime),
+            ("workshop_setting_integer", Op::Setting),
+            ("workshop_setting_real", Op::Setting),
+            ("workshop_setting_toggle", Op::Setting),
+            ("workshop_setting_combo", Op::Setting),
+            ("workshop_setting_hero", Op::Setting),
+        ];
+        let mut t = vec![Op::Oracle; c.values.len()];
+        for (ident, op) in table {
+            let id = c.must_value(ident);
+            t[id.0 as usize] = op;
+        }
+        t
+    })
+}
+
+fn arith(op: Arith, a: f64, b: f64) -> f64 {
+    match op {
+        Arith::Add => a + b,
+        Arith::Sub => a - b,
+        Arith::Mul => a * b,
+        // Division and modulo by zero give 0 (verified in game, check A5).
+        Arith::Div if b == 0.0 => 0.0,
+        Arith::Div => a / b,
+        Arith::Mod if b == 0.0 => 0.0,
+        Arith::Mod => a % b,
+        Arith::Pow => a.powf(b),
+        Arith::Min => a.min(b),
+        Arith::Max => a.max(b),
+    }
+}
+
+fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn len3(a: [f64; 3]) -> f64 {
+    (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+}
+
+fn norm3(a: [f64; 3]) -> [f64; 3] {
+    let l = len3(a);
+    if l == 0.0 { a } else { a.map(|c| c / l) }
+}
+
+/// Replaces `{0}`, `{1}` and `{2}` in a format text.
+fn format_text(text: &str, args: &[Value]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find('{') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let b = tail.as_bytes();
+        if b.len() >= 3 && (b'0'..=b'2').contains(&b[1]) && b[2] == b'}' {
+            if let Some(v) = args.get(usize::from(b[1] - b'0')) {
+                out.push_str(&v.to_string());
+            }
+            rest = &tail[3..];
+        } else {
+            out.push('{');
+            rest = &tail[1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+impl Sim<'_> {
+    pub(crate) fn eval(&mut self, id: ExprId, ev: Option<u8>) -> Value {
+        self.count_value();
+        let prog = self.prog;
+        match prog.expr(id) {
+            Expr::Num(n) => Value::num(*n),
+            Expr::Text(t) => Value::Str(t.as_ref().into()),
+            Expr::Literal(e, v) => Value::Enum(*e, *v),
+            Expr::Global(v) => self.global(v.0),
+            Expr::Player(p, v) => {
+                let p = self.eval(*p, ev);
+                self.player_var(&p, v.0)
+            }
+            Expr::VarRef(s, v) => Value::Str(self.var_name(*s, v.0).into()),
+            Expr::SubRef(s) => Value::Str(self.sub_name(s.0).into()),
+            Expr::Value(v, args) => self.call(*v, args, ev),
+        }
+    }
+
+    fn arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> Value {
+        match args.get(i) {
+            Some(&e) => self.eval(e, ev),
+            None => Value::Null,
+        }
+    }
+
+    fn num_arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> f64 {
+        self.arg(args, i, ev).to_num()
+    }
+
+    fn vec_arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> [f64; 3] {
+        let v = self.arg(args, i, ev);
+        self.as_vec(&v)
+    }
+
+    /// The value as a vector: a player is its position.
+    pub(crate) fn as_vec(&mut self, v: &Value) -> [f64; 3] {
+        match v {
+            Value::Vector(v) => *v,
+            Value::Player(_) => {
+                let pos = self.position_of;
+                match self.oracle_typed(pos, std::slice::from_ref(v), None) {
+                    Value::Vector(v) => v,
+                    _ => [0.0; 3],
+                }
+            }
+            Value::Array(a) => match a.first() {
+                Some(x) => {
+                    let x = x.clone();
+                    self.as_vec(&x)
+                }
+                None => [0.0; 3],
+            },
+            v => [v.to_num(), 0.0, 0.0],
+        }
+    }
+
+    /// Binary arithmetic; with a vector operand it works per component,
+    /// a number standing for itself in every component.
+    pub(crate) fn arith(&mut self, op: Arith, l: &Value, r: &Value) -> Value {
+        let is_vec = |v: &Value| matches!(v, Value::Vector(_));
+        if is_vec(l) || is_vec(r) {
+            let spread = |s: &mut Self, v: &Value| match v {
+                Value::Vector(_) | Value::Player(_) => s.as_vec(v),
+                v => [v.to_num(); 3],
+            };
+            let (a, b) = (spread(self, l), spread(self, r));
+            return Value::vector([0, 1, 2].map(|k| arith(op, a[k], b[k])));
+        }
+        Value::num(arith(op, l.to_num(), r.to_num()))
+    }
+
+    fn call(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
+        let op = self.ops[v.0 as usize];
+        match op {
+            Op::Oracle => {
+                let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
+                self.oracle_typed(v, &vals, ev)
+            }
+            Op::Number | Op::First => self.arg(args, 0, ev),
+            Op::Setting => self.arg(args, 2, ev),
+            Op::Unary(f) => Value::num(f(self.num_arg(args, 0, ev))),
+            Op::Binary(a) => {
+                let l = self.arg(args, 0, ev);
+                let r = self.arg(args, 1, ev);
+                self.arith(a, &l, &r)
+            }
+            Op::Round => {
+                let x = self.num_arg(args, 0, ev);
+                let mode = self.arg(args, 1, ev);
+                Value::num(match mode {
+                    Value::Enum(_, 1) => x.floor(),
+                    Value::Enum(_, 2) => x.round(),
+                    _ => x.ceil(),
+                })
+            }
+            Op::Atan(deg) => {
+                let (n, d) = (self.num_arg(args, 0, ev), self.num_arg(args, 1, ev));
+                let r = n.atan2(d);
+                Value::num(if deg { r.to_degrees() } else { r })
+            }
+            Op::RandInt => {
+                let (a, b) = (self.num_arg(args, 0, ev), self.num_arg(args, 1, ev));
+                let (lo, hi) = (a.min(b).ceil(), a.max(b).floor());
+                if hi < lo {
+                    return Value::num(lo);
+                }
+                let span = (hi - lo) as u64 + 1;
+                Value::num(lo + (self.random() % span) as f64)
+            }
+            Op::RandReal => {
+                let (a, b) = (self.num_arg(args, 0, ev), self.num_arg(args, 1, ev));
+                let u = (self.random() >> 11) as f64 / (1u64 << 53) as f64;
+                Value::num(a + (b - a) * u)
+            }
+            Op::RandValue => {
+                let a = self.arg(args, 0, ev).items();
+                if a.is_empty() {
+                    return Value::Null;
+                }
+                let i = (self.random() % a.len() as u64) as usize;
+                a[i].clone()
+            }
+            Op::Randomized => {
+                let mut a = self.arg(args, 0, ev).items().as_ref().clone();
+                for i in (1..a.len()).rev() {
+                    let j = (self.random() % (i as u64 + 1)) as usize;
+                    a.swap(i, j);
+                }
+                Value::array(a)
+            }
+            Op::Bool(b) => Value::Bool(b),
+            Op::Null => Value::Null,
+            Op::And | Op::Or => {
+                let l = self.arg(args, 0, ev).truthy();
+                let r = self.arg(args, 1, ev).truthy();
+                Value::Bool(if matches!(op, Op::And) {
+                    l && r
+                } else {
+                    l || r
+                })
+            }
+            Op::Not => Value::Bool(!self.arg(args, 0, ev).truthy()),
+            Op::Compare => {
+                let l = self.arg(args, 0, ev);
+                let o = self.arg(args, 1, ev);
+                let r = self.arg(args, 2, ev);
+                let (a, b) = (l.to_num(), r.to_num());
+                Value::Bool(match o {
+                    Value::Enum(_, 1) => !l.loose_eq(&r),
+                    Value::Enum(_, 2) => a < b,
+                    Value::Enum(_, 3) => a <= b,
+                    Value::Enum(_, 4) => a > b,
+                    Value::Enum(_, 5) => a >= b,
+                    _ => l.loose_eq(&r),
+                })
+            }
+            Op::IfThenElse => {
+                if self.arg(args, 0, ev).truthy() {
+                    self.arg(args, 1, ev)
+                } else {
+                    self.arg(args, 2, ev)
+                }
+            }
+            _ => self.call_more(op, args, ev),
+        }
+    }
+
+    fn call_more(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
+        match op {
+            Op::Array => Value::array(args.iter().map(|&a| self.eval(a, ev)).collect()),
+            Op::EmptyArray => Value::array(Vec::new()),
+            Op::Append => {
+                let a = self.arg(args, 0, ev);
+                let b = self.arg(args, 1, ev);
+                append(&a, &b)
+            }
+            Op::Remove => {
+                let a = self.arg(args, 0, ev);
+                let b = self.arg(args, 1, ev);
+                remove(&a, &b)
+            }
+            Op::Contains => {
+                let a = self.arg(args, 0, ev).items();
+                let v = self.arg(args, 1, ev);
+                Value::Bool(a.iter().any(|x| x.loose_eq(&v)))
+            }
+            Op::Slice => {
+                let a = self.arg(args, 0, ev).items();
+                let start = self.num_arg(args, 1, ev).floor().max(0.0) as usize;
+                let count = self.num_arg(args, 2, ev).floor().max(0.0) as usize;
+                let s = start.min(a.len());
+                let e = s.saturating_add(count).min(a.len());
+                Value::array(a[s..e].to_vec())
+            }
+            Op::CountOf => Value::num(self.arg(args, 0, ev).items().len() as f64),
+            // Like indexing: 0 for an empty array (check A4).
+            Op::FirstOf => self
+                .arg(args, 0, ev)
+                .items()
+                .first()
+                .cloned()
+                .unwrap_or(Value::ZERO),
+            Op::LastOf => self
+                .arg(args, 0, ev)
+                .items()
+                .last()
+                .cloned()
+                .unwrap_or(Value::ZERO),
+            Op::IndexOf => {
+                let a = self.arg(args, 0, ev).items();
+                let v = self.arg(args, 1, ev);
+                Value::num(
+                    a.iter()
+                        .position(|x| x.loose_eq(&v))
+                        .map_or(-1.0, |i| i as f64),
+                )
+            }
+            Op::ValueIn => {
+                let a = self.arg(args, 0, ev).items();
+                // Out of range gives 0 (verified in game, check A6).
+                let i = self.num_arg(args, 1, ev).floor();
+                if i < 0.0 {
+                    return Value::ZERO;
+                }
+                a.get(i as usize).cloned().unwrap_or(Value::ZERO)
+            }
+            Op::Filtered | Op::Mapped | Op::Sorted | Op::ForAll | Op::ForAny => {
+                self.array_fn(op, args, ev)
+            }
+            Op::CurElem => self.elems.last().map_or(Value::Null, |e| e.0.clone()),
+            Op::CurIdx => self
+                .elems
+                .last()
+                .map_or(Value::ZERO, |e| Value::num(e.1 as f64)),
+            Op::Vector => {
+                let x = self.num_arg(args, 0, ev);
+                let y = self.num_arg(args, 1, ev);
+                let z = self.num_arg(args, 2, ev);
+                Value::vector([x, y, z])
+            }
+            Op::Const(v) => Value::vector(v),
+            Op::Component(k) => Value::num(self.vec_arg(args, 0, ev)[k]),
+            Op::Towards | Op::Direction | Op::Distance | Op::Dot | Op::Cross => {
+                let a = self.vec_arg(args, 0, ev);
+                let b = self.vec_arg(args, 1, ev);
+                match op {
+                    Op::Towards => Value::vector(sub3(b, a)),
+                    Op::Direction => Value::vector(norm3(sub3(b, a))),
+                    Op::Distance => Value::num(len3(sub3(b, a))),
+                    Op::Dot => Value::num(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]),
+                    _ => Value::vector([
+                        a[1] * b[2] - a[2] * b[1],
+                        a[2] * b[0] - a[0] * b[2],
+                        a[0] * b[1] - a[1] * b[0],
+                    ]),
+                }
+            }
+            Op::Normalize => Value::vector(norm3(self.vec_arg(args, 0, ev))),
+            Op::Magnitude => Value::num(len3(self.vec_arg(args, 0, ev))),
+            Op::PositionOf => {
+                let p = self.arg(args, 0, ev);
+                Value::vector(self.as_vec(&p))
+            }
+            _ => self.call_world(op, args, ev),
+        }
+    }
+
+    fn array_fn(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
+        let a = self.arg(args, 0, ev).items();
+        let Some(&f) = args.get(1) else {
+            return Value::array(a.as_ref().clone());
+        };
+        let mut out = Vec::new();
+        let mut ranks = Vec::new();
+        for (i, x) in a.iter().enumerate() {
+            self.elems.push((x.clone(), i));
+            let r = self.eval(f, ev);
+            self.elems.pop();
+            match op {
+                Op::Filtered if r.truthy() => out.push(x.clone()),
+                Op::Mapped => out.push(r),
+                Op::Sorted => ranks.push((r.to_num(), x.clone())),
+                Op::ForAll if !r.truthy() => return Value::Bool(false),
+                Op::ForAny if r.truthy() => return Value::Bool(true),
+                _ => {}
+            }
+        }
+        match op {
+            Op::ForAll => Value::Bool(true),
+            Op::ForAny => Value::Bool(false),
+            Op::Sorted => {
+                ranks.sort_by(|a, b| a.0.total_cmp(&b.0));
+                Value::array(ranks.into_iter().map(|r| r.1).collect())
+            }
+            _ => Value::array(out),
+        }
+    }
+
+    fn team_filter(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> u8 {
+        match self.arg(args, i, ev) {
+            Value::Enum(e, t) if e == self.sp.team_enum => t as u8,
+            _ => 0,
+        }
+    }
+
+    fn players_where(&self, team: u8, life: Life) -> Vec<Value> {
+        (0..self.world.len())
+            .filter(|&i| {
+                let p = &self.world[i];
+                (team == 0 || p.team == team)
+                    && match life {
+                        Life::Any => true,
+                        Life::Alive => p.alive,
+                        Life::Dead => !p.alive,
+                    }
+            })
+            .map(|i| Value::Player(i as u8))
+            .collect()
+    }
+
+    fn call_world(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
+        let player = |s: &mut Self| match s.arg(args, 0, ev) {
+            Value::Player(p) => s.world.get(usize::from(p)).copied(),
+            _ => None,
+        };
+        match op {
+            Op::EventPlayer => ev.map_or(Value::Null, Value::Player),
+            Op::Players(life) => {
+                let t = self.team_filter(args, 0, ev);
+                Value::array(self.players_where(t, life))
+            }
+            Op::CountPlayers(life) => {
+                let t = self.team_filter(args, 0, ev);
+                Value::num(self.players_where(t, life).len() as f64)
+            }
+            // `Is Dead` is `Not(Is Alive)` for every value, null included:
+            // the assumption behind the experimental `is-dead` rewrite (A9).
+            Op::IsAlive => Value::Bool(player(self).is_some_and(|p| p.alive)),
+            Op::IsDead => Value::Bool(!player(self).is_some_and(|p| p.alive)),
+            Op::SlotOf => player(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),
+            Op::TeamOf => player(self).map_or(Value::Null, |p| {
+                Value::Enum(self.sp.team_enum, u16::from(p.team))
+            }),
+            Op::HeroOf => {
+                player(self).map_or(Value::Null, |p| Value::Enum(self.sp.hero_enum, p.hero))
+            }
+            Op::InSlot => {
+                let slot = self.num_arg(args, 0, ev);
+                let t = self.team_filter(args, 1, ev);
+                let all: Vec<Value> = self
+                    .players_where(t, Life::Any)
+                    .into_iter()
+                    .filter(|v| matches!(v, Value::Player(p) if f64::from(self.world[usize::from(*p)].slot) == slot))
+                    .collect();
+                if t == 0 {
+                    Value::array(all)
+                } else {
+                    all.into_iter().next().unwrap_or(Value::Null)
+                }
+            }
+            Op::OnHero => {
+                let h = self.arg(args, 0, ev);
+                let t = self.team_filter(args, 1, ev);
+                let all = self.players_where(t, Life::Any);
+                Value::array(
+                    all.into_iter()
+                        .filter(|v| matches!((v, &h), (Value::Player(p), Value::Enum(_, hv)) if self.world[usize::from(*p)].hero == *hv))
+                        .collect(),
+                )
+            }
+            Op::GlobalVar => match args.first().map(|&a| self.prog.expr(a)) {
+                Some(Expr::VarRef(_, v)) => self.global(v.0),
+                _ => Value::ZERO,
+            },
+            Op::PlayerVar => {
+                let p = self.arg(args, 0, ev);
+                match args.get(1).map(|&a| self.prog.expr(a)) {
+                    Some(Expr::VarRef(_, v)) => self.player_var(&p, v.0),
+                    _ => Value::ZERO,
+                }
+            }
+            Op::CustomString => {
+                let t = self.arg(args, 0, ev);
+                let vals: Vec<Value> = (1..args.len()).map(|i| self.arg(args, i, ev)).collect();
+                Value::Str(format_text(&t.to_string(), &vals).into())
+            }
+            Op::LocalString => {
+                let t = self.arg(args, 0, ev);
+                let vals: Vec<Value> = (1..args.len()).map(|i| self.arg(args, i, ev)).collect();
+                Value::Str(format_text(&t.to_string(), &vals).into())
+            }
+            Op::StringContains => {
+                let (a, b) = (self.arg(args, 0, ev), self.arg(args, 1, ev));
+                Value::Bool(a.to_string().contains(&b.to_string()))
+            }
+            Op::StringLength => {
+                Value::num(self.arg(args, 0, ev).to_string().chars().count() as f64)
+            }
+            Op::TotalTime => Value::num(f64::from(self.tick) * super::TICK),
+            _ => Value::Null,
+        }
+    }
+
+    /// The value of an unmodelled function, shaped by its return type.
+    pub(crate) fn oracle_typed(&mut self, v: ValueId, args: &[Value], ev: Option<u8>) -> Value {
+        let mut h = 0xcbf2_9ce4_8422_2325 ^ self.seed;
+        Value::Num(f64::from(v.0)).hash_into(&mut h);
+        args.iter().for_each(|a| a.hash_into(&mut h));
+        Value::Num(f64::from(ev.map_or(255, u16::from))).hash_into(&mut h);
+        Value::Num(f64::from(self.tick)).hash_into(&mut h);
+        // Finalise (splitmix64), so that every bit depends on every input.
+        h ^= h >> 30;
+        h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        h ^= h >> 27;
+        h = h.wrapping_mul(0x94d0_49bb_1331_11eb);
+        h ^= h >> 31;
+        let ret = self.cat.value(v).ret;
+        let n = self.world.len() as u64;
+        let pick_enum = |e: overrust_catalog::EnumId| {
+            let k = catalog().enum_(e).variants.len().max(1) as u64;
+            Value::Enum(e, (h % k) as u16)
+        };
+        if ret.depth > 0 || ret.base == BaseTy::Players {
+            if matches!(ret.base, BaseTy::Player | BaseTy::Players) {
+                let ps = (0..n).filter(|i| h >> (i % 64) & 1 == 1);
+                return Value::array(ps.map(|i| Value::Player(i as u8)).collect());
+            }
+            return Value::Opaque(h);
+        }
+        match ret.base {
+            BaseTy::Number => Value::num((h % 2001) as f64 / 10.0 - 100.0),
+            BaseTy::Bool => Value::Bool(h & 1 == 1),
+            BaseTy::Vector => {
+                Value::vector([0, 21, 42].map(|s| ((h >> s) % 2001) as f64 / 10.0 - 100.0))
+            }
+            BaseTy::Player if n > 0 => Value::Player((h % n) as u8),
+            BaseTy::Player => Value::Null,
+            BaseTy::Hero => pick_enum(self.sp.hero_enum),
+            BaseTy::Team => pick_enum(self.sp.team_enum),
+            BaseTy::Color => pick_enum(self.sp.color_enum),
+            BaseTy::Button => pick_enum(self.sp.button_enum),
+            BaseTy::Map => pick_enum(self.sp.map_enum),
+            BaseTy::GameMode => pick_enum(self.sp.game_mode_enum),
+            BaseTy::String => Value::Str(format!("<{:04x}>", h & 0xffff).into()),
+            _ => Value::Opaque(h),
+        }
+    }
+
+    pub(crate) fn var_name(&self, s: VarScope, i: u16) -> String {
+        let names = match s {
+            VarScope::Global => &self.prog.global_names,
+            VarScope::Player => &self.prog.player_names,
+        };
+        names
+            .get(usize::from(i))
+            .cloned()
+            .flatten()
+            .unwrap_or_else(|| format!("_{i}"))
+    }
+
+    fn sub_name(&self, i: u8) -> String {
+        self.prog
+            .subroutine_names
+            .get(usize::from(i))
+            .cloned()
+            .flatten()
+            .unwrap_or_else(|| format!("_sub{i}"))
+    }
+}
+
+/// `Append To Array`: an array operand contributes its elements.
+pub(crate) fn append(a: &Value, b: &Value) -> Value {
+    let mut out = a.items().as_ref().clone();
+    match b {
+        Value::Array(x) => out.extend(x.iter().cloned()),
+        x => out.push(x.clone()),
+    }
+    Value::array(out)
+}
+
+/// `Remove From Array`: removes every element equal to the value, or to
+/// any element of an array value.
+pub(crate) fn remove(a: &Value, b: &Value) -> Value {
+    let drop = match b {
+        Value::Array(x) => x.as_ref().clone(),
+        x => vec![x.clone()],
+    };
+    let out = a
+        .items()
+        .iter()
+        .filter(|x| !drop.iter().any(|d| d.loose_eq(x)))
+        .cloned()
+        .collect();
+    Value::array(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_modelled_value_exists() {
+        // `ops()` panics on a catalog value that does not exist.
+        assert!(!ops().is_empty());
+    }
+
+    #[test]
+    fn format_texts() {
+        let v = [Value::Num(3.0), Value::Str("x".into())];
+        assert_eq!(format_text("a {0} b {1} {2} {9}", &v), "a 3 b x  {9}");
+    }
+
+    #[test]
+    fn array_helpers() {
+        let a = Value::array(vec![Value::Num(1.0), Value::Num(2.0), Value::Num(1.0)]);
+        assert_eq!(remove(&a, &Value::Num(1.0)).to_string(), "{2}");
+        assert_eq!(
+            append(&a, &Value::array(vec![Value::Num(4.0)])).to_string(),
+            "{1, 2, 1, 4}"
+        );
+        assert_eq!(append(&Value::Null, &Value::Num(4.0)).to_string(), "{4}");
+    }
+}

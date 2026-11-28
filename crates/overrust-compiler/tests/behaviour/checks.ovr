@@ -1,0 +1,271 @@
+//! Behaviour checks, run in the simulator (tests/simulate.rs).
+//!
+//! Each `check` compares something the program computes at run time with
+//! a value worked out by hand. The inputs are globals set by another rule,
+//! so the compiler cannot fold the computations away: what is checked is
+//! the Workshop code it writes. Failures show as `FAIL name` messages; the
+//! last message is `DONE ok` when every check ran and passed.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+// Run-time inputs, set by "Setup".
+global one: Number = 0;
+global two: Number = 0;
+global three: Number = 0;
+global ten: Number = 0;
+global half: Number = 0;
+global yes: Bool = false;
+
+global n: Number = 0;
+global arr: Array<Number> = [];
+global v: Vector = vector(0, 0, 0);
+global s: String = "";
+global total: Number = 0;
+global counter: Number = 0;
+global sub_calls: Number = 0;
+global seen: Array<Player> = [];
+player mine: Number = 0;
+
+const EXPECTED: Number = 61;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn twice(x: Number) -> Number {
+    x * 2
+}
+
+fn clamp01(x: Number) -> Number {
+    if x < 0 {
+        0
+    } else if x > 1 {
+        1
+    } else {
+        x
+    }
+}
+
+#[subroutine]
+fn bump() {
+    sub_calls += one;
+}
+
+rule "Setup" {
+    one = 1;
+    two = 2;
+    three = 3;
+    ten = 10;
+    half = 0.5;
+    yes = true;
+}
+
+rule "Arithmetic" {
+    wait(0.1);
+    check(one + two == 3, "add");
+    check(ten - three == 7, "sub");
+    check(three - ten == -7, "sub negative");
+    check(two * three == 6, "mul");
+    check(ten / two == 5, "div");
+    check(ten / (one - one) == 0, "div by zero");
+    check(ten % three == 1, "mod");
+    check(-ten % three == -1, "mod negative");
+    check(two ** ten == 1024, "pow");
+    check(-(two - ten) == 8, "neg");
+    check(one + two * three == 7, "precedence");
+    check((one + two) * three == 9, "parentheses");
+    check(min(two, three) == 2 && max(two, three) == 3, "min max");
+    check(abs(two - ten) == 8, "abs");
+    check(twice(three) + twice(one) == 8, "inlined function");
+    check(clamp01(two) == 1 && clamp01(-two) == 0 && clamp01(half) == 0.5, "if expression");
+
+    n = ten;
+    n += two;
+    n -= one;
+    n *= two;
+    n /= three;
+    check(n == 22 / 3, "compound assignment");
+    n = ten;
+    n %= three;
+    n **= three;
+    check(n == 1, "mod and pow assignment");
+    n = three;
+    n = two - n;
+    check(n == -1, "reversed subtraction");
+    n = ten;
+    n = n / two - n;
+    check(n == -5, "self-referencing expression");
+    // `x = x op y` becomes one Modify action.
+    n = ten;
+    n = n - three;
+    n = n * two;
+    n = n / 7;
+    n = n ** three;
+    n = n % 3;
+    n = n + one;
+    check(n == 3, "x = x op y");
+    arr = [ten, ten];
+    arr[1] = arr[1] - three;
+    check(arr[1] == 7 && arr[0] == 10, "a[i] = a[i] - y");
+}
+
+rule "Logic" {
+    wait(0.1);
+    check(yes && !(!yes), "not not");
+    check(!(yes && one > two), "and");
+    check(yes || one > two, "or");
+    check(one != two && one == one, "equality");
+    check(one < two && two <= two && three > two && three >= three, "ordering");
+    check(!(one > two) && !(two < one), "negated comparisons");
+}
+
+rule "Arrays" {
+    wait(0.1);
+    arr = [three, one, two];
+    arr.push(ten);
+    check(arr.len() == 4, "push");
+    check(arr[0] == 3 && arr[3] == 10, "index");
+    check(arr[ten] == 0, "out of range");
+    arr[1] = 5;
+    check(arr[1] == 5, "set index");
+    arr[1] += one;
+    check(arr[1] == 6, "modify index");
+    check(arr.contains(ten) && !arr.contains(7), "contains");
+    check(arr.first() == 3 && arr.last() == 10, "first last");
+    arr.remove(ten);
+    check(arr.len() == 3 && !arr.contains(ten), "remove value");
+    arr.remove_at(0);
+    check(arr.len() == 2 && arr[0] == 6, "remove index");
+    arr = [three, one, two];
+    check(arr.filter(|x| x > one).len() == 2, "filter");
+    check(arr.map(|x| x * two)[2] == 4, "map");
+    check(arr.sorted(|x| x)[0] == 1, "sorted");
+    check(arr.all(|x| x > 0) && arr.any(|x| x == two), "all any");
+}
+
+rule "Loops" {
+    wait(0.1);
+    total = 0;
+    for i in 0..ten {
+        total += i;
+    }
+    check(total == 45, "for range");
+    total = 0;
+    for i in 0..=ten step two {
+        total += i;
+    }
+    check(total == 30, "for inclusive step");
+    total = 0;
+    for i in 0..ten {
+        if i == three {
+            continue;
+        }
+        if i == 6 {
+            break;
+        }
+        total += i;
+    }
+    check(total == 0 + 1 + 2 + 4 + 5, "break continue");
+    total = 0;
+    n = 0;
+    while n < ten {
+        n += 1;
+        if n % two == 0 {
+            continue;
+        }
+        total += n;
+    }
+    check(total == 25, "while continue");
+    total = 0;
+    for i in 0..three {
+        for j in 0..three {
+            if j > i {
+                break;
+            }
+            total += 1;
+        }
+    }
+    check(total == 6, "nested loops");
+    for global counter in 0..ten step three {
+        wait(0.016);
+    }
+    check(counter == 12, "counter keeps its last value");
+    total = 0;
+    for p in all_players() {
+        total += 1;
+    }
+    check(total == 4, "for each player");
+    let k = ten;
+    loop {
+        k -= three;
+        if k < 0 {
+            break;
+        }
+    }
+    check(k == -2, "loop break");
+}
+
+rule "Branches" {
+    wait(0.1);
+    n = three;
+    if n == 1 {
+        s = "one";
+    } else if n == 3 {
+        s = "three";
+    } else {
+        s = "other";
+    }
+    check(s == "three", "else if");
+    match n {
+        1 => s = "a",
+        2 | 3 => s = "b",
+        _ => s = "c",
+    }
+    check(s == "b", "match");
+    match ten {
+        1 => s = "a",
+        _ => s = "c",
+    }
+    check(s == "c", "match default");
+}
+
+rule "Values" {
+    wait(0.1);
+    v = vector(one, two, three);
+    check(v.x == 1 && v.y == 2 && v.z == 3, "vector components");
+    v = v + vector(one, one, one) * two;
+    check(v == vector(3, 4, 5), "vector arithmetic");
+    s = format!("{} and {}", two, ten);
+    check(s == "2 and 10", "format");
+    s = "a" + format!("{}", three) + "b";
+    check(s == "a3b", "string concatenation");
+    let t = two;
+    wait(0.1);
+    check(t == 2, "local across a wait");
+    bump();
+    bump();
+    check(sub_calls == 2, "subroutine");
+}
+
+rule "Players" on each_player(team: All, player: All) {
+    wait(0.1);
+    mine = slot_of(event_player()) + one;
+    seen.push(event_player());
+}
+
+rule "Report" {
+    wait(0.5);
+    check(seen.len() == 4, "each-player rule");
+    check(all_players().filter(|p| p.mine > 0).len() == 4, "player variables");
+    check(all_players()[2].mine == 1, "another player's variable");
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

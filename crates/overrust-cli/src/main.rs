@@ -1,5 +1,7 @@
 //! `overrust`: the OverRust command-line compiler.
 
+mod simulate;
+
 use overrust_compiler::experimental::FLAGS;
 use overrust_compiler::{Compilation, FsLoader, Options, compile};
 use overrust_syntax::diag::{RenderOptions, render};
@@ -21,6 +23,9 @@ COMMANDS:
     compile   Compile to Workshop text (stdout, or -o FILE)
     check     Report diagnostics only
     stats     Compile and print element counts, variable use and timings
+    simulate  Compile and run in the simulator: prints every action on the
+              game (messages, HUDs, ...), the final variables and the work
+              done per tick (`--seconds N`, default 10)
     fmt       Format source files in place (`--check`: only report the
               files that are not formatted; `-`: stdin to stdout)
     decompile Turn Workshop text (as copied from the game) into OverRust
@@ -28,6 +33,7 @@ COMMANDS:
 
 OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE
+    --seconds <N>         How long `simulate` runs (default 10)
     --no-opt              Disable optimisations
     --verbose-syntax      Emit function-call syntax instead of infix
     --portable            Output other Workshop tools also read (every
@@ -46,6 +52,7 @@ enum Command {
     Compile,
     Check,
     Stats,
+    Simulate,
 }
 
 #[derive(Debug)]
@@ -56,6 +63,7 @@ struct Args {
     opts: Options,
     color: Option<bool>,
     quiet: bool,
+    seconds: f64,
 }
 
 #[derive(Debug)]
@@ -131,6 +139,7 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
     let mut opts = Options::default();
     let mut color = None;
     let mut quiet = false;
+    let mut seconds = 10.0;
     while let Some(a) = it.next() {
         match a.as_str() {
             "-h" | "--help" => return Ok(Parsed::Help),
@@ -139,6 +148,14 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
                 output = Some(PathBuf::from(it.next().ok_or("`-o` needs a file name")?));
             }
             "--no-opt" => opts.optimize = false,
+            "--seconds" => {
+                let v = it.next().ok_or("`--seconds` needs a number")?;
+                seconds = v
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|s| *s > 0.0 && s.is_finite())
+                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
+            }
             "--experimental" => {
                 let list = it
                     .next()
@@ -174,6 +191,7 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
                     "compile" | "c" => Command::Compile,
                     "check" => Command::Check,
                     "stats" => Command::Stats,
+                    "simulate" | "sim" => Command::Simulate,
                     other => {
                         return Err(format!("unknown command `{other}` (try `overrust --help`)"));
                     }
@@ -194,6 +212,7 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
         opts,
         color,
         quiet,
+        seconds,
     }))
 }
 
@@ -260,6 +279,13 @@ fn run(args: &Args) -> ExitCode {
             }
         }
         Command::Stats => print_stats(&c, start.elapsed()),
+        Command::Simulate => match simulate::report(out, args.seconds) {
+            Ok(r) => print!("{r}"),
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
     }
     ExitCode::SUCCESS
 }
@@ -490,6 +516,33 @@ mod tests {
         assert_eq!(output, Some(PathBuf::from("b.ovr")));
         assert!(args("decompile").is_err());
         assert!(args("fmt --bogus a.ovr").is_err());
+    }
+
+    #[test]
+    fn parses_simulate() {
+        let Ok(Parsed::Run(a)) = args("simulate a.ovr --seconds 2.5 --experimental outline") else {
+            panic!()
+        };
+        assert_eq!(a.cmd, Command::Simulate);
+        assert_eq!(a.seconds, 2.5);
+        assert!(a.opts.experimental.outline);
+        assert!(args("sim a.ovr --seconds 0").is_err());
+        assert!(args("sim a.ovr --seconds x").is_err());
+    }
+
+    #[test]
+    fn simulate_reports_actions_and_work() {
+        let src = "rule \"hi\" { small_message(all_players(), \"hello\"); }";
+        let out = overrust_compiler::compile_str("a.ovr", src, Options::default())
+            .0
+            .output
+            .unwrap();
+        let r = simulate::report(&out, 1.0).unwrap();
+        assert!(
+            r.contains("Small Message({Player 0, Player 1, Player 2, Player 3}, hello)"),
+            "{r}"
+        );
+        assert!(r.contains("work: "), "{r}");
     }
 
     #[test]

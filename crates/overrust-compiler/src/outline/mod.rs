@@ -18,13 +18,24 @@
 //! Values such as `Event Player` or `Event Damage` stay correct because a
 //! subroutine sees the calling rule's event values (assumed; experimental
 //! until verification check A10 passes).
+//!
+//! Elements are not the only cost. Each run of an outlined occurrence also
+//! runs a `Call Subroutine`, so outlining code that runs often trades a few
+//! elements for steady server load. Given a [`Profile`] from the simulator,
+//! each candidate is charged for the calls it adds per second, at
+//! [`ELEMENTS_PER_CALL_PER_SECOND`], and only candidates that still save
+//! something are taken. Without a profile, element savings alone decide.
+
+mod weights;
 
 use overrust_catalog::catalog;
 use overrust_syntax::FxHashMap;
 use overrust_syntax::intern::FxHasher;
 use overrust_workshop::count::Counter;
 use overrust_workshop::ir::{EventHeader, Expr, Program, Rule, Stmt, SubIdx};
+use overrust_workshop::sim::Profile;
 use std::hash::{Hash, Hasher};
+use weights::{W, add_into, blocks_of, blocks_of_mut};
 
 /// Longest sequence considered, in statements.
 const MAX_LEN: usize = 48;
@@ -34,14 +45,30 @@ const MAX_SUBROUTINES: usize = 128;
 const CALL_COST: u32 = 1;
 /// Elements of the generated subroutine rule itself.
 const RULE_COST: u32 = 1;
+/// What one extra `Call Subroutine` per second of game time costs, in
+/// elements: a sequence entered every tick (62.5 times a second) must save
+/// more than 15 elements to be outlined. A first estimate, to be replaced by
+/// the calibrated costs of `verify/calibration`.
+pub const ELEMENTS_PER_CALL_PER_SECOND: f64 = 0.25;
 
-/// Outlines repeated sequences in `p`. Returns how many subroutines were
+/// Outlines repeated sequences in `p`, charging for the calls each one adds
+/// at run time when a profile is given. Returns how many subroutines were
 /// added.
-pub fn outline(p: &mut Program) -> usize {
+pub fn outline(p: &mut Program, profile: Option<&Profile>) -> usize {
     let kinds = Kinds::new();
+    let seconds = profile.map_or(1.0, |pr| pr.seconds.max(1e-9));
+    let mut weights: Vec<Vec<W>> = p
+        .rules
+        .iter()
+        .enumerate()
+        .map(|(i, r)| match profile.and_then(|pr| pr.counts.get(i)) {
+            Some(c) if !c.is_empty() => weights::from_counts(&r.actions, c),
+            _ => weights::zero(&r.actions),
+        })
+        .collect();
     let mut added = 0;
     while p.subroutine_names.len() < MAX_SUBROUTINES {
-        let Some(best) = best_candidate(p, &kinds) else {
+        let Some(best) = best_candidate(p, &weights, &kinds, seconds) else {
             break;
         };
         let sub = SubIdx(p.subroutine_names.len() as u8);
@@ -53,9 +80,11 @@ pub fn outline(p: &mut Program) -> usize {
             disabled: false,
             comment: None,
         };
-        for r in &mut p.rules {
-            replace_in(&mut r.actions, &best, &call);
+        let mut sub_w = None;
+        for (r, w) in p.rules.iter_mut().zip(weights.iter_mut()) {
+            replace_in(&mut r.actions, w, &best, &call, &mut sub_w);
         }
+        weights.push(sub_w.unwrap_or_else(|| weights::zero(&best)));
         p.subroutine_names.push(Some(name.clone()));
         p.rules.push(Rule {
             name,
@@ -123,19 +152,25 @@ impl Kinds {
     }
 }
 
-/// Finds the sequence whose outlining saves the most elements.
-fn best_candidate(p: &Program, kinds: &Kinds) -> Option<Vec<Stmt>> {
+/// Finds the sequence whose outlining saves the most: elements, less the
+/// price of the calls it adds per second.
+fn best_candidate(
+    p: &Program,
+    weights: &[Vec<W>],
+    kinds: &Kinds,
+    seconds: f64,
+) -> Option<Vec<Stmt>> {
     let counter = Counter::new(p);
-    let mut blocks: Vec<&[Stmt]> = Vec::new();
-    for r in &p.rules {
-        gather(&r.actions, &mut blocks);
+    let mut blocks: Vec<(&[Stmt], &[W])> = Vec::new();
+    for (r, w) in p.rules.iter().zip(weights) {
+        gather(&r.actions, w, &mut blocks);
     }
     // Per sequence hash: occurrences, cost and where the first one is.
     let mut seen: FxHashMap<u64, Group> = FxHashMap::default();
     for id in 0..blocks.len() {
         collect(id, &blocks, &counter, kinds, &mut seen);
     }
-    let mut best: Option<(u32, &Group)> = None;
+    let mut best: Option<(f64, &Group)> = None;
     for g in seen.values() {
         let k = g.count;
         if k < 2 {
@@ -146,12 +181,16 @@ fn best_candidate(p: &Program, kinds: &Kinds) -> Option<Vec<Stmt>> {
         if gain <= price {
             continue;
         }
-        let save = gain - price;
+        let calls_per_second = g.runs as f64 / seconds;
+        let save = f64::from(gain - price) - calls_per_second * ELEMENTS_PER_CALL_PER_SECOND;
+        if save <= 0.0 {
+            continue;
+        }
         if best.is_none_or(|(b, _)| save > b) {
             best = Some((save, g));
         }
     }
-    best.map(|(_, g)| blocks[g.block][g.start..g.end].to_vec())
+    best.map(|(_, g)| blocks[g.block].0[g.start..g.end].to_vec())
 }
 
 struct Group {
@@ -161,28 +200,18 @@ struct Group {
     end: usize,
     cost: u32,
     count: u32,
+    /// Times the counted occurrences were entered, together.
+    runs: u64,
     /// (block, end) of the last counted occurrence, to skip overlaps.
     last: (usize, usize),
 }
 
-/// Lists `block` and every block nested in it.
-fn gather<'a>(block: &'a [Stmt], out: &mut Vec<&'a [Stmt]>) {
-    out.push(block);
-    for s in block {
-        match s {
-            Stmt::Action { .. } => {}
-            Stmt::If {
-                then, elifs, els, ..
-            } => {
-                gather(then, out);
-                for (_, b) in elifs {
-                    gather(b, out);
-                }
-                if let Some(b) = els {
-                    gather(b, out);
-                }
-            }
-            Stmt::While { body, .. } | Stmt::For { body, .. } => gather(body, out),
+/// Lists `block` and every block nested in it, with their weights.
+fn gather<'a>(block: &'a [Stmt], w: &'a [W], out: &mut Vec<(&'a [Stmt], &'a [W])>) {
+    out.push((block, w));
+    for (s, ws) in block.iter().zip(w) {
+        for (b, wb) in blocks_of(s).into_iter().zip(&ws.kids) {
+            gather(b, wb, out);
         }
     }
 }
@@ -190,12 +219,13 @@ fn gather<'a>(block: &'a [Stmt], out: &mut Vec<&'a [Stmt]>) {
 /// Counts the sequences of `blocks[id]`.
 fn collect(
     id: usize,
-    blocks: &[&[Stmt]],
+    blocks: &[(&[Stmt], &[W])],
     counter: &Counter<'_>,
     kinds: &Kinds,
     seen: &mut FxHashMap<u64, Group>,
 ) {
-    let block = blocks[id];
+    let (block, w) = blocks[id];
+    let runs = |i: usize| w.get(i).map_or(0, |x| x.runs);
     let hashes: Vec<u64> = block.iter().map(stmt_hash).collect();
     let movable: Vec<bool> = block.iter().map(|s| kinds.movable(s, false)).collect();
     let costs: Vec<u32> = block
@@ -217,13 +247,14 @@ fn collect(
                 Some(g) => {
                     // A hash collision between different sequences is
                     // treated as no match.
-                    if blocks[g.block][g.start..g.end] != *slice {
+                    if blocks[g.block].0[g.start..g.end] != *slice {
                         continue;
                     }
                     if g.last.0 == id && i < g.last.1 {
                         continue; // overlaps the previous occurrence
                     }
                     g.count += 1;
+                    g.runs += runs(i);
                     g.last = (id, j + 1);
                 }
                 None => {
@@ -235,6 +266,7 @@ fn collect(
                             end: j + 1,
                             cost,
                             count: 1,
+                            runs: runs(i),
                             last: (id, j + 1),
                         },
                     );
@@ -245,38 +277,45 @@ fn collect(
 }
 
 /// Replaces non-overlapping occurrences of `seq` (left to right) in `block`
-/// and every block nested in it.
-fn replace_in(block: &mut Vec<Stmt>, seq: &[Stmt], call: &Stmt) {
+/// and every block nested in it, editing the weights `w` in step. The
+/// weights of the replaced occurrences are summed into `sub`: the runs of
+/// the subroutine's statements.
+fn replace_in(
+    block: &mut Vec<Stmt>,
+    w: &mut Vec<W>,
+    seq: &[Stmt],
+    call: &Stmt,
+    sub: &mut Option<Vec<W>>,
+) {
     let n = seq.len();
     if block.len() >= n {
         let mut out = Vec::with_capacity(block.len());
+        let mut wout = Vec::with_capacity(block.len());
         let mut i = 0;
         while i < block.len() {
             if i + n <= block.len() && block[i..i + n] == *seq {
                 out.push(call.clone());
+                wout.push(W {
+                    runs: w[i].runs,
+                    kids: Vec::new(),
+                });
+                match sub {
+                    Some(acc) => add_into(acc, &w[i..i + n]),
+                    None => *sub = Some(w[i..i + n].to_vec()),
+                }
                 i += n;
             } else {
                 out.push(block[i].clone());
+                wout.push(w[i].clone());
                 i += 1;
             }
         }
         *block = out;
+        *w = wout;
     }
-    for s in block.iter_mut() {
-        match s {
-            Stmt::Action { .. } => {}
-            Stmt::If {
-                then, elifs, els, ..
-            } => {
-                replace_in(then, seq, call);
-                for (_, b) in elifs {
-                    replace_in(b, seq, call);
-                }
-                if let Some(b) = els {
-                    replace_in(b, seq, call);
-                }
-            }
-            Stmt::While { body, .. } | Stmt::For { body, .. } => replace_in(body, seq, call),
+    for (s, ws) in block.iter_mut().zip(w.iter_mut()) {
+        for (b, wb) in blocks_of_mut(s).into_iter().zip(ws.kids.iter_mut()) {
+            replace_in(b, wb, seq, call, sub);
         }
     }
 }
@@ -482,7 +521,7 @@ mod tests {
                 .collect();
             p.rules = rules.clone();
             let before = overrust_workshop::count::count(&p).elements;
-            let added = outline(&mut p);
+            let added = outline(&mut p, None);
             outlined_any |= added > 0;
             let after = overrust_workshop::count::count(&p).elements;
             assert!(after <= before, "seed {seed}: {before} -> {after}");
@@ -507,5 +546,43 @@ mod tests {
             }
         }
         assert!(outlined_any, "the generator should produce repeats");
+    }
+
+    /// Compiles with outlining and returns the number of outlined subroutines.
+    fn outlined(src: &str) -> usize {
+        let opts = crate::Options {
+            experimental: crate::experimental::Experimental {
+                outline: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let out = crate::compile_str("t.ovr", src, opts)
+            .0
+            .output
+            .expect("compiles");
+        out.matches("rule(\"_outline").count()
+    }
+
+    const SEQ: &str = "small_message(all_players(), 1); small_message(all_players(), 2); \
+                       small_message(all_players(), 3);";
+
+    #[test]
+    fn code_that_runs_every_tick_stays_in_place() {
+        // Saves about 9 elements, but would add 62 calls a second.
+        let hot = format!(
+            "rule \"hot\" {{ loop {{ {SEQ} wait(0.016); }} }}
+             rule \"also hot\" {{ loop {{ {SEQ} wait(0.016); }} }}"
+        );
+        assert_eq!(outlined(&hot), 0);
+    }
+
+    #[test]
+    fn code_that_rarely_runs_is_outlined() {
+        let cold = format!(
+            "rule \"once\" {{ {SEQ} }}
+             rule \"on death\" on died(team: All, player: All) {{ {SEQ} }}"
+        );
+        assert_eq!(outlined(&cold), 1);
     }
 }

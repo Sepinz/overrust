@@ -47,10 +47,17 @@ _Last updated: 2026-11-28._
 * Experimental optimisations (`--experimental`):
   * `is-dead` (check A9): `!is_alive(p)` → `Is Dead(p)`.
   * `outline` (check A10): action sequences that repeat move into generated
-    subroutines when that saves elements (`src/outline.rs`). Measured:
-    1,000-rule benchmark 24,638 → 14,609 elements, King of the Hill 786 →
-    785, verify mode 2,195 → 2,133. A property test outlines random
-    programs, inlines the calls back and requires the original program.
+    subroutines when that saves elements (`src/outline/`). Each run of an
+    outlined sequence adds a `Call Subroutine`, so the compiler profiles
+    the program in the simulator (5 simulated seconds, about 11 ms for
+    1,000 rules) and charges each candidate 0.25 elements per call per
+    second; sequences that run every tick stay in place. Measured in the
+    simulator (`examples/outline_cost.rs`), 1,000-rule benchmark: 24,638 →
+    14,768 elements with +33% actions per second, where outlining by
+    elements alone gives 14,609 with +62%; 100 rules: 1,876 elements and
+    +24% against 1,867 and +44%. King of the Hill 786 → 785. A property
+    test outlines random programs, inlines the calls back and requires the
+    original program.
 * `--portable`: output WrightKit also reads (every `End`, no `^=`);
   `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an
@@ -73,6 +80,19 @@ _Last updated: 2026-11-28._
   `Empty Array` for 0) it adds `as Any`. Decompiling and recompiling
   every benchmark output never adds elements; OSTW's outputs shrink
   (rules100: 2,724 to 2,606).
+* `overrust simulate` runs a program in a simulator of the Workshop: rules,
+  conditions, waits and their behaviours, subroutines, variables and the
+  pure values, in a world of four players whose events fire on a fixed
+  schedule. It prints every action on the game and the work done (actions
+  and values evaluated, per tick and in the busiest tick).
+* Differential tests: every repository program, compiled with each
+  optimisation setting (each experimental flag alone and all together,
+  portable), behaves exactly like its unoptimised build in the simulator,
+  and so does its decompiled-and-recompiled form. The fuzzer checks the
+  same for every mutated program it compiles.
+* The constant folder is checked against the simulator on random
+  expressions; a self-checking program (`tests/behaviour/checks.ovr`, 61
+  hand-computed checks) judges lowering, which every mode shares.
 * `for global i in a..b` and `for p.i in a..b` count in a declared
   variable; `e as T` casts; `r#loop()` names keyword-named actions.
 * Tests: unit tests, golden tests (programs, experimental output, pinning,
@@ -130,6 +150,12 @@ on either.
 * The Workshop parser drops disabled conditions (with a warning): the IR
   has no place for them. It does not read localised (non-English) text.
 * The decompiler drops action comments (W0704) and disabled actions.
+* The simulator is a model, not the game. Choices it makes where the game
+  is unmeasured: a wait lasts at least one tick; `For` re-evaluates its
+  stop and step every iteration; appending to a variable holding 0 gives
+  a one-element array; `And`/`Or` evaluate both operands. Unmodelled values
+  (positions, health, ...) are deterministic stand-ins, and HUDs and
+  effects record their arguments once, when created.
 * OSTW's 1,000-rule benchmark output declares global variables in slots
   128 to 171, beyond the Workshop's 128. The parser reports them.
 
@@ -138,16 +164,18 @@ on either.
 Order chosen by dependency: each step builds on the one before it.
 
 1. In game: calibration pack, checks A9 to A11, I5 element count. Then
-   promote the flags that pass and re-tune outlining with real costs.
+   promote the flags that pass and replace the outlining price (0.25
+   elements per call per second) with the measured cost of a call.
 2. ~~Source printer~~ and ~~formatter~~: done (2026-11-28).
 3. ~~Workshop text parser~~ and ~~decompiler~~: done (2026-11-28).
-4. Simulator: an interpreter for the IR. Differential tests run each
-   program with and without every optimisation and compare the traces,
-   which is the strongest correctness check available outside the game.
+4. ~~Simulator~~ with differential tests: done (2026-11-28). Next: model
+   re-evaluating actions (HUD text, effects) so that changes to what they
+   read are visible, and more of the world (positions, damage).
 5. More optimisations, each judged by the simulator and the calibrated
    cost model: common subexpressions into ephemeral locals (needs an
    effect model of actions), single-use local substitution, `True`/`False`
-   for 1/0 where only numbers are read (check A11), faster outlining.
+   for 1/0 where only numbers are read (check A11), a faster outline
+   search (37 ms of the 49 ms outlining takes on 1,000 rules).
 6. Language server (diagnostics, hover with Workshop signatures,
    completion from the catalog, go-to-definition, formatting).
 7. OverPy import (translate `.opy` to `.ovr`).

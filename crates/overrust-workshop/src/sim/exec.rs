@@ -1,0 +1,637 @@
+//! Action execution.
+//!
+//! Rule bodies are flattened into the Workshop's own action list (`If`,
+//! `Else If`, `Else`, `End`, `While`, `For`, ... each one entry), so that
+//! `Skip` counts actions exactly as the game does and control flow jumps
+//! the way the game's does. A thread is a stack of (action list, position)
+//! frames: one per subroutine call.
+
+use super::eval::{Arith, append, remove};
+use super::value::Value;
+use super::{Effect, Sim, Stop, TICK};
+use crate::ir::{Expr, ExprId, Stmt, VarIdx};
+use overrust_catalog::ActionId;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Ins<'p> {
+    Act {
+        id: ActionId,
+        args: &'p [ExprId],
+    },
+    If {
+        cond: ExprId,
+        next: usize,
+    },
+    ElseIf {
+        cond: ExprId,
+        next: usize,
+        end: usize,
+    },
+    Else {
+        end: usize,
+    },
+    /// `End`; `back` is the loop it closes, if any.
+    End {
+        back: Option<usize>,
+    },
+    While {
+        cond: ExprId,
+        end: usize,
+    },
+    For {
+        player: Option<ExprId>,
+        var: VarIdx,
+        start: ExprId,
+        stop: ExprId,
+        step: ExprId,
+        end: usize,
+    },
+    /// `Break` / `Continue`, with the innermost enclosing loop.
+    Break(Option<usize>),
+    Continue(Option<usize>),
+}
+
+pub(crate) fn flatten<'p>(
+    stmts: &'p [Stmt],
+    sim_break: ActionId,
+    sim_continue: ActionId,
+) -> Vec<Ins<'p>> {
+    struct F<'p> {
+        out: Vec<Ins<'p>>,
+        loops: Vec<usize>,
+        brk: ActionId,
+        cont: ActionId,
+    }
+    impl<'p> F<'p> {
+        fn block(&mut self, stmts: &'p [Stmt]) {
+            stmts.iter().for_each(|s| self.stmt(s));
+        }
+        fn set_next(&mut self, at: usize, to: usize) {
+            match &mut self.out[at] {
+                Ins::If { next, .. } | Ins::ElseIf { next, .. } => *next = to,
+                _ => {}
+            }
+        }
+        fn stmt(&mut self, s: &'p Stmt) {
+            match s {
+                Stmt::Action { disabled: true, .. } => {}
+                Stmt::Action { id, args, .. } => {
+                    let ins = if *id == self.brk {
+                        Ins::Break(self.loops.last().copied())
+                    } else if *id == self.cont {
+                        Ins::Continue(self.loops.last().copied())
+                    } else {
+                        Ins::Act { id: *id, args }
+                    };
+                    self.out.push(ins);
+                }
+                Stmt::If {
+                    cond,
+                    then,
+                    elifs,
+                    els,
+                } => {
+                    let mut heads = vec![self.out.len()];
+                    self.out.push(Ins::If {
+                        cond: *cond,
+                        next: 0,
+                    });
+                    self.block(then);
+                    for (c, body) in elifs {
+                        let at = self.out.len();
+                        self.set_next(*heads.last().unwrap_or(&at), at);
+                        heads.push(at);
+                        self.out.push(Ins::ElseIf {
+                            cond: *c,
+                            next: 0,
+                            end: 0,
+                        });
+                        self.block(body);
+                    }
+                    let mut else_at = None;
+                    if let Some(body) = els {
+                        let at = self.out.len();
+                        self.set_next(*heads.last().unwrap_or(&at), at);
+                        else_at = Some(at);
+                        self.out.push(Ins::Else { end: 0 });
+                        self.block(body);
+                    }
+                    let end = self.out.len();
+                    self.out.push(Ins::End { back: None });
+                    if else_at.is_none() {
+                        self.set_next(*heads.last().unwrap_or(&end), end);
+                    }
+                    for &h in heads.iter().chain(else_at.iter()) {
+                        match &mut self.out[h] {
+                            Ins::ElseIf { end: e, .. } | Ins::Else { end: e } => *e = end,
+                            _ => {}
+                        }
+                    }
+                }
+                Stmt::While { cond, body } => {
+                    let head = self.out.len();
+                    self.out.push(Ins::While {
+                        cond: *cond,
+                        end: 0,
+                    });
+                    self.looped(head, body);
+                }
+                Stmt::For {
+                    player,
+                    var,
+                    start,
+                    stop,
+                    step,
+                    body,
+                } => {
+                    let head = self.out.len();
+                    self.out.push(Ins::For {
+                        player: *player,
+                        var: *var,
+                        start: *start,
+                        stop: *stop,
+                        step: *step,
+                        end: 0,
+                    });
+                    self.looped(head, body);
+                }
+            }
+        }
+        fn looped(&mut self, head: usize, body: &'p [Stmt]) {
+            self.loops.push(head);
+            self.block(body);
+            self.loops.pop();
+            let end = self.out.len();
+            self.out.push(Ins::End { back: Some(head) });
+            match &mut self.out[head] {
+                Ins::While { end: e, .. } | Ins::For { end: e, .. } => *e = end,
+                _ => {}
+            }
+        }
+    }
+    let mut f = F {
+        out: Vec::new(),
+        loops: Vec::new(),
+        brk: sim_break,
+        cont: sim_continue,
+    };
+    f.block(stmts);
+    f.out
+}
+
+/// What a thread is waiting for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Wait {
+    None,
+    /// `Wait(…, Abort When False)`.
+    AbortWhenFalse,
+    /// `Wait(…, Restart When True)`.
+    RestartWhenTrue,
+    /// `Wait Until(condition, timeout)`.
+    Until {
+        cond: ExprId,
+        deadline: u32,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Thread {
+    /// The rule whose conditions apply (`None` for a started subroutine).
+    pub rule: Option<usize>,
+    pub ev: Option<u8>,
+    /// The action list it started in.
+    pub root: usize,
+    /// (action list, position) per call.
+    pub frames: Vec<(usize, usize)>,
+    pub wake: u32,
+    pub wait: Wait,
+    pub prev_cond: bool,
+}
+
+impl Thread {
+    pub fn new(rule: Option<usize>, ev: Option<u8>, root: usize, tick: u32) -> Thread {
+        Thread {
+            rule,
+            ev,
+            root,
+            frames: vec![(root, 0)],
+            wake: tick,
+            wait: Wait::None,
+            prev_cond: true,
+        }
+    }
+
+    pub fn restart(&mut self, tick: u32) {
+        self.frames = vec![(self.root, 0)];
+        self.wake = tick;
+        self.wait = Wait::None;
+    }
+}
+
+/// How a thread's turn ended.
+#[derive(PartialEq, Debug)]
+pub(crate) enum Turn {
+    Waiting,
+    Done,
+}
+
+const MAX_CALL_DEPTH: usize = 64;
+
+impl<'p> Sim<'p> {
+    /// Runs a thread until it waits or finishes.
+    pub(crate) fn run(&mut self, t: &mut Thread) -> Turn {
+        t.wait = Wait::None;
+        loop {
+            if self.stop.is_some() {
+                return Turn::Done;
+            }
+            let Some(&(code, pc)) = t.frames.last() else {
+                return Turn::Done;
+            };
+            let Some(&ins) = self.code[code].get(pc) else {
+                t.frames.pop();
+                continue;
+            };
+            if !self.count_action() {
+                return Turn::Done;
+            }
+            if let Some(p) = &mut self.profile {
+                p[code][pc] += 1;
+            }
+            let next = self.step(t, ins, code, pc);
+            match next {
+                Next::Go(to) => {
+                    if let Some(f) = t.frames.last_mut() {
+                        f.1 = to;
+                    }
+                }
+                Next::Call(sub) => {
+                    if let Some(f) = t.frames.last_mut() {
+                        f.1 = pc + 1;
+                    }
+                    if t.frames.len() >= MAX_CALL_DEPTH {
+                        self.stop = Some(Stop::CallDepth { tick: self.tick });
+                        return Turn::Done;
+                    }
+                    t.frames.push((sub, 0));
+                }
+                Next::Wait(ticks, w) => {
+                    if let Some(f) = t.frames.last_mut() {
+                        f.1 = pc + 1;
+                    }
+                    t.wake = self.tick + ticks;
+                    t.wait = w;
+                    return Turn::Waiting;
+                }
+                Next::Restart => {
+                    // `Loop`: the current action list from the top.
+                    if let Some(f) = t.frames.last_mut() {
+                        f.1 = 0;
+                    }
+                }
+                Next::Abort => return Turn::Done,
+            }
+        }
+    }
+
+    fn cond_true(&mut self, rule: Option<usize>, ev: Option<u8>) -> bool {
+        rule.is_none_or(|r| self.conditions(r, ev))
+    }
+
+    fn step(&mut self, t: &mut Thread, ins: Ins<'p>, code: usize, pc: usize) -> Next {
+        let ev = t.ev;
+        match ins {
+            Ins::If { cond, next } => {
+                if self.eval(cond, ev).truthy() {
+                    Next::Go(pc + 1)
+                } else {
+                    Next::Go(self.branch(code, next, ev))
+                }
+            }
+            // Reached from the branch above: skip to `End`.
+            Ins::ElseIf { end, .. } | Ins::Else { end } => Next::Go(end + 1),
+            Ins::End { back: None } => Next::Go(pc + 1),
+            Ins::End { back: Some(head) } => match self.code[code][head] {
+                Ins::For {
+                    player,
+                    var,
+                    stop,
+                    step,
+                    end,
+                    ..
+                } => {
+                    let pl = player.map(|p| self.eval(p, ev));
+                    let v = self.for_var(pl.as_ref(), var);
+                    let s = self.eval(step, ev).to_num();
+                    self.set_for_var(pl.as_ref(), var, Value::num(v.to_num() + s));
+                    Next::Go(self.for_test(head, pl.as_ref(), var, stop, step, end, ev))
+                }
+                _ => Next::Go(head),
+            },
+            Ins::While { cond, end } => {
+                if self.eval(cond, ev).truthy() {
+                    Next::Go(pc + 1)
+                } else {
+                    Next::Go(end + 1)
+                }
+            }
+            Ins::For {
+                player,
+                var,
+                start,
+                stop,
+                step,
+                end,
+            } => {
+                let pl = player.map(|p| self.eval(p, ev));
+                let v = self.eval(start, ev);
+                self.set_for_var(pl.as_ref(), var, v);
+                Next::Go(self.for_test(pc, pl.as_ref(), var, stop, step, end, ev))
+            }
+            Ins::Break(Some(head)) => Next::Go(self.loop_end(code, head) + 1),
+            Ins::Continue(Some(head)) => match self.code[code][head] {
+                Ins::For { end, .. } => Next::Go(end),
+                _ => Next::Go(head),
+            },
+            Ins::Break(None) | Ins::Continue(None) => Next::Go(pc + 1),
+            Ins::Act { id, args } => self.action(t, id, args, pc),
+        }
+    }
+
+    /// From a false `If`/`Else If`: the first branch that runs, or `End`.
+    fn branch(&mut self, code: usize, mut at: usize, ev: Option<u8>) -> usize {
+        loop {
+            match self.code[code][at] {
+                Ins::ElseIf { cond, next, .. } => {
+                    if self.eval(cond, ev).truthy() {
+                        return at + 1;
+                    }
+                    at = next;
+                }
+                _ => return at + 1,
+            }
+        }
+    }
+
+    fn loop_end(&self, code: usize, head: usize) -> usize {
+        match self.code[code][head] {
+            Ins::While { end, .. } | Ins::For { end, .. } => end,
+            _ => head,
+        }
+    }
+
+    fn for_var(&mut self, player: Option<&Value>, var: VarIdx) -> Value {
+        match player {
+            Some(p) => self.player_var(p, var.0),
+            None => self.global(var.0),
+        }
+    }
+
+    fn set_for_var(&mut self, player: Option<&Value>, var: VarIdx, v: Value) {
+        match player {
+            Some(p) => self.set_player_var(p, var.0, v),
+            None => self.set_global(var.0, v),
+        }
+    }
+
+    /// The loop test of `For`; the stop and step are evaluated each time.
+    #[allow(clippy::too_many_arguments)]
+    fn for_test(
+        &mut self,
+        head: usize,
+        player: Option<&Value>,
+        var: VarIdx,
+        stop: ExprId,
+        step: ExprId,
+        end: usize,
+        ev: Option<u8>,
+    ) -> usize {
+        let v = self.for_var(player, var).to_num();
+        let stop = self.eval(stop, ev).to_num();
+        let step = self.eval(step, ev).to_num();
+        let go = if step > 0.0 {
+            v < stop
+        } else if step < 0.0 {
+            v > stop
+        } else {
+            false
+        };
+        if go { head + 1 } else { end + 1 }
+    }
+
+    fn action(&mut self, t: &mut Thread, id: ActionId, args: &'p [ExprId], pc: usize) -> Next {
+        let a = self.acts;
+        let ev = t.ev;
+        let arg = |s: &mut Self, i: usize| match args.get(i) {
+            Some(&e) => s.eval(e, ev),
+            None => Value::Null,
+        };
+        if id == a.wait {
+            let secs = arg(self, 0).to_num();
+            let w = match arg(self, 1) {
+                Value::Enum(_, 1) => Wait::AbortWhenFalse,
+                Value::Enum(_, 2) => Wait::RestartWhenTrue,
+                _ => Wait::None,
+            };
+            t.prev_cond = true;
+            return Next::Wait(wait_ticks(secs), w);
+        }
+        if id == a.wait_until {
+            let secs = arg(self, 1).to_num();
+            let cond = args.first().copied();
+            if let Some(cond) = cond
+                && !self.eval(cond, ev).truthy()
+            {
+                let deadline = self.tick + wait_ticks(secs);
+                return Next::Wait(1, Wait::Until { cond, deadline });
+            }
+            return Next::Go(pc + 1);
+        }
+        if id == a.abort {
+            return Next::Abort;
+        }
+        if id == a.abort_if {
+            return if arg(self, 0).truthy() {
+                Next::Abort
+            } else {
+                Next::Go(pc + 1)
+            };
+        }
+        if id == a.abort_if_false || id == a.abort_if_true {
+            let c = self.cond_true(t.rule, ev);
+            return if c == (id == a.abort_if_true) {
+                Next::Abort
+            } else {
+                Next::Go(pc + 1)
+            };
+        }
+        if id == a.r#loop {
+            return Next::Restart;
+        }
+        if id == a.loop_if {
+            return if arg(self, 0).truthy() {
+                Next::Restart
+            } else {
+                Next::Go(pc + 1)
+            };
+        }
+        if id == a.loop_if_false || id == a.loop_if_true {
+            let c = self.cond_true(t.rule, ev);
+            return if c == (id == a.loop_if_true) {
+                Next::Restart
+            } else {
+                Next::Go(pc + 1)
+            };
+        }
+        if id == a.skip || id == a.skip_if {
+            let (go, n) = if id == a.skip {
+                (true, arg(self, 0).to_num())
+            } else {
+                (arg(self, 0).truthy(), arg(self, 1).to_num())
+            };
+            let n = if go { n.max(0.0) as usize } else { 0 };
+            return Next::Go(pc + 1 + n);
+        }
+        if id == a.call_subroutine || id == a.start_rule {
+            let sub = match args.first().map(|&e| self.prog.expr(e)) {
+                Some(Expr::SubRef(s)) => self.subs.get(usize::from(s.0)).copied().flatten(),
+                _ => None,
+            };
+            let Some(sub) = sub else {
+                return Next::Go(pc + 1);
+            };
+            if id == a.call_subroutine {
+                return Next::Call(sub);
+            }
+            let restart = !matches!(arg(self, 1), Value::Enum(_, 1));
+            self.start_requests.push((sub, ev, restart));
+            return Next::Go(pc + 1);
+        }
+        if self.assign(id, args, ev) {
+            return Next::Go(pc + 1);
+        }
+        // Everything else acts on the game world: record it.
+        let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
+        self.effects.push(Effect {
+            tick: self.tick,
+            action: id,
+            args: vals,
+        });
+        Next::Go(pc + 1)
+    }
+
+    /// Set and Modify Variable actions; returns false for other actions.
+    fn assign(&mut self, id: ActionId, args: &'p [ExprId], ev: Option<u8>) -> bool {
+        let a = self.acts;
+        let player = id == a.set_pv || id == a.set_pv_at || id == a.mod_pv || id == a.mod_pv_at;
+        let global = id == a.set_gv || id == a.set_gv_at || id == a.mod_gv || id == a.mod_gv_at;
+        if !player && !global {
+            return false;
+        }
+        let at = usize::from(player);
+        let Some(Expr::VarRef(_, var)) = args.get(at).map(|&e| self.prog.expr(e)) else {
+            return true;
+        };
+        let var = var.0;
+        let indexed =
+            id == a.set_gv_at || id == a.set_pv_at || id == a.mod_gv_at || id == a.mod_pv_at;
+        let modify = id == a.mod_gv || id == a.mod_pv || id == a.mod_gv_at || id == a.mod_pv_at;
+        let mut rest: Vec<Value> = Vec::with_capacity(args.len());
+        for &e in &args[at + 1..] {
+            rest.push(self.eval(e, ev));
+        }
+        let targets: Vec<Value> = if player {
+            match self.eval(args[0], ev) {
+                Value::Array(ps) => ps.as_ref().clone(),
+                p => vec![p],
+            }
+        } else {
+            vec![Value::Null]
+        };
+        let get = |rest: &[Value], i: usize| rest.get(i).cloned().unwrap_or(Value::Null);
+        for target in targets {
+            let old = if player {
+                self.player_var(&target, var)
+            } else {
+                self.global(var)
+            };
+            let new = match (indexed, modify) {
+                (false, false) => get(&rest, 0),
+                (false, true) => self.modify(&old, &get(&rest, 0), &get(&rest, 1)),
+                (true, m) => {
+                    let i = get(&rest, 0).to_num().floor();
+                    if i < 0.0 {
+                        continue;
+                    }
+                    let i = i as usize;
+                    let mut items = old.items().as_ref().clone();
+                    let elem = items.get(i).cloned().unwrap_or(Value::ZERO);
+                    let v = if m {
+                        self.modify(&elem, &get(&rest, 1), &get(&rest, 2))
+                    } else {
+                        get(&rest, 1)
+                    };
+                    if items.len() <= i {
+                        items.resize(i + 1, Value::ZERO);
+                    }
+                    items[i] = v;
+                    Value::array(items)
+                }
+            };
+            if player {
+                self.set_player_var(&target, var, new);
+            } else {
+                self.set_global(var, new);
+            }
+        }
+        true
+    }
+
+    fn modify(&mut self, old: &Value, op: &Value, v: &Value) -> Value {
+        let Value::Enum(_, op) = op else {
+            return old.clone();
+        };
+        let ar = [
+            Arith::Add,
+            Arith::Sub,
+            Arith::Mul,
+            Arith::Div,
+            Arith::Mod,
+            Arith::Pow,
+            Arith::Min,
+            Arith::Max,
+        ];
+        match *op as usize {
+            k @ 0..=7 => self.arith(ar[k], old, v),
+            8 => append(old, v),
+            9 => remove(old, v),
+            10 => {
+                let i = v.to_num().floor();
+                let mut items = old.items().as_ref().clone();
+                if i >= 0.0 && (i as usize) < items.len() {
+                    items.remove(i as usize);
+                }
+                Value::array(items)
+            }
+            _ => old.clone(),
+        }
+    }
+}
+
+pub(crate) enum Next {
+    Go(usize),
+    Call(usize),
+    Wait(u32, Wait),
+    Restart,
+    Abort,
+}
+
+/// Server ticks a wait lasts: at least one.
+fn wait_ticks(secs: f64) -> u32 {
+    let t = (secs / TICK - 1e-6).ceil();
+    if t.is_finite() {
+        t.clamp(1.0, 1e9) as u32
+    } else {
+        1
+    }
+}
