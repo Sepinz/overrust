@@ -1,0 +1,212 @@
+//! The source formatter behind `overrust fmt`.
+//!
+//! Formatting never changes what a program means: after printing, the
+//! formatter parses its own output and checks that the tree has the same
+//! shape as the original (by comparing [`canonical`] prints) and that every
+//! comment is still there, in order. If either check fails it returns
+//! [`FormatError::Unstable`] instead of output, so a printer bug can never
+//! damage a file.
+
+use crate::ast::Ast;
+use crate::diag::Diagnostics;
+use crate::intern::Interner;
+use crate::lexer;
+use crate::parser::parse_file;
+use crate::print::{Printer, Source, canonical};
+use crate::source::Span;
+
+#[derive(Debug)]
+pub enum FormatError {
+    /// The input has syntax errors; it is not formatted.
+    Syntax(Diagnostics),
+    /// The printer produced output that would change the program. This is a
+    /// formatter bug; the input is left as it is.
+    Unstable(String),
+}
+
+struct Parsed {
+    ast: Ast,
+    int: Interner,
+    comments: Vec<Span>,
+}
+
+fn parse(src: &str) -> Result<Parsed, Diagnostics> {
+    let mut diags = Diagnostics::new();
+    let mut ast = Ast::default();
+    let mut int = Interner::new();
+    parse_file(src, 0, &mut ast, &mut int, &mut diags);
+    if diags.has_errors() {
+        return Err(diags);
+    }
+    // The parser does not keep comments; lex once more for them.
+    let comments = lexer::lex(src, 0, &mut Diagnostics::new()).comments;
+    Ok(Parsed { ast, int, comments })
+}
+
+/// Formats one file of OverRust source.
+pub fn format(src: &str) -> Result<String, FormatError> {
+    let p = parse(src).map_err(FormatError::Syntax)?;
+    let source = Source { text: src, base: 0 };
+    let out = Printer::formatter(&p.ast, &p.int, source, &p.comments).file(&p.ast.items);
+    check(src, &p, &out)?;
+    Ok(out)
+}
+
+fn check(src: &str, before: &Parsed, out: &str) -> Result<(), FormatError> {
+    let after = parse(out).map_err(|d| {
+        let first = d.list.first().map_or(String::new(), |d| d.message.clone());
+        FormatError::Unstable(format!("the formatted text does not parse: {first}"))
+    })?;
+    let shape = |p: &Parsed, text: &str| {
+        canonical(&p.ast, &p.int, Some(Source { text, base: 0 }), &p.ast.items)
+    };
+    let (a, b) = (shape(before, src), shape(&after, out));
+    if a != b {
+        let line = a
+            .lines()
+            .zip(b.lines())
+            .position(|(x, y)| x != y)
+            .unwrap_or(0);
+        return Err(FormatError::Unstable(format!(
+            "the formatted program differs from the original (canonical line {})",
+            line + 1
+        )));
+    }
+    let texts = |p: &Parsed, text: &str| -> Vec<String> {
+        p.comments
+            .iter()
+            .map(|c| {
+                let t = &text[c.lo as usize..c.hi as usize];
+                t.lines().map(str::trim).collect::<Vec<_>>().join("\n")
+            })
+            .collect()
+    };
+    if texts(before, src) != texts(&after, out) {
+        return Err(FormatError::Unstable(
+            "the formatted text lost or reordered a comment".into(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fmt(src: &str) -> String {
+        match format(src) {
+            Ok(s) => s,
+            Err(e) => panic!("format failed: {e:?}\n--- input\n{src}"),
+        }
+    }
+
+    #[track_caller]
+    fn same(src: &str) {
+        assert_eq!(fmt(src), src);
+    }
+
+    #[test]
+    fn already_formatted_text_is_unchanged() {
+        same(
+            "global score = 0;\nplayer lives: Number = 3;\n\n\
+             rule \"Count\" on each_player(team: All) when self.is_alive() {\n    \
+             score += 1;\n    wait(0.25);\n}\n",
+        );
+    }
+
+    #[test]
+    fn indentation_and_spacing_are_normalised() {
+        let out = fmt("rule \"x\"{\nif a==b{x=1;}else if c{x=2;}else{ x = 3 ; }\n}");
+        assert_eq!(
+            out,
+            "rule \"x\" {\n    if a == b {\n        x = 1;\n    } else if c {\n        x = 2;\n    } \
+             else {\n        x = 3;\n    }\n}\n"
+        );
+    }
+
+    #[test]
+    fn comments_stay_where_they_were() {
+        same(
+            "// header\n\n/// Docs.\nrule \"x\" { // on the brace line\n    a = 1; // trailing\n    \
+             // own line\n\n    b = 2;\n    /* before the end */\n}\n// the end\n",
+        );
+    }
+
+    #[test]
+    fn comments_inside_expressions_keep_the_statement_verbatim() {
+        let src = "rule \"x\" {\n        f(a, /* why */ b);\n    g( c );\n}\n";
+        assert_eq!(
+            fmt(src),
+            "rule \"x\" {\n    f(a, /* why */ b);\n    g(c);\n}\n"
+        );
+    }
+
+    #[test]
+    fn verbatim_statements_are_reindented() {
+        let src = "rule \"x\" {\n  if a {\n      f(1, // one\n        2);\n  }\n}\n";
+        assert_eq!(
+            fmt(src),
+            "rule \"x\" {\n    if a {\n        f(1, // one\n          2);\n    }\n}\n"
+        );
+    }
+
+    #[test]
+    fn blank_lines_collapse_to_one() {
+        assert_eq!(
+            fmt("global a;\n\n\n\nglobal b;\n"),
+            "global a;\n\nglobal b;\n"
+        );
+    }
+
+    #[test]
+    fn long_calls_break_one_argument_per_line() {
+        let long = "x".repeat(40);
+        let out = fmt(&format!("rule {{ f({long}, {long}, {long}); }}"));
+        assert_eq!(
+            out,
+            format!(
+                "rule {{\n    f(\n        {long},\n        {long},\n        {long},\n    );\n}}\n"
+            )
+        );
+    }
+
+    #[test]
+    fn long_operator_chains_break_before_operators() {
+        let long = "y".repeat(45);
+        let out = fmt(&format!("rule {{ x = {long} + {long} * 2 + 1; }}"));
+        assert_eq!(
+            out,
+            format!("rule {{\n    x = {long}\n        + {long} * 2\n        + 1;\n}}\n")
+        );
+    }
+
+    #[test]
+    fn parentheses_and_literals_keep_their_spelling() {
+        same(
+            "const A = (1 + 2) * 1.50;\nconst B = \"a\\tb\";\nconst C = 1_000;\nconst D = -2 ** 2;\n",
+        );
+    }
+
+    #[test]
+    fn match_arms_keep_their_form() {
+        same(
+            "rule {\n    match x {\n        1 | 2 => y = 1,\n        3 => {\n            y = 2;\n        }\n        \
+             // rest\n        _ => f(),\n    }\n}\n",
+        );
+    }
+
+    #[test]
+    fn multi_line_strings_are_not_reindented() {
+        same("rule {\n    f(1, // c\n        \"a\n  b\");\n}\n");
+    }
+
+    #[test]
+    fn syntax_errors_are_reported_not_formatted() {
+        assert!(matches!(format("rule {"), Err(FormatError::Syntax(_))));
+    }
+
+    #[test]
+    fn settings_are_kept_verbatim() {
+        same("settings {\n\tmain\n\t{\n\t\tDescription: \"x\"\n\t}\n}\n");
+    }
+}

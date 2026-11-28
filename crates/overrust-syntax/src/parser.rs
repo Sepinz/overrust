@@ -636,7 +636,7 @@ impl<'a> Parser<'a> {
         let kind = match self.peek() {
             Tok::KwLet => {
                 self.bump();
-                self.eat(Tok::KwMut);
+                let mutable = self.eat(Tok::KwMut);
                 let name = self.ident()?;
                 let ty = if self.eat(Tok::Colon) {
                     Some(self.parse_type()?)
@@ -649,7 +649,12 @@ impl<'a> Parser<'a> {
                     None
                 };
                 self.expect(Tok::Semi);
-                StmtKind::Let { name, ty, init }
+                StmtKind::Let {
+                    name,
+                    mutable,
+                    ty,
+                    init,
+                }
             }
             Tok::KwIf => return self.parse_if_stmt(),
             Tok::KwWhile => {

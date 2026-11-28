@@ -14,7 +14,7 @@ code and this file together.
 
 | Crate | Role |
 |---|---|
-| `overrust-syntax` | Source map, spans, interner, diagnostics + rendering, lexer, AST, parser |
+| `overrust-syntax` | Source map, spans, interner, diagnostics + rendering, lexer, AST, parser, printer, formatter |
 | `overrust-catalog` | The Workshop's actions, values, events and enums, as `.def` data files |
 | `overrust-workshop` | Workshop IR, hash-consing builder, element counter, text emitter |
 | `overrust-compiler` | Name resolution, type checking, lowering, optimisation, allocation |
@@ -137,6 +137,21 @@ literal, so substituting the final count afterwards does not change the
 count. The verification mode uses it to compare OverRust's prediction with
 the game's counter.
 
+### D15. One printer, checked by reparsing
+`syntax/print.rs` turns an AST into OverRust text through a small
+Wadler-style layout engine (`syntax/doc.rs`, width 100). The formatter,
+and later the decompiler and the OverPy importer, all use it. The lexer
+records every comment's span; the printer places comments between
+statements, items and match arms, and after them on the same line. A
+construct with a comment anywhere else (inside an expression, between `}`
+and `else`) is written as it was, re-indented, rather than risk moving
+the comment. Parentheses the source wrote are `Paren` nodes and stay;
+the printer adds the ones a generated tree needs. `canonical()` prints a
+tree in one fixed spelling, so equal output means equal shape: the
+formatter compares the canonical print of its input and of its reparsed
+output, and the comment lists, and returns an error instead of output if
+either differs. A printer bug therefore cannot change a file.
+
 ## Testing
 
 * Unit tests next to the code: lexer, parser, folding, colouring,
@@ -151,3 +166,8 @@ the game's counter.
   over the golden corpus (3,000 iterations by default; set `FUZZ_ITERS`),
   plus pathological inputs (deep nesting, 20,000-term chains, unterminated
   literals). It has already found a parser hang and a stack overflow.
+  Every input that parses is also formatted: the formatter must not fail
+  its own check, and the formatted program must compile to the same text.
+* **Formatter corpus** (`tests/format_corpus.rs`): every `.ovr` file in the
+  repository formats, formats to the same text again, and compiles to
+  the same output (with and without experimental flags).

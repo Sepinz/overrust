@@ -1,0 +1,1189 @@
+//! Prints an AST as OverRust source text.
+//!
+//! One printer serves three uses:
+//!
+//! * **Formatting** ([`Printer::formatter`]): literals keep their source
+//!   spelling, comments are placed back where they were and single blank
+//!   lines are kept. A construct with a comment in a place the printer does
+//!   not model (inside an expression, say) is written as it was, re-indented.
+//! * **Generated code** ([`Printer::new`], used by the decompiler): no source
+//!   but the `settings` text, literals spelled canonically, item docs
+//!   written from [`Item::doc`].
+//! * **Shape comparison** ([`canonical`]): a canonical spelling of the tree,
+//!   so that two trees print the same exactly when they have the same shape.
+//!   The formatter uses it to check its own output.
+//!
+//! Parentheses the source wrote are kept (they are [`ExprKind::Paren`]
+//! nodes); parentheses a tree needs but lacks are added.
+
+use crate::ast::*;
+use crate::diag::Diagnostics;
+use crate::doc::{Doc, concat, group, nest, render, text};
+use crate::intern::Interner;
+use crate::lexer::{self, Tok};
+use crate::source::Span;
+
+/// Line width the printer aims for.
+pub const WIDTH: usize = 100;
+const INDENT: usize = 4;
+
+/// The text an AST was parsed from: `text` starts at global offset `base`.
+#[derive(Clone, Copy)]
+pub struct Source<'a> {
+    pub text: &'a str,
+    pub base: u32,
+}
+
+impl<'a> Source<'a> {
+    fn slice(&self, sp: Span) -> &'a str {
+        let lo = (sp.lo.saturating_sub(self.base) as usize).min(self.text.len());
+        let hi = (sp.hi.saturating_sub(self.base) as usize).clamp(lo, self.text.len());
+        &self.text[lo..hi]
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Format,
+    Canonical,
+}
+
+/// A printed piece of a block or file: a statement, item, arm or comment.
+struct Piece {
+    doc: Doc,
+    lo: u32,
+    hi: u32,
+    /// A comment on the same line as the piece before it.
+    trailing: bool,
+    /// A variable or constant declaration (kept together without source).
+    decl: Option<u8>,
+}
+
+pub struct Printer<'a> {
+    ast: &'a Ast,
+    int: &'a Interner,
+    src: Option<Source<'a>>,
+    mode: Mode,
+    /// Comments to place back; when set, item docs are among them.
+    comments: Option<&'a [Span]>,
+    next: usize,
+}
+
+/// Prints `items` canonically; equal output means equal shape.
+pub fn canonical(ast: &Ast, int: &Interner, src: Option<Source<'_>>, items: &[Item]) -> String {
+    let mut p = Printer::new(ast, int, src);
+    p.mode = Mode::Canonical;
+    p.file(items)
+}
+
+impl<'a> Printer<'a> {
+    /// A printer for generated trees. `src` is only read for `settings`.
+    pub fn new(ast: &'a Ast, int: &'a Interner, src: Option<Source<'a>>) -> Self {
+        Printer {
+            ast,
+            int,
+            src,
+            mode: Mode::Format,
+            comments: None,
+            next: 0,
+        }
+    }
+
+    /// A printer for a parsed file: `comments` are the lexer's comment spans.
+    pub fn formatter(
+        ast: &'a Ast,
+        int: &'a Interner,
+        src: Source<'a>,
+        comments: &'a [Span],
+    ) -> Self {
+        Printer {
+            comments: Some(comments),
+            ..Printer::new(ast, int, Some(src))
+        }
+    }
+
+    /// Prints a whole file; the result ends with a newline unless empty.
+    pub fn file(&mut self, items: &[Item]) -> String {
+        let mut pieces = Vec::new();
+        let mut prev = self.src.map_or(0, |s| s.base);
+        for it in items {
+            let lo = item_lo(it);
+            self.comments_before(lo, &mut prev, &mut pieces);
+            let doc = self.item_piece(it, lo);
+            let decl = match it.kind {
+                ItemKind::Global(_) => Some(0),
+                ItemKind::Player(_) => Some(1),
+                ItemKind::Const { .. } => Some(2),
+                ItemKind::Mod { .. } => Some(3),
+                _ => None,
+            };
+            pieces.push(Piece {
+                doc,
+                lo,
+                hi: it.span.hi,
+                trailing: false,
+                decl: decl.filter(|_| it.doc.is_none() && it.attrs.is_empty()),
+            });
+            prev = it.span.hi;
+        }
+        self.comments_before(u32::MAX, &mut prev, &mut pieces);
+        let mut out = render(&self.join(pieces, true), WIDTH, INDENT);
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out
+    }
+
+    // ------------------------------------------------------------ comments
+
+    fn trivia(&self) -> bool {
+        self.comments.is_some()
+    }
+
+    fn comment_list(&self) -> &'a [Span] {
+        self.comments.unwrap_or(&[])
+    }
+
+    /// Moves the comments starting before `upto` into `out`.
+    fn comments_before(&mut self, upto: u32, prev: &mut u32, out: &mut Vec<Piece>) {
+        let list = self.comment_list();
+        while self.next < list.len() && list[self.next].lo < upto {
+            let c = list[self.next];
+            self.next += 1;
+            out.push(Piece {
+                doc: self.verbatim(c),
+                lo: c.lo,
+                hi: c.hi,
+                trailing: self.same_line(*prev, c.lo),
+                decl: None,
+            });
+            *prev = c.hi;
+        }
+    }
+
+    /// Skips the comments inside `sp` (it was written verbatim).
+    fn skip_comments(&mut self, sp: Span) {
+        let list = self.comment_list();
+        while self.next < list.len() && list[self.next].lo < sp.hi {
+            self.next += 1;
+        }
+    }
+
+    /// Whether a comment inside `sp` lies outside every region in `handled`.
+    fn has_orphans(&self, sp: Span, handled: &[Span]) -> bool {
+        self.comment_list()[self.next..]
+            .iter()
+            .take_while(|c| c.lo < sp.hi)
+            .any(|c| c.lo >= sp.lo && !handled.iter().any(|h| h.lo < c.lo && c.hi <= h.hi))
+    }
+
+    fn between(&self, a: u32, b: u32) -> Option<&'a str> {
+        let s = self.src?;
+        (a <= b).then(|| s.slice(Span::new(a, b)))
+    }
+
+    fn same_line(&self, a: u32, b: u32) -> bool {
+        self.trivia() && self.between(a, b).is_some_and(|t| !t.contains('\n'))
+    }
+
+    fn blank_between(&self, a: u32, b: u32) -> bool {
+        self.trivia()
+            && self
+                .between(a, b)
+                .is_some_and(|t| t.matches('\n').count() >= 2)
+    }
+
+    /// Joins pieces one per line. At the top level (`top`) a blank line
+    /// separates items; elsewhere only the blank lines of the source stay.
+    fn join(&self, pieces: Vec<Piece>, top: bool) -> Doc {
+        let mut v = Vec::with_capacity(pieces.len() * 2);
+        let mut prev: Option<(u32, Option<u8>)> = None;
+        for p in pieces {
+            // A comment on the line of the opening brace stays there.
+            if p.trailing && (prev.is_some() || !top) {
+                v.push(text(" "));
+            } else {
+                if let Some((hi, decl)) = prev {
+                    v.push(Doc::Hard);
+                    let blank = if self.trivia() {
+                        self.blank_between(hi, p.lo)
+                    } else {
+                        top && (decl.is_none() || decl != p.decl)
+                    };
+                    if blank {
+                        v.push(Doc::Hard);
+                    }
+                } else if !top {
+                    v.push(Doc::Hard);
+                }
+            }
+            v.push(p.doc);
+            prev = Some((p.hi, p.decl));
+        }
+        concat(v)
+    }
+
+    /// The source text of `sp`, re-indented to the current level: the
+    /// indentation of its first line is removed from the lines after it.
+    /// Line breaks inside string literals are kept as they are.
+    fn verbatim(&self, sp: Span) -> Doc {
+        let Some(src) = self.src else {
+            return text("");
+        };
+        let t = src.slice(sp);
+        if !t.contains('\n') {
+            return text(t.trim_end());
+        }
+        let start = (sp.lo.saturating_sub(src.base) as usize).min(src.text.len());
+        let line_start = src.text[..start].rfind('\n').map_or(0, |i| i + 1);
+        let base = indent_width(&src.text[line_start..start]);
+        let strings = string_spans(t);
+        let mut parts = Vec::new();
+        let mut cur = String::new();
+        let mut off = 0usize;
+        for (k, line) in t.split('\n').enumerate() {
+            if k == 0 {
+                cur.push_str(line);
+            } else if strings.iter().any(|&(lo, hi)| lo < off && off < hi) {
+                cur.push('\n');
+                cur.push_str(line);
+            } else {
+                parts.push(text(cur.trim_end()));
+                parts.push(Doc::Hard);
+                cur = strip_indent(line, base).to_string();
+            }
+            off += line.len() + 1;
+        }
+        parts.push(text(cur.trim_end()));
+        concat(parts)
+    }
+
+    // --------------------------------------------------------------- items
+
+    fn item_piece(&mut self, it: &Item, lo: u32) -> Doc {
+        if self.trivia() {
+            let sp = Span::new(lo, it.span.hi);
+            let handled: Vec<Span> = match &it.kind {
+                ItemKind::Rule(r) => vec![r.body.span],
+                ItemKind::Fn(f) => vec![f.body.span],
+                ItemKind::Settings { raw } => vec![*raw],
+                _ => Vec::new(),
+            };
+            if self.has_orphans(sp, &handled) {
+                self.skip_comments(sp);
+                return self.verbatim(sp);
+            }
+        }
+        self.item(it)
+    }
+
+    fn item(&mut self, it: &Item) -> Doc {
+        let mut v = Vec::new();
+        if !self.trivia()
+            && let Some(doc) = &it.doc
+        {
+            for line in doc.split('\n') {
+                v.push(text(if line.is_empty() {
+                    "///".to_string()
+                } else {
+                    format!("/// {line}")
+                }));
+                v.push(Doc::Hard);
+            }
+        }
+        for a in &it.attrs {
+            v.push(text(format!("#[{}", self.name(a.name))));
+            if !a.args.is_empty() {
+                let args = self.args(&a.args);
+                v.push(args);
+            }
+            v.push(text("]"));
+            v.push(Doc::Hard);
+        }
+        if it.is_pub {
+            v.push(text("pub "));
+        }
+        v.push(match &it.kind {
+            ItemKind::Global(d) => concat(vec![text("global "), self.var_decl(d)]),
+            ItemKind::Player(d) => concat(vec![text("player "), self.var_decl(d)]),
+            ItemKind::Const { name, ty, value } => {
+                let mut c = vec![text(format!("const {}", self.name(*name)))];
+                if let Some(t) = ty {
+                    c.push(text(format!(": {}", self.ty(t))));
+                }
+                c.push(text(" = "));
+                c.push(self.expr(*value));
+                c.push(text(";"));
+                group(concat(c))
+            }
+            ItemKind::Enum { name, variants } => self.enum_doc(*name, variants),
+            ItemKind::Fn(f) => self.fn_doc(f),
+            ItemKind::Rule(r) => self.rule_doc(r),
+            ItemKind::Settings { raw } => self.settings(*raw),
+            ItemKind::Mod { name } => text(format!("mod {};", self.name(*name))),
+        });
+        concat(v)
+    }
+
+    fn var_decl(&mut self, d: &VarDecl) -> Doc {
+        let mut c = vec![text(self.name(d.name).to_string())];
+        if let Some(t) = &d.ty {
+            c.push(text(format!(": {}", self.ty(t))));
+        }
+        if let Some(e) = d.init {
+            c.push(text(" = "));
+            c.push(self.expr(e));
+        }
+        c.push(text(";"));
+        group(concat(c))
+    }
+
+    fn enum_doc(&mut self, name: Ident, variants: &[EnumVariant]) -> Doc {
+        let head = format!("enum {} {{", self.name(name));
+        if variants.is_empty() {
+            return text(head + "}");
+        }
+        let mut inner = Vec::new();
+        for v in variants {
+            inner.push(Doc::Hard);
+            inner.push(text(self.name(v.name).to_string()));
+            if let Some(e) = v.value {
+                inner.push(text(" = "));
+                inner.push(self.expr(e));
+            }
+            inner.push(text(","));
+        }
+        concat(vec![text(head), nest(concat(inner)), Doc::Hard, text("}")])
+    }
+
+    fn fn_doc(&mut self, f: &FnDecl) -> Doc {
+        let mut params = Vec::new();
+        for p in &f.params {
+            let mut c = vec![text(self.name(p.name).to_string())];
+            if let Some(t) = &p.ty {
+                c.push(text(format!(": {}", self.ty(t))));
+            }
+            if let Some(e) = p.default {
+                c.push(text(" = "));
+                c.push(self.expr(e));
+            }
+            params.push(concat(c));
+        }
+        let mut head = vec![
+            text(format!("fn {}", self.name(f.name))),
+            list("(", params, ")"),
+        ];
+        if let Some(t) = &f.ret {
+            head.push(text(format!(" -> {}", self.ty(t))));
+        }
+        head.push(text(" "));
+        let body = self.block(&f.body);
+        concat(vec![group(concat(head)), body])
+    }
+
+    fn rule_doc(&mut self, r: &RuleDecl) -> Doc {
+        let mut head = vec![text("rule")];
+        if let Some((name, sp)) = &r.name {
+            let s = match (self.mode, self.src) {
+                (Mode::Format, Some(src)) if self.trivia() => src.slice(*sp).to_string(),
+                _ => quote(name),
+            };
+            head.push(text(format!(" {s}")));
+        }
+        if let Some(ev) = &r.event {
+            head.push(text(format!(" on {}", self.name(ev.name))));
+            if !ev.args.is_empty() {
+                let args = self.args(&ev.args);
+                head.push(args);
+            }
+        }
+        if let Some(c) = r.cond {
+            let cond = self.expr(c);
+            head.push(nest(concat(vec![Doc::Line, text("when "), cond])));
+        }
+        head.push(text(" "));
+        let body = self.block(&r.body);
+        concat(vec![group(concat(head)), body])
+    }
+
+    fn settings(&mut self, raw: Span) -> Doc {
+        let Some(src) = self.src else {
+            return text("settings {}");
+        };
+        if self.mode == Mode::Canonical {
+            let lines: Vec<&str> = src.slice(raw).lines().map(str::trim).collect();
+            return text(format!("settings {}", lines.join("\n")));
+        }
+        concat(vec![text("settings "), self.verbatim(raw)])
+    }
+
+    fn ty(&self, t: &Type) -> String {
+        // Keep the source spelling (`[T]` or `Array<T>`).
+        if self.trivia()
+            && let Some(src) = self.src
+        {
+            return src.slice(t.span).split_whitespace().collect();
+        }
+        match &t.kind {
+            TypeKind::Named(id) => self.name(*id).to_string(),
+            TypeKind::Array(inner) => format!("[{}]", self.ty(inner)),
+        }
+    }
+
+    // ---------------------------------------------------------- statements
+
+    fn block(&mut self, b: &Block) -> Doc {
+        let mut pieces = Vec::new();
+        let mut prev = b.span.lo + 1;
+        for s in &b.stmts {
+            self.comments_before(s.span.lo, &mut prev, &mut pieces);
+            let doc = self.stmt_piece(s);
+            pieces.push(Piece {
+                doc,
+                lo: s.span.lo,
+                hi: s.span.hi,
+                trailing: false,
+                decl: None,
+            });
+            prev = s.span.hi;
+        }
+        self.comments_before(b.span.hi, &mut prev, &mut pieces);
+        if pieces.is_empty() {
+            return text("{}");
+        }
+        concat(vec![
+            text("{"),
+            nest(self.join(pieces, false)),
+            Doc::Hard,
+            text("}"),
+        ])
+    }
+
+    fn stmt_piece(&mut self, s: &Stmt) -> Doc {
+        if self.trivia() {
+            let mut handled = Vec::new();
+            self.regions(s, &mut handled);
+            if self.has_orphans(s.span, &handled) {
+                self.skip_comments(s.span);
+                return self.verbatim(s.span);
+            }
+        }
+        self.stmt(s)
+    }
+
+    /// The parts of `s` whose comments its printer places itself.
+    fn regions(&self, s: &Stmt, out: &mut Vec<Span>) {
+        match &s.kind {
+            StmtKind::If { then, els, .. } => {
+                out.push(then.span);
+                match els {
+                    Some(Else::Block(b)) => out.push(b.span),
+                    Some(Else::If(s2)) => self.regions(s2, out),
+                    None => {}
+                }
+            }
+            StmtKind::While { body, .. }
+            | StmtKind::For { body, .. }
+            | StmtKind::Loop { body }
+            | StmtKind::Block(body) => out.push(body.span),
+            StmtKind::Match { scrutinee, .. } => {
+                out.push(Span::new(self.ast.expr(*scrutinee).span.hi, s.span.hi));
+            }
+            _ => {}
+        }
+    }
+
+    fn stmt(&mut self, s: &Stmt) -> Doc {
+        match &s.kind {
+            StmtKind::Let {
+                name,
+                mutable,
+                ty,
+                init,
+            } => {
+                let kw = if *mutable { "let mut " } else { "let " };
+                let mut c = vec![text(format!("{kw}{}", self.name(*name)))];
+                if let Some(t) = ty {
+                    c.push(text(format!(": {}", self.ty(t))));
+                }
+                if let Some(e) = init {
+                    c.push(text(" = "));
+                    c.push(self.expr(*e));
+                }
+                c.push(text(";"));
+                group(concat(c))
+            }
+            StmtKind::Assign { op, target, value } => {
+                concat(vec![self.assign(*op, *target, *value), text(";")])
+            }
+            StmtKind::Expr(e) => {
+                // A block's last expression may go without `;` (a function's
+                // value, say); keep it that way.
+                let bare = self.trivia()
+                    && self
+                        .src
+                        .is_some_and(|src| !src.slice(s.span).ends_with(';'));
+                let d = self.stmt_expr(*e);
+                if bare { d } else { concat(vec![d, text(";")]) }
+            }
+            StmtKind::If { .. } => self.if_doc(s),
+            StmtKind::While { cond, body } => {
+                let c = self.expr(*cond);
+                let b = self.block(body);
+                concat(vec![text("while "), c, text(" "), b])
+            }
+            StmtKind::For {
+                var,
+                iter,
+                step,
+                body,
+            } => {
+                let mut c = vec![
+                    text(format!("for {} in ", self.name(*var))),
+                    self.expr(*iter),
+                ];
+                if let Some(st) = step {
+                    c.push(text(" step "));
+                    c.push(self.expr(*st));
+                }
+                c.push(text(" "));
+                let b = self.block(body);
+                c.push(b);
+                concat(c)
+            }
+            StmtKind::Loop { body } => concat(vec![text("loop "), self.block(body)]),
+            StmtKind::Match { scrutinee, arms } => self.match_doc(s, *scrutinee, arms),
+            StmtKind::Break => text("break;"),
+            StmtKind::Continue => text("continue;"),
+            StmtKind::Return(None) => text("return;"),
+            StmtKind::Return(Some(e)) => concat(vec![text("return "), self.expr(*e), text(";")]),
+            StmtKind::Block(b) => self.block(b),
+        }
+    }
+
+    fn assign(&mut self, op: AssignOp, target: ExprId, value: ExprId) -> Doc {
+        let op = match op {
+            AssignOp::Set => "=",
+            AssignOp::Add => "+=",
+            AssignOp::Sub => "-=",
+            AssignOp::Mul => "*=",
+            AssignOp::Div => "/=",
+            AssignOp::Mod => "%=",
+            AssignOp::Pow => "**=",
+        };
+        let t = self.stmt_expr(target);
+        let v = self.expr(value);
+        group(concat(vec![t, text(format!(" {op} ")), v]))
+    }
+
+    /// An expression at the start of a statement, where a leading `if`
+    /// would be read as an `if` statement.
+    fn stmt_expr(&mut self, e: ExprId) -> Doc {
+        if self.starts_with_if(e) {
+            concat(vec![text("("), self.expr(e), text(")")])
+        } else {
+            self.expr(e)
+        }
+    }
+
+    fn starts_with_if(&self, e: ExprId) -> bool {
+        match &self.ast.expr(e).kind {
+            ExprKind::If { .. } => true,
+            ExprKind::Call { callee: x, .. }
+            | ExprKind::MethodCall { recv: x, .. }
+            | ExprKind::Field { base: x, .. }
+            | ExprKind::Index { base: x, .. }
+            | ExprKind::Range { lo: x, .. } => self.starts_with_if(*x),
+            ExprKind::Binary { lhs, op, .. } => {
+                // A left operand that gets parentheses does not lead.
+                self.prec(*lhs) >= left_min(*op) && self.starts_with_if(*lhs)
+            }
+            _ => false,
+        }
+    }
+
+    fn if_doc(&mut self, s: &Stmt) -> Doc {
+        let StmtKind::If { cond, then, els } = &s.kind else {
+            return self.stmt(s);
+        };
+        let c = self.expr(*cond);
+        let t = self.block(then);
+        let mut v = vec![text("if "), c, text(" "), t];
+        match els {
+            Some(Else::Block(b)) => {
+                v.push(text(" else "));
+                v.push(self.block(b));
+            }
+            Some(Else::If(s2)) => {
+                v.push(text(" else "));
+                v.push(self.if_doc(s2));
+            }
+            None => {}
+        }
+        concat(v)
+    }
+
+    fn match_doc(&mut self, s: &Stmt, scrutinee: ExprId, arms: &[MatchArm]) -> Doc {
+        let head = concat(vec![text("match "), self.expr(scrutinee), text(" {")]);
+        let mut pieces = Vec::new();
+        let mut prev = self.ast.expr(scrutinee).span.hi;
+        for arm in arms {
+            self.comments_before(arm.span.lo, &mut prev, &mut pieces);
+            let doc = self.arm_piece(arm);
+            pieces.push(Piece {
+                doc,
+                lo: arm.span.lo,
+                hi: arm.span.hi,
+                trailing: false,
+                decl: None,
+            });
+            prev = arm.span.hi;
+        }
+        self.comments_before(s.span.hi, &mut prev, &mut pieces);
+        if pieces.is_empty() {
+            return concat(vec![head, text("}")]);
+        }
+        concat(vec![
+            head,
+            nest(self.join(pieces, false)),
+            Doc::Hard,
+            text("}"),
+        ])
+    }
+
+    fn arm_piece(&mut self, arm: &MatchArm) -> Doc {
+        let bare = is_bare_arm(arm);
+        if self.trivia() {
+            let handled = if bare {
+                Vec::new()
+            } else {
+                vec![arm.body.span]
+            };
+            if self.has_orphans(arm.span, &handled) {
+                self.skip_comments(arm.span);
+                let d = self.verbatim(arm.span);
+                let ends_comma = self
+                    .src
+                    .is_some_and(|s| s.slice(arm.span).trim_end().ends_with(','));
+                return if bare && !ends_comma {
+                    concat(vec![d, text(",")])
+                } else {
+                    d
+                };
+            }
+        }
+        let mut pats: Vec<Doc> = Vec::new();
+        for &p in &arm.patterns {
+            pats.push(self.expr_at(p, PATTERN));
+        }
+        if arm.wildcard {
+            pats.push(text("_"));
+        }
+        let mut v = Vec::new();
+        for (i, p) in pats.into_iter().enumerate() {
+            if i > 0 {
+                v.push(text(" | "));
+            }
+            v.push(p);
+        }
+        v.push(text(" => "));
+        if bare {
+            let st = &arm.body.stmts[0];
+            let body = match &st.kind {
+                StmtKind::Assign { op, target, value } => self.assign(*op, *target, *value),
+                StmtKind::Expr(e) => self.expr(*e),
+                _ => unreachable!("is_bare_arm checks the statement kind"),
+            };
+            v.push(body);
+            v.push(text(","));
+        } else {
+            v.push(self.block(&arm.body));
+        }
+        concat(v)
+    }
+
+    // --------------------------------------------------------- expressions
+
+    fn name(&self, id: Ident) -> &'a str {
+        self.int.resolve(id.sym)
+    }
+
+    fn prec(&self, e: ExprId) -> u8 {
+        match &self.ast.expr(e).kind {
+            ExprKind::Binary { op, .. } => bin_prec(*op),
+            ExprKind::Unary { .. } => UNARY,
+            ExprKind::Num(n) if n.is_sign_negative() => UNARY,
+            ExprKind::Range { .. } | ExprKind::Lambda { .. } => LOWEST,
+            _ => POSTFIX,
+        }
+    }
+
+    /// `e`, parenthesised if it binds more loosely than `min`.
+    fn expr_at(&mut self, e: ExprId, min: u8) -> Doc {
+        if self.prec(e) < min {
+            concat(vec![text("("), self.expr(e), text(")")])
+        } else {
+            self.expr(e)
+        }
+    }
+
+    fn expr(&mut self, e: ExprId) -> Doc {
+        let ex = self.ast.expr(e);
+        match &ex.kind {
+            ExprKind::Num(n) => text(self.num(*n, ex.span)),
+            ExprKind::Str(s) => text(self.str_lit(*s, ex.span)),
+            ExprKind::Bool(b) => text(if *b { "true" } else { "false" }),
+            ExprKind::Null => text("null"),
+            ExprKind::Name(id) => text(self.name(*id)),
+            ExprKind::Path(segs) => {
+                let s: Vec<&str> = segs.iter().map(|id| self.name(*id)).collect();
+                text(s.join("::"))
+            }
+            ExprKind::Call { callee, args } => {
+                let c = self.expr_at(*callee, POSTFIX);
+                concat(vec![c, self.args(args)])
+            }
+            ExprKind::MethodCall { recv, method, args } => {
+                let r = self.expr_at(*recv, POSTFIX);
+                concat(vec![
+                    r,
+                    text(format!(".{}", self.name(*method))),
+                    self.args(args),
+                ])
+            }
+            ExprKind::Field { base, field } => {
+                let b = self.expr_at(*base, POSTFIX);
+                concat(vec![b, text(format!(".{}", self.name(*field)))])
+            }
+            ExprKind::Index { base, index } => {
+                let b = self.expr_at(*base, POSTFIX);
+                let i = self.expr(*index);
+                concat(vec![b, text("["), i, text("]")])
+            }
+            ExprKind::Unary { op, expr } => self.unary(*op, *expr),
+            ExprKind::Binary { .. } => self.binary(e),
+            ExprKind::Array(elems) => {
+                let docs = elems.iter().map(|&x| self.expr(x)).collect();
+                list("[", docs, "]")
+            }
+            ExprKind::If { cond, then, els } => {
+                let c = self.expr(*cond);
+                let t = self.expr(*then);
+                let el = if matches!(self.ast.expr(*els).kind, ExprKind::If { .. }) {
+                    self.expr(*els)
+                } else {
+                    concat(vec![text("{ "), self.expr(*els), text(" }")])
+                };
+                group(concat(vec![
+                    text("if "),
+                    c,
+                    text(" { "),
+                    t,
+                    text(" } else "),
+                    el,
+                ]))
+            }
+            ExprKind::Lambda { params, body } => {
+                let ps: Vec<&str> = params.iter().map(|id| self.name(*id)).collect();
+                let head = if ps.is_empty() {
+                    "|| ".to_string()
+                } else {
+                    format!("|{}| ", ps.join(", "))
+                };
+                concat(vec![text(head), self.expr(*body)])
+            }
+            ExprKind::Macro { name, args } => concat(vec![
+                text(format!("{}!", self.name(*name))),
+                self.args(args),
+            ]),
+            ExprKind::Range { lo, hi, inclusive } => {
+                let l = self.expr_at(*lo, OR);
+                let h = self.expr_at(*hi, OR);
+                concat(vec![l, text(if *inclusive { "..=" } else { ".." }), h])
+            }
+            ExprKind::Paren(inner) => concat(vec![text("("), self.expr(*inner), text(")")]),
+            ExprKind::Error => text("<error>"),
+        }
+    }
+
+    fn unary(&mut self, op: UnOp, operand: ExprId) -> Doc {
+        let o = self.expr_at(operand, UNARY);
+        let sym = match op {
+            UnOp::Not => "!",
+            // `- -x`: `--` is not a token, but the space reads better.
+            UnOp::Neg if self.prec(operand) == UNARY && self.leads_with_minus(operand) => "- ",
+            UnOp::Neg => "-",
+        };
+        concat(vec![text(sym), o])
+    }
+
+    fn leads_with_minus(&self, e: ExprId) -> bool {
+        match &self.ast.expr(e).kind {
+            ExprKind::Num(n) => n.is_sign_negative(),
+            ExprKind::Unary { op, .. } => *op == UnOp::Neg,
+            _ => false,
+        }
+    }
+
+    /// A chain of operators of one precedence, broken before the operators
+    /// when it does not fit.
+    fn binary(&mut self, e: ExprId) -> Doc {
+        let ExprKind::Binary { op, lhs, rhs } = self.ast.expr(e).kind else {
+            return self.expr(e);
+        };
+        let p = bin_prec(op);
+        let mut ops = vec![(op, rhs)];
+        let mut first = lhs;
+        if chains(op) {
+            while let ExprKind::Binary { op, lhs, rhs } = self.ast.expr(first).kind {
+                if bin_prec(op) != p {
+                    break;
+                }
+                ops.push((op, rhs));
+                first = lhs;
+            }
+        }
+        let mut v = vec![self.expr_at(first, left_min(op))];
+        for &(op, rhs) in ops.iter().rev() {
+            let r = self.expr_at(rhs, right_min(op));
+            v.push(nest(concat(vec![
+                Doc::Line,
+                text(format!("{} ", op.as_str())),
+                r,
+            ])));
+        }
+        group(concat(v))
+    }
+
+    fn args(&mut self, args: &[Arg]) -> Doc {
+        let docs = args
+            .iter()
+            .map(|a| {
+                let v = self.expr(a.value);
+                match a.name {
+                    Some(n) => concat(vec![text(format!("{}: ", self.name(n))), v]),
+                    None => v,
+                }
+            })
+            .collect();
+        list("(", docs, ")")
+    }
+
+    fn num(&self, n: f64, sp: Span) -> String {
+        if self.mode == Mode::Format
+            && self.trivia()
+            && let Some(src) = self.src
+        {
+            let t = src.slice(sp);
+            if !t.is_empty() && !t.contains(char::is_whitespace) {
+                return t.to_string();
+            }
+        }
+        format!("{n}")
+    }
+
+    fn str_lit(&self, s: crate::intern::Sym, sp: Span) -> String {
+        if self.mode == Mode::Format
+            && self.trivia()
+            && let Some(src) = self.src
+        {
+            return src.slice(sp).to_string();
+        }
+        quote(self.int.resolve(s))
+    }
+}
+
+// Binding strengths, as in the parser: higher binds tighter.
+const LOWEST: u8 = 0;
+const OR: u8 = 1;
+/// Match patterns are parsed above `&&` and `||`.
+const PATTERN: u8 = 4;
+const UNARY: u8 = 11;
+const POW: u8 = 13;
+const POSTFIX: u8 = 15;
+
+fn bin_prec(op: BinOp) -> u8 {
+    use BinOp::*;
+    match op {
+        Or => OR,
+        And => 3,
+        Eq | Ne | Lt | Le | Gt | Ge => 5,
+        Add | Sub => 7,
+        Mul | Div | Mod => 9,
+        Pow => POW,
+    }
+}
+
+/// Whether `a op b op c` is read as `(a op b) op c` without parentheses.
+fn chains(op: BinOp) -> bool {
+    !op.is_comparison() && op != BinOp::Pow
+}
+
+/// The loosest left operand of `op` that needs no parentheses.
+fn left_min(op: BinOp) -> u8 {
+    match op {
+        // The left of `**` is read by the unary level: `-2 ** 2` is `-(2 ** 2)`.
+        BinOp::Pow => POW + 1,
+        _ if op.is_comparison() => bin_prec(op) + 1,
+        _ => bin_prec(op) + 1,
+    }
+}
+
+fn right_min(op: BinOp) -> u8 {
+    match op {
+        BinOp::Pow => UNARY,
+        _ => bin_prec(op) + 1,
+    }
+}
+
+/// `open items close`, broken one item per line with a trailing comma when
+/// it does not fit.
+fn list(open: &str, items: Vec<Doc>, close: &str) -> Doc {
+    if items.is_empty() {
+        return text(format!("{open}{close}"));
+    }
+    let mut inner = vec![Doc::Soft];
+    for (i, d) in items.into_iter().enumerate() {
+        if i > 0 {
+            inner.push(text(","));
+            inner.push(Doc::Line);
+        }
+        inner.push(d);
+    }
+    inner.push(Doc::IfBreak(","));
+    group(concat(vec![
+        text(open),
+        nest(concat(inner)),
+        Doc::Soft,
+        text(close),
+    ]))
+}
+
+/// A match arm written without braces: `pattern => statement,`.
+fn is_bare_arm(arm: &MatchArm) -> bool {
+    matches!(
+        arm.body.stmts.as_slice(),
+        [s] if s.span == arm.body.span
+            && matches!(s.kind, StmtKind::Expr(_) | StmtKind::Assign { .. })
+    )
+}
+
+fn item_lo(it: &Item) -> u32 {
+    it.attrs
+        .first()
+        .map_or(it.span.lo, |a| a.span.lo.min(it.span.lo))
+}
+
+/// A string literal for `s`.
+pub fn quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\0' => out.push_str("\\0"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn indent_width(s: &str) -> usize {
+    s.chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .map(|c| if c == '\t' { INDENT } else { 1 })
+        .sum()
+}
+
+/// `line` without up to `width` columns of leading indentation.
+fn strip_indent(line: &str, width: usize) -> &str {
+    let mut w = 0;
+    for (i, c) in line.char_indices() {
+        if w >= width || (c != ' ' && c != '\t') {
+            return &line[i..];
+        }
+        w += if c == '\t' { INDENT } else { 1 };
+    }
+    ""
+}
+
+/// Byte ranges of the string literals in `t`.
+fn string_spans(t: &str) -> Vec<(usize, usize)> {
+    if !t.contains('"') {
+        return Vec::new();
+    }
+    let mut d = Diagnostics::new();
+    lexer::lex(t, 0, &mut d)
+        .tokens
+        .iter()
+        .filter(|tok| tok.kind == Tok::Str)
+        .map(|tok| (tok.span.lo as usize, tok.span.hi as usize))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser::parse_file;
+    use crate::source::Span;
+
+    struct Rng(u64);
+    impl Rng {
+        fn below(&mut self, n: u64) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0 % n
+        }
+    }
+
+    const OPS: [BinOp; 14] = [
+        BinOp::Add,
+        BinOp::Sub,
+        BinOp::Mul,
+        BinOp::Div,
+        BinOp::Mod,
+        BinOp::Pow,
+        BinOp::Eq,
+        BinOp::Ne,
+        BinOp::Lt,
+        BinOp::Le,
+        BinOp::Gt,
+        BinOp::Ge,
+        BinOp::And,
+        BinOp::Or,
+    ];
+
+    fn ident(int: &mut Interner, s: &str) -> Ident {
+        Ident {
+            sym: int.intern(s),
+            span: Span::new(0, 0),
+        }
+    }
+
+    /// A random expression without parentheses, in the shapes the parser
+    /// itself can produce (no `-` applied to a number literal).
+    fn gen_expr(rng: &mut Rng, ast: &mut Ast, int: &mut Interner, depth: u32) -> ExprId {
+        let sp = Span::new(0, 0);
+        let leaf = depth == 0 || rng.below(4) == 0;
+        let kind = if leaf {
+            match rng.below(5) {
+                0 => ExprKind::Num(
+                    [0.0, 1.0, 2.5, -3.0, -0.5, 1e-7, 0.1 + 0.2][rng.below(7) as usize],
+                ),
+                1 => ExprKind::Bool(rng.below(2) == 0),
+                2 => ExprKind::Str(int.intern("a\"b\\c\nd\t\0")),
+                3 => ExprKind::Null,
+                _ => ExprKind::Name(ident(int, ["a", "b", "self"][rng.below(3) as usize])),
+            }
+        } else {
+            let d = depth - 1;
+            match rng.below(10) {
+                0..=3 => ExprKind::Binary {
+                    op: OPS[rng.below(OPS.len() as u64) as usize],
+                    lhs: gen_expr(rng, ast, int, d),
+                    rhs: gen_expr(rng, ast, int, d),
+                },
+                4 => {
+                    let mut x = gen_expr(rng, ast, int, d);
+                    while matches!(ast.expr(x).kind, ExprKind::Num(_)) {
+                        x = gen_expr(rng, ast, int, d);
+                    }
+                    let op = if rng.below(2) == 0 {
+                        UnOp::Neg
+                    } else {
+                        UnOp::Not
+                    };
+                    ExprKind::Unary { op, expr: x }
+                }
+                5 => ExprKind::MethodCall {
+                    recv: gen_expr(rng, ast, int, d),
+                    method: ident(int, "m"),
+                    args: vec![Arg {
+                        name: None,
+                        value: gen_expr(rng, ast, int, d),
+                    }],
+                },
+                6 => ExprKind::Index {
+                    base: gen_expr(rng, ast, int, d),
+                    index: gen_expr(rng, ast, int, d),
+                },
+                7 => ExprKind::If {
+                    cond: gen_expr(rng, ast, int, d),
+                    then: gen_expr(rng, ast, int, d),
+                    els: gen_expr(rng, ast, int, d),
+                },
+                8 => ExprKind::Lambda {
+                    params: vec![ident(int, "p")],
+                    body: gen_expr(rng, ast, int, d),
+                },
+                _ => ExprKind::Field {
+                    base: gen_expr(rng, ast, int, d),
+                    field: ident(int, "f"),
+                },
+            }
+        };
+        ast.alloc(kind, sp)
+    }
+
+    fn stmt(kind: StmtKind) -> Stmt {
+        Stmt {
+            kind,
+            span: Span::new(0, 0),
+        }
+    }
+
+    /// Generated trees print to text that parses back to the same tree:
+    /// the printer adds exactly the parentheses the tree needs.
+    #[test]
+    fn generated_trees_round_trip() {
+        let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+        for _ in 0..3000 {
+            let mut ast = Ast::default();
+            let mut int = Interner::new();
+            let a = gen_expr(&mut rng, &mut ast, &mut int, 4);
+            let b = gen_expr(&mut rng, &mut ast, &mut int, 4);
+            let target = ast.alloc(ExprKind::Name(ident(&mut int, "x")), Span::new(0, 0));
+            let body = Block {
+                stmts: vec![
+                    stmt(StmtKind::Assign {
+                        op: AssignOp::Set,
+                        target,
+                        value: a,
+                    }),
+                    stmt(StmtKind::Expr(b)),
+                ],
+                span: Span::new(0, 0),
+            };
+            let item = Item {
+                kind: ItemKind::Rule(RuleDecl {
+                    name: Some(("r".into(), Span::new(0, 0))),
+                    event: None,
+                    cond: None,
+                    body,
+                }),
+                attrs: Vec::new(),
+                doc: Some("Doc.\n\nMore.".into()),
+                is_pub: false,
+                span: Span::new(0, 0),
+            };
+            let items = vec![item];
+            let printed = Printer::new(&ast, &int, None).file(&items);
+            let mut ast2 = Ast::default();
+            let mut d = Diagnostics::new();
+            parse_file(&printed, 0, &mut ast2, &mut int, &mut d);
+            assert!(
+                !d.has_errors(),
+                "does not parse: {:?}\n{printed}",
+                d.list[0]
+            );
+            let before = canonical(&ast, &int, None, &items);
+            let after = canonical(&ast2, &int, None, &ast2.items);
+            assert_eq!(before, after, "\nprinted:\n{printed}");
+        }
+    }
+}

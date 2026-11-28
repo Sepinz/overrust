@@ -5,7 +5,15 @@ _Last updated: 2026-11-28._
 ## Working
 
 * Full pipeline: parse → type check/lower → optimise → allocate → count →
-  emit, plus the `overrust compile | check | stats` CLI.
+  emit, plus the `overrust compile | check | stats | fmt` CLI.
+* Source printer and formatter (`overrust fmt`, `--check`): comments,
+  literal spellings, parentheses and single blank lines survive; a
+  statement with a comment inside an expression is kept as written,
+  re-indented. The formatter reparses its output and refuses to write
+  anything whose tree or comments differ from the input. Tested on every
+  `.ovr` file in the repository (same compiled output, idempotent), on
+  generated trees (the printer adds exactly the parentheses a tree needs)
+  and in the fuzzer. 46 ms for the 200 KB, 1,000-rule workload.
 * Language: globals, player variables, `#[index]`, consts, enums, inlined
   functions, `#[subroutine]`, rules with events, filters and `when`,
   `if/while/loop/for/match/break/continue/return`, locals, compound
@@ -99,21 +107,19 @@ Order chosen by dependency: each step builds on the one before it.
 
 1. In game: calibration pack, checks A9 to A11, I5 element count. Then
    promote the flags that pass and re-tune outlining with real costs.
-2. Source printer (AST → OverRust text). The formatter, the decompiler
-   and the OverPy importer all end by printing OverRust, so they share it.
-3. Formatter (`overrust fmt`), lossless: comments survive.
-4. Workshop text parser → IR, then the decompiler (`overrust decompile`:
+2. ~~Source printer~~ and ~~formatter~~: done (2026-11-28).
+3. Workshop text parser → IR, then the decompiler (`overrust decompile`:
    IR → AST → printer). The parser also gives round-trip tests (compile,
    parse back, compare) and reads other tools' output.
-5. Simulator: an interpreter for the IR. Differential tests run each
+4. Simulator: an interpreter for the IR. Differential tests run each
    program with and without every optimisation and compare the traces,
    which is the strongest correctness check available outside the game.
-6. More optimisations, each judged by the simulator and the calibrated
+5. More optimisations, each judged by the simulator and the calibrated
    cost model: common subexpressions into ephemeral locals (needs an
    effect model of actions), single-use local substitution, `True`/`False`
    for 1/0 where only numbers are read (check A11), faster outlining.
-7. Language server (diagnostics, hover with Workshop signatures,
+6. Language server (diagnostics, hover with Workshop signatures,
    completion from the catalog, go-to-definition, formatting).
-8. OverPy import (translate `.opy` to `.ovr`).
-9. Large original game mode as a stress test, feeding missing features
+7. OverPy import (translate `.opy` to `.ovr`).
+8. Large original game mode as a stress test, feeding missing features
    and optimisation opportunities back into the compiler.

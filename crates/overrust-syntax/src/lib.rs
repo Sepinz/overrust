@@ -2,9 +2,12 @@
 
 pub mod ast;
 pub mod diag;
+pub mod doc;
+pub mod format;
 pub mod intern;
 pub mod lexer;
 pub mod parser;
+pub mod print;
 pub mod source;
 
 pub use diag::{DiagExt, Diagnostic, Diagnostics, Severity};

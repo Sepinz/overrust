@@ -44,7 +44,9 @@ impl<'a> Lowerer<'a> {
 
     pub fn stmt(&mut self, s: &overrust_syntax::ast::Stmt) {
         match &s.kind {
-            StmtKind::Let { name, ty, init } => self.let_stmt(*name, ty.as_ref(), *init, s.span),
+            StmtKind::Let { name, ty, init, .. } => {
+                self.let_stmt(*name, ty.as_ref(), *init, s.span)
+            }
             StmtKind::Assign { op, target, value } => self.assign(*op, *target, *value, s.span),
             StmtKind::Expr(e) => self.expr_stmt(*e),
             StmtKind::If { cond, then, els } => self.if_stmt(*cond, then, els.as_ref()),

@@ -14,11 +14,14 @@ overrust - a Rust-inspired language for the Overwatch Workshop
 
 USAGE:
     overrust <COMMAND> <FILE> [OPTIONS]
+    overrust fmt [--check] <FILE>...
 
 COMMANDS:
     compile   Compile to Workshop text (stdout, or -o FILE)
     check     Report diagnostics only
     stats     Compile and print element counts, variable use and timings
+    fmt       Format source files in place (`--check`: only report the
+              files that are not formatted; `-`: stdin to stdout)
 
 OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE
@@ -58,10 +61,34 @@ enum Parsed {
     Help,
     Version,
     ExperimentalHelp,
+    Fmt { files: Vec<PathBuf>, check: bool },
+}
+
+fn parse_fmt(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
+    let mut files = Vec::new();
+    let mut check = false;
+    for a in argv {
+        match a.as_str() {
+            "-h" | "--help" => return Ok(Parsed::Help),
+            "--check" => check = true,
+            s if s.starts_with('-') && s.len() > 1 => {
+                return Err(format!("unknown `fmt` option `{s}`"));
+            }
+            s => files.push(PathBuf::from(s)),
+        }
+    }
+    if files.is_empty() {
+        return Err("`fmt` needs at least one file (or `-` for stdin)".into());
+    }
+    Ok(Parsed::Fmt { files, check })
 }
 
 fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
-    let mut it = argv.into_iter();
+    let mut it = argv.into_iter().peekable();
+    if it.peek().is_some_and(|a| a == "fmt") {
+        it.next();
+        return parse_fmt(it);
+    }
     let mut cmd = None;
     let mut input = None;
     let mut output = None;
@@ -137,6 +164,7 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
 fn main() -> ExitCode {
     match parse_args(std::env::args().skip(1)) {
         Ok(Parsed::Run(a)) => run(&a),
+        Ok(Parsed::Fmt { files, check }) => fmt(&files, check),
         Ok(Parsed::Help) => {
             print!("{USAGE}");
             ExitCode::SUCCESS
@@ -197,6 +225,77 @@ fn run(args: &Args) -> ExitCode {
         Command::Stats => print_stats(&c, start.elapsed()),
     }
     ExitCode::SUCCESS
+}
+
+/// `overrust fmt`: formats each file in place, or with `check` lists the
+/// files that are not formatted. Exit status 1 when a file needs formatting
+/// (with `check`) or could not be formatted.
+fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
+    use overrust_syntax::format::{FormatError, format};
+    let mut failed = false;
+    let mut unformatted = 0usize;
+    for path in files {
+        let stdin = path.as_os_str() == "-";
+        let src = if stdin {
+            let mut s = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map(|_| s)
+        } else {
+            std::fs::read_to_string(path)
+        };
+        let src = match src {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: cannot read `{}`: {e}", path.display());
+                failed = true;
+                continue;
+            }
+        };
+        let out = match format(&src) {
+            Ok(s) => s,
+            Err(FormatError::Syntax(d)) => {
+                let mut sm = SourceMap::new();
+                sm.add(path.to_string_lossy().into_owned(), src);
+                let color = std::io::stderr().is_terminal();
+                for d in d.list.iter().filter(|d| d.severity == Severity::Error) {
+                    eprintln!("{}", render(d, &sm, RenderOptions { color }));
+                }
+                eprintln!(
+                    "error: `{}` has syntax errors; not formatted",
+                    path.display()
+                );
+                failed = true;
+                continue;
+            }
+            Err(FormatError::Unstable(why)) => {
+                eprintln!(
+                    "error: formatter bug on `{}`: {why}; the file was left unchanged                      (please report it)",
+                    path.display()
+                );
+                failed = true;
+                continue;
+            }
+        };
+        if stdin {
+            print!("{out}");
+            continue;
+        }
+        // Line endings are not a formatting difference.
+        if src.replace("\r\n", "\n") == out {
+            continue;
+        }
+        unformatted += 1;
+        if check {
+            println!("{}", path.display());
+        } else if let Err(e) = std::fs::write(path, &out) {
+            eprintln!("error: cannot write `{}`: {e}", path.display());
+            failed = true;
+        }
+    }
+    if failed || (check && unformatted > 0) {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }
 
 fn plural(n: usize) -> &'static str {
@@ -296,6 +395,17 @@ mod tests {
         assert!(matches!(args(""), Ok(Parsed::Help)));
         assert!(args("compile a.ovr --experimental nope").is_err());
         assert!(args("compile a.ovr --experimental").is_err());
+    }
+
+    #[test]
+    fn parses_fmt() {
+        let Ok(Parsed::Fmt { files, check }) = args("fmt --check a.ovr b.ovr") else {
+            panic!()
+        };
+        assert!(check);
+        assert_eq!(files, vec![PathBuf::from("a.ovr"), PathBuf::from("b.ovr")]);
+        assert!(args("fmt").is_err());
+        assert!(args("fmt --bogus a.ovr").is_err());
     }
 
     #[test]

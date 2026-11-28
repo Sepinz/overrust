@@ -190,6 +190,9 @@ pub struct MatchArm {
 pub enum StmtKind {
     Let {
         name: Ident,
+        /// Written `let mut`; locals are all mutable, so only the printer
+        /// reads this.
+        mutable: bool,
         ty: Option<Type>,
         init: Option<ExprId>,
     },

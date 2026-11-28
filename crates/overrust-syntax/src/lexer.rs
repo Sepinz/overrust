@@ -242,6 +242,10 @@ pub struct DocComment {
 pub struct Lexed {
     pub tokens: Vec<Token>,
     pub docs: Vec<DocComment>,
+    /// Every comment, doc comments included, as its full source span (from
+    /// `//` or `/*` to the end of the line or the closing `*/`), in order.
+    /// The formatter uses these; the parser ignores them.
+    pub comments: Vec<Span>,
 }
 
 /// Lexes `src` whose first byte has global offset `base`.
@@ -249,7 +253,10 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
     let bytes = src.as_bytes();
     let mut tokens = Vec::with_capacity(src.len() / 4 + 1);
     let mut docs = Vec::new();
-    let mut i = 0usize;
+    let mut comments = Vec::new();
+    // A UTF-8 byte-order mark (Windows editors and PowerShell pipes write
+    // one) is not part of the program.
+    let mut i = if src.starts_with('\u{feff}') { 3 } else { 0 };
     let n = bytes.len();
     let sp = |lo: usize, hi: usize| Span::new(base + lo as u32, base + hi as u32);
 
@@ -275,6 +282,7 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
                         span: sp(start + 3, i),
                     });
                 }
+                comments.push(sp(start, i));
                 continue;
             }
             if bytes[i + 1] == b'*' {
@@ -301,6 +309,7 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
                         .with_label("comment starts here"),
                     );
                 }
+                comments.push(sp(start, i));
                 continue;
             }
         }
@@ -393,7 +402,11 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
         kind: Tok::Eof,
         span: sp(n, n),
     });
-    Lexed { tokens, docs }
+    Lexed {
+        tokens,
+        docs,
+        comments,
+    }
 }
 
 fn lex_number(bytes: &[u8], i: &mut usize) {
@@ -504,6 +517,15 @@ mod tests {
         );
         assert_eq!(parse_number("1_000"), Some(1000.0));
         assert_eq!(parse_number("1.5e3"), Some(1500.0));
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_skipped() {
+        let mut d = Diagnostics::new();
+        let l = lex("\u{feff}rule", 0, &mut d);
+        assert!(!d.has_errors());
+        assert_eq!(l.tokens[0].kind, Tok::KwRule);
+        assert_eq!(l.tokens[0].span, Span::new(3, 7));
     }
 
     #[test]

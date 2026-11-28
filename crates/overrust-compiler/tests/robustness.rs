@@ -153,6 +153,22 @@ fn last_input_path() -> std::path::PathBuf {
     std::env::temp_dir().join("overrust-fuzz-last.ovr")
 }
 
+/// Compiled output with the names generated for unnamed rules (`file:line`)
+/// masked: formatting moves lines, and with them those names.
+fn mask_rule_lines(out: Option<String>, file: &str) -> Option<String> {
+    let out = out?;
+    let pat = format!("rule(\"{file}:");
+    let mut res = String::with_capacity(out.len());
+    let mut rest = out.as_str();
+    while let Some(i) = rest.find(&pat) {
+        res.push_str(&rest[..i + pat.len()]);
+        rest = rest[i + pat.len()..].trim_start_matches(|c: char| c.is_ascii_digit());
+        res.push('N');
+    }
+    res.push_str(rest);
+    Some(res)
+}
+
 fn compiles_without_panic(src: &str) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
         let _ = compile_str("fuzz.ovr", src, Options::default());
@@ -163,6 +179,20 @@ fn compiles_without_panic(src: &str) -> bool {
             ..Options::default()
         };
         let _ = compile_str("fuzz.ovr", src, all);
+        // The formatter never produces a different program.
+        match overrust_syntax::format::format(src) {
+            Ok(out) => {
+                let (a, _) = compile_str("fuzz.ovr", src, Options::default());
+                let (b, _) = compile_str("fuzz.ovr", &out, Options::default());
+                assert_eq!(
+                    mask_rule_lines(a.output, "fuzz.ovr"),
+                    mask_rule_lines(b.output, "fuzz.ovr"),
+                    "formatting changed the program"
+                );
+            }
+            Err(overrust_syntax::format::FormatError::Unstable(e)) => panic!("formatter: {e}"),
+            Err(overrust_syntax::format::FormatError::Syntax(_)) => {}
+        }
     }))
     .is_ok()
 }
