@@ -303,7 +303,7 @@ mod tests {
         let Ok(Parsed::Run(a)) = args("compile a.ovr --experimental all") else {
             panic!()
         };
-        assert!(a.opts.experimental.enabled().is_empty());
+        assert_eq!(a.opts.experimental.enabled(), vec!["is-dead", "outline"]);
         // Flags promoted to defaults are no longer accepted.
         assert!(args("compile a.ovr --experimental shared-temps").is_err());
         assert!(matches!(

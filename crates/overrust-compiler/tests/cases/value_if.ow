@@ -4,21 +4,6 @@ variables
 		0: s
 }
 
-rule("OverRust: initialize player variables")
-{
-	event
-	{
-		Ongoing - Each Player;
-		All;
-		All;
-	}
-
-	actions
-	{
-		Event Player.s = 0;
-	}
-}
-
 rule("values")
 {
 	event

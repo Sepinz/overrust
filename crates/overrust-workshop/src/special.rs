@@ -35,7 +35,7 @@ special! {
         append_to_array, up, down, left, right, forward, backward, abs, min, max,
         number, all_players, evaluate_once, workshop_setting_integer, workshop_setting_real,
         workshop_setting_combo, first_of, last_of, random_integer, random_real,
-        random_value_in_array,
+        random_value_in_array, is_alive, is_dead,
     }
     actions {
         wait, abort, abort_if, r#loop, loop_if, skip, skip_if, r#if, else_if, r#else, end,

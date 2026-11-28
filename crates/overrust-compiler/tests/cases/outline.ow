@@ -1,0 +1,113 @@
+variables
+{
+	global:
+		0: a
+		1: b
+
+	player:
+		0: hp
+}
+
+subroutines
+{
+	0: _outline0
+}
+
+rule("one")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Dead(Event Player) == True;
+	}
+
+	actions
+	{
+		Event Player.hp = 0;
+		Call Subroutine(_outline0);
+		Global.a += 1;
+	}
+}
+
+rule("two")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.a > 3;
+	}
+
+	actions
+	{
+		Call Subroutine(_outline0);
+		Global.b += 1;
+	}
+}
+
+rule("three")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.b > 3;
+	}
+
+	actions
+	{
+		If(Global.a == Global.b);
+			Call Subroutine(_outline0);
+		End;
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("waits stay")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Global.a = 1;
+		Wait(1, Ignore Condition);
+		Global.a = 1;
+		Wait(1, Ignore Condition);
+		Global.a = 1;
+	}
+}
+
+rule("_outline0")
+{
+	event
+	{
+		Subroutine;
+		_outline0;
+	}
+
+	actions
+	{
+		Small Message(Event Player, Custom String("down: {0} {1}", Global.a, Global.b));
+		Play Effect(All Players(All Teams), Good Pickup Effect, Color(Yellow), Position Of(Event Player), 1);
+	}
+}

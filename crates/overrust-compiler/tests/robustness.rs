@@ -156,6 +156,13 @@ fn last_input_path() -> std::path::PathBuf {
 fn compiles_without_panic(src: &str) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
         let _ = compile_str("fuzz.ovr", src, Options::default());
+        // Every experimental optimisation, and the portable output.
+        let all = Options {
+            experimental: overrust_compiler::experimental::Experimental::all(),
+            portable: true,
+            ..Options::default()
+        };
+        let _ = compile_str("fuzz.ovr", src, all);
     }))
     .is_ok()
 }

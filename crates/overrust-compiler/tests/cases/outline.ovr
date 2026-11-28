@@ -1,0 +1,36 @@
+//@ experimental: outline, is-dead
+// Repeated action sequences move into generated subroutines; sequences
+// with a wait stay where they are. `!is_alive` becomes `Is Dead`.
+global a: Number = 0;
+global b: Number = 0;
+player hp: Number = 0;
+
+rule "one" on each_player(team: All, player: All) when !event_player().is_alive() {
+    hp = 0;
+    small_message(event_player(), format!("down: {} {}", a, b));
+    play_effect(all_players(), PlayEffect::GoodPickupEffect, Color::Yellow, event_player().position(), 1);
+    a += 1;
+}
+
+rule "two" on each_player(team: All, player: All) when a > 3 {
+    small_message(event_player(), format!("down: {} {}", a, b));
+    play_effect(all_players(), PlayEffect::GoodPickupEffect, Color::Yellow, event_player().position(), 1);
+    b += 1;
+}
+
+rule "three" on each_player(team: All, player: All) when b > 3 {
+    if a == b {
+        small_message(event_player(), format!("down: {} {}", a, b));
+        play_effect(all_players(), PlayEffect::GoodPickupEffect, Color::Yellow, event_player().position(), 1);
+    }
+    wait(1);
+}
+
+rule "waits stay" {
+    wait(1);
+    a = 1;
+    wait(1);
+    a = 1;
+    wait(1);
+    a = 1;
+}

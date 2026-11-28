@@ -8,21 +8,6 @@ variables
 		0: kills
 }
 
-rule("OverRust: initialize player variables")
-{
-	event
-	{
-		Ongoing - Each Player;
-		All;
-		All;
-	}
-
-	actions
-	{
-		Event Player.kills = 0;
-	}
-}
-
 rule("Count kills")
 {
 	event

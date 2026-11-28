@@ -16,6 +16,7 @@
 //!
 //! Because expressions are hash-consed, folding is memoised per node.
 
+use crate::experimental::Experimental;
 use overrust_catalog::{Tags, ValueId, catalog};
 use overrust_syntax::FxHashMap;
 use overrust_workshop::build::Builder;
@@ -85,12 +86,18 @@ fn boolean(b: &Builder, e: ExprId) -> Option<bool> {
 
 /// Folds a single expression (used for constants during lowering).
 pub fn fold_expr(b: &mut Builder, e: ExprId) -> ExprId {
+    fold_expr_with(b, e, Experimental::default())
+}
+
+/// Folds a single expression with the given experimental rewrites.
+pub fn fold_expr_with(b: &mut Builder, e: ExprId, x: Experimental) -> ExprId {
     let mut memo = FxHashMap::default();
-    Folder { memo: &mut memo }.fold(b, e)
+    Folder { memo: &mut memo, x }.fold(b, e)
 }
 
 struct Folder<'m> {
     memo: &'m mut FxHashMap<ExprId, ExprId>,
+    x: Experimental,
 }
 
 /// Applies a binary float operation in both 32- and 64-bit precision and
@@ -153,7 +160,7 @@ impl Folder<'_> {
                 } else {
                     b.value(v, &new_args)
                 };
-                simplify(b, e).unwrap_or(e)
+                simplify(b, e, self.x).unwrap_or(e)
             }
             _ => e,
         }
@@ -224,11 +231,11 @@ fn fold_vector_arith(b: &mut Builder, v: ValueId, args: &[ExprId]) -> Option<Exp
     // `+ 0.0` turns -0 into 0.
     let comps: Vec<ExprId> = out.iter().map(|&c| b.num(c + 0.0)).collect();
     let e = b.value(sp.vector, &comps);
-    Some(simplify(b, e).unwrap_or(e))
+    Some(simplify(b, e, Experimental::default()).unwrap_or(e))
 }
 
 /// One local rewrite step; returns `None` if nothing applies.
-fn simplify(b: &mut Builder, e: ExprId) -> Option<ExprId> {
+fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
     let sp = b.sp;
     let Expr::Value(v, args) = b.get(e).clone() else {
         return None;
@@ -310,6 +317,15 @@ fn simplify(b: &mut Builder, e: ExprId) -> Option<ExprId> {
         match b.get(inner).clone() {
             // !!x == x (operands of `!` are type-checked as Bool)
             Expr::Value(w, iargs) if w == sp.not => return Some(iargs[0]),
+            // !Is Alive(p) == Is Dead(p), and back (experimental, check A9).
+            Expr::Value(w, iargs) if x.is_dead && (w == sp.is_alive || w == sp.is_dead) => {
+                let other = if w == sp.is_alive {
+                    sp.is_dead
+                } else {
+                    sp.is_alive
+                };
+                return Some(b.value(other, &iargs));
+            }
             // !(a == b) == (a != b), and vice versa: valid for every type.
             Expr::Value(w, iargs) if w == sp.compare => {
                 let op = op_ident(b, iargs[1])?;
@@ -430,10 +446,10 @@ fn op_ident(b: &Builder, lit: ExprId) -> Option<&'static str> {
 // ------------------------------------------------------------ statements
 
 /// Optimises all rules in place.
-pub fn optimize(b: &mut Builder, rules: &mut [Rule]) {
+pub fn optimize(b: &mut Builder, rules: &mut [Rule], x: Experimental) {
     let mut memo = FxHashMap::default();
     for r in rules.iter_mut() {
-        let mut f = Folder { memo: &mut memo };
+        let mut f = Folder { memo: &mut memo, x };
         let mut conds = Vec::with_capacity(r.conditions.len());
         for &c in &r.conditions {
             let c = f.fold(b, c);

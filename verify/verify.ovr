@@ -66,6 +66,7 @@ global after_return: Number = 0;
 global rule_dmg: Number = 0;
 global sub_dmg: Number = 0;
 global sub_victim_ok: Number = 0;
+global inner_dmg: Number = 0;
 
 // Never written anywhere: checks that globals start at 0 (A2).
 global never_written: Number;
@@ -140,17 +141,25 @@ rule "probe: took damage" on took_damage(team: All, player: All) {
     rule_dmg = event_damage();
     sub_dmg = 0;
     sub_victim_ok = 0;
+    inner_dmg = 0;
     event_values_sub();
 }
 
 // A10: a subroutine called from an event rule sees that rule's event
-// values (Event Damage, Victim, Event Player).
+// values (Event Damage, Victim, Event Player), also in a subroutine it
+// calls in turn.
 #[subroutine(player)]
 fn event_values_sub() {
     sub_dmg = event_damage();
     if victim() == event_player() {
         sub_victim_ok = 1;
     }
+    event_values_inner();
+}
+
+#[subroutine(player)]
+fn event_values_inner() {
+    inner_dmg = event_damage();
 }
 
 rule "probe: received healing" on received_healing(team: All, player: All) {
@@ -336,8 +345,9 @@ rule "OverRust verification" {
     report(30, 262144, "A9  Is Dead(p) == !Is Alive(p)", dead_bot && live_host && null_player,
         format!("dead bot: {}   live player: {}   null: {}", dead_bot, live_host, null_player));
     if probe_damage == 1 {
-        report(31, 524288, "A10 subroutine sees the event values", sub_dmg == rule_dmg && sub_dmg > 0 && sub_victim_ok == 1,
-            format!("damage in rule: {}   in subroutine: {}   victim: {}", rule_dmg, sub_dmg, sub_victim_ok));
+        report(31, 524288, "A10 subroutine sees the event values",
+            sub_dmg == rule_dmg && inner_dmg == rule_dmg && sub_dmg > 0 && sub_victim_ok == 1,
+            format!("damage in rule: {}   subroutine: {}   nested: {}   victim: {}", rule_dmg, sub_dmg, inner_dmg, sub_victim_ok));
     } else {
         inconclusive(31, "A10 subroutine event values: no damage event fired", "");
     }

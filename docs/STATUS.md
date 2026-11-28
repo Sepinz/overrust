@@ -18,14 +18,22 @@ _Last updated: 2026-11-28._
   code after `Abort`, per-rule local slot sharing, and, verified in game on
   2026-11-28: omitting the `End` of `If`/`Else` blocks that close a rule (A7; loops
   always keep theirs, since their `End` jumps back),
-  dropping zero initialisers of globals (A2), named vector constants (A3),
+  dropping zero initialisers of globals (A2) and of player variables
+  (P1), named vector constants (A3),
   `x[0]` → `First Of` (A4), folding division/modulo by zero (A5) and
   out-of-range indexing (A6), writing integer constants into format
   strings (A8), and folding negative modulo with truncation (I1).
 * Cross-rule shared temporaries: locals not live across a wait share
   variables across rules (verified in game, check A1, 2026-11-28).
-* Experimental optimisations (`--experimental`): none at the moment; new
-  optimisations that rest on unverified game behaviour start there.
+* Experimental optimisations (`--experimental`):
+  * `is-dead` (check A9): `!is_alive(p)` → `Is Dead(p)`.
+  * `outline` (check A10): action sequences that repeat move into generated
+    subroutines when that saves elements (`src/outline.rs`). Measured:
+    1,000-rule benchmark 24,638 → 14,609 elements, King of the Hill 786 →
+    785, verify mode 2,195 → 2,133. A property test outlines random
+    programs, inlines the calls back and requires the original program.
+* `--portable`: output WrightKit also reads (every `End`, no `^=`);
+  `bench/wright_check.py` checks every test program in that mode.
 * `continue` never emits the Workshop `Continue`, which hangs inside an
   `If` (found in game, 2026-11-28): the statements after an `if` that
   continues move into the branches that fall through.
@@ -66,7 +74,11 @@ passed): `-7 % 3` is -1 (truncated), `16777216 + 1` is 16777216 (32-bit
 numbers), `sqrt(-4)` is 0, `0.1 * 3` displays as 0.30. `Damage` and
 `Heal` with no source change health but fire no event; with a player as
 the source they fire, after the rule waits (A1 passed, 22 of 22 checks).
-Still open: how the I5 element count compares with the editor's.
+Still open: how the I5 element count compares with the editor's, and the
+calibration pack (`verify/calibration/`, five pastes) that measures the
+real cost of twelve constructs. Every element figure in this repository
+comes from the cost model until then. WrightKit's model agrees with ours
+on the calibration files but counts 9 fewer on King of the Hill.
 
 Still checked only by hand: whether every golden output imports without
 errors (paste `tests/cases/*.ow`).
@@ -78,14 +90,12 @@ errors (paste `tests/cases/*.ow`).
   across the function and is conservative.
 * Expression functions duplicate expensive arguments when inlined.
 * A single-use local is still stored in a variable (it could be substituted).
-* `!is_alive(p)` is not rewritten to `is_dead(p)`: whether the two agree
-  for players that do not exist is unverified.
 * No localisation: output uses English Workshop names.
 * `E0500` (out of variables) does not yet point at the locals responsible.
 
 ## Roadmap (in priority order)
 
-1. Compare the I5 element-count prediction with the Workshop editor.
+1. In game: calibration pack, checks A9 to A11, I5 element count.
 2. Benchmarks against OverPy 9.7.x (compile time, RSS, element count of
    equivalent programs); harness in `bench/`.
 3. Single-use local substitution; common

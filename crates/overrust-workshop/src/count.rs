@@ -145,6 +145,14 @@ impl<'a> Counter<'a> {
         }
     }
 
+    /// Elements of a statement list in the middle of a rule (every `End`
+    /// written).
+    pub fn stmts(&self, b: &[Stmt]) -> u32 {
+        let mut c = Counts::default();
+        self.block(b, &mut c, false);
+        c.elements
+    }
+
     pub fn rule(&self, r: &Rule) -> Counts {
         let mut c = Counts::default();
         if r.disabled {

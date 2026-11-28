@@ -6,21 +6,37 @@
 
 /// Switches for optimisations that depend on unverified assumptions.
 ///
-/// Every optimisation added so far has passed its check in game
-/// (2026-11-28) and is on by default: shared temporaries (A1), zero
-/// initialisers (A2), named vectors (A3), `First Of` (A4), division by
-/// zero (A5), out-of-range indexing (A6), omitted `End`s (A7), numbers in
-/// format strings (A8). New unverified optimisations get a field here, an
-/// entry in [`FLAGS`] and a check in `verify/`.
+/// Promoted to defaults after passing in game (2026-11-28): shared
+/// temporaries (A1), zero initialisers (A2), named vectors (A3), `First Of`
+/// (A4), division by zero (A5), out-of-range indexing (A6), omitted `End`s
+/// (A7), numbers in format strings (A8). A new unverified optimisation gets
+/// a field here, an entry in [`FLAGS`] and a check in `verify/`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Experimental {}
+pub struct Experimental {
+    /// Rewrite `Not(Is Alive(p))` to `Is Dead(p)` and back. Assumes they
+    /// agree for every player, null included.
+    pub is_dead: bool,
+    /// Move action sequences that repeat into generated subroutines.
+    /// Assumes a subroutine sees the calling rule's event values.
+    pub outline: bool,
+}
 
 /// `(flag name, verification check id, description)`.
-pub const FLAGS: &[(&str, &str, &str)] = &[];
+pub const FLAGS: &[(&str, &str, &str)] = &[
+    ("is-dead", "A9", "rewrite Not(Is Alive(p)) as Is Dead(p)"),
+    (
+        "outline",
+        "A10",
+        "move repeated action sequences into subroutines",
+    ),
+];
 
 impl Experimental {
     pub fn all() -> Self {
-        Experimental {}
+        Experimental {
+            is_dead: true,
+            outline: true,
+        }
     }
 
     /// Enables a flag by name (`all` enables every flag). Returns false for
@@ -28,6 +44,8 @@ impl Experimental {
     pub fn enable(&mut self, name: &str) -> bool {
         match name {
             "all" => *self = Self::all(),
+            "is-dead" => self.is_dead = true,
+            "outline" => self.outline = true,
             _ => return false,
         }
         true
@@ -35,7 +53,13 @@ impl Experimental {
 
     /// Names of the enabled flags.
     pub fn enabled(&self) -> Vec<&'static str> {
-        Vec::new()
+        let on = [self.is_dead, self.outline];
+        FLAGS
+            .iter()
+            .zip(on)
+            .filter(|(_, on)| *on)
+            .map(|((n, _, _), _)| *n)
+            .collect()
     }
 }
 

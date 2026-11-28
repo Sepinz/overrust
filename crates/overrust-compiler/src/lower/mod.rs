@@ -1265,9 +1265,10 @@ impl<'a> Lowerer<'a> {
                         _ => {}
                     }
                 }
-                // Global variables start at 0 (verified in game, check
-                // A2), making a zero initialiser redundant.
-                if global && matches!(self.b.get(v), Expr::Num(n) if *n == 0.0) {
+                // Variables start at 0, making a zero initialiser
+                // redundant: globals (verified in game, check A2) and the
+                // variables of a player who joins (check P1).
+                if matches!(self.b.get(v), Expr::Num(n) if *n == 0.0) {
                     continue;
                 }
                 any = true;

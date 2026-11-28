@@ -29,21 +29,6 @@ rule("OverRust: initialize globals")
 	}
 }
 
-rule("OverRust: initialize player variables")
-{
-	event
-	{
-		Ongoing - Each Player;
-		All;
-		All;
-	}
-
-	actions
-	{
-		Event Player.kills = 0;
-	}
-}
-
 disabled rule("Disabled")
 {
 	event

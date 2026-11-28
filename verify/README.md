@@ -86,7 +86,7 @@ number says which checks failed. `0` means everything passed.
 | A6 | 32 | Reading past the end of an array gives 0. |
 | A8 | 131072 | Whole numbers display without decimals (`100`, `-7`). |
 | A9 | 262144 | `Is Dead(p)` equals `Not(Is Alive(p))` for a dead bot, a live player and null. |
-| A10 | 524288 | A subroutine called from a damage rule sees that rule's `Event Damage` and `Victim`. |
+| A10 | 524288 | A subroutine called from a damage rule sees that rule's `Event Damage` and `Victim`, and so does a subroutine it calls. |
 | A11 | 1048576 | `True`, `False` and `Null` act as 1, 0 and 0 in arithmetic and in comparisons with numbers. |
 | E1 | 64 | Setting and reading a variable of a player stored in a variable works. |
 | P1 | 128 | A new bot in a reused slot starts with its variables at 0. |

@@ -8,6 +8,7 @@ pub mod defaults;
 pub mod experimental;
 pub mod lower;
 pub mod opt;
+mod outline;
 pub mod types;
 
 use overrust_syntax::ast::{Ast, ItemKind};
@@ -157,7 +158,7 @@ pub fn compile(
 
     let t = Instant::now();
     if opts.optimize {
-        opt::optimize(&mut lowered.b, &mut lowered.rules);
+        opt::optimize(&mut lowered.b, &mut lowered.rules, opts.experimental);
     }
     timings.optimize = t.elapsed();
 
@@ -173,6 +174,9 @@ pub fn compile(
     prog.rules = std::mem::take(&mut lowered.rules);
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
+    if opts.optimize && opts.experimental.outline {
+        outline::outline(&mut prog);
+    }
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
     let counts = count(&prog);
