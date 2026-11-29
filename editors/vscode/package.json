@@ -99,7 +99,7 @@
         "overrust.path": {
           "type": "string",
           "default": "overrust",
-          "description": "The overrust executable: a name on PATH or a full path."
+          "description": "The overrust executable: a name on PATH or a full path. Left at `overrust`, the binary bundled with the extension is used when there is one, else overrust on PATH."
         },
         "overrust.goal": {
           "type": "string",

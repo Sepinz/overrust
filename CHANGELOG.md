@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to OverRust. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
+follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
+version may change the language.
+
+## [0.1.0] - Unreleased
+
+The first public alpha.
+
+### Language
+
+* Global and player variables, `#[index(n)]`, constants, enums, inlined
+  functions with early `return`, `#[subroutine]` functions, rules with
+  events, filters and `when` conditions, `mod` files.
+* `if`, `while`, `loop`, `for` over ranges and arrays, `match` statements
+  and expressions, `break`, `continue`, compound assignment, 2D arrays,
+  closures over arrays (`filter`, `map`, `sorted`, `all`, `any`, ...),
+  method syntax, named and default arguments, `format!`, Unicode
+  escapes, statement comments and `#[disabled]`.
+* Static types for numbers, vectors, players, arrays, enums and the
+  Workshop's constant types.
+
+### Compiler
+
+* Workshop text in the game's own infix form, or `--verbose-syntax` and
+  `--portable` for other tools.
+* Default optimisations whose game behaviour passed the in-game
+  verification mode: constant folding, dead code and branch removal,
+  pooled local variables, dropped `End`s and zero initialisers, and more.
+  Unverified ones stay behind `--experimental` (`overrust --experimental
+  help`).
+* An element count that matched the game's editor on every calibration
+  paste, and errors for the Workshop's limits.
+* Checks on what reaches the game: event values in the wrong event,
+  `settings` names, Workshop extensions, unused variables.
+
+### Tools
+
+* `check`, `stats`, `simulate` (headless runs), `cost` (profiler),
+  `compare` (first difference in behaviour between two programs), `fmt`.
+* `decompile`: Workshop text copied from the game to OverRust. OverPy
+  projects compile directly (`compile main.opy`) or translate
+  (`migrate`).
+* `overrust help <command>`, `-` for standard input,
+  `--message-format json`.
+* Language server (`overrust lsp`) and a VS Code extension that bundles
+  the binary.
+* A reference of every action, value, constant and event, generated from
+  the catalog (`docs/reference/`).
+
+[0.1.0]: https://github.com/overrust/overrust/releases/tag/v0.1.0

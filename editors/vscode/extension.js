@@ -4,19 +4,34 @@
 
 const vscode = require('vscode');
 const { execFile } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 const { LanguageClient } = require('vscode-languageclient/node');
 
 let client;
 let output;
+let extensionPath;
 
 function config() {
   return vscode.workspace.getConfiguration('overrust');
 }
 
+/**
+ * The overrust executable: `overrust.path` when the user set it, else the
+ * binary bundled in the extension (`bin/`), else `overrust` on PATH.
+ * @returns {string}
+ */
+function command() {
+  const set = config().get('path');
+  if (set && set !== 'overrust') return set;
+  const exe = process.platform === 'win32' ? 'overrust.exe' : 'overrust';
+  const bundled = extensionPath && path.join(extensionPath, 'bin', exe);
+  return bundled && fs.existsSync(bundled) ? bundled : 'overrust';
+}
+
 function startClient(context) {
-  const command = config().get('path');
-  const server = { command, args: ['lsp'] };
+  const exe = command();
+  const server = { command: exe, args: ['lsp'] };
   client = new LanguageClient(
     'overrust',
     'OverRust',
@@ -31,7 +46,7 @@ function startClient(context) {
   );
   return client.start().catch((e) => {
     vscode.window.showErrorMessage(
-      `Could not start the OverRust language server (${command} lsp): ${e.message}. ` +
+      `Could not start the OverRust language server (${exe} lsp): ${e.message}. ` +
         'Install overrust or set "overrust.path".'
     );
   });
@@ -48,7 +63,7 @@ async function runOnActive(args) {
   const file = editor.document.uri.fsPath;
   return new Promise((resolve) => {
     execFile(
-      config().get('path'),
+      command(),
       [...args, file],
       // A hung or runaway run is stopped after two minutes.
       { cwd: path.dirname(file), maxBuffer: 64 << 20, timeout: 120000, killSignal: 'SIGKILL' },
@@ -86,6 +101,7 @@ async function report(cmd) {
 }
 
 function activate(context) {
+  extensionPath = context.extensionPath;
   output = vscode.window.createOutputChannel('OverRust');
   context.subscriptions.push(
     output,

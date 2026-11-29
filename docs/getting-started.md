@@ -4,8 +4,23 @@ From nothing to a program running in Overwatch in about ten minutes.
 
 ## 1. Install
 
-OverRust is one executable with no runtime. Build it with Rust 1.85 or
-newer:
+OverRust is one executable with no runtime.
+
+**With VS Code** (the easiest way): download the `.vsix` for your system
+(`win32-x64`, `linux-x64`, `darwin-arm64` or `darwin-x64`) from the
+[releases page](https://github.com/overrust/overrust/releases) and
+install it with *Extensions > ... > Install from VSIX*, or
+`code --install-extension overrust-win32-x64.vsix`. The compiler is
+inside; nothing else to install. You get errors as you type, hover,
+completion, go to definition, rename and formatting, plus a command that
+compiles and copies the result for the game.
+
+**For the command line**: download the archive for your system from the
+same page, unpack it and put `overrust` (`overrust.exe` on Windows) on
+your `PATH`. `overrust --version` should answer. `SHA256SUMS.txt` on the
+release lists each file's checksum.
+
+**From source**, with Rust 1.85 or newer:
 
 ```text
 git clone https://github.com/overrust/overrust
@@ -13,13 +28,8 @@ cd overrust
 cargo build --release        # target/release/overrust(.exe)
 ```
 
-Put `target/release` on your `PATH`, or copy the executable somewhere that
-is. `overrust --version` should answer.
-
-For the editor, install the VS Code extension in
-[editors/vscode](../editors/vscode/README.md). It gives you errors as you
-type, hover, completion, go to definition, rename and formatting, plus a
-command that compiles and copies the result for the game.
+The extension finds a compiler on your `PATH` when it has none bundled;
+`overrust.path` names another one.
 
 ## 2. A first program
 

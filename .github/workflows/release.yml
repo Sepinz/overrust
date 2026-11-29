@@ -1,0 +1,84 @@
+name: Release
+
+# Pushing a tag `v*` builds the binaries and the VS Code extension for each
+# platform and drafts a GitHub release with them. The draft is published
+# by hand after a look.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, vscode: win32-x64, exe: overrust.exe }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, vscode: linux-x64, exe: overrust }
+          - { os: macos-latest, target: aarch64-apple-darwin, vscode: darwin-arm64, exe: overrust }
+          - { os: macos-latest, target: x86_64-apple-darwin, vscode: darwin-x64, exe: overrust }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --locked -p overrust-cli --target ${{ matrix.target }}
+      - name: Archive the binary
+        shell: bash
+        run: |
+          name=overrust-${GITHUB_REF_NAME}-${{ matrix.target }}
+          mkdir -p dist/$name
+          cp target/${{ matrix.target }}/release/${{ matrix.exe }} dist/$name/
+          cp README.md LICENSE-MIT LICENSE-APACHE CHANGELOG.md dist/$name/
+          cd dist
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            7z a $name.zip $name >/dev/null
+          else
+            tar czf $name.tar.gz $name
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Package the extension with the binary
+        shell: bash
+        working-directory: editors/vscode
+        run: |
+          npm ci
+          mkdir -p bin
+          cp ../../target/${{ matrix.target }}/release/${{ matrix.exe }} bin/
+          npx @vscode/vsce package --target ${{ matrix.vscode }} -o ../../dist/overrust-${{ matrix.vscode }}.vsix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.vsix
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --prerelease \
+            --title "OverRust $GITHUB_REF_NAME" \
+            --notes "See CHANGELOG.md for what is in this release."

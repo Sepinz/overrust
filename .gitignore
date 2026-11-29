@@ -9,3 +9,4 @@
 .wright/
 /editors/vscode/node_modules
 *.vsix
+/editors/vscode/bin

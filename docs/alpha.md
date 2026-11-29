@@ -86,33 +86,46 @@ building eight modes, real-world Workshop exports) and by me.
 
 ### 5. Developer experience and documentation
 
-* There is no reference for action, value and enum names (they live only
-  in `catalog/*.def`), and the language guide is 128 lines.
-* Diagnostics:
-  * cascading errors after the first;
-  * missing "did you mean" for events and filters;
-  * `=` in `when`;
-  * format-argument wording;
-  * no list of valid enum variants.
-* CLI:
-  * `compile --help` shows the global help;
-  * `overrust help` is unknown;
-  * `compile -` does not read stdin;
-  * options that do not apply are accepted silently;
-  * there is no JSON output for editors and CI.
-* The README is out of date: it still says "not verified in game" and
-  gives the wrong binary size.
-* `cost` output uses internal jargon.
+* Done:
+  * [docs/reference/](reference/) lists every action, value, constant and
+    event, generated from the catalog and kept current by
+    `tests/reference.rs`.
+  * The language guide covers how rules run, arguments that keep
+    evaluating, modules, the Workshop's limits and existing Workshop code.
+  * Diagnostics: "did you mean" for event short names and swapped letters
+    (`Rigth`); `=` in a condition reported with the fix, once per
+    condition, and parsing goes on; format arguments counted from 1 and
+    reported once; a small enum's variants listed; `m::x` for a module
+    item explained; no second error on an argument that already failed.
+    Cascades were checked on the common mistakes: none other found.
+  * CLI: `overrust help <command>` and `<command> --help`; `-` reads
+    stdin (Workshop text is recognised); options a command does not take
+    are errors; `--message-format json`.
+  * README refreshed with measured figures; `cost` wording.
+  * A bug found on the way: two calls of an early-returning function in
+    one expression (`f(0) + f(1)`) shared one result variable, so both
+    read the last result. Fixed for every value computed ahead of the
+    statement that uses it, and covered by the behaviour checks.
 
-### 6. Distribution (blocker)
+### 6. Distribution
 
-* No install path without Rust: no prebuilt binaries, no release
-  workflow, and the VS Code extension needs the binary on `PATH`.
-* No LICENSE files, though the manifests declare MIT OR Apache-2.0.
-  This makes `vsce` stop.
-* No CI.
-* No CHANGELOG.
-* No public repository yet: the URL in the docs is a placeholder.
+* Done:
+  * `LICENSE-MIT` and `LICENSE-APACHE`; `CHANGELOG.md`.
+  * CI (`.github/workflows/ci.yml`): format, clippy, the tests and the
+    performance baseline on Windows, Linux and macOS, a build with Rust
+    1.85, and the extension's grammar and server tests.
+  * Releases (`release.yml`): a tag `v*` builds the binary for Windows,
+    Linux and both Macs, packages a `.vsix` per platform with the binary
+    inside, and drafts a GitHub release with checksums.
+  * The extension uses its bundled binary when `overrust.path` is left at
+    its default. Packaging was checked here: the `.vsix` holds
+    `bin/overrust.exe` and the license.
+  * Install instructions in the getting-started guide and the
+    extension's README.
+* Waiting:
+  * a public repository: the URL in the docs and manifests is a
+    placeholder, and CI has not run yet. The Linux and macOS builds are
+    untested until it does.
 
 ## Deliberately after the alpha
 
@@ -136,6 +149,6 @@ Documented as limitations, not hidden:
 | B | Correctness | Simulator joins once; event-value warnings with precise spans; dead stores dropped (done; null/"" initialisers wait for G) |
 | C | Language | Done: early `return`, `match` expressions, 2D assignment, attribute and escape fixes. Subroutine parameters and structs deferred |
 | D | Checked output | Done: settings names and extensions checked. Game strings and setting keys wait for G |
-| E | Developer experience | Generated API reference, full language guide, diagnostic and CLI fixes, JSON diagnostics, README refreshed |
-| F | Distribution | LICENSE, CHANGELOG, CI on Windows, Linux and macOS, release builds, a `.vsix` that bundles the binary, install docs |
+| E | Developer experience | Done: generated API reference, fuller language guide, diagnostic and CLI fixes, JSON diagnostics, README refreshed |
+| F | Distribution | Done but for the repository: LICENSE, CHANGELOG, CI on Windows, Linux and macOS, release builds, a `.vsix` that bundles the binary, install docs |
 | G | Qualification | Every golden output pasted in game, the real-world corpus green, a new user's walkthrough clean, then tag v0.1.0 |

@@ -30,22 +30,29 @@ editor and the compiler always agree.
 
 ## Install
 
-1. Build or download `overrust` and put it on your `PATH` (or set
-   `overrust.path` to its full path).
-2. Build and install the extension:
+Download the `.vsix` for your system from the
+[releases page](https://github.com/overrust/overrust/releases) and run
+`code --install-extension overrust-<platform>.vsix` (or *Extensions >
+... > Install from VSIX*). It bundles the compiler.
 
-   ```text
-   cd editors/vscode
-   npm install
-   npx @vscode/vsce package
-   code --install-extension overrust-0.1.0.vsix
-   ```
+To build it yourself, with `overrust` on your `PATH` (or `overrust.path`
+set to it):
+
+```text
+cd editors/vscode
+npm install
+npx @vscode/vsce package
+code --install-extension overrust-0.1.0.vsix
+```
+
+A copy of the binary in `editors/vscode/bin/` before packaging is
+bundled, as the release workflow does.
 
 ## Settings
 
 | Setting | Default | |
 |---|---|---|
-| `overrust.path` | `overrust` | The executable. |
+| `overrust.path` | `overrust` | The executable. Left at `overrust`, the bundled one is used if there is one, else `overrust` on `PATH`. |
 | `overrust.goal` | `balanced` | `--goal` for *Compile and Copy*. |
 | `overrust.overpy` | `true` | Check OverPy (`.opy`) files too (restart the extension after changing it). |
 | `overrust.simulateSeconds` | `10` | Game seconds *Simulate* and *Cost Profile* run. |
