@@ -129,6 +129,8 @@ pub struct Catalog {
     enum_by_name: FxHashMap<&'static str, EnumId>,
     event_by_ident: FxHashMap<&'static str, EventId>,
     event_by_wname: FxHashMap<&'static str, EventId>,
+    /// The Workshop extension a variant needs (`# ext:` in the sources).
+    extensions: FxHashMap<(u16, u16), &'static str>,
 }
 
 impl Catalog {
@@ -140,6 +142,10 @@ impl Catalog {
     }
     pub fn enum_(&self, id: EnumId) -> &Enum {
         &self.enums[id.0 as usize]
+    }
+    /// The Workshop extension variant `v` of enum `e` needs, if any.
+    pub fn extension_of(&self, e: EnumId, v: u16) -> Option<&'static str> {
+        self.extensions.get(&(e.0, v)).copied()
     }
     pub fn event(&self, id: EventId) -> &Event {
         &self.events[id.0 as usize]

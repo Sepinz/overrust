@@ -71,10 +71,18 @@ building eight modes, real-world Workshop exports) and by me.
 
 ### 4. Checking what reaches the game
 
-* `settings {}` is copied verbatim: a misspelt setting, map, mode or hero
-  fails only when pasted.
-* `String("...")` accepts any text.
-* Extension-only effects compile without the extension enabled.
+* Done:
+  * `settings {}` section, mode, map, hero and extension names are checked
+    (W0510). Every settings block in the repository and in the nine real
+    modes passes (`tests/settings_names.rs`).
+  * extension-only variants without the extension enabled (W0511).
+* Waiting for package G:
+  * setting keys and values are not checked: no list exists outside the
+    game.
+  * `String("...")` accepts any text: the list of game strings will be
+    read from the game's String dropdown.
+  * Hudson (released 2026-12-08) goes into the catalog once the game
+    shows his name.
 
 ### 5. Developer experience and documentation
 
@@ -127,7 +135,7 @@ Documented as limitations, not hidden:
 | A | Import compatibility | The nine real-world modes and the OverPy corpus import; comments and disabled code survive a decompile; fixtures in the test suite |
 | B | Correctness | Simulator joins once; event-value warnings with precise spans; dead stores dropped (done; null/"" initialisers wait for G) |
 | C | Language | Done: early `return`, `match` expressions, 2D assignment, attribute and escape fixes. Subroutine parameters and structs deferred |
-| D | Checked output | Settings names validated; game strings listed and checked; extensions checked |
+| D | Checked output | Done: settings names and extensions checked. Game strings and setting keys wait for G |
 | E | Developer experience | Generated API reference, full language guide, diagnostic and CLI fixes, JSON diagnostics, README refreshed |
 | F | Distribution | LICENSE, CHANGELOG, CI on Windows, Linux and macOS, release builds, a `.vsix` that bundles the binary, install docs |
 | G | Qualification | Every golden output pasted in game, the real-world corpus green, a new user's walkthrough clean, then tag v0.1.0 |

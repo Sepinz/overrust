@@ -143,6 +143,8 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`, a function `#[subroutine]` and `#[disabled]`, a rule `#[disabled]`. |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
+| W0510 | an unknown name in `settings`: a section, game mode, map, hero or extension the game does not know. Names are compared without case; the help suggests the nearest. Setting keys and values are not checked. |
+| W0511 | an effect, sound or other variant that needs a Workshop extension the `settings` block does not enable (`settings { extensions { Beam Effects } }`). Once per extension. |
 | W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on ongoing`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |
 
 ## Workshop text (parser and decompiler)

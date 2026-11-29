@@ -424,7 +424,35 @@ pub fn parse_catalog(sources: &[(&'static str, &'static str)]) -> Result<Catalog
         e.file = "catalog";
         e
     })?;
+    for &(_, src) in sources {
+        note_extensions(&mut cat, src);
+    }
     Ok(cat)
+}
+
+/// Records the variants after a `# ext: Name` line of an enum as needing
+/// that Workshop extension, up to the next marker or the enum's end.
+fn note_extensions(cat: &mut Catalog, src: &'static str) {
+    let mut current: Option<EnumId> = None;
+    let mut ext: Option<&'static str> = None;
+    for line in src.lines() {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix("enum ") {
+            let name = rest.split([' ', '{']).next().unwrap_or("");
+            current = cat.enum_by_name(name);
+            ext = None;
+        } else if t == "}" {
+            current = None;
+            ext = None;
+        } else if let Some(name) = t.strip_prefix("# ext:") {
+            ext = Some(name.trim());
+        } else if let (Some(e), Some(x), Some(rest)) = (current, ext, t.strip_prefix('|')) {
+            let ident = rest.split_whitespace().next().unwrap_or("");
+            if let Some(v) = cat.enum_(e).variant(ident) {
+                cat.extensions.insert((e.0, v), x);
+            }
+        }
+    }
 }
 
 fn find_top_eq(p: &str) -> Option<usize> {
@@ -449,6 +477,18 @@ fn intern_static(s: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extension_variants_are_tagged() {
+        let c = crate::catalog();
+        let e = c.enum_by_name("BeamEffect").unwrap();
+        let tagged = |id: &str| c.extension_of(e, c.enum_(e).variant(id).unwrap());
+        assert_eq!(tagged("GoodBeam"), None);
+        assert_eq!(tagged("MercyHealBeam"), Some("Beam Effects"));
+        let p = c.enum_by_name("PlayEffect").unwrap();
+        let v = c.enum_(p).variant("AnaSleepingSound").unwrap();
+        assert_eq!(c.extension_of(p, v), Some("Buff and Debuff Sounds"));
+    }
 
     #[test]
     fn parses_all_forms() {

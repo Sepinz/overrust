@@ -147,6 +147,9 @@ pub struct Lowerer<'a> {
     /// the result, if any. `return` stores into it and breaks out of the
     /// run-once loop the body is wrapped in.
     pub(crate) fn_exit: Option<Option<(u32, Type)>>,
+    /// Extensions the settings block enables, and those warned about.
+    extensions_on: Vec<String>,
+    extensions_warned: Vec<&'static str>,
     /// Expressions bound to a name with a declared type that is not their
     /// own (an inline parameter, a `let` constant): their declared type
     /// says nothing about the value, so they are never proven Bool.
@@ -253,6 +256,15 @@ fn lower_impl(
         yields: Vec::new(),
         lambda_depth: 0,
         fn_exit: None,
+        extensions_on: ast
+            .items
+            .iter()
+            .find_map(|it| match &it.kind {
+                ItemKind::Settings { raw } => Some(crate::settings::extensions(sm.snippet(*raw))),
+                _ => None,
+            })
+            .unwrap_or_default(),
+        extensions_warned: Vec::new(),
         loose: Vec::new(),
         inline_stack: Vec::new(),
         loop_depth: 0,
@@ -680,6 +692,30 @@ impl<'a> Lowerer<'a> {
             return;
         }
         self.items.insert(id.sym, r);
+    }
+
+    /// Warns (W0511) when a catalog variant needs a Workshop extension the
+    /// settings block does not enable; once per extension.
+    pub(crate) fn check_extension(&mut self, e: overrust_catalog::EnumId, v: u16, span: Span) {
+        let Some(x) = self.cat.extension_of(e, v) else {
+            return;
+        };
+        if self
+            .extensions_on
+            .iter()
+            .any(|on| on.eq_ignore_ascii_case(x))
+            || self.extensions_warned.contains(&x)
+        {
+            return;
+        }
+        self.extensions_warned.push(x);
+        let wname = self.cat.enum_(e).variants[v as usize].wname;
+        self.warn(
+            "W0511",
+            format!("`{wname}` needs the Workshop extension `{x}`"),
+            span,
+        )
+        .with_help(format!("enable it: `settings {{ extensions {{ {x} }} }}`"));
     }
 
     /// Every item attribute must be one the item takes: an unknown one

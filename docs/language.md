@@ -23,6 +23,12 @@ Items take only the attributes shown: `#[index(n)]` on variables,
 rules. Any other attribute is an error (E0114), so a misspelt one is not
 silently dropped.
 
+`settings { ... }` is copied to the game as written, in the Workshop's own
+format. Its section, game mode, map, hero and extension names are
+checked before pasting (W0510), and a variant that needs a Workshop
+extension the block does not enable is reported (W0511). Setting keys
+and values are not checked yet.
+
 Variable types are optional when the initialiser makes them clear.
 Variables are created only for what you declare; initialisers run in
 generated rules named `OverRust: initialize globals` and

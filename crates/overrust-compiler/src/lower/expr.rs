@@ -198,6 +198,7 @@ impl<'a> Lowerer<'a> {
             let eid = overrust_catalog::EnumId(e);
             if let Some(v) = self.find_variant(eid, &n) {
                 self.note_catalog_variant(ident.span, eid, v);
+                self.check_extension(eid, v, ident.span);
                 return (self.b.literal(eid, v), Type::of(Base::Literal(e)));
             }
         }
@@ -321,6 +322,7 @@ impl<'a> Lowerer<'a> {
             return (self.b.null(), Type::ERROR);
         };
         self.note_catalog_variant(var.span, eid, v);
+        self.check_extension(eid, v, var.span);
         let lit = self.b.literal(eid, v);
         // Where the bare constant is expected (`workshop_setting_hero`'s
         // default), it is not wrapped.

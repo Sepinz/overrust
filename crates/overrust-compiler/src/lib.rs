@@ -15,6 +15,7 @@ pub mod lower;
 pub mod opt;
 mod outline;
 pub mod overpy;
+pub mod settings;
 mod substitute;
 pub mod types;
 
@@ -316,7 +317,9 @@ fn settings_text(ast: &Ast, sm: &SourceMap, diags: &mut Diagnostics) -> Option<S
                 );
                 continue;
             }
-            found = Some((sm.snippet(*raw).to_string(), item.span));
+            let text = sm.snippet(*raw).to_string();
+            settings::check(&text, raw.lo, diags);
+            found = Some((text, item.span));
         }
     }
     found.map(|(s, _)| s)

@@ -27,3 +27,19 @@ fn subroutine_locals_shared_by_players() {
     assert!(!codes(&sub("(global)")).contains(&"W0106"));
     assert!(!codes(&sub("(player)")).contains(&"W0106"));
 }
+
+#[test]
+fn settings_names_and_extensions() {
+    let beam = "rule \"r\" on each_player(team: All, player: All) {
+        create_beam_effect(all_players(), BeamEffect::MercyHealBeam, event_player(),
+            host_player(), Color::Red, EffectReevaluation::VisibleToPositionAndRadius);
+        create_beam_effect(all_players(), BeamEffect::MercyBoostBeam, event_player(),
+            host_player(), Color::Red, EffectReevaluation::VisibleToPositionAndRadius);
+    }";
+    // Once per extension, however many variants use it.
+    assert_eq!(codes(beam), ["W0511"]);
+    let on = format!("{beam}\nsettings {{ extensions {{ Beam Effects }} }}");
+    assert!(codes(&on).is_empty());
+    let typo = format!("{beam}\nsettings {{ extensions {{ Beam Effects }} lobbby {{ }} }}");
+    assert_eq!(codes(&typo), ["W0510"]);
+}
