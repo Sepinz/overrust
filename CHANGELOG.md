@@ -5,7 +5,7 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-11-29
 
 The first public alpha. Requires Rust 1.88 to build from source.
 
