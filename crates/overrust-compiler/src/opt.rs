@@ -2,9 +2,10 @@
 //!
 //! Every rewrite here must preserve Workshop semantics exactly. Rules:
 //!
-//! * Arithmetic is folded only when the result is identical in 32-bit and
-//!   64-bit floating point, so folding is correct whichever precision the
-//!   game uses. Comparisons are folded only when both precisions agree.
+//! * Arithmetic is folded only when one literal gives the result in both
+//!   32-bit and 64-bit floating point, so folding is correct whichever
+//!   precision the game uses. Comparisons are folded only when both
+//!   precisions agree.
 //! * Rewrites that rely on game behaviour (division by zero, out-of-range
 //!   indexing, named vector constants, `First Of`) were verified in game
 //!   (checks A3 to A6, 2026-11-28).
@@ -17,7 +18,7 @@
 //! Because expressions are hash-consed, folding is memoised per node.
 
 use crate::experimental::Experimental;
-use overrust_catalog::{Tags, ValueId, catalog};
+use overrust_catalog::{BaseTy, Tags, ValueId, catalog};
 use overrust_syntax::FxHashMap;
 use overrust_workshop::build::Builder;
 use overrust_workshop::{Expr, ExprId, Rule, Special, Stmt};
@@ -84,6 +85,19 @@ fn boolean(b: &Builder, e: ExprId) -> Option<bool> {
     }
 }
 
+/// Is `e` always of the given scalar type? Only a literal, or a value
+/// whose catalog result is that type, counts (a variable may hold anything).
+fn always(b: &Builder, e: ExprId, base: BaseTy) -> bool {
+    match b.get(e) {
+        Expr::Num(_) => base == BaseTy::Number,
+        Expr::Value(v, _) => {
+            let r = catalog().value(*v).ret;
+            r.base == base && r.depth == 0
+        }
+        _ => false,
+    }
+}
+
 /// Folds a single expression (used for constants during lowering).
 pub fn fold_expr(b: &mut Builder, e: ExprId) -> ExprId {
     fold_expr_with(b, e, Experimental::default())
@@ -101,17 +115,35 @@ struct Folder<'m> {
 }
 
 /// Applies a binary float operation in both 32- and 64-bit precision and
-/// returns the result only if both agree exactly (and it is a sane literal).
+/// returns the result only if one number literal gives it in both: the
+/// game then computes what the folded literal says, whichever precision it
+/// uses. Each operand is taken as the game reads its literal (`0.1` is a
+/// different number in each precision), and the result must be written in
+/// at most 15 significant digits, as OverPy writes numbers.
 fn exact(x: f64, y: f64, op64: fn(f64, f64) -> f64, op32: fn(f32, f32) -> f32) -> Option<f64> {
-    let (x32, y32) = (x as f32, y as f32);
-    // The literals themselves must be exact in f32, or the game sees
-    // different operands than we do.
-    if f64::from(x32) != x || f64::from(y32) != y {
-        return None;
-    }
-    let r64 = op64(x, y);
+    let (x32, y32) = (as_f32(x)?, as_f32(y)?);
+    let r64 = sane(op64(x, y))?;
     let r32 = op32(x32, y32);
-    (f64::from(r32) == r64).then_some(r64).and_then(sane)
+    let text = literal(r64);
+    let digits = text
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .skip_while(|&d| d == b'0')
+        .count();
+    (digits <= 15 && text.parse::<f64>().ok()? == r64 && text.parse::<f32>().ok()? == r32)
+        .then_some(r64)
+}
+
+/// The number the game reads for the literal of `n` in 32-bit precision.
+fn as_f32(n: f64) -> Option<f32> {
+    literal(n).parse().ok()
+}
+
+/// `n` as the emitter writes it.
+fn literal(n: f64) -> String {
+    let mut s = String::new();
+    overrust_workshop::emit::write_num(&mut s, n);
+    s
 }
 
 /// Does evaluating `e` twice possibly give two different values?
@@ -231,7 +263,12 @@ fn fold_vector_arith(b: &mut Builder, v: ValueId, args: &[ExprId]) -> Option<Exp
     // `+ 0.0` turns -0 into 0.
     let comps: Vec<ExprId> = out.iter().map(|&c| b.num(c + 0.0)).collect();
     let e = b.value(sp.vector, &comps);
-    Some(simplify(b, e, Experimental::default()).unwrap_or(e))
+    let e = simplify(b, e, Experimental::default()).unwrap_or(e);
+    // `5 * Up` (4 elements) is cheaper than `Vector(0, 5, 0)` (7): fold
+    // only when the constant costs no more than the arithmetic.
+    let orig = b.value(v, args);
+    let c = overrust_workshop::count::Counter::new(&b.prog);
+    (c.expr(e) <= c.expr(orig)).then_some(e)
 }
 
 /// One local rewrite step; returns `None` if nothing applies.
@@ -248,10 +285,19 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
     }
 
     if v == sp.add {
+        // x + 0 and 0 + x, for a number x (a vector plus 0 is unmeasured).
+        for (i, j) in [(0, 1), (1, 0)] {
+            if n(b, i) == Some(0.0) && always(b, a(j), BaseTy::Number) {
+                return Some(a(j));
+            }
+        }
         let (x, y) = (n(b, 0)?, n(b, 1)?);
         return Some(b.num(exact(x, y, |a, b| a + b, |a, b| a + b)?));
     }
     if v == sp.subtract {
+        if n(b, 1) == Some(0.0) && always(b, a(0), BaseTy::Number) {
+            return Some(a(0));
+        }
         let (x, y) = (n(b, 0)?, n(b, 1)?);
         return Some(b.num(exact(x, y, |a, b| a - b, |a, b| a - b)? + 0.0));
     }
@@ -375,7 +421,7 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
                 })
             }
             let r64 = cmp(op, x, y)?;
-            let r32 = cmp(op, x as f32, y as f32)?;
+            let r32 = cmp(op, as_f32(x)?, as_f32(y)?)?;
             return (r64 == r32).then(|| b.bool(r64));
         }
         if let (Some(x), Some(y)) = (boolean(b, a(0)), boolean(b, a(2))) {
@@ -384,6 +430,18 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
                 "Ne" => Some(b.bool(x != y)),
                 _ => None,
             };
+        }
+        // `p == True` is `p`, and `p == False` is `!p`, for a value that
+        // is always a boolean (`Is Dead(...)`, a comparison, ...).
+        if let Some(k) = boolean(b, a(2))
+            && always(b, a(0), BaseTy::Bool)
+            && matches!(op, "Eq" | "Ne")
+        {
+            if k == (op == "Eq") {
+                return Some(a(0));
+            }
+            let not = sp.not;
+            return Some(b.value(not, &[a(0)]));
         }
         return None;
     }
@@ -421,6 +479,11 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
         return None;
     }
     if v == sp.count_of {
+        if x.player_counts
+            && let Some(r) = player_count(b, a(0))
+        {
+            return Some(r);
+        }
         if let Expr::Value(w, elems) = b.get(a(0)).clone() {
             if w == sp.array {
                 return Some(b.num(elems.len() as f64));
@@ -432,6 +495,25 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
         return None;
     }
     None
+}
+
+/// `Count Of(list)` for a player list that has a `Number Of` value
+/// (experimental `player-counts`, check A12).
+fn player_count(b: &mut Builder, list: ExprId) -> Option<ExprId> {
+    let Expr::Value(w, args) = b.get(list).clone() else {
+        return None;
+    };
+    let c = catalog();
+    let ident = c.value(w).ident;
+    let to = match ident {
+        "all_players" => "number_of_players",
+        "all_living_players" => "number_of_living_players",
+        "all_dead_players" => "number_of_dead_players",
+        "players_on_hero" => "number_of_heroes",
+        _ => return None,
+    };
+    let id = c.value_by_ident(to)?;
+    Some(b.value(id, &args))
 }
 
 fn op_ident(b: &Builder, lit: ExprId) -> Option<&'static str> {
@@ -453,14 +535,35 @@ pub fn optimize(b: &mut Builder, rules: &mut [Rule], x: Experimental) {
         let mut conds = Vec::with_capacity(r.conditions.len());
         for &c in &r.conditions {
             let c = f.fold(b, c);
-            match boolean(b, c) {
-                Some(true) => {} // always-true condition: drop it
-                _ => conds.push(condition_form(b, c)),
+            for c in split_and(b, c) {
+                match boolean(b, c) {
+                    Some(true) => {} // always-true condition: drop it
+                    _ => conds.push(condition_form(b, c)),
+                }
             }
         }
         r.conditions = conds;
         let actions = std::mem::take(&mut r.actions);
-        r.actions = opt_block(b, &mut f, actions);
+        r.actions = if b.sp.counted_jumps(&actions) {
+            // The layout is fixed: fold the arguments, keep every action.
+            fold_block(b, &mut f, actions)
+        } else {
+            opt_block(b, &mut f, actions)
+        };
+    }
+}
+
+/// A condition `a && b` is two conditions, `a` and `b`: a rule's
+/// conditions must all hold, so this is the same and saves the `And`.
+fn split_and(b: &Builder, c: ExprId) -> Vec<ExprId> {
+    match b.get(c) {
+        Expr::Value(v, args) if *v == b.sp.and => {
+            let (x, y) = (args[0], args[1]);
+            let mut out = split_and(b, x);
+            out.extend(split_and(b, y));
+            out
+        }
+        _ => vec![c],
     }
 }
 
@@ -473,6 +576,59 @@ fn condition_form(b: &mut Builder, c: ExprId) -> ExprId {
         return b.compare(args[0], "Eq", f);
     }
     c
+}
+
+/// Folds every expression of `stmts`, keeping each action where it is.
+fn fold_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt> {
+    stmts
+        .into_iter()
+        .map(|s| match s {
+            Stmt::Action {
+                id,
+                args,
+                disabled,
+                comment,
+            } => Stmt::Action {
+                id,
+                args: args.iter().map(|&a| f.fold(b, a)).collect(),
+                disabled,
+                comment,
+            },
+            Stmt::If {
+                cond,
+                then,
+                elifs,
+                els,
+            } => Stmt::If {
+                cond: f.fold(b, cond),
+                then: fold_block(b, f, then),
+                elifs: elifs
+                    .into_iter()
+                    .map(|(c, body)| (f.fold(b, c), fold_block(b, f, body)))
+                    .collect(),
+                els: els.map(|e| fold_block(b, f, e)),
+            },
+            Stmt::While { cond, body } => Stmt::While {
+                cond: f.fold(b, cond),
+                body: fold_block(b, f, body),
+            },
+            Stmt::For {
+                player,
+                var,
+                start,
+                stop,
+                step,
+                body,
+            } => Stmt::For {
+                player: player.map(|p| f.fold(b, p)),
+                var,
+                start: f.fold(b, start),
+                stop: f.fold(b, stop),
+                step: f.fold(b, step),
+                body: fold_block(b, f, body),
+            },
+        })
+        .collect()
 }
 
 fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt> {
@@ -551,6 +707,35 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                     let new_then = else_b.take().unwrap();
                     branches.push((args[0], new_then));
                     else_b = Some(then);
+                }
+                // `if c { abort }` is `Abort If(c)`, and `if c { loop }` is
+                // `Loop If(c)`: the same, without the If and End actions.
+                if branches.len() == 1
+                    && else_b.is_none()
+                    && let [
+                        Stmt::Action {
+                            id,
+                            args,
+                            disabled: false,
+                            comment: None,
+                        },
+                    ] = branches[0].1.as_slice()
+                    && args.is_empty()
+                    && let Some(cond_id) = if *id == b.sp.abort {
+                        Some(b.sp.abort_if)
+                    } else if *id == b.sp.r#loop {
+                        Some(b.sp.loop_if)
+                    } else {
+                        None
+                    }
+                {
+                    out.push(Stmt::Action {
+                        id: cond_id,
+                        args: Box::new([branches[0].0]),
+                        disabled: false,
+                        comment: None,
+                    });
+                    continue;
                 }
                 let (cond, then) = branches.remove(0);
                 out.push(Stmt::If {
@@ -642,13 +827,21 @@ mod tests {
         let (a, c) = (b.num(0.1), b.num(0.2));
         let sum = b.value(sp.add, &[a, c]);
         let r = fold_expr(&mut b, sum);
-        assert_eq!(show(&b, r), "0.1 + 0.2", "0.1 is inexact in f32");
+        assert_eq!(
+            show(&b, r),
+            "0.1 + 0.2",
+            "0.30000000000000004 needs 17 digits"
+        );
+        // 1 - 0.1 is 0.9 in both precisions, though 0.1 is inexact in each.
+        let one = b.num(1.0);
+        let diff = b.value(sp.subtract, &[one, a]);
+        let r = fold_expr(&mut b, diff);
+        assert_eq!(show(&b, r), "0.9");
         let (h, q) = (b.num(0.5), b.num(0.25));
         let sum = b.value(sp.add, &[h, q]);
         let r = fold_expr(&mut b, sum);
         assert_eq!(show(&b, r), "0.75");
         let third = b.num(3.0);
-        let one = b.num(1.0);
         let div = b.value(sp.divide, &[one, third]);
         let r = fold_expr(&mut b, div);
         assert_eq!(show(&b, r), "1 / 3", "1/3 rounds differently in f32");

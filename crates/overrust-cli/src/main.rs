@@ -19,6 +19,8 @@ USAGE:
     overrust <COMMAND> <FILE> [OPTIONS]
     overrust fmt [--check] <FILE>...
     overrust decompile <FILE> [-o FILE]
+    overrust migrate <FILE.opy> [-o FILE]
+    overrust compare <FILE> <FILE> [--seconds N] [--scenario LIST]
     overrust lsp
 
 COMMANDS:
@@ -35,6 +37,11 @@ COMMANDS:
               files that are not formatted; `-`: stdin to stdout)
     decompile Turn Workshop text (as copied from the game) into OverRust
               source (stdout, or -o FILE; `-` reads stdin)
+    migrate   Translate an OverPy project (its main file) into OverRust
+              source (stdout, or -o FILE); `compile file.opy` builds an
+              OverPy project directly, without migrating
+    compare   Run two programs (any of the languages below) in the
+              simulator and report the first difference in what they do
     lsp       Run the language server on stdin and stdout (editors start
               this; see editors/vscode)
 
@@ -96,9 +103,20 @@ enum Parsed {
         input: PathBuf,
         output: Option<PathBuf>,
     },
+    Migrate {
+        input: PathBuf,
+        output: Option<PathBuf>,
+    },
+    Compare {
+        a: PathBuf,
+        b: PathBuf,
+        seconds: f64,
+        scenarios: overrust_workshop::sim::scenario::ScenarioSet,
+    },
 }
 
-fn parse_decompile(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
+fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<Parsed, String> {
+    let cmd = if migrate { "migrate" } else { "decompile" };
     let mut input = None;
     let mut output = None;
     let mut it = argv;
@@ -110,14 +128,55 @@ fn parse_decompile(argv: impl Iterator<Item = String>) -> Result<Parsed, String>
                 output = Some(PathBuf::from(o));
             }
             s if s.starts_with('-') && s.len() > 1 => {
-                return Err(format!("unknown `decompile` option `{s}`"));
+                return Err(format!("unknown `{cmd}` option `{s}`"));
             }
             s if input.is_none() => input = Some(PathBuf::from(s)),
             s => return Err(format!("unexpected argument `{s}`")),
         }
     }
+    if migrate {
+        let input = input.ok_or("`migrate` needs an OverPy file")?;
+        return Ok(Parsed::Migrate { input, output });
+    }
     let input = input.ok_or("`decompile` needs a file (or `-` for stdin)")?;
     Ok(Parsed::Decompile { input, output })
+}
+
+fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
+    let mut files = Vec::new();
+    let mut seconds = 10.0;
+    let mut scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse("all")?;
+    let mut it = argv;
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-h" | "--help" => return Ok(Parsed::Help),
+            "--seconds" => {
+                let s = it.next().ok_or("`--seconds` needs a number")?;
+                seconds = s
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|n| n.is_finite() && *n > 0.0)
+                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{s}`"))?;
+            }
+            "--scenario" => {
+                let s = it.next().ok_or("`--scenario` needs a list of names")?;
+                scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse(&s)?;
+            }
+            s if s.starts_with('-') && s.len() > 1 => {
+                return Err(format!("unknown `compare` option `{s}`"));
+            }
+            s => files.push(PathBuf::from(s)),
+        }
+    }
+    let [a, b]: [PathBuf; 2] = files
+        .try_into()
+        .map_err(|_| "`compare` needs exactly two files")?;
+    Ok(Parsed::Compare {
+        a,
+        b,
+        seconds,
+        scenarios,
+    })
 }
 
 fn parse_fmt(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
@@ -148,9 +207,16 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
     if it.peek().is_some_and(|a| a == "lsp") {
         return Ok(Parsed::Lsp);
     }
-    if it.peek().is_some_and(|a| a == "decompile") {
+    if it
+        .peek()
+        .is_some_and(|a| a == "decompile" || a == "migrate")
+    {
+        let migrate = it.next().is_some_and(|a| a == "migrate");
+        return parse_decompile(it, migrate);
+    }
+    if it.peek().is_some_and(|a| a == "compare") {
         it.next();
-        return parse_decompile(it);
+        return parse_compare(it);
     }
     let mut cmd = None;
     let mut input = None;
@@ -255,6 +321,13 @@ fn main() -> ExitCode {
         Ok(Parsed::Run(a)) => run(&a),
         Ok(Parsed::Fmt { files, check }) => fmt(&files, check),
         Ok(Parsed::Decompile { input, output }) => decompile(&input, output.as_deref()),
+        Ok(Parsed::Migrate { input, output }) => migrate(&input, output.as_deref()),
+        Ok(Parsed::Compare {
+            a,
+            b,
+            seconds,
+            scenarios,
+        }) => compare(&a, &b, seconds, scenarios),
         Ok(Parsed::Lsp) => {
             let stdin = std::io::stdin();
             match overrust_lsp::run(stdin.lock(), std::io::stdout()) {
@@ -291,18 +364,40 @@ fn main() -> ExitCode {
     }
 }
 
+/// Compiles a file in whichever language it is written in.
+fn compile_file(path: &std::path::Path, opts: Options) -> Result<(Compilation, SourceMap), String> {
+    let src = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read `{}`: {e}", path.display()))?;
+    let mut sm = SourceMap::new();
+    let root = sm.add(path.to_string_lossy().into_owned(), src);
+    let c = match Language::of(path) {
+        Language::OverRust => compile(&mut sm, root, &FsLoader, opts),
+        Language::Workshop => {
+            let f = sm.file(root);
+            let mut diags = overrust_syntax::Diagnostics::new();
+            let prog = overrust_workshop::parse_workshop(&f.text, f.base, &mut diags);
+            from_ir(prog, diags, opts)
+        }
+        Language::OverPy => {
+            let mut diags = overrust_syntax::Diagnostics::new();
+            let mut load = overrust_compiler::overpy::disk_loader();
+            let prog =
+                overrust_compiler::overpy::compile(&mut sm, root, path, &mut load, &mut diags);
+            from_ir(prog, diags, opts)
+        }
+    };
+    Ok((c, sm))
+}
+
 fn run(args: &Args) -> ExitCode {
     let start = Instant::now();
-    let src = match std::fs::read_to_string(&args.input) {
-        Ok(s) => s,
+    let (c, sm) = match compile_file(&args.input, args.opts) {
+        Ok(r) => r,
         Err(e) => {
-            eprintln!("error: cannot read `{}`: {e}", args.input.display());
+            eprintln!("error: {e}");
             return ExitCode::from(2);
         }
     };
-    let mut sm = SourceMap::new();
-    let root = sm.add(args.input.to_string_lossy().into_owned(), src);
-    let c = compile(&mut sm, root, &FsLoader, args.opts);
     report(&c, &sm, args);
 
     let Some(out) = &c.output else {
@@ -345,6 +440,138 @@ fn run(args: &Args) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
+    }
+    ExitCode::SUCCESS
+}
+
+/// `overrust compare`: runs two programs in the simulator's worlds and
+/// reports the first difference in what they do.
+fn compare(
+    a: &std::path::Path,
+    b: &std::path::Path,
+    seconds: f64,
+    scenarios: overrust_workshop::sim::scenario::ScenarioSet,
+) -> ExitCode {
+    let read = |p: &std::path::Path| -> Result<overrust_workshop::Program, String> {
+        let (c, sm) = compile_file(p, Options::default())?;
+        let Some(out) = c.output else {
+            for d in &c.diags.list {
+                if d.severity == Severity::Error {
+                    eprintln!("{}", render(d, &sm, RenderOptions { color: false }));
+                }
+            }
+            return Err(format!("`{}` does not compile", p.display()));
+        };
+        let mut d = overrust_syntax::Diagnostics::new();
+        Ok(overrust_workshop::parse_workshop(&out, 0, &mut d))
+    };
+    let (pa, pb) = match (read(a), read(b)) {
+        (Ok(x), Ok(y)) => (x, y),
+        (Err(e), _) | (_, Err(e)) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let ticks = (seconds / overrust_workshop::sim::TICK)
+        .round()
+        .clamp(1.0, 1e7) as u32;
+    let worlds = scenarios.list();
+    match overrust_workshop::sim::compare::compare(&pa, &pb, &worlds, ticks) {
+        None => {
+            let names: Vec<&str> = worlds.iter().map(|w| w.name).collect();
+            println!("same behaviour in {} ({seconds} s each)", names.join(", "));
+            ExitCode::SUCCESS
+        }
+        Some((world, why)) => {
+            println!("different in `{world}`: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// What a source file is written in, by its extension.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Language {
+    OverRust,
+    /// Workshop text, as the game copies it (`.ow`, `.txt`, `.workshop`).
+    Workshop,
+    /// OverPy source (`.opy`), compiled by OverRust's own OverPy front end.
+    OverPy,
+}
+
+impl Language {
+    fn of(path: &std::path::Path) -> Language {
+        match path.extension().and_then(|e| e.to_str()) {
+            Some(e) if ["ow", "txt", "workshop"].contains(&e.to_ascii_lowercase().as_str()) => {
+                Language::Workshop
+            }
+            Some(e) if e.eq_ignore_ascii_case("opy") => Language::OverPy,
+            _ => Language::OverRust,
+        }
+    }
+}
+
+/// Compiles a program already read into Workshop IR, keeping the reading's
+/// diagnostics; nothing is compiled after an error.
+fn from_ir(
+    prog: overrust_workshop::Program,
+    diags: overrust_syntax::Diagnostics,
+    opts: Options,
+) -> Compilation {
+    if diags.has_errors() {
+        return Compilation {
+            output: None,
+            diags,
+            counts: Default::default(),
+            alloc: Default::default(),
+            timings: Default::default(),
+            heaviest: Vec::new(),
+            experimental: Vec::new(),
+            rules: Vec::new(),
+        };
+    }
+    let mut c = overrust_compiler::compile_program(prog, opts);
+    let mut all = diags;
+    all.extend(std::mem::take(&mut c.diags));
+    c.diags = all;
+    c
+}
+
+/// `overrust migrate`: an OverPy project to OverRust source, through the
+/// Workshop IR (what the program does is kept; OverPy macros and defines
+/// are expanded in the result).
+fn migrate(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCode {
+    let text = match std::fs::read_to_string(input) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("error: cannot read `{}`: {e}", input.display());
+            return ExitCode::from(2);
+        }
+    };
+    let mut sm = SourceMap::new();
+    let root = sm.add(input.to_string_lossy().into_owned(), text);
+    let mut diags = overrust_syntax::Diagnostics::new();
+    let mut load = overrust_compiler::overpy::disk_loader();
+    let prog = overrust_compiler::overpy::compile(&mut sm, root, input, &mut load, &mut diags);
+    let color = std::io::stderr().is_terminal();
+    for x in &diags.list {
+        eprintln!("{}", render(x, &sm, RenderOptions { color }));
+    }
+    if diags.has_errors() {
+        eprintln!("error: `{}` could not be migrated", input.display());
+        return ExitCode::FAILURE;
+    }
+    let d = overrust_compiler::decompile::decompile(&prog);
+    for x in &d.diags.list {
+        eprintln!("{}", render(x, &sm, RenderOptions { color }));
+    }
+    let res = match output {
+        Some(p) => std::fs::write(p, &d.source),
+        None => std::io::stdout().lock().write_all(d.source.as_bytes()),
+    };
+    if let Err(e) = res {
+        eprintln!("error: cannot write output: {e}");
+        return ExitCode::from(2);
     }
     ExitCode::SUCCESS
 }
@@ -629,7 +856,7 @@ mod tests {
         };
         assert_eq!(
             a.opts.experimental.enabled(),
-            vec!["is-dead", "outline", "condition-order"]
+            vec!["is-dead", "outline", "condition-order", "player-counts"]
         );
         // Flags promoted to defaults are no longer accepted.
         assert!(args("compile a.ovr --experimental shared-temps").is_err());

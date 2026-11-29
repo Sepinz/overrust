@@ -1,0 +1,19 @@
+variables
+{
+	global:
+		0: text
+}
+
+rule("Game strings")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.text = String("{0} - {1}", String("Hello"), 3);
+		Global.text = String("Victory");
+	}
+}

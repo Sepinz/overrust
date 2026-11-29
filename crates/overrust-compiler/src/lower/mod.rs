@@ -11,7 +11,7 @@ pub(crate) mod call;
 mod cont;
 mod expr;
 mod stmt;
-mod strings;
+pub(crate) mod strings;
 
 use crate::types::{Base, Type, builtin_type};
 use overrust_catalog::{Catalog, EventId, catalog};

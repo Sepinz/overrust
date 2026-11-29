@@ -147,6 +147,62 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | W0703 | decompiler: something it could not keep exactly (the message says what) |
 | W0704 | decompiler: action comments are left out |
 
+## OverPy front end
+
+Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
+
+| Code | Message |
+|---|---|
+| E0900 | OverPy text that cannot be read (bad character, escape or indentation) |
+| E0901 | OverPy syntax error (the message says what was expected) |
+| E0910 | a define expands into itself |
+| E0911 | a define given the wrong number of arguments |
+| E0912 | `#!include` without a quoted file name |
+| E0914 | an included file or the `#!mainFile` cannot be read |
+| E0915 | a malformed `#!define` |
+| E0920 | a variable or subroutine index outside 0 to 127 |
+| E0921 | more than 128 variables or subroutines |
+| E0922 | a rule name that is not a string |
+| E0923 | unknown rule event |
+| E0924 | `@Team` other than 1, 2 or all |
+| E0925 | `@Slot` other than 0 to 11 |
+| E0926 | unknown hero in `@Hero` |
+| E0927 | a `for` loop not over `range(...)`, or `range` with the wrong arguments |
+| E0928 | not a global (or player) variable |
+| E0929 | an assignment to something that is not a variable, or an unsupported one |
+| E0930 | `del` of something other than `array[index]` |
+| E0931 | `goto` of something other than a label or `loc + n` |
+| E0932 | two `default`s in a `switch` |
+| E0933 | `goto` a label that does not follow in the rule |
+| E0940 | a lambda, setting type or dictionary where none can be |
+| E0941 | expected a constant of an enum |
+| E0942 | unknown name, or a subroutine used as a value |
+| E0943 | a lambda parameter of an outer lambda |
+| E0944 | unknown member |
+| E0945 | unknown enum member, or one that refers to itself |
+| E0946 | unsupported operator |
+| E0947 | a format string with a bad field, or too few arguments |
+| E0950 | a macro given the wrong number of arguments |
+| E0951 | macros nested too deeply |
+| E0952 | a block macro used as a value |
+| E0953 | an expression whose value is unused |
+| E0954 | unknown function or member function |
+| E0955 | wrong arguments to an OverPy built-in |
+| E0956 | `range` outside a `for` loop |
+| E0957 | an action or subroutine used as a value |
+| E0958 | a lambda without a parameter |
+| E0959 | unknown workshop setting type |
+| E0960 | an argument that must be a variable |
+| E0970 | `__script__`: OverRust does not run scripts |
+| W0901 | extensions are not written to the output |
+| W0902 | lobby settings are not translated |
+| W0903 | unknown or misplaced annotation |
+| W0904 | `else if` (OverPy drops the condition), or unreachable code after `break` |
+| W0905 | an empty block or a `switch` without cases |
+| W0906 | a feature written in a simpler form (`compressed`, string prefixes) |
+| W0907 | a file included again: it is not included twice |
+| W0908 | `elif` / `else` without an `if` before it: the block never runs |
+
 ## Warnings
 
 | Code | Message |

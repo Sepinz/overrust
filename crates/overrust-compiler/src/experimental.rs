@@ -23,6 +23,10 @@ pub struct Experimental {
     /// false. Behaviour is unchanged; the saving assumes the game stops at
     /// the first false condition.
     pub condition_order: bool,
+    /// Rewrite `Count Of(All Players(t))` as `Number Of Players(t)`, and
+    /// the same for living and dead players and `Players On Hero`.
+    /// Assumes the counts agree (OverPy's optimiser makes this rewrite).
+    pub player_counts: bool,
 }
 
 /// `(flag name, verification check id, description)`.
@@ -38,6 +42,11 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "S12",
         "order rule conditions cheapest-and-most-often-false first",
     ),
+    (
+        "player-counts",
+        "A12",
+        "count player lists with the Number Of values",
+    ),
 ];
 
 impl Experimental {
@@ -46,6 +55,7 @@ impl Experimental {
             is_dead: true,
             outline: true,
             condition_order: true,
+            player_counts: true,
         }
     }
 
@@ -57,6 +67,7 @@ impl Experimental {
             "is-dead" => self.is_dead = true,
             "outline" => self.outline = true,
             "condition-order" => self.condition_order = true,
+            "player-counts" => self.player_counts = true,
             _ => return false,
         }
         true
@@ -64,7 +75,12 @@ impl Experimental {
 
     /// Names of the enabled flags.
     pub fn enabled(&self) -> Vec<&'static str> {
-        let on = [self.is_dead, self.outline, self.condition_order];
+        let on = [
+            self.is_dead,
+            self.outline,
+            self.condition_order,
+            self.player_counts,
+        ];
         FLAGS
             .iter()
             .zip(on)

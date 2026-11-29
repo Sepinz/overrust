@@ -774,7 +774,8 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
     }
     let mut rules = std::mem::take(&mut p.rules);
     for (i, r) in rules.iter_mut().enumerate() {
-        if r.disabled {
+        // A rule that jumps by counting actions keeps its layout.
+        if r.disabled || overrust_workshop::Special::get().counted_jumps(&r.actions) {
             continue;
         }
         let high = profile

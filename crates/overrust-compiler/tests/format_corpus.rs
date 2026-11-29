@@ -18,7 +18,7 @@ fn programs() -> Vec<PathBuf> {
             let p = e.path();
             let name = e.file_name().to_string_lossy().into_owned();
             if p.is_dir() {
-                if !matches!(name.as_str(), "target" | "competitors" | ".git") {
+                if !matches!(name.as_str(), "target" | "competitors" | "out" | ".git") {
                     stack.push(p);
                 }
             } else if name.ends_with(".ovr") {

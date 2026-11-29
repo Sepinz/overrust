@@ -1,0 +1,8 @@
+//! The game's own strings: a literal where `string` expects one is that
+//! string (translated for each player), not a Custom String.
+global text: Any;
+
+rule "Game strings" {
+    text = string("{0} - {1}", string("Hello"), 3);
+    text = string(LocalizedString::Victory);
+}

@@ -115,16 +115,26 @@ impl Value {
     }
 
     /// Equality for comparing two runs: like `==`, but types must agree and
-    /// numbers may differ by rounding (constant folding reassociates).
+    /// numbers may differ by rounding. The game's numbers are 32-bit, and
+    /// two compilers fold constants in different orders and precisions, so
+    /// numbers within a few 32-bit steps (relative 1e-6) are the same.
     pub fn same(&self, other: &Value) -> bool {
         fn close(a: f64, b: f64) -> bool {
-            a == b || (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
+            a == b || (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0)
         }
         match (self, other) {
             (Value::Null, Value::Null) => true,
             (Value::Num(a), Value::Num(b)) => close(*a, *b),
             (Value::Bool(a), Value::Bool(b)) => a == b,
-            (Value::Vector(a), Value::Vector(b)) => (0..3).all(|k| close(a[k], b[k])),
+            // A vector's components are compared at the scale of the
+            // vector: `Direction Towards` of two far points loses digits in
+            // its small components (32-bit cancellation), whoever folds it.
+            (Value::Vector(a), Value::Vector(b)) => {
+                let scale = (0..3)
+                    .map(|k| a[k].abs().max(b[k].abs()))
+                    .fold(1.0, f64::max);
+                (0..3).all(|k| a[k] == b[k] || (a[k] - b[k]).abs() <= 1e-5 * scale)
+            }
             (Value::Array(a), Value::Array(b)) => {
                 a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.same(y))
             }

@@ -365,8 +365,8 @@ enum PlayEffect {
   | BrigitteRepairPackImpactEffect "Brigitte Repair Pack Impact Effect"
   | BrigitteRepairPackArmorEffect "Brigitte Repair Pack Armor Effect"
   | BrigitteWhipShotHealAreaEffect "Brigitte Whip Shot Heal Area Effect"
-  | DvaMicroMissilesExplosionEffect "D.Va Micro Missiles Explosion Effect"   # UNVERIFIED: wiki writes "DVa"
-  | DvaSelfDestructExplosionEffect "D.Va Self-Destruct Explosion Effect"     # UNVERIFIED: wiki writes "DVa"
+  | DvaMicroMissilesExplosionEffect "DVa Micro Missiles Explosion Effect"    # as in real OverPy programs and the wiki
+  | DvaSelfDestructExplosionEffect "DVa Self Destruct Explosion Effect"      # as in real OverPy programs
   | EchoStickyBombExplosionEffect "Echo Sticky Bomb Explosion Effect"
   | HanzoSonicArrowInitialPulseEffect "Hanzo Sonic Arrow Initial Pulse Effect"
   | LucioSoundBarrierCastEffect "Lúcio Sound Barrier Cast Effect"
@@ -390,15 +390,15 @@ enum PlayEffect {
   | BrigitteWhipShotHealAreaSound "Brigitte Whip Shot Heal Area Sound"
   | BrigitteRepairPackImpactSound "Brigitte Repair Pack Impact Sound"
   | BrigitteRepairPackArmorSound "Brigitte Repair Pack Armor Sound"
-  | DvaMicroMissilesExplosionSound "D.Va Micro Missiles Explosion Sound"     # UNVERIFIED: wiki writes "DVa"
-  | DvaSelfDestructExplosionSound "D.Va Self-Destruct Explosion Sound"       # UNVERIFIED: wiki writes "DVa"
+  | DvaMicroMissilesExplosionSound "DVa Micro Missiles Explosion Sound"      # UNVERIFIED: spelled like the effect
+  | DvaSelfDestructExplosionSound "DVa Self Destruct Explosion Sound"        # UNVERIFIED: spelled like the effect
   | DoomfistRisingUppercutLeapSound "Doomfist Rising Uppercut Leap Sound"
   | DoomfistRisingUppercutImpactSound "Doomfist Rising Uppercut Impact Sound"
   | DoomfistMeteorStrikeImpactSound "Doomfist Meteor Strike Impact Sound"
   | EchoStickyBombExplosionSound "Echo Sticky Bomb Explosion Sound"
   | JunkratFragLauncherExplosionSound "Junkrat Frag Launcher Explosion Sound"
   | JunkratConcussionMineExplosionSound "Junkrat Concussion Mine Explosion Sound"
-  | JunkratRipTireExplosionSound "Junkrat Rip-Tire Explosion Sound"
+  | JunkratRipTireExplosionSound "Junkrat RIP Tire Explosion Sound"   # UNVERIFIED: spelled like the effect
   | HanzoSonicArrowInitialPulseSound "Hanzo Sonic Arrow Initial Pulse Sound"
   | LucioSoundBarrierCastSound "Lúcio Sound Barrier Cast Sound"
   | CassidyFlashbangExplosionSound "Cassidy Flashbang Explosion Sound"       # UNVERIFIED: wiki writes "McCree" here
@@ -433,7 +433,7 @@ enum PlayEffect {
   | DoomfistMeteorStrikeImpactEffect "Doomfist Meteor Strike Impact Effect"
   | JunkratFragLauncherExplosionEffect "Junkrat Frag Launcher Explosion Effect"
   | JunkratConcussionMineExplosionEffect "Junkrat Concussion Mine Explosion Effect"
-  | JunkratRipTireExplosionEffect "Junkrat Rip-Tire Explosion Effect"
+  | JunkratRipTireExplosionEffect "Junkrat RIP Tire Explosion Effect"   # as in real OverPy programs
   | CassidyFlashbangExplosionEffect "Cassidy Flashbang Explosion Effect"
   | PharahRocketLauncherExplosionEffect "Pharah Rocket Launcher Explosion Effect"
   | PharahConcussiveBlastEffect "Pharah Concussive Blast Effect"

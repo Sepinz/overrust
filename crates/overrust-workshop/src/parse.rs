@@ -805,6 +805,11 @@ impl<'a, 'd> Parser<'a, 'd> {
     fn conditions(&mut self, out: &mut Vec<ExprId>) {
         while !matches!(self.peek(), T::RBrace | T::Eof) {
             let start = self.lx.pos;
+            // A comment: a string on its own before the condition.
+            if self.peek() == T::Str && self.peek_at(1).t != T::Semi {
+                self.bump();
+                continue;
+            }
             let disabled = self.text(self.tok()) == "disabled" && self.peek_at(1).t != T::Dot;
             if disabled {
                 self.bump();
@@ -913,7 +918,19 @@ impl<'a, 'd> Parser<'a, 'd> {
                     return Err(self.error_at(sp, "`Else` without `If`"));
                 };
                 if *in_else {
-                    return Err(self.error_at(sp, "`Else` after `Else`"));
+                    if id == sp_.r#else {
+                        // Another `Else` jumps to the `End`, as one in the
+                        // first branch would; OverPy's `switch` writes
+                        // them to end its cases. Kept as a bare action.
+                        blocks.last_mut().expect("block").push(Stmt::Action {
+                            id,
+                            args: Box::new([]),
+                            disabled: false,
+                            comment: comment.map(Into::into),
+                        });
+                        return Ok(());
+                    }
+                    return Err(self.error_at(sp, "`Else If` after `Else`"));
                 }
                 let body = blocks.pop().unwrap_or_default();
                 match (then.is_none(), elif.take()) {
@@ -1362,7 +1379,12 @@ impl<'a, 'd> Parser<'a, 'd> {
     fn arg(&mut self, p: &Param, ctx: Ctx, k: usize) -> R<ExprId> {
         let s = self.special();
         // The format string of `Custom String`.
-        if k == 0 && ctx == Ctx::Value(s.custom_string) {
+        // `String("...")`: the game's own strings, written quoted. Any
+        // text is accepted: the list is the game's, and long.
+        if k == 0
+            && (ctx == Ctx::Value(s.custom_string)
+                || ctx == Ctx::Value(s.string) && self.peek() == T::Str)
+        {
             let t = self.expect(T::Str, "a string")?;
             let text = unescape(self.text(t));
             return Ok(self.b.text(&text));
@@ -1492,6 +1514,7 @@ fn unescape(lit: &str) -> String {
         }
         match it.next() {
             Some('n') => out.push('\n'),
+            Some('r') => out.push('\r'),
             Some(c) => out.push(c),
             None => out.push('\\'),
         }
@@ -1531,6 +1554,22 @@ mod tests {
             "\t\tGlobal.a = (Global.b + 1) * (-2);\n\t\tEvent Player.hp += Global.a[0];\n\
              \t\tGlobal.b[2] ^= 3;\n\t\tGlobal.a = (Global.b == 1) ? (Global.a > 2) : (!(Global.b != 3));\n",
         ));
+    }
+
+    #[test]
+    fn string_escapes() {
+        // `\r` is a carriage return; a raw one is never written.
+        round_trip(&rule(
+            "\t\tGlobal.a = Custom String(\"a\\r\\nb\\\\c\\\"d\");\n",
+        ));
+        let (p, _) = parse(&rule("\t\tGlobal.a = Custom String(\"x\\ry\");\n"));
+        assert!(
+            p.exprs
+                .iter()
+                .any(|e| matches!(e, crate::ir::Expr::Text(t) if &**t == "x\ry")),
+            "{:?}",
+            p.exprs
+        );
     }
 
     #[test]

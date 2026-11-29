@@ -18,6 +18,13 @@ for the Overwatch Workshop.
   ready for *Paste Rule Set* in the game. *Show Cost Profile* and
   *Simulate* show `overrust cost` and `overrust simulate` for the file.
 
+**OverPy projects** (`.opy`) get OverRust's diagnostics as you type too,
+and the three commands work on them. Open any file of the project: a
+file with `#!mainFile` is checked as part of its main file. Hover,
+completion and the other features are for OverRust files only. If the
+OverPy extension already reports errors for you, turn `overrust.overpy`
+off.
+
 Everything comes from the `overrust` executable (`overrust lsp`), so the
 editor and the compiler always agree.
 
@@ -40,6 +47,7 @@ editor and the compiler always agree.
 |---|---|---|
 | `overrust.path` | `overrust` | The executable. |
 | `overrust.goal` | `balanced` | `--goal` for *Compile and Copy*. |
+| `overrust.overpy` | `true` | Check OverPy (`.opy`) files too (restart the extension after changing it). |
 | `overrust.simulateSeconds` | `10` | Game seconds *Simulate* and *Cost Profile* run. |
 | `overrust.trace.server` | `off` | Log protocol messages to the *OverRust* output. |
 

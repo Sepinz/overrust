@@ -88,6 +88,7 @@ pub(crate) enum Op {
     LocalString,
     StringContains,
     StringLength,
+    CustomColor,
     TotalTime,
 }
 
@@ -222,6 +223,7 @@ pub(crate) fn ops() -> &'static [Op] {
             ("string", Op::LocalString),
             ("string_contains", Op::StringContains),
             ("string_length", Op::StringLength),
+            ("custom_color", Op::CustomColor),
             ("hero", Op::First),
             ("button", Op::First),
             ("map", Op::First),
@@ -701,8 +703,30 @@ impl Sim<'_> {
                 Value::num(self.arg(args, 0, ev).to_string().chars().count() as f64)
             }
             Op::TotalTime => Value::num(f64::from(self.tick) * super::TICK),
+            Op::CustomColor => self.custom_color(args, ev),
             _ => Value::Null,
         }
+    }
+
+    /// `Custom Color(r, g, b, a)`. The components that are exactly a named
+    /// colour are that colour (OverPy writes them so; observed: White,
+    /// Black, Yellow). Any other colour depends only on its components.
+    fn custom_color(&mut self, args: &[ExprId], ev: Option<u8>) -> Value {
+        let c: Vec<f64> = (0..4).map(|k| self.arg(args, k, ev).to_num()).collect();
+        let named = [
+            ("White", [255.0, 255.0, 255.0]),
+            ("Black", [0.0; 3]),
+            ("Yellow", [255.0, 255.0, 0.0]),
+        ];
+        if c[3] == 255.0
+            && let Some((n, _)) = named.iter().find(|(_, rgb)| rgb[..] == c[..3])
+            && let Some(v) = catalog().enum_(self.sp.color_enum).variant_by_wname(n)
+        {
+            return Value::Enum(self.sp.color_enum, v);
+        }
+        let mut h = 0x9e37_79b9_7f4a_7c15;
+        c.iter().for_each(|x| Value::Num(*x).hash_into(&mut h));
+        Value::Opaque(h)
     }
 
     /// The value of an unmodelled function, shaped by its return type.

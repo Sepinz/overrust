@@ -19,7 +19,8 @@
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:overrust"
+    "onLanguage:overrust",
+    "onLanguage:overpy"
   ],
   "contributes": {
     "languages": [
@@ -33,6 +34,15 @@
           ".ovr"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "overpy",
+        "aliases": [
+          "OverPy"
+        ],
+        "extensions": [
+          ".opy"
+        ]
       }
     ],
     "grammars": [
@@ -70,7 +80,7 @@
       "editor/title": [
         {
           "command": "overrust.copyWorkshop",
-          "when": "editorLangId == overrust",
+          "when": "editorLangId == overrust || editorLangId == overpy",
           "group": "navigation"
         }
       ]
@@ -80,7 +90,7 @@
         "command": "overrust.copyWorkshop",
         "key": "ctrl+shift+b",
         "mac": "cmd+shift+b",
-        "when": "editorLangId == overrust"
+        "when": "editorLangId == overrust || editorLangId == overpy"
       }
     ],
     "configuration": {
@@ -95,6 +105,11 @@
           "type": "string",
           "default": "balanced",
           "description": "What optimisations may trade elements for when compiling: size, balanced, speed, or a number."
+        },
+        "overrust.overpy": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check OverPy (.opy) files with OverRust's compiler too. Turn this off if another extension already reports their errors."
         },
         "overrust.simulateSeconds": {
           "type": "number",

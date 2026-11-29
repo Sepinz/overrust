@@ -1,0 +1,631 @@
+//! The OverPy lexer: Python-style tokens with indentation.
+//!
+//! Lines are grouped as in Python: a newline inside brackets or after a
+//! backslash does not end the line; the indentation of each line that
+//! ends one opens (`Indent`) or closes (`Dedent`) blocks; a tab counts as
+//! four spaces. Comments are `#` to the end of the line and `/* ... */`.
+//! A line starting with `#!` is a directive, kept whole (with its
+//! backslash-continued lines) for the preprocessor.
+//!
+//! The lexer never fails: what it cannot read becomes an error diagnostic
+//! and is skipped, so that half-written code still gives a token stream.
+
+use overrust_syntax::{Diagnostic, Diagnostics, Span};
+
+/// The `{...}` fields of an f-string's raw text, as byte ranges of their
+/// contents (`{{` and `}}` are escapes, not fields).
+pub fn fstring_fields(raw: &str) -> Vec<(usize, usize)> {
+    let b = raw.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'{' | b'}' if b.get(i + 1) == Some(&b[i]) => i += 2,
+            b'{' => {
+                let start = i + 1;
+                let mut depth = 1;
+                let mut j = start;
+                while j < b.len() {
+                    match b[j] {
+                        b'{' | b'(' | b'[' => depth += 1,
+                        b'}' | b')' | b']' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    j += 1;
+                }
+                out.push((start, j.min(b.len())));
+                i = j + 1;
+            }
+            _ => i += 1,
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum K {
+    Name(Box<str>),
+    Num(f64),
+    /// A string literal: its prefix letters (`l`, `f`, ...) and its text
+    /// with escapes decoded; `raw` keeps the text as written (f-strings
+    /// parse their `{...}` parts from it) and `raw_lo` where it starts.
+    Str {
+        prefix: Box<str>,
+        text: Box<str>,
+        raw: Box<str>,
+        raw_lo: u32,
+        /// An f-string's `{...}` fields as tokens, with defines expanded
+        /// (set by the preprocessor; `None` until then).
+        fields: Option<Box<[Vec<Tok>]>>,
+    },
+    Op(&'static str),
+    Newline,
+    Indent,
+    Dedent,
+    /// `#!name rest`: `rest` is the rest of the line, continued lines
+    /// joined with `\n`, and `rest_lo` where it starts.
+    Directive {
+        name: Box<str>,
+        rest: Box<str>,
+        rest_lo: u32,
+    },
+    Eof,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tok {
+    pub k: K,
+    pub span: Span,
+}
+
+const OPS: &[&str] = &[
+    "**=", "**", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "->", "+", "-", "*", "/",
+    "%", "<", ">", "=", "(", ")", "[", "]", "{", "}", ",", ":", ".", "@", ";", "~", "&", "|", "^",
+    "?", "!",
+];
+
+/// How a text is read: a whole file (indentation is significant), or the
+/// body of a `#!define` (no indentation; a continued line ends a
+/// statement, so that a multi-line body expands into several).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    File,
+    Define,
+}
+
+pub struct Lexer<'a> {
+    src: &'a str,
+    b: &'a [u8],
+    pos: usize,
+    base: u32,
+    mode: Mode,
+    depth: u32,
+    /// Indentation of the lines that opened the enclosing blocks. As in
+    /// OverPy, a block is every following line indented more than its
+    /// header; lines in it need not line up.
+    indents: Vec<usize>,
+    /// Indentation of the last line with code.
+    width: usize,
+    at_line_start: bool,
+    pub out: Vec<Tok>,
+    diags: &'a mut Diagnostics,
+}
+
+pub fn lex(src: &str, base: u32, mode: Mode, diags: &mut Diagnostics) -> Vec<Tok> {
+    let mut lx = Lexer {
+        src,
+        b: src.as_bytes(),
+        pos: 0,
+        base,
+        mode,
+        depth: 0,
+        indents: Vec::new(),
+        width: 0,
+        at_line_start: mode == Mode::File,
+        out: Vec::new(),
+        diags,
+    };
+    lx.run();
+    lx.out
+}
+
+impl Lexer<'_> {
+    fn span(&self, lo: usize, hi: usize) -> Span {
+        Span::new(self.base + lo as u32, self.base + hi as u32)
+    }
+
+    /// Whether the last token ends an operand, so a `.` after it is a
+    /// member access.
+    fn after_operand(&self) -> bool {
+        matches!(
+            self.out.last().map(|t| &t.k),
+            Some(K::Name(_) | K::Num(_) | K::Str { .. } | K::Op(")" | "]"))
+        )
+    }
+
+    fn push(&mut self, k: K, lo: usize, hi: usize) {
+        let span = self.span(lo, hi);
+        self.out.push(Tok { k, span });
+    }
+
+    /// Whether the `\` at the cursor ends the line (spaces may follow).
+    fn continuation(&self) -> bool {
+        let mut k = 1;
+        while matches!(self.peek(k), b' ' | b'\t' | b'\r') {
+            k += 1;
+        }
+        matches!(self.peek(k), b'\n' | 0)
+    }
+
+    fn peek(&self, k: usize) -> u8 {
+        self.b.get(self.pos + k).copied().unwrap_or(0)
+    }
+
+    fn error(&mut self, lo: usize, hi: usize, msg: impl Into<String>) {
+        let sp = self.span(lo, hi.max(lo + 1).min(self.b.len().max(lo)));
+        self.diags.push(Diagnostic::error("E0900", msg, sp));
+    }
+
+    fn newline(&mut self, at: usize) {
+        if !matches!(
+            self.out.last().map(|t| &t.k),
+            None | Some(K::Newline | K::Indent | K::Dedent | K::Directive { .. })
+        ) {
+            self.push(K::Newline, at, at);
+        }
+    }
+
+    fn run(&mut self) {
+        while self.pos < self.b.len() {
+            if self.at_line_start {
+                self.at_line_start = false;
+                if self.line_start() {
+                    continue;
+                }
+            }
+            let c = self.peek(0);
+            match c {
+                b' ' | b'\t' | b'\r' | 0x0c => self.pos += 1,
+                b'\n' => {
+                    let at = self.pos;
+                    self.pos += 1;
+                    // In a define body, lines end only where continued.
+                    if self.depth == 0 && self.mode == Mode::File {
+                        self.newline(at);
+                        self.at_line_start = true;
+                    }
+                }
+                // A line continuation (trailing spaces allowed, as in OverPy).
+                b'\\' if self.continuation() => {
+                    let at = self.pos;
+                    self.pos += 1;
+                    while matches!(self.peek(0), b' ' | b'\t' | b'\r') {
+                        self.pos += 1;
+                    }
+                    if self.peek(0) == b'\n' {
+                        self.pos += 1;
+                    }
+                    if self.mode == Mode::Define && self.depth == 0 {
+                        self.newline(at);
+                    }
+                }
+                // Observed: in a define, a stray `\ ` mid-line is ignored
+                // (`#!define A 1 \ + 2` is `1 + 2`).
+                b'\\' if self.mode == Mode::Define && matches!(self.peek(1), b' ' | b'\t') => {
+                    self.pos += 1;
+                }
+                b'#' => {
+                    while self.pos < self.b.len() && self.b[self.pos] != b'\n' {
+                        self.pos += 1;
+                    }
+                }
+                b'/' if self.peek(1) == b'*' => self.block_comment(),
+                b'"' | b'\'' => self.string(self.pos, self.pos),
+                b'0'..=b'9' => self.number(),
+                // `.5` is a number, but `Team.1` and `x[0].1` are members.
+                b'.' if self.peek(1).is_ascii_digit() && !self.after_operand() => self.number(),
+                c if c == b'_' || c.is_ascii_alphabetic() || c >= 0x80 => self.name(),
+                _ => self.op(),
+            }
+        }
+        let end = self.b.len();
+        if self.mode == Mode::File {
+            self.newline(end);
+            while self.indents.pop().is_some() {
+                self.push(K::Dedent, end, end);
+            }
+        }
+        self.push(K::Eof, end, end);
+    }
+
+    /// Indentation of a new line. Returns true if the line was consumed
+    /// (blank, comment only, or a directive).
+    fn line_start(&mut self) -> bool {
+        let lo = self.pos;
+        let mut width = 0usize;
+        while self.pos < self.b.len() {
+            match self.b[self.pos] {
+                b' ' => width += 1,
+                b'\t' => width += 4,
+                b'\r' | 0x0c => {}
+                _ => break,
+            }
+            self.pos += 1;
+        }
+        match self.peek(0) {
+            // Blank line.
+            b'\n' => {
+                self.pos += 1;
+                self.at_line_start = true;
+                return true;
+            }
+            0 => return true,
+            b'#' if self.peek(1) == b'!' => {
+                // A directive less indented than the block closes it, as
+                // the text an include stands for would.
+                self.close_blocks(width);
+                self.directive();
+                self.at_line_start = true;
+                return true;
+            }
+            b'#' => {
+                while self.pos < self.b.len() && self.b[self.pos] != b'\n' {
+                    self.pos += 1;
+                }
+                if self.pos < self.b.len() {
+                    self.pos += 1;
+                }
+                self.at_line_start = true;
+                return true;
+            }
+            _ => {}
+        }
+        // A line after `header:` that is indented more opens its block
+        // (one that is not leaves the block empty, as OverPy allows).
+        // (Directive lines in between do not count.)
+        let mut code = self
+            .out
+            .iter()
+            .rev()
+            .filter(|t| !matches!(t.k, K::Directive { .. }));
+        let opens = matches!(code.next().map(|t| &t.k), Some(K::Newline))
+            && matches!(code.next().map(|t| &t.k), Some(K::Op(":")));
+        if opens && width > self.width {
+            self.indents.push(self.width);
+            self.push(K::Indent, lo, self.pos);
+        } else {
+            self.close_blocks(width);
+        }
+        self.width = width;
+        false
+    }
+
+    /// Ends the blocks whose header is not less indented than `width`.
+    fn close_blocks(&mut self, width: usize) {
+        while self.indents.last().is_some_and(|&h| width <= h) {
+            self.indents.pop();
+            self.push(K::Dedent, self.pos, self.pos);
+        }
+    }
+
+    fn directive(&mut self) {
+        let lo = self.pos;
+        self.pos += 2;
+        let name_lo = self.pos;
+        while self.peek(0).is_ascii_alphanumeric() || self.peek(0) == b'_' {
+            self.pos += 1;
+        }
+        let name = self.src[name_lo..self.pos].into();
+        while matches!(self.peek(0), b' ' | b'\t') {
+            self.pos += 1;
+        }
+        let rest_lo = self.pos;
+        let mut rest = String::new();
+        loop {
+            let start = self.pos;
+            while self.pos < self.b.len() && self.b[self.pos] != b'\n' {
+                self.pos += 1;
+            }
+            let line = self.src[start..self.pos].trim_end_matches('\r');
+            if self.pos < self.b.len() {
+                self.pos += 1;
+            }
+            match line.strip_suffix('\\') {
+                Some(l) => {
+                    // Kept with its line break: a multi-line define body
+                    // is several statements.
+                    rest.push_str(l);
+                    rest.push_str("\\\n");
+                    if self.pos >= self.b.len() {
+                        break;
+                    }
+                }
+                None => {
+                    rest.push_str(line);
+                    break;
+                }
+            }
+        }
+        let hi = self.pos;
+        self.push(
+            K::Directive {
+                name,
+                rest: rest.into(),
+                rest_lo: self.base + rest_lo as u32,
+            },
+            lo,
+            hi,
+        );
+    }
+
+    fn block_comment(&mut self) {
+        let lo = self.pos;
+        self.pos += 2;
+        while self.pos < self.b.len() && !(self.b[self.pos] == b'*' && self.peek(1) == b'/') {
+            self.pos += 1;
+        }
+        if self.pos >= self.b.len() {
+            self.error(lo, lo + 2, "unclosed `/*` comment");
+            return;
+        }
+        self.pos += 2;
+    }
+
+    fn name(&mut self) {
+        let lo = self.pos;
+        while self.pos < self.b.len() {
+            let c = self.b[self.pos];
+            if c == b'_' || c.is_ascii_alphanumeric() || c >= 0x80 {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+        // Keep whole UTF-8 characters.
+        while !self.src.is_char_boundary(self.pos) {
+            self.pos += 1;
+        }
+        let text = &self.src[lo..self.pos];
+        let is_prefix = text.len() <= 3
+            && text
+                .bytes()
+                .all(|c| matches!(c, b'l' | b'w' | b'b' | b'c' | b't' | b'f' | b'F'));
+        if is_prefix && matches!(self.peek(0), b'"' | b'\'') {
+            self.string(lo, self.pos);
+            return;
+        }
+        self.push(K::Name(text.into()), lo, self.pos);
+    }
+
+    fn number(&mut self) {
+        let lo = self.pos;
+        if self.peek(0) == b'0' && matches!(self.peek(1), b'x' | b'X') {
+            self.pos += 2;
+            while self.peek(0).is_ascii_hexdigit() {
+                self.pos += 1;
+            }
+            let n = i64::from_str_radix(&self.src[lo + 2..self.pos], 16).unwrap_or(0);
+            self.push(K::Num(n as f64), lo, self.pos);
+            return;
+        }
+        while self.peek(0).is_ascii_digit() || self.peek(0) == b'_' {
+            self.pos += 1;
+        }
+        if self.peek(0) == b'.' && self.peek(1).is_ascii_digit() {
+            self.pos += 1;
+            while self.peek(0).is_ascii_digit() {
+                self.pos += 1;
+            }
+        } else if self.peek(0) == b'.' && !self.peek(1).is_ascii_alphabetic() {
+            // `1.` is a number; `1.x` is a member of 1.
+            self.pos += 1;
+        }
+        if matches!(self.peek(0), b'e' | b'E')
+            && (self.peek(1).is_ascii_digit()
+                || matches!(self.peek(1), b'+' | b'-') && self.peek(2).is_ascii_digit())
+        {
+            self.pos += 2;
+            while self.peek(0).is_ascii_digit() {
+                self.pos += 1;
+            }
+        }
+        let text: String = self.src[lo..self.pos]
+            .chars()
+            .filter(|&c| c != '_')
+            .collect();
+        match text.parse::<f64>() {
+            Ok(n) => self.push(K::Num(n), lo, self.pos),
+            Err(_) => {
+                self.error(lo, self.pos, format!("`{text}` is not a number"));
+                self.push(K::Num(0.0), lo, self.pos);
+            }
+        }
+    }
+
+    /// A string starting at `lo`; the quote is at `self.pos`.
+    fn string(&mut self, lo: usize, quote_at: usize) {
+        let prefix: Box<str> = self.src[lo..quote_at].into();
+        let q = self.b[quote_at];
+        self.pos = quote_at + 1;
+        let raw_lo = self.pos;
+        let mut text = String::new();
+        loop {
+            if self.pos >= self.b.len() {
+                self.error(lo, quote_at + 1, "unclosed string");
+                break;
+            }
+            let c = self.b[self.pos];
+            if c == q {
+                break;
+            }
+            if c == b'\\' {
+                self.escape(&mut text);
+                continue;
+            }
+            let ch = self.src[self.pos..].chars().next().unwrap_or('\0');
+            text.push(ch);
+            self.pos += ch.len_utf8();
+        }
+        let raw = self.src[raw_lo..self.pos.min(self.b.len())].into();
+        if self.pos < self.b.len() {
+            self.pos += 1;
+        }
+        self.push(
+            K::Str {
+                prefix,
+                text: text.into(),
+                raw,
+                raw_lo: self.base + raw_lo as u32,
+                fields: None,
+            },
+            lo,
+            self.pos,
+        );
+    }
+
+    fn escape(&mut self, text: &mut String) {
+        let next = self.peek(1);
+        let hex = |s: &str| u32::from_str_radix(s, 16).ok().and_then(char::from_u32);
+        let simple = match next {
+            b'n' => Some('\n'),
+            b't' => Some('\t'),
+            b'r' => Some('\r'),
+            b'\\' => Some('\\'),
+            b'"' => Some('"'),
+            b'\'' => Some('\''),
+            b'0' => Some('\0'),
+            // Observed in OverPy 9.7: `\b`, `\f`, and `\z` (a soft hyphen).
+            b'b' => Some('\u{8}'),
+            b'f' => Some('\u{c}'),
+            b'z' => Some('\u{ad}'),
+            _ => None,
+        };
+        if let Some(c) = simple {
+            text.push(c);
+            self.pos += 2;
+            return;
+        }
+        if next == b'\n' {
+            // A backslash-newline inside a string continues it.
+            self.pos += 2;
+            return;
+        }
+        let len = match next {
+            b'x' => 2,
+            b'u' => 4,
+            _ => 0,
+        };
+        if len > 0 && self.pos + 2 + len <= self.b.len() {
+            let digits = &self.src[self.pos + 2..self.pos + 2 + len];
+            if let Some(c) = hex(digits) {
+                text.push(c);
+                self.pos += 2 + len;
+                return;
+            }
+        }
+        // Not an escape this lexer knows: kept as written.
+        text.push('\\');
+        self.pos += 1;
+    }
+
+    fn op(&mut self) {
+        let lo = self.pos;
+        let rest = &self.src[lo..];
+        // `x++` / `x--` at the end of a statement (elsewhere `--` is two
+        // minus signs).
+        if (rest.starts_with("++") || rest.starts_with("--"))
+            && matches!(
+                rest[2..]
+                    .trim_start_matches([' ', '\t', '\r'])
+                    .bytes()
+                    .next(),
+                None | Some(b'\n' | b'#' | b';')
+            )
+        {
+            let op = if rest.starts_with("++") { "++" } else { "--" };
+            self.pos += 2;
+            self.push(K::Op(op), lo, self.pos);
+            return;
+        }
+        let Some(op) = OPS.iter().find(|o| rest.starts_with(**o)) else {
+            let ch = rest.chars().next().unwrap_or('?');
+            self.error(
+                lo,
+                lo + ch.len_utf8(),
+                format!("unexpected character `{ch}`"),
+            );
+            self.pos += ch.len_utf8();
+            return;
+        };
+        self.pos += op.len();
+        match *op {
+            "(" | "[" | "{" => self.depth += 1,
+            ")" | "]" | "}" => self.depth = self.depth.saturating_sub(1),
+            _ => {}
+        }
+        self.push(K::Op(op), lo, self.pos);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kinds(src: &str) -> Vec<String> {
+        let mut d = Diagnostics::new();
+        lex(src, 0, Mode::File, &mut d)
+            .into_iter()
+            .map(|t| match t.k {
+                K::Name(n) => n.to_string(),
+                K::Num(n) => format!("{n}"),
+                K::Str { prefix, text, .. } => format!("{prefix}{text:?}"),
+                K::Op(o) => o.to_string(),
+                K::Newline => "NL".into(),
+                K::Indent => "IN".into(),
+                K::Dedent => "DE".into(),
+                K::Directive { name, rest, .. } => format!("#!{name}[{rest}]"),
+                K::Eof => "EOF".into(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn indentation_opens_and_closes_blocks() {
+        let k = kinds("rule \"r\":\n    if x:\n        a = 1\n\n    b = (1 +\n 2)\nc()\n");
+        assert_eq!(
+            k.join(" "),
+            "rule \"r\" : NL IN if x : NL IN a = 1 NL DE b = ( 1 + 2 ) NL DE c ( ) NL EOF"
+        );
+    }
+
+    #[test]
+    fn strings_prefixes_and_escapes() {
+        let k = kinds(r#"x = l"Hi" + f'{a}\n' + "\x41\u00e9""#);
+        assert_eq!(k.join(" "), r#"x = l"Hi" + f"{a}\n" + "Aé" NL EOF"#);
+    }
+
+    #[test]
+    fn directives_keep_continued_lines() {
+        let k = kinds("#!define f(a) a +\\\n    1\nx = f(2)\n");
+        assert_eq!(k[0], "#!define[f(a) a +\\\n    1]");
+    }
+
+    #[test]
+    fn comments_and_tabs() {
+        let k = kinds("a = 1 # c\n/* x\ny */\nif a:\n\tb = 2\n");
+        assert_eq!(k.join(" "), "a = 1 NL if a : NL IN b = 2 NL DE EOF");
+    }
+
+    #[test]
+    fn define_bodies_split_statements_at_continuations() {
+        let mut d = Diagnostics::new();
+        let t = lex("a = 1\\\n    b = (2,\n 3)", 0, Mode::Define, &mut d);
+        let n = t.iter().filter(|t| t.k == K::Newline).count();
+        assert_eq!(n, 1);
+    }
+}

@@ -88,6 +88,7 @@ number says which checks failed. `0` means everything passed.
 | A9 | 262144 | `Is Dead(p)` equals `Not(Is Alive(p))` for a dead bot, a live player and null. |
 | A10 | 524288 | A subroutine called from a damage rule sees that rule's `Event Damage` and `Victim`, and so does a subroutine it calls. |
 | A11 | 1048576 | `True`, `False` and `Null` act as 1, 0 and 0 in arithmetic and in comparisons with numbers. |
+| A12 | 2097152 | `Count Of` a player list equals the matching `Number Of` value (`All Players` / `Number Of Players`, living, dead, `Players On Hero` / `Number Of Heroes`), for each team. Experimental flag `player-counts`. |
 | E1 | 64 | Setting and reading a variable of a player stored in a variable works. |
 | P1 | 128 | A new bot in a reused slot starts with its variables at 0. |
 | E2 | 256 | `For Player Variable` loops work. |

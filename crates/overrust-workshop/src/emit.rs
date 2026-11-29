@@ -81,6 +81,9 @@ pub fn write_text(out: &mut String, s: &str) {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
+            // A raw carriage return does not survive copy and paste: it is
+            // written `\r`, as OverPy writes it.
+            '\r' => out.push_str("\\r"),
             c => out.push(c),
         }
     }
@@ -459,6 +462,11 @@ impl<'a> Emitter<'a> {
         match p.expr(id) {
             Expr::Num(n) => write_num(&mut self.out, *n),
             Expr::Text(t) => write_text(&mut self.out, t),
+            // The game's strings are written quoted: `String("Hello")`.
+            Expr::Literal(e, v) if *e == self.sp.localized_string => write_text(
+                &mut self.out,
+                self.cat.enum_(*e).variants[*v as usize].wname,
+            ),
             Expr::Literal(e, v) => self
                 .out
                 .push_str(self.cat.enum_(*e).variants[*v as usize].wname),

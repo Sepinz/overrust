@@ -1,0 +1,95 @@
+//! The OverPy front end: compiles OverPy source into the Workshop IR, so
+//! that existing OverPy projects go through the OverRust optimiser,
+//! simulator and profiler unchanged.
+//!
+//! The pipeline is our own implementation of OverPy's documented and
+//! observed behaviour (see `docs/research/overpy.md`): `lex` (Python-style
+//! tokens) → `pre` (includes and defines) → `parse` (syntax tree) →
+//! `lower` (names, sugar and control flow to IR). Element names come from
+//! `catalog/overpy.tsv` (`names`).
+
+pub mod ast;
+pub mod lex;
+pub mod lower;
+pub mod names;
+pub mod parse;
+pub mod pre;
+pub mod prelude;
+
+use overrust_syntax::{Diagnostic, Diagnostics, FileId, SourceMap, Span};
+use std::path::{Path, PathBuf};
+
+pub use pre::Loader;
+
+/// A parsed OverPy program.
+pub struct Parsed {
+    pub items: Vec<ast::Item>,
+    pub options: pre::Options,
+    /// The file compiled: the one named by `#!mainFile` if the file given
+    /// has one.
+    pub main: PathBuf,
+}
+
+/// The `#!mainFile "path"` of a file, if it has one.
+pub fn main_file_of(text: &str) -> Option<String> {
+    text.lines().find_map(|l| {
+        let r = l.trim_start().strip_prefix("#!mainFile")?.trim();
+        let q = r.chars().next()?;
+        let end = r[1..].find(q)? + 1;
+        Some(r[1..end].to_string())
+    })
+}
+
+/// Reads the file `root` of `sm` (at `path`) and everything it includes.
+pub fn read(
+    sm: &mut SourceMap,
+    root: FileId,
+    path: &Path,
+    load: &mut Loader<'_>,
+    diags: &mut Diagnostics,
+) -> Parsed {
+    let mut main = path.to_path_buf();
+    let mut text = sm.file(root).text.clone();
+    let mut base = sm.file(root).base;
+    // A file of a larger project names its main file: compile that.
+    if let Some(rel) = main_file_of(&text) {
+        let target = pre::normal(&path.parent().unwrap_or(Path::new("")).join(&rel));
+        match load(&target) {
+            Ok(t) => {
+                let id = sm.add(target.display().to_string(), t.clone());
+                base = sm.file(id).base;
+                text = t;
+                main = target;
+            }
+            Err(e) => diags.push(Diagnostic::error(
+                "E0914",
+                format!("cannot read the main file `{rel}`: {e}"),
+                Span::new(base, base),
+            )),
+        }
+    }
+    let out = pre::preprocess(sm, &main, base, &text, load, diags);
+    let items = parse::parse(&out.tokens, diags);
+    Parsed {
+        items,
+        options: out.options,
+        main,
+    }
+}
+
+/// Compiles the OverPy file `root` of `sm` into Workshop IR.
+pub fn compile(
+    sm: &mut SourceMap,
+    root: FileId,
+    path: &Path,
+    load: &mut Loader<'_>,
+    diags: &mut Diagnostics,
+) -> overrust_workshop::Program {
+    let p = read(sm, root, path, load, diags);
+    lower::lower(&p.items, &p.options, sm, diags)
+}
+
+/// The loader that reads files from disk.
+pub fn disk_loader() -> impl FnMut(&Path) -> Result<String, String> {
+    |p: &Path| std::fs::read_to_string(p).map_err(|e| e.to_string())
+}

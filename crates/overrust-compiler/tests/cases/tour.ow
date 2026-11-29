@@ -72,9 +72,7 @@ rule("Filters")
 		Event Player.p = First Of(Filtered Array(All Players(All Teams), Is Alive(Current Array Element)));
 		Event Player.p.kills = 10;
 		Wait(1, Ignore Condition);
-		If(Event Player.kills > 10);
-			Abort;
-		End;
+		Abort If(Event Player.kills > 10);
 		Small Message(Event Player, Custom String("{0} has {1} kills", Event Player.p, Event Player.kills));
 	}
 }

@@ -14,6 +14,7 @@ pub mod index;
 pub mod lower;
 pub mod opt;
 mod outline;
+pub mod overpy;
 mod substitute;
 pub mod types;
 
@@ -334,6 +335,60 @@ fn parse_all(
                 ),
             }
         }
+    }
+}
+
+/// Compiles a program that is already Workshop IR (read from Workshop text
+/// or from another language): its variables and subroutines keep their
+/// names and slots, and it goes through the same optimisations, counting
+/// and emission as OverRust source.
+pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compilation {
+    let mut diags = Diagnostics::new();
+    let mut timings = Timings::default();
+    let t = Instant::now();
+    let mut prog = prog;
+    if opts.optimize {
+        let mut rules = std::mem::take(&mut prog.rules);
+        let mut b = overrust_workshop::build::Builder::from_program(prog);
+        opt::optimize(&mut b, &mut rules, opts.experimental);
+        prog = b.prog;
+        prog.rules = rules;
+    }
+    timings.optimize = t.elapsed();
+    let t = Instant::now();
+    if opts.optimize {
+        optimize_ir(&mut prog, &opts);
+    }
+    prog.omit_trailing_end = !opts.portable;
+    let counts = count(&prog);
+    if counts.elements > ELEMENT_LIMIT {
+        diags.push(Diagnostic::error(
+            "E0501",
+            format!(
+                "the program uses {} elements, over the Workshop limit of {ELEMENT_LIMIT}",
+                counts.elements
+            ),
+            Span::DUMMY,
+        ));
+    }
+    let output = emit(&prog, opts.emit);
+    timings.emit = t.elapsed();
+    let output = (!diags.has_errors()).then_some(output);
+    let heaviest = heaviest_rules(&prog);
+    let rules = prog
+        .rules
+        .iter()
+        .map(|r| (r.name.clone(), r.origin))
+        .collect();
+    Compilation {
+        output,
+        diags,
+        counts,
+        alloc: Default::default(),
+        timings,
+        heaviest,
+        experimental: opts.experimental.enabled(),
+        rules,
     }
 }
 

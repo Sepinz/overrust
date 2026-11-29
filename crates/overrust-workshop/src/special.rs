@@ -48,6 +48,7 @@ special! {
         operator = "Operator", operation = "Operation", wait_behavior = "WaitBehavior",
         start_rule_behavior = "StartRuleBehavior", hero_enum = "Hero", color_enum = "Color",
         button_enum = "Button", team_enum = "Team", map_enum = "Map", game_mode_enum = "GameMode",
+        localized_string = "LocalizedString",
     }
 }
 
@@ -87,6 +88,30 @@ impl Special {
             // `min=` / `max=` are OverPy syntax; the game's own infix forms
             // are not confirmed, so Min/Max use the function-call form.
             _ => return None,
+        })
+    }
+}
+
+impl Special {
+    /// Whether `stmts` jump by counting actions: a `Skip`, a `Skip If`, or
+    /// an `Else` that is a bare action (one more `Else` in an `If` that
+    /// already has one, as OverPy's `switch` writes). Such an action list
+    /// must keep its exact layout: adding, removing or moving any action
+    /// would move where the jump lands.
+    pub fn counted_jumps(&self, stmts: &[crate::ir::Stmt]) -> bool {
+        use crate::ir::Stmt;
+        stmts.iter().any(|s| match s {
+            Stmt::Action { id, .. } => {
+                *id == self.skip || *id == self.skip_if || *id == self.r#else
+            }
+            Stmt::If {
+                then, elifs, els, ..
+            } => {
+                self.counted_jumps(then)
+                    || elifs.iter().any(|(_, b)| self.counted_jumps(b))
+                    || els.as_ref().is_some_and(|b| self.counted_jumps(b))
+            }
+            Stmt::While { body, .. } | Stmt::For { body, .. } => self.counted_jumps(body),
         })
     }
 }

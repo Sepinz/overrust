@@ -604,6 +604,7 @@ impl<'a> Printer<'a> {
             | ExprKind::Field { base: x, .. }
             | ExprKind::Index { base: x, .. }
             | ExprKind::Range { lo: x, .. } => self.starts_with_if(*x),
+            ExprKind::Cast { expr, .. } => self.prec(*expr) >= UNARY && self.starts_with_if(*expr),
             ExprKind::Binary { lhs, op, .. } => {
                 // A left operand that gets parentheses does not lead.
                 self.prec(*lhs) >= left_min(*op) && self.starts_with_if(*lhs)
@@ -863,9 +864,19 @@ impl<'a> Printer<'a> {
                 first = lhs;
             }
         }
-        let mut v = vec![self.expr_at(first, left_min(op))];
-        for &(op, rhs) in ops.iter().rev() {
-            let r = self.expr_at(rhs, right_min(op));
+        // `x as T < y` would read as a generic type: such a left operand
+        // of `<` is written in parentheses.
+        let left = |me: &mut Self, e: ExprId, min: u8, next: Option<BinOp>| {
+            if next == Some(BinOp::Lt) && me.ends_in_cast(e) {
+                concat(vec![text("("), me.expr(e), text(")")])
+            } else {
+                me.expr_at(e, min)
+            }
+        };
+        let rev: Vec<_> = ops.iter().rev().copied().collect();
+        let mut v = vec![left(self, first, left_min(op), rev.first().map(|o| o.0))];
+        for (k, &(op, rhs)) in rev.iter().enumerate() {
+            let r = left(self, rhs, right_min(op), rev.get(k + 1).map(|o| o.0));
             v.push(nest(concat(vec![
                 Doc::Line,
                 text(format!("{} ", op.as_str())),
@@ -873,6 +884,16 @@ impl<'a> Printer<'a> {
             ])));
         }
         group(concat(v))
+    }
+
+    /// Whether `e` is written ending in `as T`.
+    fn ends_in_cast(&self, e: ExprId) -> bool {
+        match self.ast.expr(e).kind {
+            ExprKind::Cast { .. } => true,
+            ExprKind::Binary { rhs, .. } => self.ends_in_cast(rhs),
+            ExprKind::Unary { expr, .. } => self.ends_in_cast(expr),
+            _ => false,
+        }
     }
 
     fn args(&mut self, args: &[Arg]) -> Doc {
@@ -1006,6 +1027,7 @@ pub fn quote(s: &str) -> String {
             '"' => out.push_str("\\\""),
             '\n' => out.push_str("\\n"),
             '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
             '\0' => out.push_str("\\0"),
             c => out.push(c),
         }
@@ -1111,7 +1133,7 @@ mod tests {
             }
         } else {
             let d = depth - 1;
-            match rng.below(10) {
+            match rng.below(11) {
                 0..=3 => ExprKind::Binary {
                     op: OPS[rng.below(OPS.len() as u64) as usize],
                     lhs: gen_expr(rng, ast, int, d),
@@ -1150,9 +1172,16 @@ mod tests {
                     params: vec![ident(int, "p")],
                     body: gen_expr(rng, ast, int, d),
                 },
-                _ => ExprKind::Field {
+                9 => ExprKind::Field {
                     base: gen_expr(rng, ast, int, d),
                     field: ident(int, "f"),
+                },
+                _ => ExprKind::Cast {
+                    expr: gen_expr(rng, ast, int, d),
+                    ty: Type {
+                        kind: TypeKind::Named(ident(int, "Any")),
+                        span: sp,
+                    },
                 },
             }
         };

@@ -21,6 +21,7 @@
 //! Where the game's behaviour is unknown the simulator picks a rule and
 //! applies it consistently.
 
+pub mod compare;
 mod eval;
 mod exec;
 pub mod scenario;
@@ -119,7 +120,23 @@ impl Effect {
         self.tick == o.tick
             && self.action == o.action
             && self.args.len() == o.args.len()
-            && self.args.iter().zip(&o.args).all(|(a, b)| a.same(b))
+            && self
+                .args
+                .iter()
+                .zip(&o.args)
+                .all(|(a, b)| same_argument(a, b))
+    }
+}
+
+/// Two action arguments the game cannot tell apart: equal values, or a
+/// boolean and the number it converts to (`True` and `1`), since an action
+/// converts its argument to the type it takes.
+fn same_argument(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Bool(_), Value::Num(_)) | (Value::Num(_), Value::Bool(_)) => {
+            a.to_num() == b.to_num()
+        }
+        _ => a.same(b),
     }
 }
 

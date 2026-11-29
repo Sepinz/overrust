@@ -1,0 +1,281 @@
+//! Lowering tests: OverPy source to Workshop text (before optimisation).
+//! Each expectation is what OverPy 9.7 writes for the same source
+//! (observed with `bench/opy_eval.js`), up to element spelling.
+
+use crate::overpy;
+use overrust_syntax::{Diagnostics, SourceMap};
+use overrust_workshop::emit::{EmitOptions, emit};
+use std::path::Path;
+
+/// Compiles `files[0]` (others are includable), returning the Workshop
+/// text in function-call form and the diagnostics.
+fn compile(files: &[(&str, &str)]) -> (String, Diagnostics) {
+    let mut sm = SourceMap::new();
+    let root = sm.add(files[0].0, files[0].1);
+    let mut d = Diagnostics::new();
+    let owned: Vec<(String, String)> = files
+        .iter()
+        .map(|(p, t)| (p.to_string(), t.to_string()))
+        .collect();
+    let mut load = move |p: &Path| {
+        let p = p.to_string_lossy().replace('\\', "/");
+        owned
+            .iter()
+            .find(|(n, _)| p.ends_with(n.as_str()))
+            .map(|(_, t)| t.clone())
+            .ok_or_else(|| "not found".to_string())
+    };
+    let prog = overpy::compile(&mut sm, root, Path::new(files[0].0), &mut load, &mut d);
+    let text = emit(
+        &prog,
+        EmitOptions {
+            infix: false,
+            portable: true,
+        },
+    );
+    (text, d)
+}
+
+fn ok(src: &str) -> String {
+    let (t, d) = compile(&[("main.opy", src)]);
+    assert!(!d.has_errors(), "{d:?}\n{t}");
+    t
+}
+
+fn rule(body: &str) -> String {
+    ok(&format!(
+        "globalvar x\nglobalvar y\nplayervar px\nsubroutine sub\nrule \"r\":\n    @Event eachPlayer\n{body}"
+    ))
+}
+
+#[test]
+fn increments_and_team_members() {
+    let t = rule("    x++\n    eventPlayer.px--\n    y = Team.1\n");
+    assert!(t.contains("Modify Global Variable(x, Add, 1)"), "{t}");
+    assert!(
+        t.contains("Modify Player Variable(Event Player, px, Subtract, 1)"),
+        "{t}"
+    );
+    assert!(t.contains("Set Global Variable(y, Team 1)"), "{t}");
+}
+
+#[test]
+fn rule_start_and_rule_condition() {
+    let t = ok(
+        "globalvar x\nrule \"r\":\n    @Condition x == 2\n    wait()\n    x = RULE_CONDITION\n    goto RULE_START\n",
+    );
+    assert!(
+        t.contains("Set Global Variable(x, Compare(Global Variable(x), ==, 2))"),
+        "{t}"
+    );
+    assert!(t.contains("Loop;"), "{t}");
+    let t = ok(
+        "globalvar x\nrule \"r\":\n    @Condition x\n    do:\n        wait()\n    while RULE_CONDITION\n",
+    );
+    assert!(t.contains("Loop If Condition Is True;"), "{t}");
+}
+
+#[test]
+fn rule_condition_jumps_are_single_actions() {
+    let t = ok(
+        "globalvar x\nrule \"r\":\n    @Condition x\n    if not RULE_CONDITION:\n        return\n    if RULE_CONDITION:\n        return\n    if RULE_CONDITION:\n        goto RULE_START\n    if not ruleCondition:\n        loop()\n    wait()\n",
+    );
+    let i = |s: &str| t.find(s).unwrap_or_else(|| panic!("{s}\n{t}"));
+    assert!(
+        i("Abort If Condition Is False;") < i("Abort If Condition Is True;"),
+        "{t}"
+    );
+    assert!(
+        i("Abort If Condition Is True;") < i("Loop If Condition Is True;"),
+        "{t}"
+    );
+    assert!(
+        i("Loop If Condition Is True;") < i("Loop If Condition Is False;"),
+        "{t}"
+    );
+    assert!(!t.contains("If(Global"), "{t}");
+}
+
+#[test]
+fn rule_prefixes_apply_to_the_rules_after_them() {
+    let t = ok(
+        "globalvar x\nsubroutine foo\ndef foo():\n    x = 1\n#!rulePrefix \"pp\"\nrule \"a\":\n    foo()\n#!rulePrefix \"qq\"\ndef bar():\n    @Name \"named\"\n    x = 2\n",
+    );
+    assert!(t.contains("rule(\"Subroutine foo\")"), "{t}");
+    assert!(t.contains("rule(\"[pp] a\")"), "{t}");
+    assert!(t.contains("rule(\"[qq] named\")"), "{t}");
+}
+
+#[test]
+fn conditional_goto_is_skip_if() {
+    let t = ok(
+        "globalvar x\nrule \"r\":\n    if x != 1:\n        goto lbl\n    x = 2\n    x = 3\n    lbl:\n    x = 4\n    if x:\n        goto loc + 1\n    x = 5\n",
+    );
+    assert!(
+        t.contains("Skip If(Compare(Global Variable(x), !=, 1), 2)"),
+        "{t}"
+    );
+    assert!(t.contains("Skip If(Global Variable(x), 1)"), "{t}");
+    assert!(!t.contains("End;"), "{t}");
+}
+
+#[test]
+fn escapes_like_overpy() {
+    let t = rule("    x = \"a\\zb\\fc\\bd\\te\"\n");
+    assert!(
+        t.contains("Custom String(\"a\u{ad}b\u{c}c\u{8}d\te\")"),
+        "{t}"
+    );
+}
+
+#[test]
+fn random_string_fields_are_separate_draws() {
+    // The same random expression twice is two draws, not one shared field.
+    let t = rule(
+        "    x = \"{}.{}.{}\".format(random.randint(0, 9), random.randint(0, 9), random.randint(0, 9))\n    y = \"{}{}\".format(x, x)\n",
+    );
+    assert!(t.contains("Custom String(\"{0}.{1}.{2}\""), "{t}");
+    assert!(
+        t.contains("Custom String(\"{0}{0}\", Global Variable(x)"),
+        "{t}"
+    );
+}
+
+#[test]
+fn else_if_drops_its_condition_like_overpy() {
+    let (t, d) = compile(&[(
+        "main.opy",
+        "globalvar x\nglobalvar y\nrule \"r\":\n    if x:\n        y = 1\n    else if y == 4:\n        y = 2\n",
+    )]);
+    assert!(!d.has_errors());
+    assert!(d.list.iter().any(|x| x.code == "W0904"));
+    assert!(t.contains("Else;"), "{t}");
+    assert!(!t.contains("Else If"), "{t}");
+}
+
+#[test]
+fn lenient_indentation_and_empty_blocks() {
+    // A block is every line indented more than its header; an `if` with
+    // nothing under it is empty (both observed).
+    let t = ok(
+        "globalvar x\nglobalvar y\nrule \"r\":\n        x = 1\n    y = 2\n    if x:\n    y = 3\n    if y:\n            x = 4\n        x = 5\n    x = 6\n",
+    );
+    let i = t.find("If(Global Variable(x))").expect(&t);
+    let after = &t[i..];
+    assert!(
+        after.find("End;").unwrap() < after.find("Set Global Variable(y, 3)").unwrap(),
+        "{t}"
+    );
+    let j = t.find("If(Global Variable(y))").expect(&t);
+    let after = &t[j..];
+    assert!(
+        after.find("Set Global Variable(x, 5)").unwrap() < after.find("End;").unwrap(),
+        "{t}"
+    );
+}
+
+#[test]
+fn includes_close_the_rule_before_them() {
+    let (t, d) = compile(&[
+        (
+            "main.opy",
+            "globalvar x\nrule \"a\":\n    x = 1\n\n#!include \"b.opy\"\n",
+        ),
+        ("b.opy", "enum E:\n    A = 3\n\nrule \"b\":\n    x = E.A\n"),
+    ]);
+    assert!(!d.has_errors(), "{d:?}");
+    assert!(t.contains("Set Global Variable(x, 3)"), "{t}");
+}
+
+#[test]
+fn defines_expand_in_fstrings_and_after_dots() {
+    let t = ok(
+        "#!define V 7\n#!define slot px[2]\n#!defineMember two 2\nglobalvar x\nplayervar px\nrule \"r\":\n    @Event eachPlayer\n    x = f\"v{V}\"\n    eventPlayer.slot = 1\n    x = two\n",
+    );
+    // (A literal argument is folded into the text: the same string.)
+    assert!(t.contains("Custom String(\"v7\")"), "{t}");
+    assert!(
+        t.contains("Set Player Variable At Index(Event Player, px, 2, 1)"),
+        "{t}"
+    );
+    assert!(t.contains("Set Global Variable(x, 2)"), "{t}");
+}
+
+#[test]
+fn nested_index_assignment() {
+    let t = rule("    eventPlayer.px[1][2] = 3\n");
+    assert!(t.contains("Set Player Variable At Index(Event Player, px, 1, Append To Array(Append To Array(Array Slice("), "{t}");
+}
+
+#[test]
+fn comprehension_with_index() {
+    let t = rule("    x = [i for e, i in y]\n");
+    assert!(
+        t.contains("Mapped Array(Global Variable(y), Current Array Index)"),
+        "{t}"
+    );
+}
+
+#[test]
+fn defaults_aliases_and_prelude() {
+    let t = rule(
+        "    startRule(sub)\n    async(sub(), AsyncBehavior.NOOP)\n    wait(1, Wait.ABORT_WHEN_FALSE)\n    eventPlayer.startHoT(eventPlayer, 3, 4)\n    x = getRealClosestPlayer(Vector.UP)\n    x = Math.INFINITY\n",
+    );
+    assert!(t.contains("Start Rule(sub, Restart Rule)"), "{t}");
+    assert!(t.contains("Start Rule(sub, Do Nothing)"), "{t}");
+    assert!(t.contains("Wait(1, Abort When False)"), "{t}");
+    assert!(
+        t.contains("Start Heal Over Time(Event Player, Event Player, 3, 4)"),
+        "{t}"
+    );
+    assert!(
+        t.contains("Sorted Array(Filtered Array(All Living Players(All Teams)"),
+        "{t}"
+    );
+    assert!(t.contains("999999999999"), "{t}");
+}
+
+#[test]
+fn localized_and_fullwidth_strings() {
+    let t = rule("    x = l\"{0}: {1}\".format(\"Rounds won\", 3)\n    x = w\"a b{}\".format(7)\n");
+    assert!(
+        t.contains("String(\"{0}: {1}\", Custom String(\"Rounds won\""),
+        "{t}"
+    );
+    assert!(t.contains("Custom String(\"ａ\u{2001}ｂ7\")"), "{t}");
+}
+
+#[test]
+fn variable_initializers_rules_come_first() {
+    let t = ok("globalvar a = 2\nplayervar p = 3\nrule \"x\":\n    a = 1\n");
+    let g = t.find("Initialize global variables").expect(&t);
+    let p = t.find("Initialize player variables").expect(&t);
+    let x = t.find("rule(\"x\")").expect(&t);
+    assert!(g < p && p < x, "{t}");
+    assert!(t.contains("Set Global Variable(a, 2)"), "{t}");
+    assert!(t.contains("Set Player Variable(Event Player, p, 3)"), "{t}");
+}
+
+#[test]
+fn setup_tags_write_the_tag_character_from_a_setup_rule() {
+    let t = ok("#!setupTags\nglobalvar x\nrule \"r\":\n    x = \"<fgA52A2AFF>hi</fg> 1 < 2\"\n");
+    let setup = t.find("setup code").expect(&t);
+    assert!(setup < t.find("rule(\"r\")").unwrap(), "{t}");
+    assert!(t.contains("Destroy All Dummy Bots"), "{t}");
+    // Each tag's `<` is the variable, in one reused field; `1 < 2` is text.
+    assert!(
+        t.contains(
+            "Custom String(\"{0}fgA52A2AFF>hi{0}/fg> 1 < 2\", Global Variable(__holygrail__)"
+        ),
+        "{t}"
+    );
+}
+
+#[test]
+fn scripts_are_refused() {
+    let (_, d) = compile(&[(
+        "main.opy",
+        "globalvar x\nrule \"r\":\n    x = __script__(\"a.js\")\n",
+    )]);
+    assert!(d.list.iter().any(|x| x.code == "E0970"));
+}

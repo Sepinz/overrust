@@ -145,7 +145,7 @@ the game's counter.
 ### D15. One printer, checked by reparsing
 `syntax/print.rs` turns an AST into OverRust text through a small
 Wadler-style layout engine (`syntax/doc.rs`, width 100). The formatter,
-and later the decompiler and the OverPy importer, all use it. The lexer
+the decompiler and `migrate`, all use it. The lexer
 records every comment's span; the printer places comments between
 statements, items and match arms, and after them on the same line. A
 construct with a comment anywhere else (inside an expression, between `}`
@@ -289,6 +289,21 @@ it gives each expression a private span, runs the compiler's own lowering,
 wraps every expression an error points at in `as Any`, and repeats (at
 most 16 rounds). Names that clash with keywords, catalog functions or
 enum names get a `_` suffix.
+
+### D25. OverPy is a second front end to the same IR
+`compiler/src/overpy/` reads OverPy (lexer with indentation, a token
+preprocessor for `#!include` and `#!define`, a parser, lowering) and
+produces the Workshop IR the OverRust lowering produces. From there an
+OverPy project takes the same path: optimiser, emitter, simulator,
+profiler. Migration is the decompiler applied to that IR, so it needs no
+OverPy-to-OverRust translator of its own and keeps exactly what the
+program does; macros and defines appear expanded. The front end is
+written from OverPy's documentation and from the output OverPy writes
+for probe programs (`bench/opy_eval.js`), never from its source. Its
+correctness is measured, not assumed: `bench/opy_diff.py` compiles a
+corpus of public OverPy programs with OverPy and with OverRust, and
+compiles the migrated source, and `overrust compare` runs each against
+OverPy's build in the simulator.
 
 ## Testing
 

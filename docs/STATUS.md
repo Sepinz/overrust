@@ -119,6 +119,10 @@ _Last updated: 2026-11-28._
   condition first; the gain is small but free.
 * Experimental optimisations (`--experimental`):
   * `is-dead` (check A9): `!is_alive(p)` → `Is Dead(p)`.
+  * `player-counts` (check A12): `len(all_players(t))` and its living,
+    dead and hero forms → `Number Of Players(t)` and the other `Number
+    Of` values (one element instead of two). OverPy always does this;
+    OverRust waits for the in-game check.
   * `outline` (check A10): action sequences that repeat move into generated
     subroutines when that saves elements (`src/outline/`). Each run of an
     outlined sequence adds a `Call Subroutine`, so the compiler profiles
@@ -146,6 +150,13 @@ _Last updated: 2026-11-28._
   text, effects, `chase_*`, `start_*`) are pinned to their own slot.
 * `element_count!()` evaluates to the program's final element count.
 * In-game verification mode in `verify/` (see its README).
+* OverPy projects compile as they are (`overrust compile main.opy`), and
+  `overrust migrate` translates them to OverRust. The front end is
+  written from OverPy's documentation and observed output, not from its
+  source; see [overpy.md](overpy.md) for what is supported. On a corpus of
+  38 public OverPy programs: OverRust's build behaves as OverPy's own on
+  30, and so does the migrated source; OverRust's build is smaller on 20.
+  The language server and the VS Code extension check `.opy` files too.
 * `overrust decompile` turns Workshop text (from OverRust, OverPy, OSTW,
   WrightKit or by hand) into formatted OverRust: operators, `+=`,
   `.push`, `if/else if`, `while`, counting loops, `format!`, enum paths,
@@ -235,6 +246,15 @@ on the calibration files but counts 9 fewer on King of the Hill.
 Still checked only by hand: whether every golden output imports without
 errors (paste `tests/cases/*.ow`).
 
+From the OverPy work (2026-11-29), assumptions the simulator makes and
+the game has not confirmed: A12 (`Count Of` a player list equals the
+matching `Number Of` value, flag `player-counts`); a bare `Else If` or
+`Else` with no `If` before it is jumped over (W0908); `""` and `Null`
+look the same as HUD text; `Custom Color(255, 255, 255, 255)` equals
+`Color(White)` (also black and yellow); `\r` in Workshop text is a
+carriage return. `string("...")` accepts any literal, so a string the
+game does not have is caught only when pasting.
+
 Assumed by the Workshop parser, not yet checked in game: the game reads
 names regardless of case (OSTW writes `Visible To And String`), and its
 own exports nest mixed infix operators with the usual precedence
@@ -291,7 +311,7 @@ on either.
 
 Order chosen by dependency: each step builds on the one before it.
 
-1. In game: calibration pack, checks A9 to A11, I5 element count. Then
+1. In game: calibration pack, checks A9 to A12, I5 element count. Then
    promote the flags that pass and replace the outlining price (0.25
    elements per call per second) with the measured cost of a call.
 2. ~~Source printer~~ and ~~formatter~~: done (2026-11-28).
@@ -320,6 +340,13 @@ Order chosen by dependency: each step builds on the one before it.
 6. ~~Language server~~ and ~~VS Code extension~~: done (2026-11-28).
    Next: semantic tokens, inlay hints for argument names and types,
    workspace symbols, an index cache if large programs need one.
-7. OverPy import (translate `.opy` to `.ovr`).
+7. ~~OverPy import~~: compiling and migrating `.opy` done (2026-11-29).
+   Next: the remaining differences on the corpus (see overpy.md), lobby
+   settings and extensions in the output, the full list of the game's
+   own strings (`string("...")` accepts any literal for now), `x = x op
+   c` as one Modify where OverPy's types allow it, and `migrate` writing
+   OverPy's `switch` (a `Skip` into a table of `Else`-separated cases) as
+   a `match` instead of the raw `skip(...)` and `r#else()` actions it
+   writes now.
 8. Large original game mode as a stress test, feeding missing features
    and optimisation opportunities back into the compiler.

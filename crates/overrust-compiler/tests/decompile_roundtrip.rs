@@ -21,7 +21,7 @@ fn programs() -> Vec<PathBuf> {
             let p = e.path();
             let name = e.file_name().to_string_lossy().into_owned();
             if p.is_dir() {
-                if !matches!(name.as_str(), "target" | "competitors" | ".git") {
+                if !matches!(name.as_str(), "target" | "competitors" | "out" | ".git") {
                     stack.push(p);
                 }
             } else if name.ends_with(".ovr") {
@@ -166,4 +166,46 @@ fn round_trip_with(opts: Options) {
         improved <= 2,
         "{improved} programs changed (smaller) on recompiling"
     );
+}
+
+/// Workshop programs whose meaning OverRust spells differently: the
+/// decompiled source must compile and behave as the original does.
+#[test]
+fn decompiling_keeps_workshop_meaning() {
+    use overrust_workshop::sim::{compare::compare, scenario::SCENARIOS};
+    let actions = [
+        // The Workshop's Add does not join strings: `Null + "x"` is 0.
+        "Set Global Variable(A, Add(Null, Custom String(\"x\")));\n\
+         Modify Global Variable(A, Add, Custom String(\"y\"));",
+        // The game's own strings stay game strings.
+        "Set Global Variable(A, String(\"{0} {1}\", Custom String(\"a\"), String(\"Hello\")));",
+        // A player variable of a list of players reads the first one's.
+        "Set Player Variable(All Players(All Teams), P, 4);\n\
+         Set Global Variable(A, Player Variable(All Players(All Teams), P));",
+        // A cast value compared with `<` (not a generic type).
+        "Set Global Variable(A, Compare(Altitude Of(Event Player), <, True));",
+        // A disabled subroutine does nothing when called.
+        "Call Subroutine(S);\n\t}\n}\ndisabled rule(\"s\")\n{\n\tevent\n\t{\n\t\tSubroutine;\n\t\tS;\n\t}\n\
+         \tactions\n\t{\n\t\tSet Global Variable(A, 5);",
+    ];
+    let worlds: Vec<_> = SCENARIOS.iter().collect();
+    for body in actions {
+        let text = format!(
+            "variables\n{{\n\tglobal:\n\t\t0: A\n\tplayer:\n\t\t0: P\n}}\nsubroutines\n{{\n\t0: S\n}}\n\
+             rule(\"r\")\n{{\n\tevent\n\t{{\n\t\tOngoing - Each Player;\n\t\tAll;\n\t\tAll;\n\t}}\n\
+             \tactions\n\t{{\n\t\t{body}\n\t}}\n}}\n"
+        );
+        let d = decompile_workshop(&text);
+        assert!(!d.diags.has_errors(), "{:?}", d.diags.list);
+        let (c, _) = compile_str("d.ovr", &d.source, Options::default());
+        let out = c
+            .output
+            .unwrap_or_else(|| panic!("{:?}\n{}", c.diags.list, d.source));
+        let mut diags = Diagnostics::new();
+        let a = parse_workshop(&text, 0, &mut diags);
+        let b = parse_workshop(&out, 0, &mut diags);
+        if let Some((w, diff)) = compare(&a, &b, &worlds, 120) {
+            panic!("{body}\ndecompiled:\n{}\ndiffers in {w}: {diff}", d.source);
+        }
+    }
 }

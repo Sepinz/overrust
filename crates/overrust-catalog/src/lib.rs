@@ -70,7 +70,14 @@ impl Enum {
         self.by_ident.get(ident).copied()
     }
     pub fn variant_by_wname(&self, wname: &str) -> Option<u16> {
-        self.by_wname.get(wname).copied()
+        self.by_wname.get(wname).copied().or_else(|| {
+            // Workshop text is matched without regard to case
+            // ("Replace existing throttle").
+            self.by_wname
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(wname))
+                .map(|(_, &v)| v)
+        })
     }
 }
 

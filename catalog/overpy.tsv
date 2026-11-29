@@ -1,0 +1,1246 @@
+# OverPy's spelling of each catalog element, observed from OverPy 9.7.21's
+# decompiler and compiler by bench/overpy_names.py (regenerate it there).
+# Our own data: no OverPy table is read or copied.
+#
+# Tab-separated. Rows:
+#   fn      <action|value> <ident> <OverPy name> <receiver> <order> <required> [<k>=<default>]...
+#           receiver: catalog parameter written before the dot (p.f()), or -
+#           order: catalog parameters in OverPy's argument order (`name=k`: keyword)
+#           name only (no parentheses): `order` is `=`
+#           required: how many arguments (after the receiver) OverPy requires, - if unknown
+#           k=default: Workshop text OverPy writes for parameter k when omitted
+#   syntax  <action|value> <ident> <how OverPy writes it, p<k> = parameter k>
+#   const   <enum> <variant ident> <OverPy spelling>
+#   event   <event ident> <OverPy spelling>
+syntax	action	abort_if	if p0: | return
+syntax	action	abort_if_condition_is_false	if not ruleCondition: | return
+syntax	action	abort_if_condition_is_true	if ruleCondition: | return
+syntax	action	loop_if	if p0: | loop()
+syntax	action	loop_if_condition_is_false	if not ruleCondition: | loop()
+syntax	action	loop_if_condition_is_true	if ruleCondition: | loop()
+syntax	action	skip	goto loc+p0
+syntax	action	if	if p0:
+syntax	action	else_if	elif p0:
+syntax	action	else	else:
+syntax	action	end	
+syntax	action	while	if p0:
+syntax	action	for_global_var	if p2 > 0 and p0 < p1 or p2 <= 0 and p0 > p1:
+syntax	action	for_player_var	if p3 > 0 and p0.p1 < p2 or p3 <= 0 and p0.p1 > p2:
+syntax	action	set_global_var	p0 = p1
+syntax	action	set_global_var_at_index	p0[p1] = p2
+syntax	action	modify_global_var	p0 += p2
+syntax	action	modify_global_var_at_index	p0[p1] += p3
+syntax	action	set_player_var	p0.p1 = p2
+syntax	action	set_player_var_at_index	p0.p1[p2] = p3
+syntax	action	modify_player_var	p0.p1 += p3
+syntax	action	modify_player_var_at_index	p0.p1[p2] += p4
+syntax	action	chase_player_var_at_rate	chaseAtRate(p0.p1, p2, p3)
+syntax	action	chase_player_var_over_time	chaseOverTime(p0.p1, p2, p3)
+syntax	action	stop_chasing_player_var	stopChasing(p0.p1)
+syntax	value	add	p0 + p1
+syntax	value	subtract	p0 - p1
+syntax	value	multiply	p0 * p1
+syntax	value	divide	p0 / p1
+syntax	value	modulo	p0 % p1
+syntax	value	raise_to_power	p0 ** p1
+syntax	value	and	p0 and p1
+syntax	value	or	p0 or p1
+syntax	value	not	not p0
+syntax	value	compare	p0 == p2
+syntax	value	if_then_else	p1 if p0 else p2
+syntax	value	array	[p0]
+syntax	value	empty_array	[]
+syntax	value	array_contains	p1 in p0
+syntax	value	first_of	p0[0]
+syntax	value	value_in_array	p0[p1]
+syntax	value	filtered_array	p0.filter(lambda _: p1)
+syntax	value	mapped_array	p0.map(lambda _: p1)
+syntax	value	sorted_array	sorted(p0, lambda _: p1)
+syntax	value	is_true_for_all	p0.all(lambda _: p1)
+syntax	value	is_true_for_any	p0.any(lambda _: p1)
+syntax	value	global_var	p0
+syntax	value	custom_string	"__globalVar__"
+syntax	value	string	l"Hello"
+fn	action	wait	wait	-	0	0	0=0.016	1=Ignore Condition
+fn	action	wait_until	waitUntil	-	0,1	1	1=999999999999
+fn	action	abort	return	-	=	-
+fn	action	loop	loop	-	-	0
+fn	action	skip_if	__skipIf__	-	0,1	2
+fn	action	break	break	-	=	-
+fn	action	continue	continue	-	=	-
+fn	action	call_subroutine	p0	-	-	-
+fn	action	start_rule	startRule	-	0	-
+fn	action	chase_global_var_at_rate	chaseAtRate	-	0,1,2	3	3=Destination and Rate
+fn	action	chase_global_var_over_time	chaseOverTime	-	0,1,2	3	3=Destination and Duration
+fn	action	stop_chasing_global_var	stopChasing	-	0	1
+fn	action	big_message	bigMessage	-	0,1	2
+fn	action	small_message	smallMessage	-	0,1	2
+fn	action	create_hud_text	hudText	-	0,1,2,3,4,5,6,7,8,9	0	0=All Players(All Teams)	1=Null	2=Null	3=Null	4=Left	5=0	6=Color(White)	7=Color(White)	8=Color(White)	9=Visible To Sort Order String and Color	10=Default Visibility
+fn	action	create_in_world_text	createInWorldText	-	0,1,2,3,4,5,6	4	4=Do Not Clip	5=Visible To Position String and Color	6=Color(White)	7=Default Visibility
+fn	action	create_progress_bar_hud_text	progressBarHud	-	0,1,2,3,4,5,6	1	1=0	2=Null	3=Left	4=0	5=Color(White)	6=Color(White)	7=Visible To Values and Color	8=Default Visibility
+fn	action	create_progress_bar_in_world_text	createProgressBarInWorldText	-	0,1,2,3,4,5,6,7	4	4=1	5=Do Not Clip	6=Color(White)	7=Color(White)	8=Visible To Position Values and Color	9=Default Visibility
+fn	action	destroy_hud_text	destroyHudText	-	0	1
+fn	action	destroy_all_hud_text	destroyAllHudTexts	-	-	0
+fn	action	destroy_in_world_text	destroyInWorldText	-	0	1
+fn	action	destroy_all_in_world_text	destroyAllInWorldTexts	-	-	0
+fn	action	destroy_progress_bar_hud_text	destroyProgressBarHud	-	0	1
+fn	action	destroy_all_progress_bar_hud_text	destroyAllProgressBarHuds	-	-	0
+fn	action	destroy_progress_bar_in_world_text	destroyProgressBarInWorldText	-	0	1
+fn	action	destroy_all_progress_bar_in_world_text	destroyAllProgressBarInWorldTexts	-	-	0
+fn	action	set_objective_description	setObjectiveDescription	-	0,1,2	2	2=Visible To Sort Order String and Color
+fn	action	log_to_inspector	logToInspector	-	0	1
+fn	action	enable_inspector_recording	enableInspector	-	-	0
+fn	action	disable_inspector_recording	disableInspector	-	-	0
+fn	action	communicate	communicate	0	1	1	1=Acknowledge
+fn	action	create_effect	createEffect	-	0,1,2,3,4,5	5	1=Sphere	5=Visible To Position Radius and Color
+fn	action	create_beam_effect	createBeam	-	0,1,2,3,4,5	4	1=Good Beam	4=Null	5=Visible To Position Radius and Color
+fn	action	play_effect	playEffect	-	0,1,2,3,4	5	1=Good Explosion
+fn	action	create_icon	createIcon	-	0,1,2,3,4,5	5	2=Arrow: Down	3=Visible To and Position	5=True
+fn	action	destroy_effect	destroyEffect	-	0	1
+fn	action	destroy_all_effects	destroyAllEffects	-	-	0
+fn	action	destroy_icon	destroyIcon	-	0	1
+fn	action	destroy_all_icons	destroyAllIcons	-	-	0
+fn	action	create_projectile	createProjectile	-	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17	14	0=Orb Projectile	4=To World	5=Damage	10=Good Explosion	11=Good Explosion	14=999999999999	15=0	16=0	17=0
+fn	action	create_homing_projectile	createHomingProjectile	-	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17	17	0=Orb Projectile	4=To World	5=Damage	10=Good Explosion	11=Good Explosion	17=1
+fn	action	create_projectile_effect	createProjectileEffect	-	0,1,2,3,4,5,6	5	1=Orb Projectile	5=0	6=Visible To Friendly To Position Direction and Size
+fn	action	damage	damage	-	0,1,2	3
+fn	action	heal	heal	-	0,1,2	3
+fn	action	kill	kill	-	0,1	1	1=Null
+fn	action	resurrect	resurrect	0	-	0
+fn	action	respawn	respawn	0	-	0
+fn	action	set_player_health	setHealth	0	1	1
+fn	action	set_max_health	setMaxHealth	0	1	1
+fn	action	add_health_pool_to_player	addHealthPool	0	1,2,3,4	3	1=Health	4=True
+fn	action	remove_health_pool_from_player	removeHealthPool	-	0	1
+fn	action	remove_all_health_pools_from_player	removeAllHealthPools	0	-	0
+fn	action	set_status	setStatusEffect	0	1,2,3	3	2=Asleep
+fn	action	clear_status	clearStatusEffect	0	1	1	1=Asleep
+fn	action	start_damage_over_time	startDamageOverTime	0	1,2,3	3
+fn	action	stop_damage_over_time	stopDamageOverTime	-	0	1
+fn	action	stop_all_damage_over_time	stopAllDamageOverTime	0	-	0
+fn	action	start_heal_over_time	startHealingOverTime	0	1,2,3	3
+fn	action	stop_heal_over_time	stopHealingOverTime	-	0	1
+fn	action	stop_all_heal_over_time	stopAllHealingOverTime	0	-	0
+fn	action	start_damage_modification	startDamageModification	-	0,1,2	3	3=Receivers Damagers and Damage Percent
+fn	action	stop_damage_modification	stopDamageModification	-	0	1
+fn	action	stop_all_damage_modifications	stopAllDamageModifications	-	-	0
+fn	action	start_healing_modification	startHealingModification	-	0,1,2	3	3=Receivers Healers and Healing Percent
+fn	action	stop_healing_modification	stopHealingModification	-	0	1
+fn	action	stop_all_healing_modifications	stopAllHealingModifications	-	-	0
+fn	action	start_assist	startGrantingAssistFor	0	1	1	2=Assisters and Targets
+fn	action	stop_assist	stopAssist	-	0	1
+fn	action	stop_all_assists	stopAllAssists	-	-	0
+fn	action	set_environment_credit_player	setEnvironmentalKillCreditor	0	1	1
+fn	action	set_damage_dealt	setDamageDealt	0	1	1
+fn	action	set_damage_received	setDamageReceived	0	1	1
+fn	action	set_healing_dealt	setHealingDealt	0	1	1
+fn	action	set_healing_received	setHealingReceived	0	1	1
+fn	action	set_knockback_dealt	setKnockbackDealt	0	1	1
+fn	action	set_knockback_received	setKnockbackReceived	0	1	1
+fn	action	set_invisible	setInvisibility	0	1	1	1=All
+fn	action	teleport	teleport	0	1	1
+fn	action	apply_impulse	applyImpulse	0	1,2,3,4	3	3=To World	4=Cancel Contrary Motion XYZ
+fn	action	set_move_speed	setMoveSpeed	0	1	1
+fn	action	set_gravity	setGravity	0	1	1
+fn	action	set_jump_vertical_speed	setJumpVerticalSpeed	0	1	1
+fn	action	set_aim_speed	setAimSpeed	0	1	1
+fn	action	set_projectile_speed	setProjectileSpeed	0	1	1
+fn	action	set_projectile_gravity	setProjectileGravity	0	1	1
+fn	action	set_facing	setFacing	0	1,2	2	2=To World
+fn	action	start_facing	startFacing	0	1,2	1	2=999999999999	3=To World	4=Direction and Turn Rate
+fn	action	stop_facing	stopFacing	0	-	0
+fn	action	start_accelerating	startAcceleration	0	1,2,3,4	4	4=To World	5=Direction Rate and Max Speed
+fn	action	stop_accelerating	stopAcceleration	0	-	0
+fn	action	start_forcing_player_position	startForcingPosition	0	1,2	1	2=True
+fn	action	stop_forcing_player_position	stopForcingPosition	0	-	0
+fn	action	start_throttle_in_direction	startThrottleInDirection	0	1,2,3	3	3=To World	4=Replace existing throttle	5=Direction and Magnitude
+fn	action	stop_throttle_in_direction	stopThrottleInDirection	0	-	0
+fn	action	start_forcing_throttle	startForcingThrottle	0	1,2,3,4,5,6	6
+fn	action	stop_forcing_throttle	stopForcingThrottle	0	-	0
+fn	action	start_transforming_throttle	startTransformingThrottle	0	1,2,3	3
+fn	action	stop_transforming_throttle	stopTransformingThrottle	0	-	0
+fn	action	start_camera	startCamera	0	1,2,3	2	3=0
+fn	action	stop_camera	stopCamera	0	-	0
+fn	action	attach_players	attachTo	0	1,2	2
+fn	action	detach_players	detach	0	-	0
+fn	action	start_scaling_player	startScalingSize	0	1,2	1	2=True
+fn	action	stop_scaling_player	stopScalingSize	0	-	0
+fn	action	start_scaling_barriers	startScalingBarriers	0	1,2	1	2=True
+fn	action	stop_scaling_barriers	stopScalingBarriers	0	-	0
+fn	action	set_slow_motion	setSlowMotion	-	0	1
+fn	action	disable_movement_collision_with_environment	disableEnvironmentCollision	0	1	1
+fn	action	enable_movement_collision_with_environment	enableEnvironmentCollision	0	-	0
+fn	action	disable_movement_collision_with_players	disablePlayerCollision	0	-	0
+fn	action	enable_movement_collision_with_players	enablePlayerCollision	0	-	0
+fn	action	allow_button	allowButton	0	1	1
+fn	action	disallow_button	disallowButton	0	1	1
+fn	action	press_button	forceButtonPress	0	1	1
+fn	action	start_holding_button	startForcingButton	0	1	1
+fn	action	stop_holding_button	stopForcingButton	0	1	1
+fn	action	cancel_primary_action	cancelPrimaryAction	0	-	0
+fn	action	set_ability_cooldown	setAbilityCooldown	0	1,2	2
+fn	action	set_ability_charge	setAbilityCharge	0	1,2	2
+fn	action	set_ability_resource	setAbilityResource	0	1,2	2
+fn	action	set_ability_1_enabled	setAbility1Enabled	0	1	1
+fn	action	set_ability_2_enabled	setAbility2Enabled	0	1	1
+fn	action	set_primary_fire_enabled	setPrimaryFireEnabled	0	1	1
+fn	action	set_secondary_fire_enabled	setSecondaryFireEnabled	0	1	1
+fn	action	set_ultimate_ability_enabled	setUltEnabled	0	1	1
+fn	action	set_melee_enabled	setMeleeEnabled	0	1	1
+fn	action	set_jump_enabled	setJumpEnabled	0	1	1
+fn	action	set_crouch_enabled	setCrouchEnabled	0	1	1
+fn	action	set_reload_enabled	setReloadEnabled	0	1	1
+fn	action	set_ultimate_charge	setUltCharge	0	1	1
+fn	action	set_ammo	setAmmo	0	1,2	2
+fn	action	set_max_ammo	setMaxAmmo	0	1,2	2
+fn	action	set_weapon	setWeapon	0	1	1
+fn	action	create_dummy_bot	createDummy	-	0,1,2,3,4	4	4=Vector(0, 0, 0)
+fn	action	destroy_dummy_bot	destroyDummy	-	0,1	2
+fn	action	destroy_all_dummy_bots	destroyAllDummies	-	-	0
+fn	action	start_forcing_dummy_bot_name	startForcingName	0	1	1
+fn	action	stop_forcing_dummy_bot_name	stopForcingName	0	-	0
+fn	action	preload_hero	preloadHero	0	1	1
+fn	action	start_forcing_player_to_be_hero	startForcingHero	0	1	1
+fn	action	stop_forcing_player_to_be_hero	stopForcingCurrentHero	0	-	0
+fn	action	set_player_allowed_heroes	setAllowedHeroes	0	1	1
+fn	action	reset_player_hero_availability	resetHeroAvailability	0	-	0
+fn	action	move_player_to_team	moveToTeam	0	1,2	1
+fn	action	remove_player	removeFromGame	0	-	0
+fn	action	set_respawn_max_time	setRespawnTime	0	1	1
+fn	action	start_forcing_spawn_room	startForcingSpawn	-	0,1	2
+fn	action	stop_forcing_spawn_room	stopForcingSpawn	-	0	1
+fn	action	start_forcing_player_outlines	startForcingOutlineFor	0	1,2,3	3	4=Default
+fn	action	stop_forcing_player_outlines	stopForcingOutlineFor	0	1	1
+fn	action	start_modifying_hero_voice_lines	startModifyingVoicelinePitch	0	1,2	1	2=True
+fn	action	stop_modifying_hero_voice_lines	stopModifyingVoicelinePitch	0	-	0
+fn	action	disable_nameplates	disableNameplatesFor	0	1	1
+fn	action	enable_nameplates	enableNameplatesFor	0	1	1
+fn	action	disable_death_spectate_all_players	disableDeathSpectateAllPlayers	0	-	0
+fn	action	enable_death_spectate_all_players	enableDeathSpectateAllPlayers	0	-	0
+fn	action	disable_death_spectate_target_hud	disableDeathSpectateTargetHud	0	-	0
+fn	action	enable_death_spectate_target_hud	enableDeathSpectateTargetHud	0	-	0
+fn	action	disable_game_mode_hud	disableGamemodeHud	0	-	0
+fn	action	enable_game_mode_hud	enableGamemodeHud	0	-	0
+fn	action	disable_game_mode_in_world_ui	disableGamemodeInWorldUi	0	-	0
+fn	action	enable_game_mode_in_world_ui	enableGamemodeInWorldUi	0	-	0
+fn	action	disable_hero_hud	disableHeroHud	0	-	0
+fn	action	enable_hero_hud	enableHeroHud	0	-	0
+fn	action	disable_kill_feed	disableKillFeed	0	-	0
+fn	action	enable_kill_feed	enableKillFeed	0	-	0
+fn	action	disable_messages	disableMessages	0	-	0
+fn	action	enable_messages	enableMessages	0	-	0
+fn	action	disable_scoreboard	disableScoreboard	0	-	0
+fn	action	enable_scoreboard	enableScoreboard	0	-	0
+fn	action	disable_text_chat	disableTextChat	0	-	0
+fn	action	enable_text_chat	enableTextChat	0	-	0
+fn	action	disable_voice_chat	disableVoiceChat	0	1,2,3	3
+fn	action	disable_built_in_game_mode_announcer	disableAnnouncer	-	-	0
+fn	action	enable_built_in_game_mode_announcer	enableAnnouncer	-	-	0
+fn	action	disable_built_in_game_mode_completion	disableGamemodeCompletion	-	-	0
+fn	action	enable_built_in_game_mode_completion	enableGamemodeCompletion	-	-	0
+fn	action	disable_built_in_game_mode_music	disableMusic	-	-	0
+fn	action	enable_built_in_game_mode_music	enableMusic	-	-	0
+fn	action	disable_built_in_game_mode_respawning	disableRespawn	0	-	0
+fn	action	enable_built_in_game_mode_respawning	enableRespawn	0	-	0
+fn	action	disable_built_in_game_mode_scoring	disableScoring	-	-	0
+fn	action	enable_built_in_game_mode_scoring	enableScoring	-	-	0
+fn	action	declare_match_draw	declareDraw	-	-	0
+fn	action	declare_player_victory	declarePlayerVictory	-	0	1
+fn	action	declare_round_draw	declareRoundDraw	-	-	0
+fn	action	declare_round_victory	declareRoundVictory	-	0	1
+fn	action	declare_team_victory	declareTeamVictory	-	0	1
+fn	action	go_to_assemble_heroes	goToAssembleHeroes	-	-	0
+fn	action	start_game_mode	startGamemode	-	-	0
+fn	action	restart_match	restartMatch	-	-	0
+fn	action	return_to_lobby	returnToLobby	-	-	0
+fn	action	pause_match_time	pauseMatchTime	-	-	0
+fn	action	unpause_match_time	unpauseMatchTime	-	-	0
+fn	action	set_match_time	setMatchTime	-	0	1
+fn	action	modify_player_score	addToScore	0	1	1
+fn	action	set_player_score	setScore	0	1	1
+fn	action	modify_team_score	addToTeamScore	-	0,1	2
+fn	action	set_team_score	setTeamScore	-	0,1	2
+fn	value	number	__globalVar__	-	=	-
+fn	value	abs	abs	-	0	1
+fn	value	sqrt	sqrt	-	0	1
+fn	value	min	min	-	0,1	2
+fn	value	max	max	-	0,1	2
+fn	value	round_to_integer	ceil	-	0	1	1=Up
+fn	value	sin_deg	sinDeg	-	0	1
+fn	value	sin_rad	sin	-	0	1
+fn	value	cos_deg	cosDeg	-	0	1
+fn	value	cos_rad	cos	-	0	1
+fn	value	tan_deg	tanDeg	-	0	1
+fn	value	tan_rad	tan	-	0	1
+fn	value	asin_deg	asinDeg	-	0	1
+fn	value	asin_rad	asin	-	0	1
+fn	value	acos_deg	acosDeg	-	0	1
+fn	value	acos_rad	acos	-	0	1
+fn	value	atan_deg	atan2Deg	-	0,1	2
+fn	value	atan_rad	atan2	-	0,1	2
+fn	value	random_integer	random.randint	-	0,1	2
+fn	value	random_real	random.uniform	-	0,1	2
+fn	value	random_value_in_array	random.choice	-	0	1
+fn	value	randomized_array	random.shuffle	-	0	1
+fn	value	true	true	-	=	-
+fn	value	false	false	-	=	-
+fn	value	null	null	-	=	-
+fn	value	evaluate_once	evalOnce	-	0	1
+fn	value	update_every_frame	updateEveryFrame	-	0	1
+fn	value	append_to_array	concat	0	1	1
+fn	value	remove_from_array	exclude	0	1	1
+fn	value	array_slice	slice	0	1,2	1	2=999999999999
+fn	value	count_of	len	-	0	1
+fn	value	last_of	last	0	-	0
+fn	value	index_of_array_value	index	0	1	1
+fn	value	vector	vect	-	0,1,2	3
+fn	value	up	Vector.UP	-	=	-
+fn	value	down	Vector.DOWN	-	=	-
+fn	value	left	Vector.LEFT	-	=	-
+fn	value	right	Vector.RIGHT	-	=	-
+fn	value	forward	Vector.FORWARD	-	=	-
+fn	value	backward	Vector.BACKWARD	-	=	-
+fn	value	x_component_of	x	0	=	-
+fn	value	y_component_of	y	0	=	-
+fn	value	z_component_of	z	0	=	-
+fn	value	vector_towards	vectorTowards	-	0,1	2
+fn	value	direction_towards	directionTowards	-	0,1	2
+fn	value	direction_from_angles	directionFromAngles	-	0,1	2
+fn	value	distance_between	distance	-	0,1	2
+fn	value	dot_product	dotProduct	-	0,1	2
+fn	value	cross_product	crossProduct	-	0,1	2
+fn	value	normalize	normalize	-	0	1
+fn	value	magnitude_of	magnitude	-	0	1
+fn	value	angle_between_vectors	angleBetweenVectors	-	0,1	2
+fn	value	angle_difference	angleDifference	-	0,1	2
+fn	value	horizontal_angle_from_direction	horizontalAngleOfDirection	-	0	1
+fn	value	vertical_angle_from_direction	verticalAngleOfDirection	-	0	1
+fn	value	horizontal_angle_towards	horizontalAngleTowards	-	0,1	2
+fn	value	vertical_angle_towards	verticalAngleTowards	-	0,1	2
+fn	value	world_vector_of	worldVector	-	0,1,2	3	2=Rotation
+fn	value	local_vector_of	localVector	-	0,1,2	3	2=Rotation
+fn	value	nearest_walkable_position	nearestWalkablePosition	-	0	1
+fn	value	ray_cast_hit_position	raycastHitPosition	-	0,1,2,3,4	5
+fn	value	ray_cast_hit_normal	raycastHitNormal	-	0,1,2,3,4	5
+fn	value	ray_cast_hit_player	raycastHitPlayer	-	0,1,2,3,4	5
+fn	value	is_in_line_of_sight	isInLoS	-	0,1,2	2	2=Barriers Do Not Block LOS
+fn	value	closest_player_to	getClosestPlayer	-	0,1	2
+fn	value	farthest_player_from	getFarthestPlayer	-	0,1	2
+fn	value	players_within_radius	getPlayersInRadius	-	0,1,2	2	2=All Teams	3=Off
+fn	value	players_in_view_angle	getPlayersInViewAngle	0	1,2	2
+fn	value	is_in_view_angle	isInViewAngle	0	1,2	2
+fn	value	player_closest_to_reticle	getPlayerClosestToReticle	0	1	1
+fn	value	position_of	getPosition	0	-	0
+fn	value	eye_position	getEyePosition	0	-	0
+fn	value	facing_direction_of	getFacingDirection	0	-	0
+fn	value	horizontal_facing_angle_of	getHorizontalFacingAngle	0	-	0
+fn	value	vertical_facing_angle_of	getVerticalFacingAngle	0	-	0
+fn	value	throttle_of	getThrottle	0	-	0
+fn	value	velocity_of	getVelocity	0	-	0
+fn	value	speed_of	getSpeed	0	-	0
+fn	value	speed_of_in_direction	getSpeedInDirection	0	1	1
+fn	value	horizontal_speed_of	getHorizontalSpeed	0	-	0
+fn	value	vertical_speed_of	getVerticalSpeed	0	-	0
+fn	value	altitude_of	getAltitude	0	-	0
+fn	value	event_player	eventPlayer	-	=	-
+fn	value	attacker	attacker	-	=	-
+fn	value	victim	victim	-	=	-
+fn	value	healer	healer	-	=	-
+fn	value	healee	healee	-	=	-
+fn	value	host_player	hostPlayer	-	=	-
+fn	value	local_player	localPlayer	-	=	-
+fn	value	all_players	getPlayers	-	0	0	0=All Teams
+fn	value	all_living_players	getLivingPlayers	-	0	0	0=All Teams
+fn	value	all_dead_players	getDeadPlayers	-	0	0	0=All Teams
+fn	value	all_players_on_objective	getPlayersOnObjective	-	0	0	0=All Teams
+fn	value	all_players_not_on_objective	getPlayersNotOnObjective	-	0	0	0=All Teams
+fn	value	players_on_hero	getPlayersOnHero	-	0,1	1	1=All Teams
+fn	value	players_in_slot	getPlayersInSlot	-	0,1	1	1=All Teams
+fn	value	player_carrying_flag	getFlagCarrier	-	0	1
+fn	value	number_of_players	getNumberOfPlayers	-	0	0
+fn	value	number_of_living_players	getNumberOfLivingPlayers	-	0	0
+fn	value	number_of_dead_players	getNumberOfDeadPlayers	-	0	0
+fn	value	number_of_players_on_objective	getNumberOfPlayersOnObjective	-	0	0
+fn	value	number_of_slots	getNumberOfSlots	-	0	0
+fn	value	number_of_heroes	getNumberOfHeroes	-	0,1	2
+fn	value	is_alive	isAlive	0	-	0
+fn	value	is_dead	isDead	0	-	0
+fn	value	has_spawned	hasSpawned	0	-	0
+fn	value	is_on_ground	isOnGround	0	-	0
+fn	value	is_in_air	isInAir	0	-	0
+fn	value	is_on_wall	isOnWall	0	-	0
+fn	value	is_standing	isStanding	0	-	0
+fn	value	is_crouching	isCrouching	0	-	0
+fn	value	is_jumping	isJumping	0	-	0
+fn	value	is_moving	isMoving	0	-	0
+fn	value	is_meleeing	isMeleeing	0	-	0
+fn	value	is_reloading	isReloading	0	-	0
+fn	value	is_firing_primary	isFiringPrimaryFire	0	-	0
+fn	value	is_firing_secondary	isFiringSecondaryFire	0	-	0
+fn	value	is_using_ability_1	isUsingAbility1	0	-	0
+fn	value	is_using_ability_2	isUsingAbility2	0	-	0
+fn	value	is_using_ultimate	isUsingUltimate	0	-	0
+fn	value	is_in_alternate_form	isInAlternateForm	0	-	0
+fn	value	is_button_held	isHoldingButton	0	1	1
+fn	value	is_communicating	isCommunicating	0	1	1	1=Acknowledge
+fn	value	is_communicating_any	isCommunicatingAnything	0	-	0
+fn	value	is_communicating_any_emote	isCommunicatingEmote	0	-	0
+fn	value	is_communicating_any_spray	isCommunicatingSpray	0	-	0
+fn	value	is_communicating_any_voice_line	isCommunicatingVoiceline	0	-	0
+fn	value	is_hero_being_played	isHeroBeingPlayed	-	0,1	2
+fn	value	is_dummy_bot	isDummy	0	-	0
+fn	value	is_duplicating	isDuplicatingAHero	0	-	0
+fn	value	hero_being_duplicated	getHeroOfDuplication	0	-	0
+fn	value	is_portrait_on_fire	isOnFire	0	-	0
+fn	value	is_on_objective	isOnObjective	0	-	0
+fn	value	is_in_spawn_room	isInSpawnRoom	0	-	0
+fn	value	has_status	hasStatus	0	1	1	1=Asleep
+fn	value	health	getHealth	0	-	0
+fn	value	max_health	getMaxHealth	0	-	0
+fn	value	normalized_health	getNormalizedHealth	0	-	0
+fn	value	health_of_type	getHealthOfType	0	1	1	1=Health
+fn	value	max_health_of_type	getMaxHealthOfType	0	1	1
+fn	value	ultimate_charge_percent	getUltCharge	0	-	0
+fn	value	ability_cooldown	getAbilityCooldown	0	1	1
+fn	value	ability_charge	getAbilityCharge	0	1	1
+fn	value	ability_resource	getAbilityResource	0	1	1
+fn	value	ammo	getAmmo	0	1	0	1=0
+fn	value	max_ammo	getMaxAmmo	0	1	0	1=0
+fn	value	weapon	getCurrentWeapon	0	-	0
+fn	value	hero_of	getHero	0	-	0
+fn	value	team_of	getTeam	0	-	0
+fn	value	slot_of	getSlot	0	-	0
+fn	value	score_of	getScore	0	-	0
+fn	value	allowed_heroes	getAllowedHeroes	0	-	0
+fn	value	number_of_deaths	getNumberOfDeaths	0	-	0
+fn	value	number_of_eliminations	getNumberOfElims	0	-	0
+fn	value	number_of_final_blows	getNumberOfFinalBlows	0	-	0
+fn	value	player_stat	getStatistic	0	1	1	1=All Damage Dealt
+fn	value	player_hero_stat	getHeroStatistic	0	1,2	2	2=All Damage Dealt
+fn	value	event_damage	eventDamage	-	=	-
+fn	value	event_healing	eventHealing	-	=	-
+fn	value	event_was_critical_hit	eventWasCriticalHit	-	=	-
+fn	value	event_was_health_pack	eventWasHealthPack	-	=	-
+fn	value	event_was_environment	eventWasEnvironment	-	=	-
+fn	value	event_ability	eventAbility	-	=	-
+fn	value	event_direction	eventDirection	-	=	-
+fn	value	last_created_entity	getLastCreatedEntity	-	-	0
+fn	value	last_text_id	getLastCreatedText	-	-	0
+fn	value	last_damage_modification_id	getLastDamageModification	-	-	0
+fn	value	last_healing_modification_id	getLastHealingModification	-	-	0
+fn	value	last_heal_over_time_id	getLastHealingOverTimeId	-	-	0
+fn	value	last_damage_over_time_id	getLastDamageOverTimeId	-	-	0
+fn	value	last_created_health_pool	getLastCreatedHealthPool	-	-	0
+fn	value	last_assist_id	getLastAssistId	-	-	0
+fn	value	entity_exists	entityExists	-	0	1
+fn	value	entity_count	getNumberOfEntityIds	-	-	0
+fn	value	text_count	getNumberOfTextIds	-	-	0
+fn	value	damage_modification_count	getNumberOfDamageModificationIds	-	-	0
+fn	value	healing_modification_count	getNumberOfHealingModificationIds	-	-	0
+fn	value	damage_over_time_count	getNumberOfDamageOverTimeIds	-	-	0
+fn	value	heal_over_time_count	getNumberOfHealingOverTimeIds	-	-	0
+fn	value	assist_count	getNumberOfAssistIds	-	-	0
+fn	value	player_var	p1	0	=	-
+fn	value	string_contains	strContains	-	0,1	2
+fn	value	string_length	strLen	-	0	1
+fn	value	string_slice	substring	0	1,2	1	2=999999999999
+fn	value	string_replace	replace	0	1,2	2
+fn	value	string_split	split	0	1	1
+fn	value	char_in_string	charAt	0	1	1
+fn	value	index_of_string_char	strIndex	0	1	1
+fn	value	input_binding_string	inputBindingString	-	0	1
+fn	value	hero_icon_string	heroIcon	-	0	1
+fn	value	ability_icon_string	abilityIconString	-	0,1	2
+fn	value	icon_string	iconString	-	0	1	0=Arrow: Down
+fn	value	hero	Hero.ANA	-	=	-
+fn	value	button	Button.PRIMARY_FIRE	-	=	-
+fn	value	map	Map.AATLIS	-	=	-
+fn	value	game_mode	Gamemode.ASSAULT	-	=	-
+fn	value	color	Color.WHITE	-	=	-
+fn	value	custom_color	rgb	-	0,1,2,3	3	3=255
+fn	value	all_heroes	getAllHeroes	-	-	0
+fn	value	all_tank_heroes	getTankHeroes	-	-	0
+fn	value	all_damage_heroes	getDamageHeroes	-	-	0
+fn	value	all_support_heroes	getSupportHeroes	-	-	0
+fn	value	current_map	__getCurrentMap__	-	-	0
+fn	value	current_game_mode	getCurrentGamemode	-	-	0
+fn	value	is_game_in_progress	isGameInProgress	-	-	0
+fn	value	is_in_setup	isInSetup	-	-	0
+fn	value	is_assembling_heroes	isAssemblingHeroes	-	-	0
+fn	value	is_waiting_for_players	isWaitingForPlayers	-	-	0
+fn	value	is_match_complete	isMatchComplete	-	-	0
+fn	value	is_between_rounds	isMatchBetweenRounds	-	-	0
+fn	value	match_round	getMatchRound	-	-	0
+fn	value	match_time	getMatchTime	-	-	0
+fn	value	total_time_elapsed	getTotalTimeElapsed	-	-	0
+fn	value	server_load	getServerLoad	-	-	0
+fn	value	server_load_average	getAverageServerLoad	-	-	0
+fn	value	server_load_peak	getPeakServerLoad	-	-	0
+fn	value	is_team_on_offense	isTeamOnOffense	-	0	1
+fn	value	is_team_on_defense	isTeamOnDefense	-	0	1
+fn	value	opposite_team_of	getOppositeTeam	-	0	1
+fn	value	team_score	teamScore	-	0	1
+fn	value	spawn_points	getSpawnPoints	-	0	1
+fn	value	is_control_mode_point_locked	isControlPointLocked	-	-	0
+fn	value	control_mode_scoring_team	getControlScoringTeam	-	-	0
+fn	value	control_mode_scoring_percentage	getControlScorePercentage	-	0	1
+fn	value	objective_index	getCurrentObjective	-	-	0
+fn	value	objective_position	getObjectivePosition	-	0	1
+fn	value	is_objective_complete	isObjectiveComplete	-	0	1
+fn	value	payload_position	getPayloadPosition	-	-	0
+fn	value	payload_progress_percentage	getPayloadProgressPercentage	-	-	0
+fn	value	point_capture_percentage	getCapturePercentage	-	-	0
+fn	value	flag_position	getFlagPosition	-	0	1
+fn	value	is_flag_at_base	isFlagAtBase	-	0	1
+fn	value	is_flag_being_carried	isFlagBeingCarried	-	0	1
+fn	value	is_ctf_mode_in_sudden_death	isInSuddenDeath	-	-	0
+fn	value	workshop_setting_integer	createWorkshopSettingInt	-	0,1,2,3,4,5	-
+fn	value	workshop_setting_real	createWorkshopSettingFloat	-	0,1,2,3,4,5	-
+fn	value	workshop_setting_toggle	createWorkshopSettingBool	-	0,1,2,3	-
+fn	value	workshop_setting_combo	createWorkshopSettingEnum	-	0,1,2,3,4	-
+fn	value	workshop_setting_hero	createWorkshopSettingHero	-	0,1,2,3	-
+const	Hero	Ana	Hero.ANA
+const	Hero	Anran	Hero.ANRAN
+const	Hero	Ashe	Hero.ASHE
+const	Hero	Baptiste	Hero.BAPTISTE
+const	Hero	Bastion	Hero.BASTION
+const	Hero	Brigitte	Hero.BRIGITTE
+const	Hero	Cassidy	Hero.CASSIDY
+const	Hero	DMon	Hero.DMON
+const	Hero	Doctrine	Hero.DOCTRINE
+const	Hero	Domina	Hero.DOMINA
+const	Hero	Doomfist	Hero.DOOMFIST
+const	Hero	Dva	Hero.DVA
+const	Hero	Echo	Hero.ECHO
+const	Hero	Emre	Hero.EMRE
+const	Hero	Freja	Hero.FREJA
+const	Hero	Genji	Hero.GENJI
+const	Hero	WreckingBall	Hero.HAMMOND
+const	Hero	Hanzo	Hero.HANZO
+const	Hero	Hazard	Hero.HAZARD
+const	Hero	Illari	Hero.ILLARI
+const	Hero	JetpackCat	Hero.JETPACK_CAT
+const	Hero	JunkerQueen	Hero.JUNKER_QUEEN
+const	Hero	Junkrat	Hero.JUNKRAT
+const	Hero	Juno	Hero.JUNO
+const	Hero	Kiriko	Hero.KIRIKO
+const	Hero	Lifeweaver	Hero.LIFEWEAVER
+const	Hero	Lucio	Hero.LUCIO
+const	Hero	Mauga	Hero.MAUGA
+const	Hero	Cassidy	Hero.MCCREE
+const	Hero	Mei	Hero.MEI
+const	Hero	Mercy	Hero.MERCY
+const	Hero	Mizuki	Hero.MIZUKI
+const	Hero	Moira	Hero.MOIRA
+const	Hero	Orisa	Hero.ORISA
+const	Hero	Pharah	Hero.PHARAH
+const	Hero	Ramattra	Hero.RAMATTRA
+const	Hero	Reaper	Hero.REAPER
+const	Hero	Reinhardt	Hero.REINHARDT
+const	Hero	Roadhog	Hero.ROADHOG
+const	Hero	Shion	Hero.SHION
+const	Hero	Sierra	Hero.SIERRA
+const	Hero	Sigma	Hero.SIGMA
+const	Hero	Sojourn	Hero.SOJOURN
+const	Hero	Soldier76	Hero.SOLDIER
+const	Hero	Sombra	Hero.SOMBRA
+const	Hero	Symmetra	Hero.SYMMETRA
+const	Hero	Torbjorn	Hero.TORBJORN
+const	Hero	Tracer	Hero.TRACER
+const	Hero	Vendetta	Hero.VENDETTA
+const	Hero	Venture	Hero.VENTURE
+const	Hero	Widowmaker	Hero.WIDOWMAKER
+const	Hero	Winston	Hero.WINSTON
+const	Hero	WreckingBall	Hero.WRECKING_BALL
+const	Hero	Wuyang	Hero.WUYANG
+const	Hero	Zarya	Hero.ZARYA
+const	Hero	Zenyatta	Hero.ZENYATTA
+const	Map	Aatlis	Map.AATLIS
+const	Map	AntarcticPeninsula	Map.ANTARCTIC_PENINSULA
+const	Map	ArenaVictoriae	Map.ARENA_VICTORIAE
+const	Map	Ayutthaya	Map.AYUTTHAYA
+const	Map	BlackForest	Map.BLACK_FOREST
+const	Map	BlackForestWinter	Map.BLACK_FOREST_WINTER
+const	Map	BlizzardWorld	Map.BLIZZARD_WORLD
+const	Map	BlizzardWorldWinter	Map.BLIZZARD_WORLD_WINTER
+const	Map	BlizzardWorld	Map.BLIZZ_WORLD
+const	Map	BlizzardWorldWinter	Map.BLIZZ_WORLD_WINTER
+const	Map	Busan	Map.BUSAN
+const	Map	BusanDowntownLunarNewYear	Map.BUSAN_DOWNTOWN_LNY
+const	Map	BusanDowntownLunarNewYear	Map.BUSAN_DOWNTOWN_LUNAR_NEW_YEAR
+const	Map	BusanSanctuaryLunarNewYear	Map.BUSAN_SANCTUARY_LNY
+const	Map	BusanSanctuaryLunarNewYear	Map.BUSAN_SANCTUARY_LUNAR_NEW_YEAR
+const	Map	Castillo	Map.CASTILLO
+const	Map	ChateauGuillard	Map.CHATEAU_GUILLARD
+const	Map	ChateauGuillardHalloween	Map.CHATEAU_GUILLARD_HALLOWEEN
+const	Map	CircuitRoyal	Map.CIRCUIT_ROYAL
+const	Map	Colosseo	Map.COLOSSEO
+const	Map	Dorado	Map.DORADO
+const	Map	EcopointAntarctica	Map.ECOPOINT_ANTARCTICA
+const	Map	EcopointAntarcticaWinter	Map.ECOPOINT_ANTARCTICA_WINTER
+const	Map	Eichenwalde	Map.EICHENWALDE
+const	Map	EichenwaldeHalloween	Map.EICHENWALDE_HALLOWEEN
+const	Map	Esperanca	Map.ESPERANCA
+const	Map	Gogadoro	Map.GOGADORO
+const	Map	Grimsvotn	Map.GRIMSVOTN
+const	Map	Hanamura	Map.HANAMURA
+const	Map	HanamuraWinter	Map.HANAMURA_WINTER
+const	Map	Hanaoka	Map.HANAOKA
+const	Map	Havana	Map.HAVANA
+const	Map	Hollywood	Map.HOLLYWOOD
+const	Map	HollywoodHalloween	Map.HOLLYWOOD_HALLOWEEN
+const	Map	HorizonLunarColony	Map.HORIZON_LUNAR_COLONY
+const	Map	Ilios	Map.ILIOS
+const	Map	IliosLighthouse	Map.ILIOS_LIGHTHOUSE
+const	Map	IliosRuins	Map.ILIOS_RUINS
+const	Map	IliosWell	Map.ILIOS_WELL
+const	Map	JunkensteinsRevenge	Map.JUNKENSTEIN
+const	Map	Junkertown	Map.JUNKERTOWN
+const	Map	Kanezaka	Map.KANEZAKA
+const	Map	KingsRow	Map.KINGS_ROW
+const	Map	KingsRowWinter	Map.KINGS_ROW_WINTER
+const	Map	LijiangControlCenter	Map.LIJIANG_CONTROL_CENTER
+const	Map	LijiangControlCenterLunarNewYear	Map.LIJIANG_CONTROL_CENTER_LNY
+const	Map	LijiangControlCenterLunarNewYear	Map.LIJIANG_CONTROL_CENTER_LUNAR_NEW_YEAR
+const	Map	LijiangGarden	Map.LIJIANG_GARDEN
+const	Map	LijiangGardenLunarNewYear	Map.LIJIANG_GARDEN_LNY
+const	Map	LijiangGardenLunarNewYear	Map.LIJIANG_GARDEN_LUNAR_NEW_YEAR
+const	Map	LijiangNightMarket	Map.LIJIANG_NIGHT_MARKET
+const	Map	LijiangNightMarketLunarNewYear	Map.LIJIANG_NIGHT_MARKET_LNY
+const	Map	LijiangNightMarketLunarNewYear	Map.LIJIANG_NIGHT_MARKET_LUNAR_NEW_YEAR
+const	Map	LijiangTower	Map.LIJIANG_TOWER
+const	Map	LijiangTowerLunarNewYear	Map.LIJIANG_TOWER_LNY
+const	Map	LijiangTowerLunarNewYear	Map.LIJIANG_TOWER_LUNAR_NEW_YEAR
+const	Map	Malevento	Map.MALEVENTO
+const	Map	Midtown	Map.MIDTOWN
+const	Map	Necropolis	Map.NECROPOLIS
+const	Map	NeonJunction	Map.NEON_JUNCTION
+const	Map	Nepal	Map.NEPAL
+const	Map	NepalSanctum	Map.NEPAL_SANCTUM
+const	Map	NepalShrine	Map.NEPAL_SHRINE
+const	Map	NepalVillage	Map.NEPAL_VILLAGE
+const	Map	NepalVillageWinter	Map.NEPAL_VILLAGE_WINTER
+const	Map	NewJunkCity	Map.NEW_JUNK_CITY
+const	Map	NewQueenStreet	Map.NEW_QUEEN_STREET
+const	Map	Numbani	Map.NUMBANI
+const	Map	Oasis	Map.OASIS
+const	Map	OasisCityCenter	Map.OASIS_CITY_CENTER
+const	Map	OasisGardens	Map.OASIS_GARDENS
+const	Map	OasisUniversity	Map.OASIS_UNIVERSITY
+const	Map	Paraiso	Map.PARAISO
+const	Map	Paris	Map.PARIS
+const	Map	Petra	Map.PETRA
+const	Map	PlaceLacroix	Map.PLACE_LACROIX
+const	Map	PracticeRange	Map.PRACTICE_RANGE
+const	Map	RedwoodDam	Map.REDWOOD_DAM
+const	Map	Rialto	Map.RIALTO
+const	Map	Route66	Map.ROUTE66
+const	Map	Route66	Map.ROUTE_66
+const	Map	Runasapi	Map.RUNASAPI
+const	Map	Samoa	Map.SAMOA
+const	Map	ShambaliMonastery	Map.SHAMBALI_MONASTERY
+const	Map	Suravasa	Map.SURAVASA
+const	Map	TempleOfAnubis	Map.TEMPLE_OF_ANUBIS
+const	Map	ThroneOfAnubis	Map.THRONE_OF_ANUBIS
+const	Map	VolskayaIndustries	Map.VOLSKAYA
+const	Map	VolskayaIndustries	Map.VOLSKAYA_INDUSTRIES
+const	Map	WatchpointGibraltar	Map.WATCHPOINT_GIBRALTAR
+const	Map	WorkshopChamber	Map.WORKSHOP_CHAMBER
+const	Map	WorkshopExpanse	Map.WORKSHOP_EXPANSE
+const	Map	WorkshopExpanseNight	Map.WORKSHOP_EXPANSE_NIGHT
+const	Map	WorkshopGreenScreen	Map.WORKSHOP_GREEN_SCREEN
+const	Map	WorkshopIsland	Map.WORKSHOP_ISLAND
+const	Map	WorkshopIslandNight	Map.WORKSHOP_ISLAND_NIGHT
+const	GameMode	Assault	Gamemode.ASSAULT
+const	GameMode	AssaultBalancedOverwatch	Gamemode.ASSAULT_BALANCED_OVERWATCH
+const	GameMode	BountyHunter	Gamemode.BOUNTY_HUNTER
+const	GameMode	CaptureTheFlag	Gamemode.CAPTURE_THE_FLAG
+const	GameMode	Clash	Gamemode.CLASH
+const	GameMode	Control	Gamemode.CONTROL
+const	GameMode	ControlAprilFools	Gamemode.CONTROL_APRIL_FOOLS
+const	GameMode	ControlBalancedOverwatch	Gamemode.CONTROL_BALANCED_OVERWATCH
+const	GameMode	ControlCommunity	Gamemode.CONTROL_COMMUNITY
+const	GameMode	CaptureTheFlag	Gamemode.CTF
+const	GameMode	Deathmatch	Gamemode.DEATHMATCH
+const	GameMode	Elimination	Gamemode.ELIMINATION
+const	GameMode	Escort	Gamemode.ESCORT
+const	GameMode	EscortAprilFools	Gamemode.ESCORT_APRIL_FOOLS
+const	GameMode	EscortBalancedOverwatch	Gamemode.ESCORT_BALANCED_OVERWATCH
+const	GameMode	EscortCommunity	Gamemode.ESCORT_COMMUNITY
+const	GameMode	Deathmatch	Gamemode.FFA
+const	GameMode	Flashpoint	Gamemode.FLASHPOINT
+const	GameMode	FlashpointAprilFools	Gamemode.FLASHPOINT_APRIL_FOOLS
+const	GameMode	FreezethawElimination	Gamemode.FREEZETHAW_ELIMINATION
+const	GameMode	Hybrid	Gamemode.HYBRID
+const	GameMode	HybridAprilFools	Gamemode.HYBRID_APRIL_FOOLS
+const	GameMode	HybridBalancedOverwatch	Gamemode.HYBRID_BALANCED_OVERWATCH
+const	GameMode	HybridCommunity	Gamemode.HYBRID_COMMUNITY
+const	GameMode	JunkensteinsRevenge	Gamemode.JUNKENSTEIN
+const	GameMode	MeisSnowballOffensive	Gamemode.MEIS_SNOWBALL_OFFENSIVE
+const	GameMode	PracticeRange	Gamemode.PRACTICE_RANGE
+const	GameMode	Push	Gamemode.PUSH
+const	GameMode	PushAprilFools	Gamemode.PUSH_APRIL_FOOLS
+const	GameMode	PushBalancedOverwatch	Gamemode.PUSH_BALANCED_OVERWATCH
+const	GameMode	PushCommunity	Gamemode.PUSH_COMMUNITY
+const	GameMode	Skirmish	Gamemode.SKIRMISH
+const	GameMode	SnowballDeathmatch	Gamemode.SNOWBALL_DEATHMATCH
+const	GameMode	SnowballDeathmatch	Gamemode.SNOWBALL_FFA
+const	GameMode	StadiumPracticeRange	Gamemode.STADIUM_PRACTICE_RANGE
+const	GameMode	TeamDeathmatch	Gamemode.TDM
+const	GameMode	TeamDeathmatch	Gamemode.TEAM_DEATHMATCH
+const	GameMode	YetiHunter	Gamemode.YETI_HUNTER
+const	Color	Aqua	Color.AQUA
+const	Color	Black	Color.BLACK
+const	Color	Blue	Color.BLUE
+const	Color	Gray	Color.GRAY
+const	Color	Green	Color.GREEN
+const	Color	LimeGreen	Color.LIME_GREEN
+const	Color	Orange	Color.ORANGE
+const	Color	Purple	Color.PURPLE
+const	Color	Red	Color.RED
+const	Color	Rose	Color.ROSE
+const	Color	SkyBlue	Color.SKY_BLUE
+const	Color	Team1	Color.TEAM_1
+const	Color	Team2	Color.TEAM_2
+const	Color	Turquoise	Color.TURQUOISE
+const	Color	Violet	Color.VIOLET
+const	Color	White	Color.WHITE
+const	Color	Yellow	Color.YELLOW
+const	Button	Ability1	Button.ABILITY_1
+const	Button	Ability2	Button.ABILITY_2
+const	Button	Crouch	Button.CROUCH
+const	Button	Interact	Button.INTERACT
+const	Button	Jump	Button.JUMP
+const	Button	Melee	Button.MELEE
+const	Button	PrimaryFire	Button.PRIMARY_FIRE
+const	Button	Reload	Button.RELOAD
+const	Button	SecondaryFire	Button.SECONDARY_FIRE
+const	Button	Ultimate	Button.ULTIMATE
+const	Team	Team1	Team.1
+const	Team	Team2	Team.2
+const	Team	AllTeams	Team.ALL
+const	Icon	ArrowDown	Icon.ARROW_DOWN
+const	Icon	ArrowLeft	Icon.ARROW_LEFT
+const	Icon	ArrowRight	Icon.ARROW_RIGHT
+const	Icon	ArrowUp	Icon.ARROW_UP
+const	Icon	Asterisk	Icon.ASTERISK
+const	Icon	Bolt	Icon.BOLT
+const	Icon	Checkmark	Icon.CHECKMARK
+const	Icon	Circle	Icon.CIRCLE
+const	Icon	Club	Icon.CLUB
+const	Icon	X	Icon.CROSS
+const	Icon	Diamond	Icon.DIAMOND
+const	Icon	Dizzy	Icon.DIZZY
+const	Icon	ExclamationMark	Icon.EXCLAMATION_MARK
+const	Icon	Eye	Icon.EYE
+const	Icon	Fire	Icon.FIRE
+const	Icon	Flag	Icon.FLAG
+const	Icon	Halo	Icon.HALO
+const	Icon	Happy	Icon.HAPPY
+const	Icon	Heart	Icon.HEART
+const	Icon	Moon	Icon.MOON
+const	Icon	No	Icon.NO
+const	Icon	Plus	Icon.PLUS
+const	Icon	Poison	Icon.POISON
+const	Icon	Poison2	Icon.POISON_2
+const	Icon	QuestionMark	Icon.QUESTION_MARK
+const	Icon	Radioactive	Icon.RADIOACTIVE
+const	Icon	Recycle	Icon.RECYCLE
+const	Icon	RingThick	Icon.RING_THICK
+const	Icon	RingThin	Icon.RING_THIN
+const	Icon	Sad	Icon.SAD
+const	Icon	Skull	Icon.SKULL
+const	Icon	Spade	Icon.SPADE
+const	Icon	Spiral	Icon.SPIRAL
+const	Icon	Stop	Icon.STOP
+const	Icon	Trashcan	Icon.TRASHCAN
+const	Icon	Warning	Icon.WARNING
+const	HealthType	Armor	Health.ARMOR
+const	HealthType	Health	Health.NORMAL
+const	HealthType	Shields	Health.SHIELDS
+const	Transform	Rotation	Transform.ROTATION
+const	Transform	RotationAndTranslation	Transform.ROTATION_AND_TRANSLATION
+const	BarrierLos	AllBarriersBlock	BarrierLos.BLOCKED_BY_ALL_BARRIERS
+const	BarrierLos	EnemyBarriersBlock	BarrierLos.BLOCKED_BY_ENEMY_BARRIERS
+const	BarrierLos	BarriersDoNotBlock	BarrierLos.PASS_THROUGH_BARRIERS
+const	LosCheck	Off	LosCheck.OFF
+const	LosCheck	Surfaces	LosCheck.SURFACES
+const	LosCheck	SurfacesAndAllBarriers	LosCheck.SURFACES_AND_ALL_BARRIERS
+const	LosCheck	SurfacesAndEnemyBarriers	LosCheck.SURFACES_AND_ENEMY_BARRIERS
+const	Status	Asleep	Status.ASLEEP
+const	Status	Burning	Status.BURNING
+const	Status	Frozen	Status.FROZEN
+const	Status	Hacked	Status.HACKED
+const	Status	Invincible	Status.INVINCIBLE
+const	Status	KnockedDown	Status.KNOCKED_DOWN
+const	Status	PhasedOut	Status.PHASED_OUT
+const	Status	Rooted	Status.ROOTED
+const	Status	Stunned	Status.STUNNED
+const	Status	Unkillable	Status.UNKILLABLE
+const	Communication	Acknowledge	Comms.ACKNOWLEDGE
+const	Communication	Attacking	Comms.ATTACKING
+const	Communication	Countdown	Comms.COUNTDOWN
+const	Communication	Defending	Comms.DEFENDING
+const	Communication	EmoteDown	Comms.EMOTE_DOWN
+const	Communication	EmoteLeft	Comms.EMOTE_LEFT
+const	Communication	EmoteRight	Comms.EMOTE_RIGHT
+const	Communication	EmoteUp	Comms.EMOTE_UP
+const	Communication	FallBack	Comms.FALL_BACK
+const	Communication	Go	Comms.GO
+const	Communication	GoingIn	Comms.GOING_IN
+const	Communication	Goodbye	Comms.GOODBYE
+const	Communication	GroupUp	Comms.GROUP_UP
+const	Communication	Hello	Comms.HELLO
+const	Communication	Incoming	Comms.INCOMING
+const	Communication	NeedHealing	Comms.NEED_HEALING
+const	Communication	NeedHelp	Comms.NEED_HELP
+const	Communication	No	Comms.NO
+const	Communication	OnMyWay	Comms.ON_MY_WAY
+const	Communication	PressTheAttack	Comms.PRESS_THE_ATTACK
+const	Communication	PushForward	Comms.PUSH_FORWARD
+const	Communication	Ready	Comms.READY
+const	Communication	Sorry	Comms.SORRY
+const	Communication	Thanks	Comms.THANKS
+const	Communication	UltimateStatus	Comms.ULTIMATE_STATUS
+const	Communication	VoiceLineDown	Comms.VOICE_LINE_DOWN
+const	Communication	VoiceLineLeft	Comms.VOICE_LINE_LEFT
+const	Communication	VoiceLineRight	Comms.VOICE_LINE_RIGHT
+const	Communication	VoiceLineUp	Comms.VOICE_LINE_UP
+const	Communication	WithYou	Comms.WITH_YOU
+const	Communication	Yes	Comms.YES
+const	Communication	YouAreWelcome	Comms.YOURE_WELCOME
+const	Statistic	BarrierDamageDealt	Stat.BARRIER_DAMAGE_DEALT
+const	Statistic	DamageBlocked	Stat.DAMAGE_BLOCKED
+const	Statistic	AllDamageDealt	Stat.DAMAGE_DEALT
+const	Statistic	DamageTaken	Stat.DAMAGE_TAKEN
+const	Statistic	Deaths	Stat.DEATHS
+const	Statistic	DefensiveAssists	Stat.DEFENSIVE_ASSISTS
+const	Statistic	Eliminations	Stat.ELIMINATIONS
+const	Statistic	EnvironmentalDeaths	Stat.ENVIRONMENTAL_DEATHS
+const	Statistic	EnvironmentalKills	Stat.ENVIRONMENTAL_KILLS
+const	Statistic	FinalBlows	Stat.FINAL_BLOWS
+const	Statistic	HealingDealt	Stat.HEALING_DEALT
+const	Statistic	HeroDamageDealt	Stat.HERO_DAMAGE_DEALT
+const	Statistic	Multikills	Stat.MULTIKILLS
+const	Statistic	MultikillBest	Stat.MULTIKILL_BEST
+const	Statistic	ObjectiveKills	Stat.OBJECTIVE_KILLS
+const	Statistic	OffensiveAssists	Stat.OFFENSIVE_ASSISTS
+const	Statistic	SoloKills	Stat.SOLO_KILLS
+const	Statistic	UltimatesEarned	Stat.ULTIMATES_EARNED
+const	Statistic	UltimatesUsed	Stat.ULTIMATES_USED
+const	Statistic	WeaponAccuracy	Stat.WEAPON_ACCURACY
+const	WaitBehavior	AbortWhenFalse	Wait.ABORT_WHEN_FALSE
+const	WaitBehavior	IgnoreCondition	Wait.IGNORE_CONDITION
+const	WaitBehavior	RestartWhenTrue	Wait.RESTART_WHEN_TRUE
+const	StartRuleBehavior	DoNothing	StartRuleBehavior.NOOP
+const	ChaseRateReevaluation	DestinationAndRate	ChaseRateReeval.DESTINATION_AND_RATE
+const	ChaseRateReevaluation	None	ChaseRateReeval.NONE
+const	ChaseTimeReevaluation	DestinationAndDuration	ChaseTimeReeval.DESTINATION_AND_DURATION
+const	ChaseTimeReevaluation	None	ChaseTimeReeval.NONE
+const	HudLocation	Left	HudPosition.ACTUALLY_LEFT
+const	HudLocation	Left	HudPosition.LEFT
+const	HudLocation	Right	HudPosition.RIGHT
+const	HudLocation	Top	HudPosition.TOP
+const	SpectatorVisibility	VisibleAlways	SpecVisibility.ALWAYS
+const	SpectatorVisibility	DefaultVisibility	SpecVisibility.DEFAULT
+const	SpectatorVisibility	VisibleNever	SpecVisibility.NEVER
+const	HudReevaluation	Color	HudReeval.COLOR
+const	HudReevaluation	None	HudReeval.NONE
+const	HudReevaluation	SortOrder	HudReeval.SORT_ORDER
+const	HudReevaluation	SortOrderAndColor	HudReeval.SORT_ORDER_AND_COLOR
+const	HudReevaluation	SortOrderAndString	HudReeval.SORT_ORDER_AND_STRING
+const	HudReevaluation	SortOrderStringAndColor	HudReeval.SORT_ORDER_STRING_AND_COLOR
+const	HudReevaluation	String	HudReeval.STRING
+const	HudReevaluation	StringAndColor	HudReeval.STRING_AND_COLOR
+const	HudReevaluation	VisibleTo	HudReeval.VISIBILITY
+const	HudReevaluation	VisibleToAndColor	HudReeval.VISIBILITY_AND_COLOR
+const	HudReevaluation	VisibleToAndSortOrder	HudReeval.VISIBILITY_AND_SORT_ORDER
+const	HudReevaluation	VisibleToAndString	HudReeval.VISIBILITY_AND_STRING
+const	HudReevaluation	VisibleToSortOrderAndColor	HudReeval.VISIBILITY_SORT_ORDER_AND_COLOR
+const	HudReevaluation	VisibleToSortOrderAndString	HudReeval.VISIBILITY_SORT_ORDER_AND_STRING
+const	HudReevaluation	VisibleToStringAndColor	HudReeval.VISIBILITY_STRING_AND_COLOR
+const	InWorldTextReevaluation	Color	WorldTextReeval.COLOR
+const	InWorldTextReevaluation	None	WorldTextReeval.NONE
+const	InWorldTextReevaluation	String	WorldTextReeval.STRING
+const	InWorldTextReevaluation	StringAndColor	WorldTextReeval.STRING_AND_COLOR
+const	InWorldTextReevaluation	VisibleTo	WorldTextReeval.VISIBILITY
+const	InWorldTextReevaluation	VisibleToAndColor	WorldTextReeval.VISIBILITY_AND_COLOR
+const	InWorldTextReevaluation	VisibleToAndPosition	WorldTextReeval.VISIBILITY_AND_POSITION
+const	InWorldTextReevaluation	VisibleToAndString	WorldTextReeval.VISIBILITY_AND_STRING
+const	InWorldTextReevaluation	VisibleToPositionAndColor	WorldTextReeval.VISIBILITY_POSITION_AND_COLOR
+const	InWorldTextReevaluation	VisibleToPositionAndString	WorldTextReeval.VISIBILITY_POSITION_AND_STRING
+const	InWorldTextReevaluation	VisibleToPositionStringAndColor	WorldTextReeval.VISIBILITY_POSITION_STRING_AND_COLOR
+const	InWorldTextReevaluation	VisibleToStringAndColor	WorldTextReeval.VISIBILITY_STRING_AND_COLOR
+const	ProgressBarHudReevaluation	Color	ProgressHudReeval.COLOR
+const	ProgressBarHudReevaluation	None	ProgressHudReeval.NONE
+const	ProgressBarHudReevaluation	Values	ProgressHudReeval.VALUES
+const	ProgressBarHudReevaluation	ValuesAndColor	ProgressHudReeval.VALUES_AND_COLOR
+const	ProgressBarHudReevaluation	VisibleTo	ProgressHudReeval.VISIBILITY
+const	ProgressBarHudReevaluation	VisibleToAndColor	ProgressHudReeval.VISIBILITY_AND_COLOR
+const	ProgressBarHudReevaluation	VisibleToAndValues	ProgressHudReeval.VISIBILITY_AND_VALUES
+const	ProgressBarHudReevaluation	VisibleToValuesAndColor	ProgressHudReeval.VISIBILITY_VALUES_AND_COLOR
+const	ProgressBarInWorldReevaluation	Color	ProgressWorldTextReeval.COLOR
+const	ProgressBarInWorldReevaluation	None	ProgressWorldTextReeval.NONE
+const	ProgressBarInWorldReevaluation	Position	ProgressWorldTextReeval.POSITION
+const	ProgressBarInWorldReevaluation	PositionAndColor	ProgressWorldTextReeval.POSITION_AND_COLOR
+const	ProgressBarInWorldReevaluation	PositionAndValues	ProgressWorldTextReeval.POSITION_AND_VALUES
+const	ProgressBarInWorldReevaluation	PositionValuesAndColor	ProgressWorldTextReeval.POSITION_VALUES_AND_COLOR
+const	ProgressBarInWorldReevaluation	Values	ProgressWorldTextReeval.VALUES
+const	ProgressBarInWorldReevaluation	ValuesAndColor	ProgressWorldTextReeval.VALUES_AND_COLOR
+const	ProgressBarInWorldReevaluation	VisibleTo	ProgressWorldTextReeval.VISIBILITY
+const	ProgressBarInWorldReevaluation	VisibleToAndColor	ProgressWorldTextReeval.VISIBILITY_AND_COLOR
+const	ProgressBarInWorldReevaluation	VisibleToAndPosition	ProgressWorldTextReeval.VISIBILITY_AND_POSITION
+const	ProgressBarInWorldReevaluation	VisibleToAndValues	ProgressWorldTextReeval.VISIBILITY_AND_VALUES
+const	ProgressBarInWorldReevaluation	VisibleToPositionAndColor	ProgressWorldTextReeval.VISIBILITY_POSITION_AND_COLOR
+const	ProgressBarInWorldReevaluation	VisibleToPositionAndValues	ProgressWorldTextReeval.VISIBILITY_POSITION_AND_VALUES
+const	ProgressBarInWorldReevaluation	VisibleToPositionValuesAndColor	ProgressWorldTextReeval.VISIBILITY_POSITION_VALUES_AND_COLOR
+const	ProgressBarInWorldReevaluation	VisibleToValuesAndColor	ProgressWorldTextReeval.VISIBILITY_VALUES_AND_COLOR
+const	Clipping	DoNotClip	Clip.NONE
+const	Clipping	ClipAgainstSurfaces	Clip.SURFACES
+const	IconReevaluation	Color	IconReeval.COLOR
+const	IconReevaluation	None	IconReeval.NONE
+const	IconReevaluation	Position	IconReeval.POSITION
+const	IconReevaluation	PositionAndColor	IconReeval.POSITION_AND_COLOR
+const	IconReevaluation	VisibleTo	IconReeval.VISIBILITY
+const	IconReevaluation	VisibleToAndColor	IconReeval.VISIBILITY_AND_COLOR
+const	IconReevaluation	VisibleToAndPosition	IconReeval.VISIBILITY_AND_POSITION
+const	IconReevaluation	VisibleToPositionAndColor	IconReeval.VISIBILITY_POSITION_AND_COLOR
+const	EffectReevaluation	Color	EffectReeval.COLOR
+const	EffectReevaluation	None	EffectReeval.NONE
+const	EffectReevaluation	PositionAndRadius	EffectReeval.POSITION_AND_RADIUS
+const	EffectReevaluation	PositionRadiusAndColor	EffectReeval.POSITION_RADIUS_AND_COLOR
+const	EffectReevaluation	VisibleTo	EffectReeval.VISIBILITY
+const	EffectReevaluation	VisibleToAndColor	EffectReeval.VISIBILITY_AND_COLOR
+const	EffectReevaluation	VisibleToPositionAndRadius	EffectReeval.VISIBILITY_POSITION_AND_RADIUS
+const	EffectReevaluation	VisibleToPositionRadiusAndColor	EffectReeval.VISIBILITY_POSITION_RADIUS_AND_COLOR
+const	ProjectileEffectReevaluation	FriendlyTo	ProjectileEffectReeval.FRIENDLINESS
+const	ProjectileEffectReevaluation	FriendlyToPositionDirectionAndSize	ProjectileEffectReeval.FRIENDLINESS_POSITION_DIRECTION_AND_SIZE
+const	ProjectileEffectReevaluation	None	ProjectileEffectReeval.NONE
+const	ProjectileEffectReevaluation	PositionDirectionAndSize	ProjectileEffectReeval.POSITION_DIRECTION_AND_SIZE
+const	ProjectileEffectReevaluation	VisibleTo	ProjectileEffectReeval.VISIBILITY
+const	ProjectileEffectReevaluation	VisibleToFriendlyTo	ProjectileEffectReeval.VISIBILITY_AND_FRIENDLINESS
+const	ProjectileEffectReevaluation	VisibleToPositionDirectionAndSize	ProjectileEffectReeval.VISIBILITY_POSITION_DIRECTION_AND_SIZE
+const	Effect	AnaBioticGrenadeIncreasedHealingEffect	Effect.ANA_BIOTIC_GRENADE_INCREASED_HEALING
+const	Effect	AnaBioticGrenadeNoHealingEffect	Effect.ANA_BIOTIC_GRENADE_NO_HEALING
+const	Effect	AnaNanoBoostedEffect	Effect.ANA_NANO_BOOSTED
+const	Effect	AnaNanoBoostedSound	Effect.ANA_NANO_BOOSTED_SOUND
+const	Effect	AnaSleepingEffect	Effect.ANA_SLEEPING
+const	Effect	AsheDynamiteBurningMaterialEffect	Effect.ASHE_DYNAMITE_BURNING_MATERIAL
+const	Effect	AsheDynamiteBurningParticleEffect	Effect.ASHE_DYNAMITE_BURNING_PARTICLE
+const	Effect	BadAura	Effect.BAD_AURA
+const	Effect	BadAuraSound	Effect.BAD_AURA_SOUND
+const	Effect	BaptisteImmortalityFieldProtectedEffect	Effect.BAPTISTE_IMMORTALITY_FIELD_PROTECTED
+const	Effect	BaptisteImmortalityFieldProtectedSound	Effect.BAPTISTE_IMMORTALITY_FIELD_PROTECTED_SOUND
+const	Effect	BeaconSound	Effect.BEACON_SOUND
+const	Effect	CassidyFlashbangStunnedEffect	Effect.CASSIDY_FLASHBANG_STUNNED
+const	Effect	Cloud	Effect.CLOUD
+const	Effect	DecalSound	Effect.DECAL_SOUND
+const	Effect	EchoCloningEffect	Effect.ECHO_CLONING
+const	Effect	EchoCloningSound	Effect.ECHO_CLONING_SOUND
+const	Effect	EchoFocusingBeamSound	Effect.ECHO_FOCUSING_BEAM_SOUND
+const	Effect	EnergySound	Effect.ENERGY_SOUND
+const	Effect	GoodAura	Effect.GOOD_AURA
+const	Effect	GoodAuraSound	Effect.GOOD_AURA_SOUND
+const	Effect	HealTargetEffect	Effect.HEAL_TARGET
+const	Effect	HealTargetActiveEffect	Effect.HEAL_TARGET_ACTIVE
+const	Effect	JunkratTrapChainSound	Effect.JUNKRAT_TRAP_CHAIN_SOUND
+const	Effect	LightShaft	Effect.LIGHT_SHAFT
+const	Effect	LucioSoundBarrierProtectedEffect	Effect.LUCIO_SOUND_BARRIER_PROTECTED
+const	Effect	LucioSoundBarrierProtectedSound	Effect.LUCIO_SOUND_BARRIER_PROTECTED_SOUND
+const	Effect	MeiFrozenEffect	Effect.MEI_FROZEN
+const	Effect	MeiFrozenSound	Effect.MEI_FROZEN_SOUND
+const	Effect	MercyBoostBeamSound	Effect.MERCY_BOOST_BEAM_SOUND
+const	Effect	MercyDamageBoostedEffect	Effect.MERCY_DAMAGE_BOOSTED
+const	Effect	MercyDamageBoostedSound	Effect.MERCY_DAMAGE_BOOSTED_SOUND
+const	Effect	MercyHealBeamSound	Effect.MERCY_HEAL_BEAM_SOUND
+const	Effect	MoiraCoalescenceSound	Effect.MOIRA_COALESCENCE_SOUND
+const	Effect	MoiraGraspConnectedSound	Effect.MOIRA_GRASP_CONNECTED_SOUND
+const	Effect	MoiraOrbDamageSound	Effect.MOIRA_ORB_DAMAGE_SOUND
+const	Effect	MoiraOrbHealSound	Effect.MOIRA_ORB_HEAL_SOUND
+const	Effect	OmnicSlicerBeamSound	Effect.OMNIC_SLICER_BEAM_SOUND
+const	Effect	Orb	Effect.ORB
+const	Effect	OrisaAmplifierSound	Effect.ORISA_AMPLIFIER_SOUND
+const	Effect	OrisaHaltTendrilSound	Effect.ORISA_HALT_TENDRIL_SOUND
+const	Effect	PickUpSound	Effect.PICKUP_SOUND
+const	Effect	ReaperWraithFormEffect	Effect.REAPER_WRAITH_FORM
+const	Effect	Ring	Effect.RING
+const	Effect	SigmaGraviticFluxTargetEffect	Effect.SIGMA_GRAVITIC_FLUX_TARGET
+const	Effect	SigmaGraviticFluxTargetSound	Effect.SIGMA_GRAVITIC_FLUX_TARGET_SOUND
+const	Effect	SmokeSound	Effect.SMOKE_SOUND
+const	Effect	Soldier76SprintingEffect	Effect.SOLDIER_SPRINTING
+const	Effect	SombraHackedLoopingEffect	Effect.SOMBRA_HACKED_LOOPING
+const	Effect	SombraHackedSound	Effect.SOMBRA_HACKED_SOUND
+const	Effect	SombraHackingSound	Effect.SOMBRA_HACKING_SOUND
+const	Effect	Sparkles	Effect.SPARKLES
+const	Effect	SparklesSound	Effect.SPARKLES_SOUND
+const	Effect	Sphere	Effect.SPHERE
+const	Effect	SymmetraProjectorSound	Effect.SYMMETRA_PROJECTOR_SOUND
+const	Effect	TorbjornOverloadingEffect	Effect.TORBJORN_OVERLOADING
+const	Effect	TorbjornOverloadingSound	Effect.TORBJORN_OVERLOADING_SOUND
+const	Effect	WidowmakerVenomMineTargetEffect	Effect.WIDOWMAKER_VENOM_MINE_TARGET
+const	Effect	WidowmakerVenomMineTargetSound	Effect.WIDOWMAKER_VENOM_MINE_TARGET_SOUND
+const	Effect	WinstonPrimalRageEffect	Effect.WINSTON_PRIMAL_RAGE
+const	Effect	WinstonPrimalRageSound	Effect.WINSTON_PRIMAL_RAGE_SOUND
+const	Effect	WinstonTeslaCannonSound	Effect.WINSTON_TESLA_CANNON_SOUND
+const	Effect	WinstonTeslaCannonTargetEffect	Effect.WINSTON_TESLA_CANNON_TARGET
+const	Effect	WinstonTeslaCannonTargetSound	Effect.WINSTON_TESLA_CANNON_TARGET_SOUND
+const	Effect	WreckingBallAdaptiveShieldTargetEffect	Effect.WRECKING_BALL_ADAPTIVE_SHIELD_TARGET
+const	Effect	WreckingBallAdaptiveShieldTargetSound	Effect.WRECKING_BALL_ADAPTIVE_SHIELD_TARGET_SOUND
+const	Effect	WreckingBallPiledriverFireEffect	Effect.WRECKING_BALL_PILEDRIVER_FIRE
+const	Effect	WreckingBallPiledriverFireSound	Effect.WRECKING_BALL_PILEDRIVER_FIRE_SOUND
+const	Effect	ZaryaParticleBeamSound	Effect.ZARYA_PARTICLE_BEAM_SOUND
+const	Effect	ZenyattaOrbOfDiscordTargetEffect	Effect.ZENYATTA_ORB_OF_DISCORD_TARGET
+const	Effect	ZenyattaOrbOfDiscordTargetSound	Effect.ZENYATTA_ORB_OF_DISCORD_TARGET_SOUND
+const	BeamEffect	BadBeam	Beam.BAD
+const	BeamEffect	BrigitteFlailChainBeam	Beam.BRIGITTE_FLAIL_CHAIN
+const	BeamEffect	EchoFocusingBeam	Beam.ECHO_FOCUSING
+const	BeamEffect	GoodBeam	Beam.GOOD
+const	BeamEffect	GrappleBeam	Beam.GRAPPLE
+const	BeamEffect	JunkratTrapChainBeam	Beam.JUNKRAT_TRAP_CHAIN
+const	BeamEffect	MercyBoostBeam	Beam.MERCY_BOOST
+const	BeamEffect	MercyHealBeam	Beam.MERCY_HEAL
+const	BeamEffect	MoiraCoalescenceBeam	Beam.MOIRA_COALESCENCE
+const	BeamEffect	MoiraGraspConnectedBeam	Beam.MOIRA_GRASP_CONNECTED
+const	BeamEffect	MoiraOrbDamageBeam	Beam.MOIRA_ORB_DAMAGE
+const	BeamEffect	MoiraOrbHealBeam	Beam.MOIRA_ORB_HEAL
+const	BeamEffect	OmnicSlicerBeam	Beam.OMNIC_SLICER
+const	BeamEffect	OrisaAmplifierBeam	Beam.ORISA_AMPLIFIER
+const	BeamEffect	OrisaHaltTendrilBeam	Beam.ORISA_HALT_TENDRIL
+const	BeamEffect	SymmetraProjectorBeam	Beam.SYMMETRA_PROJECTOR
+const	BeamEffect	SymmetraTurretBeam	Beam.SYMMETRA_TURRET
+const	BeamEffect	TorbjornTurretSightBeam	Beam.TORBJORN_TURRET_SIGHT
+const	BeamEffect	WinstonTeslaCannonBeam	Beam.WINSTON_TESLA_CANNON
+const	BeamEffect	ZaryaParticleBeam	Beam.ZARYA_PARTICLE
+const	PlayEffect	AnaBioticGrenadeExplosionEffect	DynamicEffect.ANA_BIOTIC_GRENADE_EXPLOSION
+const	PlayEffect	AnaBioticGrenadeExplosionSound	DynamicEffect.ANA_BIOTIC_GRENADE_EXPLOSION_SOUND
+const	PlayEffect	AnaBioticGrenadeIncreasedHealingSound	DynamicEffect.ANA_BIOTIC_GRENADE_INCREASED_HEALING_SOUND
+const	PlayEffect	AnaBioticGrenadeNoHealingSound	DynamicEffect.ANA_BIOTIC_GRENAGE_NO_HEALING_SOUND
+const	PlayEffect	AnaSleepingSound	DynamicEffect.ANA_SLEEPING_SOUND
+const	PlayEffect	AsheDynamiteExplosionEffect	DynamicEffect.ASHE_DYNAMITE_EXPLOSION
+const	PlayEffect	AsheDynamiteExplosionSound	DynamicEffect.ASHE_DYNAMITE_EXPLOSION_SOUND
+const	PlayEffect	BadExplosion	DynamicEffect.BAD_EXPLOSION
+const	PlayEffect	BadPickupEffect	DynamicEffect.BAD_PICKUP_EFFECT
+const	PlayEffect	BaptisteBioticLauncherExplosionEffect	DynamicEffect.BAPTISTE_BIOTIC_LAUNCHER_EXPLOSION
+const	PlayEffect	BaptisteBioticLauncherExplosionSound	DynamicEffect.BAPTISTE_BIOTIC_LAUNCHER_EXPLOSION_SOUND
+const	PlayEffect	BastionTankCannonExplosionEffect	DynamicEffect.BASTION_TANK_CANNON_EXPLOSION
+const	PlayEffect	BastionTankCannonExplosionSound	DynamicEffect.BASTION_TANK_CANNON_EXPLOSION_SOUND
+const	PlayEffect	BrigitteRepairPackArmorEffect	DynamicEffect.BRIGITTE_REPAIR_PACK_ARMOR
+const	PlayEffect	BrigitteRepairPackArmorSound	DynamicEffect.BRIGITTE_REPAIR_PACK_ARMOR_SOUND
+const	PlayEffect	BrigitteRepairPackImpactEffect	DynamicEffect.BRIGITTE_REPAIR_PACK_IMPACT
+const	PlayEffect	BrigitteRepairPackImpactSound	DynamicEffect.BRIGITTE_REPAIR_PACK_IMPACT_SOUND
+const	PlayEffect	BrigitteWhipShotHealAreaEffect	DynamicEffect.BRIGITTE_WHIP_SHOT_HEAL_AREA
+const	PlayEffect	BrigitteWhipShotHealAreaSound	DynamicEffect.BRIGITTE_WHIP_SHOT_HEAL_AREA_SOUND
+const	PlayEffect	BuffExplosionSound	DynamicEffect.BUFF_EXPLOSION_SOUND
+const	PlayEffect	BuffImpactSound	DynamicEffect.BUFF_IMPACT_SOUND
+const	PlayEffect	CassidyFlashbangExplosionEffect	DynamicEffect.CASSIDY_FLASHBANG_EXPLOSION
+const	PlayEffect	CassidyFlashbangExplosionSound	DynamicEffect.CASSIDY_FLASHBANG_EXPLOSION_SOUND
+const	PlayEffect	CassidyFlashbangStunnedEffect	DynamicEffect.CASSIDY_FLASHBANG_STUNNED
+const	PlayEffect	DebuffImpactSound	DynamicEffect.DEBUFF_IMPACT_SOUND
+const	PlayEffect	DoomfistMeteorStrikeImpactEffect	DynamicEffect.DOOMFIST_METEOR_STRIKE_IMPACT
+const	PlayEffect	DoomfistMeteorStrikeImpactSound	DynamicEffect.DOOMFIST_METEOR_STRIKE_IMPACT_SOUND
+const	PlayEffect	DoomfistRisingUppercutImpactEffect	DynamicEffect.DOOMFIST_RISING_UPPERCUT_IMPACT
+const	PlayEffect	DoomfistRisingUppercutImpactSound	DynamicEffect.DOOMFIST_RISING_UPPERCUT_IMPACT_SOUND
+const	PlayEffect	DoomfistRisingUppercutLeapEffect	DynamicEffect.DOOMFIST_RISING_UPPERCUT_LEAP
+const	PlayEffect	DoomfistRisingUppercutLeapSound	DynamicEffect.DOOMFIST_RISING_UPPERCUT_LEAP_SOUND
+const	PlayEffect	DvaMicroMissilesExplosionEffect	DynamicEffect.DVA_MICRO_MISSILES_EXPLOSION
+const	PlayEffect	DvaMicroMissilesExplosionSound	DynamicEffect.DVA_MICRO_MISSILES_EXPLOSION_SOUND
+const	PlayEffect	DvaSelfDestructExplosionEffect	DynamicEffect.DVA_SELF_DESTRUCT_EXPLOSION
+const	PlayEffect	DvaSelfDestructExplosionSound	DynamicEffect.DVA_SELF_DESTRUCT_EXPLOSION_SOUND
+const	PlayEffect	EchoStickyBombExplosionEffect	DynamicEffect.ECHO_STICKY_BOMB_EXPLOSION
+const	PlayEffect	EchoStickyBombExplosionSound	DynamicEffect.ECHO_STICKY_BOMB_EXPLOSION_SOUND
+const	PlayEffect	ExplosionSound	DynamicEffect.EXPLOSION_SOUND
+const	PlayEffect	GoodExplosion	DynamicEffect.GOOD_EXPLOSION
+const	PlayEffect	GoodPickupEffect	DynamicEffect.GOOD_PICKUP_EFFECT
+const	PlayEffect	HanzoSonicArrowInitialPulseEffect	DynamicEffect.HANZO_SONIC_ARROW_INITIAL_PULSE
+const	PlayEffect	HanzoSonicArrowInitialPulseSound	DynamicEffect.HANZO_SONIC_ARROW_INITIAL_PULSE_SOUND
+const	PlayEffect	HealTargetActiveEffect	DynamicEffect.HEAL_TARGET_ACTIVE
+const	PlayEffect	JunkratConcussionMineExplosionEffect	DynamicEffect.JUNKRAT_CONCUSSION_MINE_EXPLOSION
+const	PlayEffect	JunkratConcussionMineExplosionSound	DynamicEffect.JUNKRAT_CONCUSSION_MINE_EXPLOSION_SOUND
+const	PlayEffect	JunkratFragLauncherExplosionEffect	DynamicEffect.JUNKRAT_FRAG_LAUNCHER_EXPLOSION
+const	PlayEffect	JunkratFragLauncherExplosionSound	DynamicEffect.JUNKRAT_FRAG_LAUNCHER_EXPLOSION_SOUND
+const	PlayEffect	JunkratRipTireExplosionEffect	DynamicEffect.JUNKRAT_RIP_TIRE_EXPLOSION
+const	PlayEffect	JunkratRipTireExplosionSound	DynamicEffect.JUNKRAT_RIP_TIRE_EXPLOSION_SOUND
+const	PlayEffect	LucioSoundBarrierCastEffect	DynamicEffect.LUCIO_SOUND_BARRIER_CAST
+const	PlayEffect	LucioSoundBarrierCastSound	DynamicEffect.LUCIO_SOUND_BARRIER_CAST_SOUND
+const	PlayEffect	MoiraFadeDisappearEffect	DynamicEffect.MOIRA_FADE_DISAPPEAR
+const	PlayEffect	MoiraFadeDisappearSound	DynamicEffect.MOIRA_FADE_DISAPPEAR_SOUND
+const	PlayEffect	MoiraFadeReappearEffect	DynamicEffect.MOIRA_FADE_REAPPEAR
+const	PlayEffect	MoiraFadeReappearSound	DynamicEffect.MOIRA_FADE_REAPPEAR_SOUND
+const	PlayEffect	OrisaHaltImplosionEffect	DynamicEffect.ORISA_HALT_IMPLOSION
+const	PlayEffect	OrisaHaltImplosionSound	DynamicEffect.ORISA_HALT_IMPLOSION_SOUND
+const	PlayEffect	PharahBarrageExplosionEffect	DynamicEffect.PHARAH_BARRAGE_EXPLOSION
+const	PlayEffect	PharahBarrageExplosionSound	DynamicEffect.PHARAH_BARRAGE_EXPLOSION_SOUND
+const	PlayEffect	PharahConcussiveBlastEffect	DynamicEffect.PHARAH_CONCUSSIVE_BLAST
+const	PlayEffect	PharahConcussiveBlastSound	DynamicEffect.PHARAH_CONCUSSIVE_BLAST_SOUND
+const	PlayEffect	PharahRocketLauncherExplosionEffect	DynamicEffect.PHARAH_ROCKET_LAUNCHER_EXPLOSION
+const	PlayEffect	PharahRocketLauncherExplosionSound	DynamicEffect.PHARAH_ROCKET_LAUNCHER_EXPLOSION_SOUND
+const	PlayEffect	ReaperWraithFormSound	DynamicEffect.REAPER_WRAITH_FORM_SOUND
+const	PlayEffect	ReinhardtFireStrikeTargetImpactEffect	DynamicEffect.REINHARDT_FIRE_STRIKE_TARGET_IMPACT
+const	PlayEffect	ReinhardtFireStrikeTargetImpactSound	DynamicEffect.REINHARDT_FIRE_STRIKE_TARGET_IMPACT_SOUND
+const	PlayEffect	RingExplosion	DynamicEffect.RING_EXPLOSION
+const	PlayEffect	RingExplosionSound	DynamicEffect.RING_EXPLOSION_SOUND
+const	PlayEffect	SigmaAccretionImpactEffect	DynamicEffect.SIGMA_ACCRETION_IMPACT
+const	PlayEffect	SigmaAccretionImpactSound	DynamicEffect.SIGMA_ACCRETION_IMPACT_SOUND
+const	PlayEffect	SigmaHypersphereImplosionEffect	DynamicEffect.SIGMA_HYPERSPHERE_IMPLOSION
+const	PlayEffect	SigmaHypersphereImplosionSound	DynamicEffect.SIGMA_HYPERSPHERE_IMPLOSION_SOUND
+const	PlayEffect	Soldier76SprintStartSound	DynamicEffect.SOLDIER_SPRINT_START_SOUND
+const	PlayEffect	SombraEmpExplosionEffect	DynamicEffect.SOMBRA_EMP_EXPLOSION_EFFECT
+const	PlayEffect	SombraEmpExplosionSound	DynamicEffect.SOMBRA_EMP_EXPLOSION_SOUND
+const	PlayEffect	SombraHackedStartingEffect	DynamicEffect.SOMBRA_HACKED_STARTING
+const	PlayEffect	SombraLogoEffect	DynamicEffect.SOMBRA_LOGO
+const	PlayEffect	SombraLogoSound	DynamicEffect.SOMBRA_LOGO_SOUND
+const	PlayEffect	SombraTranslocatingMaterialEffect	DynamicEffect.SOMBRA_TRANSLOCATING_MATERIAL
+const	PlayEffect	SombraTranslocatingSound	DynamicEffect.SOMBRA_TRANSLOCATING_SOUND
+const	PlayEffect	SombraTranslocatorDisappearEffect	DynamicEffect.SOMBRA_TRANSLOCATOR_DISAPPEAR
+const	PlayEffect	SombraTranslocatorDisappearSound	DynamicEffect.SOMBRA_TRANSLOCATOR_DISAPPEAR_SOUND
+const	PlayEffect	SombraTranslocatorReappearEffect	DynamicEffect.SOMBRA_TRANSLOCATOR_REAPPEAR
+const	PlayEffect	SombraTranslocatorReappearSound	DynamicEffect.SOMBRA_TRANSLOCATOR_REAPPEAR_SOUND
+const	PlayEffect	SymmetraTeleporterReappearEffect	DynamicEffect.SYMMETRA_TELEPORTER_REAPPEAR
+const	PlayEffect	SymmetraTeleporterReappearSound	DynamicEffect.SYMMETRA_TELEPORTER_REAPPEAR_SOUND
+const	PlayEffect	TracerRecallDisappearEffect	DynamicEffect.TRACER_RECALL_DISAPPEAR
+const	PlayEffect	TracerRecallDisappearSound	DynamicEffect.TRACER_RECALL_DISAPPEAR_SOUND
+const	PlayEffect	TracerRecallReappearEffect	DynamicEffect.TRACER_RECALL_REAPPEAR
+const	PlayEffect	TracerRecallReappearSound	DynamicEffect.TRACER_RECALL_REAPPEAR_SOUND
+const	PlayEffect	WidowmakerVenomMineExplosionEffect	DynamicEffect.WIDOWMAKER_VENOM_MINE_EXPLOSION
+const	PlayEffect	WidowmakerVenomMineExplosionSound	DynamicEffect.WIDOWMAKER_VENOM_MINE_EXPLOSION_SOUND
+const	PlayEffect	WinstonJumpPackLandingEffect	DynamicEffect.WINSTON_JUMP_PACK_LANDING
+const	PlayEffect	WinstonJumpPackLandingSound	DynamicEffect.WINSTON_JUMP_PACK_LANDING_SOUND
+const	PlayEffect	WreckingBallMinefieldExplosionEffect	DynamicEffect.WRECKING_BALL_MINEFIELD_EXPLOSION
+const	PlayEffect	WreckingBallMinefieldExplosionSound	DynamicEffect.WRECKING_BALL_MINEFIELD_EXPLOSION_SOUND
+const	PlayEffect	WreckingBallPiledriverImpactEffect	DynamicEffect.WRECKING_BALL_PILEDRIVER_IMPACT
+const	PlayEffect	WreckingBallPiledriverImpactSound	DynamicEffect.WRECKING_BALL_PILEDRIVER_IMPACT_SOUND
+const	PlayEffect	ZaryaParticleCannonExplosionEffect	DynamicEffect.ZARYA_PARTICLE_CANNON_EXPLOSION
+const	PlayEffect	ZaryaParticleCannonExplosionSound	DynamicEffect.ZARYA_PARTICLE_CANNON_EXPLOSION_SOUND
+const	ProjectileEffect	BaptisteBioticLauncher	Projectile.BAPTISTE_BIOTIC_LAUNCHER
+const	ProjectileEffect	BastionA36TacticalGrenade	Projectile.BASTION_TACTICAL_GRENADE
+const	ProjectileEffect	EchoStickyBomb	Projectile.ECHO_STICKY_BOMB
+const	ProjectileEffect	GenjiShuriken	Projectile.GENJI_SHURIKEN
+const	ProjectileEffect	LucioSonicAmplifier	Projectile.LUCIO_SONIC_AMPLIFIER
+const	ProjectileEffect	MeiIcicle	Projectile.MEI_ICICLE
+const	ProjectileEffect	MercyCaduceusBlaster	Projectile.MERCY_CADUCEUS_BLASTER
+const	ProjectileEffect	MoiraDamageOrb	Projectile.MOIRA_DAMAGE_ORB
+const	ProjectileEffect	MoiraHealOrb	Projectile.MOIRA_HEAL_ORB
+const	ProjectileEffect	OrbProjectile	Projectile.ORB
+const	ProjectileEffect	OrisaFusionDriver	Projectile.ORISA_FUSION_DRIVER
+const	ProjectileEffect	PharahRocket	Projectile.PHARAH_ROCKET
+const	ProjectileEffect	RamattraRavenousVortexSphere	Projectile.RAMATTRA_RAVENOUS_VORTEX_SPHERE
+const	ProjectileEffect	ReinhardtFireStrike	Projectile.REINHARDT_FIRE_STRIKE
+const	ProjectileEffect	RoadhogScrap	Projectile.ROADHOG_SCRAP
+const	ProjectileEffect	RoadhogScrapBall	Projectile.ROADHOG_SCRAP_BALL
+const	ProjectileEffect	SigmaHypersphere	Projectile.SIGMA_HYPERSPHERE
+const	ProjectileEffect	SymmetraPhotonProjector	Projectile.SYMMETRA_PHOTON_PROJECTOR
+const	ProjectileEffect	ZaryaGraviton	Projectile.ZARYA_GRAVITON
+const	ProjectileEffect	ZaryaParticleCannon	Projectile.ZARYA_PARTICLE_CANNON
+const	ModifyHealthType	Damage	ModifyHealth.DAMAGE
+const	ModifyHealthType	Heal	ModifyHealth.HEAL
+const	Relative	ToPlayer	Relativity.TO_PLAYER
+const	Relative	ToWorld	Relativity.TO_WORLD
+const	Motion	CancelContraryMotion	Impulse.CANCEL_CONTRARY_MOTION
+const	Motion	CancelContraryMotionXyz	Impulse.CANCEL_CONTRARY_MOTION_XYZ
+const	Motion	IncorporateContraryMotion	Impulse.INCORPORATE_CONTRARY_MOTION
+const	ThrottleBehavior	AddToExistingThrottle	Throttle.ADD_TO_EXISTING
+const	ThrottleBehavior	ReplaceExistingThrottle	Throttle.REPLACE_EXISTING
+const	ThrottleReevaluation	DirectionAndMagnitude	ThrottleReeval.DIRECTION_AND_MAGNITUDE
+const	ThrottleReevaluation	None	ThrottleReeval.NONE
+const	FacingReevaluation	DirectionAndTurnRate	FacingReeval.DIRECTION_AND_TURN_RATE
+const	FacingReevaluation	None	FacingReeval.NONE
+const	AccelerationReevaluation	DirectionRateAndMaxSpeed	AccelReeval.DIRECTION_RATE_AND_MAX_SPEED
+const	AccelerationReevaluation	None	AccelReeval.NONE
+const	DamageModificationReevaluation	None	DamageReeval.NONE
+const	DamageModificationReevaluation	ReceiversAndDamagers	DamageReeval.RECEIVERS_AND_DAMAGERS
+const	DamageModificationReevaluation	ReceiversDamagersAndDamagePercent	DamageReeval.RECEIVERS_DAMAGERS_AND_DMGPERCENT
+const	HealingModificationReevaluation	None	HealingReeval.NONE
+const	HealingModificationReevaluation	ReceiversAndHealers	HealingReeval.RECEIVERS_AND_HEALERS
+const	HealingModificationReevaluation	ReceiversHealersAndHealingPercent	HealingReeval.RECEIVERS_HEALERS_AND_HEALPERCENT
+const	AssistReevaluation	AssistersAndTargets	AssistReeval.ASSISTERS_AND_TARGETS
+const	AssistReevaluation	None	AssistReeval.NONE
+const	InvisibleTo	All	Invis.ALL
+const	InvisibleTo	Enemies	Invis.ENEMIES
+const	InvisibleTo	None	Invis.NONE
+const	OutlineType	Always	OutlineVisibility.ALWAYS
+const	OutlineType	Default	OutlineVisibility.DEFAULT
+const	OutlineType	Occluded	OutlineVisibility.OCCLUDED
+const	CommunicateType	Acknowledge	Comms.ACKNOWLEDGE
+const	CommunicateType	Attacking	Comms.ATTACKING
+const	CommunicateType	Countdown	Comms.COUNTDOWN
+const	CommunicateType	Defending	Comms.DEFENDING
+const	CommunicateType	EmoteDown	Comms.EMOTE_DOWN
+const	CommunicateType	EmoteLeft	Comms.EMOTE_LEFT
+const	CommunicateType	EmoteRight	Comms.EMOTE_RIGHT
+const	CommunicateType	EmoteUp	Comms.EMOTE_UP
+const	CommunicateType	FallBack	Comms.FALL_BACK
+const	CommunicateType	Go	Comms.GO
+const	CommunicateType	GoingIn	Comms.GOING_IN
+const	CommunicateType	Goodbye	Comms.GOODBYE
+const	CommunicateType	GroupUp	Comms.GROUP_UP
+const	CommunicateType	Hello	Comms.HELLO
+const	CommunicateType	Incoming	Comms.INCOMING
+const	CommunicateType	NeedHealing	Comms.NEED_HEALING
+const	CommunicateType	NeedHelp	Comms.NEED_HELP
+const	CommunicateType	No	Comms.NO
+const	CommunicateType	OnMyWay	Comms.ON_MY_WAY
+const	CommunicateType	PressTheAttack	Comms.PRESS_THE_ATTACK
+const	CommunicateType	PushForward	Comms.PUSH_FORWARD
+const	CommunicateType	Ready	Comms.READY
+const	CommunicateType	Sorry	Comms.SORRY
+const	CommunicateType	Thanks	Comms.THANKS
+const	CommunicateType	UltimateStatus	Comms.ULTIMATE_STATUS
+const	CommunicateType	VoiceLineDown	Comms.VOICE_LINE_DOWN
+const	CommunicateType	VoiceLineLeft	Comms.VOICE_LINE_LEFT
+const	CommunicateType	VoiceLineRight	Comms.VOICE_LINE_RIGHT
+const	CommunicateType	VoiceLineUp	Comms.VOICE_LINE_UP
+const	CommunicateType	WithYou	Comms.WITH_YOU
+const	CommunicateType	Yes	Comms.YES
+const	CommunicateType	YouAreWelcome	Comms.YOURE_WELCOME
+const	StartRuleBehavior	DoNothing	AsyncBehavior.NOOP
+const	StartRuleBehavior	RestartRule	AsyncBehavior.RESTART
+const	ChaseTimeReevaluation	DestinationAndDuration	ChaseReeval.DESTINATION_AND_DURATION
+const	ChaseTimeReevaluation	None	ChaseReeval.NONE
+const	ChaseRateReevaluation	DestinationAndRate	ChaseReeval.DESTINATION_AND_RATE
+const	ChaseRateReevaluation	None	ChaseReeval.NONE
+const	Statistic	BarrierDamageDealt	HeroStat.BARRIER_DAMAGE_DEALT
+const	Statistic	CriticalHits	HeroStat.CRITICAL_HITS
+const	Statistic	CriticalHitAccuracy	HeroStat.CRITICAL_HIT_ACCURACY
+const	Statistic	DamageBlocked	HeroStat.DAMAGE_BLOCKED
+const	Statistic	AllDamageDealt	HeroStat.DAMAGE_DEALT
+const	Statistic	DamageTaken	HeroStat.DAMAGE_TAKEN
+const	Statistic	Deaths	HeroStat.DEATHS
+const	Statistic	DefensiveAssists	HeroStat.DEFENSIVE_ASSISTS
+const	Statistic	Eliminations	HeroStat.ELIMINATIONS
+const	Statistic	EnvironmentalDeaths	HeroStat.ENVIRONMENTAL_DEATHS
+const	Statistic	EnvironmentalKills	HeroStat.ENVIRONMENTAL_KILLS
+const	Statistic	FinalBlows	HeroStat.FINAL_BLOWS
+const	Statistic	HealingDealt	HeroStat.HEALING_DEALT
+const	Statistic	HealingReceived	HeroStat.HEALING_RECEIVED
+const	Statistic	HeroDamageDealt	HeroStat.HERO_DAMAGE_DEALT
+const	Statistic	Multikills	HeroStat.MULTIKILLS
+const	Statistic	MultikillBest	HeroStat.MULTIKILL_BEST
+const	Statistic	ObjectiveKills	HeroStat.OBJECTIVE_KILLS
+const	Statistic	OffensiveAssists	HeroStat.OFFENSIVE_ASSISTS
+const	Statistic	ScopedAccuracy	HeroStat.SCOPED_ACCURACY
+const	Statistic	ScopedCriticalHits	HeroStat.SCOPED_CRITICAL_HITS
+const	Statistic	ScopedCriticalHitAccuracy	HeroStat.SCOPED_CRITICAL_HIT_ACCURACY
+const	Statistic	ScopedCriticalHitKills	HeroStat.SCOPED_CRITICAL_HIT_KILLS
+const	Statistic	ScopedHits	HeroStat.SCOPED_HITS
+const	Statistic	ScopedShots	HeroStat.SCOPED_SHOTS
+const	Statistic	SelfHealing	HeroStat.SELF_HEALING
+const	Statistic	ShotsFired	HeroStat.SHOTS_FIRED
+const	Statistic	ShotsHit	HeroStat.SHOTS_HIT
+const	Statistic	ShotsMissed	HeroStat.SHOTS_MISSED
+const	Statistic	SoloKills	HeroStat.SOLO_KILLS
+const	Statistic	UltimatesEarned	HeroStat.ULTIMATES_EARNED
+const	Statistic	UltimatesUsed	HeroStat.ULTIMATES_USED
+const	Statistic	WeaponAccuracy	HeroStat.WEAPON_ACCURACY
+event	ongoing_global	global
+event	ongoing_each_player	eachPlayer
+event	player_earned_elimination	playerEarnedElimination
+event	player_dealt_final_blow	playerDealtFinalBlow
+event	player_dealt_damage	playerDealtDamage
+event	player_took_damage	playerTookDamage
+event	player_died	playerDied
+event	player_dealt_healing	playerDealtHealing
+event	player_received_healing	playerReceivedHealing
+event	player_joined_match	playerJoined
+event	player_left_match	playerLeft
+event	player_dealt_knockback	playerDealtKnockback
+event	player_received_knockback	playerReceivedKnockback

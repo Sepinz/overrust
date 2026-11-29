@@ -1,0 +1,166 @@
+//! The OverPy syntax tree, as the parser reads it: no names are resolved.
+
+use overrust_syntax::Span;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Expr {
+    pub k: E,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum E {
+    Num(f64),
+    /// A string literal (adjacent literals already joined): prefix
+    /// letters, decoded text, and for f-strings the parsed `{...}` parts.
+    Str {
+        prefix: Box<str>,
+        text: Box<str>,
+        /// f-strings: the text with each `{expr}` replaced by `{}`, and
+        /// the expressions.
+        fargs: Vec<Expr>,
+    },
+    Name(Box<str>),
+    Member(Box<Expr>, Box<str>),
+    Call(Box<Expr>, Vec<Arg>),
+    Index(Box<Expr>, Box<Expr>),
+    Unary(&'static str, Box<Expr>),
+    Binary(&'static str, Box<Expr>, Box<Expr>),
+    /// `a if c else b`
+    IfElse {
+        cond: Box<Expr>,
+        then: Box<Expr>,
+        els: Box<Expr>,
+    },
+    List(Vec<Expr>),
+    /// `{key: value, ..., default: value}` (a `None` key is `default`).
+    Dict(Vec<(Option<Expr>, Expr)>),
+    /// `[elem for var in iter if cond]`, or `for var, index in`.
+    Comp {
+        elem: Box<Expr>,
+        var: Box<str>,
+        index: Option<Box<str>>,
+        iter: Box<Expr>,
+        cond: Option<Box<Expr>>,
+    },
+    Lambda(Vec<Box<str>>, Box<Expr>),
+    /// `int[0:10]`, `enum["a", "b"]`: a workshop setting type.
+    SettingType(Box<str>, Vec<Expr>),
+    /// Unparseable text: an error was reported.
+    Error,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Arg {
+    pub name: Option<Box<str>>,
+    pub value: Expr,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stmt {
+    pub k: S,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum S {
+    Expr(Expr),
+    /// `target op= value` (`op` is "" for plain `=`).
+    Assign {
+        target: Expr,
+        op: &'static str,
+        value: Expr,
+    },
+    If {
+        cond: Expr,
+        then: Vec<Stmt>,
+        elifs: Vec<(Expr, Vec<Stmt>)>,
+        els: Option<Vec<Stmt>>,
+    },
+    While(Expr, Vec<Stmt>),
+    /// `do:` body `while cond`
+    DoWhile(Vec<Stmt>, Expr),
+    For {
+        var: Expr,
+        iter: Expr,
+        body: Vec<Stmt>,
+    },
+    Switch {
+        value: Expr,
+        /// `None` is `default`.
+        cases: Vec<(Option<Expr>, Vec<Stmt>, Span)>,
+    },
+    Break,
+    Continue,
+    Return,
+    Pass,
+    Goto(Expr),
+    Label(Box<str>),
+    Del(Expr),
+    /// `@Name "x"` and other annotations met among statements.
+    Annotation(Box<str>, Option<Expr>),
+    /// A comment line kept for the next action (`# text` directly above).
+    Comment(Box<str>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Annotation {
+    pub name: Box<str>,
+    /// The rest of the line: an expression (`@Condition x > 1`) or bare
+    /// words (`@Event eachPlayer`, `@Hero ana`) as names.
+    pub value: Option<Expr>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum MacroBody {
+    Expr(Expr),
+    Block(Vec<Stmt>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Item {
+    /// `#!rulePrefix "p"`: the rules after it are named `[p] name` (an
+    /// empty prefix ends it).
+    RulePrefix(Option<Box<str>>),
+    Rule {
+        name: Expr,
+        annotations: Vec<Annotation>,
+        body: Vec<Stmt>,
+        span: Span,
+    },
+    Def {
+        name: Box<str>,
+        annotations: Vec<Annotation>,
+        body: Vec<Stmt>,
+        span: Span,
+    },
+    Var {
+        player: bool,
+        name: Box<str>,
+        index: Option<u32>,
+        /// `globalvar x = value`: set by an initialising rule.
+        init: Option<Expr>,
+        span: Span,
+    },
+    Subroutine {
+        name: Box<str>,
+        index: Option<u32>,
+        span: Span,
+    },
+    Enum {
+        name: Box<str>,
+        members: Vec<(Box<str>, Option<Expr>)>,
+        span: Span,
+    },
+    Macro {
+        /// `Player` in `macro Player.name(...)`.
+        receiver: Option<Box<str>>,
+        name: Box<str>,
+        params: Option<Vec<Box<str>>>,
+        body: MacroBody,
+        span: Span,
+    },
+    /// `settings {...}`: the JSON text.
+    Settings(Box<str>, Span),
+}

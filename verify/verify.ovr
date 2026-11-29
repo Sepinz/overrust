@@ -466,6 +466,20 @@ rule "OverRust verification" {
     report(32, 1048576, "A11 True/False/Null act as 1/0/0", arith && cmp && modify,
         format!("arithmetic: {}   comparisons: {}   += True: {}", arith, cmp, modify));
 
+    // A12: counting a player list is the matching Number Of value, for
+    // each team, with live and dead dummy bots in the game.
+    let mut counts = true;
+    for t in [Team::AllTeams, Team::Team1, Team::Team2] {
+        counts = counts
+            && all_players(t).len() == number_of_players(t)
+            && all_living_players(t).len() == number_of_living_players(t)
+            && all_dead_players(t).len() == number_of_dead_players(t)
+            && players_on_hero(Hero::Ana, t).len() == number_of_heroes(Hero::Ana, t);
+    }
+    report(33, 2097152, "A12 Count Of(player list) == Number Of", counts,
+        format!("players {} / {}   living {} / {}", all_players(Team::AllTeams).len(), number_of_players(Team::AllTeams),
+            all_living_players(Team::AllTeams).len(), number_of_living_players(Team::AllTeams)));
+
     stage = 13;
     // Measurements (no pass/fail).
     info(40, "I1  -7 % 3", format!("result: {}   (-1: truncated, 2: floored)", (0 - seven) % three));

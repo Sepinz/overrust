@@ -25,122 +25,11 @@ impl<'a> Lowerer<'a> {
     }
 
     pub fn build_string(&mut self, pieces: Vec<Piece>) -> ExprId {
-        // Merge adjacent text pieces.
-        let mut merged: Vec<Piece> = Vec::with_capacity(pieces.len());
-        for p in pieces {
-            match (merged.last_mut(), p) {
-                (Some(Piece::Text(a)), Piece::Text(b)) => a.push_str(&b),
-                (_, p) => merged.push(p),
-            }
-        }
-        self.build_chunk(merged)
+        build_string(&mut self.b, pieces)
     }
 
-    fn build_chunk(&mut self, pieces: Vec<Piece>) -> ExprId {
-        let mut text = String::new();
-        let mut chars = 0usize;
-        let mut args: Vec<ExprId> = Vec::new();
-        let mut rest: Vec<Piece> = Vec::new();
-        let mut it = pieces.into_iter().peekable();
-        while let Some(p) = it.next() {
-            let more = it.peek().is_some();
-            match p {
-                Piece::Text(t) => {
-                    let n = t.chars().count();
-                    let limit = if more { TEXT_LIMIT - 3 } else { TEXT_LIMIT };
-                    if chars + n <= limit {
-                        text.push_str(&t);
-                        chars += n;
-                    } else {
-                        let room = (TEXT_LIMIT - 3).saturating_sub(chars);
-                        let cut = t
-                            .char_indices()
-                            .nth(room)
-                            .map(|(i, _)| i)
-                            .unwrap_or(t.len());
-                        text.push_str(&t[..cut]);
-                        rest.push(Piece::Text(t[cut..].to_string()));
-                        rest.extend(it);
-                        break;
-                    }
-                }
-                Piece::Arg(e) => {
-                    let fits_text = chars + 3 <= if more { TEXT_LIMIT - 3 } else { TEXT_LIMIT };
-                    if fits_text && (args.len() < 2 || (args.len() == 2 && !more)) {
-                        text.push('{');
-                        text.push(char::from(b'0' + args.len() as u8));
-                        text.push('}');
-                        chars += 3;
-                        args.push(e);
-                    } else {
-                        rest.push(Piece::Arg(e));
-                        rest.extend(it);
-                        break;
-                    }
-                }
-            }
-        }
-        if !rest.is_empty() {
-            let nested = self.build_chunk(rest);
-            text.push('{');
-            text.push(char::from(b'0' + args.len() as u8));
-            text.push('}');
-            args.push(nested);
-        }
-        let t = self.b.text(&text);
-        let null = self.b.null();
-        let mut all = vec![t];
-        all.extend_from_slice(&args);
-        while all.len() < 4 {
-            all.push(null);
-        }
-        let cs = self.sp.custom_string;
-        self.b.value(cs, &all)
-    }
-
-    /// Decomposes an IR string into pieces, flattening custom strings.
     fn pieces_of(&self, e: ExprId, out: &mut Vec<Piece>, depth: u32) {
-        if depth < 8
-            && let Expr::Value(v, args) = self.b.get(e)
-            && *v == self.sp.custom_string
-            && let Expr::Text(t) = self.b.get(args[0])
-        {
-            let t = t.to_string();
-            let mut buf = String::new();
-            let mut chars = t.chars().peekable();
-            while let Some(c) = chars.next() {
-                if c == '{' {
-                    let mut look = chars.clone();
-                    if let (Some(d @ '0'..='2'), Some('}')) = (look.next(), look.next()) {
-                        chars.next();
-                        chars.next();
-                        if !buf.is_empty() {
-                            out.push(Piece::Text(std::mem::take(&mut buf)));
-                        }
-                        let idx = (d as u8 - b'0') as usize + 1;
-                        let arg = args.get(idx).copied().unwrap_or_else(|| args[0]);
-                        self.pieces_of(arg, out, depth + 1);
-                        continue;
-                    }
-                }
-                buf.push(c);
-            }
-            if !buf.is_empty() {
-                out.push(Piece::Text(buf));
-            }
-            return;
-        }
-        // A small integer constant is written into the text itself
-        // (integers display without decimals: verified in game, check A8).
-        if let Expr::Num(n) = self.b.get(e)
-            && n.fract() == 0.0
-            && n.abs() < 1_000_000.0
-        {
-            // `as i64` also turns -0 into "0", which is how it displays.
-            out.push(Piece::Text((*n as i64).to_string()));
-            return;
-        }
-        out.push(Piece::Arg(e));
+        pieces_of(&self.b, e, out, depth)
     }
 
     pub fn concat(&mut self, a: ExprId, b: ExprId) -> ExprId {
@@ -259,4 +148,171 @@ impl<'a> Lowerer<'a> {
     fn expr_name_in_format(&mut self, sym: Sym, span: Span) -> (ExprId, Type) {
         self.name_expr(Ident { sym, span }, None)
     }
+}
+
+/// Builds a custom string from pieces, splitting it where it exceeds the
+/// Workshop limits (3 arguments, ~128 characters per string).
+pub fn build_string(b: &mut Builder, pieces: Vec<Piece>) -> ExprId {
+    // Merge adjacent text pieces.
+    let mut merged: Vec<Piece> = Vec::with_capacity(pieces.len());
+    for p in pieces {
+        match (merged.last_mut(), p) {
+            (Some(Piece::Text(a)), Piece::Text(b)) => a.push_str(&b),
+            (_, p) => merged.push(p),
+        }
+    }
+    build_chunk(b, merged)
+}
+
+fn build_chunk(b: &mut Builder, pieces: Vec<Piece>) -> ExprId {
+    let mut text = String::new();
+    let mut chars = 0usize;
+    let mut args: Vec<ExprId> = Vec::new();
+    let mut rest: Vec<Piece> = Vec::new();
+    // Where the pieces after a point fit in this string without a fourth
+    // field (no new argument and little text), nothing is nested there,
+    // so no field needs keeping free for the rest.
+    // tail[i]: the characters the pieces from i on add (a repeated
+    // argument is 3), or None if they bring a new argument.
+    let tail: Vec<Option<usize>> = {
+        let mut t = vec![Some(0); pieces.len() + 1];
+        for i in (0..pieces.len()).rev() {
+            t[i] = match &pieces[i] {
+                Piece::Text(s) => t[i + 1].map(|n| n + s.chars().count()),
+                Piece::Arg(e)
+                    if reusable(b, *e)
+                        && pieces[..i]
+                            .iter()
+                            .any(|p| matches!(p, Piece::Arg(x) if x == e)) =>
+                {
+                    t[i + 1].map(|n| n + 3)
+                }
+                Piece::Arg(_) => None,
+            };
+        }
+        t
+    };
+    let mut it = pieces.into_iter().enumerate().peekable();
+    while let Some((i, p)) = it.next() {
+        // The rest fits in this string: no field is needed for nesting.
+        let rest_fits = match &p {
+            Piece::Arg(_) => tail[i + 1].is_some_and(|n| chars + 3 + n <= TEXT_LIMIT),
+            Piece::Text(_) => tail[i].is_some_and(|n| chars + n <= TEXT_LIMIT),
+        };
+        let more = it.peek().is_some() && !rest_fits;
+        let it = it.by_ref().map(|(_, p)| p);
+        match p {
+            Piece::Text(t) => {
+                let n = t.chars().count();
+                let limit = if more { TEXT_LIMIT - 3 } else { TEXT_LIMIT };
+                if chars + n <= limit {
+                    text.push_str(&t);
+                    chars += n;
+                } else {
+                    let room = (TEXT_LIMIT - 3).saturating_sub(chars);
+                    let cut = t
+                        .char_indices()
+                        .nth(room)
+                        .map(|(i, _)| i)
+                        .unwrap_or(t.len());
+                    text.push_str(&t[..cut]);
+                    rest.push(Piece::Text(t[cut..].to_string()));
+                    rest.extend(it);
+                    break;
+                }
+            }
+            Piece::Arg(e) => {
+                let fits_text = chars + 3 <= if more { TEXT_LIMIT - 3 } else { TEXT_LIMIT };
+                // The same expression again reuses its field (not a random
+                // value: each occurrence is a new draw).
+                if let Some(k) = args.iter().position(|&a| a == e)
+                    && fits_text
+                    && reusable(b, e)
+                {
+                    text.push('{');
+                    text.push(char::from(b'0' + k as u8));
+                    text.push('}');
+                    chars += 3;
+                    continue;
+                }
+                if fits_text && (args.len() < 2 || (args.len() == 2 && !more)) {
+                    text.push('{');
+                    text.push(char::from(b'0' + args.len() as u8));
+                    text.push('}');
+                    chars += 3;
+                    args.push(e);
+                } else {
+                    rest.push(Piece::Arg(e));
+                    rest.extend(it);
+                    break;
+                }
+            }
+        }
+    }
+    if !rest.is_empty() {
+        let nested = build_chunk(b, rest);
+        text.push('{');
+        text.push(char::from(b'0' + args.len() as u8));
+        text.push('}');
+        args.push(nested);
+    }
+    let t = b.text(&text);
+    let null = b.null();
+    let mut all = vec![t];
+    all.extend_from_slice(&args);
+    while all.len() < 4 {
+        all.push(null);
+    }
+    let cs = b.sp.custom_string;
+    b.value(cs, &all)
+}
+
+/// Can a second occurrence of `e` share the first one's field?
+fn reusable(b: &Builder, e: ExprId) -> bool {
+    !crate::opt::nondeterministic(b, e)
+}
+
+/// Decomposes an IR string into pieces, flattening custom strings.
+pub fn pieces_of(b: &Builder, e: ExprId, out: &mut Vec<Piece>, depth: u32) {
+    if depth < 8
+        && let Expr::Value(v, args) = b.get(e)
+        && *v == b.sp.custom_string
+        && let Expr::Text(t) = b.get(args[0])
+    {
+        let t = t.to_string();
+        let mut buf = String::new();
+        let mut chars = t.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '{' {
+                let mut look = chars.clone();
+                if let (Some(d @ '0'..='2'), Some('}')) = (look.next(), look.next()) {
+                    chars.next();
+                    chars.next();
+                    if !buf.is_empty() {
+                        out.push(Piece::Text(std::mem::take(&mut buf)));
+                    }
+                    let idx = (d as u8 - b'0') as usize + 1;
+                    let arg = args.get(idx).copied().unwrap_or_else(|| args[0]);
+                    pieces_of(b, arg, out, depth + 1);
+                    continue;
+                }
+            }
+            buf.push(c);
+        }
+        if !buf.is_empty() {
+            out.push(Piece::Text(buf));
+        }
+        return;
+    }
+    // A small integer constant is written into the text itself
+    // (integers display without decimals: verified in game, check A8).
+    if let Expr::Num(n) = b.get(e)
+        && n.fract() == 0.0
+        && n.abs() < 1_000_000.0
+    {
+        // `as i64` also turns -0 into "0", which is how it displays.
+        out.push(Piece::Text((*n as i64).to_string()));
+        return;
+    }
+    out.push(Piece::Arg(e));
 }

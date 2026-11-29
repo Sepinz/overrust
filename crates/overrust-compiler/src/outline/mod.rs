@@ -52,6 +52,7 @@ const RULE_COST: u32 = 1;
 /// added.
 pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
     let kinds = Kinds::new();
+    let sp = overrust_workshop::Special::get();
     let seconds = profile.map_or(1.0, |pr| pr.seconds.max(1e-9));
     let mut weights: Vec<Vec<W>> = p
         .rules
@@ -78,6 +79,9 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
         };
         let mut sub_w = None;
         for (r, w) in p.rules.iter_mut().zip(weights.iter_mut()) {
+            if sp.counted_jumps(&r.actions) {
+                continue;
+            }
             replace_in(&mut r.actions, w, &best, &call, &mut sub_w);
         }
         weights.push(sub_w.unwrap_or_else(|| weights::zero(&best)));
@@ -160,7 +164,12 @@ fn best_candidate(
 ) -> Option<Vec<Stmt>> {
     let counter = Counter::new(p);
     let mut blocks: Vec<(&[Stmt], &[W])> = Vec::new();
+    let sp = overrust_workshop::Special::get();
     for (r, w) in p.rules.iter().zip(weights) {
+        // A rule that jumps by counting actions keeps its layout.
+        if sp.counted_jumps(&r.actions) {
+            continue;
+        }
         gather(&r.actions, w, &mut blocks);
     }
     // Per sequence hash: occurrences, cost and where the first one is.

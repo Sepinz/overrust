@@ -371,6 +371,74 @@ fn mutated_workshop_text_never_panics() {
     }
 }
 
+/// Half-written and broken OverPy (what an editor sends while typing)
+/// gets diagnostics, never a panic; what compiles also migrates.
+#[test]
+fn mutated_overpy_never_panics() {
+    let iters: usize = std::env::var("FUZZ_ITERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3000);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/overpy");
+    let mut corpus: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "opy"))
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect();
+    corpus.sort();
+    assert!(!corpus.is_empty());
+    let run = |src: &str| {
+        catch_unwind(AssertUnwindSafe(|| {
+            let mut sm = overrust_syntax::SourceMap::new();
+            let file = sm.add("main.opy", src);
+            let mut d = overrust_syntax::Diagnostics::new();
+            let mut load = |_: &Path| Err::<String, String>("no includes".into());
+            let p = overrust_compiler::overpy::compile(
+                &mut sm,
+                file,
+                Path::new("main.opy"),
+                &mut load,
+                &mut d,
+            );
+            if !d.has_errors() {
+                let _ = overrust_workshop::emit(&p, Default::default());
+                let _ = overrust_compiler::decompile::decompile(&p);
+            }
+        }))
+        .is_ok()
+    };
+    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let mut failure = None;
+    for i in 0..iters {
+        let base = &corpus[i % corpus.len()];
+        // Every prefix of a file is what the editor sees while typing it.
+        let src = if i % 4 == 0 {
+            let cut = rng.below(base.len() + 1);
+            base.char_indices()
+                .map(|(k, _)| k)
+                .chain([base.len()])
+                .find(|&k| k >= cut)
+                .map_or(base.as_str(), |k| &base[..k])
+                .to_string()
+        } else {
+            mutate(&mut rng, base)
+        };
+        if !run(&src) {
+            failure = Some(src);
+            break;
+        }
+    }
+    std::panic::set_hook(prev);
+    if let Some(src) = failure {
+        let _ = run(&src);
+        panic!("OverPy front end panicked on input:\n-----\n{src}\n-----");
+    }
+}
+
 #[test]
 fn pathological_inputs_do_not_crash() {
     let deep_parens = format!(

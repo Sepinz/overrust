@@ -2,9 +2,9 @@
 
 use crate::json::{Json, obj, parse};
 use crate::text::{Encoding, normal, offset, path_of_uri, position, uri_of_path};
-use overrust_compiler::{Analysis, FileLoader, Options, analyze, compile};
+use overrust_compiler::{Analysis, FileLoader, Options, analyze, compile, overpy};
 use overrust_syntax::diag::Severity;
-use overrust_syntax::{Diagnostic, FileId, SourceMap, Span};
+use overrust_syntax::{Diagnostic, Diagnostics, FileId, SourceMap, Span};
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -58,6 +58,13 @@ impl FileLoader for Overlay<'_> {
             None => std::fs::read_to_string(path),
         }
     }
+}
+
+/// Whether a document is OverPy source (`.opy`).
+pub fn is_overpy(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("opy"))
 }
 
 /// Name of a document: see [`Server::docs`].
@@ -415,6 +422,10 @@ impl<W: Write> Server<W> {
 
     /// The project of a document, analysed.
     pub fn project(&self, name: &str) -> Option<Project> {
+        // OverPy files get diagnostics only (see `publish`).
+        if is_overpy(name) {
+            return None;
+        }
         let root_name = self.root_of(name);
         let text = self.text_of(&root_name)?;
         let mut sm = SourceMap::new();
@@ -433,17 +444,21 @@ impl<W: Write> Server<W> {
         };
         let mut sm = SourceMap::new();
         let root = sm.add(root_name.clone(), text);
-        let c = compile(
-            &mut sm,
-            root,
-            &Overlay { docs: &self.docs },
-            Options::default(),
-        );
+        let overlay = Overlay { docs: &self.docs };
+        let diags = if is_overpy(&root_name) {
+            // An OverPy project: its main file and everything it includes.
+            let mut d = Diagnostics::new();
+            let mut load = |p: &Path| overlay.load(p).map_err(|e| e.to_string());
+            overpy::compile(&mut sm, root, Path::new(&root_name), &mut load, &mut d);
+            d
+        } else {
+            compile(&mut sm, root, &overlay, Options::default()).diags
+        };
         let mut by_file: HashMap<String, Vec<Json>> = sm
             .files()
             .map(|(_, f)| (f.name.clone(), Vec::new()))
             .collect();
-        for d in &c.diags.list {
+        for d in &diags.list {
             if let Some((file, j)) = self.diagnostic(&sm, d) {
                 by_file.entry(file).or_default().push(j);
             }

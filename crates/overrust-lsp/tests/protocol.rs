@@ -600,3 +600,60 @@ fn module_declarations_and_cycles() {
     assert!(clean);
     assert!(!response(&msgs, h).is_null());
 }
+
+/// An OverPy project: each file of it gets its diagnostics, `#!mainFile`
+/// leads to the main file, and other requests answer nothing.
+#[test]
+fn overpy_projects_get_diagnostics() {
+    let d = scratch("opy");
+    std::fs::write(
+        d.join("main.opy"),
+        "globalvar x\n#!include \"part.opy\"\nrule \"r\":\n    x = 1\n",
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("part.opy"),
+        "#!mainFile \"main.opy\"\nrule \"p\":\n    x = nope()\n",
+    )
+    .unwrap();
+    let (um, up) = (uri(&d, "main.opy"), uri(&d, "part.opy"));
+    let part = std::fs::read_to_string(d.join("part.opy")).unwrap();
+    let mut s = Session::new(false);
+    s.open(&up, &part);
+    let id = s.request(
+        "textDocument/hover",
+        obj([
+            ("textDocument", obj([("uri", up.as_str().into())])),
+            (
+                "position",
+                obj([("line", 2.into()), ("character", 9.into())]),
+            ),
+        ]),
+    );
+    let (msgs, clean) = s.finish();
+    assert!(clean);
+    let diags = diagnostics_for(&msgs, &up);
+    assert_eq!(diags.len(), 1, "{diags:?}");
+    assert_eq!(diags[0].at(&["range", "start", "line"]).as_u32(), Some(2));
+    assert!(diagnostics_for(&msgs, &um).is_empty());
+    assert!(response(&msgs, id).is_null());
+}
+
+/// Half-written OverPy gets diagnostics, never a crash.
+#[test]
+fn partial_overpy_never_panics() {
+    let d = scratch("opy-partial");
+    let u = uri(&d, "p.opy");
+    let src = "globalvar x\nplayervar hp\nenum E:\n    A = 3\n    B\n\
+               rule \"r\":\n    @Event eachPlayer\n    @Condition eventPlayer.hp > 2\n\
+               if x == E.A:\n        x = [i * 2 for i in range(3)]\n    elif x:\n        \
+               eventPlayer.hp = \"{} {}\".format(x, eventPlayer)\n    else:\n        goto RULE_START\n\
+               def sub():\n    while x < 3:\n        x += 1\n        wait(0.1)\n";
+    for (cut, _) in src.char_indices() {
+        let mut s = Session::new(false);
+        s.open(&u, &src[..cut]);
+        let (msgs, clean) = s.finish();
+        assert!(clean, "cut {cut}");
+        assert!(msgs.iter().all(|m| m.get("error").is_null()), "cut {cut}");
+    }
+}

@@ -30,6 +30,20 @@ impl Builder {
         }
     }
 
+    /// A builder over an existing program: structurally equal nodes it
+    /// already holds are shared from then on.
+    pub fn from_program(prog: Program) -> Builder {
+        let mut map = FxHashMap::default();
+        for (i, e) in prog.exprs.iter().enumerate() {
+            map.entry(e.clone()).or_insert(ExprId(i as u32));
+        }
+        Builder {
+            prog,
+            map,
+            sp: Special::get(),
+        }
+    }
+
     pub fn add(&mut self, e: Expr) -> ExprId {
         if let Some(&id) = self.map.get(&e) {
             return id;

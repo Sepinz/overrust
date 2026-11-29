@@ -19,6 +19,18 @@ impl<'a> Lowerer<'a> {
             ExprKind::Null => (self.b.null(), Type::ANY),
             ExprKind::Str(s) => {
                 let text = self.name(*s).to_string();
+                // Where the game expects one of its own strings
+                // (`string("{0} - {1}", a, b)`), a literal names that string.
+                if let Some(
+                    t @ Type {
+                        base: Base::Literal(l),
+                        depth: 0,
+                    },
+                ) = expected
+                    && l == self.sp.localized_string.0
+                {
+                    return (self.b.text(&text), t);
+                }
                 (self.string_literal(&text, e.span), Type::STRING)
             }
             ExprKind::Paren(inner) => self.expr(*inner, expected),

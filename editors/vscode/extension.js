@@ -21,7 +21,13 @@ function startClient(context) {
     'overrust',
     'OverRust',
     { run: server, debug: server },
-    { documentSelector: [{ language: 'overrust' }], outputChannel: output }
+    {
+      documentSelector: [
+        { language: 'overrust' },
+        ...(config().get('overpy') ? [{ language: 'overpy' }] : []),
+      ],
+      outputChannel: output,
+    }
   );
   return client.start().catch((e) => {
     vscode.window.showErrorMessage(
@@ -34,8 +40,8 @@ function startClient(context) {
 /** Runs `overrust <args...> <file>` on the active document after saving it. */
 async function runOnActive(args) {
   const editor = vscode.window.activeTextEditor;
-  if (!editor || editor.document.languageId !== 'overrust') {
-    vscode.window.showWarningMessage('Open an OverRust (.ovr) file first.');
+  if (!editor || !['overrust', 'overpy'].includes(editor.document.languageId)) {
+    vscode.window.showWarningMessage('Open an OverRust (.ovr) or OverPy (.opy) file first.');
     return null;
   }
   await editor.document.save();

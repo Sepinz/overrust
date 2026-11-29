@@ -314,12 +314,6 @@ impl Decomp<'_> {
     }
 
     fn subroutine(&mut self, r: &Rule, s: SubIdx) -> a::Item {
-        if r.disabled {
-            self.warn(format!(
-                "subroutine rule `{}` is disabled; it is decompiled enabled",
-                r.name
-            ));
-        }
         if !r.conditions.is_empty() {
             self.warn(format!(
                 "subroutine rule `{}` has conditions, which OverRust subroutines cannot have; they are dropped",
@@ -330,7 +324,10 @@ impl Decomp<'_> {
         self.in_sub = true;
         let body = self.block(&r.actions);
         self.in_sub = false;
-        let attrs = vec![self.attr("subroutine", Vec::new())];
+        let mut attrs = vec![self.attr("subroutine", Vec::new())];
+        if r.disabled {
+            attrs.push(self.attr("disabled", Vec::new()));
+        }
         item(
             a::ItemKind::Fn(a::FnDecl {
                 name: Self::sym_ident(self.subs[s.0 as usize]),
@@ -409,15 +406,34 @@ impl Decomp<'_> {
         } else {
             Vec::new()
         };
-        item(
+        // OverRust refuses names the Workshop cannot hold (E0326): a longer
+        // one is cut, and kept whole in the rule's documentation.
+        let (name, doc) = if r.name.chars().count() > crate::lower::MAX_RULE_NAME_LEN {
+            self.warn(format!(
+                "rule name cut to {} characters: `{}`",
+                crate::lower::MAX_RULE_NAME_LEN,
+                r.name
+            ));
+            let cut: String = r
+                .name
+                .chars()
+                .take(crate::lower::MAX_RULE_NAME_LEN)
+                .collect();
+            (cut, Some(format!("Full name: {}", r.name)))
+        } else {
+            (r.name.clone(), None)
+        };
+        let mut it = item(
             a::ItemKind::Rule(a::RuleDecl {
-                name: Some((r.name.clone(), D)),
+                name: Some((name, D)),
                 event,
                 cond,
                 body,
             }),
             attrs,
-        )
+        );
+        it.doc = doc;
+        it
     }
 
     /// An event filter as written in Workshop text (`Team 1`, `Slot 3`,
@@ -662,7 +678,11 @@ impl Decomp<'_> {
                 }
                 None => place,
             };
+            let string = op == a::AssignOp::Add && self.may_be_string(value);
             let value = self.expr(value, None);
+            if string {
+                self.cast_any(value);
+            }
             return Some(a::StmtKind::Assign { op, target, value });
         }
         // Array methods work on whole variables only.
@@ -801,6 +821,15 @@ impl Decomp<'_> {
             let want = matches!(op, a::BinOp::And | a::BinOp::Or).then_some(Ty::BOOL);
             let lhs = self.expr(args[0], want);
             let rhs = self.expr(args[1], want);
+            // OverRust's `+` joins strings, the Workshop's `Add` does not
+            // (`Null + "a"` is 0): a string operand is written `as Any`.
+            if op == a::BinOp::Add {
+                for (&x, t) in args.iter().zip([lhs, rhs]) {
+                    if self.may_be_string(x) {
+                        self.cast_any(t);
+                    }
+                }
+            }
             return self.ast.alloc(a::ExprKind::Binary { op, lhs, rhs }, D);
         }
         if v == sp.compare
@@ -985,6 +1014,9 @@ impl Decomp<'_> {
                         targets.extend([*lhs, *rhs]);
                     }
                     ("E0480", a::ExprKind::Range { lo, hi, .. }) => targets.extend([*lo, *hi]),
+                    // A player variable of a value that is not one player
+                    // (the Workshop reads it from the first).
+                    ("E0419", a::ExprKind::Field { base, .. }) => targets.push(*base),
                     ("E0327" | "E0401" | "E0402" | "E0405" | "E0415" | "E0419" | "E0451", _) => {
                         targets.push(id);
                     }
@@ -1007,6 +1039,21 @@ impl Decomp<'_> {
         }
         for e in &mut self.ast.exprs {
             e.span = D;
+        }
+    }
+
+    /// Whether OverRust would type `e` as a string.
+    fn may_be_string(&self, e: ExprId) -> bool {
+        match self.prog.expr(e) {
+            Expr::Text(_) => true,
+            Expr::Value(v, args) if *v == self.sp.if_then_else && args.len() == 3 => {
+                self.may_be_string(args[1]) || self.may_be_string(args[2])
+            }
+            Expr::Value(v, _) => {
+                let ret = self.cat.value(*v).ret;
+                ret.base == BaseTy::String && ret.depth == 0
+            }
+            _ => false,
         }
     }
 

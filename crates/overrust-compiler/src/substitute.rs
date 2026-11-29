@@ -408,6 +408,10 @@ pub fn substitute_single_use(l: &mut Lowered) -> u32 {
         done: 0,
     };
     for r in l.rules.iter_mut() {
+        // Removing an assignment would move where a `Skip` lands.
+        if l.b.sp.counted_jumps(&r.actions) {
+            continue;
+        }
         pass.block(&mut l.b, &mut r.actions);
     }
     pass.done

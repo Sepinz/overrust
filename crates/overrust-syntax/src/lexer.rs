@@ -478,6 +478,7 @@ pub fn unescape(text: &str) -> (String, Option<usize>) {
         match chars.next() {
             Some((_, 'n')) => out.push('\n'),
             Some((_, 't')) => out.push('\t'),
+            Some((_, 'r')) => out.push('\r'),
             Some((_, '\\')) => out.push('\\'),
             Some((_, '"')) => out.push('"'),
             Some((_, '0')) => out.push('\0'),

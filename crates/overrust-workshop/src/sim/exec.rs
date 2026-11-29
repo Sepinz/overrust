@@ -61,6 +61,9 @@ pub(crate) fn flatten<'p>(
         loops: Vec<usize>,
         brk: ActionId,
         cont: ActionId,
+        els: ActionId,
+        /// Bare `Else` actions of each open `If` (they jump to its `End`).
+        ifs: Vec<Vec<usize>>,
     }
     impl<'p> F<'p> {
         fn block(&mut self, stmts: &'p [Stmt]) {
@@ -80,6 +83,12 @@ pub(crate) fn flatten<'p>(
                         Ins::Break(self.loops.last().copied())
                     } else if *id == self.cont {
                         Ins::Continue(self.loops.last().copied())
+                    } else if *id == self.els && !self.ifs.is_empty() {
+                        let at = self.out.len();
+                        if let Some(v) = self.ifs.last_mut() {
+                            v.push(at);
+                        }
+                        Ins::Else { end: 0 }
                     } else {
                         Ins::Act { id: *id, args }
                     };
@@ -96,6 +105,7 @@ pub(crate) fn flatten<'p>(
                         cond: *cond,
                         next: 0,
                     });
+                    self.ifs.push(Vec::new());
                     self.block(then);
                     for (c, body) in elifs {
                         let at = self.out.len();
@@ -121,7 +131,8 @@ pub(crate) fn flatten<'p>(
                     if else_at.is_none() {
                         self.set_next(*heads.last().unwrap_or(&end), end);
                     }
-                    for &h in heads.iter().chain(else_at.iter()) {
+                    let bare = self.ifs.pop().unwrap_or_default();
+                    for &h in heads.iter().chain(else_at.iter()).chain(bare.iter()) {
                         match &mut self.out[h] {
                             Ins::ElseIf { end: e, .. } | Ins::Else { end: e } => *e = end,
                             _ => {}
@@ -174,6 +185,8 @@ pub(crate) fn flatten<'p>(
         loops: Vec::new(),
         brk: sim_break,
         cont: sim_continue,
+        els: crate::Special::get().r#else,
+        ifs: Vec::new(),
     };
     f.block(stmts);
     f.out
