@@ -1,0 +1,35 @@
+variables
+{
+	global:
+		0: a
+		1: b
+	player:
+		0: b
+}
+
+subroutines
+{
+	0: s
+}
+
+rule("s")
+{
+	event
+	{
+		Subroutine;
+		s;
+	}
+}
+
+rule("OverRust element calibration")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = Host Player.b;
+	}
+}

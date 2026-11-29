@@ -9,8 +9,8 @@ repeats the constructs of `cal1` in the reverse order, which checks the
 decoding: both must give the same costs.
 
 Usage:
-  python verify/calibration/gen.py                        write cal0..cal4.ow
-  python verify/calibration/gen.py decode C0 C1 C2 C3 C4  decode the counts
+  python verify/calibration/gen.py                        write cal0..cal5.ow
+  python verify/calibration/gen.py decode C0 C1 C2 C3 C4 C5  decode the counts
 """
 
 from __future__ import annotations
@@ -33,7 +33,9 @@ CONSTRUCTS = {
     "set_team": ("action", "Global.a = Team 1;", 2),
     # The two Nulls the text leaves out still count.
     "custom_string": ("action", 'Global.a = Custom String("ab {0}", Global.b);', 6),
-    "player_var": ("action", "Global.a = Event Player.b;", 3),
+    # Not `Event Player`: the game refuses it in an `Ongoing - Global` rule
+    # ("The 'Event Player' value is not allowed", seen pasting cal2).
+    "player_var": ("action", "Global.a = Host Player.b;", 3),
     "if_end": ("action", "If(Global.a == Global.b);" + NL + TAB * 2 + "End;", 7),
     "if_else_end": (
         "action",
@@ -53,9 +55,13 @@ CONSTRUCTS = {
 # Constructs of each file, repeated 1, 10, 100 and 1000 times.
 FILES = {
     "cal1": ["set_team", "set_true", "set_number", "set_global"],
-    "cal2": ["if_else_end", "if_end", "player_var", "custom_string"],
+    # Three constructs only: a thousand `Custom String` (or If / Else / End)
+    # actions make the game refuse the paste ("Custom game settings too
+    # large", 2026-11-29). `player_var` goes in a file of its own.
+    "cal2": ["if_else_end", "custom_string", "if_end"],
     "cal3": ["set_global", "set_number", "set_true", "set_team"],
     "cal4": ["call_sub", "empty_rule", "condition", "wait"],
+    "cal5": ["player_var"],
 }
 
 # Every file, the empty one included, declares subroutine `s` and has an

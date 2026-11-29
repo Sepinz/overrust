@@ -137,6 +137,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
+| E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). |
 
 ## Workshop text (parser and decompiler)
 

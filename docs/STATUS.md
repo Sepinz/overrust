@@ -252,26 +252,40 @@ to):
   now defaults); I6 (`False * 1` shows `0`); I8 (`Custom Color(255, 255,
   255, 255)` is the same white as `Color(White)`).
 * A13 failed against the simulator's guess: `String Slice` rounds its
-  start (1.5 → 2) and ends at start + length before clamping, so
-  `(-1, 2)` is one character. The simulator now does this. Whether the
-  length rounds or rounds up, and whether `Char In String` floors, is
-  row I9 of the next run.
+  start and length (1.5 → 2, row I9 of the second run) and ends at start
+  + length before clamping, so `(-1, 2)` is one character; `Char In
+  String` rounds its index too. The simulator now does this.
 * A11 failed: arithmetic with `True`, `False` and `Null` and `+= True`
-  behave as 1, 0 and 0, but one of the five comparisons with numbers is
-  false. The detail now names each; the simulator still assumes they are
-  equal until the next run says which differs. No optimisation relies on
-  it (the optimiser never compares a Bool with a Number).
-* I7 was inconclusive: a variable holding `Null` shows `0` as HUD text;
-  the next run shows a literal `Null` instead.
+  act as 1, 0 and 0, but a number compared with a boolean compares as a
+  boolean (the second run: `7 == True` and `2 == True`). The simulator
+  now does this; the optimiser never compared the two.
+* I7: a literal `Null` as HUD text shows nothing, like `""`; a variable
+  holding `Null` shows `0`.
+* A14 (`verify/lone-else.ow`) passed: a lone `Else If` or `Else` jumps to
+  its `End`, as W0705 assumes. The game keeps it as written.
+* I5: OverRust predicted 2681 elements, the editor showed 2682 (one off;
+  2623 / not read on the first run).
+* A1 Kill: on the second run the death event never fired, so the check
+  now reports that as inconclusive instead of failing.
 * The simulator modelled two values wrongly, and the game's run caught
   it: `Victim`, `Attacker`, `Healer` and `Healee` are the event player in
   their events (A10), and `Number of Heroes` counts the players on the
   hero (A12).
+* Calibration: all six files count exactly what the cost model predicts
+  (2, 2214, 770, 2124, 2313, 5), so the twelve constructs it covers are
+  priced right. A first `cal2` was refused: `Event Player` in an
+  `Ongoing - Global` rule. OverRust compiled such rules without complaint;
+  it now refuses them (E0504), and `cal2` uses `Host Player`.
+* Server load (`runtime.ow`, first run): the load moves by about ±4
+  between stages, more than most constructs cost at 100 repetitions a
+  tick. Only `Custom String` (+13.9 over the empty loop, about 2.2 load per
+  1,000 a second) and 200 extra rule instances (four Ana bots, +33) stand
+  out. Whether conditions stop at the first false one (S12, +5.9) and the
+  cost of a subroutine call are not yet readable, so `condition-order` and
+  `outline` stay experimental and the outlining price stays 0.25 elements
+  per call per second. The next run needs heavier or longer workloads.
 
-Still to run (the next session in `verify/README.md`): `verify.ow` again
-for A11, I7 and I9; A14 (`verify/lone-else.ow`: a bare `Else If` or
-`Else` with no `If` before it jumps to its `End`, W0908 and W0705); the
-calibration and runtime pastes. Not in a paste yet: `\r` in Workshop text is a carriage
+Not in a paste yet: `\r` in Workshop text is a carriage
 return, and the game reads names regardless of case. `string("...")`
 accepts any literal, so a string the game does not have is caught only
 when pasting.
@@ -333,9 +347,11 @@ on either.
 
 Order chosen by dependency: each step builds on the one before it.
 
-1. In game: calibration pack, checks A9 to A12, I5 element count. Then
-   promote the flags that pass and replace the outlining price (0.25
-   elements per call per second) with the measured cost of a call.
+1. In game: ~~calibration pack, checks A9 to A14, I5 element count~~
+   (done 2026-11-29). Left: a heavier server-load run that can read the
+   cost of a call and whether conditions stop at the first false one, then
+   promote `condition-order` and replace the outlining price (0.25 elements
+   per call per second) with the measured cost.
 2. ~~Source printer~~ and ~~formatter~~: done (2026-11-28).
 3. ~~Workshop text parser~~ and ~~decompiler~~: done (2026-11-28).
 4. ~~Simulator~~ with differential tests: done (2026-11-28). Next: model

@@ -24,15 +24,15 @@ order. Each is explained below; only the first needs you to play.
 |---|---|---|---|
 | 1 | `verify.ow` | start, step out of spawn, wait 15 s | a screenshot |
 | 2 | `lone-else.ow` | start, wait 3 s | PASS / FAIL line, or the paste error |
-| 3 | `calibration/cal0.ow` … `cal4.ow` | paste only, read the editor's count | five numbers |
+| 3 | `calibration/cal0.ow` … `cal5.ow` | paste only, read the editor's count | six numbers |
 | 4 | `runtime/runtime.ow` | start, stand still about 2 minutes | a screenshot |
 
-For row I7 of the first paste, also say whether the pair looks the same.
-On 2026-11-29 step 1 was done once (25 of 27 passed); it is repeated
-because the A11 detail now names each comparison and rows I7 and I9
-changed. A screenshot with the detail text readable is enough. Step 1
-also shows I5, the element count OverRust predicts: if you can, open the
-Workshop editor and send the count it shows too.
+All four steps were done on 2026-11-29 (results in `observed.txt` and
+`docs/STATUS.md`). The calibration matched the cost model exactly; the
+server-load run was too noisy to read most constructs. To paste
+`lone-else.ow` or a calibration file through Settings (rather than the
+Workshop editor), put the `settings { ... }` block of `verify.ow` in front
+of it: the import button appears only for text with settings.
 
 ## Running it (about 5 minutes)
 
@@ -106,7 +106,7 @@ number says which checks failed. `0` means everything passed.
 | A8 | 131072 | Whole numbers display without decimals (`100`, `-7`). |
 | A9 | 262144 | `Is Dead(p)` equals `Not(Is Alive(p))` for a dead bot, a live player and null. |
 | A10 | 524288 | A subroutine called from a damage rule sees that rule's `Event Damage` and `Victim`, and so does a subroutine it calls. |
-| A11 | 1048576 | `True`, `False` and `Null` act as 1, 0 and 0 in arithmetic and in comparisons with numbers. Failed on 2026-11-29: arithmetic held, one comparison did not; the detail line now shows each comparison (`true` or `false`). |
+| A11 | 1048576 | `True`, `False` and `Null` act as 1, 0 and 0 in arithmetic, and a number compared with a boolean compares as a boolean (`7 == True`). The first form assumed `7 != True` and failed on 2026-11-29; the second run showed the rule now checked. |
 | A12 | 2097152 | `Count Of` a player list equals the matching `Number Of` value (`All Players` / `Number Of Players`, living, dead, `Players On Hero` / `Number Of Heroes`), for each team. Passed on 2026-11-29; the rewrite is on by default. |
 | E1 | 64 | Setting and reading a variable of a player stored in a variable works. |
 | P1 | 128 | A new bot in a reused slot starts with its variables at 0. |
@@ -142,7 +142,7 @@ The INFO rows are measurements without a right answer:
 | I6 | What `False * 1` shows as text (`0` or `False`). OverPy's optimiser deletes `x *= 1`, which matters only if it is `0`. |
 | I7 | Two rows, I7a with an empty text under its title and I7b with a literal `Null` there. **Do they look the same?** (OverPy writes `Null` for an empty HUD text. On 2026-11-29 I7b used a variable holding `Null`, which shows `0`.) |
 | I8 | Two white lines, one `Color(White)` and one `Custom Color(255, 255, 255, 255)`. **Are they the same white?** (Yes on 2026-11-29.) |
-| I9 | How `String Slice` rounds its length and `Char In String` its index: three results, `bc ab c` if both round. |
+| I9 | How `String Slice` rounds its length and `Char In String` its index: three results, `bc ab c` if both round (they do, 2026-11-29). |
 
 The INFO rows are on the right side of the screen.
 
@@ -180,12 +180,12 @@ Nothing runs: you only paste each file and read one number.
    (same clipboard icon as step 3).
 2. Write down the element count the editor shows (something like
    `2 / 32768`; send the first number).
-3. Repeat with `cal1.ow`, `cal2.ow`, `cal3.ow` and `cal4.ow`. Each paste replaces the
-   previous one. `cal1` to `cal4` hold over a thousand items each, so
-   the editor may take a few seconds.
-4. Send the five numbers, in order.
+3. Repeat with `cal1.ow` to `cal5.ow`. Each paste replaces the previous
+   one. `cal1`, `cal3` and `cal4` hold over a thousand items each, so the
+   editor may take a few seconds.
+4. Send the six numbers, in order.
 
-`python verify/calibration/gen.py decode C0 C1 C2 C3 C4` turns them into the
+`python verify/calibration/gen.py decode C0 C1 C2 C3 C4 C5` turns them into the
 cost of each construct. `cal3` repeats `cal1`'s constructs in reverse
 order, so a wrong decoding shows up as a disagreement.
 

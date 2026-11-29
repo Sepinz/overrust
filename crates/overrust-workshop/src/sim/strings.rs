@@ -6,12 +6,11 @@
 //! deterministic stand-in value (`eval::oracle_typed`). Indices count
 //! characters (Unicode scalar values).
 //!
-//! Check A13 of `verify/verify.ovr` tested the edges in game: an index out
-//! of range is an empty string, an empty separator or pattern leaves the
-//! text whole (one piece), and `String Slice` rounds its start (1.5 is 2)
-//! and ends at start + length before clamping, so (-1, 2) is one character.
-//! Still assumed (A13b): the slice length is rounded the same way (not yet
-//! told apart from round-up), and `Char In String` floors its index.
+//! Checks A13 and I9 of `verify/verify.ovr` tested the edges in game: an
+//! index out of range is an empty string, an empty separator or pattern
+//! leaves the text whole (one piece), `String Slice` rounds its start and
+//! length (half up: 1.5 is 2) and ends at start + length before clamping,
+//! so (-1, 2) is one character, and `Char In String` rounds its index.
 
 use super::value::Value;
 use std::rc::Rc;
@@ -47,14 +46,7 @@ fn pattern(v: &Value) -> Option<String> {
     }
 }
 
-fn index(v: &Value) -> Option<f64> {
-    match v {
-        Value::Num(_) | Value::Bool(_) | Value::Null => Some(v.to_num().floor()),
-        _ => None,
-    }
-}
-
-/// A number rounded half up, as `String Slice` rounds its start.
+/// A number rounded half up, as the string functions round indices.
 fn rounded(v: &Value) -> Option<f64> {
     match v {
         Value::Num(_) | Value::Bool(_) | Value::Null => Some((v.to_num() + 0.5).floor()),
@@ -84,9 +76,9 @@ pub(crate) fn eval(op: StrOp, args: &[Value]) -> Option<Value> {
     let clamp = |x: f64| x.clamp(0.0, count) as usize;
     Some(match op {
         StrOp::Slice => {
-            // Seen in game (A13): the start is rounded (1.5 is 2) and the
-            // end is start + length before clamping, so (-1, 2) is one
-            // character. Rounding the length is assumed (A13b).
+            // Seen in game (A13, I9): start and length are rounded (1.5 is
+            // 2) and the end is start + length before clamping, so (-1, 2)
+            // is one character.
             let start = rounded(args.get(1)?)?;
             let end = start + rounded(args.get(2)?)?;
             let (from, to) = (clamp(start), clamp(end));
@@ -98,7 +90,7 @@ pub(crate) fn eval(op: StrOp, args: &[Value]) -> Option<Value> {
             )
         }
         StrOp::CharAt => {
-            let i = index(args.get(1)?)?;
+            let i = rounded(args.get(1)?)?;
             let c = (i >= 0.0).then(|| s.chars().nth(i as usize)).flatten();
             str_value(c.map(String::from).unwrap_or_default())
         }

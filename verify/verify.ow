@@ -92,15 +92,15 @@ variables
 		74: detail_26
 		75: detail_27
 		76: detail_28
-		77: c
-		78: hp_before
-		79: dmg_seen
-		80: heal_seen
-		81: cond_seen
-		82: start_seen
-		83: hp_after
-		84: kill_seen
-		85: _hoist85
+		77: detail_29
+		78: c
+		79: hp_before
+		80: dmg_seen
+		81: heal_seen
+		82: cond_seen
+		83: start_seen
+		84: hp_after
+		85: kill_seen
 		86: _hoist86
 		87: _hoist87
 		88: _hoist88
@@ -108,6 +108,7 @@ variables
 		90: _hoist90
 		91: _hoist91
 		92: _hoist92
+		93: _hoist93
 
 	player:
 		0: pv
@@ -135,9 +136,9 @@ rule("OverRust: initialize globals")
 		Global.yes = Null;
 		Global.no = Null;
 		Global.nothing = Null;
-		Global._hoist85 = Custom String("");
-		Global.word = Global._hoist85;
-		Global.zeroword = Global._hoist85;
+		Global._hoist86 = Custom String("");
+		Global.word = Global._hoist86;
+		Global.zeroword = Global._hoist86;
 		Global.product = Null;
 		Global.bot = Null;
 		Global.bot2 = Null;
@@ -388,9 +389,9 @@ rule("OverRust verification")
 		Global._tmp0 = Is Dead(Global.bot) == Is Dead(Global.bot);
 		Global._tmp1 = Is Dead(Host Player) == Is Dead(Host Player);
 		Global._tmp2 = Is Dead(Null) == Is Dead(Null);
-		Global._hoist89 = Custom String("health {0} -> {1}", Global.hp_before, Global.hp_after);
-		Global._hoist90 = Global.probe_damage == 1;
-		If(Global._hoist90);
+		Global._hoist90 = Custom String("health {0} -> {1}", Global.hp_before, Global.hp_after);
+		Global._hoist91 = Global.probe_damage == 1;
+		If(Global._hoist91);
 			Global.detail_2 = Custom String("seen during: {0}   health {1} -> {2}", Global.dmg_seen, Global.hp_before, Global.hp_after);
 			If(Global.dmg_seen == 0);
 				Create HUD Text(All Players(All Teams), Custom String("PASS   A1  Damage does not interrupt the rule"), Global.detail_2, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
@@ -401,7 +402,7 @@ rule("OverRust verification")
 				Global.fail_mask += 1;
 			End;
 		Else;
-			Global.detail_3 = Global._hoist89;
+			Global.detail_3 = Global._hoist90;
 			Create HUD Text(All Players(All Teams), Custom String("??     A1  Damage: the damage event never fired"), Global.detail_3, Null, Left, 1, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		End;
 		If(Global.probe_heal == 1);
@@ -415,52 +416,57 @@ rule("OverRust verification")
 				Global.fail_mask += 1;
 			End;
 		Else;
-			Global.detail_5 = Global._hoist89;
+			Global.detail_5 = Global._hoist90;
 			Create HUD Text(All Players(All Teams), Custom String("??     A1  Heal: the healing event never fired"), Global.detail_5, Null, Left, 2, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		End;
-		Global.detail_6 = Custom String("seen during: {0}   after wait: {1}", Global.kill_seen, Global.probe_kill);
-		If((Global.kill_seen == 0) && (Global.probe_kill == 1));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   A1  Kill does not interrupt the rule"), Global.detail_6, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
-			Global.passed += 1;
+		If(Global.probe_kill == 1);
+			Global.detail_6 = Custom String("seen during: {0}   after wait: {1}", Global.kill_seen, Global.probe_kill);
+			If(Global.kill_seen == 0);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   A1  Kill does not interrupt the rule"), Global.detail_6, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.passed += 1;
+			Else;
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   A1  Kill does not interrupt the rule"), Global.detail_6, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Global.failed += 1;
+				Global.fail_mask += 1;
+			End;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   A1  Kill does not interrupt the rule"), Global.detail_6, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
-			Global.failed += 1;
-			Global.fail_mask += 1;
+			Global.detail_7 = Custom String("seen during: {0}", Global.kill_seen);
+			Create HUD Text(All Players(All Teams), Custom String("??     A1  Kill: the death event never fired"), Global.detail_7, Null, Left, 3, Color(Yellow), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		End;
-		Global.detail_7 = Custom String("seen during: {0}   after wait: {1}", Global.cond_seen, Global.probe_cond);
+		Global.detail_8 = Custom String("seen during: {0}   after wait: {1}", Global.cond_seen, Global.probe_cond);
 		If((Global.cond_seen == 0) && (Global.probe_cond == 1));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   A1  conditions are not re-checked mid-rule"), Global.detail_7, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A1  conditions are not re-checked mid-rule"), Global.detail_8, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   A1  conditions are not re-checked mid-rule"), Global.detail_7, Null, Left, 4, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A1  conditions are not re-checked mid-rule"), Global.detail_8, Null, Left, 4, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 1;
 		End;
-		Global.detail_8 = Custom String("seen during: {0}   after wait: {1}", Global.start_seen, Global.probe_start);
+		Global.detail_9 = Custom String("seen during: {0}   after wait: {1}", Global.start_seen, Global.probe_start);
 		If((Global.start_seen == 0) && (Global.probe_start == 1));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   A1  Start Rule does not interrupt the rule"), Global.detail_8, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A1  Start Rule does not interrupt the rule"), Global.detail_9, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   A1  Start Rule does not interrupt the rule"), Global.detail_8, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A1  Start Rule does not interrupt the rule"), Global.detail_9, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 1;
 		End;
-		Global.detail_9 = Custom String("dead bot: {0}   live player: {1}   null: {2}", Global._tmp0, Global._tmp1, Global._tmp2);
+		Global.detail_10 = Custom String("dead bot: {0}   live player: {1}   null: {2}", Global._tmp0, Global._tmp1, Global._tmp2);
 		If((Global._tmp0 && Global._tmp1) && Global._tmp2);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   A9  Is Dead(p) == !Is Alive(p)"), Global.detail_9, Null, Left, 30, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A9  Is Dead(p) == !Is Alive(p)"), Global.detail_10, Null, Left, 30, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   A9  Is Dead(p) == !Is Alive(p)"), Global.detail_9, Null, Left, 30, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A9  Is Dead(p) == !Is Alive(p)"), Global.detail_10, Null, Left, 30, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 262144;
 		End;
-		If(Global._hoist90);
-			Global.detail_10 = Custom String("damage in rule: {0}   subroutine: {1}   nested: {2}", Global.rule_dmg, Global.sub_dmg, Custom String("{0}   victim: {1}", Global.inner_dmg, Global.sub_victim_ok));
+		If(Global._hoist91);
+			Global.detail_11 = Custom String("damage in rule: {0}   subroutine: {1}   nested: {2}", Global.rule_dmg, Global.sub_dmg, Custom String("{0}   victim: {1}", Global.inner_dmg, Global.sub_victim_ok));
 			If((((Global.sub_dmg == Global.rule_dmg) && (Global.inner_dmg == Global.rule_dmg)) && (Global.sub_dmg > 0)) && (Global.sub_victim_ok == 1));
-				Create HUD Text(All Players(All Teams), Custom String("PASS   A10 subroutine sees the event values"), Global.detail_10, Null, Left, 31, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Create HUD Text(All Players(All Teams), Custom String("PASS   A10 subroutine sees the event values"), Global.detail_11, Null, Left, 31, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 				Global.passed += 1;
 			Else;
-				Create HUD Text(All Players(All Teams), Custom String("FAIL   A10 subroutine sees the event values"), Global.detail_10, Null, Left, 31, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+				Create HUD Text(All Players(All Teams), Custom String("FAIL   A10 subroutine sees the event values"), Global.detail_11, Null, Left, 31, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 				Global.failed += 1;
 				Global.fail_mask += 524288;
 			End;
@@ -477,23 +483,23 @@ rule("OverRust verification")
 		Create Dummy Bot(Hero(Ana), Team 2, 2, Position Of(Host Player) + Vector(-3, 0, 0), Forward);
 		Wait(1, Ignore Condition);
 		Global.bot2 = Players In Slot(2, Team 2);
-		Global.detail_11 = Custom String("new bot's variable: {0}", Global.bot2.pv);
+		Global.detail_12 = Custom String("new bot's variable: {0}", Global.bot2.pv);
 		If(Global.bot2.pv == 0);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   P1  reused slot starts with variables at 0"), Global.detail_11, Null, Left, 15, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   P1  reused slot starts with variables at 0"), Global.detail_12, Null, Left, 15, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   P1  reused slot starts with variables at 0"), Global.detail_11, Null, Left, 15, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   P1  reused slot starts with variables at 0"), Global.detail_12, Null, Left, 15, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 128;
 		End;
 		Global.stage = 5;
 		Wait Until(Global.for_done == 1, 10);
-		Global.detail_12 = Custom String("0+1+2+3+4 = {0}", Global.for_sum);
+		Global.detail_13 = Custom String("0+1+2+3+4 = {0}", Global.for_sum);
 		If(Global.for_sum == 10);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   E2  For Player Variable"), Global.detail_12, Null, Left, 21, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   E2  For Player Variable"), Global.detail_13, Null, Left, 21, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   E2  For Player Variable"), Global.detail_12, Null, Left, 21, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   E2  For Player Variable"), Global.detail_13, Null, Left, 21, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 256;
 		End;
@@ -515,12 +521,12 @@ rule("OverRust verification")
 		Global.s *= Global.two;
 		Global.s -= 6;
 		Global.s /= 5;
-		Global.detail_13 = Custom String("((3^2 % 4 + 7) * 2 - 6) / 5 = {0}", Global.s);
+		Global.detail_14 = Custom String("((3^2 % 4 + 7) * 2 - 6) / 5 = {0}", Global.s);
 		If((Global._tmp0 && Global._tmp1) && (Global.s == 2));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   E3  **= %= += *= -= /="), Global.detail_13, Null, Left, 23, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   E3  **= %= += *= -= /="), Global.detail_14, Null, Left, 23, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   E3  **= %= += *= -= /="), Global.detail_13, Null, Left, 23, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   E3  **= %= += *= -= /="), Global.detail_14, Null, Left, 23, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 1024;
 		End;
@@ -534,12 +540,12 @@ rule("OverRust verification")
 			End;
 			Global._tmp0 += 1;
 		End;
-		Global.detail_14 = Custom String("iterations: {0} of 5", Global._tmp0);
+		Global.detail_15 = Custom String("iterations: {0} of 5", Global._tmp0);
 		If(Global._tmp0 == 5);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   E4a continue (plain)"), Global.detail_14, Null, Left, 24, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   E4a continue (plain)"), Global.detail_15, Null, Left, 24, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   E4a continue (plain)"), Global.detail_14, Null, Left, 24, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   E4a continue (plain)"), Global.detail_15, Null, Left, 24, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 2048;
 		End;
@@ -555,12 +561,12 @@ rule("OverRust verification")
 				Global._tmp0 += 1;
 			End;
 		End;
-		Global.detail_15 = Custom String("counted: {0} of 4   loop passes: {1}", Global._tmp0, Global._tmp1);
+		Global.detail_16 = Custom String("counted: {0} of 4   loop passes: {1}", Global._tmp0, Global._tmp1);
 		If(Global._tmp0 == 4);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   E4b continue after an If"), Global.detail_15, Null, Left, 25, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   E4b continue after an If"), Global.detail_16, Null, Left, 25, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   E4b continue after an If"), Global.detail_15, Null, Left, 25, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   E4b continue after an If"), Global.detail_16, Null, Left, 25, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 4096;
 		End;
@@ -584,14 +590,14 @@ rule("OverRust verification")
 		Else;
 			Global._tmp0 = 30;
 		End;
-		Global._hoist91 = Global._tmp0 == 20;
-		Global._tmp1 = Global._hoist91 ? Global.one : Global.two;
-		Global.detail_16 = Custom String("arm: {0}   ternary: {1}", Global._tmp0, Global._tmp1);
-		If(Global._hoist91 && (Global._tmp1 == 1));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   E7  match, else-if, ternary"), Global.detail_16, Null, Left, 27, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global._hoist92 = Global._tmp0 == 20;
+		Global._tmp1 = Global._hoist92 ? Global.one : Global.two;
+		Global.detail_17 = Custom String("arm: {0}   ternary: {1}", Global._tmp0, Global._tmp1);
+		If(Global._hoist92 && (Global._tmp1 == 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   E7  match, else-if, ternary"), Global.detail_17, Null, Left, 27, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   E7  match, else-if, ternary"), Global.detail_16, Null, Left, 27, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   E7  match, else-if, ternary"), Global.detail_17, Null, Left, 27, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 16384;
 		End;
@@ -603,12 +609,12 @@ rule("OverRust verification")
 		Modify Global Variable(arr, Remove From Array By Value, Global.two);
 		Modify Global Variable(arr, Remove From Array By Index, 0);
 		Global.arr[1] = Global.seven;
-		Global.detail_17 = Custom String("array: {0}, {1} (count {2})", First Of(Global.arr), Global.arr[1], Count Of(Global.arr));
+		Global.detail_18 = Custom String("array: {0}, {1} (count {2})", First Of(Global.arr), Global.arr[1], Count Of(Global.arr));
 		If(((Count Of(Global.arr) == 2) && (First Of(Global.arr) == 3)) && (Global.arr[1] == 7));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   E8  push / remove / remove_at / a[i] = v"), Global.detail_17, Null, Left, 28, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   E8  push / remove / remove_at / a[i] = v"), Global.detail_18, Null, Left, 28, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   E8  push / remove / remove_at / a[i] = v"), Global.detail_17, Null, Left, 28, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   E8  push / remove / remove_at / a[i] = v"), Global.detail_18, Null, Left, 28, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 32768;
 		End;
@@ -617,39 +623,39 @@ rule("OverRust verification")
 		Global._tmp0 = Filtered Array(Global.arr, Current Array Element > 2);
 		Global._tmp1 = Sorted Array(Global.arr, Current Array Element);
 		Global._tmp2 = Mapped Array(Global.arr, Current Array Element * 2);
-		Global.detail_18 = Custom String("filtered {0}   sorted first {1}   mapped {2}", Count Of(Global._tmp0), First Of(Global._tmp1), Global._tmp2[2]);
+		Global.detail_19 = Custom String("filtered {0}   sorted first {1}   mapped {2}", Count Of(Global._tmp0), First Of(Global._tmp1), Global._tmp2[2]);
 		If((((Count Of(Global._tmp0) == 2) && (First Of(Global._tmp1) == 1)) && (Global._tmp1[3] == 7)) && (Global._tmp2[2] == 14));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   E9  filter / sort / map closures"), Global.detail_18, Null, Left, 29, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   E9  filter / sort / map closures"), Global.detail_19, Null, Left, 29, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   E9  filter / sort / map closures"), Global.detail_18, Null, Left, 29, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   E9  filter / sort / map closures"), Global.detail_19, Null, Left, 29, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 65536;
 		End;
 		Global._tmp0 = ((((Global.yes + Global.yes) == 2) && ((Global.no + Global.one) == 1)) && ((Global.nothing + Global.one) == 1)) && ((Global.yes * Global.seven) == 7);
 		Global.s = Global.one;
 		Global.s += Global.yes;
-		Global._hoist92 = Global.one == Global.yes;
-		Global.detail_19 = Custom String("arithmetic: {0}   1 == True: {1}   0 == False: {2}", Global._tmp0, Global._hoist92, Custom String("{0}   0 == Null: {1}   7 != True: {2}", Global.zero == Global.no, Global.zero == Global.nothing, Custom String("{0}   2 != True: {1}", Global.seven != Global.yes, Global.two != Global.yes)));
-		If((Global._tmp0 && ((((Global._hoist92 && (Global.zero == Global.no)) && (Global.zero == Global.nothing)) && (Global.seven != Global.yes)) && (Global.two != Global.yes))) && (Global.s == 2));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   A11 True/False/Null act as 1/0/0"), Global.detail_19, Null, Left, 32, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global._hoist93 = Global.one == Global.yes;
+		Global.detail_20 = Custom String("arithmetic: {0}   1 == True: {1}   0 == False: {2}", Global._tmp0, Global._hoist93, Custom String("{0}   0 == Null: {1}   7 == True: {2}", Global.zero == Global.no, Global.zero == Global.nothing, Custom String("{0}   2 == True: {1}", Global.seven == Global.yes, Global.two == Global.yes)));
+		If((Global._tmp0 && ((((Global._hoist93 && (Global.zero == Global.no)) && (Global.zero == Global.nothing)) && (Global.seven == Global.yes)) && (Global.two == Global.yes))) && (Global.s == 2));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A11 True/False/Null in arithmetic and comparisons"), Global.detail_20, Null, Left, 32, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   A11 True/False/Null act as 1/0/0"), Global.detail_19, Null, Left, 32, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A11 True/False/Null in arithmetic and comparisons"), Global.detail_20, Null, Left, 32, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 1048576;
 		End;
 		Global._tmp0 = True;
-		Global._hoist85 = Array(All Teams, Team 1, Team 2);
+		Global._hoist86 = Array(All Teams, Team 1, Team 2);
 		For Global Variable(_tmp1, 0, 3, 1);
-			Global._tmp0 = (((Global._tmp0 && (Number of Players(Global._hoist85[Global._tmp1]) == Number of Players(Global._hoist85[Global._tmp1]))) && (Number of Living Players(Global._hoist85[Global._tmp1]) == Number of Living Players(Global._hoist85[Global._tmp1]))) && (Number of Dead Players(Global._hoist85[Global._tmp1]) == Number of Dead Players(Global._hoist85[Global._tmp1]))) && (Number of Heroes(Hero(Ana), Global._hoist85[Global._tmp1]) == Number of Heroes(Hero(Ana), Global._hoist85[Global._tmp1]));
+			Global._tmp0 = (((Global._tmp0 && (Number of Players(Global._hoist86[Global._tmp1]) == Number of Players(Global._hoist86[Global._tmp1]))) && (Number of Living Players(Global._hoist86[Global._tmp1]) == Number of Living Players(Global._hoist86[Global._tmp1]))) && (Number of Dead Players(Global._hoist86[Global._tmp1]) == Number of Dead Players(Global._hoist86[Global._tmp1]))) && (Number of Heroes(Hero(Ana), Global._hoist86[Global._tmp1]) == Number of Heroes(Hero(Ana), Global._hoist86[Global._tmp1]));
 		End;
-		Global.detail_20 = Custom String("players {0} / {1}   living {2}", Number of Players(All Teams), Number of Players(All Teams), Custom String("{0} / {1}", Number of Living Players(All Teams), Number of Living Players(All Teams)));
+		Global.detail_21 = Custom String("players {0} / {1}   living {2}", Number of Players(All Teams), Number of Players(All Teams), Custom String("{0} / {1}", Number of Living Players(All Teams), Number of Living Players(All Teams)));
 		If(Global._tmp0);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   A12 Count Of(player list) == Number Of"), Global.detail_20, Null, Left, 33, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A12 Count Of(player list) == Number Of"), Global.detail_21, Null, Left, 33, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   A12 Count Of(player list) == Number Of"), Global.detail_20, Null, Left, 33, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A12 Count Of(player list) == Number Of"), Global.detail_21, Null, Left, 33, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 2097152;
 		End;
@@ -657,45 +663,45 @@ rule("OverRust verification")
 		Global._tmp1 = String Slice(Global.word, Global.one, Global.two);
 		Global._tmp2 = String Slice(Global.word, Global.three, 10 * Global.one);
 		Global._tmp3 = String Slice(Global.word, 0 - Global.one, Global.two);
-		Global._hoist86 = Global.one + (0.5 * Global.one);
-		Global._tmp4 = String Slice(Global.word, Global._hoist86, Global.two);
+		Global._hoist87 = Global.one + (0.5 * Global.one);
+		Global._tmp4 = String Slice(Global.word, Global._hoist87, Global.two);
 		Global._tmp5 = Index Of String Char(Global.word, Custom String("c"));
 		Global._tmp6 = Index Of String Char(Global.word, Custom String("z"));
-		Global._hoist88 = Custom String("");
-		Global._tmp7 = Count Of(String Split(Global.word, Global._hoist88));
+		Global._hoist89 = Custom String("");
+		Global._tmp7 = Count Of(String Split(Global.word, Global._hoist89));
 		Global._tmp8 = Count Of(String Split(Global.zeroword, Global.nothing));
-		Global._tmp9 = String Replace(Global.word, Global._hoist88, Custom String("x"));
-		Global.detail_21 = Custom String("[{0}] {1} {2}", Global._tmp0, Global._tmp1, Custom String("{0} {1} {2}", Global._tmp2, Global._tmp3, Custom String("{0}   index {1} {2}", Global._tmp4, Global._tmp5, Custom String("{0}   split {1} {2}", Global._tmp6, Global._tmp7, Custom String("{0}   [{1}]", Global._tmp8, Global._tmp9)))));
-		If((((((((((Global._tmp0 == Global._hoist88) && (Global._tmp1 == Custom String("bc"))) && (Global._tmp2 == Custom String("de"))) && (Global._tmp3 == Custom String("a"))) && (Global._tmp4 == Custom String("cd"))) && (Global._tmp5 == 2)) && (Global._tmp6 == (-1))) && (Global._tmp7 == 1)) && (Global._tmp8 == 2)) && (Global._tmp9 == Custom String("abcde")));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   A13 string functions at their edges"), Global.detail_21, Null, Left, 34, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global._tmp9 = String Replace(Global.word, Global._hoist89, Custom String("x"));
+		Global.detail_22 = Custom String("[{0}] {1} {2}", Global._tmp0, Global._tmp1, Custom String("{0} {1} {2}", Global._tmp2, Global._tmp3, Custom String("{0}   index {1} {2}", Global._tmp4, Global._tmp5, Custom String("{0}   split {1} {2}", Global._tmp6, Global._tmp7, Custom String("{0}   [{1}]", Global._tmp8, Global._tmp9)))));
+		If((((((((((Global._tmp0 == Global._hoist89) && (Global._tmp1 == Custom String("bc"))) && (Global._tmp2 == Custom String("de"))) && (Global._tmp3 == Custom String("a"))) && (Global._tmp4 == Custom String("cd"))) && (Global._tmp5 == 2)) && (Global._tmp6 == (-1))) && (Global._tmp7 == 1)) && (Global._tmp8 == 2)) && (Global._tmp9 == Custom String("abcde")));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A13 string functions at their edges"), Global.detail_22, Null, Left, 34, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   A13 string functions at their edges"), Global.detail_21, Null, Left, 34, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A13 string functions at their edges"), Global.detail_22, Null, Left, 34, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 4194304;
 		End;
 		Global.stage = 13;
-		Global.detail_22 = Custom String("result: {0}   (-1: truncated, 2: floored)", (0 - Global.seven) % Global.three);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   I1  -7 % 3"), Global.detail_22, Null, Right, 40, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
-		Global.detail_23 = Custom String("16777216 + 1 = {0}   (16777216 means 32-bit)", Global.big + Global.one);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   I2  number precision"), Global.detail_23, Null, Right, 41, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
-		Global.detail_24 = Custom String("result: {0}", Square Root(0 - (4 * Global.one)));
-		Create HUD Text(All Players(All Teams), Custom String("INFO   I3  sqrt(-4)"), Global.detail_24, Null, Right, 42, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
-		Global.detail_25 = Custom String("result: {0}", Global.tenth * Global.three);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   I4  0.1 * 3"), Global.detail_25, Null, Right, 43, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
-		Global.detail_26 = Custom String("OverRust predicts {0} elements: compare with the Workshop editor", 2681);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   I5  element count"), Global.detail_26, Null, Right, 44, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_23 = Custom String("result: {0}   (-1: truncated, 2: floored)", (0 - Global.seven) % Global.three);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   I1  -7 % 3"), Global.detail_23, Null, Right, 40, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_24 = Custom String("16777216 + 1 = {0}   (16777216 means 32-bit)", Global.big + Global.one);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   I2  number precision"), Global.detail_24, Null, Right, 41, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_25 = Custom String("result: {0}", Square Root(0 - (4 * Global.one)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   I3  sqrt(-4)"), Global.detail_25, Null, Right, 42, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_26 = Custom String("result: {0}", Global.tenth * Global.three);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   I4  0.1 * 3"), Global.detail_26, Null, Right, 43, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_27 = Custom String("OverRust predicts {0} elements: compare with the Workshop editor", 2700);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   I5  element count"), Global.detail_27, Null, Right, 44, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.product = Global.no;
 		Global.product *= Global.one;
-		Global.detail_27 = Custom String("shows as {0}   (0 or False)", Global.product);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   I6  False * 1"), Global.detail_27, Null, Right, 45, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
-		Global.detail_28 = Custom String("{0} {1} {2}   (round: bc ab c)", String Slice(Global.word, Global.one + (0.2 * Global.one), Global.two), String Slice(Global.word, Global.zero, Global._hoist86), Char In String(Global.word, Global._hoist86));
-		Create HUD Text(All Players(All Teams), Custom String("INFO   I9  slice and char rounding"), Global.detail_28, Null, Right, 50, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_28 = Custom String("shows as {0}   (0 or False)", Global.product);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   I6  False * 1"), Global.detail_28, Null, Right, 45, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_29 = Custom String("{0} {1} {2}   (round: bc ab c)", String Slice(Global.word, Global.one + (0.2 * Global.one), Global.two), String Slice(Global.word, Global.zero, Global._hoist87), Char In String(Global.word, Global._hoist87));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   I9  slice and char rounding"), Global.detail_29, Null, Right, 50, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I7a  nothing below this line"), Custom String(""), Null, Right, 46, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I7b  nothing below this line"), Null, Null, Right, 47, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I8  this line is white"), Null, Null, Right, 48, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
-		Global._hoist87 = 255 * Global.one;
-		Global.c = Custom Color(Global._hoist87, Global._hoist87, Global._hoist87, Global._hoist87);
+		Global._hoist88 = 255 * Global.one;
+		Global.c = Custom Color(Global._hoist88, Global._hoist88, Global._hoist88, Global._hoist88);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I8  this line is white"), Null, Null, Right, 49, Global.c, Color(White), Color(White), Visible To and String, Default Visibility);
 		Global.done = 1;
 		Destroy All Dummy Bots;

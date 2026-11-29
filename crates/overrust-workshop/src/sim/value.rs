@@ -93,11 +93,14 @@ impl Value {
         matches!(self, Value::Null | Value::Num(_) | Value::Bool(_))
     }
 
-    /// The game's `==`: numbers, booleans and null compare by number;
-    /// vectors by component; arrays element by element; an array against a
-    /// number by its number (an empty array is 0).
+    /// The game's `==`: a boolean against a number or null compares as a
+    /// boolean (seen in game, check A11: `7 == True` and `2 == True`, `0 ==
+    /// False`); numbers and null compare by number; vectors by component;
+    /// arrays element by element; an array against a number by its number
+    /// (an empty array is 0).
     pub fn loose_eq(&self, other: &Value) -> bool {
         match (self, other) {
+            (Value::Bool(b), x) | (x, Value::Bool(b)) if x.is_numeric() => *b == x.truthy(),
             (a, b) if a.is_numeric() && b.is_numeric() => a.to_num() == b.to_num(),
             (Value::Array(a), b) | (b, Value::Array(a)) if b.is_numeric() => {
                 a.first().map_or(0.0, Value::to_num) == b.to_num()

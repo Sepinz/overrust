@@ -1,6 +1,7 @@
 //! Workshop IR, emitter and element counting.
 
 pub mod build;
+pub mod check;
 pub mod count;
 pub mod emit;
 pub mod ir;

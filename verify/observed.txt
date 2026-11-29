@@ -48,3 +48,30 @@ PASS | A10 subroutine sees the event values | *
 PASS | A12 Count Of(player list) == Number Of | *
 PASS | A13 string functions at their edges | [] bc de a cd   index 2 -1   split 1 2   [abcde]
 INFO | I6  False * 1 | shows as 0   (0 or False)
+#
+# Second run of 2026-11-29, 25 of 27:
+# A11 detail `arithmetic: True   1 == True: True   0 == False: True   0 ==
+# Null: True   7 != True: False   2 != True: False`, so a number compared
+# with a boolean compares as a boolean; the check now expects that. A1 Kill
+# showed `seen during: 0   after wait: 0`: the death event did not fire, so
+# the check now reports that as inconclusive. I5: OverRust predicted 2681,
+# the editor showed 2682. I7: both rows empty (a literal Null shows
+# nothing). I8 white alike. I9 `bc ab c` (slice length and character index
+# round). A14 (lone-else.ow) passed. Calibration: C0 = 2, C1 = 2214 (exactly
+# the model: 2 + 2212); cal2 was refused (Event Player in a global rule,
+# now E0504) and is regenerated; C2-C4 await a run.
+PASS | A11 True/False/Null in arithmetic and comparisons | *
+INFO | I9  slice and char rounding | bc ab c   (round: bc ab c)
+#
+# Third sitting of 2026-11-29. Calibration, all
+# exactly the cost model: C0 = 2, C1 = 2214, C2 = 770, C3 = 2124, C4 = 2313,
+# C5 = 5. Decoded: set_team 2, set_true 1, set_number 2, set_global 2,
+# if_else_end 8, custom_string 6, if_end 7, call_sub 1, empty_rule 1,
+# condition 3, wait 2, player_var 3. (A first paste of cal2 showed "custom
+# game settings too large"; the same text pasted fine on retry, and its two
+# halves alone counted 70 and 702.)
+# runtime.ow, hero Sierra, means S0-S14: 12.94 22.75 22.94 19.06 25.75
+# 17.88 18.75 36.63 21 24.50 19.88 21.06 26.94 21.94 55. The noise between
+# stages is about +-4, larger than most constructs at N = 100: only Custom
+# String (+13.9 over the empty loop) and the four Ana bots (S14 - S13 =
+# +33) stand out. S12 - S11 = +5.9 is within the noise.

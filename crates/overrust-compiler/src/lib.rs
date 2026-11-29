@@ -219,6 +219,11 @@ pub fn compile(
     }
     timings.optimize = t.elapsed();
 
+    check_event_values(&lowered, &mut diags);
+    if diags.has_errors() {
+        return fail(diags, timings);
+    }
+
     let t = Instant::now();
     let alloc = alloc::allocate(&mut lowered, &int, &mut diags);
     timings.alloc = t.elapsed();
@@ -270,6 +275,28 @@ pub fn compile(
         heaviest,
         experimental: opts.experimental.enabled(),
         rules,
+    }
+}
+
+/// E0504: a value of a player event (`Event Player`, `Victim`, ...) in an
+/// `Ongoing - Global` rule. The game refuses to paste such a mode.
+fn check_event_values(lowered: &lower::Lowered, diags: &mut Diagnostics) {
+    use overrust_workshop::check::event_values_in_global_rule;
+    for rule in &lowered.rules {
+        for v in event_values_in_global_rule(&lowered.b.prog, rule) {
+            let name = overrust_catalog::catalog().value(v).ident;
+            diags.push(
+                Diagnostic::error(
+                    "E0504",
+                    format!("`{name}` is not allowed in a global rule: it has no event player"),
+                    rule.origin.unwrap_or(Span::DUMMY),
+                )
+                .with_note(
+                    "the game refuses to paste a mode that uses it in an `Ongoing - Global` rule",
+                )
+                .with_help("use a player rule (`on each_player(...)`), or pass the player in"),
+            );
+        }
     }
 }
 

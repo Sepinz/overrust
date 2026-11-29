@@ -353,8 +353,14 @@ rule "OverRust verification" {
         inconclusive(2, "A1  Heal: the healing event never fired",
             format!("health {} -> {}", hp_before, hp_after));
     }
-    report(3, 1, "A1  Kill does not interrupt the rule", kill_seen == 0 && probe_kill == 1,
-        format!("seen during: {}   after wait: {}", kill_seen, probe_kill));
+    // The death event did not fire on one run (2026-11-29, second run):
+    // then the check says nothing, as for damage and healing.
+    if probe_kill == 1 {
+        report(3, 1, "A1  Kill does not interrupt the rule", kill_seen == 0,
+            format!("seen during: {}   after wait: {}", kill_seen, probe_kill));
+    } else {
+        inconclusive(3, "A1  Kill: the death event never fired", format!("seen during: {}", kill_seen));
+    }
     report(4, 1, "A1  conditions are not re-checked mid-rule", cond_seen == 0 && probe_cond == 1,
         format!("seen during: {}   after wait: {}", cond_seen, probe_cond));
     report(5, 1, "A1  Start Rule does not interrupt the rule", start_seen == 0 && probe_start == 1,
@@ -473,17 +479,18 @@ rule "OverRust verification" {
         filtered.len() == 2 && sorted[0] == 1 && sorted[3] == 7 && mapped[2] == 14,
         format!("filtered {}   sorted first {}   mapped {}", filtered.len(), sorted[0], mapped[2]));
 
-    // A11: True, False and Null act as 1, 0 and 0 in arithmetic and in
-    // comparisons with numbers.
+    // A11: True, False and Null act as 1, 0 and 0 in arithmetic, and a
+    // number compared with a boolean compares as a boolean: on 2026-11-29
+    // the game showed `7 == True` and `2 == True` (the first form of this
+    // check assumed 7 != True and failed).
     let arith = yes + yes == 2 && no + one == 1 && nothing + one == 1 && yes * seven == 7;
-    let cmp = one == yes && zero == no && zero == nothing && seven != yes && !(two == yes);
+    let cmp = one == yes && zero == no && zero == nothing && seven == yes && two == yes;
     s = one;
     s += yes;
     let modify = s == 2;
-    // The first run showed one comparison false: the detail names each.
-    report(32, 1048576, "A11 True/False/Null act as 1/0/0", arith && cmp && modify,
-        format!("arithmetic: {}   1 == True: {}   0 == False: {}   0 == Null: {}   7 != True: {}   2 != True: {}",
-            arith, one == yes, zero == no, zero == nothing, seven != yes, !(two == yes)));
+    report(32, 1048576, "A11 True/False/Null in arithmetic and comparisons", arith && cmp && modify,
+        format!("arithmetic: {}   1 == True: {}   0 == False: {}   0 == Null: {}   7 == True: {}   2 == True: {}",
+            arith, one == yes, zero == no, zero == nothing, seven == yes, two == yes));
 
     // A12: counting a player list is the matching Number Of value, for
     // each team, with live and dead dummy bots in the game.

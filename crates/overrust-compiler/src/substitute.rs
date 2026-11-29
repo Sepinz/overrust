@@ -428,7 +428,7 @@ mod tests {
 
     #[test]
     fn single_use_local_is_written_where_it_is_read() {
-        let out = compile("let d = distance_between(event_player(), vector(1, 2, 3));\na = d * 2;");
+        let out = compile("let d = distance_between(host_player(), vector(1, 2, 3));\na = d * 2;");
         assert!(out.contains("Global.a = Distance Between("), "{out}");
         assert!(!out.contains("_tmp") && !out.contains("Global.d"), "{out}");
     }
@@ -445,12 +445,12 @@ mod tests {
     #[test]
     fn substitution_stops_at_waits_randomness_and_loops() {
         let out =
-            compile("let d = distance_between(event_player(), vector(1, 2, 3));\nwait(1);\na = d;");
+            compile("let d = distance_between(host_player(), vector(1, 2, 3));\nwait(1);\na = d;");
         assert!(!out.contains("Global.a = Distance Between("), "{out}");
         let out = compile("let d = random_integer(1, 6);\nb = 5;\na = d;");
         assert!(!out.contains("Global.a = Random Integer("), "{out}");
         let out = compile(
-            "let d = distance_between(event_player(), vector(1, 2, 3));\nwhile a < d { a += 1; }",
+            "let d = distance_between(host_player(), vector(1, 2, 3));\nwhile a < d { a += 1; }",
         );
         assert!(!out.contains("While(Global.a < Distance Between("), "{out}");
     }
