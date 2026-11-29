@@ -26,7 +26,24 @@ function command() {
   if (set && set !== 'overrust') return set;
   const exe = process.platform === 'win32' ? 'overrust.exe' : 'overrust';
   const bundled = extensionPath && path.join(extensionPath, 'bin', exe);
-  return bundled && fs.existsSync(bundled) ? bundled : 'overrust';
+  if (!bundled || !fs.existsSync(bundled)) return 'overrust';
+  ensureExecutable(bundled);
+  return bundled;
+}
+
+/**
+ * The bundled binary is packed executable, but an unpacker that drops file
+ * modes would leave it unrunnable on Linux and macOS: restore the bit.
+ * @param {string} file
+ */
+function ensureExecutable(file) {
+  if (process.platform === 'win32') return;
+  try {
+    const mode = fs.statSync(file).mode;
+    if ((mode & 0o111) === 0) fs.chmodSync(file, mode | 0o755);
+  } catch (_) {
+    // Starting the server reports the real problem if this did not help.
+  }
 }
 
 function startClient(context) {

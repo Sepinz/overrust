@@ -19,7 +19,7 @@ same whichever form a tool prints.
 
 Cost model (per node, before the argument discount):
 
-  rule                         1  (disabled rules, conditions, actions: 0)
+  rule                         1  (disabled rules, conditions, actions count in full)
   action / generic value       1 + sum(children)
   number literal               2
   Custom String(...)           1 + 1 (text) + 3 argument slots (missing -> Null = 1)
@@ -594,7 +594,9 @@ def parse_rule(pr: Parser, disabled: bool, stats: Stats, g: set[str], p: set[str
                     continue
                 c, nodes, dis = item
                 if dis or disabled:
+                    # Disabled items count in full (measured in game).
                     rs.disabled_items += 1
+                    elements += c
                     continue
                 rs.conditions += 1
                 elements += c
@@ -608,6 +610,7 @@ def parse_rule(pr: Parser, disabled: bool, stats: Stats, g: set[str], p: set[str
                 name, args, dis = st
                 if dis or disabled:
                     rs.disabled_items += 1
+                    elements += action_cost(args)
                     continue
                 rs.actions += 1
                 elements += action_cost(args)
@@ -624,7 +627,7 @@ def parse_rule(pr: Parser, disabled: bool, stats: Stats, g: set[str], p: set[str
                 raise SyntaxError(f"unknown rule section {section!r}")
         pr.expect("}")
     pr.expect("}")
-    rs.elements = 0 if disabled else elements
+    rs.elements = elements
     return rs
 
 
@@ -669,6 +672,7 @@ def analyse(text: str, path: str = "<text>") -> Stats:
     for r in st.rule_list:
         if r.disabled:
             st.disabled_rules += 1
+            st.elements += r.elements
             continue
         st.rules += 1
         st.elements += r.elements

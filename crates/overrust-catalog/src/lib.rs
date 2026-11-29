@@ -168,8 +168,15 @@ impl Catalog {
     pub fn event_by_ident(&self, s: &str) -> Option<EventId> {
         self.event_by_ident.get(s).copied()
     }
+    /// Workshop text is matched without regard to case, as the game reads
+    /// it (check Q5).
     pub fn event_by_wname(&self, s: &str) -> Option<EventId> {
-        self.event_by_wname.get(s).copied()
+        self.event_by_wname.get(s).copied().or_else(|| {
+            self.event_by_wname
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(s))
+                .map(|(_, &v)| v)
+        })
     }
 
     /// Looks up a required built-in value, panicking with a clear message if the

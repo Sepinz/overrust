@@ -201,7 +201,7 @@ alpha.
 ## Workshop limits
 
 The compiler checks the limits the game enforces, so a program that
-compiles also pastes:
+compiles stays within them:
 
 * 128 global and 128 player variables, counting the slots locals need
   (E0500, E0921);

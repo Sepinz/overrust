@@ -34,21 +34,32 @@ game, in the same infix form the game itself exports.
   [bench/README.md](bench/README.md)).
 * **Typed, with real diagnostics.** Numbers, vectors, players, arrays,
   enums and the Workshop's constant types are checked, so mistakes show
-  before the game sees them. Errors are rustc-style, with source
+  before the game sees them (OverPy is untyped; OSTW's types have an `Any`
+  escape hatch). Errors are rustc-style, with source
   snippets, "did you mean" suggestions and stable codes
   ([docs/diagnostics.md](docs/diagnostics.md)). The Workshop's limits
   (128 variables, elements) are errors, not surprises at paste time.
 * **Small, checked output.** Constant folding, inlined functions,
   dead-branch removal, and local variables that share a few pooled slots
   instead of using up the variable limit. The element count matches the
-  game's editor on every calibration paste.
-* **Tools the others lack.** `simulate` runs a mode headless and prints
-  what it does; `cost` shows which rules, conditions and actions cost the
-  most; `compare` reports the first difference in behaviour between two
-  programs.
+  game's editor on every calibration paste and every golden test output.
+* **Tools in the same binary.** `simulate` runs a mode headless and
+  prints what it does; `cost` shows which rules, conditions and actions
+  cost the most; `compare` reports the first difference in behaviour
+  between two programs, in any of the input languages.
 * **Bring your code.** `decompile` turns Workshop text copied from the
   game into OverRust; `compile main.opy` builds an OverPy project
   directly, and `migrate` translates it.
+
+## Install
+
+Download the archive for your platform from the
+[releases page](https://github.com/Sepinz/overrust/releases), unpack it,
+and put `overrust` (`overrust.exe` on Windows) on your `PATH`. Each
+release also has the VS Code extension for each platform (`.vsix`, with
+the binary inside) and `SHA256SUMS.txt`. To build from source instead, see
+[Building](#building). [docs/getting-started.md](docs/getting-started.md)
+has the details.
 
 ## Usage
 
@@ -103,18 +114,21 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What comes after v0.1.0 |
 | [docs/qualification/v0.1.0.md](docs/qualification/v0.1.0.md) | How v0.1.0 was qualified: checks, benchmarks, limitations |
-| [docs/alpha.md](docs/alpha.md) | The road to v0.1.0 |
+| [CHANGELOG.md](CHANGELOG.md) | Release notes |
+| [docs/alpha.md](docs/alpha.md) | How the alpha was planned (history) |
 | [verify/README.md](verify/README.md) | In-game verification mode (PASS/FAIL report) |
 
 ## Status
 
 Every assumption the default optimisations rely on has passed in game
-through the [verification mode](verify/README.md), and the cost model
-matched the editor's element count on all six calibration pastes.
-Optimisations whose game behaviour is not yet confirmed stay behind
-`--experimental` (`overrust --experimental help` lists them and why).
-What is left before v0.1.0 is in [docs/alpha.md](docs/alpha.md); known
-limitations are in [docs/STATUS.md](docs/STATUS.md).
+through the [verification mode](verify/README.md). The cost model matched
+the editor's element count on all six calibration pastes and all 15
+golden outputs, and the simulator is checked against the results the game
+showed. Optimisations whose game behaviour is not yet confirmed stay
+behind `--experimental` (`overrust --experimental help` lists them and
+why). v0.1.0 is an alpha: known limitations are in
+[docs/STATUS.md](docs/STATUS.md), and what comes next is in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 

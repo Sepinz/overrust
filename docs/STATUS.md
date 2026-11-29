@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-11-28._
+_Last updated: 2026-11-29, for v0.1.0._
 
 ## Working
 
@@ -153,8 +153,9 @@ _Last updated: 2026-11-28._
   `overrust migrate` translates them to OverRust. The front end is
   written from OverPy's documentation and observed output, not from its
   source; see [overpy.md](overpy.md) for what is supported. On a corpus of
-  38 public OverPy programs: OverRust's build behaves as OverPy's own on
-  30, and so does the migrated source; OverRust's build is smaller on 20.
+  100 public OverPy programs, OverRust's build behaves as OverPy's own on
+  86, the migrated source on 84, and OverRust's build is smaller on 56
+  (the table in overpy.md).
   The language server and the VS Code extension check `.opy` files too.
 * `overrust decompile` turns Workshop text (from OverRust, OverPy, OSTW,
   WrightKit or by hand) into formatted OverRust: operators, `+=`,
@@ -212,7 +213,7 @@ Release build, Windows, one run each (not yet a rigorous benchmark):
 | `features.ovr` | 50 | ~1 ms | 143 elements |
 | `bench/gen/big.ovr` (generated) | 16,500 | ~18 ms | 1,502 rules, 87,605 elements; 2 pooled slots for 1,500 locals |
 
-Binary size: 1.97 MB on Windows (`lto = "fat"`, `strip`), of which the language server is 183 KB.
+Binary size: about 2.1 MB on Windows (`lto = "fat"`, `strip`), of which the language server is 183 KB.
 
 ## Needs in-game verification (human)
 
@@ -236,11 +237,8 @@ passed): `-7 % 3` is -1 (truncated), `16777216 + 1` is 16777216 (32-bit
 numbers), `sqrt(-4)` is 0, `0.1 * 3` displays as 0.30. `Damage` and
 `Heal` with no source change health but fire no event; with a player as
 the source they fire, after the rule waits (A1 passed, 22 of 22 checks).
-Still open: how the I5 element count compares with the editor's, and the
-calibration pack (`verify/calibration/`, five pastes) that measures the
-real cost of twelve constructs. Every element figure in this repository
-comes from the cost model until then. WrightKit's model agrees with ours
-on the calibration files but counts 9 fewer on King of the Hill.
+WrightKit's cost model agrees with ours on the calibration files but
+counts 9 fewer on King of the Hill.
 
 Every golden output (`tests/cases/*.ow`, 15 files) imported without
 errors on 2026-11-29, and the editor's element count matched OverRust's on
@@ -270,7 +268,10 @@ to):
 * A14 (`verify/lone-else.ow`) passed: a lone `Else If` or `Else` jumps to
   its `End`, as W0705 assumes. The game keeps it as written.
 * I5: OverRust predicted 2681 elements, the editor showed 2682 (one off;
-  2623 / not read on the first run).
+  2623 / not read on the first run). Recounted with the corrected model
+  (disabled items, game strings) the pasted version is still 2681; the
+  cause of the last element is not found. The six calibration pastes and
+  the 15 golden outputs match exactly.
 * A1 Kill: on the second run the death event never fired, so the check
   now reports that as inconclusive instead of failing.
 * The simulator modelled two values wrongly, and the game's run caught
@@ -305,17 +306,19 @@ on either.
 
 ## Known limitations
 
-* Subroutines take no parameters; inlined functions have no early `return`.
+* Subroutines take no parameters and return no value.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name
   across the function and is conservative.
 * Expression functions duplicate expensive arguments when inlined.
-* A single-use local is still stored in a variable (it could be substituted).
 * No localisation: output uses English Workshop names.
 * `E0500` (out of variables) does not yet point at the locals responsible.
 * The Workshop parser drops disabled conditions (with a warning): the IR
   has no place for them. The game counts them, so an imported mode with
-  disabled conditions counts a few elements fewer than the editor shows. It does not read localised (non-English) text.
-* The decompiler drops action comments (W0704) and disabled actions.
+  disabled conditions counts a few elements fewer than the editor shows.
+  It does not read localised (non-English) text.
+* `overrust stats` on Workshop text reports the program as OverRust would
+  write it (recompiled), not the pasted text as it is: a trailing `End`
+  the paste has is not counted, for example.
 * The simulator is a model, not the game. Choices it makes where the game
   is unmeasured: a wait lasts at least one tick; `For` re-evaluates its
   stop and step every iteration; appending to a variable holding 0 gives
@@ -339,7 +342,8 @@ on either.
   between writes to what they read would cut the cost of profiling.
 * The scenarios are stand-ins, not recordings of real games: event rates
   are uniform per player, there is no movement, and `skirmish` is
-  deliberately dense in events (a death per player every 0.75 s) to
+  deliberately dense in events (an event per player every 0.75 s, a
+  death every 10 s) to
   exercise event rules in the differential tests.
 * Language server: finding the program a file belongs to reads the
   sibling `.ovr` files on each request (no cache yet). A panic in the

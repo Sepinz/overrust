@@ -21,7 +21,7 @@ current.
 Every open question about the game is covered by these pastes, in this
 order. Each is explained below; only the first needs you to play.
 
-| # | Paste | What you do | What to send |
+| # | Paste | What you do | What to record |
 |---|---|---|---|
 | 1 | `verify.ow` | start, step out of spawn, wait 15 s | a screenshot |
 | 2 | `lone-else.ow` | start, wait 3 s | PASS / FAIL line, or the paste error |
@@ -89,13 +89,14 @@ show exactly the game's rows.
    **FAIL**, blue **INFO**, or yellow **??** (a check that could not run,
    for example because the bot could not be damaged).
 
-8. **Send the results back.** A screenshot of the whole screen is ideal
+8. **Record the results.** A screenshot of the whole screen is ideal
    (press `Print Screen`, or the Game Bar's screenshot button). If that is
    awkward, the **report code** number plus the blue **INFO** lines are
-   enough.
+   enough. To report a result that differs from `observed.txt`, open an
+   issue with the screenshot and the game's version.
 
 If the game closes with "The server closed due to excessive Workshop
-load", tell me the last `stage` number you saw. The loops in the checks
+load", note the last `stage` number you saw. The loops in the checks
 have a safety limit so this should not happen, but the number pins down
 the cause if it does.
 
@@ -130,7 +131,6 @@ number says which checks failed. `0` means everything passed.
 | E3 | 1024 | Compound assignments (`**= %= += *= -= /=`) work. |
 | E4a | 2048 | `continue` works in a loop. |
 | E4b | 4096 | `continue` works after an `If` inside a loop. |
-
 | E6 | 8192 | `Call Subroutine` runs the subroutine to completion before the next action. |
 | E7 | 16384 | `match`, else-if chains and the ternary pick the right branch. |
 | E8 | 32768 | Array push / remove / remove-at / index assignment work. |
@@ -142,8 +142,10 @@ The Workshop's own `Continue` action hangs when it is inside an `If`
 check OverRust's replacement. Their loops still stop after 20 passes.
 
 The `A` ids match OverRust's optimisations that rest on game behaviour.
-All of them (A1 to A8) passed on 2026-11-28 and are on by default. Re-run
-the mode after a major game update to check they still hold.
+Every one a default optimisation relies on has passed (A1 to A14; A11 and
+A13 first showed the simulator's guesses wrong, and both the simulator and
+the checks now follow the game). Re-run the mode after a major game update
+to check they still hold.
 
 The INFO rows are measurements without a right answer:
 
@@ -170,7 +172,7 @@ OverRust assumes the game jumps from each to its `End` (warning W0705).
 
 Paste it like `omit-end.ow` into a fresh custom game and start. After 3
 seconds a line at the top says **PASS A14** or **FAIL A14** with three
-numbers. If the paste itself shows an error, tell me the error text: that
+numbers. If the paste itself shows an error, note the error text: that
 is an answer too.
 
 ## Check A7 (passed 2026-11-28)
@@ -183,7 +185,7 @@ and that must not stop the main checks.
 Paste it the same way as `verify.ow` (step 3, using the Workshop editor's
 clipboard icon) into a fresh custom game and start. After 3 seconds a line
 at the top says **PASS A7** or **FAIL A7**. If the paste itself shows an
-error, that also counts as a FAIL: tell me the error text.
+error, that also counts as a FAIL: note the error text.
 
 ## Element-count calibration
 
@@ -194,11 +196,11 @@ Nothing runs: you only paste each file and read one number.
 1. Open a custom game's Workshop editor and paste `calibration/cal0.ow`
    (same clipboard icon as step 3).
 2. Write down the element count the editor shows (something like
-   `2 / 32768`; send the first number).
+   `2 / 32768`; note the first number).
 3. Repeat with `cal1.ow` to `cal5.ow`. Each paste replaces the previous
    one. `cal1`, `cal3` and `cal4` hold over a thousand items each, so the
    editor may take a few seconds.
-4. Send the six numbers, in order.
+4. Note the six numbers, in order.
 
 `python verify/calibration/gen.py decode C0 C1 C2 C3 C4 C5` turns them into the
 cost of each construct. `cal3` repeats `cal1`'s constructs in reverse

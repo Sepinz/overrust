@@ -66,8 +66,9 @@ analysed `.ow` file comes from a separate, untimed run. Writing a fresh small ou
 added 10-35 ms of content-dependent file-system/antivirus latency on the reference machine,
 which would have distorted the start-up numbers. OverRust is benchmarked as a snapshot copy
 (`bench/out/tools/overrust.exe`), and it runs with default flags and with
-`--experimental all` (every optimisation that waits on in-game verification; none at the
-moment, since all have passed).
+`--experimental all` (every optimisation still waiting on an in-game measurement:
+`outline` and `condition-order`, whose behaviour holds but whose server cost is not yet
+priced).
 
 ## Files
 
@@ -128,12 +129,12 @@ of `koth` side by side, not by running it in game.
 form (`Modify Global Variable(x, Add, 1)`, `Compare(a, >, b)`, `Global Variable(x)`,
 `Value In Array(a, i)`, `Player Variable(p, x)`) as written by OverPy, WrightKit and OSTW.
 Both are normalised to one tree, so equivalent code costs the same in either form. It skips
-`settings`, `//` and `/* */` comments, comment strings before actions, and treats disabled
-items as free.
+`settings`, `//` and `/* */` comments and comment strings before actions. Disabled rules,
+conditions and actions count in full, as the game counts them.
 
 Cost model: docs/research/workshop.md section 2.1 (rule, action, value = 1; number = 2;
 custom string = value + text + 3 argument slots; `Global.x` = 2; `p.x` = 2 + p;
-`Array`/`Evaluate Once` +1; Workshop Setting Integer/Real -3, Combo -2; each top-level
+`Array`/`Evaluate Once` +1; a game `String(..)` +1; Workshop Setting Integer/Real -3, Combo -2; each top-level
 argument of an action or condition costs 1 less). Two refinements were needed and are
 documented in the docstring: a `Compare` *value* counts its operator (like the `Add` operation
 in `Modify ... Variable`), and the bare team constants `All Teams` / `Team 1` / `Team 2` count
@@ -141,7 +142,8 @@ as a Team value plus a constant (2), like `Hero(Ana)`. The rule "each pair of he
 adds 1" is not modelled.
 
 **Validation.** On every OverRust output (the compiler test cases, each generated template,
-`koth`, `rules10..1000`) the wsstats total equals `overrust stats`. Before the two
+`koth`, `rules10..1000`) the wsstats total equals `overrust stats` (for a `.ow` file,
+`overrust stats` counts the recompiled program, so compare against the source's count). Before the two
 refinements above there were differences of 1-3 elements per rule, traced to exactly those
 two points. On OverPy outputs wsstats equals OverPy's self-reported `nbElements`. OSTW's
 self-reported count is higher than wsstats (it is known to be inaccurate, OSTW issue #375),
@@ -149,6 +151,7 @@ and `wright analyze` uses its own, slightly different model; both are shown in t
 only as cross-checks. `wright check --kind workshop` (an independent parser) is also run on
 every output.
 
-The absolute numbers are a model, not the in-game counter: neither OverRust's nor this cost
-model has been calibrated in game yet. Comparisons between tools are meaningful because the
+The model has been checked against the game's own editor: all six calibration pastes and
+all 15 golden outputs counted exactly what it predicts (`verify/observed.txt`). The benchmark
+workloads contain no disabled code. Comparisons between tools are meaningful because the
 same model is applied to all of them.

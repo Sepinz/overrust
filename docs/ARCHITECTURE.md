@@ -160,8 +160,7 @@ either differs. A printer bug therefore cannot change a file.
 ### D16. The Workshop parser produces the compiler's IR
 `workshop/parse.rs` reads Workshop text into the same `Program` the
 compiler builds. It uses the same hash-consing `Builder`, so the counter,
-emitter and (later) simulator and decompiler work on pasted code
-unchanged. Function and infix forms become the same nodes:
+emitter, simulator and decompiler work on pasted code unchanged. Function and infix forms become the same nodes:
 `Global Variable(x)` is `Global.x`, and `Set Global Variable(x, v)` is
 `Global.x = v`. Workshop names contain spaces, `-`, `.` and `: `, so the
 lexer yields single words. The parser joins neighbours while the result is
@@ -210,8 +209,9 @@ folder and in lowering are caught by these tests (checked when they were
 written).
 
 The simulator also counts work: actions executed and values evaluated,
-overall and in the busiest tick. Conditions are evaluated every tick, so
-they usually dominate. This is the measurement execution-cost-aware
+overall and in the busiest tick. The simulator evaluates conditions
+every tick, so they usually dominate; whether the game re-checks them
+that often is runtime check S13, not yet settled. This is the measurement execution-cost-aware
 optimisations are judged by, once calibrated against the game.
 
 ### D19. Outlining is priced in elements and in calls

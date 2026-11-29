@@ -6,8 +6,8 @@ most people soonest, and by what each step needs from the one before._
 OverRust already compiles, checks, simulates and profiles Workshop modes.
 The next releases turn that into a toolchain that tells a mode author,
 before a match, **whether the mode works, why it costs what it costs, and
-where it will break the server**. No other Workshop tool answers those
-questions today.
+where it will break the server**, checked against measurements from the
+game itself.
 
 ## Principles
 
@@ -26,7 +26,7 @@ questions today.
 
 | | Feature | What it gives |
 |---|---|---|
-| 1 | **Source maps** | Every emitted condition and action carries the source span it came from. `compile --source-map` writes them next to the output; `cost`, `simulate` and the language server print `file:line` instead of rule numbers. |
+| 1 | **Source maps** | Every emitted condition and action carries the source span it came from. `compile --source-map` writes them next to the output. Every report (simulator traces, test failures, `explain`, the language server) points at `file:line` for each action, not only each rule, as `cost` does today. |
 | 2 | **Automated gamemode tests** (`overrust test`) | `#[test]` functions script a match in the simulator: players join, pick heroes, press buttons, take damage, die; time advances; `assert!` checks variables, HUD text, messages and positions. Deterministic seeds, readable failure traces mapped to source lines, `--message-format json` for CI. A mode can be tested on every commit without opening the game. |
 | 3 | **Optimisation transparency** (`overrust explain`) | For each rule: every transformation applied (folded, hoisted, pooled, dropped, outlined), the source span it touched, and its effect in elements and simulated work. `--no-opt=<name>` turns one pass off to compare. The editor shows the same as hints. |
 
@@ -65,7 +65,7 @@ they ship.
 These do not wait for a release; they land when their input arrives.
 
 * **Hudson** goes into the catalog once the game shows his Workshop name
-  (released 2026-12-08).
+  (due 2026-12-08).
 * **Game strings**: the list of strings `string(...)` accepts, read from
   the game's String dropdown, so a misspelt game string is an error before
   pasting.

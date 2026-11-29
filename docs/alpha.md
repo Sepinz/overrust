@@ -1,6 +1,10 @@
 # Road to v0.1.0 Alpha
 
-_Assessment of 2026-11-29. Updated as packages close._
+> **History.** This is the plan written on 2026-11-29 to get from a
+> working compiler to the v0.1.0 release. Every blocker below was fixed
+> before the release; [qualification/v0.1.0.md](qualification/v0.1.0.md)
+> records how v0.1.0 was checked, and [ROADMAP.md](ROADMAP.md) has what
+> comes next.
 
 ## Where OverRust stands
 
@@ -16,15 +20,14 @@ Measured, not assumed:
 * **The catalog is current.** All 54 heroes (Sierra included), every
   action and value on the workshop.codes wiki, and every element in OSTW's
   element list are present.
-* **Ahead of the competitors:** static types, Workshop-limit errors
-  (variables, elements), rustc-style diagnostics, pooled local slots, the
-  simulator, profiler and `compare`, direct compilation and migration of
-  OverPy projects, one native binary with a language server.
+* **Where it stood against the other tools:** see
+  [research/competitors.md](research/competitors.md) and the feature
+  comparison in the qualification report.
 
 ## What blocks a good public alpha
 
-Found by three independent reviews (competitor features, a newcomer
-building eight modes, real-world Workshop exports) and by me.
+Found by three reviews: competitor features, a newcomer building eight
+modes, and real-world Workshop exports.
 
 ### 1. Importing real Workshop code (blocker)
 
@@ -81,7 +84,7 @@ building eight modes, real-world Workshop exports) and by me.
     game.
   * `String("...")` accepts any text: the list of game strings will be
     read from the game's String dropdown.
-  * Hudson (released 2026-12-08) goes into the catalog once the game
+  * Hudson (due 2026-12-08) goes into the catalog once the game
     shows his name.
 
 ### 5. Developer experience and documentation
@@ -139,17 +142,17 @@ Documented as limitations, not hidden:
 * The heavier server-load run that would promote `condition-order` and
   price `outline`. Both stay experimental (`--experimental help` says
   why).
-* Hudson, released on 2026-12-08, to be added once the game shows the
+* Hudson, due on 2026-12-08, to be added once the game shows the
   Workshop name.
 
 ## Packages, in order
 
 | # | Package | Done when |
 |---|---|---|
-| A | Import compatibility | The nine real-world modes and the OverPy corpus import; comments and disabled code survive a decompile; fixtures in the test suite |
-| B | Correctness | Simulator joins once; event-value warnings with precise spans; dead stores dropped (done; null/"" initialisers wait for G) |
+| A | Import compatibility | Done: the nine real-world modes and the OverPy corpus import; comments and disabled code survive a decompile; fixtures in the test suite |
+| B | Correctness | Done: simulator joins once; event-value warnings with precise spans; dead stores dropped. Only zero initialisers are dropped (check Q4) |
 | C | Language | Done: early `return`, `match` expressions, 2D assignment, attribute and escape fixes. Subroutine parameters and structs deferred |
 | D | Checked output | Done: settings names and extensions checked. Game strings and setting keys wait for G |
 | E | Developer experience | Done: generated API reference, fuller language guide, diagnostic and CLI fixes, JSON diagnostics, README refreshed |
 | F | Distribution | Done: LICENSE, CHANGELOG, CI green on Windows, Linux and macOS, release builds, a `.vsix` that bundles the binary, install docs |
-| G | Qualification | Every golden output pasted in game, the real-world corpus green, a new user's walkthrough clean, then tag v0.1.0 |
+| G | Qualification | Done: every golden output pasted in game, the real-world corpus green, a new user's walkthrough clean, then tag v0.1.0 |

@@ -31,8 +31,7 @@ GLOBAL OPTIONS:
     -V, --version         Show the version
 ";
 
-const BUILD_OPTIONS: &str = "\
-    --no-opt              Disable optimisations
+const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements), balanced (default),
                           speed (least work), or a number: elements one
@@ -85,7 +84,9 @@ overrust simulate <FILE> [--seconds N] [OPTIONS]
 
 Compiles FILE and runs it in the simulator: prints every action on the
 game (messages, HUDs, ...), the final variables and the work done per
-tick. The simulator models the Workshop, not the whole game.
+tick. It runs one world of four players whose events fire every few
+ticks; `cost` and `compare` run the named scenarios. The simulator models
+the Workshop, not the whole game.
 
 OPTIONS:
     --seconds <N>         How long to run (default 10)

@@ -70,7 +70,12 @@ strongly preferred: they come from the in-game editor's defaults.
 ### Tags (optional, in `[...]`, comma separated)
 
 * `flow` – control-flow action handled specially by the compiler (If, While, Wait, Loop, Abort, Skip, For, Break, Continue, End, Else...)
-* `ext` – requires a Workshop Extension
+* `ext` – requires a Workshop Extension (no entry uses it: extensions are
+  attached to enum variants with a `# ext: <name>` comment above them)
+* `variadic` – takes any number of arguments of its last parameter's type
+  (`Array`)
+* `literal` – every argument must be written as a literal, never replaced
+  by a variable or another expression (`Workshop Setting ...`)
 * `deprecated` – still accepted but superseded
 * `ctx` – value whose meaning depends on the event context (Event Player, Attacker, Victim, Event Damage, ...)
 * `const` – pure value with no side effects / no game state dependence (Add, Multiply, Vector, Up, ...). Used by the optimizer for constant folding. Mark only when certain.

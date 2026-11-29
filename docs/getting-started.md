@@ -16,9 +16,15 @@ completion, go to definition, rename and formatting, plus a command that
 compiles and copies the result for the game.
 
 **For the command line**: download the archive for your system from the
-same page, unpack it and put `overrust` (`overrust.exe` on Windows) on
-your `PATH`. `overrust --version` should answer. `SHA256SUMS.txt` on the
-release lists each file's checksum.
+same page (`overrust-<version>-<target>.zip` on Windows, `.tar.gz`
+elsewhere). It unpacks into a folder of the same name that holds
+`overrust` (`overrust.exe` on Windows), the licenses and the changelog.
+Put `overrust` on your `PATH`; `overrust --version` should answer.
+`SHA256SUMS.txt` on the release lists each file's checksum.
+
+On macOS the binary is not signed, so a downloaded copy is quarantined.
+Clear that once with `xattr -d com.apple.quarantine overrust`, or build
+from source.
 
 **From source**, with Rust 1.88 or newer:
 
@@ -93,9 +99,10 @@ error[E0410]: cannot find `death` in this scope
 | `overrust cost main.ovr` | Profile: which rules, conditions and actions cost the most work, with suggestions. |
 | `overrust decompile game.ow` | Turn Workshop code copied from the game into OverRust. |
 
-`simulate` and `cost` play simulated games (a 2v2, a full 6v6 and a heavy
-6v6 brawl by default; `--scenario` picks others), so you can see what a
-program does and what it costs before taking it into a match. They are
+`simulate` runs the program in one simulated world of four players.
+`cost` plays a 2v2, a full 6v6 and a heavy 6v6 brawl by default
+(`--scenario` picks others). Between them you can see what a program does
+and what it costs before taking it into a match. They are
 estimates from a model of the game; the Workshop itself is what counts.
 
 ## 5. Bigger programs

@@ -185,7 +185,8 @@ enum Statistic {
 }
 
 # Built-in localized strings for the String value.
-# TODO: incomplete -- a later pass fills in the full built-in string list.
+# A few common ones. The full list is read from the game's String dropdown
+# (see docs/ROADMAP.md); until then `string("...")` accepts any text.
 enum LocalizedString {
   | Hello "Hello"
   | Goodbye "Goodbye"

@@ -59,7 +59,10 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * `overrust help <command>`, `-` for standard input,
   `--message-format json`.
 * Language server (`overrust lsp`) and a VS Code extension that bundles
-  the binary.
+  the binary (and makes it executable again on Linux and macOS if an
+  unpacker dropped the bit).
+* Workshop text is read with action, value and event names in any case,
+  as the game reads it.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 

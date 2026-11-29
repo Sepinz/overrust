@@ -786,7 +786,7 @@ impl<'a, 'd> Parser<'a, 'd> {
         let Some(&first) = parts.first() else {
             return Err(self.error_at(sp, "the event block is empty"));
         };
-        if first == "Subroutine" {
+        if first.eq_ignore_ascii_case("Subroutine") {
             let Some(&name) = parts.get(1) else {
                 return Err(self.error_at(sp, "a subroutine rule needs the subroutine's name"));
             };
@@ -1649,6 +1649,18 @@ mod tests {
              \t\tWhile(Global.a < 3);\n\t\t\tGlobal.a += 1;\n\t\tEnd;\n\
              \t\tFor Global Variable(b, 0, 3, 1);\n\t\t\tWait(0.016, Ignore Condition);\n\t\tEnd;\n",
         ));
+    }
+
+    #[test]
+    fn names_are_read_in_any_case() {
+        // The game accepts names in any case (check Q5).
+        let (p, d) = parse(
+            "variables { global: 0: a }\n\
+             rule(\"r\") { event { ongoing - each player; All; All; }\n\
+             actions { Global.a = absolute value(-3); } }\n",
+        );
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert_eq!(p.rules.len(), 1);
     }
 
     #[test]

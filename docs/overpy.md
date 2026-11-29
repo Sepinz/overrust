@@ -168,8 +168,8 @@ error, with the reason.
 | `#!extension` | Accepted, but not written to the output (warning W0901). |
 | `#!optimizeForSize`, `#!optimizeStrict`, `#!disableOptimizations`, `#!suppressWarnings`, `#!debugElementCount`, `#!replace0By…`, `#!rulePrefixTemplate`, … | Ignored: they change only how OverPy writes its output, and the OverRust optimiser and `--goal` make those choices. A directive OverPy does not know is ignored with warning W0911 (OverPy refuses it). |
 | `c"..."` string prefix | Written as a plain string (warning W0906). |
-| `elif` / `else` with no `if` before it | OverPy writes a bare `Else If` / `Else` there. OverRust assumes the game jumps over it to its `End`, leaves the block out, and warns (W0908; W0705 when reading such Workshop text). Whether the game does is check A14 (`verify/lone-else.ow`). |
-| Element totals | Usually lower than OverPy's (see the table below). Some programs come out larger, mostly through extra string fields; this is being worked on. |
+| `elif` / `else` with no `if` before it | OverPy writes a bare `Else If` / `Else` there. OverRust assumes the game jumps over it to its `End`, leaves the block out, and warns (W0908; W0705 when reading such Workshop text). The game does: check A14 (`verify/lone-else.ow`) passed. |
+| Element totals | Usually lower than OverPy's (see the table below). Some programs come out larger, mostly through extra string fields. |
 
 ### Unsupported (reported as an error)
 
@@ -350,8 +350,9 @@ The remaining differences on the corpus are the same as W3's, below.
 Every program that compiles but differs, and why:
 
 * GLITCH IN THE SYSTEM, mauganipplepve (two copies): OverPy's optimiser
-  writes `Null` for an empty string in a HUD; OverRust keeps `""`, until
-  check I7 shows the two look the same.
+  writes `Null` for an empty string in a HUD; OverRust keeps `""`. Check
+  I7 showed that the two look the same, so the difference is only in the
+  count, not in the game.
 * lootquest (`src/tests`): the source has `x *= 1` on a variable holding
   `False`. OverPy's optimiser deletes the action; OverRust keeps it, and
   the simulator makes `False * 1` the number 0, as the game showed on
@@ -372,8 +373,10 @@ ZSM `main.opy` and `postCompileHook.opy` (`#!postCompileHook`),
 
 W2 fails twice: Ladies from Hades (the same removed constant, in OverPy's
 output), and `postCompileHook.opy`, whose hook lowercases OverPy's output
-(`ongoing - each player`). The Workshop reader is case-sensitive until
-an in-game check shows that the game is not.
+(`ongoing - each player`). Check Q5 showed that the game reads names in
+any case, and the Workshop reader now reads action, value and event names
+in any case too; keywords such as `Global` are still matched exactly. The
+table is from the run before that change.
 
 ## Language server
 
