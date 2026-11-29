@@ -20,7 +20,7 @@ same page, unpack it and put `overrust` (`overrust.exe` on Windows) on
 your `PATH`. `overrust --version` should answer. `SHA256SUMS.txt` on the
 release lists each file's checksum.
 
-**From source**, with Rust 1.85 or newer:
+**From source**, with Rust 1.88 or newer:
 
 ```text
 git clone https://github.com/Sepinz/overrust

@@ -26,8 +26,39 @@ const PROGRAMS: &[(&str, bool)] = &[
     ("crates/overrust-compiler/tests/cases/tour.ovr", true),
     ("crates/overrust-compiler/tests/cases/features.ovr", true),
     ("crates/overrust-compiler/tests/behaviour/checks.ovr", true),
-    ("bench/gen/big.ovr", false),
+    (BIG, false),
 ];
+
+/// A 1,500-rule program, built here so a fresh checkout needs no generated
+/// files. The name keeps the baseline's `big` rows.
+const BIG: &str = "bench/gen/big.ovr";
+
+fn big_program() -> String {
+    let mut s = String::from(
+        "global score: Number = 0;\nplayer kills: Number = 0;\nglobal arr: Array<Number> = [];\n",
+    );
+    for k in 0..1500 {
+        if k > 0 {
+            s.push('\n');
+        }
+        let _ = write!(
+            s,
+            "rule \"R{k}\" on each_player(team: All, player: All) when kills > {c} && score < {k} {{\n    \
+             let a = kills * {m} + score;\n    \
+             if a > {k} {{\n        \
+             score += a;\n        \
+             small_message(event_player(), format!(\"R{k}: {{}}\", a));\n    \
+             }} else {{\n        \
+             kills = max(kills - 1, 0);\n    \
+             }}\n    \
+             for j in 0..3 {{ arr.push(j + a); }}\n    \
+             wait(0.1);\n}}",
+            c = k % 7,
+            m = k % 5 + 1,
+        );
+    }
+    s
+}
 
 const GOALS: &[(&str, Goal)] = &[
     ("size", Goal::Size),
@@ -47,7 +78,11 @@ fn measure() -> BTreeMap<String, f64> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut out = BTreeMap::new();
     for &(file, sim) in PROGRAMS {
-        let src = std::fs::read_to_string(root.join(file)).expect(file);
+        let src = if file == BIG {
+            big_program()
+        } else {
+            std::fs::read_to_string(root.join(file)).expect(file)
+        };
         let short = Path::new(file)
             .file_stem()
             .unwrap()

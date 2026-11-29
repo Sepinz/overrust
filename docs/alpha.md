@@ -113,7 +113,7 @@ building eight modes, real-world Workshop exports) and by me.
   * `LICENSE-MIT` and `LICENSE-APACHE`; `CHANGELOG.md`.
   * CI (`.github/workflows/ci.yml`): format, clippy, the tests and the
     performance baseline on Windows, Linux and macOS, a build with Rust
-    1.85, and the extension's grammar and server tests.
+    1.88, and the extension's grammar and server tests.
   * Releases (`release.yml`): a tag `v*` builds the binary for Windows,
     Linux and both Macs, packages a `.vsix` per platform with the binary
     inside, and drafts a GitHub release with checksums.

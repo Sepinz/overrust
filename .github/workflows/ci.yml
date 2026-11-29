@@ -29,11 +29,11 @@ jobs:
       - run: cargo test --release -p overrust-compiler --test perf_baseline
 
   msrv:
-    name: build with Rust 1.85
+    name: build with Rust 1.88
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.85
+      - uses: dtolnay/rust-toolchain@1.88
       - run: cargo build --workspace
 
   vscode:
