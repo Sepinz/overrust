@@ -14,6 +14,7 @@ COMMANDS:
     stats     Compile and print element counts, variable use and timings
     simulate  Compile and run in the simulator
     cost      Profile elements, simulated work and server load
+    explain   Show what optimisation saved or spent on each source line
     fmt       Format source files
     decompile Turn Workshop text (as copied from the game) into OverRust
     migrate   Translate an OverPy project into OverRust
@@ -61,6 +62,19 @@ OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE (`-`: stdout)
     --source-map <FILE>   Write where each output line came from to FILE,
                           as JSON (see docs/source-maps.md)
+";
+
+const EXPLAIN: &str = "\
+overrust explain <FILE> [OPTIONS]
+
+Compiles FILE twice, without optimisation and with the options given,
+and lists the elements each source line costs in both, largest change
+first: what the optimiser saved or spent, line by line. Code inlined from
+a function is listed once per call (`main.ovr:4 via main.ovr:13`).
+Elements of code no line wrote (hoisted values, outlined subroutines)
+and of rule headers and conditions are listed apart.
+
+OPTIONS:
 ";
 
 const CHECK: &str = "\
@@ -166,6 +180,7 @@ pub fn command(cmd: &str) -> Option<String> {
         "stats" => (STATS, true),
         "simulate" | "sim" => (SIMULATE, true),
         "cost" => (COST, true),
+        "explain" => (EXPLAIN, true),
         "fmt" => (FMT, false),
         "decompile" => (DECOMPILE, false),
         "migrate" => (MIGRATE, false),
@@ -203,7 +218,7 @@ mod tests {
                 assert!(h.starts_with(&format!("overrust {name}")), "{name}");
             }
         }
-        assert_eq!(n, 10);
+        assert_eq!(n, 11);
         assert!(command("nope").is_none());
     }
 }

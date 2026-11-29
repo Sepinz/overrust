@@ -43,7 +43,6 @@ use overrust_syntax::intern::FxBuild;
 
 type FxHashSet<T> = std::collections::HashSet<T, FxBuild>;
 use overrust_workshop::count::Counter;
-use overrust_workshop::ir::Src;
 use overrust_workshop::ir::{Expr, ExprId, Program, Stmt, VarIdx, VarScope};
 use overrust_workshop::sim::Profile;
 use std::sync::OnceLock;
@@ -692,6 +691,8 @@ impl Pass {
                 replace_stmt(p, s, e, read);
             }
             let target = p.add(Expr::VarRef(VarScope::Global, VarIdx(t)));
+            // The computation comes from the first statement that used it.
+            let src = stmts[first].src();
             stmts.insert(
                 first,
                 Stmt::Action {
@@ -699,7 +700,7 @@ impl Pass {
                     args: Box::new([target, e]),
                     disabled: false,
                     comment: None,
-                    src: Src::NONE,
+                    src,
                 },
             );
             let (low, high) = runs.get(first).map_or((0, 0), |r| (r.runs, r.entries));

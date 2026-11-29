@@ -87,15 +87,28 @@ impl<'a> Counter<'a> {
     }
 
     /// `tail`: the block ends the rule and its trailing `End` is omitted.
-    fn block(&self, b: &[Stmt], c: &mut Counts, tail: bool) {
+    /// `own` is told the elements of each statement's own actions (its
+    /// `If`, `Else` and `End`, not its body's), with its origin.
+    fn block(&self, b: &[Stmt], c: &mut Counts, tail: bool, own: &mut impl FnMut(Src, u32)) {
         for (k, s) in b.iter().enumerate() {
             let tail = tail && k + 1 == b.len();
-            // `End`: one action, one element, unless omitted.
-            let end = u32::from(!tail);
+            self.stmt(s, c, tail, own);
+        }
+    }
+
+    fn stmt(&self, s: &Stmt, c: &mut Counts, tail: bool, own: &mut impl FnMut(Src, u32)) {
+        // `End`: one action, one element, unless omitted.
+        let end = u32::from(!tail);
+        let mut mine = 0;
+        {
+            let mut add = |c: &mut Counts, n: u32| {
+                c.elements += n;
+                mine += n;
+            };
             match s {
                 Stmt::Action { args, .. } => {
                     c.actions += 1;
-                    c.elements += self.action(args);
+                    add(c, self.action(args));
                 }
                 Stmt::If {
                     cond,
@@ -106,24 +119,24 @@ impl<'a> Counter<'a> {
                 } => {
                     let (n, has_else) = (elifs.len(), els.is_some());
                     c.actions += 1 + end;
-                    c.elements += self.action(&[*cond]) + end;
-                    self.block(then, c, tail && n == 0 && !has_else);
+                    add(c, self.action(&[*cond]) + end);
+                    self.block(then, c, tail && n == 0 && !has_else, own);
                     for (k, (e, b)) in elifs.iter().enumerate() {
                         c.actions += 1;
-                        c.elements += self.action(&[*e]);
-                        self.block(b, c, tail && k + 1 == n && !has_else);
+                        add(c, self.action(&[*e]));
+                        self.block(b, c, tail && k + 1 == n && !has_else, own);
                     }
                     if let Some(b) = els {
                         c.actions += 1;
-                        c.elements += 1;
-                        self.block(b, c, tail);
+                        add(c, 1);
+                        self.block(b, c, tail, own);
                     }
                 }
                 Stmt::While { cond, body, .. } => {
                     // A loop's `End` is never omitted (it jumps back).
                     c.actions += 2;
-                    c.elements += self.action(&[*cond]) + 1;
-                    self.block(body, c, false);
+                    add(c, self.action(&[*cond]) + 1);
+                    self.block(body, c, false, own);
                 }
                 Stmt::For {
                     player,
@@ -139,18 +152,19 @@ impl<'a> Counter<'a> {
                     if let Some(p) = player {
                         args.push(*p);
                     }
-                    c.elements += self.action(&args) + 1;
-                    self.block(body, c, false);
+                    add(c, self.action(&args) + 1);
+                    self.block(body, c, false, own);
                 }
             }
         }
+        own(s.src(), mine);
     }
 
     /// Elements of a statement list in the middle of a rule (every `End`
     /// written).
     pub fn stmts(&self, b: &[Stmt]) -> u32 {
         let mut c = Counts::default();
-        self.block(b, &mut c, false);
+        self.block(b, &mut c, false, &mut |_, _| {});
         c.elements
     }
 
@@ -164,8 +178,17 @@ impl<'a> Counter<'a> {
             c.conditions += 1;
             c.elements += self.condition(cond);
         }
-        self.block(&r.actions, &mut c, self.p.omit_trailing_end);
+        self.block(&r.actions, &mut c, self.p.omit_trailing_end, &mut |_, _| {});
         c
+    }
+
+    /// The elements of each statement's own actions in `r` (see
+    /// [`Counter::block`]), with its origin; a block statement comes after
+    /// its body. A rule's header and conditions are not statements: they
+    /// are not reported.
+    pub fn by_statement(&self, r: &Rule, own: &mut impl FnMut(Src, u32)) {
+        let mut c = Counts::default();
+        self.block(&r.actions, &mut c, self.p.omit_trailing_end, own);
     }
 }
 
@@ -180,4 +203,42 @@ pub fn count(p: &Program) -> Counts {
         total.conditions += c.conditions;
     }
     total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use overrust_syntax::Diagnostics;
+
+    #[test]
+    fn statements_and_headers_add_up_to_the_rule() {
+        let text = "rule(\"r\") { event { Ongoing - Global; }
+            conditions { Global.a == 1; }
+            actions {
+                Global.b = 2;
+                If(Global.a > 0);
+                    Global.c = Global.a + 1;
+                Else;
+                    Wait(1, Ignore Condition);
+                End;
+                While(Global.b < 3);
+                    Global.b += 1;
+                End;
+            } }";
+        let mut d = Diagnostics::new();
+        let p = crate::parse_workshop(text, 0, &mut d);
+        assert!(!d.has_errors());
+        let c = Counter::new(&p);
+        let r = &p.rules[0];
+        let mut each = Vec::new();
+        c.by_statement(r, &mut |src, n| each.push((src.index().is_some(), n)));
+        // Every statement has an origin; the If and While come after their
+        // bodies.
+        assert!(each.iter().all(|&(known, _)| known));
+        let own: Vec<u32> = each.iter().map(|&(_, n)| n).collect();
+        let sum: u32 = own.iter().sum();
+        // The rule (1) and its condition are not statements.
+        assert_eq!(sum + 1 + c.condition(r.conditions[0]), c.rule(r).elements);
+        assert_eq!(own.len(), 6);
+    }
 }

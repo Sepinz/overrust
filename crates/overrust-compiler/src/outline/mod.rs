@@ -303,7 +303,12 @@ fn replace_in(
         let mut i = 0;
         while i < block.len() {
             if i + n <= block.len() && block[i..i + n] == *seq {
-                out.push(call.clone());
+                // The call stands where the first replaced statement was.
+                let mut c = call.clone();
+                if let Stmt::Action { src, .. } = &mut c {
+                    *src = block[i].src();
+                }
+                out.push(c);
                 wout.push(W {
                     runs: w[i].runs,
                     kids: Vec::new(),

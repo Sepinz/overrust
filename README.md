@@ -45,8 +45,11 @@ game, in the same infix form the game itself exports.
   game's editor on every calibration paste and every golden test output.
 * **Tools in the same binary.** `simulate` runs a mode headless and
   prints what it does; `cost` shows which rules, conditions and actions
-  cost the most; `compare` reports the first difference in behaviour
-  between two programs, in any of the input languages.
+  cost the most; `explain` shows what optimisation saved or spent on each
+  source line; `compare` reports the first difference in behaviour
+  between two programs, in any of the input languages. Every report
+  names the source line of each action, through inlined functions, and
+  `compile --source-map` writes the same map for other tools.
 * **Bring your code.** `decompile` turns Workshop text copied from the
   game into OverRust; `compile main.opy` builds an OverPy project
   directly, and `migrate` translates it.
@@ -68,6 +71,7 @@ overrust compile main.ovr -o main.ow   # Workshop text (stdout without -o)
 overrust check main.ovr                # diagnostics only
 overrust stats main.ovr                # elements, variables, heaviest rules, timings
 overrust cost main.ovr                 # profiler: costliest rules, conditions, actions
+overrust explain main.ovr              # what optimisation did to each rule and source line
 overrust simulate main.ovr             # run it headless: actions on the game, work per tick
 overrust decompile game.ow -o game.ovr # Workshop text to OverRust
 overrust migrate main.opy -o main.ovr  # an OverPy project to OverRust

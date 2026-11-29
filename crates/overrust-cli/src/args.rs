@@ -11,6 +11,7 @@ pub(crate) enum Command {
     Stats,
     Simulate,
     Cost,
+    Explain,
 }
 
 impl Command {
@@ -21,6 +22,7 @@ impl Command {
             Command::Stats => "stats",
             Command::Simulate => "simulate",
             Command::Cost => "cost",
+            Command::Explain => "explain",
         }
     }
 }
@@ -293,6 +295,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     "stats" => Command::Stats,
                     "simulate" | "sim" => Command::Simulate,
                     "cost" => Command::Cost,
+                    "explain" => Command::Explain,
                     other => {
                         return Err(format!("unknown command `{other}` (try `overrust --help`)"));
                     }

@@ -2,6 +2,7 @@
 
 mod args;
 mod cost;
+mod explain;
 mod help;
 mod json;
 mod simulate;
@@ -169,6 +170,22 @@ fn run(args: &Args) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
+        Command::Explain => {
+            let plain = Options {
+                optimize: false,
+                ..args.opts
+            };
+            let r = compile_file(&args.input, plain).and_then(|(p, psm)| {
+                explain::report((&p, &psm), (&c, &sm), &args.opts.goal.name())
+            });
+            match r {
+                Ok(r) => print!("{r}"),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
         Command::Simulate => match simulate::report(
             out,
             &overrust_compiler::srcmap::SourceLines::new(&c, &sm),

@@ -18,6 +18,9 @@ version may change the language.
   (`main.ovr:4 via main.ovr:13` for inlined code), not only its rule.
 * `simulate` names the source line of each action on the game, and where
   a run that stopped was (the loop that never waits, for instance).
+* `explain` compiles a program with and without optimisation and lists
+  the elements each rule and each source line costs in both, largest
+  change first, with lines that changed alike grouped into one row.
 
 ### Fixes
 
