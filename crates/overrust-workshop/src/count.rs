@@ -102,6 +102,7 @@ impl<'a> Counter<'a> {
                     then,
                     elifs,
                     els,
+                    ..
                 } => {
                     let (n, has_else) = (elifs.len(), els.is_some());
                     c.actions += 1 + end;
@@ -118,7 +119,7 @@ impl<'a> Counter<'a> {
                         self.block(b, c, tail);
                     }
                 }
-                Stmt::While { cond, body } => {
+                Stmt::While { cond, body, .. } => {
                     // A loop's `End` is never omitted (it jumps back).
                     c.actions += 2;
                     c.elements += self.action(&[*cond]) + 1;

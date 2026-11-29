@@ -58,7 +58,15 @@ impl<'a> Lowerer<'a> {
         self.blocks.pop().unwrap_or_default()
     }
 
+    /// Lowers one statement; what it emits is stamped with its position.
     pub fn stmt(&mut self, s: &overrust_syntax::ast::Stmt) {
+        let at = self.b.prog.origin(s.span, self.frame);
+        let outer = std::mem::replace(&mut self.cur_src, at);
+        self.stmt_at(s);
+        self.cur_src = outer;
+    }
+
+    fn stmt_at(&mut self, s: &overrust_syntax::ast::Stmt) {
         if s.doc.is_none() && !s.disabled {
             return self.stmt_kind(s);
         }
@@ -115,7 +123,11 @@ impl<'a> Lowerer<'a> {
                 let c = self.loop_cond(*cond);
                 let body = self.loop_body(body);
                 self.warn_if_no_wait(&body, s.span);
-                self.emit(Stmt::While { cond: c, body });
+                self.emit(Stmt::While {
+                    cond: c,
+                    body,
+                    src: Src::NONE,
+                });
                 self.end_loop();
             }
             StmtKind::Loop { body } => {
@@ -123,7 +135,11 @@ impl<'a> Lowerer<'a> {
                 self.begin_loop();
                 let body = self.loop_body(body);
                 self.warn_if_no_wait(&body, s.span);
-                self.emit(Stmt::While { cond: c, body });
+                self.emit(Stmt::While {
+                    cond: c,
+                    body,
+                    src: Src::NONE,
+                });
                 self.end_loop();
             }
             StmtKind::For {
@@ -809,6 +825,7 @@ impl<'a> Lowerer<'a> {
             then,
             elifs,
             els: else_block,
+            src: Src::NONE,
         });
     }
 
@@ -855,6 +872,7 @@ impl<'a> Lowerer<'a> {
                     stop,
                     step,
                     body,
+                    src: Src::NONE,
                 });
             }
             _ => {
@@ -909,6 +927,7 @@ impl<'a> Lowerer<'a> {
                     stop,
                     step,
                     body,
+                    src: Src::NONE,
                 });
             }
         }
@@ -995,6 +1014,7 @@ impl<'a> Lowerer<'a> {
                 stop,
                 step,
                 body,
+                src: Src::NONE,
             });
         }
         self.end_loop();
@@ -1073,6 +1093,7 @@ impl<'a> Lowerer<'a> {
                 then,
                 elifs: branches,
                 els: default,
+                src: Src::NONE,
             });
         }
         // Arm conditions reuse the scrutinee temp without `read_local`.

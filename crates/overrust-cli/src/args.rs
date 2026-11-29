@@ -30,6 +30,8 @@ pub(crate) struct Args {
     pub(crate) cmd: Command,
     pub(crate) input: PathBuf,
     pub(crate) output: Option<PathBuf>,
+    /// `--source-map FILE`.
+    pub(crate) source_map: Option<PathBuf>,
     pub(crate) opts: Options,
     pub(crate) color: Option<bool>,
     pub(crate) quiet: bool,
@@ -199,6 +201,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut cmd = None;
     let mut input = None;
     let mut output = None;
+    let mut source_map = None;
     let mut opts = Options::default();
     let mut color = None;
     let mut quiet = false;
@@ -216,6 +219,11 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 // `-o -` is standard output, as without `-o`.
                 output = (o != "-").then(|| PathBuf::from(o));
                 only.push(("-o", &[Command::Compile]));
+            }
+            "--source-map" => {
+                let o = it.next().ok_or("`--source-map` needs a file name")?;
+                source_map = Some(PathBuf::from(o));
+                only.push(("--source-map", &[Command::Compile]));
             }
             "--message-format" => {
                 json = match it.next().as_deref() {
@@ -312,6 +320,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         cmd,
         input,
         output,
+        source_map,
         opts,
         color,
         quiet,

@@ -52,13 +52,15 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
 ";
 
 const COMPILE: &str = "\
-overrust compile <FILE> [-o FILE] [OPTIONS]
+overrust compile <FILE> [-o FILE] [--source-map FILE] [OPTIONS]
 
 Compiles FILE to Workshop text, ready to paste in the game (Workshop >
 Paste Rule Set). Writes to standard output unless `-o` names a file.
 
 OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE (`-`: stdout)
+    --source-map <FILE>   Write where each output line came from to FILE,
+                          as JSON (see docs/source-maps.md)
 ";
 
 const CHECK: &str = "\

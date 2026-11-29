@@ -616,17 +616,20 @@ fn fold_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt
                 args,
                 disabled,
                 comment,
+                src,
             } => Stmt::Action {
                 id,
                 args: args.iter().map(|&a| f.fold(b, a)).collect(),
                 disabled,
                 comment,
+                src,
             },
             Stmt::If {
                 cond,
                 then,
                 elifs,
                 els,
+                src,
             } => Stmt::If {
                 cond: f.fold(b, cond),
                 then: fold_block(b, f, then),
@@ -635,10 +638,12 @@ fn fold_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt
                     .map(|(c, body)| (f.fold(b, c), fold_block(b, f, body)))
                     .collect(),
                 els: els.map(|e| fold_block(b, f, e)),
+                src,
             },
-            Stmt::While { cond, body } => Stmt::While {
+            Stmt::While { cond, body, src } => Stmt::While {
                 cond: f.fold(b, cond),
                 body: fold_block(b, f, body),
+                src,
             },
             Stmt::For {
                 player,
@@ -647,6 +652,7 @@ fn fold_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt
                 stop,
                 step,
                 body,
+                src,
             } => Stmt::For {
                 player: player.map(|p| f.fold(b, p)),
                 var,
@@ -654,6 +660,7 @@ fn fold_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt
                 stop: f.fold(b, stop),
                 step: f.fold(b, step),
                 body: fold_block(b, f, body),
+                src,
             },
         })
         .collect()
@@ -668,6 +675,7 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                 args,
                 disabled,
                 comment,
+                src,
             } => {
                 let args: Box<[ExprId]> = args.iter().map(|&a| f.fold(b, a)).collect();
                 let is_abort = id == b.sp.abort && !disabled;
@@ -676,6 +684,7 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                     args,
                     disabled,
                     comment,
+                    src,
                 });
                 if is_abort {
                     // Everything after an unconditional abort is dead.
@@ -687,6 +696,7 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                 then,
                 elifs,
                 els,
+                src,
             } => {
                 let mut branches: Vec<(ExprId, Vec<Stmt>)> = Vec::with_capacity(elifs.len() + 1);
                 let mut else_b = els.map(|e| opt_block(b, f, e));
@@ -746,6 +756,7 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                             args,
                             disabled: false,
                             comment: None,
+                            ..
                         },
                     ] = branches[0].1.as_slice()
                     && args.is_empty()
@@ -762,6 +773,7 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                         args: Box::new([branches[0].0]),
                         disabled: false,
                         comment: None,
+                        src,
                     });
                     continue;
                 }
@@ -771,15 +783,16 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                     then,
                     elifs: branches,
                     els: else_b,
+                    src,
                 });
             }
-            Stmt::While { cond, body } => {
+            Stmt::While { cond, body, src } => {
                 let cond = f.fold(b, cond);
                 if boolean(b, cond) == Some(false) {
                     continue;
                 }
                 let body = opt_block(b, f, body);
-                out.push(Stmt::While { cond, body });
+                out.push(Stmt::While { cond, body, src });
             }
             Stmt::For {
                 player,
@@ -788,6 +801,7 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                 stop,
                 step,
                 body,
+                src,
             } => {
                 let start = f.fold(b, start);
                 let stop = f.fold(b, stop);
@@ -801,6 +815,7 @@ fn opt_block(b: &mut Builder, f: &mut Folder<'_>, stmts: Vec<Stmt>) -> Vec<Stmt>
                     stop,
                     step,
                     body,
+                    src,
                 });
             }
         }

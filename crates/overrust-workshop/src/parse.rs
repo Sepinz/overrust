@@ -868,7 +868,7 @@ impl<'a, 'd> Parser<'a, 'd> {
             }
             self.implicit_ends |= !matches!(o, Open::Dead);
             let body = blocks.pop().unwrap_or_default();
-            if let Some(s) = close(o, body) {
+            if let Some(s) = close(o, body, self.b.prog.origin(sp, Src::NONE)) {
                 blocks.last_mut().expect("outer block").push(s);
             }
         }
@@ -876,6 +876,8 @@ impl<'a, 'd> Parser<'a, 'd> {
     }
 
     fn action(&mut self, blocks: &mut Vec<Vec<Stmt>>, open: &mut Vec<(Open, Span)>) -> R<()> {
+        let at = self.span(self.tok());
+        let at = self.b.prog.origin(at, Src::NONE);
         let comment = if self.peek() == T::Str && self.peek_at(1).t != T::Semi {
             Some(self.string_lit()?)
         } else {
@@ -944,6 +946,7 @@ impl<'a, 'd> Parser<'a, 'd> {
                             args: Box::new([]),
                             disabled: false,
                             comment: comment.map(Into::into),
+                            src: at,
                         });
                         return Ok(());
                     }
@@ -991,7 +994,7 @@ impl<'a, 'd> Parser<'a, 'd> {
                 blocks.push(Vec::new());
             }
             Stmt::Action { id, .. } if !disabled && id == sp_.end => {
-                let Some((o, _)) = open.pop() else {
+                let Some((o, opened)) = open.pop() else {
                     // The game writes these into its own exports (four
                     // snapshots of live modes, 2026-10-30) and keeps them.
                     self.diags.push(Diagnostic::warning(
@@ -1002,7 +1005,7 @@ impl<'a, 'd> Parser<'a, 'd> {
                     return Ok(());
                 };
                 let body = blocks.pop().unwrap_or_default();
-                if let Some(s) = close(o, body) {
+                if let Some(s) = close(o, body, self.b.prog.origin(opened, Src::NONE)) {
                     blocks.last_mut().expect("outer block").push(s);
                 }
             }
@@ -1012,6 +1015,7 @@ impl<'a, 'd> Parser<'a, 'd> {
                     args,
                     disabled,
                     comment: comment.map(Into::into),
+                    src: at,
                 });
             }
             other => blocks.last_mut().expect("block").push(other),
@@ -1047,6 +1051,7 @@ impl<'a, 'd> Parser<'a, 'd> {
                     args: args.into(),
                     disabled: false,
                     comment: None,
+                    src: Src::NONE,
                 });
             }
             self.lx.pos = save;
@@ -1112,6 +1117,7 @@ impl<'a, 'd> Parser<'a, 'd> {
             args: args.into(),
             disabled: false,
             comment: None,
+            src: Src::NONE,
         })
     }
 
@@ -1517,7 +1523,7 @@ fn var_scope(cat: &Catalog, ctx: Ctx) -> Scope {
     }
 }
 
-fn close(o: Open, body: Vec<Stmt>) -> Option<Stmt> {
+fn close(o: Open, body: Vec<Stmt>, src: Src) -> Option<Stmt> {
     Some(match o {
         Open::If {
             cond,
@@ -1540,9 +1546,10 @@ fn close(o: Open, body: Vec<Stmt>) -> Option<Stmt> {
                 then,
                 elifs,
                 els,
+                src,
             }
         }
-        Open::While(cond) => Stmt::While { cond, body },
+        Open::While(cond) => Stmt::While { cond, body, src },
         Open::For {
             player,
             var,
@@ -1556,6 +1563,7 @@ fn close(o: Open, body: Vec<Stmt>) -> Option<Stmt> {
             stop,
             step,
             body,
+            src,
         },
         Open::Dead => return None,
     })

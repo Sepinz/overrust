@@ -142,11 +142,23 @@ fn run(args: &Args) -> ExitCode {
                 eprintln!("error: cannot write output: {e}");
                 return ExitCode::from(2);
             }
+            if let Some(p) = &args.source_map {
+                let file = args
+                    .output
+                    .as_ref()
+                    .map_or("-".into(), |o| o.to_string_lossy().into_owned());
+                let map = json::source_map(&c.lines, &c.origins, &sm, &file);
+                if let Err(e) = std::fs::write(p, map) {
+                    eprintln!("error: cannot write `{}`: {e}", p.display());
+                    return ExitCode::from(2);
+                }
+            }
         }
         Command::Stats => print_stats(&c, start.elapsed()),
         Command::Cost => match cost::report(
             out,
             &rule_sources(&c, &sm),
+            &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
             args.seconds,
             &args.opts.goal.name(),
             args.opts.scenarios,
@@ -157,7 +169,11 @@ fn run(args: &Args) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
-        Command::Simulate => match simulate::report(out, args.seconds) {
+        Command::Simulate => match simulate::report(
+            out,
+            &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
+            args.seconds,
+        ) {
             Ok(r) => print!("{r}"),
             Err(e) => {
                 eprintln!("error: {e}");
@@ -282,6 +298,8 @@ fn from_ir(
             heaviest: Vec::new(),
             experimental: Vec::new(),
             rules: Vec::new(),
+            lines: Vec::new(),
+            origins: Vec::new(),
         };
     }
     let mut c = overrust_compiler::compile_program(prog, opts);
@@ -679,12 +697,48 @@ mod tests {
             .0
             .output
             .unwrap();
-        let r = simulate::report(&out, 1.0).unwrap();
+        let none = overrust_compiler::srcmap::SourceLines::default();
+        let r = simulate::report(&out, &none, 1.0).unwrap();
         assert!(
-            r.contains("Small Message({Player 0, Player 1, Player 2, Player 3}, hello)"),
+            r.contains("Small Message({Player 0, Player 1, Player 2, Player 3}, hello)\n"),
             "{r}"
         );
         assert!(r.contains("work: "), "{r}");
+    }
+
+    #[test]
+    fn simulate_names_source_lines_and_where_it_stopped() {
+        let src = "global n: Number = 0;\n\
+                   rule \"hi\" {\n    small_message(all_players(), \"hello\");\n}\n\
+                   rule \"spin\" {\n    while true {\n        n += 1;\n    }\n}\n";
+        let (c, sm) = overrust_compiler::compile_str("a.ovr", src, Options::default());
+        let out = c.output.clone().unwrap();
+        let lines = overrust_compiler::srcmap::SourceLines::new(&c, &sm);
+        let r = simulate::report(&out, &lines, 1.0).unwrap();
+        assert!(r.contains("hello)   [a.ovr:3]"), "{r}");
+        assert!(r.contains("stopped at 0.000s, in a.ovr:"), "{r}");
+    }
+
+    #[test]
+    fn cost_names_the_source_line_of_each_action() {
+        let src = "global n: Number = 0;\n\
+                   fn bump() {\n    n += 1;\n}\n\
+                   rule \"tick\" {\n    bump();\n    wait(0.016);\n    r#loop();\n}\n";
+        let (c, sm) = overrust_compiler::compile_str("a.ovr", src, Options::default());
+        let out = c.output.as_deref().unwrap();
+        let lines = overrust_compiler::srcmap::SourceLines::new(&c, &sm);
+        let r = cost::report(
+            out,
+            &rule_sources(&c, &sm),
+            &lines,
+            1.0,
+            "balanced",
+            Default::default(),
+        )
+        .unwrap();
+        // The inlined body names its line and the call; the wait its own.
+        assert!(r.contains("a.ovr:3 via a.ovr:6]"), "{r}");
+        assert!(r.contains("a.ovr:7]"), "{r}");
     }
 
     #[test]

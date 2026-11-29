@@ -1,12 +1,17 @@
 //! `overrust simulate`: run a compiled program in the simulator and print
-//! what it does to the game, then the work it took.
+//! what it does to the game, then the work it took. Each action names the
+//! source line it came from, when `lines` knows it.
 
+use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_syntax::Diagnostics;
+use overrust_workshop::Program;
+use overrust_workshop::ir::Src;
 use overrust_workshop::sim::{Config, Outcome, Stop, TICK, simulate};
 use std::fmt::Write;
 
-/// Simulates Workshop text and renders the report.
-pub fn report(text: &str, seconds: f64) -> Result<String, String> {
+/// Simulates Workshop text and renders the report. `lines` is the source
+/// of each line of `text` (empty when it is not known).
+pub fn report(text: &str, lines: &SourceLines, seconds: f64) -> Result<String, String> {
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
     if d.has_errors() {
@@ -16,10 +21,32 @@ pub fn report(text: &str, seconds: f64) -> Result<String, String> {
         ticks: (seconds / TICK).round().clamp(1.0, 1e7) as u32,
         ..Config::default()
     };
-    Ok(render(&simulate(&p, &cfg), &cfg))
+    let at = At {
+        p: &p,
+        lines,
+        index: LineIndex::new(text),
+    };
+    Ok(render(&simulate(&p, &cfg), &cfg, &at))
 }
 
-fn render(o: &Outcome, cfg: &Config) -> String {
+/// Source lines of the program's actions.
+struct At<'a> {
+    p: &'a Program,
+    lines: &'a SourceLines,
+    index: LineIndex,
+}
+
+impl At<'_> {
+    /// `main.ovr:4 via main.ovr:13`, or empty.
+    fn of(&self, src: Src) -> String {
+        self.p
+            .origin_of(src)
+            .map(|o| self.lines.describe(self.index.line(o.span.lo)))
+            .unwrap_or_default()
+    }
+}
+
+fn render(o: &Outcome, cfg: &Config, at: &At<'_>) -> String {
     let mut s = String::new();
     let _ = writeln!(
         s,
@@ -31,7 +58,13 @@ fn render(o: &Outcome, cfg: &Config) -> String {
     );
     const SHOWN: usize = 200;
     for e in o.effects.iter().take(SHOWN) {
-        let _ = writeln!(s, "{:>8.3}s  {}", f64::from(e.tick) * TICK, e.describe());
+        let _ = write!(s, "{:>8.3}s  {}", f64::from(e.tick) * TICK, e.describe());
+        match at.of(e.at) {
+            w if w.is_empty() => s.push('\n'),
+            w => {
+                let _ = writeln!(s, "   [{w}]");
+            }
+        }
     }
     if o.effects.len() > SHOWN {
         let _ = writeln!(s, "          ... and {} more", o.effects.len() - SHOWN);
@@ -50,12 +83,20 @@ fn render(o: &Outcome, cfg: &Config) -> String {
             ),
             Stop::CallDepth { tick } => ("subroutine calls nested too deeply".to_string(), tick),
             Stop::ResourceLimit { tick } => (
-                "the simulator's memory bound was reached (an array of more than 65536                  elements, or over a million actions on the game)"
+                "the simulator's memory bound was reached (an array of more than 65536 elements, or over a million actions on the game)"
                     .to_string(),
                 tick,
             ),
         };
-        let _ = writeln!(s, "\nstopped at {:.3}s: {why}", f64::from(tick) * TICK);
+        let place = match at.of(o.stopped_at) {
+            w if w.is_empty() => String::new(),
+            w => format!(", in {w}"),
+        };
+        let _ = writeln!(
+            s,
+            "\nstopped at {:.3}s{place}: {why}",
+            f64::from(tick) * TICK
+        );
     }
     // Names starting with `_` are the compiler's temporaries.
     let globals: Vec<_> = o

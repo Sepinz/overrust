@@ -21,7 +21,9 @@ use overrust_syntax::{
     DiagExt, Diagnostic, Diagnostics, FxHashMap, Interner, SourceMap, Span, Sym,
 };
 use overrust_workshop::build::Builder;
-use overrust_workshop::{EventHeader, Expr, ExprId, Rule, Special, Stmt, SubIdx, VarIdx, VarScope};
+use overrust_workshop::{
+    EventHeader, Expr, ExprId, Rule, Special, Src, Stmt, SubIdx, VarIdx, VarScope,
+};
 
 pub const MAX_VARS: usize = 128;
 pub const MAX_SUBROUTINES: usize = 128;
@@ -161,6 +163,12 @@ pub struct Lowerer<'a> {
     owner: u32,
     /// Statement position counter within the current body.
     pos: u32,
+    /// The source statement being lowered: what `emit` stamps on the
+    /// statements it produces (source maps).
+    pub(super) cur_src: Src,
+    /// The call an inlined function body is being lowered for: the parent
+    /// of the origins of its statements.
+    pub(super) frame: Src,
     /// Positions at which a yield (wait / subroutine call) was emitted.
     yields: Vec<u32>,
     lambda_depth: u32,
@@ -274,6 +282,8 @@ fn lower_impl(
         ctx: Context::Global,
         owner: 0,
         pos: 0,
+        cur_src: Src::NONE,
+        frame: Src::NONE,
         yields: Vec::new(),
         lambda_depth: 0,
         fn_exit: None,
@@ -387,7 +397,8 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    pub fn emit(&mut self, s: Stmt) {
+    pub fn emit(&mut self, mut s: Stmt) {
+        s.stamp(self.cur_src);
         self.pos += 1;
         self.touch_locals_in(&s);
         if let Some(b) = self.blocks.last_mut() {
@@ -1748,5 +1759,6 @@ pub fn action(id: overrust_catalog::ActionId, args: &[ExprId]) -> Stmt {
         args: args.into(),
         disabled: false,
         comment: None,
+        src: Src::NONE,
     }
 }

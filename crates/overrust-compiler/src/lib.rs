@@ -16,15 +16,17 @@ pub mod opt;
 mod outline;
 pub mod overpy;
 pub mod settings;
+pub mod srcmap;
 mod substitute;
 pub mod types;
 
 use overrust_syntax::ast::{Ast, ItemKind};
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, Interner, SourceMap, Span, parser};
 use overrust_workshop::count::{Counter, Counts, ELEMENT_LIMIT, count};
+use overrust_workshop::emit::emit_mapped;
 use overrust_workshop::sim::scenario::ScenarioSet;
 use overrust_workshop::sim::{Profile, envelope};
-use overrust_workshop::{EmitOptions, emit};
+use overrust_workshop::{EmitOptions, Origin, Src};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -109,6 +111,12 @@ pub struct Compilation {
     /// For each emitted rule, in order: its name and the source item it
     /// came from (`None` for generated rules).
     pub rules: Vec<(String, Option<Span>)>,
+    /// Source map: each line of `output` (0-based) that holds an action
+    /// with a known origin, and that origin, in output order. Empty for
+    /// OverPy input.
+    pub lines: Vec<(u32, Src)>,
+    /// The origins `lines` refers to (see [`overrust_workshop::Origin`]).
+    pub origins: Vec<Origin>,
 }
 
 const HEAVIEST: usize = 10;
@@ -200,6 +208,8 @@ pub fn compile(
             heaviest: Vec::new(),
             experimental: opts.experimental.enabled(),
             rules: Vec::new(),
+            lines: Vec::new(),
+            origins: Vec::new(),
         }
     };
     if diags.has_errors() {
@@ -257,7 +267,7 @@ pub fn compile(
             .with_help("run `overrust stats` to see which rules are heaviest"),
         );
     }
-    let output = emit(&prog, opts.emit);
+    let (output, lines) = emit_mapped(&prog, opts.emit);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
@@ -276,6 +286,8 @@ pub fn compile(
         heaviest,
         experimental: opts.experimental.enabled(),
         rules,
+        lines,
+        origins: std::mem::take(&mut prog.origins),
     }
 }
 
@@ -406,7 +418,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
             Span::DUMMY,
         ));
     }
-    let output = emit(&prog, opts.emit);
+    let (output, lines) = emit_mapped(&prog, opts.emit);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
@@ -424,6 +436,8 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         heaviest,
         experimental: opts.experimental.enabled(),
         rules,
+        lines,
+        origins: std::mem::take(&mut prog.origins),
     }
 }
 

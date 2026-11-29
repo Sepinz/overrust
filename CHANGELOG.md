@@ -5,6 +5,25 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
+## [Unreleased]
+
+### Tools
+
+* `compile --source-map FILE` writes where each line of the Workshop
+  output came from, as JSON (`docs/source-maps.md`). Actions map to the
+  statement they were compiled from, through optimisation, with the chain
+  of calls an inlined function's code came through; compiled Workshop
+  text maps to its input's lines.
+* `cost` names the source line of each of the costliest actions
+  (`main.ovr:4 via main.ovr:13` for inlined code), not only its rule.
+* `simulate` names the source line of each action on the game, and where
+  a run that stopped was (the loop that never waits, for instance).
+
+### Fixes
+
+* `simulate`'s message for the simulator's memory bound had a run of
+  spaces in the middle.
+
 ## [0.1.0] - 2026-11-29
 
 The first public alpha. Requires Rust 1.88 to build from source.

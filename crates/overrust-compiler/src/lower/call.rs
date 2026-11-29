@@ -801,6 +801,8 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.inline_stack.push(fi);
+        // The body's statements are inlined into the current statement.
+        let saved_frame = std::mem::replace(&mut self.frame, self.cur_src);
         let ret_ty = f.ret.as_ref().map(|t| self.resolve_type(t));
         let mut result = (self.b.null(), Type::VOID);
         let stmts = &f.body.stmts;
@@ -815,6 +817,10 @@ impl<'a> Lowerer<'a> {
         } else {
             for (i, s) in stmts.iter().enumerate() {
                 let last = i + 1 == stmts.len();
+                // A tail value is lowered here, not by `stmt`: it comes
+                // from this statement too.
+                let at = self.b.prog.origin(s.span, self.frame);
+                let outer = std::mem::replace(&mut self.cur_src, at);
                 match &s.kind {
                     overrust_syntax::ast::StmtKind::Expr(e) if last && ret_ty.is_some() => {
                         result = self.expr(*e, ret_ty);
@@ -831,6 +837,7 @@ impl<'a> Lowerer<'a> {
                     overrust_syntax::ast::StmtKind::Return(None) => {}
                     _ => self.stmt(s),
                 }
+                self.cur_src = outer;
             }
         }
         self.fn_exit = saved_exit;
@@ -849,6 +856,7 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.inline_stack.pop();
+        self.frame = saved_frame;
         // Close the callee scope (ends parameter live ranges).
         self.pop_scope();
         self.scopes = saved_scopes;
@@ -874,6 +882,8 @@ impl<'a> Lowerer<'a> {
         let mut ends_with_value = false;
         for (i, s) in stmts.iter().enumerate() {
             let last = i + 1 == stmts.len();
+            let at = self.b.prog.origin(s.span, self.frame);
+            let outer = std::mem::replace(&mut self.cur_src, at);
             let tail = match (&s.kind, ret) {
                 (StmtKind::Expr(e), Some(_)) if last => Some(self.expr(*e, ret_ty)),
                 (StmtKind::If { .. }, Some(_)) if last && is_value_if(s) => {
@@ -894,6 +904,7 @@ impl<'a> Lowerer<'a> {
                     self.stmt(s);
                 }
             }
+            self.cur_src = outer;
         }
         let ends_in_break = matches!(
             self.blocks.last().and_then(|b| b.last()),
@@ -904,7 +915,11 @@ impl<'a> Lowerer<'a> {
         }
         let body = self.blocks.pop().unwrap_or_default();
         let cond = self.b.bool(true);
-        self.emit(Stmt::While { cond, body });
+        self.emit(Stmt::While {
+            cond,
+            body,
+            src: Src::NONE,
+        });
         match ret {
             Some((l, rt)) if ends_with_value => (self.read_local(l), rt),
             _ => (self.b.null(), Type::VOID),

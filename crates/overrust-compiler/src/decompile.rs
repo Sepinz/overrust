@@ -504,6 +504,7 @@ impl Decomp<'_> {
                 args,
                 disabled,
                 comment,
+                ..
             } => {
                 let kind = self.action(*id, args);
                 return Some(a::Stmt {
@@ -518,6 +519,7 @@ impl Decomp<'_> {
                 then,
                 elifs,
                 els,
+                ..
             } if elifs.is_empty()
                 && els.is_none()
                 && matches!(self.prog.expr(*cond), Expr::Value(t, _) if *t == self.sp.r#true)
@@ -531,6 +533,7 @@ impl Decomp<'_> {
                 then,
                 elifs,
                 els,
+                ..
             } => {
                 let mut tail: Option<a::Else> = els.as_ref().map(|b| a::Else::Block(self.block(b)));
                 for (c, b) in elifs.iter().rev() {
@@ -556,7 +559,7 @@ impl Decomp<'_> {
                     els: tail,
                 }
             }
-            Stmt::While { cond, body } => {
+            Stmt::While { cond, body, .. } => {
                 let cond = self.expr(*cond, Some(Ty::BOOL));
                 self.loops += 1;
                 let body = self.block(body);
@@ -570,6 +573,7 @@ impl Decomp<'_> {
                 stop,
                 step,
                 body,
+                ..
             } => {
                 let (bind, name) = match player {
                     None => (a::ForBind::Global, self.globals[var.0 as usize]),

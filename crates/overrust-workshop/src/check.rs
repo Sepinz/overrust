@@ -116,6 +116,7 @@ fn stmt_exprs(stmts: &[Stmt], out: &mut Vec<ExprId>) {
                 then,
                 elifs,
                 els,
+                ..
             } => {
                 out.push(*cond);
                 stmt_exprs(then, out);
@@ -127,7 +128,7 @@ fn stmt_exprs(stmts: &[Stmt], out: &mut Vec<ExprId>) {
                     stmt_exprs(b, out);
                 }
             }
-            Stmt::While { cond, body } => {
+            Stmt::While { cond, body, .. } => {
                 out.push(*cond);
                 stmt_exprs(body, out);
             }

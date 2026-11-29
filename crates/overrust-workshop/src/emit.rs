@@ -29,15 +29,36 @@ impl Default for EmitOptions {
 }
 
 pub fn emit(p: &Program, opts: EmitOptions) -> String {
+    emit_mapped(p, opts).0
+}
+
+/// Emits the program, and for each output line that holds an action with
+/// a known source position, that line (0-based) and the position, in
+/// output order. `If`, `Else If`, `Else` and `End` lines take the position
+/// of the statement they belong to.
+pub fn emit_mapped(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>) {
     let mut e = Emitter {
         p,
         cat: catalog(),
         sp: Special::get(),
         out: String::with_capacity(p.exprs.len() * 16 + 4096),
         opts,
+        marks: Vec::new(),
     };
     e.program();
-    e.out
+    let Emitter { out, marks, .. } = e;
+    // Byte offsets to line numbers, in one pass: marks are in order.
+    let mut lines = Vec::with_capacity(marks.len());
+    let (mut line, mut at) = (0u32, 0usize);
+    for (offset, src) in marks {
+        line += out.as_bytes()[at..offset]
+            .iter()
+            .filter(|&&b| b == b'\n')
+            .count() as u32;
+        at = offset;
+        lines.push((line, src));
+    }
+    (out, lines)
 }
 
 /// Emits a single expression (used by tests, the decompiler and diagnostics).
@@ -48,6 +69,7 @@ pub fn emit_expr(p: &Program, id: ExprId, opts: EmitOptions) -> String {
         sp: Special::get(),
         out: String::new(),
         opts,
+        marks: Vec::new(),
     };
     e.expr(id);
     e.out
@@ -59,6 +81,8 @@ struct Emitter<'a> {
     sp: &'static Special,
     out: String,
     opts: EmitOptions,
+    /// Output offsets where a line from a known source position starts.
+    marks: Vec<(usize, Src)>,
 }
 
 /// Writes a number the way the Workshop accepts it.
@@ -251,14 +275,23 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    fn end(&mut self, depth: usize, tail: bool) {
+    /// Notes that the line about to be written comes from `src`.
+    fn mark(&mut self, src: Src) {
+        if !src.is_none() {
+            self.marks.push((self.out.len(), src));
+        }
+    }
+
+    fn end(&mut self, depth: usize, tail: bool, src: Src) {
         if !tail {
+            self.mark(src);
             self.tabs(depth);
             self.out.push_str("End;\n");
         }
     }
 
-    fn simple_action(&mut self, name: &str, args: &[ExprId], depth: usize) {
+    fn simple_action(&mut self, name: &str, args: &[ExprId], depth: usize, src: Src) {
+        self.mark(src);
         self.tabs(depth);
         self.out.push_str(name);
         self.out.push('(');
@@ -273,12 +306,14 @@ impl<'a> Emitter<'a> {
                 args,
                 disabled,
                 comment,
+                src,
             } => {
                 if let Some(c) = comment {
                     self.tabs(depth);
                     write_text(&mut self.out, c);
                     self.out.push('\n');
                 }
+                self.mark(*src);
                 self.tabs(depth);
                 if *disabled {
                     self.out.push_str("disabled ");
@@ -299,28 +334,30 @@ impl<'a> Emitter<'a> {
                 then,
                 elifs,
                 els,
+                src,
             } => {
                 let (n, has_else) = (elifs.len(), els.is_some());
-                self.simple_action("If", &[*cond], depth);
+                self.simple_action("If", &[*cond], depth, *src);
                 self.block(then, depth + 1, tail && n == 0 && !has_else);
                 for (k, (c, b)) in elifs.iter().enumerate() {
-                    self.simple_action("Else If", &[*c], depth);
+                    self.simple_action("Else If", &[*c], depth, *src);
                     self.block(b, depth + 1, tail && k + 1 == n && !has_else);
                 }
                 if let Some(b) = els {
+                    self.mark(*src);
                     self.tabs(depth);
                     self.out.push_str("Else;\n");
                     self.block(b, depth + 1, tail);
                 }
-                self.end(depth, tail);
+                self.end(depth, tail, *src);
             }
-            Stmt::While { cond, body } => {
-                self.simple_action("While", &[*cond], depth);
+            Stmt::While { cond, body, src } => {
+                self.simple_action("While", &[*cond], depth, *src);
                 // A loop body is never the rule's tail: its end loops back.
                 self.block(body, depth + 1, false);
                 // A loop's `End` jumps back to its start: never omitted
                 // (check A7 verified only `If`/`Else`).
-                self.end(depth, false);
+                self.end(depth, false, *src);
             }
             Stmt::For {
                 player,
@@ -329,7 +366,9 @@ impl<'a> Emitter<'a> {
                 stop,
                 step,
                 body,
+                src,
             } => {
+                self.mark(*src);
                 self.tabs(depth);
                 match player {
                     Some(p) => {
@@ -351,7 +390,7 @@ impl<'a> Emitter<'a> {
                 self.block(body, depth + 1, false);
                 // A loop's `End` jumps back to its start: never omitted
                 // (check A7 verified only `If`/`Else`).
-                self.end(depth, false);
+                self.end(depth, false, *src);
             }
         }
     }

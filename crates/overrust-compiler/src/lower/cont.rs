@@ -14,6 +14,7 @@
 //! When several branches fall through, each gets its own copy of `rest`.
 
 use overrust_catalog::ActionId;
+use overrust_workshop::ir::Src;
 use overrust_workshop::ir::Stmt;
 
 /// Rewrites a loop body so it contains no `Continue` for that loop. Inner
@@ -49,6 +50,7 @@ fn split_if(s: Stmt, rest: Vec<Stmt>, cont: ActionId) -> (Stmt, bool) {
         then,
         elifs,
         els,
+        ..
     } = s
     else {
         unreachable!("split_if is only called on If")
@@ -78,6 +80,7 @@ fn split_if(s: Stmt, rest: Vec<Stmt>, cont: ActionId) -> (Stmt, bool) {
         then,
         elifs: conds.into_iter().zip(branches).collect(),
         els,
+        src: Src::NONE,
     };
     (stmt, falls)
 }

@@ -12,10 +12,11 @@
 
 use overrust_catalog::catalog;
 use overrust_compiler::condorder;
+use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::EmitOptions;
 use overrust_workshop::emit::emit_expr;
-use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Stmt};
+use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Src, Stmt};
 use overrust_workshop::sim::scenario::{Scenario, ScenarioSet};
 use overrust_workshop::sim::{Outcome, Profile, TICK, profile};
 use std::fmt::Write;
@@ -29,11 +30,28 @@ const TOP: usize = 10;
 
 /// Where each rule came from in the source (`file:line`), by rule index;
 /// empty when unknown.
-struct Places(Vec<String>);
+/// Where rules and actions of the report came from in the source.
+struct Places<'a> {
+    /// Each rule's `file:line`, by index.
+    rules: Vec<String>,
+    /// The source of each line of the compiled text, when it is the text
+    /// these rules were read from.
+    lines: Option<&'a SourceLines>,
+    index: LineIndex,
+}
 
-impl Places {
+impl Places<'_> {
     fn of(&self, i: usize) -> &str {
-        self.0.get(i).map_or("", String::as_str)
+        self.rules.get(i).map_or("", String::as_str)
+    }
+
+    /// An entry's own source (`main.ovr:4 via main.ovr:13`), or its rule's.
+    fn entry(&self, p: &Program, i: usize, src: Src) -> String {
+        let line = p.origin_of(src).map(|o| self.index.line(o.span.lo));
+        match line.and_then(|l| self.lines.map(|ls| ls.describe(l))) {
+            Some(d) if !d.is_empty() => format!(", {d}"),
+            _ => self.note(i),
+        }
     }
 
     /// The place as a suffix for a bracketed note: `, file:line`.
@@ -60,6 +78,7 @@ struct Run {
 pub fn report(
     text: &str,
     sources: &[(String, String)],
+    lines: &SourceLines,
     seconds: f64,
     goal: &str,
     set: ScenarioSet,
@@ -71,11 +90,15 @@ pub fn report(
     }
     let fits = sources.len() == p.rules.len()
         && sources.iter().zip(&p.rules).all(|((n, _), r)| *n == r.name);
-    let places = Places(if fits {
-        sources.iter().map(|(_, at)| at.clone()).collect()
-    } else {
-        Vec::new()
-    });
+    let places = Places {
+        rules: if fits {
+            sources.iter().map(|(_, at)| at.clone()).collect()
+        } else {
+            Vec::new()
+        },
+        lines: fits.then_some(lines),
+        index: LineIndex::new(text),
+    };
     let ticks = (seconds / TICK).round().clamp(1.0, 1e7) as u32;
     let runs: Vec<Run> = set
         .list()
@@ -256,14 +279,14 @@ fn actions(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
             continue;
         }
         let labels = entry_labels(p, &r.actions);
-        for (j, label) in labels.iter().enumerate() {
+        for (j, (label, src)) in labels.iter().enumerate() {
             let best = heaviest(runs, |run| {
                 let n = *run.profile.counts.get(i)?.get(j)? as f64 / run.seconds;
                 let v = *run.profile.values.get(i)?.get(j)? as f64 / run.seconds;
                 (n > 0.0).then_some((units(n, v), (n, v)))
             });
             if let Some((u, t, k)) = best {
-                rows.push((u, t, k, i, j, label.clone()));
+                rows.push((u, t, k, i, j, label.clone(), *src));
             }
         }
     }
@@ -276,7 +299,7 @@ fn actions(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
         "\ncostliest actions, per second in their heaviest scenario\n  {:<22} {:>4} {:>9} {:>9} {:>9}  action",
         "rule", "#", "work", "runs", "values"
     );
-    for (u, (n, v), k, i, j, label) in rows.into_iter().take(TOP) {
+    for (u, (n, v), k, i, j, label, src) in rows.into_iter().take(TOP) {
         let _ = writeln!(
             s,
             "  {:<22} {:>4} {u:>9.1} {n:>9.1} {v:>9.1}  {}   [{}{}]",
@@ -284,7 +307,7 @@ fn actions(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
             j + 1,
             short(&label, 60),
             runs[k].scenario.name,
-            places.note(i)
+            places.entry(p, i, src)
         );
     }
 }
@@ -459,54 +482,59 @@ fn text(p: &Program, e: ExprId) -> String {
 }
 
 /// A label for each entry of an action list, in profile order.
-fn entry_labels(p: &Program, stmts: &[Stmt]) -> Vec<String> {
-    fn go(p: &Program, stmts: &[Stmt], out: &mut Vec<String>) {
+fn entry_labels(p: &Program, stmts: &[Stmt]) -> Vec<(String, Src)> {
+    fn go(p: &Program, stmts: &[Stmt], out: &mut Vec<(String, Src)>) {
         let c = catalog();
         for s in stmts {
             match s {
                 Stmt::Action { disabled: true, .. } => {}
-                Stmt::Action { id, args, .. } => {
+                Stmt::Action { id, args, src, .. } => {
                     let a: Vec<String> = args.iter().map(|&x| text(p, x)).collect();
-                    out.push(format!("{}({})", c.action(*id).wname, a.join(", ")));
+                    out.push((format!("{}({})", c.action(*id).wname, a.join(", ")), *src));
                 }
                 Stmt::If {
                     cond,
                     then,
                     elifs,
                     els,
+                    src,
                 } => {
-                    out.push(format!("If({})", text(p, *cond)));
+                    out.push((format!("If({})", text(p, *cond)), *src));
                     go(p, then, out);
                     for (e, b) in elifs {
-                        out.push(format!("Else If({})", text(p, *e)));
+                        out.push((format!("Else If({})", text(p, *e)), *src));
                         go(p, b, out);
                     }
                     if let Some(b) = els {
-                        out.push("Else".into());
+                        out.push(("Else".into(), *src));
                         go(p, b, out);
                     }
-                    out.push("End".into());
+                    out.push(("End".into(), *src));
                 }
-                Stmt::While { cond, body } => {
-                    out.push(format!("While({})", text(p, *cond)));
+                Stmt::While { cond, body, src } => {
+                    out.push((format!("While({})", text(p, *cond)), *src));
                     go(p, body, out);
-                    out.push("End (While)".into());
+                    out.push(("End (While)".into(), *src));
                 }
                 Stmt::For {
                     start,
                     stop,
                     step,
                     body,
+                    src,
                     ..
                 } => {
-                    out.push(format!(
-                        "For({}, {}, {})",
-                        text(p, *start),
-                        text(p, *stop),
-                        text(p, *step)
+                    out.push((
+                        format!(
+                            "For({}, {}, {})",
+                            text(p, *start),
+                            text(p, *stop),
+                            text(p, *step)
+                        ),
+                        *src,
                     ));
                     go(p, body, out);
-                    out.push("End (For)".into());
+                    out.push(("End (For)".into(), *src));
                 }
             }
         }
@@ -558,11 +586,21 @@ rule("Poll")
             ("Every player".to_string(), "poll.ovr:1".to_string()),
             ("Poll".to_string(), "poll.ovr:3".to_string()),
         ];
-        let r = report(SRC, &sources, 5.0, "balanced", ScenarioSet::default()).expect("report");
+        let none = SourceLines::default();
+        let r = report(
+            SRC,
+            &sources,
+            &none,
+            5.0,
+            "balanced",
+            ScenarioSet::default(),
+        )
+        .expect("report");
         assert!(r.contains("poll.ovr:3"), "{r}");
         // A list that does not match the rules is ignored.
         let wrong = [("Other".to_string(), "x.ovr:1".to_string())];
-        let r2 = report(SRC, &wrong, 5.0, "balanced", ScenarioSet::default()).expect("report");
+        let r2 =
+            report(SRC, &wrong, &none, 5.0, "balanced", ScenarioSet::default()).expect("report");
         assert!(!r2.contains("x.ovr:1"));
         for want in [
             "skirmish",

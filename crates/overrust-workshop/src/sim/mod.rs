@@ -30,7 +30,7 @@ mod strings;
 pub mod value;
 mod world;
 
-use crate::ir::{EventHeader, Program};
+use crate::ir::{EventHeader, Program, Src};
 use crate::special::Special;
 use eval::Op;
 use exec::{Ins, Thread, Turn, Wait};
@@ -111,6 +111,8 @@ pub struct Effect {
     pub tick: u32,
     pub action: ActionId,
     pub args: Vec<Value>,
+    /// The origin of the action (see [`crate::ir::Src`]): never compared.
+    pub at: Src,
 }
 
 impl Effect {
@@ -234,6 +236,9 @@ pub struct Outcome {
     /// Final value of every named player variable, per player.
     pub players: Vec<Vec<(String, Value)>>,
     pub stop: Option<Stop>,
+    /// The origin of the instruction that was running when the run
+    /// stopped (`Src::NONE` if it did not stop, or the origin is unknown).
+    pub stopped_at: Src,
     pub cost: Cost,
     /// Work per rule, by rule index (subroutines are rules too).
     pub rules: Vec<RuleWork>,
@@ -376,6 +381,8 @@ pub(crate) struct Sim<'p> {
     elems: Vec<(Value, usize)>,
     /// Flattened action lists.
     code: Vec<Vec<Ins<'p>>>,
+    /// The origin of each instruction of `code`.
+    srcs: Vec<Vec<Src>>,
     /// Action list of each rule (by rule index) and subroutine (by slot).
     rule_code: Vec<Option<usize>>,
     subs: Vec<Option<usize>>,
@@ -611,6 +618,7 @@ impl<'p> Sim<'p> {
             pvars: vec![Vec::new(); cfg.players.len().min(255)],
             elems: Vec::new(),
             code: Vec::new(),
+            srcs: Vec::new(),
             rule_code: Vec::new(),
             subs: Vec::new(),
             start_requests: Vec::new(),
@@ -641,8 +649,9 @@ impl<'p> Sim<'p> {
                 continue;
             }
             let at = s.code.len();
-            s.code
-                .push(exec::flatten(&r.actions, sp.r#break, sp.r#continue));
+            let (code, srcs) = exec::flatten(&r.actions, sp.r#break, sp.r#continue);
+            s.code.push(code);
+            s.srcs.push(srcs);
             s.rule_code.push(Some(at));
             s.code_rule.push(ri);
             if let EventHeader::Subroutine(i) = r.event {
@@ -1061,14 +1070,29 @@ impl<'p> Sim<'p> {
                 })
             })
             .collect();
+        let stopped_at = if self.stop.is_some() {
+            self.here()
+        } else {
+            Src::NONE
+        };
         Outcome {
             effects: self.effects,
             globals,
             players,
+            stopped_at,
             stop: self.stop,
             cost: self.cost,
             rules: self.work,
         }
+    }
+
+    /// The origin of the instruction running (or that ran last).
+    pub(crate) fn here(&self) -> Src {
+        self.srcs
+            .get(self.entry.0)
+            .and_then(|c| c.get(self.entry.1))
+            .copied()
+            .unwrap_or(Src::NONE)
     }
 }
 

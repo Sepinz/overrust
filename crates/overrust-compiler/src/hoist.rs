@@ -43,6 +43,7 @@ use overrust_syntax::intern::FxBuild;
 
 type FxHashSet<T> = std::collections::HashSet<T, FxBuild>;
 use overrust_workshop::count::Counter;
+use overrust_workshop::ir::Src;
 use overrust_workshop::ir::{Expr, ExprId, Program, Stmt, VarIdx, VarScope};
 use overrust_workshop::sim::Profile;
 use std::sync::OnceLock;
@@ -425,6 +426,7 @@ fn occurrences(
             then,
             elifs,
             els,
+            ..
         } => {
             add(*cond, r.runs, looped, out);
             let blocks = std::iter::once(then)
@@ -441,7 +443,7 @@ fn occurrences(
                 add(*c, r.runs, looped, out);
             }
         }
-        Stmt::While { cond, body } => {
+        Stmt::While { cond, body, .. } => {
             add(*cond, r.runs + r.iters, true, out);
             body_occ(p, body, r, idx, out);
         }
@@ -541,6 +543,7 @@ fn replace_stmt(p: &mut Program, s: &mut Stmt, target: ExprId, with: ExprId) {
             then,
             elifs,
             els,
+            ..
         } => {
             r(p, cond);
             then.iter_mut()
@@ -553,7 +556,7 @@ fn replace_stmt(p: &mut Program, s: &mut Stmt, target: ExprId, with: ExprId) {
                 b.iter_mut().for_each(|s| replace_stmt(p, s, target, with));
             }
         }
-        Stmt::While { cond, body } => {
+        Stmt::While { cond, body, .. } => {
             r(p, cond);
             body.iter_mut()
                 .for_each(|s| replace_stmt(p, s, target, with));
@@ -696,6 +699,7 @@ impl Pass {
                     args: Box::new([target, e]),
                     disabled: false,
                     comment: None,
+                    src: Src::NONE,
                 },
             );
             let (low, high) = runs.get(first).map_or((0, 0), |r| (r.runs, r.entries));

@@ -49,6 +49,7 @@ impl Jumps {
             args: Box::new([]),
             disabled: true,
             comment: Some(format!("{MARK}L{id}").into()),
+            src: Src::NONE,
         }
     }
 
@@ -85,6 +86,7 @@ impl Lower<'_> {
             args: Box::new([z]),
             disabled: false,
             comment: Some(format!("{MARK}{kind}{id}").into()),
+            src: Src::NONE,
         }
     }
 
@@ -111,6 +113,7 @@ impl Lower<'_> {
                     args: Box::new([c, z]),
                     disabled: false,
                     comment: Some(format!("{MARK}C{id}").into()),
+                    src: Src::NONE,
                 });
                 true
             }
@@ -237,6 +240,7 @@ impl Lower<'_> {
             then: body,
             elifs: vec![],
             els: None,
+            src: Src::NONE,
         });
         out.push(Jumps::marker(end));
     }
