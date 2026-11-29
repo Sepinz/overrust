@@ -392,6 +392,7 @@ impl<'a> Lowerer<'a> {
                 Some((self.b.null(), Type::VOID))
             }
             Callee::Value(v) => {
+                self.check_event_value(f, name_span);
                 let ret = self.refine_return(v, f, &tys, &extra);
                 Some((self.b.value(v, &out), ret))
             }
@@ -601,6 +602,7 @@ impl<'a> Lowerer<'a> {
             return (self.b.null(), Type::ERROR);
         };
         if let Some((b, decl)) = self.lookup_decl(id.sym) {
+            self.read_decls.extend(decl);
             self.note_binding(id, b, decl);
         } else if let Some(r) = self.items.get(&id.sym).copied() {
             self.note_item(id.span, r);
@@ -935,4 +937,76 @@ impl Lowerer<'_> {
         let v = self.sp.if_then_else;
         (self.b.value(v, &[c, t, f]), ty)
     }
+}
+
+impl Lowerer<'_> {
+    /// A value of a player event used where the event does not give it:
+    /// E0504 in a global rule (the game refuses the paste), W0508 in a
+    /// player rule of another event (it reads as null, 0 or false).
+    fn check_event_value(&mut self, f: &'static Func, span: Span) {
+        use overrust_workshop::check::{EVENT_VALUES, events_of};
+        let Some(ev) = self.rule_event else { return };
+        if !EVENT_VALUES.contains(&f.ident) {
+            return;
+        }
+        let event = self.cat.event(ev);
+        if event.ident == "ongoing_global" {
+            let why = if f.ident == "event_player" {
+                "a global rule has no event player".to_string()
+            } else {
+                "it has a value only in some player events".to_string()
+            };
+            self.err(
+                "E0504",
+                format!("`{}` is not allowed in a global rule: {why}", f.ident),
+                span,
+            )
+            .with_note(
+                "the game refuses to paste a mode that uses it in an `Ongoing - Global` rule",
+            )
+            .with_help("use a player rule (`on each_player(...)`), or pass the player in");
+            return;
+        }
+        let Some(defined) = events_of(f.ident) else {
+            return;
+        };
+        if defined.contains(&event.ident) {
+            return;
+        }
+        let reads = match f.ret.base {
+            overrust_catalog::BaseTy::Number => "0",
+            overrust_catalog::BaseTy::Bool => "false",
+            _ => "null",
+        };
+        let names: Vec<_> = defined.iter().map(|e| on_name(e)).collect();
+        self.warn(
+            "W0508",
+            format!(
+                "`{}` has no value in an `on {}` rule: it reads as {reads}",
+                f.ident,
+                on_name(event.ident)
+            ),
+            span,
+        )
+        .with_note(format!(
+            "it has a value in {}",
+            names
+                .iter()
+                .map(|n| format!("`on {n}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+}
+
+/// An event as written after `on`: `player_joined_match` is `joined`.
+fn on_name(ident: &str) -> &str {
+    match ident {
+        "player_earned_elimination" => return "elimination",
+        "player_dealt_final_blow" => return "final_blow",
+        _ => {}
+    }
+    let s = ident.strip_prefix("ongoing_").unwrap_or(ident);
+    let s = s.strip_prefix("player_").unwrap_or(s);
+    s.strip_suffix("_match").unwrap_or(s)
 }

@@ -128,6 +128,7 @@ impl<'a> Lowerer<'a> {
 
     pub fn name_expr(&mut self, ident: Ident, expected: Option<Type>) -> (ExprId, Type) {
         if let Some((b, decl)) = self.lookup_decl(ident.sym) {
+            self.read_decls.extend(decl);
             self.note_binding(ident, b, decl);
             return match b {
                 Binding::Local(id) => (self.read_local(id), self.locals[id as usize].ty),

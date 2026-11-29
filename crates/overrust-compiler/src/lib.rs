@@ -280,8 +280,13 @@ pub fn compile(
 
 /// E0504: a value of a player event (`Event Player`, `Victim`, ...) in an
 /// `Ongoing - Global` rule. The game refuses to paste such a mode.
+/// Lowering reports these where the value is written; this backstop on the
+/// final IR catches any that reach a global rule another way.
 fn check_event_values(lowered: &lower::Lowered, diags: &mut Diagnostics) {
     use overrust_workshop::check::event_values_in_global_rule;
+    if diags.list.iter().any(|d| d.code == "E0504") {
+        return;
+    }
     for rule in &lowered.rules {
         for v in event_values_in_global_rule(&lowered.b.prog, rule) {
             let name = overrust_catalog::catalog().value(v).ident;

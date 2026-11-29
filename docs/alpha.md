@@ -47,9 +47,13 @@ building eight modes, real-world Workshop exports) and by me.
 * Event values in an event that lacks them (`event_damage()` in
   `on each_player`) pass without a warning. Only `Ongoing - Global` is
   checked (E0504), and E0504 points at the rule rather than the value.
-* A local that is set but never read is still stored, with no warning.
-* Globals initialised to `null`, `""` or a value that folds to 0 get an
-  initialiser rule they do not need.
+* ~~A local that is set but never read is still stored, with no warning.~~
+  Done: W0108, and the store is dropped.
+* Globals initialised to `null`, `""` or `false` still get an initialiser
+  rule. A zero initialiser is already skipped (in-game check A2). Skipping
+  the others would assume that a variable's starting 0 behaves like those
+  values everywhere it is used. That is not checked, so it waits for the
+  in-game qualification (package G).
 
 ### 3. Language gaps that stop competitor users
 
@@ -117,7 +121,7 @@ Documented as limitations, not hidden:
 | # | Package | Done when |
 |---|---|---|
 | A | Import compatibility | The nine real-world modes and the OverPy corpus import; comments and disabled code survive a decompile; fixtures in the test suite |
-| B | Correctness | Simulator joins once; event-value warnings with precise spans; dead stores dropped; no useless initialisers |
+| B | Correctness | Simulator joins once; event-value warnings with precise spans; dead stores dropped (done; null/"" initialisers wait for G) |
 | C | Language | Subroutine parameters and returns, early `return`, `match` expressions, 2D assignment, attribute and escape fixes, structs |
 | D | Checked output | Settings names validated; game strings listed and checked; extensions checked |
 | E | Developer experience | Generated API reference, full language guide, diagnostic and CLI fixes, JSON diagnostics, README refreshed |

@@ -365,7 +365,16 @@ impl Pass<'_> {
         let (Some(u), Some(local)) = (self.uses.get(l), self.locals.get(l)) else {
             return false;
         };
-        if u.refs != 1 || u.reads != 1 || local.pinned || local.removed {
+        if u.refs != 1 || local.pinned || local.removed {
+            return false;
+        }
+        if u.reads == 0 {
+            // A dead store (W0108): Workshop values have no side effects,
+            // so the assignment can go whatever it computes.
+            self.locals[l].removed = true;
+            return true;
+        }
+        if u.reads != 1 {
             return false;
         }
         let mut reads = Vec::new();
@@ -453,5 +462,12 @@ mod tests {
             "let d = distance_between(host_player(), vector(1, 2, 3));\nwhile a < d { a += 1; }",
         );
         assert!(!out.contains("While(Global.a < Distance Between("), "{out}");
+    }
+
+    #[test]
+    fn a_local_never_read_is_not_stored() {
+        let out = compile("let d = distance_between(host_player(), vector(1, 2, 3));\na = 1;");
+        assert!(!out.contains("Distance Between("), "{out}");
+        assert!(out.contains("Global.a = 1;"), "{out}");
     }
 }

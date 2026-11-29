@@ -14,6 +14,24 @@ error[E0448]: `wait` takes 2 arguments
   |
   = note: signature: wait(time: Number = .., behavior: WaitBehavior = ..)
 
+error[E0504]: `event_player` is not allowed in a global rule: a global rule has no event player
+ --> args.err.ovr:3:14
+  |
+3 |     teleport(event_player());
+  |              ^^^^^^^^^^^^
+  |
+  = note: the game refuses to paste a mode that uses it in an `Ongoing - Global` rule
+  = help: use a player rule (`on each_player(...)`), or pass the player in
+
+error[E0504]: `event_player` is not allowed in a global rule: a global rule has no event player
+ --> args.err.ovr:4:19
+  |
+4 |     small_message(event_player(), "x", wrong: 1);
+  |                   ^^^^^^^^^^^^
+  |
+  = note: the game refuses to paste a mode that uses it in an `Ongoing - Global` rule
+  = help: use a player rule (`on each_player(...)`), or pass the player in
+
 error[E0447]: `small_message` has no parameter named `wrong`
  --> args.err.ovr:4:40
   |

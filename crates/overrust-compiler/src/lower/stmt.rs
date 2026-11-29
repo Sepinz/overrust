@@ -704,6 +704,8 @@ impl<'a> Lowerer<'a> {
                 let step = self.for_step(step);
                 let l = self.new_local(var.sym, Type::NUMBER);
                 self.bind_at(var, Binding::Local(l), false);
+                // A counting loop need not read its index: no W0108.
+                self.read_decls.insert(var.span);
                 let body = self.loop_body(body);
                 let (player, v) = self.for_var(l);
                 self.touch_local(l);
@@ -751,6 +753,7 @@ impl<'a> Lowerer<'a> {
                 let elem = self.b.value(via, &[arr, ir]);
                 self.push_scope();
                 self.bind_at(var, Binding::Value(elem, at.elem()), false);
+                self.read_decls.insert(var.span);
                 let body = self.loop_body(body);
                 // `elem` reads `__i` (and `__iter`) without `read_local`.
                 self.touch_local(i);

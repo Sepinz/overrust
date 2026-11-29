@@ -322,6 +322,11 @@ struct Instance {
     period: u32,
     /// A `Player Died` rule: it fires when the world kills its player.
     died: bool,
+    /// A `Player Joined Match` rule: it fires once, at the start (every
+    /// simulated player is there from the start and never leaves).
+    once: bool,
+    /// The `once` event has fired.
+    spent: bool,
     thread: Option<Thread>,
 }
 
@@ -676,6 +681,8 @@ impl<'p> Sim<'p> {
                 latched: false,
                 period: self.event_period,
                 died: false,
+                once: false,
+                spent: false,
                 thread: None,
             };
             match &r.event {
@@ -685,6 +692,10 @@ impl<'p> Sim<'p> {
                     team,
                     player,
                 } => {
+                    if Some(*event) == rare[4] {
+                        // Nobody leaves the simulated match.
+                        continue;
+                    }
                     let fires = (Some(*event) != each).then_some(u64::from(event.0) * 7919);
                     if fires.is_some() && self.event_period == 0 {
                         continue;
@@ -697,6 +708,7 @@ impl<'p> Sim<'p> {
                             }
                             x.fires = fires.map(|f| f + k as u64 * 104_729);
                             x.died = Some(*event) == rare[0];
+                            x.once = Some(*event) == rare[3];
                             out.push(x);
                         }
                     }
@@ -808,6 +820,8 @@ impl<'p> Sim<'p> {
         let mut th = inst.thread.take();
         let fired = if inst.died {
             inst.ev.is_some_and(|k| self.died_now[usize::from(k)])
+        } else if inst.once {
+            !std::mem::replace(&mut inst.spent, true)
         } else {
             self.event_fires(spread, inst.period)
         };

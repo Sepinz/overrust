@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 /// `Event Player` in an `Ongoing - Global` rule ("The 'Event Player' value
 /// is not allowed inside a rule with an 'Ongoing - Global' event", seen
 /// 2026-11-29); the others are assumed to be refused the same way.
-const EVENT_VALUES: &[&str] = &[
+pub const EVENT_VALUES: &[&str] = &[
     "event_player",
     "attacker",
     "victim",
@@ -22,6 +22,48 @@ const EVENT_VALUES: &[&str] = &[
     "event_ability",
     "event_direction",
 ];
+
+const DAMAGE: &[&str] = &[
+    "player_dealt_damage",
+    "player_took_damage",
+    "player_died",
+    "player_earned_elimination",
+    "player_dealt_final_blow",
+];
+const HEALING: &[&str] = &["player_dealt_healing", "player_received_healing"];
+const DAMAGE_KNOCKBACK: &[&str] = &[
+    "player_dealt_damage",
+    "player_took_damage",
+    "player_died",
+    "player_earned_elimination",
+    "player_dealt_final_blow",
+    "player_dealt_knockback",
+    "player_received_knockback",
+];
+const ANY_HIT: &[&str] = &[
+    "player_dealt_damage",
+    "player_took_damage",
+    "player_died",
+    "player_earned_elimination",
+    "player_dealt_final_blow",
+    "player_dealt_healing",
+    "player_received_healing",
+    "player_dealt_knockback",
+    "player_received_knockback",
+];
+
+/// The player events in which an event value has a meaning, for the values
+/// tied to an event (all but `Event Player`, which every player rule has).
+/// Elsewhere the simulator reads it as null, 0 or false.
+pub fn events_of(ident: &str) -> Option<&'static [&'static str]> {
+    Some(match ident {
+        "attacker" | "victim" | "event_direction" => DAMAGE_KNOCKBACK,
+        "healer" | "healee" | "event_healing" | "event_was_health_pack" => HEALING,
+        "event_damage" | "event_was_critical_hit" | "event_was_environment" => DAMAGE,
+        "event_ability" => ANY_HIT,
+        _ => return None,
+    })
+}
 
 fn event_values() -> &'static [ValueId] {
     static V: OnceLock<Vec<ValueId>> = OnceLock::new();

@@ -122,6 +122,9 @@ pub(crate) enum Op {
     /// events listed (A10: in `Player Took Damage`, `Victim` is the event
     /// player), an oracle elsewhere.
     Role(&'static [&'static str]),
+    /// A value of a player event (`Event Damage`, ...): modelled in the
+    /// events listed, null, 0 or false elsewhere (`check::events_of`).
+    EventValue(&'static [&'static str]),
     Players(Life),
     CountPlayers(Life),
     IsAlive,
@@ -310,6 +313,18 @@ pub(crate) fn ops() -> &'static [Op] {
             let id = c.must_value(ident);
             t[id.0 as usize] = op;
         }
+        for ident in [
+            "event_damage",
+            "event_healing",
+            "event_was_critical_hit",
+            "event_was_health_pack",
+            "event_was_environment",
+            "event_ability",
+            "event_direction",
+        ] {
+            let events = crate::check::events_of(ident).expect("an event value");
+            t[c.must_value(ident).0 as usize] = Op::EventValue(events);
+        }
         for (k, (value, _)) in CREATIONS.iter().enumerate() {
             t[c.must_value(value).0 as usize] = Op::Last(k as u8);
         }
@@ -448,7 +463,22 @@ impl Sim<'_> {
                 if let Some(p) = ev.filter(|_| self.running_event_in(events)) {
                     return Value::Player(p);
                 }
+                let defined = crate::check::events_of(self.cat.value(v).ident);
+                if defined.is_some_and(|d| !self.running_event_in(d)) {
+                    return Value::Null;
+                }
                 self.oracle_typed(v, &[], ev)
+            }
+            Op::EventValue(events) => {
+                if self.running_event_in(events) {
+                    return self.oracle_typed(v, &[], ev);
+                }
+                match self.cat.value(v).ret.base {
+                    BaseTy::Number => Value::Num(0.0),
+                    BaseTy::Bool => Value::Bool(false),
+                    BaseTy::Vector => Value::Vector([0.0; 3]),
+                    _ => Value::Null,
+                }
             }
             Op::Str(op) => {
                 let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();

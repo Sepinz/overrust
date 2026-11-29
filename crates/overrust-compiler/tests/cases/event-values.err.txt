@@ -1,0 +1,25 @@
+error[E0504]: `event_damage` is not allowed in a global rule: it has a value only in some player events
+ --> event-values.err.ovr:5:9
+  |
+5 |     g = event_damage();
+  |         ^^^^^^^^^^^^
+  |
+  = note: the game refuses to paste a mode that uses it in an `Ongoing - Global` rule
+  = help: use a player rule (`on each_player(...)`), or pass the player in
+
+warning[W0508]: `healer` has no value in an `on died` rule: it reads as null
+  --> event-values.err.ovr:11:25
+   |
+11 |     event_player().hp = healer().hp;
+   |                         ^^^^^^
+   |
+   = note: it has a value in `on dealt_healing`, `on received_healing`
+
+warning[W0108]: unused variable `unused`
+ --> event-values.err.ovr:9:9
+  |
+9 |     let unused = 1;
+  |         ^^^^^^
+  |
+  = help: it is never read; remove it, or name it `_unused` if that is deliberate
+

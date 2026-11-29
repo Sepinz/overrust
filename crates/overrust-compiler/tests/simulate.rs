@@ -17,7 +17,7 @@ use overrust_compiler::experimental::{Experimental, FLAGS};
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::sim::scenario::by_name;
-use overrust_workshop::sim::{Config, Outcome, simulate};
+use overrust_workshop::sim::{Config, Outcome, Value, simulate};
 use overrust_workshop::{EmitOptions, parse_workshop};
 use std::path::{Path, PathBuf};
 
@@ -336,4 +336,33 @@ fn behaviour_checks_pass_in_every_mode() {
 "
         )
     );
+}
+
+#[test]
+fn a_joined_rule_runs_once_per_player_and_a_left_rule_never() {
+    let src = "global joins: Number = 0;\nglobal lefts: Number = 0;\nplayer mine: Number = 0;\n\
+        rule \"j\" on joined {\n    joins += 1;\n    event_player().mine += 1;\n}\n\
+        rule \"l\" on left {\n    lefts += 1;\n}\n";
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list));
+    for (world, cfg) in worlds() {
+        let o = run_in(&out, &cfg);
+        let global = |n: &str| {
+            o.globals
+                .iter()
+                .find(|(g, _)| g == n)
+                .map(|(_, v)| v.clone())
+        };
+        let players = cfg.players.len() as f64;
+        assert!(
+            matches!(global("joins"), Some(Value::Num(n)) if n == players),
+            "{world}: joins = {:?}, players = {players}",
+            global("joins")
+        );
+        assert!(
+            matches!(global("lefts"), Some(Value::Num(n)) if n == 0.0),
+            "{world}: lefts = {:?}",
+            global("lefts")
+        );
+    }
 }

@@ -7,6 +7,14 @@ error[E0459]: recursive call to `f`
   = note: functions are inlined; recursion is not supported
   = help: use a loop, or a `#[subroutine]` with explicit state
 
+warning[W0108]: unused variable `x`
+ --> recursion.err.ovr:1:6
+  |
+1 | fn f(x: Number) -> Number { f(x) }
+  |      ^
+  |
+  = help: it is never read; remove it, or name it `_x` if that is deliberate
+
 warning[W0101]: loop body never waits
  --> recursion.err.ovr:4:5
   |
@@ -15,4 +23,12 @@ warning[W0101]: loop body never waits
   |
   = note: a Workshop loop that runs many iterations without `wait()` can crash the server
   = help: add `wait(0.016)` if the loop may iterate more than a few hundred times
+
+warning[W0108]: unused variable `y`
+ --> recursion.err.ovr:3:9
+  |
+3 |     let y = f(1);
+  |         ^
+  |
+  = help: it is never read; remove it, or name it `_y` if that is deliberate
 

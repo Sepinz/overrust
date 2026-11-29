@@ -139,7 +139,8 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
-| E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). |
+| E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
+| W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on ongoing`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |
 
 ## Workshop text (parser and decompiler)
 
@@ -231,6 +232,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0105 | empty match |
 | W0106 | a subroutine called from player and global rules keeps a local across a wait in a global variable, shared by every player running it |
 | W0107 | a `for` range with a step of 0 never ends |
+| W0108 | unused variable: a `let` that is never read. Name it `_x` to silence it. |
 
 ## Notes on selected codes
 

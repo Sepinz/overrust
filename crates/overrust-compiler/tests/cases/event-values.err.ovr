@@ -1,0 +1,12 @@
+global g: Number = 0;
+player hp: Number = 0;
+
+rule "global" {
+    g = event_damage();
+}
+
+rule "wrong event" on died(team: All, player: All) {
+    let unused = 1;
+    let _quiet = 2;
+    event_player().hp = healer().hp;
+}

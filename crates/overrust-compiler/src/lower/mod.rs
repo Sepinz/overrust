@@ -155,6 +155,11 @@ pub struct Lowerer<'a> {
     in_condition: bool,
     /// Whether the current body is a subroutine (affects `return`).
     in_subroutine: bool,
+    /// The event of the rule being lowered (None in subroutines, whose
+    /// callers are unknown): event values are checked against it.
+    pub(crate) rule_event: Option<overrust_catalog::EventId>,
+    /// Declarations (by span) of the names read so far, for W0108.
+    pub(crate) read_decls: std::collections::HashSet<Span>,
     pub rules: Vec<Rule>,
     owner_counter: u32,
     /// Start positions of the loops currently being lowered.
@@ -248,6 +253,8 @@ fn lower_impl(
         loop_depth: 0,
         in_condition: false,
         in_subroutine: false,
+        rule_event: None,
+        read_decls: Default::default(),
         rules: Vec::new(),
         owner_counter: 0,
         loop_starts: Vec::new(),
@@ -362,7 +369,20 @@ impl<'a> Lowerer<'a> {
     /// ephemeral if no yield point falls inside that range.
     pub fn pop_scope(&mut self) {
         if let Some(scope) = self.scopes.pop() {
-            for (_, b, _) in scope {
+            for (sym, b, span) in scope {
+                if let Some(span) = span
+                    && !matches!(b, Binding::Lambda { .. })
+                    && !self.read_decls.contains(&span)
+                {
+                    let n = self.name(sym).to_string();
+                    // Once per declaration, however often it is inlined.
+                    if self.read_decls.insert(span) && !n.starts_with('_') {
+                        self.warn("W0108", format!("unused variable `{n}`"), span)
+                            .with_help(format!(
+                                "it is never read; remove it, or name it `_{n}` if that is deliberate"
+                            ));
+                    }
+                }
                 if let Binding::Local(id) = b {
                     let l = &self.locals[id as usize];
                     let (start, end) = (l.start, l.end);
@@ -1296,6 +1316,11 @@ impl<'a> Lowerer<'a> {
             };
             self.begin_body(ctx);
             self.in_subroutine = false;
+            self.rule_event = match &header {
+                EventHeader::Player { event, .. } => Some(*event),
+                EventHeader::Global(e) => Some(*e),
+                EventHeader::Subroutine(_) => None,
+            };
             let conditions = match r.cond {
                 Some(c) => self.lower_conditions(c),
                 None => Vec::new(),
@@ -1405,6 +1430,7 @@ impl<'a> Lowerer<'a> {
             let ctx = self.fns[fi].ctx;
             self.begin_body(ctx);
             self.in_subroutine = true;
+            self.rule_event = None;
             let first = self.locals.len();
             self.block(&f.body);
             let actions = self.end_body();
