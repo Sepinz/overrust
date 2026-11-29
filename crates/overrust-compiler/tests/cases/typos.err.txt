@@ -1,0 +1,24 @@
+error[E0100]: expected `{`, found `=`
+ --> typos.err.ovr:5:20
+  |
+5 | rule "when" when a = 1 {
+  |                    ^ `=` assigns
+  |
+  = help: to compare, write `==`
+
+error[E0100]: expected `{`, found `=`
+ --> typos.err.ovr:6:10
+  |
+6 |     if a = 2 {
+  |          ^ `=` assigns
+  |
+  = help: to compare, write `==`
+
+error[E0100]: expected `{`, found `=`
+ --> typos.err.ovr:9:13
+  |
+9 |     while a = 4 {
+  |             ^ `=` assigns
+  |
+  = help: to compare, write `==`
+

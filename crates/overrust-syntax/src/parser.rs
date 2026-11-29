@@ -509,7 +509,7 @@ impl<'a> Parser<'a> {
             None
         };
         let cond = if self.eat(Tok::KwWhen) {
-            Some(self.parse_expr())
+            Some(self.parse_cond())
         } else {
             None
         };
@@ -691,7 +691,7 @@ impl<'a> Parser<'a> {
             Tok::KwIf => return self.parse_if_stmt(),
             Tok::KwWhile => {
                 self.bump();
-                let cond = self.parse_expr();
+                let cond = self.parse_cond();
                 let body = self.parse_block()?;
                 StmtKind::While { cond, body }
             }
@@ -806,7 +806,7 @@ impl<'a> Parser<'a> {
 
     fn parse_if_stmt(&mut self) -> Option<Stmt> {
         let start = self.bump().span; // `if`
-        let cond = self.parse_expr();
+        let cond = self.parse_cond();
         let then = self.parse_block()?;
         let els = if self.eat(Tok::KwElse) {
             if self.peek() == Tok::KwIf {
@@ -915,6 +915,36 @@ impl<'a> Parser<'a> {
 
     pub fn parse_expr(&mut self) -> ExprId {
         self.parse_expr_bp(0)
+    }
+
+    /// The condition of `when`, `if` or `while`. `a = 1` there is a
+    /// mistyped comparison: reported once, and read as `a == 1` so the
+    /// rest of the file still parses.
+    fn parse_cond(&mut self) -> ExprId {
+        let lhs = self.parse_expr();
+        if self.peek() != Tok::Eq {
+            return lhs;
+        }
+        let eq = self.bump().span;
+        // Recovered on the spot, so not a panic: later errors still show.
+        if !self.panicking {
+            self.errors += 1;
+            self.diags.push(
+                Diagnostic::error("E0100", "expected `{`, found `=`", eq)
+                    .with_label("`=` assigns")
+                    .with_help("to compare, write `==`"),
+            );
+        }
+        let rhs = self.parse_expr();
+        let span = self.ast.expr(lhs).span.to(self.ast.expr(rhs).span);
+        self.alloc(
+            ExprKind::Binary {
+                op: BinOp::Eq,
+                lhs,
+                rhs,
+            },
+            span,
+        )
     }
 
     fn binop(&self) -> Option<(BinOp, u8, u8)> {
@@ -1201,7 +1231,7 @@ impl<'a> Parser<'a> {
             }
             Tok::KwIf => {
                 self.bump();
-                let cond = self.parse_expr();
+                let cond = self.parse_cond();
                 let then = self.parse_block_expr();
                 let els = if self.eat(Tok::KwElse) {
                     if self.peek() == Tok::KwIf {

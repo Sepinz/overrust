@@ -1,0 +1,9 @@
+// Format arguments counted from 1 and reported once; an unknown constant
+// lists the variants when the enum is small.
+rule "format" {
+    small_message(all_players(), format!("{} and {} and {}", 1));
+}
+
+rule "variant" {
+    create_hud_text(all_players(), "x", location: HudLocation::Middle);
+}

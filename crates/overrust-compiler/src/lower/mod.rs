@@ -110,6 +110,27 @@ pub enum Binding {
     },
 }
 
+/// Short names for rule events (`rule "x" on died`), and the catalog
+/// event each one stands for.
+pub const EVENT_ALIASES: &[(&str, &str)] = &[
+    ("global", "ongoing_global"),
+    ("ongoing", "ongoing_global"),
+    ("each_player", "ongoing_each_player"),
+    ("player", "ongoing_each_player"),
+    ("elimination", "player_earned_elimination"),
+    ("final_blow", "player_dealt_final_blow"),
+    ("dealt_damage", "player_dealt_damage"),
+    ("took_damage", "player_took_damage"),
+    ("died", "player_died"),
+    ("death", "player_died"),
+    ("dealt_healing", "player_dealt_healing"),
+    ("received_healing", "player_received_healing"),
+    ("joined", "player_joined_match"),
+    ("left", "player_left_match"),
+    ("dealt_knockback", "player_dealt_knockback"),
+    ("received_knockback", "player_received_knockback"),
+];
+
 pub struct Lowerer<'a> {
     pub cat: &'static Catalog,
     pub sp: &'static Special,
@@ -368,8 +389,71 @@ impl<'a> Lowerer<'a> {
 
     pub fn emit(&mut self, s: Stmt) {
         self.pos += 1;
+        self.touch_locals_in(&s);
         if let Some(b) = self.blocks.last_mut() {
             b.push(s);
+        }
+    }
+
+    /// Keeps every local that `s` reads live up to `s`. A value can be
+    /// computed into a local well before the statement that uses it is
+    /// emitted: in `f(0) + f(1)` with an early-returning `f`, both results
+    /// are read by the one statement after both calls, so their locals must
+    /// not share a slot.
+    fn touch_locals_in(&mut self, s: &Stmt) {
+        let mut stack: Vec<ExprId> = match s {
+            Stmt::Action { args, .. } => args.to_vec(),
+            Stmt::If { cond, elifs, .. } => {
+                let mut v = vec![*cond];
+                v.extend(elifs.iter().map(|(c, _)| *c));
+                v
+            }
+            Stmt::While { cond, .. } => vec![*cond],
+            Stmt::For {
+                player,
+                start,
+                stop,
+                step,
+                ..
+            } => {
+                let mut v = vec![*start, *stop, *step];
+                v.extend(*player);
+                v
+            }
+        };
+        let mut seen: std::collections::HashSet<ExprId> = std::collections::HashSet::new();
+        while let Some(id) = stack.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            match self.b.get(id) {
+                Expr::Global(v) | Expr::VarRef(_, v) => self.touch_virtual(*v),
+                Expr::Player(p, v) => {
+                    let (p, v) = (*p, *v);
+                    stack.push(p);
+                    self.touch_virtual(v);
+                }
+                Expr::Value(_, args) => stack.extend(args.iter().copied()),
+                _ => {}
+            }
+        }
+    }
+
+    /// `touch_local` for a variable index that may be a local's, keeping
+    /// its ephemeral flag right if the longer range now crosses a wait.
+    fn touch_virtual(&mut self, v: VarIdx) {
+        if v.0 < VIRTUAL_BASE || v.0 == u16::MAX {
+            return;
+        }
+        let id = u32::from(v.0 - VIRTUAL_BASE);
+        if id as usize >= self.locals.len() {
+            return;
+        }
+        self.touch_local(id);
+        let l = &self.locals[id as usize];
+        let (start, end) = (l.start, l.end);
+        if l.ephemeral && self.yields.iter().any(|&y| y >= start && y < end) {
+            self.locals[id as usize].ephemeral = false;
         }
     }
 
@@ -1217,22 +1301,10 @@ impl<'a> Lowerer<'a> {
     // --------------------------------------------------------------- rules
 
     pub fn event_alias(name: &str) -> &str {
-        match name {
-            "global" | "ongoing" => "ongoing_global",
-            "each_player" | "player" => "ongoing_each_player",
-            "elimination" => "player_earned_elimination",
-            "final_blow" => "player_dealt_final_blow",
-            "dealt_damage" => "player_dealt_damage",
-            "took_damage" => "player_took_damage",
-            "died" | "death" => "player_died",
-            "dealt_healing" => "player_dealt_healing",
-            "received_healing" => "player_received_healing",
-            "joined" => "player_joined_match",
-            "left" => "player_left_match",
-            "dealt_knockback" => "player_dealt_knockback",
-            "received_knockback" => "player_received_knockback",
-            other => other,
-        }
+        EVENT_ALIASES
+            .iter()
+            .find(|(alias, _)| *alias == name)
+            .map_or(name, |(_, ev)| ev)
     }
 
     fn event_id(&self, r: &RuleDecl) -> Option<EventId> {
@@ -1297,7 +1369,9 @@ impl<'a> Lowerer<'a> {
         let Some(eid) = self.event_id(r) else {
             let ev = r.event.as_ref().unwrap();
             let n = self.name(ev.name.sym).to_string();
-            let cands: Vec<&str> = self.cat.events.iter().map(|e| e.ident).collect();
+            let cands: Vec<&str> = (self.cat.events.iter().map(|e| e.ident))
+                .chain(EVENT_ALIASES.iter().map(|(a, _)| *a))
+                .collect();
             let s = suggest(&n, cands);
             let d = self.err("E0320", format!("unknown event `{n}`"), ev.name.span);
             if let Some(s) = s {

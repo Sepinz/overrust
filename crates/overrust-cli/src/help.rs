@@ -1,0 +1,206 @@
+//! Help texts: `overrust --help`, `overrust help <command>` and
+//! `overrust <command> --help`.
+
+pub const USAGE: &str = "\
+overrust - a Rust-inspired language for the Overwatch Workshop
+
+USAGE:
+    overrust <COMMAND> <FILE> [OPTIONS]
+    overrust help <COMMAND>
+
+COMMANDS:
+    compile   Compile to Workshop text (stdout, or -o FILE)
+    check     Report diagnostics only
+    stats     Compile and print element counts, variable use and timings
+    simulate  Compile and run in the simulator
+    cost      Profile elements, simulated work and server load
+    fmt       Format source files
+    decompile Turn Workshop text (as copied from the game) into OverRust
+    migrate   Translate an OverPy project into OverRust
+    compare   Run two programs in the simulator and report the first
+              difference in what they do
+    lsp       Run the language server (editors start this)
+
+FILE is OverRust (.ovr), Workshop text (.ow, .txt, .workshop) or OverPy
+(.opy). `-` reads standard input (OverRust or Workshop text).
+
+Run `overrust help <COMMAND>` for the options of a command.
+
+GLOBAL OPTIONS:
+    -h, --help            Show help
+    -V, --version         Show the version
+";
+
+const BUILD_OPTIONS: &str = "\
+    --no-opt              Disable optimisations
+    --goal <GOAL>         What optimisations may trade elements for:
+                          size (fewest elements), balanced (default),
+                          speed (least work), or a number: elements one
+                          simulated action per second is worth
+    --scenario <LIST>     Simulated games profile-guided decisions use:
+                          duel, skirmish, full, brawl or all
+                          (comma-separated; default skirmish,full,brawl)
+    --verbose-syntax      Emit function-call syntax instead of infix
+    --portable            Output other Workshop tools also read (every
+                          `End` written, no `^=`); a few more elements
+    --experimental <LIST> Enable optimisations that rely on game behaviour
+                          not yet verified in game (comma-separated, or
+                          `all`; see `overrust --experimental help`)
+    --color <WHEN>        auto | always | never (default: auto)
+    --message-format <F>  human (default) or json: one JSON object per
+                          diagnostic and line on stderr
+    -q, --quiet           Suppress warnings
+";
+
+const COMPILE: &str = "\
+overrust compile <FILE> [-o FILE] [OPTIONS]
+
+Compiles FILE to Workshop text, ready to paste in the game (Workshop >
+Paste Rule Set). Writes to standard output unless `-o` names a file.
+
+OPTIONS:
+    -o, --output <FILE>   Write Workshop text to FILE (`-`: stdout)
+";
+
+const CHECK: &str = "\
+overrust check <FILE> [OPTIONS]
+
+Compiles FILE and reports its diagnostics, writing nothing else. The exit
+status is 1 when there is an error.
+
+OPTIONS:
+";
+
+const STATS: &str = "\
+overrust stats <FILE> [OPTIONS]
+
+Compiles FILE and prints its element counts (against the game's limit),
+the variables used, the heaviest rules and the time each phase took.
+
+OPTIONS:
+";
+
+const SIMULATE: &str = "\
+overrust simulate <FILE> [--seconds N] [OPTIONS]
+
+Compiles FILE and runs it in the simulator: prints every action on the
+game (messages, HUDs, ...), the final variables and the work done per
+tick. The simulator models the Workshop, not the whole game.
+
+OPTIONS:
+    --seconds <N>         How long to run (default 10)
+";
+
+const COST: &str = "\
+overrust cost <FILE> [--seconds N] [--scenario LIST] [OPTIONS]
+
+Profiles FILE: its elements, the simulated work in each scenario and the
+server load, kept apart; the costliest rules, conditions and actions; and
+suggested changes.
+
+OPTIONS:
+    --seconds <N>         How long each scenario runs (default 10)
+";
+
+const FMT: &str = "\
+overrust fmt [--check] <FILE>...
+
+Formats OverRust source files in place. Comments are kept.
+
+OPTIONS:
+    --check               Only list the files that are not formatted
+                          (exit status 1 if any)
+    -                     As a FILE: format stdin to stdout
+";
+
+const DECOMPILE: &str = "\
+overrust decompile <FILE> [-o FILE]
+
+Turns Workshop text, as the game copies it, into OverRust source. `-`
+reads standard input.
+
+OPTIONS:
+    -o, --output <FILE>   Write the source to FILE (default: stdout)
+";
+
+const MIGRATE: &str = "\
+overrust migrate <FILE.opy> [-o FILE]
+
+Translates an OverPy project (its main file) into OverRust source. What
+the program does is kept; OverPy macros are expanded. `compile file.opy`
+builds an OverPy project directly, without migrating.
+
+OPTIONS:
+    -o, --output <FILE>   Write the source to FILE (default: stdout)
+";
+
+const COMPARE: &str = "\
+overrust compare <FILE> <FILE> [OPTIONS]
+
+Runs two programs (in any of the input languages) in the simulator and
+reports the first difference in what they do. Workshop text runs as it
+is; source files are optimised unless `--no-opt`.
+
+OPTIONS:
+    --seconds <N>         How long each scenario runs (default 10)
+    --scenario <LIST>     duel, skirmish, full, brawl or all (default all)
+    --no-opt              Compile source files without optimising
+";
+
+const LSP: &str = "\
+overrust lsp
+
+Runs the language server on stdin and stdout. Editors start it; see
+editors/vscode.
+";
+
+/// The help for `cmd` (also accepting its aliases), or `None` for an
+/// unknown command.
+pub fn command(cmd: &str) -> Option<String> {
+    let (text, build) = match cmd {
+        "compile" | "c" => (COMPILE, true),
+        "check" => (CHECK, true),
+        "stats" => (STATS, true),
+        "simulate" | "sim" => (SIMULATE, true),
+        "cost" => (COST, true),
+        "fmt" => (FMT, false),
+        "decompile" => (DECOMPILE, false),
+        "migrate" => (MIGRATE, false),
+        "compare" => (COMPARE, false),
+        "lsp" => (LSP, false),
+        _ => return None,
+    };
+    let mut s = String::from(text);
+    if build {
+        s.push_str(BUILD_OPTIONS);
+    }
+    s.push_str("    -h, --help            Show this help\n");
+    Some(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_command_in_the_usage_has_help() {
+        let cmds = USAGE
+            .split("COMMANDS:")
+            .nth(1)
+            .and_then(|s| s.split("\n\n").next())
+            .unwrap();
+        let mut n = 0;
+        for line in cmds.lines() {
+            if let Some(name) = line.strip_prefix("    ").and_then(|l| l.split(' ').next()) {
+                if name.is_empty() {
+                    continue;
+                }
+                n += 1;
+                let h = command(name).unwrap_or_else(|| panic!("no help for `{name}`"));
+                assert!(h.starts_with(&format!("overrust {name}")), "{name}");
+            }
+        }
+        assert_eq!(n, 10);
+        assert!(command("nope").is_none());
+    }
+}

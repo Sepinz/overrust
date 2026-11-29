@@ -212,7 +212,7 @@ Release build, Windows, one run each (not yet a rigorous benchmark):
 | `features.ovr` | 50 | ~1 ms | 143 elements |
 | `bench/gen/big.ovr` (generated) | 16,500 | ~18 ms | 1,502 rules, 87,605 elements; 2 pooled slots for 1,500 locals |
 
-Binary size: 1.53 MB on Windows (`lto = "fat"`, `strip`), of which the language server is 183 KB.
+Binary size: 1.97 MB on Windows (`lto = "fat"`, `strip`), of which the language server is 183 KB.
 
 ## Needs in-game verification (human)
 

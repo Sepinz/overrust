@@ -1,0 +1,8 @@
+// Misspelt names get a suggestion: an event short name, and a constant
+// with two letters swapped.
+rule "event" on dyed {
+}
+
+rule "variant" {
+    create_hud_text(all_players(), "x", location: HudLocation::Rigth);
+}

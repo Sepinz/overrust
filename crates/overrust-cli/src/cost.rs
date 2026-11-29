@@ -105,7 +105,7 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], goal: &str) {
     let _ = writeln!(s, "goal: {goal}");
     let _ = writeln!(
         s,
-        "elements {elements}   static count (OverRust's model; check I5 compares it with the editor)\n"
+        "elements {elements}   as the game's editor counts them\n"
     );
     let _ = write!(s, "simulated work per second  ");
     for r in runs {
@@ -136,7 +136,7 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], goal: &str) {
     });
     let _ = writeln!(
         s,
-        "server load                not estimated: needs the runtime calibration (verify/runtime/)"
+        "server load                not estimated yet: the game's Server Load is still to be measured (verify/runtime/)"
     );
     for r in runs {
         let _ = writeln!(
@@ -205,7 +205,7 @@ fn rules(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
     }
     let _ = writeln!(
         s,
-        "  (work = actions + {VALUE_WEIGHT} x values, a first estimate pending calibration)"
+        "  (work = actions + {VALUE_WEIGHT} x values; the weight is an estimate until server load is measured in game)"
     );
 }
 

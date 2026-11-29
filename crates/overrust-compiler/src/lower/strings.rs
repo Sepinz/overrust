@@ -64,6 +64,8 @@ impl<'a> Lowerer<'a> {
         let mut pieces = Vec::new();
         let mut buf = String::new();
         let mut next = 0usize;
+        // E0433 once per format string.
+        let mut missing = false;
         let mut chars = fmt.chars().peekable();
         while let Some(c) = chars.next() {
             match c {
@@ -113,9 +115,30 @@ impl<'a> Lowerer<'a> {
                                 used[i] = true;
                                 pieces.push(Piece::Arg(e));
                             }
-                            None => {
-                                self.err("E0433", format!("format string references argument {i}, but only {} were given", lowered.len()), fmt_span);
+                            // An argument that failed to lower was reported.
+                            None if i < lowered.len() => {}
+                            None if !missing => {
+                                missing = true;
+                                let n = lowered.len();
+                                let given = match n {
+                                    0 => "no arguments were given".to_string(),
+                                    1 => "only 1 argument was given".to_string(),
+                                    n => format!("only {n} arguments were given"),
+                                };
+                                self.err(
+                                    "E0433",
+                                    format!(
+                                        "format string uses argument {} (counting from 1), but {given}",
+                                        i + 1
+                                    ),
+                                    fmt_span,
+                                )
+                                .with_help(
+                                    "each `{}` takes the next argument, `{0}` the first; \
+                                     `{name}` reads a variable",
+                                );
                             }
+                            None => {}
                         }
                     }
                 }

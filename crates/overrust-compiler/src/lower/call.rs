@@ -434,6 +434,7 @@ impl<'a> Lowerer<'a> {
         if let Base::Literal(_) = expected.base
             && expected.depth == 0
             && actual.is_any()
+            && !actual.is_error()
             && !constant
         {
             let p = &f.params[idx];

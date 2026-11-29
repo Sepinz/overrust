@@ -1,8 +1,12 @@
 //! `overrust`: the OverRust command-line compiler.
 
+mod args;
 mod cost;
+mod help;
+mod json;
 mod simulate;
 
+use args::{Args, Command, Parsed, parse_args};
 use overrust_compiler::experimental::{FLAGS, LIMITS};
 use overrust_compiler::{Compilation, FsLoader, Options, compile};
 use overrust_syntax::diag::{RenderOptions, render};
@@ -11,320 +15,6 @@ use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
-
-const USAGE: &str = "\
-overrust - a Rust-inspired language for the Overwatch Workshop
-
-USAGE:
-    overrust <COMMAND> <FILE> [OPTIONS]
-    overrust fmt [--check] <FILE>...
-    overrust decompile <FILE> [-o FILE]
-    overrust migrate <FILE.opy> [-o FILE]
-    overrust compare <FILE> <FILE> [--seconds N] [--scenario LIST]
-    overrust lsp
-
-COMMANDS:
-    compile   Compile to Workshop text (stdout, or -o FILE)
-    check     Report diagnostics only
-    stats     Compile and print element counts, variable use and timings
-    simulate  Compile and run in the simulator: prints every action on the
-              game (messages, HUDs, ...), the final variables and the work
-              done per tick (`--seconds N`, default 10)
-    cost      Profile: elements, simulated work in each scenario and server
-              load kept apart; the costliest rules, conditions and
-              actions; suggested changes (`--seconds N`, `--scenario`)
-    fmt       Format source files in place (`--check`: only report the
-              files that are not formatted; `-`: stdin to stdout)
-    decompile Turn Workshop text (as copied from the game) into OverRust
-              source (stdout, or -o FILE; `-` reads stdin)
-    migrate   Translate an OverPy project (its main file) into OverRust
-              source (stdout, or -o FILE); `compile file.opy` builds an
-              OverPy project directly, without migrating
-    compare   Run two programs (any of the languages below) in the
-              simulator and report the first difference in what they do;
-              Workshop text runs as it is, source files optimised
-              unless `--no-opt`
-    lsp      Run the language server on stdin and stdout (editors start
-              this; see editors/vscode)
-
-OPTIONS:
-    -o, --output <FILE>   Write Workshop text to FILE
-    --seconds <N>         How long `simulate` runs (default 10)
-    --no-opt              Disable optimisations
-    --goal <GOAL>         What optimisations may trade elements for:
-                          size (fewest elements), balanced (default),
-                          speed (least work), or a number: elements one
-                          simulated action per second is worth
-    --scenario <LIST>     Simulated games profile-guided decisions and
-                          `cost` use: duel, skirmish, full, brawl or all
-                          (comma-separated; default skirmish,full,brawl)
-    --verbose-syntax      Emit function-call syntax instead of infix
-    --portable            Output other Workshop tools also read (every
-                          `End` written, no `^=`); a few more elements
-    --experimental <LIST> Enable optimisations that rely on game behaviour
-                          not yet verified in game (comma-separated, or
-                          `all`; see `overrust --experimental help`)
-    --color <WHEN>        auto | always | never (default: auto)
-    -q, --quiet           Suppress warnings
-    -h, --help            Show this help
-    -V, --version         Show the version
-";
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Command {
-    Compile,
-    Check,
-    Stats,
-    Simulate,
-    Cost,
-}
-
-#[derive(Debug)]
-struct Args {
-    cmd: Command,
-    input: PathBuf,
-    output: Option<PathBuf>,
-    opts: Options,
-    color: Option<bool>,
-    quiet: bool,
-    seconds: f64,
-}
-
-#[derive(Debug)]
-enum Parsed {
-    Lsp,
-    Run(Args),
-    Help,
-    Version,
-    ExperimentalHelp,
-    Fmt {
-        files: Vec<PathBuf>,
-        check: bool,
-    },
-    Decompile {
-        input: PathBuf,
-        output: Option<PathBuf>,
-    },
-    Migrate {
-        input: PathBuf,
-        output: Option<PathBuf>,
-    },
-    Compare {
-        a: PathBuf,
-        b: PathBuf,
-        seconds: f64,
-        scenarios: overrust_workshop::sim::scenario::ScenarioSet,
-        /// Compile source inputs without optimising them too.
-        no_opt: bool,
-    },
-}
-
-fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<Parsed, String> {
-    let cmd = if migrate { "migrate" } else { "decompile" };
-    let mut input = None;
-    let mut output = None;
-    let mut it = argv;
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "-h" | "--help" => return Ok(Parsed::Help),
-            "-o" | "--output" => {
-                let o = it.next().ok_or("`-o` needs a file name")?;
-                // `-o -` is standard output, as without `-o`.
-                output = (o != "-").then(|| PathBuf::from(o));
-            }
-            s if s.starts_with('-') && s.len() > 1 => {
-                return Err(format!("unknown `{cmd}` option `{s}`"));
-            }
-            s if input.is_none() => input = Some(PathBuf::from(s)),
-            s => return Err(format!("unexpected argument `{s}`")),
-        }
-    }
-    if migrate {
-        let input = input.ok_or("`migrate` needs an OverPy file")?;
-        return Ok(Parsed::Migrate { input, output });
-    }
-    let input = input.ok_or("`decompile` needs a file (or `-` for stdin)")?;
-    Ok(Parsed::Decompile { input, output })
-}
-
-fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
-    let mut files = Vec::new();
-    let mut seconds = 10.0;
-    let mut scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse("all")?;
-    let mut no_opt = false;
-    let mut it = argv;
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "-h" | "--help" => return Ok(Parsed::Help),
-            "--seconds" => {
-                let s = it.next().ok_or("`--seconds` needs a number")?;
-                seconds = s
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|n| n.is_finite() && *n > 0.0)
-                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{s}`"))?;
-            }
-            "--scenario" => {
-                let s = it.next().ok_or("`--scenario` needs a list of names")?;
-                scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse(&s)?;
-            }
-            "--no-opt" => no_opt = true,
-            s if s.starts_with('-') && s.len() > 1 => {
-                return Err(format!("unknown `compare` option `{s}`"));
-            }
-            s => files.push(PathBuf::from(s)),
-        }
-    }
-    let [a, b]: [PathBuf; 2] = files
-        .try_into()
-        .map_err(|_| "`compare` needs exactly two files")?;
-    Ok(Parsed::Compare {
-        a,
-        b,
-        seconds,
-        scenarios,
-        no_opt,
-    })
-}
-
-fn parse_fmt(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
-    let mut files = Vec::new();
-    let mut check = false;
-    for a in argv {
-        match a.as_str() {
-            "-h" | "--help" => return Ok(Parsed::Help),
-            "--check" => check = true,
-            s if s.starts_with('-') && s.len() > 1 => {
-                return Err(format!("unknown `fmt` option `{s}`"));
-            }
-            s => files.push(PathBuf::from(s)),
-        }
-    }
-    if files.is_empty() {
-        return Err("`fmt` needs at least one file (or `-` for stdin)".into());
-    }
-    Ok(Parsed::Fmt { files, check })
-}
-
-fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
-    let mut it = argv.into_iter().peekable();
-    if it.peek().is_some_and(|a| a == "fmt") {
-        it.next();
-        return parse_fmt(it);
-    }
-    if it.peek().is_some_and(|a| a == "lsp") {
-        return Ok(Parsed::Lsp);
-    }
-    if it
-        .peek()
-        .is_some_and(|a| a == "decompile" || a == "migrate")
-    {
-        let migrate = it.next().is_some_and(|a| a == "migrate");
-        return parse_decompile(it, migrate);
-    }
-    if it.peek().is_some_and(|a| a == "compare") {
-        it.next();
-        return parse_compare(it);
-    }
-    let mut cmd = None;
-    let mut input = None;
-    let mut output = None;
-    let mut opts = Options::default();
-    let mut color = None;
-    let mut quiet = false;
-    let mut seconds = 10.0;
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "-h" | "--help" => return Ok(Parsed::Help),
-            "-V" | "--version" => return Ok(Parsed::Version),
-            "-o" | "--output" => {
-                let o = it.next().ok_or("`-o` needs a file name")?;
-                // `-o -` is standard output, as without `-o`.
-                output = (o != "-").then(|| PathBuf::from(o));
-            }
-            "--no-opt" => opts.optimize = false,
-            "--goal" => {
-                let v = it
-                    .next()
-                    .ok_or("`--goal` needs size, balanced, speed or a number")?;
-                opts.goal = overrust_compiler::goal::Goal::parse(&v).ok_or_else(|| {
-                    format!("`--goal` takes size, balanced, speed or a number, not `{v}`")
-                })?;
-            }
-            "--scenario" => {
-                let v = it
-                    .next()
-                    .ok_or("`--scenario` needs a comma-separated list of scenarios")?;
-                opts.scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse(&v)?;
-            }
-            "--seconds" => {
-                let v = it.next().ok_or("`--seconds` needs a number")?;
-                seconds = v
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|s| *s > 0.0 && s.is_finite())
-                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
-            }
-            "--experimental" => {
-                let list = it
-                    .next()
-                    .ok_or("`--experimental` needs a flag list (try `help`)")?;
-                if list == "help" {
-                    return Ok(Parsed::ExperimentalHelp);
-                }
-                for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-                    if !opts.experimental.enable(name) {
-                        return Err(format!(
-                            "unknown experimental flag `{name}` (try `--experimental help`)"
-                        ));
-                    }
-                }
-            }
-            "--verbose-syntax" => opts.emit.infix = false,
-            "--portable" => {
-                opts.portable = true;
-                opts.emit.portable = true;
-            }
-            "-q" | "--quiet" => quiet = true,
-            "--color" => {
-                color = match it.next().as_deref() {
-                    Some("auto") => None,
-                    Some("always") => Some(true),
-                    Some("never") => Some(false),
-                    _ => return Err("`--color` takes auto, always or never".into()),
-                }
-            }
-            s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option `{s}`")),
-            s if cmd.is_none() => {
-                cmd = Some(match s {
-                    "compile" | "c" => Command::Compile,
-                    "check" => Command::Check,
-                    "stats" => Command::Stats,
-                    "simulate" | "sim" => Command::Simulate,
-                    "cost" => Command::Cost,
-                    other => {
-                        return Err(format!("unknown command `{other}` (try `overrust --help`)"));
-                    }
-                })
-            }
-            s if input.is_none() => input = Some(PathBuf::from(s)),
-            s => return Err(format!("unexpected argument `{s}`")),
-        }
-    }
-    let Some(cmd) = cmd else {
-        return Ok(Parsed::Help);
-    };
-    let input = input.ok_or("missing input file")?;
-    Ok(Parsed::Run(Args {
-        cmd,
-        input,
-        output,
-        opts,
-        color,
-        quiet,
-        seconds,
-    }))
-}
 
 fn main() -> ExitCode {
     match parse_args(std::env::args().skip(1)) {
@@ -351,8 +41,8 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Ok(Parsed::Help) => {
-            print!("{USAGE}");
+        Ok(Parsed::Help(text)) => {
+            print!("{text}");
             ExitCode::SUCCESS
         }
         Ok(Parsed::ExperimentalHelp) => {
@@ -382,11 +72,29 @@ fn main() -> ExitCode {
 
 /// Compiles a file in whichever language it is written in.
 fn compile_file(path: &std::path::Path, opts: Options) -> Result<(Compilation, SourceMap), String> {
-    let src = std::fs::read_to_string(path)
-        .map_err(|e| format!("cannot read `{}`: {e}", path.display()))?;
+    let stdin = path.as_os_str() == "-";
+    let src = if stdin {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut s)
+            .map(|_| s)
+            .map_err(|e| format!("cannot read standard input: {e}"))?
+    } else {
+        std::fs::read_to_string(path)
+            .map_err(|e| format!("cannot read `{}`: {e}", path.display()))?
+    };
+    let lang = if stdin {
+        Language::sniff(&src)
+    } else {
+        Language::of(path)
+    };
     let mut sm = SourceMap::new();
-    let root = sm.add(path.to_string_lossy().into_owned(), src);
-    let c = match Language::of(path) {
+    let name = if stdin {
+        "<stdin>".to_string()
+    } else {
+        path.to_string_lossy().into_owned()
+    };
+    let root = sm.add(name, src);
+    let c = match lang {
         Language::OverRust => compile(&mut sm, root, &FsLoader, opts),
         Language::Workshop => {
             let f = sm.file(root);
@@ -531,6 +239,28 @@ impl Language {
             }
             Some(e) if e.eq_ignore_ascii_case("opy") => Language::OverPy,
             _ => Language::OverRust,
+        }
+    }
+
+    /// The language of text read from stdin: Workshop text when it opens
+    /// as the game's exports do; OverRust otherwise (an OverPy project
+    /// needs its files on disk).
+    fn sniff(text: &str) -> Language {
+        let t = text.trim_start_matches('\u{feff}').trim_start();
+        let word: String = t.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+        let rest = t[word.len()..].trim_start();
+        let workshop = match word.as_str() {
+            "settings" | "variables" | "subroutines" => rest.starts_with('{'),
+            "rule" => rest.starts_with('('),
+            "disabled" => rest.starts_with("rule") && rest[4..].trim_start().starts_with('('),
+            _ => false,
+        };
+        // An OverRust `settings { ... }` item reads the same; Workshop
+        // rules then follow as `rule(`.
+        if workshop && (word != "settings" || t.contains("\nrule(") || t.contains("\nvariables")) {
+            Language::Workshop
+        } else {
+            Language::OverRust
         }
     }
 }
@@ -743,6 +473,12 @@ fn report(c: &Compilation, sm: &SourceMap, args: &Args) {
         .filter(|d| !args.quiet || d.severity == Severity::Error)
         .collect();
     list.sort_by_key(|d| (d.span.lo, d.span.hi));
+    if args.json {
+        for d in &list {
+            let _ = writeln!(err, "{}", json::diagnostic(d, sm));
+        }
+        return;
+    }
     for d in &list {
         let _ = writeln!(err, "{}", render(d, sm, RenderOptions { color }));
     }
@@ -839,9 +575,72 @@ mod tests {
         assert!(args("compile").is_err());
         assert!(args("compile a.ovr --bogus").is_err());
         assert!(args("compile a.ovr --color sometimes").is_err());
-        assert!(matches!(args(""), Ok(Parsed::Help)));
+        assert!(matches!(args(""), Ok(Parsed::Help(_))));
         assert!(args("compile a.ovr --experimental nope").is_err());
         assert!(args("compile a.ovr --experimental").is_err());
+        assert!(args("compile a.ovr --message-format xml").is_err());
+    }
+
+    #[test]
+    fn help_for_each_command() {
+        let help = |s: &str| match args(s) {
+            Ok(Parsed::Help(t)) => t,
+            other => panic!("{s}: {other:?}"),
+        };
+        assert!(help("help").contains("COMMANDS:"));
+        assert!(help("--help").contains("COMMANDS:"));
+        assert!(help("help compile").starts_with("overrust compile"));
+        assert!(help("compile --help").starts_with("overrust compile"));
+        assert!(help("sim a.ovr -h").starts_with("overrust simulate"));
+        assert!(help("fmt --help").starts_with("overrust fmt"));
+        assert!(help("compare -h").starts_with("overrust compare"));
+        assert!(help("decompile -h").starts_with("overrust decompile"));
+        assert!(help("lsp --help").starts_with("overrust lsp"));
+        assert!(args("help frobnicate").is_err());
+    }
+
+    #[test]
+    fn options_other_commands_take_are_rejected() {
+        let e = args("check a.ovr -o out.ow").unwrap_err();
+        assert!(e.contains("`check` does not take `-o`"), "{e}");
+        let e = args("compile a.ovr --seconds 3").unwrap_err();
+        assert!(e.contains("`compile` does not take `--seconds`"), "{e}");
+        assert!(args("cost a.ovr --seconds 3").is_ok());
+        assert!(args("compile - -o -").is_ok());
+        assert!(args("lsp --stdio").is_ok());
+        assert!(args("lsp extra").is_err());
+    }
+
+    #[test]
+    fn message_format_json() {
+        let Ok(Parsed::Run(a)) = args("check a.ovr --message-format json") else {
+            panic!()
+        };
+        assert!(a.json);
+    }
+
+    #[test]
+    fn stdin_language_is_sniffed() {
+        let w = "settings\n{\n\tmain\n\t{\n\t}\n}\n\nrule(\"x\")\n{\n}\n";
+        assert_eq!(Language::sniff(w), Language::Workshop);
+        assert_eq!(Language::sniff("rule(\"x\") { }"), Language::Workshop);
+        assert_eq!(
+            Language::sniff("\u{feff}variables\n{\n}"),
+            Language::Workshop
+        );
+        assert_eq!(
+            Language::sniff("disabled rule (\"x\") {}"),
+            Language::Workshop
+        );
+        assert_eq!(
+            Language::sniff("settings { main { } }\nrule \"x\" { }"),
+            Language::OverRust
+        );
+        assert_eq!(
+            Language::sniff("rule \"x\" on joined {}"),
+            Language::OverRust
+        );
+        assert_eq!(Language::sniff(""), Language::OverRust);
     }
 
     #[test]

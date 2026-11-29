@@ -1,0 +1,16 @@
+error[E0320]: unknown event `dyed`
+ --> misspelt-names.err.ovr:3:17
+  |
+3 | rule "event" on dyed {
+  |                 ^^^^
+  |
+  = help: did you mean `died`?
+
+error[E0412]: no variant `Rigth` in enum `HudLocation`
+ --> misspelt-names.err.ovr:7:64
+  |
+7 |     create_hud_text(all_players(), "x", location: HudLocation::Rigth);
+  |                                                                ^^^^^
+  |
+  = help: did you mean `HudLocation::Right`?
+

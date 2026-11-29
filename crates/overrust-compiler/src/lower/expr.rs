@@ -294,6 +294,21 @@ impl<'a> Lowerer<'a> {
         }
         // Catalog enum
         let Some(eid) = self.cat.enum_by_name(&en_name) else {
+            let is_mod = self
+                .ast
+                .items
+                .iter()
+                .any(|it| matches!(&it.kind, ItemKind::Mod { name } if name.sym == en.sym));
+            if is_mod {
+                // Items of every `mod` file share one namespace.
+                self.err(
+                    "E0413",
+                    format!("items of `mod {en_name}` are used without a path"),
+                    en.span,
+                )
+                .with_help(format!("write `{var_name}`"));
+                return (self.b.null(), Type::ERROR);
+            }
             let cands: Vec<&str> = self.cat.enums.iter().map(|e| e.name).collect();
             let s = suggest(&en_name, cands);
             let d = self.err("E0413", format!("unknown enum `{en_name}`"), en.span);
@@ -310,7 +325,7 @@ impl<'a> Lowerer<'a> {
                 .iter()
                 .map(|v| v.ident)
                 .collect();
-            let s = suggest(&var_name, cands);
+            let s = suggest(&var_name, cands.iter().copied());
             let d = self.err(
                 "E0412",
                 format!("no variant `{var_name}` in enum `{en_name}`"),
@@ -318,6 +333,13 @@ impl<'a> Lowerer<'a> {
             );
             if let Some(s) = s {
                 d.help.push(format!("did you mean `{en_name}::{s}`?"));
+            } else if cands.len() <= 12 {
+                let list: Vec<String> = cands.iter().map(|c| format!("`{c}`")).collect();
+                d.help.push(format!("`{en_name}` has {}", list.join(", ")));
+            } else {
+                d.help.push(format!(
+                    "the variants of `{en_name}` are listed in docs/reference/constants.md"
+                ));
             }
             return (self.b.null(), Type::ERROR);
         };

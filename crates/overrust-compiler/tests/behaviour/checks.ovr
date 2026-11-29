@@ -29,7 +29,7 @@ player mine: Number = 0;
 global grid: Array<Array<Number>> = [];
 global early: Number = 0;
 
-const EXPECTED: Number = 75;
+const EXPECTED: Number = 76;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -101,6 +101,8 @@ rule "Nested arrays" {
 rule "Early return" {
     wait(0.1);
     check(first_over(0) == 1 && first_over(one) == 2 && first_over(ten) == 3, "early return value");
+    // Each call keeps its own result until the expression reads them all.
+    check(first_over(0) * 100 + first_over(one) * 10 + first_over(ten) == 123, "early return values in one expression");
     early = 0;
     add_unless_big(three);
     add_unless_big(ten);

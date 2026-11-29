@@ -1,0 +1,321 @@
+//! Command-line arguments.
+
+use crate::help::{self, USAGE};
+use overrust_compiler::Options;
+use std::path::PathBuf;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Command {
+    Compile,
+    Check,
+    Stats,
+    Simulate,
+    Cost,
+}
+
+impl Command {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Command::Compile => "compile",
+            Command::Check => "check",
+            Command::Stats => "stats",
+            Command::Simulate => "simulate",
+            Command::Cost => "cost",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Args {
+    pub(crate) cmd: Command,
+    pub(crate) input: PathBuf,
+    pub(crate) output: Option<PathBuf>,
+    pub(crate) opts: Options,
+    pub(crate) color: Option<bool>,
+    pub(crate) quiet: bool,
+    pub(crate) seconds: f64,
+    /// `--message-format json`.
+    pub(crate) json: bool,
+}
+
+#[derive(Debug)]
+pub(crate) enum Parsed {
+    Lsp,
+    Run(Args),
+    /// Help text to print.
+    Help(String),
+    Version,
+    ExperimentalHelp,
+    Fmt {
+        files: Vec<PathBuf>,
+        check: bool,
+    },
+    Decompile {
+        input: PathBuf,
+        output: Option<PathBuf>,
+    },
+    Migrate {
+        input: PathBuf,
+        output: Option<PathBuf>,
+    },
+    Compare {
+        a: PathBuf,
+        b: PathBuf,
+        seconds: f64,
+        scenarios: overrust_workshop::sim::scenario::ScenarioSet,
+        /// Compile source inputs without optimising them too.
+        no_opt: bool,
+    },
+}
+
+/// The help of a command the parser knows.
+fn cmd_help(cmd: &str) -> Parsed {
+    Parsed::Help(help::command(cmd).unwrap_or_else(|| USAGE.to_string()))
+}
+
+fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<Parsed, String> {
+    let cmd = if migrate { "migrate" } else { "decompile" };
+    let mut input = None;
+    let mut output = None;
+    let mut it = argv;
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-h" | "--help" => return Ok(cmd_help(cmd)),
+            "-o" | "--output" => {
+                let o = it.next().ok_or("`-o` needs a file name")?;
+                // `-o -` is standard output, as without `-o`.
+                output = (o != "-").then(|| PathBuf::from(o));
+            }
+            s if s.starts_with('-') && s.len() > 1 => {
+                return Err(format!("unknown `{cmd}` option `{s}`"));
+            }
+            s if input.is_none() => input = Some(PathBuf::from(s)),
+            s => return Err(format!("unexpected argument `{s}`")),
+        }
+    }
+    if migrate {
+        let input = input.ok_or("`migrate` needs an OverPy file")?;
+        return Ok(Parsed::Migrate { input, output });
+    }
+    let input = input.ok_or("`decompile` needs a file (or `-` for stdin)")?;
+    Ok(Parsed::Decompile { input, output })
+}
+
+fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
+    let mut files = Vec::new();
+    let mut seconds = 10.0;
+    let mut scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse("all")?;
+    let mut no_opt = false;
+    let mut it = argv;
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-h" | "--help" => return Ok(cmd_help("compare")),
+            "--seconds" => {
+                let s = it.next().ok_or("`--seconds` needs a number")?;
+                seconds = s
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|n| n.is_finite() && *n > 0.0)
+                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{s}`"))?;
+            }
+            "--scenario" => {
+                let s = it.next().ok_or("`--scenario` needs a list of names")?;
+                scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse(&s)?;
+            }
+            "--no-opt" => no_opt = true,
+            s if s.starts_with('-') && s.len() > 1 => {
+                return Err(format!("unknown `compare` option `{s}`"));
+            }
+            s => files.push(PathBuf::from(s)),
+        }
+    }
+    let [a, b]: [PathBuf; 2] = files
+        .try_into()
+        .map_err(|_| "`compare` needs exactly two files")?;
+    Ok(Parsed::Compare {
+        a,
+        b,
+        seconds,
+        scenarios,
+        no_opt,
+    })
+}
+
+fn parse_fmt(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
+    let mut files = Vec::new();
+    let mut check = false;
+    for a in argv {
+        match a.as_str() {
+            "-h" | "--help" => return Ok(cmd_help("fmt")),
+            "--check" => check = true,
+            s if s.starts_with('-') && s.len() > 1 => {
+                return Err(format!("unknown `fmt` option `{s}`"));
+            }
+            s => files.push(PathBuf::from(s)),
+        }
+    }
+    if files.is_empty() {
+        return Err("`fmt` needs at least one file (or `-` for stdin)".into());
+    }
+    Ok(Parsed::Fmt { files, check })
+}
+
+pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> {
+    let mut it = argv.into_iter().peekable();
+    if it.peek().is_some_and(|a| a == "help") {
+        it.next();
+        return match it.next() {
+            None => Ok(Parsed::Help(USAGE.to_string())),
+            Some(c) => help::command(&c)
+                .map(Parsed::Help)
+                .ok_or_else(|| format!("unknown command `{c}` (try `overrust --help`)")),
+        };
+    }
+    if it.peek().is_some_and(|a| a == "fmt") {
+        it.next();
+        return parse_fmt(it);
+    }
+    if it.peek().is_some_and(|a| a == "lsp") {
+        it.next();
+        return match it.next().as_deref() {
+            None => Ok(Parsed::Lsp),
+            Some("-h" | "--help") => Ok(cmd_help("lsp")),
+            // Editors may pass `--stdio`.
+            Some("--stdio") => Ok(Parsed::Lsp),
+            Some(s) => Err(format!("unexpected `lsp` argument `{s}`")),
+        };
+    }
+    if it
+        .peek()
+        .is_some_and(|a| a == "decompile" || a == "migrate")
+    {
+        let migrate = it.next().is_some_and(|a| a == "migrate");
+        return parse_decompile(it, migrate);
+    }
+    if it.peek().is_some_and(|a| a == "compare") {
+        it.next();
+        return parse_compare(it);
+    }
+    let mut cmd = None;
+    let mut input = None;
+    let mut output = None;
+    let mut opts = Options::default();
+    let mut color = None;
+    let mut quiet = false;
+    let mut seconds = 10.0;
+    let mut json = false;
+    let mut help = false;
+    // Options only some commands take, kept to report on the others.
+    let mut only: Vec<(&str, &[Command])> = Vec::new();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-h" | "--help" => help = true,
+            "-V" | "--version" => return Ok(Parsed::Version),
+            "-o" | "--output" => {
+                let o = it.next().ok_or("`-o` needs a file name")?;
+                // `-o -` is standard output, as without `-o`.
+                output = (o != "-").then(|| PathBuf::from(o));
+                only.push(("-o", &[Command::Compile]));
+            }
+            "--message-format" => {
+                json = match it.next().as_deref() {
+                    Some("human") => false,
+                    Some("json") => true,
+                    _ => return Err("`--message-format` takes human or json".into()),
+                }
+            }
+            "--no-opt" => opts.optimize = false,
+            "--goal" => {
+                let v = it
+                    .next()
+                    .ok_or("`--goal` needs size, balanced, speed or a number")?;
+                opts.goal = overrust_compiler::goal::Goal::parse(&v).ok_or_else(|| {
+                    format!("`--goal` takes size, balanced, speed or a number, not `{v}`")
+                })?;
+            }
+            "--scenario" => {
+                let v = it
+                    .next()
+                    .ok_or("`--scenario` needs a comma-separated list of scenarios")?;
+                opts.scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse(&v)?;
+            }
+            "--seconds" => {
+                let v = it.next().ok_or("`--seconds` needs a number")?;
+                seconds = v
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|s| *s > 0.0 && s.is_finite())
+                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
+                only.push(("--seconds", &[Command::Simulate, Command::Cost]));
+            }
+            "--experimental" => {
+                let list = it
+                    .next()
+                    .ok_or("`--experimental` needs a flag list (try `help`)")?;
+                if list == "help" {
+                    return Ok(Parsed::ExperimentalHelp);
+                }
+                for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                    if !opts.experimental.enable(name) {
+                        return Err(format!(
+                            "unknown experimental flag `{name}` (try `--experimental help`)"
+                        ));
+                    }
+                }
+            }
+            "--verbose-syntax" => opts.emit.infix = false,
+            "--portable" => {
+                opts.portable = true;
+                opts.emit.portable = true;
+            }
+            "-q" | "--quiet" => quiet = true,
+            "--color" => {
+                color = match it.next().as_deref() {
+                    Some("auto") => None,
+                    Some("always") => Some(true),
+                    Some("never") => Some(false),
+                    _ => return Err("`--color` takes auto, always or never".into()),
+                }
+            }
+            s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option `{s}`")),
+            s if cmd.is_none() => {
+                cmd = Some(match s {
+                    "compile" | "c" => Command::Compile,
+                    "check" => Command::Check,
+                    "stats" => Command::Stats,
+                    "simulate" | "sim" => Command::Simulate,
+                    "cost" => Command::Cost,
+                    other => {
+                        return Err(format!("unknown command `{other}` (try `overrust --help`)"));
+                    }
+                })
+            }
+            s if input.is_none() => input = Some(PathBuf::from(s)),
+            s => return Err(format!("unexpected argument `{s}`")),
+        }
+    }
+    let Some(cmd) = cmd else {
+        return Ok(Parsed::Help(USAGE.to_string()));
+    };
+    if help {
+        return Ok(cmd_help(cmd.name()));
+    }
+    if let Some((opt, _)) = only.iter().find(|(_, cmds)| !cmds.contains(&cmd)) {
+        return Err(format!(
+            "`{}` does not take `{opt}` (see `overrust help {}`)",
+            cmd.name(),
+            cmd.name()
+        ));
+    }
+    let input = input.ok_or_else(|| format!("`{}` needs a file (or `-` for stdin)", cmd.name()))?;
+    Ok(Parsed::Run(Args {
+        cmd,
+        input,
+        output,
+        opts,
+        color,
+        quiet,
+        seconds,
+        json,
+    }))
+}

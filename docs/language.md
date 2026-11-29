@@ -162,3 +162,69 @@ Workshop variable. The allocator keeps that cheap:
 * Only locals live across a wait need slots of their own.
 
 `overrust stats` shows how many slots are used.
+
+## How rules run
+
+* A rule starts when its event fires and its `when` conditions are true.
+  An `Ongoing` rule then runs once; it runs again only after its
+  conditions have turned false and true again. A rule that should keep
+  going loops itself: `loop { ...; wait(1); }`.
+* In a player event, the rule runs once for each player it concerns, and
+  bare player variables are that player's.
+* Actions between two waits run together in one server tick, and no other
+  rule runs in between. A `wait()` (or a subroutine call) is where other
+  rules get their turn, so a value read before a wait may have changed
+  after it.
+* `wait(1, WaitBehavior::AbortWhenFalse)` ends the rule if its conditions
+  stop being true during the wait; `RestartWhenTrue` also starts it again
+  when they come back.
+* `return;` in a rule ends it (the Workshop's `Abort`).
+
+## Arguments that keep evaluating
+
+`create_hud_text`, `create_effect`, `create_in_world_text`, `chase_*`,
+`start_*` and every action with a `reevaluation` argument read their
+arguments again on later ticks: `create_hud_text(header: format!("{}",
+score))` shows the score as it changes. The compiler knows this and never
+moves such an argument into a temporary variable. [The
+reference](reference/actions.md) marks these actions.
+
+## Modules
+
+`mod util;` loads `util.ovr` from the same folder. Every file's items
+share one namespace: write `RADIUS`, not `util::RADIUS` (that is an error
+with the fix). `pub` is accepted on items and has no effect in this
+alpha.
+
+## Workshop limits
+
+The compiler checks the limits the game enforces, so a program that
+compiles also pastes:
+
+* 128 global and 128 player variables, counting the slots locals need
+  (E0500, E0921);
+* 32,768 elements (E0501); the count matched the editor's on every
+  calibration paste;
+* 1,000 elements in an array literal (E0414).
+
+`overrust stats` shows how close a program is, and `overrust cost` where
+its elements and its server time go.
+
+## Existing Workshop code
+
+* `overrust decompile game.ow` turns Workshop text copied from the game
+  (or written by OverPy, OSTW or WrightKit) into OverRust that compiles
+  back to the same actions.
+* `overrust compile main.opy` builds an OverPy project as it is;
+  `overrust migrate main.opy` translates it (see [overpy.md](overpy.md)).
+* Every Workshop action can be called by its name, including the flow
+  actions `skip`, `abort_if`, `loop_if`, `end` and the others, so
+  decompiled code stays exact. A rule containing a `skip` keeps its
+  actions exactly as written: the optimiser never adds, removes or moves
+  one, as that would change where the skip lands.
+
+## Reference
+
+[reference/](reference/) lists every action, value, constant and event
+with its parameters, types and the game's defaults. It is generated from
+the compiler's catalog, so it lists exactly what compiles.

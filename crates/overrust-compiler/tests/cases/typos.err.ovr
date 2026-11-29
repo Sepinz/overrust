@@ -1,0 +1,12 @@
+// `=` where a comparison is meant: reported once per condition, with
+// the fix, and parsing goes on.
+global a: Number = 0;
+
+rule "when" when a = 1 {
+    if a = 2 {
+        a = 3;
+    }
+    while a = 4 {
+        wait(1);
+    }
+}

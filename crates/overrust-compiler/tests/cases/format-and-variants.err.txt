@@ -1,0 +1,16 @@
+error[E0433]: format string uses argument 2 (counting from 1), but only 1 argument was given
+ --> format-and-variants.err.ovr:4:42
+  |
+4 |     small_message(all_players(), format!("{} and {} and {}", 1));
+  |                                          ^^^^^^^^^^^^^^^^^^
+  |
+  = help: each `{}` takes the next argument, `{0}` the first; `{name}` reads a variable
+
+error[E0412]: no variant `Middle` in enum `HudLocation`
+ --> format-and-variants.err.ovr:8:64
+  |
+8 |     create_hud_text(all_players(), "x", location: HudLocation::Middle);
+  |                                                                ^^^^^^
+  |
+  = help: `HudLocation` has `Left`, `Top`, `Right`
+

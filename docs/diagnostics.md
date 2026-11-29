@@ -14,7 +14,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 
 | Code | Message |
 |---|---|
-| E0100 | expected <token>, found <token> |
+| E0100 | expected <token>, found <token>. `=` in a `when`, `if` or `while` condition gets the help "to compare, write `==`", and parsing goes on |
 | E0101 | expected identifier, found … |
 | E0102 | expected an item, found … |
 | E0103 | unclosed `settings` block |
@@ -45,7 +45,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0311 | constant depends on itself |
 | E0312 | constant value must be computable at compile time |
 | E0313 | mismatched types: expected `…`, found `…` |
-| E0320 | unknown event `…` |
+| E0320 | unknown event `…`, with the nearest event or short name |
 | E0321 | use `#[subroutine] fn name() { ... }` to declare a subroutine |
 | E0322 | event `…` takes no filters |
 | E0323 | unknown event filter `…` |
@@ -69,8 +69,8 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0409 | `…` takes arguments |
 | E0410 | cannot find `…` in this scope |
 | E0411 | paths must have the form `Enum::Variant` |
-| E0412 | no variant `…` in enum `…` |
-| E0413 | unknown enum `…` |
+| E0412 | no variant `…` in enum `…`: the nearest variant, or the list of variants when the enum is small |
+| E0413 | unknown enum `…`; or `m::x` for an item of `mod m` (items of every file share one namespace: write `x`) |
 | E0414 | arrays are limited to 1000 elements in the Workshop |
 | E0415 | cannot negate a value of type `…` |
 | E0416 | cannot compare `…` with `…` |
@@ -83,7 +83,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0430 | `format!` requires a format string |
 | E0431 | the first argument of `format!` must be a string literal |
 | E0432 | unclosed `{` in format string |
-| E0433 | format string references argument …, but only … were given |
+| E0433 | format string uses argument … (counting from 1), but only … given. Once per string |
 | E0434 | unmatched `}` in format string |
 | E0435 | argument never used in format string |
 | E0440 | only named functions can be called |
@@ -247,7 +247,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 * **E0500**: locals that stay live across `wait()` need their own Workshop
   variable. Shorten their lifetimes or move them into fewer rules.
 * **E0501**: the element count uses the cost model in
-  `crates/overrust-workshop/src/count.rs` (not yet calibrated in game).
+  `crates/overrust-workshop/src/count.rs`, which matched the editor's count on every calibration paste.
   `overrust stats` lists the heaviest rules.
 * **W0101**: a Workshop loop that iterates many times without waiting
   can trip the server's instruction limit and crash the lobby.

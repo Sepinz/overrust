@@ -19,22 +19,36 @@ rule "Announce kills" on final_blow(team: All, player: All) {
 `overrust compile main.ovr` turns that into Workshop text you paste into the
 game, in the same infix form the game itself exports.
 
+> **Alpha.** The language, compiler and tools are complete enough to build
+> real game modes, and the output is checked in game (see
+> [Status](#status)). Expect rough edges; report them.
+
 ## Why OverRust
 
-* **Fast.** A single ~1.5 MB native binary (compiler, simulator,
-  profiler, decompiler, formatter and language server) with no runtime and
-  no dependencies. A 16,500-line, 1,500-rule program compiles in about 18 ms
-  (see [docs/STATUS.md](docs/STATUS.md) for how that is measured; competitor
-  benchmarks are still to come).
-* **Small output.** Constant folding, inlined functions, and dead-branch
-  removal. A local-variable allocator exploits the Workshop's
-  atomic-between-waits execution, so short-lived locals of every rule share
-  a few pooled slots instead of using up the 128-variable limit.
-* **Real diagnostics.** rustc-style errors with source snippets,
-  "did you mean" suggestions, signatures and stable error codes
-  ([docs/diagnostics.md](docs/diagnostics.md)).
-* **Typed.** Numbers, vectors, players, arrays, enums and Workshop literal
-  types are checked, so mistakes surface at compile time, not in game.
+* **Fast and light.** One native binary of about 2 MB (compiler,
+  simulator, profiler, decompiler, formatter and language server), no
+  runtime. A 1,000-rule program builds in 24 ms from the command line,
+  against 142 ms for WrightKit, 388 ms for OverPy and 1,072 ms for OSTW,
+  using 16 MB of memory against 72 to 167 MB
+  ([bench/results](bench/results/2026-11-29.md), with the method in
+  [bench/README.md](bench/README.md)).
+* **Typed, with real diagnostics.** Numbers, vectors, players, arrays,
+  enums and the Workshop's constant types are checked, so mistakes show
+  before the game sees them. Errors are rustc-style, with source
+  snippets, "did you mean" suggestions and stable codes
+  ([docs/diagnostics.md](docs/diagnostics.md)). The Workshop's limits
+  (128 variables, elements) are errors, not surprises at paste time.
+* **Small, checked output.** Constant folding, inlined functions,
+  dead-branch removal, and local variables that share a few pooled slots
+  instead of using up the variable limit. The element count matches the
+  game's editor on every calibration paste.
+* **Tools the others lack.** `simulate` runs a mode headless and prints
+  what it does; `cost` shows which rules, conditions and actions cost the
+  most; `compare` reports the first difference in behaviour between two
+  programs.
+* **Bring your code.** `decompile` turns Workshop text copied from the
+  game into OverRust; `compile main.opy` builds an OverPy project
+  directly, and `migrate` translates it.
 
 ## Usage
 
@@ -42,12 +56,17 @@ game, in the same infix form the game itself exports.
 overrust compile main.ovr -o main.ow   # Workshop text (stdout without -o)
 overrust check main.ovr                # diagnostics only
 overrust stats main.ovr                # elements, variables, heaviest rules, timings
-overrust cost main.ovr                 # profiler: costliest rules, conditions, actions; suggestions
+overrust cost main.ovr                 # profiler: costliest rules, conditions, actions
 overrust simulate main.ovr             # run it headless: actions on the game, work per tick
-overrust decompile game.ow -o game.ovr   # Workshop text to OverRust
+overrust decompile game.ow -o game.ovr # Workshop text to OverRust
+overrust migrate main.opy -o main.ovr  # an OverPy project to OverRust
 overrust fmt src/*.ovr                 # format in place (--check: list unformatted files)
 overrust lsp                           # language server (editors start it)
+overrust help <command>                # the options of a command
 ```
+
+`-` reads standard input. `--message-format json` prints diagnostics as
+JSON lines for editors and CI.
 
 New to OverRust? [docs/getting-started.md](docs/getting-started.md) goes
 from installing to a program running in game, and [examples/](examples)
@@ -61,17 +80,6 @@ formatting and an outline, all answered by the compiler itself
 (`overrust lsp`), plus a command that compiles and copies the result for
 the game. Other editors can run `overrust lsp` as a standard language
 server.
-
-Options: `--no-opt`, `--verbose-syntax` (function-call form instead of
-infix), `--experimental <list>` (optimisations that rely on game behaviour
-not yet verified in game; `--experimental help` lists them),
-`--portable` (output other Workshop tools such as WrightKit also read:
-every `End` written, no `^=`; costs a few elements),
-`--goal size|balanced|speed|<rate>` (how many elements one simulated
-action per second is worth when the two trade off; default `balanced`),
-`--scenario duel,skirmish,full,brawl|all` (the simulated games
-profile-guided decisions must pay in, and `cost` reports),
-`--color auto|always|never`, `-q`.
 
 ## Building
 
@@ -88,16 +96,24 @@ Requires Rust 1.85+ (edition 2024).
 |---|---|
 | [docs/getting-started.md](docs/getting-started.md) | Install, first program, the everyday commands |
 | [docs/language.md](docs/language.md) | Language guide |
+| [docs/reference/](docs/reference/) | Every action, value, constant and event, generated from the catalog |
 | [docs/diagnostics.md](docs/diagnostics.md) | Error and warning codes |
+| [docs/overpy.md](docs/overpy.md) | Coming from OverPy |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler design and decisions |
 | [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations, roadmap |
-| [docs/research/](docs/research/) | Workshop semantics and competitor research |
+| [docs/alpha.md](docs/alpha.md) | The road to v0.1.0 |
 | [verify/README.md](verify/README.md) | In-game verification mode (PASS/FAIL report) |
 
 ## Status
 
-Early but working: the full pipeline (parse → check → optimise → allocate
-→ emit) is implemented and tested. The generated code has **not yet been
-verified in game**. The [verification mode](verify/README.md) checks every
-assumption in one custom game; until a check passes, the optimisation that
-relies on it stays opt-in. See [docs/STATUS.md](docs/STATUS.md).
+Every assumption the default optimisations rely on has passed in game
+through the [verification mode](verify/README.md), and the cost model
+matched the editor's element count on all six calibration pastes.
+Optimisations whose game behaviour is not yet confirmed stay behind
+`--experimental` (`overrust --experimental help` lists them and why).
+What is left before v0.1.0 is in [docs/alpha.md](docs/alpha.md); known
+limitations are in [docs/STATUS.md](docs/STATUS.md).
+
+## License
+
+MIT or Apache-2.0, at your option.
