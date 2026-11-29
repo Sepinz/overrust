@@ -1,0 +1,17 @@
+error[E0461]: `return` inside a loop of an inlined function is not supported
+ --> early-return.err.ovr:6:13
+  |
+6 |             return i;
+  |             ^^^^^^^^^
+  |
+  = note: the Workshop's `Break` leaves only the innermost loop
+  = help: set a flag and `break`, or make the function a `#[subroutine]`
+
+error[E0473]: a function without a return type cannot return a value
+  --> early-return.err.ovr:14:16
+   |
+14 |         return 5;
+   |                ^
+   |
+   = help: declare the type: `fn name(...) -> Type`
+

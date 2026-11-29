@@ -1140,7 +1140,7 @@ impl<'a> Parser<'a> {
                             "unknown escape sequence",
                             Span::new(lo - 1, lo + 1),
                         )
-                        .with_help("valid escapes are \\n \\t \\\\ \\\" \\0"),
+                        .with_help("valid escapes are \\n \\t \\r \\\\ \\\" \\0 \\u{XXXX}"),
                     );
                 }
                 let sym = self.intern(&s);
@@ -1220,6 +1220,10 @@ impl<'a> Parser<'a> {
                 let span = t.span.to(self.prev_span());
                 self.alloc(ExprKind::If { cond, then, els }, span)
             }
+            Tok::KwMatch => {
+                self.bump();
+                self.parse_match_expr(t.span)
+            }
             Tok::Pipe | Tok::OrOr => {
                 self.bump();
                 let mut params = Vec::new();
@@ -1254,6 +1258,56 @@ impl<'a> Parser<'a> {
     }
 
     /// `{ expr }` used by `if` expressions.
+    /// `match x { a | b => v, _ => w }` as a value; the `match` is eaten.
+    fn parse_match_expr(&mut self, start: Span) -> ExprId {
+        let scrutinee = self.parse_expr();
+        self.expect(Tok::LBrace);
+        let mut arms = Vec::new();
+        while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
+            let before = self.pos;
+            let arm_start = self.span();
+            let mut patterns = Vec::new();
+            let mut wildcard = false;
+            loop {
+                if self.peek() == Tok::Ident && self.text(self.span()) == "_" {
+                    self.bump();
+                    wildcard = true;
+                } else {
+                    patterns.push(self.parse_expr_bp(4));
+                }
+                if !self.eat(Tok::Pipe) {
+                    break;
+                }
+            }
+            self.expect(Tok::FatArrow);
+            let value = if self.peek() == Tok::LBrace {
+                self.parse_block_expr()
+            } else {
+                self.parse_expr()
+            };
+            arms.push(MatchExprArm {
+                patterns,
+                wildcard,
+                value,
+                span: arm_start.to(self.prev_span()),
+            });
+            if !self.eat(Tok::Comma) && self.peek() != Tok::RBrace {
+                let sp = self.span();
+                self.error(Diagnostic::error(
+                    "E0101",
+                    "expected `,` or `}` after a match arm",
+                    sp,
+                ));
+            }
+            if self.pos == before {
+                self.bump();
+            }
+        }
+        self.expect(Tok::RBrace);
+        let span = start.to(self.prev_span());
+        self.alloc(ExprKind::Match { scrutinee, arms }, span)
+    }
+
     fn parse_block_expr(&mut self) -> ExprId {
         if !self.expect(Tok::LBrace) {
             let sp = self.span();

@@ -107,18 +107,18 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0458 | subroutines take no arguments |
 | E0459 | recursive call to `…` |
 | E0460 | `…` contains statements and cannot be used in a condition or closure |
-| E0461 | early `return` is not supported in inlined functions |
+| E0461 | `return` inside a loop of an inlined function: the Workshop's `Break` leaves only the innermost loop. An early `return` elsewhere in a function is supported. |
 | E0462 | `…` must end with a value of type `…` |
 | E0463 | `.…()` takes exactly one argument |
 | E0470 | invalid assignment target |
 | E0471 | `let` requires an initial value |
 | E0472 | `…` outside of a loop |
-| E0473 | rules and subroutines cannot return a value |
+| E0473 | a `return` with a value in a rule, a subroutine, or a function without a return type |
 | E0474 | `let` is not allowed here |
 | E0475 | cannot assign to `…` |
 | E0476 | cannot assign to constant `…` |
 | E0477 | `…` is not a player variable |
-| E0478 | nested index assignment is not supported by the Workshop |
+| E0478 | nested index assignment the compiler cannot write. `a[i][j] = v` and `a[i][j] += v` are written through a copy of the row and are not errors. |
 | E0479 | cannot apply compound assignment to `…` with `…` |
 | E0480 | range bounds must be numbers |
 | E0481 | `step` is only valid with ranges |
@@ -128,6 +128,8 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0486 | only a range can be counted in a variable: `for global i in a..b` |
 | E0487 | `skip`/`skip_if` in a loop that uses `continue` (compiling `continue` moves the statements a skip counts) |
 | E0483 | pattern of type `…` cannot match `…` |
+| E0488 | a `match` expression on a random value in a condition or closure, where it cannot be stored first: each arm would draw its own value |
+| E0489 | a `match` used as a value has no `_` arm |
 
 ## Program limits and modules
 
@@ -138,6 +140,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
+| E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`, a function `#[subroutine]` and `#[disabled]`, a rule `#[disabled]`. |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
 | W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on ongoing`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |

@@ -143,6 +143,10 @@ pub struct Lowerer<'a> {
     /// Positions at which a yield (wait / subroutine call) was emitted.
     yields: Vec<u32>,
     lambda_depth: u32,
+    /// Inside an inlined function that returns early: the local holding
+    /// the result, if any. `return` stores into it and breaks out of the
+    /// run-once loop the body is wrapped in.
+    pub(crate) fn_exit: Option<Option<(u32, Type)>>,
     /// Expressions bound to a name with a declared type that is not their
     /// own (an inline parameter, a `let` constant): their declared type
     /// says nothing about the value, so they are never proven Bool.
@@ -248,6 +252,7 @@ fn lower_impl(
         pos: 0,
         yields: Vec::new(),
         lambda_depth: 0,
+        fn_exit: None,
         loose: Vec::new(),
         inline_stack: Vec::new(),
         loop_depth: 0,
@@ -265,6 +270,7 @@ fn lower_impl(
         l.index = Some(crate::index::Index::default());
     }
     l.collect();
+    l.check_attrs();
     l.index_declarations();
     l.infer_subroutine_contexts();
     l.lower_inits();
@@ -674,6 +680,40 @@ impl<'a> Lowerer<'a> {
             return;
         }
         self.items.insert(id.sym, r);
+    }
+
+    /// Every item attribute must be one the item takes: an unknown one
+    /// (`#[priority]`) would otherwise be dropped without a word.
+    fn check_attrs(&mut self) {
+        let ast = self.ast;
+        for item in &ast.items {
+            let (what, takes): (&str, &[&str]) = match &item.kind {
+                ItemKind::Global(_) | ItemKind::Player(_) => ("a variable", &["index"]),
+                ItemKind::Fn(_) => ("a function", &["subroutine", "disabled"]),
+                ItemKind::Rule(_) => ("a rule", &["disabled"]),
+                ItemKind::Const { .. } => ("a constant", &[]),
+                ItemKind::Enum { .. } => ("an enum", &[]),
+                _ => ("this item", &[]),
+            };
+            for a in &item.attrs {
+                let n = self.name(a.name.sym).to_string();
+                if takes.contains(&n.as_str()) {
+                    continue;
+                }
+                let help = if takes.is_empty() {
+                    format!("{what} takes no attributes")
+                } else {
+                    let list: Vec<String> = takes.iter().map(|t| format!("`#[{t}]`")).collect();
+                    format!("{what} takes {}", list.join(" or "))
+                };
+                self.err(
+                    "E0114",
+                    format!("unknown attribute `#[{n}]` on {what}"),
+                    a.span,
+                )
+                .with_help(help);
+            }
+        }
     }
 
     fn pinned_index(&mut self, item: &Item) -> Option<u16> {
@@ -1118,6 +1158,15 @@ impl<'a> Lowerer<'a> {
                 self.scan_calls_expr(*cond, out, seen);
                 self.scan_calls_expr(*then, out, seen);
                 self.scan_calls_expr(*els, out, seen);
+            }
+            ExprKind::Match { scrutinee, arms } => {
+                self.scan_calls_expr(*scrutinee, out, seen);
+                for a in arms {
+                    for &p in &a.patterns {
+                        self.scan_calls_expr(p, out, seen);
+                    }
+                    self.scan_calls_expr(a.value, out, seen);
+                }
             }
             ExprKind::Lambda { body, .. } => self.scan_calls_expr(*body, out, seen),
             ExprKind::Macro { args, .. } => {

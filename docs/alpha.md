@@ -57,13 +57,17 @@ building eight modes, real-world Workshop exports) and by me.
 
 ### 3. Language gaps that stop competitor users
 
-* Subroutine parameters and return values; early `return` in functions.
-  OSTW users write these first.
-* `match` as an expression.
-* Assigning into a 2D array (`grid[i][j] = v`).
-* Structs (records and arrays of records).
-* Unknown attributes such as `#[priority]` are silently ignored.
-* `\u{...}` escapes are not supported.
+* Done:
+  * early `return` in inlined functions. This fixed a bug: a `return`
+    nested in an `if` aborted the calling rule.
+  * `match` as an expression;
+  * `grid[i][j] = v` and `grid[i][j].push(x)`;
+  * unknown attributes are errors (E0114);
+  * `\u{...}` escapes.
+* Deferred past the alpha, documented as limitations:
+  * subroutine parameters and return values. Inlined `fn`s already take
+    parameters and return values; subroutines exist for code size.
+  * structs.
 
 ### 4. Checking what reaches the game
 
@@ -122,7 +126,7 @@ Documented as limitations, not hidden:
 |---|---|---|
 | A | Import compatibility | The nine real-world modes and the OverPy corpus import; comments and disabled code survive a decompile; fixtures in the test suite |
 | B | Correctness | Simulator joins once; event-value warnings with precise spans; dead stores dropped (done; null/"" initialisers wait for G) |
-| C | Language | Subroutine parameters and returns, early `return`, `match` expressions, 2D assignment, attribute and escape fixes, structs |
+| C | Language | Done: early `return`, `match` expressions, 2D assignment, attribute and escape fixes. Subroutine parameters and structs deferred |
 | D | Checked output | Settings names validated; game strings listed and checked; extensions checked |
 | E | Developer experience | Generated API reference, full language guide, diagnostic and CLI fixes, JSON diagnostics, README refreshed |
 | F | Distribution | LICENSE, CHANGELOG, CI on Windows, Linux and macOS, release builds, a `.vsix` that bundles the binary, install docs |

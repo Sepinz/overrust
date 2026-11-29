@@ -18,6 +18,11 @@ settings { ... }                     // raw Workshop settings, copied verbatim
 mod util;                            // includes util.ovr next to this file
 ```
 
+Items take only the attributes shown: `#[index(n)]` on variables,
+`#[subroutine]` and `#[disabled]` on functions, and `#[disabled]` on
+rules. Any other attribute is an error (E0114), so a misspelt one is not
+silently dropped.
+
 Variable types are optional when the initialiser makes them clear.
 Variables are created only for what you declare; initialisers run in
 generated rules named `OverRust: initialize globals` and
@@ -72,13 +77,14 @@ calling it does nothing and costs no rule.
 ```rust
 let x = 5;                 // locals: constants need no variable at all
 x += 1;  arr[i] = v;       // = += -= *= /= %= **=
+grid[i][j] = v;            // through a copy of the row (3 actions)
 arr.push(v); arr.remove(v); arr.remove_at(i);
 if c { } else if d { } else { }
 while c { }   loop { }   break;   continue;
 for i in 0..10 { }   for i in 0..=10 step 2 { }   for p in all_players() { }
 for global i in 0..10 { }  for p.j in 0..10 { }   // count in a declared variable
 match round { 1 => a(), 2 | 3 => b(), _ => c() }
-return;                    // ends the rule (Abort)
+return;                    // ends the rule (Abort); in a `fn`, returns
 wait(1);                   // and every other Workshop action
 ```
 
@@ -97,6 +103,10 @@ counter, and it keeps its last value after the loop.
 
 * Arithmetic `+ - * / % **`, comparisons, `&& || !`, `if c { a } else { b }`
   (an expression).
+* `match` is an expression too, and needs a `_` arm (E0489):
+  `let speed = match round { 1 => 5, 2 | 3 => 8, _ => 10 };`. It compiles
+  to nested `If-Then-Else`. A scrutinee that is not a plain variable is
+  stored in a temporary first, so it is computed once.
 * Calls use snake_case catalog names: `small_message(event_player(), "hi")`.
   Named arguments are allowed in any order: `wait(time: 1)`. Omitted
   arguments take the Workshop defaults.
@@ -108,6 +118,7 @@ counter, and it keeps its last value after the loop.
 * Enum paths: `Hero::Ana`, `Color::Red`, `WaitBehavior::AbortWhenFalse`.
   Bare variant names work where a literal is expected.
 * Strings: `"text"`, `"a" + b + "c"`, `format!("{} has {kills} kills", p)`.
+  Escapes: `\n \t \r \\ \" \0`, and `\u{2764}` for any Unicode character.
 * `element_count!()` is the element count of the compiled program (a
   number), handy for on-screen diagnostics.
   Long strings and strings with more than 3 arguments are split into nested
@@ -123,9 +134,13 @@ counter, and it keeps its last value after the loop.
 ## Functions
 
 Plain `fn`s are inlined. A function whose body is a single expression can
-be used anywhere, including conditions and closures. Recursion and early
-`return` are not supported in inlined functions. `#[subroutine]` functions
-become Workshop subroutines (no parameters yet). Their locals live in
+be used anywhere, including conditions and closures. Recursion is not
+supported. An early `return` (one before the end) wraps the inlined body
+in a `While` that runs once and leaves it with `Break`. That costs three
+actions, so a `return` in the function's own loop is an error (E0461):
+`Break` leaves only the innermost loop. `#[subroutine]` functions
+become Workshop subroutines. They take no parameters and return no value
+in this alpha: pass values in variables. Their locals live in
 player variables if every caller is a player rule, otherwise in globals.
 `#[subroutine(player)]` or `#[subroutine(global)]` sets that explicitly.
 

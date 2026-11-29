@@ -623,7 +623,7 @@ impl<'a> Printer<'a> {
 
     fn starts_with_if(&self, e: ExprId) -> bool {
         match &self.ast.expr(e).kind {
-            ExprKind::If { .. } => true,
+            ExprKind::If { .. } | ExprKind::Match { .. } => true,
             ExprKind::Call { callee: x, .. }
             | ExprKind::MethodCall { recv: x, .. }
             | ExprKind::Field { base: x, .. }
@@ -824,6 +824,36 @@ impl<'a> Printer<'a> {
                     text(" } else "),
                     el,
                 ]))
+            }
+            ExprKind::Match { scrutinee, arms } => {
+                if self.trivia() && self.has_orphans(ex.span, &[]) {
+                    self.skip_comments(ex.span);
+                    return self.verbatim(ex.span);
+                }
+                let mut v = vec![text("match "), self.expr(*scrutinee), text(" {")];
+                let mut body = Vec::new();
+                for arm in arms {
+                    let mut pats: Vec<Doc> = arm.patterns.iter().map(|&p| self.expr(p)).collect();
+                    if arm.wildcard {
+                        pats.push(text("_"));
+                    }
+                    let mut line = Vec::new();
+                    for (i, p) in pats.into_iter().enumerate() {
+                        if i > 0 {
+                            line.push(text(" | "));
+                        }
+                        line.push(p);
+                    }
+                    line.push(text(" => "));
+                    line.push(self.expr(arm.value));
+                    line.push(text(","));
+                    body.push(Doc::Hard);
+                    body.push(concat(line));
+                }
+                v.push(nest(concat(body)));
+                v.push(Doc::Hard);
+                v.push(text("}"));
+                concat(v)
             }
             ExprKind::Lambda { params, body } => {
                 let ps: Vec<_> = params.iter().map(|id| self.name(*id)).collect();

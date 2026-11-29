@@ -482,6 +482,12 @@ pub fn unescape(text: &str) -> (String, Option<usize>) {
             Some((_, '\\')) => out.push('\\'),
             Some((_, '"')) => out.push('"'),
             Some((_, '0')) => out.push('\0'),
+            Some((_, 'u')) => match unicode_escape(&mut chars) {
+                Some(c) => out.push(c),
+                None => {
+                    bad.get_or_insert(idx + 1);
+                }
+            },
             Some((_, other)) => {
                 bad.get_or_insert(idx + 1);
                 out.push(other);
@@ -494,9 +500,44 @@ pub fn unescape(text: &str) -> (String, Option<usize>) {
     (out, bad)
 }
 
+/// The rest of a `\u{XXXX}` escape (1 to 6 hex digits), after the `u`.
+fn unicode_escape(chars: &mut std::str::CharIndices) -> Option<char> {
+    if chars.next()?.1 != '{' {
+        return None;
+    }
+    let mut code = 0u32;
+    let mut digits = 0;
+    loop {
+        let c = chars.next()?.1;
+        if c == '}' {
+            break;
+        }
+        code = code * 16 + c.to_digit(16)?;
+        digits += 1;
+        if digits > 6 {
+            return None;
+        }
+    }
+    if digits == 0 {
+        return None;
+    }
+    char::from_u32(code)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unicode_escapes() {
+        assert_eq!(
+            unescape(r#""\u{48}i \u{1F600}""#),
+            ("Hi \u{1F600}".to_string(), None)
+        );
+        assert!(unescape(r#""\u{}""#).1.is_some());
+        assert!(unescape(r#""\u{D800}""#).1.is_some());
+        assert!(unescape(r#""\u48""#).1.is_some());
+    }
 
     fn kinds(src: &str) -> Vec<Tok> {
         let mut d = Diagnostics::new();

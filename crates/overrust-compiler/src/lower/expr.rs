@@ -75,6 +75,9 @@ impl<'a> Lowerer<'a> {
                 let v = self.sp.if_then_else;
                 (self.b.value(v, &[c, t, f]), ty)
             }
+            ExprKind::Match { scrutinee, arms } => {
+                self.match_value(*scrutinee, arms, expected, e.span)
+            }
             ExprKind::Field { base, field } => self.field(*base, *field, e.span),
             ExprKind::Call { callee, args } => self
                 .call_expr(*callee, args, e.span, false)
@@ -598,5 +601,96 @@ impl<'a> Lowerer<'a> {
                 (self.b.null(), Type::ERROR)
             }
         }
+    }
+}
+
+impl Lowerer<'_> {
+    /// A `match` used as a value: nested `If-Then-Else`, the `_` arm last.
+    pub(crate) fn match_value(
+        &mut self,
+        scrutinee: AstExpr,
+        arms: &[overrust_syntax::ast::MatchExprArm],
+        expected: Option<Type>,
+        span: Span,
+    ) -> (ExprId, Type) {
+        let (s, st) = self.expr(scrutinee, None);
+        let mut temp = None;
+        let s = if crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s) {
+            s
+        } else if !self.in_condition && self.lambda_depth == 0 {
+            // Computed once, not once per arm.
+            let n = self.int.intern("_match");
+            let t = self.new_local(n, st);
+            self.write_local(t, s);
+            temp = Some(t);
+            self.read_local(t)
+        } else {
+            if crate::opt::nondeterministic(&self.b, s) {
+                self.err(
+                    "E0488",
+                    "a `match` on a random value cannot be used here",
+                    self.span_of(scrutinee),
+                )
+                .with_note("each arm would draw its own value")
+                .with_help("store the value in a `let` first");
+            }
+            s
+        };
+        let mut branches: Vec<(ExprId, ExprId)> = Vec::new();
+        let mut default = None;
+        let mut ty: Option<Type> = None;
+        for (ai, arm) in arms.iter().enumerate() {
+            let saved = std::mem::replace(&mut self.in_condition, true);
+            let mut cond: Option<ExprId> = None;
+            for &p in &arm.patterns {
+                let (pv, pt) = self.expr(p, Some(st));
+                if !(st.accepts(pt) || pt.accepts(st)) {
+                    let (a, b) = (self.ty_str(st), self.ty_str(pt));
+                    self.err(
+                        "E0483",
+                        format!("pattern of type `{b}` cannot match `{a}`"),
+                        self.span_of(p),
+                    );
+                }
+                let c = self.b.compare(s, "Eq", pv);
+                cond = Some(match cond {
+                    None => c,
+                    Some(prev) => {
+                        let or = self.sp.or;
+                        self.b.value(or, &[prev, c])
+                    }
+                });
+            }
+            self.in_condition = saved;
+            let (v, vt) = self.expr(arm.value, expected.or(ty));
+            ty = Some(match ty {
+                None => vt,
+                Some(t) => self.unify(t, vt, self.span_of(arm.value)),
+            });
+            if arm.wildcard {
+                if ai + 1 != arms.len() {
+                    self.warn("W0104", "unreachable match arms after `_`", arm.span);
+                }
+                default = Some(v);
+                break;
+            }
+            if let Some(c) = cond {
+                branches.push((c, v));
+            }
+        }
+        if let Some(t) = temp {
+            // The arm conditions reuse the temp's read.
+            self.touch_local(t);
+        }
+        let Some(mut acc) = default else {
+            self.err("E0489", "a `match` used as a value needs a `_` arm", span)
+                .with_help("add `_ => value` as the last arm");
+            return (self.b.null(), Type::ERROR);
+        };
+        let ite = self.sp.if_then_else;
+        for (c, v) in branches.into_iter().rev() {
+            acc = self.b.value(ite, &[c, v, acc]);
+        }
+        (acc, ty.unwrap_or(Type::ERROR))
     }
 }

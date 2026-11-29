@@ -1,0 +1,11 @@
+#[priority(3)]
+rule "r" {
+    small_message(all_players(), "\u{48}i");
+}
+
+#[inline]
+const C: Number = 1;
+
+#[subroutine]
+#[pure]
+fn f() {}

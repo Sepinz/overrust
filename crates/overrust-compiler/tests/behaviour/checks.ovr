@@ -26,8 +26,10 @@ global counter: Number = 0;
 global sub_calls: Number = 0;
 global seen: Array<Player> = [];
 player mine: Number = 0;
+global grid: Array<Array<Number>> = [];
+global early: Number = 0;
 
-const EXPECTED: Number = 65;
+const EXPECTED: Number = 75;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -51,6 +53,23 @@ fn clamp01(x: Number) -> Number {
     }
 }
 
+fn first_over(limit: Number) -> Number {
+    if one > limit {
+        return 1;
+    }
+    if two > limit {
+        return two;
+    }
+    3
+}
+
+fn add_unless_big(x: Number) {
+    if x > 5 {
+        return;
+    }
+    early += x;
+}
+
 #[subroutine]
 fn bump() {
     sub_calls += one;
@@ -63,6 +82,46 @@ rule "Setup" {
     ten = 10;
     half = 0.5;
     yes = true;
+}
+
+rule "Nested arrays" {
+    wait(0.1);
+    grid = [[one, two], [three, ten]];
+    grid[1][0] = ten;
+    check(grid[1][0] == 10 && grid[1][1] == 10 && grid[0][1] == 2, "2D assignment");
+    grid[0][one] += three;
+    check(grid[0][1] == 5 && grid[0][0] == 1, "2D compound assignment");
+    let i = one;
+    (grid[i])[i - 1] = two;
+    check(grid[1][0] == 2 && grid[1][1] == 10, "2D assignment, parenthesised");
+    grid[0].push(ten);
+    check(grid[0].len() == 3 && grid[0][2] == 10 && grid[1].len() == 2, "push into a row");
+}
+
+rule "Early return" {
+    wait(0.1);
+    check(first_over(0) == 1 && first_over(one) == 2 && first_over(ten) == 3, "early return value");
+    early = 0;
+    add_unless_big(three);
+    add_unless_big(ten);
+    check(early == 3, "early return");
+    for k in 0..3 {
+        add_unless_big(ten);
+        early += 1;
+    }
+    check(early == 6, "early return inside a caller's loop");
+}
+
+rule "Match expressions" {
+    wait(0.1);
+    check(match two { 1 => 10, 2 | 3 => 20, _ => 30 } == 20, "match expression");
+    let m = match ten + one {
+        1 => one,
+        _ => three,
+    };
+    check(m == 3, "match default");
+    let word = match three { 3 => "three", _ => "other" };
+    check(word == "three", "match on strings result");
 }
 
 rule "Arithmetic" {

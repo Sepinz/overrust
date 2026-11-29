@@ -1,0 +1,8 @@
+global a: Number = 0;
+
+rule "r" {
+    a = match a {
+        1 => 2,
+        3 => 4,
+    };
+}

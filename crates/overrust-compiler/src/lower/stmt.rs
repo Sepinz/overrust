@@ -161,6 +161,7 @@ impl<'a> Lowerer<'a> {
                 };
                 self.emit(action(a, &[]));
             }
+            StmtKind::Return(v) if self.fn_exit.is_some() => self.early_return(*v, s.span),
             StmtKind::Return(v) => {
                 if let Some(v) = v {
                     self.err(
@@ -177,6 +178,47 @@ impl<'a> Lowerer<'a> {
                 self.pop_scope();
             }
         }
+    }
+
+    /// `return` in an inlined function that returns early (see `fn_exit`).
+    fn early_return(&mut self, v: Option<AstExpr>, span: Span) {
+        let Some(ret) = self.fn_exit else { return };
+        if self.loop_depth > 0 {
+            self.err(
+                "E0461",
+                "`return` inside a loop of an inlined function is not supported",
+                span,
+            )
+            .with_note("the Workshop's `Break` leaves only the innermost loop")
+            .with_help("set a flag and `break`, or make the function a `#[subroutine]`");
+            return;
+        }
+        match (v, ret) {
+            (Some(v), Some((l, rt))) => {
+                let (e, t) = self.expr(v, Some(rt));
+                self.check_assign(rt, t, self.span_of(v));
+                self.write_local(l, e);
+            }
+            (Some(v), None) => {
+                self.expr(v, None);
+                self.err(
+                    "E0473",
+                    "a function without a return type cannot return a value",
+                    self.span_of(v),
+                )
+                .with_help("declare the type: `fn name(...) -> Type`");
+            }
+            (None, Some((_, rt))) => {
+                let t = self.ty_str(rt);
+                self.err(
+                    "E0462",
+                    format!("`return` needs a value of type `{t}`"),
+                    span,
+                );
+            }
+            (None, None) => {}
+        }
+        self.emit(action(self.sp.r#break, &[]));
     }
 
     /// Loop conditions are re-evaluated by the Workshop, so they cannot
@@ -494,14 +536,111 @@ impl<'a> Lowerer<'a> {
             self.err("E0474", "assignment is not allowed here", span);
             return;
         }
+        if let Some((inner, index)) = self.nested_index(target) {
+            let Some(place) = self.nested_place(inner, index) else {
+                self.expr(value, None);
+                return;
+            };
+            let (v, vt) = self.expr(value, Some(place.ty));
+            self.assign_place(op, &place, v, vt, self.span_of(value), span);
+            self.write_back(inner, &place);
+            return;
+        }
         let Some(place) = self.place(target) else {
             // Still check the value for errors.
             self.expr(value, None);
             return;
         };
         let (v, vt) = self.expr(value, Some(place.ty));
+        self.assign_place(op, &place, v, vt, self.span_of(value), span);
+    }
+
+    /// `a[i][j]` (any depth) as `(a[i], j)`, the parentheses dropped.
+    pub(crate) fn nested_index(&self, target: AstExpr) -> Option<(AstExpr, AstExpr)> {
+        let strip = |mut e: AstExpr| {
+            while let ExprKind::Paren(inner) = &self.ast.expr(e).kind {
+                e = *inner;
+            }
+            e
+        };
+        let ExprKind::Index { base, index } = &self.ast.expr(strip(target)).kind else {
+            return None;
+        };
+        let inner = strip(*base);
+        matches!(self.ast.expr(inner).kind, ExprKind::Index { .. }).then_some((inner, *index))
+    }
+
+    /// The Workshop sets one level of an array element only, so `a[i][j]`
+    /// is set through a copy: `t = a[i]`, then `t[j]` is assigned, then
+    /// `a[i] = t` (`write_back`). Returns the place `t[j]`.
+    pub(crate) fn nested_place(&mut self, inner: AstExpr, index: AstExpr) -> Option<Place> {
+        let (cur, ct) = self.expr(inner, None);
+        if !ct.is_array_like() && !ct.is_error() {
+            let s = self.ty_str(ct);
+            self.err(
+                "E0401",
+                format!("cannot index into a value of type `{s}`"),
+                self.span_of(inner),
+            );
+            return None;
+        }
+        let sym = self.int.intern("_row");
+        let t = self.new_local(sym, ct);
+        let whole = Place {
+            base: PlaceBase::Local(t),
+            index: None,
+            ty: ct,
+        };
+        self.set_place(&whole, cur);
+        let (i, it) = self.expr(index, Some(Type::NUMBER));
+        if !Type::NUMBER.accepts(it) {
+            self.err(
+                "E0402",
+                "array index must be a `Number`",
+                self.span_of(index),
+            );
+        }
+        Some(Place {
+            index: Some(i),
+            ty: ct.elem(),
+            ..whole
+        })
+    }
+
+    /// Stores the copy made by `nested_place` back into `target`.
+    pub(crate) fn write_back(&mut self, target: AstExpr, copy: &Place) {
+        let PlaceBase::Local(t) = copy.base else {
+            unreachable!("nested_place copies to a local")
+        };
+        let ty = self.locals[t as usize].ty;
+        let v = self.read_local(t);
+        let span = self.span_of(target);
+        if let Some((inner, index)) = self.nested_index(target) {
+            if let Some(place) = self.nested_place(inner, index) {
+                self.set_place(&place, v);
+                self.write_back(inner, &place);
+            }
+            return;
+        }
+        if let Some(place) = self.place(target) {
+            self.check_assign(place.ty, ty, span);
+            self.set_place(&place, v);
+        }
+    }
+
+    /// Assigns a lowered value to a resolved place.
+    fn assign_place(
+        &mut self,
+        op: AssignOp,
+        place: &Place,
+        v: ExprId,
+        vt: Type,
+        value_span: Span,
+        span: Span,
+    ) {
+        let place = *place;
         if op == AssignOp::Set {
-            self.check_assign(place.ty, vt, self.span_of(value));
+            self.check_assign(place.ty, vt, value_span);
             match self.as_modify(&place, v) {
                 Some((opname, rhs)) => {
                     let lit = self.operation(opname);

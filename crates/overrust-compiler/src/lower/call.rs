@@ -800,35 +800,36 @@ impl<'a> Lowerer<'a> {
         let ret_ty = f.ret.as_ref().map(|t| self.resolve_type(t));
         let mut result = (self.b.null(), Type::VOID);
         let stmts = &f.body.stmts;
-        for (i, s) in stmts.iter().enumerate() {
-            let last = i + 1 == stmts.len();
-            match &s.kind {
-                overrust_syntax::ast::StmtKind::Expr(e) if last && ret_ty.is_some() => {
-                    result = self.expr(*e, ret_ty);
+        let early = stmts.iter().enumerate().any(|(i, s)| {
+            let tail =
+                i + 1 == stmts.len() && matches!(s.kind, overrust_syntax::ast::StmtKind::Return(_));
+            !tail && returns(s)
+        });
+        let saved_exit = self.fn_exit.take();
+        if early {
+            result = self.early_body(stmts, ret_ty);
+        } else {
+            for (i, s) in stmts.iter().enumerate() {
+                let last = i + 1 == stmts.len();
+                match &s.kind {
+                    overrust_syntax::ast::StmtKind::Expr(e) if last && ret_ty.is_some() => {
+                        result = self.expr(*e, ret_ty);
+                    }
+                    overrust_syntax::ast::StmtKind::Return(Some(e)) if last => {
+                        result = self.expr(*e, ret_ty);
+                    }
+                    // `if c { a } else { b }` as the final value.
+                    overrust_syntax::ast::StmtKind::If { .. }
+                        if last && ret_ty.is_some() && is_value_if(s) =>
+                    {
+                        result = self.if_value(s, ret_ty);
+                    }
+                    overrust_syntax::ast::StmtKind::Return(None) => {}
+                    _ => self.stmt(s),
                 }
-                overrust_syntax::ast::StmtKind::Return(Some(e)) if last => {
-                    result = self.expr(*e, ret_ty);
-                }
-                // `if c { a } else { b }` as the final value.
-                overrust_syntax::ast::StmtKind::If { .. }
-                    if last && ret_ty.is_some() && is_value_if(s) =>
-                {
-                    result = self.if_value(s, ret_ty);
-                }
-                overrust_syntax::ast::StmtKind::Return(_) if !last => {
-                    self.err(
-                        "E0461",
-                        "early `return` is not supported in inlined functions",
-                        s.span,
-                    )
-                    .with_help(
-                        "restructure with `if`/`else`, or make the function a `#[subroutine]`",
-                    );
-                }
-                overrust_syntax::ast::StmtKind::Return(None) => {}
-                _ => self.stmt(s),
             }
         }
+        self.fn_exit = saved_exit;
         if let Some(rt) = ret_ty {
             let sp = stmts.last().map(|s| s.span).unwrap_or(span);
             if result.1 == Type::VOID {
@@ -851,6 +852,86 @@ impl<'a> Lowerer<'a> {
         Some(result)
     }
 
+    /// The body of an inlined function that returns early, wrapped in a
+    /// `While(True)` that runs once: `return` is a `Break` (after storing
+    /// the result in a local). Returns the result as the tail would.
+    fn early_body(
+        &mut self,
+        stmts: &[overrust_syntax::ast::Stmt],
+        ret_ty: Option<Type>,
+    ) -> (ExprId, Type) {
+        use overrust_syntax::ast::StmtKind;
+        let ret = ret_ty.map(|rt| {
+            let n = self.int.intern("_ret");
+            (self.new_local(n, rt), rt)
+        });
+        self.fn_exit = Some(ret);
+        self.blocks.push(Vec::new());
+        let mut ends_with_value = false;
+        for (i, s) in stmts.iter().enumerate() {
+            let last = i + 1 == stmts.len();
+            let tail = match (&s.kind, ret) {
+                (StmtKind::Expr(e), Some(_)) if last => Some(self.expr(*e, ret_ty)),
+                (StmtKind::If { .. }, Some(_)) if last && is_value_if(s) => {
+                    Some(self.if_value(s, ret_ty))
+                }
+                _ => None,
+            };
+            match (tail, ret) {
+                (Some((v, vt)), Some((l, rt))) => {
+                    self.check_assign(rt, vt, s.span);
+                    self.write_local(l, v);
+                    ends_with_value = true;
+                }
+                _ => {
+                    if last && matches!(s.kind, StmtKind::Return(Some(_))) {
+                        ends_with_value = true;
+                    }
+                    self.stmt(s);
+                }
+            }
+        }
+        let ends_in_break = matches!(
+            self.blocks.last().and_then(|b| b.last()),
+            Some(Stmt::Action { id, .. }) if *id == self.sp.r#break
+        );
+        if !ends_in_break {
+            self.emit(action(self.sp.r#break, &[]));
+        }
+        let body = self.blocks.pop().unwrap_or_default();
+        let cond = self.b.bool(true);
+        self.emit(Stmt::While { cond, body });
+        match ret {
+            Some((l, rt)) if ends_with_value => (self.read_local(l), rt),
+            _ => (self.b.null(), Type::VOID),
+        }
+    }
+}
+
+/// True if `s` contains a `return` (not counting closures: they hold none).
+fn returns(s: &overrust_syntax::ast::Stmt) -> bool {
+    use overrust_syntax::ast::{Else, StmtKind};
+    let block = |b: &overrust_syntax::ast::Block| b.stmts.iter().any(returns);
+    match &s.kind {
+        StmtKind::Return(_) => true,
+        StmtKind::If { then, els, .. } => {
+            block(then)
+                || match els {
+                    Some(Else::Block(b)) => block(b),
+                    Some(Else::If(inner)) => returns(inner),
+                    None => false,
+                }
+        }
+        StmtKind::While { body, .. } | StmtKind::For { body, .. } | StmtKind::Loop { body } => {
+            block(body)
+        }
+        StmtKind::Match { arms, .. } => arms.iter().any(|a| block(&a.body)),
+        StmtKind::Block(b) => block(b),
+        _ => false,
+    }
+}
+
+impl<'a> Lowerer<'a> {
     /// `arr.push(x)`, `arr.remove(x)`, `arr.remove_at(i)` on a variable.
     fn array_mutation(&mut self, recv: AstExpr, m: &str, args: &[Arg], span: Span) {
         let op = match m {
@@ -866,7 +947,12 @@ impl<'a> Lowerer<'a> {
             );
             return;
         }
-        let Some(place) = self.place(recv) else {
+        let nested = self.nested_index(recv);
+        let place = match nested {
+            Some((inner, index)) => self.nested_place(inner, index),
+            None => self.place(recv),
+        };
+        let Some(place) = place else {
             return;
         };
         let (v, _) = self.expr(args[0].value, None);
@@ -876,6 +962,9 @@ impl<'a> Lowerer<'a> {
         };
         let lit = self.b.literal(opid, vi);
         self.modify_place(&place, lit, v);
+        if let Some((inner, _)) = nested {
+            self.write_back(inner, &place);
+        }
     }
 }
 

@@ -85,6 +85,16 @@ pub struct Arg {
     pub value: ExprId,
 }
 
+/// An arm of a `match` expression: `a | b => value`.
+#[derive(Clone, Debug)]
+pub struct MatchExprArm {
+    pub patterns: Vec<ExprId>,
+    /// The `_` arm.
+    pub wildcard: bool,
+    pub value: ExprId,
+    pub span: Span,
+}
+
 #[derive(Clone, Debug)]
 pub enum ExprKind {
     Num(f64),
@@ -126,6 +136,11 @@ pub enum ExprKind {
         cond: ExprId,
         then: ExprId,
         els: ExprId,
+    },
+    /// `match x { a | b => v, _ => w }` used as a value.
+    Match {
+        scrutinee: ExprId,
+        arms: Vec<MatchExprArm>,
     },
     Lambda {
         params: Vec<Ident>,
