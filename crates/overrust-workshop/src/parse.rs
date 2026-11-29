@@ -992,7 +992,14 @@ impl<'a, 'd> Parser<'a, 'd> {
             }
             Stmt::Action { id, .. } if !disabled && id == sp_.end => {
                 let Some((o, _)) = open.pop() else {
-                    return Err(self.error_at(sp, "`End` without a block to close"));
+                    // The game writes these into its own exports (four
+                    // snapshots of live modes, 2026-10-30) and keeps them.
+                    self.diags.push(Diagnostic::warning(
+                        "W0706",
+                        "`End` without a block to close: dropped (assumed to do nothing)",
+                        sp,
+                    ));
+                    return Ok(());
                 };
                 let body = blocks.pop().unwrap_or_default();
                 if let Some(s) = close(o, body) {
@@ -1322,13 +1329,7 @@ impl<'a, 'd> Parser<'a, 'd> {
             };
         }
         let Some(id) = self.cat.value_by_wname(&name) else {
-            let team = self.special().team_enum;
-            if let Some(v) = self.cat.enum_(team).variant_by_wname(&name) {
-                let lit = self.b.literal(team, v);
-                let tv = self.special().team;
-                return Ok(self.b.value(tv, &[lit]));
-            }
-            return Err(self.error_at(sp, format!("unknown value `{name}`")));
+            return self.bare_constant(&name, ty, sp);
         };
         let f = self.cat.value(id);
         let args = if self.eat(T::LParen) {
@@ -1355,6 +1356,46 @@ impl<'a, 'd> Parser<'a, 'd> {
             return Ok(self.b.add(Expr::Player(args[0], v)));
         }
         Ok(self.b.value(id, &args))
+    }
+
+    /// A constant written without its value: `All Teams` (as the game
+    /// writes teams), or `White` and `Interact` (as older exports wrote
+    /// `Color(White)` and `Button(Interact)`). Read as the value holding
+    /// it. Where the type expected is known, only the matching kind is
+    /// tried, so `Assault` is a map or a mode as the place requires.
+    fn bare_constant(&mut self, name: &str, ty: Option<Ty>, sp: Span) -> R<ExprId> {
+        let s = self.special();
+        let kinds = [
+            (s.team, s.team_enum),
+            (s.color, s.color_enum),
+            (s.button, s.button_enum),
+            (s.hero, s.hero_enum),
+            (s.map, s.map_enum),
+            (s.game_mode, s.game_mode_enum),
+        ];
+        let wanted = ty.filter(|t| t.depth == 0 && t.base != BaseTy::Any);
+        for (i, (wrap, e)) in kinds.into_iter().enumerate() {
+            if wanted.is_some_and(|t| self.cat.value(wrap).ret.base != t.base) {
+                continue;
+            }
+            let Some(v) = self.cat.enum_(e).variant_by_wname(name) else {
+                continue;
+            };
+            if i > 0 {
+                self.diags.push(Diagnostic::warning(
+                    "W0707",
+                    format!(
+                        "`{name}` without `{}(...)`, as older exports wrote it: read as `{}({name})`",
+                        self.cat.value(wrap).wname,
+                        self.cat.value(wrap).wname
+                    ),
+                    sp,
+                ));
+            }
+            let lit = self.b.literal(e, v);
+            return Ok(self.b.value(wrap, &[lit]));
+        }
+        Err(self.error_at(sp, format!("unknown value `{name}`")))
     }
 
     /// Arguments after `(` up to `)`, then defaults for any left out.
@@ -1669,9 +1710,22 @@ mod tests {
     }
 
     #[test]
-    fn unbalanced_end_is_an_error() {
-        let (_, d) = parse(&rule("\t\tEnd;\n"));
-        assert!(d.has_errors());
+    fn unbalanced_end_is_dropped_with_a_warning() {
+        // The game writes these into its own exports.
+        let (p, d) = parse(&rule("\t\tEnd;\n\t\tWait(1, Ignore Condition);\n"));
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert!(d.list.iter().any(|x| x.code == "W0706"));
+        assert_eq!(p.rules[0].actions.len(), 1);
+    }
+
+    #[test]
+    fn bare_constants_of_older_exports_are_read() {
+        let (p, d) = parse(&rule(
+            "\t\tCreate HUD Text(All Players(All Teams), Null, Null, Null, Left, 0, White, White, White, Visible To and String, Default Visibility);\n",
+        ));
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert!(d.list.iter().any(|x| x.code == "W0707"));
+        assert_eq!(p.rules[0].actions.len(), 1);
     }
 
     #[test]

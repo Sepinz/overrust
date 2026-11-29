@@ -40,6 +40,25 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// `(flag name, what is not yet known)`, in the order of [`FLAGS`]: why
+/// the flag is not a default. Shown by `--experimental help`.
+pub const LIMITS: &[(&str, &str)] = &[
+    (
+        "outline",
+        "Behaviour is verified (A10), but each run of an outlined sequence \
+         adds a Call Subroutine, and the server cost of a call is not yet \
+         measured: the price used (0.25 elements per call per second) is an \
+         estimate. It may raise server load in rules that run often.",
+    ),
+    (
+        "condition-order",
+        "Behaviour is unchanged whatever the game does; only the saving is \
+         uncertain. It assumes the game stops checking a rule's conditions \
+         at the first false one, which the first server-load run (S12, \
+         2026-11-29) could not distinguish from noise.",
+    ),
+];
+
 impl Experimental {
     pub fn all() -> Self {
         Experimental {
@@ -75,6 +94,13 @@ impl Experimental {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_flag_has_its_limits_documented() {
+        let names: Vec<_> = FLAGS.iter().map(|f| f.0).collect();
+        let limits: Vec<_> = LIMITS.iter().map(|l| l.0).collect();
+        assert_eq!(names, limits);
+    }
 
     #[test]
     fn every_flag_name_round_trips() {

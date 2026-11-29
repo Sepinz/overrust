@@ -1,0 +1,8 @@
+error[E0112]: `#[priority]` cannot be put on a statement
+ --> disabled.err.ovr:4:5
+  |
+4 |     #[priority(3)]
+  |     ^^^^^^^^^^^^^^
+  |
+  = help: a statement takes only `#[disabled]`
+

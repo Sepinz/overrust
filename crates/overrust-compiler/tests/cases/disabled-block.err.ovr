@@ -1,0 +1,11 @@
+global a: Number = 0;
+
+rule "r" {
+    #[disabled]
+    let x = 5;
+    #[disabled]
+    if a > 1 {
+        a = 2;
+    }
+    a = x;
+}

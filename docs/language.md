@@ -54,6 +54,21 @@ In a player rule, a bare player variable means the event player's:
 
 ## Statements
 
+A `///` comment before a statement becomes the Workshop comment of its
+first action, and `#[disabled]` writes its actions disabled (the game
+skips them), as the Workshop editor does:
+
+```rust
+/// Reset the round
+round = 1;
+#[disabled]
+small_message(all_players(), "debug");
+```
+
+`#[disabled]` takes statements that compile to plain actions, not `let`
+or blocks (E0113). An empty `#[subroutine] fn` is declared with no rule:
+calling it does nothing and costs no rule.
+
 ```rust
 let x = 5;                 // locals: constants need no variable at all
 x += 1;  arr[i] = v;       // = += -= *= /= %= **=

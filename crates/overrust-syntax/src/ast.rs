@@ -253,6 +253,11 @@ pub enum ForBind {
 pub struct Stmt {
     pub kind: StmtKind,
     pub span: Span,
+    /// `/// text` before the statement: the Workshop comment of the first
+    /// action it compiles to.
+    pub doc: Option<String>,
+    /// `#[disabled]`: every action it compiles to is written disabled.
+    pub disabled: bool,
 }
 
 #[derive(Clone, Debug)]

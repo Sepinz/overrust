@@ -1,0 +1,17 @@
+error[E0113]: a `let` cannot be disabled
+ --> disabled-block.err.ovr:4:5
+  |
+4 |     #[disabled]
+  |     ^^^^^^^^^^^
+  |
+  = help: disable the statements that use it, or remove it
+
+error[E0113]: `#[disabled]` can only disable statements that compile to plain actions
+ --> disabled-block.err.ovr:6:5
+  |
+6 |     #[disabled]
+  |     ^^^^^^^^^^^
+  |
+  = note: the Workshop disables single actions; this statement compiles to a block
+  = help: disable the statements inside the block instead, or the whole rule
+

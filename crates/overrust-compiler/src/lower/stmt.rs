@@ -59,6 +59,50 @@ impl<'a> Lowerer<'a> {
     }
 
     pub fn stmt(&mut self, s: &overrust_syntax::ast::Stmt) {
+        if s.doc.is_none() && !s.disabled {
+            return self.stmt_kind(s);
+        }
+        if s.disabled && matches!(s.kind, StmtKind::Let { .. }) {
+            // The compiler may fold the local to its value, which the game
+            // would never have set.
+            self.err("E0113", "a `let` cannot be disabled", s.span)
+                .with_help("disable the statements that use it, or remove it");
+            // Declared anyway, so its uses are not reported as unknown.
+            return self.stmt_kind(s);
+        }
+        let first = self.blocks.last().map_or(0, Vec::len);
+        self.stmt_kind(s);
+        let Some(b) = self.blocks.last_mut() else {
+            return;
+        };
+        let from = first.min(b.len());
+        let new = &mut b[from..];
+        if let (Some(doc), Some(Stmt::Action { comment, .. })) = (&s.doc, new.first_mut()) {
+            *comment = Some(doc.replace('\n', " ").into());
+        }
+        if s.disabled {
+            let mut structured = false;
+            for st in new.iter_mut() {
+                match st {
+                    Stmt::Action { disabled, .. } => *disabled = true,
+                    _ => structured = true,
+                }
+            }
+            if structured {
+                self.err(
+                    "E0113",
+                    "`#[disabled]` can only disable statements that compile to plain actions",
+                    s.span,
+                )
+                .with_note(
+                    "the Workshop disables single actions; this statement compiles to a block",
+                )
+                .with_help("disable the statements inside the block instead, or the whole rule");
+            }
+        }
+    }
+
+    fn stmt_kind(&mut self, s: &overrust_syntax::ast::Stmt) {
         match &s.kind {
             StmtKind::Let { name, ty, init, .. } => {
                 self.let_stmt(*name, ty.as_ref(), *init, s.span)

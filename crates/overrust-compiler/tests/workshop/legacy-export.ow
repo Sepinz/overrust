@@ -1,0 +1,47 @@
+variables
+{
+	global:
+		0: count
+	player:
+		0: seen
+}
+
+rule("Stray End, as the game writes into its own exports")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		If(Global.count == 0);
+			"Start counting"
+			Global.count = 1;
+		End;
+		End;
+		disabled Global.count = 5;
+	}
+}
+
+rule("Bare constants, as older exports wrote them")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Button Held(Event Player, Interact) == True;
+	}
+
+	actions
+	{
+		Create HUD Text(All Players(All Teams), Custom String("hi"), Null, Null, Left, 0, White, White, White, Visible To and String, Default Visibility);
+		Communicate(Event Player, Spray Up);
+		Event Player.seen = Is Communicating(Event Player, Spray Down);
+	}
+}

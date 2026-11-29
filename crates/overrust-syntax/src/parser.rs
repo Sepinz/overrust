@@ -632,7 +632,33 @@ impl<'a> Parser<'a> {
             self.depth -= 1;
             return None;
         }
-        let r = self.parse_stmt_inner();
+        let doc = self.take_doc();
+        let start = self.span();
+        let attrs = self.parse_attrs();
+        let mut disabled = false;
+        for a in &attrs {
+            if self.interner.resolve(a.name.sym) == "disabled" && a.args.is_empty() {
+                disabled = true;
+            } else {
+                let name = self.interner.resolve(a.name.sym).to_string();
+                self.error(
+                    Diagnostic::error(
+                        "E0112",
+                        format!("`#[{name}]` cannot be put on a statement"),
+                        a.span,
+                    )
+                    .with_help("a statement takes only `#[disabled]`"),
+                );
+            }
+        }
+        let r = self.parse_stmt_inner().map(|mut s| {
+            s.doc = doc;
+            s.disabled = disabled;
+            if !attrs.is_empty() {
+                s.span = start.to(s.span);
+            }
+            s
+        });
         self.depth -= 1;
         r
     }
@@ -773,6 +799,8 @@ impl<'a> Parser<'a> {
         Some(Stmt {
             kind,
             span: start.to(self.prev_span()),
+            doc: None,
+            disabled: false,
         })
     }
 
@@ -792,6 +820,8 @@ impl<'a> Parser<'a> {
         Some(Stmt {
             kind: StmtKind::If { cond, then, els },
             span: start.to(self.prev_span()),
+            doc: None,
+            disabled: false,
         })
     }
 
@@ -842,6 +872,8 @@ impl<'a> Parser<'a> {
         Some(Stmt {
             kind: StmtKind::Match { scrutinee, arms },
             span: start.to(self.prev_span()),
+            doc: None,
+            disabled: false,
         })
     }
 
@@ -874,6 +906,8 @@ impl<'a> Parser<'a> {
         Stmt {
             kind,
             span: start.to(self.prev_span()),
+            doc: None,
+            disabled: false,
         }
     }
 

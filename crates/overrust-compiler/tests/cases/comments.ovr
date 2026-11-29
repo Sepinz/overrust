@@ -1,0 +1,19 @@
+// Statement comments become Workshop action comments; `#[disabled]`
+// writes the actions disabled.
+global score: Number = 0;
+global last: Number = 0;
+
+rule "Comments and disabled actions" on each_player(team: All, player: All) {
+    /// Count the player in
+    score += 1;
+    #[disabled]
+    last = score;
+    /// A second line
+    /// joins the first
+    #[disabled]
+    small_message(event_player(), "welcome");
+    if score > 3 {
+        /// Inside a block
+        big_message(all_players(), "full");
+    }
+}

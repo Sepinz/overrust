@@ -3,7 +3,7 @@
 mod cost;
 mod simulate;
 
-use overrust_compiler::experimental::FLAGS;
+use overrust_compiler::experimental::{FLAGS, LIMITS};
 use overrust_compiler::{Compilation, FsLoader, Options, compile};
 use overrust_syntax::diag::{RenderOptions, render};
 use overrust_syntax::{Severity, SourceMap};
@@ -357,10 +357,15 @@ fn main() -> ExitCode {
         }
         Ok(Parsed::ExperimentalHelp) => {
             println!("Experimental optimisations (off by default):\n");
-            for (name, check, what) in FLAGS {
+            for ((name, check, what), (_, limit)) in FLAGS.iter().zip(LIMITS) {
                 println!("    {name:<15} {what} [verification check {check}]");
+                println!(
+                    "{:>20}{}\n",
+                    "",
+                    wrap(limit, 60).join(&format!("\n{:>20}", ""))
+                );
             }
-            println!("\nEnable with e.g. `--experimental <name>,<name>` or `--experimental all`.");
+            println!("Enable with e.g. `--experimental <name>,<name>` or `--experimental all`.");
             println!("Each flag becomes a default once its check passes in the verification mode.");
             ExitCode::SUCCESS
         }
@@ -705,6 +710,21 @@ fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+/// Splits `text` into lines of at most `width` characters, at spaces.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if line.len() + 1 + word.len() <= width => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
+        }
+    }
+    lines
 }
 
 fn plural(n: usize) -> &'static str {

@@ -26,6 +26,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0109 | expected expression, found … |
 | E0110 | too many syntax errors; stopped reporting after … |
 | E0111 | expected a loop variable: `i`, `global i` or `player.i` |
+| E0112 | an attribute a statement cannot take: a statement takes only `#[disabled]` |
 
 ## Declarations and rules
 
@@ -137,6 +138,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
+| E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). |
 
 ## Workshop text (parser and decompiler)
@@ -148,7 +150,9 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | W0701 | a loop without `End` (closed by the end of the rule) |
 | W0702 | variable or subroutine `…` is not declared; given slot … |
 | W0703 | decompiler: something it could not keep exactly (the message says what) |
-| W0704 | decompiler: action comments are left out |
+| W0704 | (retired: the decompiler now keeps action comments as `///` comments) |
+| W0706 | an `End` with no block open, which the game writes into its own exports: dropped, assumed to do nothing (in-game check) |
+| W0707 | a constant without its value (`White`, `Interact`), as older exports wrote it: read as `Color(White)`, `Button(Interact)` |
 | W0705 | an `Else` or `Else If` with no `If` open (OverPy writes one for a stray `elif`): assumed to jump to its `End`, so nothing up to that `End` is kept (in-game check) |
 
 ## OverPy front end

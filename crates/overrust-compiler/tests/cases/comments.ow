@@ -1,0 +1,28 @@
+variables
+{
+	global:
+		0: score
+		1: last
+}
+
+rule("Comments and disabled actions")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		"Count the player in"
+		Global.score += 1;
+		disabled Global.last = Global.score;
+		"A second line joins the first"
+		disabled Small Message(Event Player, Custom String("welcome"));
+		If(Global.score > 3);
+			"Inside a block"
+			Big Message(All Players(All Teams), Custom String("full"));
+	}
+}

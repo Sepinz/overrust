@@ -252,6 +252,28 @@ impl Decomp<'_> {
         for r in &self.prog.rules {
             let it = match r.event {
                 EventHeader::Subroutine(s) => {
+                    if defined[s.0 as usize]
+                        && r.disabled
+                        && let Some(each) = self.cat.event_by_ident("ongoing_each_player")
+                    {
+                        // A disabled rule never runs, so its event does not
+                        // matter: keep its code in a disabled player rule
+                        // (which may read the event player, as the
+                        // subroutine could).
+                        self.warn(format!(
+                            "a second, disabled rule of subroutine `{}` is kept as a disabled `each_player` rule",
+                            self.int.resolve(self.subs[s.0 as usize])
+                        ));
+                        let mut kept = r.clone();
+                        kept.event = EventHeader::Player {
+                            event: each,
+                            team: "All".into(),
+                            player: "All".into(),
+                        };
+                        let it = self.rule(&kept);
+                        items.push(it);
+                        continue;
+                    }
                     if defined[s.0 as usize] {
                         self.warn(format!(
                             "subroutine `{}` has more than one rule; only the first is kept",
@@ -483,18 +505,13 @@ impl Decomp<'_> {
                 disabled,
                 comment,
             } => {
-                let f = self.cat.action(*id);
-                if *disabled {
-                    self.warn(format!(
-                        "a disabled `{}` action is left out (OverRust has no disabled actions)",
-                        f.wname
-                    ));
-                    return None;
-                }
-                if comment.is_some() {
-                    self.note_comment();
-                }
-                self.action(*id, args)
+                let kind = self.action(*id, args);
+                return Some(a::Stmt {
+                    kind,
+                    span: D,
+                    doc: comment.as_ref().map(|c| c.to_string()),
+                    disabled: *disabled,
+                });
             }
             Stmt::If {
                 cond,
@@ -526,6 +543,8 @@ impl Decomp<'_> {
                             els: tail.take(),
                         },
                         span: D,
+                        doc: None,
+                        disabled: false,
                     };
                     tail = Some(a::Else::If(Box::new(s)));
                 }
@@ -583,18 +602,12 @@ impl Decomp<'_> {
                 }
             }
         };
-        Some(a::Stmt { kind, span: D })
-    }
-
-    fn note_comment(&mut self) {
-        // Reported once per program: comments are common.
-        if !self.diags.list.iter().any(|d| d.code == "W0704") {
-            self.diags.push(Diagnostic::warning(
-                "W0704",
-                "action comments are left out (OverRust has no comments in the tree yet)",
-                D,
-            ));
-        }
+        Some(a::Stmt {
+            kind,
+            span: D,
+            doc: None,
+            disabled: false,
+        })
     }
 
     fn action(&mut self, id: overrust_catalog::ActionId, args: &[ExprId]) -> a::StmtKind {

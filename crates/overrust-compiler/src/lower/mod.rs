@@ -1413,6 +1413,12 @@ impl<'a> Lowerer<'a> {
                 self.warn_shared_locals(first, f.name.span);
             }
             let disabled = item.attr(self.sym.disabled).is_some();
+            if f.body.stmts.is_empty() && !disabled {
+                // Declared with no rule, as the game's own exports have
+                // them (a live mode calls one, 2026-10-30): calling it does
+                // nothing either way, and no rule costs no elements.
+                continue;
+            }
             let name = self.name(f.name.sym).to_string();
             self.rules.push(Rule {
                 name,

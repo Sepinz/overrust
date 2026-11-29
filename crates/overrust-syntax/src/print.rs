@@ -496,6 +496,31 @@ impl<'a> Printer<'a> {
     }
 
     fn stmt(&mut self, s: &Stmt) -> Doc {
+        let mut v = Vec::new();
+        if !self.trivia()
+            && let Some(doc) = &s.doc
+        {
+            for line in doc.split('\n') {
+                v.push(text(if line.is_empty() {
+                    "///".to_string()
+                } else {
+                    format!("/// {line}")
+                }));
+                v.push(Doc::Hard);
+            }
+        }
+        if s.disabled {
+            v.push(text("#[disabled]"));
+            v.push(Doc::Hard);
+        }
+        if v.is_empty() {
+            return self.stmt_kind(s);
+        }
+        v.push(self.stmt_kind(s));
+        concat(v)
+    }
+
+    fn stmt_kind(&mut self, s: &Stmt) -> Doc {
         match &s.kind {
             StmtKind::Let {
                 name,
@@ -1190,6 +1215,8 @@ mod tests {
 
     fn stmt(kind: StmtKind) -> Stmt {
         Stmt {
+            doc: None,
+            disabled: false,
             kind,
             span: Span::new(0, 0),
         }

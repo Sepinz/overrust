@@ -1,0 +1,6 @@
+global a: Number = 0;
+
+rule "r" {
+    #[priority(3)]
+    a = 1;
+}
