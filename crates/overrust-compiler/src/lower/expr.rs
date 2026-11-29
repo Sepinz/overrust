@@ -40,7 +40,7 @@ impl<'a> Lowerer<'a> {
                 (x, t)
             }
             ExprKind::Name(ident) => self.name_expr(*ident, expected),
-            ExprKind::Path(segs) => self.path_expr(segs, e.span),
+            ExprKind::Path(segs) => self.path_expr(segs, e.span, expected),
             ExprKind::Array(elems) => self.array_expr(elems, expected),
             ExprKind::Unary { op, expr } => self.unary(*op, *expr, e.span),
             ExprKind::Binary { op, lhs, rhs } => self.binary(*op, *lhs, *rhs, e.span),
@@ -253,7 +253,7 @@ impl<'a> Lowerer<'a> {
             .map(|i| i as u16)
     }
 
-    fn path_expr(&mut self, segs: &[Ident], span: Span) -> (ExprId, Type) {
+    fn path_expr(&mut self, segs: &[Ident], span: Span, expected: Option<Type>) -> (ExprId, Type) {
         if segs.len() != 2 {
             self.err("E0411", "paths must have the form `Enum::Variant`", span);
             return (self.b.null(), Type::ERROR);
@@ -318,6 +318,11 @@ impl<'a> Lowerer<'a> {
         };
         self.note_catalog_variant(var.span, eid, v);
         let lit = self.b.literal(eid, v);
+        // Where the bare constant is expected (`workshop_setting_hero`'s
+        // default), it is not wrapped.
+        if expected == Some(Type::of(Base::Literal(eid.0))) {
+            return (lit, Type::of(Base::Literal(eid.0)));
+        }
         let sp = self.sp;
         // Constant enums are wrapped by their value (`Hero(Ana)`).
         let wrap = [
@@ -374,6 +379,7 @@ impl<'a> Lowerer<'a> {
             UnOp::Not => {
                 let (x, t) = self.expr(operand, Some(Type::BOOL));
                 self.expect_bool(t, self.span_of(operand));
+                self.proven_bool(x, t);
                 let v = self.sp.not;
                 (self.b.value(v, &[x]), Type::BOOL)
             }
@@ -403,6 +409,8 @@ impl<'a> Lowerer<'a> {
                 let (b, bt) = self.expr(r, Some(Type::BOOL));
                 self.expect_bool(at, self.span_of(l));
                 self.expect_bool(bt, self.span_of(r));
+                self.proven_bool(a, at);
+                self.proven_bool(b, bt);
                 let v = if op == BinOp::And { sp.and } else { sp.or };
                 (self.b.value(v, &[a, b]), Type::BOOL)
             }

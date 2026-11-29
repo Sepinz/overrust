@@ -3,7 +3,9 @@
 //! Workshop text is read by [`overrust_workshop::parse_workshop`], turned
 //! into an OverRust syntax tree here, and printed by the shared printer.
 //! Each Workshop action becomes one statement, so the program compiles
-//! back to the same actions (`Skip` counts stay right). Readable forms are
+//! back to the same actions (`Skip` counts stay right). The exception is
+//! OverPy's `switch` (a computed `Skip` in `If(True)`), written as a
+//! `match` when its shape is exact (see `switch`). Readable forms are
 //! used where they compile to exactly the same thing: `x += 1` for
 //! `Modify Global Variable(x, Add, 1)`, `a.push(v)`, infix operators,
 //! `if`/`while`/`for`, `format!` for `Custom String`, `Hero::Ana`.
@@ -23,6 +25,8 @@ use overrust_workshop::emit::{EmitOptions, emit_expr};
 use overrust_workshop::ir::*;
 use overrust_workshop::{Special, parse_workshop};
 use std::collections::HashSet;
+
+mod switch;
 
 /// Decompiled source and what could not be carried over.
 pub struct Decompiled {
@@ -491,6 +495,19 @@ impl Decomp<'_> {
                     self.note_comment();
                 }
                 self.action(*id, args)
+            }
+            Stmt::If {
+                cond,
+                then,
+                elifs,
+                els,
+            } if elifs.is_empty()
+                && els.is_none()
+                && matches!(self.prog.expr(*cond), Expr::Value(t, _) if *t == self.sp.r#true)
+                && self.switch(then).is_some() =>
+            {
+                let sw = self.switch(then).expect("checked above");
+                self.match_stmt(sw)
             }
             Stmt::If {
                 cond,

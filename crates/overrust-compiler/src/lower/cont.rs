@@ -82,6 +82,26 @@ fn split_if(s: Stmt, rest: Vec<Stmt>, cont: ActionId) -> (Stmt, bool) {
     (stmt, falls)
 }
 
+/// True if the loop body `stmts` has a `Continue` of its own.
+pub fn continues(stmts: &[Stmt], cont: ActionId) -> bool {
+    stmts.iter().any(|s| contains(s, cont))
+}
+
+/// True if any statement in `stmts`, at any depth, is one of `ids`.
+pub fn has_action(stmts: &[Stmt], ids: &[ActionId]) -> bool {
+    stmts.iter().any(|s| match s {
+        Stmt::Action { id, .. } => ids.contains(id),
+        Stmt::If {
+            then, elifs, els, ..
+        } => {
+            has_action(then, ids)
+                || elifs.iter().any(|(_, b)| has_action(b, ids))
+                || els.as_deref().is_some_and(|b| has_action(b, ids))
+        }
+        Stmt::While { body, .. } | Stmt::For { body, .. } => has_action(body, ids),
+    })
+}
+
 fn is_continue(s: &Stmt, cont: ActionId) -> bool {
     matches!(s, Stmt::Action { id, disabled: false, .. } if *id == cont)
 }

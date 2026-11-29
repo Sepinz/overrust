@@ -112,7 +112,18 @@ pub fn run(input: impl BufRead, output: impl Write) -> io::Result<bool> {
         if msg.get("method").as_str() == Some("exit") {
             return Ok(s.shutdown);
         }
-        s.handle(&msg)?;
+        // A bug in one request must not end the session: the panic is
+        // reported for that request and the server goes on.
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.handle(&msg)));
+        match r {
+            Ok(r) => r?,
+            Err(_) => {
+                let id = msg.get("id");
+                if !id.is_null() {
+                    s.reply_error(id, -32603, "internal error in the OverRust language server")?;
+                }
+            }
+        }
     }
     Ok(s.shutdown)
 }
@@ -140,16 +151,15 @@ fn read_message(r: &mut impl BufRead) -> io::Result<Option<String>> {
     }
     let n = len.unwrap_or(0);
     if n > MAX_MESSAGE {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "message too large",
-        ));
+        // Skipped, not read into memory; the empty body is answered as a
+        // parse error and the session goes on.
+        io::copy(&mut io::Read::take(&mut *r, n as u64), &mut io::sink())?;
+        return Ok(Some(String::new()));
     }
     let mut buf = vec![0; n];
     r.read_exact(&mut buf)?;
-    String::from_utf8(buf)
-        .map(Some)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    // Not UTF-8: answered as a parse error too.
+    Ok(Some(String::from_utf8(buf).unwrap_or_default()))
 }
 
 impl<W: Write> Server<W> {
@@ -247,21 +257,37 @@ impl<W: Write> Server<W> {
                     .as_str()
                     .unwrap_or("")
                     .to_string();
-                // Full synchronisation: the last change holds the whole text.
-                if let Some(text) = p
-                    .get("contentChanges")
-                    .as_arr()
-                    .last()
-                    .and_then(|c| c.get("text").as_str())
-                {
-                    self.docs.insert(
-                        name_of_uri(&uri),
-                        Doc {
-                            uri: uri.clone(),
-                            text: text.to_string(),
-                        },
-                    );
+                // The server asks for full synchronisation, but a change
+                // with a range (an edit) is applied too, in order.
+                let name = name_of_uri(&uri);
+                let mut text = self
+                    .docs
+                    .get(&name)
+                    .map(|d| d.text.clone())
+                    .unwrap_or_default();
+                for c in p.get("contentChanges").as_arr() {
+                    let Some(new) = c.get("text").as_str() else {
+                        continue;
+                    };
+                    let r = c.get("range");
+                    if r.is_null() {
+                        text = new.to_string();
+                        continue;
+                    }
+                    let a = self.offset_in(&text, r.get("start"));
+                    let b = self.offset_in(&text, r.get("end"));
+                    let (lo, hi) = (a.min(b).min(text.len()), a.max(b).min(text.len()));
+                    if text.is_char_boundary(lo) && text.is_char_boundary(hi) {
+                        text.replace_range(lo..hi, new);
+                    }
                 }
+                self.docs.insert(
+                    name,
+                    Doc {
+                        uri: uri.clone(),
+                        text,
+                    },
+                );
                 self.publish(&uri)
             }
             "textDocument/didSave" => {

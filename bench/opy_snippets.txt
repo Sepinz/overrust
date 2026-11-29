@@ -1,0 +1,652 @@
+# Snippets for bench/opy_snippets.py: one OverPy construct each, our own text.
+# `## name` starts a snippet; flags: @player (rule is `@Event eachPlayer`),
+# @raw (the block is a whole program), !reject (OverRust must refuse it).
+# Variables x y z w (global), px py (player) and subroutine `sub` exist.
+
+## arithmetic precedence
+x = 1 + 2 * 3 - 4 / 5 % 6
+x = -y ** 2
+x = (y + 1) * (z - 1)
+x = y ** z ** w
+
+## comparison and logic
+x = y < z and z <= w or not w
+x = y == z != w
+x = not y == z
+x = y if z else w
+x = y if z else w if x else 3
+
+## chained comparison
+x = 1 < y < 3
+
+## in and not in
+x = y in z
+x = y not in z
+
+## numbers
+x = 1.5
+x = 0x10
+x = -0
+x = 999999999999
+
+## strings and escapes
+x = "a\tb"
+x = "quote \" and \\ backslash"
+x = 'single'
+x = "unicode é ü 中"
+x = "line\nbreak"
+
+## string format
+x = "{} and {}".format(y, z)
+x = "{0} {1} {0}".format(y, z)
+x = "a{}b".format(1)
+
+## fstrings
+x = f"value {y} and {z + 1}"
+x = f"{{literal}} {y}"
+
+## string functions
+x = y.charAt(1)
+x = y.substring(1, 2)
+x = y.split(",")
+x = y.replace("a", "b")
+x = strContains(y, "a")
+x = len(y)
+
+## localized string
+x = l"Hello"
+x = l"{0} - {1}".format(l"Hello", 3)
+
+## arrays
+x = [1, 2, 3]
+x = []
+x = y[2]
+x = y[z]
+x = y.last()
+x = y.slice(1, 2)
+x = y.concat(z)
+x = y.index(3)
+x = len(y)
+x = y.exclude(3)
+x = random.choice(y)
+x = random.shuffle(y)
+x = y.reverse()
+x = y.unique()
+
+## array mutation
+y.append(1)
+y.remove(1)
+y[2] = 4
+y[2] += 4
+del y[1]
+
+## array mutation player @player
+eventPlayer.px.append(3)
+eventPlayer.px[1] = 2
+eventPlayer.px[1] -= 2
+eventPlayer.px.remove(3)
+del eventPlayer.px[0]
+
+## nested array assignment
+y[1][2] = 3
+y[1][2][0] = 4
+
+## compound assignment
+x += 1
+x -= 1
+x *= 2
+x /= 2
+x %= 2
+x **= 2
+
+## lambdas and comprehensions
+x = [i for i in y if i > 2]
+x = [i * 2 for i in y]
+x = [i * 2 for i in y if i]
+x = sorted(y)
+x = sorted(y, lambda i: -i)
+x = all([i > 0 for i in y])
+x = any([i > 0 for i in y])
+x = sum(y)
+x = y.map(lambda i: i + 1)
+x = y.filter(lambda i: i > 1)
+x = y.all(lambda i: i > 1)
+x = y.any(lambda i: i > 1)
+x = sorted(y, key=lambda elem, idx: -idx)
+
+## math
+x = abs(y)
+x = sqrt(y)
+x = floor(y)
+x = ceil(y)
+x = round(y)
+x = min(y, z)
+x = max(y, z)
+x = cosDeg(y)
+x = sinDeg(y)
+x = atan2(y, z)
+x = random.randint(1, 3)
+x = random.uniform(1, 3)
+x = Math.PI
+x = Math.E
+x = Math.INFINITY
+
+## vectors
+x = vect(1, 2, 3)
+x = Vector.UP
+x = y.x
+x = y.y
+x = y.z
+x = distance(y, z)
+x = normalize(y)
+x = crossProduct(y, z)
+x = dotProduct(y, z)
+x = y * 2
+x = -y
+
+## players @player
+x = eventPlayer.getPosition()
+x = eventPlayer.getHealth()
+x = eventPlayer.isAlive()
+x = getAllPlayers()
+x = getPlayers(Team.1)
+x = getLivingPlayers(Team.ALL)
+x = eventPlayer.getTeam()
+x = eventPlayer.getCurrentHero()
+x = eventPlayer.hasStatusEffect(Status.STUNNED)
+x = eventPlayer.isHoldingButton(Button.JUMP)
+x = hostPlayer
+x = getOppositeTeam(eventPlayer.getTeam())
+
+## player actions @player
+eventPlayer.setMoveSpeed(50)
+eventPlayer.teleport(vect(0, 0, 0))
+damage(eventPlayer, null, 10)
+eventPlayer.heal(null, 10)
+eventPlayer.setStatusEffect(null, Status.STUNNED, 2)
+eventPlayer.applyImpulse(Vector.UP, 10, Relativity.TO_WORLD, Impulse.CANCEL_CONTRARY_MOTION)
+eventPlayer.startForcingHero(Hero.ANA)
+eventPlayer.setMaxHealth(200)
+eventPlayer.disallowButton(Button.ABILITY_1)
+kill(eventPlayer, null)
+eventPlayer.respawn()
+
+## huds and messages
+hudText(getAllPlayers(), "a", "b", "c", HudPosition.LEFT, 0, Color.WHITE, Color.RED, Color.BLUE, HudReeval.VISIBILITY_AND_STRING, SpecVisibility.DEFAULT)
+hudHeader(getAllPlayers(), "a")
+hudSubheader(getAllPlayers(), "a")
+hudSubtext(getAllPlayers(), "a")
+hudHeader(getAllPlayers(), "a", HudPosition.RIGHT, 2, Color.BLUE)
+bigMessage(getAllPlayers(), "hi")
+smallMessage(getAllPlayers(), "hi")
+destroyHudText(getLastCreatedText())
+destroyAllHudTexts()
+
+## effects and icons
+createEffect(getAllPlayers(), Effect.SPHERE, Color.RED, vect(0, 0, 0), 3, EffectReeval.VISIBILITY_POSITION_AND_RADIUS)
+playEffect(getAllPlayers(), DynamicEffect.GOOD_EXPLOSION, Color.RED, vect(0, 0, 0), 3)
+createIcon(getAllPlayers(), vect(0, 0, 0), Icon.ARROW_DOWN, IconReeval.VISIBILITY_AND_POSITION, Color.RED, true)
+destroyAllEffects()
+createBeam(getAllPlayers(), Beam.GOOD, vect(0, 0, 0), vect(1, 1, 1), Color.RED, EffectReeval.VISIBILITY_POSITION_AND_RADIUS)
+createInWorldText(getAllPlayers(), "t", vect(0, 0, 0), 2, Clip.SURFACES, WorldTextReeval.VISIBILITY_POSITION_AND_STRING, Color.WHITE, SpecVisibility.DEFAULT)
+progressBarHud(getAllPlayers(), 50, "t")
+
+## colors
+x = Color.RED
+x = Color.TEAM_1
+
+## control flow if
+if y:
+    x = 1
+elif z:
+    x = 2
+else:
+    x = 3
+
+## control flow while
+while y < 3:
+    y += 1
+    wait()
+
+## control flow for
+for x in range(3):
+    y += x
+for x in range(1, 10, 2):
+    y += x
+for x in range(10, 0, -1):
+    y += x
+
+## for player var @player
+for eventPlayer.px in range(3):
+    y += 1
+
+## break continue
+while true:
+    if y:
+        break
+    if z:
+        continue
+    wait()
+
+## do while
+do:
+    y += 1
+    wait()
+while y < 3
+
+## switch
+switch y:
+    case 1:
+        x = 1
+        break
+    case 2:
+        x = 2
+    case 3:
+        x = 3
+        break
+    default:
+        x = 4
+
+## switch without default
+switch y:
+    case 0:
+        x = 10
+        break
+    case 1:
+        x = 20
+        break
+
+## switch with a nested break
+switch y:
+    case 5:
+        if x:
+            x = 1
+        else:
+            if y:
+                break
+            x = 7
+        x = 2
+    case 6:
+        x = 3
+
+## waits
+wait()
+wait(1)
+wait(1, Wait.ABORT_WHEN_FALSE)
+wait(1, Wait.RESTART_WHEN_TRUE)
+
+## loops and abort
+if y:
+    return
+x = 1
+loop()
+
+## loop if
+x = 1
+wait(1)
+if y:
+    loop()
+
+## goto
+goto lbl
+x = 1
+lbl:
+x = 2
+
+## rule start
+x = 1
+goto RULE_START
+
+## subroutines @raw
+#!disableOptimizations
+globalvar x
+subroutine sub
+def sub():
+    x += 1
+rule "r":
+    sub()
+    async(sub, AsyncBehavior.RESTART)
+
+## conditions @raw
+#!disableOptimizations
+globalvar x
+rule "r":
+    @Event eachPlayer
+    @Team 1
+    @Hero ana
+    @Condition eventPlayer.isAlive()
+    @Condition x > 2
+    x = 1
+
+## disabled rule @raw
+#!disableOptimizations
+globalvar x
+rule "r":
+    @Disabled
+    x = 1
+rule "page":
+    @Delimiter
+    @NewPage
+
+## events @raw
+#!disableOptimizations
+globalvar x
+rule "a":
+    @Event playerDealtDamage
+    x = eventDamage
+rule "b":
+    @Event playerDied
+    x = attacker
+rule "c":
+    @Event playerJoined
+    x = 1
+rule "d":
+    @Event playerTookDamage
+    @Slot 3
+    x = eventWasCriticalHit
+
+## delimiter @raw
+#!disableOptimizations
+globalvar x
+rule "========= Section ========":
+    @Delimiter
+rule "r":
+    x = 1
+
+## enum @raw
+#!disableOptimizations
+globalvar x
+enum State:
+    IDLE,
+    RUNNING = 5,
+    DONE
+rule "r":
+    x = State.RUNNING
+    x = State.DONE
+
+## define @raw
+#!disableOptimizations
+#!define TWO 2
+#!define ADD(a, b) (a + b)
+#!define SQUARE(a) a * a
+globalvar x
+globalvar y
+rule "r":
+    x = TWO
+    x = ADD(y, 3)
+    x = SQUARE(y + 1)
+
+## define multi line @raw
+#!disableOptimizations
+#!define DOUBLE(v) v *= 2\
+    v += 1
+globalvar x
+rule "r":
+    DOUBLE(x)
+
+## macro @raw
+#!disableOptimizations
+globalvar x
+playervar hp
+macro add(a, b):
+    a + b
+macro Player.hurt(n):
+    self.hp -= n
+    damage(self, null, n)
+rule "r":
+    @Event eachPlayer
+    x = add(1, 2)
+    eventPlayer.hurt(5)
+
+## member macro on variable @raw
+#!disableOptimizations
+globalvar data
+macro data.first = self[0]
+rule "r":
+    data.first = 3
+    data.first[2] = 4
+    data.first += 1
+
+## variable indices @raw
+#!disableOptimizations
+globalvar a 5
+globalvar b
+playervar c 7
+rule "r":
+    @Event eachPlayer
+    a = 1
+    b = 2
+    eventPlayer.c = 3
+
+## variable initial values @raw
+#!disableOptimizations
+globalvar a = 5
+globalvar b = [1, 2]
+rule "r":
+    a = b
+
+## workshop settings
+x = createWorkshopSetting(int[0:10], "Cat", "Name", 5)
+x = createWorkshopSetting(float[0:1], "Cat", "F", 0.5)
+x = createWorkshopSetting(bool, "Cat", "B", true)
+x = createWorkshopSetting(enum["a", "b"], "Cat", "E", 0)
+x = createWorkshopSetting(Hero, "Cat", "H", Hero.ANA)
+
+## chase
+chase(x, 10, rate=1, ChaseReeval.DESTINATION_AND_RATE)
+chase(x, 10, duration=2, ChaseReeval.DESTINATION_AND_DURATION)
+stopChasingVariable(x)
+
+## chase player @player
+chase(eventPlayer.px, 10, rate=1, ChaseReeval.DESTINATION_AND_RATE)
+stopChasingVariable(eventPlayer.px)
+
+## constants
+x = true
+x = false
+x = null
+x = Team.ALL
+x = Hero.ANA
+x = Map.HANAMURA
+x = Gamemode.CTF
+x = Button.PRIMARY_FIRE
+x = getCurrentMap()
+x = getCurrentGamemode()
+
+## game
+x = getMatchTime()
+x = isGameInProgress()
+setMatchTime(30)
+pauseMatchTime()
+x = teamScore(Team.1)
+setTeamScore(Team.1, 3)
+declareTeamVictory(Team.1)
+x = getTotalTimeElapsed()
+x = getServerLoad()
+
+## helper getEffectiveHero @player
+x = eventPlayer.getEffectiveHero()
+
+## helper getSign
+x = getSign(y)
+
+## helper lineIntersectsSphere
+x = lineIntersectsSphere(y, z, w, 3)
+x = lineIntersectsSphere(y, z, x, 3)
+
+## helper print
+print(x)
+
+## helper debug !reject
+debug(x + 2)
+debug(x)
+
+## helper timeToString
+x = timeToString(y)
+
+## helper arrayToString !reject
+x = arrayToString(y)
+
+## helper buttonToString !reject
+x = buttonToString(Button.JUMP)
+
+## helper hsl
+x = hsl(10, 0.5, 0.25)
+x = hsl(y, 0.5, 0.25)
+
+## helper log
+x = log(y)
+
+## helper newlines
+x = Math.FUCKTON_OF_NEWLINES
+
+## helper real players
+x = getRealPlayersInRadius(y, 5)
+x = getRealClosestPlayer(y)
+
+## string compare
+x = y == "a"
+x = "a" + "b"
+x = "{}".format(y) + "c"
+
+## ternary nesting
+x = 1 if y else (2 if z else 3)
+
+## null coalescing like or
+x = y or 3
+x = y and z
+
+## not precedence
+x = not y and z
+x = not (y and z)
+
+## negative numbers
+x = -1
+x = y - -1
+x = -(y + 1)
+
+## modulo float
+x = 5.5 % 2
+
+## raycast
+x = raycast(y, z, getAllPlayers(), null, true).getHitPosition()
+x = raycast(y, z, null, null, false).getPlayerHit()
+
+## sort order
+x = sorted(y, lambda i: i.x)
+
+## comments and blank lines
+# a comment
+x = 1  # trailing
+
+x = 2
+
+## optimize strict @raw
+#!disableOptimizations
+#!optimizeStrict
+globalvar x
+rule "r":
+    x = x + 0
+
+## macro defaults and keywords @raw
+#!disableOptimizations
+globalvar x
+macro Player.setPower(level=1, dealt=null):
+    self.setMaxHealth(level * 200)
+    self.setDamageDealt(dealt or level * 2)
+macro Vector.sum = self.x + self.y
+rule "r":
+    @Event eachPlayer
+    eventPlayer.setPower(dealt=3)
+    eventPlayer.setPower()
+    eventPlayer.setPower(2)
+    x = vect(1, 2, 3).sum
+
+## event values @raw
+#!disableOptimizations
+globalvar x
+rule "r":
+    @Event playerDealtDamage
+    x = attacker
+    x = victim
+    x = eventDamage
+    x = eventAbility
+
+## rgba and colors
+x = rgba(1, 2, 3, 4)
+x = rgb(1, 2, 3)
+
+## min max assignment
+x min= 3
+x max= y
+
+## min max player @player
+eventPlayer.px min= 3
+eventPlayer.px[2] max= 1
+
+## missing operator !reject
+x = (y \
+  not z)
+
+## juxtaposed values !reject
+x = y z
+
+## removed gamemode !reject
+x = Gamemode.__removed_from_ow2__
+
+## define parameter in an f-string @raw
+#!define label(n) f"wave {n} of {n + 1}"
+globalvar x
+rule "r":
+    x = label(3)
+
+## define with parameters used bare !reject @raw
+#!define inc(v) (v + 1)
+globalvar x
+rule "r":
+    x = inc
+
+## define given too few arguments !reject @raw
+#!define add(a, b) (a + b)
+globalvar x
+rule "r":
+    x = add(1)
+
+## placeholder in a plain string !reject
+x = "score {0}"
+
+## format with too few arguments !reject
+x = "{} and {}".format(1)
+
+## setting default that is not a literal !reject
+x = createWorkshopSetting(enum["a", "b"], "Cat", "E", "b")
+
+## number too large !reject
+x = 1e400
+
+## compound assignment on arrays
+x = []
+x += [4]
+x -= [4]
+x.append(5)
+x.remove(5)
+
+## big-letter and plain string prefixes
+x = b"hello"
+y = b"1 a.b"
+z = bw"abc"
+w = p"plain"
+
+## big-letter prefix with nothing to enlarge !reject
+x = b"123"
+
+## goto with added and subtracted offsets
+goto loc + y - z
+x = 1
+x = 2
+
+## big-letter prefix in a format string
+x = b" {} ".format(y)
+
+## HUD text with every reevaluation spelled out
+hudText(getAllPlayers(), 1, 2, 3, HudPosition.LEFT, 0, Color.RED, Color.RED, Color.RED, HudReeval.VISIBILITY_SORT_ORDER_STRING_AND_COLOR, SpecVisibility.NEVER)

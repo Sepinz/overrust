@@ -506,7 +506,8 @@ impl<'p> Sim<'p> {
                 (arg(self, 0).truthy(), arg(self, 1).to_num())
             };
             let n = if go { n.max(0.0) as usize } else { 0 };
-            return Next::Go(pc + 1 + n);
+            // A skip past the end ends the rule; a huge count must not wrap.
+            return Next::Go(pc.saturating_add(1).saturating_add(n));
         }
         if id == a.call_subroutine || id == a.start_rule {
             let sub = match args.first().map(|&e| self.prog.expr(e)) {
@@ -526,16 +527,63 @@ impl<'p> Sim<'p> {
         if self.assign(id, args, ev) {
             return Next::Go(pc + 1);
         }
+        self.chase_action(id, args, ev);
         // Everything else acts on the game world: apply what the world
         // model knows of it, and record it.
         let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
         self.apply_to_world(id, &vals);
+        if let Some(k) = self.creates.get(id.0 as usize).copied().flatten() {
+            self.created[usize::from(k)] += 1;
+        }
+        if self.effects.len() >= super::MAX_EFFECTS {
+            self.stop = Some(Stop::ResourceLimit { tick: self.tick });
+            return Next::Abort;
+        }
         self.effects.push(Effect {
             tick: self.tick,
             action: id,
             args: vals,
         });
         Next::Go(pc + 1)
+    }
+
+    /// Starts or stops a chase (the action is also recorded as an effect).
+    fn chase_action(&mut self, id: ActionId, args: &'p [ExprId], ev: Option<u8>) {
+        let a = self.acts;
+        let (player, kind) = match (
+            a.chase_g.iter().position(|&x| x == id),
+            a.chase_p.iter().position(|&x| x == id),
+        ) {
+            (Some(k), _) => (false, k),
+            (_, Some(k)) => (true, k),
+            _ => return,
+        };
+        let at = usize::from(player);
+        let Some(Expr::VarRef(_, var)) = args.get(at).map(|&e| self.prog.expr(e)) else {
+            return;
+        };
+        let var = var.0;
+        let who = player.then(|| self.eval(args[0], ev));
+        if kind == 2 {
+            return self.stop_chase(who.as_ref(), var);
+        }
+        let (Some(&dest), Some(&speed)) = (args.get(at + 1), args.get(at + 2)) else {
+            return;
+        };
+        // Reevaluation variant 0 re-evaluates; 1 is `None`.
+        let reevaluate = !matches!(
+            args.get(at + 3).map(|&e| self.eval(e, ev)),
+            Some(Value::Enum(_, 1))
+        );
+        let targets: Vec<Option<Value>> = match who {
+            None => vec![None],
+            Some(Value::Array(ps)) => ps.iter().cloned().map(Some).collect(),
+            Some(p) => vec![Some(p)],
+        };
+        for t in targets {
+            let c = super::chase::Chase::new(t, var, dest, speed, kind == 1, reevaluate, ev);
+            self.start_chase(c);
+        }
     }
 
     /// Set and Modify Variable actions; returns false for other actions.
@@ -582,6 +630,10 @@ impl<'p> Sim<'p> {
                         continue;
                     }
                     let i = i as usize;
+                    if i >= super::MAX_ARRAY_LEN {
+                        self.stop = Some(Stop::ResourceLimit { tick: self.tick });
+                        return true;
+                    }
                     let mut items = old.items().as_ref().clone();
                     let elem = items.get(i).cloned().unwrap_or(Value::ZERO);
                     let v = if m {

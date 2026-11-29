@@ -1,0 +1,48 @@
+variables
+{
+	global:
+		0: x
+		1: y
+		2: z
+		3: w
+}
+
+rule("A14 lone Else If and Else")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Global.y = 1;
+		Else If(Global.x == 0);
+			Global.y = 2;
+		End;
+		Global.z = 3;
+		Else;
+			Global.z = 4;
+		End;
+		Global.w = 5;
+	}
+}
+
+rule("A14 report")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(2, Ignore Condition);
+		If(Global.y == 1 && Global.z == 3 && Global.w == 5);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A14  a lone Else If or Else jumps to its End"), Null, Null, Top, 0, Color(Green), Color(White), Color(White), Visible To and String, Default Visibility);
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A14  y = {0}, z = {1}, w = {2}", Global.y, Global.z, Global.w), Null, Null, Top, 0, Color(Red), Color(White), Color(White), Visible To and String, Default Visibility);
+		End;
+	}
+}

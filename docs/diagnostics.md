@@ -96,7 +96,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0448 | `…` takes … argument… |
 | E0449 | parameter `…` given more than once |
 | E0450 | missing argument `…` for `…` |
-| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`) |
+| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value |
 | E0452 | array closures take at most two parameters: `\|element, index\|` |
 | E0453 | argument `…` of `…` must be a variable name |
 | E0454 | `…` is not a subroutine |
@@ -125,6 +125,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0484 | `for global …` needs a declared global variable |
 | E0485 | `for p.…` needs a declared player variable |
 | E0486 | only a range can be counted in a variable: `for global i in a..b` |
+| E0487 | `skip`/`skip_if` in a loop that uses `continue` (compiling `continue` moves the statements a skip counts) |
 | E0483 | pattern of type `…` cannot match `…` |
 
 ## Program limits and modules
@@ -133,6 +134,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 |---|---|
 | E0500 | out of … variables: locals need … slots but only … of … are free |
 | E0501 | the program uses … elements, over the Workshop limit of … |
+| W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
 
@@ -146,6 +148,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | W0702 | variable or subroutine `…` is not declared; given slot … |
 | W0703 | decompiler: something it could not keep exactly (the message says what) |
 | W0704 | decompiler: action comments are left out |
+| W0705 | an `Else` or `Else If` with no `If` open (OverPy writes one for a stray `elif`): assumed to jump to its `End`, so nothing up to that `End` is kept (in-game check) |
 
 ## OverPy front end
 
@@ -158,6 +161,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0910 | a define expands into itself |
 | E0911 | a define given the wrong number of arguments |
 | E0912 | `#!include` without a quoted file name |
+| E0913 | a define with parameters used without arguments (OverPy drops the statement) |
 | E0914 | an included file or the `#!mainFile` cannot be read |
 | E0915 | a malformed `#!define` |
 | E0920 | a variable or subroutine index outside 0 to 127 |
@@ -182,6 +186,8 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0945 | unknown enum member, or one that refers to itself |
 | E0946 | unsupported operator |
 | E0947 | a format string with a bad field, or too few arguments |
+| E0948 | a `b"..."` (big letters) string with no character that can be enlarged (OverPy refuses it too) |
+| E0949 | `Texture.NAME`: OverPy writes a `<TX...>` tag from its own id table, which OverRust does not have; write the tag in a string with `#!setupTags` |
 | E0950 | a macro given the wrong number of arguments |
 | E0951 | macros nested too deeply |
 | E0952 | a block macro used as a value |
@@ -194,6 +200,9 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0959 | unknown workshop setting type |
 | E0960 | an argument that must be a variable |
 | E0970 | `__script__`: OverRust does not run scripts |
+| E0971 | an OverPy debugging helper (`print`, `debug`, `arrayToString`, `buttonToString`) that OverRust does not provide; the message says what to write instead |
+| E0972 | a workshop setting's default is not a literal (OverPy refuses it too) |
+| E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` (runs JavaScript on the output), `#!translations`, `#!translateWithPlayerVar`, translated strings (`_("...")`, `t"..."`) |
 | W0901 | extensions are not written to the output |
 | W0902 | lobby settings are not translated |
 | W0903 | unknown or misplaced annotation |
@@ -202,6 +211,9 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0906 | a feature written in a simpler form (`compressed`, string prefixes) |
 | W0907 | a file included again: it is not included twice |
 | W0908 | `elif` / `else` without an `if` before it: the block never runs |
+| W0909 | a `break` nested in an `if` inside a `switch`: OverPy writes `Else`, which leaves only that `if` |
+| W0910 | a value of another event (`attacker`, `eventDamage`, ...) in an Ongoing, Joined or Left rule: it has no value there (OverPy refuses it) |
+| W0911 | an unknown directive (OverPy refuses it): ignored |
 
 ## Warnings
 
@@ -212,6 +224,8 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0103 | expression statement has no effect |
 | W0104 | unreachable match arms after `_` |
 | W0105 | empty match |
+| W0106 | a subroutine called from player and global rules keeps a local across a wait in a global variable, shared by every player running it |
+| W0107 | a `for` range with a step of 0 never ends |
 
 ## Notes on selected codes
 

@@ -232,7 +232,7 @@ pub fn compile(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     if opts.optimize {
-        optimize_ir(&mut prog, &opts);
+        optimize_within_limit(&mut prog, &opts, &mut diags);
     }
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
@@ -357,7 +357,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     timings.optimize = t.elapsed();
     let t = Instant::now();
     if opts.optimize {
-        optimize_ir(&mut prog, &opts);
+        optimize_within_limit(&mut prog, &opts, &mut diags);
     }
     prog.omit_trailing_end = !opts.portable;
     let counts = count(&prog);
@@ -403,6 +403,40 @@ pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, Source
 /// Profile-guided passes on the final IR. A profile is taken only when a
 /// decision depends on one, and covers every scenario: costs are charged
 /// at the most any scenario shows and savings credited at the least.
+/// Runs [`optimize_ir`]; if a goal that spends elements for speed takes
+/// the program over the element limit, optimises for size instead (with a
+/// warning). The copy this needs is kept only for programs large enough
+/// to be at risk.
+fn optimize_within_limit(
+    prog: &mut overrust_workshop::Program,
+    opts: &Options,
+    diags: &mut Diagnostics,
+) {
+    let at_risk = opts.goal != goal::Goal::Size && count(prog).elements > ELEMENT_LIMIT / 4;
+    let before = at_risk.then(|| prog.clone());
+    optimize_ir(prog, opts);
+    let Some(before) = before else { return };
+    let n = count(prog).elements;
+    if n <= ELEMENT_LIMIT {
+        return;
+    }
+    *prog = before;
+    optimize_ir(
+        prog,
+        &Options {
+            goal: goal::Goal::Size,
+            ..*opts
+        },
+    );
+    diags.push(Diagnostic::warning(
+        "W0502",
+        format!(
+            "optimising for the chosen goal gave {n} elements, over the Workshop limit of {ELEMENT_LIMIT}: optimised for size (`--goal size`) instead"
+        ),
+        Span::DUMMY,
+    ));
+}
+
 fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     let worlds = opts.scenarios.list();
     // The scenarios are independent: one thread each.

@@ -139,7 +139,7 @@ fn ids() -> &'static Ids {
                 .actions
                 .iter()
                 .enumerate()
-                .filter(|(_, f)| f.params.iter().any(|p| p.name == "reevaluation"))
+                .filter(|(_, f)| f.reevaluates())
                 .map(|(i, _)| ActionId(i as u16))
                 .collect(),
             set_global: a("set_global_var"),
@@ -478,6 +478,8 @@ fn body_occ(p: &Program, body: &[Stmt], r: &Runs, idx: usize, out: &mut Vec<(Exp
 fn walk(p: &Program, e: ExprId, f: &mut dyn FnMut(ExprId)) {
     f(e);
     match p.expr(e) {
+        // A setting's arguments must stay literals.
+        Expr::Value(v, _) if catalog().value(*v).tags.has(Tags::LITERAL) => {}
         Expr::Value(v, args) => {
             let lambda = ids().lambdas.contains(v);
             for (i, &a) in args.iter().enumerate() {
@@ -497,6 +499,7 @@ fn replace(p: &mut Program, e: ExprId, target: ExprId, with: ExprId) -> ExprId {
         return with;
     }
     match p.expr(e).clone() {
+        Expr::Value(v, _) if catalog().value(v).tags.has(Tags::LITERAL) => e,
         Expr::Value(v, args) => {
             let lambda = ids().lambdas.contains(&v);
             let new: Vec<ExprId> = args

@@ -15,6 +15,25 @@ know anything about the Workshop.
 A test keeps both `.ow` files in sync with the source, so they are always
 current.
 
+## Everything in one sitting (about 15 minutes)
+
+Every open question about the game is covered by these pastes, in this
+order. Each is explained below; only the first needs you to play.
+
+| # | Paste | What you do | What to send |
+|---|---|---|---|
+| 1 | `verify.ow` | start, step out of spawn, wait 15 s | a screenshot |
+| 2 | `lone-else.ow` | start, wait 3 s | PASS / FAIL line, or the paste error |
+| 3 | `calibration/cal0.ow` … `cal4.ow` | paste only, read the editor's count | five numbers |
+| 4 | `runtime/runtime.ow` | start, stand still about 2 minutes | a screenshot |
+
+For row I7 of the first paste, also say whether the pair looks the same.
+On 2026-11-29 step 1 was done once (25 of 27 passed); it is repeated
+because the A11 detail now names each comparison and rows I7 and I9
+changed. A screenshot with the detail text readable is enough. Step 1
+also shows I5, the element count OverRust predicts: if you can, open the
+Workshop editor and send the count it shows too.
+
 ## Running it (about 5 minutes)
 
 1. **Copy the mode.** Open `verify.ow` in any text editor (Notepad is fine),
@@ -57,7 +76,7 @@ current.
 
 8. **Send the results back.** A screenshot of the whole screen is ideal
    (press `Print Screen`, or the Game Bar's screenshot button). If that is
-   awkward, the **report code** number plus the five blue **INFO** lines are
+   awkward, the **report code** number plus the blue **INFO** lines are
    enough.
 
 If the game closes with "The server closed due to excessive Workshop
@@ -87,8 +106,8 @@ number says which checks failed. `0` means everything passed.
 | A8 | 131072 | Whole numbers display without decimals (`100`, `-7`). |
 | A9 | 262144 | `Is Dead(p)` equals `Not(Is Alive(p))` for a dead bot, a live player and null. |
 | A10 | 524288 | A subroutine called from a damage rule sees that rule's `Event Damage` and `Victim`, and so does a subroutine it calls. |
-| A11 | 1048576 | `True`, `False` and `Null` act as 1, 0 and 0 in arithmetic and in comparisons with numbers. |
-| A12 | 2097152 | `Count Of` a player list equals the matching `Number Of` value (`All Players` / `Number Of Players`, living, dead, `Players On Hero` / `Number Of Heroes`), for each team. Experimental flag `player-counts`. |
+| A11 | 1048576 | `True`, `False` and `Null` act as 1, 0 and 0 in arithmetic and in comparisons with numbers. Failed on 2026-11-29: arithmetic held, one comparison did not; the detail line now shows each comparison (`true` or `false`). |
+| A12 | 2097152 | `Count Of` a player list equals the matching `Number Of` value (`All Players` / `Number Of Players`, living, dead, `Players On Hero` / `Number Of Heroes`), for each team. Passed on 2026-11-29; the rewrite is on by default. |
 | E1 | 64 | Setting and reading a variable of a player stored in a variable works. |
 | P1 | 128 | A new bot in a reused slot starts with its variables at 0. |
 | E2 | 256 | `For Player Variable` loops work. |
@@ -97,13 +116,15 @@ number says which checks failed. `0` means everything passed.
 | E4a | 2048 | `continue` works in a loop. |
 | E4b | 4096 | `continue` works after an `If` inside a loop. |
 
-The Workshop's own `Continue` action hangs when it is inside an `If`
-(found by E4b on 2026-11-28), so OverRust never emits it. E4a and E4b now
-check OverRust's replacement. Their loops still stop after 20 passes.
 | E6 | 8192 | `Call Subroutine` runs the subroutine to completion before the next action. |
 | E7 | 16384 | `match`, else-if chains and the ternary pick the right branch. |
 | E8 | 32768 | Array push / remove / remove-at / index assignment work. |
 | E9 | 65536 | Filter / sort / map closures work. |
+| A13 | 4194304 | String functions at their edges, as the game showed on 2026-11-29: `Char In String` out of range is empty; `String Slice` rounds its start and ends at start + length before clamping (`(-1, 2)` is one character); `Index Of String Char` of a missing character is -1; splitting on `""` or replacing `""` leaves the text whole; a `Null` separator splits on `"0"` (OverPy's optimiser writes that). The detail line shows every result. |
+
+The Workshop's own `Continue` action hangs when it is inside an `If`
+(found by E4b on 2026-11-28), so OverRust never emits it. E4a and E4b now
+check OverRust's replacement. Their loops still stop after 20 passes.
 
 The `A` ids match OverRust's optimisations that rest on game behaviour.
 All of them (A1 to A8) passed on 2026-11-28 and are on by default. Re-run
@@ -118,8 +139,24 @@ The INFO rows are measurements without a right answer:
 | I3 | What `sqrt(-4)` returns. |
 | I4 | Rounding of `0.1 * 3`. |
 | I5 | The element count OverRust predicts for this mode, to compare with the count the Workshop editor shows. |
+| I6 | What `False * 1` shows as text (`0` or `False`). OverPy's optimiser deletes `x *= 1`, which matters only if it is `0`. |
+| I7 | Two rows, I7a with an empty text under its title and I7b with a literal `Null` there. **Do they look the same?** (OverPy writes `Null` for an empty HUD text. On 2026-11-29 I7b used a variable holding `Null`, which shows `0`.) |
+| I8 | Two white lines, one `Color(White)` and one `Custom Color(255, 255, 255, 255)`. **Are they the same white?** (Yes on 2026-11-29.) |
+| I9 | How `String Slice` rounds its length and `Char In String` its index: three results, `bc ab c` if both round. |
 
 The INFO rows are on the right side of the screen.
+
+## Check A14: a lone `Else`
+
+`lone-else.ow` is a separate, tiny mode, like A7 below, because the game
+may refuse to paste it. It holds an `Else If` and an `Else` with no `If`
+before them, as OverPy writes for an `elif` with nothing before it.
+OverRust assumes the game jumps from each to its `End` (warning W0705).
+
+Paste it like `omit-end.ow` into a fresh custom game and start. After 3
+seconds a line at the top says **PASS A14** or **FAIL A14** with three
+numbers. If the paste itself shows an error, tell me the error text: that
+is an answer too.
 
 ## Check A7 (passed 2026-11-28)
 

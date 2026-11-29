@@ -158,6 +158,8 @@ pub enum Item {
         receiver: Option<Box<str>>,
         name: Box<str>,
         params: Option<Vec<Box<str>>>,
+        /// The default of each parameter (`level=1`), in order.
+        defaults: Vec<Option<Expr>>,
         body: MacroBody,
         span: Span,
     },

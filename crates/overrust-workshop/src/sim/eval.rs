@@ -9,12 +9,54 @@
 //! tick (across a wait) changes them, as the game world would.
 
 use super::Sim;
+use super::strings::StrOp;
 use super::value::Value;
 use crate::ir::{Expr, ExprId, VarScope};
 use overrust_catalog::{BaseTy, ValueId, catalog};
 use std::sync::OnceLock;
 
 type F1 = fn(f64) -> f64;
+
+/// The handles the world hands out: each value, and the actions that
+/// create an object of its kind. Reading one gives the last created, so
+/// reading it before or after a creation differs, as in the game. (Which
+/// projectile actions set `Last Created Entity` is not measured: they are
+/// counted, which can only make `compare` report more differences.)
+pub(crate) const CREATIONS: &[(&str, &[&str])] = &[
+    (
+        "last_created_entity",
+        &[
+            "create_effect",
+            "create_beam_effect",
+            "create_icon",
+            "create_projectile",
+            "create_homing_projectile",
+            "create_projectile_effect",
+            "create_dummy_bot",
+        ],
+    ),
+    (
+        "last_text_id",
+        &[
+            "create_hud_text",
+            "create_in_world_text",
+            "create_progress_bar_hud_text",
+            "create_progress_bar_in_world_text",
+        ],
+    ),
+    (
+        "last_damage_modification_id",
+        &["start_damage_modification"],
+    ),
+    (
+        "last_healing_modification_id",
+        &["start_healing_modification"],
+    ),
+    ("last_heal_over_time_id", &["start_heal_over_time"]),
+    ("last_damage_over_time_id", &["start_damage_over_time"]),
+    ("last_created_health_pool", &["add_health_pool_to_player"]),
+    ("last_assist_id", &["start_assist"]),
+];
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Op {
@@ -40,6 +82,9 @@ pub(crate) enum Op {
     First,
     /// A workshop setting: its default (argument 2).
     Setting,
+    /// `Last Created Entity`, `Last Text ID`, ...: the handle of the last
+    /// object of kind `k` created (`CREATIONS`).
+    Last(u8),
     Array,
     EmptyArray,
     Append,
@@ -73,6 +118,10 @@ pub(crate) enum Op {
     MaxHealth,
     NormalizedHealth,
     EventPlayer,
+    /// `Victim`, `Attacker`, `Healer` or `Healee`: the event player in the
+    /// events listed (A10: in `Player Took Damage`, `Victim` is the event
+    /// player), an oracle elsewhere.
+    Role(&'static [&'static str]),
     Players(Life),
     CountPlayers(Life),
     IsAlive,
@@ -82,12 +131,14 @@ pub(crate) enum Op {
     HeroOf,
     InSlot,
     OnHero,
+    CountOnHero,
     GlobalVar,
     PlayerVar,
     CustomString,
     LocalString,
     StringContains,
     StringLength,
+    Str(super::strings::StrOp),
     CustomColor,
     TotalTime,
 }
@@ -202,6 +253,17 @@ pub(crate) fn ops() -> &'static [Op] {
             ("max_health", Op::MaxHealth),
             ("normalized_health", Op::NormalizedHealth),
             ("event_player", Op::EventPlayer),
+            ("victim", Op::Role(&["player_took_damage", "player_died"])),
+            (
+                "attacker",
+                Op::Role(&[
+                    "player_dealt_damage",
+                    "player_earned_elimination",
+                    "player_dealt_final_blow",
+                ]),
+            ),
+            ("healer", Op::Role(&["player_dealt_healing"])),
+            ("healee", Op::Role(&["player_received_healing"])),
             ("all_players", Op::Players(Life::Any)),
             ("all_living_players", Op::Players(Life::Alive)),
             ("all_dead_players", Op::Players(Life::Dead)),
@@ -217,12 +279,18 @@ pub(crate) fn ops() -> &'static [Op] {
             ("hero_of", Op::HeroOf),
             ("players_in_slot", Op::InSlot),
             ("players_on_hero", Op::OnHero),
+            ("number_of_heroes", Op::CountOnHero),
             ("global_var", Op::GlobalVar),
             ("player_var", Op::PlayerVar),
             ("custom_string", Op::CustomString),
             ("string", Op::LocalString),
             ("string_contains", Op::StringContains),
             ("string_length", Op::StringLength),
+            ("string_slice", Op::Str(StrOp::Slice)),
+            ("char_in_string", Op::Str(StrOp::CharAt)),
+            ("index_of_string_char", Op::Str(StrOp::IndexOf)),
+            ("string_split", Op::Str(StrOp::Split)),
+            ("string_replace", Op::Str(StrOp::Replace)),
             ("custom_color", Op::CustomColor),
             ("hero", Op::First),
             ("button", Op::First),
@@ -241,6 +309,9 @@ pub(crate) fn ops() -> &'static [Op] {
         for (ident, op) in table {
             let id = c.must_value(ident);
             t[id.0 as usize] = op;
+        }
+        for (k, (value, _)) in CREATIONS.iter().enumerate() {
+            t[c.must_value(value).0 as usize] = Op::Last(k as u8);
         }
         t
     })
@@ -373,8 +444,31 @@ impl Sim<'_> {
                 let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
                 self.oracle_typed(v, &vals, ev)
             }
+            Op::Role(events) => {
+                if let Some(p) = ev.filter(|_| self.running_event_in(events)) {
+                    return Value::Player(p);
+                }
+                self.oracle_typed(v, &[], ev)
+            }
+            Op::Str(op) => {
+                let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
+                match super::strings::eval(op, &vals) {
+                    Some(v) => v,
+                    None => self.oracle_typed(v, &vals, ev),
+                }
+            }
             Op::Number | Op::First => self.arg(args, 0, ev),
             Op::Setting => self.arg(args, 2, ev),
+            Op::Last(k) => {
+                // Handle n of kind k; 0 before the first creation.
+                let n = self.created[usize::from(k)];
+                if n == 0 {
+                    return Value::ZERO;
+                }
+                let mut h = 0x6c62_272e_07bb_0142 ^ u64::from(k);
+                Value::Num(f64::from(n)).hash_into(&mut h);
+                Value::Opaque(h)
+            }
             Op::Unary(f) => Value::num(f(self.num_arg(args, 0, ev))),
             Op::Binary(a) => {
                 let l = self.arg(args, 0, ev);
@@ -401,7 +495,9 @@ impl Sim<'_> {
                 if hi < lo {
                     return Value::num(lo);
                 }
-                let span = (hi - lo) as u64 + 1;
+                // A range wider than u64 (or NaN bounds) saturates: the
+                // span stays at least 1, so the modulo cannot divide by 0.
+                let span = ((hi - lo) as u64).saturating_add(1);
                 Value::num(lo + (self.random() % span) as f64)
             }
             Op::RandReal => {
@@ -664,15 +760,19 @@ impl Sim<'_> {
                     all.into_iter().next().unwrap_or(Value::Null)
                 }
             }
-            Op::OnHero => {
+            Op::OnHero | Op::CountOnHero => {
                 let h = self.arg(args, 0, ev);
                 let t = self.team_filter(args, 1, ev);
                 let all = self.players_where(t, Life::Any);
-                Value::array(
-                    all.into_iter()
+                let on: Vec<Value> = all.into_iter()
                         .filter(|v| matches!((v, &h), (Value::Player(p), Value::Enum(_, hv)) if self.world[usize::from(*p)].hero == *hv))
-                        .collect(),
-                )
+                        .collect();
+                // `Number of Heroes` counts `Players On Hero` (A12).
+                if matches!(op, Op::CountOnHero) {
+                    Value::num(on.len() as f64)
+                } else {
+                    Value::array(on)
+                }
             }
             Op::GlobalVar => match args.first().map(|&a| self.prog.expr(a)) {
                 Some(Expr::VarRef(_, v)) => self.global(v.0),
@@ -727,6 +827,20 @@ impl Sim<'_> {
         let mut h = 0x9e37_79b9_7f4a_7c15;
         c.iter().for_each(|x| Value::Num(*x).hash_into(&mut h));
         Value::Opaque(h)
+    }
+
+    /// Is the running rule (or the rule running the subroutine) one of
+    /// these player events?
+    fn running_event_in(&self, events: &[&str]) -> bool {
+        let Some(r) = self.prog.rules.get(self.current) else {
+            return false;
+        };
+        let crate::ir::EventHeader::Player { event, .. } = &r.event else {
+            return false;
+        };
+        events
+            .iter()
+            .any(|e| self.cat.event_by_ident(e) == Some(*event))
     }
 
     /// The value of an unmodelled function, shaped by its return type.

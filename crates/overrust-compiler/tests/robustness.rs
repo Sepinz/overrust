@@ -189,7 +189,9 @@ fn behaviour_difference(
 ) -> Option<String> {
     use overrust_workshop::sim::Stop;
     let stop_tick = |o: &overrust_workshop::sim::Outcome| match o.stop {
-        Some(Stop::ActionLimit { tick } | Stop::CallDepth { tick }) => tick,
+        Some(
+            Stop::ActionLimit { tick } | Stop::CallDepth { tick } | Stop::ResourceLimit { tick },
+        ) => tick,
         None => u32::MAX,
     };
     let until = stop_tick(a).min(stop_tick(b));

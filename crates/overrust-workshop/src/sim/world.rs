@@ -78,11 +78,15 @@ impl Sim<'_> {
             let Some(pl) = self.world.get_mut(p) else {
                 continue;
             };
+            let was_alive = pl.alive;
             match act {
                 Act::Damage if pl.alive => {
                     pl.health = (pl.health - arg(2).to_num().max(0.0)).max(0.0);
                     if pl.health == 0.0 {
                         pl.alive = false;
+                    }
+                    if was_alive && !pl.alive && p < self.death_pending.len() {
+                        self.death_pending[p] = true;
                     }
                 }
                 Act::Heal if pl.alive => {
@@ -91,6 +95,9 @@ impl Sim<'_> {
                 Act::Kill => {
                     pl.alive = false;
                     pl.health = 0.0;
+                    if was_alive && p < self.death_pending.len() {
+                        self.death_pending[p] = true;
+                    }
                 }
                 Act::Restore => {
                     pl.alive = true;

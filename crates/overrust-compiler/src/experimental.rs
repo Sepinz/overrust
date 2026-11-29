@@ -6,32 +6,28 @@
 
 /// Switches for optimisations that depend on unverified assumptions.
 ///
-/// Promoted to defaults after passing in game (2026-11-28): shared
-/// temporaries (A1), zero initialisers (A2), named vectors (A3), `First Of`
-/// (A4), division by zero (A5), out-of-range indexing (A6), omitted `End`s
-/// (A7), numbers in format strings (A8). A new unverified optimisation gets
-/// a field here, an entry in [`FLAGS`] and a check in `verify/`.
+/// Promoted to defaults after passing in game: shared temporaries (A1),
+/// zero initialisers (A2), named vectors (A3), `First Of` (A4), division by
+/// zero (A5), out-of-range indexing (A6), omitted `End`s (A7), numbers in
+/// format strings (A8), all on 2026-11-28; `Is Dead` for `!Is Alive` (A9)
+/// and counting player lists with the `Number Of` values (A12) on
+/// 2026-11-29. A new unverified optimisation gets a field here, an entry in
+/// [`FLAGS`] and a check in `verify/`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Experimental {
-    /// Rewrite `Not(Is Alive(p))` to `Is Dead(p)` and back. Assumes they
-    /// agree for every player, null included.
-    pub is_dead: bool,
     /// Move action sequences that repeat into generated subroutines.
-    /// Assumes a subroutine sees the calling rule's event values.
+    /// Its game assumption (a subroutine sees the calling rule's event
+    /// values, A10) passed in game on 2026-11-29; it stays a choice because
+    /// it trades server work (one `Call Subroutine` per run) for elements.
     pub outline: bool,
     /// Order rule conditions by their profiled cost and how often each is
     /// false. Behaviour is unchanged; the saving assumes the game stops at
     /// the first false condition.
     pub condition_order: bool,
-    /// Rewrite `Count Of(All Players(t))` as `Number Of Players(t)`, and
-    /// the same for living and dead players and `Players On Hero`.
-    /// Assumes the counts agree (OverPy's optimiser makes this rewrite).
-    pub player_counts: bool,
 }
 
 /// `(flag name, verification check id, description)`.
 pub const FLAGS: &[(&str, &str, &str)] = &[
-    ("is-dead", "A9", "rewrite Not(Is Alive(p)) as Is Dead(p)"),
     (
         "outline",
         "A10",
@@ -42,20 +38,13 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "S12",
         "order rule conditions cheapest-and-most-often-false first",
     ),
-    (
-        "player-counts",
-        "A12",
-        "count player lists with the Number Of values",
-    ),
 ];
 
 impl Experimental {
     pub fn all() -> Self {
         Experimental {
-            is_dead: true,
             outline: true,
             condition_order: true,
-            player_counts: true,
         }
     }
 
@@ -64,10 +53,8 @@ impl Experimental {
     pub fn enable(&mut self, name: &str) -> bool {
         match name {
             "all" => *self = Self::all(),
-            "is-dead" => self.is_dead = true,
             "outline" => self.outline = true,
             "condition-order" => self.condition_order = true,
-            "player-counts" => self.player_counts = true,
             _ => return false,
         }
         true
@@ -75,12 +62,7 @@ impl Experimental {
 
     /// Names of the enabled flags.
     pub fn enabled(&self) -> Vec<&'static str> {
-        let on = [
-            self.is_dead,
-            self.outline,
-            self.condition_order,
-            self.player_counts,
-        ];
+        let on = [self.outline, self.condition_order];
         FLAGS
             .iter()
             .zip(on)

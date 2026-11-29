@@ -13,7 +13,8 @@
 //!   applied to non-deterministic values (`Random ...`).
 //! * Mixed-type comparisons are never folded.
 //! * Identities whose validity depends on the (untracked) operand type are
-//!   only applied when they hold for every Workshop type (`x * 1`, `x / 1`).
+//!   only applied to operands known to be of a type they hold for (`x * 1`
+//!   for a number or vector, `!!x` and `True && x` for a Bool).
 //!
 //! Because expressions are hash-consed, folding is memoised per node.
 
@@ -96,6 +97,12 @@ fn always(b: &Builder, e: ExprId, base: BaseTy) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether `e`, an operand of `Not`, `And` or `Or`, is a Bool: by what it
+/// is, or because the type checker proved it (`Program::bools`).
+fn bool_operand(b: &Builder, e: ExprId) -> bool {
+    always(b, e, BaseTy::Bool) || b.prog.bools.binary_search(&e).is_ok()
 }
 
 /// Folds a single expression (used for constants during lowering).
@@ -272,7 +279,8 @@ fn fold_vector_arith(b: &mut Builder, v: ValueId, args: &[ExprId]) -> Option<Exp
 }
 
 /// One local rewrite step; returns `None` if nothing applies.
-fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
+/// `_x`: no optimisation here waits for an in-game check at the moment.
+fn simplify(b: &mut Builder, e: ExprId, _x: Experimental) -> Option<ExprId> {
     let sp = b.sp;
     let Expr::Value(v, args) = b.get(e).clone() else {
         return None;
@@ -302,18 +310,22 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
         return Some(b.num(exact(x, y, |a, b| a - b, |a, b| a - b)? + 0.0));
     }
     if v == sp.multiply {
-        // x * 1 and 1 * x are identities for numbers and vectors alike.
-        if n(b, 1) == Some(1.0) {
+        // x * 1 and 1 * x are identities for numbers and vectors; for an
+        // array, a player or a string the result is not measured.
+        let arith = |b: &Builder, e| always(b, e, BaseTy::Number) || always(b, e, BaseTy::Vector);
+        if n(b, 1) == Some(1.0) && arith(b, a(0)) {
             return Some(a(0));
         }
-        if n(b, 0) == Some(1.0) {
+        if n(b, 0) == Some(1.0) && arith(b, a(1)) {
             return Some(a(1));
         }
         let (x, y) = (n(b, 0)?, n(b, 1)?);
         return Some(b.num(exact(x, y, |a, b| a * b, |a, b| a * b)? + 0.0));
     }
     if v == sp.divide {
-        if n(b, 1) == Some(1.0) {
+        if n(b, 1) == Some(1.0)
+            && (always(b, a(0), BaseTy::Number) || always(b, a(0), BaseTy::Vector))
+        {
             return Some(a(0));
         }
         let (x, y) = (n(b, 0)?, n(b, 1)?);
@@ -361,10 +373,13 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
             return Some(b.bool(!x));
         }
         match b.get(inner).clone() {
-            // !!x == x (operands of `!` are type-checked as Bool)
-            Expr::Value(w, iargs) if w == sp.not => return Some(iargs[0]),
-            // !Is Alive(p) == Is Dead(p), and back (experimental, check A9).
-            Expr::Value(w, iargs) if x.is_dead && (w == sp.is_alive || w == sp.is_dead) => {
+            // !!x == x only when x is a Bool: `!!5` is True, not 5, and
+            // Workshop or OverPy input carries any type into `!`.
+            Expr::Value(w, iargs) if w == sp.not && bool_operand(b, iargs[0]) => {
+                return Some(iargs[0]);
+            }
+            // !Is Alive(p) == Is Dead(p), and back (check A9, passed in game).
+            Expr::Value(w, iargs) if w == sp.is_alive || w == sp.is_dead => {
                 let other = if w == sp.is_alive {
                     sp.is_dead
                 } else {
@@ -387,12 +402,23 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
     }
     if v == sp.and || v == sp.or {
         let is_and = v == sp.and;
+        // `True && x` is `x` and `x || x` is `x` only when `x` is a Bool:
+        // whether And and Or give back an operand or a Bool for other
+        // values is not measured (check B5), so both readings must agree.
         for (i, j) in [(0, 1), (1, 0)] {
             if let Some(x) = boolean(b, a(i)) {
-                return Some(if x == is_and { a(j) } else { b.bool(x) });
+                // `False && y` is False under both readings; `y && False`
+                // would give back a false `y` (say 0) if And returns an
+                // operand, so it folds only for a Bool `y`.
+                if x != is_and && (i == 0 || bool_operand(b, a(j))) {
+                    return Some(b.bool(x));
+                }
+                if bool_operand(b, a(j)) {
+                    return Some(a(j));
+                }
             }
         }
-        if a(0) == a(1) && !nondeterministic(b, a(0)) {
+        if a(0) == a(1) && !nondeterministic(b, a(0)) && bool_operand(b, a(0)) {
             return Some(a(0));
         }
         return None;
@@ -479,9 +505,7 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
         return None;
     }
     if v == sp.count_of {
-        if x.player_counts
-            && let Some(r) = player_count(b, a(0))
-        {
+        if let Some(r) = player_count(b, a(0)) {
             return Some(r);
         }
         if let Expr::Value(w, elems) = b.get(a(0)).clone() {
@@ -498,7 +522,7 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
 }
 
 /// `Count Of(list)` for a player list that has a `Number Of` value
-/// (experimental `player-counts`, check A12).
+/// (check A12, passed in game on 2026-11-29).
 fn player_count(b: &mut Builder, list: ExprId) -> Option<ExprId> {
     let Expr::Value(w, args) = b.get(list).clone() else {
         return None;
@@ -529,6 +553,8 @@ fn op_ident(b: &Builder, lit: ExprId) -> Option<&'static str> {
 
 /// Optimises all rules in place.
 pub fn optimize(b: &mut Builder, rules: &mut [Rule], x: Experimental) {
+    b.prog.bools.sort_unstable();
+    b.prog.bools.dedup();
     let mut memo = FxHashMap::default();
     for r in rules.iter_mut() {
         let mut f = Folder { memo: &mut memo, x };
@@ -567,10 +593,12 @@ fn split_and(b: &Builder, c: ExprId) -> Vec<ExprId> {
     }
 }
 
-/// `!x` as a condition is cheaper written `x == False`.
+/// `!x` as a condition is cheaper written `x == False`, when `x` is a
+/// Bool: for others they differ (`![0]` is False, `[0] == False` True).
 fn condition_form(b: &mut Builder, c: ExprId) -> ExprId {
     if let Expr::Value(v, args) = b.get(c).clone()
         && v == b.sp.not
+        && bool_operand(b, args[0])
     {
         let f = b.bool(false);
         return b.compare(args[0], "Eq", f);
@@ -882,11 +910,16 @@ mod tests {
         let sp = b.sp;
         let g = b.add(Expr::Global(overrust_workshop::VarIdx(0)));
         let t = b.bool(true);
+        // `True && g` is `g` only if `g` is a Bool: what And returns for
+        // another operand is not measured (in-game check B5).
         let and = b.value(sp.and, &[t, g]);
         let r = fold_expr(&mut b, and);
-        assert_eq!(r, g);
+        assert_ne!(r, g);
         let one = b.num(1.0);
         let eq = b.compare(g, "Eq", one);
+        let and = b.value(sp.and, &[t, eq]);
+        let r = fold_expr(&mut b, and);
+        assert_eq!(show(&b, r), "Global._ == 1");
         let not = b.value(sp.not, &[eq]);
         let r = fold_expr(&mut b, not);
         assert_eq!(show(&b, r), "Global._ != 1");

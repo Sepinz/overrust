@@ -424,9 +424,29 @@ impl<'a> Lowerer<'a> {
         idx: usize,
         expected: Type,
         actual: Type,
-        _e: ExprId,
+        e: ExprId,
         span: Span,
     ) {
+        // A constant-only slot takes the constant itself: `x as Any` must
+        // not smuggle in a value (`Hero(Ana)` where `Ana` is required).
+        let constant = matches!(self.b.get(e), Expr::Literal(..) | Expr::Text(_));
+        if let Base::Literal(_) = expected.base
+            && expected.depth == 0
+            && actual.is_any()
+            && !constant
+        {
+            let p = &f.params[idx];
+            let es = self.ty_str(expected);
+            self.err(
+                "E0451",
+                format!(
+                    "argument `{}` of `{}` must be a `{es}` constant, written as one",
+                    p.name, f.ident
+                ),
+                span,
+            );
+            return;
+        }
         // The Workshop uses a player's position wherever a vector is
         // expected (its own defaults put `Event Player` in vector slots).
         if expected.accepts(actual) || (expected == Type::VECTOR && actual == Type::PLAYER) {
@@ -767,7 +787,7 @@ impl<'a> Lowerer<'a> {
             };
             let ty = declared.unwrap_or(t);
             if expr_fn || crate::opt::is_constant(&self.b, e) {
-                self.bind_at(p.name, Binding::Value(e, ty), true);
+                self.bind_value(p.name, e, t, ty, true);
             } else {
                 let l = self.new_local(p.name.sym, ty);
                 self.write_local(l, e);
@@ -860,11 +880,7 @@ impl<'a> Lowerer<'a> {
 /// True for actions whose arguments the game may re-evaluate after the
 /// action ran (HUDs, in-world text, effects, beams, chase/start actions).
 fn reevaluates(f: &overrust_catalog::Func) -> bool {
-    let id = f.ident;
-    f.params.iter().any(|p| p.name == "reevaluation")
-        || (id.starts_with("create_") && id != "create_dummy_bot")
-        || id.starts_with("chase_")
-        || (id.starts_with("start_") && id != "start_rule")
+    f.reevaluates()
 }
 
 /// True if `s` is an `if` whose every branch is a single expression and

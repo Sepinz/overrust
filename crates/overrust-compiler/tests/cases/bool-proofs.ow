@@ -1,0 +1,40 @@
+variables
+{
+	global:
+		0: flags
+		1: things
+		2: x
+		3: out
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.flags = Empty Array;
+		Global.things = Empty Array;
+		Global.x = Null;
+		Global.out = Null;
+	}
+}
+
+rule("r")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.out = Mapped Array(Global.flags, !Current Array Element);
+		Global.out = Mapped Array(Global.things, True && Current Array Element);
+		Global.out = !(!Global.x);
+		Global.out = Global.x && False;
+	}
+}

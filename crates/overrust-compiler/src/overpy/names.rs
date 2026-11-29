@@ -8,8 +8,9 @@ use std::sync::OnceLock;
 
 const TABLE: &str = include_str!("../../../../catalog/overpy.tsv");
 
-/// Older or shorter spellings OverPy also accepts, in the table's `fn`
-/// format. Each was observed: `node bench/opy_eval.js '<call>'` shows the
+/// Older or shorter spellings OverPy also accepts, and spellings the table
+/// misses (a default its decompiler never writes), in the table's format.
+/// Each was observed: `node bench/opy_eval.js '<call>'` shows the
 /// Workshop element it writes.
 const ALIASES: &str = "\
 fn\tvalue\tall_players\tgetAllPlayers\t-\t-\t0\t0=All Teams
@@ -29,6 +30,9 @@ fn\taction\tstart_damage_over_time\tstartDoT\t0\t1,2,3\t3
 fn\taction\tstop_damage_over_time\tstopDoT\t-\t0\t1
 fn\taction\tstop_all_damage_over_time\tstopAllDoT\t0\t-\t0
 fn\tvalue\tlast_damage_over_time_id\tgetLastDoT\t-\t-\t0
+fn\taction\tdisable_hero_hud\tdisableHeroHUD\t0\t-\t0
+fn\taction\tmove_player_to_team\tmoveToTeam\t-\t0,1,2\t1
+const\tHudReevaluation\tVisibleToSortOrderStringAndColor\tHudReeval.VISIBILITY_SORT_ORDER_STRING_AND_COLOR
 ";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -36,8 +36,8 @@ pub(crate) struct Macro {
     params: Option<Vec<Box<str>>>,
     body: MacroBody,
     span: Span,
-    /// Defaults of the trailing parameters (prelude macros only).
-    defaults: Vec<ast::Expr>,
+    /// The default of each parameter, in order.
+    defaults: Vec<Option<ast::Expr>>,
 }
 
 pub struct Lower<'a> {
@@ -115,11 +115,12 @@ pub fn lower(
     }
     // OverPy's helper functions, after the program's own macros (which
     // win on a name clash).
-    for (it, defaults) in super::prelude::macros() {
+    for it in super::prelude::macros() {
         if let Item::Macro {
             receiver,
             name,
             params,
+            defaults,
             body,
             span,
         } = it
@@ -264,7 +265,14 @@ impl Lower<'_> {
                 else {
                     continue;
                 };
-                if *p != player {
+                // Variables start as 0: like OverPy, `= null` and `= 0` set
+                // nothing (observed with `bench/opy_eval.js`).
+                let zero = match &v.k {
+                    E::Name(n) => &**n == "null",
+                    E::Num(x) => *x == 0.0,
+                    _ => false,
+                };
+                if *p != player || zero {
                     continue;
                 }
                 at.get_or_insert(*span);
@@ -358,6 +366,7 @@ impl Lower<'_> {
                     receiver,
                     name,
                     params,
+                    defaults,
                     body,
                     span,
                 } => self.macros.entry(name.clone()).or_default().push(Macro {
@@ -365,7 +374,7 @@ impl Lower<'_> {
                     params: params.clone(),
                     body: body.clone(),
                     span: *span,
-                    defaults: Vec::new(),
+                    defaults: defaults.clone(),
                 }),
                 Item::Settings(_, span) => self.warn(
                     "W0902",
@@ -547,6 +556,9 @@ impl Lower<'_> {
                 }
             }
         };
+        if let EventHeader::Player { event: ev, .. } | EventHeader::Global(ev) = &event {
+            self.warn_event_values(*ev, &conditions, &actions, span);
+        }
         Some(Rule {
             name,
             event,
@@ -555,6 +567,104 @@ impl Lower<'_> {
             disabled,
             origin: Some(span),
         })
+    }
+
+    /// Values that belong to another event (`attacker` in an `eachPlayer`
+    /// rule): the Workshop accepts them, but they have no value there.
+    /// OverPy refuses them; OverRust warns, once per value and rule. Only
+    /// events with no damage, healing or knockback pair are checked.
+    fn warn_event_values(
+        &mut self,
+        ev: overrust_catalog::EventId,
+        conds: &[ExprId],
+        actions: &[Stmt],
+        span: Span,
+    ) {
+        const EVENTS: &[&str] = &[
+            "ongoing_global",
+            "ongoing_each_player",
+            "player_joined_match",
+            "player_left_match",
+        ];
+        const VALUES: &[&str] = &[
+            "attacker",
+            "victim",
+            "healer",
+            "healee",
+            "event_damage",
+            "event_healing",
+            "event_was_critical_hit",
+            "event_was_health_pack",
+            "event_was_environment",
+            "event_ability",
+            "event_direction",
+        ];
+        let c = catalog();
+        let ev = c.event(ev);
+        if !EVENTS.contains(&ev.ident) {
+            return;
+        }
+        let mut found: Vec<ValueId> = Vec::new();
+        let mut stack: Vec<ExprId> = conds.to_vec();
+        let mut stmts: Vec<&Stmt> = actions.iter().collect();
+        while let Some(s) = stmts.pop() {
+            match s {
+                Stmt::Action { args, .. } => stack.extend(args.iter().copied()),
+                Stmt::If {
+                    cond,
+                    then,
+                    elifs,
+                    els,
+                } => {
+                    stack.push(*cond);
+                    stmts.extend(then);
+                    for (c, b) in elifs {
+                        stack.push(*c);
+                        stmts.extend(b);
+                    }
+                    stmts.extend(els.iter().flatten());
+                }
+                Stmt::While { cond, body } => {
+                    stack.push(*cond);
+                    stmts.extend(body);
+                }
+                Stmt::For {
+                    player,
+                    start,
+                    stop,
+                    step,
+                    body,
+                    ..
+                } => {
+                    stack.extend(player.iter().copied());
+                    stack.extend([*start, *stop, *step]);
+                    stmts.extend(body);
+                }
+            }
+        }
+        while let Some(e) = stack.pop() {
+            match self.b.get(e) {
+                Expr::Value(v, args) => {
+                    if VALUES.contains(&c.value(*v).ident) && !found.contains(v) {
+                        found.push(*v);
+                    }
+                    stack.extend(args.iter().copied());
+                }
+                Expr::Player(p, _) => stack.push(*p),
+                _ => {}
+            }
+        }
+        for v in found {
+            self.warn(
+                "W0910",
+                format!(
+                    "`{}` has no value in `{}` rules (OverPy refuses it)",
+                    c.value(v).wname,
+                    ev.wname
+                ),
+                span,
+            );
+        }
     }
 
     /// A rule condition: comparisons as they are, anything else `!= False`
@@ -662,7 +772,7 @@ impl Lower<'_> {
             S::Switch { value, cases } => self.switch(value, cases, s.span, out),
             S::Break => {
                 if self.in_loop == 0 && self.jumps.in_switch() {
-                    self.switch_break(out);
+                    self.switch_break(s.span, out);
                 } else {
                     let a = self.sp.r#break;
                     out.push(self.action(a, vec![]));
@@ -854,6 +964,16 @@ impl Lower<'_> {
             E::Index(b, i) => (&**b, Some(&**i)),
             _ => (target, None),
         };
+        // `m[i] = v` where `m` is a macro (`macro data.hero = self[0]`).
+        if let Some(j) = index
+            && let Some(t) = self.macro_target(base)
+        {
+            let whole = ast::Expr {
+                k: E::Index(Box::new(t), Box::new(j.clone())),
+                span: target.span,
+            };
+            return self.write(&whole, op, value, span, out);
+        }
         if let (Some(j), E::Index(..)) = (index, &base.k) {
             return self.write_nested(base, j, op, value, span, out);
         }
@@ -912,6 +1032,9 @@ impl Lower<'_> {
                     "Divide" => sp.divide,
                     "Modulo" => sp.modulo,
                     "RaiseToPower" => sp.raise_to_power,
+                    "Min" | "Max" if c.value_by_ident(&op.to_lowercase()).is_some() => {
+                        c.value_by_ident(&op.to_lowercase()).expect("checked")
+                    }
                     _ => {
                         self.err(
                             "E0929",
@@ -966,6 +1089,8 @@ impl Lower<'_> {
             "/" => Some("Divide"),
             "%" => Some("Modulo"),
             "**" => Some("RaiseToPower"),
+            "min" => Some("Min"),
+            "max" => Some("Max"),
             _ => {
                 self.err("E0929", format!("`{op}=` is not supported"), span);
                 return;

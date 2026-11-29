@@ -1,4 +1,4 @@
-//@ experimental: outline, is-dead
+//@ experimental: outline
 // Repeated action sequences move into generated subroutines; sequences
 // with a wait stay where they are. `!is_alive` becomes `Is Dead`.
 global a: Number = 0;

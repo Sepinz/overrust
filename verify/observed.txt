@@ -35,3 +35,16 @@ INFO | I1  -7 % 3 | result: -1   (-1: truncated, 2: floored)
 INFO | I2  number precision | 16777216 + 1 = 16777216   (16777216 means 32-bit)
 INFO | I3  sqrt(-4) | result: 0
 INFO | I4  0.1 * 3 | result: 0.30
+#
+# Run of 2026-11-29 (screenshot), 25 of 27 checks passed. A11 failed: its
+# arithmetic and `+= True` parts passed, one of its five comparisons was
+# false; the detail did not say which, so A11 is left out until the
+# itemised detail is seen. A13 failed against the assumptions of the time
+# (slice start floored, length counted from the clamped start); the game
+# showed `[] bc de a cd   index 2 -1   split 1 2   [abcde]`, which the
+# simulator and the check now follow, so it is listed as passing.
+PASS | A9  Is Dead(p) == !Is Alive(p) | *
+PASS | A10 subroutine sees the event values | *
+PASS | A12 Count Of(player list) == Number Of | *
+PASS | A13 string functions at their edges | [] bc de a cd   index 2 -1   split 1 2   [abcde]
+INFO | I6  False * 1 | shows as 0   (0 or False)

@@ -125,6 +125,11 @@ fn subst_stmt(s: &ast::Stmt, map: &[(Box<str>, ast::Expr)]) -> ast::Stmt {
 
 const MAX_MACRO_DEPTH: u32 = 32;
 
+/// A translated string (`_("...")`, `t"..."`): OverPy refuses one without
+/// `#!translations` (observed), and OverRust has no translation system.
+pub(super) const TRANSLATION: &str = "translated strings (`_(...)`, `t\"...\"`) are not \
+     supported: OverRust has no translation system yet; write the string in one language";
+
 impl Lower<'_> {
     pub(super) fn find_macro(
         &self,
@@ -147,39 +152,7 @@ impl Lower<'_> {
         span: Span,
     ) -> Option<Vec<(Box<str>, ast::Expr)>> {
         let params = m.params.clone().unwrap_or_default();
-        // Missing trailing arguments take the macro's defaults, if any.
-        let missing = params.len().saturating_sub(args.len());
-        let padded: Vec<ast::Arg>;
-        let args = if missing > 0 && missing <= m.defaults.len() {
-            padded = args
-                .iter()
-                .cloned()
-                .chain(
-                    m.defaults[m.defaults.len() - missing..]
-                        .iter()
-                        .map(|v| ast::Arg {
-                            name: None,
-                            value: v.clone(),
-                        }),
-                )
-                .collect();
-            &padded[..]
-        } else {
-            args
-        };
-        if args.len() != params.len() {
-            self.err(
-                "E0950",
-                format!(
-                    "this macro takes {} argument{}, but {} were given",
-                    params.len(),
-                    if params.len() == 1 { "" } else { "s" },
-                    args.len()
-                ),
-                span,
-            );
-            return None;
-        }
+        let bound = self.bind_macro_args(m, &params, args, span)?;
         if self.depth >= MAX_MACRO_DEPTH {
             self.err(
                 "E0951",
@@ -188,15 +161,102 @@ impl Lower<'_> {
             );
             return None;
         }
-        let mut map: Vec<(Box<str>, ast::Expr)> = params
-            .into_iter()
-            .zip(args)
-            .map(|(p, a)| (p, a.value.clone()))
-            .collect();
+        let mut map: Vec<(Box<str>, ast::Expr)> = params.into_iter().zip(bound).collect();
         if let Some(r) = recv {
             map.push(("self".into(), r.clone()));
         }
         Some(map)
+    }
+
+    /// The value of each parameter of `m`: positional arguments in order,
+    /// then keyword arguments (`dealt=3`) by name, then the defaults.
+    fn bind_macro_args(
+        &mut self,
+        m: &Macro,
+        params: &[Box<str>],
+        args: &[ast::Arg],
+        span: Span,
+    ) -> Option<Vec<ast::Expr>> {
+        let mut bound: Vec<Option<ast::Expr>> = vec![None; params.len()];
+        let mut next = 0;
+        for a in args {
+            let k = match &a.name {
+                None => {
+                    let k = next;
+                    next += 1;
+                    k
+                }
+                Some(n) => match params.iter().position(|p| p == n) {
+                    Some(k) => k,
+                    None => {
+                        self.err(
+                            "E0950",
+                            format!("this macro has no parameter `{n}`"),
+                            a.value.span,
+                        );
+                        return None;
+                    }
+                },
+            };
+            if k >= params.len() {
+                self.err(
+                    "E0950",
+                    format!(
+                        "this macro takes {} argument{}, but {} were given",
+                        params.len(),
+                        if params.len() == 1 { "" } else { "s" },
+                        args.len()
+                    ),
+                    span,
+                );
+                return None;
+            }
+            if bound[k].replace(a.value.clone()).is_some() {
+                self.err(
+                    "E0950",
+                    format!("the parameter `{}` is given twice", params[k]),
+                    a.value.span,
+                );
+                return None;
+            }
+        }
+        let mut out = Vec::with_capacity(params.len());
+        for (k, v) in bound.into_iter().enumerate() {
+            match v.or_else(|| m.defaults.get(k).cloned().flatten()) {
+                Some(v) => out.push(v),
+                None => {
+                    self.err(
+                        "E0950",
+                        format!("this macro needs a value for its parameter `{}`", params[k]),
+                        span,
+                    );
+                    return None;
+                }
+            }
+        }
+        Some(out)
+    }
+
+    /// E0954, E0971 for an OverPy helper OverRust refuses, or E0973 for a
+    /// translated string.
+    fn unknown_function(&mut self, n: &str, span: Span) {
+        if n == "_" {
+            self.err("E0973", TRANSLATION, span);
+            return;
+        }
+        match super::super::prelude::UNSUPPORTED
+            .iter()
+            .find(|(u, _)| *u == n)
+        {
+            Some((_, hint)) => self.err(
+                "E0971",
+                format!(
+                    "OverPy's debugging helper `{n}` is not supported by OverRust; instead, {hint}"
+                ),
+                span,
+            ),
+            None => self.err("E0954", format!("unknown function `{n}`"), span),
+        }
     }
 
     pub(super) fn expand_macro_expr(
@@ -342,7 +402,7 @@ impl Lower<'_> {
                         span,
                     );
                 } else {
-                    self.err("E0954", format!("unknown function `{n}`"), callee.span);
+                    self.unknown_function(n, callee.span);
                 }
             }
             E::Member(obj, name) => {
@@ -693,7 +753,7 @@ impl Lower<'_> {
                 span,
             );
         } else {
-            self.err("E0954", format!("unknown function `{n}`"), name_span);
+            self.unknown_function(n, name_span);
         }
         self.b.null()
     }
@@ -716,11 +776,7 @@ impl Lower<'_> {
             && !prefix.contains('l')
         {
             let xs: Vec<ExprId> = args.iter().map(|a| self.expr(&a.value, Ty::ANY)).collect();
-            let t = if prefix.contains('w') {
-                super::expr::fullwidth(text)
-            } else {
-                text.to_string()
-            };
+            let t = self.prefixed_text(prefix, text, span);
             return self.template(&t, &xs, span);
         }
         // `l"{0}: {1}".format(a, b)`: the game's string with its arguments.
@@ -870,6 +926,7 @@ impl Lower<'_> {
         match &ty.k {
             E::SettingType(t, parts) if &**t == "int" || &**t == "float" => {
                 let def = self.expr(&args[3].value, Ty::NUMBER);
+                self.setting_default(def, "a number", args[3].value.span);
                 let (lo, hi) = match parts.as_slice() {
                     [lo, hi] => (self.expr(lo, Ty::NUMBER), self.expr(hi, Ty::NUMBER)),
                     _ => {
@@ -886,6 +943,7 @@ impl Lower<'_> {
             }
             E::SettingType(t, opts) if &**t == "enum" => {
                 let def = self.expr(&args[3].value, Ty::NUMBER);
+                self.setting_default(def, "the index of an option (a number)", args[3].value.span);
                 let xs: Vec<ExprId> = opts.iter().map(|o| self.expr(o, Ty::STRING)).collect();
                 let arr = self.sp.array;
                 let arr = self.b.value(arr, &xs);
@@ -894,6 +952,10 @@ impl Lower<'_> {
             }
             E::Name(t) if &**t == "bool" => {
                 let def = self.expr(&args[3].value, Ty::BOOL);
+                if !matches!(self.b.get(def), Expr::Value(v, _) if *v == self.sp.r#true || *v == self.sp.r#false)
+                {
+                    self.setting_default_error("`true` or `false`", args[3].value.span);
+                }
                 let f = self.val("workshop_setting_toggle");
                 self.b.value(f, &[cat, name, def, sort])
             }
@@ -908,6 +970,22 @@ impl Lower<'_> {
                 self.b.null()
             }
         }
+    }
+
+    /// A Workshop Setting's default is written as a literal (OverPy
+    /// refuses anything else).
+    fn setting_default(&mut self, def: ExprId, what: &str, span: Span) {
+        if !matches!(self.b.get(def), Expr::Num(_)) {
+            self.setting_default_error(what, span);
+        }
+    }
+
+    fn setting_default_error(&mut self, what: &str, span: Span) {
+        self.err(
+            "E0972",
+            format!("the default of a workshop setting must be written as {what}"),
+            span,
+        );
     }
 
     /// Maps OverPy arguments onto the catalog parameters of `f`.

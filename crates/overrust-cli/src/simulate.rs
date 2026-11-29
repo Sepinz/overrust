@@ -49,6 +49,11 @@ fn render(o: &Outcome, cfg: &Config) -> String {
                 tick,
             ),
             Stop::CallDepth { tick } => ("subroutine calls nested too deeply".to_string(), tick),
+            Stop::ResourceLimit { tick } => (
+                "the simulator's memory bound was reached (an array of more than 65536                  elements, or over a million actions on the game)"
+                    .to_string(),
+                tick,
+            ),
         };
         let _ = writeln!(s, "\nstopped at {:.3}s: {why}", f64::from(tick) * TICK);
     }

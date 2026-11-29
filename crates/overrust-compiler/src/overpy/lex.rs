@@ -394,7 +394,7 @@ impl Lexer<'_> {
         let is_prefix = text.len() <= 3
             && text
                 .bytes()
-                .all(|c| matches!(c, b'l' | b'w' | b'b' | b'c' | b't' | b'f' | b'F'));
+                .all(|c| matches!(c, b'l' | b'w' | b'b' | b'c' | b't' | b'f' | b'F' | b'p'));
         if is_prefix && matches!(self.peek(0), b'"' | b'\'') {
             self.string(lo, self.pos);
             return;
@@ -439,7 +439,11 @@ impl Lexer<'_> {
             .filter(|&c| c != '_')
             .collect();
         match text.parse::<f64>() {
-            Ok(n) => self.push(K::Num(n), lo, self.pos),
+            Ok(n) if n.is_finite() => self.push(K::Num(n), lo, self.pos),
+            Ok(_) => {
+                self.error(lo, self.pos, format!("`{text}` is too large for a number"));
+                self.push(K::Num(0.0), lo, self.pos);
+            }
             Err(_) => {
                 self.error(lo, self.pos, format!("`{text}` is not a number"));
                 self.push(K::Num(0.0), lo, self.pos);

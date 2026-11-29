@@ -54,7 +54,7 @@ pub fn read(
     // A file of a larger project names its main file: compile that.
     if let Some(rel) = main_file_of(&text) {
         let target = pre::normal(&path.parent().unwrap_or(Path::new("")).join(&rel));
-        match load(&target) {
+        match load.read(&target) {
             Ok(t) => {
                 let id = sm.add(target.display().to_string(), t.clone());
                 base = sm.file(id).base;
@@ -85,8 +85,32 @@ pub fn compile(
     load: &mut Loader<'_>,
     diags: &mut Diagnostics,
 ) -> overrust_workshop::Program {
+    let first = diags.list.len();
     let p = read(sm, root, path, load, diags);
-    lower::lower(&p.items, &p.options, sm, diags)
+    let prog = lower::lower(&p.items, &p.options, sm, diags);
+    fold_script_cascade(diags, first);
+    prog
+}
+
+/// After a refused `__script__` (E0970), the names its output would have
+/// defined are unknown: those errors are folded into a note on the first
+/// E0970 instead of burying it.
+fn fold_script_cascade(diags: &mut Diagnostics, first: usize) {
+    let new = &diags.list[first..];
+    let Some(at) = new.iter().position(|d| d.code == "E0970") else {
+        return;
+    };
+    let cascade = |d: &Diagnostic| matches!(d.code, "E0942" | "E0954");
+    let n = new.iter().filter(|d| cascade(d)).count();
+    if n == 0 {
+        return;
+    }
+    let mut kept: Vec<Diagnostic> = diags.list.drain(first..).collect();
+    kept[at].notes.push(format!(
+        "{n} unknown-name error(s) left out: the names are likely ones the script defines"
+    ));
+    kept.retain(|d| !cascade(d));
+    diags.list.extend(kept);
 }
 
 /// The loader that reads files from disk.

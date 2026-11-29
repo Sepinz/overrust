@@ -253,3 +253,74 @@ fn actions_change_the_world() {
     assert_eq!(global(&o, "d"), "3");
     assert_eq!(global(&o, "e"), "1");
 }
+
+fn differ(a: &str, b: &str) -> Option<String> {
+    compare::difference(&run(&prog(a)), &run(&prog(b)))
+}
+
+#[test]
+fn string_functions_are_computed() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = String Split(Custom String("x0y0z"), First Of(Null));
+            Global.b = String Slice(Custom String("hello"), 1, 3);
+            Global.c = Custom String("{0}{1}", Char In String(Empty Array, False), Index Of String Char(Custom String("abc"), Custom String("c")));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{x, y, z}");
+    assert_eq!(global(&o, "b"), "ell");
+    assert_eq!(global(&o, "c"), "2");
+}
+
+#[test]
+fn comparison_ignores_what_the_game_cannot_see() {
+    let rule = |body: &str| {
+        format!(r#"rule("r") {{ event {{ Ongoing - Global; }} actions {{ {body} }} }}"#)
+    };
+    // A variable ending as 0 or null.
+    assert_eq!(
+        differ(&rule("Global.a = 0;"), &rule("Global.a = Null;")),
+        None
+    );
+    // A hidden outline's colour; one player or the list of just them.
+    let outline = |c: &str| {
+        rule(&format!(
+            "Start Forcing Player Outlines(All Players(All Teams), All Players(All Teams), False, {c}, Default);"
+        ))
+    };
+    assert_eq!(differ(&outline("Color(White)"), &outline("Null")), None);
+    let text = |to: &str| {
+        rule(&format!(
+            "Create In-World Text({to}, Custom String(\"a\"), Vector(0, 0, 0), 1, Do Not Clip, Visible To Position and String, Color(White), Default Visibility);"
+        ))
+    };
+    assert_eq!(
+        differ(&text("Host Player"), &text("Array(Host Player)")),
+        None
+    );
+    // But a shown outline's colour, and a different text, are seen.
+    let shown = rule(
+        "Start Forcing Player Outlines(All Players(All Teams), All Players(All Teams), True, Color(White), Default);",
+    );
+    let shown_null = rule(
+        "Start Forcing Player Outlines(All Players(All Teams), All Players(All Teams), True, Null, Default);",
+    );
+    assert!(differ(&shown, &shown_null).is_some());
+    let msg = |t: &str| {
+        rule(&format!(
+            "Small Message(All Players(All Teams), Custom String(\"{t}\"));"
+        ))
+    };
+    let d = differ(&msg("a"), &msg("b")).unwrap();
+    assert!(d.contains("argument 1"), "{d}");
+}
+
+#[test]
+fn runs_cut_off_in_the_same_tick_compare_up_to_it() {
+    // Both loop forever in tick 0; one spends an extra action per turn.
+    let a = r#"rule("r") { event { Ongoing - Global; } actions {
+        While(True); Small Message(All Players(All Teams), 1); End; } }"#;
+    let b = r#"rule("r") { event { Ongoing - Global; } actions {
+        While(True); Global.c = 1; Small Message(All Players(All Teams), 1); End; } }"#;
+    assert_eq!(differ(a, b), None);
+}

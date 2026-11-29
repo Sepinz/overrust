@@ -41,8 +41,10 @@ COMMANDS:
               source (stdout, or -o FILE); `compile file.opy` builds an
               OverPy project directly, without migrating
     compare   Run two programs (any of the languages below) in the
-              simulator and report the first difference in what they do
-    lsp       Run the language server on stdin and stdout (editors start
+              simulator and report the first difference in what they do;
+              Workshop text runs as it is, source files optimised
+              unless `--no-opt`
+    lsp      Run the language server on stdin and stdout (editors start
               this; see editors/vscode)
 
 OPTIONS:
@@ -112,6 +114,8 @@ enum Parsed {
         b: PathBuf,
         seconds: f64,
         scenarios: overrust_workshop::sim::scenario::ScenarioSet,
+        /// Compile source inputs without optimising them too.
+        no_opt: bool,
     },
 }
 
@@ -125,7 +129,8 @@ fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<
             "-h" | "--help" => return Ok(Parsed::Help),
             "-o" | "--output" => {
                 let o = it.next().ok_or("`-o` needs a file name")?;
-                output = Some(PathBuf::from(o));
+                // `-o -` is standard output, as without `-o`.
+                output = (o != "-").then(|| PathBuf::from(o));
             }
             s if s.starts_with('-') && s.len() > 1 => {
                 return Err(format!("unknown `{cmd}` option `{s}`"));
@@ -146,6 +151,7 @@ fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
     let mut files = Vec::new();
     let mut seconds = 10.0;
     let mut scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse("all")?;
+    let mut no_opt = false;
     let mut it = argv;
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -162,6 +168,7 @@ fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
                 let s = it.next().ok_or("`--scenario` needs a list of names")?;
                 scenarios = overrust_workshop::sim::scenario::ScenarioSet::parse(&s)?;
             }
+            "--no-opt" => no_opt = true,
             s if s.starts_with('-') && s.len() > 1 => {
                 return Err(format!("unknown `compare` option `{s}`"));
             }
@@ -176,6 +183,7 @@ fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
         b,
         seconds,
         scenarios,
+        no_opt,
     })
 }
 
@@ -230,7 +238,9 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parsed, String> 
             "-h" | "--help" => return Ok(Parsed::Help),
             "-V" | "--version" => return Ok(Parsed::Version),
             "-o" | "--output" => {
-                output = Some(PathBuf::from(it.next().ok_or("`-o` needs a file name")?));
+                let o = it.next().ok_or("`-o` needs a file name")?;
+                // `-o -` is standard output, as without `-o`.
+                output = (o != "-").then(|| PathBuf::from(o));
             }
             "--no-opt" => opts.optimize = false,
             "--goal" => {
@@ -327,7 +337,8 @@ fn main() -> ExitCode {
             b,
             seconds,
             scenarios,
-        }) => compare(&a, &b, seconds, scenarios),
+            no_opt,
+        }) => compare(&a, &b, seconds, scenarios, no_opt),
         Ok(Parsed::Lsp) => {
             let stdin = std::io::stdin();
             match overrust_lsp::run(stdin.lock(), std::io::stdout()) {
@@ -451,9 +462,17 @@ fn compare(
     b: &std::path::Path,
     seconds: f64,
     scenarios: overrust_workshop::sim::scenario::ScenarioSet,
+    no_opt: bool,
 ) -> ExitCode {
     let read = |p: &std::path::Path| -> Result<overrust_workshop::Program, String> {
-        let (c, sm) = compile_file(p, Options::default())?;
+        // Workshop text is run as it is: optimising it first would hide
+        // the optimiser's own mistakes from the comparison. Source files
+        // run as they would ship (optimised) unless `--no-opt`.
+        let opts = Options {
+            optimize: !no_opt && Language::of(p) != Language::Workshop,
+            ..Options::default()
+        };
+        let (c, sm) = compile_file(p, opts)?;
         let Some(out) = c.output else {
             for d in &c.diags.list {
                 if d.severity == Severity::Error {
@@ -856,7 +875,7 @@ mod tests {
         };
         assert_eq!(
             a.opts.experimental.enabled(),
-            vec!["is-dead", "outline", "condition-order", "player-counts"]
+            vec!["outline", "condition-order"]
         );
         // Flags promoted to defaults are no longer accepted.
         assert!(args("compile a.ovr --experimental shared-temps").is_err());

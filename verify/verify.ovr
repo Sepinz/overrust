@@ -50,6 +50,10 @@ global hundred: Number = 0;
 global yes = null;
 global no = null;
 global nothing = null;
+// Run-time texts for A13 (never folded), and an untyped product for I6.
+global word: String = "";
+global zeroword: String = "";
+global product = null;
 
 // Probes written by event rules.
 global probe_damage: Number = 0;
@@ -131,6 +135,17 @@ fn info(row: Number, label: String, detail: String) {
         sort_order: row,
         header_color: Color::SkyBlue,
         subheader_color: Color::Gray,
+    );
+}
+
+/// One line of I8, in colour `c`.
+fn white_line(row: Number, c: Color) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: "INFO   I8  this line is white",
+        location: HudLocation::Right,
+        sort_order: row,
+        header_color: c,
     );
 }
 
@@ -241,6 +256,8 @@ rule "OverRust verification" {
     big = 16777216;
     tenth = 0.1;
     hundred = 100;
+    word = "abcde";
+    zeroword = "a0b";
     wait(2);
 
     stage = 1;
@@ -463,8 +480,10 @@ rule "OverRust verification" {
     s = one;
     s += yes;
     let modify = s == 2;
+    // The first run showed one comparison false: the detail names each.
     report(32, 1048576, "A11 True/False/Null act as 1/0/0", arith && cmp && modify,
-        format!("arithmetic: {}   comparisons: {}   += True: {}", arith, cmp, modify));
+        format!("arithmetic: {}   1 == True: {}   0 == False: {}   0 == Null: {}   7 != True: {}   2 != True: {}",
+            arith, one == yes, zero == no, zero == nothing, seven != yes, !(two == yes)));
 
     // A12: counting a player list is the matching Number Of value, for
     // each team, with live and dead dummy bots in the game.
@@ -480,6 +499,27 @@ rule "OverRust verification" {
         format!("players {} / {}   living {} / {}", all_players(Team::AllTeams).len(), number_of_players(Team::AllTeams),
             all_living_players(Team::AllTeams).len(), number_of_living_players(Team::AllTeams)));
 
+    // A13: string functions at their edges, as the game computed them on
+    // the first run: out of range is "", the slice start is rounded and
+    // the slice ends at start + length before clamping, an empty separator
+    // or pattern leaves the text whole, and a Null separator is the text
+    // "0" (OverPy's optimiser splits on it).
+    let at = char_in_string(word, 10 * one);
+    let mid = string_slice(word, one, two);
+    let tail = string_slice(word, three, 10 * one);
+    let neg = string_slice(word, 0 - one, two);
+    let frac = string_slice(word, one + 0.5 * one, two);
+    let found = index_of_string_char(word, "c");
+    let missing = index_of_string_char(word, "z");
+    let whole = string_split(word, "").len();
+    let on_null = string_split(zeroword, nothing).len();
+    let same = string_replace(word, "", "x");
+    report(34, 4194304, "A13 string functions at their edges",
+        at == "" && mid == "bc" && tail == "de" && neg == "a" && frac == "cd"
+            && found == 2 && missing == 0 - 1 && whole == 1 && on_null == 2 && same == "abcde",
+        format!("[{}] {} {} {} {}   index {} {}   split {} {}   [{}]",
+            at, mid, tail, neg, frac, found, missing, whole, on_null, same));
+
     stage = 13;
     // Measurements (no pass/fail).
     info(40, "I1  -7 % 3", format!("result: {}   (-1: truncated, 2: floored)", (0 - seven) % three));
@@ -487,6 +527,32 @@ rule "OverRust verification" {
     info(42, "I3  sqrt(-4)", format!("result: {}", sqrt(0 - 4 * one)));
     info(43, "I4  0.1 * 3", format!("result: {}", tenth * three));
     info(44, "I5  element count", format!("OverRust predicts {} elements: compare with the Workshop editor", element_count!()));
+    // I6: OverPy's optimiser deletes `x *= 1`; on False that changes what
+    // the text shows if the game makes it 0.
+    product = no;
+    product *= one;
+    info(45, "I6  False * 1", format!("shows as {}   (0 or False)", product));
+    // I9 (A13b): which rounding the slice length and the character index
+    // use. Round: "bc ab c"; round up: "cd ab c"; floor: "bc a b".
+    info(50, "I9  slice and char rounding",
+        format!("{} {} {}   (round: bc ab c)", string_slice(word, one + 0.2 * one, two),
+            string_slice(word, zero, one + 0.5 * one), char_in_string(word, one + 0.5 * one)));
+    // I7 and I8 are compared by eye: each pair should look the same.
+    // OverPy writes the literal Null for an empty HUD text (the first run
+    // used a variable holding Null, which shows 0), and the simulator takes
+    // Custom Color(255, 255, 255, 255) to be White.
+    info(46, "I7a  nothing below this line", "");
+    create_hud_text(
+        visible_to: all_players(),
+        header: "INFO   I7b  nothing below this line",
+        subheader: null,
+        location: HudLocation::Right,
+        sort_order: 47,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+    );
+    white_line(48, Color::White);
+    white_line(49, custom_color(255 * one, 255 * one, 255 * one, 255 * one));
 
     done = 1;
     destroy_all_dummy_bots();

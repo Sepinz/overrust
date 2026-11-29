@@ -362,6 +362,10 @@ enum Open {
         in_else: bool,
     },
     While(ExprId),
+    /// After an `Else` or `Else If` with no `If` open: the game is assumed
+    /// to jump over it to its `End` (in-game check), so nothing up to that
+    /// `End` runs and nothing is kept.
+    Dead,
     For {
         player: Option<ExprId>,
         var: VarIdx,
@@ -855,17 +859,18 @@ impl<'a, 'd> Parser<'a, 'd> {
         // Blocks still open close with the rule (check A7 verified this for
         // `If`; for loops it is unverified, so warn).
         while let Some((o, sp)) = open.pop() {
-            if !matches!(o, Open::If { .. }) {
+            if matches!(o, Open::While(_) | Open::For { .. }) {
                 self.diags.push(Diagnostic::warning(
                     "W0701",
                     "a loop without `End` (closed by the end of the rule)",
                     sp,
                 ));
             }
-            self.implicit_ends = true;
+            self.implicit_ends |= !matches!(o, Open::Dead);
             let body = blocks.pop().unwrap_or_default();
-            let s = close(o, body);
-            blocks.last_mut().expect("outer block").push(s);
+            if let Some(s) = close(o, body) {
+                blocks.last_mut().expect("outer block").push(s);
+            }
         }
         blocks.pop().unwrap_or_default()
     }
@@ -915,7 +920,19 @@ impl<'a, 'd> Parser<'a, 'd> {
                     _,
                 )) = open.last_mut()
                 else {
-                    return Err(self.error_at(sp, "`Else` without `If`"));
+                    if matches!(open.last(), Some((Open::Dead, _))) {
+                        return Ok(());
+                    }
+                    // OverPy writes one for an `elif` with no `if` before it.
+                    self.diags.push(Diagnostic::warning(
+                        "W0705",
+                        "`Else` without `If`: assumed to jump to its `End`, so nothing up to \
+                         that `End` runs",
+                        sp,
+                    ));
+                    open.push((Open::Dead, sp));
+                    blocks.push(Vec::new());
+                    return Ok(());
                 };
                 if *in_else {
                     if id == sp_.r#else {
@@ -978,8 +995,9 @@ impl<'a, 'd> Parser<'a, 'd> {
                     return Err(self.error_at(sp, "`End` without a block to close"));
                 };
                 let body = blocks.pop().unwrap_or_default();
-                let s = close(o, body);
-                blocks.last_mut().expect("outer block").push(s);
+                if let Some(s) = close(o, body) {
+                    blocks.last_mut().expect("outer block").push(s);
+                }
             }
             Stmt::Action { id, args, .. } => {
                 blocks.last_mut().expect("block").push(Stmt::Action {
@@ -1458,8 +1476,8 @@ fn var_scope(cat: &Catalog, ctx: Ctx) -> Scope {
     }
 }
 
-fn close(o: Open, body: Vec<Stmt>) -> Stmt {
-    match o {
+fn close(o: Open, body: Vec<Stmt>) -> Option<Stmt> {
+    Some(match o {
         Open::If {
             cond,
             then,
@@ -1498,7 +1516,8 @@ fn close(o: Open, body: Vec<Stmt>) -> Stmt {
             step,
             body,
         },
-    }
+        Open::Dead => return None,
+    })
 }
 
 /// The text of a Workshop string literal (with its quotes).
@@ -1598,6 +1617,22 @@ mod tests {
         assert!(!d.has_errors());
         assert!(p.omit_trailing_end);
         assert_eq!(emit(&p, EmitOptions::default()), src);
+    }
+
+    #[test]
+    fn a_lone_else_drops_what_follows_up_to_its_end() {
+        // OverPy writes one for an `elif` with no `if` before it.
+        let (p, d) = parse(&rule(
+            "\t\tGlobal.a = 1;\n\t\tElse If(Global.a == 2);\n\t\t\tGlobal.b = 2;\n\
+             \t\tElse;\n\t\t\tGlobal.b = 3;\n\t\tEnd;\n\t\tGlobal.a = 3;\n\
+             \t\tElse If(Global.a == 4);\n",
+        ));
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert!(d.list.iter().any(|x| x.code == "W0705"));
+        assert_eq!(
+            emit(&p, EmitOptions::default()),
+            rule("\t\tGlobal.a = 1;\n\t\tGlobal.a = 3;\n")
+        );
     }
 
     #[test]

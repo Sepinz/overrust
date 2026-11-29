@@ -69,6 +69,10 @@ wait(1);                   // and every other Workshop action
 
 The compiler warns (W0101) about loops whose body never waits.
 
+The bounds and `step` of a `for` range are read again before each
+iteration, as the Workshop's `For` does: `for i in 0..count` sees a
+`count` the body changes. Copy the bound into a `let` first to fix it.
+
 `for i in` declares a new local. `for global i in` counts in the declared
 global `i`, and `for p.j in` in player `p`'s variable `j` (the Workshop's
 `For Global Variable` and `For Player Variable`). Other rules see the

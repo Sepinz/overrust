@@ -50,8 +50,13 @@ async function runOnActive(args) {
     execFile(
       config().get('path'),
       [...args, file],
-      { cwd: path.dirname(file), maxBuffer: 64 << 20 },
-      (err, stdout, stderr) => resolve({ err, stdout, stderr, file })
+      // A hung or runaway run is stopped after two minutes.
+      { cwd: path.dirname(file), maxBuffer: 64 << 20, timeout: 120000, killSignal: 'SIGKILL' },
+      (err, stdout, stderr) => {
+        if (err && err.killed) stderr = `overrust did not finish within two minutes and was stopped.
+${stderr}`;
+        resolve({ err, stdout, stderr, file });
+      }
     );
   });
 }

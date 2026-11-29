@@ -238,6 +238,13 @@ impl Lower<'_> {
                 if let Some(x) = x {
                     return self.b.num(x);
                 }
+                if name == "FUCKTON_OF_NEWLINES" {
+                    // 125 line breaks (observed), to push HUD text apart.
+                    let t = "
+"
+                    .repeat(125);
+                    return build_string(&mut self.b, vec![Piece::Text(t)]);
+                }
             }
             // `Vector.UP`: dotted built-in names.
             let dotted = format!("{en}.{name}");
@@ -272,6 +279,30 @@ impl Lower<'_> {
         if let Some(i) = self.player(name) {
             let p = self.expr(obj, Ty::PLAYER);
             return self.b.add(Expr::Player(p, i));
+        }
+        if name.starts_with("__removed") {
+            // OverPy's decompiler writes this name for a value that no
+            // longer exists; OverPy compiles it to invalid Workshop text.
+            let d = Diagnostic::error(
+                "E0944",
+                format!("`{name}` stands for a value removed from the game"),
+                span,
+            )
+            .with_note("OverPy writes this placeholder when it decompiles a removed value; its own output for it is not valid Workshop code")
+            .with_help("replace it with a current value, or remove the code that uses it");
+            self.diags.push(d);
+            return self.b.null();
+        }
+        if matches!(&obj.k, E::Name(n) if &**n == "Texture") {
+            let d = Diagnostic::error(
+                "E0949",
+                format!("`Texture.{name}` is not supported yet"),
+                span,
+            )
+            .with_note("OverPy writes a texture as a `<TX...>` tag from its own table of texture ids, which OverRust does not have")
+            .with_help("write the tag itself with `#!setupTags`, e.g. \"<TXC00000000020AF8>\" (ids: workshop.codes/wiki/articles/tx-reference-sheet)");
+            self.diags.push(d);
+            return self.b.null();
         }
         self.err("E0944", format!("unknown member `{name}`"), span);
         self.b.null()
@@ -442,16 +473,14 @@ impl Lower<'_> {
         self.b.value(f, &[arr, e])
     }
 
-    fn string(&mut self, prefix: &str, text: &str, fargs: &[ast::Expr], span: Span) -> ExprId {
-        if prefix.contains('l') {
-            // The game's own (localized) strings.
-            let t = self.b.text(text);
-            let null = self.b.null();
-            let s = self.sp.string;
-            return self.b.value(s, &[t, null, null, null]);
-        }
+    /// The text of a non-game string after its prefixes: `b` enlarges a
+    /// letter, `w` widens every character (in that order, as OverPy does);
+    /// `p` and `f` leave the text as it is.
+    pub(super) fn prefixed_text(&mut self, prefix: &str, text: &str, span: Span) -> String {
         for p in prefix.chars() {
-            if !matches!(p, 'f' | 'w') {
+            if p == 't' {
+                self.err("E0973", super::call::TRANSLATION, span);
+            } else if !matches!(p, 'f' | 'w' | 'b' | 'p') {
                 self.warn(
                     "W0906",
                     format!(
@@ -461,20 +490,64 @@ impl Lower<'_> {
                 );
             }
         }
-        let text = if prefix.contains('w') {
+        let big;
+        let text = if prefix.contains('b') {
+            match big_letter(text) {
+                Some(t) => {
+                    big = t;
+                    big.as_str()
+                }
+                None => {
+                    self.err(
+                        "E0948",
+                        format!(
+                            "`b` needs a character it can enlarge, but \"{text}\" has none \
+                             (one of `aAbBeEhHiIkKmMnNoOpPtTxXyYzZ.` or a space)"
+                        ),
+                        span,
+                    );
+                    text
+                }
+            }
+        } else {
+            text
+        };
+        if prefix.contains('w') {
             fullwidth(text)
         } else {
             text.to_string()
-        };
+        }
+    }
+
+    fn string(&mut self, prefix: &str, text: &str, fargs: &[ast::Expr], span: Span) -> ExprId {
+        if prefix.contains('l') {
+            // The game's own (localized) strings.
+            let t = self.b.text(text);
+            let null = self.b.null();
+            let s = self.sp.string;
+            return self.b.value(s, &[t, null, null, null]);
+        }
+        let text = self.prefixed_text(prefix, text, span);
         if prefix.contains('f') {
             let args: Vec<ExprId> = fargs.iter().map(|a| self.expr(a, Ty::ANY)).collect();
             return self.template(&text, &args, span);
+        }
+        if let Some(k) = placeholder(&text) {
+            let d = Diagnostic::error(
+                "E0947",
+                format!("the string uses argument {k}, but no arguments were given"),
+                span,
+            )
+            .with_help("give the values with `.format(...)`, or write the braces as `{{` and `}}`");
+            self.diags.push(d);
         }
         let pieces = self.tag_pieces(vec![Piece::Text(text)]);
         build_string(&mut self.b, pieces)
     }
 
-    /// A format template (`{}`, `{0}`, `{{`) with its arguments.
+    /// A format template (`{}`, `{0}`, `{{`) with its arguments. `{{` and
+    /// `}}` stay doubled in the output, as OverPy writes them (observed;
+    /// what the game shows for them is check B4 in docs/STATUS.md).
     pub(super) fn template(&mut self, text: &str, args: &[ExprId], span: Span) -> ExprId {
         let mut pieces = Vec::new();
         let mut buf = String::new();
@@ -484,11 +557,11 @@ impl Lower<'_> {
             match c {
                 '{' if chars.peek() == Some(&'{') => {
                     chars.next();
-                    buf.push('{');
+                    buf.push_str("{{");
                 }
                 '}' if chars.peek() == Some(&'}') => {
                     chars.next();
-                    buf.push('}');
+                    buf.push_str("}}");
                 }
                 '{' => {
                     let mut inner = String::new();
@@ -524,8 +597,11 @@ impl Lower<'_> {
                         None => self.err(
                             "E0947",
                             format!(
-                                "the format string uses argument {k}, but {} were given",
-                                args.len()
+                                "the format string needs {} argument{} (it uses `{{{k}}}`), but {} {} given",
+                                k + 1,
+                                if k == 0 { "" } else { "s" },
+                                args.len(),
+                                if args.len() == 1 { "was" } else { "were" }
                             ),
                             span,
                         ),
@@ -548,6 +624,36 @@ impl Lower<'_> {
 /// `w"..."`: ASCII letters, digits and signs as their full-width forms.
 /// `w"..."`: ASCII as full-width forms, a space as U+2001 (observed), and
 /// `{...}` format fields kept as written.
+/// OverPy's `b"..."`: the first character that has a capital Greek
+/// look-alike is replaced by it (`b"hello"` is `Ηello`), as observed with
+/// `bench/opy_eval.js`. `None` when no character has one.
+fn big_letter(text: &str) -> Option<String> {
+    let map = |c: char| -> Option<char> {
+        Some(match c.to_ascii_lowercase() {
+            'a' => 'Α',
+            'b' => 'Β',
+            'e' => 'Ε',
+            'h' => 'Η',
+            'i' => 'Ι',
+            'k' => 'Κ',
+            'm' => 'Μ',
+            'n' => 'Ν',
+            'o' => 'Ο',
+            'p' => 'Ρ',
+            't' => 'Τ',
+            'x' => 'Χ',
+            'y' => 'Υ',
+            'z' => 'Ζ',
+            '.' => '\u{2024}',
+            ' ' => '\u{2028}',
+            _ => return None,
+        })
+    };
+    let (at, big) = text.char_indices().find_map(|(i, c)| Some((i, map(c)?)))?;
+    let skip = text[at..].chars().next().map_or(0, char::len_utf8);
+    Some(format!("{}{big}{}", &text[..at], &text[at + skip..]))
+}
+
 pub(super) fn fullwidth(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 3);
     let mut field = false;
@@ -568,4 +674,30 @@ pub(super) fn fullwidth(s: &str) -> String {
         }
     }
     out
+}
+
+/// The first `{}` or `{n}` placeholder of a plain string: OverPy formats
+/// every string, so it refuses one with no arguments (observed). `{{` is a
+/// literal brace; other braces (`{b}`, `{ x }`) are kept as text.
+fn placeholder(text: &str) -> Option<usize> {
+    let b = text.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'{' && b.get(i + 1) == Some(&b'{') {
+            i += 2;
+            continue;
+        }
+        if b[i] == b'{' {
+            let close = text[i + 1..].find('}').map(|k| i + 1 + k)?;
+            let inner = &text[i + 1..close];
+            if inner.is_empty() {
+                return Some(0);
+            }
+            if inner.bytes().all(|c| c.is_ascii_digit()) {
+                return inner.parse().ok();
+            }
+        }
+        i += 1;
+    }
+    None
 }

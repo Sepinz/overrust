@@ -279,3 +279,125 @@ fn scripts_are_refused() {
     )]);
     assert!(d.list.iter().any(|x| x.code == "E0970"));
 }
+
+#[test]
+fn translated_strings_are_refused() {
+    for body in ["x = _(\"hi\")", "x = t\"hi\""] {
+        let (_, d) = compile(&[(
+            "main.opy",
+            &format!(
+                "globalvar x
+rule \"r\":
+    {body}
+"
+            ),
+        )]);
+        assert!(
+            d.list.iter().any(|x| x.code == "E0973"),
+            "{body}: {:?}",
+            d.list
+        );
+    }
+}
+
+/// OverPy source through `overrust migrate`: OverRust source.
+fn migrate(src: &str) -> String {
+    let mut sm = SourceMap::new();
+    let root = sm.add("main.opy", src);
+    let mut d = Diagnostics::new();
+    let mut load = |_: &Path| Err("not found".to_string());
+    let prog = overpy::compile(&mut sm, root, Path::new("main.opy"), &mut load, &mut d);
+    assert!(!d.has_errors(), "{d:?}");
+    crate::decompile::decompile(&prog).source
+}
+
+const SWITCH: &str = "    switch x:
+        case 1:
+            y = 10
+            break
+        case 2:
+            y = 20
+        case 3:
+            y = 30
+            break
+";
+
+#[test]
+fn switch_without_default_targets_the_end() {
+    // As OverPy 9.7 writes it: a value with no case skips to the `End`
+    // (slot 5), not past it.
+    let t = rule(SWITCH);
+    assert!(
+        t.contains("Skip(Value In Array(Array(5, 0, 2, 3), Add(1, Index Of Array Value(Array(1, 2, 3), Global Variable(x)))))"),
+        "{t}"
+    );
+}
+
+#[test]
+fn nested_switch_break_is_else_with_a_warning() {
+    let src = "globalvar x
+globalvar y
+rule \"r\":
+    switch x:
+        case 5:
+            if y:
+                break
+            y = 2
+        case 6:
+            y = 3
+";
+    let (t, d) = compile(&[("main.opy", src)]);
+    assert!(
+        t.contains(
+            "If(Global Variable(y));
+				Else;"
+        ),
+        "{t}"
+    );
+    assert!(d.list.iter().any(|x| x.code == "W0909"), "{d:?}");
+}
+
+#[test]
+fn switch_migrates_to_match() {
+    let src = format!(
+        "globalvar x
+globalvar y
+rule \"r\":
+{SWITCH}        case 4:
+            break
+        case 5:
+        default:
+            y = 0
+"
+    );
+    let m = migrate(&src);
+    assert!(m.contains("match x {"), "{m}");
+    assert!(m.contains("1 => y = 10,"), "{m}");
+    // Case 2 falls through into case 3.
+    assert!(
+        m.contains(
+            "2 => {
+            y = 20;
+            y = 30;
+        }"
+        ),
+        "{m}"
+    );
+    // An empty case with a default must not run the default; one without
+    // a `break` falls into it.
+    assert!(m.contains("4 => {}"), "{m}");
+    assert!(m.contains("5 => y = 0,"), "{m}");
+    assert!(m.contains("_ => y = 0,"), "{m}");
+    assert!(!m.contains("skip("), "{m}");
+}
+
+#[test]
+fn null_and_zero_initializers_set_nothing() {
+    let t = ok(
+        "globalvar a = null\nglobalvar b = 0\nglobalvar c = 1\nplayervar p = null\nrule \"x\":\n    c = 2\n",
+    );
+    assert!(!t.contains("Set Global Variable(a,"), "{t}");
+    assert!(!t.contains("Set Global Variable(b,"), "{t}");
+    assert!(t.contains("Set Global Variable(c, 1)"), "{t}");
+    assert!(!t.contains("Initialize player variables"), "{t}");
+}

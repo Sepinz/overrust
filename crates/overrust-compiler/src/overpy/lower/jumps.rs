@@ -24,6 +24,8 @@ pub(super) struct Jumps {
     /// Computed switch jumps: (case labels, default label or end, values,
     /// scrutinee).
     tables: Vec<(Vec<u32>, u32, Vec<ExprId>, ExprId)>,
+    /// Where each label was first jumped to, for E0933.
+    used_at: FxHashMap<u32, Span>,
 }
 
 impl Jumps {
@@ -102,6 +104,7 @@ impl Lower<'_> {
             E::Name(n) => {
                 let c = self.expr(cond, Ty::BOOL);
                 let id = self.jumps.named(n);
+                self.jumps.used_at.entry(id).or_insert(target.span);
                 let z = self.b.num(0.0);
                 out.push(Stmt::Action {
                     id: skip_if,
@@ -129,11 +132,23 @@ impl Lower<'_> {
             }
             E::Name(n) => {
                 let id = self.jumps.named(n);
+                self.jumps.used_at.entry(id).or_insert(target.span);
                 out.push(self.placeholder('G', id));
             }
-            // `goto loc + n`: skip n actions.
-            E::Binary("+", l, r) if matches!(&l.k, E::Name(n) if &**n == "loc") => {
-                let n = self.expr(r, Ty::NUMBER);
+            // `goto loc + n` (or `loc + a - b`): skip that many actions,
+            // the terms combined left to right (observed).
+            E::Binary("+" | "-", ..) if loc_terms(target).is_some() => {
+                let terms = loc_terms(target).unwrap_or_default();
+                let mut n: Option<ExprId> = None;
+                for (minus, t) in terms {
+                    let v = self.expr(t, Ty::NUMBER);
+                    let f = if minus { self.sp.subtract } else { self.sp.add };
+                    n = Some(match n {
+                        None => v,
+                        Some(acc) => self.b.value(f, &[acc, v]),
+                    });
+                }
+                let n = n.unwrap_or_else(|| self.b.num(0.0));
                 let skip = self.sp.skip;
                 out.push(self.action(skip, vec![n]));
             }
@@ -141,10 +156,19 @@ impl Lower<'_> {
         }
     }
 
-    /// `break` inside a case, below its top level: jump past the switch.
-    pub(super) fn switch_break(&mut self, out: &mut Vec<Stmt>) {
-        let end = *self.jumps.switches.last().expect("in a switch");
-        out.push(self.placeholder('G', end));
+    /// `break` inside a case, below its top level. OverPy writes it as a
+    /// bare `Else` too (observed), which ends only the innermost `If`, so
+    /// it is written the same, with a warning.
+    pub(super) fn switch_break(&mut self, span: Span, out: &mut Vec<Stmt>) {
+        let els = self.sp.r#else;
+        out.push(self.action(els, vec![]));
+        let d = Diagnostic::warning(
+            "W0909",
+            "this `break` does not leave the `switch`: OverPy writes it as `Else`, which ends only the innermost `if`, and makes the rest of that block its else branch",
+            span,
+        )
+        .with_help("move the `break` to the top level of the case, or `goto` a label after the switch");
+        self.diags.push(d);
     }
 
     pub(super) fn switch(
@@ -194,6 +218,10 @@ impl Lower<'_> {
                 self.stmt(s, &mut body, false);
             }
         }
+        // Without a default, a value with no case skips to the `End`, as
+        // OverPy's table does (observed).
+        let inner_end = self.jumps.fresh();
+        body.push(Jumps::marker(inner_end));
         self.in_loop = loops;
         self.jumps.switches.pop();
         if values.is_empty() && default.is_none() {
@@ -201,7 +229,7 @@ impl Lower<'_> {
         }
         let t = &mut self.jumps.tables[table as usize];
         t.0 = labels;
-        t.1 = default.unwrap_or(end);
+        t.1 = default.unwrap_or(inner_end);
         t.2 = values;
         let tr = self.b.bool(true);
         out.push(Stmt::If {
@@ -240,7 +268,7 @@ impl Lower<'_> {
             self.err(
                 "E0933",
                 format!("`goto {n}`: no label `{n}` after it in this rule"),
-                Span::DUMMY,
+                self.jumps.used_at.get(&id).copied().unwrap_or(Span::DUMMY),
             );
         }
     }
@@ -371,5 +399,23 @@ fn layout(list: &[Stmt], at: &mut u32, pos: &mut FxHashMap<u32, u32>) {
             }
             Stmt::Action { .. } => {}
         }
+    }
+}
+
+/// The terms after `loc` in `loc + a - b + ...` (left-associative), each
+/// with whether it is subtracted, or None if `e` is not such a sum
+/// (`loc - a` is refused, as OverPy refuses it).
+fn loc_terms(e: &ast::Expr) -> Option<Vec<(bool, &ast::Expr)>> {
+    match &e.k {
+        E::Binary(op @ ("+" | "-"), l, r) => {
+            let minus = *op == "-";
+            if matches!(&l.k, E::Name(n) if &**n == "loc") {
+                return (!minus).then(|| vec![(false, &**r)]);
+            }
+            let mut v = loc_terms(l)?;
+            v.push((minus, r));
+            Some(v)
+        }
+        _ => None,
     }
 }

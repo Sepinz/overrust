@@ -117,12 +117,11 @@ _Last updated: 2026-11-28._
   7,789 / 17,829 → 17,324; the 1,000-rule workload 454,982 → 446,482 /
   1,168,521 → 1,160,021. Most hand-written rules already put a cheap
   condition first; the gain is small but free.
+* Promoted to defaults on 2026-11-29, after checks A9 and A12 passed in
+  game: `!is_alive(p)` → `Is Dead(p)` (and back), and `len(all_players(t))`
+  with its living, dead and hero forms → `Number Of Players(t)` and the
+  other `Number Of` values (one element instead of two).
 * Experimental optimisations (`--experimental`):
-  * `is-dead` (check A9): `!is_alive(p)` → `Is Dead(p)`.
-  * `player-counts` (check A12): `len(all_players(t))` and its living,
-    dead and hero forms → `Number Of Players(t)` and the other `Number
-    Of` values (one element instead of two). OverPy always does this;
-    OverRust waits for the in-game check.
   * `outline` (check A10): action sequences that repeat move into generated
     subroutines when that saves elements (`src/outline/`). Each run of an
     outlined sequence adds a `Call Subroutine`, so the compiler profiles
@@ -246,14 +245,36 @@ on the calibration files but counts 9 fewer on King of the Hill.
 Still checked only by hand: whether every golden output imports without
 errors (paste `tests/cases/*.ow`).
 
-From the OverPy work (2026-11-29), assumptions the simulator makes and
-the game has not confirmed: A12 (`Count Of` a player list equals the
-matching `Number Of` value, flag `player-counts`); a bare `Else If` or
-`Else` with no `If` before it is jumped over (W0908); `""` and `Null`
-look the same as HUD text; `Custom Color(255, 255, 255, 255)` equals
-`Color(White)` (also black and yellow); `\r` in Workshop text is a
-carriage return. `string("...")` accepts any literal, so a string the
-game does not have is caught only when pasting.
+In-game run of 2026-11-29 (`verify.ow`, 25 of 27 passed; recorded in
+`verify/observed.txt`, which the conformance test holds the simulator
+to):
+* Passed: A9, A10, A12 (the `is-dead` and `player-counts` rewrites are
+  now defaults); I6 (`False * 1` shows `0`); I8 (`Custom Color(255, 255,
+  255, 255)` is the same white as `Color(White)`).
+* A13 failed against the simulator's guess: `String Slice` rounds its
+  start (1.5 → 2) and ends at start + length before clamping, so
+  `(-1, 2)` is one character. The simulator now does this. Whether the
+  length rounds or rounds up, and whether `Char In String` floors, is
+  row I9 of the next run.
+* A11 failed: arithmetic with `True`, `False` and `Null` and `+= True`
+  behave as 1, 0 and 0, but one of the five comparisons with numbers is
+  false. The detail now names each; the simulator still assumes they are
+  equal until the next run says which differs. No optimisation relies on
+  it (the optimiser never compares a Bool with a Number).
+* I7 was inconclusive: a variable holding `Null` shows `0` as HUD text;
+  the next run shows a literal `Null` instead.
+* The simulator modelled two values wrongly, and the game's run caught
+  it: `Victim`, `Attacker`, `Healer` and `Healee` are the event player in
+  their events (A10), and `Number of Heroes` counts the players on the
+  hero (A12).
+
+Still to run (the next session in `verify/README.md`): `verify.ow` again
+for A11, I7 and I9; A14 (`verify/lone-else.ow`: a bare `Else If` or
+`Else` with no `If` before it jumps to its `End`, W0908 and W0705); the
+calibration and runtime pastes. Not in a paste yet: `\r` in Workshop text is a carriage
+return, and the game reads names regardless of case. `string("...")`
+accepts any literal, so a string the game does not have is caught only
+when pasting.
 
 Assumed by the Workshop parser, not yet checked in game: the game reads
 names regardless of case (OSTW writes `Visible To And String`), and its
@@ -279,7 +300,8 @@ on either.
   stop and step every iteration; appending to a variable holding 0 gives
   a one-element array; `And`/`Or` evaluate both operands; a rule's
   conditions are checked every tick and stop at the first false one
-  (runtime calibration S12 to S14). Values the world does not model
+  (runtime calibration S12 to S14); the string functions are computed
+  on known texts (edge cases: check A13). Values the world does not model
   (facing, ultimate charge, ...) are deterministic stand-ins, damage
   ignores armour and modifiers, dummy bots are recorded but not added to
   the world, and HUDs and effects record their arguments once, when

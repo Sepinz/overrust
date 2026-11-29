@@ -21,10 +21,12 @@
 //! Where the game's behaviour is unknown the simulator picks a rule and
 //! applies it consistently.
 
+mod chase;
 pub mod compare;
 mod eval;
 mod exec;
 pub mod scenario;
+mod strings;
 pub mod value;
 mod world;
 
@@ -32,7 +34,7 @@ use crate::ir::{EventHeader, Program};
 use crate::special::Special;
 use eval::Op;
 use exec::{Ins, Thread, Turn, Wait};
-use overrust_catalog::{ActionId, Catalog, catalog};
+use overrust_catalog::{ActionId, BaseTy, Catalog, catalog};
 use std::collections::BTreeMap;
 pub use value::Value;
 
@@ -70,6 +72,9 @@ pub struct Config {
     /// The same for the rare events: deaths, eliminations, final blows,
     /// players joining and leaving (0: as `event_period`).
     pub rare_event_period: u32,
+    /// On average, ticks between two deaths of one player that no action
+    /// caused (0: players die only when an action kills them).
+    pub death_period: u32,
 }
 
 impl Default for Config {
@@ -95,6 +100,7 @@ impl Default for Config {
             max_actions_per_tick: 50_000,
             event_period: 47,
             rare_event_period: 0,
+            death_period: 0,
         }
     }
 }
@@ -120,24 +126,62 @@ impl Effect {
         self.tick == o.tick
             && self.action == o.action
             && self.args.len() == o.args.len()
-            && self
-                .args
+            && self.differing_argument(o).is_none()
+    }
+
+    /// The first argument the game would see differently, for two runs of
+    /// the same action.
+    pub fn differing_argument(&self, o: &Effect) -> Option<usize> {
+        let params = &catalog().action(self.action).params;
+        // A hidden outline's colour is not seen (OverPy's optimiser writes
+        // it as Null).
+        let hidden_outline = self.action == outline_action()
+            && [self, o]
                 .iter()
-                .zip(&o.args)
-                .all(|(a, b)| same_argument(a, b))
+                .all(|e| e.args.get(2).is_some_and(|v| !v.truthy()));
+        (0..self.args.len().min(o.args.len())).find(|&k| {
+            if hidden_outline && k == 3 {
+                return false;
+            }
+            let ty = params.get(k).map(|p| p.ty);
+            !same_argument(&self.args[k], &o.args[k], ty)
+        })
     }
 }
 
-/// Two action arguments the game cannot tell apart: equal values, or a
-/// boolean and the number it converts to (`True` and `1`), since an action
-/// converts its argument to the type it takes.
-fn same_argument(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Bool(_), Value::Num(_)) | (Value::Num(_), Value::Bool(_)) => {
-            a.to_num() == b.to_num()
-        }
-        _ => a.same(b),
+fn outline_action() -> ActionId {
+    static ID: std::sync::OnceLock<Option<ActionId>> = std::sync::OnceLock::new();
+    ID.get_or_init(|| catalog().action_by_ident("start_forcing_player_outlines"))
+        .unwrap_or(ActionId(u16::MAX))
+}
+
+/// Two action arguments the game cannot tell apart, since an action
+/// converts its argument to the type it takes: equal values; for a number
+/// or boolean parameter, a boolean and the number it converts to (`True`
+/// and `1`); for a number parameter, null and 0; for a players parameter,
+/// a player and the list of just them. Elsewhere (a text's values, say)
+/// they differ: the game shows `False * 1` as `0` (check I6).
+fn same_argument(a: &Value, b: &Value, ty: Option<overrust_catalog::Ty>) -> bool {
+    let number = ty.is_some_and(|t| t.depth == 0 && t.base == BaseTy::Number);
+    let scalar = number || ty.is_some_and(|t| t.depth == 0 && t.base == BaseTy::Bool);
+    let players =
+        ty.is_some_and(|t| t.base == BaseTy::Players || (t.base == BaseTy::Player && t.depth > 0));
+    let numeric = |v: &Value| match v {
+        Value::Bool(_) | Value::Num(_) => scalar,
+        Value::Null => number,
+        _ => false,
+    };
+    if std::mem::discriminant(a) != std::mem::discriminant(b) && numeric(a) && numeric(b) {
+        return a.to_num() == b.to_num();
     }
+    if players {
+        let list = |v: &Value| match v {
+            Value::Player(_) => Value::array(vec![v.clone()]),
+            v => v.clone(),
+        };
+        return list(a).same(&list(b));
+    }
+    a.same(b)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,7 +190,18 @@ pub enum Stop {
     ActionLimit { tick: u32 },
     /// Subroutine calls nested too deeply.
     CallDepth { tick: u32 },
+    /// A variable grew past `MAX_ARRAY_LEN` elements, or the program did
+    /// more than `MAX_EFFECTS` things to the game: the simulator's own
+    /// bounds on memory, not the game's.
+    ResourceLimit { tick: u32 },
 }
+
+/// Most elements a stored array may have in the simulator. The game's own
+/// limit is not measured; this only bounds the simulator's memory.
+pub const MAX_ARRAY_LEN: usize = 1 << 16;
+
+/// Most actions on the game one run records.
+pub const MAX_EFFECTS: usize = 1 << 20;
 
 /// Work done by the program: a measure of the server load it causes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -209,6 +264,9 @@ pub(crate) struct Acts {
     set_pv_at: ActionId,
     mod_pv: ActionId,
     mod_pv_at: ActionId,
+    /// Chase at rate, over time, stop: global, then player.
+    chase_g: [ActionId; 3],
+    chase_p: [ActionId; 3],
 }
 
 impl Acts {
@@ -236,6 +294,16 @@ impl Acts {
             set_pv_at: sp.set_player_var_at_index,
             mod_pv: sp.modify_player_var,
             mod_pv_at: sp.modify_player_var_at_index,
+            chase_g: [
+                c.must_action("chase_global_var_at_rate"),
+                c.must_action("chase_global_var_over_time"),
+                c.must_action("stop_chasing_global_var"),
+            ],
+            chase_p: [
+                c.must_action("chase_player_var_at_rate"),
+                c.must_action("chase_player_var_over_time"),
+                c.must_action("stop_chasing_player_var"),
+            ],
         }
     }
 }
@@ -252,8 +320,28 @@ struct Instance {
     latched: bool,
     /// Ticks between firings, on average, for a player event.
     period: u32,
+    /// A `Player Died` rule: it fires when the world kills its player.
+    died: bool,
     thread: Option<Thread>,
 }
+
+/// The kind of `eval::CREATIONS` each action creates, by action id.
+fn creation_kinds(c: &'static Catalog) -> &'static [Option<u8>] {
+    static T: std::sync::OnceLock<Vec<Option<u8>>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        let mut t = vec![None; c.actions.len()];
+        for (k, (_, acts)) in eval::CREATIONS.iter().enumerate() {
+            for a in *acts {
+                t[c.must_action(a).0 as usize] = Some(k as u8);
+            }
+        }
+        t
+    })
+}
+
+/// Ticks a dead player waits before respawning (2 s; the game's time
+/// depends on the mode and settings and is not modelled further).
+pub const RESPAWN_TICKS: u32 = 125;
 
 pub(crate) struct Sim<'p> {
     prog: &'p Program,
@@ -262,6 +350,18 @@ pub(crate) struct Sim<'p> {
     ops: &'static [Op],
     acts: Acts,
     world: Vec<SimPlayer>,
+    /// Per player: the tick it respawns, while dead.
+    respawn_at: Vec<Option<u32>>,
+    /// Per player: did the world kill it this tick (`Player Died` fires)?
+    died_now: Vec<bool>,
+    /// Per player: killed by an action, so `Player Died` fires next tick.
+    death_pending: Vec<bool>,
+    /// Variables being chased.
+    chases: Vec<chase::Chase>,
+    /// Objects created so far, per kind of `eval::CREATIONS`.
+    created: Vec<u32>,
+    /// The kind each action creates, by action id.
+    creates: &'static [Option<u8>],
     seed: u64,
     rng: u64,
     tick: u32,
@@ -280,6 +380,7 @@ pub(crate) struct Sim<'p> {
     max_actions: u64,
     event_period: u32,
     rare_event_period: u32,
+    death_period: u32,
     cost: Cost,
     tick_actions: u64,
     tick_values: u64,
@@ -444,6 +545,8 @@ impl Sim<'_> {
             sim.tick = tick;
             sim.tick_actions = 0;
             sim.tick_values = 0;
+            sim.world_deaths();
+            sim.step_chases();
             for inst in &mut instances {
                 sim.schedule(inst);
                 sim.start_threads(&mut started);
@@ -490,6 +593,12 @@ impl<'p> Sim<'p> {
             ops: eval::ops(),
             acts: Acts::load(sp, cat),
             world: cfg.players.iter().copied().take(255).collect(),
+            respawn_at: vec![None; cfg.players.len().min(255)],
+            created: vec![0; eval::CREATIONS.len()],
+            chases: Vec::new(),
+            creates: creation_kinds(cat),
+            died_now: vec![false; cfg.players.len().min(255)],
+            death_pending: vec![false; cfg.players.len().min(255)],
             seed: cfg.seed,
             rng: cfg.seed | 1,
             tick: 0,
@@ -505,6 +614,7 @@ impl<'p> Sim<'p> {
             max_actions: cfg.max_actions_per_tick,
             event_period: cfg.event_period,
             rare_event_period: cfg.rare_event_period,
+            death_period: cfg.death_period,
             cost: Cost::default(),
             tick_actions: 0,
             tick_values: 0,
@@ -565,6 +675,7 @@ impl<'p> Sim<'p> {
                 fires: None,
                 latched: false,
                 period: self.event_period,
+                died: false,
                 thread: None,
             };
             match &r.event {
@@ -585,6 +696,7 @@ impl<'p> Sim<'p> {
                                 x.period = self.rare_event_period;
                             }
                             x.fires = fires.map(|f| f + k as u64 * 104_729);
+                            x.died = Some(*event) == rare[0];
                             out.push(x);
                         }
                     }
@@ -650,14 +762,55 @@ impl<'p> Sim<'p> {
         inst.thread = th;
     }
 
+    /// Does the event spread by `spread` fire this tick, once in `period`
+    /// ticks on average?
+    fn event_fires(&self, spread: u64, period: u32) -> bool {
+        let period = u64::from(period.max(1));
+        let mut h = spread ^ self.seed ^ (u64::from(self.tick) << 20);
+        h = h.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        (h >> 32).is_multiple_of(period)
+    }
+
+    /// The world's own deaths and respawns, whatever rules the program
+    /// has: a player dies at the ticks its `Player Died` event fires (if
+    /// player events fire at all) and respawns `RESPAWN_TICKS` later, as
+    /// does a player an action killed.
+    fn world_deaths(&mut self) {
+        let died = self.cat.event_by_ident("player_died");
+        let period = self.death_period;
+        for k in 0..self.world.len() {
+            self.died_now[k] = std::mem::take(&mut self.death_pending[k]);
+            if self.respawn_at[k].is_some_and(|t| t <= self.tick) {
+                self.respawn_at[k] = None;
+                let p = &mut self.world[k];
+                p.alive = true;
+                p.health = p.max_health;
+            }
+            if !self.world[k].alive {
+                self.respawn_at[k].get_or_insert(self.tick + RESPAWN_TICKS);
+                continue;
+            }
+            let Some(died) = died else { continue };
+            let spread = u64::from(died.0) * 7919 + k as u64 * 104_729;
+            if period > 0 && self.event_fires(spread, period) {
+                let p = &mut self.world[k];
+                p.alive = false;
+                p.health = 0.0;
+                self.respawn_at[k] = Some(self.tick + RESPAWN_TICKS);
+                self.died_now[k] = true;
+            }
+        }
+    }
+
     /// A player-event rule: each firing starts it if its conditions hold
     /// and it is not already running.
     fn schedule_event(&mut self, inst: &mut Instance, spread: u64) {
         let mut th = inst.thread.take();
-        let period = u64::from(inst.period.max(1));
-        let mut h = spread ^ self.seed ^ (u64::from(self.tick) << 20);
-        h = h.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let fired = (h >> 32).is_multiple_of(period);
+        let fired = if inst.died {
+            inst.ev.is_some_and(|k| self.died_now[usize::from(k)])
+        } else {
+            self.event_fires(spread, inst.period)
+        };
         if th.is_none()
             && fired
             && self.conditions(inst.rule, inst.ev)
@@ -828,7 +981,19 @@ impl<'p> Sim<'p> {
             .unwrap_or(Value::ZERO)
     }
 
+    /// Stops the run (ResourceLimit) when `v` is an array too long to keep.
+    fn too_long(&mut self, v: &Value) -> bool {
+        if matches!(v, Value::Array(a) if a.len() > MAX_ARRAY_LEN) {
+            self.stop = Some(Stop::ResourceLimit { tick: self.tick });
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn set_global(&mut self, i: u16, v: Value) {
+        if self.too_long(&v) {
+            return;
+        }
         let i = usize::from(i);
         if self.globals.len() <= i {
             self.globals.resize(i + 1, Value::ZERO);
@@ -853,6 +1018,9 @@ impl<'p> Sim<'p> {
         let Value::Player(p) = p else {
             return;
         };
+        if self.too_long(&v) {
+            return;
+        }
         let Some(vars) = self.pvars.get_mut(usize::from(*p)) else {
             return;
         };

@@ -657,3 +657,52 @@ fn partial_overpy_never_panics() {
         assert!(msgs.iter().all(|m| m.get("error").is_null()), "cut {cut}");
     }
 }
+
+#[test]
+fn ranged_changes_are_applied_in_order() {
+    let d = scratch("ranged");
+    let u = uri(&d, "r.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, "rule \"R\" { wait(x); }\n");
+    let pos = |c: u32| obj([("line", 0u32.into()), ("character", c.into())]);
+    // `x` (column 16) becomes `1`, then `1` becomes `2`: no error left.
+    let edit = |c: u32, t: &str| {
+        obj([
+            ("range", obj([("start", pos(c)), ("end", pos(c + 1))])),
+            ("text", t.into()),
+        ])
+    };
+    s.notify(
+        "textDocument/didChange",
+        obj([
+            (
+                "textDocument",
+                obj([("uri", u.as_str().into()), ("version", 2u32.into())]),
+            ),
+            (
+                "contentChanges",
+                Json::Arr(vec![edit(16, "1"), edit(16, "2")]),
+            ),
+        ]),
+    );
+    let (msgs, _) = s.finish();
+    let published: Vec<usize> = msgs
+        .iter()
+        .filter(|m| m.at(&["params", "uri"]).as_str() == Some(u.as_str()))
+        .map(|m| m.at(&["params", "diagnostics"]).as_arr().len())
+        .collect();
+    assert_eq!(published, [1, 0]);
+}
+
+#[test]
+fn an_oversized_message_is_skipped() {
+    let m = obj([("jsonrpc", "2.0".into()), ("method", "exit".into())]);
+    let n = (64 << 20) + 1;
+    let mut input = format!("Content-Length: {n}\r\n\r\n").into_bytes();
+    input.resize(input.len() + n, b' ');
+    input.extend_from_slice(frame(&m).as_bytes());
+    let mut out = Vec::new();
+    overrust_lsp::run(input.as_slice(), &mut out).unwrap();
+    let msgs = messages(&out);
+    assert_eq!(msgs[0].at(&["error", "code"]).as_f64(), Some(-32700.0));
+}

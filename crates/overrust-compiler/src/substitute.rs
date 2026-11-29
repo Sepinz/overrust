@@ -235,12 +235,7 @@ fn replace(b: &mut Builder, e: ExprId, target: &Expr, with: ExprId) -> ExprId {
 }
 
 fn reevaluates(id: ActionId) -> bool {
-    id == ids().wait_until
-        || catalog()
-            .action(id)
-            .params
-            .iter()
-            .any(|p| p.name == "reevaluation")
+    id == ids().wait_until || catalog().action(id).reevaluates()
 }
 
 /// If `s` is `Set Variable(T, e)` for a local `T`, returns `(T, e)` and

@@ -182,7 +182,25 @@ Values the simulator does not model come from an oracle: a hash of the
 value, its arguments, the event player and the tick, shaped by its return
 type. Equivalent computations see equal values; moving a read across a
 wait changes it. The hash rounds numbers, so floating-point reassociation
-by the folder does not change oracle results.
+by the folder does not change oracle results. The string functions
+(`String Slice`, `Char In String`, `Index Of String Char`, `String
+Split`, `String Replace`) are computed when their texts are known, since
+programs branch on them; only the rest falls back to the oracle.
+
+Two runs compare equal when nothing in the game could tell them apart:
+numbers and booleans by value, `Null` and 0 as a Number argument or a
+final variable, a single player and a list of that one player as a
+Players argument, and the colour of a hidden outline is not compared.
+When both runs hit the action limit in the same tick, only the ticks
+before it are compared, since what each run does in that tick depends on
+how many actions it spends, not on what it means.
+
+The optimiser sees untyped IR, so a rewrite that holds only for Bools
+(`!!x` to `x`, `True && x` to `x`, `!x` as `x == False`) needs proof that
+its operand is one. A value whose return type is Bool is; so is an
+operand the OverRust type checker found to be exactly `Bool`, which
+lowering records in `Program::bools`. Workshop and OverPy input leave
+that list empty, so their `!!5` stays `!!5` (True, not 5).
 
 Lowering is shared by every mode, so differential testing cannot judge
 it. Two things can: the folder is checked against the simulator's

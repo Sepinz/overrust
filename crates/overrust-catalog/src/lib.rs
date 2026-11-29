@@ -24,6 +24,9 @@ impl Tags {
     pub const CTX: u8 = 8;
     pub const CONST: u8 = 16;
     pub const VARIADIC: u8 = 32;
+    /// Every argument must be written as a literal (Workshop settings):
+    /// no pass may replace one by a variable or other expression.
+    pub const LITERAL: u8 = 64;
     #[inline]
     pub fn has(self, bit: u8) -> bool {
         self.0 & bit != 0
@@ -49,6 +52,21 @@ pub struct Func {
     pub tags: Tags,
     /// Line in the `.def` file, for diagnostics.
     pub line: u32,
+}
+
+impl Func {
+    /// True for an action that keeps evaluating its arguments after it
+    /// runs: anything with a `reevaluation` parameter, every `Create ...`
+    /// (but `Create Dummy Bot`), `Chase ...` and `Start ...` (but
+    /// `Start Rule`). Moving or merging an argument of one of these
+    /// changes what it reads on later ticks.
+    pub fn reevaluates(&self) -> bool {
+        let id = self.ident;
+        self.params.iter().any(|p| p.name == "reevaluation")
+            || (id.starts_with("create_") && id != "create_dummy_bot")
+            || id.starts_with("chase_")
+            || (id.starts_with("start_") && id != "start_rule")
+    }
 }
 
 #[derive(Clone, Debug)]

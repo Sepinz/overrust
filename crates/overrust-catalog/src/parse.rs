@@ -347,6 +347,7 @@ pub fn parse_catalog(sources: &[(&'static str, &'static str)]) -> Result<Catalog
                             "const" => Tags::CONST,
                             "pure" => 0,
                             "variadic" => Tags::VARIADIC,
+                            "literal" => Tags::LITERAL,
                             "" => 0,
                             other => {
                                 return Err(err(d, format!("unknown tag `{other}` on {ident}")));

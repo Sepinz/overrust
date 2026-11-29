@@ -13,8 +13,30 @@ use super::lex::{K, Mode, Tok, lex};
 use overrust_syntax::{Diagnostic, Diagnostics, FxHashMap, SourceMap, Span};
 use std::path::{Path, PathBuf};
 
-/// Reads a file to include. Returns its text, or why it cannot be read.
-pub type Loader<'a> = dyn FnMut(&Path) -> Result<String, String> + 'a;
+/// Reads the files a program includes. Any `FnMut(&Path) -> Result<String,
+/// String>` (a file's text, or why it cannot be read) is one; its folders
+/// are listed from the file system.
+pub trait Includes {
+    fn read(&mut self, path: &Path) -> Result<String, String>;
+
+    /// The files directly in a folder, for `#!include "dir/"`.
+    fn list(&mut self, dir: &Path) -> Result<Vec<PathBuf>, String> {
+        let entries = std::fs::read_dir(dir).map_err(|e| e.to_string())?;
+        Ok(entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.is_file())
+            .collect())
+    }
+}
+
+impl<F: FnMut(&Path) -> Result<String, String>> Includes for F {
+    fn read(&mut self, path: &Path) -> Result<String, String> {
+        self(path)
+    }
+}
+
+pub type Loader<'a> = dyn Includes + 'a;
 
 #[derive(Clone, Debug)]
 struct Define {
@@ -40,6 +62,57 @@ pub struct Output {
 
 const MAX_DEPTH: u32 = 48;
 
+/// Directives that change only how OverPy writes its output (its
+/// optimiser, element count, rule and variable naming, warnings, where
+/// the output goes): the program does the same without them, and the
+/// OverRust pipeline makes those choices itself.
+const OUTPUT_ONLY: &[&str] = &[
+    "allowMacroRedeclaration",
+    "debugElementCount",
+    "disableInspector",
+    "disableOptimizations",
+    "disableOptimizeForSize",
+    "disableOptimizeStrict",
+    "disableTranslationSourceLines",
+    "enableOptimizations",
+    "excludeVariablesInCompilation",
+    // Without `#!translations` (refused) it changes nothing (observed).
+    "keepUnusedTranslations",
+    "optimizeForSize",
+    "optimizeForSizeAggressive",
+    "optimizeStrict",
+    "playervarInitRuleName",
+    "replace0ByCapturePercentage",
+    "replace0ByIsMatchComplete",
+    "replace0ByPayloadProgressPercentage",
+    "replace1ByMatchRound",
+    "replaceEmptyStringByEmptyArray",
+    "replaceEmptyStringByVariable",
+    "replaceTeam1ByControlScoringTeam",
+    "rulePrefixTemplate",
+    "suppressWarnings",
+    "useVariableForCompressionAlphabet",
+    "writeToOutputFile",
+];
+
+/// Directives that change what the program does and that OverRust cannot
+/// honour: compiling without them would silently change the program.
+const UNSUPPORTED: &[(&str, &str)] = &[
+    (
+        "postCompileHook",
+        "it runs a JavaScript file over OverPy's output, and OverRust does not run scripts",
+    ),
+    (
+        "translations",
+        "OverRust has no translation system yet (OverPy's reads `.po` files); \
+         write the strings in one language",
+    ),
+    (
+        "translateWithPlayerVar",
+        "OverRust has no translation system yet",
+    ),
+];
+
 struct Pre<'a, 'l> {
     sm: &'a mut SourceMap,
     load: &'a mut Loader<'l>,
@@ -53,6 +126,9 @@ struct Pre<'a, 'l> {
     stack: Vec<PathBuf>,
     /// Every file read so far: OverPy includes a file once (observed).
     seen: Vec<PathBuf>,
+    /// The `#!rulePrefix` in force (its text after the directive): a prefix
+    /// set in an included file ends with that file (observed).
+    prefix: Box<str>,
 }
 
 /// `a/./b/../c` as `a/c`, so that one file has one name.
@@ -67,7 +143,22 @@ pub(super) fn normal(p: &Path) -> PathBuf {
             c => out.push(c),
         }
     }
+    // `#!include "./"` in a file given without a folder.
+    if out.as_os_str().is_empty() {
+        out.push(".");
+    }
     out
+}
+
+/// Do two normal paths name the same file? Windows file names ignore case,
+/// so `Lib.opy` and `lib.opy` are one file there (and included once).
+fn same_file(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        a.to_string_lossy()
+            .eq_ignore_ascii_case(&b.to_string_lossy())
+    } else {
+        a == b
+    }
 }
 
 /// Preprocesses the file `path`, already added to `sm` with `text`.
@@ -91,6 +182,7 @@ pub fn preprocess(
         options: Options::default(),
         stack: vec![path.to_path_buf()],
         seen: vec![normal(path)],
+        prefix: "".into(),
     };
     let toks = lex(text, base, Mode::File, p.diags);
     p.file(toks);
@@ -162,6 +254,31 @@ impl Pre<'_, '_> {
             self.out.push(t);
             return i + 1;
         }
+        // An f-string from a define's body: its fields, substituted, are
+        // expanded now.
+        if let K::Str {
+            prefix,
+            fields: Some(fields),
+            ..
+        } = &t.k
+            && prefix.contains(['f', 'F'])
+        {
+            let mut expanded = Vec::with_capacity(fields.len());
+            for f in fields.iter() {
+                let saved = std::mem::take(&mut self.out);
+                let mut j = 0;
+                while j < f.len() {
+                    j = self.expand_at(f, j, depth + 1);
+                }
+                expanded.push(std::mem::replace(&mut self.out, saved));
+            }
+            let mut t = t.clone();
+            if let K::Str { fields: f, .. } = &mut t.k {
+                *f = Some(expanded.into());
+            }
+            self.out.push(t);
+            return i + 1;
+        }
         let K::Name(n) = &t.k else {
             self.out.push(t.clone());
             return i + 1;
@@ -192,8 +309,13 @@ impl Pre<'_, '_> {
             None => def.body.clone(),
             Some(params) => {
                 if !matches!(toks.get(next).map(|t| &t.k), Some(K::Op("("))) {
-                    // A define with parameters used without arguments is
-                    // left as a name (OverPy reports it at the use).
+                    // OverPy 9.7 silently drops the statement (observed);
+                    // left as a name it would read as a variable.
+                    self.error(
+                        "E0913",
+                        format!("`{n}` is a define with parameters, used here without arguments"),
+                        t.span,
+                    );
                     self.out.push(t.clone());
                     return i + 1;
                 }
@@ -205,15 +327,22 @@ impl Pre<'_, '_> {
                     self.error(
                         "E0911",
                         format!(
-                            "`{n}` takes {} argument{}, but {} were given",
+                            "`{n}` takes {} argument{}, but {} {} given",
                             params.len(),
                             if params.len() == 1 { "" } else { "s" },
-                            args.len()
+                            args.len(),
+                            if args.len() == 1 { "was" } else { "were" }
                         ),
                         t.span,
                     );
+                    // A placeholder value, so the use reports nothing more.
+                    self.out.push(Tok {
+                        k: K::Num(0.0),
+                        span: t.span,
+                    });
+                    return next;
                 }
-                substitute(&def.body, params, &args)
+                substitute(&def.body, params, &args, self.diags)
             }
         };
         // Expand the body again (it may use other defines).
@@ -256,17 +385,26 @@ impl Pre<'_, '_> {
                 }
             }
             // Kept in place: a prefix applies to the rules after it.
-            "rulePrefix" => self.out.push(Tok {
-                k: K::Directive {
-                    name: name.into(),
-                    rest: rest.into(),
-                    rest_lo,
-                },
-                span,
-            }),
-            "setupTags" => self.options.setup_tags = true,
+            "rulePrefix" => {
+                self.prefix = rest.into();
+                self.set_prefix(rest_lo, span);
+            }
+            // Observed: `setupTx` writes exactly what `setupTags` does.
+            "setupTags" | "setupTx" => self.options.setup_tags = true,
             "mainFile" => {}
-            _ => self.options.ignored.push((name.to_string(), span)),
+            _ if OUTPUT_ONLY.contains(&name) => {
+                self.options.ignored.push((name.to_string(), span));
+            }
+            _ => match UNSUPPORTED.iter().find(|(n, _)| *n == name) {
+                Some((_, why)) => {
+                    self.error("E0973", format!("`#!{name}` is not supported: {why}"), span)
+                }
+                None => self.diags.push(Diagnostic::warning(
+                    "W0911",
+                    format!("unknown directive `#!{name}` (OverPy refuses it): ignored"),
+                    span,
+                )),
+            },
         }
     }
 
@@ -275,17 +413,86 @@ impl Pre<'_, '_> {
             self.error("E0912", "`#!include` needs a file name in quotes", span);
             return;
         };
-        let here = self
-            .stack
+        if rel.ends_with(['/', '\\']) {
+            self.include_dir(&rel, span);
+        } else {
+            self.include_file(&rel, span);
+        }
+    }
+
+    /// `#!include "dir/"`: every `.opy` file directly in `dir`, by name
+    /// (observed: OverPy's own test includes `include2.opy`,
+    /// `include4.opy`, `test prefix.opy` in that order, and not the
+    /// `.js` and `.json` files beside them).
+    fn include_dir(&mut self, rel: &str, span: Span) {
+        let here = self.here();
+        let mut err = String::new();
+        for dir in [self.root_dir.join(rel), here.join(rel)] {
+            match self.load.list(&normal(&dir)) {
+                Ok(mut files) => {
+                    files.retain(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("opy")));
+                    files.sort();
+                    for f in files {
+                        let name = f.display().to_string();
+                        self.include_first(&name, [f], span);
+                    }
+                    return;
+                }
+                Err(e) if err.is_empty() => err = e,
+                Err(_) => {}
+            }
+        }
+        self.error(
+            "E0914",
+            format!("cannot include the folder `{rel}`: {err}"),
+            span,
+        );
+    }
+
+    /// Writes the prefix in force where the parser sees it.
+    fn set_prefix(&mut self, rest_lo: u32, span: Span) {
+        // `#!rulePrefix` with nothing after it ends any prefix.
+        let rest = if self.prefix.trim().is_empty() {
+            "\"\"".into()
+        } else {
+            self.prefix.clone()
+        };
+        self.out.push(Tok {
+            k: K::Directive {
+                name: "rulePrefix".into(),
+                rest,
+                rest_lo,
+            },
+            span,
+        });
+    }
+
+    /// The folder of the file being read.
+    fn here(&self) -> PathBuf {
+        self.stack
             .last()
             .and_then(|p| p.parent())
             .map(Path::to_path_buf)
-            .unwrap_or_default();
-        let candidates = [self.root_dir.join(&rel), here.join(&rel)];
+            .unwrap_or_default()
+    }
+
+    fn include_file(&mut self, rel: &str, span: Span) {
+        let here = self.here();
+        let candidates = [self.root_dir.join(rel), here.join(rel)];
+        self.include_first(rel, candidates, span);
+    }
+
+    /// Includes the first of `candidates` that can be read.
+    fn include_first(
+        &mut self,
+        rel: &str,
+        candidates: impl IntoIterator<Item = PathBuf>,
+        span: Span,
+    ) {
         let mut err = String::new();
         for path in candidates {
             let path = normal(&path);
-            if self.seen.contains(&path) {
+            if self.seen.iter().any(|s| same_file(s, &path)) {
                 // Observed: a file already included (or one including
                 // itself) is not included again.
                 self.diags.push(Diagnostic::warning(
@@ -295,15 +502,20 @@ impl Pre<'_, '_> {
                 ));
                 return;
             }
-            match (self.load)(&path) {
+            match self.load.read(&path) {
                 Ok(text) => {
                     self.seen.push(path.clone());
                     let id = self.sm.add(path.display().to_string(), text.clone());
                     let base = self.sm.file(id).base;
                     let toks = lex(&text, base, Mode::File, self.diags);
                     self.stack.push(path);
+                    let outer = self.prefix.clone();
                     self.file(toks);
                     self.stack.pop();
+                    if self.prefix != outer {
+                        self.prefix = outer;
+                        self.set_prefix(span.lo, span);
+                    }
                     // An included file ends its last line.
                     if !matches!(self.out.last().map(|t| &t.k), Some(K::Newline) | None) {
                         self.out.push(Tok {
@@ -400,18 +612,51 @@ fn split_args(toks: &[Tok], open: usize) -> (Vec<Vec<Tok>>, usize) {
     (args, i)
 }
 
-fn substitute(body: &[Tok], params: &[Box<str>], args: &[Vec<Tok>]) -> Vec<Tok> {
+/// The body of a define with its parameters replaced by the arguments,
+/// in f-string fields too (`#!define G(a) f"v{a}"`, as OverPy does,
+/// observed). Those fields are lexed here; `expand_at` expands them.
+fn substitute(
+    body: &[Tok],
+    params: &[Box<str>],
+    args: &[Vec<Tok>],
+    diags: &mut Diagnostics,
+) -> Vec<Tok> {
     let mut out = Vec::with_capacity(body.len());
     for t in body {
-        if let K::Name(n) = &t.k
-            && let Some(k) = params.iter().position(|p| p == n)
-        {
-            if let Some(a) = args.get(k) {
-                out.extend(a.iter().cloned());
+        match &t.k {
+            K::Name(n) if params.iter().any(|p| p == n) => {
+                let k = params.iter().position(|p| p == n).unwrap_or(0);
+                if let Some(a) = args.get(k) {
+                    out.extend(a.iter().cloned());
+                }
             }
-            continue;
+            K::Str {
+                prefix,
+                text,
+                raw,
+                raw_lo,
+                fields: None,
+            } if prefix.contains(['f', 'F']) => {
+                let fields: Box<[Vec<Tok>]> = super::lex::fstring_fields(raw)
+                    .into_iter()
+                    .map(|(a, b)| {
+                        let toks = lex(&raw[a..b], raw_lo + a as u32, Mode::Define, diags);
+                        substitute(&toks, params, args, diags)
+                    })
+                    .collect();
+                out.push(Tok {
+                    k: K::Str {
+                        prefix: prefix.clone(),
+                        text: text.clone(),
+                        raw: raw.clone(),
+                        raw_lo: *raw_lo,
+                        fields: Some(fields),
+                    },
+                    span: t.span,
+                });
+            }
+            _ => out.push(t.clone()),
         }
-        out.push(t.clone());
     }
     out
 }
@@ -498,5 +743,117 @@ mod tests {
     fn self_reference_is_an_error_not_a_hang() {
         let (_, d) = run(&[("main.opy", "#!define X X + 1\ny = X\n")]);
         assert_eq!(d.error_count(), 1);
+    }
+
+    #[test]
+    fn directives_that_change_the_program_are_refused() {
+        let codes = |src: &str| -> Vec<&'static str> {
+            let (_, d) = run(&[("main.opy", src)]);
+            d.list.iter().map(|x| x.code).collect()
+        };
+        assert!(codes("#!optimizeStrict\n#!suppressWarnings w1\n").is_empty());
+        assert_eq!(codes("#!postCompileHook \"a.js\"\n"), ["E0973"]);
+        assert_eq!(codes("#!translations en fr\n"), ["E0973"]);
+        assert_eq!(codes("#!notADirective\n"), ["W0911"]);
+    }
+
+    /// Files in memory, listed by folder.
+    struct Mem(Vec<(PathBuf, String)>);
+
+    impl Includes for Mem {
+        fn read(&mut self, path: &Path) -> Result<String, String> {
+            let f = self.0.iter().find(|(n, _)| n == path);
+            f.map(|(_, t)| t.clone())
+                .ok_or_else(|| "no such file".into())
+        }
+
+        fn list(&mut self, dir: &Path) -> Result<Vec<PathBuf>, String> {
+            let names = self.0.iter().map(|(n, _)| n);
+            Ok(names.filter(|n| n.parent() == Some(dir)).cloned().collect())
+        }
+    }
+
+    #[test]
+    fn a_folder_includes_its_opy_files_by_name_and_a_prefix_ends_with_its_file() {
+        let mut sm = SourceMap::new();
+        let mut d = Diagnostics::new();
+        let main = "a\n#!include \"lib/\"\nd\n";
+        let id = sm.add("/p/main.opy", main);
+        let base = sm.file(id).base;
+        let files = [
+            ("lib/b.opy", "#!rulePrefix \"pp\"\nb\n"),
+            ("lib/a.opy", "c\n"),
+            ("lib/notes.json", "x\n"),
+        ];
+        let mut load = Mem(files
+            .iter()
+            .map(|(n, t)| (Path::new("/p").join(n), t.to_string()))
+            .collect());
+        let out = preprocess(
+            &mut sm,
+            Path::new("/p/main.opy"),
+            base,
+            main,
+            &mut load,
+            &mut d,
+        );
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let s: Vec<String> = out
+            .tokens
+            .iter()
+            .filter_map(|t| match &t.k {
+                K::Name(n) => Some(n.to_string()),
+                K::Directive { rest, .. } => Some(format!("#!{rest}")),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(s, ["a", "c", "#!\"pp\"", "b", "#!\"\"", "d"]);
+    }
+
+    #[test]
+    fn the_current_folder_and_upper_case_names_include() {
+        let mut sm = SourceMap::new();
+        let mut d = Diagnostics::new();
+        // A file given without a folder: `./` is the current folder.
+        let main = "#!include \"./\"\n";
+        let id = sm.add("main.opy", main);
+        let base = sm.file(id).base;
+        // Reads by file name, as the paths come back without the `./`.
+        struct Dot(Mem);
+        impl Includes for Dot {
+            fn read(&mut self, p: &Path) -> Result<String, String> {
+                self.0
+                    .read(&Path::new(".").join(p.file_name().unwrap_or_default()))
+            }
+            fn list(&mut self, dir: &Path) -> Result<Vec<PathBuf>, String> {
+                assert_eq!(dir, Path::new("."), "an empty folder is `.`");
+                self.0.list(dir)
+            }
+        }
+        let mut load = Dot(Mem(vec![(PathBuf::from("./X.OPY"), "x\n".into())]));
+        let out = preprocess(
+            &mut sm,
+            Path::new("main.opy"),
+            base,
+            main,
+            &mut load,
+            &mut d,
+        );
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert!(
+            out.tokens
+                .iter()
+                .any(|t| matches!(&t.k, K::Name(n) if &**n == "x")),
+            "`.OPY` counts as an OverPy file"
+        );
+    }
+
+    #[test]
+    fn file_names_differing_in_case_are_one_file_on_windows() {
+        assert_eq!(
+            same_file(Path::new("a/Lib.opy"), Path::new("a/lib.opy")),
+            cfg!(windows)
+        );
+        assert!(same_file(Path::new("a/lib.opy"), Path::new("a/lib.opy")));
     }
 }

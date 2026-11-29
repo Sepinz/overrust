@@ -101,4 +101,14 @@ fn verification_mode_is_up_to_date() {
         "omit-end.ow should contain no End"
     );
     check(&dir.join("omit-end.ow"), &out);
+
+    // Check A14 is hand-written (OverRust never writes a lone `Else`): it
+    // must read with one W0705 per lone `Else` and nothing else.
+    let src = std::fs::read_to_string(dir.join("lone-else.ow"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let mut d = overrust_syntax::Diagnostics::new();
+    let _ = overrust_workshop::parse::parse_workshop(&src, 0, &mut d);
+    let codes: Vec<_> = d.list.iter().map(|x| x.code).collect();
+    assert_eq!(codes, ["W0705", "W0705"], "lone-else.ow");
 }

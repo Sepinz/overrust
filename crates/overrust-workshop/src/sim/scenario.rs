@@ -27,6 +27,8 @@ pub struct Scenario {
     /// The same for deaths, eliminations, final blows, joining and leaving
     /// (0: as `event_period`).
     pub rare_event_period: u32,
+    /// Ticks between two deaths of one player, on average (0: none).
+    pub death_period: u32,
     pub seed: u64,
 }
 
@@ -34,10 +36,11 @@ pub struct Scenario {
 pub const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "skirmish",
-        about: "two against two, an event per player every 0.75 s",
+        about: "two against two, an event per player every 0.75 s, a death every 10 s",
         teams: (2, 2),
         event_period: 47,
         rare_event_period: 0,
+        death_period: 625,
         seed: 0x5eed,
     },
     Scenario {
@@ -46,6 +49,7 @@ pub const SCENARIOS: &[Scenario] = &[
         teams: (1, 1),
         event_period: 188,
         rare_event_period: 750,
+        death_period: 750,
         seed: 0xd0e1,
     },
     Scenario {
@@ -54,6 +58,7 @@ pub const SCENARIOS: &[Scenario] = &[
         teams: (6, 6),
         event_period: 47,
         rare_event_period: 940,
+        death_period: 940,
         seed: 0xf011,
     },
     Scenario {
@@ -62,6 +67,7 @@ pub const SCENARIOS: &[Scenario] = &[
         teams: (6, 6),
         event_period: 8,
         rare_event_period: 313,
+        death_period: 313,
         seed: 0xb7a1,
     },
 ];
@@ -145,6 +151,7 @@ impl Scenario {
             seed: self.seed,
             event_period: self.event_period,
             rare_event_period: self.rare_event_period,
+            death_period: self.death_period,
             ..Config::default()
         }
     }

@@ -131,7 +131,7 @@ pub struct Rule {
 }
 
 /// A complete Workshop program.
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Program {
     pub exprs: Vec<Expr>,
     pub settings: Option<String>,
@@ -143,6 +143,11 @@ pub struct Program {
     pub player_names: Vec<Option<String>>,
     pub subroutine_names: Vec<Option<String>>,
     pub rules: Vec<Rule>,
+    /// Expressions a type checker proved to be a Bool where they are an
+    /// operand of `Not`, `And` or `Or` (OverRust source). Workshop and
+    /// OverPy input carry any type there, so their programs leave it empty
+    /// and the optimiser keeps `!!x`, `True && x` and `!x` as conditions.
+    pub bools: Vec<ExprId>,
 }
 
 impl Program {

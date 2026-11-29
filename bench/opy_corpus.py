@@ -33,6 +33,14 @@ REPOS = [
     ("anyingiit/ow-ahehn", "65e9dffa8b76437be4084074654668f67a93a65b", "MIT"),
     ("sanykey/Overwatch-Zombie-Survival-Missions-Reforged", "222c3127fbde484a688cb0176d74fc1f12cb00ee", "MIT"),
     ("ballhallaa/ballkour", "41e0cc3d4ac9c5a3d7b0bfe5c5e50995278f4899", "MIT"),
+    ("Zezombye/overpy", "9a683a0d3909ec2d94ed0146eb387451c2a16a53", "GPL-3.0"),
+    ("CaptCaptain/SurviveTheDisastersOW", "22705aaf3f947dc460414bf13e1d8151653ea4c5", "BSD-2-Clause"),
+    ("VivareVeritas/overformat", "7f7d31a5d286909a37101c5808c62bc60389f66d", "GPL-3.0"),
+    ("nebulaOW/parkour-framework", "dd6079b9ebc5185b4b4a48aa72fabc5679694ac7", "MIT"),
+    ("Equivocatorrr/Pick-Your-Boss-Battle", "93b520443ef3721f0a91b77b67174bd6cb52ba2d", "MIT"),
+    ("haysidney/OverwatchWorkshop", "8aec0c56c2df2a9d1b50074f3811b008e5ebf0fa", "MIT"),
+    ("Bluscream/ow-rules", "489a3f99029ad4117967a6bb64240a202f1a584b", "Unlicense"),
+    ("Zomg15/utils", "179472d026f9ffcd42dffbaa06c0afd7b4a1a8ce", "CC0-1.0"),
 ]
 
 

@@ -548,13 +548,13 @@ value is_ctf_mode_in_sudden_death "Is CTF Mode In Sudden Death" -> Bool
 # Workshop settings (Category / Name must be constant Custom String literals)
 # ---------------------------------------------------------------------------
 
-value workshop_setting_integer "Workshop Setting Integer" -> Number
+value workshop_setting_integer "Workshop Setting Integer" -> Number [literal]
   | (category: String, name: String, default: Number = 0, min: Number = 0, max: Number = 100, sort_order: Number = 0)
-value workshop_setting_real "Workshop Setting Real" -> Number
+value workshop_setting_real "Workshop Setting Real" -> Number [literal]
   | (category: String, name: String, default: Number = 0, min: Number = 0, max: Number = 100, sort_order: Number = 0)
-value workshop_setting_toggle "Workshop Setting Toggle" -> Bool
+value workshop_setting_toggle "Workshop Setting Toggle" -> Bool [literal]
   | (category: String, name: String, default: Bool = True, sort_order: Number = 0)   # UNVERIFIED: default of default
-value workshop_setting_combo "Workshop Setting Combo" -> Number
+value workshop_setting_combo "Workshop Setting Combo" -> Number [literal]
   | (category: String, name: String, default: Number = 0, options: Array<String>, sort_order: Number = 0)
-value workshop_setting_hero "Workshop Setting Hero" -> Hero
+value workshop_setting_hero "Workshop Setting Hero" -> Hero [literal]
   | (category: String, name: String, default: @Hero = Ana, sort_order: Number = 0)   # default is a bare hero constant

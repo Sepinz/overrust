@@ -111,9 +111,40 @@ impl Parser<'_> {
         let sp = self.span();
         if sp.lo != self.last_err {
             self.last_err = sp.lo;
-            self.diags.push(Diagnostic::error("E0901", msg, sp));
+            let mut d = Diagnostic::error("E0901", msg, sp);
+            if self.juxtaposed() {
+                d = d
+                    .with_note(
+                        "two values with no operator between them: OverPy 9.7 silently drops the first one (observed), so this is likely a missing operator",
+                    )
+                    .with_help("add the operator (`and`, `or`, `+`, ...) that was meant");
+            }
+            self.diags.push(d);
         }
         Err(())
+    }
+
+    /// The previous token ends a value and the current one starts one.
+    fn juxtaposed(&self) -> bool {
+        let Some(prev) = self.i.checked_sub(1).and_then(|i| self.t.get(i)) else {
+            return false;
+        };
+        const KEYWORDS: &[&str] = &[
+            "if", "else", "elif", "for", "in", "and", "or", "is", "while", "lambda", "return",
+            "def", "rule", "switch", "case", "default", "do", "goto", "del", "pass", "break",
+            "continue", "macro", "async",
+        ];
+        let ends = match &prev.k {
+            K::Name(n) => !KEYWORDS.contains(&&**n),
+            K::Num(_) | K::Str { .. } | K::Op(")" | "]") => true,
+            _ => false,
+        };
+        let starts = match self.k() {
+            K::Name(n) => !KEYWORDS.contains(&&**n),
+            K::Num(_) | K::Str { .. } | K::Op("(" | "[") => true,
+            _ => false,
+        };
+        ends && starts
     }
 
     fn expect_op(&mut self, op: &str) -> R<()> {
@@ -387,10 +418,16 @@ impl Parser<'_> {
             receiver = Some(name);
             name = self.ident()?;
         }
+        let mut defaults = Vec::new();
         let params = if self.eat_op("(") {
             let mut ps = Vec::new();
             while !self.is_op(")") {
                 ps.push(self.ident()?);
+                defaults.push(if self.eat_op("=") {
+                    Some(self.expr()?)
+                } else {
+                    None
+                });
                 if !self.eat_op(",") {
                     break;
                 }
@@ -422,6 +459,7 @@ impl Parser<'_> {
             receiver,
             name,
             params,
+            defaults,
             body,
             span: lo.to(self.prev_span()),
         })
@@ -755,6 +793,25 @@ impl Parser<'_> {
                 span: lo.to(self.prev_span()),
             });
         }
+        // `x min= y` and `x max= y` are a word and `=`.
+        let minmax = match (self.k(), self.k_at(1)) {
+            (K::Name(n), K::Op("=")) if &**n == "min" => Some("min"),
+            (K::Name(n), K::Op("=")) if &**n == "max" => Some("max"),
+            _ => None,
+        };
+        if let Some(op) = minmax {
+            self.bump();
+            self.bump();
+            let value = self.expr()?;
+            return Ok(Stmt {
+                k: S::Assign {
+                    target: e,
+                    op,
+                    value,
+                },
+                span: lo.to(self.prev_span()),
+            });
+        }
         if let K::Op(o) = self.k()
             && let Some(&(_, op)) = ASSIGN.iter().find(|(a, _)| a == o)
         {
@@ -973,7 +1030,11 @@ impl Parser<'_> {
                 };
             } else if self.is_op("(") {
                 self.bump();
-                let args = self.args()?;
+                let args = if matches!(&e.k, E::Name(n) if &**n == "createWorkshopSetting") {
+                    self.setting_args()?
+                } else {
+                    self.args()?
+                };
                 let span = e.span.to(self.prev_span());
                 e = Expr {
                     k: E::Call(Box::new(e), args),
@@ -1013,6 +1074,79 @@ impl Parser<'_> {
             }
         }
         Ok(e)
+    }
+
+    /// The arguments of `createWorkshopSetting`: the first is a setting
+    /// type, read by [`Self::setting_type`].
+    fn setting_args(&mut self) -> R<Vec<Arg>> {
+        if self.is_op(")") {
+            return self.args();
+        }
+        let value = self.setting_type()?;
+        let mut out = vec![Arg { name: None, value }];
+        self.eat_op(",");
+        out.extend(self.args()?);
+        Ok(out)
+    }
+
+    /// A number setting type, with its bounds as OverPy 9.7 gives them
+    /// (observed): `int` and `float` span ±999999999999, `unsigned` from
+    /// 0, `signed` up to 0; `int<a:b>` or `int[a:b]` with an end left out
+    /// is ±9999999999999 there. Other types are expressions
+    /// (`enum["a", "b"]`, `bool`, `Hero`).
+    fn setting_type(&mut self) -> R<Expr> {
+        let start = self.span();
+        let sign = match self.k() {
+            K::Name(n) if &**n == "unsigned" || &**n == "signed" => {
+                let n = n.clone();
+                self.bump();
+                Some(n)
+            }
+            _ => None,
+        };
+        let t = match self.k() {
+            K::Name(n) if &**n == "int" || &**n == "float" => n.clone(),
+            _ if sign.is_some() => {
+                let d = self.describe();
+                return self.error(format!("expected `int` or `float`, found {d}"));
+            }
+            _ => return self.expr(),
+        };
+        let num = |n: f64, span| Expr { k: E::Num(n), span };
+        const WIDE: f64 = 999_999_999_999.0;
+        const OPEN: f64 = 9_999_999_999_999.0;
+        let (mut lo, mut hi) = match sign.as_deref() {
+            Some("unsigned") => (0.0, WIDE),
+            Some(_) => (-WIDE, 0.0),
+            None => (-WIDE, WIDE),
+        };
+        self.bump();
+        let close = if self.eat_op("<") {
+            Some(">")
+        } else if self.eat_op("[") {
+            Some("]")
+        } else {
+            None
+        };
+        let span = start.to(self.prev_span());
+        let (mut lo_e, mut hi_e) = (None, None);
+        if let Some(close) = close {
+            (lo, hi) = (-OPEN, OPEN);
+            if !self.is_op(":") {
+                lo_e = Some(self.unary()?);
+            }
+            self.expect_op(":")?;
+            if !self.is_op(close) {
+                hi_e = Some(self.unary()?);
+            }
+            self.expect_op(close)?;
+        }
+        let span = span.to(self.prev_span());
+        let parts = vec![lo_e.unwrap_or(num(lo, span)), hi_e.unwrap_or(num(hi, span))];
+        Ok(Expr {
+            k: E::SettingType(t, parts),
+            span,
+        })
     }
 
     fn args(&mut self) -> R<Vec<Arg>> {

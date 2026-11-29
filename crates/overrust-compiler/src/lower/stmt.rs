@@ -30,7 +30,23 @@ impl<'a> Lowerer<'a> {
     /// Lowers a loop body, without `Continue` actions (see [`super::cont`]).
     fn loop_body(&mut self, b: &Block) -> Vec<Stmt> {
         let body = self.sub_block(b);
-        super::cont::eliminate(body, self.sp.r#continue)
+        let cont = self.sp.r#continue;
+        // `continue` moves the statements after it into the branches that
+        // fall through, so a raw `skip` over them would land elsewhere.
+        if super::cont::continues(&body, cont)
+            && super::cont::has_action(&body, &[self.sp.skip, self.sp.skip_if])
+        {
+            self.err(
+                "E0487",
+                "`skip` and `skip_if` cannot be used in a loop that uses `continue`",
+                b.span,
+            )
+            .with_note(
+                "`continue` is compiled by moving the statements after it, which changes the number of actions a skip jumps over",
+            )
+            .with_help("use `if` instead of `skip`, or restructure the loop without `continue`");
+        }
+        super::cont::eliminate(body, cont)
     }
 
     /// Lowers a nested block into its own statement list.
@@ -129,6 +145,20 @@ impl<'a> Lowerer<'a> {
         c
     }
 
+    /// A range loop's step (1 if none); a constant 0 never ends the loop.
+    fn for_step(&mut self, step: Option<AstExpr>) -> ExprId {
+        let Some(s) = step else {
+            return self.b.num(1.0);
+        };
+        let e = self.expr(s, Some(Type::NUMBER)).0;
+        let folded = crate::opt::fold_expr(&mut self.b, e);
+        if matches!(self.b.get(folded), Expr::Num(n) if *n == 0.0) {
+            self.warn("W0107", "a step of 0: the loop never ends", self.span_of(s))
+                .with_help("use `loop { }` for a loop that runs until `break`");
+        }
+        e
+    }
+
     fn warn_if_no_wait(&mut self, body: &[Stmt], span: Span) {
         if !crate::opt::contains_wait(self.sp, body) {
             self.warn("W0101", "loop body never waits", span)
@@ -161,7 +191,7 @@ impl<'a> Lowerer<'a> {
         let ty = declared.unwrap_or(t);
         // Immutable constants need no variable at all.
         if crate::opt::is_constant(&self.b, v) && !self.assigned_later(name.sym) {
-            self.bind_at(name, Binding::Value(v, ty), false);
+            self.bind_value(name, v, t, ty, false);
             return;
         }
         let l = self.new_local(name.sym, ty);
@@ -443,16 +473,19 @@ impl<'a> Lowerer<'a> {
             self.set_place(&place, joined);
             return;
         }
-        let ok = match op {
-            AssignOp::Add | AssignOp::Sub => {
-                (place.ty.is_numeric() && vt.is_numeric())
-                    || (Type::VECTOR.accepts(place.ty) && Type::VECTOR.accepts(vt))
-            }
-            AssignOp::Mul | AssignOp::Div => {
-                place.ty.is_numeric() || Type::VECTOR.accepts(place.ty)
-            }
-            _ => place.ty.is_numeric() && vt.is_numeric(),
-        };
+        // `Any` is untyped: the Workshop applies the operation as it is.
+        let ok = place.ty.is_any()
+            || vt.is_any()
+            || match op {
+                AssignOp::Add | AssignOp::Sub => {
+                    (place.ty.is_numeric() && vt.is_numeric())
+                        || (Type::VECTOR.accepts(place.ty) && Type::VECTOR.accepts(vt))
+                }
+                AssignOp::Mul | AssignOp::Div => {
+                    place.ty.is_numeric() || Type::VECTOR.accepts(place.ty)
+                }
+                _ => place.ty.is_numeric() && vt.is_numeric(),
+            };
         if !ok {
             let (a, b) = (self.ty_str(place.ty), self.ty_str(vt));
             self.err(
@@ -493,9 +526,17 @@ impl<'a> Lowerer<'a> {
         if !(place.ty.is_numeric() || Type::VECTOR.accepts(place.ty)) || place.ty.is_error() {
             return None;
         }
+        // A random index or player is picked twice in `x = x op y` (the
+        // read and the write may differ) but once in a Modify.
+        let player = match place.base {
+            PlaceBase::Player(p, _) => Some(p),
+            _ => None,
+        };
         if place
             .index
-            .is_some_and(|i| crate::opt::nondeterministic(&self.b, i))
+            .into_iter()
+            .chain(player)
+            .any(|i| crate::opt::nondeterministic(&self.b, i))
         {
             return None;
         }
@@ -616,10 +657,7 @@ impl<'a> Lowerer<'a> {
                     stop = self.b.value(add, &[stop, one]);
                     stop = crate::opt::fold_expr(&mut self.b, stop);
                 }
-                let step = match step {
-                    Some(s) => self.expr(s, Some(Type::NUMBER)).0,
-                    None => self.b.num(1.0),
-                };
+                let step = self.for_step(step);
                 let l = self.new_local(var.sym, Type::NUMBER);
                 self.bind_at(var, Binding::Local(l), false);
                 let body = self.loop_body(body);
@@ -761,10 +799,7 @@ impl<'a> Lowerer<'a> {
             stop = self.b.value(add, &[stop, one]);
             stop = crate::opt::fold_expr(&mut self.b, stop);
         }
-        let step = match step {
-            Some(s) => self.expr(s, Some(Type::NUMBER)).0,
-            None => self.b.num(1.0),
-        };
+        let step = self.for_step(step);
         let body = self.loop_body(body);
         if let Some((player, v)) = target {
             self.emit(Stmt::For {

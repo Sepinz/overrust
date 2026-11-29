@@ -70,6 +70,9 @@ pub struct FnInfo {
     pub sub: Option<SubIdx>,
     /// Storage context of a subroutine's locals.
     pub ctx: Context,
+    /// Called from a player rule, but its locals are inferred global
+    /// (it is also called from a global rule).
+    pub mixed: bool,
 }
 
 /// A local variable (lowered to a virtual variable).
@@ -140,6 +143,10 @@ pub struct Lowerer<'a> {
     /// Positions at which a yield (wait / subroutine call) was emitted.
     yields: Vec<u32>,
     lambda_depth: u32,
+    /// Expressions bound to a name with a declared type that is not their
+    /// own (an inline parameter, a `let` constant): their declared type
+    /// says nothing about the value, so they are never proven Bool.
+    loose: Vec<ExprId>,
     /// Inline-function call stack (recursion detection).
     inline_stack: Vec<usize>,
     /// Loop nesting depth (for `break`/`continue` validation).
@@ -236,6 +243,7 @@ fn lower_impl(
         pos: 0,
         yields: Vec::new(),
         lambda_depth: 0,
+        loose: Vec::new(),
         inline_stack: Vec::new(),
         loop_depth: 0,
         in_condition: false,
@@ -806,6 +814,7 @@ impl<'a> Lowerer<'a> {
                         item: i,
                         sub,
                         ctx: Context::Global,
+                        mixed: false,
                     });
                     self.declare(f.name, ItemRef::Fn(self.fns.len() as u16 - 1));
                 }
@@ -965,6 +974,7 @@ impl<'a> Lowerer<'a> {
             } else {
                 Context::Global
             });
+            self.fns[fi].mixed = explicit.is_none() && *c == 3;
         }
     }
 
@@ -1352,6 +1362,28 @@ impl<'a> Lowerer<'a> {
         out
     }
 
+    /// Records that `e` is a Bool for the optimiser, when its type is
+    /// exactly `Bool` (an `Any` may hold anything).
+    /// Records `e` as always a Bool (for the optimiser) when its type `t`
+    /// is Bool and belongs to `e` itself. `Current Array Element` is one
+    /// node shared by every closure, whatever its array's type, and a
+    /// value bound under a declared type (`loose`) may hold anything.
+    pub fn proven_bool(&mut self, e: ExprId, t: Type) {
+        let shared =
+            matches!(self.b.get(e), Expr::Value(v, _) if *v == self.sp.current_array_element);
+        if t == Type::BOOL && !shared && !self.loose.contains(&e) {
+            self.b.prog.bools.push(e);
+        }
+    }
+
+    /// Binds `name` to the value `e` of type `own`, declared as `ty`.
+    pub fn bind_value(&mut self, name: Ident, e: ExprId, own: Type, ty: Type, inline: bool) {
+        if own != ty {
+            self.loose.push(e);
+        }
+        self.bind_at(name, Binding::Value(e, ty), inline);
+    }
+
     pub fn expect_bool(&mut self, t: Type, span: Span) {
         if !Type::BOOL.accepts(t) {
             let ts = self.ty_str(t);
@@ -1373,9 +1405,13 @@ impl<'a> Lowerer<'a> {
             let ctx = self.fns[fi].ctx;
             self.begin_body(ctx);
             self.in_subroutine = true;
+            let first = self.locals.len();
             self.block(&f.body);
             let actions = self.end_body();
             self.in_subroutine = false;
+            if self.fns[fi].mixed {
+                self.warn_shared_locals(first, f.name.span);
+            }
             let disabled = item.attr(self.sym.disabled).is_some();
             let name = self.name(f.name.sym).to_string();
             self.rules.push(Rule {
@@ -1387,6 +1423,33 @@ impl<'a> Lowerer<'a> {
                 origin: Some(item.span),
             });
         }
+    }
+
+    /// A subroutine called from player and global rules keeps its locals
+    /// in global variables; one that lives across a wait is then shared by
+    /// every player running the subroutine at the same time.
+    fn warn_shared_locals(&mut self, first: usize, span: Span) {
+        let shared: Vec<String> = self.locals[first..]
+            .iter()
+            .filter(|l| !l.ephemeral && !l.removed)
+            .map(|l| format!("`{}`", self.name(l.name)))
+            .collect();
+        if shared.is_empty() {
+            return;
+        }
+        self.warn(
+            "W0106",
+            format!(
+                "this subroutine is called from player and global rules, so its locals are global variables, and {} {} across a wait: players running it at once share {}",
+                shared.join(", "),
+                if shared.len() == 1 { "lives" } else { "live" },
+                if shared.len() == 1 { "it" } else { "them" }
+            ),
+            span,
+        )
+        .with_help(
+            "mark it `#[subroutine(player)]` to keep the locals per player, or `#[subroutine(global)]` if only one caller runs it at a time",
+        );
     }
 
     /// Generates initialisation rules for `global x = ...` / `player x = ...`.

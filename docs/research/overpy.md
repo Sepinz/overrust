@@ -76,7 +76,7 @@ OverPy's optimiser, as seen in its output:
 * rewrites `p == true` as `p`, `0 + x` as `x`, `x[0]` as `First Of(x)`;
 * rewrites `len(getLivingPlayers(t))` and its relatives as
   `Number Of Living Players(t)` and the other `Number Of` values
-  (OverRust does this behind `--experimental player-counts`, check A12);
+  (OverRust does this too since check A12 passed in game on 2026-11-29);
 * writes `x = x op c` as a Modify action;
 * truncates `1 / 1.5` and similar to 15 significant digits.
 

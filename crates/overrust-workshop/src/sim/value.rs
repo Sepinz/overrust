@@ -119,8 +119,18 @@ impl Value {
     /// two compilers fold constants in different orders and precisions, so
     /// numbers within a few 32-bit steps (relative 1e-6) are the same.
     pub fn same(&self, other: &Value) -> bool {
+        // Two whole numbers must be equal: a constant that differs by one
+        // is a different program, at any magnitude. Otherwise a few 32-bit
+        // steps (the game's precision, 2^-23 relative) of rounding are
+        // allowed, so folding at compile time matches the game's runtime.
         fn close(a: f64, b: f64) -> bool {
-            a == b || (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0)
+            if a == b {
+                return true;
+            }
+            if a.fract() == 0.0 && b.fract() == 0.0 {
+                return false;
+            }
+            (a - b).abs() <= 4.0 * f64::from(f32::EPSILON) * a.abs().max(b.abs()).max(1.0)
         }
         match (self, other) {
             (Value::Null, Value::Null) => true,
