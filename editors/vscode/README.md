@@ -31,7 +31,7 @@ editor and the compiler always agree.
 ## Install
 
 Download the `.vsix` for your system from the
-[releases page](https://github.com/overrust/overrust/releases) and run
+[releases page](https://github.com/Sepinz/overrust/releases) and run
 `code --install-extension overrust-<platform>.vsix` (or *Extensions >
 ... > Install from VSIX*). It bundles the compiler.
 

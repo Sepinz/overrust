@@ -3,11 +3,11 @@
   "displayName": "OverRust",
   "description": "OverRust for the Overwatch Workshop: diagnostics, navigation, completion, formatting and one-command export to the game",
   "version": "0.1.0",
-  "publisher": "overrust",
+  "publisher": "sepinz",
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/overrust/overrust"
+    "url": "https://github.com/Sepinz/overrust"
   },
   "engines": {
     "vscode": "^1.82.0"

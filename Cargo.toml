@@ -6,7 +6,7 @@ members = ["crates/overrust-syntax", "crates/overrust-catalog", "crates/overrust
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/overrust/overrust"
+repository = "https://github.com/Sepinz/overrust"
 rust-version = "1.85"
 
 [workspace.dependencies]

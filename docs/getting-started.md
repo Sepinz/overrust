@@ -8,7 +8,7 @@ OverRust is one executable with no runtime.
 
 **With VS Code** (the easiest way): download the `.vsix` for your system
 (`win32-x64`, `linux-x64`, `darwin-arm64` or `darwin-x64`) from the
-[releases page](https://github.com/overrust/overrust/releases) and
+[releases page](https://github.com/Sepinz/overrust/releases) and
 install it with *Extensions > ... > Install from VSIX*, or
 `code --install-extension overrust-win32-x64.vsix`. The compiler is
 inside; nothing else to install. You get errors as you type, hover,
@@ -23,7 +23,7 @@ release lists each file's checksum.
 **From source**, with Rust 1.85 or newer:
 
 ```text
-git clone https://github.com/overrust/overrust
+git clone https://github.com/Sepinz/overrust
 cd overrust
 cargo build --release        # target/release/overrust(.exe)
 ```
