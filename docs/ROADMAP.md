@@ -1,0 +1,84 @@
+# Roadmap after v0.1.0
+
+_Written 2026-11-29, when v0.1.0 was qualified. Ordered by what helps the
+most people soonest, and by what each step needs from the one before._
+
+OverRust already compiles, checks, simulates and profiles Workshop modes.
+The next releases turn that into a toolchain that tells a mode author,
+before a match, **whether the mode works, why it costs what it costs, and
+where it will break the server**. No other Workshop tool answers those
+questions today.
+
+## Principles
+
+* **Build on the simulator and the measured cost model.** They are what
+  OverRust has that the others do not, and every feature below reuses them.
+* **Source maps first.** Testing, debugging, profiling and optimisation
+  reports all need to point at the line that caused something. That
+  mapping is built once, in v0.2, and used everywhere after.
+* **Measured, not assumed.** Each feature that relies on game behaviour
+  gets a check in the verification mode first, as the optimisations did.
+* **Language features after tools.** Structs and subroutine parameters
+  are wanted, but a mode that can be tested and explained helps more
+  people than one that is shorter to write.
+
+## v0.2: know what your mode does
+
+| | Feature | What it gives |
+|---|---|---|
+| 1 | **Source maps** | Every emitted condition and action carries the source span it came from. `compile --source-map` writes them next to the output; `cost`, `simulate` and the language server print `file:line` instead of rule numbers. |
+| 2 | **Automated gamemode tests** (`overrust test`) | `#[test]` functions script a match in the simulator: players join, pick heroes, press buttons, take damage, die; time advances; `assert!` checks variables, HUD text, messages and positions. Deterministic seeds, readable failure traces mapped to source lines, `--message-format json` for CI. A mode can be tested on every commit without opening the game. |
+| 3 | **Optimisation transparency** (`overrust explain`) | For each rule: every transformation applied (folded, hoisted, pooled, dropped, outlined), the source span it touched, and its effect in elements and simulated work. `--no-opt=<name>` turns one pass off to compare. The editor shows the same as hints. |
+
+Why first: tests are the largest gap in every Workshop tool, and the
+simulator already runs whole modes headless. Source maps make test
+failures and the profiler point at lines, and `explain` makes the
+optimiser's choices checkable instead of trusted.
+
+## v0.3: the language people asked for
+
+| | Feature | What it gives |
+|---|---|---|
+| 4 | **Subroutine parameters and return values** | `#[subroutine] fn spawn(p: Player, at: Vector) -> Number`. Arguments pass through dedicated slots chosen by the allocator; calls across a `wait` keep their own copies; recursion is reported, not silently wrong. |
+| 5 | **Structs** | `struct Zone { centre: Vector, radius: Number, owner: Team }` as plain values. A struct variable becomes one Workshop variable per field; an array of structs becomes one array per field, so the 128-variable limit and element counts stay visible in `stats`. Methods are inlined functions. |
+
+Both are lowering work on top of the existing allocator and type checker,
+and both come with simulator differential tests and golden outputs before
+they ship.
+
+## v0.4: find problems before players do
+
+| | Feature | What it gives |
+|---|---|---|
+| 6 | **Static analysis** | Checks that need the whole program: a loop with no `wait` on a path through it (the server stops the mode); HUDs, effects and in-world texts created in loops or events without a matching destroy, against the game's entity limits; a variable written by two rules that can interleave across a `wait`; rules whose conditions can never hold; event values read after a `wait` where the event player may have left. Each is a warning code with a fix where one exists. |
+| 7 | **Server stability analysis** | `overrust load`: the simulated server work per tick under each scenario, priced with the in-game calibration, with the worst ticks, the rules behind them and a margin against the load at which the game ends the mode. Needs the heavier server-load calibration run in game first (see below). |
+
+## v0.5: debugging and integration
+
+| | Feature | What it gives |
+|---|---|---|
+| 8 | **Source-level debugging** | A Debug Adapter Protocol server over the simulator: breakpoints on source lines, stepping through rules, watches on variables, the event that triggered each rule. In game, a `--debug` build adds an inspector HUD (current rule, chosen variables) keyed by the same source map, so a paste can be traced without editing the program. |
+| 9 | **MCP server** (`overrust mcp`) | The compiler's commands (`check`, `compile`, `simulate`, `test`, `cost`, `explain`) and the catalog reference as Model Context Protocol tools and resources, with the same JSON diagnostics. Built last because it exposes the features above rather than adding new ones. |
+
+## Carried over from the alpha
+
+These do not wait for a release; they land when their input arrives.
+
+* **Hudson** goes into the catalog once the game shows his Workshop name
+  (released 2026-12-08).
+* **Game strings**: the list of strings `string(...)` accepts, read from
+  the game's String dropdown, so a misspelt game string is an error before
+  pasting.
+* **Setting keys and values** for the `settings` block, read from the
+  game's lobby menus.
+* **Heavier server-load calibration** (bigger workloads or longer stages
+  than `verify/runtime/runtime.ow`), which decides `condition-order`,
+  prices outlining, and feeds the stability analysis (7).
+* **Localisation**: output in other game languages and reading exports
+  from non-English clients.
+
+## Not planned
+
+* A package registry. `mod` files cover sharing until there is demand.
+* Closures as runtime values and recursion with a stack. The Workshop
+  has no cheap way to do either; inlining covers the common cases.

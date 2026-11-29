@@ -3,15 +3,17 @@
 //! The Workshop caps a mode at 32,768 *elements*. The cost model below follows
 //! the community research summarised in `docs/research/workshop.md` §2.1
 //! (workshop.codes "element count calculation", cross-checked against the
-//! models used by other tools). It has NOT yet been calibrated against the
-//! in-game counter; see `docs/STATUS.md` for the calibration task.
+//! models used by other tools), corrected where the in-game counter disagreed
+//! (`verify/observed.txt`, 2026-11-29: every golden output matches).
 //!
 //! * rule, condition, action, value node, enum literal, variable reference: 1
 //! * number literal: 2; custom-string text: 1
-//! * `Array(..)`, `Evaluate Once`: +1; `Workshop Setting Integer/Real`: -3; Combo: -2
+//! * `Array(..)`, `Evaluate Once`, game `String(..)`: +1;
+//!   `Workshop Setting Integer/Real`: -3; Combo: -2
 //! * `Global.x`: 2 (value + variable reference); `p.x`: 2 + cost(p)
 //! * each *top-level* argument of an action or condition operand costs 1 less
-//! * disabled items are free
+//! * disabled rules, conditions and actions count in full (measured in game;
+//!   the community model calls them free)
 
 use crate::ir::*;
 use crate::special::Special;
@@ -47,17 +49,18 @@ impl<'a> Counter<'a> {
             Expr::Global(_) => 2,
             Expr::Player(pl, _) => 2 + self.expr(*pl),
             Expr::Value(v, args) => {
-                let base: i32 = if *v == self.sp.array || *v == self.sp.evaluate_once {
-                    2
-                } else if *v == self.sp.workshop_setting_integer
-                    || *v == self.sp.workshop_setting_real
-                {
-                    -2
-                } else if *v == self.sp.workshop_setting_combo {
-                    -1
-                } else {
-                    1
-                };
+                let base: i32 =
+                    if *v == self.sp.array || *v == self.sp.evaluate_once || *v == self.sp.string {
+                        2
+                    } else if *v == self.sp.workshop_setting_integer
+                        || *v == self.sp.workshop_setting_real
+                    {
+                        -2
+                    } else if *v == self.sp.workshop_setting_combo {
+                        -1
+                    } else {
+                        1
+                    };
                 let sum: u32 = args.iter().map(|&a| self.expr(a)).sum();
                 (base + sum as i32).max(1) as u32
             }
@@ -90,10 +93,7 @@ impl<'a> Counter<'a> {
             // `End`: one action, one element, unless omitted.
             let end = u32::from(!tail);
             match s {
-                Stmt::Action { args, disabled, .. } => {
-                    if *disabled {
-                        continue;
-                    }
+                Stmt::Action { args, .. } => {
                     c.actions += 1;
                     c.elements += self.action(args);
                 }
@@ -154,12 +154,11 @@ impl<'a> Counter<'a> {
     }
 
     pub fn rule(&self, r: &Rule) -> Counts {
-        let mut c = Counts::default();
-        if r.disabled {
-            return c;
-        }
-        c.rules = 1;
-        c.elements = 1;
+        let mut c = Counts {
+            rules: 1,
+            elements: 1,
+            ..Counts::default()
+        };
         for &cond in &r.conditions {
             c.conditions += 1;
             c.elements += self.condition(cond);

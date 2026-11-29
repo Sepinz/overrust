@@ -122,10 +122,11 @@ building eight modes, real-world Workshop exports) and by me.
     `bin/overrust.exe` and the license.
   * Install instructions in the getting-started guide and the
     extension's README.
-* Waiting:
-  * a public repository: the URL in the docs and manifests is a
-    placeholder, and CI has not run yet. The Linux and macOS builds are
-    untested until it does.
+  * The repository is github.com/Sepinz/overrust (private until
+    publication). CI passes on Windows, Linux and macOS and with Rust
+    1.88, the minimum (let chains and `slice::as_chunks` need it).
+  * A fresh clone builds and passes every test with no generated files:
+    the performance baseline builds its 1,500-rule program itself.
 
 ## Deliberately after the alpha
 
@@ -150,5 +151,5 @@ Documented as limitations, not hidden:
 | C | Language | Done: early `return`, `match` expressions, 2D assignment, attribute and escape fixes. Subroutine parameters and structs deferred |
 | D | Checked output | Done: settings names and extensions checked. Game strings and setting keys wait for G |
 | E | Developer experience | Done: generated API reference, fuller language guide, diagnostic and CLI fixes, JSON diagnostics, README refreshed |
-| F | Distribution | Done but for the repository: LICENSE, CHANGELOG, CI on Windows, Linux and macOS, release builds, a `.vsix` that bundles the binary, install docs |
+| F | Distribution | Done: LICENSE, CHANGELOG, CI green on Windows, Linux and macOS, release builds, a `.vsix` that bundles the binary, install docs |
 | G | Qualification | Every golden output pasted in game, the real-world corpus green, a new user's walkthrough clean, then tag v0.1.0 |

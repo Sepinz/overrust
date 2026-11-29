@@ -11,6 +11,7 @@ know anything about the Workshop.
 | `verify-rules-only.ow` | The same rules without game settings. A fallback, see step 3. |
 | `verify.ovr` | The OverRust source the two files are compiled from. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
+| `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
 
 A test keeps both `.ow` files in sync with the source, so they are always
 current.
@@ -33,6 +34,20 @@ server-load run was too noisy to read most constructs. To paste
 `lone-else.ow` or a calibration file through Settings (rather than the
 Workshop editor), put the `settings { ... }` block of `verify.ow` in front
 of it: the import button appears only for text with settings.
+
+## Alpha checks (`alpha.ow`)
+
+What the simulator predicted, what the game showed on 2026-11-29, and
+what each answer decided. `conformance.rs` now requires the simulator to
+show exactly the game's rows.
+
+| Row | Predicted | Game | Decides |
+|---|---|---|---|
+| Q1 | q1 = 2 | 2 | Importing drops stray `End` lines from the game's own exports (W0706). |
+| Q2 | q2 = 1 | 1 | An empty `#[subroutine] fn` is declared with no rule; calling it does nothing. |
+| Q3 | q3 = 1 | **11** | `return` in a subroutine is `Abort`, and `Abort` in a called subroutine returns to the caller. The simulator was wrong and now does the same. |
+| Q4 | `== Null` True, `== False` True, `== empty` False, shown as `[0]`; Null in text shown as `null` | the same, but Null in text shows **`[0]`** | `false` and `""` initialisers stay: a never-set variable is not `""`, and `False` would need its own check. A never-set variable and Null agreed on every row, so dropping a `null` initialiser is a candidate for `--experimental`, not a default. |
+| Q5 | q5 = 3 | 3 | The game reads action and value names in any case (OSTW writes `Visible To And String`). A refused paste means it does not. |
 
 ## Running it (about 5 minutes)
 

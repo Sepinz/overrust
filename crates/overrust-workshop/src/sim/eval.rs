@@ -370,8 +370,11 @@ fn format_text(text: &str, args: &[Value]) -> String {
         let tail = &rest[i..];
         let b = tail.as_bytes();
         if b.len() >= 3 && (b'0'..=b'2').contains(&b[1]) && b[2] == b'}' {
-            if let Some(v) = args.get(usize::from(b[1] - b'0')) {
-                out.push_str(&v.to_string());
+            match args.get(usize::from(b[1] - b'0')) {
+                // Null shows as 0 in text (check Q4, in game).
+                Some(Value::Null) => out.push('0'),
+                Some(v) => out.push_str(&v.to_string()),
+                None => {}
             }
             rest = &tail[3..];
         } else {
@@ -980,6 +983,12 @@ mod tests {
     fn format_texts() {
         let v = [Value::Num(3.0), Value::Str("x".into())];
         assert_eq!(format_text("a {0} b {1} {2} {9}", &v), "a 3 b x  {9}");
+    }
+
+    #[test]
+    fn null_shows_as_zero_in_text() {
+        // Check Q4, in game: `Custom String("[{0}]", Null)` shows `[0]`.
+        assert_eq!(format_text("[{0}]", &[Value::Null]), "[0]");
     }
 
     #[test]

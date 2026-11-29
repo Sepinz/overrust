@@ -305,7 +305,11 @@ impl<'p> Sim<'p> {
                         f.1 = 0;
                     }
                 }
-                Next::Abort => return Turn::Done,
+                // `Abort` ends the current action list: in a called
+                // subroutine it returns to the caller (check Q3, in game).
+                Next::Abort => {
+                    t.frames.pop();
+                }
             }
         }
     }

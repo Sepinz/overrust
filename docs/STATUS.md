@@ -242,8 +242,14 @@ real cost of twelve constructs. Every element figure in this repository
 comes from the cost model until then. WrightKit's model agrees with ours
 on the calibration files but counts 9 fewer on King of the Hill.
 
-Still checked only by hand: whether every golden output imports without
-errors (paste `tests/cases/*.ow`).
+Every golden output (`tests/cases/*.ow`, 15 files) imported without
+errors on 2026-11-29, and the editor's element count matched OverRust's on
+all 15 once two corrections were made: disabled rules, conditions and
+actions count in full, and a game `String(..)` costs one more element.
+The alpha checks (`verify/alpha.ow`) showed that `Abort` in a called
+subroutine returns to the caller and that Null shows as `0` in text; the
+simulator now does both, and `conformance.rs` checks it against the
+game's rows.
 
 In-game run of 2026-11-29 (`verify.ow`, 25 of 27 passed; recorded in
 `verify/observed.txt`, which the conformance test holds the simulator
@@ -307,7 +313,8 @@ on either.
 * No localisation: output uses English Workshop names.
 * `E0500` (out of variables) does not yet point at the locals responsible.
 * The Workshop parser drops disabled conditions (with a warning): the IR
-  has no place for them. It does not read localised (non-English) text.
+  has no place for them. The game counts them, so an imported mode with
+  disabled conditions counts a few elements fewer than the editor shows. It does not read localised (non-English) text.
 * The decompiler drops action comments (W0704) and disabled actions.
 * The simulator is a model, not the game. Choices it makes where the game
   is unmeasured: a wait lasts at least one tick; `For` re-evaluates its
@@ -344,6 +351,11 @@ on either.
   128 to 171, beyond the Workshop's 128. The parser reports them.
 
 ## Roadmap (in priority order)
+
+The plan after v0.1.0 (testing, optimisation reports, subroutine
+parameters, structs, static analysis, server stability, debugging, MCP)
+is in [ROADMAP.md](ROADMAP.md). The list below is the history of the
+alpha's own roadmap.
 
 Order chosen by dependency: each step builds on the one before it.
 

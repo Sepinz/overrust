@@ -90,7 +90,7 @@ while c { }   loop { }   break;   continue;
 for i in 0..10 { }   for i in 0..=10 step 2 { }   for p in all_players() { }
 for global i in 0..10 { }  for p.j in 0..10 { }   // count in a declared variable
 match round { 1 => a(), 2 | 3 => b(), _ => c() }
-return;                    // ends the rule (Abort); in a `fn`, returns
+return;                    // ends the rule (Abort); in a `fn` or `#[subroutine]`, returns
 wait(1);                   // and every other Workshop action
 ```
 
@@ -178,7 +178,9 @@ Workshop variable. The allocator keeps that cheap:
 * `wait(1, WaitBehavior::AbortWhenFalse)` ends the rule if its conditions
   stop being true during the wait; `RestartWhenTrue` also starts it again
   when they come back.
-* `return;` in a rule ends it (the Workshop's `Abort`).
+* `return;` in a rule ends it (the Workshop's `Abort`). In a
+  `#[subroutine]` it returns to the caller, which carries on: the game
+  ends only the subroutine (check Q3).
 
 ## Arguments that keep evaluating
 

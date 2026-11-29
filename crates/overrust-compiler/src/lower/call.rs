@@ -469,7 +469,10 @@ impl<'a> Lowerer<'a> {
         };
         let hint = match expected.base {
             Base::Literal(e) if e == self.sp.localized_string.0 => {
-                Some("write one of the game's strings as a literal, e.g. `\"{0} - {1}\"`".into())
+                Some(
+                    "write one of the game's strings here, e.g. `\"{0} - {1}\"` or                      `LocalizedString::Victory`; it cannot be stored in a variable first"
+                        .into(),
+                )
             }
             Base::Literal(e) => {
                 let en = &self.cat.enums[e as usize];

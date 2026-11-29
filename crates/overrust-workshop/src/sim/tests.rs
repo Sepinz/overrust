@@ -324,3 +324,20 @@ fn runs_cut_off_in_the_same_tick_compare_up_to_it() {
         While(True); Global.c = 1; Small Message(All Players(All Teams), 1); End; } }"#;
     assert_eq!(differ(a, b), None);
 }
+
+#[test]
+fn abort_in_a_subroutine_returns_to_the_caller() {
+    // Check Q3, in game: the caller goes on after the call (q3 = 11).
+    let o = run(&prog(
+        r#"rule("caller") { event { Ongoing - Global; } actions {
+            Call Subroutine(sub);
+            Global.a += 10;
+        } }
+        rule("sub") { event { Subroutine; sub; } actions {
+            Global.a = 1;
+            Abort;
+            Global.a = 2;
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "11");
+}

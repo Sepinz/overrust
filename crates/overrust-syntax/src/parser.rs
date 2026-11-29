@@ -33,6 +33,9 @@ pub struct Parser<'a> {
     diags: &'a mut Diagnostics,
     /// Set after an error until the parser resynchronises, to avoid cascades.
     panicking: bool,
+    /// Inside a `when`, `if` or `while` condition, where `=` is read as a
+    /// mistyped `==`.
+    in_cond: bool,
     /// Syntax errors reported so far in this file.
     errors: u32,
 }
@@ -59,6 +62,7 @@ pub fn parse_file(
         interner,
         diags,
         panicking: false,
+        in_cond: false,
         errors: 0,
     };
     p.parse_items();
@@ -584,6 +588,14 @@ impl<'a> Parser<'a> {
     // ------------------------------------------------------------- statements
 
     fn parse_block(&mut self) -> Option<Block> {
+        // Statements inside a condition's closure or arm assign as usual.
+        let outer = std::mem::replace(&mut self.in_cond, false);
+        let b = self.parse_block_inner();
+        self.in_cond = outer;
+        b
+    }
+
+    fn parse_block_inner(&mut self) -> Option<Block> {
         let start = self.span();
         if !self.expect(Tok::LBrace) {
             return None;
@@ -918,33 +930,13 @@ impl<'a> Parser<'a> {
     }
 
     /// The condition of `when`, `if` or `while`. `a = 1` there is a
-    /// mistyped comparison: reported once, and read as `a == 1` so the
-    /// rest of the file still parses.
+    /// mistyped comparison: reported at each `=`, and read as `a == 1`
+    /// (with `==`'s precedence) so the rest of the file still parses.
     fn parse_cond(&mut self) -> ExprId {
-        let lhs = self.parse_expr();
-        if self.peek() != Tok::Eq {
-            return lhs;
-        }
-        let eq = self.bump().span;
-        // Recovered on the spot, so not a panic: later errors still show.
-        if !self.panicking {
-            self.errors += 1;
-            self.diags.push(
-                Diagnostic::error("E0100", "expected `{`, found `=`", eq)
-                    .with_label("`=` assigns")
-                    .with_help("to compare, write `==`"),
-            );
-        }
-        let rhs = self.parse_expr();
-        let span = self.ast.expr(lhs).span.to(self.ast.expr(rhs).span);
-        self.alloc(
-            ExprKind::Binary {
-                op: BinOp::Eq,
-                lhs,
-                rhs,
-            },
-            span,
-        )
+        let outer = std::mem::replace(&mut self.in_cond, true);
+        let e = self.parse_expr();
+        self.in_cond = outer;
+        e
     }
 
     fn binop(&self) -> Option<(BinOp, u8, u8)> {
@@ -953,6 +945,7 @@ impl<'a> Parser<'a> {
             Tok::OrOr => (BinOp::Or, 1, 2),
             Tok::AndAnd => (BinOp::And, 3, 4),
             Tok::EqEq => (BinOp::Eq, 5, 6),
+            Tok::Eq if self.in_cond => (BinOp::Eq, 5, 6),
             Tok::Ne => (BinOp::Ne, 5, 6),
             Tok::Lt => (BinOp::Lt, 5, 6),
             Tok::Le => (BinOp::Le, 5, 6),
@@ -1015,7 +1008,17 @@ impl<'a> Parser<'a> {
             if !self.enter() {
                 break;
             }
-            let op_span = self.bump().span;
+            let op_tok = self.bump();
+            let op_span = op_tok.span;
+            if op_tok.kind == Tok::Eq {
+                // Recovered on the spot, so not a panic: later errors show.
+                self.errors += 1;
+                self.diags.push(
+                    Diagnostic::error("E0100", "`=` in a condition", op_span)
+                        .with_label("`=` assigns")
+                        .with_help("to compare, write `==`"),
+                );
+            }
             let rhs = self.parse_expr_bp(rbp);
             if op.is_comparison()
                 && let ExprKind::Binary { op: prev, .. } = self.ast.expr(lhs).kind

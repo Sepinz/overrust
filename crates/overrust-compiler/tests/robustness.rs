@@ -268,8 +268,10 @@ fn compiles_without_panic(src: &str) -> bool {
             ..Options::default()
         };
         let (all_c, _) = compile_str("fuzz.ovr", src, all);
-        // The optimised programs behave like the unoptimised one.
-        if !src.contains("element_count!") {
+        // The optimised programs behave like the unoptimised one. Not for
+        // random values: the simulator draws them from one stream, so
+        // dropping an unused `random_*` call shifts every later draw.
+        if !src.contains("element_count!") && !src.contains("random") {
             let plain = Options {
                 optimize: false,
                 ..Options::default()
@@ -312,6 +314,12 @@ fn mutated_sources_never_panic() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(3000);
+    // `FUZZ_REPLAY=path` checks one saved input, with the panic shown.
+    if let Some(path) = std::env::var_os("FUZZ_REPLAY") {
+        let src = std::fs::read_to_string(path).expect("FUZZ_REPLAY file");
+        assert!(compiles_without_panic(&src), "replayed input failed");
+        return;
+    }
     let corpus = corpus();
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     // Silence the default hook so expected-free runs stay quiet; we report ourselves.

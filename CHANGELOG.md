@@ -7,7 +7,7 @@ version may change the language.
 
 ## [0.1.0] - Unreleased
 
-The first public alpha.
+The first public alpha. Requires Rust 1.88 to build from source.
 
 ### Language
 
@@ -35,6 +35,19 @@ The first public alpha.
   paste, and errors for the Workshop's limits.
 * Checks on what reaches the game: event values in the wrong event,
   `settings` names, Workshop extensions, unused variables.
+* A game string used as a value (`LocalizedString::Victory` outside
+  `string(...)`) is that string, `String("Victory")`.
+* `=` in a `when`, `if` or `while` condition is reported at each `=`,
+  read as `==`, and parsing goes on.
+* The element count matches the game's editor on every golden output:
+  disabled rules, conditions and actions now count, and a game
+  `String(..)` costs one element more.
+
+### Simulator
+
+* `Abort` in a called subroutine (and so `return` in a `#[subroutine]`)
+  returns to the caller, as in the game.
+* Null substituted into text shows as `0`, as in the game.
 
 ### Tools
 

@@ -5,4 +5,6 @@ global text: Any;
 rule "Game strings" {
     text = string("{0} - {1}", string("Hello"), 3);
     text = string(LocalizedString::Victory);
+    // Used as a value, a game string is that string: String("Defeat").
+    text = LocalizedString::Defeat;
 }

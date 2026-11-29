@@ -100,7 +100,9 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/diagnostics.md](docs/diagnostics.md) | Error and warning codes |
 | [docs/overpy.md](docs/overpy.md) | Coming from OverPy |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler design and decisions |
-| [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations, roadmap |
+| [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What comes after v0.1.0 |
+| [docs/qualification/v0.1.0.md](docs/qualification/v0.1.0.md) | How v0.1.0 was qualified: checks, benchmarks, limitations |
 | [docs/alpha.md](docs/alpha.md) | The road to v0.1.0 |
 | [verify/README.md](verify/README.md) | In-game verification mode (PASS/FAIL report) |
 

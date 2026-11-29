@@ -75,3 +75,20 @@ INFO | I9  slice and char rounding | bc ab c   (round: bc ab c)
 # stages is about +-4, larger than most constructs at N = 100: only Custom
 # String (+13.9 over the empty loop) and the four Ana bots (S14 - S13 =
 # +33) stand out. S12 - S11 = +5.9 is within the noise.
+#
+# Fourth sitting of 2026-11-29 (v0.1.0 qualification).
+# alpha.ow: Q1 q1 = 2 (a stray End is skipped). Q2 q2 = 1 (calling a
+# subroutine with no rule does nothing). Q3 q3 = 11: Abort in a called
+# subroutine returns to the caller (the simulator said 1; fixed). Q4 a
+# never-set variable == Null True, == False True, == "" False, shown [0];
+# "" shows [] and Null shows [0] in a Custom String (the simulator said
+# null; fixed). Q5 lower-case names accepted, q5 = 3. These rows are
+# checked by conformance.rs against alpha.ow, not listed below.
+# Golden outputs in tests/cases/, element count in game against OverRust:
+# basics 30/30, bool-proofs 25/25, comments 23/16, continue 157/157,
+# counters 56/56, features 139/139, format_numbers 11/11, game_strings
+# 25/21, modify 50/50, omit_end 85/85, outline 56/56, pinning 29/29,
+# portable 15/15, tour 94/91, value_if 28/28. The three misses: disabled
+# rules, conditions and actions count in full (probes: a disabled rule 13,
+# not 3; disabled conditions 12, not 6), and a game String(..) costs one
+# more. With both in the cost model all 15 match.

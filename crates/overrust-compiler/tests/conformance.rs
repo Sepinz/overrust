@@ -112,3 +112,39 @@ fn runtime_calibration_mode_runs_to_the_end() {
             .any(|s| s.contains("done: please send a screenshot"))
     );
 }
+
+/// The alpha checks (`verify/alpha.ow`, Q1 to Q5): the simulator must put
+/// on screen exactly the rows the game showed on 2026-11-29.
+#[test]
+fn simulator_agrees_with_the_game_on_the_alpha_checks() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
+    let text = std::fs::read_to_string(root.join("alpha.ow")).unwrap();
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&text, 0, &mut d);
+    assert!(!d.has_errors(), "{d:?}");
+    let o = simulate(
+        &p,
+        &Config {
+            ticks: 300,
+            ..Config::default()
+        },
+    );
+    let shown: Vec<String> = o
+        .effects
+        .iter()
+        .filter_map(|e| match e.args.get(1) {
+            Some(Value::Str(s)) => Some(s.to_string()),
+            _ => None,
+        })
+        .collect();
+    let game = [
+        "Q1 stray End: q1 = 2 (2 if skipped)",
+        "Q2 subroutine with no rule: q2 = 1 (1 if it returns)",
+        "Q3 Abort in a subroutine: q3 = 11 (1 ends the caller, 11 returns)",
+        "Q4 never set: == Null True, == False True, == empty False",
+        "Q4 never set, shown: [0]",
+        "Q4 empty string, shown: []   null, shown: [0]",
+        "Q5 lower-case names: q5 = 3 (3)",
+    ];
+    assert_eq!(shown, game);
+}

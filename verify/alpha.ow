@@ -1,0 +1,125 @@
+settings
+{
+    main {
+        Description: "OverRust alpha checks Q1 to Q5. The report appears after 3 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: q1
+		1: q2
+		2: q3
+		3: untouched
+		4: q5
+}
+
+subroutines
+{
+	0: Missing
+	1: Ender
+}
+
+rule("Q1 a stray End is skipped")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Global.q1 = 1;
+		End;
+		Global.q1 += 1;
+	}
+}
+
+rule("Q2 calling a subroutine that has no rule")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Call Subroutine(Missing);
+		Global.q2 = 1;
+	}
+}
+
+rule("Q3 Abort inside a subroutine")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Call Subroutine(Ender);
+		Global.q3 += 10;
+	}
+}
+
+rule("Ender")
+{
+	event
+	{
+		Subroutine;
+		Ender;
+	}
+
+	actions
+	{
+		Global.q3 = 1;
+		Abort;
+		Global.q3 = 2;
+	}
+}
+
+rule("Q5 names in another case")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Global.q5 = absolute value(-3);
+	}
+}
+
+rule("Report")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(3, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("Q1 stray End: q1 = {0} (2 if skipped)", Global.q1), Null, Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("Q2 subroutine with no rule: q2 = {0} (1 if it returns)", Global.q2), Null, Null, Left, 1, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("Q3 Abort in a subroutine: q3 = {0} (1 ends the caller, 11 returns)", Global.q3), Null, Null, Left, 2, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("Q4 never set: == Null {0}, == False {1}, == empty {2}", Global.untouched == Null, Global.untouched == False, Global.untouched == Custom String("")), Null, Null, Left, 3, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("Q4 never set, shown: [{0}]", Global.untouched), Null, Null, Left, 4, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("Q4 empty string, shown: [{0}]   null, shown: [{1}]", Custom String(""), Null), Null, Null, Left, 5, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("Q5 lower-case names: q5 = {0} (3)", Global.q5), Null, Null, Left, 6, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}

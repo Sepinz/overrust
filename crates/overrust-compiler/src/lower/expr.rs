@@ -366,6 +366,17 @@ impl<'a> Lowerer<'a> {
                 return (self.b.value(val, &[lit]), Type::of(base));
             }
         }
+        // A game string used as a value is that string: `String("Victory")`.
+        // The game has no bare form outside `string`'s first argument.
+        if eid == sp.localized_string {
+            let text = self.b.text(self.cat.enum_(eid).variants[v as usize].wname);
+            let arity = self.cat.value(sp.string).params.len();
+            let mut args = vec![text];
+            while args.len() < arity {
+                args.push(self.b.null());
+            }
+            return (self.b.value(sp.string, &args), Type::STRING);
+        }
         (lit, Type::of(Base::Literal(eid.0)))
     }
 

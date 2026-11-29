@@ -14,7 +14,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 
 | Code | Message |
 |---|---|
-| E0100 | expected <token>, found <token>. `=` in a `when`, `if` or `while` condition gets the help "to compare, write `==`", and parsing goes on |
+| E0100 | expected <token>, found <token>. `=` in a `when`, `if` or `while` condition is reported at each `=` with the help "to compare, write `==`", read as `==`, and parsing goes on |
 | E0101 | expected identifier, found … |
 | E0102 | expected an item, found … |
 | E0103 | unclosed `settings` block |
