@@ -21,7 +21,9 @@ There are four ways in:
 
 - **Breakpoints** on any line with code (a breakpoint on a line with no
   action of its own, such as a `let` the compiler folded, moves to the
-  next line that has one, and says so). Conditions (`score > 10`), hit
+  next line that has one, and says so). A `continue` compiles to no
+  action, so a breakpoint on one is refused: put it on its `if`.
+  Conditions (`score > 10`), hit
   counts (`3`, `>= 3`, `% 2`) and logpoints (`score is {score}`), which
   print instead of stopping.
 - **Stepping** over, into and out of functions. Inlined functions are
@@ -33,7 +35,8 @@ There are four ways in:
   from the start, silently, to the action before. Values you set in the
   debugger are set again in the replay.
 - **Variables**: the locals in scope at the stop (with enum values by
-  name, structs by field, arrays element by element), the event player
+  name, structs by field, arrays element by element, arrays of structs
+  element by element with their fields), the event player
   and the event's other values, the action about to run and its
   arguments, the globals, and each player's variables. The compiler's
   own variables are grouped apart.
@@ -101,7 +104,8 @@ compared.
 
 `print`, conditions, watches and logpoints take a small expression
 language: names (locals first, then globals, then the event player's
-variables), struct fields (`zone.radius`), array elements (`log[2]`),
+variables), struct fields (`zone.radius`), array elements (`log[2]`), fields of an
+array of structs' elements (`zones[1].radius`),
 `players[K].NAME` (player K's variable), `event_player`, `tick`, `time`,
 numbers, strings, `true`/`false`/`null`, `+ - * / %`, comparisons, `&&`,
 `||` and `!`.

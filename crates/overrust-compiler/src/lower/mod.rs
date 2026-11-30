@@ -337,6 +337,9 @@ pub struct Visibility {
     pub type_names: Vec<String>,
     pub type_enums: Vec<Option<u16>>,
     pub leaf_names: Vec<Vec<(String, crate::debuginfo::DebugTy)>>,
+    /// Global and player variables of struct type (or arrays of one): one
+    /// Workshop variable per leaf field.
+    pub struct_vars: Vec<crate::debuginfo::DebugStructVar>,
     /// The program's enums: name, variants and their values.
     pub enums: Vec<(String, Vec<(String, f64)>)>,
     /// Per node: the number a value binding stands for, and the number
@@ -865,6 +868,30 @@ impl<'a> Lowerer<'a> {
             };
             leaf_names.push(leaves);
         }
+        let struct_vars = self
+            .struct_vars
+            .iter()
+            .map(|sv| crate::debuginfo::DebugStructVar {
+                name: self.int.resolve(sv.name).to_string(),
+                scope: if sv.global {
+                    VarScope::Global
+                } else {
+                    VarScope::Player
+                },
+                ty: debug_ty(self, sv.ty),
+                // The same leaves, in the same order, as the variables
+                // were made from (`collect_struct_vars`).
+                fields: self
+                    .leaf_paths(sv.ty)
+                    .into_iter()
+                    .zip(&sv.leaves)
+                    .map(|((path, lt), v)| {
+                        let path: Vec<&str> = path.iter().map(|&p| self.int.resolve(p)).collect();
+                        (path.join("."), debug_ty(self, lt), v.0)
+                    })
+                    .collect(),
+            })
+            .collect();
         let enums = self
             .enums
             .iter()
@@ -884,6 +911,7 @@ impl<'a> Lowerer<'a> {
             type_names,
             type_enums,
             leaf_names,
+            struct_vars,
             enums,
             consts,
             leaf_consts,

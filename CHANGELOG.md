@@ -66,6 +66,14 @@ in the test corpus, optimised and not, tests included).
 * Replays (step back, reverse continue, goto, restart) count breakpoint
   hits from the start as the run did, so hit conditions mean the same in
   them, and they repeat no logpoint or condition output.
+* Struct globals and player variables show under their own name with
+  their fields, not as one Workshop variable per field. An array of
+  structs lists its elements, each with its fields, and `print
+  zones[1].radius` reads one element's field.
+* Breakpoints the debugger cannot honour are refused with a reason rather
+  than accepted or moved: line 0, a line past the end of the file, and a
+  `continue`, which compiles to no action (moving it to the next line
+  with code would stop in the other branch).
 
 ### MCP
 
@@ -153,6 +161,10 @@ applies (inlined calls evaluated in Rust's order, `inline-locals`).
 
 ### Fixed
 
+* **`+=` with a string on a number or vector.** `score += "ten"` on a
+  `Number` stored a Custom String in it without an error; it is now
+  E0479, as `-=` was and as `score = score + "ten"` (E0313) is. `+=`
+  still appends to a `String` or an untyped place.
 * **Evaluation order of inlined functions with statements.** Such a call
   ran its statements before the whole expression it was in, so
   `g + bump()`, where `bump` changes `g`, used the new `g` on the left,
@@ -201,6 +213,17 @@ applies (inlined calls evaluated in Rust's order, `inline-locals`).
   body anyway.** In `match k { 0 => {} _ => { if c { continue; } } }
   rest`, and likewise for an `if` nested in an `if` or `else`, `rest` ran
   after the `continue`.
+* **Assigning one field of a struct whose other fields have no variable
+  was E0475.** `let mut l = R { q: g, m: 2 }; l.q.p.y = 5;` was rejected
+  because `l.m`, a constant never written, is kept as a value; so was
+  `self.x += k` in a `#[subroutine]` method that never reads `self.y`.
+  Only the leaves being written need a variable now. Found by the random
+  struct programs of `tests/structs_differential.rs`.
+* **Struct `==` and `!=` read the left side after the right.** In
+  `g == bump()`, where `bump` changes `g` (a subroutine, an inlined
+  function or a `&mut self` method), the new `g` was compared. The left
+  side is now the value it had before the right side ran, as for
+  numbers. Found by the same tests, in every compile mode alike.
 
 ### Known limitations
 

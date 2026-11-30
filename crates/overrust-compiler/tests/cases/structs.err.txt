@@ -180,11 +180,3 @@ warning[W0108]: unused variable `d`
    |
    = help: it is never read; remove it, or name it `_d` if that is deliberate
 
-error[E0475]: cannot assign to `self`
-  --> structs.err.ovr:30:9
-   |
-30 |         self.x = 1;
-   |         ^^^^
-   |
-   = note: `&self`, loop elements and parameters bound to constants are read-only
-
