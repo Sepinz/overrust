@@ -349,6 +349,7 @@ fn tree(dir: &Path, flags: Flags) -> Result<String, String> {
     for (i, d) in p.resolution.root_deps.iter().enumerate() {
         branch(
             &mut out,
+            dir,
             &p.resolution,
             d,
             "",
@@ -371,6 +372,7 @@ fn tree(dir: &Path, flags: Flags) -> Result<String, String> {
 
 fn branch(
     out: &mut String,
+    root: &Path,
     res: &overrust_pkg::resolve::Resolution,
     name: &str,
     indent: &str,
@@ -382,7 +384,11 @@ fn branch(
         return;
     };
     let src = match &r.source {
-        Source::Path(d) => format!("path {}", d.display()),
+        // Relative to the project, as in overrust.lock.
+        Source::Path(d) => {
+            let root = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
+            format!("path {}", overrust_pkg::lock::relative(&root, d))
+        }
         Source::Git { url, commit } => format!("{url} @ {}", commit.get(..10).unwrap_or(commit)),
     };
     let ver = r.version.map_or_else(String::new, |v| format!(" {v}"));
@@ -402,7 +408,7 @@ fn branch(
     seen.push(name.to_string());
     let next = format!("{indent}{}", if last { "    " } else { "|   " });
     for (i, d) in r.deps.iter().enumerate() {
-        branch(out, res, d, &next, i + 1 == r.deps.len(), seen, cost);
+        branch(out, root, res, d, &next, i + 1 == r.deps.len(), seen, cost);
     }
 }
 

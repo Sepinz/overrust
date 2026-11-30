@@ -266,7 +266,7 @@ the unreleased v0.6.0) and not released: see "Needs in-game verification" in the
   written from OverPy's documentation and observed output, not from its
   source; see [overpy.md](overpy.md) for what is supported. On a corpus of
   100 public OverPy programs, OverRust's build behaves as OverPy's own on
-  86, the migrated source on 84, and OverRust's build is smaller on 56
+  89, the migrated source on 89, and OverRust's build is smaller on 54
   (the table in overpy.md).
   The language server and the VS Code extension check `.opy` files too.
 * `overrust decompile` turns Workshop text (from OverRust, OverPy, OSTW,
@@ -373,7 +373,7 @@ Release build, Windows, one run each (not yet a rigorous benchmark):
 | `features.ovr` | 50 | ~1 ms | 143 elements |
 | `bench/gen/big.ovr` (generated) | 16,500 | ~18 ms | 1,502 rules, 87,605 elements; 2 pooled slots for 1,500 locals |
 
-Binary size: about 2.1 MB on Windows (`lto = "fat"`, `strip`), of which the language server is 183 KB.
+Binary size: about 4.2 MB on Windows for v0.7.0 (`x86_64-pc-windows-msvc`, `lto = "fat"`, `strip`).
 
 ## Needs in-game verification (human)
 

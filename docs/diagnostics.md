@@ -27,7 +27,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0110 | too many syntax errors; stopped reporting after … |
 | E0111 | expected a loop variable: `i`, `global i` or `player.i` |
 | E0112 | an attribute a statement cannot take: a statement takes only `#[disabled]` |
-| E0115 | expected `fn` in `impl`, found …: an `impl` block holds only functions |
+| E0115 | expected `fn` in `impl`, found …: an `impl` block holds only functions; or `self` not the first parameter of a method |
 | E0116 | parameter `…` is declared twice |
 
 ## Declarations and rules
@@ -53,7 +53,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0323 | unknown event filter `…` |
 | E0324 | invalid team filter |
 | E0325 | invalid player filter |
-| E0326 | rule name is longer than … characters |
+| E0326 | rule name is longer than … characters; or a test name too long for its `test: …` rule |
 | E0327 | expected `Bool`, found `…` |
 | E0330 | cannot find struct `…` (in a struct literal or an `impl`) |
 | E0331 | missing field `…` in `…`: a struct literal gives every field, or takes the rest from `..base` |
@@ -128,11 +128,11 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0471 | `let` requires an initial value |
 | E0472 | `…` outside of a loop |
 | E0473 | a `return` with a value in a rule, a subroutine, or a function without a return type |
-| E0474 | `let` is not allowed here |
-| E0475 | cannot assign to `…` |
-| E0476 | cannot assign to constant `…` |
-| E0477 | `…` is not a player variable |
-| E0478 | nested index assignment the compiler cannot write. `a[i][j] = v` and `a[i][j] += v` are written through a copy of the row and are not errors. |
+| E0474 | `let` or an assignment is not allowed here; or `assert`/`assert_eq` outside a `#[test]` function |
+| E0475 | cannot assign to `…` (also `&self`, loop elements and parameters bound to constants, which are read-only); or `assert`/`assert_eq` used as a value |
+| E0476 | cannot assign to constant `…`; or `--test NAME` names a test the program does not have |
+| E0477 | `…` is not a player variable; or a `#[test]` function that takes parameters, returns a value or is a `#[subroutine]` |
+| E0478 | nested index assignment the compiler cannot write. `a[i][j] = v` and `a[i][j] += v` are written through a copy of the row and are not errors. Also a wrong `#[test(...)]` setting (unknown, given twice, negative or fractional, `seconds: 0`, more than 24 `players`) or a misplaced `#[ignore]` |
 | E0479 | cannot apply compound assignment to `…` with `…` |
 | E0480 | range bounds must be numbers |
 | E0481 | `step` is only valid with ranges |
@@ -159,18 +159,18 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0512 | `…` is private to `…`: only `pub` items can be used from outside their package. |
 | E0513 | `…` has no item `…`; the help suggests the nearest `pub` item. |
 | E0514 | `…` is imported twice, or imported and also defined in this package: an import never hides a package's own item. Import it under another name with `as`. |
-| E0515 | a package has no modules inside it (`kit::sub::x`), or a path names only the package. |
+| E0515 | a package has no modules inside it (`use kit::sub::x;`), or a `use` path names only the package. In an expression, `kit::sub::x` is E0513. |
 | E0516 | `settings` in a dependency: lobby settings belong to the mode. |
 | E0517 | `#[index]` in a dependency: a library may not pin variable slots. |
 | E0518 | cannot load package `…`: its entry file is missing or unreadable. |
 | E0519 | the project's packages are not ready (editor only): the language server reads `overrust.lock` and the package cache and never fetches; run `overrust fetch`. |
-| E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`, a function `#[subroutine]` and `#[disabled]`, a rule `#[disabled]`. |
+| E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`; a function `#[subroutine]`, `#[disabled]`, `#[test]`, `#[ignore]` and `#[allow]` (a method only the first two and `#[allow]`); a rule `#[disabled]` and `#[allow]`. |
 | E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`): `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
 | W0510 | an unknown name in `settings`: a section, game mode, map, hero or extension the game does not know. Names are compared without case; the help suggests the nearest. Setting keys and values are not checked. |
 | W0511 | an effect, sound or other variant that needs a Workshop extension the `settings` block does not enable (`settings { extensions { Beam Effects } }`). Once per extension. |
-| W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on ongoing`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |
+| W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on each_player`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |
 
 ## Workshop text (parser and decompiler)
 

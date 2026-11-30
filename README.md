@@ -25,7 +25,7 @@ game, in the same infix form the game itself exports.
 
 ## Why OverRust
 
-* **Fast and light.** One native binary of about 2 MB (compiler,
+* **Fast and light.** One native binary of about 4 MB (compiler,
   simulator, profiler, decompiler, formatter and language server), no
   runtime. A 1,000-rule program builds in 24 ms from the command line,
   against 142 ms for WrightKit, 388 ms for OverPy and 1,072 ms for OSTW,
@@ -134,7 +134,7 @@ the editor's element count on all six calibration pastes and all 15
 golden outputs, and the simulator is checked against the results the game
 showed. Optimisations whose game behaviour is not yet confirmed stay
 behind `--experimental` (`overrust --experimental help` lists them and
-why). v0.1.0 is an alpha: known limitations are in
+why). OverRust is an alpha: known limitations are in
 [docs/STATUS.md](docs/STATUS.md), and what comes next is in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
