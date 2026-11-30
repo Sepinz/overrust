@@ -240,6 +240,15 @@ the unreleased v0.6.0) and not released: see "Needs in-game verification" in the
   with its living, dead and hero forms → `Number Of Players(t)` and the
   other `Number Of` values (one element instead of two).
 * Experimental optimisations (`--experimental`):
+  * v0.9's server-load passes, each alone with `--experimental NAME`:
+    `operand-order` (O2), `event-filter` (O3), `global-rules` (O4, a
+    documented no-op), `loop-builtins` (O6), `no-churn` (O7),
+    `reevaluation` (O8), `living-players` (O9) and `inspector-off`
+    (O10). What each rewrites, what it assumes and which check decides
+    it: [optimisation.md](optimisation.md). The simulator finds every one
+    behaviour-neutral (rewrite and near-miss tests, the differential
+    tests, 2000 generated server-load programs, the corpus); what any of
+    them saves on the game's own load reading is not yet known.
   * `outline` (check A10): action sequences that repeat move into generated
     subroutines when that saves elements (`src/outline/`). Each run of an
     outlined sequence adds a `Call Subroutine`, so the compiler profiles
@@ -382,6 +391,18 @@ Release build, Windows, one run each (not yet a rigorous benchmark):
 Binary size: about 2.1 MB on Windows (`lto = "fat"`, `strip`), of which the language server is 183 KB.
 
 ## Needs in-game verification (human)
+
+New in 0.9: the load harness v2 (`verify/load/`, a sitting of about 75
+minutes: `calibration.ow`, then `optimisations.ow`) and the behaviour
+checks `verify/v09.ow` (A22, A24, A26; about 1 minute). Instructions:
+`verify/GUIDE.md`, Parts 4 and 5. The harness prices the constructs the
+cost model counts, answers A18 to A20 (do conditions on unchanged values
+cost anything; how often a condition on a moving value is checked) and
+S12 to S14 again with paired blocks, and measures each v0.9 pass before
+and after. Until it has run, `overrust cost --prices` has no prices file
+to read, and every v0.9 pass stays experimental: a pass is considered
+for the default only when its behaviour check passes and its saving's
+95% interval excludes zero.
 
 New in 0.4: the limit verification mode, `verify/limits.ow`
 (instructions in `verify/README.md`). L1 measures how many HUD texts

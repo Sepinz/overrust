@@ -1,12 +1,14 @@
-# In-game testing guide: everything still open, v0.1.1 to v0.7
+# In-game testing guide: everything still open, v0.1.1 to v0.9
 
-One sitting, about 45 minutes, in one custom game lobby. This guide
-lists every check that only the game can answer, for every release
-from v0.1.1 to v0.7, in the order that needs the fewest steps. Each check
+One sitting, about 45 minutes, in one custom game lobby, and for v0.9 a
+second sitting of about 75 minutes that measures server load (Part 5).
+This guide lists every check that only the game can answer, for every
+release from v0.1.1 to v0.9, in the order that needs the fewest steps. Each check
 says which release waits on it and what its answer decides.
 
-Take every file from this folder on `feat/v0.7`. That is the top of the
-release stack, and it has every paste. `verify.ow` is byte for byte the
+Take every file from this folder on `feat/v0.7` for Parts 1 to 3, or on
+`feat/v0.9` for everything: each has every paste of the releases below
+it. `verify.ow` is byte for byte the
 same on every release branch, so one run answers for all of them.
 
 ## Before you start
@@ -55,14 +57,43 @@ the stage; stage 99 (or the `/ 1` mark) means the mode has finished.
 |---|---|---|---|---|---|
 | 8 | `hud-std.ow` | start, watch about 15 s | **G1**: a bar on the left reads 100, drops to 0 after 1 s, then refills to 100 over 10 s, without anything else happening. **G2**: at the top, a countdown from 12 to 0 that ticks every second; the clock at the top right counts up; at 5 s the scores change from `0 - 0` to `3 - 1`; and the players line (`1 v 0`) is there. **F1** (INFO line on the left): the number of times a `For` with a step of 0 ran its body | v0.7 (G1, G2); v0.4 (F1), not blocking | G1, G2: the std HUD helpers update by re-evaluation alone, as their documentation says. F1: the simulator says 0, warning W0107 says the loop never ends. Whichever is wrong gets fixed |
 
+## Part 4: v0.9 behaviour checks (about 1 minute)
+
+| # | Paste | What you do | Rows | Release | Decides |
+|---|---|---|---|---|---|
+| 9 | `v09.ow` | start, **step out of the spawn room**, stand still about 30 s; bots change hero, accelerate, grow and die | A22a to A22c, A24a to A24c, A26a to A26c | v0.9 | A22: `--experimental event-filter` (a hero filter starts and stops a rule as a `Hero Of` condition does). A24: `no-churn` (re-issuing the same status, scaling or acceleration changes nothing). A26: `living-players` (the built-in player lists equal the filters). A FAIL keeps that pass off for good |
+
+The simulator does not model these behaviours, so the rows come from
+the game alone. Details: [README.md](README.md#v09-checks-v09ow).
+
+## Part 5: server load, a sitting of its own (about 75 minutes)
+
+Run this on another day if you like, but on its own: no other mode in
+between, the same map and hero for both pastes, and nothing else
+running on the PC. You stand still; the modes add, move and remove
+their own bots.
+
+| # | Paste | Time | What to note |
+|---|---|---|---|
+| 10 | `load/calibration.ow` | about 50 minutes | two screenshots when the top line says **done**: one as it is, one after pressing **Interact** once |
+| 11 | `load/optimisations.ow` | about 25 minutes | the same two screenshots |
+
+Step by step: [README.md](README.md#server-load-sitting). Paste 10
+prices each construct the cost model counts (P: lines) and answers
+A18 to A20 and S12 to S14; paste 11 measures each v0.9 pass before and
+after (O lines: a negative `d` is a saving). Shorter versions (40 and 20
+minutes, 16 s blocks) are one command away; a session cut short can be
+resumed from the experiment on the top line.
+
+Send the screenshots; `verify/load/decode.py` turns the lines into a
+report with 95% intervals and a prices file. No pass is turned on by
+default, and no saving is claimed, until its interval excludes zero.
+
 ## Not in this sitting
 
-* **Server load** (`runtime/runtime.ow`). The first run was too noisy
-  (±4 between stages) to read most constructs. Running it again
-  unchanged would only repeat that, and a load reading is not reliable
-  next to other modes. The v0.9 plan replaces it with a better
-  measurement in a sitting of its own. Until then `condition-order`
-  and `outline` stay experimental. No release waits on this.
+* **The first server-load run** (`runtime/runtime.ow`, 2026-11-29) was
+  too noisy (±4 between stages) to read most constructs. Part 5
+  replaces it; `runtime.ow` need not be run again.
 * **Element-count calibration** (`calibration/cal0` to `cal5`) and
   `lone-else.ow` were run on 2026-11-29 and passed. Nothing is open.
 * **VS Code by hand** (not in game): install the `.vsix` from a release
@@ -104,9 +135,13 @@ Copy this, fill it in and send it back (with the screenshots):
                         blank HUD line seen? yes / no   paste error: ____
 8  hud-std.ow           G1 bar refills over 10 s? ____  G2 countdown / clock / 3 - 1? ____
                         F1 count after 15 s: ____
+9  v09.ow               passed ___ failed ___ (screenshot)
+10 load/calibration.ow  done? ____ (two screenshots)   disturbed blocks: ____
+11 load/optimisations.ow done? ____ (two screenshots)  disturbed blocks: ____
 game version: ____   date: ____
 ```
 
 The answers go into `observed.txt`, `events-observed.txt`,
 `calls-observed.txt` and `limits-observed.txt`, where `conformance.rs`
-holds the simulator to them.
+holds the simulator to them. The load screenshots go through
+`load/decode.py` into a dated report and prices file.

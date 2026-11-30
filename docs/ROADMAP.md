@@ -82,6 +82,15 @@ they ship.
 | 11 | **Standard library** | `std` built into the compiler: math, vectors, players, timers, zones, rounds and HUDs, with no variables or rules of its own ([std.md](std.md)). Done. |
 | 12 | **Packages in the playground** | Several files and `std` in the browser. `std` works there already; several files wait for the playground (held with the website). |
 
+## v0.9: server load
+
+| | Feature | What it gives |
+|---|---|---|
+| 13 | **Load harness v2** | In-game A/B measurement on the game's own `Server Load Average`: paired ABBA blocks, baselines, 95% intervals, a prices file for the cost model ([verify/README.md](../verify/README.md#server-load-sitting)). Built; awaits its first sitting. |
+| 14 | **Server-load passes** | Eight experimental passes (O2 to O10, [optimisation.md](optimisation.md)). Built and simulator-checked; each waits on its behaviour check and a measured saving. |
+| 15 | **Stability lints** | W0612 (rated), W0615, W0616, W0654. Done. |
+| 16 | **Sample and spread attributes** (O5, O12) | `#[sample]`: one rule computes a value several conditions share (a tick older); `#[spread]`: a heavy loop waits every N iterations. Both change when things happen, so the author opts in. Deferred until measured prices show which are worth it. |
+
 ## Carried over from the alpha
 
 These do not wait for a release; they land when their input arrives.
@@ -93,9 +102,9 @@ These do not wait for a release; they land when their input arrives.
   pasting.
 * **Setting keys and values** for the `settings` block, read from the
   game's lobby menus.
-* **Heavier server-load calibration** (bigger workloads or longer stages
-  than `verify/runtime/runtime.ow`), which decides `condition-order`,
-  prices outlining, and feeds the stability analysis (7).
+* **Heavier server-load calibration**: built as the v0.9 load harness
+  (13); its first sitting decides `condition-order`, prices outlining
+  and feeds the stability analysis (7).
 * **Localisation**: output in other game languages and reading exports
   from non-English clients.
 

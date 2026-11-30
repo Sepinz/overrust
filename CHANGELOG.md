@@ -7,6 +7,76 @@ version may change the language.
 
 ## [Unreleased]
 
+## [0.9.0] - Unreleased
+
+Server load: measuring what the game spends, and passes that may spend
+less. Every pass is an `--experimental` flag. None is on by default and
+no saving is claimed until the in-game load harness measures one; the
+simulator says only that behaviour is unchanged and where a pass acts.
+
+### Measurement
+
+* Load harness v2 (`verify/load/`): two pastes, `calibration.ow` (19
+  experiments, about 50 minutes) and `optimisations.ow` (9, about 25
+  minutes), written by `gen.py`. Each experiment runs A and B in one
+  paste as ABBAABBA blocks of 20 s, with baselines at both ends, and
+  samples `Server Load Average` every 2 s. The mode manages its own
+  bots, shows progress and results on the HUD, and stops an experiment
+  that passes a load of 180. `--resume`, `--only`, `--block` and
+  `--noise` cover a cut session, a rerun and a shorter one.
+* `verify/load/decode.py` turns the transcribed lines into a report
+  (B - A with a bootstrap 95% interval per experiment, the noise) and a
+  prices file. `verify/load/wrap.py` adds the same sampler to any mode for
+  an A/B of a real program.
+* `verify/v09.ow`: behaviour checks A22 (event filters), A24 (re-issued
+  status, scaling, acceleration) and A26 (built-in player lists).
+* The simulator counts work by class: actions, values, condition checks
+  and values, and on top of them custom strings, subroutine calls, rule
+  starts, ray casts, array elements, nearest walkable positions, entity
+  creations and destructions; overall, per rule and in each class's
+  busiest tick. Counting changes nothing a program does
+  (`tests/accounting_neutral.rs`).
+* An opt-in on-change condition model, next to every-tick: a rule's
+  conditions count only when something they read can have changed.
+* `overrust cost` gains `--conditions every-tick|on-change|strict`,
+  `--prices FILE` (an estimate with its interval, only from a measured
+  prices file) and `--json`.
+* `bench/load_estimate.py` ranks programs by estimated load (with prices)
+  or simulated work (without); `bench/load_corpus.py FLAG` checks a flag
+  on a corpus: how many programs it changes, and that each behaves the
+  same in the simulator.
+
+### Experimental passes
+
+| Flag | Pass | Waits on |
+|---|---|---|
+| `operand-order` | orders pure `And`/`Or` operands cheapest first | A21, load O2 |
+| `event-filter` | moves hero, team and slot conditions of `Each Player` rules into the event filter | A22, load O3 |
+| `global-rules` | documented no-op: no case was proved safe | A23, load O4 |
+| `loop-builtins` | `For` loops that map, filter, count or search an array become array values | load O6 |
+| `no-churn` | drops exact repeats of status, scaling and acceleration actions in one tick | A24, load O7 |
+| `reevaluation` | narrows re-evaluation of HUD, effect and text creation to arguments that can change | A25, load O8 |
+| `living-players` | `Filtered Array(All Players, Is Alive)` and the like become the built-in lists | A26, load O9 |
+| `inspector-off` | disables Inspector recording in modes that never use it | load O10 |
+
+Each pass has rewrite and near-miss tests (`tests/serverload_passes.rs`,
+`tests/serverload_rewrites.rs`), runs in the differential tests, and is
+checked against a generator of server-load patterns
+(`tests/serverload_patterns.rs`, 2000 programs) and the corpus. See
+`docs/optimisation.md`.
+
+### Diagnostics
+
+* W0612 (a `Start Rule` restart loop that can crash the server) now
+  rates its confidence from the loop: proven, possible or heuristic, with
+  the restart rate when the waits are known.
+* W0615: a ray cast or `Nearest Walkable Position` in a condition of an
+  ongoing rule.
+* W0616: a text, effect or icon destroyed and created again within
+  0.1 s in a loop.
+* W0654 (`analyze --simulate`): more than 20 entity or bot creations and
+  destructions in one tick by one rule.
+
 ## [0.7.0] - Unreleased
 
 Packages, a standard library and reusable gameplay code.
