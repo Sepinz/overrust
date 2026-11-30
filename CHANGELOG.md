@@ -20,8 +20,10 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
   `g + bump()`, where `bump` changes `g`, used the new `g` on the left,
   and `cond && f()`, `if c { f() } else { x }` and `match` arms ran `f`
   even when not taken. Expressions are now evaluated as in Rust (see
-  "Evaluation order" in the language guide). Programs without such calls
-  compile exactly as before.
+  "Evaluation order" in the language guide). Arguments the game keeps
+  evaluating (HUDs, effects, `chase_*`, `wait_until`) are left as live
+  reads, as before. Programs without such calls compile exactly as
+  before.
 * **An expression function reading a random argument twice** drew it
   twice (`fn zero(x) -> Number { x - x }` on `random_real(0, 10)` was
   not 0). It is drawn once; in conditions and closures it is E0460.
@@ -50,13 +52,7 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
 * **`continue` in an `if` inside another branch ran the rest of the loop
   body anyway.** In `match k { 0 => {} _ => { if c { continue; } } }
   rest`, and likewise for an `if` nested in an `if` or `else`, `rest` ran
-  after the `continue`. This was already wrong in 0.1.0.
-* **Arguments the game keeps evaluating stay live.** Since the
-  evaluation order fix above, a HUD, effect, `chase_*` or `wait_until`
-  argument that called a function with statements had its other operands
-  copied to a temporary, so `wait_until(score + f() > 5, 3)` never saw
-  `score` change. These arguments are no longer reordered; the called
-  function's own statements still run in order. 0.1.0 was not affected.
+  after the `continue`.
 
 ## [0.1.0] - 2026-11-29
 
