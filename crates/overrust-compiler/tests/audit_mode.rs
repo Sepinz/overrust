@@ -48,7 +48,7 @@ fn rows() -> Vec<(String, String, String)> {
 fn every_row_passes_in_the_simulator() {
     let rows = rows();
     let labels: Vec<&str> = rows.iter().map(|r| &r.1[..3]).collect();
-    assert_eq!(labels, ["X1 ", "X2 ", "X3 ", "X4 ", "X5 ", "X6 ", "X7 "]);
+    assert_eq!(labels, ["X1 ", "X2 ", "X3 ", "X4 ", "X5 ", "X6 ", "X7 ", "X8 "]);
     let failed: Vec<_> = rows.iter().filter(|r| r.0 != "PASS").collect();
     assert!(failed.is_empty(), "{failed:?}");
 }
