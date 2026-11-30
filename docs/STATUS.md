@@ -1,9 +1,25 @@
 # Status
 
-_Last updated: 2026-11-30, for v0.1.0 (published 2026-11-30)._
+_Last updated: 2026-11-30, for v0.2.0. Qualified but not released: the
+in-game event check is pending, see "Needs in-game verification"._
 
 ## Working
 
+* New in v0.2 (details in the [qualification report](qualification/v0.2.0.md)):
+  * **Source maps.** `compile --source-map` records where each output line
+    came from, through optimisation and inlining
+    ([source-maps.md](source-maps.md)). `simulate`, `cost`, `test`,
+    `explain` and the editor name `file:line` throughout.
+  * **`overrust test`.** It runs `#[test]` functions in a scripted test
+    world, with per-test settings, seeds, failure reports and JSON and
+    JUnit output ([testing.md](testing.md)). The world's event semantics
+    are the simulator's predictions until `verify/events.ow` has been run
+    in game.
+  * **`overrust explain` and `--no-opt=PASS`.** They show elements by
+    rule, by line and by optimisation pass.
+  * **Editor.** Element hints are shown at the end of each line. *Run
+    Tests* and *Explain Optimisation* have been tested headlessly, not
+    yet in a VS Code window.
 * Language server (`overrust lsp`, decision D24) and VS Code extension
   (`editors/vscode`): diagnostics from the compiler itself, quick fixes for
   "did you mean", hover with types, signatures, doc comments and Workshop
