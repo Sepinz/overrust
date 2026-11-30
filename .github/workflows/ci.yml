@@ -30,6 +30,9 @@ jobs:
       # docs/std.md is generated from the standard library's sources.
       - if: runner.os == 'Linux'
         run: python3 bench/std_doc.py --check
+      # The load harness scripts (verify/load/) and their pastes.
+      - if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s verify/load -p "test_*.py"
 
   msrv:
     name: build with Rust 1.88

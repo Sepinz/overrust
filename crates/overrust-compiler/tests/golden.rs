@@ -166,6 +166,14 @@ fn verification_mode_is_up_to_date() {
         &c.output.expect("settings.opy compiles"),
     );
 
+    // The v0.9 behaviour checks (A22, A24, A26).
+    let src = std::fs::read_to_string(dir.join("v09.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let (c, _) = compile_str("v09.ovr", &src, Options::default());
+    assert!(c.diags.list.is_empty(), "v09.ovr: {:?}", c.diags.list);
+    check(&dir.join("v09.ow"), &c.output.expect("v09.ovr compiles"));
+
     // Check A14 is hand-written (OverRust never writes a lone `Else`): it
     // must read with one W0705 per lone `Else` and nothing else.
     let src = std::fs::read_to_string(dir.join("lone-else.ow"))
