@@ -150,7 +150,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | Code | Message |
 |---|---|
 | E0500 | out of … variables: locals need … slots but only … of … are free |
-| E0501 | the program uses … elements, over the Workshop limit of … |
+| E0501 | the program uses … elements, over the Workshop limit of …; or it inlines over 100000 function calls |
 | W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
