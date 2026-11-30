@@ -140,6 +140,33 @@ fn matrix_references() -> Vec<String> {
     out
 }
 
+/// The table rows of a Markdown file.
+fn table_rows(path: &str) -> Vec<String> {
+    std::fs::read_to_string(root().join(path))
+        .unwrap()
+        .lines()
+        .filter(|l| l.starts_with("| ") && !l.starts_with("| Feature"))
+        .map(String::from)
+        .collect()
+}
+
+/// The qualification report carries the whole matrix (its Appendix A), and
+/// the two stay the same: a change to one is a change to the other.
+#[test]
+fn the_qualification_report_carries_the_whole_matrix() {
+    let matrix = table_rows("docs/overpy-matrix.md");
+    let report = std::fs::read_to_string(root().join("docs/qualification/v0.6.0.md")).unwrap();
+    let appendix = &report[report.find("## Appendix A").expect("no Appendix A")..];
+    let in_appendix: Vec<&str> = appendix
+        .lines()
+        .filter(|l| l.starts_with("| ") && !l.starts_with("| Feature"))
+        .collect();
+    assert_eq!(
+        in_appendix, matrix,
+        "the report's Appendix A differs from docs/overpy-matrix.md"
+    );
+}
+
 #[test]
 fn the_matrix_names_only_snippets_that_exist() {
     let names: Vec<String> = snippets().into_iter().map(|s| s.name).collect();

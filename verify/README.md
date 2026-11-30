@@ -36,7 +36,7 @@ order. Each is explained below; only the first needs you to play.
 | 5 | `events.ow` | start, step out of spawn, wait 30 s | a screenshot |
 | 6 | `calls.ow` | start, wait 15 s (no need to move) | a screenshot |
 | 7 | `limits.ow` | start, wait 20 s (no need to move) | a screenshot |
-| 8 | `strings-numbers.ow` | start, wait 2 s | two PASS / FAIL lines, or the paste error |
+| 8 | `strings-numbers.ow` | start, wait 2 s | two PASS / FAIL lines and the two A17 lines, or the paste error |
 | 9 | `hero-count.ow` | paste only, read the editor's count | one number: 43 or 53 |
 
 Steps 1 to 4 were done on 2026-11-29 (results in `observed.txt` and
@@ -273,6 +273,15 @@ to paste it.
 
   If all three hold, `--experimental f32-fold` may fold number arithmetic
   whose result is exact only in 32-bit precision.
+
+* **A17** (INFO) shows `Raise To Power` of a negative number, from
+  variables: `(-2)^2`, `(-2)^3`, `(-2)^0.5`, `(-2)^1`, `(-2)^0` and
+  `0^(-1)`. OverPy folds every power of a negative number to 0 (and
+  `0^(-1)` to 0), so it assumes the game gives 0; OverRust's simulator
+  shows `4, -8, 0` and `-2, 1, 0` (the last of each is not a number or
+  infinity, shown as 0). OverRust folds
+  neither, so its output is right either way; the answer fixes the
+  simulator, and decides whether OverRust may fold such powers.
 
 Paste it into a fresh custom game and start. After a second, two lines
 at the top say **PASS** or **FAIL** for A15 and A16. A FAIL line gives

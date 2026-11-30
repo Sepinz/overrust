@@ -8,9 +8,11 @@ variables
 		4: e
 		5: f
 		6: g
+		7: h
+		8: i
 }
 
-rule("A15 strings of 128 characters, A16 32-bit numbers")
+rule("A15 strings of 128 characters, A16 32-bit numbers, A17 powers of negative numbers")
 {
 	event
 	{
@@ -39,5 +41,9 @@ rule("A15 strings of 128 characters, A16 32-bit numbers")
 		End;
 		Create HUD Text(All Players(All Teams), Custom String("{0}", Global.a), Null, Null, Top, 2, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String("{0}", Global.b), Null, Null, Top, 3, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Global.h = -2;
+		Global.i = 0.5;
+		Create HUD Text(All Players(All Teams), Custom String("INFO   A17  (-2)^2 = {0}, (-2)^3 = {1}, (-2)^0.5 = {2}", Raise To Power(Global.h, 2), Raise To Power(Global.h, 3), Raise To Power(Global.h, Global.i)), Null, Null, Top, 4, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   A17  (-2)^1 = {0}, (-2)^0 = {1}, 0^(-1) = {2}", Raise To Power(Global.h, 1), Raise To Power(Global.h, 0), Raise To Power(0, Global.h + 1)), Null, Null, Top, 5, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
 	}
 }

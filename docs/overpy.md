@@ -443,6 +443,14 @@ Every program that compiles but differs, and why:
   (`IIIIllllIIlI_`). The game never shows a variable's name; the
   comparison sees it only in the chase actions, which name the variable.
 
+Random programs (`bench/opy_fuzz.py`) found three more kinds of
+difference, none in the corpus. All come from OverPy's constant folding:
+it computes inexact arithmetic in 64 bits and writes the result cut to 15
+digits (`2.13 % 0.3` becomes `0.029999999999999`), where OverRust leaves
+it to the game; it folds a vector times 0 to the number 0; and it folds
+any power of a negative number to 0 (check A17). It also writes `NaN`
+into its output for some folds, which the game does not accept.
+
 Every program that does not compile is refused with the reason:
 doom_sumo (two copies: an operator is missing in the source, which OverPy
 drops silently), Ladies from Hades (a constant removed from the game),
