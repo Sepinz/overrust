@@ -247,8 +247,10 @@ pub fn is_ident(s: &str) -> bool {
 }
 
 /// A name the program already uses, so that renaming something to it would
-/// change what another name means: an item, or a local or parameter of the
-/// item the declaration is in.
+/// change what another name means: an item, or a local, parameter or enum
+/// variant of an item the declaration or any of its uses is in. (A global
+/// renamed to the name of a local of a function that reads it would read
+/// the local there instead.)
 fn clashes(at: &At, decl: Span, new: &str) -> bool {
     let int = &at.project.analysis.interner;
     let items = &at.project.analysis.ast.items;
@@ -267,17 +269,18 @@ fn clashes(at: &At, decl: Span, new: &str) -> bool {
     {
         return true;
     }
-    let Some(owner) = items
+    let index = &at.project.analysis.index;
+    let inside = |outer: Span, s: Span| outer.lo <= s.lo && s.hi <= outer.hi;
+    let owners: Vec<Span> = items
         .iter()
-        .find(|it| it.span.lo <= decl.lo && decl.hi <= it.span.hi)
-    else {
-        return false;
-    };
-    at.project.analysis.index.refs.iter().any(|r| {
-        matches!(r.kind, RefKind::Local | RefKind::Param)
+        .map(|it| it.span)
+        .filter(|&o| index.uses(decl).any(|r| inside(o, r.span)))
+        .collect();
+    index.refs.iter().any(|r| {
+        matches!(r.kind, RefKind::Local | RefKind::Param | RefKind::Variant)
             && r.decl == Some(r.span)
-            && owner.span.lo <= r.span.lo
-            && r.span.hi <= owner.span.hi
+            && r.span != decl
+            && owners.iter().any(|&o| inside(o, r.span))
             && at.project.sm.snippet(r.span) == new
     })
 }
@@ -296,11 +299,31 @@ fn rename<W: Write>(s: &Server<W>, p: &Json) -> Result<Json, String> {
     let Some(decl) = r.decl else {
         return Ok(Json::Null);
     };
-    if at.project.sm.snippet(decl) == new {
+    let old = at.project.sm.snippet(decl);
+    if old == new {
         return Ok(Json::Null);
     }
     if clashes(&at, decl, new) {
         return Err(format!("`{new}` is already used in this program"));
+    }
+    // Each edit replaces a use's text with the new name, so every use must
+    // be written as the name itself: a use spelt with escapes inside a
+    // format string (`{\u{73}core}`) is left for the user to change rather
+    // than overwritten along with what surrounds it.
+    if let Some(r) = at
+        .project
+        .analysis
+        .index
+        .uses(decl)
+        .find(|r| at.project.sm.snippet(r.span) != old)
+    {
+        let line = s
+            .range(&at.project.sm, r.span)
+            .and_then(|(_, range)| range.at(&["start", "line"]).as_u32())
+            .map_or(String::new(), |l| format!(" on line {}", l + 1));
+        return Err(format!(
+            "`{old}` is written another way{line} (with escapes?); rename it there by hand first"
+        ));
     }
     let mut changes: BTreeMap<String, Vec<Json>> = BTreeMap::new();
     for r in at.project.analysis.index.uses(decl) {

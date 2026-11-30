@@ -8,7 +8,8 @@ _Last updated: 2026-11-29, for v0.1.0._
   (`editors/vscode`): diagnostics from the compiler itself, quick fixes for
   "did you mean", hover with types, signatures, doc comments and Workshop
   names, go to definition, references, highlights, rename (declared names
-  only), completion (variables, locals, functions, catalog actions and
+  only, names inside format strings included; refused where it would
+  change what a name means), completion (variables, locals, functions, catalog actions and
   values, `Enum::` variants, `.` methods, `on` events), signature help,
   formatting, document symbols. Programs spanning `mod` files work from
   any of their files. No dependencies; 25 to 30 ms per request on the

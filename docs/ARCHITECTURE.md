@@ -284,9 +284,21 @@ fuzzer runs it on every mutated program and checks the index stays in
 the source. Inlined functions are lowered only where they are called, so
 `analyze()` also lowers each one once on its own, keeping only what it
 adds to the index: otherwise the names in a function nothing calls yet
-would be missing, and a rename would leave them behind. A rename is
-refused when the new name is already an item, or a local or parameter of
-the same item.
+would be missing, and a rename would leave them behind.
+
+A rename replaces the text of each recorded span, so each span must cover
+exactly the name. A name read inside a format string (`"{score}"`) is
+located at its own characters: the lowerer maps each decoded character
+of the literal back to the bytes it was written as
+(`lexer::unescape_spans`), which also places errors about braces and
+placeholders on the brace or placeholder itself. `tests/name_spans.rs`
+holds every program in the test corpus to this. As a second line of
+defence, a rename is refused when any use is not written as the name
+(`{\u{73}core}` spells `score` with an escape), and when the new name is
+already an item, or a local, parameter or enum variant of an item that
+holds the declaration or any of its uses (renaming a global to the name
+of a local of a function that reads it would make that function read the
+local).
 
 The transport is JSON-RPC with `Content-Length` framing, hand-written in
 about 900 lines with its own JSON parser (depth-limited): D1 holds.

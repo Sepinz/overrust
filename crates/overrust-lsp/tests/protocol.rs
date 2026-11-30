@@ -767,3 +767,318 @@ fn inlay_hints_show_the_elements_of_each_line() {
         .map(|h| h.at(&["position", "character"]).as_u32());
     assert_eq!(at, Some(Some(10)));
 }
+
+/// The text a range covers, for UTF-16 positions.
+fn covered<'a>(text: &'a str, range: &Json) -> &'a str {
+    let at = |p: &Json| {
+        overrust_lsp::text::offset(
+            text,
+            p.get("line").as_u32().unwrap(),
+            p.get("character").as_u32().unwrap(),
+            Encoding::Utf16,
+        )
+    };
+    &text[at(range.get("start"))..at(range.get("end"))]
+}
+
+/// `text` with text edits applied (UTF-16 positions).
+fn apply(text: &str, edits: &[Json]) -> String {
+    let at = |p: &Json| {
+        overrust_lsp::text::offset(
+            text,
+            p.get("line").as_u32().unwrap(),
+            p.get("character").as_u32().unwrap(),
+            Encoding::Utf16,
+        )
+    };
+    let mut spans: Vec<(usize, usize, &str)> = edits
+        .iter()
+        .map(|e| {
+            let r = e.get("range");
+            (
+                at(r.get("start")),
+                at(r.get("end")),
+                e.get("newText").as_str().unwrap(),
+            )
+        })
+        .collect();
+    spans.sort_by_key(|s| std::cmp::Reverse(s.0));
+    let mut out = text.to_string();
+    for (lo, hi, new) in spans {
+        out.replace_range(lo..hi, new);
+    }
+    out
+}
+
+/// A program whose format strings name variables every way the lexer
+/// accepts: repeated, several in one string, spaced, next to escaped braces
+/// and quotes, and after characters of one, two and four UTF-8 bytes (one
+/// and two UTF-16 units).
+const FORMATS: &str = "global score: Number = 0;\nglobal max_hp: Number = 0;\n\
+rule \"R\" {\n    let n = 1;\n    \
+small_message(all_players(), format!(\"{score} {score}/{max_hp}\"));\n    \
+small_message(all_players(), format!(\"\\\"q\\\" \\n {{score}} { score } {n}\"));\n    \
+small_message(all_players(), format!(\"\u{e9}\u{1F600} \\u{1F600} {} {max_hp} {score}\", n));\n    \
+score += max_hp;\n}\n";
+
+/// Renaming a name read inside format strings changes that name and nothing
+/// else: the strings' other text, the escaped `{{score}}`, the other names.
+#[test]
+fn rename_inside_format_strings_changes_only_the_name() {
+    let d = scratch("fmt-rename");
+    let u = uri(&d, "f.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, FORMATS);
+    let cases = [
+        ("global score", 7, "points"),
+        ("{max_hp}\"));", 1, "life"),
+        ("{n}", 1, "k"),
+    ];
+    let ids: Vec<u32> = cases
+        .iter()
+        .map(|(at, delta, new)| {
+            s.at(
+                "textDocument/rename",
+                &u,
+                FORMATS,
+                at,
+                *delta,
+                vec![("newName", (*new).into())],
+            )
+        })
+        .collect();
+    let refs = s.at(
+        "textDocument/references",
+        &u,
+        FORMATS,
+        "{score}/",
+        1,
+        vec![("context", obj([("includeDeclaration", true.into())]))],
+    );
+    let hl = s.at(
+        "textDocument/documentHighlight",
+        &u,
+        FORMATS,
+        "{ score }",
+        3,
+        vec![],
+    );
+    let hover = s.at(
+        "textDocument/hover",
+        &u,
+        FORMATS,
+        "{max_hp} {score}",
+        2,
+        vec![],
+    );
+    let def = s.at(
+        "textDocument/definition",
+        &u,
+        FORMATS,
+        "{max_hp} {score}",
+        11,
+        vec![],
+    );
+    let (msgs, _) = s.finish();
+
+    let want = [
+        FORMATS
+            .replace("score:", "points:")
+            .replace("{score}", "{points}")
+            .replace("{{points}}", "{{score}}")
+            .replace("{ score }", "{ points }")
+            .replace("score +=", "points +="),
+        FORMATS.replace("max_hp", "life"),
+        FORMATS
+            .replace("let n", "let k")
+            .replace("{n}", "{k}")
+            .replace(", n)", ", k)"),
+    ];
+    for ((id, want), (at, _, new)) in ids.iter().zip(&want).zip(&cases) {
+        let edits = response(&msgs, *id).at(&["changes", u.as_str()]).as_arr();
+        let got = apply(FORMATS, edits);
+        assert_eq!(&got, want, "renaming at `{at}` to `{new}`");
+        // The renamed program still compiles cleanly.
+        let mut check = Session::new(false);
+        let u2 = uri(&d, "renamed.ovr");
+        check.open(&u2, &got);
+        let (m2, _) = check.finish();
+        assert!(
+            diagnostics_for(&m2, &u2).is_empty(),
+            "{:?}",
+            diagnostics_for(&m2, &u2)
+        );
+    }
+    let refs = response(&msgs, refs).as_arr();
+    assert_eq!(refs.len(), 1 + 4 + 1, "{refs:?}");
+    for r in refs {
+        assert_eq!(covered(FORMATS, r.get("range")), "score");
+    }
+    let hl = response(&msgs, hl).as_arr();
+    assert_eq!(hl.len(), 6, "{hl:?}");
+    for h in hl {
+        assert_eq!(covered(FORMATS, h.get("range")), "score");
+    }
+    let hover = response(&msgs, hover);
+    assert_eq!(covered(FORMATS, hover.get("range")), "max_hp");
+    assert!(
+        hover
+            .at(&["contents", "value"])
+            .as_str()
+            .unwrap()
+            .contains("max_hp")
+    );
+    let def = response(&msgs, def);
+    assert_eq!(covered(FORMATS, def.get("range")), "score");
+    assert_eq!(def.at(&["range", "start", "line"]).as_u32(), Some(0));
+}
+
+/// Errors inside a format string point at the part that is wrong, and the
+/// "did you mean" fix replaces only the misspelt name.
+#[test]
+fn format_string_errors_point_inside_the_string() {
+    let d = scratch("fmt-diag");
+    let u = uri(&d, "e.ovr");
+    let src = "global score: Number = 0;\nrule \"R\" {\n    \
+small_message(all_players(), format!(\"\u{1F600} \\\"{scroe}\\\" {}\", 1));\n    \
+small_message(all_players(), format!(\"a {} b {}\", 1));\n    \
+small_message(all_players(), format!(\"a } b\"));\n    \
+small_message(all_players(), format!(\"\u{e9} {score\"));\n}\n";
+    let (msgs, _) = {
+        let mut probe = Session::new(false);
+        probe.open(&u, src);
+        probe.finish()
+    };
+    let diags = diagnostics_for(&msgs, &u).to_vec();
+    let got: Vec<(&str, &str)> = diags
+        .iter()
+        .map(|d| {
+            (
+                d.get("code").as_str().unwrap(),
+                covered(src, d.get("range")),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("E0410", "scroe"),
+            ("E0433", "{}"),
+            ("E0434", "}"),
+            ("E0432", "{score")
+        ],
+        "{diags:?}"
+    );
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let id = s.request(
+        "textDocument/codeAction",
+        obj([
+            ("textDocument", obj([("uri", u.as_str().into())])),
+            ("range", diags[0].get("range").clone()),
+            (
+                "context",
+                obj([("diagnostics", Json::Arr(vec![diags[0].clone()]))]),
+            ),
+        ]),
+    );
+    let (msgs, _) = s.finish();
+    let actions = response(&msgs, id).as_arr();
+    assert_eq!(actions.len(), 1, "{actions:?}");
+    let edits = actions[0].at(&["edit", "changes", u.as_str()]).as_arr();
+    assert_eq!(apply(src, edits), src.replace("{scroe}", "{score}"));
+}
+
+/// Rename never writes over text that is not the name: where a use is
+/// written another way (an escape inside a format string), it refuses.
+#[test]
+fn rename_refuses_a_use_written_with_escapes() {
+    let d = scratch("fmt-escape");
+    let u = uri(&d, "x.ovr");
+    let src = "global score: Number = 0;\nrule \"R\" {\n    \
+small_message(all_players(), format!(\"{\\u{73}core}\"));\n}\n";
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let id = s.at(
+        "textDocument/rename",
+        &u,
+        src,
+        "global score",
+        7,
+        vec![("newName", "points".into())],
+    );
+    let (msgs, _) = s.finish();
+    assert!(
+        diagnostics_for(&msgs, &u).is_empty(),
+        "{:?}",
+        diagnostics_for(&msgs, &u)
+    );
+    let m = msgs
+        .iter()
+        .find(|m| m.get("id").as_u32() == Some(id))
+        .unwrap();
+    assert!(matches!(m.get("result"), Json::Null), "{m:?}");
+    let msg = m.at(&["error", "message"]).as_str().unwrap_or("");
+    assert!(msg.contains("on line 3"), "{m:?}");
+}
+
+/// Rename refuses a new name that would make a use mean something else: a
+/// global renamed to the name of a local of a function that reads it, a
+/// variant renamed to another variant of its enum, a local renamed to
+/// another local of its function. A name nothing clashes with is renamed.
+#[test]
+fn rename_refuses_names_that_would_capture_a_use() {
+    let d = scratch("capture");
+    let u = uri(&d, "c.ovr");
+    let src = "global g: Number = 0;\nenum Mode { A, B }\n\
+fn f() {\n    let x = 5;\n    let y = Mode::A;\n    g = x + g;\n}\n\
+rule \"R\" {\n    let k = 1;\n    let m = Mode::B;\n    g = k;\n    f();\n}\n";
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let refused = [
+        ("global g", 7, "x"),
+        ("A, B", 0, "B"),
+        ("let k", 4, "m"),
+        ("let x", 4, "y"),
+    ];
+    let ids: Vec<u32> = refused
+        .iter()
+        .map(|(at, delta, new)| {
+            s.at(
+                "textDocument/rename",
+                &u,
+                src,
+                at,
+                *delta,
+                vec![("newName", (*new).into())],
+            )
+        })
+        .collect();
+    let ok = s.at(
+        "textDocument/rename",
+        &u,
+        src,
+        "global g",
+        7,
+        vec![("newName", "total".into())],
+    );
+    let (msgs, _) = s.finish();
+    for ((at, _, new), id) in refused.iter().zip(ids) {
+        let m = msgs
+            .iter()
+            .find(|m| m.get("id").as_u32() == Some(id))
+            .unwrap();
+        assert_eq!(
+            m.at(&["error", "code"]).as_f64(),
+            Some(-32803.0),
+            "renaming at `{at}` to `{new}`: {m:?}"
+        );
+    }
+    let edits = response(&msgs, ok).at(&["changes", u.as_str()]).as_arr();
+    assert_eq!(
+        apply(src, edits),
+        src.replace("g =", "total =")
+            .replace("+ g", "+ total")
+            .replace("global g", "global total")
+    );
+}
