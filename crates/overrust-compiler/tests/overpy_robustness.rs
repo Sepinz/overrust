@@ -86,3 +86,34 @@ fn opy_missing_required_arguments_are_refused() {
     let d = opy("globalvar x\nrule \"r\":\n    x = max(1, 5)\n");
     assert!(!d.has_errors(), "{:?}", d.list);
 }
+
+fn workshop(src: &str) -> String {
+    let mut sm = overrust_syntax::SourceMap::new();
+    let file = sm.add("main.opy", src);
+    let mut d = overrust_syntax::Diagnostics::new();
+    let mut load = |_: &Path| Err::<String, String>("no includes".into());
+    let p =
+        overrust_compiler::overpy::compile(&mut sm, file, Path::new("main.opy"), &mut load, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    overrust_workshop::emit(&p, Default::default())
+}
+
+/// A byte order mark was read as part of the first name (E0901), and a
+/// lone CR did not end a line, so a CR-only file compiled into other
+/// rules: every line ending gives the same program.
+#[test]
+fn opy_line_endings_and_bom_give_one_program() {
+    let lf = [
+        "globalvar x",
+        "rule \"r\":",
+        "    x = 1",
+        "    # note",
+        "    x = 2",
+        "",
+    ];
+    let want = workshop(&lf.join("\n"));
+    assert!(want.contains("rule(\"r\")"), "{want}");
+    assert_eq!(workshop(&lf.join("\r\n")), want);
+    assert_eq!(workshop(&lf.join("\r")), want);
+    assert_eq!(workshop(&format!("\u{feff}{}", lf.join("\n"))), want);
+}
