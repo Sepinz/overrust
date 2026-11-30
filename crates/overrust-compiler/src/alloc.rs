@@ -65,7 +65,14 @@ fn sanitize(name: &str) -> String {
 /// actions mid-rule (verified in game, check A1, 2026-11-28). Other locals
 /// get slots exclusive to their rule, shared only with non-overlapping
 /// locals of the same rule.
-pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> AllocStats {
+/// With `isolate`, every local gets a slot of its own (see
+/// `Options::isolate_locals`).
+pub fn allocate(
+    l: &mut Lowered,
+    int: &Interner,
+    isolate: bool,
+    diags: &mut Diagnostics,
+) -> AllocStats {
     let mut stats = AllocStats::default();
     let mut global_names: Vec<Option<String>> = vec![None; MAX_VARS];
     let mut player_names: Vec<Option<String>> = vec![None; MAX_VARS];
@@ -95,7 +102,7 @@ pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> All
         let mut by_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         let mut pers_owner: FxHashMap<u32, Vec<usize>> = FxHashMap::default();
         for &(i, loc) in &locals {
-            if loc.ephemeral && !loc.pinned {
+            if loc.ephemeral && !loc.pinned && !isolate {
                 by_owner.entry(loc.owner).or_default().push(i);
             } else {
                 pers_owner.entry(loc.owner).or_default().push(i);
@@ -133,7 +140,11 @@ pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> All
                     }
                 })
                 .collect();
-            let (c, n) = colour(&iv);
+            let (c, n) = if isolate {
+                ((0..iv.len() as u32).collect(), iv.len() as u32)
+            } else {
+                colour(&iv)
+            };
             for (k, &i) in list.iter().enumerate() {
                 pers_slot.insert(i, next_pers + c[k]);
             }

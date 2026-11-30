@@ -225,11 +225,18 @@ in-game verification"._
   arrays copied and changed, `for` over arrays the body changes,
   functions that change globals, waits between rules, `break` and
   `continue` in nested branches, `loop`, subroutine calls, `match`
-  expressions and 2D arrays) and runs each the way Rust would in a model
+  expressions, 2D arrays, closures, `*`/`min`/`max`/`abs`, and player
+  rules on player variables) and runs each the way Rust would in a model
   interpreter; the simulator must show the same values in every
-  optimisation mode. 20,000 programs pass; the build before the first
-  fixes failed about one program in seven, and the build before the
-  nested `continue` fix fails 8 of 2,000.
+  optimisation mode and with every local in a variable of its own.
+  40,000 programs pass; the build before the first fixes failed about
+  one program in seven, and the build before the nested `continue` fix
+  fails 8 of 2,000. A failing program is reduced automatically to a
+  small one that fails the same way.
+* Slot sharing is checked against `Options::isolate_locals` (every local
+  in a variable of its own): the corpus must behave the same in every
+  mode. A colouring that shares a live slot fails 139 of 200 random
+  programs and `checks.ovr`.
 * Arguments the game keeps evaluating (HUDs, effects, `chase_*`,
   `wait_until`) are checked to stay live reads
   (`tests/behaviour/live.ovr`), and nested `continue` and `break`
