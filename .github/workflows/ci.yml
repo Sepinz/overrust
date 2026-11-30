@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -53,3 +56,55 @@ jobs:
           npm run test:grammar
           npm run test:server -- ../../target/debug/overrust
           npm run test:debug -- ../../target/debug/overrust
+
+  website:
+    name: website and playground
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The playground runs this build of the command line.
+      - run: cargo build --profile web --target wasm32-wasip1 -p overrust-cli
+      - run: cargo build -p overrust-cli
+      - working-directory: site
+        run: npm ci
+      # The wasm build must answer every command exactly as the native one,
+      # the site must build with no broken links, and the installers must
+      # install from a release and refuse a tampered one.
+      - working-directory: site
+        env:
+          OVERRUST_WASM: ../target/wasm32-wasip1/web/overrust.wasm
+          OVERRUST_BIN: ../target/debug/overrust
+        run: npm test
+      - working-directory: site
+        run: |
+          npm run build
+          du -sh dist dist/assets/*
+
+  installers:
+    name: installers (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo build -p overrust-cli
+      - working-directory: site
+        shell: bash
+        # The runner is thrown away: the test may change its user PATH.
+        env:
+          OVERRUST_TEST_USER_PATH: 1
+        run: OVERRUST_BIN=../target/debug/overrust$([ "$RUNNER_OS" = Windows ] && echo .exe) node --test test/install.test.mjs
