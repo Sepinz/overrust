@@ -1,8 +1,9 @@
 //! Recursion that E0464 accepts because of control flow, run in the
 //! simulator in every optimisation mode (tests/simulate.rs). Each
 //! subroutine reads its parameter only where the recursive call cannot
-//! have run first: after a `return` that always follows the call, or in
-//! another arm of an `if` or `match`. The results are worked out by hand.
+//! have run first: after a `return` that always follows the call (also
+//! one in every arm of a later `if` or `match`), or in another arm of an
+//! `if` or `match`. The results are worked out by hand.
 //! The rejected variants are in tests/cases/recursion-flow.err.ovr.
 
 global checks: Number = 0;
@@ -11,8 +12,9 @@ global failures: Number = 0;
 global one: Number = 0;
 global five: Number = 0;
 global out: Array<Number> = [];
+global flag: Bool = false;
 
-const EXPECTED: Number = 7;
+const EXPECTED: Number = 9;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -90,9 +92,44 @@ fn elif_cond(n: Number) {
     }
 }
 
+/// Every arm of the `if` after the call returns: the read after it never
+/// runs after the call.
+#[subroutine(global)]
+fn every_arm(n: Number) {
+    if n > five {
+        every_arm(n - one);
+        if flag {
+            out.push(1);
+            return;
+        } else {
+            return;
+        }
+    }
+    out.push(n);
+}
+
+/// The same with a `match` that has a `_` arm.
+#[subroutine(global)]
+fn every_match_arm(n: Number) {
+    if n > five {
+        every_match_arm(n - one);
+        match one {
+            1 => {
+                out.push(2);
+                return;
+            }
+            _ => {
+                return;
+            }
+        }
+    }
+    out.push(n);
+}
+
 rule "Setup" {
     one = 1;
     five = 5;
+    flag = true;
 }
 
 rule "Cases" {
@@ -115,6 +152,12 @@ rule "Cases" {
     out = [];
     elif_cond(7);
     check(out.len() == 1 && out[0] == 5, "else if condition");
+    out = [];
+    every_arm(7);
+    check(out.len() == 3 && out[0] == 5 && out[1] == 1 && out[2] == 1, "every arm returns");
+    out = [];
+    every_match_arm(7);
+    check(out.len() == 3 && out[0] == 5 && out[1] == 2 && out[2] == 2, "every match arm returns");
     out = [];
     down_to_five(2);
     check(out.len() == 1 && out[0] == 2, "no recursion");
