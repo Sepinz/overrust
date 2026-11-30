@@ -9,6 +9,10 @@ version may change the language.
 
 ### OverPy compatibility
 
+* The OverPy corpus has a provenance manifest, `bench/opy_corpus.tsv`:
+  each project's repository, pinned commit, licence and licence-file hash.
+  Only licensed projects (or ones whose authors allow compatibility
+  testing) are included; `bench/opy_corpus.py --verify` checks the clones.
 * Lobby settings: `settings {...}` and `settings "file.json"` are
   translated to the Workshop's settings block, with `#!extension`s in
   it, instead of being dropped (W0902). Values may use defines, macros,

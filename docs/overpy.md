@@ -204,8 +204,18 @@ error, with the reason.
 `bench/opy_corpus.py` fetches a corpus of public OverPy projects into
 `bench/competitors/opy-corpus`. These are real, published programs, each
 under its own licence, and they are used only for testing (they are not
-committed). `bench/opy_diff.py` then builds every main file in three
-ways:
+committed).
+
+The corpus is limited to projects with an OSI-approved or public-domain
+licence, or whose authors have explicitly permitted compatibility testing.
+`bench/opy_corpus.tsv` is its provenance manifest: one line per project with
+the repository, the pinned commit, the SPDX licence, the licence file and its
+SHA-256, any recorded permission and the date it was checked.
+`python bench/opy_corpus.py --verify` checks every clone against it (the
+commit, the licence file's hash and its wording), and `--manifest` re-hashes
+the licence files after a deliberate update.
+
+`bench/opy_diff.py` then builds every main file in three ways:
 
 | | Program |
 |---|---|
