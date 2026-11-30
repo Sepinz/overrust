@@ -86,7 +86,8 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
   by one (`grid.push(row)` on `[[1, 2]]` gave length 3, not 2), because
   `Append To Array` flattens an array argument. The pushed array is now
   one element, as `Vec::push` adds one; `remove` on an array of arrays
-  likewise removes the row.
+  likewise removes the row, and `with` and `without` likewise add and
+  remove one row.
 * **`a..=b` counting down** (`for i in 10..=0 step -1`) stopped one short:
   the stop was always `b + 1`. It is `b - 1` when the step is negative,
   chosen when the program runs if the step is a variable (a few elements
