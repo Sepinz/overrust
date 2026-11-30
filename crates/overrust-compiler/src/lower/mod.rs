@@ -9,6 +9,7 @@
 
 pub(crate) mod call;
 mod cont;
+mod effects;
 mod expr;
 mod order;
 mod stmt;

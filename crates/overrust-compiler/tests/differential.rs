@@ -1,0 +1,1029 @@
+//! Whole programs, judged against a model of Rust's semantics.
+//!
+//! Each program has two rules that run at the same time, each with its own
+//! globals and inlined functions. Their bodies are random statements:
+//! `let`, assignment and compound assignment, arrays that are copied,
+//! pushed and written (arrays are values: a copy never sees a later
+//! change), assignments whose index and value both call functions,
+//! `if`, `match`, `while`, `for` over ranges and over arrays the body
+//! changes, waits, and calls of functions that change globals and arrays,
+//! return early, or are a single expression. The interpreter below
+//! runs the same program the way Rust would. Every global, array element
+//! and top-level local is then checked in the simulator, in every
+//! optimisation mode.
+//!
+//! This is aimed at classes of bugs, not single cases: evaluation order,
+//! aliasing between copies, side effects that run too often or too early,
+//! and locals that share a Workshop variable while both are live (the two
+//! rules wait, so their locals interleave). `DIFFERENTIAL_PROGRAMS` sets
+//! the number of programs (default 16); `DIFFERENTIAL_SEED` runs one seed
+//! and prints its program. Programs that would panic in Rust (an index
+//! out of bounds) or leave the integers an `f32` holds exactly (Workshop
+//! numbers are `f32`) are replaced by new ones.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+
+use overrust_compiler::experimental::Experimental;
+use overrust_compiler::goal::Goal;
+use overrust_compiler::{Options, compile_str};
+use overrust_syntax::Diagnostics;
+use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::{Config, simulate};
+
+/// Small deterministic generator (xorshift), so failures reproduce.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+    fn pick<'a>(&mut self, xs: &'a [String]) -> &'a String {
+        &xs[self.below(xs.len())]
+    }
+    fn small(&mut self) -> i64 {
+        self.below(9) as i64 - 3
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Op {
+    Add,
+    Sub,
+}
+
+enum E {
+    Const(i64),
+    Var(String),
+    Len(String),
+    /// `if a.len() > k { a[k] } else { 0 }`
+    At(String, usize),
+    Bin(Op, Box<E>, Box<E>),
+    /// `e * k`
+    Scale(Box<E>, i64),
+    If(Box<B>, Box<E>, Box<E>),
+    Call(usize, Vec<E>),
+}
+
+enum B {
+    Lit(bool),
+    Lt(E, E),
+    Eq(E, E),
+    Not(Box<B>),
+    And(Box<B>, Box<B>),
+    Or(Box<B>, Box<B>),
+}
+
+enum A {
+    Var(String),
+    Lit(Vec<E>),
+}
+
+enum S {
+    Let(String, E),
+    LetArr(String, A),
+    Set(String, E),
+    AddTo(String, E),
+    SubFrom(String, E),
+    Times(String, i64),
+    SetArr(String, A),
+    Push(String, E),
+    /// `if a.len() > k { a[k] = e; }`
+    SetAt(String, usize, E),
+    /// `if a.len() > 0 { a[min(max(i, 0), a.len() - 1)] op= e; }`, with
+    /// `+=` when the flag is set: the value runs first, then the index.
+    SetIdx(String, bool, E, E),
+    /// `for x in a { body }`: over `a` as it was when the loop started.
+    ForIn(String, String, Vec<S>),
+    Expr(E),
+    If(B, Vec<S>, Vec<S>),
+    Match(E, Vec<S>, Vec<S>, Vec<S>),
+    /// `let c = 0; while c < n { body; c += 1; }`
+    While(String, i64, Vec<S>),
+    For(String, i64, Vec<S>),
+    Return(E),
+    Wait,
+}
+
+struct Func {
+    params: Vec<String>,
+    body: Vec<S>,
+    result: E,
+}
+
+/// What the code being generated may name.
+#[derive(Clone)]
+struct Ctx {
+    /// Numbers it may assign.
+    nums: Vec<String>,
+    /// Numbers it may only read (parameters, loop counters).
+    ro: Vec<String>,
+    /// Arrays it may change.
+    arrs: Vec<String>,
+    /// Arrays it may only read.
+    ro_arrs: Vec<String>,
+    /// Functions it may call: `fns[..calls]`.
+    calls: usize,
+    in_fn: bool,
+    in_loop: bool,
+}
+
+struct Gen<'a> {
+    r: &'a mut Rng,
+    prefix: String,
+    next_name: usize,
+    arity: Vec<usize>,
+}
+
+impl Gen<'_> {
+    fn name(&mut self, kind: &str) -> String {
+        self.next_name += 1;
+        format!("{}{kind}{}", self.prefix, self.next_name)
+    }
+
+    fn readable(c: &Ctx) -> Vec<String> {
+        c.nums.iter().chain(&c.ro).cloned().collect()
+    }
+
+    fn arrays(c: &Ctx) -> Vec<String> {
+        c.arrs.iter().chain(&c.ro_arrs).cloned().collect()
+    }
+
+    fn expr(&mut self, c: &Ctx, d: u32) -> E {
+        let leaf = d == 0 || self.r.below(3) == 0;
+        if leaf {
+            let vars = Self::readable(c);
+            let arrs = Self::arrays(c);
+            return match self.r.below(6) {
+                0 | 1 if !vars.is_empty() => E::Var(self.r.pick(&vars).clone()),
+                2 if !arrs.is_empty() => E::Len(self.r.pick(&arrs).clone()),
+                3 if !arrs.is_empty() => E::At(self.r.pick(&arrs).clone(), self.r.below(3)),
+                _ => E::Const(self.r.small()),
+            };
+        }
+        match self.r.below(7) {
+            0 | 1 => E::Bin(
+                Op::Add,
+                Box::new(self.expr(c, d - 1)),
+                Box::new(self.expr(c, d - 1)),
+            ),
+            2 => E::Bin(
+                Op::Sub,
+                Box::new(self.expr(c, d - 1)),
+                Box::new(self.expr(c, d - 1)),
+            ),
+            3 => E::Scale(Box::new(self.expr(c, d - 1)), [2, -1, 3][self.r.below(3)]),
+            4 => E::If(
+                Box::new(self.cond(c, d - 1)),
+                Box::new(self.expr(c, d - 1)),
+                Box::new(self.expr(c, d - 1)),
+            ),
+            _ if c.calls > 0 => {
+                let f = self.r.below(c.calls);
+                let args = (0..self.arity[f]).map(|_| self.expr(c, d - 1)).collect();
+                E::Call(f, args)
+            }
+            _ => self.expr(c, 0),
+        }
+    }
+
+    fn cond(&mut self, c: &Ctx, d: u32) -> B {
+        if d == 0 {
+            return B::Lit(self.r.below(2) == 0);
+        }
+        match self.r.below(6) {
+            0 | 1 => B::Lt(self.expr(c, d - 1), self.expr(c, d - 1)),
+            2 => B::Eq(self.expr(c, d - 1), self.expr(c, d - 1)),
+            3 => B::Not(Box::new(self.cond(c, d - 1))),
+            4 => B::And(Box::new(self.cond(c, d - 1)), Box::new(self.cond(c, d - 1))),
+            _ => B::Or(Box::new(self.cond(c, d - 1)), Box::new(self.cond(c, d - 1))),
+        }
+    }
+
+    fn array(&mut self, c: &Ctx) -> A {
+        let arrs = Self::arrays(c);
+        if !arrs.is_empty() && self.r.below(2) == 0 {
+            A::Var(self.r.pick(&arrs).clone())
+        } else {
+            A::Lit((0..1 + self.r.below(3)).map(|_| self.expr(c, 1)).collect())
+        }
+    }
+
+    /// A block of up to `n` statements; locals it declares stay in it.
+    fn block(&mut self, c: &Ctx, n: usize, d: u32) -> Vec<S> {
+        let mut c = c.clone();
+        (0..1 + self.r.below(n))
+            .map(|_| self.stmt(&mut c, d))
+            .collect()
+    }
+
+    fn stmt(&mut self, c: &mut Ctx, d: u32) -> S {
+        let k = self.r.below(19);
+        let nest = d > 0;
+        match k {
+            0 => {
+                let e = self.expr(c, 2);
+                let n = self.name("l");
+                c.nums.push(n.clone());
+                S::Let(n, e)
+            }
+            1 if !c.in_fn => {
+                let a = self.array(c);
+                let n = self.name("b");
+                c.arrs.push(n.clone());
+                S::LetArr(n, a)
+            }
+            2 | 3 if !c.nums.is_empty() => {
+                let v = self.r.pick(&c.nums).clone();
+                let e = self.expr(c, 2);
+                match self.r.below(3) {
+                    0 => S::Set(v, e),
+                    1 => S::AddTo(v, e),
+                    _ => S::SubFrom(v, e),
+                }
+            }
+            4 if !c.nums.is_empty() && !c.in_loop => {
+                S::Times(self.r.pick(&c.nums).clone(), [2, -1][self.r.below(2)])
+            }
+            5 if !c.arrs.is_empty() => {
+                let v = self.r.pick(&c.arrs).clone();
+                S::SetArr(v, self.array(c))
+            }
+            6 if !c.arrs.is_empty() => {
+                let v = self.r.pick(&c.arrs).clone();
+                S::Push(v, self.expr(c, 2))
+            }
+            7 if !c.arrs.is_empty() => {
+                let v = self.r.pick(&c.arrs).clone();
+                S::SetAt(v, self.r.below(3), self.expr(c, 2))
+            }
+            8 if c.calls > 0 => {
+                let f = self.r.below(c.calls);
+                let args = (0..self.arity[f]).map(|_| self.expr(c, 1)).collect();
+                S::Expr(E::Call(f, args))
+            }
+            9 | 10 if nest => {
+                let b = self.cond(c, 2);
+                let t = self.block(c, 3, d - 1);
+                let e = if self.r.below(2) == 0 {
+                    Vec::new()
+                } else {
+                    self.block(c, 3, d - 1)
+                };
+                S::If(b, t, e)
+            }
+            11 if nest => {
+                let e = self.expr(c, 2);
+                S::Match(
+                    e,
+                    self.block(c, 2, d - 1),
+                    self.block(c, 2, d - 1),
+                    self.block(c, 2, d - 1),
+                )
+            }
+            12 if nest && !c.in_fn => {
+                let n = self.name("c");
+                let mut inner = c.clone();
+                inner.ro.push(n.clone());
+                inner.in_loop = true;
+                let body = self.block(&inner, 3, d - 1);
+                S::While(n, 1 + self.r.below(3) as i64, body)
+            }
+            13 if nest && !c.in_fn => {
+                let n = self.name("i");
+                let mut inner = c.clone();
+                inner.ro.push(n.clone());
+                inner.in_loop = true;
+                let body = self.block(&inner, 3, d - 1);
+                S::For(n, 1 + self.r.below(3) as i64, body)
+            }
+            14 if c.in_fn && !c.in_loop => S::Return(self.expr(c, 2)),
+            15 if !c.in_fn => S::Wait,
+            16 | 17 if !c.arrs.is_empty() => {
+                let v = self.r.pick(&c.arrs).clone();
+                let add = self.r.below(2) == 0;
+                let val = self.expr(c, 2);
+                S::SetIdx(v, add, self.expr(c, 2), val)
+            }
+            18 if nest && !c.in_fn => {
+                let arrs = Self::arrays(c);
+                if arrs.is_empty() {
+                    return S::Wait;
+                }
+                let a = self.r.pick(&arrs).clone();
+                let n = self.name("x");
+                let mut inner = c.clone();
+                inner.ro.push(n.clone());
+                inner.in_loop = true;
+                let body = self.block(&inner, 3, d - 1);
+                S::ForIn(n, a, body)
+            }
+            _ => {
+                let e = self.expr(c, 2);
+                let n = self.name("l");
+                c.nums.push(n.clone());
+                S::Let(n, e)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- source
+
+fn esrc(e: &E, p: &str, out: &mut String) {
+    match e {
+        E::Const(n) if *n < 0 => write!(out, "({n})").unwrap(),
+        E::Const(n) => write!(out, "{n}").unwrap(),
+        E::Var(v) => out.push_str(v),
+        E::Len(a) => write!(out, "{a}.len()").unwrap(),
+        E::At(a, k) => write!(out, "(if {a}.len() > {k} {{ {a}[{k}] }} else {{ 0 }})").unwrap(),
+        E::Bin(op, a, b) => {
+            out.push('(');
+            esrc(a, p, out);
+            out.push_str(match op {
+                Op::Add => " + ",
+                Op::Sub => " - ",
+            });
+            esrc(b, p, out);
+            out.push(')');
+        }
+        E::Scale(a, k) => {
+            out.push('(');
+            esrc(a, p, out);
+            write!(
+                out,
+                " * {})",
+                if *k < 0 {
+                    format!("({k})")
+                } else {
+                    k.to_string()
+                }
+            )
+            .unwrap();
+        }
+        E::If(c, a, b) => {
+            out.push_str("(if ");
+            bsrc(c, p, out);
+            out.push_str(" { ");
+            esrc(a, p, out);
+            out.push_str(" } else { ");
+            esrc(b, p, out);
+            out.push_str(" })");
+        }
+        E::Call(f, args) => {
+            write!(out, "{p}f{f}(").unwrap();
+            for (i, a) in args.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                esrc(a, p, out);
+            }
+            out.push(')');
+        }
+    }
+}
+
+fn bsrc(b: &B, p: &str, out: &mut String) {
+    let bin = |out: &mut String, x: &E, op: &str, y: &E| {
+        out.push('(');
+        esrc(x, p, out);
+        out.push_str(op);
+        esrc(y, p, out);
+        out.push(')');
+    };
+    match b {
+        B::Lit(v) => write!(out, "{v}").unwrap(),
+        B::Lt(x, y) => bin(out, x, " < ", y),
+        B::Eq(x, y) => bin(out, x, " == ", y),
+        B::Not(x) => {
+            out.push_str("!(");
+            bsrc(x, p, out);
+            out.push(')');
+        }
+        B::And(x, y) | B::Or(x, y) => {
+            out.push('(');
+            bsrc(x, p, out);
+            out.push_str(if matches!(b, B::And(..)) {
+                " && "
+            } else {
+                " || "
+            });
+            bsrc(y, p, out);
+            out.push(')');
+        }
+    }
+}
+
+fn asrc(a: &A, p: &str, out: &mut String) {
+    match a {
+        A::Var(v) => out.push_str(v),
+        A::Lit(xs) => {
+            out.push('[');
+            for (i, x) in xs.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                esrc(x, p, out);
+            }
+            out.push(']');
+        }
+    }
+}
+
+fn ssrc(s: &S, p: &str, ind: usize, out: &mut String) {
+    let pad = "    ".repeat(ind);
+    let e = |e: &E| {
+        let mut t = String::new();
+        esrc(e, p, &mut t);
+        t
+    };
+    let a = |a: &A| {
+        let mut t = String::new();
+        asrc(a, p, &mut t);
+        t
+    };
+    let block = |b: &[S], out: &mut String| {
+        for s in b {
+            ssrc(s, p, ind + 1, out);
+        }
+    };
+    match s {
+        S::Let(n, x) => writeln!(out, "{pad}let {n} = {};", e(x)).unwrap(),
+        S::LetArr(n, x) => writeln!(out, "{pad}let {n}: Array<Number> = {};", a(x)).unwrap(),
+        S::Set(n, x) => writeln!(out, "{pad}{n} = {};", e(x)).unwrap(),
+        S::AddTo(n, x) => writeln!(out, "{pad}{n} += {};", e(x)).unwrap(),
+        S::SubFrom(n, x) => writeln!(out, "{pad}{n} -= {};", e(x)).unwrap(),
+        S::Times(n, k) => writeln!(out, "{pad}{n} *= {k};").unwrap(),
+        S::SetArr(n, x) => writeln!(out, "{pad}{n} = {};", a(x)).unwrap(),
+        S::Push(n, x) => writeln!(out, "{pad}{n}.push({});", e(x)).unwrap(),
+        S::SetAt(n, k, x) => {
+            writeln!(out, "{pad}if {n}.len() > {k} {{ {n}[{k}] = {}; }}", e(x)).unwrap()
+        }
+        S::SetIdx(n, add, ix, x) => writeln!(
+            out,
+            "{pad}if {n}.len() > 0 {{ {n}[min(max({}, 0), {n}.len() - 1)] {}= {}; }}",
+            e(ix),
+            if *add { "+" } else { "" },
+            e(x)
+        )
+        .unwrap(),
+        S::ForIn(x, arr, b) => {
+            writeln!(out, "{pad}for {x} in {arr} {{").unwrap();
+            block(b, out);
+            writeln!(out, "{pad}}}").unwrap();
+        }
+        S::Expr(x) => writeln!(out, "{pad}{};", e(x)).unwrap(),
+        S::If(c, t, f) => {
+            let mut cs = String::new();
+            bsrc(c, p, &mut cs);
+            writeln!(out, "{pad}if {cs} {{").unwrap();
+            block(t, out);
+            if f.is_empty() {
+                writeln!(out, "{pad}}}").unwrap();
+            } else {
+                writeln!(out, "{pad}}} else {{").unwrap();
+                block(f, out);
+                writeln!(out, "{pad}}}").unwrap();
+            }
+        }
+        S::Match(x, a0, a1, rest) => {
+            writeln!(out, "{pad}match {} {{", e(x)).unwrap();
+            for (label, b) in [("0", a0), ("1", a1), ("_", rest)] {
+                writeln!(out, "{pad}    {label} => {{").unwrap();
+                for s in b.iter() {
+                    ssrc(s, p, ind + 2, out);
+                }
+                writeln!(out, "{pad}    }}").unwrap();
+            }
+            writeln!(out, "{pad}}}").unwrap();
+        }
+        S::While(c, n, b) => {
+            writeln!(out, "{pad}let {c} = 0;").unwrap();
+            writeln!(out, "{pad}while {c} < {n} {{").unwrap();
+            block(b, out);
+            writeln!(out, "{pad}    {c} += 1;").unwrap();
+            writeln!(out, "{pad}}}").unwrap();
+        }
+        S::For(i, n, b) => {
+            writeln!(out, "{pad}for {i} in 0..{n} {{").unwrap();
+            block(b, out);
+            writeln!(out, "{pad}}}").unwrap();
+        }
+        S::Return(x) => writeln!(out, "{pad}return {};", e(x)).unwrap(),
+        S::Wait => writeln!(out, "{pad}wait(0.016);").unwrap(),
+    }
+}
+
+// ----------------------------------------------------------------- model
+
+/// The longest array a program may build.
+const MAX_LEN: usize = 24;
+
+/// The largest number a program may compute.
+const MAX_NUM: i64 = 1 << 20;
+
+#[derive(Default)]
+struct Env {
+    nums: HashMap<String, i64>,
+    arrs: HashMap<String, Vec<i64>>,
+}
+
+enum Flow {
+    Next,
+    Ret(i64),
+}
+
+struct Model<'a> {
+    fns: &'a [Func],
+    env: Env,
+    /// Set when the program would index out of bounds (a Rust panic):
+    /// such a program is not used.
+    invalid: bool,
+}
+
+impl Model<'_> {
+    fn num(&self, v: &str) -> i64 {
+        *self
+            .env
+            .nums
+            .get(v)
+            .unwrap_or_else(|| panic!("unbound {v}"))
+    }
+    fn arr(&self, v: &str) -> &Vec<i64> {
+        self.env
+            .arrs
+            .get(v)
+            .unwrap_or_else(|| panic!("unbound {v}"))
+    }
+
+    /// The value of `e`. Workshop numbers are `f32`: a program whose
+    /// values leave the integers `f32` holds exactly is not used.
+    fn eval(&mut self, e: &E) -> i64 {
+        let v = self.eval_exact(e);
+        if v.abs() > MAX_NUM {
+            self.invalid = true;
+        }
+        v
+    }
+
+    fn eval_exact(&mut self, e: &E) -> i64 {
+        match e {
+            E::Const(n) => *n,
+            E::Var(v) => self.num(v),
+            E::Len(a) => self.arr(a).len() as i64,
+            E::At(a, k) => self.arr(a).get(*k).copied().unwrap_or(0),
+            E::Bin(op, a, b) => {
+                let x = self.eval(a);
+                let y = self.eval(b);
+                match op {
+                    Op::Add => x + y,
+                    Op::Sub => x - y,
+                }
+            }
+            E::Scale(a, k) => self.eval(a) * k,
+            E::If(c, a, b) => {
+                if self.test(c) {
+                    self.eval(a)
+                } else {
+                    self.eval(b)
+                }
+            }
+            E::Call(f, args) => {
+                let vals: Vec<i64> = args.iter().map(|a| self.eval(a)).collect();
+                let func = &self.fns[*f];
+                for (p, v) in func.params.iter().zip(vals) {
+                    self.env.nums.insert(p.clone(), v);
+                }
+                match self.block(&func.body) {
+                    Flow::Ret(v) => v,
+                    Flow::Next => self.eval(&func.result),
+                }
+            }
+        }
+    }
+
+    fn test(&mut self, b: &B) -> bool {
+        match b {
+            B::Lit(v) => *v,
+            B::Lt(x, y) => {
+                let a = self.eval(x);
+                a < self.eval(y)
+            }
+            B::Eq(x, y) => {
+                let a = self.eval(x);
+                a == self.eval(y)
+            }
+            B::Not(x) => !self.test(x),
+            B::And(x, y) => self.test(x) && self.test(y),
+            B::Or(x, y) => self.test(x) || self.test(y),
+        }
+    }
+
+    fn array(&mut self, a: &A) -> Vec<i64> {
+        match a {
+            A::Var(v) => self.arr(v).clone(),
+            A::Lit(xs) => xs.iter().map(|x| self.eval(x)).collect(),
+        }
+    }
+
+    fn block(&mut self, b: &[S]) -> Flow {
+        for s in b {
+            if self.invalid {
+                break;
+            }
+            if let Flow::Ret(v) = self.stmt(s) {
+                return Flow::Ret(v);
+            }
+            if self.env.nums.values().any(|v| v.abs() > MAX_NUM) {
+                self.invalid = true;
+            }
+        }
+        Flow::Next
+    }
+
+    fn stmt(&mut self, s: &S) -> Flow {
+        match s {
+            S::Let(n, e) | S::Set(n, e) => {
+                let v = self.eval(e);
+                self.env.nums.insert(n.clone(), v);
+            }
+            // Rust evaluates the right side of a compound assignment of
+            // primitives first, then reads the variable.
+            S::AddTo(n, e) => {
+                let v = self.eval(e);
+                let x = self.num(n);
+                self.env.nums.insert(n.clone(), x + v);
+            }
+            S::SubFrom(n, e) => {
+                let v = self.eval(e);
+                let x = self.num(n);
+                self.env.nums.insert(n.clone(), x - v);
+            }
+            S::Times(n, k) => {
+                let x = self.num(n);
+                self.env.nums.insert(n.clone(), x * k);
+            }
+            S::LetArr(n, a) | S::SetArr(n, a) => {
+                let v = self.array(a);
+                self.env.arrs.insert(n.clone(), v);
+            }
+            S::Push(n, e) => {
+                let v = self.eval(e);
+                let a = self.env.arrs.get_mut(n).unwrap();
+                a.push(v);
+                // Loops that push can double an array many times over:
+                // keep programs small.
+                if a.len() > MAX_LEN {
+                    self.invalid = true;
+                }
+            }
+            S::SetAt(n, k, e) => {
+                if self.arr(n).len() > *k {
+                    let v = self.eval(e);
+                    match self.env.arrs.get_mut(n).unwrap().get_mut(*k) {
+                        Some(x) => *x = v,
+                        // The value shrank the array: Rust would panic.
+                        None => self.invalid = true,
+                    }
+                }
+            }
+            S::SetIdx(n, add, ix, e) => {
+                if !self.arr(n).is_empty() {
+                    let v = self.eval(e);
+                    let i = self.eval(ix);
+                    let len = self.arr(n).len() as i64;
+                    if len == 0 {
+                        self.invalid = true;
+                        return Flow::Next;
+                    }
+                    let k = i.max(0).min(len - 1) as usize;
+                    let a = self.env.arrs.get_mut(n).unwrap();
+                    a[k] = if *add { a[k] + v } else { v };
+                }
+            }
+            S::ForIn(x, arr, b) => {
+                for v in self.arr(arr).clone() {
+                    if self.invalid {
+                        return Flow::Next;
+                    }
+                    self.env.nums.insert(x.clone(), v);
+                    if let Flow::Ret(r) = self.block(b) {
+                        return Flow::Ret(r);
+                    }
+                }
+            }
+            S::Expr(e) => {
+                self.eval(e);
+            }
+            S::If(c, t, f) => {
+                return if self.test(c) {
+                    self.block(t)
+                } else {
+                    self.block(f)
+                };
+            }
+            S::Match(e, a0, a1, rest) => {
+                return match self.eval(e) {
+                    0 => self.block(a0),
+                    1 => self.block(a1),
+                    _ => self.block(rest),
+                };
+            }
+            S::While(c, n, b) | S::For(c, n, b) => {
+                for i in 0..*n {
+                    self.env.nums.insert(c.clone(), i);
+                    if let Flow::Ret(v) = self.block(b) {
+                        return Flow::Ret(v);
+                    }
+                }
+                self.env.nums.insert(c.clone(), *n);
+            }
+            S::Return(e) => return Flow::Ret(self.eval(e)),
+            S::Wait => {}
+        }
+        Flow::Next
+    }
+}
+
+// --------------------------------------------------------------- program
+
+struct RuleCase {
+    src: String,
+    checks: usize,
+}
+
+/// One rule with its globals and functions, and the checks of its result;
+/// `None` when the program would panic in Rust.
+fn rule(r: &mut Rng, idx: usize) -> Option<RuleCase> {
+    let prefix = format!("r{idx}_");
+    let globals: Vec<String> = (0..3).map(|i| format!("{prefix}g{i}")).collect();
+    let garrs: Vec<String> = (0..2).map(|i| format!("{prefix}a{i}")).collect();
+    let mut g = Gen {
+        r,
+        prefix: prefix.clone(),
+        next_name: 0,
+        arity: Vec::new(),
+    };
+    let mut fns: Vec<Func> = Vec::new();
+    for f in 0..3 {
+        let params: Vec<String> = (0..1 + g.r.below(2))
+            .map(|i| format!("{prefix}f{f}_p{i}"))
+            .collect();
+        // Some functions may change the global arrays; some are a single
+        // expression, whose arguments must still be evaluated at the call.
+        let writes = g.r.below(2) == 0;
+        let c = Ctx {
+            nums: globals.clone(),
+            ro: params.clone(),
+            arrs: if writes { garrs.clone() } else { Vec::new() },
+            ro_arrs: if writes { Vec::new() } else { garrs.clone() },
+            calls: f,
+            in_fn: true,
+            in_loop: false,
+        };
+        let body = if g.r.below(4) == 0 {
+            Vec::new()
+        } else {
+            g.block(&c, 3, 2)
+        };
+        let mut c2 = c.clone();
+        // Locals declared at the top of the body are in scope at the end.
+        for s in &body {
+            if let S::Let(n, _) = s {
+                c2.nums.push(n.clone());
+            }
+        }
+        let result = g.expr(&c2, 2);
+        g.arity.push(params.len());
+        fns.push(Func {
+            params,
+            body,
+            result,
+        });
+    }
+    let c = Ctx {
+        nums: globals.clone(),
+        ro: Vec::new(),
+        arrs: garrs.clone(),
+        ro_arrs: Vec::new(),
+        calls: fns.len(),
+        in_fn: false,
+        in_loop: false,
+    };
+    let mut top = c.clone();
+    let body: Vec<S> = (0..10).map(|_| g.stmt(&mut top, 2)).collect();
+
+    // Initial values.
+    let init_n: Vec<i64> = globals.iter().map(|_| g.r.small()).collect();
+    let init_a: Vec<Vec<i64>> = garrs
+        .iter()
+        .map(|_| (0..g.r.below(3)).map(|_| g.r.small()).collect())
+        .collect();
+
+    let mut m = Model {
+        fns: &fns,
+        env: Env::default(),
+        invalid: false,
+    };
+    for (n, v) in globals.iter().zip(&init_n) {
+        m.env.nums.insert(n.clone(), *v);
+    }
+    for (n, v) in garrs.iter().zip(&init_a) {
+        m.env.arrs.insert(n.clone(), v.clone());
+    }
+    m.block(&body);
+    if m.invalid {
+        return None;
+    }
+
+    let mut src = String::new();
+    for n in &globals {
+        writeln!(src, "global {n}: Number = 0;").unwrap();
+    }
+    for n in &garrs {
+        writeln!(src, "global {n}: Array<Number> = [];").unwrap();
+    }
+    for (f, func) in fns.iter().enumerate() {
+        let ps: Vec<String> = func.params.iter().map(|p| format!("{p}: Number")).collect();
+        writeln!(src, "fn {prefix}f{f}({}) -> Number {{", ps.join(", ")).unwrap();
+        for s in &func.body {
+            ssrc(s, &prefix, 1, &mut src);
+        }
+        let mut e = String::new();
+        esrc(&func.result, &prefix, &mut e);
+        writeln!(src, "    {e}\n}}").unwrap();
+    }
+    writeln!(src, "rule \"R{idx}\" {{").unwrap();
+    for (n, v) in globals.iter().zip(&init_n) {
+        writeln!(src, "    {n} = {v};").unwrap();
+    }
+    for (n, v) in garrs.iter().zip(&init_a) {
+        let xs: Vec<String> = v.iter().map(i64::to_string).collect();
+        if xs.is_empty() {
+            writeln!(src, "    {n} = [];").unwrap();
+        } else {
+            writeln!(src, "    {n} = [{}];", xs.join(", ")).unwrap();
+        }
+    }
+    writeln!(src, "    wait(0.016);").unwrap();
+    for s in &body {
+        ssrc(s, &prefix, 1, &mut src);
+    }
+    let mut checks = 0;
+    for n in top.nums.iter() {
+        writeln!(src, "    check({n} == {}, \"{n}\");", m.num(n)).unwrap();
+        checks += 1;
+    }
+    for n in top.arrs.iter() {
+        let v = m.arr(n);
+        writeln!(src, "    check({n}.len() == {}, \"{n}.len\");", v.len()).unwrap();
+        checks += 1;
+        for (i, x) in v.iter().enumerate() {
+            writeln!(src, "    check({n}[{i}] == {x}, \"{n}[{i}]\");").unwrap();
+            checks += 1;
+        }
+    }
+    writeln!(src, "}}").unwrap();
+    Some(RuleCase { src, checks })
+}
+
+const PRELUDE: &str = r#"global checks: Number = 0;
+global failures: Number = 0;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+"#;
+
+fn program(seed: u64) -> String {
+    let mut r = Rng(0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0x2545_F491_4F6C_DD1D));
+    let a = std::iter::repeat_with(|| rule(&mut r, 0))
+        .flatten()
+        .next()
+        .unwrap();
+    let b = std::iter::repeat_with(|| rule(&mut r, 1))
+        .flatten()
+        .next()
+        .unwrap();
+    let n = a.checks + b.checks;
+    format!(
+        "{PRELUDE}\n{}\n{}\nrule \"Report\" {{\n    wait(8);\n    if checks == {n} && failures == 0 {{\n        small_message(all_players(), \"DONE ok\");\n    }} else {{\n        small_message(all_players(), format!(\"DONE bad: {{}} checks\", checks));\n    }}\n}}\n",
+        a.src, b.src
+    )
+}
+
+fn modes() -> Vec<(&'static str, Options)> {
+    vec![
+        ("optimised", Options::default()),
+        (
+            "unoptimised",
+            Options {
+                optimize: false,
+                ..Options::default()
+            },
+        ),
+        (
+            "--experimental all",
+            Options {
+                experimental: Experimental::all(),
+                ..Options::default()
+            },
+        ),
+        (
+            "--goal size",
+            Options {
+                goal: Goal::Size,
+                ..Options::default()
+            },
+        ),
+        (
+            "--goal speed",
+            Options {
+                goal: Goal::Speed,
+                ..Options::default()
+            },
+        ),
+    ]
+}
+
+fn messages(text: &str) -> Vec<String> {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    simulate(&p, &Config::default())
+        .effects
+        .iter()
+        .filter(|e| overrust_catalog::catalog().action(e.action).ident == "small_message")
+        .map(|e| e.args.get(1).map(|a| a.to_string()).unwrap_or_default())
+        .collect()
+}
+
+/// What went wrong with one program, one line per mode that failed.
+fn judge(seed: u64, text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (label, opts) in modes() {
+        let (c, _) = compile_str("differential.ovr", text, opts);
+        let Some(ow) = c.output else {
+            let errs: Vec<String> = c
+                .diags
+                .list
+                .iter()
+                .map(|d| format!("{} {}", d.code, d.message))
+                .collect();
+            out.push(format!(
+                "seed {seed} ({label}): does not compile: {}",
+                errs.join("; ")
+            ));
+            continue;
+        };
+        let msgs = messages(&ow);
+        let fails: Vec<&str> = msgs
+            .iter()
+            .filter_map(|m| m.strip_prefix("FAIL "))
+            .collect();
+        if !fails.is_empty() {
+            out.push(format!("seed {seed} ({label}): wrong {}", fails.join(", ")));
+        } else if !msgs.iter().any(|m| m == "DONE ok") {
+            out.push(format!("seed {seed} ({label}): did not finish: {msgs:?}"));
+        }
+    }
+    out
+}
+
+#[test]
+fn random_programs_run_as_rust_does() {
+    if let Some(seed) = std::env::var("DIFFERENTIAL_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        let text = program(seed);
+        println!("{text}");
+        let bad = judge(seed, &text);
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+        return;
+    }
+    let programs: u64 = std::env::var("DIFFERENTIAL_PROGRAMS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(16);
+    let mut bad = Vec::new();
+    for seed in 1..=programs {
+        bad.extend(judge(seed, &program(seed)));
+    }
+    assert!(
+        bad.is_empty(),
+        "{} failures:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}

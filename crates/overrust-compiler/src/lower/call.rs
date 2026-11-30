@@ -784,25 +784,33 @@ impl<'a> Lowerer<'a> {
             .with_help("only single-expression functions can be used here");
             return None;
         }
+        // An expression function's parameters are read where they are
+        // used. That is right only when nothing runs between the call and
+        // the read: not when the body calls a function with statements
+        // (they run first), and not when the argument reads a closure's
+        // element and the body has a closure of its own (the element would
+        // be that closure's).
+        let body_emits = expr_fn && self.fn_emits(fi);
+        let body_closure = expr_fn && self.lambda_depth > 0 && self.fn_has_closure(fi);
         // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
         let saved_scopes = std::mem::take(&mut self.scopes);
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
         self.push_scope();
         for (i, p) in f.params.iter().enumerate() {
             let declared = p.ty.as_ref().map(|t| self.resolve_type(t));
-            let (e, t) = match vals[i] {
-                Some((e, t, _)) => (e, t),
+            let (e, t, arg_span) = match vals[i] {
+                Some(v) => v,
                 None => match p.default {
                     Some(d) => {
                         // Defaults are evaluated without caller locals.
                         let r = self.expr(d, declared);
-                        (r.0, r.1)
+                        (r.0, r.1, span)
                     }
                     None => {
                         let pn = self.name(p.name.sym).to_string();
                         let n = self.name(f.name.sym).to_string();
                         self.err("E0450", format!("missing argument `{pn}` for `{n}`"), span);
-                        (self.b.null(), Type::ERROR)
+                        (self.b.null(), Type::ERROR, span)
                     }
                 },
             };
@@ -824,7 +832,18 @@ impl<'a> Lowerer<'a> {
                 )
                 .with_help("draw the value once into a variable, outside the condition or closure");
             }
-            let by_value = if twice { no_locals } else { expr_fn };
+            if body_closure && self.reads_closure_element(e) {
+                let pn = self.name(p.name.sym).to_string();
+                let n = self.name(f.name.sym).to_string();
+                self.err(
+                    "E0406",
+                    format!("the argument for `{pn}` would read the element of the closure inside `{n}`, not this closure's"),
+                    arg_span,
+                )
+                .with_help("loop over the array with `for` and call the function there");
+            }
+            let late = body_emits && !no_locals;
+            let by_value = if twice || late { no_locals } else { expr_fn };
             if by_value || crate::opt::is_constant(&self.b, e) {
                 self.bind_value(p.name, e, t, ty, true);
             } else {
@@ -984,24 +1003,33 @@ impl<'a> Lowerer<'a> {
             );
             return;
         }
-        let nested = self.nested_index(recv);
-        let place = match nested {
-            Some((inner, index)) => self.nested_place(inner, index),
-            None => self.place(recv),
-        };
-        let Some(place) = place else {
-            return;
-        };
-        let (v, _) = self.expr(args[0].value, None);
         let opid = self.sp.operation;
         let Some(vi) = self.cat.enum_(opid).variant(op) else {
             return;
         };
+        // The receiver is evaluated first, then the argument; the change
+        // applies to the array as it is after the argument ran.
+        if let Some((inner, index)) = self.nested_index(recv) {
+            let Some(mut n) = self.nested_target(inner, index, &mut []) else {
+                return;
+            };
+            let mut m = self.mark();
+            let (v, _) = self.expr(args[0].value, None);
+            self.settle_nested(&mut m, &mut n);
+            let (place, rows) = self.nested_open(&n);
+            let lit = self.b.literal(opid, vi);
+            self.modify_place(&place, lit, v);
+            self.nested_close(rows);
+            return;
+        }
+        let Some(mut place) = self.place(recv) else {
+            return;
+        };
+        let mut m = self.mark();
+        let (v, _) = self.expr(args[0].value, None);
+        self.settle_place(&mut m, &mut place);
         let lit = self.b.literal(opid, vi);
         self.modify_place(&place, lit, v);
-        if let Some((inner, _)) = nested {
-            self.write_back(inner, &place);
-        }
     }
 }
 
@@ -1028,7 +1056,7 @@ fn reevaluates(f: &overrust_catalog::Func) -> bool {
 
 /// True if `s` is an `if` whose every branch is a single expression and
 /// which has a final `else`, so it can be used as a value.
-fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
+pub(crate) fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
     use overrust_syntax::ast::{Else, StmtKind};
     let single = |b: &overrust_syntax::ast::Block| matches!(b.stmts.as_slice(), [x] if matches!(x.kind, StmtKind::Expr(_)));
     match &s.kind {
