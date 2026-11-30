@@ -302,6 +302,7 @@ fn test_settings_are_checked() {
     assert!(codes("#[test(seconds: 0)]\nfn t() {}\n").contains(&"E0478"));
     assert!(codes("#[test(7)]\nfn t() {}\n").contains(&"E0478"));
     assert!(codes("#[ignore]\nfn t() {}\n").contains(&"E0478"));
+    assert!(codes("#[test(seed: 1, seed: 2)]\nfn t() {}\n").contains(&"E0478"));
     assert!(
         codes("#[test(seed: 3, players: 2, seconds: 5, events: 40)]\n#[ignore]\nfn t() {}\n")
             .is_empty()
@@ -364,4 +365,49 @@ fn junit_report_has_a_case_per_test() {
         "{x}"
     );
     assert_eq!(x.matches("<testcase").count(), 3);
+}
+
+#[test]
+fn the_streaks_example_passes_its_tests() {
+    let src = include_str!("../../../../examples/streaks.ovr");
+    let (r, ok) = report(src, None);
+    assert!(ok, "{r}");
+    assert!(r.contains("2 passed; 0 failed"), "{r}");
+}
+
+#[test]
+fn several_events_of_one_kind_each_run_the_rule() {
+    // One kill action, three final blows for the same killer: a rule
+    // that does not wait runs for each, one tick apart.
+    passes(
+        "global blows: Number = 0;\n\
+         rule \"blow\" on final_blow { blows += 1; }\n\
+         #[test]\nfn three() {\n    let a = players_in_slot(0, Team::Team1);\n    kill(remove_from_array(all_players(), a), a);\n    wait(0.2);\n    assert_eq(blows, 3);\n}\n",
+    );
+}
+
+#[test]
+fn a_press_does_not_bring_back_an_earlier_one() {
+    passes(
+        "#[test]\nfn presses() {\n    let p = players_in_slot(0, Team::Team1);\n    press_button(p, Button::Jump);\n    wait(0.5);\n    press_button(p, Button::Interact);\n    assert(is_button_held(p, Button::Interact));\n    assert(!is_button_held(p, Button::Jump), \"the first press is over\");\n}\n",
+    );
+}
+
+#[test]
+fn a_bot_that_left_runs_no_more_rules() {
+    passes(
+        "global ticks: Number = 0;\n\
+         rule \"hurt\" on took_damage when is_dummy_bot(event_player()) { while true { ticks += 1; wait(0.1); } }\n\
+         #[test]\nfn leaves() {\n    create_dummy_bot(Hero::Ana, Team::Team1, 5, vector(0, 0, 0), vector(0, 0, 1));\n    wait(0.1);\n    damage(players_in_slot(5, Team::Team1), players_in_slot(0, Team::Team2), 10);\n    wait(0.5);\n    destroy_dummy_bot(Team::Team1, 5);\n    wait(0.1);\n    let n = ticks;\n    assert(n > 0);\n    wait(1);\n    assert_eq(ticks, n, \"the loop stopped with the bot\");\n}\n",
+    );
+}
+
+#[test]
+fn a_documented_statement_keeps_its_line() {
+    let src = "#[test]\nfn t() {\n    /// Says hi.\n    small_message(all_players(), \"hi\");\n    assert(false, \"stop\");\n}\n";
+    let (r, _) = report(src, None);
+    assert!(
+        r.contains("Small Message(") && r.contains("[t.ovr:4]"),
+        "{r}"
+    );
 }

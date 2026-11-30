@@ -240,6 +240,11 @@ fn run(args: &Args) -> ExitCode {
                 ignored: args.ignored,
             };
             let ran = testing::run_all(&c.tests, &o, args.opts, &|o| compile_file(&args.input, o));
+            if let Some(f) = o.filter.filter(|_| ran.is_empty()) {
+                // A misspelt filter must not pass a CI job.
+                eprintln!("error: no test name contains `{f}`");
+                return ExitCode::from(2);
+            }
             if args.json {
                 print!("{}", testing::json_lines(&ran, c.tests.len()));
             } else {

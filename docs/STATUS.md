@@ -219,7 +219,7 @@ Binary size: about 2.1 MB on Windows (`lto = "fat"`, `strip`), of which the lang
 
 New: the event verification mode, `verify/events.ow` (instructions in
 `verify/README.md`). It checks the event semantics of `overrust test`'s
-world (rows T1 to T16: event values, death credit, joining and leaving,
+world (rows T1 to T17: event values, death credit, joining and leaving,
 buttons, heroes, scores, event timing and dropped events). Each row
 states the simulator's prediction, and the simulator passes all of them;
 until the game has run it, those behaviours are marked *awaits the game*

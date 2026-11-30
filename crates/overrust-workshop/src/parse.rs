@@ -876,13 +876,15 @@ impl<'a, 'd> Parser<'a, 'd> {
     }
 
     fn action(&mut self, blocks: &mut Vec<Vec<Stmt>>, open: &mut Vec<(Open, Span)>) -> R<()> {
-        let at = self.span(self.tok());
-        let at = self.b.prog.origin(at, Src::NONE);
         let comment = if self.peek() == T::Str && self.peek_at(1).t != T::Semi {
             Some(self.string_lit()?)
         } else {
             None
         };
+        // The action's own position, after its comment: a source map maps
+        // the action's line, not the comment's.
+        let at = self.span(self.tok());
+        let at = self.b.prog.origin(at, Src::NONE);
         let disabled = self.text(self.tok()) == "disabled" && self.peek_at(1).t == T::Word;
         if disabled {
             self.bump();

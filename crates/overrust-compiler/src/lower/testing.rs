@@ -69,6 +69,7 @@ fn test_info(
                 }
             }
             "test" => {
+                let mut seen: Vec<&str> = Vec::new();
                 for arg in &a.args {
                     let span = ast.expr(arg.value).span;
                     let Some(key) = arg.name else {
@@ -80,6 +81,13 @@ fn test_info(
                         continue;
                     };
                     let k = int.resolve(key.sym);
+                    if SETTINGS.contains(&k) {
+                        if seen.contains(&k) {
+                            err("E0478", format!("`{k}` is set twice"), key.span);
+                            continue;
+                        }
+                        seen.push(k);
+                    }
                     let n = match ast.expr(arg.value).kind {
                         ExprKind::Num(n) if n >= 0.0 && n.is_finite() => n,
                         _ => {

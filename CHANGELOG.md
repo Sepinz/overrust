@@ -7,6 +7,11 @@ version may change the language.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+Know what your mode does: source maps, gameplay tests and optimisation
+reports.
+
 ### Tools
 
 * `compile --source-map FILE` writes where each line of the Workshop
@@ -128,4 +133,5 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.2.0]: https://github.com/Sepinz/overrust/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Sepinz/overrust/releases/tag/v0.1.0

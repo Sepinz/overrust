@@ -583,7 +583,7 @@ impl Sim<'_> {
             sim.tick_actions = 0;
             sim.tick_values = 0;
             if sim.script.on {
-                sim.script.delivering = std::mem::take(&mut sim.script.queue);
+                sim.script.next_delivery();
             }
             sim.world_deaths();
             sim.step_chases();
@@ -894,6 +894,13 @@ impl<'p> Sim<'p> {
     /// A player-event rule: each firing starts it if its conditions hold
     /// and it is not already running.
     fn schedule_event(&mut self, inst: &mut Instance, spread: u64) {
+        if inst.ev.is_some_and(|k| self.is_gone(usize::from(k)))
+            && inst.queued != self.cat.event_by_ident("player_left_match")
+        {
+            // A player who left runs no more rules but `Player Left Match`.
+            inst.thread = None;
+            return;
+        }
         let mut th = inst.thread.take();
         let data = inst.queued.and_then(|e| self.delivered(e, inst.ev));
         let fired = if data.is_some() {

@@ -135,8 +135,13 @@ every run and sees exactly what its own actions cause:
 * `host_player()` is the first player who is not a bot, and nobody is in a
   spawn room.
 * An event an action causes reaches the rules in the next tick: it never
-  interrupts the rule that acted. A rule still running for a player does
-  not start again for a new event of that player; the event is dropped.
+  interrupts the rule that acted. Several events of one kind for one
+  player (one `kill` of three players credits the killer three final
+  blows) reach the rules one tick apart, so a rule that does not wait
+  runs for each. A rule still running for a player does not start again
+  for a new event of that player; the event is dropped.
+* A player who has left runs no more rules but `Player Left Match`, and
+  is no longer a bot or counted.
 
 Values the world does not model (line of sight, facing, ultimate charge,
 ...) answer the simulator's usual stand-in values; a test should not
@@ -165,6 +170,7 @@ game* are the simulator's best reading of the game, not a verified fact.
 | A rule busy with a wait does not start again for a second event (T13) | awaits the game |
 | Overkill damage reports the health left (T15) | awaits the game |
 | Healing at full health fires no event (T16) | awaits the game |
+| Two events of one kind in one tick run a rule with no wait twice (T17) | awaits the game |
 | Movement, abilities, line of sight, objectives, hero stats | not simulated: test these in game |
 
 ## How a test runs
@@ -205,7 +211,7 @@ a server.
 
 | Option | |
 |---|---|
-| `--filter TEXT` | Run only the tests whose names contain `TEXT`. |
+| `--filter TEXT` | Run only the tests whose names contain `TEXT`; an error (exit status 2) if none does, so a misspelt filter fails a CI job. |
 | `--seconds N` | Time limit of the tests that set none (default 10). |
 | `--seed N` | Run every test with random seed `N`, its own `seed:` included. |
 | `--ignored` | Run the `#[ignore]` tests too. |

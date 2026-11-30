@@ -238,13 +238,17 @@ rule "OverRust event verification" {
         format!("events before {}   after {}   amount {}", full_events, b_healed, b_healed_amount));
 
     stage = 5;
-    // T13: two damages in the same tick start a busy rule once.
+    // T13: two damages in the same tick start a busy rule once. T17: a
+    // rule that does not wait runs for both.
     b_busy = 0;
+    let took_before = b_took;
     damage(bot, host, 1);
     damage(bot, host, 1);
     wait(1.5);
     report(13, 4096, "T13 two damages in one tick start a busy rule once", b_busy == 1,
-        format!("busy rule started {} times   counting rule {} events", b_busy, b_took));
+        format!("busy rule started {} times", b_busy));
+    report(17, 65536, "T17 two damages in one tick run a rule with no wait twice", b_took - took_before == 2,
+        format!("counting rule ran {} times", b_took - took_before));
 
     stage = 6;
     // T15, T6: lethal Damage: Event Damage is the health that was left,

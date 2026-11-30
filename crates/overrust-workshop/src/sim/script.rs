@@ -68,6 +68,30 @@ pub(crate) struct Script {
     pub team_score: [f64; 3],
 }
 
+impl Script {
+    /// Moves the queued events to this tick's delivery: one of each
+    /// event per player, since a rule instance starts once per tick. The
+    /// others wait for the next tick, in order, so a rule that does not
+    /// wait runs once for each (a rule still running drops them, check
+    /// T13 of `verify/events.ovr`).
+    pub(crate) fn next_delivery(&mut self) {
+        let mut now: Vec<Fired> = Vec::new();
+        let mut later = Vec::new();
+        for f in std::mem::take(&mut self.queue) {
+            if now
+                .iter()
+                .any(|d| d.event == f.event && d.player == f.player)
+            {
+                later.push(f);
+            } else {
+                now.push(f);
+            }
+        }
+        self.delivering = now;
+        self.queue = later;
+    }
+}
+
 /// Highest slot number a dummy bot may take in a team.
 const MAX_SLOT: u8 = 11;
 
@@ -176,6 +200,8 @@ impl Sim<'_> {
     }
 
     /// Fires `event` for player `k` in the next tick.
+    ///
+    /// (See [`Script::next_delivery`] for several of one kind.)
     pub(crate) fn fire(&mut self, event: &str, k: usize, other: Option<usize>, amount: f64) {
         let (Some(event), Ok(player)) = (self.cat.event_by_ident(event), u8::try_from(k)) else {
             return;
@@ -289,8 +315,9 @@ impl Sim<'_> {
                         Act::Press => {
                             // Held for the conditions of this tick and the
                             // next, which run after the acting rule.
-                            let (mask, _) = self.script.pressed[k];
-                            self.script.pressed[k] = (mask | bit, self.tick + 1);
+                            let (mask, until) = self.script.pressed[k];
+                            let live = if self.tick <= until { mask } else { 0 };
+                            self.script.pressed[k] = (live | bit, self.tick + 1);
                         }
                         Act::Hold => self.script.held[k] |= bit,
                         _ => self.script.held[k] &= !bit,

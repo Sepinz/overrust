@@ -64,3 +64,35 @@ rule "End streak" on died when streak >= HOT {
 rule "Reset quietly" on died when streak < HOT {
     streak = 0;
 }
+
+// Tests: `overrust test examples/streaks.ovr` plays these in the simulator.
+
+#[test(players: 2)]
+fn final_blows_build_a_streak_and_death_ends_it() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    for i in 0..HOT {
+        kill(b, a);
+        wait(0.1);
+        resurrect(b);
+    }
+    assert_eq(a.streak, HOT);
+    assert_eq(record, HOT);
+    kill(a, b);
+    wait(0.1);
+    assert_eq(a.streak, 0, "dying ends the streak");
+    assert_eq(record, HOT, "the record stays");
+}
+
+#[test(players: 2)]
+fn an_unstoppable_streak_heals_the_killer() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    damage(a, b, 150);
+    for i in 0..UNSTOPPABLE {
+        kill(b, a);
+        wait(0.1);
+        resurrect(b);
+    }
+    assert_eq(health(a), 150, "50 health left, healed by 100");
+}

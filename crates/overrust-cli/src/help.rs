@@ -90,6 +90,7 @@ asked for by name or with `--ignored`.
 
 OPTIONS:
     --filter <TEXT>       Run only the tests whose names contain TEXT
+                          (an error if none does)
     --seconds <N>         Fail a test that has not ended after N seconds,
                           unless it sets its own `seconds:` (default 10)
     --seed <N>            Run every test with random seed N

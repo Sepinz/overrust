@@ -12,7 +12,7 @@ know anything about the Workshop.
 | `verify.ovr` | The OverRust source the two files are compiled from. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
-| `events.ow` | Event checks T1 to T16, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Awaits its first run; see [Event checks](#event-checks-eventsow). |
+| `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Awaits its first run; see [Event checks](#event-checks-eventsow). |
 | `events-observed.txt` | What the game showed for `events.ow`. Empty until the first run. |
 
 A test keeps the `.ow` files in sync with their sources, so they are
@@ -69,6 +69,7 @@ it relies on it; its grey detail line shows what the game did.
 | T14 | the score actions set Score Of and Team Score |
 | T15 | damage beyond the health left reports the health left as Event Damage |
 | T16 | healing a player at full health fires no healing event |
+| T17 | the same two damages run a rule with no `Wait` twice |
 
 ## Alpha checks (`alpha.ow`)
 

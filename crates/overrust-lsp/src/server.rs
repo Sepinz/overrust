@@ -224,7 +224,11 @@ impl<W: Write> Server<W> {
         let method = msg.get("method").as_str().unwrap_or("");
         if matches!(
             method,
-            "textDocument/didOpen" | "textDocument/didChange" | "textDocument/didClose"
+            "textDocument/didOpen"
+                | "textDocument/didChange"
+                | "textDocument/didClose"
+                | "textDocument/didSave"
+                | "workspace/didChangeWatchedFiles"
         ) {
             self.edits += 1;
         }
