@@ -232,7 +232,18 @@ in-game verification"._
   40,000 programs pass; the build before the first fixes failed about
   one program in seven, and the build before the nested `continue` fix
   fails 8 of 2,000. A failing program is reduced automatically to a
-  small one that fails the same way.
+  small one that fails the same way. Each program is also compiled with
+  every combination of the default passes (`--no-opt`) and each
+  experimental flag alone.
+* Rule conditions: `tests/conditions.rs` generates programs whose `when`
+  conditions (comparisons, `&&`/`||`/`!`, `min`/`max`/`abs`, inlined
+  functions, array closures; global and player rules; `AbortWhenFalse`
+  and `RestartWhenTrue` waits) watch globals a driver rule changes over
+  time. When a rule fires depends on the game's scheduling, so the oracle
+  is the reference build (unoptimised, every local in its own variable):
+  every mode must report the same firings and values. 20,000 programs
+  pass; a planted fault in `&&` splitting is caught and reduced to a
+  24-line program.
 * Slot sharing is checked against `Options::isolate_locals` (every local
   in a variable of its own): the corpus must behave the same in every
   mode. A colouring that shares a live slot fails 139 of 200 random
