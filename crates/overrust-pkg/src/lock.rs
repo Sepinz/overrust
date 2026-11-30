@@ -17,6 +17,9 @@ pub struct Lockfile {
 pub struct LockedPackage {
     pub name: String,
     pub version: Option<Version>,
+    /// Git packages: the highest minimum a version requirement asked for when this was
+    /// locked; absent for `tag`/`rev` pins. Reuse needs it to equal the current one.
+    pub minimum: Option<Version>,
     /// `git+URL` or `path+RELATIVE/PATH`.
     pub source: String,
     pub commit: Option<String>,
@@ -52,6 +55,7 @@ impl Lockfile {
             packages.push(LockedPackage {
                 name: p.name.clone(),
                 version: p.version,
+                minimum: p.minimum,
                 source,
                 commit,
                 hash,
@@ -118,6 +122,9 @@ impl Lockfile {
             if let Some(v) = &p.version {
                 out.push_str(&format!("version = \"{v}\"\n"));
             }
+            if let Some(m) = &p.minimum {
+                out.push_str(&format!("minimum = \"{m}\"\n"));
+            }
             out.push_str(&format!("source = {}\n", quote(&p.source)));
             if let Some(c) = &p.commit {
                 out.push_str(&format!("commit = {}\n", quote(c)));
@@ -151,6 +158,7 @@ fn locked(t: &Table) -> Result<LockedPackage, Fail> {
         if ![
             "name",
             "version",
+            "minimum",
             "source",
             "commit",
             "hash",
@@ -166,6 +174,10 @@ fn locked(t: &Table) -> Result<LockedPackage, Fail> {
         .map(|s| Version::parse(&s))
         .transpose()
         .map_err(|m| (t.get("version").map(|v| v.1), m))?;
+    let minimum = str_of("minimum")?
+        .map(|s| Version::parse(&s))
+        .transpose()
+        .map_err(|m| (t.get("minimum").map(|v| v.1), m))?;
     let dependencies = match t.get("dependencies") {
         None => Vec::new(),
         Some((Value::Array(a), p)) => a
@@ -190,6 +202,7 @@ fn locked(t: &Table) -> Result<LockedPackage, Fail> {
     Ok(LockedPackage {
         name: need("name")?,
         version,
+        minimum,
         source,
         commit: str_of("commit")?,
         hash: str_of("hash")?,
@@ -238,6 +251,7 @@ mod tests {
                 LockedPackage {
                     name: "zones".into(),
                     version: None,
+                    minimum: None,
                     source: "path+../zones".into(),
                     commit: None,
                     hash: None,
@@ -246,6 +260,7 @@ mod tests {
                 LockedPackage {
                     name: "kit".into(),
                     version: Some(Version::new(1, 2, 0)),
+                    minimum: Some(Version::new(1, 1, 0)),
                     source: "git+https://github.com/x/y".into(),
                     commit: Some("9c1e".repeat(10)),
                     hash: Some("sha256-ab".into()),
@@ -258,7 +273,7 @@ mod tests {
     #[test]
     fn writes_sorted_canonical_text() {
         let text = sample().to_string();
-        assert!(text.starts_with("# Written by overrust. Commit it; do not edit it.\nversion = 1\n\n[[package]]\nname = \"kit\"\nversion = \"1.2.0\"\nsource = \"git+https://github.com/x/y\"\n"));
+        assert!(text.starts_with("# Written by overrust. Commit it; do not edit it.\nversion = 1\n\n[[package]]\nname = \"kit\"\nversion = \"1.2.0\"\nminimum = \"1.1.0\"\nsource = \"git+https://github.com/x/y\"\n"));
         assert!(text.contains("dependencies = [\"fx\", \"zones\"]\n"));
         assert!(text.find("name = \"kit\"").unwrap() < text.find("name = \"zones\"").unwrap());
         assert!(!text.contains('\r'));
@@ -269,6 +284,12 @@ mod tests {
         let text = sample().to_string();
         let back = Lockfile::parse(&text).unwrap();
         assert_eq!(back.to_string(), text);
+        assert_eq!(
+            back.find("kit").unwrap().minimum,
+            Some(Version::new(1, 1, 0))
+        );
+        assert_eq!(back.find("zones").unwrap().minimum, None);
+        assert_eq!(text.matches("minimum =").count(), 1);
         assert_eq!(
             back.find("kit").unwrap().git_url(),
             Some("https://github.com/x/y")

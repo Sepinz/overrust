@@ -1,4 +1,5 @@
 use super::*;
+mod lock_reuse;
 use crate::lock::LockedPackage;
 
 fn manifest(name: &str, deps: &[&str]) -> Manifest {
@@ -355,10 +356,11 @@ fn git_packages_cannot_use_paths() {
     assert!(e.contains("cannot use path dependencies"), "{e}");
 }
 
-fn locked(name: &str, url: &str, ver: &str, commit: &str) -> LockedPackage {
+fn locked(name: &str, url: &str, ver: &str, minimum: Option<&str>, commit: &str) -> LockedPackage {
     LockedPackage {
         name: name.into(),
         version: Some(Version::parse(ver).unwrap()),
+        minimum: minimum.map(|m| Version::parse(m).unwrap()),
         source: format!("git+https://h/{url}"),
         commit: Some(commit.into()),
         hash: None,
@@ -374,7 +376,7 @@ fn lock_is_reused_without_asking_for_versions() {
     }
     let lock = Lockfile {
         version: 1,
-        packages: vec![locked("kit", "kit", "1.3.0", "kit@1.3.0")],
+        packages: vec![locked("kit", "kit", "1.3.0", Some("1.2.0"), "kit@1.3.0")],
     };
     let m = manifest("koth", &[&git("kit", "kit.git", "version = \"1.2\"")]);
     let r = resolve(
@@ -401,7 +403,7 @@ fn lock_is_ignored_when_a_requirement_changed() {
     }
     let lock = Lockfile {
         version: 1,
-        packages: vec![locked("kit", "kit", "1.2.0", "kit@1.2.0")],
+        packages: vec![locked("kit", "kit", "1.2.0", Some("1.2.0"), "kit@1.2.0")],
     };
     let m = manifest("koth", &[&git("kit", "kit", "version = \"1.4\"")]);
     let r = resolve(
@@ -436,7 +438,7 @@ fn lock_checks_tags() {
     f.add("kit", "1.2.0", &[]);
     let lock = Lockfile {
         version: 1,
-        packages: vec![locked("kit", "kit", "1.2.0", "kit@1.2.0")],
+        packages: vec![locked("kit", "kit", "1.2.0", None, "kit@1.2.0")],
     };
     let mut at = |how: &str| {
         let m = manifest("koth", &[&git("kit", "kit", how)]);

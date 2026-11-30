@@ -42,6 +42,9 @@ pub struct Resolved {
     pub name: String,
     pub source: Source,
     pub version: Option<Version>,
+    /// Git packages: the highest minimum any version requirement asked for (none for pure
+    /// `tag`/`rev` pins). The lock records it so reuse is a function of the manifests.
+    pub minimum: Option<Version>,
     /// Names of its direct dependencies, sorted.
     pub deps: Vec<String>,
 }
@@ -123,6 +126,8 @@ enum Sel {
     Git {
         commit: String,
         version: Option<Version>,
+        /// Highest minimum among the version requirements when selected.
+        minimum: Option<Version>,
     },
     Path,
 }
@@ -542,6 +547,7 @@ impl<'a> Solver<'a> {
             return Ok(Sel::Git {
                 commit,
                 version: ver,
+                minimum: highest_min(reqs),
             });
         }
         let first = vreqs[0].1.compatible_key();
@@ -569,6 +575,7 @@ impl<'a> Solver<'a> {
             Some((v, c)) => Ok(Sel::Git {
                 commit: c.clone(),
                 version: Some(*v),
+                minimum: Some(min),
             }),
             None => {
                 let tags: Vec<String> = list.iter().map(|(v, _)| v.to_string()).collect();
@@ -724,13 +731,18 @@ impl<'a> Solver<'a> {
             if id == ROOT {
                 continue;
             }
-            let (source, version) = match &node.sel {
-                Sel::Git { commit, version } => (
+            let (source, version, minimum) = match &node.sel {
+                Sel::Git {
+                    commit,
+                    version,
+                    minimum,
+                } => (
                     Source::Git {
                         url: self.describe(id),
                         commit: commit.clone(),
                     },
                     *version,
+                    *minimum,
                 ),
                 Sel::Path => (
                     Source::Path(match self.locs.get(id) {
@@ -738,12 +750,14 @@ impl<'a> Solver<'a> {
                         _ => PathBuf::new(),
                     }),
                     node.manifest.version,
+                    None,
                 ),
             };
             packages.push(Resolved {
                 name: self.name_of(id),
                 source,
                 version,
+                minimum,
                 deps: dep_names(&edges, id),
             });
         }
@@ -823,7 +837,20 @@ fn dep_names(edges: &BTreeMap<Id, Vec<(String, Id)>>, id: &str) -> Vec<String> {
     set.into_iter().cloned().collect()
 }
 
-/// The lock entry for this repository, if it still satisfies every requirement.
+/// The highest minimum among the version requirements (none if there are only pins).
+fn highest_min(reqs: &[Contrib]) -> Option<Version> {
+    reqs.iter()
+        .filter_map(|c| match &c.want {
+            Want::Ver(r) => Some(r.minimum()),
+            _ => None,
+        })
+        .max()
+}
+
+/// The lock entry for this repository, if it was made for exactly these requirements: each is
+/// still satisfied, the highest minimum is the one recorded, and the pins agree. Anything
+/// else means the lock is stale and the resolution must run fresh, so the result stays a
+/// function of the manifests and not of the lock's history.
 fn locked_sel(lock: &Lockfile, norm: &str, reqs: &[Contrib]) -> Option<Sel> {
     let p = lock
         .packages
@@ -836,9 +863,11 @@ fn locked_sel(lock: &Lockfile, norm: &str, reqs: &[Contrib]) -> Option<Sel> {
         Want::Rev(r) => commit.starts_with(r.as_str()),
         Want::Path => false,
     });
-    ok.then_some(Sel::Git {
+    let minimum = highest_min(reqs);
+    (ok && p.minimum == minimum).then_some(Sel::Git {
         commit,
         version: p.version,
+        minimum,
     })
 }
 
