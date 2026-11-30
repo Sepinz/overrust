@@ -7,6 +7,8 @@ version may change the language.
 
 ## [Unreleased]
 
+## [0.6.0] - Unreleased
+
 ### OverPy compatibility
 
 * A compatibility matrix, `docs/overpy-matrix.md`: every feature of
@@ -492,6 +494,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.6.0]: https://github.com/Sepinz/overrust/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Sepinz/overrust/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Sepinz/overrust/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Sepinz/overrust/releases/tag/v0.3.0
