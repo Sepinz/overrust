@@ -565,8 +565,8 @@ impl Lexer<'_> {
             _ => 0,
         };
         if len > 0 && self.pos + 2 + len <= self.b.len() {
-            let digits = &self.src[self.pos + 2..self.pos + 2 + len];
-            if let Some(c) = hex(digits) {
+            let digits = self.src.get(self.pos + 2..self.pos + 2 + len);
+            if let Some(c) = digits.and_then(hex) {
                 text.push(c);
                 self.pos += 2 + len;
                 return;
