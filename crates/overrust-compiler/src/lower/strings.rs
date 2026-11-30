@@ -54,7 +54,8 @@ impl<'a> Lowerer<'a> {
             );
             return self.b.null();
         };
-        let fmt = self.name(s).to_string();
+        let fmt: Vec<char> = self.name(s).chars().collect();
+        let at = SpansIn::new(self.sm.snippet(fmt_span), &fmt, fmt_span);
         let mut lowered: Vec<Option<ExprId>> = Vec::new();
         for a in &args[1..] {
             let (e, _) = self.expr(a.value, None);
@@ -66,36 +67,41 @@ impl<'a> Lowerer<'a> {
         let mut next = 0usize;
         // E0433 once per format string.
         let mut missing = false;
-        let mut chars = fmt.chars().peekable();
-        while let Some(c) = chars.next() {
+        let n = fmt.len();
+        let mut i = 0;
+        while i < n {
+            let c = fmt[i];
+            i += 1;
             match c {
-                '{' if chars.peek() == Some(&'{') => {
-                    chars.next();
+                '{' if fmt.get(i) == Some(&'{') => {
+                    i += 1;
                     buf.push('{');
                 }
-                '}' if chars.peek() == Some(&'}') => {
-                    chars.next();
+                '}' if fmt.get(i) == Some(&'}') => {
+                    i += 1;
                     buf.push('}');
                 }
                 '{' => {
-                    let mut inner = String::new();
-                    let mut closed = false;
-                    for c in chars.by_ref() {
-                        if c == '}' {
-                            closed = true;
-                            break;
-                        }
-                        inner.push(c);
-                    }
-                    if !closed {
-                        self.err("E0432", "unclosed `{` in format string", fmt_span)
+                    let open = i - 1;
+                    let Some(close) = fmt[i..].iter().position(|&c| c == '}').map(|k| i + k) else {
+                        self.err("E0432", "unclosed `{` in format string", at.span(open, n))
                             .with_help("write `{{` for a literal brace");
                         break;
-                    }
+                    };
+                    i = close + 1;
                     if !buf.is_empty() {
                         pieces.push(Piece::Text(std::mem::take(&mut buf)));
                     }
-                    let inner = inner.trim();
+                    // The name or index between the braces, without spaces.
+                    let (mut lo, mut hi) = (open + 1, close);
+                    while lo < hi && fmt[lo].is_whitespace() {
+                        lo += 1;
+                    }
+                    while hi > lo && fmt[hi - 1].is_whitespace() {
+                        hi -= 1;
+                    }
+                    let inner: String = fmt[lo..hi].iter().collect();
+                    let placeholder = at.span(open, close + 1);
                     let arg = if inner.is_empty() {
                         let i = next;
                         next += 1;
@@ -103,9 +109,10 @@ impl<'a> Lowerer<'a> {
                     } else if let Ok(i) = inner.parse::<usize>() {
                         Some(i)
                     } else {
-                        // Inline variable: `{score}`
-                        let sym = self.int.intern(inner);
-                        let (e, _) = self.expr_name_in_format(sym, fmt_span);
+                        // Inline variable: `{score}`, located at its own
+                        // characters so that the editor renames only them.
+                        let sym = self.int.intern(&inner);
+                        let (e, _) = self.expr_name_in_format(sym, at.span(lo, hi));
                         pieces.push(Piece::Arg(e));
                         None
                     };
@@ -131,7 +138,7 @@ impl<'a> Lowerer<'a> {
                                         "format string uses argument {} (counting from 1), but {given}",
                                         i + 1
                                     ),
-                                    fmt_span,
+                                    placeholder,
                                 )
                                 .with_help(
                                     "each `{}` takes the next argument, `{0}` the first; \
@@ -143,7 +150,7 @@ impl<'a> Lowerer<'a> {
                     }
                 }
                 '}' => {
-                    self.err("E0434", "unmatched `}` in format string", fmt_span)
+                    self.err("E0434", "unmatched `}` in format string", at.span(i - 1, i))
                         .with_help("write `}}` for a literal brace");
                 }
                 c => buf.push(c),
@@ -170,6 +177,43 @@ impl<'a> Lowerer<'a> {
 
     fn expr_name_in_format(&mut self, sym: Sym, span: Span) -> (ExprId, Type) {
         self.name_expr(Ident { sym, span }, None)
+    }
+}
+
+/// Where the characters of a decoded string literal were written in the
+/// source, so that a part of the string (a name in `{name}`, a stray `}`)
+/// gets its own span. Escapes make the two differ: `\u{48}` is one
+/// character written as six bytes.
+struct SpansIn {
+    whole: Span,
+    /// For each decoded character, its byte range in the literal; `None`
+    /// when the literal's source does not decode to the string (it does
+    /// not come straight from a string token), so every part gets the
+    /// whole literal's span.
+    ranges: Option<Vec<std::ops::Range<usize>>>,
+}
+
+impl SpansIn {
+    fn new(source: &str, decoded: &[char], whole: Span) -> SpansIn {
+        let spans = overrust_syntax::lexer::unescape_spans(source);
+        let same = spans.len() == decoded.len()
+            && spans.iter().zip(decoded).all(|((c, _), d)| c == d)
+            && source.len() == whole.len() as usize;
+        SpansIn {
+            whole,
+            ranges: same.then(|| spans.into_iter().map(|(_, r)| r).collect()),
+        }
+    }
+
+    /// The span of decoded characters `lo..hi`.
+    fn span(&self, lo: usize, hi: usize) -> Span {
+        match &self.ranges {
+            Some(r) if lo < hi && hi <= r.len() => Span::new(
+                self.whole.lo + r[lo].start as u32,
+                self.whole.lo + r[hi - 1].end as u32,
+            ),
+            _ => self.whole,
+        }
     }
 }
 

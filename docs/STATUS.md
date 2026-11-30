@@ -1,22 +1,50 @@
 # Status
 
-_Last updated: 2026-11-30, for v0.3.0._
+_Last updated: 2026-11-30, for v0.3.0. Qualified on `feat/v0.3` but not
+released: the in-game event and call checks are pending, see "Needs
+in-game verification"._
 
 ## Working
 
+* New in v0.3 (details in the [qualification report](qualification/v0.3.0.md)):
+  * **Subroutine parameters and results**, with recursion where it is
+    correct without a call stack (E0464 otherwise). See
+    [language.md](language.md#subroutines) and the
+    [design note](design/v0.3-calling-convention-and-structs.md).
+  * **Structs** with methods and arrays of structs, stored one variable
+    per field ([language.md](language.md#structs)).
+  * The calling convention's game behaviour is the simulator's
+    prediction until `verify/calls.ow` has been run in game.
+* New in v0.2 (details in the [qualification report](qualification/v0.2.0.md)):
+  * **Source maps.** `compile --source-map` records where each output line
+    came from, through optimisation and inlining
+    ([source-maps.md](source-maps.md)). `simulate`, `cost`, `test`,
+    `explain` and the editor name `file:line` throughout.
+  * **`overrust test`.** It runs `#[test]` functions in a scripted test
+    world, with per-test settings, seeds, failure reports and JSON and
+    JUnit output ([testing.md](testing.md)). The world's event semantics
+    are the simulator's predictions until `verify/events.ow` has been run
+    in game.
+  * **`overrust explain` and `--no-opt=PASS`.** They show elements by
+    rule, by line and by optimisation pass.
+  * **Editor.** Element hints are shown at the end of each line. *Run
+    Tests* and *Explain Optimisation* have been tested headlessly, not
+    yet in a VS Code window.
 * Language server (`overrust lsp`, decision D24) and VS Code extension
   (`editors/vscode`): diagnostics from the compiler itself, quick fixes for
   "did you mean", hover with types, signatures, doc comments and Workshop
   names, go to definition, references, highlights, rename (declared names
-  only), completion (variables, locals, functions, catalog actions and
+  only, names inside format strings included; refused where it would
+  change what a name means), completion (variables, locals, functions, catalog actions and
   values, `Enum::` variants, `.` methods, `on` events), signature help,
   formatting, document symbols. Programs spanning `mod` files work from
   any of their files. No dependencies; 25 to 30 ms per request on the
   16,500-line stress file. The extension adds *Compile and Copy Workshop
   Code*, *Simulate* and *Cost Profile* commands, a TextMate grammar
   (checked on 280,000 tokens of the repository's programs), snippets and
-  format on save. Packaged with `vsce`; not yet tried in a VS Code
-  session by a person.
+  format on save. Packaged with `vsce`. It was tested by hand in a VS Code
+  window for v0.1.0; see the
+  [qualification report](qualification/v0.1.0.md#requalification).
 * [Getting started](getting-started.md) guide and three examples
   (`examples/`), kept compiling cleanly by a test.
 * `overrust cost` shows where each rule comes from (`file:line`): compiled

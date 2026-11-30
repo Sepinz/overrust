@@ -507,6 +507,41 @@ pub fn unescape(text: &str) -> (String, Option<usize>) {
     (out, bad)
 }
 
+/// The characters [`unescape`] decodes from a string token's text
+/// (including the quotes), each with the byte range of the text it was
+/// written as, relative to the token: one byte for `a`, four for `😀`, six
+/// for `\u{48}`. An invalid escape decodes as `unescape` decodes it.
+pub fn unescape_spans(text: &str) -> Vec<(char, std::ops::Range<usize>)> {
+    let start = usize::from(text.starts_with('"'));
+    let end = if text.len() > start && text.ends_with('"') {
+        text.len() - 1
+    } else {
+        text.len()
+    };
+    let mut out = Vec::new();
+    let mut chars = text[start..end].char_indices();
+    while let Some((idx, c)) = chars.next() {
+        let lo = start + idx;
+        if c != '\\' {
+            out.push((c, lo..lo + c.len_utf8()));
+            continue;
+        }
+        let decoded = match chars.next() {
+            Some((_, 'n')) => Some('\n'),
+            Some((_, 't')) => Some('\t'),
+            Some((_, 'r')) => Some('\r'),
+            Some((_, '0')) => Some('\0'),
+            Some((_, 'u')) => unicode_escape(&mut chars),
+            Some((_, other)) => Some(other),
+            None => None,
+        };
+        if let Some(d) = decoded {
+            out.push((d, lo..start + chars.offset()));
+        }
+    }
+    out
+}
+
 /// The rest of a `\u{XXXX}` escape (1 to 6 hex digits), after the `u`.
 fn unicode_escape(chars: &mut std::str::CharIndices) -> Option<char> {
     if chars.next()?.1 != '{' {
@@ -544,6 +579,55 @@ mod tests {
         assert!(unescape(r#""\u{}""#).1.is_some());
         assert!(unescape(r#""\u{D800}""#).1.is_some());
         assert!(unescape(r#""\u48""#).1.is_some());
+    }
+
+    /// `unescape_spans` decodes exactly what `unescape` does, and each
+    /// character's range is the text it was written as.
+    #[test]
+    fn unescape_spans_agree_with_unescape() {
+        let cases = [
+            r#""""#,
+            r#""plain""#,
+            r#""a\nb\"c\\d\te\r\0""#,
+            r#""\u{48}i \u{1F600} é😀""#,
+            r#""{\u{73}core} {{x}} { y }""#,
+            r#""\q \u{} \u{D800} \u48 \u{1234567} end""#,
+            r#""trailing\""#,
+            r#""unterminated"#,
+            "\"",
+        ];
+        for text in cases {
+            let spans = unescape_spans(text);
+            let chars: String = spans.iter().map(|(c, _)| *c).collect();
+            assert_eq!(chars, unescape(text).0, "{text}");
+            for (c, r) in &spans {
+                let written = &text[r.clone()];
+                if !written.starts_with('\\') {
+                    assert_eq!(written, c.to_string(), "{text}");
+                }
+            }
+        }
+        let s = r#""é\u{48}😀\"x""#;
+        let ranges: Vec<_> = unescape_spans(s).into_iter().map(|(_, r)| r).collect();
+        assert_eq!(ranges, [1..3, 3..9, 9..13, 13..15, 15..16]);
+        // With valid escapes only, the ranges tile the text between the
+        // quotes exactly.
+        for text in [
+            r#""a\nb\"c\\d\te\r\0""#,
+            r#""\u{48}i \u{1F600} é😀""#,
+            "\"line\r\nnext\"",
+        ] {
+            let mut at = 1;
+            for (_, r) in unescape_spans(text) {
+                assert_eq!(r.start, at, "{text}");
+                at = r.end;
+            }
+            assert_eq!(at, text.len() - 1, "{text}");
+        }
+        // An invalid escape decodes to the character after the backslash
+        // and is located at both.
+        assert_eq!(unescape_spans(r#""\q""#), [('q', 1..3)]);
+        assert_eq!(unescape_spans(r#""\é""#), [('é', 1..4)]);
     }
 
     fn kinds(src: &str) -> Vec<Tok> {
