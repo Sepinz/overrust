@@ -25,6 +25,8 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0108 | `if` expression requires an `else` branch |
 | E0109 | expected expression, found … |
 | E0110 | too many syntax errors; stopped reporting after … |
+| E0118 | an input limit: a string of over 65,536 characters, an array literal of over 10,000 elements, a call with over 10,000 arguments, or a name of over 1,024 bytes. What is over the limit is dropped. |
+| E0119 | too many errors; stopped reporting after 1000 |
 | E0111 | expected a loop variable: `i`, `global i` or `player.i` |
 | E0112 | an attribute a statement cannot take: a statement takes only `#[disabled]` |
 
@@ -238,12 +240,19 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0106 | a subroutine called from player and global rules keeps a local across a wait in a global variable, shared by every player running it |
 | W0107 | a `for` range with a step of 0 never ends |
 | W0108 | unused variable: a `let` that is never read. Name it `_x` to silence it. |
+| W0119 | too many warnings; stopped reporting after 1000 |
 
 ## Notes on selected codes
 
 * **E0104**: expressions, blocks and operator chains nest at most 256 deep.
 * **E0110**: after 50 syntax errors in a file the rest are suppressed;
   fix the first ones and recompile.
+* **E0118**: the limits are far past what a mode can use (the Workshop
+  holds 32,768 elements). They keep pathological input from taking
+  minutes or gigabytes.
+* **E0119**, **W0119**: at most 1,000 distinct errors and 1,000 distinct
+  warnings are reported; an error is never hidden by warnings. A line
+  longer than 160 characters is shown as a window around the problem.
 * **E0500**: locals that stay live across `wait()` need their own Workshop
   variable. Shorten their lifetimes or move them into fewer rules.
 * **E0501**: the element count uses the cost model in
