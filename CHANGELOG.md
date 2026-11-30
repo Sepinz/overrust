@@ -72,7 +72,9 @@ in the test corpus, optimised and not, tests included).
   and `.txt` files (by absolute path, so a path is never read as an
   option), source text is capped at 4 MB and written to a private folder
   the call cleans up, and an internal error ends the call, not the
-  server.
+  server. A message line is read up to 64 MiB and the rest of a longer
+  one dropped, and a line that is too long or not UTF-8 is answered with
+  an error while the session goes on.
 
 ## [0.4.0] - 2026-11-30
 
