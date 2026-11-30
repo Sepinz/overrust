@@ -105,6 +105,11 @@ Packages, a standard library and reusable gameplay code.
   5: owware's two copies run an empty endless loop after 20 s, which
   OverPy deletes and OverRust keeps (W0601). At 60 s, 89 of 100 programs
   behave as OverPy's build does.
+* `bench/opy_fuzz.py` generates random OverPy programs and compares both
+  compilers' builds. Of 2,000 (seed 4), 1,892 behave the same and none is
+  refused by OverRust only; the 7 that differ come from OverPy's folding
+  of inexact arithmetic and of a vector times 0, and powers of negative
+  numbers are check A17 (`verify/strings-numbers.ow`).
 * `bench/opy_bench.py`: compile time, peak memory, elements and simulated
   work of both compilers on the corpus (the v0.6 qualification report
   quotes it).
