@@ -62,7 +62,7 @@ fn is_hex(s: &str) -> bool {
 }
 
 /// A full commit id: 40 lowercase-or-uppercase hex digits.
-fn check_commit(commit: &str) -> Result<(), String> {
+pub(crate) fn check_commit(commit: &str) -> Result<(), String> {
     if commit.len() == 40 && is_hex(commit) {
         Ok(())
     } else {
@@ -270,21 +270,27 @@ impl Cache {
             return Ok(rev.to_ascii_lowercase());
         }
         let dir = self.ensure_repo(url)?;
+        // Look the prefix up among object ids only: `rev-parse <rev>` would prefer a
+        // tag or branch named like the prefix over the commit it abbreviates.
+        let rev = rev.to_ascii_lowercase();
         let parse = |c: &Cache| {
             let out = c
                 .run_git(
                     Some(&dir),
-                    &[
-                        "rev-parse",
-                        "--verify",
-                        "--quiet",
-                        &format!("{rev}^{{commit}}"),
-                    ],
+                    &["rev-parse", &format!("--disambiguate={rev}")],
                     None,
                 )
                 .ok()?;
-            let s = String::from_utf8_lossy(&out).trim().to_string();
-            (s.len() == 40).then_some(s)
+            let mut commits = String::from_utf8_lossy(&out)
+                .lines()
+                .map(|l| l.trim().to_ascii_lowercase())
+                .filter(|id| id.len() == 40 && is_hex(id) && id.starts_with(&rev))
+                .filter(|id| {
+                    c.run_git(Some(&dir), &["cat-file", "-t", id], None)
+                        .is_ok_and(|t| t.trim_ascii() == b"commit")
+                })
+                .collect::<Vec<_>>();
+            (commits.len() == 1).then(|| commits.remove(0))
         };
         if let Some(c) = parse(self) {
             return Ok(c);

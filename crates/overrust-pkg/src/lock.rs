@@ -47,7 +47,7 @@ impl Lockfile {
             let (source, commit, hash) = match &p.source {
                 Source::Path(dir) => (format!("path+{}", relative(root_dir, dir)), None, None),
                 Source::Git { url, commit } => (
-                    format!("git+{url}"),
+                    format!("git+{}", crate::url::redact(url)),
                     Some(commit.clone()),
                     Some(hash_of(url, commit)?),
                 ),
@@ -199,12 +199,23 @@ fn locked(t: &Table) -> Result<LockedPackage, Fail> {
             format!("unknown source `{source}`"),
         ));
     }
+    let commit = str_of("commit")?;
+    if let Some(c) = &commit {
+        // Used as a folder name in the cache: only a full commit id.
+        if c.len() != 40 || !c.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err((
+                t.get("commit").map(|v| v.1),
+                format!("`commit` must be a full 40-digit commit hash, not `{c}`"),
+            ));
+        }
+    }
+    let commit = commit.map(|c| c.to_ascii_lowercase());
     Ok(LockedPackage {
         name: need("name")?,
         version,
         minimum,
         source,
-        commit: str_of("commit")?,
+        commit,
         hash: str_of("hash")?,
         dependencies,
     })

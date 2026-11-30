@@ -61,6 +61,7 @@ impl Cache {
         expected_hash: Option<&str>,
     ) -> Result<PathBuf, String> {
         validate_name(name)?;
+        crate::git::check_commit(commit)?;
         let wrap = |e: String| format!("package `{name}`: {e}");
         let dst = self.src_dir(name, commit);
         if dst.is_dir() {
@@ -98,9 +99,17 @@ impl Cache {
         match fs::rename(&tmp, &dst) {
             Ok(()) => Ok(dst),
             Err(_) if dst.is_dir() => {
-                // another process finished first
+                // another process finished first: its copy is checked like any cached one
                 remove_tree(&tmp);
-                Ok(dst)
+                let theirs = read_package_dir(&dst).map_err(wrap)?;
+                if content_hash(&theirs) == got {
+                    Ok(dst)
+                } else {
+                    Err(format!(
+                        "package `{name}`: the cached copy in {} does not match its commit; delete that folder and run again",
+                        dst.display()
+                    ))
+                }
             }
             Err(e) => {
                 remove_tree(&tmp);

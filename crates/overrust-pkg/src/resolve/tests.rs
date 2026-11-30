@@ -32,8 +32,14 @@ impl Fake {
             .insert(v, deps.iter().map(|d| d.to_string()).collect());
     }
     fn commit(url: &str, v: &Version) -> String {
-        format!("{}@{v}", url.rsplit('/').next().unwrap())
+        c(&format!("{}@{v}", url.rsplit('/').next().unwrap()))
     }
+}
+
+/// A readable fake commit as a full 40-digit hash: `kit@1.2.0` hex-encoded and padded.
+fn c(name: &str) -> String {
+    let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
+    format!("{hex:0<40}")
 }
 
 impl Registry for Fake {
@@ -114,7 +120,7 @@ fn simple_picks_smallest_tag_at_least_the_minimum() {
         r.packages[0].source,
         Source::Git {
             url: "https://h/kit".into(),
-            commit: "kit@1.2.0".into()
+            commit: c("kit@1.2.0")
         }
     );
 }
@@ -199,7 +205,7 @@ fn pin_conflicts_and_agreement() {
         f.add("fx", v, &[]);
     }
     f.add("a", "1.0.0", &[&git("fx", "fx", "tag = \"v1.1.0\"")]);
-    f.revs.insert("abcdef1".into(), "fx@1.0.0".into());
+    f.revs.insert("abcdef1".into(), c("fx@1.0.0"));
     let e = err_text(run(
         &[
             &git("a", "a", "version = \"1\""),
@@ -212,7 +218,7 @@ fn pin_conflicts_and_agreement() {
         e.contains("koth → a 1.0.0 requires fx tag v1.1.0, but koth requires fx rev abcdef1"),
         "{e}"
     );
-    f.revs.insert("abcdef1".into(), "fx@1.1.0".into());
+    f.revs.insert("abcdef1".into(), c("fx@1.1.0"));
     let r = run(
         &[
             &git("a", "a", "version = \"1\""),
@@ -252,7 +258,7 @@ fn pin_wins_only_inside_the_requirement_range() {
     assert!(e.contains("not a version that satisfies ^2"), "{e}");
     // a rev pin is checked against the tags
     f.add("d", "1.0.0", &[&git("fx", "fx", "version = \"1.1\"")]);
-    f.revs.insert("1234567".into(), "fx@1.1.0".into());
+    f.revs.insert("1234567".into(), c("fx@1.1.0"));
     let r = run(
         &[
             &git("fx", "fx", "rev = \"1234567\""),
@@ -261,7 +267,7 @@ fn pin_wins_only_inside_the_requirement_range() {
         &mut f,
     );
     assert!(r.is_ok(), "{r:?}");
-    f.revs.insert("1234567".into(), "fx@1.0.0".into());
+    f.revs.insert("1234567".into(), c("fx@1.0.0"));
     let e = err_text(run(
         &[
             &git("fx", "fx", "rev = \"1234567\""),
@@ -376,7 +382,13 @@ fn lock_is_reused_without_asking_for_versions() {
     }
     let lock = Lockfile {
         version: 1,
-        packages: vec![locked("kit", "kit", "1.3.0", Some("1.2.0"), "kit@1.3.0")],
+        packages: vec![locked(
+            "kit",
+            "kit",
+            "1.3.0",
+            Some("1.2.0"),
+            &c("kit@1.3.0"),
+        )],
     };
     let m = manifest("koth", &[&git("kit", "kit.git", "version = \"1.2\"")]);
     let r = resolve(
@@ -403,7 +415,13 @@ fn lock_is_ignored_when_a_requirement_changed() {
     }
     let lock = Lockfile {
         version: 1,
-        packages: vec![locked("kit", "kit", "1.2.0", Some("1.2.0"), "kit@1.2.0")],
+        packages: vec![locked(
+            "kit",
+            "kit",
+            "1.2.0",
+            Some("1.2.0"),
+            &c("kit@1.2.0"),
+        )],
     };
     let m = manifest("koth", &[&git("kit", "kit", "version = \"1.4\"")]);
     let r = resolve(
@@ -438,7 +456,7 @@ fn lock_checks_tags() {
     f.add("kit", "1.2.0", &[]);
     let lock = Lockfile {
         version: 1,
-        packages: vec![locked("kit", "kit", "1.2.0", None, "kit@1.2.0")],
+        packages: vec![locked("kit", "kit", "1.2.0", None, &c("kit@1.2.0"))],
     };
     let mut at = |how: &str| {
         let m = manifest("koth", &[&git("kit", "kit", how)]);

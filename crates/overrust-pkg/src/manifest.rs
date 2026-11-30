@@ -292,6 +292,19 @@ impl Manifest {
             if p.is_empty() {
                 return Err(err(pos, "`path` is empty", None));
             }
+            // `\\server\share`, `//server/share`, `\\?\` and `\\.\` reach the network or
+            // devices: on Windows, merely reading one sends the user's credentials.
+            let b = p.as_bytes();
+            if b.len() >= 2 && matches!(b[0], b'/' | b'\\') && matches!(b[1], b'/' | b'\\') {
+                return Err(err(
+                    pos,
+                    "`path` is a network or device path",
+                    Some(
+                        "copy the package into or next to the project and use a relative path"
+                            .into(),
+                    ),
+                ));
+            }
             return Ok(Spec::Path(p.to_string()));
         }
         let Some((u, upos)) = text("git")? else {

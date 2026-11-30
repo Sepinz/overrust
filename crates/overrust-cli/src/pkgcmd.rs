@@ -383,7 +383,7 @@ fn branch(
     };
     let src = match &r.source {
         Source::Path(d) => format!("path {}", d.display()),
-        Source::Git { url, commit } => format!("{url} @ {}", &commit[..commit.len().min(10)]),
+        Source::Git { url, commit } => format!("{url} @ {}", commit.get(..10).unwrap_or(commit)),
     };
     let ver = r.version.map_or_else(String::new, |v| format!(" {v}"));
     let again = seen.iter().any(|s| s == name);
