@@ -12,8 +12,14 @@ the harness) and shows the block means at the top of the screen:
 The rule uses global variables in slots and under names the program does
 not use, and no subroutine. It has no A/B gating: wrap build A (without a
 pass) and build B (with it) separately and paste them alternately, A B B
-A, with the same bots and the same map, then give the lines in that order
-to `decode.py --wrap`. Real programs are never committed (licences).
+A A B B A (at least 8 pastes, 4 pairs), with the same bots and the same
+map, then give the lines in that order to `decode.py --wrap`. It reports
+a t-interval on the pairs' own spread (df = pairs - 1).
+
+Each paste runs on a new server, so the noise between pastes includes
+server-to-server variation, much larger than the noise within one paste
+of the harness: expect inconclusive results unless the saving is large.
+Real programs are never committed (licences).
 """
 
 from __future__ import annotations
