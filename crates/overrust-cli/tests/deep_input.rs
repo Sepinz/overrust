@@ -66,3 +66,70 @@ fn a_closed_output_pipe_is_not_a_crash() {
         "{status:?} {err}"
     );
 }
+
+/// Runs `overrust check` on `src` saved as `name`: exit code, standard
+/// error and seconds taken.
+fn check(name: &str, src: &[u8]) -> (Option<i32>, String, f64) {
+    let d = scratch(name.split('.').next().unwrap());
+    let f = d.join(name);
+    std::fs::write(&f, src).unwrap();
+    let t = std::time::Instant::now();
+    let out = Command::new(EXE).arg("check").arg(&f).output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    (out.status.code(), err, t.elapsed().as_secs_f64())
+}
+
+/// Input far past what a mode can use gets E0118 at once. A 10 MB string
+/// took minutes (or overflowed the stack) and a million-element array
+/// never finished.
+#[test]
+fn oversized_literals_are_input_limit_errors() {
+    let g = "global s: String = \"\";\nglobal a: Array<Number> = [];\n";
+    let string = format!("{g}rule \"t\" {{ s = \"{}\"; }}\n", "x".repeat(10_000_000));
+    let array = format!(
+        "{g}rule \"t\" {{ a = [{}]; }}\n",
+        vec!["1"; 1_000_000].join(", ")
+    );
+    let format = format!(
+        "{g}rule \"t\" {{ s = format!(\"{}\"{}); }}\n",
+        "{}".repeat(100_000),
+        ", 1".repeat(100_000)
+    );
+    for (name, src) in [("string", string), ("array", array), ("format", format)] {
+        let (code, err, secs) = check(&format!("{name}.ovr"), src.as_bytes());
+        assert_eq!(code, Some(1), "{name}: {err}");
+        assert!(err.contains("E0118"), "{name}: {err}");
+        assert!(secs < 20.0, "{name} took {secs:.1} s");
+        assert!(
+            err.len() < 10_000,
+            "{name}: {} bytes of diagnostics",
+            err.len()
+        );
+    }
+}
+
+/// Five megabytes of garbage on one line printed 265 MB of diagnostics,
+/// each with the whole line. Now each shows a window of the line, and
+/// syntax errors stop after a limit.
+#[test]
+fn garbage_on_one_line_gives_a_short_report() {
+    let src: String = (0..5_000_000u32)
+        .map(|i| char::from(33 + (i * 7919 % 90) as u8))
+        .collect();
+    let (code, err, _) = check("garbage.ovr", src.as_bytes());
+    assert_eq!(code, Some(1), "{err}");
+    assert!(err.len() < 100_000, "{} bytes of diagnostics", err.len());
+}
+
+/// 500,000 nested parentheses in OverPy overflowed even a 512 MiB stack.
+#[test]
+fn deep_overpy_nesting_is_a_diagnostic() {
+    let src = format!(
+        "rule \"t\":\n    x = {}1{}\n",
+        "(".repeat(500_000),
+        ")".repeat(500_000)
+    );
+    let (code, err, _) = check("deep.opy", src.as_bytes());
+    assert_eq!(code, Some(1), "{err}");
+    assert!(err.contains("E0104"), "{err}");
+}
