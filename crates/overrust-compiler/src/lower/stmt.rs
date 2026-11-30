@@ -847,7 +847,9 @@ impl<'a> Lowerer<'a> {
         match &iter_e.kind {
             ExprKind::Range { lo, hi, inclusive } => {
                 let (start, st) = self.expr(*lo, Some(Type::NUMBER));
+                let mut m = self.mark();
                 let (mut stop, et) = self.expr(*hi, Some(Type::NUMBER));
+                let start = self.settle(&mut m, start, st);
                 if !st.is_numeric() || !et.is_numeric() {
                     self.err("E0480", "range bounds must be numbers", iter_e.span);
                 }

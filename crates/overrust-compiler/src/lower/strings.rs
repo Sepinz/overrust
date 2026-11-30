@@ -56,11 +56,14 @@ impl<'a> Lowerer<'a> {
         };
         let fmt: Vec<char> = self.name(s).chars().collect();
         let at = SpansIn::new(self.sm.snippet(fmt_span), &fmt, fmt_span);
-        let mut lowered: Vec<Option<ExprId>> = Vec::new();
+        let mut done: Vec<(ExprId, Type)> = Vec::new();
         for a in &args[1..] {
-            let (e, _) = self.expr(a.value, None);
-            lowered.push(Some(e));
+            let mut m = self.mark();
+            let e = self.expr(a.value, None);
+            self.settle_all(&mut m, &mut done);
+            done.push(e);
         }
+        let lowered: Vec<Option<ExprId>> = done.into_iter().map(|d| Some(d.0)).collect();
         let mut used = vec![false; lowered.len()];
         let mut pieces = Vec::new();
         let mut buf = String::new();

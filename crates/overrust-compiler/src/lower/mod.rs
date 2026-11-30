@@ -10,6 +10,7 @@
 pub(crate) mod call;
 mod cont;
 mod expr;
+mod order;
 mod stmt;
 mod testing;
 

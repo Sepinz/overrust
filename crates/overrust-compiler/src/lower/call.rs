@@ -408,7 +408,11 @@ impl<'a> Lowerer<'a> {
                     if next >= n {
                         if variadic {
                             let elem_expected = arr_ty.map(Type::elem);
+                            let mut m = self.mark();
                             let v = self.expr(a.value, elem_expected);
+                            if !reevaluates(f) {
+                                self.settle_slots(&mut m, &mut slots, &mut extra);
+                            }
                             extra.push(v);
                         } else {
                             let sig = format!("signature: {}", self.signature(f));
@@ -440,6 +444,7 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             let p = &f.params[idx];
+            let mut m = self.mark();
             let lowered = if lambda && idx == 1 {
                 self.lambda_arg(a.value, arr_ty.unwrap_or(Type::ANY.array()))
             } else if p.ty.base == BaseTy::Var {
@@ -452,6 +457,11 @@ impl<'a> Lowerer<'a> {
             };
             if idx == 0 {
                 arr_ty = Some(lowered.1);
+            }
+            // Arguments are evaluated left to right, except where the game
+            // keeps evaluating them: there they stay live reads.
+            if !reevaluates(f) {
+                self.settle_slots(&mut m, &mut slots, &mut extra);
             }
             slots[idx] = Some(lowered);
         }
@@ -855,9 +865,14 @@ impl<'a> Lowerer<'a> {
                 }
             };
             let expected = f.params[idx].ty.as_ref().map(|t| self.resolve_type(t));
+            let mut m = self.mark();
             let (e, t) = self.expr(a.value, expected);
             if let Some(et) = expected {
                 self.check_assign(et, t, self.span_of(a.value));
+            }
+            // Arguments are evaluated left to right.
+            for v in vals.iter_mut().flatten() {
+                v.0 = self.settle(&mut m, v.0, v.1);
             }
             vals[idx] = Some((e, t, self.span_of(a.value)));
         }
@@ -900,7 +915,25 @@ impl<'a> Lowerer<'a> {
                 },
             };
             let ty = declared.unwrap_or(t);
-            if expr_fn || crate::opt::is_constant(&self.b, e) {
+            // An expression function reads its parameters where they are
+            // used; a random argument read twice would be two draws. Outside
+            // conditions and closures it is drawn once into a local.
+            let twice = expr_fn
+                && crate::opt::nondeterministic(&self.b, e)
+                && super::order::reads_in_block(self.ast, &f.body, p.name.sym) > 1;
+            let no_locals = self.in_condition || self.lambda_depth > 0;
+            if twice && no_locals {
+                let pn = self.name(p.name.sym).to_string();
+                let n = self.name(f.name.sym).to_string();
+                self.err(
+                    "E0460",
+                    format!("`{n}` reads `{pn}` more than once, so a random argument would be drawn each time"),
+                    span,
+                )
+                .with_help("draw the value once into a variable, outside the condition or closure");
+            }
+            let by_value = if twice { no_locals } else { expr_fn };
+            if by_value || crate::opt::is_constant(&self.b, e) {
                 self.bind_value(p.name, e, t, ty, true);
             } else {
                 let l = self.new_local(p.name.sym, ty);
@@ -1092,6 +1125,21 @@ impl<'a> Lowerer<'a> {
         if let Some((inner, _)) = nested {
             self.write_back(inner, &place);
         }
+    }
+}
+
+impl Lowerer<'_> {
+    /// [`Self::settle`] for every argument lowered so far.
+    fn settle_slots(
+        &mut self,
+        m: &mut super::order::Mark,
+        slots: &mut [Option<(ExprId, Type)>],
+        extra: &mut [(ExprId, Type)],
+    ) {
+        for v in slots.iter_mut().flatten() {
+            v.0 = self.settle(m, v.0, v.1);
+        }
+        self.settle_all(m, extra);
     }
 }
 
