@@ -160,7 +160,12 @@ async function compile() {
   const ok = r.code === 0 && r.files['main.ow'] !== undefined;
   if (ok) {
     state.output = r.files['main.ow'];
-    state.map = r.files['main.map'] ? JSON.parse(r.files['main.map']) : null;
+    try {
+      state.map = r.files['main.map'] ? JSON.parse(r.files['main.map']) : null;
+    } catch {
+      // Output without links to the source is still output.
+      state.map = null;
+    }
     renderOutput();
   }
   $('#play-output').classList.toggle('is-stale', !ok);

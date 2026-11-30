@@ -11,6 +11,8 @@ const FILETYPE = { UNKNOWN: 0, DIRECTORY: 3, REGULAR_FILE: 4 };
 const OFLAGS = { CREAT: 1, DIRECTORY: 2, EXCL: 4, TRUNC: 8 };
 const RIGHT_FD_WRITE = 1n << 6n;
 const PREOPEN = 3;
+/** Bytes one run may write, to its output and its files together. */
+const MAX_WRITTEN = 16 * 1024 * 1024;
 
 class Exit extends Error {
   constructor(code) {
@@ -51,12 +53,13 @@ function normalize(path) {
  * Runs the program in `module` (a compiled `WebAssembly.Module`).
  *
  * @param {WebAssembly.Module} module
- * @param {{args?: string[], files?: Record<string, string|Uint8Array>, stdin?: string}} opts
+ * @param {{args?: string[], files?: Record<string, string|Uint8Array>, stdin?: string, maxWritten?: number}} opts
+ *   `maxWritten` bounds what the run writes, output and files together.
  *   `files` maps a path under `/` (such as `main.ovr`) to its contents.
  * @returns {{code: number, stdout: string, stderr: string, files: Map<string, Uint8Array>}}
  *   `files` holds every file afterwards, including those the program wrote.
  */
-export function run(module, { args = [], files = {}, stdin = '' } = {}) {
+export function run(module, { args = [], files = {}, stdin = '', maxWritten = MAX_WRITTEN } = {}) {
   const fs = new Map();
   for (const [k, v] of Object.entries(files)) {
     const key = normalize(k);
@@ -66,6 +69,9 @@ export function run(module, { args = [], files = {}, stdin = '' } = {}) {
   const argv = ['overrust', ...args].map((a) => encoder.encode(a + '\0'));
   const out = [];
   const err = [];
+  let total = 0;
+  // Buffers this run allocated, which may hold more than their file.
+  const owned = new WeakSet();
   const input = { data: encoder.encode(stdin), pos: 0 };
   // Open files: fd -> { path, pos, write, dir }.
   const open = new Map();
@@ -159,15 +165,32 @@ export function run(module, { args = [], files = {}, stdin = '' } = {}) {
         if (!f.write) return ERRNO.ACCES;
         sink = (c) => {
           const old = fs.get(f.path);
-          const grown = new Uint8Array(Math.max(old.length, f.pos + c.length));
-          grown.set(old);
-          grown.set(c, f.pos);
-          fs.set(f.path, grown);
+          const end = Math.max(old.length, f.pos + c.length);
+          let file;
+          if (owned.has(old.buffer) && old.buffer.byteLength >= end) {
+            file = new Uint8Array(old.buffer, 0, end);
+          } else {
+            // Doubling keeps many small writes linear.
+            const buffer = new ArrayBuffer(Math.max(end, old.length * 2, 4096));
+            owned.add(buffer);
+            file = new Uint8Array(buffer, 0, end);
+            file.set(old);
+          }
+          file.set(c, f.pos);
+          fs.set(f.path, file);
           f.pos += c.length;
           return c.length;
         };
       }
-      view().setUint32(written, eachIovec(iovs, n, sink), true);
+      const limited = (c) => {
+        total += c.length;
+        if (total > maxWritten) {
+          err.push(encoder.encode(`\nerror: stopped: the command wrote more than ${maxWritten} bytes\n`));
+          throw new Exit(1);
+        }
+        return sink(c);
+      };
+      view().setUint32(written, eachIovec(iovs, n, limited), true);
       return ERRNO.SUCCESS;
     },
     fd_read(fd, iovs, n, read) {
@@ -292,5 +315,7 @@ export function run(module, { args = [], files = {}, stdin = '' } = {}) {
     else if (e instanceof WebAssembly.RuntimeError) code = 101;
     else throw e;
   }
+  // Files trimmed to their length, so no spare capacity is sent on.
+  for (const [k, v] of fs) if (owned.has(v.buffer)) fs.set(k, v.slice());
   return { code, stdout: decoder.decode(concat(out)), stderr: decoder.decode(concat(err)), files: fs };
 }

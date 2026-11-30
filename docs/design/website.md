@@ -41,7 +41,25 @@ while a command runs. Stop, or the limit, ends the worker and starts a
 new one from the same module, with nothing downloaded again; the rest of
 the queue goes on there. A worker that fails three times in a row is not
 restarted: the playground says the compiler could not run and every
-later command ends at once, instead of starting workers forever. Typing
+later command ends at once, instead of starting workers forever. Nothing
+is sent to a worker until it says it has the compiler, so the command
+queued behind one that timed out runs as soon as the new worker is
+ready; a worker that never says so within the limit counts as failed.
+
+Each run is bounded three ways, so a program typed into the page cannot
+take the browser tab down with it:
+
+* time: 30 s per command, enforced by ending the worker;
+* memory: the browser build cannot grow past 512 MiB
+  (`.cargo/config.toml` gives the linker `--max-memory`), so a program
+  whose inlining explodes ends with "memory allocation … failed"
+  instead of growing toward 4 GiB;
+* output: 16 MiB written per run, output and files together; past it the
+  run ends with a message. The compiler's own limits keep real output
+  under 1 MB.
+
+Text longer than 200,000 characters is shown in the editor without
+colours, so a very large paste stays responsive. Typing
 compiles after 220 ms of quiet, and a newer compile replaces a queued one
 that has not started.
 
@@ -174,7 +192,7 @@ of the compiler.
 
 ## How it was verified
 
-* `npm test` in `site/` (26 tests, run by CI's `website` job and again
+* `npm test` in `site/` (27 tests, run by CI's `website` job and again
   before each Pages deploy; the Windows user `PATH` test runs on CI
   only):
   * equivalence with the native build on the corpus (W1);
@@ -221,6 +239,12 @@ of the compiler.
     program in a median of 29 ms with a 17 MB peak, over 21 runs);
   * pages: previous and next links on the docs, a sitemap, a 404 that is
     not indexed and leads back, social metadata.
+* A second independent review, of browser security, isolation and limits,
+  found no XSS, no cross-origin message path and a share-link limit that
+  holds against a 1 GiB decompression bomb. It found the missing memory
+  ceiling and the dropped queued command, both fixed above and tested
+  (`site/test/cli.test.mjs` checks the declared maximum and the output
+  cap; the queue was checked in the browser with a 2 s limit).
 * An independent review of `site/` and the workflows found no XSS and no
   checksum bypass. Its seven medium findings (installer `PATH` handling,
   the engine's queue and Stop while loading, drafts overwritten by links,
@@ -250,3 +274,12 @@ of the compiler.
   deploy.
 * The browser colour (`theme-color`) follows the system theme, not the
   theme chosen on the site.
+* `sepinz.github.io` is shared by every Pages site of the account, so
+  the draft the playground keeps in `localStorage` is readable by the
+  account's other Pages sites, and the page can be framed (Pages sends
+  no `frame-ancestors` header). Neither holds anything secret; a custom
+  domain would isolate both.
+* A program whose inlining grows exponentially takes the compiler a long
+  time natively too. In the browser the limits above end it; an
+  expansion budget in the compiler itself is a compiler change, not a
+  website one.

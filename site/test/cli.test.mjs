@@ -119,3 +119,47 @@ test('a missing file and an unknown command are reported, and runs share nothing
   assert.equal(a.code, 0);
   assert.notEqual(b.code, 0);
 });
+
+/** The memory limits the module declares: `{min, max}` in 64 KiB pages. */
+function memoryLimits(bytes) {
+  let i = 8;
+  const leb = () => {
+    let r = 0;
+    let shift = 0;
+    let b;
+    do {
+      b = bytes[i++];
+      r |= (b & 127) << shift;
+      shift += 7;
+    } while (b & 128);
+    return r >>> 0;
+  };
+  while (i < bytes.length) {
+    const id = bytes[i++];
+    const end = leb() + i;
+    if (id === 5) {
+      leb(); // one memory
+      const flags = leb();
+      const min = leb();
+      return { min, max: flags & 1 ? leb() : null };
+    }
+    i = end;
+  }
+  return null;
+}
+
+const wasmOnly = wasmPath ? false : 'set OVERRUST_WASM';
+
+test('the browser build cannot grow past 512 MiB, nor write without bound', { skip: wasmOnly }, () => {
+  const bytes = readFileSync(wasmPath);
+  const limits = memoryLimits(bytes);
+  assert.ok(limits && limits.max !== null, 'the memory has a maximum');
+  assert.ok(limits.max * 65536 <= 512 * 1024 * 1024, `maximum ${limits.max} pages`);
+  const module = new WebAssembly.Module(bytes);
+  const files = { 'a.ovr': 'global g: Number = 0;\nrule "x" { g = 1; }\n' };
+  const ok = run(module, { args: ['compile', 'a.ovr', '-o', 'a.ow'], files });
+  assert.equal(ok.code, 0, ok.stderr);
+  const capped = run(module, { args: ['compile', 'a.ovr', '-o', 'a.ow'], files, maxWritten: 64 });
+  assert.equal(capped.code, 1);
+  assert.match(capped.stderr, /wrote more than 64 bytes/);
+});

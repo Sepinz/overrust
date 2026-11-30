@@ -5,6 +5,9 @@
 
 import { escapeHtml, highlightOvr } from './highlight.js';
 
+/** Longer text is shown without colours: highlighting it on every key would lag. */
+const MAX_HIGHLIGHTED = 200_000;
+
 const INDENT = '    ';
 
 /** Replaces the selection with `text`, keeping the browser's undo history. */
@@ -108,7 +111,7 @@ export class Editor {
   render() {
     const text = this.ta.value;
     // A trailing newline needs a line of its own to be seen.
-    this.code.innerHTML = this.highlight(text) + '\n';
+    this.code.innerHTML = (text.length > MAX_HIGHLIGHTED ? escapeHtml(text) : this.highlight(text)) + '\n';
     const lines = text.split('\n').length;
     if (lines !== this.lineCount) {
       this.lineCount = lines;

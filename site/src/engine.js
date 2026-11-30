@@ -7,7 +7,8 @@
 // while a command runs. A command given a `key` replaces a queued command
 // with the same key (a compile superseded by newer typing never runs). A
 // command that runs too long (a program that never stops) ends the worker;
-// the queue goes on in a new one.
+// the queue goes on in a new one, once that one has the compiler. A worker
+// that does not say it is ready within the time limit counts as failed.
 
 const STOPPED = (message) => ({ code: -1, stdout: '', stderr: message, files: {}, ms: 0, stopped: true });
 
@@ -32,6 +33,8 @@ export class Engine {
     this.next = 1;
     this.queue = [];
     this.current = null;
+    // The worker that has the compiler and can take a command, or null.
+    this.live = null;
     this.failures = 0;
     this.broken = null;
     // Settles once: when the first worker has the compiler, or cannot get it.
@@ -49,11 +52,25 @@ export class Engine {
   start() {
     const worker = new Worker(this.workerUrl, { type: 'module' });
     this.worker = worker;
+    this.live = null;
     return new Promise((resolve, reject) => {
+      const failed = (message) => {
+        clearTimeout(starting);
+        reject(new Error(message));
+        if (this.worker !== worker) return;
+        // The worker is unusable: end what it was running and start again,
+        // unless workers keep failing (a script that no longer loads).
+        if (++this.failures >= MAX_FAILURES) this.fail(message);
+        else this.restart(`the compiler stopped: ${message}`);
+      };
+      const starting = setTimeout(() => failed('the compiler’s worker did not start in time'), this.timeout);
       worker.onmessage = ({ data }) => {
         if ('ready' in data) {
-          if (data.ready) resolve();
-          else reject(new Error(data.error));
+          clearTimeout(starting);
+          if (!data.ready) return failed(data.error || 'the compiler’s worker could not start');
+          if (this.worker !== worker) return;
+          this.live = worker;
+          resolve();
           this.pump();
           return;
         }
@@ -64,13 +81,7 @@ export class Engine {
       };
       worker.onerror = (e) => {
         e.preventDefault?.();
-        const message = e.message || 'the compiler’s worker could not start';
-        reject(new Error(message));
-        if (this.worker !== worker) return;
-        // The worker is unusable: end what it was running and start again,
-        // unless workers keep failing (a script that no longer loads).
-        if (++this.failures >= MAX_FAILURES) this.fail(message);
-        else this.restart(`the compiler stopped: ${message}`);
+        failed(e.message || 'the compiler’s worker could not start');
       };
       worker.postMessage({ module: this.module });
     });
@@ -79,15 +90,19 @@ export class Engine {
   /** Gives up: every queued and later command fails with `message`. */
   fail(message) {
     this.broken = message;
+    this.live = null;
     this.worker?.terminate();
     if (this.current) this.finish(STOPPED(message));
     for (const c of this.queue.splice(0)) c.resolve(STOPPED(message));
   }
 
   restart(message) {
+    // Nothing goes to the old worker after this, and the queue waits for the
+    // new one to be ready.
+    this.live = null;
     this.worker.terminate();
     if (this.current) this.finish(STOPPED(message));
-    this.start().catch(() => {});
+    if (!this.broken) this.start().catch(() => {});
   }
 
   finish(result) {
@@ -99,11 +114,11 @@ export class Engine {
   }
 
   pump() {
-    if (this.current || !this.queue.length || !this.module) return;
+    if (this.current || !this.queue.length || !this.live) return;
     const c = this.queue.shift();
     this.current = c;
     c.timer = setTimeout(() => this.restart(`stopped after ${this.timeout / 1000} s: the command took too long`), this.timeout);
-    this.worker.postMessage(c.message);
+    this.live.postMessage(c.message);
   }
 
   /** Ends the running command and drops the queued ones. */

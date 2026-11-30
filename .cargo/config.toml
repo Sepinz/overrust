@@ -1,0 +1,5 @@
+# The browser build may grow its memory to 512 MiB and no further. A
+# program that would need more (an inlining blow-up) ends with an error
+# instead of taking the browser tab with it. The native build is unchanged.
+[target.wasm32-wasip1]
+rustflags = ["-C", "link-arg=--max-memory=536870912"]
