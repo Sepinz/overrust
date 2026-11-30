@@ -182,7 +182,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 
 | Code | Message |
 |---|---|
-| E0900 | OverPy text that cannot be read (bad character, escape or indentation) |
+| E0900 | OverPy text that cannot be read (bad character, escape, unknown `\&name;` string entity, or indentation) |
 | E0901 | OverPy syntax error (the message says what was expected) |
 | E0910 | a define expands into itself, or the defines expand into too much text (more than 2,000,000 expansions: a define that uses the one below it more than once grows exponentially) |
 | E0911 | a define given the wrong number of arguments |
@@ -230,12 +230,15 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0972 | a workshop setting's default is not a literal (OverPy refuses it too) |
 | E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` (runs JavaScript on the output), `#!translations`, `#!translateWithPlayerVar`, translated strings (`_("...")`, `t"..."`) |
 | E0974 | a lobby settings value OverRust cannot work out when compiling, a value of the wrong kind, a second `settings` block, or a settings file that cannot be read |
+| E0975 | a string prefix on a later string of joined literals (`"a" w"b"`): prefixes go on the first one and apply to all, as in OverPy |
+| E0976 | a `#!define` or `enum` declared twice without `#!allowMacroRedeclaration`, or a `macro` declared twice (OverPy refuses both) |
+| E0977 | `spacesForString`, `spacesForLength`, `strVisualLength` or `createCasedProgressBarIwt`: they need the widths of the game font's characters, which OverRust does not have |
 | W0901 | extensions without a `settings` block: they are not written (OverPy leaves them out too) |
 | W0902 | no longer reported (lobby settings are translated since 0.6) |
 | W0903 | unknown or misplaced annotation |
 | W0904 | `else if` (OverPy drops the condition), or unreachable code after `break` |
 | W0905 | an empty block or a `switch` without cases |
-| W0906 | a feature written in a simpler form (`compressed`, string prefixes) |
+| W0906 | a feature written in a simpler form (`compressed`, `compress`, `tabular` compression) |
 | W0907 | a file included again: it is not included twice |
 | W0908 | `elif` / `else` without an `if` before it: the block never runs |
 | W0909 | a `break` nested in an `if` inside a `switch`: OverPy writes `Else`, which leaves only that `if` |

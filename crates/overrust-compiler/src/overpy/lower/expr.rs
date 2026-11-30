@@ -117,6 +117,14 @@ impl Lower<'_> {
 
     /// An argument that must be a bare constant of enum `en`.
     fn literal_arg(&mut self, e: &ast::Expr, en: EnumId) -> ExprId {
+        // `HudPosition.ACTUALLY_LEFT` is `Left` with padding (see
+        // `enum_member`).
+        if let E::Member(obj, cn) = &e.k
+            && matches!(&obj.k, E::Name(n) if &**n == "HudPosition")
+            && &**cn == "ACTUALLY_LEFT"
+        {
+            self.actually_left = true;
+        }
         if let E::Member(obj, cn) = &e.k
             && let E::Name(_) = &obj.k
             && let Some(v) = self.n.variant(en, cn)
@@ -310,6 +318,11 @@ impl Lower<'_> {
 
     /// `E.MEMBER` of a user enum or an OverPy constant.
     pub(super) fn enum_member(&mut self, en: &str, name: &str, span: Span) -> Option<ExprId> {
+        // OverPy's `HudPosition.ACTUALLY_LEFT` is `Left`, and the HUD it
+        // positions is padded so that it really sits on the left.
+        if en == "HudPosition" && name == "ACTUALLY_LEFT" && !self.enums.contains_key(en) {
+            self.actually_left = true;
+        }
         if let Some(members) = self.enums.get(en).cloned() {
             let mut next = 0.0;
             for (m, v) in &members {
@@ -338,6 +351,11 @@ impl Lower<'_> {
                     });
                 }
                 next += 1.0;
+            }
+            // `enum Team:` adds members to a built-in enum, whose own
+            // members stay (`Team.1`).
+            if let Some(&(e, v)) = self.n.consts.get(&(en, name)).and_then(|c| c.first()) {
+                return Some(self.constant(e, v));
             }
             self.err("E0945", format!("`{en}` has no member `{name}`"), span);
             return Some(self.b.null());
@@ -480,7 +498,7 @@ impl Lower<'_> {
         for p in prefix.chars() {
             if p == 't' {
                 self.err("E0973", super::call::TRANSLATION, span);
-            } else if !matches!(p, 'f' | 'w' | 'b' | 'p') {
+            } else if !matches!(p, 'f' | 'w' | 'b' | 'p' | 'c') {
                 self.warn(
                     "W0906",
                     format!(
@@ -509,6 +527,13 @@ impl Lower<'_> {
                     text
                 }
             }
+        } else {
+            text
+        };
+        let cased_text;
+        let text = if prefix.contains('c') {
+            cased_text = cased(text);
+            cased_text.as_str()
         } else {
             text
         };
@@ -627,6 +652,33 @@ impl Lower<'_> {
 /// OverPy's `b"..."`: the first character that has a capital Greek
 /// look-alike is replaced by it (`b"hello"` is `Ηello`), as observed with
 /// `bench/opy_eval.js`. `None` when no character has one.
+/// The `c` prefix: each lowercase Latin letter becomes a look-alike the
+/// game does not uppercase (the mapping OverPy 9.7 writes, observed).
+/// Format fields (`{0}`) are kept.
+fn cased(text: &str) -> String {
+    const LOOK_ALIKES: [char; 26] = [
+        '\u{1ea1}', '\u{1e05}', '\u{188}', '\u{1e0d}', '\u{1eb9}', '\u{192}', '\u{1e5}', '\u{4bb}',
+        '\u{456}', '\u{458}', '\u{1e33}', 'I', '\u{1e43}', '\u{1e47}', '\u{3bf}', '\u{1e57}',
+        '\u{1eb}', '\u{1e5b}', '\u{455}', '\u{1e6d}', '\u{3c5}', '\u{3bd}', '\u{1e89}', '\u{4b3}',
+        '\u{1ef5}', '\u{1e93}',
+    ];
+    let mut field = false;
+    text.chars()
+        .map(|c| {
+            match c {
+                '{' => field = true,
+                '}' => field = false,
+                _ => {}
+            }
+            if !field && c.is_ascii_lowercase() {
+                LOOK_ALIKES[(c as u8 - b'a') as usize]
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
 fn big_letter(text: &str) -> Option<String> {
     let map = |c: char| -> Option<char> {
         Some(match c.to_ascii_lowercase() {

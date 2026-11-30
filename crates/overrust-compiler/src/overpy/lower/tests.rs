@@ -683,3 +683,146 @@ fn x_equals_x_op_y_is_one_modify_as_overpy_writes_it() {
         assert!(t.contains(line), "{line}\n{t}");
     }
 }
+
+#[test]
+fn joined_strings_take_the_first_prefix() {
+    // Observed: `f"a{y}" "b{z}"` formats both fields, `w"ab" "cd"` widens
+    // all four letters, and a prefix on a later literal is refused.
+    let t = rule("    x = f\"a{y}\" \"b{x}\"\n    x = w\"ab\" \"cd\"\n");
+    assert!(
+        t.contains("Custom String(\"a{0}b{1}\", Global Variable(y), Global Variable(x))"),
+        "{t}"
+    );
+    assert!(
+        t.contains("Custom String(\"\u{ff41}\u{ff42}\u{ff43}\u{ff44}\""),
+        "{t}"
+    );
+    let (_, d) = compile(&[(
+        "main.opy",
+        "globalvar x\nrule \"r\":\n    x = \"a\" w\"b\"\n",
+    )]);
+    assert!(d.list.iter().any(|x| x.code == "E0975"), "{d:?}");
+}
+
+#[test]
+fn case_sensitive_strings_use_overpy_look_alikes() {
+    let t = rule("    x = c\"Score: {}\".format(y)\n    x = c\"lz AZ 09\"\n");
+    assert!(
+        t.contains("Custom String(\"S\u{188}\u{3bf}\u{1e5b}\u{1eb9}: {0}\", Global Variable(y))"),
+        "{t}"
+    );
+    assert!(t.contains("Custom String(\"I\u{1e93} AZ 09\""), "{t}");
+}
+
+#[test]
+fn string_entities_are_the_published_names() {
+    let t = rule("    x = \"\\&black_square;\\&fullwidth_space;\\&zero_width_space;\"\n");
+    assert!(
+        t.contains("Custom String(\"\u{25a0}\u{3000}\u{ad}\""),
+        "{t}"
+    );
+    let (_, d) = compile(&[(
+        "main.opy",
+        "globalvar x\nrule \"r\":\n    x = \"\\&no_such_name;\"\n",
+    )]);
+    assert!(d.has_errors(), "{d:?}");
+}
+
+#[test]
+fn enum_lengths_arrays_and_built_in_extensions() {
+    let t = ok(
+        "enum Phase:\n    A = 1\n    B\n    C\nenum Team:\n    HUMANS = Team.2\nglobalvar x\nrule \"r\":\n    \
+         x = len(Phase)\n    x = Phase.toArray()\n    x = Team.HUMANS\n    x = Team.1\n",
+    );
+    assert!(t.contains("Set Global Variable(x, 3)"), "{t}");
+    assert!(t.contains("Set Global Variable(x, Array(1, 2, 3))"), "{t}");
+    assert!(t.contains("Set Global Variable(x, Team 2)"), "{t}");
+    assert!(t.contains("Set Global Variable(x, Team 1)"), "{t}");
+}
+
+#[test]
+fn redeclarations_follow_overpy() {
+    let errs = |src: &str| {
+        let (_, d) = compile(&[("main.opy", src)]);
+        d.list.iter().filter(|x| x.code == "E0976").count()
+    };
+    let body = "globalvar x\nrule \"r\":\n    x = L\n";
+    assert_eq!(errs(&format!("#!define L 1\n#!define L 2\n{body}")), 1);
+    assert_eq!(
+        errs(&format!(
+            "#!allowMacroRedeclaration\n#!define L 1\n#!define L 2\n{body}"
+        )),
+        0
+    );
+    assert_eq!(
+        errs(&format!(
+            "#!allowMacroRedeclaration\nmacro L = 1\nmacro L = 2\n{body}"
+        )),
+        1
+    );
+    assert_eq!(
+        errs("enum E:\n    A\nenum E:\n    A\nrule \"r\":\n    wait()\n"),
+        1
+    );
+    let t = ok(&format!(
+        "#!allowMacroRedeclaration\n#!define L 1\n#!define L 2\n{body}"
+    ));
+    assert!(t.contains("Set Global Variable(x, 2)"), "{t}");
+}
+
+#[test]
+fn split_dict_array_and_tabular_assign_columns() {
+    let t = rule(
+        "    splitDictArray({hero: x, length: y}, [{hero: Hero.ANA, length: 3}, {length: 8, hero: Hero.SOLDIER}, {hero: Hero.HAMMOND}])\n    \
+         tabular([x, y], [1, 2, 3, 4])\n",
+    );
+    assert!(
+        t.contains(
+            "Set Global Variable(x, Array(Hero(Ana), Hero(Soldier: 76), Hero(Wrecking Ball)))"
+        ),
+        "{t}"
+    );
+    assert!(
+        t.contains("Set Global Variable(y, Array(3, 8, Null))"),
+        "{t}"
+    );
+    assert!(t.contains("Set Global Variable(x, Array(1, 3))"), "{t}");
+    assert!(t.contains("Set Global Variable(y, Array(2, 4))"), "{t}");
+}
+
+#[test]
+fn actually_left_huds_get_overpy_padding() {
+    // Observed: `Left`, and 125 + 45 em spaces after the subtext.
+    let t = rule(
+        "    hudHeader(getAllPlayers(), \"H\", HudPosition.ACTUALLY_LEFT)\n    \
+         hudSubtext(getAllPlayers(), x, location=HudPosition.ACTUALLY_LEFT, sortOrder=2)\n    \
+         hudHeader(text=\"T\")\n",
+    );
+    let pad = format!(
+        "Custom String(\"{}{{0}}\", Custom String(\"{}\"))",
+        "\u{2003}".repeat(125),
+        "\u{2003}".repeat(45)
+    );
+    assert!(
+        t.contains(&format!("Custom String(\"H\"), Null, {pad}, Left")),
+        "{t}"
+    );
+    assert!(
+        t.contains(&format!(
+            "Custom String(\"{{0}}{{1}}\", Global Variable(x), {pad}), Left, 2"
+        )),
+        "{t}"
+    );
+    assert!(
+        t.contains(
+            "Create HUD Text(All Players(All Teams), Custom String(\"T\"), Null, Null, Left"
+        ),
+        "{t}"
+    );
+}
+
+#[test]
+fn texture_ids_are_written_in_full_with_setup_tags() {
+    let t = ok("#!setupTags\nglobalvar x\nrule \"r\":\n    x = \"<tx2DD21> <tx>\"\n");
+    assert!(t.contains("txC0000000002DD21> <tx>"), "{t}");
+}

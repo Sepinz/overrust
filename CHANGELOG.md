@@ -9,6 +9,24 @@ version may change the language.
 
 ### OverPy compatibility
 
+* A compatibility matrix, `docs/overpy-matrix.md`: every feature of
+  OverPy's documentation with its status, how many corpus projects use it
+  (`bench/opy_usage.py`) and its conformance snippets. The snippets
+  (`bench/opy_snippets.txt`, 144, our own text) now cover every
+  documented feature, and `tests/overpy_snippets.rs` checks them without
+  OverPy.
+* Newly compatible, each checked against OverPy's output: joined string
+  literals take the first one's prefixes (a later prefix is E0975);
+  `c"..."` strings; `\&name;` string entities (the published names);
+  well-formed `<fg>`/`<tx>` tags only, and short texture ids written in
+  full; `len(Enum)`, `Enum.toArray()` and extending built-in enums;
+  `#!allowMacroRedeclaration` (a redeclared `#!define` or `enum` is E0976
+  without it, a redeclared `macro` always); `splitDictArray` and
+  `tabular`; HUD keyword arguments and `HudPosition.ACTUALLY_LEFT`;
+  `compress`/`decompressNumbers`/`decompressVectors` (plain arrays,
+  W0906).
+* `spacesForString`, `spacesForLength`, `strVisualLength` and
+  `createCasedProgressBarIwt` are refused with E0977, which says why.
 * The OverPy corpus has a provenance manifest, `bench/opy_corpus.tsv`:
   each project's repository, pinned commit, licence and licence-file hash.
   Only licensed projects (or ones whose authors allow compatibility

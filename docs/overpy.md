@@ -50,6 +50,10 @@ verified: the probe compiles it and checks the Workshop name it produces.
 
 ## Compatibility inventory
 
+The full checklist, one row per feature of OverPy's documentation with
+the conformance tests for each, is the [compatibility
+matrix](overpy-matrix.md).
+
 **Supported** means the result matches OverPy's output in behaviour, as
 checked by the differential tests below. **Partial** means it compiles,
 with the difference stated. **Unsupported** means it is reported as an
@@ -68,7 +72,10 @@ error, with the reason.
 * `#!setupTags` and `#!setupTx` (the same thing, observed).
 * String prefixes `f`, `w` (fullwidth), `b` (big letters: the first
   letter that has a larger look-alike is replaced, as OverPy does; E0948
-  if there is none) and `p` (plain).
+  if there is none), `c` (case-sensitive: lowercase letters become the
+  look-alikes OverPy writes) and `p` (plain). Joined literals take the
+  first one's prefixes; a prefix on a later one is an error (E0975), as
+  in OverPy.
 * Variable declarations:
   * `globalvar`, `playervar` and `subroutine`, with or without an
     explicit index;
@@ -115,6 +122,13 @@ error, with the reason.
   * `w"..."` (full width, spaces as U+2001, fields kept);
   * `l"..."` and `l"...".format()` (the game's localized strings);
   * `#!setupTags` (`<fg…>` / `<tx…>` tags, with OverPy's setup rule).
+    Only well-formed tags are rewritten, and a texture id shorter than 14
+    digits is written in full (`<tx2DD21>` is `<txC0000000002DD21>`), as
+    OverPy does;
+  * `\&name;` string entities, for the names OverPy's documentation and
+    public programs use (`black_square`, `fullwidth_space`,
+    `zero_width_space`). OverPy's full list is not published, so any
+    other name is an error (E0900), as an unknown one is in OverPy.
 * Every Workshop action and value under its OverPy name, with OverPy's
   default arguments. This includes:
   * member forms (`eventPlayer.setHealth(...)`);
@@ -136,7 +150,16 @@ error, with the reason.
   * `getRealPlayersInRadius`, `getRealClosestPlayer`,
     `.getRealPlayerClosestToReticle`.
 * User enums: members with and without values, and members that refer to
-  other members.
+  other members; `len(E)` and `E.toArray()`; an enum named like a
+  built-in one (`enum Team:`) adds members to it.
+* `#!allowMacroRedeclaration`: without it, a `#!define` or `enum` given
+  twice is an error (E0976); with it, the later one wins. A `macro` given
+  twice is always an error. All as in OverPy.
+* `splitDictArray({...}, [...])` and `tabular([...], [...])`.
+* `hudHeader`/`hudSubheader`/`hudSubtext` keyword arguments (`visibleTo`,
+  `text`, `location`, `sortOrder`, `color`, `reevaluation`,
+  `specVisibility`), and `HudPosition.ACTUALLY_LEFT` (`Left`, with
+  OverPy's padding after the subtext).
 * Macros: value macros, block macros and member macros
   (`macro Player.name(...)` using `self`).
 * Preprocessor:
@@ -183,7 +206,8 @@ error, with the reason.
 | `a not b` (an operator missing before `not`, often across a `\` line break) | OverPy drops `a` and reads `not b`. OverRust does the same, so the program behaves the same, and warns (W0913). |
 | A HUD with no text (`hudSubtext(p, "")`) | OverPy writes a `""` HUD text as null and leaves out a HUD with no text. OverRust does the same, so the program behaves the same, and warns (W0914). |
 | `#!optimizeForSize`, `#!optimizeStrict`, `#!disableOptimizations`, `#!suppressWarnings`, `#!debugElementCount`, `#!replace0By…`, `#!rulePrefixTemplate`, … | Ignored: they change only how OverPy writes its output, and the OverRust optimiser and `--goal` make those choices. A directive OverPy does not know is ignored with warning W0911 (OverPy refuses it). |
-| `c"..."` string prefix | Written as a plain string (warning W0906). |
+| `compress(...)`, `decompressNumbers`, `decompressVectors` | `compress` gives the plain array (warning W0906), and the decompressions give it back, so a value goes through the pair unchanged. |
+| `#!rulePrefixTemplate`, `@NewPage` | Ignored: they change only rule names and the editor's page layout. |
 | `elif` / `else` with no `if` before it | OverPy writes a bare `Else If` / `Else` there. OverRust assumes the game jumps over it to its `End`, leaves the block out, and warns (W0908; W0705 when reading such Workshop text). The game does: check A14 (`verify/lone-else.ow`) passed. |
 | Element totals | Usually lower than OverPy's (see the table below). Some programs come out larger, mostly through extra string fields. |
 
@@ -198,6 +222,7 @@ error, with the reason.
 | `Texture.NAME` | OverPy writes a `<TX...>` tag from its own table of ids, which OverRust does not have (E0949). Write the tag in a string with `#!setupTags`, e.g. `"<TXC00000000020AF8>"`. |
 | `Gamemode.__removed_from_ow2__` and the other `__removed_from_ow2__` constants | OverPy writes `Game Mode(  removed from ow2  )`, which is not a Workshop constant. |
 | Names made by `__script__` | They exist only when the script runs (see `__script__`). |
+| `spacesForString`, `spacesForLength`, `strVisualLength`, `createCasedProgressBarIwt` | They work from the widths of the game font's characters, a table OverPy has and OverRust does not (E0977). |
 
 ## Differential testing
 

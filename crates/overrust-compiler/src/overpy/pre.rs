@@ -53,6 +53,9 @@ pub struct Options {
     /// Directives that change only OverPy's own output and that the
     /// OverRust pipeline replaces (`#!optimizeForSize`, ...).
     pub ignored: Vec<(String, Span)>,
+    /// `#!define`s given a second time: OverPy refuses them unless the
+    /// program has `#!allowMacroRedeclaration` (observed).
+    pub redefined: Vec<(Box<str>, Span)>,
 }
 
 pub struct Output {
@@ -595,6 +598,9 @@ impl Pre<'_, '_> {
         } else {
             &mut self.defines
         };
+        if table.contains_key(&name) {
+            self.options.redefined.push((name.clone(), span));
+        }
         table.insert(name, Define { params, body: toks });
     }
 }

@@ -1293,13 +1293,28 @@ impl Parser<'_> {
             parts.push((prefix, text, raw, raw_lo, fields, self.span()));
             self.bump();
         }
-        let is_f = |p: &str| p.contains(['f', 'F']);
-        let any_f = parts.iter().any(|p| is_f(&p.0));
+        // The first string's prefixes apply to the whole joined string, and
+        // OverPy refuses prefixes on the others (observed in 9.7).
+        for (p, _, _, _, _, span) in &parts[1..] {
+            if !p.is_empty() {
+                self.diags.push(
+                    Diagnostic::error(
+                        "E0975",
+                        format!("the prefix `{p}` must be on the first of the joined strings"),
+                        *span,
+                    )
+                    .with_help(
+                        "prefixes apply to the whole joined string: move it to the first one",
+                    ),
+                );
+            }
+        }
+        let any_f = parts[0].0.contains(['f', 'F']);
         let mut prefix: String = parts[0].0.replace(['f', 'F'], "");
         let mut text = String::new();
         let mut fargs = Vec::new();
-        for (p, t, raw, raw_lo, fields, span) in &parts {
-            if is_f(p) {
+        for (_, t, raw, raw_lo, fields, span) in &parts {
+            if any_f {
                 self.fstring(
                     raw,
                     *raw_lo,
@@ -1308,8 +1323,6 @@ impl Parser<'_> {
                     &mut text,
                     &mut fargs,
                 );
-            } else if any_f {
-                text.push_str(&t.replace('{', "{{").replace('}', "}}"));
             } else {
                 text.push_str(t);
             }
@@ -1444,8 +1457,9 @@ mod tests {
         let E::Str { text, fargs, .. } = e.k else {
             panic!()
         };
-        assert_eq!(&*text, "a{}b{{c}}{{d}}");
-        assert_eq!(fargs.len(), 1);
+        // The first string's `f` applies to the joined one (OverPy 9.7).
+        assert_eq!(&*text, "a{}b{{c}}{}");
+        assert_eq!(fargs.len(), 2);
     }
 
     #[test]

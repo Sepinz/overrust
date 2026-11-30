@@ -12,6 +12,19 @@
 
 use overrust_syntax::{Diagnostic, Diagnostics, Span};
 
+/// The string entities (`\&name;`) OverRust knows, and their characters
+/// as OverPy 9.7 writes them (observed: `zero_width_space` is the soft
+/// hyphen, as `\z` is).
+const ENTITIES: [(&str, char); 3] = [
+    ("black_square", '\u{25a0}'),
+    ("fullwidth_space", '\u{3000}'),
+    ("zero_width_space", '\u{ad}'),
+];
+
+fn string_entity(name: &str) -> Option<char> {
+    ENTITIES.iter().find(|(n, _)| *n == name).map(|&(_, c)| c)
+}
+
 /// The `{...}` fields of an f-string's raw text, as byte ranges of their
 /// contents (`{{` and `}}` are escapes, not fields).
 pub fn fstring_fields(raw: &str) -> Vec<(usize, usize)> {
@@ -513,6 +526,33 @@ impl Lexer<'_> {
             text.push(c);
             self.pos += 2;
             return;
+        }
+        if next == b'&' {
+            // `\&name;`: a named character. OverPy's own list is not
+            // published; these are the names its documentation and public
+            // programs use, each checked against its output.
+            let rest = &self.src[self.pos + 2..];
+            let end = rest
+                .find(|c: char| !(c == '_' || c.is_ascii_alphanumeric()))
+                .unwrap_or(rest.len());
+            if rest[end..].starts_with(';') {
+                let name = &rest[..end];
+                let lo = self.pos;
+                self.pos += 2 + end + 1;
+                match string_entity(name) {
+                    Some(c) => text.push(c),
+                    None => self.error(
+                        lo,
+                        self.pos,
+                        format!(
+                            "unknown string entity `\\&{name};` (known: {}); \
+                             write the character itself or `\\uHHHH`",
+                            ENTITIES.map(|(n, _)| n).join(", ")
+                        ),
+                    ),
+                }
+                return;
+            }
         }
         if next == b'\n' {
             // A backslash-newline inside a string continues it.

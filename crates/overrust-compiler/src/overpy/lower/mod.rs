@@ -70,6 +70,9 @@ pub struct Lower<'a> {
     rule_conds: Vec<ast::Expr>,
     /// `#!setupTags` is on.
     setup_tags: bool,
+    /// `HudPosition.ACTUALLY_LEFT` was read in the current statement: a
+    /// HUD it positions gets OverPy's padding (see `push_action`).
+    actually_left: bool,
 }
 
 /// Default variable names: `A`…`Z`, then `AA`…`DX` (indices 0…127).
@@ -112,9 +115,10 @@ pub fn lower(
         in_loop: 0,
         rule_conds: Vec::new(),
         setup_tags: options.setup_tags,
+        actually_left: false,
     };
     let _ = sm;
-    l.declarations(items);
+    l.declarations(items, options);
     if options.setup_tags {
         l.declare_var(false, tags::VAR, None, Span::new(0, 0));
     }
@@ -345,7 +349,12 @@ impl Lower<'_> {
         out
     }
 
-    fn declarations(&mut self, items: &[Item]) {
+    fn declarations(&mut self, items: &[Item], options: &PreOptions) {
+        let mut redeclared: Vec<(String, Span)> = options
+            .redefined
+            .iter()
+            .map(|(n, sp)| (format!("`#!define {n}`"), *sp))
+            .collect();
         // Explicit indices first, so that undeclared slots are known.
         for it in items {
             match it {
@@ -381,8 +390,14 @@ impl Lower<'_> {
                 Item::Def { name, span, .. } if !self.subs.contains_key(name) => {
                     self.declare_sub(name, None, *span)
                 }
-                Item::Enum { name, members, .. } => {
-                    self.enums.insert(name.clone(), members.clone());
+                Item::Enum {
+                    name,
+                    members,
+                    span,
+                } => {
+                    if self.enums.insert(name.clone(), members.clone()).is_some() {
+                        redeclared.push((format!("enum `{name}`"), *span));
+                    }
                 }
                 Item::Macro {
                     receiver,
@@ -391,14 +406,41 @@ impl Lower<'_> {
                     defaults,
                     body,
                     span,
-                } => self.macros.entry(name.clone()).or_default().push(Macro {
-                    receiver: receiver.clone(),
-                    params: params.clone(),
-                    body: body.clone(),
-                    span: *span,
-                    defaults: defaults.clone(),
-                }),
+                } => {
+                    let all = self.macros.entry(name.clone()).or_default();
+                    if all.iter().any(|m| m.receiver == *receiver) {
+                        // OverPy refuses this even with
+                        // `#!allowMacroRedeclaration` (observed).
+                        self.diags.push(
+                            Diagnostic::error(
+                                "E0976",
+                                format!("the macro `{name}` is already declared"),
+                                *span,
+                            )
+                            .with_help("give the macro another name, or use `#!define` with `#!allowMacroRedeclaration`"),
+                        );
+                    }
+                    all.push(Macro {
+                        receiver: receiver.clone(),
+                        params: params.clone(),
+                        body: body.clone(),
+                        span: *span,
+                        defaults: defaults.clone(),
+                    });
+                }
                 _ => {}
+            }
+        }
+        let allowed = options
+            .ignored
+            .iter()
+            .any(|(d, _)| d == "allowMacroRedeclaration");
+        if !allowed {
+            for (what, span) in redeclared {
+                self.diags.push(
+                    Diagnostic::error("E0976", format!("{what} is declared a second time"), span)
+                        .with_help("add `#!allowMacroRedeclaration` to let the later one replace it, as OverPy does"),
+                );
             }
         }
     }
@@ -742,6 +784,7 @@ impl Lower<'_> {
     }
 
     fn stmt(&mut self, s: &ast::Stmt, out: &mut Vec<Stmt>, first: bool) {
+        self.actually_left = false;
         match &s.k {
             S::Expr(e) => self.expr_stmt(e, out),
             S::Assign { target, op, value } => self.assign(target, op, value, s.span, out),
