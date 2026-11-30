@@ -211,10 +211,17 @@ in-game event check is pending, see "Needs in-game verification"._
 * Against Rust's semantics: `tests/differential.rs` generates random
   two-rule programs (assignments whose index and value call functions,
   arrays copied and changed, `for` over arrays the body changes,
-  functions that change globals, waits between rules) and runs each the
-  way Rust would in a model interpreter; the simulator must show the same
-  values in every optimisation mode. 5,000 programs pass; the build
-  before these fixes failed about one program in seven.
+  functions that change globals, waits between rules, `break` and
+  `continue` in nested branches, `loop`, subroutine calls, `match`
+  expressions and 2D arrays) and runs each the way Rust would in a model
+  interpreter; the simulator must show the same values in every
+  optimisation mode. 20,000 programs pass; the build before the first
+  fixes failed about one program in seven, and the build before the
+  nested `continue` fix fails 8 of 2,000.
+* Arguments the game keeps evaluating (HUDs, effects, `chase_*`,
+  `wait_until`) are checked to stay live reads
+  (`tests/behaviour/live.ovr`), and nested `continue` and `break`
+  against hand-computed values (`tests/behaviour/control.ovr`).
 * `for global i in a..b` and `for p.i in a..b` count in a declared
   variable; `e as T` casts; `r#loop()` names keyword-named actions.
 * Tests: unit tests, golden tests (programs, experimental output, pinning,

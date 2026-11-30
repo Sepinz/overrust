@@ -196,7 +196,11 @@ it runs, so the compiler keeps this order itself:
 
 None of this costs anything in an expression whose operands make no such
 calls. Arguments of actions the game keeps re-evaluating (HUD text,
-effects; see below) stay live reads, as they must.
+effects, `chase_*`, the condition of `wait_until`; see below) stay live
+reads, as they must: a call with statements in one runs those statements
+once, before the action, and the rest of the argument is not copied to a
+temporary, so it reads the current values each time the game evaluates
+it.
 
 ## Locals and variable slots
 

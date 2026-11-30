@@ -372,6 +372,12 @@ impl<'a> Lowerer<'a> {
             next = 1;
         }
         let mut arr_ty = recv.map(|r| r.1);
+        // The game keeps evaluating these arguments: nothing in them is
+        // copied to a temporary (see `live_args`).
+        let live = is_action && reevaluates(f);
+        if live {
+            self.live_args += 1;
+        }
         for a in args {
             let idx = match a.name {
                 Some(nm) => {
@@ -464,6 +470,9 @@ impl<'a> Lowerer<'a> {
                 self.settle_slots(&mut m, &mut slots, &mut extra);
             }
             slots[idx] = Some(lowered);
+        }
+        if live {
+            self.live_args -= 1;
         }
         let mut out: Vec<ExprId> = Vec::with_capacity(n + extra.len());
         let mut tys: Vec<Type> = Vec::with_capacity(n);
@@ -1172,9 +1181,10 @@ impl Lowerer<'_> {
 }
 
 /// True for actions whose arguments the game may re-evaluate after the
-/// action ran (HUDs, in-world text, effects, beams, chase/start actions).
+/// action ran (HUDs, in-world text, effects, beams, chase/start actions),
+/// and `wait_until`, whose condition it evaluates until it holds.
 fn reevaluates(f: &overrust_catalog::Func) -> bool {
-    f.reevaluates()
+    f.reevaluates() || f.ident == "wait_until"
 }
 
 /// True if `s` is an `if` whose every branch is a single expression and

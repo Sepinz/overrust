@@ -14,8 +14,10 @@ version may change the language.
   `g + bump()`, where `bump` changes `g`, used the new `g` on the left,
   and `cond && f()`, `if c { f() } else { x }` and `match` arms ran `f`
   even when not taken. Expressions are now evaluated as in Rust (see
-  "Evaluation order" in the language guide). Programs without such calls
-  compile exactly as before.
+  "Evaluation order" in the language guide). Arguments the game keeps
+  evaluating (HUDs, effects, `chase_*`, `wait_until`) are left as live
+  reads, as before. Programs without such calls compile exactly as
+  before.
 * **An expression function reading a random argument twice** drew it
   twice (`fn zero(x) -> Number { x - x }` on `random_real(0, 10)` was
   not 0). It is drawn once; in conditions and closures it is E0460.
@@ -41,6 +43,10 @@ version may change the language.
   the body never ended the loop. It runs over the array as it was.
 * **A closure's element passed to an expression function with a closure
   of its own** read the inner closure's element. This is now E0406.
+* **`continue` in an `if` inside another branch ran the rest of the loop
+  body anyway.** In `match k { 0 => {} _ => { if c { continue; } } }
+  rest`, and likewise for an `if` nested in an `if` or `else`, `rest` ran
+  after the `continue`.
 
 ## [0.2.0] - 2026-11-30
 

@@ -141,7 +141,7 @@ impl Lowerer<'_> {
     /// `e` as it was at `m`: if the statements emitted since could change
     /// it, it is computed into a local just before them.
     pub(crate) fn settle(&mut self, m: &mut Mark, e: ExprId, ty: Type) -> ExprId {
-        if self.since(m).is_empty() {
+        if self.live_args > 0 || self.since(m).is_empty() {
             return e;
         }
         let fx = Effects::of(self.sp, &self.b, self.since(m));
