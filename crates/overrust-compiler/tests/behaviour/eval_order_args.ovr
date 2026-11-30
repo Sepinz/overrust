@@ -1,0 +1,296 @@
+//! Evaluation order, adversarial cases: arguments that an inlined
+//! function would move, drop, repeat or delay. Rust evaluates every
+//! argument once, before the body runs, whatever the body does with it; an
+//! inliner that substitutes the argument's expression into the body breaks
+//! that when the body uses it in a branch, a closure, a loop or not at all.
+//! Run in the simulator in every optimisation mode (tests/simulate.rs);
+//! each check is what Rust computes, worked out by hand.
+//!
+//! `g` is reset to 10 before each check. `bump()` adds 1 to `g` and
+//! returns 100; `next()` adds 1 and returns the new `g`; `bump_true()`
+//! adds 1 and returns true.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global ten: Number = 0;
+global one: Number = 0;
+global yes: Bool = false;
+global nope: Bool = true;
+
+global g: Number = 0;
+global arr: Array<Number> = [];
+global n: Number = 0;
+global hits: Number = 0;
+global box: Pt = Pt { x: 0, y: 0 };
+
+const EXPECTED: Number = 28;
+
+struct Pt {
+    x: Number,
+    y: Number,
+}
+
+impl Pt {
+    /// Adds 1 to its own `x` and returns the new value.
+    fn advance(&mut self) -> Number {
+        self.x += 1;
+        self.x
+    }
+}
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn reset() {
+    g = ten;
+    hits = 0;
+}
+
+fn bump() -> Number {
+    g += one;
+    100
+}
+
+fn next() -> Number {
+    g += one;
+    g
+}
+
+fn bump_true() -> Bool {
+    g += one;
+    yes
+}
+
+fn bump_false() -> Bool {
+    g += one;
+    nope
+}
+
+// Expression functions (no statements): inlined into the expression.
+
+fn five(_x: Number) -> Number {
+    5
+}
+
+fn pick(c: Bool, x: Number) -> Number {
+    if c { x } else { 0 }
+}
+
+fn both(a: Bool, b: Bool) -> Bool {
+    a && b
+}
+
+fn either(a: Bool, b: Bool) -> Bool {
+    a || b
+}
+
+fn over(x: Number) -> Number {
+    arr.filter(|e| e > x).len()
+}
+
+fn doubled_all(x: Number) -> Array<Number> {
+    arr.map(|e| e + x)
+}
+
+fn any_is(x: Number) -> Bool {
+    arr.any(|e| e == x)
+}
+
+fn by_match(x: Number) -> Number {
+    let r = match x {
+        11 => 1,
+        12 => 2,
+        _ => 3,
+    };
+    r
+}
+
+fn text(x: Number) -> String {
+    format!("{} {}", x, x)
+}
+
+fn minus_g(x: Number) -> Number {
+    x - g
+}
+
+fn g_minus(x: Number) -> Number {
+    g - x
+}
+
+// Functions with statements.
+
+fn five_s(_x: Number) -> Number {
+    hits += 1;
+    5
+}
+
+fn loop_sum(x: Number) -> Number {
+    let mut t = 0;
+    for i in 0..3 {
+        t += x;
+    }
+    t
+}
+
+fn early(c: Bool, x: Number) -> Number {
+    if c {
+        return 0;
+    }
+    x
+}
+
+fn while_count(x: Number) -> Number {
+    let mut k = 0;
+    while k < 3 {
+        k += 1;
+    }
+    k + x - x
+}
+
+/// Reads `g` after its own statements have changed it.
+fn g_after(x: Number) -> Number {
+    g += one;
+    x + g
+}
+
+#[subroutine(global)]
+fn sub_five(_x: Number) -> Number {
+    5
+}
+
+#[subroutine(global)]
+fn sub_g_plus(x: Number) -> Number {
+    x + g
+}
+
+rule "Setup" {
+    ten = 10;
+    one = 1;
+    yes = true;
+    nope = false;
+}
+
+rule "Dropped and moved arguments" {
+    wait(0.1);
+    reset();
+    check(five(bump()) == 5 && g == 11, "unused argument still runs");
+    reset();
+    check(pick(nope, bump()) == 0 && g == 11, "argument used only in a branch not taken");
+    reset();
+    check(pick(yes, next()) == 11 && g == 11, "argument used in a branch taken");
+    reset();
+    check(!both(nope, bump_true()) && g == 11, "argument on the right of && runs");
+    reset();
+    check(either(yes, bump_false()) && g == 11, "argument on the right of || runs");
+    reset();
+    check(five_s(bump()) == 5 && g == 11 && hits == 1, "unused argument, function with statements");
+    reset();
+    check(early(yes, bump()) == 0 && g == 11, "argument after an early return");
+    reset();
+    check(sub_five(bump()) == 5 && g == 11, "unused subroutine argument");
+}
+
+rule "Repeated arguments" {
+    wait(0.2);
+    reset();
+    arr = [10, 11, 12, 13];
+    check(over(next()) == 2 && g == 11, "argument in a closure: evaluated once");
+    reset();
+    arr = [1, 2];
+    let m = doubled_all(next());
+    check(m[0] == 12 && m[1] == 13 && g == 11, "argument in a map closure");
+    reset();
+    arr = [11, 99];
+    check(any_is(next()) && g == 11, "argument in an any closure");
+    reset();
+    check(by_match(next()) == 1 && g == 11, "match on an argument");
+    reset();
+    check(text(next()) == "11 11" && g == 11, "argument formatted twice");
+    reset();
+    check(loop_sum(next()) == 33 && g == 11, "argument in a loop");
+    reset();
+    check(while_count(next()) == 3 && g == 11, "argument beside a while loop");
+}
+
+rule "Arguments and globals" {
+    wait(0.3);
+    reset();
+    check(minus_g(next()) == 0 && g == 11, "argument, then the global it changed");
+    reset();
+    check(g_minus(next()) == 0, "global in the body after the argument");
+    reset();
+    check(g_after(g) == 21 && g == 11, "argument read before the body changes the global");
+    reset();
+    check(sub_g_plus(next()) == 22 && g == 11, "subroutine reads the global after its argument");
+    reset();
+    check(g + sub_g_plus(bump()) == 121, "operand before a subroutine call with a side effect");
+    reset();
+    check(sub_g_plus(bump()) + g == 122, "operand after a subroutine call");
+}
+
+rule "Control flow conditions" {
+    wait(0.4);
+    reset();
+    n = 0;
+    loop {
+        if next() >= 13 {
+            break;
+        }
+        n += 1;
+    }
+    check(n == 2 && g == 13, "loop condition once per test");
+    reset();
+    n = 0;
+    for i in 0..next() - 8 {
+        n += 1;
+    }
+    check(n == 3 && g == 11, "range bound once");
+    reset();
+    n = 0;
+    if bump_false() {
+        n = 1;
+    } else {
+        if bump_true() {
+            n = 2;
+        }
+    }
+    check(n == 2 && g == 12, "nested if conditions in order, once each");
+    reset();
+    let r = match next() {
+        12 => 1,
+        11 => 2,
+        _ => 3,
+    };
+    check(r == 2 && g == 11, "match scrutinee once");
+}
+
+rule "Structs" {
+    wait(0.5);
+    reset();
+    box = Pt { x: 1, y: 0 };
+    let r = box.x + box.advance();
+    check(r == 3 && box.x == 2, "field read before a method that changes it");
+    reset();
+    box = Pt { x: 1, y: 0 };
+    let r = box.advance() + box.x;
+    check(r == 4, "field read after the method");
+    reset();
+    box = Pt { x: 1, y: 0 };
+    box.y = box.advance();
+    check(box.x == 2 && box.y == 2, "field assigned from a method on the same struct");
+}
+
+rule "Report" {
+    wait(0.8);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}
