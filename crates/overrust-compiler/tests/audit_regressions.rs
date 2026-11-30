@@ -342,3 +342,26 @@ fn exponential_inlining_stops_at_a_budget() {
     assert!(!e0501.is_empty(), "{:?}", c.diags.list);
     assert!(c.diags.list.len() < 10, "{:?}", c.diags.list);
 }
+
+/// The analyses that decide whether a loop copies its array visit each
+/// function once, however often the call graph rejoins: a chain of 25
+/// diamonds (`f` calls `a` and `b`, both call the next `f`) is answered
+/// at once, then the inlining budget refuses the program.
+#[test]
+fn a_loop_over_rejoining_calls_is_analysed_once_per_function() {
+    let mut text = String::from("global g: Number = 0;\nglobal arr: Array<Number> = [];\n");
+    for i in 0..25 {
+        let n = i + 1;
+        text += &format!(
+            "fn f{i}(x: Number) -> Number {{ a{i}(x) + b{i}(x) }}\n\
+             fn a{i}(x: Number) -> Number {{ f{n}(x) }}\n\
+             fn b{i}(x: Number) -> Number {{ f{n}(x) + 1 }}\n"
+        );
+    }
+    text += "fn f25(x: Number) -> Number { x }\n\
+             rule \"t\" { for v in arr { g = f0(v); wait(0.1); } }\n";
+    let start = std::time::Instant::now();
+    let (c, _) = compile_str("t.ovr", &text, Options::default());
+    assert!(start.elapsed().as_secs() < 5, "took {:?}", start.elapsed());
+    assert!(c.diags.list.iter().any(|d| d.code == "E0501"), "{:?}", c.diags.list);
+}
