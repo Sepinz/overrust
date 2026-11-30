@@ -388,6 +388,22 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
 
 ### Fixed
 
+* **`push` of an array onto an array of arrays** appended its elements one
+  by one (`grid.push(row)` on `[[1, 2]]` gave length 3, not 2), because
+  `Append To Array` flattens an array argument. The pushed array is now
+  one element, as `Vec::push` adds one; `remove` on an array of arrays
+  likewise removes the row.
+* **`a..=b` counting down** (`for i in 10..=0 step -1`) stopped one short:
+  the stop was always `b + 1`. It is `b - 1` when the step is negative,
+  chosen when the program runs if the step is a variable (a few elements
+  for such a loop).
+* **Literal `{0}`, `{1}` or `{2}` in a string** became a Custom String
+  placeholder: `"a{0}b"` showed `a0b` in the game. The brace is now text.
+* **An argument shown twice in `format!`** (`"{0}|{0}"`) was evaluated at
+  each use, so a random value was drawn twice; it is evaluated once.
+* **A user variable named like an optimiser temporary** (`_hoist9`) shared
+  its name with the temporary, so the game read the two as one variable.
+  The temporary now takes a free name.
 * **`+=` with a string on a number or vector.** `score += "ten"` on a
   `Number` stored a Custom String in it without an error; it is now
   E0479, as `-=` was and as `score = score + "ten"` (E0313) is. `+=`
