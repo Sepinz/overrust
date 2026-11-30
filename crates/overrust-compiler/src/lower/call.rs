@@ -1006,6 +1006,22 @@ impl<'a> Lowerer<'a> {
             };
             return self.sub_call(fi, recv, args, span, stmt);
         }
+        self.inlined += 1;
+        if self.inlined > super::MAX_INLINED {
+            if self.inlined == super::MAX_INLINED + 1 {
+                self.err(
+                    "E0501",
+                    format!(
+                        "the program inlines over {} function calls, too many to fit the \
+                         Workshop's element limit",
+                        super::MAX_INLINED
+                    ),
+                    span,
+                )
+                .with_help("make a function that is called from many places a `#[subroutine]`");
+            }
+            return None;
+        }
         if self.inline_stack.contains(&fi) {
             let n = self.name(f.name.sym).to_string();
             self.err("E0459", format!("recursive call to `{n}`"), span)
