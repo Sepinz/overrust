@@ -591,11 +591,91 @@ fn decompile(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitC
 /// `overrust fmt`: formats each file in place, or with `check` lists the
 /// files that are not formatted. Exit status 1 when a file needs formatting
 /// (with `check`) or could not be formatted.
+/// The files `fmt` works on: a folder means its `.ovr` files (and those of
+/// its subfolders, except hidden ones and `target`), and a name with `*` or
+/// `?` matches files in its folder. Windows shells pass `*.ovr` as it is.
+fn fmt_files(args: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)?
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        entries.sort();
+        for p in entries {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if p.is_dir() {
+                if !name.starts_with('.') && name != "target" && name != "node_modules" {
+                    walk(&p, out)?;
+                }
+            } else if p.extension().is_some_and(|e| e == "ovr") {
+                out.push(p);
+            }
+        }
+        Ok(())
+    }
+    fn matches(pat: &[char], name: &[char]) -> bool {
+        match (pat.first(), name.first()) {
+            (None, None) => true,
+            (Some('*'), _) => {
+                matches(&pat[1..], name) || (!name.is_empty() && matches(pat, &name[1..]))
+            }
+            (Some('?'), Some(_)) => matches(&pat[1..], &name[1..]),
+            (Some(a), Some(b)) => a == b && matches(&pat[1..], &name[1..]),
+            _ => false,
+        }
+    }
+    let mut out = Vec::new();
+    for a in args {
+        let text = a.to_string_lossy();
+        if text == "-" {
+            out.push(a.clone());
+        } else if a.is_dir() {
+            walk(a, &mut out).map_err(|e| format!("cannot read `{}`: {e}", a.display()))?;
+        } else if let Some(pat) = a
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| n.contains(['*', '?']))
+        {
+            let dir = a
+                .parent()
+                .filter(|d| !d.as_os_str().is_empty())
+                .unwrap_or(std::path::Path::new("."));
+            let pat: Vec<char> = pat.chars().collect();
+            let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+                .map_err(|e| format!("cannot read `{}`: {e}", dir.display()))?
+                .flatten()
+                .filter(|e| e.path().is_file())
+                .filter(|e| {
+                    e.file_name()
+                        .to_str()
+                        .is_some_and(|n| matches(&pat, &n.chars().collect::<Vec<_>>()))
+                })
+                .map(|e| dir.join(e.file_name()))
+                .collect();
+            if found.is_empty() {
+                return Err(format!("no file matches `{text}`"));
+            }
+            found.sort();
+            out.extend(found);
+        } else {
+            out.push(a.clone());
+        }
+    }
+    Ok(out)
+}
+
 fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
     use overrust_syntax::format::{FormatError, format};
+    let files = match fmt_files(files) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
     let mut failed = false;
     let mut unformatted = 0usize;
-    for path in files {
+    for path in &files {
         let stdin = path.as_os_str() == "-";
         let src = if stdin {
             let mut s = String::new();

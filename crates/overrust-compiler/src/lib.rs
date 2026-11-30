@@ -135,6 +135,28 @@ pub type PackageSource =
 /// thread of Windows. The memory is reserved, not used, until it is needed.
 pub const STACK_SIZE: usize = 512 << 20;
 
+/// The name of the file on disk that `path` reaches only by ignoring case
+/// (`helper.ovr` for `Helper.ovr`), if there is one and no exact match.
+fn case_mismatch(path: &Path) -> Option<String> {
+    let want = path.file_name()?.to_str()?;
+    let dir = match path.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
+    let mut other = None;
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let name = e.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name == want {
+            return None;
+        }
+        if name.eq_ignore_ascii_case(want) {
+            other = Some(name.to_string());
+        }
+    }
+    other
+}
+
 pub struct FsLoader;
 
 impl FileLoader for FsLoader {
@@ -616,6 +638,14 @@ fn parse_all(
                 Err(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
                     "a standard module has no `mod` files",
+                ))
+            } else if let Some(actual) = case_mismatch(&path) {
+                // Windows and macOS find `helper.ovr` for `mod Helper;`;
+                // Linux does not. Refuse it everywhere so a program builds
+                // the same on every system.
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("the file is named `{actual}`; the name must match its case"),
                 ))
             } else {
                 loader.load(&path)

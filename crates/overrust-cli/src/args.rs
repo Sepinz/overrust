@@ -398,7 +398,6 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             }
             "--no-analysis" => {
                 opts.analysis = overrust_compiler::analysis::Level::Off;
-                only.push(("--no-analysis", &[Command::Compile, Command::Check]));
             }
             "--all" => {
                 opts.analysis = overrust_compiler::analysis::Level::All;
