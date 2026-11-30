@@ -154,5 +154,18 @@ rule "OverRust audit verification" {
     report(7, 64, "X7  10..=0 counting down runs 11 times", count == 11 && last == 0,
         format!("iterations {} (11)   last {} (0)", count, last));
 
+    stage = 8;
+    // X8: `Round To Integer` to nearest on halfway values. The simulator
+    // rounds halves away from zero; the game's rule is not yet known.
+    // Only the simulator's predictions (`overrust test`) depend on it.
+    let r1 = round_to_integer(2.5 * one, Rounding::ToNearest);
+    let r2 = round_to_integer(-2.5 * one, Rounding::ToNearest);
+    let r3 = round_to_integer(0.5 * one, Rounding::ToNearest);
+    let r4 = round_to_integer(-0.5 * one, Rounding::ToNearest);
+    let r5 = round_to_integer(1.5 * one, Rounding::ToNearest);
+    report(8, 128, "X8  halves round away from zero",
+        r1 == 3 && r2 == -3 && r3 == 1 && r4 == -1 && r5 == 2,
+        format!("2.5 {} (3)   -2.5 {} (-3)   0.5 {} (1)   -0.5 {} (-1)   1.5 {} (2)", r1, r2, r3, r4, r5));
+
     stage = 99;
 }
