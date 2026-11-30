@@ -250,3 +250,28 @@ rule "other" {
 }
 "#);
 }
+
+/// The same for an array of structs, which is one Workshop array per field.
+#[test]
+fn for_over_a_global_struct_array_ignores_changes_made_while_it_waits() {
+    run(r#"
+struct Bag { id: Number }
+global bags: Array<Bag> = [];
+rule "t" {
+    bags = [];
+    bags.push(Bag { id: 1 });
+    bags.push(Bag { id: 2 });
+    c = 0;
+    for b in bags {
+        wait(0.1);
+        c += b.id;
+    }
+    check(c == 3, "visited the bags the loop started with");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+rule "other" {
+    wait(0.15);
+    bags.push(Bag { id: 40 });
+}
+"#);
+}
