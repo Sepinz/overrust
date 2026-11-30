@@ -208,6 +208,13 @@ in-game event check is pending, see "Needs in-game verification"._
 * The constant folder is checked against the simulator on random
   expressions; a self-checking program (`tests/behaviour/checks.ovr`, 61
   hand-computed checks) judges lowering, which every mode shares.
+* Against Rust's semantics: `tests/differential.rs` generates random
+  two-rule programs (assignments whose index and value call functions,
+  arrays copied and changed, `for` over arrays the body changes,
+  functions that change globals, waits between rules) and runs each the
+  way Rust would in a model interpreter; the simulator must show the same
+  values in every optimisation mode. 5,000 programs pass; the build
+  before these fixes failed about one program in seven.
 * `for global i in a..b` and `for p.i in a..b` count in a declared
   variable; `e as T` casts; `r#loop()` names keyword-named actions.
 * Tests: unit tests, golden tests (programs, experimental output, pinning,

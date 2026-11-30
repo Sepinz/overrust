@@ -14,3 +14,11 @@ error[E0460]: `bump` contains statements and cannot be used in a condition or cl
    |
    = help: only single-expression functions can be used here
 
+error[E0406]: the argument for `x` would read the element of the closure inside `has`, not this closure's
+  --> eval-order.err.ovr:36:35
+   |
+36 |     g = arr.filter(|x| has(other, x)).len();
+   |                                   ^
+   |
+   = help: loop over the array with `for` and call the function there
+
