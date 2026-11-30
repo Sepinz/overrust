@@ -13,6 +13,7 @@ use super::entities::Counts;
 use super::script::Query;
 use super::strings::StrOp;
 use super::value::Value;
+use super::work::Class;
 use crate::ir::{Expr, ExprId, VarScope};
 use overrust_catalog::{BaseTy, ValueId, catalog};
 use std::sync::OnceLock;
@@ -492,6 +493,9 @@ where
         let op = self.ops[v.0 as usize];
         match op {
             Op::Oracle => {
+                if let Some(&Some(c)) = self.oracle_classes.get(usize::from(v.0)) {
+                    self.count_class(c, 1);
+                }
                 let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
                 self.oracle_typed(v, &vals, ev)
             }
@@ -674,12 +678,15 @@ where
             Op::Remove => {
                 let a = self.arg(args, 0, ev);
                 let b = self.arg(args, 1, ev);
+                self.count_class(Class::ArrayElement, a.items().len() as u64);
                 remove(&a, &b)
             }
             Op::Contains => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
-                Value::Bool(a.iter().any(|x| x.loose_eq(&v)))
+                let found = a.iter().position(|x| x.loose_eq(&v));
+                self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
+                Value::Bool(found.is_some())
             }
             Op::Slice => {
                 let a = self.arg(args, 0, ev).items();
@@ -706,11 +713,9 @@ where
             Op::IndexOf => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
-                Value::num(
-                    a.iter()
-                        .position(|x| x.loose_eq(&v))
-                        .map_or(-1.0, |i| i as f64),
-                )
+                let found = a.iter().position(|x| x.loose_eq(&v));
+                self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
+                Value::num(found.map_or(-1.0, |i| i as f64))
             }
             Op::ValueIn => {
                 let a = self.arg(args, 0, ev).items();
@@ -770,6 +775,7 @@ where
         let mut out = Vec::new();
         let mut ranks = Vec::new();
         for (i, x) in a.iter().enumerate() {
+            self.count_class(Class::ArrayElement, 1);
             self.elems.push((x.clone(), i));
             let r = self.eval(f, ev);
             self.elems.pop();
@@ -899,6 +905,7 @@ where
                 }
             }
             Op::CustomString => {
+                self.count_class(Class::CustomString, 1);
                 let t = self.arg(args, 0, ev);
                 let vals: Vec<Value> = (1..args.len()).map(|i| self.arg(args, i, ev)).collect();
                 Value::Str(format_text(&t.to_string(), &vals).into())

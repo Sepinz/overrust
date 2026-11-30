@@ -532,6 +532,7 @@ where
     }
 
     fn action(&mut self, t: &mut Thread, id: ActionId, args: &'p [ExprId], pc: usize) -> Next {
+        self.count_action_class(id);
         let a = self.acts;
         let ev = t.ev;
         let arg = |s: &mut Self, i: usize| match args.get(i) {
@@ -782,7 +783,10 @@ where
         match *op as usize {
             k @ 0..=7 => self.arith(ar[k], old, v),
             8 => append(old, v),
-            9 => remove(old, v),
+            9 => {
+                self.count_class(super::work::Class::ArrayElement, old.items().len() as u64);
+                remove(old, v)
+            }
             10 => {
                 let i = v.to_num().floor();
                 let mut items = old.items().as_ref().clone();

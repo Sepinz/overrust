@@ -1,15 +1,19 @@
 //! `overrust cost`: a profiler for Workshop programs.
 //!
 //! It keeps the three measures apart: elements (counted statically),
-//! simulated work (actions and values per second, in each scenario) and
-//! server load (not estimated until the runtime calibration has run). Then
-//! it ranks what costs the most (rules, rule conditions, actions) and
-//! suggests changes, each with the saving the simulator predicts.
+//! simulated work (per second, in each scenario, by class: see
+//! `sim/work.rs`) and server load (estimated only from prices measured in
+//! game, `--prices`). Rule conditions are counted under two models: every
+//! tick, as the simulator runs them, and on change (`--conditions` picks
+//! the one the rankings use). Then it ranks what costs the most (rules,
+//! rule conditions, actions) and suggests changes, each with the saving
+//! the simulator predicts.
 //!
 //! Every figure comes from simulated scenarios, not a real game: per rule
 //! and per condition the report shows the heaviest scenario, so that a
 //! cost which only shows up in a full lobby is not hidden by a quiet one.
 
+use crate::cost_load::{self, check_share, of_rule, rule_conditions};
 use overrust_catalog::catalog;
 use overrust_compiler::condorder;
 use overrust_compiler::srcmap::{LineIndex, SourceLines};
@@ -17,8 +21,9 @@ use overrust_syntax::Diagnostics;
 use overrust_workshop::EmitOptions;
 use overrust_workshop::emit::emit_expr;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Src, Stmt};
+use overrust_workshop::sim::prices::Prices;
 use overrust_workshop::sim::scenario::{Scenario, ScenarioSet};
-use overrust_workshop::sim::{Outcome, Profile, TICK, profile};
+use overrust_workshop::sim::{ConditionModel, Outcome, Profile, TICK, profile_on_change};
 use std::fmt::Write;
 
 /// Weight of a value against an action when ranking (the goals' first
@@ -63,11 +68,31 @@ impl Places<'_> {
     }
 }
 
-struct Run {
-    scenario: &'static Scenario,
-    outcome: Outcome,
-    profile: Profile,
-    seconds: f64,
+pub(crate) struct Run {
+    pub(crate) scenario: &'static Scenario,
+    pub(crate) outcome: Outcome,
+    pub(crate) profile: Profile,
+    pub(crate) seconds: f64,
+}
+
+/// How to run and show the report.
+#[derive(Clone, Copy)]
+pub struct Settings<'a> {
+    /// Simulated seconds per scenario.
+    pub seconds: f64,
+    pub goal: &'a str,
+    pub set: ScenarioSet,
+    /// The condition model the rankings and suggestions use.
+    pub conditions: ConditionModel,
+    pub prices: Option<&'a Prices>,
+    /// The report as JSON.
+    pub json: bool,
+}
+
+/// What the rankings need from the settings.
+struct Ctx<'a> {
+    model: ConditionModel,
+    prices: Option<&'a Prices>,
 }
 
 /// Profiles Workshop text in each scenario and renders the report.
@@ -79,10 +104,16 @@ pub fn report(
     text: &str,
     sources: &[(String, String)],
     lines: &SourceLines,
-    seconds: f64,
-    goal: &str,
-    set: ScenarioSet,
+    settings: &Settings,
 ) -> Result<String, String> {
+    let Settings {
+        seconds,
+        goal,
+        set,
+        conditions: model,
+        prices,
+        json,
+    } = *settings;
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
     if d.has_errors() {
@@ -104,7 +135,7 @@ pub fn report(
         .list()
         .into_iter()
         .map(|scenario| {
-            let (outcome, profile) = profile(&p, &scenario.config(ticks));
+            let (outcome, profile) = profile_on_change(&p, &scenario.config(ticks));
             let seconds = profile.seconds;
             Run {
                 scenario,
@@ -114,18 +145,36 @@ pub fn report(
             }
         })
         .collect();
+    if json {
+        let elements = overrust_workshop::count::count(&p).elements;
+        let place = |i: usize| places.of(i).to_string();
+        let j = cost_load::Json {
+            goal,
+            elements,
+            conditions: model,
+            prices,
+            places: &place,
+        };
+        return Ok(cost_load::json(&p, &runs, &j));
+    }
+    let cx = Ctx { model, prices };
     let mut s = String::new();
-    summary(&mut s, &p, &runs, goal);
-    rules(&mut s, &p, &runs, &places);
-    conditions(&mut s, &p, &runs, &places);
+    summary(&mut s, &p, &runs, goal, &cx);
+    rules(&mut s, &p, &runs, &places, &cx);
+    conditions(&mut s, &p, &runs, &places, &cx);
     actions(&mut s, &p, &runs, &places);
-    advice(&mut s, &p, &runs);
+    advice(&mut s, &p, &runs, &cx);
     Ok(s)
 }
 
-fn summary(s: &mut String, p: &Program, runs: &[Run], goal: &str) {
+fn summary(s: &mut String, p: &Program, runs: &[Run], goal: &str, cx: &Ctx) {
     let elements = overrust_workshop::count::count(p).elements;
     let _ = writeln!(s, "goal: {goal}");
+    let _ = writeln!(
+        s,
+        "conditions: {} (the model the rankings use; * below)",
+        cx.model.name()
+    );
     let _ = writeln!(
         s,
         "elements {elements}   as the game's editor counts them\n"
@@ -148,19 +197,13 @@ fn summary(s: &mut String, p: &Program, runs: &[Run], goal: &str) {
         let c = &r.outcome.cost;
         ps(r, c.values - c.condition_values)
     });
-    row(s, "rule condition checks", &|r| {
-        ps(r, r.outcome.cost.condition_checks)
-    });
-    row(s, "values in conditions", &|r| {
-        ps(r, r.outcome.cost.condition_values)
-    });
+    cost_load::condition_rows(s, runs, cx.model);
     row(s, "busiest tick (actions)", &|r| {
         r.outcome.cost.peak_actions as f64
     });
-    let _ = writeln!(
-        s,
-        "server load                not estimated yet: the game's Server Load is still to be measured (verify/runtime/)"
-    );
+    let _ = writeln!(s, "  ({})", cost_load::MODELS_NOTE);
+    cost_load::class_table(s, runs);
+    cost_load::load_lines(s, runs, cx.prices);
     for r in runs {
         let _ = writeln!(
             s,
@@ -189,22 +232,33 @@ fn heaviest<T: Copy>(
         .max_by(|a, b| a.0.total_cmp(&b.0))
 }
 
-fn rules(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
+fn rules(s: &mut String, p: &Program, runs: &[Run], places: &Places, cx: &Ctx) {
     let counter = overrust_workshop::count::Counter::new(p);
     let mut rows = Vec::new();
     for (i, r) in p.rules.iter().enumerate() {
         let best = heaviest(runs, |run| {
             let w = run.outcome.rules.get(i)?;
             let sec = run.seconds;
+            let cond = rule_conditions(w, cx.model);
             let a = w.actions as f64 / sec;
-            let v = (w.values + w.condition_values) as f64 / sec;
-            let c = w.condition_checks as f64 / sec;
+            let v = (w.values + cond.values) as f64 / sec;
+            let c = cond.checks as f64 / sec;
+            let load = cx
+                .prices
+                .map(|pr| pr.estimate(&of_rule(w, cx.model), sec).load);
             Some((
-                units(a, v),
-                (a, w.values as f64 / sec, c, w.condition_values as f64 / sec),
+                load.unwrap_or_else(|| units(a, v)),
+                (
+                    units(a, v),
+                    a,
+                    w.values as f64 / sec,
+                    c,
+                    cond.values as f64 / sec,
+                    load,
+                ),
             ))
         });
-        if let Some((u, t, k)) = best.filter(|b| b.0 > 0.0) {
+        if let Some((u, t, k)) = best.filter(|b| b.0 != 0.0) {
             rows.push((u, t, k, i, counter.rule(r).elements));
         }
     }
@@ -212,15 +266,30 @@ fn rules(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
     if rows.is_empty() {
         return;
     }
+    let by = if cx.prices.is_some() {
+        "by estimated load"
+    } else {
+        "by work"
+    };
     let _ = writeln!(
         s,
-        "\nbusiest rules, per second in their heaviest scenario\n  {:<28} {:>9} {:>9} {:>9} {:>11} {:>11} {:>8}  {:<9} source",
-        "rule", "work", "actions", "values", "cond checks", "cond values", "elements", "scenario"
+        "\nbusiest rules {by}, per second in their heaviest scenario (conditions {})\n  {:<28} {:>9} {:>9} {:>9} {:>9} {:>11} {:>11} {:>8}  {:<9} source",
+        cx.model.name(),
+        "rule",
+        "load",
+        "work",
+        "actions",
+        "values",
+        "cond checks",
+        "cond values",
+        "elements",
+        "scenario"
     );
-    for (u, (a, v, c, cv), k, i, el) in rows.into_iter().take(TOP) {
+    for (_, (u, a, v, c, cv, load), k, i, el) in rows.into_iter().take(TOP) {
+        let load = load.map_or("-".to_string(), |l| format!("{l:.2}"));
         let _ = writeln!(
             s,
-            "  {:<28} {u:>9.1} {a:>9.1} {v:>9.1} {c:>11.1} {cv:>11.1} {el:>8}  {:<9} {}",
+            "  {:<28} {load:>9} {u:>9.1} {a:>9.1} {v:>9.1} {c:>11.1} {cv:>11.1} {el:>8}  {:<9} {}",
             short(&p.rules[i].name, 28),
             runs[k].scenario.name,
             places.of(i)
@@ -228,20 +297,25 @@ fn rules(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
     }
     let _ = writeln!(
         s,
-        "  (work = actions + {VALUE_WEIGHT} x values; the weight is an estimate until server load is measured in game)"
+        "  (work = actions + {VALUE_WEIGHT} x values; the weight is an estimate until server load is measured in game; load needs `--prices`)"
     );
 }
 
-fn conditions(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
+fn conditions(s: &mut String, p: &Program, runs: &[Run], places: &Places, cx: &Ctx) {
     let mut rows = Vec::new();
     for (i, r) in p.rules.iter().enumerate() {
         for (j, &c) in r.conditions.iter().enumerate() {
             let best = heaviest(runs, |run| {
                 let st = run.profile.conditions.get(i)?.get(j)?;
+                let share = run
+                    .outcome
+                    .rules
+                    .get(i)
+                    .map_or(1.0, |w| check_share(w, cx.model));
                 (st.checks > 0).then(|| {
                     let per_check = st.values as f64 / st.checks as f64;
                     let false_share = st.falses as f64 / st.checks as f64;
-                    let checks = st.checks as f64 / run.seconds;
+                    let checks = st.checks as f64 * share / run.seconds;
                     (checks * per_check, (checks, per_check, false_share))
                 })
             });
@@ -256,8 +330,13 @@ fn conditions(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
     }
     let _ = writeln!(
         s,
-        "\ncostliest rule conditions, evaluated at every check (values per second if never skipped)\n  {:<22} {:>9} {:>8} {:>9} {:>6}  condition",
-        "rule", "values/s", "checks/s", "per check", "false"
+        "\ncostliest rule conditions, evaluated at every check (values per second if never skipped; checks {})\n  {:<22} {:>9} {:>8} {:>9} {:>6}  condition",
+        cx.model.name(),
+        "rule",
+        "values/s",
+        "checks/s",
+        "per check",
+        "false"
     );
     for (v, (checks, per, f), k, i, c) in rows.into_iter().take(TOP) {
         let _ = writeln!(
@@ -313,14 +392,31 @@ fn actions(s: &mut String, p: &Program, runs: &[Run], places: &Places) {
 }
 
 /// Changes the profile suggests, each with its predicted saving.
-fn advice(s: &mut String, p: &Program, runs: &[Run]) {
+fn advice(s: &mut String, p: &Program, runs: &[Run], cx: &Ctx) {
     let mut out: Vec<(f64, String)> = Vec::new();
     let profiles: Vec<Profile> = runs.iter().map(|r| r.profile.clone()).collect();
     let secs = runs.iter().map(|r| r.seconds).sum::<f64>().max(1e-9);
     for sug in condorder::suggestions(p, &profiles) {
         let r = &p.rules[sug.rule];
         let first = text(p, r.conditions[sug.order[0]]);
-        let saved = (sug.before - sug.after) / secs;
+        // Under the on-change model, only the checks it makes are saved.
+        let (made, all) = runs.iter().fold((0, 0), |(m, a), run| {
+            run.outcome.rules.get(sug.rule).map_or((m, a), |w| {
+                (
+                    m + rule_conditions(w, cx.model).checks,
+                    a + w.condition_checks,
+                )
+            })
+        });
+        let share = if all == 0 {
+            1.0
+        } else {
+            made as f64 / all as f64
+        };
+        let saved = (sug.before - sug.after) * share / secs;
+        if saved <= 0.0 {
+            continue;
+        }
         out.push((
             saved * VALUE_WEIGHT,
             format!(
@@ -331,10 +427,10 @@ fn advice(s: &mut String, p: &Program, runs: &[Run]) {
         ));
     }
     for (i, r) in p.rules.iter().enumerate() {
-        if let Some(a) = per_player_conditions(p, i, r, runs) {
+        if let Some(a) = per_player_conditions(p, i, r, runs, cx.model) {
             out.push(a);
         }
-        if let Some(a) = every_tick_loop(p, i, r, runs) {
+        if let Some(a) = every_tick_loop(p, i, r, runs, cx.model) {
             out.push(a);
         }
     }
@@ -355,6 +451,7 @@ fn per_player_conditions(
     i: usize,
     r: &overrust_workshop::ir::Rule,
     runs: &[Run],
+    model: ConditionModel,
 ) -> Option<(f64, String)> {
     let each = catalog().event_by_ident("ongoing_each_player");
     let EventHeader::Player { event, .. } = &r.event else {
@@ -368,7 +465,7 @@ fn per_player_conditions(
     }
     let (values, _, k) = heaviest(runs, |run| {
         let w = run.outcome.rules.get(i)?;
-        Some((w.condition_values as f64 / run.seconds, ()))
+        Some((rule_conditions(w, model).values as f64 / run.seconds, ()))
     })?;
     let players = runs[k].scenario.config(1).players.len().max(1) as f64;
     let saved = values * (1.0 - 1.0 / players);
@@ -389,6 +486,7 @@ fn every_tick_loop(
     i: usize,
     r: &overrust_workshop::ir::Rule,
     runs: &[Run],
+    model: ConditionModel,
 ) -> Option<(f64, String)> {
     let w = catalog().action_by_ident("wait")?;
     let labels = entry_positions(&r.actions, w);
@@ -408,7 +506,7 @@ fn every_tick_loop(
     let rule_work = runs[k].outcome.rules.get(i)?;
     let work = units(
         rule_work.actions as f64,
-        (rule_work.values + rule_work.condition_values) as f64,
+        (rule_work.values + rule_conditions(rule_work, model).values) as f64,
     ) / runs[k].seconds;
     (per_s / instances >= 0.9 / TICK && work >= 50.0).then(|| {
         (
@@ -587,20 +685,11 @@ rule("Poll")
             ("Poll".to_string(), "poll.ovr:3".to_string()),
         ];
         let none = SourceLines::default();
-        let r = report(
-            SRC,
-            &sources,
-            &none,
-            5.0,
-            "balanced",
-            ScenarioSet::default(),
-        )
-        .expect("report");
+        let r = report(SRC, &sources, &none, &settings()).expect("report");
         assert!(r.contains("poll.ovr:3"), "{r}");
         // A list that does not match the rules is ignored.
         let wrong = [("Other".to_string(), "x.ovr:1".to_string())];
-        let r2 =
-            report(SRC, &wrong, &none, 5.0, "balanced", ScenarioSet::default()).expect("report");
+        let r2 = report(SRC, &wrong, &none, &settings()).expect("report");
         assert!(!r2.contains("x.ovr:1"));
         for want in [
             "skirmish",
@@ -611,8 +700,107 @@ rule("Poll")
             "check `Global.gate == 1` first",
             "do not depend on the event player",
             "waits every tick",
+            "on change, strict",
+            "unverified until checks A18-A20",
+            "custom_string",
+            "server load                not estimated",
         ] {
             assert!(r.contains(want), "missing `{want}` in\n{r}");
         }
+    }
+
+    fn settings() -> Settings<'static> {
+        Settings {
+            seconds: 5.0,
+            goal: "balanced",
+            set: ScenarioSet::default(),
+            conditions: ConditionModel::EveryTick,
+            prices: None,
+            json: false,
+        }
+    }
+
+    /// Invented numbers: a test fixture, not a measurement.
+    const SYNTHETIC_PRICES: &str = "version = 1\nmeasured = \"2000-01-01\"\nsource = \"synthetic test fixture\"\nnoise = 1\n[prices]\naction = { price = 1, low = 0.5, high = 2 }\nvalue = { price = 0.1, low = 0, high = 0.2 }\n";
+
+    #[test]
+    fn prices_give_a_load_with_its_interval_and_its_gaps() {
+        let prices = Prices::parse(SYNTHETIC_PRICES).unwrap();
+        let none = SourceLines::default();
+        let r = report(
+            SRC,
+            &[],
+            &none,
+            &Settings {
+                prices: Some(&prices),
+                ..settings()
+            },
+        )
+        .unwrap();
+        for want in [
+            "estimated Server Load added",
+            "synthetic test fixture",
+            "left out, no price: condition_check, condition_value",
+            "busiest rules by estimated load",
+        ] {
+            assert!(r.contains(want), "missing `{want}` in\n{r}");
+        }
+        assert!(!r.contains("not estimated"), "{r}");
+    }
+
+    #[test]
+    fn the_condition_model_drives_the_rankings() {
+        let none = SourceLines::default();
+        let r = report(
+            SRC,
+            &[],
+            &none,
+            &Settings {
+                conditions: ConditionModel::OnChangeStrict,
+                ..settings()
+            },
+        )
+        .unwrap();
+        assert!(r.contains("conditions: on-change-strict"), "{r}");
+        assert!(r.contains("(conditions on-change-strict)"), "{r}");
+    }
+
+    #[test]
+    fn json_reports_every_class_per_scenario_and_rule() {
+        let prices = Prices::parse(SYNTHETIC_PRICES).unwrap();
+        let none = SourceLines::default();
+        let out = report(
+            SRC,
+            &[],
+            &none,
+            &Settings {
+                json: true,
+                prices: Some(&prices),
+                ..settings()
+            },
+        )
+        .unwrap();
+        let j = overrust_lsp::json::parse(&out).expect("valid JSON");
+        assert_eq!(j.get("conditions").as_str(), Some("every-tick"));
+        let overrust_lsp::json::Json::Arr(scenarios) = j.get("scenarios") else {
+            panic!("{out}")
+        };
+        assert!(!scenarios.is_empty());
+        let sc = &scenarios[0];
+        for m in ["every-tick", "on-change", "on-change-strict"] {
+            for c in overrust_workshop::sim::work::CLASSES {
+                assert!(
+                    sc.at(&["per_second", m, c.name()]).as_f64().is_some(),
+                    "{m} {}",
+                    c.name()
+                );
+            }
+            assert!(sc.at(&["load", m, "load"]).as_f64().is_some());
+        }
+        let overrust_lsp::json::Json::Arr(rules) = j.get("rules") else {
+            panic!("{out}")
+        };
+        assert_eq!(rules.len(), 2);
+        assert_eq!(rules[1].get("name").as_str(), Some("Poll"));
     }
 }

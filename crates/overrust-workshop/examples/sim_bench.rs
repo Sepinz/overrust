@@ -1,8 +1,10 @@
 //! Times the simulator on a Workshop file in every scenario:
 //! `cargo run --release -p overrust-workshop --example sim_bench -- FILE.ow [ticks]`.
+//! `profile_on_change` is `profile` also counting the on-change condition
+//! models, as `overrust cost` does.
 
 use overrust_syntax::Diagnostics;
-use overrust_workshop::sim::{profile, scenario::SCENARIOS, simulate};
+use overrust_workshop::sim::{profile, profile_on_change, scenario::SCENARIOS, simulate};
 use std::time::Instant;
 
 fn main() {
@@ -20,9 +22,13 @@ fn main() {
         let t = Instant::now();
         let _ = profile(&p, &cfg);
         let prof = t.elapsed();
+        let t = Instant::now();
+        let (oc, _) = profile_on_change(&p, &cfg);
+        let on_change = t.elapsed();
+        let counted = oc.cost.on_change.map_or(0, |c| c.checks);
         println!(
-            "{:<9} simulate {:>8.2?}  profile {:>8.2?}  ({} checks, {} values)",
-            s.name, sim, prof, o.cost.condition_checks, o.cost.values
+            "{:<9} simulate {:>8.2?}  profile {:>8.2?}  ({} checks, {} values)  profile_on_change {:>8.2?} ({counted} checks on change)",
+            s.name, sim, prof, o.cost.condition_checks, o.cost.values, on_change
         );
     }
 }

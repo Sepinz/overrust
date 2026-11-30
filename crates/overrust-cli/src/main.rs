@@ -2,6 +2,7 @@
 
 mod args;
 mod cost;
+mod cost_load;
 mod debugging;
 mod explain;
 mod help;
@@ -177,9 +178,29 @@ fn test_index(args: &Args, name: &str) -> Result<usize, String> {
     })
 }
 
+/// Reads a prices file (`cost --prices`); kept for the whole run.
+fn load_prices(
+    path: &std::path::Path,
+) -> Result<&'static overrust_workshop::sim::prices::Prices, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read `{}`: {e}", path.display()))?;
+    let p = overrust_workshop::sim::prices::Prices::parse(&text)
+        .map_err(|e| format!("{}:{e}", path.display()))?;
+    Ok(Box::leak(Box::new(p)))
+}
+
 fn run(args: &Args) -> ExitCode {
     let start = Instant::now();
     let mut opts = args.opts;
+    if let Some(path) = &args.prices {
+        match load_prices(path) {
+            Ok(p) => opts.prices = Some(p),
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    }
     if let Some(name) = &args.test {
         match test_index(args, name) {
             Ok(i) => opts.test = Some(i),
@@ -244,9 +265,14 @@ fn run(args: &Args) -> ExitCode {
             out,
             &rule_sources(&c, &sm),
             &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
-            args.seconds,
-            &args.opts.goal.name(),
-            args.opts.scenarios,
+            &cost::Settings {
+                seconds: args.seconds,
+                goal: &args.opts.goal.name(),
+                set: args.opts.scenarios,
+                conditions: args.conditions,
+                prices: opts.prices,
+                json: args.cost_json,
+            },
         ) {
             Ok(r) => print!("{r}"),
             Err(e) => {
@@ -952,6 +978,43 @@ mod tests {
     }
 
     #[test]
+    fn parses_cost() {
+        use overrust_workshop::sim::ConditionModel;
+        let Ok(Parsed::Run(a)) = args("cost a.ovr --conditions on-change --prices p.toml --json")
+        else {
+            panic!()
+        };
+        assert_eq!(a.cmd, Command::Cost);
+        assert_eq!(a.conditions, ConditionModel::OnChange);
+        assert_eq!(a.prices, Some(PathBuf::from("p.toml")));
+        assert!(a.cost_json);
+        let Ok(Parsed::Run(d)) = args("cost a.ovr") else {
+            panic!()
+        };
+        assert_eq!(d.conditions, ConditionModel::EveryTick);
+        assert!(args("cost a.ovr --conditions sometimes").is_err());
+        for other in [
+            "compile a.ovr --json",
+            "simulate a.ovr --prices p.toml",
+            "check a.ovr --conditions on-change",
+        ] {
+            assert!(args(other).is_err(), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_malformed_prices_file_says_where() {
+        let dir = std::env::temp_dir().join(format!("overrust-prices-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("bad.toml");
+        std::fs::write(&path, "version = 1\nnoise = x\n").unwrap();
+        let e = load_prices(&path).unwrap_err();
+        assert!(e.ends_with("bad.toml:2:9: expected a number"), "{e}");
+        assert!(load_prices(&dir.join("missing.toml")).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn parses_analyze() {
         use overrust_workshop::analysis::Confidence;
         let Ok(Parsed::Run(a)) = args("analyze a.ovr --all --deny possible --tick-budget 500")
@@ -1053,9 +1116,14 @@ mod tests {
             out,
             &rule_sources(&c, &sm),
             &lines,
-            1.0,
-            "balanced",
-            Default::default(),
+            &cost::Settings {
+                seconds: 1.0,
+                goal: "balanced",
+                set: Default::default(),
+                conditions: Default::default(),
+                prices: None,
+                json: false,
+            },
         )
         .unwrap();
         // The inlined body names its line and the call; the wait its own.

@@ -199,7 +199,13 @@ the unreleased v0.6.0) and not released: see "Needs in-game verification" in the
 * `overrust cost FILE` is a profiler. It reports elements, and simulated
   work per second in each scenario (actions, values in actions, rule
   condition checks, values in conditions, busiest tick); server load is
-  not estimated until the runtime calibration has run. It ranks the
+  not estimated until the runtime calibration has run. Since v0.9 it
+  counts work by class (custom strings, subroutine calls, raycasts, array
+  elements visited, entities created and destroyed, ...), counts rule
+  conditions under a second, unverified "on change" model beside every
+  tick (`--conditions` picks the one the rankings use), estimates the
+  Server Load with its interval from a prices file measured in game
+  (`--prices`; none ships), and writes JSON (`--json`). It ranks the
   busiest rules, the costliest rule conditions and the costliest actions,
   each in its heaviest scenario, and suggests changes with their predicted
   saving: a better condition order; an each-player rule whose conditions
