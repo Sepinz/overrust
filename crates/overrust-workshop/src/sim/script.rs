@@ -17,7 +17,8 @@
 //!   the world joins at the start;
 //! * `Press Button`, `Start Holding Button` and `Stop Holding Button` are
 //!   what `Is Button Held` reads; `Start Forcing Player To Be Hero` sets
-//!   `Hero Of`; the score actions set `Score Of` and `Team Score`.
+//!   `Hero Of`, `Move Player To Team` sets `Team Of` and `Slot Of`; the
+//!   score actions set `Score Of` and `Team Score`.
 //!
 //! An event an action causes reaches the rules in the next tick (check A1
 //! verified in game that it does not interrupt the acting rule). Which of
@@ -104,6 +105,7 @@ enum Act {
     Hold,
     Release,
     ForceHero,
+    MoveToTeam,
     SetScore,
     AddScore,
     SetTeamScore,
@@ -123,6 +125,7 @@ fn table() -> &'static [Option<Act>] {
             ("start_holding_button", Act::Hold),
             ("stop_holding_button", Act::Release),
             ("start_forcing_player_to_be_hero", Act::ForceHero),
+            ("move_player_to_team", Act::MoveToTeam),
             ("set_player_score", Act::SetScore),
             ("modify_player_score", Act::AddScore),
             ("set_team_score", Act::SetTeamScore),
@@ -333,6 +336,13 @@ where
                     self.world[k].hero = hero;
                 }
             }
+            Act::MoveToTeam => {
+                let team = variant(&arg(1)).unwrap_or(0) as u8;
+                let slot = arg(2).to_num();
+                for k in present(self, players(&arg(0))) {
+                    self.move_to_team(k, team, slot);
+                }
+            }
             Act::SetScore | Act::AddScore => {
                 let n = arg(1).to_num();
                 for k in present(self, players(&arg(0))) {
@@ -357,6 +367,34 @@ where
                     }
                 }
             }
+        }
+    }
+
+    /// Moves player `k` to `team` (1 or 2) and `slot` (negative: the first
+    /// free one), if that slot is free; otherwise it stays where it is. Only
+    /// the team and slot change here: what else the game does to a moved
+    /// player (a respawn, say) is not modelled.
+    fn move_to_team(&mut self, k: usize, team: u8, slot: f64) {
+        if !matches!(team, 1 | 2) {
+            return;
+        }
+        let taken = |s: &Self, n: u8| {
+            (0..s.world.len()).any(|j| {
+                let p = &s.world[j];
+                j != k && p.team == team && p.slot == n && !s.is_gone(j)
+            })
+        };
+        let slot = if slot < 0.0 {
+            (0..=MAX_SLOT).find(|&n| !taken(self, n))
+        } else if slot.fract() == 0.0 && slot <= f64::from(MAX_SLOT) && !taken(self, slot as u8) {
+            Some(slot as u8)
+        } else {
+            None
+        };
+        if let Some(slot) = slot {
+            let p = &mut self.world[k];
+            p.team = team;
+            p.slot = slot;
         }
     }
 
@@ -438,19 +476,25 @@ where
             else {
                 continue;
             };
-            if !self.matches(&self.world[k], team, player) {
+            let f = self.filter(team, player);
+            let ongoing = Some(*event) == each;
+            // An `Ongoing - Each Player` rule's filter is checked at every
+            // check (see `Sim::instances`).
+            let refilter = ongoing && !f.is_all();
+            if !refilter && !f.passes(&self.world[k]) {
                 continue;
             }
             out.push(Instance {
                 rule: i,
                 ev: Some(k as u8),
                 fires: None,
-                queued: (Some(*event) != each).then_some(*event),
+                queued: (!ongoing).then_some(*event),
                 latched: false,
                 period: self.event_period,
                 died: false,
                 once: false,
                 spent: false,
+                filter: refilter.then_some(f),
                 thread: None,
             });
         }

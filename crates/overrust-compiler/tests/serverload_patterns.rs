@@ -272,6 +272,32 @@ impl Gen {
     }
 }
 
+impl Gen {
+    /// A second driver: players change team and slot (the filters of O3).
+    fn mover(&mut self, out: &mut String) {
+        out.push_str(
+            "rule \"mover\" {
+",
+        );
+        for _ in 0..3 {
+            out.push_str(&format!(
+                "    wait({});
+    move_player_to_team(players_in_slot({}, {}), {}, {});
+",
+                self.r.pick(&["0.4", "0.9"]),
+                self.r.below(3),
+                self.r.pick(&["Team::Team1", "Team::Team2"]),
+                self.r.pick(&["Team::Team1", "Team::Team2"]),
+                self.r.pick(&["-1", "0", "1", "2"])
+            ));
+        }
+        out.push_str(
+            "}
+",
+        );
+    }
+}
+
 fn program(seed: u64) -> String {
     let mut g = Gen {
         r: Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1),
@@ -283,6 +309,7 @@ fn program(seed: u64) -> String {
          global n: Number = 0;\nglobal found: Bool = false;\nplayer pv: Number = 0;\n",
     );
     g.driver(&mut out);
+    g.mover(&mut out);
     for k in 0..g.r.below(3) + 1 {
         out.push_str(&format!("rule \"loop{k}\" {{\n    wait({});\n", k + 1));
         g.array_loop(&mut out);

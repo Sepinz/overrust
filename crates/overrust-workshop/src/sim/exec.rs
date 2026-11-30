@@ -637,12 +637,21 @@ where
             self.stop = Some(Stop::ResourceLimit { tick: self.tick });
             return Next::Abort;
         }
-        self.effects.push(Effect {
+        let seen = super::reeval::creation(id).and_then(|c| {
+            let option = vals.get(c.param)?;
+            super::reeval::seen(self.prog, id, args, option)
+        });
+        let effect = Effect {
             tick: self.tick,
             action: id,
             args: vals,
             at,
-        });
+            seen,
+        };
+        if super::churn::repeats(&self.effects, &effect) {
+            return Next::Go(pc + 1);
+        }
+        self.effects.push(effect);
         Next::Go(pc + 1)
     }
 
