@@ -10,6 +10,7 @@ know anything about the Workshop.
 | `verify.ow` | The mode to paste into Overwatch (game settings and rules). |
 | `verify-rules-only.ow` | The same rules without game settings. A fallback, see step 3. |
 | `verify.ovr` | The OverRust source the two files are compiled from. |
+| `audit.ow` | Audit checks X1 to X7, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy). Start it and read the seven rows after 3 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
 
