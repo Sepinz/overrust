@@ -207,7 +207,7 @@ impl Lowerer<'_> {
                 seen.push(fi);
                 l.fns[fi].sub.is_some()
                     || l.decl_of(fi)
-                        .is_some_and(|f| l.block_writes(&f.body, sym, &mut seen.clone()))
+                        .is_some_and(|f| l.block_writes(&f.body, sym, seen))
             })
         })
     }
