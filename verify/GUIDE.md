@@ -45,7 +45,7 @@ the stage; stage 99 (or the `/ 1` mark) means the mode has finished.
 | # | Paste | What you do | Rows | Release | Decides |
 |---|---|---|---|---|---|
 | 3 | `verify.ow` | start, **step out of the spawn room**, stand still about 15 s | A1 to A16, I1 to I9 | v0.1.1 | the regenerated file still passes as before (only temporaries moved). No change is expected |
-| 4 | `audit.ow` | start, wait about 10 s (no need to move) | X1 to X7 | v0.1.1 | the Workshop behaviours the pre-1.0 audit fixes rely on: `Append To Array` of `Array(row)` adds one row (X1 to X3), a `{` given as a Custom String argument shows a literal brace (X4), a value shown twice is drawn once (X5), a loop over a global ignores another rule's pushes during its waits (X6), `10..=0` counting down runs 11 times (X7). A FAIL means that fix is wrong and v0.1.1 waits for it |
+| 4 | `audit.ow` | start, wait about 10 s (no need to move) | X1 to X8 | v0.1.1 | the Workshop behaviours the pre-1.0 audit fixes rely on: `Append To Array` of `Array(row)` adds one row (X1 to X3), a `{` given as a Custom String argument shows a literal brace (X4), a value shown twice is drawn once (X5), a loop over a global ignores another rule's pushes during its waits (X6), `10..=0` counting down runs 11 times (X7). A FAIL means that fix is wrong and v0.1.1 waits for it. X8 shows how `Round To Integer` (to nearest) rounds 2.5, -2.5, 0.5, -0.5 and 1.5: PASS means halves round away from zero, as the simulator assumes. A FAIL there is not a compiler bug; write down the five numbers, and the simulator is changed to match before release |
 | 5 | `events.ow` | start, **step out of the spawn room**, stand still about 30 s | T1 to T17 | v0.2 | the test world of `overrust test` (damage, healing, death credit, bots joining and leaving, buttons, heroes, scores). A FAIL means the simulator changes before tests rely on that row |
 | 6 | `calls.ow` | start, wait about 15 s (no need to move) | C1 to C6 | v0.3 | C1 to C4: waits, `return` and recursion in subroutines are kept, or must be refused. C5: whether W0109 is needed. C6 (INFO): how deep calls can nest |
 | 7 | `limits.ow` | start, wait about 20 s (no need to move) | L1 to L6 | v0.4 | L1 and L4 (INFO): the text and array limits the warnings use (128 and 1,000 assumed). L2, L3: what `text_count()` and `entity_count()` count. L5, L6: what happens to a leaving bot's rules and texts |
@@ -100,6 +100,7 @@ Copy this, fill it in and send it back (with the screenshots):
                         "Blizzard Arena" typed by hand: accepted / refused / censored
 3  verify.ow            passed ___ failed ___ (screenshot)
 4  audit.ow             passed ___ failed ___ (screenshot)
+   X8 shows   2.5 ___   -2.5 ___   0.5 ___   -0.5 ___   1.5 ___
 5  events.ow            passed ___ failed ___ (screenshot)
 6  calls.ow             passed ___ failed ___ (screenshot)
 7  limits.ow            passed ___ failed ___ (screenshot)
