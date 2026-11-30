@@ -252,3 +252,22 @@ rule "t" {
 }
 "#);
 }
+
+/// `push` and `remove` take one element of the array's type: a string or
+/// an array pushed onto an `Array<Number>` was compiled without an error.
+#[test]
+fn push_checks_the_element_type() {
+    for bad in [r#"nums.push("ten");"#, "nums.push([1, 2]);", r#"nums.remove("x");"#] {
+        let text = format!("global nums: Array<Number> = [];\nrule \"t\" {{ {bad} }}\n");
+        let (c, _) = compile_str("t.ovr", &text, Options::default());
+        assert!(
+            c.diags.list.iter().any(|d| d.code == "E0313"),
+            "{bad}: {:?}",
+            c.diags.list
+        );
+    }
+    let ok = "global nums: Array<Number> = [];\nglobal grid: Array<Array<Number>> = [];\n\
+              rule \"t\" { nums.push(1); grid.push(nums); grid[0].push(2); nums.remove_at(0); }\n";
+    let (c, _) = compile_str("t.ovr", ok, Options::default());
+    assert!(!c.diags.has_errors(), "{:?}", c.diags.list);
+}
