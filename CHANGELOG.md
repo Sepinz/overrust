@@ -7,6 +7,67 @@ version may change the language.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+Find problems before players do: a static analysis of the program the
+game runs, with simulated checks on request. Programs compile to the same
+Workshop text as with 0.3.0.
+
+### Analysis
+
+* Every compile analyses the final program (after optimisation, so the
+  same checks cover OverRust, pasted Workshop text and OverPy) and warns
+  about what it finds. Each finding says how sure it is: **proven**
+  (happens whenever that code runs), **possible** (depends on the game)
+  or **heuristic** (a pattern that is often a problem). `compile`,
+  `check` and the editor show proven and possible findings.
+* Checks: a loop that can run forever without waiting (W0601), more work
+  between two waits than a budget (W0602), subroutines calling each other
+  with no wait (W0603), a rule's actions firing its own event (W0604),
+  texts, effects and other entities created repeatedly and never
+  destroyed (W0605), more than 128 texts at the start (W0606), an array
+  that only grows (W0607), a value another rule or player can change
+  during a wait (W0608), conditions that can never all hold (W0609), the
+  event's other player read after a wait (W0610), a wait in a damage or
+  healing rule (W0611), restarting a waiting subroutine from a repeating
+  place (W0612), too many conditions checked from the first tick
+  (W0613), and a `For` whose variable a chase action names (W0614).
+* W0101 (loop body never waits) is retired: it warned on every bounded
+  loop and treated every call as a wait. W0601 and W0602 replace it.
+* `#[allow(W0605)]` on a rule or function silences analysis codes inside
+  it (E0117 for anything else).
+
+### Tools
+
+* `overrust analyze FILE` reports every finding with its evidence, how
+  many of each confidence, and the heaviest stretches of work between
+  waits. `--all` adds heuristic findings, `--deny LEVEL` fails on
+  findings at least that sure (for CI), `--tick-budget N` sets W0602's
+  budget, `--message-format json` gives each finding's `"confidence"`.
+* `analyze --simulate` plays the program in the simulator's scenarios for
+  a minute (`--seconds`, `--scenario`) and reports what happened: a tick
+  that hit the action limit (W0650), more than 128 texts at once or
+  entities that kept growing (W0651), an array past 1,000 elements
+  (W0652), calls nested too deep (W0653).
+* The simulator keeps the texts, effects, icons and modifications that
+  exist: `text_count()`, `entity_count()`, `damage_modification_count()`
+  and `healing_modification_count()` follow create and destroy actions
+  in `simulate` and `test`.
+* The language server reports heuristic findings as hints and every
+  finding's confidence in the diagnostic's data. VS Code gains
+  *OverRust: Analyze*.
+* `verify/limits.ow`: an in-game check of the limits and counts the
+  analysis relies on (L1 to L6). It awaits its first run.
+
+### Known limitations
+
+* The 128-text and 1,000-element limits are community figures until
+  `verify/limits.ow` has run. W0602's budget is in simulated work units,
+  not server load.
+* `overrust load` from the roadmap was not built: `overrust cost` reports
+  the same work, and pricing it as server load waits for the heavier
+  in-game calibration.
+
 ## [0.3.0] - 2026-11-30
 
 Subroutines that take and return values, and structs. Programs that use
@@ -197,6 +258,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.4.0]: https://github.com/Sepinz/overrust/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Sepinz/overrust/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Sepinz/overrust/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Sepinz/overrust/releases/tag/v0.1.0
