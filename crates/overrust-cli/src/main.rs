@@ -184,7 +184,10 @@ fn run(args: &Args) -> ExitCode {
         }
         Command::Stats => print_stats(&c, start.elapsed()),
         Command::Analyze => {
-            print!("{}", analysis_summary(&c, &sm, args.opts.tick_budget));
+            print!(
+                "{}",
+                analysis_summary(&c, &sm, args.opts.tick_budget, args.opts.simulate.is_some())
+            );
             if let Some(level) = args.deny
                 && denied(&c, level)
             {
@@ -588,7 +591,8 @@ fn denied(c: &Compilation, level: overrust_workshop::analysis::Confidence) -> bo
 }
 
 /// `analyze`'s summary: findings by confidence, the heaviest stretches.
-fn analysis_summary(c: &Compilation, sm: &SourceMap, budget: f64) -> String {
+/// `simulated`: whether `--simulate` ran (its count is shown even when 0).
+fn analysis_summary(c: &Compilation, sm: &SourceMap, budget: f64, simulated: bool) -> String {
     use std::fmt::Write as _;
     let mut s = String::new();
     let count = |k: &str| {
@@ -600,7 +604,7 @@ fn analysis_summary(c: &Compilation, sm: &SourceMap, budget: f64) -> String {
     };
     let (p, m, h) = (count("proven"), count("possible"), count("heuristic"));
     let sim = count("simulated");
-    let simulated = if sim > 0 {
+    let simulated = if simulated || sim > 0 {
         format!(", {sim} simulated")
     } else {
         String::new()
@@ -918,7 +922,7 @@ mod tests {
         let mut sm = SourceMap::new();
         let root = sm.add("a.ovr", src);
         let c = compile(&mut sm, root, &FsLoader, opts);
-        let s = analysis_summary(&c, &sm, 2000.0);
+        let s = analysis_summary(&c, &sm, 2000.0, false);
         assert!(
             s.starts_with("analysed 2 rules: 1 proven, 0 possible, 1 heuristic findings"),
             "{s}"

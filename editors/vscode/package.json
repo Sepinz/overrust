@@ -76,6 +76,10 @@
         "title": "OverRust: Run Tests"
       },
       {
+        "command": "overrust.analyze",
+        "title": "OverRust: Analyze (Static and Simulated)"
+      },
+      {
         "command": "overrust.explain",
         "title": "OverRust: Explain Optimisation"
       },

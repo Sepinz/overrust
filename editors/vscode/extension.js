@@ -138,6 +138,16 @@ function activate(context) {
     vscode.commands.registerCommand('overrust.simulate', () => report('simulate')),
     vscode.commands.registerCommand('overrust.test', () => report('test', false)),
     vscode.commands.registerCommand('overrust.explain', () => report('explain', false)),
+    vscode.commands.registerCommand('overrust.analyze', async () => {
+      // Every finding, simulated games included: the language server
+      // already shows the static ones as they are typed.
+      const r = await runOnActive(['analyze', '--color', 'never', '--all', '--simulate']);
+      if (!r) return;
+      output.clear();
+      if (r.stderr) output.append(r.stderr);
+      output.append(r.stdout);
+      output.show(true);
+    }),
     vscode.commands.registerCommand('overrust.restart', async () => {
       if (client) await client.stop();
       await startClient(context);
