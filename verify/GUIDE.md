@@ -69,9 +69,20 @@ the game alone. Details: [README.md](README.md#v09-checks-v09ow).
 ## Part 5: server load, a sitting of its own (about 75 minutes)
 
 Run this on another day if you like, but on its own: no other mode in
-between, the same map and hero for both pastes, and nothing else
-running on the PC. You stand still; the modes add, move and remove
-their own bots.
+between, and nothing else running on the PC. You stand still; the modes
+add, move and remove their own bots. Both pastes pin the map to
+**Workshop Expanse** and force the host to **Soldier: 76** after the
+countdown, so every session runs on the same map and hero. The map
+setting is not yet verified in game: if a paste is refused or starts on
+another map, note it. Note the server region too (it changes the
+server, and so the load).
+
+A block is **disturbed** if during it you moved, jumped, shot or used
+an ability, opened a menu, the scoreboard or the chat, another window or
+a notification took focus, or the game froze or stuttered. Note the
+experiment and block (`block 3 of 8` on the top line) when it happens,
+before you see the numbers; nothing else is a reason to leave a block
+out.
 
 | # | Paste | Time | What to note |
 |---|---|---|---|
@@ -83,11 +94,17 @@ prices each construct the cost model counts (P: lines) and answers
 A18 to A20 and S12 to S14; paste 11 measures each v0.9 pass before and
 after (O lines: a negative `d` is a saving). Shorter versions (40 and 20
 minutes, 16 s blocks) are one command away; a session cut short can be
-resumed from the experiment on the top line.
+resumed from the experiment on the top line. Keep the screenshots of
+each paste apart (first paste, resumed paste): they are decoded together
+as one session, one file each, and the experiment it stopped in is kept
+from the resumed paste only.
 
 Send the screenshots; `verify/load/decode.py` turns the lines into a
-report with 95% intervals and a prices file. No pass is turned on by
-default, and no saving is claimed, until its interval excludes zero.
+report with 95% t-intervals, Holm-adjusted verdicts for the hypotheses
+(A18 to S14, O2 to O10) and a prices file. A pass is considered for the
+default only when its saving is significant after the Holm adjustment
+**and** is seen again in a second session; until then no saving is
+claimed.
 
 ## Not in this sitting
 
@@ -136,8 +153,10 @@ Copy this, fill it in and send it back (with the screenshots):
 8  hud-std.ow           G1 bar refills over 10 s? ____  G2 countdown / clock / 3 - 1? ____
                         F1 count after 15 s: ____
 9  v09.ow               passed ___ failed ___ (screenshot)
-10 load/calibration.ow  done? ____ (two screenshots)   disturbed blocks: ____
-11 load/optimisations.ow done? ____ (two screenshots)  disturbed blocks: ____
+10 load/calibration.ow  done? ____ (two screenshots)   disturbed blocks (id, block): ____
+                        map: ____   hero: ____   region: ____   resumed from: ____
+11 load/optimisations.ow done? ____ (two screenshots)  disturbed blocks (id, block): ____
+                        map: ____   hero: ____   region: ____   resumed from: ____
 game version: ____   date: ____
 ```
 

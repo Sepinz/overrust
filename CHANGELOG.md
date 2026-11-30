@@ -25,7 +25,7 @@ simulator says only that behaviour is unchanged and where a pass acts.
   that passes a load of 180. `--resume`, `--only`, `--block` and
   `--noise` cover a cut session, a rerun and a shorter one.
 * `verify/load/decode.py` turns the transcribed lines into a report
-  (B - A with a bootstrap 95% interval per experiment, the noise) and a
+  (B - A with a t-interval per experiment, Holm-adjusted verdicts, the noise) and a
   prices file. `verify/load/wrap.py` adds the same sampler to any mode for
   an A/B of a real program.
 * `verify/v09.ow`: behaviour checks A22 (event filters), A24 (re-issued
