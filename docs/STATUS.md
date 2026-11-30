@@ -281,6 +281,22 @@ limit checks are pending, see "Needs in-game verification"._
   every mode must report the same firings and values. 20,000 programs
   pass; a planted fault in `&&` splitting is caught and reduced to a
   24-line program.
+* v0.3's language: `tests/structs_differential.rs` generates programs
+  with nested structs (a struct of structs of structs), `&self`, `&mut
+  self` and `self` methods, struct literals with fields in any order,
+  struct update syntax, arrays of structs, subroutines with parameters
+  and results (in arguments and operands, waiting, calling each other,
+  tail-recursive, player subroutines), inline functions that change
+  globals, and loops with `break` and `continue`. An independent model
+  of Rust's semantics (`tests/v03/model.rs`) writes the expected value of
+  every global, field, array element and top-level local into the
+  program as checks, so a bug every compile mode shares still fails.
+  Every mode, and every local in a variable of its own, must pass every
+  check: 20,000 programs pass in every mode (500 run by default). It found the E0475 fix above and the order of
+  struct `==` (wrong in every mode alike); turning off
+  the settling of struct literal fields fails 109 of 300 programs, and the
+  first is reduced to a one-line assignment. `STRUCTS_SEED=n` reruns one
+  program; failures are reduced automatically.
 * Slot sharing is checked against `Options::isolate_locals` (every local
   in a variable of its own): the corpus must behave the same in every
   mode. A colouring that shares a live slot fails 139 of 200 random
