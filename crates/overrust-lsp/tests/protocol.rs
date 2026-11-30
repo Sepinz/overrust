@@ -428,6 +428,48 @@ fn analysis_findings_carry_their_confidence() {
     );
 }
 
+/// The server-stability lints (W0612, W0615, W0616) reach the editor with
+/// their confidence: a proven or possible one is a warning, a heuristic
+/// one a hint.
+#[test]
+fn server_stability_lints_reach_the_editor() {
+    let d = scratch("stability");
+    let u = uri(&d, "s.ovr");
+    let mut s = Session::new(false);
+    s.open(
+        &u,
+        "global x: Number = 0;\nglobal h: TextId = null;\n\
+         #[subroutine] fn timer() { wait(1); x += 1; }\n\
+         rule \"restart\" { loop { start_rule(timer); wait(0.1); } }\n\
+         rule \"each death\" on died(team: All, player: All) { start_rule(timer); }\n\
+         rule \"remake\" { loop { destroy_hud_text(h); create_hud_text(all_players(), \"hi\"); h = last_text_id(); wait(0.1); } }\n\
+         rule \"ray\" on ongoing_each_player(team: All, player: All) when ray_cast_hit_player(eye_position(event_player()), eye_position(event_player()) + facing_direction_of(event_player()) * 10, all_players(), event_player(), true) != null { x += 1; }\n",
+    );
+    let (msgs, clean) = s.finish();
+    assert!(clean);
+    // code, severity, confidence, line (0-based)
+    let got: Vec<String> = diagnostics_for(&msgs, &u)
+        .iter()
+        .map(|d| {
+            format!(
+                "{} {} {} {}",
+                d.get("code").as_str().unwrap_or(""),
+                d.get("severity").as_f64().unwrap_or(0.0),
+                d.at(&["data", "confidence"]).as_str().unwrap_or(""),
+                d.at(&["range", "start", "line"]).as_f64().unwrap_or(-1.0),
+            )
+        })
+        .collect();
+    for want in [
+        "W0612 2 proven 3",
+        "W0612 4 heuristic 4",
+        "W0616 2 proven 5",
+        "W0615 2 possible 6",
+    ] {
+        assert!(got.iter().any(|g| g == want), "{want} in {got:?}");
+    }
+}
+
 #[test]
 fn edits_republish_and_errors_are_reported() {
     let d = scratch("edit");

@@ -1,4 +1,4 @@
-//! What simulated games show (W0650-W0653): the program runs in the
+//! What simulated games show (W0650-W0654): the program runs in the
 //! simulator's scenarios, and its outcome is read for the hazards the
 //! static checks can only suspect. Entity counts come from the actions the
 //! run recorded, so the interpreter itself does no extra work.
@@ -11,9 +11,11 @@
 use super::facts::{self, Var};
 use super::{ARRAY_LIMIT, Confidence, Ctx, Finding, TEXT_LIMIT};
 use crate::ir::{Src, VarScope};
+use crate::sim::debug::{Control, Observer, Paused, observe};
 use crate::sim::entities::{Counts, KINDS, Live};
 use crate::sim::scenario::Scenario;
-use crate::sim::{Outcome, Stop, TICK, Value, simulate};
+use crate::sim::{Outcome, Stop, TICK, Value};
+use overrust_catalog::catalog;
 use std::collections::HashMap;
 
 /// How long, and in which scenarios, the program runs.
@@ -29,19 +31,31 @@ const GROWTH_FLOOR: usize = 64;
 
 pub(super) fn check(cx: &Ctx<'_>, s: Simulate, out: &mut Vec<Finding>) {
     let mut found: Vec<Finding> = Vec::new();
+    let names = heavy_names();
     for sc in s.scenarios.list() {
-        let o = simulate(cx.p, &sc.config(s.ticks));
+        let mut heavy = Heavy::new(&names);
+        let (o, _) = observe(cx.p, &sc.config(s.ticks), None, &mut heavy);
         let mut here = Vec::new();
         stops(cx, sc, &o, &mut here);
+        // A tick that hit the action limit is W0650's: its count of heavy
+        // actions only says how long the loop ran.
+        let spun = match o.stop {
+            Some(Stop::ActionLimit { tick }) => Some(tick),
+            _ => None,
+        };
+        heavy_ticks(sc, &heavy, spun, &mut here);
         entities(cx, sc, &o, s.ticks, &mut here);
         arrays(cx, sc, &o, s.ticks, &mut here);
-        // One finding per code and place: the first scenario that shows it.
+        // One finding per code and place (per rule for W0654): the first
+        // scenario that shows it.
         for f in here {
             // (`Src` equality ignores the position: compare indices.)
-            if !found
-                .iter()
-                .any(|g| g.code == f.code && g.at.index() == f.at.index() && g.rule == f.rule)
-            {
+            let same = |g: &Finding| {
+                g.code == f.code
+                    && g.rule == f.rule
+                    && (f.code == "W0654" || g.at.index() == f.at.index())
+            };
+            if !found.iter().any(same) {
                 found.push(f);
             }
         }
@@ -273,4 +287,122 @@ fn writer(cx: &Ctx<'_>, var: Var) -> (usize, Src) {
         }
     }
     first.unwrap_or((0, Src::NONE))
+}
+
+// ---------------------------------------------------------------- W0654
+
+/// Heavy actions one rule instance may run in one tick before W0654 (the
+/// workshop.codes crash guide: "more than about 20 heavy actions in one
+/// rule within one tick").
+pub(crate) const HEAVY_LIMIT: u32 = 20;
+
+/// The actions W0654 counts as heavy: those that make the server create or
+/// remove an entity it keeps and sends to every player (texts, effects,
+/// beams, icons, progress bars) and dummy bots, whose creation and removal
+/// Dan Reed (Blizzard) calls "very costly". Damage, healing, teleports,
+/// statuses and variable writes are not counted: a round reset routinely
+/// does dozens of them in one tick without a reported crash, and Dan Reed
+/// calls variable writes "relatively inexpensive".
+fn heavy_actions() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = KINDS
+        .iter()
+        .filter(|k| matches!(k.counts, Counts::Text | Counts::Entity))
+        .flat_map(|k| k.creates.iter().chain(k.destroys.iter()).copied())
+        .collect();
+    out.extend([
+        "create_dummy_bot",
+        "destroy_dummy_bot",
+        "destroy_all_dummy_bots",
+    ]);
+    out
+}
+
+/// The Workshop names of [`heavy_actions`] (what the observer sees).
+fn heavy_names() -> Vec<&'static str> {
+    let c = catalog();
+    heavy_actions()
+        .iter()
+        .filter_map(|a| c.action_by_ident(a))
+        .map(|id| c.action(id).wname)
+        .collect()
+}
+
+/// A thread: (rule, action list it started in, event player).
+type ThreadKey = (Option<usize>, usize, Option<u8>);
+
+/// Counts heavy actions per thread and tick; keeps each rule's busiest.
+struct Heavy<'n> {
+    names: &'n [&'static str],
+    /// This tick: heavy actions per thread, and where it passed the limit.
+    now: HashMap<ThreadKey, (u32, Src)>,
+    /// By rule: (most in one tick, tick, where it passed the limit).
+    worst: HashMap<usize, (u32, u32, Src)>,
+}
+
+impl<'n> Heavy<'n> {
+    fn new(names: &'n [&'static str]) -> Heavy<'n> {
+        Heavy {
+            names,
+            now: HashMap::new(),
+            worst: HashMap::new(),
+        }
+    }
+}
+
+impl Observer for Heavy<'_> {
+    fn action(&mut self, p: &mut Paused<'_, '_>) -> Control {
+        let name = p.action_name();
+        if !self.names.contains(&name) {
+            return Control::Go;
+        }
+        let t = p.thread();
+        let key = (t.rule, t.root, t.player);
+        let rule = p.rule_of(t.root);
+        let e = self.now.entry(key).or_insert((0, Src::NONE));
+        e.0 += 1;
+        if e.0 == HEAVY_LIMIT + 1 {
+            e.1 = p.src();
+        }
+        if e.0 > HEAVY_LIMIT {
+            let w = self.worst.entry(rule).or_insert((0, 0, Src::NONE));
+            if e.0 > w.0 {
+                *w = (e.0, p.tick(), e.1);
+            }
+        }
+        Control::Go
+    }
+
+    fn tick(&mut self, _: u32) {
+        self.now.clear();
+    }
+}
+
+fn heavy_ticks(sc: &Scenario, h: &Heavy<'_>, spun: Option<u32>, out: &mut Vec<Finding>) {
+    let mut worst: Vec<(&usize, &(u32, u32, Src))> = h.worst.iter().collect();
+    worst.sort_by_key(|(r, _)| **r);
+    for (&rule, &(n, tick, at)) in worst {
+        if spun == Some(tick) {
+            continue;
+        }
+        out.push(
+            Finding::new(
+                "W0654",
+                Confidence::Simulated,
+                rule,
+                at,
+                format!(
+                    "in a simulated {} game, one run of this rule did {n} heavy actions in one tick at {:.2} s; this is the {}st",
+                    sc.name,
+                    seconds(tick),
+                    HEAVY_LIMIT + 1
+                ),
+            )
+            .note(format!(
+                "creating or destroying texts, effects, icons and dummy bots is heavy; more than about {HEAVY_LIMIT} in one rule in one tick is a reported cause of server crashes (workshop.codes crash guide)"
+            ))
+            .help(format!(
+                "wait a tick (`wait(0.016)`) after every {HEAVY_LIMIT} or so, or create what lasts once at the start and keep it"
+            )),
+        );
+    }
 }
