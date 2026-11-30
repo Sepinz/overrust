@@ -340,9 +340,16 @@ impl Sim<'_> {
             Act::SetTeamScore | Act::AddTeamScore => {
                 let team = variant(&arg(0)).unwrap_or(0) as usize;
                 let n = arg(1).to_num();
-                for t in 1..=2 {
+                // Teams 1 and 2 (0 means both).
+                for (t, s) in self
+                    .script
+                    .team_score
+                    .iter_mut()
+                    .enumerate()
+                    .skip(1)
+                    .take(2)
+                {
                     if team == 0 || team == t {
-                        let s = &mut self.script.team_score[t];
                         *s = if act == Act::SetTeamScore { n } else { *s + n };
                     }
                 }

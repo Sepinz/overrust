@@ -120,9 +120,9 @@ fn feedback(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
     let mut fires = Vec::with_capacity(n);
     let mut seen = vec![false; n];
     let mut touched = Vec::new();
-    for r in 0..n {
+    for (r, &runs) in places.runs.iter().enumerate() {
         let mut list = Vec::new();
-        if places.runs[r] != Runs::Never && event_ident(cx, r).is_some() {
+        if runs != Runs::Never && event_ident(cx, r).is_some() {
             firing(cx, &table, r, &mut seen, &mut touched, &mut list);
             for t in touched.drain(..) {
                 seen[t] = false;
