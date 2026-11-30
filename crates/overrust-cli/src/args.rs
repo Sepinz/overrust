@@ -59,6 +59,8 @@ pub(crate) struct Args {
     pub(crate) junit: Option<PathBuf>,
     /// `--deny LEVEL`: `analyze` fails on a finding this sure or surer.
     pub(crate) deny: Option<overrust_workshop::analysis::Confidence>,
+    /// `--locked` and `--offline`, for a program in a project.
+    pub(crate) flags: crate::project::Flags,
 }
 
 #[derive(Debug)]
@@ -100,6 +102,8 @@ pub(crate) enum Parsed {
     Trace(Box<crate::debugging::TraceArgs>),
     /// `overrust mcp`: tools for AI agents.
     Mcp,
+    /// `new`, `add`, `remove`, `update`, `fetch` or `tree`.
+    Pkg(crate::pkgcmd::PkgCmd, crate::project::Flags),
 }
 
 /// The help of a command the parser knows.
@@ -226,6 +230,23 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         let migrate = it.next().is_some_and(|a| a == "migrate");
         return parse_decompile(it, migrate);
     }
+    if let Some(c) = it
+        .peek()
+        .filter(|a| {
+            matches!(
+                a.as_str(),
+                "new" | "add" | "remove" | "update" | "fetch" | "tree"
+            )
+        })
+        .cloned()
+    {
+        it.next();
+        if it.peek().is_some_and(|a| a == "-h" || a == "--help") {
+            return Ok(cmd_help(&c));
+        }
+        let (cmd, flags) = crate::pkgcmd::parse(&c, it)?;
+        return Ok(Parsed::Pkg(cmd, flags));
+    }
     if it.peek().is_some_and(|a| a == "compare") {
         it.next();
         return parse_compare(it);
@@ -261,6 +282,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut ignored = false;
     let mut junit = None;
     let mut deny = None;
+    let mut flags = crate::project::Flags::default();
     let mut simulate = false;
     let mut seconds_set = false;
     let mut help = false;
@@ -270,6 +292,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         match a.as_str() {
             "-h" | "--help" => help = true,
             "-V" | "--version" => return Ok(Parsed::Version),
+            "--locked" => flags.locked = true,
+            "--offline" => flags.offline = true,
             "-o" | "--output" => {
                 let o = it.next().ok_or("`-o` needs a file name")?;
                 // `-o -` is standard output, as without `-o`.
@@ -462,7 +486,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             cmd.name()
         ));
     }
-    let input = input.ok_or_else(|| format!("`{}` needs a file (or `-` for stdin)", cmd.name()))?;
+    // Without a file: the project around the current folder.
+    let input = input.unwrap_or_else(|| PathBuf::from("."));
     if cmd == Command::Analyze {
         opts.stretches = true;
         if !seconds_set {
@@ -492,6 +517,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         ignored,
         junit,
         deny,
+        flags,
     }))
 }
 

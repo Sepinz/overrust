@@ -679,6 +679,8 @@ fn symbols<W: Write>(s: &Server<W>, p: &Json) -> Json {
                 name.span,
                 Vec::new(),
             ),
+            // An import declares nothing of its own.
+            ItemKind::Use(_) => continue,
             ItemKind::Rule(r) => {
                 let (label, sel) = match (&r.name, &r.event) {
                     (Some((n, sp)), _) => (n.clone(), *sp),

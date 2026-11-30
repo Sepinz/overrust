@@ -16,6 +16,7 @@ overrust-workshop.workspace = true
 overrust-catalog.workspace = true
 overrust-lsp.workspace = true
 overrust-debug.workspace = true
+overrust-pkg.workspace = true
 
 [lints]
 workspace = true

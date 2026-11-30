@@ -84,7 +84,7 @@ impl<'a> Lowerer<'a> {
         }
         if let ExprKind::Name(name) = self.ast.expr(callee).kind
             && self.lookup(name.sym).is_none()
-            && let Some(ItemRef::Fn(fi)) = self.items.get(&name.sym).copied()
+            && let Some(ItemRef::Fn(fi)) = self.item(&name).copied()
         {
             self.note_item(name.span, ItemRef::Fn(fi));
             let v = self.user_call_val(fi as usize, None, args, span, stmt)?;
@@ -106,7 +106,7 @@ impl<'a> Lowerer<'a> {
                 None
             }
             ExprKind::Name(name) if self.lookup(name.sym).is_none() => {
-                match self.items.get(&name.sym).copied() {
+                match self.item(&name).copied() {
                     Some(ItemRef::Fn(fi)) => {
                         self.note_item(name.span, ItemRef::Fn(fi));
                         self.user_call_val(fi as usize, None, args, span, false)
@@ -130,6 +130,21 @@ impl<'a> Lowerer<'a> {
         stmt: bool,
     ) -> Option<(ExprId, Type)> {
         let ExprKind::Name(name) = self.ast.expr(callee).kind else {
+            // `kit::f()` with no package `kit`: the paths that name a
+            // package were resolved before lowering.
+            if let ExprKind::Path(segs) = &self.ast.expr(callee).kind
+                && segs.len() == 2
+                && self
+                    .name(segs[0].sym)
+                    .starts_with(|c: char| c.is_ascii_lowercase())
+            {
+                let n = self.name(segs[0].sym).to_string();
+                self.err("E0510", format!("no package named `{n}`"), segs[0].span)
+                    .with_help(format!(
+                        "add it to `overrust.toml` with `overrust add <git url or path> --name {n}`"
+                    ));
+                return None;
+            }
             self.err(
                 "E0440",
                 "only named functions can be called",
@@ -146,7 +161,7 @@ impl<'a> Lowerer<'a> {
             );
             return None;
         }
-        if let Some(r) = self.items.get(&name.sym) {
+        if let Some(r) = self.item(&name) {
             let _ = r;
             let n = self.name(name.sym).to_string();
             self.err("E0442", format!("`{n}` is not a function"), name.span);
@@ -290,7 +305,7 @@ impl<'a> Lowerer<'a> {
             .items
             .iter()
             .filter(|(_, r)| matches!(r, ItemRef::Fn(_)))
-            .map(|(k, _)| self.name(*k).to_string())
+            .map(|((_, k), _)| self.name(*k).to_string())
             .collect();
         cands.extend(user.iter().map(String::as_str));
         let s = suggest(n, cands).map(str::to_string);
@@ -329,7 +344,7 @@ impl<'a> Lowerer<'a> {
             self.array_mutation(recv, &m, args, span);
             return Some((self.b.null(), Type::VOID));
         }
-        if let Some(ItemRef::Fn(fi)) = self.items.get(&method.sym).copied()
+        if let Some(ItemRef::Fn(fi)) = self.item(&method).copied()
             && self.fns[fi as usize].sub.is_none()
         {
             self.note_item(method.span, ItemRef::Fn(fi));
@@ -450,7 +465,7 @@ impl<'a> Lowerer<'a> {
             };
             return self.user_call_val(fi, Some(r), args, span, stmt);
         }
-        if let Some(ItemRef::Fn(fi)) = self.items.get(&method.sym).copied()
+        if let Some(ItemRef::Fn(fi)) = self.item(&method).copied()
             && self.fns[fi as usize].sub.is_none()
         {
             self.note_item(method.span, ItemRef::Fn(fi));
@@ -873,12 +888,12 @@ impl<'a> Lowerer<'a> {
         if let Some((b, decl)) = self.lookup_decl(id.sym) {
             self.read_decls.extend(decl);
             self.note_binding(id, b, decl);
-        } else if let Some(r) = self.items.get(&id.sym).copied() {
+        } else if let Some(r) = self.item(&id).copied() {
             self.note_item(id.span, r);
         }
         let player_family = f.wname.contains("Player Variable");
         if f.ident == "call_subroutine" || f.ident == "start_rule" {
-            if let Some(ItemRef::Fn(fi)) = self.items.get(&id.sym).copied()
+            if let Some(ItemRef::Fn(fi)) = self.item(&id).copied()
                 && let Some(s) = self.fns[fi as usize].sub
             {
                 let takes = self.sub_sigs[fi as usize]
@@ -934,7 +949,7 @@ impl<'a> Lowerer<'a> {
             let v = self.local_var(l);
             return (self.b.add(Expr::VarRef(scope, v)), ty);
         }
-        match self.items.get(&id.sym).copied() {
+        match self.item(&id).copied() {
             Some(ItemRef::Global(g)) if !player_family => {
                 let g = &self.globals[g as usize];
                 let (idx, ty) = (g.idx, g.ty);

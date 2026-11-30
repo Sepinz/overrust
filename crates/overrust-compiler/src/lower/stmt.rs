@@ -431,10 +431,10 @@ impl<'a> Lowerer<'a> {
                         }
                     };
                 }
-                if let Some(r) = self.items.get(&id.sym).copied() {
+                if let Some(r) = self.item(&id).copied() {
                     self.note_item(id.span, r);
                 }
-                match self.items.get(&id.sym).copied() {
+                match self.item(&id).copied() {
                     Some(ItemRef::Global(g)) => {
                         let g = &self.globals[g as usize];
                         Some(Place {
@@ -488,10 +488,10 @@ impl<'a> Lowerer<'a> {
                 places.pop()
             }
             ExprKind::Field { base, field } => {
-                if let Some(r @ ItemRef::Player(_)) = self.items.get(&field.sym).copied() {
+                if let Some(r @ ItemRef::Player(_)) = self.item(&field).copied() {
                     self.note_item(field.span, r);
                 }
-                let Some(ItemRef::Player(p)) = self.items.get(&field.sym).copied() else {
+                let Some(ItemRef::Player(p)) = self.item(&field).copied() else {
                     let n = self.name(field.sym).to_string();
                     self.err(
                         "E0477",
@@ -672,7 +672,7 @@ impl<'a> Lowerer<'a> {
             ExprKind::Name(id) => match self.lookup_decl(id.sym) {
                 Some((Binding::Local(l), _)) => Some(self.locals[l as usize].ty),
                 Some(_) => None,
-                None => match self.items.get(&id.sym) {
+                None => match self.item(&id) {
                     Some(ItemRef::Global(g)) => Some(self.globals[*g as usize].ty),
                     Some(ItemRef::Player(p)) if self.ctx == Context::Player => {
                         Some(self.players[*p as usize].ty)
@@ -683,7 +683,7 @@ impl<'a> Lowerer<'a> {
             ExprKind::Field { base, .. } if self.peek_struct(*base).is_some() => {
                 self.peek_type(e).filter(|t| !t.is_struct())
             }
-            ExprKind::Field { field, .. } => match self.items.get(&field.sym) {
+            ExprKind::Field { field, .. } => match self.item(&field) {
                 Some(ItemRef::Player(p)) => Some(self.players[*p as usize].ty),
                 _ => None,
             },
@@ -1207,7 +1207,7 @@ impl<'a> Lowerer<'a> {
             return;
         };
         let n = self.name(var.sym).to_string();
-        let target = match (bind, self.items.get(&var.sym).copied()) {
+        let target = match (bind, self.item(&var).copied()) {
             (ForBind::Global, Some(ItemRef::Global(g))) => {
                 Some((None, self.globals[g as usize].idx))
             }

@@ -1,0 +1,63 @@
+//! A round-based mode's state: which phase it is in, which round, and
+//! since when. Store it in a global you declare; the rules stay yours.
+//!
+//! ```
+//! use std::round::Round;
+//! global round: Round = Round::new();
+//! rule "Start" when round.in_setup() && round.phase_time() >= 10 { round.begin(); }
+//! ```
+
+/// Setup (before play), playing, or over.
+pub enum Phase {
+    Setup,
+    Playing,
+    Over,
+}
+
+/// The phase, the round number (1 for the first) and when the phase
+/// began.
+pub struct Round {
+    phase: Phase,
+    number: Number,
+    since: Number,
+}
+
+impl Round {
+    /// Round 1, in setup from now.
+    pub fn new() -> Self {
+        Round { phase: Phase::Setup, number: 1, since: total_time_elapsed() }
+    }
+    /// Starts play.
+    pub fn begin(&mut self) {
+        self.phase = Phase::Playing;
+        self.since = total_time_elapsed();
+    }
+    /// Ends the round.
+    pub fn end(&mut self) {
+        self.phase = Phase::Over;
+        self.since = total_time_elapsed();
+    }
+    /// The next round, in setup.
+    pub fn next(&mut self) {
+        self.number += 1;
+        self.phase = Phase::Setup;
+        self.since = total_time_elapsed();
+    }
+    /// The round number.
+    pub fn number(&self) -> Number {
+        self.number
+    }
+    /// Seconds since the current phase began.
+    pub fn phase_time(&self) -> Number {
+        total_time_elapsed() - self.since
+    }
+    pub fn in_setup(&self) -> Bool {
+        self.phase == Phase::Setup
+    }
+    pub fn is_playing(&self) -> Bool {
+        self.phase == Phase::Playing
+    }
+    pub fn is_over(&self) -> Bool {
+        self.phase == Phase::Over
+    }
+}

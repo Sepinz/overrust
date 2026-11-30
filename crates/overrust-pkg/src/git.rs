@@ -162,7 +162,7 @@ impl Cache {
     fn need_network(&self, url: &str, what: &str) -> Result<(), String> {
         if self.offline {
             Err(format!(
-                "offline mode: cannot {what} for {url}; it is not in the cache"
+                "`--offline`: cannot {what} for {url} without the network (run once without `--offline` to fill the cache)"
             ))
         } else {
             Ok(())

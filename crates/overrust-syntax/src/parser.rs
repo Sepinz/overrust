@@ -424,11 +424,15 @@ impl<'a> Parser<'a> {
                 self.expect(Tok::Semi);
                 ItemKind::Mod { name }
             }
+            Tok::KwUse => {
+                self.bump();
+                self.parse_use()?
+            }
             other => {
                 let sp = self.span();
                 self.error(
                     Diagnostic::error("E0102", format!("expected an item, found {}", other.describe()), sp)
-                        .with_label("expected `rule`, `fn`, `global`, `player`, `const`, `enum`, `struct`, `impl`, `settings` or `mod`"),
+                        .with_label("expected `rule`, `fn`, `global`, `player`, `const`, `enum`, `struct`, `impl`, `settings`, `mod` or `use`"),
                 );
                 return None;
             }
@@ -440,6 +444,48 @@ impl<'a> Parser<'a> {
             is_pub,
             span: start.to(self.prev_span()),
         })
+    }
+
+    /// After `use`: `a::b;`, `a::b as c;`, `a::{b, c as d};`, `a::*;`, `a;`.
+    fn parse_use(&mut self) -> Option<ItemKind> {
+        let mut path = vec![self.ident()?];
+        let kind = loop {
+            if !self.eat(Tok::ColonColon) {
+                let alias = if self.eat(Tok::KwAs) {
+                    Some(self.ident()?)
+                } else {
+                    None
+                };
+                break UseKind::Single { alias };
+            }
+            match self.peek() {
+                Tok::Star => {
+                    self.bump();
+                    break UseKind::Glob;
+                }
+                Tok::LBrace => {
+                    self.bump();
+                    let mut names = Vec::new();
+                    while self.peek() != Tok::RBrace && self.peek() != Tok::Eof {
+                        let n = self.ident()?;
+                        let alias = if self.eat(Tok::KwAs) {
+                            Some(self.ident()?)
+                        } else {
+                            None
+                        };
+                        names.push((n, alias));
+                        if !self.eat(Tok::Comma) {
+                            break;
+                        }
+                    }
+                    self.expect(Tok::RBrace);
+                    break UseKind::Group(names);
+                }
+                _ => path.push(self.ident()?),
+            }
+        };
+        self.expect(Tok::Semi);
+        Some(ItemKind::Use(UseDecl { path, kind }))
     }
 
     fn parse_var_decl(&mut self) -> Option<VarDecl> {

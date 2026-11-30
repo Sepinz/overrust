@@ -272,12 +272,12 @@ fn offline_uses_the_cache_and_names_what_is_missing() {
         ..cache(&f)
     };
     let e = GitRegistry(&offline).versions(&f.url).unwrap_err();
-    assert!(e.contains("offline mode") && e.contains(&f.url), "{e}");
+    assert!(e.contains("`--offline`") && e.contains(&f.url), "{e}");
     assert!(
         offline
             .extract("kit", &f.url, &f.c110, None)
             .unwrap_err()
-            .contains("package `kit`: offline mode")
+            .contains("package `kit`: `--offline`")
     );
     cache(&f).files(&f.url, &f.c110).unwrap();
     assert!(

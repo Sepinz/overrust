@@ -23,9 +23,9 @@ impl Lowerer<'_> {
     /// The user function `e` calls directly, if it calls one: a function,
     /// `Type::f(..)`, or a method of a struct.
     fn callee_of(&self, e: AstExpr) -> Option<usize> {
-        let sym = match &self.ast.expr(e).kind {
+        let id = match &self.ast.expr(e).kind {
             ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
-                ExprKind::Name(i) => i.sym,
+                ExprKind::Name(i) => *i,
                 ExprKind::Path(segs) => return self.path_fn(segs),
                 _ => return None,
             },
@@ -35,11 +35,11 @@ impl Lowerer<'_> {
                 {
                     return self.method_of(rt, method.sym);
                 }
-                method.sym
+                *method
             }
             _ => return None,
         };
-        match self.items.get(&sym) {
+        match self.item(&id) {
             Some(ItemRef::Fn(fi)) => Some(usize::from(*fi)),
             _ => None,
         }

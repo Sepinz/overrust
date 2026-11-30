@@ -176,7 +176,8 @@ pub struct Lowerer<'a> {
     pub diags: &'a mut Diagnostics,
     pub b: Builder,
 
-    pub items: FxHashMap<Sym, ItemRef>,
+    /// Items by the package that declares them and their name.
+    pub items: FxHashMap<(u16, Sym), ItemRef>,
     pub globals: Vec<VarInfo>,
     pub players: Vec<VarInfo>,
     consts: Vec<(usize, ConstState)>,
@@ -598,11 +599,11 @@ impl<'a> Lowerer<'a> {
                 if let Some(t) = builtin_type(&n) {
                     return t;
                 }
-                if let Some(ItemRef::Enum(e)) = self.items.get(&id.sym).copied() {
+                if let Some(ItemRef::Enum(e)) = self.item(&id).copied() {
                     self.note_item(id.span, ItemRef::Enum(e));
                     return Type::of(Base::Enum(e));
                 }
-                if let Some(ItemRef::Struct(si)) = self.items.get(&id.sym).copied() {
+                if let Some(ItemRef::Struct(si)) = self.item(&id).copied() {
                     self.note_item(id.span, ItemRef::Struct(si));
                     return Type::of(Base::Struct(si));
                 }
@@ -1120,7 +1121,7 @@ impl<'a> Lowerer<'a> {
                 ItemKind::Struct { name, .. } => Some(*name),
                 _ => None,
             })
-            .filter_map(|n| self.items.get(&n.sym).map(|r| (n, *r)))
+            .filter_map(|n| self.item(&n).map(|r| (n, *r)))
             .collect();
         for (n, r) in names {
             // Only the declaration that won (duplicates are errors).
@@ -1135,7 +1136,7 @@ impl<'a> Lowerer<'a> {
                 _ => None,
             })
             .flat_map(|(name, vs)| {
-                let ei = match self.items.get(&name.sym) {
+                let ei = match self.item(&name) {
                     Some(ItemRef::Enum(e)) => Some(*e),
                     _ => None,
                 };
@@ -1294,13 +1295,51 @@ impl<'a> Lowerer<'a> {
     }
 
     fn declare(&mut self, id: Ident, r: ItemRef) {
-        if let Some(prev) = self.items.get(&id.sym) {
-            let _ = prev;
+        let key = (self.ast.packages.of(id.span), id.sym);
+        if self.items.contains_key(&key) {
             let n = self.name(id.sym).to_string();
             self.err("E0303", format!("`{n}` is defined more than once"), id.span);
             return;
         }
-        self.items.insert(id.sym, r);
+        self.items.insert(key, r);
+    }
+
+    /// The item `id` names where it is written: one of its own package's,
+    /// or another package's through a path or `use`.
+    pub fn item(&self, id: &Ident) -> Option<&ItemRef> {
+        if !self.ast.packages.any() {
+            return self.items.get(&(0, id.sym));
+        }
+        let key = self
+            .ast
+            .packages
+            .resolve(id.sym, id.span, |p, s| self.items.contains_key(&(p, s)))?;
+        self.items.get(&key)
+    }
+
+    /// An item named `sym` in any package, for questions that need only a
+    /// cautious answer ("may this call write its receiver?").
+    pub fn item_named(&self, sym: Sym) -> Option<&ItemRef> {
+        if !self.ast.packages.any() {
+            return self.items.get(&(0, sym));
+        }
+        self.items
+            .iter()
+            .find(|((_, s), _)| *s == sym)
+            .map(|(_, r)| r)
+    }
+
+    /// The name a variable or subroutine has in the Workshop: its own, or
+    /// for a dependency's, prefixed with the package (`kit_timer`).
+    pub fn workshop_name(&self, id: Ident) -> Sym {
+        let p = &self.ast.packages;
+        if !p.any() {
+            return id.sym;
+        }
+        p.workshop_names
+            .get(&(p.of(id.span), id.sym))
+            .copied()
+            .unwrap_or(id.sym)
     }
 
     /// Warns (W0511) when a catalog variant needs a Workshop extension the
@@ -1503,7 +1542,7 @@ impl<'a> Lowerer<'a> {
                 None => Type::ANY,
             };
             let info = VarInfo {
-                name: d.name.sym,
+                name: self.workshop_name(d.name),
                 ty,
                 idx: VarIdx(idx),
                 span: d.name.span,
@@ -1567,8 +1606,8 @@ impl<'a> Lowerer<'a> {
                             );
                             None
                         } else {
-                            self.subroutine_names
-                                .push(Some(self.name(f.name.sym).to_string()));
+                            let n = self.workshop_name(f.name);
+                            self.subroutine_names.push(Some(self.name(n).to_string()));
                             Some(SubIdx(self.subroutine_names.len() as u8 - 1))
                         }
                     } else {
@@ -1805,8 +1844,8 @@ impl<'a> Lowerer<'a> {
         seen: &mut Vec<usize>,
     ) {
         let ex = self.ast.expr(e);
-        let visit_fn = |sym: Sym, out: &mut Vec<usize>, seen: &mut Vec<usize>| {
-            if let Some(ItemRef::Fn(fi)) = self.items.get(&sym) {
+        let visit_fn = |id: Ident, out: &mut Vec<usize>, seen: &mut Vec<usize>| {
+            if let Some(ItemRef::Fn(fi)) = self.item(&id) {
                 let fi = *fi as usize;
                 if self.fns[fi].sub.is_some() {
                     out.push(fi);
@@ -1819,12 +1858,12 @@ impl<'a> Lowerer<'a> {
         match &ex.kind {
             ExprKind::Call { callee, args } => {
                 if let ExprKind::Name(id) = self.ast.expr(*callee).kind {
-                    visit_fn(id.sym, out, seen);
+                    visit_fn(id, out, seen);
                 }
                 for a in args {
                     // `start_rule(foo)` passes a subroutine by name.
                     if let ExprKind::Name(id) = self.ast.expr(a.value).kind
-                        && let Some(ItemRef::Fn(fi)) = self.items.get(&id.sym)
+                        && let Some(ItemRef::Fn(fi)) = self.item(&id)
                         && self.fns[*fi as usize].sub.is_some()
                     {
                         out.push(*fi as usize);
@@ -1833,7 +1872,7 @@ impl<'a> Lowerer<'a> {
                 }
             }
             ExprKind::MethodCall { recv, method, args } => {
-                visit_fn(method.sym, out, seen);
+                visit_fn(*method, out, seen);
                 self.scan_calls_expr(*recv, out, seen);
                 for a in args {
                     self.scan_calls_expr(a.value, out, seen);
@@ -2058,6 +2097,11 @@ impl<'a> Lowerer<'a> {
                 }
                 None => self.default_rule_name(item.span, i),
             };
+            // A dependency's rules say whose they are in the game.
+            let name = match self.ast.packages.of(item.span) {
+                0 => name,
+                p => format!("{}: {name}", self.ast.packages.names[usize::from(p)]),
+            };
             self.begin_body(ctx);
             self.in_subroutine = false;
             self.rule_event = match &header {
@@ -2178,7 +2222,7 @@ impl<'a> Lowerer<'a> {
                     _ => continue,
                 };
                 let Some(init) = d.init else { continue };
-                let Some(r) = self.items.get(&d.name.sym).copied() else {
+                let Some(r) = self.item(&d.name).copied() else {
                     continue;
                 };
                 let (vi, ty) = match r {

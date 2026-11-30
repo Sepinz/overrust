@@ -301,7 +301,9 @@ impl Manifest {
                 None,
             ));
         };
-        url::check(u, false).map_err(|m| err(upos, m, None))?;
+        // `file://` is refused where Git is run (`Cache::allow_file_urls`), so
+        // tests can serve repositories from folders.
+        url::check(u, true).map_err(|m| err(upos, m, None))?;
         let wants: Vec<&str> = ["version", "tag", "rev"]
             .into_iter()
             .filter(|k| t.contains_key(*k))

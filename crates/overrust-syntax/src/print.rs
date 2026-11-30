@@ -115,6 +115,7 @@ impl<'a> Printer<'a> {
                 ItemKind::Player(_) => Some(1),
                 ItemKind::Const { .. } => Some(2),
                 ItemKind::Mod { .. } => Some(3),
+                ItemKind::Use(_) => Some(4),
                 _ => None,
             };
             pieces.push(Piece {
@@ -325,6 +326,7 @@ impl<'a> Printer<'a> {
             ItemKind::Rule(r) => self.rule_doc(r),
             ItemKind::Settings { raw } => self.settings(*raw),
             ItemKind::Mod { name } => text(format!("mod {};", self.name(*name))),
+            ItemKind::Use(u) => text(self.use_text(u)),
             ItemKind::Struct { name, fields } => self.struct_doc(*name, fields),
             ItemKind::Impl { ty, items } => self.impl_doc(*ty, items, it.span),
         });
@@ -807,6 +809,24 @@ impl<'a> Printer<'a> {
     }
 
     // --------------------------------------------------------- expressions
+
+    fn use_text(&self, u: &UseDecl) -> String {
+        let path: Vec<String> = u.path.iter().map(|i| self.name(*i).into_owned()).collect();
+        let path = path.join("::");
+        let one = |(n, a): &(Ident, Option<Ident>)| match a {
+            Some(a) => format!("{} as {}", self.name(*n), self.name(*a)),
+            None => self.name(*n).into_owned(),
+        };
+        match &u.kind {
+            UseKind::Single { alias: None } => format!("use {path};"),
+            UseKind::Single { alias: Some(a) } => format!("use {path} as {};", self.name(*a)),
+            UseKind::Glob => format!("use {path}::*;"),
+            UseKind::Group(names) => {
+                let names: Vec<String> = names.iter().map(one).collect();
+                format!("use {path}::{{{}}};", names.join(", "))
+            }
+        }
+    }
 
     fn name(&self, id: Ident) -> std::borrow::Cow<'a, str> {
         let n = self.int.resolve(id.sym);

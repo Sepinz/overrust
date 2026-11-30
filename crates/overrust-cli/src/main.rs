@@ -7,6 +7,8 @@ mod explain;
 mod help;
 mod json;
 mod mcp;
+mod pkgcmd;
+mod project;
 mod simulate;
 mod testing;
 
@@ -37,6 +39,7 @@ fn main() -> ExitCode {
         Ok(Parsed::Dap) => debugging::dap(),
         Ok(Parsed::Trace(t)) => debugging::trace(&t),
         Ok(Parsed::Mcp) => mcp::serve(),
+        Ok(Parsed::Pkg(cmd, flags)) => pkgcmd::run(&cmd, flags),
         Ok(Parsed::Lsp) => {
             let stdin = std::io::stdin();
             match overrust_lsp::run(stdin.lock(), std::io::stdout()) {
@@ -78,9 +81,43 @@ fn main() -> ExitCode {
     }
 }
 
-/// Compiles a file in whichever language it is written in.
-fn compile_file(path: &std::path::Path, opts: Options) -> Result<(Compilation, SourceMap), String> {
+/// Compiles a file in whichever language it is written in. A folder is
+/// the project in it (`overrust check .`); an OverRust file inside a
+/// project uses that project's dependencies.
+fn compile_file(
+    path: &std::path::Path,
+    opts: Options,
+    flags: project::Flags,
+) -> Result<(Compilation, SourceMap), String> {
     let stdin = path.as_os_str() == "-";
+    let proj = if stdin {
+        None
+    } else if path.is_dir() {
+        // The project the folder is in (`.` from any of its folders).
+        let Some(dir) = project::find(path) else {
+            return Err(format!(
+                "`{}` has no {}: give a file, or create a project with `overrust new NAME`",
+                path.display(),
+                project::MANIFEST
+            ));
+        };
+        Some(project::open_once(&dir, flags)?)
+    } else if Language::of(path) == Language::OverRust {
+        match project::find(path) {
+            Some(dir) => Some(project::open_once(&dir, flags)?),
+            None => None,
+        }
+    } else {
+        None
+    };
+    let entry;
+    let path = match &proj {
+        Some(p) if path.is_dir() => {
+            entry = p.entry.clone();
+            entry.as_path()
+        }
+        _ => path,
+    };
     let src = if stdin {
         let mut s = String::new();
         std::io::Read::read_to_string(&mut std::io::stdin(), &mut s)
@@ -103,7 +140,10 @@ fn compile_file(path: &std::path::Path, opts: Options) -> Result<(Compilation, S
     };
     let root = sm.add(name, src);
     let c = match lang {
-        Language::OverRust => compile(&mut sm, root, &FsLoader, opts),
+        Language::OverRust => match &proj {
+            Some(p) => compile(&mut sm, root, &p.loader, opts),
+            None => compile(&mut sm, root, &FsLoader, opts),
+        },
         Language::Workshop => {
             let f = sm.file(root);
             let mut diags = overrust_syntax::Diagnostics::new();
@@ -124,7 +164,7 @@ fn compile_file(path: &std::path::Path, opts: Options) -> Result<(Compilation, S
 /// The index of the test named `name` among the program's tests, found by
 /// compiling it without tests.
 fn test_index(args: &Args, name: &str) -> Result<usize, String> {
-    let (c, _) = compile_file(&args.input, args.opts)?;
+    let (c, _) = compile_file(&args.input, args.opts, args.flags)?;
     c.tests.iter().position(|t| t.name == name).ok_or_else(|| {
         let names: Vec<&str> = c.tests.iter().map(|t| t.name.as_str()).collect();
         match names.as_slice() {
@@ -149,7 +189,7 @@ fn run(args: &Args) -> ExitCode {
             }
         }
     }
-    let (c, sm) = match compile_file(&args.input, opts) {
+    let (c, sm) = match compile_file(&args.input, opts, args.flags) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("error: {e}");
@@ -224,7 +264,7 @@ fn run(args: &Args) -> ExitCode {
                 optimize: false,
                 ..args.opts
             };
-            let r = compile_file(&args.input, plain).and_then(|(p, psm)| {
+            let r = compile_file(&args.input, plain, args.flags).and_then(|(p, psm)| {
                 let off = explain_without(&args.input, args.opts)?;
                 let without: Vec<explain::Without<'_>> = off
                     .iter()
@@ -256,7 +296,9 @@ fn run(args: &Args) -> ExitCode {
                 seed: args.seed,
                 ignored: args.ignored,
             };
-            let ran = testing::run_all(&c.tests, &o, args.opts, &|o| compile_file(&args.input, o));
+            let ran = testing::run_all(&c.tests, &o, args.opts, &|o| {
+                compile_file(&args.input, o, args.flags)
+            });
             if let Some(f) = o.filter.filter(|_| ran.is_empty()) {
                 // A misspelt filter must not pass a CI job.
                 eprintln!("error: no test name contains `{f}`");
@@ -310,7 +352,7 @@ fn compare(
             optimize: !no_opt && Language::of(p) != Language::Workshop,
             ..Options::default()
         };
-        let (c, sm) = compile_file(p, opts)?;
+        let (c, sm) = compile_file(p, opts, project::Flags::default())?;
         let Some(out) = c.output else {
             for d in &c.diags.list {
                 if d.severity == Severity::Error {
@@ -412,6 +454,7 @@ fn from_ir(
             tests: Vec::new(),
             analysis: Default::default(),
             debug: None,
+            packages: Vec::new(),
         };
     }
     let mut c = overrust_compiler::compile_program(prog, opts);
@@ -754,7 +797,11 @@ fn explain_without(
                 passes: opts.passes.without(p.name),
                 ..opts
             };
-            out.push((p.name, p.what, compile_file(input, o)?));
+            out.push((
+                p.name,
+                p.what,
+                compile_file(input, o, project::Flags::default())?,
+            ));
         }
     }
     for (name, _, what) in overrust_compiler::experimental::FLAGS {
@@ -765,7 +812,11 @@ fn explain_without(
                 experimental: x,
                 ..opts
             };
-            out.push((*name, *what, compile_file(input, o)?));
+            out.push((
+                *name,
+                *what,
+                compile_file(input, o, project::Flags::default())?,
+            ));
         }
     }
     Ok(out)
@@ -793,7 +844,14 @@ mod tests {
     #[test]
     fn rejects_bad_input() {
         assert!(args("frobnicate x.ovr").is_err());
-        assert!(args("compile").is_err());
+        // Without a file: the project around the current folder.
+        match args("compile --locked") {
+            Ok(Parsed::Run(a)) => {
+                assert_eq!(a.input, PathBuf::from("."));
+                assert!(a.flags.locked && !a.flags.offline);
+            }
+            other => panic!("{other:?}"),
+        }
         assert!(args("compile a.ovr --bogus").is_err());
         assert!(args("compile a.ovr --color sometimes").is_err());
         assert!(matches!(args(""), Ok(Parsed::Help(_))));

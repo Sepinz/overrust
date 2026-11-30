@@ -1,0 +1,48 @@
+//! Vectors on the map: flat distances, directions on the ground, simple
+//! shapes. All inlined.
+
+/// `v` on the ground plane (its height set to 0).
+pub fn flat(v: Vector) -> Vector {
+    vector(v.x, 0, v.z)
+}
+
+/// The distance from `a` to `b` ignoring height.
+pub fn flat_distance(a: Vector, b: Vector) -> Number {
+    distance_between(flat(a), flat(b))
+}
+
+/// The direction from `a` to `b` along the ground (no up or down).
+pub fn flat_direction(a: Vector, b: Vector) -> Vector {
+    direction_towards(flat(a), flat(b))
+}
+
+/// The point halfway between `a` and `b`.
+pub fn midpoint(a: Vector, b: Vector) -> Vector {
+    (a + b) / 2
+}
+
+/// Whether `p` is within `radius` of `center`.
+pub fn within(p: Vector, center: Vector, radius: Number) -> Bool {
+    distance_between(p, center) <= radius
+}
+
+/// Whether `p` is inside the box with opposite corners `lo` and `hi`
+/// (`lo` the smaller on every axis).
+pub fn in_box(p: Vector, lo: Vector, hi: Vector) -> Bool {
+    p.x >= lo.x && p.x <= hi.x && p.y >= lo.y && p.y <= hi.y && p.z >= lo.z && p.z <= hi.z
+}
+
+/// `v` turned by `degrees` around the vertical axis.
+pub fn rotate_y(v: Vector, degrees: Number) -> Vector {
+    vector(
+        v.x * cos_deg(degrees) + v.z * sin_deg(degrees),
+        v.y,
+        v.z * cos_deg(degrees) - v.x * sin_deg(degrees),
+    )
+}
+
+/// The point on a circle of `radius` around `center`, at `degrees`
+/// around it: for rings of spawn points or effects.
+pub fn on_circle(center: Vector, radius: Number, degrees: Number) -> Vector {
+    center + vector(radius * cos_deg(degrees), 0, radius * sin_deg(degrees))
+}
