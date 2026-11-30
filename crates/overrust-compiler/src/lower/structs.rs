@@ -1628,6 +1628,7 @@ impl<'a> Lowerer<'a> {
                     let vi = self.cat.enum_(opid).variant("AppendToArray")?;
                     let lit = self.b.literal(opid, vi);
                     for (p, v) in places.iter().zip(vals) {
+                        let v = self.one_element("AppendToArray", p.ty, v);
                         self.modify_place(p, lit, v);
                     }
                 } else {
