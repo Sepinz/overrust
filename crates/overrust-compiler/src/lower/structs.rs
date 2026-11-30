@@ -1072,8 +1072,11 @@ impl<'a> Lowerer<'a> {
                 );
             }
             given.push(f.name.sym);
+            let mut m = self.mark();
             let v = self.val(f.value, Some(fty));
             self.check_val(fty, &v, self.span_of(f.value));
+            // Fields are evaluated in the order written.
+            self.settle_leaves(&mut m, &mut out);
             let v = self.copy_val_before(v, later);
             let ls = self.leaves(v);
             if ls.len() == count {
@@ -1083,7 +1086,9 @@ impl<'a> Lowerer<'a> {
             }
         }
         if let Some(b) = base {
+            let mut m = self.mark();
             let (bt, bl) = self.agg(b, Some(ty))?;
+            self.settle_leaves(&mut m, &mut out);
             if !ty.accepts(bt) {
                 self.check_assign(ty, bt, self.span_of(b));
                 return None;

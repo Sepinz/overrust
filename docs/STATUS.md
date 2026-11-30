@@ -403,13 +403,13 @@ on either.
   towards the 128-variable limits. Arrays of structs support `push`,
   `remove_at`, `len`, indexing and `for`; other array methods are errors
   (E0335). A packed representation is not implemented.
-* E0464 is cautious: in `if n > 5 { f(n - 1); return; } out.push(n);`
-  the read of `n` after the `if` counts as after the call, though the
-  `return` means it never is. Move the work into an `else`.
-* An inlined function that assigns a global, called in an expression
-  that read the global earlier (`g + bump()`), shows the new value on
-  the left too (since 0.1). Subroutine calls and `&mut self` methods do
-  not have this problem: what was read before them is copied.
+* E0464 is cautious in two places (unreleased: it used to reject
+  reads after a `return` or in another arm too). Inside a loop, a read
+  anywhere in the loop counts as after a call in it, even in an arm that
+  cannot run in the same iteration. And a `return` counts only when it is
+  in the same block as the call or a block around it, after the call: a
+  `return` in every arm of a later `if` does not. Both reject correct
+  programs only; move the work out of the loop, or into an `else`.
 * The decompiler renames a subroutine whose name is also a catalog name
   (`add` becomes `add_`), so the round trip changes its rule name.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name

@@ -1,0 +1,72 @@
+error[E0464]: `n` is live across this recursive call to `no_return` and would be overwritten
+  --> recursion-flow.err.ovr:10:9
+   |
+10 |         no_return(n - 1);
+   |         ^^^^^^^^^^^^^^^^
+   |
+   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
+   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
+
+error[E0464]: `n` is live across this recursive call to `maybe_return` and would be overwritten
+  --> recursion-flow.err.ovr:19:9
+   |
+19 |         maybe_return(n - 1);
+   |         ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
+   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
+
+error[E0464]: `n`, `i` are live across this recursive call to `in_loop` and would be overwritten
+  --> recursion-flow.err.ovr:33:13
+   |
+33 |             in_loop(n - 1);
+   |             ^^^^^^^^^^^^^^
+   |
+   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
+   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
+
+error[E0464]: `n` is live across this recursive call to `same_arm` and would be overwritten
+  --> recursion-flow.err.ovr:45:9
+   |
+45 |         same_arm(n - 1);
+   |         ^^^^^^^^^^^^^^^
+   |
+   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
+   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
+
+error[E0464]: `n` is live across this recursive call to `after_match` and would be overwritten
+  --> recursion-flow.err.ovr:57:14
+   |
+57 |         _ => after_match(n - 1),
+   |              ^^^^^^^^^^^^^^^^^^
+   |
+   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
+   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
+
+error[E0464]: `n` is live across this recursive call to `value_after` and would be overwritten
+  --> recursion-flow.err.ovr:66:20
+   |
+66 |         return n + value_after(n - 1);
+   |                    ^^^^^^^^^^^^^^^^^^
+   |
+   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
+   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
+
+error[E0464]: `n` is live across this recursive call to `read_in_return` and would be overwritten
+  --> recursion-flow.err.ovr:75:16
+   |
+75 |         return read_in_return(n - 1) + n;
+   |                ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
+   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
+
+error[E0464]: `n` is live across this recursive call to `cond_after` and would be overwritten
+  --> recursion-flow.err.ovr:86:9
+   |
+86 |         cond_after(n - 1);
+   |         ^^^^^^^^^^^^^^^^^
+   |
+   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
+   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
+

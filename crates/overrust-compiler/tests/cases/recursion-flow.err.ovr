@@ -1,0 +1,104 @@
+// Recursion that E0464 must still reject: on some path the parameter is
+// read after the recursive call overwrote it.
+global out: Array<Number> = [];
+global c: Bool = false;
+
+// No `return`: the read after the `if` runs after the call.
+#[subroutine(global)]
+fn no_return(n: Number) {
+    if n > 5 {
+        no_return(n - 1);
+    }
+    out.push(n);
+}
+
+// The `return` is only on one path after the call.
+#[subroutine(global)]
+fn maybe_return(n: Number) {
+    if n > 5 {
+        maybe_return(n - 1);
+        if c {
+            return;
+        }
+    }
+    out.push(n);
+}
+
+// In a loop, the other arm runs on the next iteration.
+#[subroutine(global)]
+fn in_loop(n: Number) {
+    let i = 0;
+    while i < 2 {
+        if c {
+            in_loop(n - 1);
+        } else {
+            out.push(n);
+        }
+        i += 1;
+    }
+}
+
+// Read in the same arm, after the call.
+#[subroutine(global)]
+fn same_arm(n: Number) {
+    if n > 5 {
+        same_arm(n - 1);
+        out.push(n);
+    } else {
+        out.push(0);
+    }
+}
+
+// Read after the `match`.
+#[subroutine(global)]
+fn after_match(n: Number) {
+    match n {
+        0 => out.push(0),
+        _ => after_match(n - 1),
+    }
+    out.push(n);
+}
+
+// The return value is computed after the call.
+#[subroutine(global)]
+fn value_after(n: Number) -> Number {
+    if n > 0 {
+        return n + value_after(n - 1);
+    }
+    0
+}
+
+// The read is in the returned value, after the call.
+#[subroutine(global)]
+fn read_in_return(n: Number) -> Number {
+    if n > 0 {
+        return read_in_return(n - 1) + n;
+    }
+    0
+}
+
+// A later `else if` condition: it runs after the first arm's condition
+// failed, so a call in that condition's own arm is not the problem, but a
+// read in the condition after a call before the `if` is.
+#[subroutine(global)]
+fn cond_after(n: Number) {
+    if c {
+        cond_after(n - 1);
+    }
+    if c {
+        out.push(0);
+    } else if n > 2 {
+        out.push(1);
+    }
+}
+
+rule "Calls" {
+    no_return(9);
+    maybe_return(9);
+    in_loop(3);
+    same_arm(9);
+    after_match(3);
+    out.push(value_after(3));
+    out.push(read_in_return(3));
+    cond_after(3);
+}

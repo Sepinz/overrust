@@ -11,7 +11,8 @@ version may change the language.
 
 Find problems before players do: a static analysis of the program the
 game runs, with simulated checks on request. Programs compile to the same
-Workshop text as with 0.3.0.
+Workshop text as with 0.3.0, except where a fix below
+applies (inlined calls evaluated in Rust's order, `inline-locals`).
 
 ### Analysis
 
@@ -58,6 +59,39 @@ Workshop text as with 0.3.0.
   *OverRust: Analyze*.
 * `verify/limits.ow`: an in-game check of the limits and counts the
   analysis relies on (L1 to L6). It awaits its first run.
+
+### Changed
+
+* E0464 follows control flow outside loops. A read of a subroutine's
+  parameter or local after its recursive call no longer counts when a
+  `return` always follows the call, or when the read is in another arm
+  of the `if`, `else if` or `match` the call is in (an `else if` or
+  `match` arm condition included). `if n > 5 { f(n - 1); return; }
+  out.push(n);` and `match n { 0 => out.push(1), _ => f(n - 1) }` now
+  compile. Inside a loop the check is unchanged, since the other arm runs
+  on the next iteration. Every program rejected before that is still
+  rejected reads the value after the call on some path; eight such
+  variants stay in the error golden.
+
+### Fixed
+
+* **Evaluation order of inlined functions with statements.** Such a call
+  ran its statements before the whole expression it was in, so
+  `g + bump()`, where `bump` changes `g`, used the new `g` on the left,
+  and `cond && f()`, `if c { f() } else { x }` and `match` arms ran `f`
+  even when not taken. Expressions are now evaluated as in Rust (see
+  "Evaluation order" in the language guide). Programs without such calls
+  compile exactly as before.
+  Subroutine arguments, named arguments and struct literal fields
+  (`Pair { a: g, b: bump() }`) are evaluated in the order written too.
+* **An expression function reading a random argument twice** drew it
+  twice (`fn zero(x) -> Number { x - x }` on `random_real(0, 10)` was
+  not 0). It is drawn once; in conditions and closures it is E0460.
+* **The `inline-locals` optimisation could make two locals share a
+  variable while both were live.** Moving a value to its single read did
+  not keep the locals it reads alive until there, so a local starting in
+  between could take the same variable. Programs with functions that
+  compute in locals could get wrong results with optimisation on.
 
 ### Known limitations
 

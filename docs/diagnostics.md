@@ -117,7 +117,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0457 | a subroutine call where no action can run (a `when` condition, a closure, a `while` condition), or the value of a subroutine that returns none |
 | E0458 | (retired in 0.3: subroutines take arguments) |
 | E0459 | recursive call to `…` |
-| E0460 | `…` contains statements and cannot be used in a condition or closure |
+| E0460 | `…` contains statements and cannot be used in a condition or closure; or it reads a parameter more than once and is given a random value there, which would be drawn each time |
 | E0461 | `return` inside a loop of an inlined function: the Workshop's `Break` leaves only the innermost loop. An early `return` elsewhere in a function is supported. |
 | E0462 | `…` must end with a value of type `…` |
 | E0463 | `.…()` takes exactly one argument |
@@ -308,7 +308,10 @@ worth a look, and `overrust cost` shows where the work goes.
 * **E0464**: recursion is allowed when nothing of the subroutine is used
   after the call that re-enters it (tail calls, or work finished before
   the call). `n * fact(n - 1)` needs `n` after the inner call has set it
-  to `n - 1`. See [the design note](design/v0.3-calling-convention-and-structs.md#recursion).
+  to `n - 1`. Outside loops the check follows control flow: a read after
+  a `return` that always follows the call, or in another arm of the
+  `if`/`match` the call is in, does not count. Inside a loop every read
+  in the loop counts. See [the design note](design/v0.3-calling-convention-and-structs.md#recursion).
 * **W0109**: a subroutine's parameters are variables of the subroutine,
   one set (per player, for `#[subroutine(player)]`). Two rules running it
   at once share them across its waits. The game check C5

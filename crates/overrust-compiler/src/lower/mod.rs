@@ -10,6 +10,7 @@
 pub(crate) mod call;
 mod cont;
 mod expr;
+mod order;
 mod scan;
 mod stmt;
 mod structs;
@@ -184,6 +185,12 @@ pub struct Lowerer<'a> {
     /// Subroutine calls: (caller owner, position, callee, span, start of
     /// the outermost enclosing loop).
     pub(crate) sub_calls: Vec<(u32, u32, usize, Span, Option<u32>)>,
+    /// What E0464 knows of the control flow after each entry of
+    /// `sub_calls` (see [`subcall::CallFlow`]).
+    pub(crate) sub_flow: Vec<subcall::CallFlow>,
+    /// Calls outside loops whose flow is still followed, per open block:
+    /// indices into `sub_calls`.
+    pub(crate) flow_frames: Vec<Vec<usize>>,
     /// Reads of subroutine-owned locals, with the position they were
     /// lowered at (for E0464, which needs reads, not live ranges).
     pub(crate) sub_reads: Vec<(u32, u32)>,
@@ -357,6 +364,8 @@ fn lower_impl(
         agg_binds: Vec::new(),
         sub_sigs: Vec::new(),
         sub_calls: Vec::new(),
+        sub_flow: Vec::new(),
+        flow_frames: Vec::new(),
         sub_reads: Vec::new(),
         noted_conds: std::collections::HashSet::new(),
         waiting_params: Vec::new(),
@@ -594,7 +603,9 @@ impl<'a> Lowerer<'a> {
                 // The main condition runs before the body: `if_stmt`
                 // notes it there. Otherwise this position is later than
                 // the real one, which only makes E0464 stricter.
-                let mut v: Vec<ExprId> = elifs.iter().map(|(c, _)| *c).collect();
+                let mut v: Vec<ExprId> = (elifs.iter().map(|(c, _)| *c))
+                    .filter(|c| !self.noted_conds.contains(c))
+                    .collect();
                 if !self.noted_conds.contains(cond) {
                     v.push(*cond);
                 }
@@ -615,6 +626,15 @@ impl<'a> Lowerer<'a> {
         };
         for e in es {
             self.note_sub_reads(e);
+        }
+    }
+
+    /// In a subroutine, records the reads of an `If` or `else if` condition
+    /// where it is evaluated: before its arm, after the arms before it.
+    pub(crate) fn note_cond_here(&mut self, c: ExprId) {
+        if self.cur_sub.is_some() {
+            self.note_sub_reads(c);
+            self.noted_conds.insert(c);
         }
     }
 
@@ -972,6 +992,7 @@ impl<'a> Lowerer<'a> {
         self.lambda_depth = 0;
         self.loop_depth = 0;
         self.scopes.clear();
+        self.flow_frames = vec![Vec::new()];
         self.push_scope();
         self.blocks.push(Vec::new());
         self.owner
