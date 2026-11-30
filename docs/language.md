@@ -197,8 +197,9 @@ Use one for code that is long or called from many places.
   recursion that finishes its work before each call. There is no call
   stack, so `n * fact(n - 1)` is an error (E0464): the inner call
   overwrites `n`. Keep a stack in an array variable, or use a loop. The
-  check is cautious: a read in another branch, or after a `return` that
-  follows the call, still counts as after it. How
+  check follows control flow: `if n > 5 { f(n - 1); return; } out.push(n);`
+  and a read in another arm of the `if` or `match` compile. Inside a
+  loop, any read in the loop counts, since the loop comes round again. How
   deep the game lets calls nest is not verified yet (check C6).
 * **Waits.** A subroutine that waits holds up its caller. Its parameters
   are not per call: if another rule calls it during the wait, a

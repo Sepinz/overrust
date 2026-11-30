@@ -35,6 +35,22 @@ use overrust_syntax::ast::{Arg, ExprId as AstExpr, ExprKind, StmtKind};
 /// known before any body is lowered (parameter slots belong to them).
 pub const SUB_OWNER_BASE: u32 = 0x4000_0000;
 
+/// Control flow after a subroutine call outside any loop, for E0464. Only
+/// facts that hold on every path are recorded, so an empty one is the
+/// cautious default: every later read counts.
+///
+/// Reads are named by their index in `sub_reads`, which records them in
+/// the order they are lowered: unlike positions, these never tie.
+#[derive(Clone, Debug, Default)]
+pub struct CallFlow {
+    /// A `return` always follows the call: reads recorded from this index
+    /// on never run after it.
+    pub exit: Option<usize>,
+    /// Reads of the later arms of the `if`/`match` the call is in
+    /// (`start..end`): they never run after it.
+    pub skips: Vec<(usize, usize)>,
+}
+
 #[derive(Clone, Debug)]
 pub struct SubParam {
     pub ty: Type,
@@ -513,7 +529,13 @@ impl<'a> Lowerer<'a> {
         let r = self.b.add(Expr::SubRef(sub));
         self.mark_yield();
         let outer = self.loop_starts.first().copied();
+        if outer.is_none()
+            && let Some(f) = self.flow_frames.last_mut()
+        {
+            f.push(self.sub_calls.len());
+        }
         self.sub_calls.push((self.owner, self.pos, fi, span, outer));
+        self.sub_flow.push(CallFlow::default());
         self.emit(action(self.sp.call_subroutine, &[r]));
         let Some((rt, slots)) = sig.ret else {
             return Some(Val::S(self.b.null(), Type::VOID));
@@ -846,11 +868,42 @@ impl<'a> Lowerer<'a> {
     /// Whether local `id` is read after the call statement at `y + 1`
     /// (the argument reads before it do not count), or anywhere in the
     /// loop around it, which runs again after the call.
-    fn read_after(&self, id: u32, y: u32, outer: Option<u32>) -> bool {
-        let from = outer.map_or(y + 1, |ls| ls.min(y + 1));
-        self.sub_reads
-            .iter()
-            .any(|&(l, r)| l == id && r >= from && (r > y || outer.is_some()))
+    fn read_after(&self, id: u32, y: u32, outer: Option<u32>, flow: &CallFlow) -> bool {
+        if let Some(ls) = outer {
+            // The loop runs again: any read in it, or after it, counts.
+            let from = ls.min(y + 1);
+            return self.sub_reads.iter().any(|&(l, r)| l == id && r >= from);
+        }
+        self.sub_reads.iter().enumerate().any(|(i, &(l, r))| {
+            l == id
+                && r > y
+                && flow.exit.is_none_or(|x| i < x)
+                && !flow.skips.iter().any(|&(a, b)| a <= i && i < b)
+        })
+    }
+
+    /// After an `if` or `match`: arm `k` holds the calls from `calls[k]`
+    /// on, and its reads end at `ends[k]` (an index into `sub_reads`). The
+    /// later arms never run after a call in an earlier one.
+    pub(crate) fn skip_other_arms(&mut self, calls: &[usize], ends: &[usize]) {
+        let Some(&last) = ends.last() else {
+            return;
+        };
+        if calls.len() != ends.len() {
+            return;
+        }
+        let total = self.sub_calls.len();
+        for k in 0..calls.len() {
+            if ends[k] >= last {
+                continue;
+            }
+            let to = calls.get(k + 1).copied().unwrap_or(total);
+            for i in calls[k]..to {
+                if self.sub_calls[i].4.is_none() {
+                    self.sub_flow[i].skips.push((ends[k], last));
+                }
+            }
+        }
     }
 
     pub(crate) fn check_recursion(&mut self) {
@@ -884,7 +937,8 @@ impl<'a> Lowerer<'a> {
             .collect();
         let mut done: Vec<u32> = Vec::new();
         let calls = self.sub_calls.clone();
-        for (o, y, g, span, outer) in calls {
+        let flows = self.sub_flow.clone();
+        for (ci, (o, y, g, span, outer)) in calls.into_iter().enumerate() {
             let Some(f) = sub_of(o) else { continue };
             // The call re-enters `f` when `g` leads back to it.
             if !(g == f || reach[g][f]) {
@@ -897,7 +951,7 @@ impl<'a> Lowerer<'a> {
                         && !ret_slots.contains(&id)
                         && !done.contains(&id)
                         && y >= l.start
-                        && self.read_after(id, y, outer)
+                        && self.read_after(id, y, outer, &flows[ci])
                 })
                 .map(|(id, _)| id)
                 .collect();

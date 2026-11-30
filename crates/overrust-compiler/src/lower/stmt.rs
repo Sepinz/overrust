@@ -52,9 +52,15 @@ impl<'a> Lowerer<'a> {
     /// Lowers a nested block into its own statement list.
     pub fn sub_block(&mut self, b: &Block) -> Vec<Stmt> {
         self.blocks.push(Vec::new());
+        self.flow_frames.push(Vec::new());
         self.push_scope();
         self.block(b);
         self.pop_scope();
+        // Calls the block did not leave the subroutine after go on after it.
+        let open = self.flow_frames.pop().unwrap_or_default();
+        if let Some(f) = self.flow_frames.last_mut() {
+            f.extend(open);
+        }
         self.blocks.pop().unwrap_or_default()
     }
 
@@ -179,7 +185,15 @@ impl<'a> Lowerer<'a> {
             }
             StmtKind::Return(v) if self.fn_exit.is_some() => self.early_return(*v, s.span),
             StmtKind::Return(v) if self.in_subroutine && self.cur_sub.is_some() => {
-                self.sub_return(*v, s.span)
+                self.sub_return(*v, s.span);
+                // Every call in this block so far is followed by this
+                // `return`: nothing after it runs after them.
+                let exit = self.sub_reads.len();
+                if let Some(f) = self.flow_frames.last_mut() {
+                    for i in f.drain(..) {
+                        self.sub_flow[i].exit = Some(exit);
+                    }
+                }
             }
             StmtKind::Return(v) => {
                 if let Some(v) = v {
@@ -864,14 +878,18 @@ impl<'a> Lowerer<'a> {
             self.note_sub_reads(c);
             self.noted_conds.insert(c);
         }
+        let mut arms = vec![self.sub_calls.len()];
         let then = self.sub_block(then);
+        let mut ends = vec![self.sub_reads.len()];
         let mut elifs = Vec::new();
         let mut else_block = None;
         let mut cur = els;
         while let Some(e) = cur {
+            arms.push(self.sub_calls.len());
             match e {
                 Else::Block(b) => {
                     else_block = Some(self.sub_block(b));
+                    ends.push(self.sub_reads.len());
                     cur = None;
                 }
                 Else::If(s) => {
@@ -886,17 +904,21 @@ impl<'a> Lowerer<'a> {
                         self.stmt(s);
                         self.pop_scope();
                         else_block = self.blocks.pop();
+                        ends.push(self.sub_reads.len());
                         cur = None;
                         continue;
                     }
                     // `else if` conditions are evaluated lazily by the Workshop.
                     let c = self.loop_cond(*cond);
+                    self.note_cond_here(c);
                     let b = self.sub_block(then);
+                    ends.push(self.sub_reads.len());
                     elifs.push((c, b));
                     cur = els.as_ref();
                 }
             }
         }
+        self.skip_other_arms(&arms, &ends);
         self.emit(Stmt::If {
             cond: c,
             then,
@@ -1126,12 +1148,15 @@ impl<'a> Lowerer<'a> {
         };
         let mut branches: Vec<(ExprId, Vec<Stmt>)> = Vec::new();
         let mut default: Option<Vec<Stmt>> = None;
+        let (mut arm_calls, mut arm_ends) = (Vec::new(), Vec::new());
         for (ai, arm) in arms.iter().enumerate() {
             if arm.wildcard {
                 if ai + 1 != arms.len() {
                     self.warn("W0104", "unreachable match arms after `_`", arm.span);
                 }
+                arm_calls.push(self.sub_calls.len());
                 default = Some(self.sub_block(&arm.body));
+                arm_ends.push(self.sub_reads.len());
                 break;
             }
             let saved = std::mem::replace(&mut self.in_condition, true);
@@ -1156,11 +1181,17 @@ impl<'a> Lowerer<'a> {
                 });
             }
             self.in_condition = saved;
+            if let Some(c) = cond {
+                self.note_cond_here(c);
+            }
+            arm_calls.push(self.sub_calls.len());
             let body = self.sub_block(&arm.body);
+            arm_ends.push(self.sub_reads.len());
             if let Some(c) = cond {
                 branches.push((c, body));
             }
         }
+        self.skip_other_arms(&arm_calls, &arm_ends);
         if branches.is_empty() {
             if let Some(d) = default {
                 for st in d {

@@ -7,6 +7,19 @@ version may change the language.
 
 ## [Unreleased]
 
+### Changed
+
+- E0464 follows control flow outside loops. A read of a subroutine's
+  parameter or local after its recursive call no longer counts when a
+  `return` always follows the call, or when the read is in another arm
+  of the `if`, `else if` or `match` the call is in (an `else if` or
+  `match` arm condition included). `if n > 5 { f(n - 1); return; }
+  out.push(n);` and `match n { 0 => out.push(1), _ => f(n - 1) }` now
+  compile. Inside a loop the check is unchanged, since the other arm runs
+  on the next iteration. Every program rejected before that is still
+  rejected reads the value after the call on some path; eight such
+  variants stay in the error golden.
+
 ## [0.3.0] - 2026-11-30
 
 Subroutines that take and return values, and structs. Programs that use

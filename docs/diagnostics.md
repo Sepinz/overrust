@@ -262,7 +262,10 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 * **E0464**: recursion is allowed when nothing of the subroutine is used
   after the call that re-enters it (tail calls, or work finished before
   the call). `n * fact(n - 1)` needs `n` after the inner call has set it
-  to `n - 1`. See [the design note](design/v0.3-calling-convention-and-structs.md#recursion).
+  to `n - 1`. Outside loops the check follows control flow: a read after
+  a `return` that always follows the call, or in another arm of the
+  `if`/`match` the call is in, does not count. Inside a loop every read
+  in the loop counts. See [the design note](design/v0.3-calling-convention-and-structs.md#recursion).
 * **W0109**: a subroutine's parameters are variables of the subroutine,
   one set (per player, for `#[subroutine(player)]`). Two rules running it
   at once share them across its waits. The game check C5
