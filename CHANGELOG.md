@@ -218,6 +218,10 @@ neither compile to the same Workshop text as with 0.2.0.
 
 ### Fixed after qualification
 
+* **`push` of a struct with an array field** (`bags.push(Bag { items:
+  [1, 2, 3] })`) appended the field's elements one by one to the field's
+  array, so the struct's fields no longer lined up. The field is now one
+  element, as for any array pushed onto an array of arrays (see 0.1.1).
 * **Evaluation order, beyond the 0.1.1 fix.** Subroutine arguments,
   named arguments and struct literal fields (`Pair { a: g, b: bump() }`)
   are evaluated in the order written too.

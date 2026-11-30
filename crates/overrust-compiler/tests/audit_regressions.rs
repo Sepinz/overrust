@@ -94,6 +94,26 @@ rule "t" {
 "#);
 }
 
+/// The same for an array of structs with an array field: the field
+/// arrays lose their alignment.
+#[test]
+fn push_struct_with_array_field() {
+    run(r#"
+struct Bag { id: Number, items: Array<Number> }
+global bags: Array<Bag> = [];
+rule "t" {
+    one = 1;
+    bags.push(Bag { id: 7, items: [one, 2, 3] });
+    bags.push(Bag { id: 8, items: [4, 5] });
+    check(bags[0].items.len() == 3, "bags[0].items len");
+    check(bags[1].items[0] == 4, "bags[1].items[0]");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+"#);
+}
+
+/// `a..=b step s` with a negative step must include `b`: the stop is
+/// `b - 1`, not `b + 1`.
 #[test]
 fn inclusive_range_with_negative_step() {
     run(r#"
