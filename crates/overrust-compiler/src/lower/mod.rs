@@ -251,6 +251,10 @@ pub struct Lowerer<'a> {
     loose: Vec<ExprId>,
     /// Inline-function call stack (recursion detection).
     inline_stack: Vec<usize>,
+    /// Function calls inlined so far (see [`MAX_INLINED`]).
+    inlined: u32,
+    /// [`Lowerer::fn_emits`] of each function asked about.
+    emits_memo: std::cell::RefCell<FxHashMap<usize, bool>>,
     /// Loop nesting depth (for `break`/`continue` validation).
     loop_depth: u32,
     /// Lowering a condition: statements cannot be emitted.
@@ -404,6 +408,8 @@ fn lower_impl(
         extensions_warned: Vec::new(),
         loose: Vec::new(),
         inline_stack: Vec::new(),
+        inlined: 0,
+        emits_memo: Default::default(),
         loop_depth: 0,
         in_condition: false,
         in_subroutine: false,
@@ -1996,6 +2002,11 @@ impl<'a> Lowerer<'a> {
         false
     }
 }
+
+/// Inlined calls beyond which a program stops being lowered: functions
+/// that each call the next twice double the work per level, and so many
+/// inlined bodies could not fit in the Workshop's element limit anyway.
+pub const MAX_INLINED: u32 = 100_000;
 
 pub fn action(id: overrust_catalog::ActionId, args: &[ExprId]) -> Stmt {
     Stmt::Action {
