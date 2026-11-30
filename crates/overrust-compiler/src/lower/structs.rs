@@ -144,7 +144,7 @@ impl<'a> Lowerer<'a> {
     /// Whether a written type names a struct (or an array of one).
     pub(crate) fn names_struct(&self, t: &overrust_syntax::ast::Type) -> bool {
         match &t.kind {
-            TypeKind::Named(id) => matches!(self.item(&id), Some(ItemRef::Struct(_))),
+            TypeKind::Named(id) => matches!(self.item(id), Some(ItemRef::Struct(_))),
             TypeKind::Array(inner) => self.names_struct(inner),
         }
     }
@@ -230,7 +230,7 @@ impl<'a> Lowerer<'a> {
             let ItemKind::Impl { ty, items } = &item.kind else {
                 continue;
             };
-            let si = match self.item(&ty).copied() {
+            let si = match self.item(ty).copied() {
                 Some(ItemRef::Struct(si)) => si,
                 other => {
                     let n = self.name(ty.sym).to_string();
@@ -478,7 +478,7 @@ impl<'a> Lowerer<'a> {
                 if let Some(t) = builtin_type(n) {
                     return Some(t);
                 }
-                match self.item(&id) {
+                match self.item(id) {
                     Some(ItemRef::Struct(s)) => Some(Type::of(Base::Struct(*s))),
                     Some(ItemRef::Enum(e)) => Some(Type::of(Base::Enum(*e))),
                     _ if n == "Self" => self_ty.map(|s| Type::of(Base::Struct(s))),
@@ -507,13 +507,13 @@ impl<'a> Lowerer<'a> {
             ExprKind::Cast { ty, .. } => self.quiet_type(ty, self.cur_impl),
             ExprKind::Name(id) => match self.lookup(id.sym) {
                 Some(b) => Some(self.binding_type(b)),
-                None => match self.item(&id) {
+                None => match self.item(id) {
                     Some(ItemRef::StructVar(k)) => Some(self.struct_vars[*k as usize].ty),
                     _ => None,
                 },
             },
             ExprKind::Field { base, field } => {
-                if let Some(ItemRef::StructVar(k)) = self.item(&field)
+                if let Some(ItemRef::StructVar(k)) = self.item(field)
                     && !self.struct_vars[*k as usize].global
                     && self.peek_struct(*base).is_none()
                 {
@@ -531,7 +531,7 @@ impl<'a> Lowerer<'a> {
                 (bt.depth > 0).then(|| bt.elem())
             }
             ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
-                ExprKind::Name(id) if self.lookup(id.sym).is_none() => match self.item(&id) {
+                ExprKind::Name(id) if self.lookup(id.sym).is_none() => match self.item(id) {
                     Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
                     _ => None,
                 },
@@ -545,7 +545,7 @@ impl<'a> Lowerer<'a> {
                     let fi = self.method_of(rt, method.sym)?;
                     return self.fn_ret_type(fi);
                 }
-                match self.item(&method) {
+                match self.item(method) {
                     Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
                     _ => None,
                 }
@@ -765,7 +765,7 @@ impl<'a> Lowerer<'a> {
             }
             ExprKind::Name(id) => self.agg_name(*id, expected, e),
             ExprKind::Field { base, field } => {
-                if let Some(ItemRef::StructVar(k)) = self.item(&field).copied()
+                if let Some(ItemRef::StructVar(k)) = self.item(field).copied()
                     && !self.struct_vars[k as usize].global
                     && self.peek_struct(*base).is_none()
                 {
@@ -1274,7 +1274,7 @@ impl<'a> Lowerer<'a> {
                         .collect();
                     return Some((ty, places));
                 }
-                match self.item(&id).copied() {
+                match self.item(id).copied() {
                     Some(ItemRef::StructVar(k)) => {
                         self.note_item(id.span, ItemRef::StructVar(k));
                         let p = if self.struct_vars[k as usize].global {
@@ -1301,7 +1301,7 @@ impl<'a> Lowerer<'a> {
                 }
             }
             ExprKind::Field { base, field } => {
-                if let Some(ItemRef::StructVar(k)) = self.item(&field).copied()
+                if let Some(ItemRef::StructVar(k)) = self.item(field).copied()
                     && !self.struct_vars[k as usize].global
                     && self.peek_struct(*base).is_none()
                 {

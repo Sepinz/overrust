@@ -144,6 +144,8 @@ pub(crate) enum Op {
     IsDead,
     SlotOf,
     TeamOf,
+    /// `Opposite Team Of`: Team 1 and Team 2 swap; All Teams stays.
+    OppositeTeam,
     HeroOf,
     InSlot,
     OnHero,
@@ -298,6 +300,7 @@ pub(crate) fn ops() -> &'static [Op] {
             ("is_game_in_progress", Op::Bool(true)),
             ("slot_of", Op::SlotOf),
             ("team_of", Op::TeamOf),
+            ("opposite_team_of", Op::OppositeTeam),
             ("hero_of", Op::HeroOf),
             ("players_in_slot", Op::InSlot),
             ("players_on_hero", Op::OnHero),
@@ -845,6 +848,14 @@ where
             Op::TeamOf => player(self).map_or(Value::Null, |p| {
                 Value::Enum(self.sp.team_enum, u16::from(p.team))
             }),
+            Op::OppositeTeam => {
+                let t = match self.team_filter(args, 0, ev) {
+                    1 => 2,
+                    2 => 1,
+                    _ => 0,
+                };
+                Value::Enum(self.sp.team_enum, t)
+            }
             Op::HeroOf => {
                 player(self).map_or(Value::Null, |p| Value::Enum(self.sp.hero_enum, p.hero))
             }

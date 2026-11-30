@@ -106,7 +106,7 @@ impl<'a> Lowerer<'a> {
                 None
             }
             ExprKind::Name(name) if self.lookup(name.sym).is_none() => {
-                match self.item(&name).copied() {
+                match self.item(name).copied() {
                     Some(ItemRef::Fn(fi)) => {
                         self.note_item(name.span, ItemRef::Fn(fi));
                         self.user_call_val(fi as usize, None, args, span, false)

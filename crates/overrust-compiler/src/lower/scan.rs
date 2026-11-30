@@ -354,7 +354,7 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn callees_of(&self, e: AstExpr) -> Vec<usize> {
         match &self.ast.expr(e).kind {
             ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
-                ExprKind::Name(id) => match self.item(&id) {
+                ExprKind::Name(id) => match self.item(id) {
                     Some(ItemRef::Fn(fi)) => vec![*fi as usize],
                     _ => Vec::new(),
                 },
@@ -363,7 +363,7 @@ impl<'a> Lowerer<'a> {
             },
             ExprKind::MethodCall { method, .. } => {
                 let mut v: Vec<usize> = Vec::new();
-                if let Some(ItemRef::Fn(fi)) = self.item(&method) {
+                if let Some(ItemRef::Fn(fi)) = self.item(method) {
                     v.push(*fi as usize);
                 }
                 for s in &self.structs {
@@ -383,7 +383,7 @@ impl<'a> Lowerer<'a> {
     /// `Struct::method` (or `Self::method` inside an `impl`).
     pub(crate) fn path_fn(&self, segs: &[Ident]) -> Option<usize> {
         let [ty, m] = segs else { return None };
-        let si = match self.item(&ty) {
+        let si = match self.item(ty) {
             Some(ItemRef::Struct(si)) => *si,
             _ if self.name(ty.sym) == "Self" => self.cur_impl?,
             _ => return None,

@@ -23,11 +23,11 @@ impl Circle {
     }
     /// The living players of `team` inside.
     pub fn players(&self, team: Team) -> Array<Player> {
-        players_within_radius(self.center, self.radius, team, LosCheck::Off).filter(|q| is_alive(q))
+        all_living_players(team).filter(|q| distance_between(position_of(q), self.center) <= self.radius)
     }
     /// How many living players of `team` are inside.
     pub fn holders(&self, team: Team) -> Number {
-        count_of(players_within_radius(self.center, self.radius, team, LosCheck::Off).filter(|q| is_alive(q)))
+        count_of(all_living_players(team).filter(|q| distance_between(position_of(q), self.center) <= self.radius))
     }
     /// Whether exactly one team has living players inside.
     pub fn held_by_one(&self) -> Bool {

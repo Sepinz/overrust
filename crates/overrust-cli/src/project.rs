@@ -144,7 +144,8 @@ fn entry_of(dir: &Path, m: &Manifest, library: bool) -> PathBuf {
 pub(crate) fn open_once(dir: &Path, flags: Flags) -> Result<std::sync::Arc<Project>, String> {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex, OnceLock};
-    static OPENED: OnceLock<Mutex<HashMap<(PathBuf, Flags), Arc<Project>>>> = OnceLock::new();
+    type Opened = HashMap<(PathBuf, Flags), Arc<Project>>;
+    static OPENED: OnceLock<Mutex<Opened>> = OnceLock::new();
     let map = OPENED.get_or_init(Default::default);
     let key = (dir.to_path_buf(), flags);
     if let Some(p) = map

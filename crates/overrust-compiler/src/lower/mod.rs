@@ -599,11 +599,11 @@ impl<'a> Lowerer<'a> {
                 if let Some(t) = builtin_type(&n) {
                     return t;
                 }
-                if let Some(ItemRef::Enum(e)) = self.item(&id).copied() {
+                if let Some(ItemRef::Enum(e)) = self.item(id).copied() {
                     self.note_item(id.span, ItemRef::Enum(e));
                     return Type::of(Base::Enum(e));
                 }
-                if let Some(ItemRef::Struct(si)) = self.item(&id).copied() {
+                if let Some(ItemRef::Struct(si)) = self.item(id).copied() {
                     self.note_item(id.span, ItemRef::Struct(si));
                     return Type::of(Base::Struct(si));
                 }
@@ -1136,7 +1136,7 @@ impl<'a> Lowerer<'a> {
                 _ => None,
             })
             .flat_map(|(name, vs)| {
-                let ei = match self.item(&name) {
+                let ei = match self.item(name) {
                     Some(ItemRef::Enum(e)) => Some(*e),
                     _ => None,
                 };

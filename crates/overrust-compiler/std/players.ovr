@@ -16,14 +16,14 @@ pub fn nearest_enemy(p: Player) -> Player {
     closest_player_to(position_of(p), opposite_team_of(team_of(p)))
 }
 
-/// Enemies of `p` within `radius` of it.
+/// Living enemies of `p` within `radius` of it.
 pub fn enemies_near(p: Player, radius: Number) -> Array<Player> {
-    players_within_radius(position_of(p), radius, opposite_team_of(team_of(p)), LosCheck::Off)
+    all_living_players(opposite_team_of(team_of(p))).filter(|q| distance_between(position_of(q), position_of(p)) <= radius)
 }
 
-/// Allies of `p` within `radius` of it, `p` left out.
+/// Living allies of `p` within `radius` of it, `p` left out.
 pub fn allies_near(p: Player, radius: Number) -> Array<Player> {
-    remove_from_array(players_within_radius(position_of(p), radius, team_of(p), LosCheck::Off), p)
+    remove_from_array(all_living_players(team_of(p)), p).filter(|q| distance_between(position_of(q), position_of(p)) <= radius)
 }
 
 /// Whether `p` is the only living player of its team.
