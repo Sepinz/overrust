@@ -1272,6 +1272,24 @@ impl Lower<'_> {
             Elem::Value(v) => c.value(v),
         };
         let params = &func.params;
+        // OverPy refuses a call without its required arguments
+        // (`max([1, 5])`): filling in the Workshop's default would give
+        // another value silently.
+        if let Some(req) = f.required
+            && args.len() < req
+        {
+            self.err(
+                "E0955",
+                format!(
+                    "`{}` needs {req} argument{}, but {} {} given",
+                    func.ident,
+                    if req == 1 { "" } else { "s" },
+                    args.len(),
+                    if args.len() == 1 { "was" } else { "were" }
+                ),
+                span,
+            );
+        }
         let mut xs: Vec<Option<ExprId>> = vec![None; params.len()];
         if let (Some(k), Some(r)) = (f.recv, recv) {
             let k = k as usize;

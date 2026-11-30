@@ -61,6 +61,8 @@ pub struct FnName {
     pub bare: bool,
     /// Defaults OverPy fills in for omitted parameters (Workshop text).
     pub defaults: Vec<(u8, &'static str)>,
+    /// How many arguments (after the receiver) OverPy requires, if known.
+    pub required: Option<usize>,
 }
 
 #[derive(Default)]
@@ -124,6 +126,7 @@ fn parse_fn(cols: &[&'static str]) -> Option<(&'static str, FnName)> {
             order,
             bare,
             defaults,
+            required: cols.get(6).and_then(|r| r.parse().ok()),
         },
     ))
 }
