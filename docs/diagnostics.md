@@ -163,6 +163,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0516 | `settings` in a dependency: lobby settings belong to the mode. |
 | E0517 | `#[index]` in a dependency: a library may not pin variable slots. |
 | E0518 | cannot load package `…`: its entry file is missing or unreadable. |
+| E0519 | the project's packages are not ready (editor only): the language server reads `overrust.lock` and the package cache and never fetches; run `overrust fetch`. |
 | E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`, a function `#[subroutine]` and `#[disabled]`, a rule `#[disabled]`. |
 | E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`): `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |

@@ -122,6 +122,13 @@ pub struct PackageInfo {
     pub deps: Vec<String>,
 }
 
+/// Finds the dependencies of the program whose root file is the given path:
+/// its packages and the names its own code may use. The command-line tool
+/// supplies it to the editor and debugger servers, which do not resolve
+/// packages themselves.
+pub type PackageSource =
+    std::sync::Arc<dyn Fn(&Path) -> Result<(Vec<PackageInfo>, Vec<String>), String> + Send + Sync>;
+
 pub struct FsLoader;
 
 impl FileLoader for FsLoader {

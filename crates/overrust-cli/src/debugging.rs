@@ -3,7 +3,6 @@
 
 use crate::args::Parsed;
 use crate::help;
-use overrust_compiler::FsLoader;
 use overrust_debug::prepare::{Prepared, Target, prepare};
 use overrust_debug::repl::Repl;
 use overrust_debug::session::Session;
@@ -172,7 +171,12 @@ pub(crate) fn load(run: &RunTarget) -> Result<Prepared, String> {
     if target.seconds.is_none() && target.test.is_none() {
         target.seconds = Some(60.0);
     }
-    prepare(&path, text, &FsLoader, &target)
+    let (packages, root_deps) = crate::project::packages_of(&run.input, Default::default())?;
+    let loader = crate::project::ProjectLoader {
+        packages,
+        root_deps,
+    };
+    prepare(&path, text, &loader, &target)
 }
 
 pub(crate) fn debug(run: &RunTarget, commands: Option<&std::path::Path>) -> ExitCode {
@@ -241,7 +245,13 @@ pub(crate) fn debug(run: &RunTarget, commands: Option<&std::path::Path>) -> Exit
 
 pub(crate) fn dap() -> ExitCode {
     let stdin = std::io::stdin();
-    match overrust_debug::dap::serve(stdin.lock(), std::io::stdout()) {
+    match overrust_debug::dap::serve_with(
+        stdin.lock(),
+        std::io::stdout(),
+        Some(std::sync::Arc::new(|p: &std::path::Path| {
+            crate::project::packages_of(p, Default::default())
+        })),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("overrust dap: {e}");
