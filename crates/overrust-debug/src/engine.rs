@@ -15,7 +15,7 @@
 
 use crate::expr::{self, Resolve, Seg};
 use crate::map::{DebugMap, Loc};
-use overrust_compiler::debuginfo::{DebugTy, DebugValue};
+use overrust_compiler::debuginfo::{DebugStructVar, DebugTy, DebugValue};
 use overrust_workshop::Program;
 use overrust_workshop::VarScope;
 use overrust_workshop::sim::debug::{
@@ -455,6 +455,37 @@ enum Node {
         player: Option<u8>,
         path: String,
     },
+    /// An array of structs: one array variable per leaf field. Its
+    /// children are the elements.
+    Elements {
+        fields: Vec<(String, DebugTy, DebugValue)>,
+        player: Option<u8>,
+        path: String,
+        elem: String,
+    },
+    /// Element `index` of an array of structs: its fields.
+    Element {
+        fields: Vec<(String, DebugTy, DebugValue)>,
+        player: Option<u8>,
+        path: String,
+        index: usize,
+    },
+}
+
+/// The fields of a struct variable, as a struct binding's value: each in
+/// its own Workshop variable.
+fn struct_value(sv: &DebugStructVar) -> DebugValue {
+    DebugValue::Struct(
+        sv.fields
+            .iter()
+            .map(|(name, ty, slot)| (name.clone(), ty.clone(), DebugValue::Var(sv.scope, *slot)))
+            .collect(),
+    )
+}
+
+/// `[Zone]`: an array type, as debug info writes it.
+fn is_array(ty: &DebugTy) -> bool {
+    ty.name.starts_with('[')
 }
 
 /// A frame id handed out at a stop.
@@ -748,6 +779,37 @@ impl Engine {
         for spec in specs {
             let id = self.next_bp;
             self.next_bp += 1;
+            // Lines count from 1; a line past the end has no code to move to.
+            let outside = f.and_then(|f| {
+                let lines = map.texts[f as usize].lines().count() as u32;
+                if spec.line == 0 {
+                    Some("lines count from 1".to_string())
+                } else if spec.line > lines {
+                    Some(format!(
+                        "line {} is past the end of the file ({lines} lines)",
+                        spec.line
+                    ))
+                } else if map.only_continue(f, spec.line) {
+                    // Moving it to the next line with code would stop in
+                    // the other branch, on turns the `continue` skips.
+                    Some(format!(
+                        "line {} is a `continue`, which compiles to no action: \
+                         set it on its `if` instead",
+                        spec.line
+                    ))
+                } else {
+                    None
+                }
+            });
+            if let Some(message) = outside {
+                out.push(BreakpointOut {
+                    id,
+                    verified: false,
+                    line: spec.line,
+                    message: Some(message),
+                });
+                continue;
+            }
             let bound = f.and_then(|f| map.bind(f, spec.line).map(|(l, _)| (f, l)));
             match bound {
                 Some((file, line)) => {
@@ -1684,9 +1746,29 @@ impl Engine {
                 });
             }
             Node::Globals { compiler } => {
+                let structs = self.struct_vars(VarScope::Global);
                 for (i, name) in prog.global_names.iter().enumerate() {
                     let Some(name) = name else { continue };
                     if name.starts_with('_') != compiler {
+                        continue;
+                    }
+                    // A struct variable's fields are shown under its own
+                    // name, where its first field is.
+                    if let Some(sv) = structs
+                        .iter()
+                        .find(|sv| sv.fields.iter().any(|f| f.2 == i as u16))
+                    {
+                        if !compiler && sv.fields.first().is_some_and(|f| f.2 == i as u16) {
+                            let o = self.binding_out(
+                                p,
+                                &sv.name,
+                                &sv.ty,
+                                &struct_value(sv),
+                                None,
+                                sv.name.clone(),
+                            );
+                            out.push(o);
+                        }
                         continue;
                     }
                     let v = p.global(i as u16);
@@ -1735,9 +1817,28 @@ impl Engine {
                 }
             }
             Node::PlayerVars { player, compiler } => {
+                let structs = self.struct_vars(VarScope::Player);
                 for (i, name) in prog.player_names.iter().enumerate() {
                     let Some(name) = name else { continue };
                     if name.starts_with('_') != compiler {
+                        continue;
+                    }
+                    if let Some(sv) = structs
+                        .iter()
+                        .find(|sv| sv.fields.iter().any(|f| f.2 == i as u16))
+                    {
+                        if !compiler && sv.fields.first().is_some_and(|f| f.2 == i as u16) {
+                            let path = format!("players[{player}].{}", sv.name);
+                            let o = self.binding_out(
+                                p,
+                                &sv.name,
+                                &sv.ty,
+                                &struct_value(sv),
+                                Some(player),
+                                path,
+                            );
+                            out.push(o);
+                        }
                         continue;
                     }
                     let v = p.player_var(player, i as u16);
@@ -1790,6 +1891,56 @@ impl Engine {
                 for (name, ty, dv) in fields {
                     let full = format!("{path}.{name}");
                     out.push(self.binding_out(p, &name, &ty, &dv, player, full));
+                }
+            }
+            Node::Elements {
+                fields,
+                player,
+                path,
+                elem,
+            } => {
+                let n = self.element_count(p, &fields, player);
+                for index in 0..n {
+                    let r = self.node(Node::Element {
+                        fields: fields.clone(),
+                        player,
+                        path: path.clone(),
+                        index,
+                    });
+                    out.push(VarOut {
+                        name: format!("[{index}]"),
+                        value: elem.clone(),
+                        ty: elem.clone(),
+                        reference: r,
+                        evaluate: Some(format!("{path}[{index}]")),
+                        var: None,
+                    });
+                }
+            }
+            Node::Element {
+                fields,
+                player,
+                path,
+                index,
+            } => {
+                for (name, ty, dv) in fields {
+                    let v = match self.field_array(p, &dv, player) {
+                        Ok(Value::Array(a)) => a.get(index).cloned().unwrap_or(Value::Null),
+                        Ok(_) => Value::Null,
+                        Err(why) => {
+                            out.push(VarOut {
+                                name,
+                                value: why,
+                                ty: ty.name.clone(),
+                                reference: 0,
+                                evaluate: None,
+                                var: None,
+                            });
+                            continue;
+                        }
+                    };
+                    let full = format!("{path}[{index}].{name}");
+                    out.push(self.var_out(p, name, &v, Some(&ty), Some(full)));
                 }
             }
         }
@@ -1856,6 +2007,29 @@ impl Engine {
                 o.var = Some(var);
                 o
             }
+            DebugValue::Struct(fields) if is_array(ty) => {
+                let n = self.element_count(p, fields, player);
+                let elem = ty
+                    .name
+                    .trim_start_matches('[')
+                    .trim_end_matches(']')
+                    .to_string();
+                let r = self.node(Node::Elements {
+                    fields: fields.clone(),
+                    player,
+                    path: path.clone(),
+                    elem,
+                });
+                let unit = if n == 1 { "element" } else { "elements" };
+                VarOut {
+                    name: name.to_string(),
+                    value: format!("{} ({n} {unit})", ty.name),
+                    ty: ty.name.clone(),
+                    reference: r,
+                    evaluate: None,
+                    var: None,
+                }
+            }
             DebugValue::Struct(fields) => {
                 let r = self.node(Node::Struct {
                     fields: fields.clone(),
@@ -1896,6 +2070,65 @@ impl Engine {
                 var: None,
             },
         }
+    }
+
+    /// The program's struct variables of one scope.
+    fn struct_vars(&self, scope: VarScope) -> Vec<DebugStructVar> {
+        self.launch
+            .map
+            .debug
+            .as_ref()
+            .map(|d| {
+                d.struct_vars
+                    .iter()
+                    .filter(|sv| sv.scope == scope)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The value of one field of an array of structs: the array holding
+    /// that field of every element.
+    fn field_array(
+        &self,
+        p: &Paused<'_, '_>,
+        dv: &DebugValue,
+        player: Option<u8>,
+    ) -> Result<Value, String> {
+        match dv {
+            DebugValue::Var(VarScope::Global, s) | DebugValue::Local(VarScope::Global, s, ..) => {
+                Ok(p.var(VarRef::Global(*s)))
+            }
+            DebugValue::Var(VarScope::Player, s) | DebugValue::Local(VarScope::Player, s, ..) => {
+                match player {
+                    Some(k) => Ok(p.var(VarRef::Player(k, *s))),
+                    None => Err("<no event player>".into()),
+                }
+            }
+            DebugValue::NotLive => Err("<not live here: its variable is shared>".into()),
+            DebugValue::Const(c) => Err(c.clone()),
+            _ => Err("<inlined: substituted where it is used>".into()),
+        }
+    }
+
+    /// How many elements an array of structs has: the longest of its
+    /// fields' arrays (they have the same length unless a field was
+    /// written on its own).
+    fn element_count(
+        &self,
+        p: &Paused<'_, '_>,
+        fields: &[(String, DebugTy, DebugValue)],
+        player: Option<u8>,
+    ) -> usize {
+        fields
+            .iter()
+            .filter_map(|(_, _, dv)| match self.field_array(p, dv, player) {
+                Ok(Value::Array(a)) => Some(a.len()),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
     }
 
     fn var_out(
@@ -1993,7 +2226,7 @@ impl Engine {
         };
         let mut r = Names {
             p,
-            locals,
+            locals: self.with_struct_vars(locals),
             player: thread.2,
             prog: &self.launch.prog,
         };
@@ -2003,7 +2236,7 @@ impl Engine {
     fn static_type(&self, p: &Paused<'_, '_>, text: &str, frame: Option<u32>) -> Option<DebugTy> {
         let path = expr::path_of(text)?;
         let (thread, index) = self.frame_ctx(p, frame);
-        let locals = self.locals(p, thread, index?);
+        let locals = self.with_struct_vars(self.locals(p, thread, index?));
         let Seg::Name(first) = path.first()? else {
             return None;
         };
@@ -2011,7 +2244,9 @@ impl Engine {
         if path.len() == 1 {
             return Some(ty);
         }
-        let rest: Vec<&str> = path[1..]
+        // An array of structs' element index comes before its field.
+        let skip = usize::from(is_array(&ty) && matches!(path.get(1), Some(Seg::Index(_))));
+        let rest: Vec<&str> = path[1 + skip..]
             .iter()
             .map_while(|s| match s {
                 Seg::Name(n) => Some(n.as_str()),
@@ -2025,6 +2260,21 @@ impl Engine {
                 .map(|(_, t, _)| t),
             _ => None,
         }
+    }
+
+    /// A frame's locals followed by the program's struct variables, which
+    /// are found by their source name (`zones`), not their Workshop
+    /// variables' (`zones_center`). Locals come first and shadow them.
+    fn with_struct_vars(
+        &self,
+        mut locals: Vec<(String, DebugTy, DebugValue)>,
+    ) -> Vec<(String, DebugTy, DebugValue)> {
+        if let Some(d) = &self.launch.map.debug {
+            for sv in &d.struct_vars {
+                locals.push((sv.name.clone(), sv.ty.clone(), struct_value(sv)));
+            }
+        }
+        locals
     }
 
     /// The thread and logical frame a question is asked in.
@@ -2043,7 +2293,7 @@ impl Engine {
         let locals = index.map(|i| self.locals(p, thread, i)).unwrap_or_default();
         let r = Names {
             p,
-            locals,
+            locals: self.with_struct_vars(locals),
             player: thread.2,
             prog: &self.launch.prog,
         };
@@ -2098,14 +2348,39 @@ impl Names<'_, '_, '_> {
     }
 
     /// A local's variable, following struct fields: (variable, segments
-    /// used).
-    fn local(&self, path: &[Seg]) -> Option<(Result<VarRef, String>, usize)> {
+    /// used, the element of it an array of structs names).
+    fn local(&self, path: &[Seg]) -> Option<(Result<VarRef, String>, usize, Option<f64>)> {
         let Seg::Name(first) = path.first()? else {
             return None;
         };
-        let (_, _, v) = self.locals.iter().find(|(n, _, _)| n == first)?;
+        let (_, ty, v) = self.locals.iter().find(|(n, _, _)| n == first)?;
         let mut v = v.clone();
         let mut used = 1;
+        // `zones[1].radius`: element 1 of the array that holds every
+        // element's `radius`.
+        let mut element = None;
+        if is_array(ty) && matches!(v, DebugValue::Struct(_)) {
+            match path.get(1) {
+                Some(Seg::Index(k)) => {
+                    element = Some(*k);
+                    used = 2;
+                }
+                _ => {
+                    return Some((
+                        Err(format!(
+                            "`{first}` is an array of structs: name an element's field, as in `{first}[0].{}`",
+                            match &v {
+                                DebugValue::Struct(f) =>
+                                    f.first().map_or("field", |f| f.0.as_str()),
+                                _ => "field",
+                            }
+                        )),
+                        used,
+                        None,
+                    ));
+                }
+            }
+        }
         while let DebugValue::Struct(fields) = &v {
             let mut name = String::new();
             let mut found = None;
@@ -2121,7 +2396,11 @@ impl Names<'_, '_, '_> {
                 }
             }
             let Some((fv, u)) = found else {
-                return Some((Err(format!("`{first}` is a struct: name a field")), used));
+                return Some((
+                    Err(format!("`{first}` is a struct: name a field")),
+                    used,
+                    None,
+                ));
             };
             v = fv;
             used = u;
@@ -2140,12 +2419,13 @@ impl Names<'_, '_, '_> {
             )),
             _ => Err(format!("`{first}` was inlined: it has no variable to read")),
         };
-        Some((r, used))
+        Some((r, used, element))
     }
 
     fn var_of(&self, path: &[Seg]) -> Option<VarRef> {
-        if let Some((r, _)) = self.local(path) {
-            return r.ok();
+        if let Some((r, _, element)) = self.local(path) {
+            // One element of an array is not a variable of its own.
+            return r.ok().filter(|_| element.is_none());
         }
         let Seg::Name(first) = path.first()? else {
             return None;
@@ -2191,9 +2471,16 @@ fn joined_name(path: &[Seg]) -> String {
 
 impl Resolve for Names<'_, '_, '_> {
     fn resolve(&mut self, path: &[Seg]) -> Result<(Value, usize), String> {
-        if let Some((r, used)) = self.local(path) {
+        if let Some((r, used, element)) = self.local(path) {
             return match r {
-                Ok(v) => Ok((self.p.var(v), used)),
+                Ok(v) => {
+                    let v = self.p.var(v);
+                    let v = match element {
+                        Some(k) => expr::index(&v, k),
+                        None => v,
+                    };
+                    Ok((v, used))
+                }
                 Err(e) => match e.strip_prefix("const:") {
                     Some(c) => Ok((Value::Num(c.parse().unwrap_or(0.0)), used)),
                     None => Err(e),

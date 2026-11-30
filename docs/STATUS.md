@@ -23,6 +23,20 @@ limit checks are pending, see "Needs in-game verification"._
     agents.
   * What the debugger shows is the simulator's model of the game: it is
     as faithful as `simulate` and `test`, no more.
+  * **Debugging changes nothing, and shows what the program computes**,
+    checked against programs nobody wrote by hand:
+    * random v0.3 programs compile to the same Workshop text and
+      diagnostics with and without debug info, in every compile mode, and
+      a run observed as the debugger observes it (every argument
+      evaluated, every variable read, before every action) is identical
+      to an unobserved one, on the corpus and random programs
+      (`overrust-compiler/tests/debug_neutral.rs`);
+    * stopped on each random program's checks, the debugger shows every
+      global and local with the value an independent model of the
+      language computes (`overrust-debug/tests/model_values.rs`);
+    * a `continue` nested in a branch: breakpoints, stepping and values
+      across the compiler's `if` rewrite, optimised and not
+      (`overrust-debug/tests/split_if.rs`).
 * New in v0.4 (details in the [qualification report](qualification/v0.4.0.md)):
   * **Static analysis of the program the game runs** (after
     optimisation): loops that can run forever without waiting, heavy
@@ -281,6 +295,22 @@ limit checks are pending, see "Needs in-game verification"._
   every mode must report the same firings and values. 20,000 programs
   pass; a planted fault in `&&` splitting is caught and reduced to a
   24-line program.
+* v0.3's language: `tests/structs_differential.rs` generates programs
+  with nested structs (a struct of structs of structs), `&self`, `&mut
+  self` and `self` methods, struct literals with fields in any order,
+  struct update syntax, arrays of structs, subroutines with parameters
+  and results (in arguments and operands, waiting, calling each other,
+  tail-recursive, player subroutines), inline functions that change
+  globals, and loops with `break` and `continue`. An independent model
+  of Rust's semantics (`tests/v03/model.rs`) writes the expected value of
+  every global, field, array element and top-level local into the
+  program as checks, so a bug every compile mode shares still fails.
+  Every mode, and every local in a variable of its own, must pass every
+  check: 20,000 programs pass in every mode (500 run by default). It found the E0475 fix above and the order of
+  struct `==` (wrong in every mode alike); turning off
+  the settling of struct literal fields fails 109 of 300 programs, and the
+  first is reduced to a one-line assignment. `STRUCTS_SEED=n` reruns one
+  program; failures are reduced automatically.
 * Slot sharing is checked against `Options::isolate_locals` (every local
   in a variable of its own): the corpus must behave the same in every
   mode. A colouring that shares a live slot fails 139 of 200 random

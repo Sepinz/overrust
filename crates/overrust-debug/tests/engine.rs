@@ -460,6 +460,38 @@ fn breakpoints_move_to_the_next_line_with_code() {
     assert!(!none[0].verified);
 }
 
+/// Lines count from 1: a breakpoint on line 0 binds nowhere (it used to
+/// move silently to the first line with code), and neither does one past
+/// the end of the file.
+#[test]
+fn breakpoints_outside_the_file_are_refused() {
+    let mut d = start(ADDS, test("adds"), &[]);
+    let lines = ADDS.lines().count() as u32;
+    let out = d.s.set_breakpoints(
+        "t.ovr",
+        [0, lines + 1, 1000]
+            .iter()
+            .map(|&line| BreakpointSpec {
+                line,
+                ..Default::default()
+            })
+            .collect(),
+    );
+    for b in &out {
+        assert!(!b.verified, "{out:?}");
+        assert!(
+            b.message.as_deref().is_some_and(|m| m.contains("line")),
+            "{out:?}"
+        );
+    }
+    assert!(
+        out[0].message.as_deref().unwrap().contains("from 1"),
+        "{out:?}"
+    );
+    // None of them stops the run.
+    assert!(d.stop().is_none(), "stopped on a refused breakpoint");
+}
+
 #[test]
 fn restart_and_goto_replay_deterministically() {
     let mut d = start(ADDS, test("adds"), &[13]);
@@ -678,4 +710,101 @@ fn values_set_in_the_debugger_hold_in_replays() {
     let again = d.go(Resume::Next).unwrap();
     assert_eq!(again.actions, next.actions);
     assert_eq!(d.eval("score"), "100");
+}
+
+const ZONES: &str = "\
+struct Zone { center: Vector, radius: Number }
+global zones: Array<Zone> = [];
+global one: Zone = Zone { center: vector(1, 2, 3), radius: 4 };
+global bonus: Number = 9;
+
+#[test]
+fn regions() {
+    zones.push(Zone { center: vector(0, 0, 0), radius: 5 });
+    zones.push(Zone { center: vector(1, 0, 0), radius: 7 });
+    let local_zones: Array<Zone> = zones;
+    assert_eq(local_zones[1].radius + one.radius + bonus, 20);
+}
+";
+
+impl Driver {
+    fn children(&self, v: &VarOut) -> Vec<VarOut> {
+        assert!(v.reference != 0, "{} has no children: {v:?}", v.name);
+        match self.s.query(Query::Variables {
+            reference: v.reference,
+        }) {
+            Reply::Variables(v) => v,
+            r => panic!("{r:?}"),
+        }
+    }
+}
+
+fn named<'a>(vars: &'a [VarOut], name: &str) -> &'a VarOut {
+    vars.iter()
+        .find(|v| v.name == name)
+        .unwrap_or_else(|| panic!("no {name} in {vars:?}"))
+}
+
+#[test]
+fn struct_globals_show_by_their_source_name() {
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("regions")
+        };
+        let mut d = start(ZONES, target, &[11]);
+        let s = d.stop().expect("a stop on line 11");
+        let globals = d.scope(s.thread, "Globals");
+        let names: Vec<&str> = globals.iter().map(|v| v.name.as_str()).collect();
+        // One entry per struct variable, not one per field's variable.
+        for want in ["zones", "one", "bonus"] {
+            assert!(names.contains(&want), "optimize {optimize}: {names:?}");
+        }
+        for leaf in ["zones_center", "zones_radius", "one_center", "one_radius"] {
+            assert!(!names.contains(&leaf), "optimize {optimize}: {names:?}");
+        }
+
+        let zones = named(&globals, "zones");
+        assert_eq!(zones.value, "[Zone] (2 elements)");
+        let elems = d.children(zones);
+        let names: Vec<&str> = elems.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(names, ["[0]", "[1]"]);
+        assert_eq!(elems[1].evaluate.as_deref(), Some("zones[1]"));
+        let second = d.children(&elems[1]);
+        assert_eq!(named(&second, "radius").value, "7");
+        assert_eq!(
+            named(&second, "radius").evaluate.as_deref(),
+            Some("zones[1].radius")
+        );
+
+        let one = d.children(named(&globals, "one"));
+        assert_eq!(named(&one, "radius").value, "4");
+    }
+}
+
+#[test]
+fn arrays_of_structs_evaluate_by_element_and_field() {
+    let mut d = start(ZONES, test("regions"), &[11]);
+    d.stop().expect("a stop on line 11");
+    assert_eq!(d.eval("zones[1].radius"), "7");
+    assert_eq!(d.eval("zones[0].radius + one.radius"), "9");
+    assert_eq!(d.eval("local_zones[0].radius"), "5");
+    assert_eq!(d.eval("zones[5].radius"), "null");
+    let whole = d.eval("zones");
+    assert!(whole.contains("name an element's field"), "{whole}");
+    assert!(whole.contains("zones[0].center"), "{whole}");
+    let one = d.eval("one");
+    assert!(one.contains("is a struct"), "{one}");
+}
+
+#[test]
+fn a_local_array_of_structs_lists_its_elements() {
+    let mut d = start(ZONES, test("regions"), &[11]);
+    let s = d.stop().expect("a stop on line 11");
+    let locals = d.scope(s.thread, "Locals");
+    let l = named(&locals, "local_zones");
+    assert_eq!(l.value, "[Zone] (2 elements)", "{locals:?}");
+    let elems = d.children(l);
+    let first = d.children(&elems[0]);
+    assert_eq!(named(&first, "radius").value, "5");
 }
