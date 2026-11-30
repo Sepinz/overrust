@@ -100,6 +100,34 @@ impl Lowerer<'_> {
             .is_some_and(|fi| self.fn_emits_in(fi, seen))
     }
 
+    /// Whether running `b` may wait (`wait`, `wait_until`, a subroutine,
+    /// or a function that does), so that other rules run in between and
+    /// may change any global or player variable.
+    pub(crate) fn block_may_wait(&self, b: &Block) -> bool {
+        let mut seen = Vec::new();
+        self.block_any(b, &mut |l, e| l.expr_waits(e, &mut seen))
+    }
+
+    fn expr_waits(&self, e: AstExpr, seen: &mut Vec<usize>) -> bool {
+        if let Some(fi) = self.callee_of(e) {
+            if seen.contains(&fi) {
+                return false;
+            }
+            seen.push(fi);
+            return self.fns[fi].sub.is_some()
+                || self
+                    .decl_of(fi)
+                    .is_some_and(|f| self.block_any(&f.body, &mut |l, x| l.expr_waits(x, seen)));
+        }
+        match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, .. } => matches!(
+                &self.ast.expr(*callee).kind,
+                ExprKind::Name(i) if matches!(self.name(i.sym), "wait" | "wait_until")
+            ),
+            _ => false,
+        }
+    }
+
     /// Whether running `b` may change the variable `sym` names: it assigns
     /// it or an element of it, pushes or removes on it, or calls a function
     /// that does (a function can reach only globals and player variables).
