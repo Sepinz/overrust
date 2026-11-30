@@ -74,7 +74,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0403 | closures can only be passed to array methods |
 | E0404 | ranges can only be used in `for` loops |
 | E0405 | branches have incompatible types `…` and `…` |
-| E0406 | `…` belongs to an outer closure and cannot be used here |
+| E0406 | `…` belongs to an outer closure and cannot be used here; or a closure's element passed to a function whose own closure would read it as its element |
 | E0407 | player variable `…` used without a player |
 | E0408 | `…` is not a value |
 | E0409 | `…` takes arguments |

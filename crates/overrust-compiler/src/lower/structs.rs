@@ -496,7 +496,7 @@ impl<'a> Lowerer<'a> {
         self.peek_type(e).filter(|t| t.is_struct())
     }
 
-    fn peek_type(&self, e: AstExpr) -> Option<Type> {
+    pub(crate) fn peek_type(&self, e: AstExpr) -> Option<Type> {
         match &self.ast.expr(e).kind {
             ExprKind::Struct { name, .. } => self.struct_named(name.sym),
             ExprKind::Paren(x) => self.peek_type(*x),
@@ -1385,16 +1385,23 @@ impl<'a> Lowerer<'a> {
             self.val(value, None);
             return;
         }
-        let Some((pt, places)) = self.place_leaves(target) else {
-            self.val(value, None);
+        // As in Rust, the value first, then the place; the value's leaves
+        // are kept from what lowering the place did.
+        let expected = self.peek_struct(target);
+        let Some((vt, leaves)) = self.agg(value, expected) else {
+            self.place_leaves(target);
             return;
         };
-        let Some((vt, leaves)) = self.agg(value, Some(pt)) else {
+        let mut m = self.mark();
+        let Some((pt, places)) = self.place_leaves(target) else {
             return;
         };
         if !self.check_assign(pt, vt, self.span_of(value)) {
             return;
         }
+        let mut held: Vec<Option<Leaf>> = leaves.into_iter().map(Some).collect();
+        self.settle_leaves(&mut m, &mut held);
+        let leaves: Vec<Leaf> = held.into_iter().flatten().collect();
         self.store_leaves(&places, &leaves, span);
     }
 
@@ -1634,12 +1641,17 @@ impl<'a> Lowerer<'a> {
             );
             return false;
         }
+        // Rust loops over the array as it was: a body that may change it
+        // gets a copy.
+        let written = self
+            .root_sym(iter)
+            .is_some_and(|sym| self.block_may_write(body, sym));
         let mut temps = Vec::new();
         let mut arrs = Vec::with_capacity(leaves.len());
         for l in &leaves {
             let t = self.leaf_ty(l);
             let e = self.leaf_read(l);
-            if crate::opt::is_stable_read(&self.b, e) {
+            if crate::opt::is_stable_read(&self.b, e) && !written {
                 arrs.push((e, t));
             } else {
                 let n = self.int.intern("__iter");

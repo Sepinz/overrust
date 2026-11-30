@@ -103,6 +103,12 @@ The bounds and `step` of a `for` range are read again before each
 iteration, as the Workshop's `For` does: `for i in 0..count` sees a
 `count` the body changes. Copy the bound into a `let` first to fix it.
 
+`for x in arr` runs over the array as it was when the loop started, as
+Rust's does: writes to `arr` in the body, pushes, and calls of functions
+that change it do not change which elements the loop visits. When the
+body may change the array, the compiler loops over a copy; otherwise it
+reads the array itself.
+
 `for i in` declares a new local. `for global i in` counts in the declared
 global `i`, and `for p.j in` in player `p`'s variable `j` (the Workshop's
 `For Global Variable` and `For Player Variable`). Other rules see the
@@ -284,6 +290,13 @@ right, each once, and the right side of `&&` and `||`, the branches of
 `if` and the arms of `match` only when they are taken. In `g + bump()`,
 where `bump` changes `g`, the left side is the value from before the call.
 
+An assignment evaluates its value first and its place after it, also for
+compound assignment (`a[i] += f()` calls `f`, then reads `i`) and nested
+indices (`grid[i][j] = v` evaluates `v`, then `i`, then `j`, each once). A
+method on an array, such as `grid[i].push(v)`, evaluates the array and
+its index first, then the argument. An argument of a function is
+evaluated at the call, before the function's own statements.
+
 A Workshop expression is evaluated all at once, when the action holding
 it runs, so the compiler keeps this order itself:
 
@@ -295,6 +308,11 @@ it runs, so the compiler keeps this order itself:
 * An expression function that reads a parameter twice gets a random
   argument in a temporary, so it is drawn once. Conditions and closures
   cannot hold temporaries, so there it is an error (E0460).
+* An expression function whose body calls a function with statements
+  gets its arguments in temporaries, so they are the values from the call.
+  A closure's element (`x` in `|x| ...`) cannot be passed to such a
+  function: inside it, it would be the element of the function's own
+  closure (E0406).
 
 None of this costs anything in an expression whose operands make no such
 calls. Arguments of actions the game keeps re-evaluating (HUD text,
