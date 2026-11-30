@@ -10,6 +10,9 @@
 use super::facts::Var;
 use super::{Confidence, Ctx, Finding};
 use crate::ir::{EventHeader, Expr, ExprId, Src, Stmt, VarScope};
+use crate::sim::exec::Ins;
+use overrust_catalog::{ValueId, catalog};
+use std::collections::HashMap;
 
 const NEG: f64 = f64::NEG_INFINITY;
 const VALUE: f64 = 0.25;
@@ -109,6 +112,72 @@ struct W<'a, 'p> {
     cx: &'a Ctx<'p>,
     /// Memoised subroutine bodies (`None` while being computed).
     subs: Vec<Option<Option<Seg>>>,
+    /// Variables that only ever hold an array of players (every write sets
+    /// one): a loop over one runs at most once per player.
+    players: HashMap<Var, bool>,
+    sets: PlayerSets,
+}
+
+/// The values that give an array of players, and the ones that keep their
+/// first argument's elements (a subset, reordered).
+struct PlayerSets {
+    sets: [ValueId; 6],
+    subsets: [ValueId; 2],
+    count_of: ValueId,
+}
+
+impl PlayerSets {
+    fn new() -> PlayerSets {
+        let c = catalog();
+        PlayerSets {
+            sets: [
+                "all_players",
+                "all_living_players",
+                "all_dead_players",
+                "players_on_hero",
+                "players_within_radius",
+                "players_in_view_angle",
+            ]
+            .map(|v| c.must_value(v)),
+            subsets: ["filtered_array", "sorted_array"].map(|v| c.must_value(v)),
+            count_of: c.must_value("count_of"),
+        }
+    }
+}
+
+/// Whether `e` is an array of players (at most one per player).
+fn players_array(cx: &Ctx<'_>, sets: &PlayerSets, vars: &HashMap<Var, bool>, e: ExprId) -> bool {
+    match cx.p.expr(e) {
+        Expr::Value(v, _) if sets.sets.contains(v) => true,
+        Expr::Value(v, args) if sets.subsets.contains(v) => args
+            .first()
+            .is_some_and(|&a| players_array(cx, sets, vars, a)),
+        Expr::Global(v) => vars.get(&(VarScope::Global, v.0)) == Some(&true),
+        Expr::Player(_, v) => vars.get(&(VarScope::Player, v.0)) == Some(&true),
+        _ => false,
+    }
+}
+
+/// The variables every write of which sets an array of players.
+fn player_vars(cx: &Ctx<'_>, sets: &PlayerSets) -> HashMap<Var, bool> {
+    let none = HashMap::new();
+    let mut out: HashMap<Var, bool> = HashMap::new();
+    for b in cx.bodies.iter().flatten() {
+        for ins in &b.ins {
+            let (mut reads, mut writes) = (Vec::new(), Vec::new());
+            cx.node_vars(ins, &mut reads, &mut writes);
+            let ok = match *ins {
+                Ins::Act { id, args } if id == cx.a.set_gv || id == cx.a.set_pv => args
+                    .last()
+                    .is_some_and(|&v| players_array(cx, sets, &none, v)),
+                _ => false,
+            };
+            for w in writes {
+                *out.entry(w).or_insert(true) &= ok;
+            }
+        }
+    }
+    out
 }
 
 impl W<'_, '_> {
@@ -177,11 +246,23 @@ impl W<'_, '_> {
                 ..
             } => {
                 let head = 1.0 + self.values(&[*start, *stop, *step]);
-                let n = trips(self.cx, *start, *stop, *step, body);
+                let n = trips(self.cx, *start, *stop, *step, body).or_else(|| {
+                    self.over_players(*start, *stop, *step)
+                        .then_some(f64::from(self.cx.o.players))
+                });
                 let once = self.block(body).then(Seg::plain(1.0));
                 Seg::plain(head).then(once.times(n))
             }
         }
+    }
+
+    /// `For` from 0 to the count of an array of players, by 1.
+    fn over_players(&self, start: ExprId, stop: ExprId, step: ExprId) -> bool {
+        let p = self.cx.p;
+        matches!(p.expr(start), Expr::Num(n) if *n == 0.0)
+            && matches!(p.expr(step), Expr::Num(n) if *n == 1.0)
+            && matches!(p.expr(stop), Expr::Value(v, a) if *v == self.sets.count_of
+                && a.first().is_some_and(|&a| players_array(self.cx, &self.sets, &self.players, a)))
     }
 
     fn sub(&mut self, r: usize) -> Option<Seg> {
@@ -198,8 +279,9 @@ impl W<'_, '_> {
     }
 }
 
-/// The trip count of a `For` with constant start, stop and step whose
-/// variable its body does not write; `None` otherwise.
+/// The trip count of a `For` with constant start, stop and step; `None`
+/// otherwise. (A body that writes the loop variable changes it: W0602 is
+/// a heuristic, and such a loop is rare enough not to be modelled.)
 fn trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId, body: &[Stmt]) -> Option<f64> {
     let num = |e: ExprId| match cx.p.expr(e) {
         Expr::Num(n) => Some(*n),
@@ -217,9 +299,12 @@ fn trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId, body: &[Stmt])
 }
 
 pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
+    let sets = PlayerSets::new();
     let mut w = W {
         cx,
         subs: vec![None; cx.p.rules.len()],
+        players: player_vars(cx, &sets),
+        sets,
     };
     let mut stretches = Vec::new();
     for (r, rule) in cx.p.rules.iter().enumerate() {

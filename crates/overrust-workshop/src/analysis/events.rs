@@ -1,6 +1,6 @@
 //! Event feedback loops (W0604), waits that drop events (W0611), the
-//! `Start Rule` restart crash (W0612) and the start-of-game condition
-//! burst (W0613).
+//! `Start Rule` restart crash (W0612), the start-of-game condition
+//! burst (W0613) and event values read after a wait (W0610).
 
 use super::flow::Time;
 use super::resources::{Places, Runs};
@@ -44,6 +44,17 @@ const FREQUENT: &[&str] = &[
     "player_dealt_healing",
 ];
 
+/// Player events and the event value naming the other player in them.
+const OTHER_PLAYER: &[(&str, &str)] = &[
+    ("player_took_damage", "attacker"),
+    ("player_dealt_damage", "victim"),
+    ("player_died", "attacker"),
+    ("player_earned_elimination", "victim"),
+    ("player_dealt_final_blow", "victim"),
+    ("player_received_healing", "healer"),
+    ("player_dealt_healing", "healee"),
+];
+
 /// Rules that evaluate their conditions from the first tick: more than
 /// this at once is a community-reported cause of crashes at start.
 const START_CONDITIONS: f64 = 400.0;
@@ -54,6 +65,7 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
     dropped(cx, out);
     restart_crash(cx, &places, out);
     start_burst(cx, out);
+    other_player_after_wait(cx, out);
 }
 
 fn event_ident(cx: &Ctx<'_>, r: usize) -> Option<&'static str> {
@@ -294,4 +306,84 @@ fn start_burst(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
             ),
         );
     }
+}
+
+/// W0610: the rule's own actions read the other player of its event (the
+/// attacker of a damage rule, say) after a wait. The event player's rule
+/// ends when they leave (check L5); the other player's does not, so that
+/// player may be gone by then.
+fn other_player_after_wait(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
+    let c = catalog();
+    for (r, b) in cx.bodies.iter().enumerate() {
+        let Some(b) = b else { continue };
+        let Some(ev) = event_ident(cx, r) else {
+            continue;
+        };
+        let Some(&(_, other)) = OTHER_PLAYER.iter().find(|(e, _)| *e == ev) else {
+            continue;
+        };
+        let value = c.must_value(other);
+        // The nodes a run reaches after a wait (or a call that may wait).
+        let n = b.ins.len();
+        let mut after = vec![false; n + 1];
+        let mut stack: Vec<usize> = (0..n)
+            .filter(|&pc| b.time[pc] != Time::Plain)
+            .flat_map(|pc| b.g.succ[pc].iter().map(|&s| s as usize))
+            .collect();
+        while let Some(pc) = stack.pop() {
+            if pc >= after.len() || after[pc] {
+                continue;
+            }
+            after[pc] = true;
+            stack.extend(b.g.succ.get(pc).into_iter().flatten().map(|&s| s as usize));
+        }
+        let Some(pc) = (0..n).find(|&pc| after[pc] && reads_value(cx, &b.ins[pc], value)) else {
+            continue;
+        };
+        let name = c.value(value).wname;
+        out.push(
+            Finding::new(
+                "W0610",
+                Confidence::Heuristic,
+                r,
+                cx.src(r, pc),
+                format!("`{name}` is read after a wait: that player may have left the match meanwhile"),
+            )
+            .note("the event player's rule stops when they leave; the other player of the event can leave while it waits")
+            .help(format!("keep what the rule needs of `{name}` in a variable before the wait, or check that the player still exists after it")),
+        );
+    }
+}
+
+/// Whether instruction `ins` evaluates value `v` (its own arguments only).
+fn reads_value(cx: &Ctx<'_>, ins: &Ins<'_>, v: overrust_catalog::ValueId) -> bool {
+    let roots: Vec<crate::ir::ExprId> = match *ins {
+        Ins::Act { args, .. } => args.to_vec(),
+        Ins::If { cond, .. } | Ins::ElseIf { cond, .. } | Ins::While { cond, .. } => vec![cond],
+        Ins::For {
+            player,
+            start,
+            stop,
+            step,
+            ..
+        } => [Some(start), Some(stop), Some(step), player]
+            .into_iter()
+            .flatten()
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut stack = roots;
+    while let Some(e) = stack.pop() {
+        match cx.p.expr(e) {
+            Expr::Value(id, args) => {
+                if *id == v {
+                    return true;
+                }
+                stack.extend(args.iter().copied());
+            }
+            Expr::Player(pl, _) => stack.push(*pl),
+            _ => {}
+        }
+    }
+    false
 }

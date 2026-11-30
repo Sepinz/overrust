@@ -277,7 +277,7 @@ finding is possible or surer, for CI.
 | Code | Problem | Confidence |
 |---|---|---|
 | W0601 | a loop can run forever without waiting: the server closes the instance | proven when a wait-free cycle has no exit, or its exits test values nothing in it changes; heuristic when the exit depends on what the loop changes, or on a call or `Wait Until` that may wait |
-| W0602 | more work between two waits than the budget (2,000 work units: an action is 1, a value 0.25; `--tick-budget`) | heuristic |
+| W0602 | more work between two waits than the budget (2,000 work units: an action is 1, a value 0.25, a loop counted by its trip count, a loop over players once per player; `--tick-budget`) | heuristic |
 | W0603 | subroutines call each other in a cycle with no wait on it | proven when every path round it calls; possible when the calls are conditional |
 | W0604 | a rule's actions fire its own event, directly or through other rules | possible |
 | W0605 | texts, effects, icons, modifications, health pools or assists created repeatedly and never destroyed | proven in a loop that never ends, with no destroy of that kind anywhere; possible in a rule that runs more than once. Possible only when some text is destroyed (W0606) |
@@ -285,6 +285,7 @@ finding is possible or surer, for CI.
 | W0607 | an array that only grows | proven in a loop that never ends; possible in a rule that runs repeatedly |
 | W0608 | a variable written before a wait and read after it, which another rule (or another player's run) can change meanwhile | heuristic |
 | W0609 | a rule whose conditions can never all hold | proven |
+| W0610 | an event value naming the other player (`attacker()` in a damage or death rule, `healer()`, `victim()`, `healee()`) read after a wait: that player may have left | heuristic |
 | W0611 | a wait in a damage or healing event rule: events arriving meanwhile are dropped | possible |
 | W0612 | `Start Rule` restarting a subroutine that waits, from a place that repeats | heuristic |
 | W0613 | more than 400 rule conditions checked from the first tick | heuristic |

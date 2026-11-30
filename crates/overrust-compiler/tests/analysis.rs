@@ -306,6 +306,32 @@ fn a_wait_in_a_damage_rule_drops_events() {
     );
 }
 
+// ------------------------------------------------------------------ W0610
+
+#[test]
+fn the_attacker_read_after_a_wait_is_a_heuristic() {
+    let p = prog("rule \"d\" on died(team: All, player: All) { wait(1); kill(attacker(), null); }");
+    assert!(has(&p, "W0610", "heuristic"), "{:?}", findings(&p));
+    // Before the wait, or the event player after it: nobody may have left.
+    quiet(
+        &prog("rule \"d\" on died(team: All, player: All) { kill(attacker(), null); wait(1); }"),
+        "W0610",
+    );
+    quiet(
+        &prog(
+            "rule \"d\" on died(team: All, player: All) { wait(1); kill(event_player(), null); }",
+        ),
+        "W0610",
+    );
+    // Only on a path after the wait.
+    quiet(
+        &prog(
+            "rule \"d\" on died(team: All, player: All) { if x > 0 { kill(attacker(), null); } else { wait(1); } }",
+        ),
+        "W0610",
+    );
+}
+
 // ------------------------------------------------------------------ the corpus
 
 /// Every example and behaviour program compiles with no proven finding:
@@ -405,4 +431,23 @@ fn simulated_games_show_long_arrays_endless_ticks_and_deep_calls() {
         "#[subroutine] fn d() { x += 1; d(); }\nrule \"r\" when n > 3 { d(); }\nrule \"t\" { loop { n += 1; wait(0.1); } }",
     );
     assert_eq!(simulated(&deep), [("W0653", "simulated")]);
+}
+
+// ------------------------------------------------------------------ W0602
+
+/// A loop over an array of players runs at most once per player: its
+/// stretch is priced, not unbounded; a loop over another array is not.
+#[test]
+fn a_loop_over_players_is_bounded_by_the_player_count() {
+    let stretch = |body: &str| {
+        let src = format!(
+            "global arr: Array<Number> = [];\nrule \"r\" {{ {body} wait(1); loop_if_condition_is_true(); }}"
+        );
+        let (c, _) = compile_str("t.ovr", &src, Options::default());
+        assert!(c.output.is_some(), "{:?}", c.diags);
+        c.analysis.stretches[0].1
+    };
+    let players = stretch("for p in all_players().filter(|p| p.is_alive()) { heal(p, null, 1); }");
+    assert!(players.is_finite() && players > 12.0, "{players}");
+    assert!(stretch("for a in arr { arr.push(a); }").is_infinite());
 }

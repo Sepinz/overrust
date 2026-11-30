@@ -147,8 +147,8 @@ impl Default for Options {
 
 /// Every code the analysis reports (what `#[allow(...)]` accepts).
 pub const CODES: &[&str] = &[
-    "W0601", "W0602", "W0603", "W0604", "W0605", "W0606", "W0607", "W0608", "W0609", "W0611",
-    "W0612", "W0613", "W0614", "W0650", "W0651", "W0652", "W0653",
+    "W0601", "W0602", "W0603", "W0604", "W0605", "W0606", "W0607", "W0608", "W0609", "W0610",
+    "W0611", "W0612", "W0613", "W0614", "W0650", "W0651", "W0652", "W0653",
 ];
 
 /// The default of [`Options::tick_budget`] (see the qualification report
