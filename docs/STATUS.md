@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-11-29, for v0.1.0._
+_Last updated: 2026-11-30, for v0.1.0 (published 2026-11-30)._
 
 ## Working
 
@@ -16,8 +16,9 @@ _Last updated: 2026-11-29, for v0.1.0._
   16,500-line stress file. The extension adds *Compile and Copy Workshop
   Code*, *Simulate* and *Cost Profile* commands, a TextMate grammar
   (checked on 280,000 tokens of the repository's programs), snippets and
-  format on save. Packaged with `vsce`; not yet tried in a VS Code
-  session by a person.
+  format on save. Packaged with `vsce`. It was tested by hand in a VS Code
+  window for v0.1.0; see the
+  [qualification report](qualification/v0.1.0.md#requalification).
 * [Getting started](getting-started.md) guide and three examples
   (`examples/`), kept compiling cleanly by a test.
 * `overrust cost` shows where each rule comes from (`file:line`): compiled
