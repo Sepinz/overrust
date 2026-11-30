@@ -284,7 +284,9 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
             if bytes[i + 1] == b'/' {
                 let is_doc =
                     i + 2 < n && bytes[i + 2] == b'/' && !(i + 3 < n && bytes[i + 3] == b'/');
-                while i < n && bytes[i] != b'\n' {
+                // A lone `\r` (classic Mac line ends) ends the line too, or
+                // the comment would swallow the code after it.
+                while i < n && bytes[i] != b'\n' && bytes[i] != b'\r' {
                     i += 1;
                 }
                 if is_doc {
