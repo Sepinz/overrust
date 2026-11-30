@@ -413,13 +413,13 @@ on either.
   towards the 128-variable limits. Arrays of structs support `push`,
   `remove_at`, `len`, indexing and `for`; other array methods are errors
   (E0335). A packed representation is not implemented.
-* E0464 is cautious in two places (unreleased: it used to reject
-  reads after a `return` or in another arm too). Inside a loop, a read
-  anywhere in the loop counts as after a call in it, even in an arm that
-  cannot run in the same iteration. And a `return` counts only when it is
-  in the same block as the call or a block around it, after the call: a
-  `return` in every arm of a later `if` does not. Both reject correct
-  programs only; move the work out of the loop, or into an `else`.
+* E0464 is cautious in two places. Inside a loop, a read anywhere in
+  the loop counts as after a call in it, even in an arm that cannot run
+  in the same iteration. And a local assigned again after the call,
+  before it is read, still counts as live. Both reject correct programs
+  only; move the work out of the loop, or into a new `let`. (A `return`
+  in every arm of a later `if` with an `else`, or of a `match` with a
+  `_` arm, counts as a `return`.)
 * The decompiler renames a subroutine whose name is also a catalog name
   (`add` becomes `add_`), so the round trip changes its rule name.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name
