@@ -5,6 +5,8 @@ All notable changes to OverRust. The format follows
 follow [Semantic Versioning](https://semver.org/); before 1.0, a minor
 version may change the language.
 
+## [Unreleased]
+
 ## [0.7.0] - Unreleased
 
 Packages, a standard library and reusable gameplay code.
@@ -63,7 +65,7 @@ Packages, a standard library and reusable gameplay code.
   reevaluated HUDs).
 * The simulator evaluates `Opposite Team Of`.
 
-## [Unreleased]
+## [0.6.0] - Unreleased
 
 ### OverPy compatibility
 
@@ -550,6 +552,9 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.7.0]: https://github.com/Sepinz/overrust/releases/tag/v0.7.0
+[0.6.0]: https://github.com/Sepinz/overrust/releases/tag/v0.6.0
+[0.5.0]: https://github.com/Sepinz/overrust/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Sepinz/overrust/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Sepinz/overrust/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Sepinz/overrust/releases/tag/v0.2.0
