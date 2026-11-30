@@ -70,6 +70,14 @@ impl<'a> Lowerer<'a> {
     }
 
     pub fn stmt(&mut self, s: &overrust_syntax::ast::Stmt) {
+        // A statement inside a live argument (an inlined body) runs once,
+        // in Rust order: settling applies again.
+        let live = std::mem::take(&mut self.live_args);
+        self.stmt_in_order(s);
+        self.live_args = live;
+    }
+
+    fn stmt_in_order(&mut self, s: &overrust_syntax::ast::Stmt) {
         if s.doc.is_none() && !s.disabled {
             return self.stmt_kind(s);
         }

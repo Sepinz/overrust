@@ -47,6 +47,16 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
   the body never ended the loop. It runs over the array as it was.
 * **A closure's element passed to an expression function with a closure
   of its own** read the inner closure's element. This is now E0406.
+* **`continue` in an `if` inside another branch ran the rest of the loop
+  body anyway.** In `match k { 0 => {} _ => { if c { continue; } } }
+  rest`, and likewise for an `if` nested in an `if` or `else`, `rest` ran
+  after the `continue`. This was already wrong in 0.1.0.
+* **Arguments the game keeps evaluating stay live.** Since the
+  evaluation order fix above, a HUD, effect, `chase_*` or `wait_until`
+  argument that called a function with statements had its other operands
+  copied to a temporary, so `wait_until(score + f() > 5, 3)` never saw
+  `score` change. These arguments are no longer reordered; the called
+  function's own statements still run in order. 0.1.0 was not affected.
 
 ## [0.1.0] - 2026-11-29
 
