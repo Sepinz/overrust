@@ -433,9 +433,17 @@ impl<'a> Lowerer<'a> {
             self.cur_impl = self.fns[fi].of_struct;
             let expected = f.params[idx].ty.as_ref().map(|t| self.resolve_type(t));
             self.cur_impl = saved_impl;
+            let mut m = self.mark();
             let v = self.val(a.value, expected);
             if let Some(et) = expected {
                 self.check_val(et, &v, self.span_of(a.value));
+            }
+            // Arguments are evaluated left to right: what this one's
+            // statements change, the earlier ones read before them.
+            for slot in vals.iter_mut() {
+                if let Some((w, sp)) = slot.take() {
+                    *slot = Some((self.settle_val(&mut m, w), sp));
+                }
             }
             let rest: Vec<AstExpr> = args[k + 1..].iter().map(|g| g.value).collect();
             let h = self.hazard(&rest);
@@ -965,13 +973,20 @@ impl<'a> Lowerer<'a> {
             );
             // Parameter slots are named `{fname}_{param}`: show the param.
             let prefix = format!("{fname}_");
-            let names: Vec<String> = live
+            // Temporaries the compiler made (`_t`, `_arg`) hold copies of
+            // what is named; they are named only when nothing else is.
+            let mut names: Vec<String> = live
                 .iter()
                 .map(|&id| {
                     let n = self.name(self.locals[id as usize].name);
-                    format!("`{}`", n.strip_prefix(&prefix).unwrap_or(n))
+                    n.strip_prefix(&prefix).unwrap_or(n).to_string()
                 })
                 .collect();
+            let temp = |n: &String| n == "_t" || n == "_arg";
+            if names.iter().any(|n| !temp(n)) {
+                names.retain(|n| !temp(n));
+            }
+            let names: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
             let what = if g == f {
                 format!("this recursive call to `{gname}`")
             } else {

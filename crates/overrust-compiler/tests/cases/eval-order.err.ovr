@@ -1,0 +1,26 @@
+global g: Number = 0;
+
+fn zero(x: Number) -> Number {
+    x - x
+}
+
+fn once(x: Number) -> Number {
+    x + 1
+}
+
+fn bump() -> Number {
+    g += 1;
+    g
+}
+
+rule "Random read twice in a condition" when zero(random_real(0, 10)) == 0 {
+    g = 1;
+}
+
+rule "Random read once in a condition is fine" when once(random_real(0, 10)) > 0 {
+    g = 2;
+}
+
+rule "Statements in a condition" when bump() > 0 {
+    g = 3;
+}

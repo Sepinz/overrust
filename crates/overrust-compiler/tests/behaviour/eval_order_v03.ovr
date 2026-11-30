@@ -1,0 +1,100 @@
+//! Evaluation order where v0.3's subroutine parameters and structs meet
+//! inlined functions that change globals, run in the simulator in every
+//! optimisation mode (tests/simulate.rs). Each check is what Rust computes:
+//! arguments and fields left to right, each once. Worked out by hand.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global g: Number = 0;
+global log: Array<Number> = [];
+
+const EXPECTED: Number = 10;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// Changes `g` and returns its new value: has statements, so it is
+/// inlined as statements before the expression it is in.
+fn bump() -> Number {
+    g += 1;
+    g
+}
+
+fn note(x: Number) -> Number {
+    log.push(x);
+    x
+}
+
+#[subroutine(global)]
+fn diff(a: Number, b: Number) -> Number {
+    a - b
+}
+
+#[subroutine(global)]
+fn three(a: Number, b: Number, c: Number) -> Number {
+    a * 100 + b * 10 + c
+}
+
+struct Pair {
+    a: Number,
+    b: Number,
+}
+
+impl Pair {
+    fn sum(&self) -> Number {
+        self.a + self.b
+    }
+}
+
+rule "Cases" {
+    wait(0.1);
+
+    // Subroutine arguments.
+    g = 5;
+    check(diff(g, bump()) == -1, "subroutine: earlier argument read first");
+    g = 5;
+    check(diff(bump(), g) == 0, "subroutine: later argument after the call");
+    g = 1;
+    check(three(g, bump(), g) == 122, "subroutine: three arguments");
+    g = 2;
+    check(three(b: bump(), a: g, c: g) == 333, "subroutine: named arguments in written order");
+
+    // Struct literals.
+    g = 5;
+    let p = Pair { a: g, b: bump() };
+    check(p.a == 5 && p.b == 6, "struct: fields in written order");
+    g = 5;
+    let q = Pair { b: bump(), a: g };
+    check(q.a == 6 && q.b == 6, "struct: field order as written, not declared");
+    g = 5;
+    let r = Pair { a: g, ..Pair { a: 0, b: bump() } };
+    check(r.a == 5 && r.b == 6, "struct: base after the fields");
+
+    // A struct field read before a call that changes it.
+    g = 3;
+    let s = Pair { a: g, b: g };
+    check(diff(s.a, bump()) == -1, "subroutine: struct field argument");
+
+    // Mixed: inlined arguments to a method, in order.
+    log = [];
+    g = 0;
+    let t = Pair { a: note(1), b: note(2) };
+    check(log.len() == 2 && log[0] == 1 && log[1] == 2 && t.sum() == 3, "struct: side effects in order");
+    log = [];
+    check(three(note(1), note(2), note(3)) == 123 && log[0] == 1 && log[2] == 3, "subroutine: side effects in order");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

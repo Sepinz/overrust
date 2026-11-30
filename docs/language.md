@@ -277,6 +277,29 @@ fail. `#[test(players: 2, seed: 7, seconds: 30, events: 20)]` sets up the
 test's world, and `#[ignore]` skips a test unless it is asked for. See
 [testing.md](testing.md).
 
+## Evaluation order
+
+Expressions are evaluated as in Rust: operands and arguments left to
+right, each once, and the right side of `&&` and `||`, the branches of
+`if` and the arms of `match` only when they are taken. In `g + bump()`,
+where `bump` changes `g`, the left side is the value from before the call.
+
+A Workshop expression is evaluated all at once, when the action holding
+it runs, so the compiler keeps this order itself:
+
+* When a later operand calls a function with statements, an earlier
+  operand those statements could change is stored in a temporary first.
+* When the right side of `&&`/`||` or a branch of `if`/`match` calls a
+  function that changes anything outside its own locals, the value is
+  computed by an `If` action, so the call runs only when it is taken.
+* An expression function that reads a parameter twice gets a random
+  argument in a temporary, so it is drawn once. Conditions and closures
+  cannot hold temporaries, so there it is an error (E0460).
+
+None of this costs anything in an expression whose operands make no such
+calls. Arguments of actions the game keeps re-evaluating (HUD text,
+effects; see below) stay live reads, as they must.
+
 ## Locals and variable slots
 
 The Workshop has no local variables, so every runtime `let` occupies a

@@ -117,7 +117,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0457 | a subroutine call where no action can run (a `when` condition, a closure, a `while` condition), or the value of a subroutine that returns none |
 | E0458 | (retired in 0.3: subroutines take arguments) |
 | E0459 | recursive call to `…` |
-| E0460 | `…` contains statements and cannot be used in a condition or closure |
+| E0460 | `…` contains statements and cannot be used in a condition or closure; or it reads a parameter more than once and is given a random value there, which would be drawn each time |
 | E0461 | `return` inside a loop of an inlined function: the Workshop's `Break` leaves only the innermost loop. An early `return` elsewhere in a function is supported. |
 | E0462 | `…` must end with a value of type `…` |
 | E0463 | `.…()` takes exactly one argument |

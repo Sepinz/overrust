@@ -372,10 +372,6 @@ on either.
   in the same block as the call or a block around it, after the call: a
   `return` in every arm of a later `if` does not. Both reject correct
   programs only; move the work out of the loop, or into an `else`.
-* An inlined function that assigns a global, called in an expression
-  that read the global earlier (`g + bump()`), shows the new value on
-  the left too (since 0.1). Subroutine calls and `&mut self` methods do
-  not have this problem: what was read before them is copied.
 * The decompiler renames a subroutine whose name is also a catalog name
   (`add` becomes `add_`), so the round trip changes its rule name.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name
