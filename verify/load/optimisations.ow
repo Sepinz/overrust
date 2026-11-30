@@ -8,6 +8,10 @@ settings
 	{
 		Skirmish
 		{
+			enabled maps
+			{
+				Workshop Expanse
+			}
 		}
 		General
 		{
@@ -22,77 +26,79 @@ variables
 		0: gk
 		1: exp
 		2: kind
-		3: pkind
-		4: hk
-		5: hb
-		6: hj
-		7: dk
-		8: view
-		9: halt
-		10: last
-		11: peak
-		12: sum
-		13: cnt
-		14: mn
-		15: mx
-		16: mean
-		17: left
-		18: tb
-		19: nbl
-		20: phase
-		21: names
-		22: isr
-		23: pat
-		24: kn
-		25: bm
-		26: bs
-		27: nv
-		28: dd
-		29: hl
-		30: hid
-		31: topid
-		32: baseid
-		33: base
-		34: nbase
-		35: sa
-		36: na
-		37: sb
-		38: nb
-		39: lg
-		40: lt
-		41: x
-		42: a
-		43: b
-		44: zero
-		45: arr
-		46: p0
-		47: p1
-		48: p2
-		49: i
-		50: bots
-		51: bwant
-		52: bt
-		53: bh
-		54: bj
-		55: g12
-		56: g18
-		57: w18
-		58: c18
-		59: lo20
-		60: hi20
-		61: m20
-		62: hold20
-		63: h20
-		64: s20
-		65: t20
-		66: q20
-		67: p20
-		68: u20
-		69: r20
-		70: cnt6
-		71: j6
-		72: ar10
-		73: i8
+		3: fk
+		4: fb
+		5: bf
+		6: hk
+		7: hb
+		8: hj
+		9: dk
+		10: view
+		11: halt
+		12: last
+		13: peak
+		14: sum
+		15: cnt
+		16: mn
+		17: mx
+		18: mean
+		19: left
+		20: tb
+		21: nbl
+		22: phase
+		23: names
+		24: isr
+		25: pat
+		26: kn
+		27: bm
+		28: bs
+		29: nv
+		30: dd
+		31: hl
+		32: hid
+		33: topid
+		34: baseid
+		35: base
+		36: nbase
+		37: sa
+		38: na
+		39: sb
+		40: nb
+		41: lg
+		42: lt
+		43: x
+		44: a
+		45: b
+		46: zero
+		47: arr
+		48: p0
+		49: p1
+		50: p2
+		51: i
+		52: bots
+		53: bwant
+		54: bt
+		55: bh
+		56: bj
+		57: g12
+		58: g18
+		59: w18
+		60: c18
+		61: lo20
+		62: hi20
+		63: m20
+		64: hold20
+		65: h20
+		66: s20
+		67: t20
+		68: q20
+		69: p20
+		70: u20
+		71: r20
+		72: cnt6
+		73: j6
+		74: ar10
+		75: i8
 }
 
 subroutines
@@ -185,6 +191,8 @@ rule("OverRust load harness v2: optimisations")
 			Call Subroutine(top);
 			Wait(1, Ignore Condition);
 		End;
+		Start Forcing Player To Be Hero(Host Player, Hero(Soldier: 76));
+		Wait(1, Ignore Condition);
 		Global.p0 = Position Of(Host Player) + Vector(0, 1.5, 0);
 		Global.p1 = Global.p0 + Vector(0, -4, 0);
 		Global.p2 = Global.p0 + Vector(1, 3, 1);
@@ -210,6 +218,9 @@ rule("OverRust load harness v2: optimisations")
 			Global.last = Server Load Average;
 			Global.peak = Server Load Peak;
 			If(Global.hj >= 2);
+				If(Global.cnt == 0);
+					Global.fk = Global.last;
+				End;
 				Global.sum += Global.last;
 				Global.cnt += 1;
 				Global.mn = Min(Global.mn, Global.last);
@@ -228,6 +239,7 @@ rule("OverRust load harness v2: optimisations")
 			Call Subroutine(top);
 		End;
 		Global.mean = Global.sum / Global.cnt;
+		Global.fb = If-Then-Else(Global.cnt > 1, Global.fk - (Global.sum - Global.fk) / (Global.cnt - 1), 0);
 		Global.base[0] = Global.mean;
 		Global.base[2] = Global.mx - Global.mn;
 		Global.nbase = 1;
@@ -236,7 +248,6 @@ rule("OverRust load harness v2: optimisations")
 		For Global Variable(hk, 0, 9, 1);
 			Global.exp = Global.hk;
 			Global.halt = 0;
-			Global.pkind = 0;
 			Global.sa = 0;
 			Global.na = 0;
 			Global.sb = 0;
@@ -247,10 +258,7 @@ rule("OverRust load harness v2: optimisations")
 				If(Global.halt == 0);
 					Global.kind = If-Then-Else(Global.isr[Global.hk], 3, Global.pat[Global.hb]);
 					Global.gk = Global.hk * 4 + Global.kind;
-					If(Global.kind != Global.pkind);
-						Call Subroutine(apply);
-					End;
-					Global.pkind = Global.kind;
+					Call Subroutine(apply);
 					If(Global.bwant > 0);
 						Wait(0.5, Ignore Condition);
 						For Global Variable(bj, 0, 5, 1);
@@ -275,6 +283,9 @@ rule("OverRust load harness v2: optimisations")
 						Global.last = Server Load Average;
 						Global.peak = Server Load Peak;
 						If(Global.hj >= 2);
+							If(Global.cnt == 0);
+								Global.fk = Global.last;
+							End;
 							Global.sum += Global.last;
 							Global.cnt += 1;
 							Global.mn = Min(Global.mn, Global.last);
@@ -293,9 +304,11 @@ rule("OverRust load harness v2: optimisations")
 						Call Subroutine(top);
 					End;
 					Global.mean = Global.sum / Global.cnt;
+					Global.fb = If-Then-Else(Global.cnt > 1, Global.fk - (Global.sum - Global.fk) / (Global.cnt - 1), 0);
 					If(Global.kind == 1 || Global.kind == 2);
 						Global.bm[Global.hk * 8 + Global.hb] = Global.mean;
 						Global.bs[Global.hk * 8 + Global.hb] = Global.mx - Global.mn;
+						Global.bf[Global.hk * 8 + Global.hb] = Global.fb;
 					End;
 					If(Global.kind == 1);
 						Global.sa += Global.mean;
@@ -316,7 +329,6 @@ rule("OverRust load harness v2: optimisations")
 			End;
 			Global.kind = 0;
 			Global.gk = -1;
-			Global.pkind = 0;
 			Call Subroutine(endx);
 		End;
 		Global.exp = -1;
@@ -336,6 +348,9 @@ rule("OverRust load harness v2: optimisations")
 			Global.last = Server Load Average;
 			Global.peak = Server Load Peak;
 			If(Global.hj >= 2);
+				If(Global.cnt == 0);
+					Global.fk = Global.last;
+				End;
 				Global.sum += Global.last;
 				Global.cnt += 1;
 				Global.mn = Min(Global.mn, Global.last);
@@ -354,6 +369,7 @@ rule("OverRust load harness v2: optimisations")
 			Call Subroutine(top);
 		End;
 		Global.mean = Global.sum / Global.cnt;
+		Global.fb = If-Then-Else(Global.cnt > 1, Global.fk - (Global.sum - Global.fk) / (Global.cnt - 1), 0);
 		Global.base[1] = Global.mean;
 		Global.base[3] = Global.mx - Global.mn;
 		Global.nbase = 2;
@@ -365,6 +381,7 @@ rule("OverRust load harness v2: optimisations")
 		Enable Inspector Recording;
 		Global.bm = Global.bm;
 		Global.bs = Global.bs;
+		Global.bf = Global.bf;
 		Global.base = Global.base;
 		Global.names = Global.names;
 		Global.lg = Global.lg;

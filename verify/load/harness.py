@@ -8,7 +8,18 @@ kept samples start 4 s after the switch: the first 2 s window holds the
 switch itself (bots joining, rules starting), and the second guards
 against the game's average lagging behind its window. The kept samples
 are adjacent 2 s windows, so the block mean is the load over the last
-16 s of the block.
+16 s of the block. `bf` records, per block, the first kept sample minus
+the mean of the others: a settle diagnostic for the Inspector (a block
+still settling shows a large `bf`).
+
+Every block starts by running its kind's `apply` hook, also when the
+kind is the same as the block before (B then B): bots are destroyed and
+created again, texts re-created, so A and B blocks pay the same
+switching cost. The hooks are idempotent: applied twice with the same
+kind they leave the same state.
+
+The session runs on one map (wtext.MAP) and, after the countdown, forces
+the host to Soldier: 76, so that sessions can be compared.
 
 The screen shows a progress line at the top and one line per experiment
 with its block means (or, after pressing Interact, the spread of each
@@ -29,7 +40,7 @@ RUN_BLOCKS = 2  # blocks of a behaviour experiment
 SLOTS = 8  # numbers per experiment line
 SAMPLE = 2  # seconds between samples (the window of Server Load Average)
 
-HARNESS_VARS = ["gk", "exp", "kind", "pkind", "hk", "hb", "hj", "dk", "view", "halt", "last", "peak", "sum",
+HARNESS_VARS = ["gk", "exp", "kind", "fk", "fb", "bf", "hk", "hb", "hj", "dk", "view", "halt", "last", "peak", "sum",
                 "cnt", "mn", "mx", "mean", "left", "tb", "nbl", "phase", "names", "isr", "pat", "kn", "bm", "bs",
                 "nv", "dd", "hl", "hid", "topid", "baseid", "base", "nbase", "sa", "na", "sb", "nb", "lg", "lt"]
 SUBROUTINES = ["se", "sr", "apply", "begin", "bstart", "bend", "endx", "draw", "top"]
@@ -88,9 +99,9 @@ def seconds(planned: list[Planned], opts: Options) -> float:
     waits = 0
     for p in planned:
         waits += any("bwant" in a for a in p.part.begin)
-        # A B B A A B B A changes kind 5 times after the first block.
-        waits += 5 * any("bwant" in a for a in p.part.on_a + p.part.on_b)
-    return blocks * opts.block + waits * 0.5
+        # Every block runs its kind's hook.
+        waits += p.blocks * any("bwant" in a for a in p.part.on_a + p.part.on_b)
+    return blocks * opts.block + waits * 0.5 + 1
 
 
 # ------------------------------------------------------------ the main rule
@@ -110,6 +121,7 @@ def sample_block(opts: Options, nblocks: str) -> list[str]:
         "Global.last = Server Load Average;",
         "Global.peak = Server Load Peak;",
         f"If(Global.hj >= {opts.drop});",
+        "If(Global.cnt == 0);", "Global.fk = Global.last;", "End;",
         "Global.sum += Global.last;", "Global.cnt += 1;",
         "Global.mn = Min(Global.mn, Global.last);", "Global.mx = Max(Global.mx, Global.last);",
         "End;",
@@ -123,6 +135,7 @@ def sample_block(opts: Options, nblocks: str) -> list[str]:
         "Call Subroutine(top);",
         "End;",
         "Global.mean = Global.sum / Global.cnt;",
+        "Global.fb = If-Then-Else(Global.cnt > 1, Global.fk - (Global.sum - Global.fk) / (Global.cnt - 1), 0);",
     ]
 
 
@@ -155,7 +168,7 @@ def experiment_loop(opts: Options, n: int) -> list[str]:
     nblocks = f"If-Then-Else(Global.isr[Global.hk], {RUN_BLOCKS}, {len(PATTERN)})"
     return [
         f"For Global Variable(hk, 0, {n}, 1);",
-        "Global.exp = Global.hk;", "Global.halt = 0;", "Global.pkind = 0;",
+        "Global.exp = Global.hk;", "Global.halt = 0;",
         "Global.sa = 0;", "Global.na = 0;", "Global.sb = 0;", "Global.nb = 0;",
         f"Global.nbl = {nblocks};",
         "Call Subroutine(begin);",
@@ -163,14 +176,14 @@ def experiment_loop(opts: Options, n: int) -> list[str]:
         "If(Global.halt == 0);",
         "Global.kind = If-Then-Else(Global.isr[Global.hk], 3, Global.pat[Global.hb]);",
         "Global.gk = Global.hk * 4 + Global.kind;",
-        "If(Global.kind != Global.pkind);", "Call Subroutine(apply);", "End;",
-        "Global.pkind = Global.kind;",
+        "Call Subroutine(apply);",
         *BOT_SNIPPET,
         "Call Subroutine(bstart);",
         *sample_block(opts, "Global.nbl"),
         "If(Global.kind == 1 || Global.kind == 2);",
         f"Global.bm[Global.hk * {SLOTS} + Global.hb] = Global.mean;",
         f"Global.bs[Global.hk * {SLOTS} + Global.hb] = Global.mx - Global.mn;",
+        f"Global.bf[Global.hk * {SLOTS} + Global.hb] = Global.fb;",
         "End;",
         "If(Global.kind == 1);", "Global.sa += Global.mean;", "Global.na += 1;", "End;",
         "If(Global.kind == 2);", "Global.sb += Global.mean;", "Global.nb += 1;", "End;",
@@ -182,7 +195,7 @@ def experiment_loop(opts: Options, n: int) -> list[str]:
         "Global.dk = Global.hk;", "Call Subroutine(draw);",
         "End;",
         "End;",
-        "Global.kind = 0;", "Global.gk = -1;", "Global.pkind = 0;",
+        "Global.kind = 0;", "Global.gk = -1;",
         "Call Subroutine(endx);",
         "End;",
     ]
@@ -211,6 +224,8 @@ def main_rule(planned: list[Planned], opts: Options) -> str:
           "Wait Until(Is Alive(Host Player) && !Is In Spawn Room(Host Player), 99999);",
           "For Global Variable(hj, 0, 10, 1);", "Global.left = 10 - Global.hj;", "Call Subroutine(top);",
           "Wait(1, Ignore Condition);", "End;",
+          "Start Forcing Player To Be Hero(Host Player, Hero(Soldier: 76));",
+          "Wait(1, Ignore Condition);",
           "Global.p0 = Position Of(Host Player) + Vector(0, 1.5, 0);",
           "Global.p1 = Global.p0 + Vector(0, -4, 0);",
           "Global.p2 = Global.p0 + Vector(1, 3, 1);",
@@ -222,7 +237,7 @@ def main_rule(planned: list[Planned], opts: Options) -> str:
           "Destroy All Dummy Bots;",
           "Global.phase = 2;", "Call Subroutine(top);"]
     if not opts.inspector:
-        a += ["Enable Inspector Recording;", "Global.bm = Global.bm;", "Global.bs = Global.bs;",
+        a += ["Enable Inspector Recording;", "Global.bm = Global.bm;", "Global.bs = Global.bs;", "Global.bf = Global.bf;",
               "Global.base = Global.base;", "Global.names = Global.names;", "Global.lg = Global.lg;",
               "Global.lt = Global.lt;"]
     return rule(f"OverRust load harness v2: {opts.session}", GLOBAL, [], a)

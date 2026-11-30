@@ -48,6 +48,11 @@ def each_player(team: str = "All", player: str = "All") -> list[str]:
     return ["Ongoing - Each Player;", f"{team};", f"{player};"]
 
 
+# The map every load session runs on: flat, empty and the same every time.
+# Unverified in game: a wrong map setting makes the paste fail visibly.
+MAP = "Workshop Expanse"
+
+
 def settings(description: str) -> str:
     return (
         "settings" + NL + "{" + NL
@@ -55,7 +60,11 @@ def settings(description: str) -> str:
         + TAB * 2 + f'Description: "{description}"' + NL
         + TAB + "}" + NL
         + TAB + "modes" + NL + TAB + "{" + NL
-        + TAB * 2 + "Skirmish" + NL + TAB * 2 + "{" + NL + TAB * 2 + "}" + NL
+        + TAB * 2 + "Skirmish" + NL + TAB * 2 + "{" + NL
+        + TAB * 3 + "enabled maps" + NL + TAB * 3 + "{" + NL
+        + TAB * 4 + MAP + NL
+        + TAB * 3 + "}" + NL
+        + TAB * 2 + "}" + NL
         + TAB * 2 + "General" + NL + TAB * 2 + "{" + NL
         + TAB * 3 + "Game Mode Start: Immediately" + NL
         + TAB * 2 + "}" + NL
