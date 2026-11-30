@@ -42,7 +42,7 @@ set to it):
 cd editors/vscode
 npm install
 npx @vscode/vsce package
-code --install-extension overrust-0.1.0.vsix
+code --install-extension overrust-0.1.1.vsix
 ```
 
 A copy of the binary in `editors/vscode/bin/` before packaging is

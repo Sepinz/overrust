@@ -7,6 +7,12 @@ version may change the language.
 
 ## [Unreleased]
 
+## [0.1.1] - not yet released
+
+A correctness release: programs that ran differently from Rust now run
+as Rust does. Programs without the constructs below compile exactly as
+with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
+
 ### Fixed
 
 * **Evaluation order of inlined functions with statements.** Such a call
@@ -105,4 +111,5 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.1.1]: https://github.com/Sepinz/overrust/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Sepinz/overrust/releases/tag/v0.1.0
