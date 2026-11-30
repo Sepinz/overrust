@@ -24,6 +24,13 @@ pub struct Nested {
     tys: Vec<Type>,
 }
 
+impl Nested {
+    /// The type of the innermost element named (the array a method changes).
+    pub(crate) fn last_ty(&self) -> Type {
+        self.tys.last().copied().unwrap_or(Type::ANY)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Place {
     pub base: PlaceBase,
@@ -306,6 +313,25 @@ impl<'a> Lowerer<'a> {
         self.in_condition = saved;
         self.expect_bool(t, self.span_of(cond));
         c
+    }
+
+    /// The exclusive stop of `..=stop`: one past it in the direction the
+    /// loop counts (`stop + 1` counting up, `stop - 1` counting down).
+    fn inclusive_stop(&mut self, stop: ExprId, step: ExprId) -> ExprId {
+        let one = self.b.num(1.0);
+        let folded = crate::opt::fold_expr(&mut self.b, step);
+        let delta = match self.b.get(folded) {
+            Expr::Num(n) if *n < 0.0 => self.b.num(-1.0),
+            Expr::Num(_) => one,
+            _ => {
+                let zero = self.b.num(0.0);
+                let neg = self.b.num(-1.0);
+                let down = self.b.compare(step, "Lt", zero);
+                self.b.value(self.sp.if_then_else, &[down, neg, one])
+            }
+        };
+        let e = self.b.value(self.sp.add, &[stop, delta]);
+        crate::opt::fold_expr(&mut self.b, e)
     }
 
     /// A range loop's step (1 if none); a constant 0 never ends the loop.
@@ -1099,13 +1125,10 @@ impl<'a> Lowerer<'a> {
                 if !st.is_numeric() || !et.is_numeric() {
                     self.err("E0480", "range bounds must be numbers", iter_e.span);
                 }
-                if *inclusive {
-                    let one = self.b.num(1.0);
-                    let add = self.sp.add;
-                    stop = self.b.value(add, &[stop, one]);
-                    stop = crate::opt::fold_expr(&mut self.b, stop);
-                }
                 let step = self.for_step(step);
+                if *inclusive {
+                    stop = self.inclusive_stop(stop, step);
+                }
                 let l = self.new_local(var.sym, Type::NUMBER);
                 self.bind_at(var, Binding::Local(l), false);
                 // A counting loop need not read its index: no W0108.
@@ -1257,13 +1280,10 @@ impl<'a> Lowerer<'a> {
         if !st.is_numeric() || !et.is_numeric() {
             self.err("E0480", "range bounds must be numbers", iter_e.span);
         }
-        if inclusive {
-            let one = self.b.num(1.0);
-            let add = self.sp.add;
-            stop = self.b.value(add, &[stop, one]);
-            stop = crate::opt::fold_expr(&mut self.b, stop);
-        }
         let step = self.for_step(step);
+        if inclusive {
+            stop = self.inclusive_stop(stop, step);
+        }
         let body = self.loop_body(body);
         if let Some((player, v)) = target {
             self.emit(Stmt::For {
