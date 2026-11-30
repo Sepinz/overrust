@@ -184,7 +184,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 |---|---|
 | E0900 | OverPy text that cannot be read (bad character, escape or indentation) |
 | E0901 | OverPy syntax error (the message says what was expected) |
-| E0910 | a define expands into itself |
+| E0910 | a define expands into itself, or the defines expand into too much text (more than 2,000,000 expansions: a define that uses the one below it more than once grows exponentially) |
 | E0911 | a define given the wrong number of arguments |
 | E0912 | `#!include` without a quoted file name |
 | E0913 | a define with parameters used without arguments (OverPy drops the statement) |
@@ -229,8 +229,9 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0971 | an OverPy debugging helper (`print`, `debug`, `arrayToString`, `buttonToString`) that OverRust does not provide; the message says what to write instead |
 | E0972 | a workshop setting's default is not a literal (OverPy refuses it too) |
 | E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` (runs JavaScript on the output), `#!translations`, `#!translateWithPlayerVar`, translated strings (`_("...")`, `t"..."`) |
-| W0901 | extensions are not written to the output |
-| W0902 | lobby settings are not translated |
+| E0974 | a lobby settings value OverRust cannot work out when compiling, a value of the wrong kind, a second `settings` block, or a settings file that cannot be read |
+| W0901 | extensions without a `settings` block: they are not written (OverPy leaves them out too) |
+| W0902 | no longer reported (lobby settings are translated since 0.6) |
 | W0903 | unknown or misplaced annotation |
 | W0904 | `else if` (OverPy drops the condition), or unreachable code after `break` |
 | W0905 | an empty block or a `switch` without cases |
@@ -240,6 +241,9 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0909 | a `break` nested in an `if` inside a `switch`: OverPy writes `Else`, which leaves only that `if` |
 | W0910 | a value of another event (`attacker`, `eventDamage`, ...) in an Ongoing, Joined or Left rule: it has no value there (OverPy refuses it) |
 | W0911 | an unknown directive (OverPy refuses it): ignored |
+| W0912 | a lobby setting, value, map, hero or extension OverRust's table of OverPy settings lacks: written as given |
+| W0913 | a value before `not` with no operator between them: ignored, as OverPy ignores it |
+| W0914 | a HUD with no text (each text null or `""`): left out, as OverPy leaves it out |
 
 ## Warnings
 

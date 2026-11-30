@@ -69,12 +69,56 @@ pub fn read(
         }
     }
     let out = pre::preprocess(sm, &main, base, &text, load, diags);
-    let items = parse::parse(&out.tokens, diags);
+    let mut items = parse::parse(&out.tokens, diags);
+    for item in &mut items {
+        if let ast::Item::Settings(body @ ast::SettingsBody::File(_), span) = item
+            && let Some(e) = settings_file(sm, &main, body, *span, load, diags)
+        {
+            *body = ast::SettingsBody::Inline(e);
+        }
+    }
     Parsed {
         items,
         options: out.options,
         main,
     }
+}
+
+/// Reads `settings "file.json"`: the path is relative to the file that
+/// names it.
+fn settings_file(
+    sm: &mut SourceMap,
+    main: &Path,
+    body: &ast::SettingsBody,
+    span: Span,
+    load: &mut Loader<'_>,
+    diags: &mut Diagnostics,
+) -> Option<ast::Expr> {
+    let ast::SettingsBody::File(rel) = body else {
+        return None;
+    };
+    let from = sm
+        .lookup(span.lo)
+        .map(|f| PathBuf::from(&sm.file(f).name))
+        .unwrap_or_else(|| main.to_path_buf());
+    let target = pre::normal(&from.parent().unwrap_or(Path::new("")).join(&**rel));
+    let text = match load.read(&target) {
+        Ok(t) => t,
+        Err(e) => {
+            diags.push(Diagnostic::error(
+                "E0974",
+                format!("cannot read the settings file `{rel}`: {e}"),
+                span,
+            ));
+            return None;
+        }
+    };
+    let id = sm.add(target.display().to_string(), text.clone());
+    let tokens = lex::lex(&text, sm.file(id).base, lex::Mode::File, diags);
+    let first = tokens
+        .iter()
+        .position(|t| !matches!(t.k, lex::K::Newline | lex::K::Indent | lex::K::Dedent));
+    parse::parse_expr(&tokens[first.unwrap_or(0)..], diags)
 }
 
 /// Compiles the OverPy file `root` of `sm` into Workshop IR.

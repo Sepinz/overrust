@@ -163,6 +163,15 @@ pub enum Item {
         body: MacroBody,
         span: Span,
     },
-    /// `settings {...}`: the JSON text.
-    Settings(Box<str>, Span),
+    /// `settings {...}` or `settings "file.json"`.
+    Settings(SettingsBody, Span),
+}
+
+/// What a `settings` item holds.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SettingsBody {
+    /// `settings { ... }`, parsed as an expression.
+    Inline(Expr),
+    /// `settings "file.json"`: the path as written, read by `read`.
+    File(Box<str>),
 }

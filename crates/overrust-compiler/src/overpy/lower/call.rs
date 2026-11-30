@@ -386,13 +386,13 @@ impl Lower<'_> {
                 if let Some(f) = self.action_named(n) {
                     let xs = self.apply(&f, None, args, span);
                     if let Elem::Action(a) = f.elem {
-                        out.push(self.action(a, xs));
+                        self.push_action(a, xs, span, out);
                     }
                     return;
                 }
                 if let Some(id) = internal(n, true) {
                     let xs = self.positional(id, args);
-                    out.push(self.action(ActionId(id.0), xs));
+                    self.push_action(ActionId(id.0), xs, span, out);
                     return;
                 }
                 if self.n.free.contains_key(&**n) {
@@ -424,7 +424,7 @@ impl Lower<'_> {
                 if let Some(f) = self.member_named(name, true) {
                     let xs = self.apply(&f, Some(obj), args, span);
                     if let Elem::Action(a) = f.elem {
-                        out.push(self.action(a, xs));
+                        self.push_action(a, xs, span, out);
                     }
                     return;
                 }
@@ -433,7 +433,7 @@ impl Lower<'_> {
                 {
                     let xs = self.apply(&f, None, args, span);
                     if let Elem::Action(a) = f.elem {
-                        out.push(self.action(a, xs));
+                        self.push_action(a, xs, span, out);
                     }
                     return;
                 }
@@ -582,7 +582,52 @@ impl Lower<'_> {
                 });
             }
         }
-        out.push(self.action(id, xs.into_iter().map(|x| x.unwrap_or(null)).collect()));
+        let xs = xs.into_iter().map(|x| x.unwrap_or(null)).collect();
+        self.push_action(id, xs, span, out);
+    }
+
+    /// Pushes an action, writing `Create HUD Text` as OverPy writes it
+    /// (observed): a text that is `""` becomes null, and a HUD left with no
+    /// text is not written at all.
+    pub(super) fn push_action(
+        &mut self,
+        id: ActionId,
+        mut xs: Vec<ExprId>,
+        span: Span,
+        out: &mut Vec<Stmt>,
+    ) {
+        if id == self.act("create_hud_text") && xs.len() > 3 {
+            let null = self.b.null();
+            for x in &mut xs[1..=3] {
+                if self.empty_text(*x) {
+                    *x = null;
+                }
+            }
+            if xs[1..=3].iter().all(|&x| self.is_null(x)) {
+                self.warn(
+                    "W0914",
+                    "this HUD has no text, so it is left out, as OverPy leaves it out",
+                    span,
+                );
+                return;
+            }
+        }
+        out.push(self.action(id, xs));
+    }
+
+    fn is_null(&self, x: ExprId) -> bool {
+        matches!(self.b.get(x), Expr::Value(v, _) if *v == self.sp.null)
+    }
+
+    /// `Custom String("")` with no arguments.
+    fn empty_text(&self, x: ExprId) -> bool {
+        match self.b.get(x) {
+            Expr::Value(v, args) if *v == self.sp.custom_string => {
+                matches!(args.first().map(|&t| self.b.get(t)), Some(Expr::Text(t)) if t.is_empty())
+                    && args[1..].iter().all(|&a| self.is_null(a))
+            }
+            _ => false,
+        }
     }
 
     fn chase(&mut self, n: &str, args: &[ast::Arg], span: Span, out: &mut Vec<Stmt>) {

@@ -13,9 +13,10 @@
 mod call;
 mod expr;
 mod jumps;
+mod settings;
 mod tags;
 
-use super::ast::{self, Annotation, E, Item, MacroBody, S};
+use super::ast::{self, Annotation, E, Item, MacroBody, S, SettingsBody};
 use super::names::{Names, names};
 use super::pre::Options as PreOptions;
 use overrust_catalog::{ActionId, BaseTy, EnumId, Ty, ValueId, catalog};
@@ -53,6 +54,8 @@ pub struct Lower<'a> {
     pused: [bool; VARS],
     sused: [bool; VARS],
     enums: FxHashMap<Box<str>, Vec<Member>>,
+    /// Expressions evaluated for the settings block (`settings.rs`).
+    settings_steps: u32,
     macros: FxHashMap<Box<str>, Vec<Macro>>,
     /// Names bound to the current array element, innermost last.
     lambdas: Vec<(Box<str>, Option<Box<str>>)>,
@@ -101,6 +104,7 @@ pub fn lower(
         pused: [false; VARS],
         sused: [false; VARS],
         enums: FxHashMap::default(),
+        settings_steps: 0,
         macros: FxHashMap::default(),
         lambdas: Vec::new(),
         depth: 0,
@@ -179,12 +183,28 @@ pub fn lower(
             _ => {}
         }
     }
-    if !options.extensions.is_empty() {
+    let mut settings = None;
+    let mut first = None;
+    for item in items {
+        if let Item::Settings(body, span) = item {
+            if first.is_some() {
+                l.err("E0974", "a program has one `settings` block", *span);
+                continue;
+            }
+            first = Some(*span);
+            // A file not read: `read` reported why.
+            if let SettingsBody::Inline(e) = body {
+                settings = l.settings_text(e, &options.extensions);
+            }
+        }
+    }
+    let has_settings = items.iter().any(|i| matches!(i, Item::Settings(..)));
+    if !options.extensions.is_empty() && !has_settings {
         l.diags.push(
             Diagnostic::warning(
                 "W0901",
                 format!(
-                    "extensions ({}) are not yet written to the output: enable them in the lobby settings",
+                    "extensions ({}) need a `settings` block to be written in: OverPy leaves them out too",
                     options.extensions.join(", ")
                 ),
                 Span::DUMMY,
@@ -194,6 +214,7 @@ pub fn lower(
     }
     let mut prog = std::mem::take(&mut l.b.prog);
     prog.rules = rules;
+    prog.settings = settings;
     let names_of = |m: &FxHashMap<Box<str>, VarIdx>, used: &[bool; VARS]| {
         let mut v: Vec<Option<String>> = vec![None; VARS];
         for (n, i) in m {
@@ -377,11 +398,6 @@ impl Lower<'_> {
                     span: *span,
                     defaults: defaults.clone(),
                 }),
-                Item::Settings(_, span) => self.warn(
-                    "W0902",
-                    "lobby settings are not yet translated: the output has no settings block",
-                    *span,
-                ),
                 _ => {}
             }
         }

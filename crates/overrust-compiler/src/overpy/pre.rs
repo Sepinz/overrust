@@ -61,6 +61,9 @@ pub struct Output {
 }
 
 const MAX_DEPTH: u32 = 48;
+/// How many defines one program may expand. The largest corpus programs
+/// expand far fewer; past this, a program is growing exponentially.
+const MAX_EXPANSIONS: u32 = 2_000_000;
 
 /// Directives that change only how OverPy writes its output (its
 /// optimiser, element count, rule and variable naming, warnings, where
@@ -129,6 +132,9 @@ struct Pre<'a, 'l> {
     /// The `#!rulePrefix` in force (its text after the directive): a prefix
     /// set in an included file ends with that file (observed).
     prefix: Box<str>,
+    /// Defines expanded so far: a define that doubles at each level
+    /// grows exponentially, and this stops it.
+    expansions: u32,
 }
 
 /// `a/./b/../c` as `a/c`, so that one file has one name.
@@ -183,6 +189,7 @@ pub fn preprocess(
         stack: vec![path.to_path_buf()],
         seen: vec![normal(path)],
         prefix: "".into(),
+        expansions: 0,
     };
     let toks = lex(text, base, Mode::File, p.diags);
     p.file(toks);
@@ -302,6 +309,17 @@ impl Pre<'_, '_> {
                 format!("`{n}` expands into itself (too deeply nested defines)"),
                 t.span,
             );
+            return i + 1;
+        }
+        self.expansions += 1;
+        if self.expansions == MAX_EXPANSIONS {
+            self.error(
+                "E0910",
+                format!("`{n}`: the defines expand into too much text (does each level use the one below more than once?)"),
+                t.span,
+            );
+        }
+        if self.expansions >= MAX_EXPANSIONS {
             return i + 1;
         }
         let mut next = i + 1;

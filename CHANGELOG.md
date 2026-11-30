@@ -7,6 +7,24 @@ version may change the language.
 
 ## [Unreleased]
 
+### OverPy compatibility
+
+* Lobby settings: `settings {...}` and `settings "file.json"` are
+  translated to the Workshop's settings block, with `#!extension`s in
+  it, instead of being dropped (W0902). Values may use defines, macros,
+  `enum` members, arithmetic, strings and math functions, worked out
+  when compiling as OverPy does. On the corpus, each settings block is
+  the one OverPy writes (57 of 57). New: E0974, W0912.
+* `a not b`, an operator missing before `not`, compiles as OverPy
+  compiles it (`not b`), with warning W0913, instead of being an error.
+* A HUD text written `""` is null, and a HUD with no text is left out
+  (warning W0914), as OverPy writes them. On the corpus, OverRust's
+  build of 91 of 100 programs behaves as OverPy's does (86 before), and
+  89 migrated programs (84 before).
+* Defines that grow exponentially (each level using the one below it
+  twice) stop with error E0910 after 2,000,000 expansions instead of
+  running for ever.
+
 ## [0.5.0] - Unreleased
 
 Debug programs in source terms, and let AI agents drive the compiler.

@@ -401,3 +401,254 @@ fn null_and_zero_initializers_set_nothing() {
     assert!(t.contains("Set Global Variable(c, 1)"), "{t}");
     assert!(!t.contains("Initialize player variables"), "{t}");
 }
+
+/// The `settings { ... }` block of Workshop text.
+fn settings_of(text: &str) -> &str {
+    let lo = text.find("settings\n").expect("no settings block");
+    let hi = text[lo..].find("\n}\n").expect("unclosed settings") + lo + 3;
+    &text[lo..hi]
+}
+
+#[test]
+fn settings_are_written_as_overpy_writes_them() {
+    let src = include_str!("../../../tests/overpy/settings.opy");
+    let want: String = include_str!("../../../tests/overpy/settings.expected.txt")
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let (t, d) = compile(&[("main.opy", src)]);
+    assert!(!d.has_errors(), "{d:?}");
+    assert!(d.list.is_empty(), "{d:?}");
+    assert_eq!(settings_of(&t), want);
+}
+
+#[test]
+fn settings_can_be_a_file_next_to_the_program() {
+    let (t, d) = compile(&[
+        (
+            "src/main.opy",
+            "settings \"lobby/s.json\"\nrule \"x\":\n    wait()\n",
+        ),
+        (
+            "src/lobby/s.json",
+            "{\n    \"lobby\": {\"team2Slots\": 4},\n    \"gamemodes\": {\"skirmish\": {}}\n}\n",
+        ),
+    ]);
+    assert!(!d.has_errors(), "{d:?}");
+    assert!(
+        settings_of(&t).contains("\t\tMax Team 2 Players: 4\n"),
+        "{t}"
+    );
+}
+
+#[test]
+fn settings_values_must_be_known_when_compiling() {
+    let (_, d) = compile(&[(
+        "main.opy",
+        "globalvar n\nsettings {\"lobby\": {\"team1Slots\": n}}\nrule \"x\":\n    wait()\n",
+    )]);
+    assert!(d.list.iter().any(|x| x.code == "E0974"), "{d:?}");
+    let (_, d) = compile(&[(
+        "main.opy",
+        "settings {\"lobby\": {}}\nsettings {\"lobby\": {}}\nrule \"x\":\n    wait()\n",
+    )]);
+    assert!(d.list.iter().any(|x| x.code == "E0974"), "{d:?}");
+    let (_, d) = compile(&[(
+        "main.opy",
+        "settings \"none.json\"\nrule \"x\":\n    wait()\n",
+    )]);
+    assert!(d.list.iter().any(|x| x.code == "E0974"), "{d:?}");
+}
+
+#[test]
+fn unknown_settings_are_written_as_given_with_a_warning() {
+    let (t, d) = compile(&[(
+        "main.opy",
+        "settings {\"lobby\": {\"futureSetting\": true}, \"gamemodes\": {\"skirmish\": {}}}\nrule \"x\":\n    wait()\n",
+    )]);
+    assert!(!d.has_errors(), "{d:?}");
+    assert!(d.list.iter().any(|x| x.code == "W0912"), "{d:?}");
+    // Observed: OverPy copies an unknown key and its value.
+    assert!(settings_of(&t).contains("\t\tfutureSetting: true\n"), "{t}");
+}
+
+#[test]
+fn extensions_need_a_settings_block() {
+    let (t, d) = compile(&[(
+        "main.opy",
+        "#!extension playMoreEffects\nrule \"x\":\n    wait()\n",
+    )]);
+    assert!(d.list.iter().any(|x| x.code == "W0901"), "{d:?}");
+    assert!(!t.contains("settings"), "{t}");
+}
+
+#[test]
+fn a_value_before_not_is_dropped_as_overpy_drops_it() {
+    // Observed: OverPy writes `a not b` as `Not(b)` and `a not b and c`
+    // as `And(Not(b), c)`.
+    let (t, d) = compile(&[(
+        "main.opy",
+        "globalvar a\nglobalvar b\nglobalvar c\nrule \"x\":\n    c = (a not b)\n    c = (a not b and c)\n    c = (a not in b)\n",
+    )]);
+    assert!(!d.has_errors(), "{d:?}");
+    assert_eq!(
+        d.list.iter().filter(|x| x.code == "W0913").count(),
+        2,
+        "{d:?}"
+    );
+    assert!(
+        t.contains("Set Global Variable(c, Not(Global Variable(b)));"),
+        "{t}"
+    );
+    assert!(
+        t.contains("Set Global Variable(c, And(Not(Global Variable(b)), Global Variable(c)));"),
+        "{t}"
+    );
+}
+
+/// The `Health` line OverRust writes for Ana's `health%` set to `value`,
+/// or the codes of the errors.
+fn health(value: &str) -> Result<String, Vec<&'static str>> {
+    let src = format!(
+        "settings {{\"heroes\": {{\"allTeams\": {{\"ana\": {{\"health%\": {value}}}}}}}, \"gamemodes\": {{\"skirmish\": {{}}}}}}\nrule \"x\":\n    wait()\n"
+    );
+    let (t, d) = compile(&[("main.opy", &src)]);
+    if d.has_errors() {
+        return Err(d
+            .list
+            .iter()
+            .filter(|x| x.severity == overrust_syntax::Severity::Error)
+            .map(|x| x.code)
+            .collect());
+    }
+    let line = t
+        .lines()
+        .find(|l| l.contains("Health:"))
+        .expect("no Health line");
+    Ok(line.trim().to_string())
+}
+
+#[test]
+fn settings_numbers_print_as_overpy_prints_them() {
+    // Each expectation is OverPy 9.7's output for the same value.
+    for (value, want) in [
+        ("1e21", "Health: 1e+21%"),
+        ("1.5e22", "Health: 1.5e+22%"),
+        ("0.0000001", "Health: 1e-7%"),
+        ("1/3", "Health: 0.3333333333333333%"),
+        ("1/0", "Health: 0%"),
+        ("sqrt(-1)", "Health: 0%"),
+        ("-0", "Health: 0%"),
+        ("round(-2.5)", "Health: -2%"),
+    ] {
+        assert_eq!(health(value).as_deref(), Ok(want), "{value}");
+    }
+    // OverPy writes `NaN%`; OverRust refuses a value that is not a number.
+    assert_eq!(health("5 % 0"), Err(vec!["E0974"]));
+}
+
+#[test]
+fn settings_strings_keep_their_braces_only_in_f_strings() {
+    let (_, d) = compile(&[(
+        "main.opy",
+        "settings {\"main\": {\"description\": \"a{}b\"}}\nrule \"x\":\n    wait()\n",
+    )]);
+    // OverPy refuses it too ("Too few arguments in .format()").
+    assert!(d.list.iter().any(|x| x.code == "E0974"), "{d:?}");
+    let (t, d) = compile(&[(
+        "main.opy",
+        "settings {\"main\": {\"description\": f\"a{1}b\"}, \"gamemodes\": {\"skirmish\": {}}}\nrule \"x\":\n    wait()\n",
+    )]);
+    assert!(!d.has_errors(), "{d:?}");
+    assert!(t.contains("Description: \"a1b\""), "{t}");
+}
+
+#[test]
+fn settings_text_written_as_given_cannot_break_the_block() {
+    let (_, d) = compile(&[(
+        "main.opy",
+        "settings {\"lobby\": {\"futureKey\": \"a\n}\"}}\nrule \"x\":\n    wait()\n",
+    )]);
+    assert!(d.list.iter().any(|x| x.code == "E0974"), "{d:?}");
+}
+
+#[test]
+fn every_bad_settings_value_is_reported_once() {
+    let (_, d) = compile(&[(
+        "main.opy",
+        "globalvar n\nsettings {\"gamemodes\": {\"skirmish\": n, \"control\": {\"scoreToWin\": n}}, \"heroes\": {\"allTeams\": {\"general\": n}}}\nrule \"x\":\n    wait()\n",
+    )]);
+    let errors: Vec<_> = d.list.iter().filter(|x| x.code == "E0974").collect();
+    assert_eq!(errors.len(), 3, "{d:?}");
+}
+
+#[test]
+fn a_second_settings_block_is_refused_even_after_a_bad_first() {
+    let (_, d) = compile(&[(
+        "main.opy",
+        "globalvar n\nsettings {\"lobby\": n}\nsettings {\"lobby\": {}}\nrule \"x\":\n    wait()\n",
+    )]);
+    assert!(
+        d.list
+            .iter()
+            .any(|x| x.message.contains("one `settings` block")),
+        "{d:?}"
+    );
+}
+
+#[test]
+fn exponential_defines_stop_with_an_error() {
+    let mut src = String::new();
+    for i in 1..=40 {
+        src += &format!("#!define m{i} (m{} + m{})\n", i + 1, i + 1);
+    }
+    src += "#!define m41 1\nglobalvar x\nrule \"x\":\n    x = m1\n";
+    let (_, d) = compile(&[("main.opy", &src)]);
+    assert!(d.list.iter().any(|x| x.code == "E0910"), "{d:?}");
+}
+
+#[test]
+fn enum_values_count_on_from_a_negative_member() {
+    let src = "enum E:\n    A = -2\n    B\nsettings {\"heroes\": {\"allTeams\": {\"ana\": {\"health%\": E.B}}}, \"gamemodes\": {\"skirmish\": {}}}\nrule \"x\":\n    wait()\n";
+    let (t, d) = compile(&[("main.opy", src)]);
+    assert!(!d.has_errors(), "{d:?}");
+    assert!(t.contains("Health: -1%"), "{t}");
+}
+
+#[test]
+fn hud_texts_that_are_empty_are_written_as_overpy_writes_them() {
+    // Observed: OverPy writes a `""` HUD text as null and leaves out a HUD
+    // with no text; messages, in-world text and logs keep `""`.
+    let (t, d) = compile(&[(
+        "main.opy",
+        "globalvar A\nrule \"a\":\n    \
+         hudSubtext(getAllPlayers(), \"\", HudPosition.RIGHT, 0.13, Color.ORANGE, HudReeval.VISIBILITY_AND_STRING, SpecVisibility.DEFAULT)\n    \
+         hudHeader(getAllPlayers(), \"\")\n    \
+         hudText(getAllPlayers(), null, \"\", \"\", HudPosition.RIGHT, 0.13, Color.ORANGE, Color.ORANGE, Color.ORANGE, HudReeval.VISIBILITY_AND_STRING, SpecVisibility.DEFAULT)\n    \
+         hudText(getAllPlayers(), null, null, null, HudPosition.RIGHT, 0.13, Color.ORANGE, Color.ORANGE, Color.ORANGE, HudReeval.VISIBILITY_AND_STRING, SpecVisibility.DEFAULT)\n    \
+         A = 1\n    \
+         hudSubtext(getAllPlayers(), \" \", HudPosition.RIGHT, 0.13, Color.ORANGE, HudReeval.VISIBILITY_AND_STRING, SpecVisibility.DEFAULT)\n    \
+         hudText(getAllPlayers(), heroIcon(Hero.ANA), \"\", \"\", HudPosition.RIGHT, 0.13, Color.ORANGE, Color.ORANGE, Color.ORANGE, HudReeval.VISIBILITY_AND_STRING, SpecVisibility.DEFAULT)\n    \
+         smallMessage(getAllPlayers(), \"\")\n",
+    )]);
+    assert!(!d.has_errors(), "{d:?}");
+    assert_eq!(
+        d.list.iter().filter(|x| x.code == "W0914").count(),
+        4,
+        "{d:?}"
+    );
+    assert_eq!(t.matches("Create HUD Text(").count(), 2, "{t}");
+    assert!(
+        t.contains("Create HUD Text(All Players(All Teams), Null, Null, Custom String(\" \"), Right, 0.13, Null, Null, Color(Orange), Visible To and String, Default Visibility);"),
+        "{t}"
+    );
+    assert!(
+        t.contains("Create HUD Text(All Players(All Teams), Hero Icon String(Hero(Ana)), Null, Null, Right, 0.13, Color(Orange), Color(Orange), Color(Orange), Visible To and String, Default Visibility);"),
+        "{t}"
+    );
+    assert!(
+        t.contains("Small Message(All Players(All Teams), Custom String(\"\"));"),
+        "{t}"
+    );
+}

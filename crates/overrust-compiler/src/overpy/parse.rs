@@ -334,14 +334,21 @@ impl Parser<'_> {
                 self.bump();
                 let start = self.span();
                 // `settings { ... }`, or `settings "file.json"`.
-                if matches!(self.k(), K::Str { .. }) {
+                let body = if let K::Str { text, .. } = self.k() {
+                    let path = text.clone();
                     self.bump();
+                    SettingsBody::File(path)
+                } else if self.is_op("{") {
+                    SettingsBody::Inline(self.expr()?)
                 } else {
-                    self.skip_balanced()?;
-                }
+                    let d = self.describe();
+                    return self.error(format!(
+                        "expected `{{` or a file name after `settings`, found {d}"
+                    ));
+                };
                 let span = start.to(self.prev_span());
                 self.end_line().ok();
-                Ok(Some(Item::Settings("".into(), span)))
+                Ok(Some(Item::Settings(body, span)))
             }
             _ => {
                 let d = self.describe();
@@ -349,30 +356,6 @@ impl Parser<'_> {
                     "expected `rule`, `def` or a declaration, found {d}"
                 ))
             }
-        }
-    }
-
-    /// Skips `{ ... }` (settings), leaving its span to the caller.
-    fn skip_balanced(&mut self) -> R<()> {
-        if !self.is_op("{") {
-            let d = self.describe();
-            return self.error(format!("expected `{{`, found {d}"));
-        }
-        let mut depth = 0;
-        loop {
-            match self.k() {
-                K::Op("{") => depth += 1,
-                K::Op("}") => {
-                    depth -= 1;
-                    if depth == 0 {
-                        self.bump();
-                        return Ok(());
-                    }
-                }
-                K::Eof => return self.error("unclosed `{` in settings"),
-                _ => {}
-            }
-            self.bump();
         }
     }
 
@@ -912,7 +895,22 @@ impl Parser<'_> {
                 span,
             });
         }
-        self.comparison()
+        let e = self.comparison()?;
+        // `a not b`, usually a missing `and`: OverPy drops `a` and reads
+        // `not b` (observed), so a program that compiles with OverPy runs
+        // the same; the warning says what was dropped.
+        if self.is_name("not") && !matches!(self.k_at(1), K::Name(m) if &**m == "in") {
+            self.diags.push(
+                Diagnostic::warning(
+                    "W0913",
+                    "the value before `not` is ignored, as OverPy ignores it",
+                    e.span,
+                )
+                .with_help("an operator is likely missing: `a and not b` or `a or not b`"),
+            );
+            return self.not();
+        }
+        Ok(e)
     }
 
     fn comparison(&mut self) -> R<Expr> {

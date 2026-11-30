@@ -554,8 +554,12 @@ Order chosen by dependency: each step builds on the one before it.
    Next: semantic tokens, inlay hints for argument names and types,
    workspace symbols, an index cache if large programs need one.
 7. ~~OverPy import~~: compiling and migrating `.opy` done (2026-11-29).
-   Next: the remaining differences on the corpus (see overpy.md), lobby
-   settings and extensions in the output, the full list of the game's
+   Lobby settings and extensions in the output: done (2026-11-30), each
+   settings block the one OverPy writes on the corpus.
+   Next (v0.6, by how many corpus programs each blocks): translations
+   (`#!translations`, `_("...")`), OverPy's debugging helpers
+   (`debug()`), `__script__`, `Texture`, `compressed`; the remaining
+   differences on the corpus (see overpy.md), the full list of the game's
    own strings (`string("...")` accepts any literal for now), `x = x op
    c` as one Modify where OverPy's types allow it, and `migrate` writing
    OverPy's `switch` (a `Skip` into a table of `Else`-separated cases) as
