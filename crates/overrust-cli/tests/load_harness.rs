@@ -1,0 +1,215 @@
+//! The server-load harness v2 (`verify/load/`) and the v0.9 behaviour
+//! checks (`verify/v09.ow`): every committed paste reads back, fits the
+//! element limit, matches what its generator writes, and runs its schedule
+//! in the simulator. A paste the game rejects, or a session that stops
+//! early, costs an hour in game.
+//!
+//! The simulator answers `Server Load Average` from its oracle, so these
+//! tests check the schedule (which experiment and block run when), never a
+//! load figure.
+
+use overrust_syntax::Diagnostics;
+use overrust_workshop::count::{ELEMENT_LIMIT, count};
+use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::{Config, Outcome, SimPlayer, Value, simulate};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const EXE: &str = env!("CARGO_BIN_EXE_overrust");
+const TICKS_PER_SECOND: f64 = 62.5;
+
+fn verify() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify")
+}
+
+fn pastes() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(verify().join("load"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "ow"))
+        .collect();
+    v.sort();
+    v.push(verify().join("v09.ow"));
+    v
+}
+
+fn read(p: &Path) -> String {
+    std::fs::read_to_string(p)
+        .unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+        .replace("\r\n", "\n")
+}
+
+/// One host in the test world, out of the spawn room (as the sitting asks).
+fn world(seconds: f64) -> Config {
+    Config {
+        ticks: (seconds * TICKS_PER_SECOND) as u32,
+        players: vec![SimPlayer {
+            slot: 0,
+            team: 1,
+            hero: 0,
+            alive: true,
+            health: 200.0,
+            max_health: 200.0,
+            position: [0.0; 3],
+        }],
+        event_period: 0,
+        rare_event_period: 0,
+        death_period: 0,
+        scripted: true,
+        ..Config::default()
+    }
+}
+
+fn run(p: &Path, seconds: f64) -> Outcome {
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(&read(p), 0, &mut d);
+    assert!(!d.has_errors(), "{}: {d:?}", p.display());
+    let o = simulate(&prog, &world(seconds));
+    assert!(o.stop.is_none(), "{}: {:?}", p.display(), o.stop);
+    o
+}
+
+fn global<'a>(o: &'a Outcome, name: &str) -> &'a Value {
+    &o.globals
+        .iter()
+        .find(|(n, _)| n == name)
+        .unwrap_or_else(|| panic!("no global {name}"))
+        .1
+}
+
+fn numbers(v: &Value) -> Vec<f64> {
+    match v {
+        Value::Array(a) => a
+            .iter()
+            .map(|x| match x {
+                Value::Num(n) => *n,
+                other => panic!("not a number: {other:?}"),
+            })
+            .collect(),
+        other => panic!("not an array: {other:?}"),
+    }
+}
+
+#[test]
+fn pastes_read_back_and_fit() {
+    let all = pastes();
+    assert!(all.len() >= 3, "{all:?}");
+    for p in &all {
+        let mut d = Diagnostics::new();
+        let prog = parse_workshop(&read(p), 0, &mut d);
+        assert!(
+            d.list.is_empty(),
+            "{} does not read back cleanly: {d:?}",
+            p.display()
+        );
+        let c = count(&prog);
+        assert!(
+            c.elements < ELEMENT_LIMIT * 9 / 10,
+            "{}: {} elements",
+            p.display(),
+            c.elements
+        );
+        // The CLI reads it too, as a user would check it.
+        let o = Command::new(EXE)
+            .args(["check", "-q"])
+            .arg(p)
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "overrust check {}: {}",
+            p.display(),
+            String::from_utf8_lossy(&o.stderr)
+        );
+    }
+}
+
+/// The committed pastes are what `gen.py` writes. Skipped (with a note)
+/// when no Python is installed; CI runs it on Linux.
+#[test]
+fn pastes_match_the_generator() {
+    let script = verify().join("load/gen.py");
+    for py in ["python3", "python"] {
+        let Ok(o) = Command::new(py).arg(&script).arg("--check").output() else {
+            continue;
+        };
+        if String::from_utf8_lossy(&o.stderr).contains("Microsoft Store") {
+            continue;
+        }
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        return;
+    }
+    eprintln!("note: no Python found; verify/load/gen.py --check skipped");
+}
+
+/// The schedule as the harness logged it: (gk, start second) per block.
+fn schedule(o: &Outcome) -> Vec<(f64, f64)> {
+    let codes = numbers(global(o, "lg"));
+    let times = numbers(global(o, "lt"));
+    codes.into_iter().zip(times).collect()
+}
+
+/// A session starts with a baseline block, then runs the first
+/// experiment's blocks as A B B A A B B A, 20 s apart, then the second
+/// experiment's.
+fn first_experiment_runs(file: &str) {
+    let o = run(&verify().join("load").join(file), 200.0);
+    let s = schedule(&o);
+    let codes: Vec<f64> = s.iter().map(|b| b.0).collect();
+    assert_eq!(
+        codes,
+        [-1.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 2.0, 1.0, 5.0],
+        "{file}: {s:?}"
+    );
+    for w in s.windows(2) {
+        let gap = w[1].1 - w[0].1;
+        assert!((20.0..=21.0).contains(&gap), "{file}: blocks {s:?}");
+    }
+    // Every block's mean is on record, and the line shows all eight.
+    assert_eq!(numbers(global(&o, "base")).len(), 3, "{file}");
+    assert_eq!(numbers(global(&o, "bm")).len(), 8, "{file}");
+    assert_eq!(numbers(global(&o, "nv"))[0], 8.0, "{file}");
+}
+
+#[test]
+fn calibration_session_runs_its_schedule() {
+    first_experiment_runs("calibration.ow");
+}
+
+#[test]
+fn optimisation_session_runs_its_schedule() {
+    first_experiment_runs("optimisations.ow");
+}
+
+/// `(status, label, detail)` rows a simulated check mode put on screen.
+fn rows(o: &Outcome) -> Vec<(String, String, String)> {
+    o.effects
+        .iter()
+        .filter_map(|e| {
+            let (Some(Value::Str(head)), Some(detail)) = (e.args.get(1), e.args.get(2)) else {
+                return None;
+            };
+            let (status, label) = head.split_once(' ')?;
+            matches!(status, "PASS" | "FAIL" | "INFO" | "??")
+                .then(|| (status.into(), label.trim().into(), detail.to_string()))
+        })
+        .collect()
+}
+
+/// The v0.9 behaviour checks run to their end in the test world and show
+/// every row: three for A22, three for A24, three for A26.
+#[test]
+fn v09_checks_run_to_the_end() {
+    let o = run(&verify().join("v09.ow"), 45.0);
+    assert!(matches!(global(&o, "stage"), Value::Num(n) if *n == 99.0));
+    let shown = rows(&o);
+    for id in [
+        "A22a", "A22b", "A22c", "A24a", "A24b", "A24c", "A26a", "A26b", "A26c",
+    ] {
+        assert!(
+            shown.iter().any(|r| r.1.starts_with(id)),
+            "{id} not shown: {shown:#?}"
+        );
+    }
+}
