@@ -92,7 +92,10 @@ error, with the reason.
     left out;
   * `break`, `continue`, `return`, `pass`;
   * labels and `goto label`, `goto loc + n`; `if c: goto label` is one
-    `Skip If`;
+    `Skip If`. In a rule that skips, `pass` is OverPy's `"pass"` disabled
+    `Abort`, so a `Skip` counts the same actions as in OverPy's output
+    (whether the game counts disabled actions is check P1 of the in-game
+    guide; either way both builds then agree); elsewhere it emits nothing;
   * `goto RULE_START` (`Loop`);
   * `RULE_CONDITION` / `ruleCondition` (the rule's conditions);
   * `if [not] RULE_CONDITION:` with only `return`, `goto RULE_START` or
