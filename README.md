@@ -131,6 +131,7 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/design/website.md](docs/design/website.md) | The website, the WebAssembly playground and the installers |
 | [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What comes after v0.1.0 |
+| [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md) | What v0.1.1 fixes and how it was checked |
 | [docs/qualification/v0.1.0.md](docs/qualification/v0.1.0.md) | How v0.1.0 was qualified: checks, benchmarks, limitations |
 | [docs/qualification/v0.2.0.md](docs/qualification/v0.2.0.md) | How v0.2.0 was qualified, and what still needs the game |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes |
