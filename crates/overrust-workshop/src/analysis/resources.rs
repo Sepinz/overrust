@@ -240,9 +240,9 @@ fn entities(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
         if destroyed {
             continue;
         }
-        let mut done: Vec<usize> = Vec::new();
+        let mut done = vec![false; cx.p.rules.len()];
         for (r, pc, id, args) in actions(cx) {
-            if !creates.contains(&id) || done.contains(&r) {
+            if !creates.contains(&id) || done[r] {
                 continue;
             }
             if let Some(d) = k.duration
@@ -256,7 +256,7 @@ fn entities(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
                 Runs::Repeats => Confidence::Possible,
                 _ => continue,
             };
-            done.push(r);
+            done[r] = true;
             let why = if runs == Runs::Forever {
                 "it runs in a loop that never ends"
             } else if places.site(r, pc).in_loop {
@@ -460,9 +460,11 @@ fn arrays(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
             }
         }
     }
+    shrunk.sort_unstable();
+    shrunk.dedup();
     let mut seen: Vec<Var> = Vec::new();
     for (v, r, pc) in appends {
-        if shrunk.contains(&v) || seen.contains(&v) {
+        if shrunk.binary_search(&v).is_ok() || seen.contains(&v) {
             continue;
         }
         let conf = match places.at(r, pc) {
