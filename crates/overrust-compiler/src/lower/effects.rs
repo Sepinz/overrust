@@ -55,6 +55,17 @@ impl Lowerer<'_> {
         if seen.contains(&fi) {
             return true;
         }
+        // Remembered: a function called from many places would otherwise
+        // be walked once per path to it, twice as often per level.
+        if let Some(&e) = self.emits_memo.borrow().get(&fi) {
+            return e;
+        }
+        let e = self.fn_emits_walk(fi, seen);
+        self.emits_memo.borrow_mut().insert(fi, e);
+        e
+    }
+
+    fn fn_emits_walk(&self, fi: usize, seen: &mut Vec<usize>) -> bool {
         seen.push(fi);
         let Some(f) = self.decl_of(fi) else {
             return true;
