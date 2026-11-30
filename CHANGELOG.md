@@ -49,6 +49,14 @@ in the test corpus, optimised and not, tests included).
 * Replays (step back, reverse continue, goto, restart) count breakpoint
   hits from the start as the run did, so hit conditions mean the same in
   them, and they repeat no logpoint or condition output.
+* Struct globals and player variables show under their own name with
+  their fields, not as one Workshop variable per field. An array of
+  structs lists its elements, each with its fields, and `print
+  zones[1].radius` reads one element's field.
+* Breakpoints the debugger cannot honour are refused with a reason rather
+  than accepted or moved: line 0, a line past the end of the file, and a
+  `continue`, which compiles to no action (moving it to the next line
+  with code would stop in the other branch).
 
 ### MCP
 

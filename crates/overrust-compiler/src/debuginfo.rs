@@ -16,7 +16,7 @@ use crate::lower::stmt::PlaceBase;
 use crate::lower::structs::Leaf;
 use crate::lower::{Binding, Lowered, VIRTUAL_BASE};
 use overrust_catalog::ValueId;
-use overrust_syntax::ast::{Ast, ItemKind};
+use overrust_syntax::ast::{Ast, Block, Else, ItemKind, Stmt, StmtKind};
 use overrust_syntax::{FxHashMap, Interner, Span};
 use overrust_workshop::{Expr, ExprId, Program, VarIdx, VarScope};
 
@@ -38,6 +38,26 @@ pub struct DebugInfo {
     /// lookup first: a position's frame is named after the smallest one
     /// containing it.
     pub items: Vec<(String, Span)>,
+    /// Global and player variables of struct type, or arrays of one.
+    pub struct_vars: Vec<DebugStructVar>,
+    /// `continue` statements. OverRust never emits the game's `Continue`
+    /// (it folds the statements after an `if` that continues into the
+    /// branches that fall through), so these lines have no action.
+    pub continues: Vec<Span>,
+}
+
+/// A global or player variable of struct type (`zone: Zone`) or an array of
+/// structs (`zones: Array<Zone>`): one Workshop variable per leaf field.
+/// For an array, each field's variable holds that field of every element.
+#[derive(Clone, Debug)]
+pub struct DebugStructVar {
+    pub name: String,
+    pub scope: VarScope,
+    /// `Zone`, or `[Zone]` for an array.
+    pub ty: DebugTy,
+    /// Leaf field path (`center`, `pos.x`), its type (of one element), and
+    /// its Workshop variable.
+    pub fields: Vec<(String, DebugTy, u16)>,
 }
 
 #[derive(Clone, Debug)]
@@ -132,7 +152,57 @@ pub(crate) fn build(l: &Lowered, ast: &Ast, int: &Interner, origins: usize) -> D
         pos,
         enums: vis.enums.clone(),
         items: items(ast, int),
+        struct_vars: vis.struct_vars.clone(),
+        continues: continues(ast),
     }
+}
+
+/// The spans of every `continue` statement of the source.
+fn continues(ast: &Ast) -> Vec<Span> {
+    fn block(b: &Block, out: &mut Vec<Span>) {
+        for s in &b.stmts {
+            stmt(s, out);
+        }
+    }
+    fn stmt(s: &Stmt, out: &mut Vec<Span>) {
+        match &s.kind {
+            StmtKind::Continue => out.push(s.span),
+            StmtKind::If { then, els, .. } => {
+                block(then, out);
+                match els {
+                    Some(Else::Block(b)) => block(b, out),
+                    Some(Else::If(s)) => stmt(s, out),
+                    None => {}
+                }
+            }
+            StmtKind::While { body, .. }
+            | StmtKind::For { body, .. }
+            | StmtKind::Loop { body }
+            | StmtKind::Block(body) => block(body, out),
+            StmtKind::Match { arms, .. } => {
+                for a in arms {
+                    block(&a.body, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for item in &ast.items {
+        match &item.kind {
+            ItemKind::Fn(f) => block(&f.body, &mut out),
+            ItemKind::Rule(r) => block(&r.body, &mut out),
+            ItemKind::Impl { items, .. } => {
+                for m in items {
+                    if let ItemKind::Fn(f) = &m.kind {
+                        block(&f.body, &mut out);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// For each local: the last position its variable still holds its value,

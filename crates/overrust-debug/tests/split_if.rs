@@ -217,18 +217,35 @@ fn stepping_from_a_continue_skips_the_rest() {
     }
 }
 
-/// A breakpoint on a `continue` that the rewrite removed has no code of
-/// its own: it moves to the next line with code, here the `if` of the
-/// other branch, and stops on turns that never reach the `continue`.
-/// Kept as the expected behaviour for when `continue` gets a location.
+/// A `continue` the rewrite removed compiles to no action. Moving a
+/// breakpoint on it to the next line with code would stop in the other
+/// branch, on turns that never reach the `continue`, so it is refused.
 #[test]
-#[ignore = "a removed `continue` has no location yet"]
-fn a_breakpoint_on_continue_stops_when_it_runs() {
+fn a_breakpoint_on_a_removed_continue_is_refused() {
     let cont = line_of(NESTED, "if i == 4") + 1;
+    let other = line_of(NESTED, "if i > 2") + 1;
     for optimize in [false, true] {
-        let mut d = start(NESTED, "split", optimize, &[cont]);
-        let stops = d.all_stops("i");
-        assert_eq!(stops, vec![(cont, "4".to_string())], "optimize {optimize}");
+        let mut d = start(NESTED, "split", optimize, &[]);
+        let out = d.s.set_breakpoints(
+            "t.ovr",
+            [cont, other]
+                .iter()
+                .map(|&line| BreakpointSpec {
+                    line,
+                    ..Default::default()
+                })
+                .collect(),
+        );
+        for b in &out {
+            assert!(!b.verified, "optimize {optimize}: {out:?}");
+            assert!(
+                b.message
+                    .as_deref()
+                    .is_some_and(|m| m.contains("`continue`")),
+                "optimize {optimize}: {out:?}"
+            );
+        }
+        assert_eq!(d.all_stops("i"), Vec::new(), "optimize {optimize}");
     }
 }
 

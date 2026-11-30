@@ -13,7 +13,7 @@ use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_syntax::SourceMap;
 use overrust_workshop::Program;
 use overrust_workshop::sim::debug::{ActionList, EntryKind, layout};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// An action on a line: its list, its entry, and the index of the line's
 /// frame in the action's chain, counted from the outermost.
@@ -58,6 +58,9 @@ pub struct DebugMap {
     pub rules: Vec<String>,
     /// The compiler's debug information, when the source is OverRust.
     pub debug: Option<DebugInfo>,
+    /// (file, line) of each `continue`. The compiler emits no action for
+    /// one: it moves what follows the `if` into the branches that go on.
+    continues: HashSet<(u32, u32)>,
 }
 
 impl DebugMap {
@@ -103,7 +106,19 @@ impl DebugMap {
             }
             at.push(row);
         }
-        b.finish(lists, at, prog, debug)
+        let continues = debug
+            .iter()
+            .flat_map(|d| &d.continues)
+            .filter_map(|span| {
+                let f = sm.file(sm.lookup(span.lo)?);
+                let (line, _) = f.line_col(span.lo - f.base);
+                Some((b.file_id(&f.name), line as u32 + 1))
+            })
+            .collect();
+        DebugMap {
+            continues,
+            ..b.finish(lists, at, prog, debug)
+        }
     }
 
     /// The map of a Workshop program debugged as it is: each action's
@@ -191,6 +206,12 @@ impl DebugMap {
     pub fn bind(&self, file: u32, line: u32) -> Option<(u32, &[LineAction])> {
         (line..line.saturating_add(20))
             .find_map(|l| self.by_line.get(&(file, l)).map(|v| (l, v.as_slice())))
+    }
+
+    /// Whether a line holds a `continue` and no action: a breakpoint there
+    /// has nothing to stop on.
+    pub fn only_continue(&self, file: u32, line: u32) -> bool {
+        self.continues.contains(&(file, line)) && !self.by_line.contains_key(&(file, line))
     }
 
     /// Lines of a file that have actions (where a breakpoint binds).
@@ -321,6 +342,7 @@ impl Builder {
             by_line,
             rules: prog.rules.iter().map(|r| r.name.clone()).collect(),
             debug,
+            continues: HashSet::new(),
         }
     }
 }
