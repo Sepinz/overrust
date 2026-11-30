@@ -6,6 +6,7 @@
 pub mod alloc;
 pub mod analysis;
 pub mod condorder;
+pub mod debuginfo;
 pub mod decompile;
 pub mod defaults;
 pub mod experimental;
@@ -62,6 +63,8 @@ pub struct Options {
     /// Measure each rule's heaviest stretch of work between waits
     /// (`Compilation::analysis`), as `analyze` lists them.
     pub stretches: bool,
+    /// Build [`Compilation::debug`] (the debugger's view of variables).
+    pub debug_info: bool,
 }
 
 impl Default for Options {
@@ -79,6 +82,7 @@ impl Default for Options {
             tick_budget: overrust_workshop::analysis::DEFAULT_TICK_BUDGET,
             simulate: None,
             stretches: false,
+            debug_info: false,
         }
     }
 }
@@ -145,6 +149,9 @@ pub struct Compilation {
     pub tests: Vec<lower::TestInfo>,
     /// What the static analysis looked at.
     pub analysis: analysis::Summary,
+    /// Names in scope and where their values are, with
+    /// [`Options::debug_info`].
+    pub debug: Option<debuginfo::DebugInfo>,
 }
 
 const HEAVIEST: usize = 10;
@@ -240,6 +247,7 @@ pub fn compile(
             origins: Vec::new(),
             tests: Vec::new(),
             analysis: analysis::Summary::default(),
+            debug: None,
         }
     };
     if diags.has_errors() {
@@ -248,7 +256,8 @@ pub fn compile(
 
     let t = Instant::now();
     let tests = lower::tests(&ast, &mut int);
-    let mut lowered = lower::lower_with_test(&ast, &mut int, sm, &mut diags, opts.test);
+    let mut lowered =
+        lower::lower_with_test(&ast, &mut int, sm, &mut diags, opts.test, opts.debug_info);
     timings.lower = t.elapsed();
     if diags.has_errors() {
         return fail(diags, timings);
@@ -322,6 +331,9 @@ pub fn compile(
             .with_help("run `overrust stats` to see which rules are heaviest"),
         );
     }
+    let debug = opts
+        .debug_info
+        .then(|| debuginfo::build(&lowered, &ast, &int, prog.origins.len()));
     let (output, lines) = emit_mapped(&prog, opts.emit);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
@@ -345,6 +357,7 @@ pub fn compile(
         origins: std::mem::take(&mut prog.origins),
         tests,
         analysis: summary,
+        debug,
     }
 }
 
@@ -510,6 +523,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         origins: std::mem::take(&mut prog.origins),
         tests: Vec::new(),
         analysis: summary,
+        debug: None,
     }
 }
 

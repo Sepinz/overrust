@@ -215,6 +215,10 @@ pub fn allocate(l: &mut Lowered, int: &Interner, diags: &mut Diagnostics) -> All
         }
     }
 
+    l.local_slots = (0..l.locals.len())
+        .map(|i| mapping.get(&(VIRTUAL_BASE + i as u16)).copied())
+        .collect();
+
     // Rewrite virtual indices in the arena and in `For` statements.
     let remap = |v: &mut VarIdx| {
         if v.0 >= VIRTUAL_BASE

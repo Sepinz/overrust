@@ -1,11 +1,28 @@
 # Status
 
-_Last updated: 2026-11-30, for v0.4.0. Qualified locally on `feat/v0.4`
-but not released: the in-game event, call and limit checks are pending,
-see "Needs in-game verification"._
+_Last updated: 2026-11-30, for v0.5.0. Built on `feat/v0.5` (on top of
+the unreleased v0.4.0) and not released: the in-game event, call and
+limit checks are pending, see "Needs in-game verification"._
 
 ## Working
 
+* New in v0.5 (details in the [qualification report](qualification/v0.5.0.md)):
+  * **A source-level debugger** on the simulator (`overrust debug`, and
+    the VS Code extension's `overrust` debugger through `overrust dap`):
+    breakpoints with conditions, hit counts and logpoints; stepping over,
+    into and out of functions, inlined ones included; step back and
+    reverse continue by deterministic replay; locals, globals, player
+    variables and expressions; watchpoints that name the line that
+    changed the variable; stops on server crashes, too-deep calls and
+    failed asserts ([debugging.md](debugging.md), the
+    [design note](design/v0.5-debugger-and-mcp.md)).
+  * **`overrust trace`**: what a run did, action by action, or where the
+    work went (`--summary`).
+  * **`overrust mcp`**: the compiler, analysis, tests, simulator,
+    profiler, tracer and debugger as Model Context Protocol tools for AI
+    agents.
+  * What the debugger shows is the simulator's model of the game: it is
+    as faithful as `simulate` and `test`, no more.
 * New in v0.4 (details in the [qualification report](qualification/v0.4.0.md)):
   * **Static analysis of the program the game runs** (after
     optimisation): loops that can run forever without waiting, heavy

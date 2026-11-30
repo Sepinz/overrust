@@ -140,7 +140,9 @@ pub fn run(input: impl BufRead, output: impl Write) -> io::Result<bool> {
     Ok(s.shutdown)
 }
 
-fn read_message(r: &mut impl BufRead) -> io::Result<Option<String>> {
+/// Reads one `Content-Length` framed message (LSP and DAP frame alike):
+/// `None` at the end of input.
+pub fn read_message(r: &mut impl BufRead) -> io::Result<Option<String>> {
     let mut len = None;
     let mut line = String::new();
     loop {

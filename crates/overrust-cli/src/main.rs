@@ -2,9 +2,11 @@
 
 mod args;
 mod cost;
+mod debugging;
 mod explain;
 mod help;
 mod json;
+mod mcp;
 mod simulate;
 mod testing;
 
@@ -31,6 +33,10 @@ fn main() -> ExitCode {
             scenarios,
             no_opt,
         }) => compare(&a, &b, seconds, scenarios, no_opt),
+        Ok(Parsed::Debug { run, commands }) => debugging::debug(&run, commands.as_deref()),
+        Ok(Parsed::Dap) => debugging::dap(),
+        Ok(Parsed::Trace(t)) => debugging::trace(&t),
+        Ok(Parsed::Mcp) => mcp::serve(),
         Ok(Parsed::Lsp) => {
             let stdin = std::io::stdin();
             match overrust_lsp::run(stdin.lock(), std::io::stdout()) {
@@ -405,6 +411,7 @@ fn from_ir(
             origins: Vec::new(),
             tests: Vec::new(),
             analysis: Default::default(),
+            debug: None,
         };
     }
     let mut c = overrust_compiler::compile_program(prog, opts);

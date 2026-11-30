@@ -177,7 +177,10 @@ pub(crate) enum Query {
     InSpawn,
 }
 
-impl Sim<'_> {
+impl<const OBS: bool> Sim<'_, OBS>
+where
+    Self: super::debug::Hooks,
+{
     /// Sets up the test world: every player of the world joins.
     pub(crate) fn script_init(&mut self) {
         let n = self.world.len();

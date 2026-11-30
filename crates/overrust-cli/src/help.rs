@@ -22,7 +22,12 @@ COMMANDS:
     migrate   Translate an OverPy project into OverRust
     compare   Run two programs in the simulator and report the first
               difference in what they do
+    debug     Debug a program in the simulator: breakpoints, stepping
+              (forwards and back), variables, watchpoints
+    trace     Record what a run does, line by line, and where the work goes
     lsp       Run the language server (editors start this)
+    dap       Run the debug adapter (editors start this)
+    mcp       Serve OverRust's tools to AI agents (Model Context Protocol)
 
 FILE is OverRust (.ovr), Workshop text (.ow, .txt, .workshop) or OverPy
 (.opy). `-` reads standard input (OverRust or Workshop text).
@@ -248,6 +253,72 @@ Runs the language server on stdin and stdout. Editors start it; see
 editors/vscode.
 ";
 
+const DEBUG: &str = "\
+overrust debug <FILE> [OPTIONS]
+
+Debugs a program in the simulator, in source terms: breakpoints (with
+conditions and logpoints), stepping into, over and out of functions
+(inlined ones too), stepping back and reverse continue (by replaying the
+run, which is deterministic), locals, globals and player variables,
+watchpoints, and stops on a server crash, a too-deep call or a failed
+assert. Commands come from the terminal, from a file (`--commands`), or
+from standard input; `help` lists them.
+
+    overrust debug game.ovr
+    overrust debug game.ovr --test scores --commands session.txt
+
+OPTIONS:
+    --test <NAME>         Debug a #[test] function, in the test world
+    --seconds <N>         How long the game runs (default 60)
+    --seed <N>            The random seed
+    --stop-on-entry       Stop before the first action
+    --commands <FILE>     Read the commands from FILE (`-`: stdin)
+    --no-opt              Debug the unoptimised build
+";
+
+const TRACE: &str = "\
+overrust trace <FILE> [OPTIONS]
+
+Runs a program in the simulator and prints what it did: each action
+with its source line and thread, each variable change, each thread
+start and end. `--summary` prints where the work went instead: actions
+per source line, per thread, and changes per variable.
+
+OPTIONS:
+    --test <NAME>         Trace a #[test] function, in the test world
+    --seconds <N>         How long the game runs (default 60)
+    --seed <N>            The random seed
+    --rule <TEXT>         Only threads of rules whose name contains TEXT
+    --line <FILE:LINE>    Only actions with a frame on this line
+    --var <NAME>          Variable changes to show (`*`: all)
+    --no-actions          Only variable changes and thread events
+    --values              Show each action's argument values
+    --from <SECONDS>      Start at this time
+    --limit <N>           Keep at most N entries (default 100000)
+    --summary             Print counts instead of the entries
+    --top <N>             Rows of each summary table (default 20)
+    --message-format <F>  human (default) or json
+    --no-opt              Trace the unoptimised build
+";
+
+const DAP: &str = "\
+overrust dap
+
+Runs the debug adapter (the Debug Adapter Protocol) on stdin and stdout.
+Editors start it: the VS Code extension's `overrust` debugger. Launch
+arguments: program, test, seconds, seed, stopOnEntry, optimize.
+";
+
+const MCP: &str = "\
+overrust mcp
+
+Serves OverRust's compiler, analysis, tests, simulator, profiler,
+tracer and debugger to AI agents, over the Model Context Protocol on
+stdin and stdout. Add it to an agent's MCP servers as the command
+`overrust mcp`. The tools work on files and on source text passed to
+them.
+";
+
 /// The help for `cmd` (also accepting its aliases), or `None` for an
 /// unknown command.
 pub fn command(cmd: &str) -> Option<String> {
@@ -265,6 +336,10 @@ pub fn command(cmd: &str) -> Option<String> {
         "migrate" => (MIGRATE, false),
         "compare" => (COMPARE, false),
         "lsp" => (LSP, false),
+        "debug" => (DEBUG, false),
+        "trace" => (TRACE, false),
+        "dap" => (DAP, false),
+        "mcp" => (MCP, false),
         _ => return None,
     };
     let mut s = String::from(text);
@@ -297,7 +372,7 @@ mod tests {
                 assert!(h.starts_with(&format!("overrust {name}")), "{name}");
             }
         }
-        assert_eq!(n, 13);
+        assert_eq!(n, 17);
         assert!(command("nope").is_none());
     }
 }

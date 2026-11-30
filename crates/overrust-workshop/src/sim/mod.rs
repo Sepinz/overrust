@@ -23,6 +23,7 @@
 
 mod chase;
 pub mod compare;
+pub mod debug;
 pub(crate) mod entities;
 pub(crate) mod eval;
 pub(crate) mod exec;
@@ -203,6 +204,8 @@ pub enum Stop {
     /// more than `MAX_EFFECTS` things to the game: the simulator's own
     /// bounds on memory, not the game's.
     ResourceLimit { tick: u32 },
+    /// An observer ended the run ([`debug::Control::Halt`]).
+    Halted { tick: u32 },
 }
 
 /// Most elements a stored array may have in the simulator. The game's own
@@ -349,7 +352,7 @@ struct Instance {
 /// depends on the mode and settings and is not modelled further).
 pub const RESPAWN_TICKS: u32 = 125;
 
-pub(crate) struct Sim<'p> {
+pub(crate) struct Sim<'p, const OBS: bool = false> {
     prog: &'p Program,
     sp: &'static Special,
     cat: &'static Catalog,
@@ -415,11 +418,18 @@ pub(crate) struct Sim<'p> {
     /// The values of the event the running thread was started by, in the
     /// test world.
     cur_data: Option<script::EventData>,
+    /// Under an observer: the action loop hands back each action before
+    /// running it (`exec.rs`, `run_observed`).
+    observing: bool,
+    /// The action handed back has been observed: run it.
+    observed: bool,
+    /// Watches the run (`debug.rs`); `None` except under [`debug::observe`].
+    observer: Option<&'p mut dyn debug::Observer>,
 }
 
 /// Runs a program and returns what it did.
 pub fn simulate(prog: &Program, cfg: &Config) -> Outcome {
-    let mut sim = Sim::new(prog, cfg);
+    let mut sim = Sim::<false>::new(prog, cfg);
     sim.run_ticks(cfg, None);
     sim.outcome()
 }
@@ -428,7 +438,7 @@ pub fn simulate(prog: &Program, cfg: &Config) -> Outcome {
 /// end, or for `cfg.ticks`: the outcome, and the tick in which the rule
 /// ended (`None` if it did not end, or the run stopped first).
 pub fn simulate_until(prog: &Program, cfg: &Config, rule: usize) -> (Outcome, Option<u32>) {
-    let mut sim = Sim::new(prog, cfg);
+    let mut sim = Sim::<false>::new(prog, cfg);
     let ended = sim.run_ticks(cfg, Some(rule));
     (sim.outcome(), ended)
 }
@@ -470,7 +480,7 @@ pub struct CondStat {
 
 /// Runs a program and counts how often each action runs.
 pub fn profile(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
-    let mut sim = Sim::new(prog, cfg);
+    let mut sim = Sim::<false>::new(prog, cfg);
     let zeros: Vec<Vec<u64>> = sim.code.iter().map(|c| vec![0; c.len()]).collect();
     sim.profile = Some(zeros.clone());
     sim.entry_values = Some(zeros);
@@ -556,7 +566,10 @@ pub fn flat_size(s: &crate::ir::Stmt) -> usize {
     }
 }
 
-impl Sim<'_> {
+impl<const OBS: bool> Sim<'_, OBS>
+where
+    Self: debug::Hooks,
+{
     /// Runs the ticks; with `until`, stops after the tick in which that
     /// rule's instance ended, and returns that tick.
     fn run_ticks(&mut self, cfg: &Config, until: Option<usize>) -> Option<u32> {
@@ -565,6 +578,9 @@ impl Sim<'_> {
         let mut started: Vec<(usize, Thread)> = Vec::new();
         for tick in 0..cfg.ticks {
             sim.tick = tick;
+            if sim.observed_run() {
+                sim.observed_tick(tick);
+            }
             sim.tick_actions = 0;
             sim.tick_values = 0;
             if sim.script.on {
@@ -614,7 +630,7 @@ impl Sim<'_> {
 /// is tested against.
 pub fn eval_expr(prog: &Program, e: crate::ir::ExprId) -> Value {
     let cfg = Config::default();
-    let mut sim = Sim::bare(prog, &cfg);
+    let mut sim = Sim::<false>::bare(prog, &cfg);
     sim.eval(e, None)
 }
 
@@ -628,7 +644,7 @@ pub fn eval_with(
     vars: &[(crate::ir::VarScope, u16, Value)],
 ) -> Vec<Value> {
     let cfg = Config::default();
-    let mut sim = Sim::bare(prog, &cfg);
+    let mut sim = Sim::<false>::bare(prog, &cfg);
     let me = Value::Player(0);
     for (scope, i, v) in vars {
         match scope {
@@ -650,7 +666,7 @@ pub(crate) struct Evaluator<'p> {
 impl<'p> Evaluator<'p> {
     pub(crate) fn new(prog: &'p Program) -> Evaluator<'p> {
         Evaluator {
-            sim: Sim::bare(prog, &Config::default()),
+            sim: Sim::<false>::bare(prog, &Config::default()),
         }
     }
 
@@ -690,9 +706,12 @@ impl<'p> Evaluator<'p> {
     }
 }
 
-impl<'p> Sim<'p> {
-    fn new(prog: &'p Program, cfg: &Config) -> Sim<'p> {
-        let mut s = Sim::bare(prog, cfg);
+impl<'p, const OBS: bool> Sim<'p, OBS>
+where
+    Self: debug::Hooks,
+{
+    fn new(prog: &'p Program, cfg: &Config) -> Self {
+        let mut s = Self::bare(prog, cfg);
         s.load_rules();
         s
     }
@@ -700,10 +719,10 @@ impl<'p> Sim<'p> {
     /// A simulator without the rules' code: enough to evaluate values,
     /// which never run a rule, at a cost that does not grow with the
     /// program.
-    fn bare(prog: &'p Program, cfg: &Config) -> Sim<'p> {
+    fn bare(prog: &'p Program, cfg: &Config) -> Self {
         let sp = Special::get();
         let cat = catalog();
-        let mut s = Sim {
+        let mut s = Self {
             prog,
             sp,
             cat,
@@ -748,6 +767,9 @@ impl<'p> Sim<'p> {
             work: vec![RuleWork::default(); prog.rules.len()],
             script: script::Script::default(),
             cur_data: None,
+            observing: false,
+            observed: false,
+            observer: None,
         };
         if cfg.scripted {
             s.script_init();
@@ -886,7 +908,7 @@ impl<'p> Sim<'p> {
         }
         if inst.ev.is_some_and(|k| self.is_gone(usize::from(k))) {
             // A player who left runs no more rules.
-            inst.thread = None;
+            self.end_thread(inst.thread.take());
             return;
         }
         let cond = self.conditions(inst.rule, inst.ev);
@@ -894,7 +916,9 @@ impl<'p> Sim<'p> {
         match &mut th {
             Some(t) => {
                 match t.wait {
-                    Wait::AbortWhenFalse if !cond => th = None,
+                    Wait::AbortWhenFalse if !cond => {
+                        self.end_thread(th.take());
+                    }
                     Wait::RestartWhenTrue if cond && !t.prev_cond => t.restart(self.tick),
                     _ => {}
                 }
@@ -968,7 +992,7 @@ impl<'p> Sim<'p> {
             && inst.queued != self.cat.event_by_ident("player_left_match")
         {
             // A player who left runs no more rules but `Player Left Match`.
-            inst.thread = None;
+            self.end_thread(inst.thread.take());
             return;
         }
         let mut th = inst.thread.take();
@@ -997,12 +1021,65 @@ impl<'p> Sim<'p> {
         if let Some(t) = &mut th {
             self.cur_data = t.data;
             let aborted = t.wait == Wait::AbortWhenFalse && !self.conditions(inst.rule, inst.ev);
-            if aborted || self.resume(t) == Turn::Done {
+            if aborted {
+                self.end_thread(th.take());
+            } else if self.resume(t) == Turn::Done {
                 th = None;
             }
         }
         self.cur_data = None;
         inst.thread = th;
+    }
+
+    /// Whether an observer watches this run. Always false for a plain
+    /// run (`OBS` false), which so has no hook at all: a test per action
+    /// cost 3% of `simulate` once the debugger was linked in.
+    #[inline(always)]
+    pub(crate) fn observed_run(&self) -> bool {
+        OBS && self.observer.is_some()
+    }
+
+    /// A thread that ends without running (aborted, or its player left).
+    #[inline]
+    fn end_thread(&mut self, t: Option<Thread>) {
+        if self.observed_run() {
+            self.observed_end(t);
+        }
+    }
+
+    // The observer's hooks, out of the way of runs that have none.
+
+    #[cold]
+    #[inline(never)]
+    fn observed_end(&mut self, t: Option<Thread>) {
+        if let Some(t) = t {
+            self.park(&t, debug::Parked::Finished);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn observed_tick(&mut self, tick: u32) {
+        if let Some(o) = self.observer.as_deref_mut() {
+            o.tick(tick);
+        }
+    }
+
+    /// Writes a variable the observer is told about.
+    #[cold]
+    #[inline(never)]
+    fn observed_write(&mut self, var: debug::VarRef, v: Value) {
+        let slot = match var {
+            debug::VarRef::Global(i) => &mut self.globals[usize::from(i)],
+            debug::VarRef::Player(p, i) => &mut self.pvars[usize::from(p)][usize::from(i)],
+        };
+        let old = std::mem::replace(slot, v);
+        let new = slot.clone();
+        if let Some(o) = self.observer.as_deref_mut()
+            && !debug::identical(&old, &new)
+        {
+            o.wrote(var, &old, &new);
+        }
     }
 
     /// Runs a thread if it is due, with its event's values.
@@ -1183,7 +1260,11 @@ impl<'p> Sim<'p> {
         if self.globals.len() <= i {
             self.globals.resize(i + 1, Value::ZERO);
         }
-        self.globals[i] = v;
+        if self.observed_run() {
+            self.observed_write(debug::VarRef::Global(i as u16), v);
+        } else {
+            self.globals[i] = v;
+        }
     }
 
     /// A player variable; 0 for anything that is not a player.
@@ -1206,6 +1287,7 @@ impl<'p> Sim<'p> {
         if self.too_long(&v) {
             return;
         }
+        let observed = self.observed_run();
         let Some(vars) = self.pvars.get_mut(usize::from(*p)) else {
             return;
         };
@@ -1213,7 +1295,11 @@ impl<'p> Sim<'p> {
         if vars.len() <= i {
             vars.resize(i + 1, Value::ZERO);
         }
-        vars[i] = v;
+        if observed {
+            self.observed_write(debug::VarRef::Player(*p, i as u16), v);
+        } else {
+            vars[i] = v;
+        }
     }
 
     fn outcome(self) -> Outcome {

@@ -89,6 +89,17 @@ pub(crate) enum Parsed {
         /// Compile source inputs without optimising them too.
         no_opt: bool,
     },
+    /// `overrust debug`: the command-line debugger.
+    Debug {
+        run: crate::debugging::RunTarget,
+        commands: Option<PathBuf>,
+    },
+    /// `overrust dap`: the debugger for editors.
+    Dap,
+    /// `overrust trace`.
+    Trace(Box<crate::debugging::TraceArgs>),
+    /// `overrust mcp`: tools for AI agents.
+    Mcp,
 }
 
 /// The help of a command the parser knows.
@@ -218,6 +229,22 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     if it.peek().is_some_and(|a| a == "compare") {
         it.next();
         return parse_compare(it);
+    }
+    if it.peek().is_some_and(|a| a == "debug") {
+        it.next();
+        return crate::debugging::parse_debug(it);
+    }
+    if it.peek().is_some_and(|a| a == "trace") {
+        it.next();
+        return crate::debugging::parse_trace(it);
+    }
+    if it.peek().is_some_and(|a| a == "dap" || a == "mcp") {
+        let mcp = it.next().is_some_and(|a| a == "mcp");
+        return match it.next().as_deref() {
+            None | Some("--stdio") => Ok(if mcp { Parsed::Mcp } else { Parsed::Dap }),
+            Some("-h" | "--help") => Ok(cmd_help(if mcp { "mcp" } else { "dap" })),
+            Some(s) => Err(format!("unexpected argument `{s}`")),
+        };
     }
     let mut cmd = None;
     let mut input = None;

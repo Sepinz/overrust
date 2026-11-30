@@ -188,12 +188,7 @@ fn behaviour_difference(
     b: &overrust_workshop::sim::Outcome,
 ) -> Option<String> {
     use overrust_workshop::sim::Stop;
-    let stop_tick = |o: &overrust_workshop::sim::Outcome| match o.stop {
-        Some(
-            Stop::ActionLimit { tick } | Stop::CallDepth { tick } | Stop::ResourceLimit { tick },
-        ) => tick,
-        None => u32::MAX,
-    };
+    let stop_tick = |o: &overrust_workshop::sim::Outcome| o.stop.map_or(u32::MAX, Stop::tick);
     let until = stop_tick(a).min(stop_tick(b));
     let ea: Vec<_> = a.effects.iter().filter(|e| e.tick < until).collect();
     let eb: Vec<_> = b.effects.iter().filter(|e| e.tick < until).collect();

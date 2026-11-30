@@ -66,7 +66,10 @@ fn players(v: &Value) -> Vec<usize> {
 /// Max health before any `Set Max Health`.
 pub(crate) const BASE_MAX_HEALTH: f64 = 200.0;
 
-impl Sim<'_> {
+impl<const OBS: bool> Sim<'_, OBS>
+where
+    Self: super::debug::Hooks,
+{
     /// Applies an action's effect on the world, given its evaluated
     /// arguments.
     pub(crate) fn apply_to_world(&mut self, id: ActionId, args: &[Value]) {

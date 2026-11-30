@@ -268,13 +268,68 @@ impl Thread {
 pub(crate) enum Turn {
     Waiting,
     Done,
+    /// Only with an observer: the action about to run, for it to see.
+    Observe,
 }
 
 const MAX_CALL_DEPTH: usize = 64;
 
-impl<'p> Sim<'p> {
+impl<'p, const OBS: bool> Sim<'p, OBS>
+where
+    Self: super::debug::Hooks,
+{
     /// Runs a thread until it waits or finishes.
+    ///
+    /// With an observer (`OBS`), the loop hands back each action before
+    /// running it ([`Turn::Observe`]) and the observer is called from
+    /// outside the loop.
+    #[inline]
     pub(crate) fn run(&mut self, t: &mut Thread) -> Turn {
+        if self.observed_run() {
+            return self.run_observed(t);
+        }
+        self.run_actions(t)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn run_observed(&mut self, t: &mut Thread) -> Turn {
+        // A run inside a run (an event handled at once) keeps the outer
+        // one's state.
+        let saved = (self.observing, std::mem::take(&mut self.observed));
+        self.observing = true;
+        let turn = loop {
+            match self.run_actions(t) {
+                Turn::Observe => {
+                    let (code, pc) = self.entry;
+                    if self.observe_action(t, code, pc) {
+                        break Turn::Done;
+                    }
+                    // Run that action, then hand back the next one.
+                    self.observed = true;
+                }
+                turn => break turn,
+            }
+        };
+        (self.observing, self.observed) = saved;
+        self.parked_after_run(t, &turn);
+        turn
+    }
+
+    /// Tells the observer where a thread stopped (out of the way of runs
+    /// that have no observer).
+    #[cold]
+    #[inline(never)]
+    fn parked_after_run(&mut self, t: &Thread, turn: &Turn) {
+        let how = match turn {
+            Turn::Waiting => super::debug::Parked::Waiting,
+            Turn::Done | Turn::Observe => super::debug::Parked::Finished,
+        };
+        self.park(t, how);
+    }
+
+    #[inline(never)]
+    fn run_actions(&mut self, t: &mut Thread) -> Turn {
         t.wait = Wait::None;
         loop {
             if self.stop.is_some() {
@@ -290,6 +345,9 @@ impl<'p> Sim<'p> {
             // Work in a subroutine counts towards the rule that runs it.
             self.current = t.rule.unwrap_or(self.code_rule[t.frames[0].0]);
             self.entry = (code, pc);
+            if OBS && self.observing && !std::mem::take(&mut self.observed) {
+                return Turn::Observe;
+            }
             if !self.count_action() {
                 return Turn::Done;
             }
@@ -333,6 +391,18 @@ impl<'p> Sim<'p> {
                     t.frames.pop();
                 }
             }
+        }
+    }
+
+    /// Calls the observer before an action; true if it ended the run.
+    fn observe_action(&mut self, t: &Thread, code: usize, pc: usize) -> bool {
+        super::debug::Hooks::action(self, t, code, pc)
+    }
+
+    /// Tells the observer a thread stopped running.
+    pub(crate) fn park(&mut self, t: &Thread, how: super::debug::Parked) {
+        if let Some(o) = self.observer.as_deref_mut() {
+            o.parked(&super::debug::ThreadView::of(t), how);
         }
     }
 

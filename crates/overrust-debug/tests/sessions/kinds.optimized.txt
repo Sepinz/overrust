@@ -1,0 +1,362 @@
+line 0 (Entry)
+  in rule "OverRust: initialize globals" :0
+    Globals.log = 0
+    Globals.total = 0
+    Globals.n = 0
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 27 (Step)
+  in kinds :27
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 0
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 28 (Step)
+  in kinds :28
+    Locals.n = 0
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 0
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 29 (Step)
+  in kinds :29
+    Locals.n = 0
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 0
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 28 (Step)
+  in kinds :28
+    Locals.n = 1
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 1
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 29 (Step)
+  in kinds :29
+    Locals.n = 1
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 1
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 28 (Step)
+  in kinds :28
+    Locals.n = 2
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 2
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 29 (Step)
+  in kinds :29
+    Locals.n = 2
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 2
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 28 (Step)
+  in kinds :28
+    Locals.n = 3
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 31 (Step)
+  in kinds :31
+    Locals.n = 3
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 32 (Step)
+  in kinds :32
+    Locals.i = 0
+    Locals.n = 3
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 35 (Step)
+  in kinds :35
+    Locals.i = 0
+    Locals.n = 3
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 38 (Step)
+  in kinds :38
+    Locals.i = 0
+    Locals.n = 3
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 14 (Step)
+  in twice :14
+  in kinds :38
+    Locals.x = 0
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 7 (Step)
+  in first_even :7
+  in twice :14
+  in kinds :38
+    Locals.b = 1
+    Locals.a = 0
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 8 (Step)
+  in first_even :8
+  in twice :14
+  in kinds :38
+    Locals.b = 1
+    Locals.a = 0
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 38 (Step)
+  in kinds :38
+    Locals.i = 0
+    Locals.n = 3
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 20 (Step)
+  in record :20
+  in kinds :38
+    Locals.v = 0
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 21 (Step)
+  in record :21
+  in kinds :38
+    Locals.v = 0
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 22 (Step)
+  in record :22
+  in kinds :38
+    Locals.v = 0
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 32 (Step)
+  in kinds :32
+    Locals.i = 1
+    Locals.n = 3
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 1
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 32 (Step)
+  in kinds :32
+    Locals.i = 2
+    Locals.n = 3
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 2
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 35 (Step)
+  in kinds :35
+    Locals.i = 2
+    Locals.n = 3
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 2
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 38 (Step)
+  in kinds :38
+    Locals.i = 2
+    Locals.n = 3
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 2
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 14 (Step)
+  in twice :14
+  in kinds :38
+    Locals.x = 2
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 2
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 7 (Step)
+  in first_even :7
+  in twice :14
+  in kinds :38
+    Locals.b = 3
+    Locals.a = 2
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 2
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 8 (Step)
+  in first_even :8
+  in twice :14
+  in kinds :38
+    Locals.b = 3
+    Locals.a = 2
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 2
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 38 (Step)
+  in kinds :38
+    Locals.i = 2
+    Locals.n = 3
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 2
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
+line 20 (Step)
+  in record :20
+  in kinds :38
+    Locals.v = 4
+    Globals.log = [0] (1 element)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 2
+    Globals.record_v = 4
+    Globals.(compiler) = variables the compiler made
+line 21 (Step)
+  in record :21
+  in kinds :38
+    Locals.v = 4
+    Globals.log = [0, 4] (2 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 2
+    Globals.record_v = 4
+    Globals.(compiler) = variables the compiler made
+line 22 (Step)
+  in record :22
+  in kinds :38
+    Locals.v = 4
+    Globals.log = [0, 4] (2 elements)
+    Globals.total = 0
+    Globals.n = 3
+    Globals.i = 2
+    Globals.record_v = 4
+    Globals.(compiler) = variables the compiler made
+line 32 (Step)
+  in kinds :32
+    Locals.i = 3
+    Locals.n = 3
+    Globals.log = [0, 4] (2 elements)
+    Globals.total = 4
+    Globals.n = 3
+    Globals.i = 3
+    Globals.record_v = 4
+    Globals.(compiler) = variables the compiler made
+line 35 (Step)
+  in kinds :35
+    Locals.i = 3
+    Locals.n = 3
+    Globals.log = [0, 4] (2 elements)
+    Globals.total = 4
+    Globals.n = 3
+    Globals.i = 3
+    Globals.record_v = 4
+    Globals.(compiler) = variables the compiler made
+line 40 (Step)
+  in kinds :40
+    Locals.n = 3
+    Globals.log = [0, 4] (2 elements)
+    Globals.total = 4
+    Globals.n = 3
+    Globals.i = 3
+    Globals.record_v = 4
+    Globals.(compiler) = variables the compiler made
+line 41 (Step)
+  in kinds :41
+    Locals.n = 3
+    Globals.log = [0, 4] (2 elements)
+    Globals.total = 4
+    Globals.n = 3
+    Globals.i = 3
+    Globals.record_v = 4
+    Globals.(compiler) = variables the compiler made
+line 45 (Step)
+  in kinds :45
+    Locals.n = 3
+    Globals.log = [0, 4] (2 elements)
+    Globals.total = 5
+    Globals.n = 3
+    Globals.i = 3
+    Globals.record_v = 4
+    Globals.(compiler) = variables the compiler made
+line 46 (Step)
+  in kinds :46
+    Globals.log = [0, 4] (2 elements)
+    Globals.total = 5
+    Globals.n = 3
+    Globals.i = 3
+    Globals.record_v = 4
+    Globals.(compiler) = variables the compiler made
+ended

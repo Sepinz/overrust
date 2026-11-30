@@ -19,13 +19,9 @@ use overrust_compiler::srcmap::{LineIndex, SourceLines};
 use overrust_compiler::{Compilation, Options};
 use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::ir::Src;
-use overrust_workshop::sim::{Config, Outcome, SimPlayer, Stop, TICK, simulate_until};
+use overrust_workshop::sim::{Config, Outcome, Stop, TICK, simulate_until};
 use std::fmt::Write;
 
-/// Players in a test's match unless it says otherwise: two in each team.
-const DEFAULT_PLAYERS: u8 = 4;
-/// Seed of a test that names none.
-const DEFAULT_SEED: u64 = 0x5eed;
 /// Actions on the game shown before a failure.
 const TRACE: usize = 8;
 
@@ -69,40 +65,9 @@ pub struct RunOptions<'a> {
 
 /// The world a test runs in: its players, seed and time limit, and no
 /// events but those the program's actions cause (unless it asks for
-/// random ones).
+/// random ones). The debugger runs tests in the same world.
 pub fn world(t: &TestInfo, o: &RunOptions) -> Config {
-    let n = t.players.unwrap_or(DEFAULT_PLAYERS);
-    // Alternate teams: Team 1 slot 0, Team 2 slot 0, Team 1 slot 1, ...
-    let players = (0..n)
-        .map(|k| {
-            let (team, slot) = (1 + k % 2, k / 2);
-            SimPlayer {
-                slot,
-                team,
-                hero: u16::from(k),
-                alive: true,
-                health: 200.0,
-                max_health: 200.0,
-                position: [
-                    10.0 * f64::from(team) + 3.0 * f64::from(slot),
-                    0.0,
-                    5.0 * f64::from(slot) - 7.0,
-                ],
-            }
-        })
-        .collect();
-    let seconds = t.seconds.unwrap_or(o.seconds);
-    let events = t.events.unwrap_or(0);
-    Config {
-        ticks: (seconds / TICK).round().clamp(1.0, 1e7) as u32,
-        players,
-        seed: o.seed.or(t.seed).unwrap_or(DEFAULT_SEED),
-        event_period: events,
-        rare_event_period: events,
-        death_period: 0,
-        scripted: true,
-        ..Config::default()
-    }
+    overrust_debug::prepare::test_world(t, o.seconds, o.seed)
 }
 
 /// Runs one compiled test (`c`, compiled with `Options::test`).
@@ -197,6 +162,7 @@ fn verdict(
             }
             Stop::CallDepth { .. } => "subroutine calls nested too deeply",
             Stop::ResourceLimit { .. } => "the simulator's memory bound was reached",
+            Stop::Halted { .. } => "stopped by the debugger",
         };
         return Verdict::Failed {
             why: why.into(),
