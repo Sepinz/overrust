@@ -74,6 +74,12 @@ pub struct Options {
     /// same either way, which checks the live ranges slot sharing relies
     /// on. It can run out of variables where sharing would not.
     pub isolate_locals: bool,
+    /// Prices of the work classes measured in game (`cost --prices`;
+    /// `sim::prices`). Profile-guided decisions (`hoist`, `outline`,
+    /// `condition-order`) keep their fixed weights (`VALUE_WEIGHT`) for
+    /// now: nothing reads this yet, so the default output is unchanged. A
+    /// later change can price their decisions with it.
+    pub prices: Option<&'static overrust_workshop::sim::prices::Prices>,
 }
 
 impl Default for Options {
@@ -93,6 +99,7 @@ impl Default for Options {
             stretches: false,
             debug_info: false,
             isolate_locals: false,
+            prices: None,
         }
     }
 }
