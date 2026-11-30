@@ -341,6 +341,9 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
 * **A user variable named like an optimiser temporary** (`_hoist9`) shared
   its name with the temporary, so the game read the two as one variable.
   The temporary now takes a free name.
+* **`push` and `remove` did not check the element type.**
+  `nums.push("ten")` or `nums.push([1, 2])` on an `Array<Number>`
+  compiled silently; it is now E0313, as the same assignment is.
 * **`for x in arr` over a global or player array whose body waits** read
   the array live, so another rule that changed it during the wait changed
   which elements the loop visited. The loop now runs over a copy.
