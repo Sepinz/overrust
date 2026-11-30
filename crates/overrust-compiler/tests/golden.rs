@@ -151,8 +151,18 @@ fn verification_mode_is_up_to_date() {
         .unwrap()
         .replace("\r\n", "\n");
     let mut d = overrust_syntax::Diagnostics::new();
-    let _ = overrust_workshop::parse::parse_workshop(&src, 0, &mut d);
+    let p = overrust_workshop::parse::parse_workshop(&src, 0, &mut d);
     assert!(d.list.is_empty(), "strings-numbers.ow: {:?}", d.list);
+    // Check P1: the simulator does not count a disabled action in a Skip.
+    // If the game shows 1, `sim/exec.rs` changes and this line with it.
+    let shown: Vec<String> = overrust_workshop::sim::simulate(&p, &Default::default())
+        .effects
+        .iter()
+        .flat_map(|e| e.args.iter().map(|a| a.to_string()))
+        .filter(|s| s.contains("P1"))
+        .collect();
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].contains("action: 0 "), "{shown:?}");
     let lens: Vec<usize> = src
         .lines()
         .filter_map(|l| {
