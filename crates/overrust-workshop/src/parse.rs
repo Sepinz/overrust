@@ -138,7 +138,8 @@ fn lex(src: &str) -> Vec<Tok> {
         }
         // Comments are not part of the format, but other tools write them.
         if c == b'/' && i + 1 < n && b[i + 1] == b'/' {
-            while i < n && b[i] != b'\n' {
+            // A lone `\r` ends the line too (classic Mac line ends).
+            while i < n && b[i] != b'\n' && b[i] != b'\r' {
                 i += 1;
             }
             continue;

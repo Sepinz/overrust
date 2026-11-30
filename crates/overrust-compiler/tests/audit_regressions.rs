@@ -169,3 +169,39 @@ rule "t" {
 }
 "#);
 }
+
+/// A `//` comment ran to the next `\n`: in a file with classic Mac line
+/// ends (lone `\r`), it swallowed the statements after it on later lines.
+#[test]
+fn a_lone_cr_ends_a_line_comment() {
+    let lines = [
+        "global n: Number = 0;",
+        "rule \"r\" {",
+        "    n = 5; // five",
+        "    n = 7;",
+        "}",
+        "",
+    ];
+    let lf = compile_str("a.ovr", &lines.join("\n"), Options::default()).0;
+    let cr = compile_str("a.ovr", &lines.join("\r"), Options::default()).0;
+    let crlf = compile_str("a.ovr", &lines.join("\r\n"), Options::default()).0;
+    let want = lf.output.expect("LF compiles");
+    assert!(want.contains("= 7"), "{want}");
+    assert_eq!(
+        cr.output.as_deref(),
+        Some(want.as_str()),
+        "{:?}",
+        cr.diags.list
+    );
+    assert_eq!(crlf.output.as_deref(), Some(want.as_str()));
+}
+
+#[test]
+fn a_lone_cr_starts_a_line_in_positions() {
+    let mut sm = overrust_syntax::SourceMap::new();
+    let f = sm.add("a.ovr", "a\rb\r\nc\nd".to_string());
+    let lines: Vec<String> = (0..4)
+        .map(|l| sm.file(f).line_text(l).to_string())
+        .collect();
+    assert_eq!(lines, ["a", "b", "c", "d"]);
+}
