@@ -130,10 +130,31 @@ pub struct Lexer<'a> {
 }
 
 pub fn lex(src: &str, base: u32, mode: Mode, diags: &mut Diagnostics) -> Vec<Tok> {
+    // A lone `\r` (classic Mac line ends) ends a line, as in Python: it
+    // becomes `\n`, one byte for one, so every span stays where it was.
+    let owned;
+    let src = if has_lone_cr(src.as_bytes()) {
+        let mut b = src.as_bytes().to_vec();
+        for i in 0..b.len() {
+            if b[i] == b'\r' && b.get(i + 1) != Some(&b'\n') {
+                b[i] = b'\n';
+            }
+        }
+        owned = String::from_utf8(b).expect("ASCII replaced by ASCII");
+        owned.as_str()
+    } else {
+        src
+    };
+    // A byte order mark starting a file is not text.
+    let start = if mode == Mode::File && src.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
     let mut lx = Lexer {
         src,
         b: src.as_bytes(),
-        pos: 0,
+        pos: start,
         base,
         mode,
         depth: 0,
@@ -145,6 +166,12 @@ pub fn lex(src: &str, base: u32, mode: Mode, diags: &mut Diagnostics) -> Vec<Tok
     };
     lx.run();
     lx.out
+}
+
+fn has_lone_cr(b: &[u8]) -> bool {
+    b.iter()
+        .enumerate()
+        .any(|(i, &c)| c == b'\r' && b.get(i + 1) != Some(&b'\n'))
 }
 
 impl Lexer<'_> {
