@@ -198,12 +198,26 @@ fn run(args: &Args) -> ExitCode {
             }
         },
         Command::Explain => {
+            if args.input.as_os_str() == "-" {
+                // The program is compiled once per pass: it must be a file.
+                eprintln!("error: `explain` needs a file, not standard input");
+                return ExitCode::from(2);
+            }
             let plain = Options {
                 optimize: false,
                 ..args.opts
             };
             let r = compile_file(&args.input, plain).and_then(|(p, psm)| {
-                explain::report((&p, &psm), (&c, &sm), &args.opts.goal.name())
+                let off = explain_without(&args.input, args.opts)?;
+                let without: Vec<explain::Without<'_>> = off
+                    .iter()
+                    .map(|(pass, what, (c, sm))| explain::Without {
+                        pass,
+                        what,
+                        build: (c, sm),
+                    })
+                    .collect();
+                explain::report((&p, &psm), (&c, &sm), &without, &args.opts.goal.name())
             });
             match r {
                 Ok(r) => print!("{r}"),
@@ -640,6 +654,40 @@ fn rule_sources(c: &overrust_compiler::Compilation, sm: &SourceMap) -> Vec<(Stri
             (name.clone(), at)
         })
         .collect()
+}
+
+/// For `explain`: the program compiled with each pass that ran turned off,
+/// default passes first, then the experimental ones enabled.
+#[allow(clippy::type_complexity)]
+fn explain_without(
+    input: &std::path::Path,
+    opts: Options,
+) -> Result<Vec<(&'static str, &'static str, (Compilation, SourceMap))>, String> {
+    if !opts.optimize {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for p in overrust_compiler::passes::PASSES {
+        if opts.passes.is_on(p.name) {
+            let o = Options {
+                passes: opts.passes.without(p.name),
+                ..opts
+            };
+            out.push((p.name, p.what, compile_file(input, o)?));
+        }
+    }
+    for (name, _, what) in overrust_compiler::experimental::FLAGS {
+        if opts.experimental.enabled().contains(name) {
+            let mut x = opts.experimental;
+            x.disable(name);
+            let o = Options {
+                experimental: x,
+                ..opts
+            };
+            out.push((*name, *what, compile_file(input, o)?));
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

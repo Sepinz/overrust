@@ -1,0 +1,109 @@
+//! The optimiser's default passes, by name: `--no-opt=<name>` turns one
+//! off, and `overrust explain` reports what each one is worth.
+//!
+//! The experimental optimisations (`crate::experimental`) are passes too,
+//! but they are off unless `--experimental` turns them on.
+
+/// One default pass.
+pub struct Pass {
+    pub name: &'static str,
+    /// What it does, for `explain` and `--no-opt=help`.
+    pub what: &'static str,
+}
+
+/// The default passes, in the order they run.
+pub const PASSES: &[Pass] = &[
+    Pass {
+        name: "fold",
+        what: "folds constants, simplifies expressions, splits `&&` conditions and drops code that can never run",
+    },
+    Pass {
+        name: "inline-locals",
+        what: "writes a local that is set once and read once where it is read, and drops its variable",
+    },
+    Pass {
+        name: "hoist",
+        what: "evaluates loop-invariant and repeated values once, into a temporary, when the goal says it pays",
+    },
+];
+
+/// Which default passes run. All of them, unless turned off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Passes {
+    /// Bit `i`: pass `PASSES[i]` is off.
+    off: u8,
+}
+
+impl Passes {
+    fn index(name: &str) -> Option<usize> {
+        PASSES.iter().position(|p| p.name == name)
+    }
+
+    /// Turns the pass `name` off; false for an unknown name.
+    pub fn disable(&mut self, name: &str) -> bool {
+        match Self::index(name) {
+            Some(i) => {
+                self.off |= 1 << i;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The same passes with `name` off as well.
+    pub fn without(self, name: &str) -> Self {
+        let mut p = self;
+        p.disable(name);
+        p
+    }
+
+    pub fn is_on(&self, name: &str) -> bool {
+        Self::index(name).is_some_and(|i| self.off & (1 << i) == 0)
+    }
+
+    pub fn fold(&self) -> bool {
+        self.is_on("fold")
+    }
+
+    pub fn inline_locals(&self) -> bool {
+        self.is_on("inline-locals")
+    }
+
+    pub fn hoist(&self) -> bool {
+        self.is_on("hoist")
+    }
+
+    /// The names of the passes that run.
+    pub fn on(&self) -> Vec<&'static str> {
+        PASSES
+            .iter()
+            .map(|p| p.name)
+            .filter(|n| self.is_on(n))
+            .collect()
+    }
+
+    /// The names of the passes turned off.
+    pub fn off(&self) -> Vec<&'static str> {
+        PASSES
+            .iter()
+            .map(|p| p.name)
+            .filter(|n| !self.is_on(n))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passes_turn_off_by_name() {
+        let mut p = Passes::default();
+        assert_eq!(p.on(), ["fold", "inline-locals", "hoist"]);
+        assert!(p.disable("hoist"));
+        assert!(!p.disable("nope"));
+        assert!(p.fold() && p.inline_locals() && !p.hoist());
+        assert_eq!(p.without("fold").off(), ["fold", "hoist"]);
+        assert_eq!(p.off(), ["hoist"]);
+    }
+}

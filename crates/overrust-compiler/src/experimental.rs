@@ -79,6 +79,16 @@ impl Experimental {
         true
     }
 
+    /// Disables a flag by name. Returns false for an unknown name.
+    pub fn disable(&mut self, name: &str) -> bool {
+        match name {
+            "outline" => self.outline = false,
+            "condition-order" => self.condition_order = false,
+            _ => return false,
+        }
+        true
+    }
+
     /// Names of the enabled flags.
     pub fn enabled(&self) -> Vec<&'static str> {
         let on = [self.outline, self.condition_order];

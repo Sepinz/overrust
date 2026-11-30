@@ -9,6 +9,12 @@
 //! than having every pass log what it did, keeps the report true for every
 //! pass, present and future: it describes the result, not the passes'
 //! intentions.
+//!
+//! What each pass is worth is measured the same way: the program is also
+//! compiled with that one pass off, and the difference is what the pass
+//! does in the presence of all the others. The passes interact (folding
+//! makes more locals single-use, for one), so these differences need not
+//! add up to the total.
 
 use overrust_compiler::Compilation;
 use overrust_compiler::srcmap::{LineIndex, SourceLines};
@@ -21,6 +27,15 @@ use std::fmt::Write;
 /// Rows shown in each table, most changed first.
 const TOP_RULES: usize = 20;
 const TOP_LINES: usize = 40;
+/// Source lines shown under each pass.
+const TOP_PASS_LINES: usize = 3;
+
+/// The program compiled with one pass off.
+pub struct Without<'a> {
+    pub pass: &'static str,
+    pub what: &'static str,
+    pub build: (&'a Compilation, &'a SourceMap),
+}
 
 /// Elements of one compilation, by rule and by source line.
 #[derive(Default)]
@@ -182,10 +197,48 @@ fn table(s: &mut String, title: &str, rows: &[(&str, u32, u32)], unchanged: usiz
     let _ = writeln!(s, "  ({unchanged} unchanged)");
 }
 
-/// The report, from the unoptimised compilation and the optimised one.
+/// What each pass changes: the build without it against the full build.
+fn by_pass(s: &mut String, after: &Counted, without: &[Without<'_>]) -> Result<(), String> {
+    if without.is_empty() {
+        return Ok(());
+    }
+    let _ = writeln!(
+        s,
+        "\nby pass (the change each makes, measured by turning it off)"
+    );
+    for w in without {
+        let off = count(w.build.0, w.build.1)?;
+        let change = i64::from(after.total) - i64::from(off.total);
+        let _ = writeln!(s, "  {change:>+7}  {:<15} {}", w.pass, w.what);
+        let (lines, _) = changes(&off.lines, &after.lines);
+        for (k, b, a) in lines.iter().take(TOP_PASS_LINES) {
+            let _ = writeln!(
+                s,
+                "  {:>7}  {:<15}   {:>+5}  {k}  ({b} -> {a})",
+                "",
+                "",
+                i64::from(*a) - i64::from(*b)
+            );
+        }
+        if lines.len() > TOP_PASS_LINES {
+            let _ = writeln!(
+                s,
+                "  {:>7}  {:<15}   ... {} more lines",
+                "",
+                "",
+                lines.len() - TOP_PASS_LINES
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The report, from the unoptimised compilation, the optimised one and
+/// the optimised one with each pass off.
 pub fn report(
     (plain, plain_sm): (&Compilation, &SourceMap),
     (optimised, sm): (&Compilation, &SourceMap),
+    without: &[Without<'_>],
     goal: &str,
 ) -> Result<String, String> {
     let before = count(plain, plain_sm)?;
@@ -209,6 +262,7 @@ pub fn report(
         let _ = writeln!(s, "\noptimisation changed no rule's elements");
         return Ok(s);
     }
+    by_pass(&mut s, &after, without)?;
     table(&mut s, "by rule", &rules, same_rules, TOP_RULES);
     let (lines, same_lines) = changes(&before.lines, &after.lines);
     table(&mut s, "by source line", &lines, same_lines, TOP_LINES);
@@ -264,7 +318,7 @@ mod tests {
             },
         );
         let (opt, sm) = compile_str("a.ovr", src, Options::default());
-        let r = report((&plain, &psm), (&opt, &sm), "balanced").unwrap();
+        let r = report((&plain, &psm), (&opt, &sm), &[], "balanced").unwrap();
         let line = |l: &str| {
             r.lines()
                 .find(|x| x.ends_with(l))
@@ -286,5 +340,55 @@ mod tests {
             "{r}"
         );
         assert!(r.contains("(3 unchanged)"), "{r}");
+    }
+
+    #[test]
+    fn reports_what_each_pass_does() {
+        // `t` is set once and read once (inline-locals); `y = 2` after
+        // `abort()` never runs (fold).
+        let src = "global x: Number = 0;\nglobal y: Number = 0;\n\
+                   rule \"r\" {\n    let t = x + 1;\n    y = t;\n    abort();\n    y = 2;\n}\n";
+        let build = |o: Options| compile_str("a.ovr", src, o);
+        let (plain, psm) = build(Options {
+            optimize: false,
+            ..Options::default()
+        });
+        let (opt, sm) = build(Options::default());
+        let off: Vec<_> = overrust_compiler::passes::PASSES
+            .iter()
+            .map(|p| {
+                let o = Options {
+                    passes: Options::default().passes.without(p.name),
+                    ..Options::default()
+                };
+                (p, build(o))
+            })
+            .collect();
+        let without: Vec<Without<'_>> = off
+            .iter()
+            .map(|(p, (c, sm))| Without {
+                pass: p.name,
+                what: p.what,
+                build: (c, sm),
+            })
+            .collect();
+        let r = report((&plain, &psm), (&opt, &sm), &without, "balanced").unwrap();
+        assert!(r.contains("\nby pass (the change each makes"), "{r}");
+        let pass = |name: &str| {
+            r.lines()
+                .find(|l| l.split_whitespace().nth(1) == Some(name))
+                .unwrap_or_default()
+                .to_string()
+        };
+        assert!(pass("fold").trim_start().starts_with('-'), "{r}");
+        assert!(pass("inline-locals").trim_start().starts_with('-'), "{r}");
+        assert!(pass("hoist").trim_start().starts_with("+0"), "{r}");
+        // The lines under fold include the one it dropped.
+        let fold_at = r.find(&pass("fold")).unwrap();
+        let next = r[fold_at..].find("inline-locals").unwrap();
+        assert!(
+            r[fold_at..fold_at + next].contains("a.ovr:7  (2 -> 0)"),
+            "{r}"
+        );
     }
 }

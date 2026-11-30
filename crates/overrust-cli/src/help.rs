@@ -34,6 +34,8 @@ GLOBAL OPTIONS:
 ";
 
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
+    --no-opt=<LIST>       Turn off only these passes: fold, inline-locals,
+                          hoist (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements), balanced (default),
                           speed (least work), or a number: elements one
@@ -99,12 +101,15 @@ OPTIONS:
 const EXPLAIN: &str = "\
 overrust explain <FILE> [OPTIONS]
 
-Compiles FILE twice, without optimisation and with the options given,
-and lists the elements each source line costs in both, largest change
-first: what the optimiser saved or spent, line by line. Code inlined from
-a function is listed once per call (`main.ovr:4 via main.ovr:13`).
-Elements of code no line wrote (hoisted values, outlined subroutines)
-and of rule headers and conditions are listed apart.
+Compiles FILE without optimisation and with the options given, and lists
+the elements each rule and each source line costs in both, largest change
+first: what the optimiser saved or spent, line by line. It also compiles
+FILE once with each pass that ran turned off (the default passes and any
+`--experimental` ones), and lists what each pass changes and on which
+lines. Code inlined from a function is listed once per call (`main.ovr:4
+via main.ovr:13`). Elements of code no line wrote (hoisted values,
+outlined subroutines) and of rule headers and conditions are listed apart.
+FILE must be a file, not standard input.
 
 OPTIONS:
 ";

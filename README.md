@@ -72,7 +72,7 @@ overrust compile main.ovr -o main.ow   # Workshop text (stdout without -o)
 overrust check main.ovr                # diagnostics only
 overrust stats main.ovr                # elements, variables, heaviest rules, timings
 overrust cost main.ovr                 # profiler: costliest rules, conditions, actions
-overrust explain main.ovr              # what optimisation did to each rule and source line
+overrust explain main.ovr              # what optimisation and each pass did, by rule and source line
 overrust simulate main.ovr             # run it headless: actions on the game, work per tick
 overrust test main.ovr                 # run the #[test] functions in the simulator
 overrust decompile game.ow -o game.ovr # Workshop text to OverRust

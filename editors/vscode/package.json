@@ -72,6 +72,14 @@
         "title": "OverRust: Simulate"
       },
       {
+        "command": "overrust.test",
+        "title": "OverRust: Run Tests"
+      },
+      {
+        "command": "overrust.explain",
+        "title": "OverRust: Explain Optimisation"
+      },
+      {
         "command": "overrust.restart",
         "title": "OverRust: Restart Language Server"
       }
@@ -110,6 +118,11 @@
           "type": "boolean",
           "default": true,
           "description": "Check OverPy (.opy) files with OverRust's compiler too. Turn this off if another extension already reports their errors."
+        },
+        "overrust.elementHints": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the Workshop elements each line costs at the end of the line, and what it costs unoptimised when that differs."
         },
         "overrust.simulateSeconds": {
           "type": "number",

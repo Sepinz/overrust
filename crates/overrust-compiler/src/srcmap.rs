@@ -11,7 +11,8 @@
 //! that text, with a [`LineIndex`].
 
 use crate::Compilation;
-use overrust_syntax::SourceMap;
+use overrust_syntax::{Diagnostics, SourceMap};
+use std::collections::BTreeMap;
 
 /// A resolved source position.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,6 +111,33 @@ impl SourceLines {
     }
 }
 
+/// The elements each source line's actions cost in a compiled program, by
+/// `(file, 1-based line)`: a function's line adds up every copy inlined
+/// into a call. `None` if the program did not compile.
+pub fn line_costs(c: &Compilation, sm: &SourceMap) -> Option<BTreeMap<(String, u32), u32>> {
+    let text = c.output.as_deref()?;
+    let mut d = Diagnostics::new();
+    let p = overrust_workshop::parse_workshop(text, 0, &mut d);
+    if d.has_errors() {
+        return None;
+    }
+    let lines = SourceLines::new(c, sm);
+    let index = LineIndex::new(text);
+    let counter = overrust_workshop::count::Counter::new(&p);
+    let mut out = BTreeMap::new();
+    for r in &p.rules {
+        counter.by_statement(r, &mut |src, n| {
+            let Some(o) = p.origin_of(src) else {
+                return;
+            };
+            if let Some(f) = lines.chain(index.line(o.span.lo)).first() {
+                *out.entry((f.file.clone(), f.line)).or_default() += n;
+            }
+        });
+    }
+    Some(out)
+}
+
 /// Line numbers of offsets into one text.
 #[derive(Clone, Debug)]
 pub struct LineIndex {
@@ -164,6 +192,20 @@ mod tests {
                 "main.ovr:3 via main.ovr:8"
             ]
         );
+    }
+
+    #[test]
+    fn line_costs_add_up_inlined_copies() {
+        let src = "player score: Number = 0;\n\
+                   fn add(n: Number) {\n    score += n;\n}\n\
+                   rule \"r\" on final_blow {\n    add(10);\n    wait(1);\n    add(5);\n}\n";
+        let (c, sm) = compile_str("main.ovr", src, Options::default());
+        let costs = line_costs(&c, &sm).expect("compiles");
+        let at = |l: u32| costs.get(&("main.ovr".to_string(), l)).copied();
+        // Line 3 is inlined twice; the calls themselves cost nothing.
+        assert_eq!(at(3), Some(2 * at(7).unwrap()), "{costs:?}");
+        assert_eq!(at(6), None);
+        assert_eq!(costs.values().sum::<u32>(), 3 * at(7).unwrap());
     }
 
     #[test]

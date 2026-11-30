@@ -65,8 +65,53 @@ pub fn request<W: Write>(s: &Server<W>, method: &str, p: &Json) -> Option<Result
         "textDocument/formatting" => formatting(s, p),
         "textDocument/documentSymbol" => symbols(s, p),
         "textDocument/codeAction" => code_actions(s, p),
+        "textDocument/inlayHint" => inlay_hints(s, p),
         _ => return None,
     }))
+}
+
+/// Each line's element cost, at the end of the line: `12 elements`, and
+/// what it costs unoptimised when that differs (`explain` in the editor).
+/// A line inlined into several calls shows all its copies.
+fn inlay_hints<W: Write>(s: &Server<W>, p: &Json) -> Json {
+    let name = name_of_uri(p.at(&["textDocument", "uri"]).as_str().unwrap_or(""));
+    let (Some(costs), Some(text)) = (s.costs(&name), s.text_of(&name)) else {
+        return Json::Arr(Vec::new());
+    };
+    let range = p.get("range");
+    let first = range.at(&["start", "line"]).as_f64().unwrap_or(0.0) as u32;
+    let last = range.at(&["end", "line"]).as_f64().unwrap_or(f64::MAX) as u32;
+    let mut out = Vec::new();
+    let mut lo = 0;
+    for (i, line) in text.split('\n').enumerate() {
+        let hi = lo + line.trim_end_matches('\r').len();
+        let n = i as u32;
+        let key = (name.clone(), n + 1);
+        let after = costs.optimised.get(&key).copied();
+        let before = costs.plain.get(&key).copied();
+        if (first..=last).contains(&n) && (after.is_some() || before.is_some()) {
+            let after = after.unwrap_or(0);
+            let unit = if after == 1 { "element" } else { "elements" };
+            let label = match before {
+                Some(b) if b != after => format!("{after} {unit} ({b} unoptimised)"),
+                None => format!("{after} {unit} (0 unoptimised)"),
+                _ => format!("{after} {unit}"),
+            };
+            out.push(obj([
+                ("position", s.range_in(&text, hi, hi).get("start").clone()),
+                ("label", label.into()),
+                ("paddingLeft", true.into()),
+                (
+                    "tooltip",
+                    "Workshop elements this line's actions cost (all its inlined copies). \
+                     `overrust explain` lists what optimisation changed."
+                        .into(),
+                ),
+            ]));
+        }
+        lo += line.len() + 1;
+    }
+    Json::Arr(out)
 }
 
 fn locate<W: Write>(s: &Server<W>, p: &Json) -> Option<At> {

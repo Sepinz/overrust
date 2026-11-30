@@ -409,7 +409,7 @@ fn edits_republish_and_errors_are_reported() {
             ("contentChanges", Json::Arr(vec![change])),
         ]),
     );
-    let unknown = s.request("textDocument/inlayHint", obj([]));
+    let unknown = s.request("textDocument/foldingRange", obj([]));
     let (msgs, clean) = s.finish();
     assert!(clean);
     let published: Vec<usize> = msgs
@@ -705,4 +705,65 @@ fn an_oversized_message_is_skipped() {
     overrust_lsp::run(input.as_slice(), &mut out).unwrap();
     let msgs = messages(&out);
     assert_eq!(msgs[0].at(&["error", "code"]).as_f64(), Some(-32700.0));
+}
+
+#[test]
+fn inlay_hints_show_the_elements_of_each_line() {
+    let d = scratch("hints");
+    let u = uri(&d, "h.ovr");
+    // Line 3 is dropped by optimisation (it can never run), line 2 stays;
+    // line 6 is inlined twice.
+    let src = "global x: Number = 0;\nrule \"r\" {\n    x = 1;\n    abort();\n    x = 2;\n}\n\
+               fn add() {\n    x += 1;\n}\nrule \"s\" {\n    add();\n    add();\n}\n";
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let doc = obj([
+        ("textDocument", obj([("uri", u.as_str().into())])),
+        (
+            "range",
+            obj([
+                (
+                    "start",
+                    obj([("line", 0u32.into()), ("character", 0u32.into())]),
+                ),
+                (
+                    "end",
+                    obj([("line", 20u32.into()), ("character", 0u32.into())]),
+                ),
+            ]),
+        ),
+    ]);
+    let h = s.request("textDocument/inlayHint", doc.clone());
+    // A second request with no edit in between is answered from the cache.
+    let h2 = s.request("textDocument/inlayHint", doc);
+    let (msgs, _) = s.finish();
+    let hints: Vec<(u32, String)> = response(&msgs, h)
+        .as_arr()
+        .iter()
+        .map(|h| {
+            (
+                h.at(&["position", "line"]).as_u32().unwrap(),
+                h.get("label").as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(response(&msgs, h2).as_arr().len(), hints.len());
+    let label = |line: u32| {
+        hints
+            .iter()
+            .find(|h| h.0 == line)
+            .map(|h| h.1.clone())
+            .unwrap_or_default()
+    };
+    assert!(label(2).ends_with(" elements"), "{hints:?}");
+    assert!(label(4).starts_with("0 elements ("), "{hints:?}");
+    let one: u32 = label(2).split(' ').next().unwrap().parse().unwrap();
+    assert_eq!(label(7), format!("{} elements", 2 * one), "{hints:?}");
+    // At the end of its line.
+    let at = response(&msgs, h)
+        .as_arr()
+        .iter()
+        .find(|h| h.at(&["position", "line"]).as_u32() == Some(2))
+        .map(|h| h.at(&["position", "character"]).as_u32());
+    assert_eq!(at, Some(Some(10)));
 }

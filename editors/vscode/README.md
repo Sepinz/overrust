@@ -13,10 +13,13 @@ for the Overwatch Workshop.
   `Enum::` variants, `.` methods and `on` events; **signature help** while
   typing arguments.
 * **Formatting** (on save by default) and an **outline** of each file.
+* **Element hints:** each line shows the Workshop elements it costs at its
+  end, and what it costs unoptimised when optimisation changed it.
 * **Commands:** *Compile and Copy Workshop Code* (`Ctrl+Shift+B`, or the
   button in the editor title) puts the compiled program on the clipboard,
-  ready for *Paste Rule Set* in the game. *Show Cost Profile* and
-  *Simulate* show `overrust cost` and `overrust simulate` for the file.
+  ready for *Paste Rule Set* in the game. *Show Cost Profile*,
+  *Simulate*, *Run Tests* and *Explain Optimisation* show `overrust
+  cost`, `simulate`, `test` and `explain` for the file.
 
 **OverPy projects** (`.opy`) get OverRust's diagnostics as you type too,
 and the three commands work on them. Open any file of the project: a
@@ -56,6 +59,7 @@ bundled, as the release workflow does.
 | `overrust.goal` | `balanced` | `--goal` for *Compile and Copy*. |
 | `overrust.overpy` | `true` | Check OverPy (`.opy`) files too (restart the extension after changing it). |
 | `overrust.simulateSeconds` | `10` | Game seconds *Simulate* and *Cost Profile* run. |
+| `overrust.elementHints` | `true` | Show each line's elements at its end. |
 | `overrust.trace.server` | `off` | Log protocol messages to the *OverRust* output. |
 
 ## Tests

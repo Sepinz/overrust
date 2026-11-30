@@ -15,6 +15,7 @@ pub mod lower;
 pub mod opt;
 mod outline;
 pub mod overpy;
+pub mod passes;
 pub mod settings;
 pub mod srcmap;
 mod substitute;
@@ -47,6 +48,9 @@ pub struct Options {
     /// The `#[test]` function (by its index in [`Compilation::tests`]) to
     /// compile into a final rule; `None`: tests are left out.
     pub test: Option<usize>,
+    /// The default passes that run when `optimize` is set (`--no-opt=NAME`
+    /// turns one off).
+    pub passes: passes::Passes,
 }
 
 impl Default for Options {
@@ -59,6 +63,7 @@ impl Default for Options {
             goal: goal::Goal::default(),
             scenarios: ScenarioSet::default(),
             test: None,
+            passes: passes::Passes::default(),
         }
     }
 }
@@ -232,8 +237,10 @@ pub fn compile(
     }
 
     let t = Instant::now();
-    if opts.optimize {
+    if opts.optimize && opts.passes.fold() {
         opt::optimize(&mut lowered.b, &mut lowered.rules, opts.experimental);
+    }
+    if opts.optimize && opts.passes.inline_locals() {
         substitute::substitute_single_use(&mut lowered);
     }
     timings.optimize = t.elapsed();
@@ -403,7 +410,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     let mut timings = Timings::default();
     let t = Instant::now();
     let mut prog = prog;
-    if opts.optimize {
+    if opts.optimize && opts.passes.fold() {
         let mut rules = std::mem::take(&mut prog.rules);
         let mut b = overrust_workshop::build::Builder::from_program(prog);
         opt::optimize(&mut b, &mut rules, opts.experimental);
@@ -522,22 +529,24 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     // `speed` always needs a profile. `balanced` needs one only for a move
     // out of a loop that costs elements: hoist by elements first, and again
     // from the start with a profile if such a move came up.
-    if opts.goal == goal::Goal::Speed && profiles.is_none() {
+    if opts.goal == goal::Goal::Speed && opts.passes.hoist() && profiles.is_none() {
         profiles = Some(run(prog));
     }
-    let env = profiles.as_deref().map(envelope);
-    let before = (env.is_none() && opts.goal != goal::Goal::Size)
-        .then(|| (prog.rules.clone(), prog.global_names.clone()));
-    let mut done = hoist::hoist(prog, env.as_ref(), opts.goal);
-    if let Some(before) = before.filter(|_| done.wants_profile) {
-        (prog.rules, prog.global_names) = before;
-        let ps = run(prog);
-        done = hoist::hoist(prog, Some(&envelope(&ps)), opts.goal);
-        profiles = Some(ps);
-    }
-    if done.moved > 0 {
-        // The profiles describe the program before hoisting.
-        profiles = None;
+    if opts.passes.hoist() {
+        let env = profiles.as_deref().map(envelope);
+        let before = (env.is_none() && opts.goal != goal::Goal::Size)
+            .then(|| (prog.rules.clone(), prog.global_names.clone()));
+        let mut done = hoist::hoist(prog, env.as_ref(), opts.goal);
+        if let Some(before) = before.filter(|_| done.wants_profile) {
+            (prog.rules, prog.global_names) = before;
+            let ps = run(prog);
+            done = hoist::hoist(prog, Some(&envelope(&ps)), opts.goal);
+            profiles = Some(ps);
+        }
+        if done.moved > 0 {
+            // The profiles describe the program before hoisting.
+            profiles = None;
+        }
     }
     if opts.experimental.outline {
         let ps = profiles.unwrap_or_else(|| run(prog));

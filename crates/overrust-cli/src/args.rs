@@ -252,6 +252,19 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 }
             }
             "--no-opt" => opts.optimize = false,
+            s if s.starts_with("--no-opt=") => {
+                let list = &s["--no-opt=".len()..];
+                if list == "help" {
+                    return Ok(Parsed::Help(passes_help()));
+                }
+                for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                    if !opts.passes.disable(name) {
+                        return Err(format!(
+                            "unknown optimisation pass `{name}` (try `--no-opt=help`)"
+                        ));
+                    }
+                }
+            }
             "--goal" => {
                 let v = it
                     .next()
@@ -390,4 +403,17 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         ignored,
         junit,
     }))
+}
+
+/// `--no-opt=help`: the passes `--no-opt=NAME` turns off.
+fn passes_help() -> String {
+    let mut s = String::from("Optimisation passes (on unless `--no-opt` or `--no-opt=NAME`):\n\n");
+    for p in overrust_compiler::passes::PASSES {
+        s.push_str(&format!("    {:<15} {}\n", p.name, p.what));
+    }
+    s.push_str(
+        "\nTurn passes off with e.g. `--no-opt=hoist` or `--no-opt=fold,hoist`; \
+         `overrust explain` shows what each one saves.\n",
+    );
+    s
 }

@@ -43,6 +43,16 @@ version may change the language.
   `compile` and the language server, not only by `test`.
 * `verify/events.ow`: an in-game check of the test world's event
   semantics, each row stating what the simulator predicts.
+* `--no-opt=PASS,...` turns off single optimisation passes (`fold`,
+  `inline-locals`, `hoist`; `--no-opt=help` lists them); `--no-opt` alone
+  still turns off all of them.
+* `explain` lists what each optimisation pass changes, measured by
+  compiling once more with that pass off, with the source lines it
+  changes most.
+* The language server shows each line's elements at its end as inlay
+  hints, and what the line costs unoptimised when that differs. VS Code:
+  `overrust.elementHints` turns them off; new commands *Run Tests* and
+  *Explain Optimisation*.
 
 ### Simulator
 
@@ -52,6 +62,8 @@ version may change the language.
 
 ### Fixes
 
+* `explain -` read standard input once per build, so it compared against
+  an empty program; it now asks for a file, as `test` does.
 * `simulate`'s message for the simulator's memory bound had a run of
   spaces in the middle.
 
