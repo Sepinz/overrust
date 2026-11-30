@@ -22,11 +22,14 @@
 //! applies it consistently.
 
 mod chase;
+pub mod churn;
 pub mod compare;
 pub mod debug;
 pub(crate) mod entities;
 pub(crate) mod eval;
 pub(crate) mod exec;
+mod filter;
+pub mod reeval;
 pub mod scenario;
 mod script;
 mod strings;
@@ -121,6 +124,10 @@ pub struct Effect {
     pub args: Vec<Value>,
     /// The origin of the action (see [`crate::ir::Src`]): never compared.
     pub at: Src,
+    /// A creation with a re-evaluation option: the option's parameter and
+    /// the parts it re-evaluates that can change ([`reeval::seen`]). Two
+    /// creations are compared on these parts, not on the option.
+    pub seen: Option<(usize, u32)>,
 }
 
 impl Effect {
@@ -152,6 +159,12 @@ impl Effect {
         (0..self.args.len().min(o.args.len())).find(|&k| {
             if hidden_outline && k == 3 {
                 return false;
+            }
+            if let (Some((i, a)), Some((j, b))) = (self.seen, o.seen)
+                && i == k
+                && j == k
+            {
+                return a != b;
             }
             let ty = params.get(k).map(|p| p.ty);
             !same_argument(&self.args[k], &o.args[k], ty)
@@ -345,6 +358,10 @@ struct Instance {
     once: bool,
     /// The `once` event has fired.
     spent: bool,
+    /// An `Ongoing - Each Player` rule with a team or player filter: the
+    /// filter, checked before the conditions at every check, as a
+    /// condition would be (`filter.rs`).
+    filter: Option<filter::Filter>,
     thread: Option<Thread>,
 }
 
@@ -829,6 +846,7 @@ where
                 died: false,
                 once: false,
                 spent: false,
+                filter: None,
                 thread: None,
             };
             match &r.event {
@@ -853,8 +871,14 @@ where
                     {
                         continue;
                     }
+                    let f = self.filter(team, player);
                     for (k, p) in self.world.iter().enumerate() {
-                        if self.matches(p, team, player) {
+                        if fires.is_none() && !f.is_all() {
+                            // Its filter can come to match later.
+                            let mut x = inst(Some(k as u8));
+                            x.filter = Some(f);
+                            out.push(x);
+                        } else if f.passes(p) {
                             let mut x = inst(Some(k as u8));
                             if rare.contains(&Some(*event)) && self.rare_event_period > 0 {
                                 x.period = self.rare_event_period;
@@ -882,22 +906,9 @@ where
         out
     }
 
-    /// Whether a player passes a rule's team and player filters.
-    fn matches(&self, p: &SimPlayer, team: &str, player: &str) -> bool {
-        let team_ok = match team {
-            "Team 1" => p.team == 1,
-            "Team 2" => p.team == 2,
-            _ => true,
-        };
-        let player_ok = match player.strip_prefix("Slot ") {
-            Some(n) => n.trim().parse::<u8>().ok() == Some(p.slot),
-            None if player == "All" => true,
-            None => {
-                let heroes = self.cat.enum_(self.sp.hero_enum);
-                heroes.variant_by_wname(player) == Some(p.hero)
-            }
-        };
-        team_ok && player_ok
+    /// A rule's team and player filters.
+    fn filter(&self, team: &str, player: &str) -> filter::Filter {
+        filter::Filter::parse(team, player, self.cat.enum_(self.sp.hero_enum))
     }
 
     /// Starts, aborts, restarts and resumes one rule instance.
@@ -911,7 +922,11 @@ where
             self.end_thread(inst.thread.take());
             return;
         }
-        let cond = self.conditions(inst.rule, inst.ev);
+        let passes = match (&inst.filter, inst.ev) {
+            (Some(f), Some(k)) => self.world.get(usize::from(k)).is_some_and(|p| f.passes(p)),
+            _ => true,
+        };
+        let cond = passes && self.conditions(inst.rule, inst.ev);
         let mut th = inst.thread.take();
         match &mut th {
             Some(t) => {

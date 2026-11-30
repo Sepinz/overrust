@@ -83,7 +83,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "global-rules",
         "A23, load O4",
-        "turn `Each Player` rules that use no player value into one global rule, where proved",
+        "turn `Each Player` rules that use no player value into one global rule (no case proved yet: a no-op)",
     ),
     (
         "loop-builtins",
@@ -148,11 +148,11 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "event-filter",
-        "The rule is assumed to stop and start when a player changes hero or team exactly as it would with the condition (A22), and the event filter is assumed to be cheaper than the condition (load experiment O3).",
+        "Applied only to `Ongoing - Each Player` rules that cannot be running when a player changes hero, team or slot (no wait or loop) and never read their own conditions, so whether a filter stops a running rule does not matter. Assumes a player who comes to match the filter starts the rule as the condition turning true would (A22), and that the filter is cheaper than the condition (load experiment O3).",
     ),
     (
         "global-rules",
-        "Applied only where the compiler proves that one run does what one run per player did. Assumes a global rule's single check costs less than one check per player (A23, load experiment O4).",
+        "Does nothing yet: no case was found where the compiler can prove that one global run does what one run per player did at the same moments (players joining later rerun the rule; with no players it would not run at all; when the first player is present is part of A23). See docs/optimisation.md.",
     ),
     (
         "loop-builtins",
@@ -160,11 +160,11 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "no-churn",
-        "Assumes that issuing the same `Set Status`, `Start Scaling` or `Start Accelerating` again with the same arguments changes nothing visible (A24), and that skipping it saves load (load experiment O7).",
+        "Drops only an immediate repeat (same tick, nothing but variable assignments in between) of `Set Status`, `Start Scaling`, `Start Accelerating`, `Start Facing` or a `Start Forcing` state action with the same arguments. Assumes the repeat changes nothing visible, a status's duration included (A24), and that skipping it saves load (load experiment O7). Destroy-then-create of HUDs and effects is not rewritten.",
     ),
     (
         "reevaluation",
-        "Assumes that a constant argument shows the same whether or not it is re-evaluated (A25), and that re-evaluation costs load (load experiment O8).",
+        "Drops from a creation's re-evaluation option only the parts whose arguments are literal constants (never a player list such as `All Players`). Assumes a constant argument shows the same whether or not it is re-evaluated (A25), that each option part covers the parameters OverRust takes it to (sim/reeval.rs), and that re-evaluation costs load (load experiment O8).",
     ),
     (
         "living-players",
