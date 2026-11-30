@@ -148,9 +148,18 @@ neither compile to the same Workshop text as with 0.2.0.
   on the next iteration. Every program rejected before that is still
   rejected reads the value after the call on some path; eight such
   variants stay in the error golden.
+- E0464 also counts a later `if` or `match` that returns in every arm
+  (an `if` with an `else`, a `match` with a `_` arm) as a `return` after
+  the call (pre-1.0 audit). `f(n - 1); if c { return; } else { return; }`
+  followed by a read of `n` now compiles.
 
 ### Fixed after qualification
 
+* **A `#[disabled] return` counted as a return for E0464.** The game
+  skips a disabled action, so the reads after it run after the recursive
+  call: `f(n - 1); #[disabled] return; ... out.push(n)` compiled and
+  pushed the overwritten `n`. A disabled `return` no longer ends the
+  calls before it. Found by the pre-1.0 audit; tested in the error golden.
 * **`for b in bags` over a global array of structs whose body waits**
   read the field arrays live, so another rule pushing to `bags` during
   the wait changed which elements the loop visited. The loop now runs

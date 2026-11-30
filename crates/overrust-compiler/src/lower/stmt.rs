@@ -5,6 +5,36 @@ use overrust_syntax::ast::{
     AssignOp, Block, Else, ExprId as AstExpr, ExprKind, MatchArm, StmtKind,
 };
 
+/// Whether every way through `s` ends in a `return` that runs (one not
+/// `#[disabled]`). A `match` needs a `_` arm: without one a value no arm
+/// names runs none. A `break` or `continue` before the `return` only
+/// happens in a loop, where E0464 already counts every read.
+fn returns(s: &overrust_syntax::ast::Stmt) -> bool {
+    if s.disabled {
+        return false;
+    }
+    let block = |b: &Block| b.stmts.iter().any(returns);
+    match &s.kind {
+        StmtKind::Return(_) => true,
+        StmtKind::Block(b) => block(b),
+        StmtKind::If {
+            then,
+            els: Some(els),
+            ..
+        } => {
+            block(then)
+                && match els {
+                    Else::Block(b) => block(b),
+                    Else::If(s) => returns(s),
+                }
+        }
+        StmtKind::Match { arms, .. } => {
+            arms.iter().any(|a| a.wildcard) && arms.iter().all(|a| block(&a.body))
+        }
+        _ => false,
+    }
+}
+
 /// An assignable location.
 #[derive(Clone, Copy, Debug)]
 pub enum PlaceBase {
@@ -145,7 +175,10 @@ impl<'a> Lowerer<'a> {
             }
             StmtKind::Assign { op, target, value } => self.assign(*op, *target, *value, s.span),
             StmtKind::Expr(e) => self.expr_stmt(*e),
-            StmtKind::If { cond, then, els } => self.if_stmt(*cond, then, els.as_ref()),
+            StmtKind::If { cond, then, els } => {
+                self.if_stmt(*cond, then, els.as_ref());
+                self.returns_on_every_path(s);
+            }
             StmtKind::While { cond, body } => {
                 self.begin_loop();
                 let c = self.loop_cond(*cond);
@@ -182,7 +215,10 @@ impl<'a> Lowerer<'a> {
                 step,
                 body,
             } => self.for_in_variable(*var, *bind, *iter, *step, body),
-            StmtKind::Match { scrutinee, arms } => self.match_stmt(*scrutinee, arms, s.span),
+            StmtKind::Match { scrutinee, arms } => {
+                self.match_stmt(*scrutinee, arms, s.span);
+                self.returns_on_every_path(s);
+            }
             StmtKind::Break | StmtKind::Continue => {
                 let brk = matches!(s.kind, StmtKind::Break);
                 if self.loop_depth == 0 {
@@ -206,13 +242,9 @@ impl<'a> Lowerer<'a> {
             StmtKind::Return(v) if self.fn_exit.is_some() => self.early_return(*v, s.span),
             StmtKind::Return(v) if self.in_subroutine && self.cur_sub.is_some() => {
                 self.sub_return(*v, s.span);
-                // Every call in this block so far is followed by this
-                // `return`: nothing after it runs after them.
-                let exit = self.sub_reads.len();
-                if let Some(f) = self.flow_frames.last_mut() {
-                    for i in f.drain(..) {
-                        self.sub_flow[i].exit = Some(exit);
-                    }
+                // A disabled `return` does not run: what follows it does.
+                if !s.disabled {
+                    self.calls_end_here();
                 }
             }
             StmtKind::Return(v) => {
@@ -230,6 +262,27 @@ impl<'a> Lowerer<'a> {
                 self.block(b);
                 self.pop_scope();
             }
+        }
+    }
+
+    /// For E0464: every call in this block so far, outside loops, is
+    /// followed by the subroutine's `return`; no read lowered after this
+    /// point runs after them.
+    fn calls_end_here(&mut self) {
+        let exit = self.sub_reads.len();
+        if let Some(f) = self.flow_frames.last_mut() {
+            for i in f.drain(..) {
+                self.sub_flow[i].exit = Some(exit);
+            }
+        }
+    }
+
+    /// After an `if` or `match` in a subroutine's own body: when every arm
+    /// returns, the calls before it (and in it) end with it, as after a
+    /// `return` in this block.
+    fn returns_on_every_path(&mut self, s: &overrust_syntax::ast::Stmt) {
+        if self.fn_exit.is_none() && self.in_subroutine && self.cur_sub.is_some() && returns(s) {
+            self.calls_end_here();
         }
     }
 
