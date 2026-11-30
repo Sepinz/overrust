@@ -9,6 +9,7 @@
 //! tick (across a wait) changes them, as the game world would.
 
 use super::Sim;
+use super::entities::Counts;
 use super::script::Query;
 use super::strings::StrOp;
 use super::value::Value;
@@ -59,6 +60,13 @@ pub(crate) const CREATIONS: &[(&str, &[&str])] = &[
     ("last_assist_id", &["start_assist"]),
 ];
 
+/// The handle of the `n`th object (from 1) of kind `k` of [`CREATIONS`].
+pub(crate) fn handle(k: usize, n: u32) -> u64 {
+    let mut h = 0x6c62_272e_07bb_0142 ^ k as u64;
+    Value::Num(f64::from(n)).hash_into(&mut h);
+    h
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Op {
     Oracle,
@@ -86,6 +94,8 @@ pub(crate) enum Op {
     /// `Last Created Entity`, `Last Text ID`, ...: the handle of the last
     /// object of kind `k` created (`CREATIONS`).
     Last(u8),
+    /// Entities alive that count towards a `* Count` value.
+    Count(Counts),
     Array,
     EmptyArray,
     Append,
@@ -337,6 +347,14 @@ pub(crate) fn ops() -> &'static [Op] {
         for (k, (value, _)) in CREATIONS.iter().enumerate() {
             t[c.must_value(value).0 as usize] = Op::Last(k as u8);
         }
+        for (ident, what) in [
+            ("text_count", Counts::Text),
+            ("entity_count", Counts::Entity),
+            ("damage_modification_count", Counts::DamageModification),
+            ("healing_modification_count", Counts::HealingModification),
+        ] {
+            t[c.must_value(ident).0 as usize] = Op::Count(what);
+        }
         t
     })
 }
@@ -543,13 +561,11 @@ impl Sim<'_> {
             Op::Setting => self.arg(args, 2, ev),
             Op::Last(k) => {
                 // Handle n of kind k; 0 before the first creation.
-                let n = self.created[usize::from(k)];
+                let n = self.live.made(usize::from(k));
                 if n == 0 {
                     return Value::ZERO;
                 }
-                let mut h = 0x6c62_272e_07bb_0142 ^ u64::from(k);
-                Value::Num(f64::from(n)).hash_into(&mut h);
-                Value::Opaque(h)
+                Value::Opaque(handle(usize::from(k), n))
             }
             Op::Unary(f) => Value::num(f(self.num_arg(args, 0, ev))),
             Op::Binary(a) => {
@@ -886,6 +902,8 @@ impl Sim<'_> {
                 Value::num(self.arg(args, 0, ev).to_string().chars().count() as f64)
             }
             Op::TotalTime => Value::num(f64::from(self.tick) * super::TICK),
+            // Entities alive (see `entities.rs` for what each counts).
+            Op::Count(c) => Value::num(self.live.count(c) as f64),
             Op::CustomColor => self.custom_color(args, ev),
             _ => Value::Null,
         }

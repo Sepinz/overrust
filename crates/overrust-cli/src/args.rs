@@ -4,6 +4,9 @@ use crate::help::{self, USAGE};
 use overrust_compiler::Options;
 use std::path::PathBuf;
 
+/// How long `analyze --simulate` runs each scenario without `--seconds`.
+pub(crate) const ANALYZE_SECONDS: f64 = 60.0;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Command {
     Compile,
@@ -231,6 +234,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut ignored = false;
     let mut junit = None;
     let mut deny = None;
+    let mut simulate = false;
+    let mut seconds_set = false;
     let mut help = false;
     // Options only some commands take, kept to report on the others.
     let mut only: Vec<(&str, &[Command])> = Vec::new();
@@ -291,9 +296,15 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     .ok()
                     .filter(|s| *s > 0.0 && s.is_finite())
                     .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
+                seconds_set = true;
                 only.push((
                     "--seconds",
-                    &[Command::Simulate, Command::Cost, Command::Test],
+                    &[
+                        Command::Simulate,
+                        Command::Cost,
+                        Command::Test,
+                        Command::Analyze,
+                    ],
                 ));
             }
             "--test" => {
@@ -329,6 +340,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 let o = it.next().ok_or("`--junit` needs a file name")?;
                 junit = Some(PathBuf::from(o));
                 only.push(("--junit", &[Command::Test]));
+            }
+            "--simulate" => {
+                simulate = true;
+                only.push(("--simulate", &[Command::Analyze]));
             }
             "--all" => {
                 opts.analysis = overrust_compiler::analysis::Level::All;
@@ -417,6 +432,18 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         ));
     }
     let input = input.ok_or_else(|| format!("`{}` needs a file (or `-` for stdin)", cmd.name()))?;
+    if cmd == Command::Analyze {
+        if !seconds_set {
+            // Leaks need time to show.
+            seconds = ANALYZE_SECONDS;
+        }
+        if simulate {
+            opts.simulate = Some(overrust_workshop::analysis::Simulate {
+                ticks: (seconds / overrust_workshop::sim::TICK).ceil() as u32,
+                scenarios: opts.scenarios,
+            });
+        }
+    }
     Ok(Parsed::Run(Args {
         cmd,
         input,

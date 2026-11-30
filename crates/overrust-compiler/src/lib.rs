@@ -56,6 +56,9 @@ pub struct Options {
     pub analysis: analysis::Level,
     /// The work a rule may do between two waits before W0602.
     pub tick_budget: f64,
+    /// Also run the program in simulated games for the analysis
+    /// (`analyze --simulate`: W0650-W0653).
+    pub simulate: Option<overrust_workshop::analysis::Simulate>,
 }
 
 impl Default for Options {
@@ -71,6 +74,7 @@ impl Default for Options {
             passes: passes::Passes::default(),
             analysis: analysis::Level::default(),
             tick_budget: overrust_workshop::analysis::DEFAULT_TICK_BUDGET,
+            simulate: None,
         }
     }
 }
@@ -291,6 +295,7 @@ pub fn compile(
         analysis::Input {
             level: opts.analysis,
             tick_budget: opts.tick_budget,
+            simulate: opts.simulate,
             user_globals: Some(declared(&lowered.globals)),
             user_players: Some(declared(&lowered.players)),
             allows: &lowered.allows,
@@ -459,6 +464,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         analysis::Input {
             level: opts.analysis,
             tick_budget: opts.tick_budget,
+            simulate: opts.simulate,
             user_globals: None,
             user_players: None,
             allows: &[],

@@ -1,0 +1,2 @@
+# What the game showed for limits.ow (v0.4 limit checks L1 to L6), one
+# row per line: STATUS | label | detail. Empty until the first run.

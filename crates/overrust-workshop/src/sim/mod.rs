@@ -23,6 +23,7 @@
 
 mod chase;
 pub mod compare;
+pub(crate) mod entities;
 pub(crate) mod eval;
 pub(crate) mod exec;
 pub mod scenario;
@@ -344,20 +345,6 @@ struct Instance {
     thread: Option<Thread>,
 }
 
-/// The kind of `eval::CREATIONS` each action creates, by action id.
-fn creation_kinds(c: &'static Catalog) -> &'static [Option<u8>] {
-    static T: std::sync::OnceLock<Vec<Option<u8>>> = std::sync::OnceLock::new();
-    T.get_or_init(|| {
-        let mut t = vec![None; c.actions.len()];
-        for (k, (_, acts)) in eval::CREATIONS.iter().enumerate() {
-            for a in *acts {
-                t[c.must_action(a).0 as usize] = Some(k as u8);
-            }
-        }
-        t
-    })
-}
-
 /// Ticks a dead player waits before respawning (2 s; the game's time
 /// depends on the mode and settings and is not modelled further).
 pub const RESPAWN_TICKS: u32 = 125;
@@ -377,10 +364,8 @@ pub(crate) struct Sim<'p> {
     death_pending: Vec<bool>,
     /// Variables being chased.
     chases: Vec<chase::Chase>,
-    /// Objects created so far, per kind of `eval::CREATIONS`.
-    created: Vec<u32>,
-    /// The kind each action creates, by action id.
-    creates: &'static [Option<u8>],
+    /// Objects created so far, and the entities alive.
+    live: entities::Live,
     seed: u64,
     rng: u64,
     tick: u32,
@@ -666,9 +651,8 @@ impl<'p> Sim<'p> {
             acts: Acts::load(sp, cat),
             world: cfg.players.iter().copied().take(255).collect(),
             respawn_at: vec![None; cfg.players.len().min(255)],
-            created: vec![0; eval::CREATIONS.len()],
+            live: entities::Live::default(),
             chases: Vec::new(),
-            creates: creation_kinds(cat),
             died_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],
             seed: cfg.seed,

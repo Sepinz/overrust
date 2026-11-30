@@ -348,3 +348,61 @@ fn correct_programs_have_no_proven_findings() {
         assert!(proven.is_empty(), "{}: {proven:?}", f.display());
     }
 }
+
+// ------------------------------------------------------------------ simulated
+
+fn simulated(src: &str) -> Vec<(&'static str, &'static str)> {
+    let opts = Options {
+        simulate: Some(overrust_workshop::analysis::Simulate {
+            ticks: 3750,
+            scenarios: overrust_workshop::sim::scenario::ScenarioSet::parse("skirmish").unwrap(),
+        }),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", src, opts);
+    assert!(c.output.is_some(), "{:#?}", c.diags);
+    c.diags
+        .list
+        .iter()
+        .filter_map(|d| {
+            d.confidence
+                .filter(|&k| k == "simulated")
+                .map(|k| (d.code, k))
+        })
+        .collect()
+}
+
+#[test]
+fn simulated_games_show_texts_past_the_limit_and_growth() {
+    let texts = prog("rule \"t\" { loop { create_hud_text(all_players(), \"hi\"); wait(0.1); } }");
+    assert_eq!(simulated(&texts), [("W0651", "simulated")]);
+    let fx = prog(
+        "rule \"fx\" on each_player(team: All, player: All) { loop { create_effect(all_players(), Effect::Sphere, Color::Red, event_player(), 1); wait(0.5); } }",
+    );
+    assert_eq!(simulated(&fx), [("W0651", "simulated")]);
+    // Destroyed again: no growth.
+    let kept = prog(
+        "rule \"t\" { loop { create_hud_text(all_players(), \"hi\"); wait(0.1); destroy_hud_text(last_text_id()); } }",
+    );
+    assert_eq!(simulated(&kept), []);
+    let swap = prog(
+        "rule \"fx\" on each_player(team: All, player: All) { loop { destroy_all_effects(); create_effect(all_players(), Effect::Sphere, Color::Red, event_player(), 1); wait(0.5); } }",
+    );
+    assert_eq!(simulated(&swap), []);
+}
+
+#[test]
+fn simulated_games_show_long_arrays_endless_ticks_and_deep_calls() {
+    let arr = "global log: Array<Number> = [];\nrule \"g\" { loop { log.push(1); wait(0.02); } }";
+    assert_eq!(simulated(arr), [("W0652", "simulated")]);
+    let short = "global log: Array<Number> = [];\nrule \"g\" { loop { log.push(1); if log.len() > 50 { log = []; } wait(0.02); } }";
+    assert_eq!(simulated(short), []);
+    let spin = prog(
+        "rule \"s\" when n > 20 { while n > 0 { n += 1; } }\nrule \"t\" { loop { n += 1; wait(0.1); } }",
+    );
+    assert_eq!(simulated(&spin), [("W0650", "simulated")]);
+    let deep = prog(
+        "#[subroutine] fn d() { x += 1; d(); }\nrule \"r\" when n > 3 { d(); }\nrule \"t\" { loop { n += 1; wait(0.1); } }",
+    );
+    assert_eq!(simulated(&deep), [("W0653", "simulated")]);
+}

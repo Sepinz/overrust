@@ -13,6 +13,7 @@ pub(crate) mod facts;
 pub(crate) mod flow;
 mod loops;
 mod resources;
+mod simulated;
 mod vars;
 mod work;
 
@@ -21,6 +22,7 @@ use crate::sim::exec::{Ins, flatten};
 use facts::{Acts, ExprFacts, Var};
 use flow::{Graph, Time};
 
+pub use simulated::Simulate;
 pub use work::Stretch;
 
 /// How sure a finding is. Ordered: a higher confidence is more certain.
@@ -31,6 +33,8 @@ pub enum Confidence {
     Heuristic,
     /// Happens on some runs, depending on values or events.
     Possible,
+    /// Happened in a simulated game (`analyze --simulate`).
+    Simulated,
     /// Happens on every run that reaches it, under the modelled semantics.
     Proven,
 }
@@ -40,6 +44,7 @@ impl Confidence {
         match self {
             Confidence::Heuristic => "heuristic",
             Confidence::Possible => "possible",
+            Confidence::Simulated => "simulated",
             Confidence::Proven => "proven",
         }
     }
@@ -48,6 +53,7 @@ impl Confidence {
         Some(match s {
             "heuristic" => Confidence::Heuristic,
             "possible" => Confidence::Possible,
+            "simulated" => Confidence::Simulated,
             "proven" => Confidence::Proven,
             _ => return None,
         })
@@ -123,6 +129,8 @@ pub struct Options {
     /// safe.
     pub user_globals: Option<Vec<bool>>,
     pub user_players: Option<Vec<bool>>,
+    /// Also run the program in simulated games (W0650-W0653).
+    pub simulate: Option<Simulate>,
 }
 
 impl Default for Options {
@@ -132,6 +140,7 @@ impl Default for Options {
             players: 12,
             user_globals: None,
             user_players: None,
+            simulate: None,
         }
     }
 }
@@ -139,7 +148,7 @@ impl Default for Options {
 /// Every code the analysis reports (what `#[allow(...)]` accepts).
 pub const CODES: &[&str] = &[
     "W0601", "W0602", "W0603", "W0604", "W0605", "W0606", "W0607", "W0608", "W0609", "W0611",
-    "W0612", "W0613", "W0614",
+    "W0612", "W0613", "W0614", "W0650", "W0651", "W0652", "W0653",
 ];
 
 /// The default of [`Options::tick_budget`] (see the qualification report
@@ -148,7 +157,7 @@ pub const DEFAULT_TICK_BUDGET: f64 = 2000.0;
 
 /// The game's limit on HUD and in-world texts at once (community figure,
 /// in-game check L1).
-pub const TEXT_LIMIT: u32 = 128;
+pub use crate::sim::entities::TEXT_LIMIT;
 
 /// The game's limit on array length (community figure, check L4).
 pub const ARRAY_LIMIT: u32 = 1000;
@@ -201,6 +210,9 @@ pub fn analyze(p: &Program, o: &Options) -> Report {
     events::check(&cx, &mut findings);
     vars::check(&cx, &mut findings);
     let stretches = work::check(&cx, &mut findings);
+    if let Some(s) = o.simulate {
+        simulated::check(&cx, s, &mut findings);
+    }
     findings.sort_by_key(|f| (f.rule, f.at.index().unwrap_or(usize::MAX), f.code));
     findings.dedup_by(|a, b| a.code == b.code && a.rule == b.rule && a.message == b.message);
     Report {

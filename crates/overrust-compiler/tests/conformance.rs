@@ -237,3 +237,58 @@ fn test_world_passes_its_own_event_verification_mode() {
         assert_eq!(shown.map(|r| r.0.as_str()), Some(status), "{label}");
     }
 }
+
+/// The limits verification mode (`verify/limits.ovr`, v0.4) states what
+/// the simulator assumes about text and entity counts, a bot's rules and
+/// its texts when it leaves: run in the test world, every row must pass.
+/// The game's answers, once recorded in `verify/limits-observed.txt`, must
+/// be the simulator's too (INFO rows carry the game's own limits).
+#[test]
+fn test_world_passes_the_limits_verification_mode() {
+    let cfg = Config {
+        ticks: 63 * 30,
+        players: vec![SimPlayer {
+            slot: 0,
+            team: 1,
+            hero: 0,
+            alive: true,
+            health: 200.0,
+            max_health: 200.0,
+            position: [0.0; 3],
+        }],
+        event_period: 0,
+        rare_event_period: 0,
+        death_period: 0,
+        scripted: true,
+        ..Config::default()
+    };
+    let rows = rows_of("limits.ovr", &cfg);
+    let checks: Vec<_> = rows.iter().filter(|r| r.0 != "INFO").collect();
+    assert_eq!(checks.len(), 4, "{rows:#?}");
+    let wrong: Vec<_> = checks.iter().filter(|r| r.0 != "PASS").collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(
+        rows.iter().filter(|r| r.0 == "INFO").count(),
+        2,
+        "{rows:#?}"
+    );
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
+    let observed = std::fs::read_to_string(root.join("limits-observed.txt")).unwrap();
+    for line in observed.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let parts: Vec<&str> = line.splitn(3, '|').map(str::trim).collect();
+        let [status, label, _] = parts[..] else {
+            panic!("malformed line in limits-observed.txt: {line}");
+        };
+        if status == "INFO" {
+            continue;
+        }
+        let row = rows.iter().find(|r| r.1 == label);
+        assert!(
+            row.is_some_and(|r| r.0 == status),
+            "{label}: game {status}, simulator {row:?}"
+        );
+    }
+}

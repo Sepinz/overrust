@@ -1,0 +1,234 @@
+settings
+{
+    main {
+        Description: "OverRust limits verification. Wait about 20 seconds for the report; you need not move."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: host
+		5: bot
+		6: bot_team
+		7: made
+		8: fresh
+		9: last_id
+		10: texts_after_200
+		11: t0
+		12: t_hud
+		13: t_world
+		14: t_bar
+		15: t_bar_world
+		16: e0
+		17: e_effect
+		18: e_beam
+		19: e_icon
+		20: e_text
+		21: arr
+		22: kept
+		23: bot_ticks
+		24: ticks_at_leave
+		25: t_bot_before
+		26: t_bot_after
+		27: label
+		28: detail
+		29: detail_2
+		30: detail_3
+		31: label_2
+		32: detail_4
+		33: detail_5
+		34: i
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot = Null;
+		Global.bot_team = Null;
+		Global.last_id = Null;
+		Global.arr = Empty Array;
+	}
+}
+
+rule("probe: bot loop")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Dummy Bot(Event Player) == True;
+	}
+
+	actions
+	{
+		While(True);
+			Global.bot_ticks += 1;
+			Wait(0.1, Ignore Condition);
+		End;
+	}
+}
+
+rule("limits")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Wait(2, Ignore Condition);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Global.stage = 1;
+		Global.t0 = Text Count;
+		Global.last_id = Null;
+		For Global Variable(i, 0, 200, 1);
+			Create HUD Text(Null, Custom String(""), Null, Null, Right, 50, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+			If(Last Text ID != Global.last_id);
+				Global.fresh += 1;
+			End;
+			Global.last_id = Last Text ID;
+			Global.made += 1;
+			If((Global.made % 10) == 0);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.5, Ignore Condition);
+		Global.texts_after_200 = Text Count - Global.t0;
+		Destroy All HUD Text;
+		Wait(0.5, Ignore Condition);
+		Global.stage = 2;
+		Global.t0 = Text Count;
+		Create HUD Text(Null, Custom String(""), Null, Null, Right, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Wait(0.1, Ignore Condition);
+		Global.t_hud = Text Count - Global.t0;
+		Create In-World Text(Null, Custom String(""), Vector(0, 0, 0), 1, Clip Against Surfaces, Visible To Position and String, Color(White), Default Visibility);
+		Wait(0.1, Ignore Condition);
+		Global.t_world = Text Count - Global.t0;
+		Create Progress Bar HUD Text(Null, 50, Custom String(""), Left, 0, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+		Wait(0.1, Ignore Condition);
+		Global.t_bar = Text Count - Global.t0;
+		Create Progress Bar In-World Text(Null, 50, Custom String(""), Vector(0, 0, 0), 1, Clip Against Surfaces, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+		Wait(0.1, Ignore Condition);
+		Global.t_bar_world = Text Count - Global.t0;
+		Destroy All HUD Text;
+		Destroy All In-World Text;
+		Destroy All Progress Bar HUD Text;
+		Destroy All Progress Bar In-World Text;
+		Wait(0.5, Ignore Condition);
+		Global.stage = 3;
+		Global.e0 = Entity Count;
+		Create Effect(Null, Sphere, Color(Red), Vector(0, 0, 0), 1, Visible To Position and Radius);
+		Wait(0.1, Ignore Condition);
+		Global.e_effect = Entity Count - Global.e0;
+		Create Beam Effect(Null, Good Beam, Vector(0, 0, 0), Left, Color(Red), Visible To Position and Radius);
+		Wait(0.1, Ignore Condition);
+		Global.e_beam = Entity Count - Global.e0;
+		Create Icon(Null, Vector(0, 0, 0), Flag, Visible To and Position, Color(Red), True);
+		Wait(0.1, Ignore Condition);
+		Global.e_icon = Entity Count - Global.e0;
+		Create HUD Text(Null, Custom String(""), Null, Null, Right, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Wait(0.1, Ignore Condition);
+		Global.e_text = Entity Count - Global.e0;
+		Destroy All Effects;
+		Destroy All Icons;
+		Destroy All HUD Text;
+		Wait(0.5, Ignore Condition);
+		Global.stage = 4;
+		Global.arr = Empty Array;
+		For Global Variable(i, 0, 1100, 1);
+			Modify Global Variable(arr, Append To Array, Global.i);
+			If((Global.i % 100) == 99);
+				Wait(0.016, Ignore Condition);
+			End;
+		End;
+		Wait(0.1, Ignore Condition);
+		Global.kept = Count Of(Global.arr);
+		Global.arr = Empty Array;
+		Global.stage = 5;
+		Create Dummy Bot(Hero(Ana), Global.bot_team, 4, Position Of(Global.host) + Vector(3, 0, 0), Forward);
+		Wait(1, Ignore Condition);
+		Global.bot = Players In Slot(4, Global.bot_team);
+		Global.t0 = Text Count;
+		Create HUD Text(Global.bot, Custom String("bot only"), Null, Null, Right, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Wait(0.5, Ignore Condition);
+		Global.t_bot_before = Text Count - Global.t0;
+		Destroy Dummy Bot(Global.bot_team, 4);
+		Wait(0.2, Ignore Condition);
+		Global.ticks_at_leave = Global.bot_ticks;
+		Wait(1, Ignore Condition);
+		Global.t_bot_after = Text Count - Global.t0;
+		Global.stage = 6;
+		Destroy All HUD Text;
+		Wait(0.5, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("OverRust limits verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.label = Custom String("L1  texts that exist after creating 200: {0}", Global.texts_after_200);
+		Global.detail = Custom String("new ids {0} of {1}   (community figure: 128; the simulator keeps all 200)", Global.fresh, Global.made);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label), Global.detail, Null, Right, 1, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_2 = Custom String("after each kind: {0}, {1}, {2}", Global.t_hud, Global.t_world, Custom String("{0}, {1}   (simulator: 1, 2, 3, 4)", Global.t_bar, Global.t_bar_world));
+		If((((Global.t_hud == 1) && (Global.t_world == 2)) && (Global.t_bar == 3)) && (Global.t_bar_world == 4));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   L2  Text Count counts HUD, in-world and progress bar texts"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   L2  Text Count counts HUD, in-world and progress bar texts"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.detail_3 = Custom String("after effect, beam, icon, text: {0}, {1}, {2}", Global.e_effect, Global.e_beam, Custom String("{0}, {1}   (simulator: 1, 2, 3, 3)", Global.e_icon, Global.e_text));
+		If((((Global.e_effect == 1) && (Global.e_beam == 2)) && (Global.e_icon == 3)) && (Global.e_text == 3));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   L3  Entity Count counts effects, beams and icons, not texts"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   L3  Entity Count counts effects, beams and icons, not texts"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.label_2 = Custom String("L4  elements an array kept of 1100: {0}", Global.kept);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_2), Custom String("community figure: 1000; the simulator keeps all 1100"), Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_4 = Custom String("loop ticks at leaving {0}   one second later {1}", Global.ticks_at_leave, Global.bot_ticks);
+		If((Global.bot_ticks == Global.ticks_at_leave) && (Global.ticks_at_leave > 0));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   L5  a looping rule stops when its bot leaves"), Global.detail_4, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   L5  a looping rule stops when its bot leaves"), Global.detail_4, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		Global.detail_5 = Custom String("texts before {0}   after {1}   (simulator: 1, 1)", Global.t_bot_before, Global.t_bot_after);
+		If((Global.t_bot_before == 1) && (Global.t_bot_after == 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   L6  a text only a leaving bot saw stays"), Global.detail_5, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   L6  a text only a leaving bot saw stays"), Global.detail_5, Null, Left, 6, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32;
+		End;
+		Global.stage = 99;
+	}
+}

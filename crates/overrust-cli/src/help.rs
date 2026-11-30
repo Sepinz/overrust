@@ -125,7 +125,7 @@ status is 1 when there is an error.
 OPTIONS:
 ";
 
-const ANALYZE: &str = "overrust analyze <FILE> [--all] [--deny LEVEL] [--tick-budget N] [OPTIONS]
+const ANALYZE: &str = "overrust analyze <FILE> [--all] [--simulate] [--deny LEVEL] [OPTIONS]
 
 Compiles FILE and reports what the static analysis finds in the program
 the game would run: loops that never wait (W0601), heavy ticks (W0602),
@@ -135,8 +135,14 @@ another rule changes during a wait (W0608), rules that never run (W0609)
 and more (see docs/diagnostics.md). Each finding says how sure it is:
 
     proven     happens whenever that code runs
+    simulated  happened in a simulated game (only with --simulate)
     possible   happens in some runs, depending on the game
     heuristic  a pattern that is often a problem (only with --all)
+
+With --simulate it also plays the program in the simulator's scenarios
+and reports what happened there: a tick that never ended (W0650), texts
+past the game's limit or entities that kept growing (W0651), arrays past
+1000 elements (W0652) and calls nested too deep (W0653).
 
 Then it lists the heaviest stretches of work between waits. `check` and
 `compile` report the proven and possible findings too.
@@ -147,7 +153,10 @@ The exit status is 1 when there is an error, or a finding as sure as the
 
 OPTIONS:
     --all                 Report heuristic findings too
-    --deny <LEVEL>        Fail on proven, possible or heuristic findings
+    --simulate            Also play the program in simulated games
+    --seconds <N>         How long each simulated game runs (default 60)
+    --deny <LEVEL>        Fail on findings this sure or surer: proven,
+                          simulated, possible or heuristic
     --tick-budget <N>     Work units one tick may do before W0602 (default
                           2000; an action is 1, a value 0.25)
 ";

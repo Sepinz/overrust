@@ -599,12 +599,18 @@ fn analysis_summary(c: &Compilation, sm: &SourceMap, budget: f64) -> String {
             .count()
     };
     let (p, m, h) = (count("proven"), count("possible"), count("heuristic"));
+    let sim = count("simulated");
+    let simulated = if sim > 0 {
+        format!(", {sim} simulated")
+    } else {
+        String::new()
+    };
     let _ = writeln!(
         s,
-        "analysed {} rule{}: {p} proven, {m} possible, {h} heuristic finding{}",
+        "analysed {} rule{}: {p} proven{simulated}, {m} possible, {h} heuristic finding{}",
         c.analysis.rules,
         plural(c.analysis.rules),
-        plural(p + m + h)
+        plural(p + m + h + sim)
     );
     if c.analysis.stretches.is_empty() {
         return s;

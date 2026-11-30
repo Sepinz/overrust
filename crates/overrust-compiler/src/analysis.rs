@@ -37,6 +37,7 @@ pub type Allow = (Span, &'static str);
 pub struct Input<'a> {
     pub level: Level,
     pub tick_budget: f64,
+    pub simulate: Option<analysis::Simulate>,
     pub user_globals: Option<Vec<bool>>,
     pub user_players: Option<Vec<bool>>,
     pub allows: &'a [Allow],
@@ -50,6 +51,7 @@ pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
         tick_budget: input.tick_budget,
         user_globals: input.user_globals,
         user_players: input.user_players,
+        simulate: input.simulate,
         ..analysis::Options::default()
     };
     let report = analysis::analyze(p, &opts);

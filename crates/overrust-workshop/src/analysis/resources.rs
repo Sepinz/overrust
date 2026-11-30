@@ -6,6 +6,7 @@ use super::facts::{self, Var};
 use super::loops::bounded_fors;
 use super::{ARRAY_LIMIT, Confidence, Ctx, Finding, TEXT_LIMIT};
 use crate::ir::{EventHeader, Expr, ExprId};
+use crate::sim::entities::KINDS;
 use crate::sim::exec::Ins;
 use overrust_catalog::{ActionId, catalog};
 
@@ -165,115 +166,14 @@ fn const_trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId) -> Optio
     })
 }
 
-/// A kind of entity: what creates it and what removes it.
-struct Kind {
-    what: &'static str,
-    creates: &'static [&'static str],
-    destroys: &'static [&'static str],
-    /// The game's limit, when known to OverRust.
-    limit: Option<u32>,
-    /// The parameter holding a duration after which it ends by itself.
-    duration: Option<usize>,
+/// "a" or "an" before `word`.
+pub(super) fn article(word: &str) -> &'static str {
+    if word.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    }
 }
-
-const KINDS: &[Kind] = &[
-    Kind {
-        what: "HUD text",
-        creates: &["create_hud_text"],
-        destroys: &["destroy_hud_text", "destroy_all_hud_text"],
-        limit: Some(TEXT_LIMIT),
-        duration: None,
-    },
-    Kind {
-        what: "in-world text",
-        creates: &["create_in_world_text"],
-        destroys: &["destroy_in_world_text", "destroy_all_in_world_text"],
-        limit: Some(TEXT_LIMIT),
-        duration: None,
-    },
-    Kind {
-        what: "progress bar HUD text",
-        creates: &["create_progress_bar_hud_text"],
-        destroys: &[
-            "destroy_progress_bar_hud_text",
-            "destroy_all_progress_bar_hud_text",
-        ],
-        limit: Some(TEXT_LIMIT),
-        duration: None,
-    },
-    Kind {
-        what: "progress bar in-world text",
-        creates: &["create_progress_bar_in_world_text"],
-        destroys: &[
-            "destroy_progress_bar_in_world_text",
-            "destroy_all_progress_bar_in_world_text",
-        ],
-        limit: Some(TEXT_LIMIT),
-        duration: None,
-    },
-    Kind {
-        what: "effect",
-        creates: &["create_effect", "create_beam_effect"],
-        destroys: &["destroy_effect", "destroy_all_effects"],
-        limit: None,
-        duration: None,
-    },
-    Kind {
-        what: "icon",
-        creates: &["create_icon"],
-        destroys: &["destroy_icon", "destroy_all_icons"],
-        limit: None,
-        duration: None,
-    },
-    Kind {
-        what: "damage modification",
-        creates: &["start_damage_modification"],
-        destroys: &["stop_damage_modification", "stop_all_damage_modifications"],
-        limit: None,
-        duration: None,
-    },
-    Kind {
-        what: "healing modification",
-        creates: &["start_healing_modification"],
-        destroys: &[
-            "stop_healing_modification",
-            "stop_all_healing_modifications",
-        ],
-        limit: None,
-        duration: None,
-    },
-    Kind {
-        what: "damage over time",
-        creates: &["start_damage_over_time"],
-        destroys: &["stop_damage_over_time", "stop_all_damage_over_time"],
-        limit: None,
-        duration: Some(2),
-    },
-    Kind {
-        what: "heal over time",
-        creates: &["start_heal_over_time"],
-        destroys: &["stop_heal_over_time", "stop_all_heal_over_time"],
-        limit: None,
-        duration: Some(2),
-    },
-    Kind {
-        what: "health pool",
-        creates: &["add_health_pool_to_player"],
-        destroys: &[
-            "remove_health_pool_from_player",
-            "remove_all_health_pools_from_player",
-        ],
-        limit: None,
-        duration: None,
-    },
-    Kind {
-        what: "assist",
-        creates: &["start_assist"],
-        destroys: &["stop_assist", "stop_all_assists"],
-        limit: None,
-        duration: None,
-    },
-];
 
 fn ids(list: &[&str]) -> Vec<ActionId> {
     list.iter()
@@ -346,7 +246,8 @@ fn entities(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
                 r,
                 cx.src(r, pc),
                 format!(
-                    "this creates a {} each time it runs, and nothing in the program removes one",
+                    "this creates {} {} each time it runs, and nothing in the program removes one",
+                    article(k.what),
                     k.what
                 ),
             )
@@ -406,7 +307,15 @@ fn texts_at_start(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
     let players = f64::from(cx.o.players);
     let total = once + each * players;
     let Some((_, r, pc)) = heaviest else { return };
-    let conf = if sure > limit {
+    // Texts destroyed in between need not all exist at once.
+    let destroys: Vec<ActionId> = KINDS
+        .iter()
+        .filter(|k| k.limit == Some(TEXT_LIMIT))
+        .flat_map(|k| ids(k.destroys))
+        .collect();
+    let destroyed =
+        actions(cx).any(|(r, _, id, _)| destroys.contains(&id) && places.runs[r] != Runs::Never);
+    let conf = if sure > limit && !destroyed {
         Confidence::Proven
     } else if total > limit {
         Confidence::Possible
@@ -428,6 +337,9 @@ fn texts_at_start(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
         ),
     )
     .note("HUD and in-world texts share the limit (community figure, check L1)");
+    if destroyed {
+        f = f.note("unless the program destroys enough of them before it creates the rest");
+    }
     if each > 0.0 {
         f = f.note(format!(
             "{each:.0} of them per player, counted for {} players",
