@@ -139,11 +139,7 @@ fn verification_mode_is_up_to_date() {
     // purpose: one W0107 and nothing else.
     let src = std::fs::read_to_string(dir.join("hud-std.ovr"))
         .unwrap()
-        .replace(
-            "
-", "
-",
-        );
+        .replace("\r\n", "\n");
     let (c, _) = compile_str("hud-std.ovr", &src, Options::default());
     let codes: Vec<_> = c.diags.list.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["W0107"], "hud-std.ovr diagnostics");
