@@ -137,23 +137,30 @@ impl Req {
         self.min.compatible_key()
     }
 
-    /// First version outside the range (exclusive upper bound).
-    fn upper(&self) -> Version {
+    /// First version outside the range (exclusive upper bound); none when
+    /// it would not fit in a `u64`.
+    fn upper(&self) -> Option<Version> {
         let v = self.min;
-        match (v.major, v.minor, self.parts) {
+        Some(match (v.major, v.minor, self.parts) {
             (0, 0, 1) => Version::new(1, 0, 0),
             (0, 0, 2) => Version::new(0, 1, 0),
-            (0, 0, _) => Version::new(0, 0, v.patch + 1),
-            (0, m, _) => Version::new(0, m + 1, 0),
-            (m, _, _) => Version::new(m + 1, 0, 0),
-        }
+            (0, 0, _) => Version::new(0, 0, v.patch.checked_add(1)?),
+            (0, m, _) => Version::new(0, m.checked_add(1)?, 0),
+            (m, _, _) => Version::new(m.checked_add(1)?, 0, 0),
+        })
     }
 
     pub fn matches(&self, v: &Version) -> bool {
         if self.exact {
             *v == self.min
         } else {
-            *v >= self.min && *v < self.upper()
+            *v >= self.min
+                && match self.upper() {
+                    Some(u) => *v < u,
+                    // The bound overflowed: the range is every version
+                    // compatible with the minimum.
+                    None => v.compatible_key() == self.min.compatible_key(),
+                }
         }
     }
 }
@@ -216,6 +223,15 @@ mod tests {
         ] {
             assert!(Version::parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn largest_versions_do_not_overflow() {
+        let m = u64::MAX;
+        assert!(r(&format!("{m}")).matches(&v(&format!("{m}.5.5"))));
+        assert!(r(&format!("0.{m}")).matches(&v(&format!("0.{m}.3"))));
+        assert!(r(&format!("0.0.{m}")).matches(&v(&format!("0.0.{m}"))));
+        assert!(!r(&format!("0.0.{m}")).matches(&v("0.1.0")));
     }
 
     #[test]
