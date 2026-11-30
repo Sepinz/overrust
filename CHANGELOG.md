@@ -466,6 +466,12 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
 * **A user variable named like an optimiser temporary** (`_hoist9`) shared
   its name with the temporary, so the game read the two as one variable.
   The temporary now takes a free name.
+* **`for x in arr` over a global or player array whose body waits** read
+  the array live, so another rule that changed it during the wait changed
+  which elements the loop visited. The loop now runs over a copy.
+* **Classic Mac line ends (a lone CR).** A `//` comment ran on to the
+  next line feed and swallowed the code after it, in `.ovr` and Workshop text;
+  diagnostics and editor positions treated the file as one line.
 * **`+=` with a string on a number or vector.** `score += "ten"` on a
   `Number` stored a Custom String in it without an error; it is now
   E0479, as `-=` was and as `score = score + "ten"` (E0313) is. `+=`

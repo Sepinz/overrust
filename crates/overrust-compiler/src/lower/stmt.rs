@@ -1158,9 +1158,13 @@ impl<'a> Lowerer<'a> {
                 // Evaluate the array once unless it is a plain variable read
                 // that the body cannot change: arrays are values, so the
                 // loop runs over the array as it was when it started.
-                let written = self
-                    .root_sym(iter)
-                    .is_some_and(|sym| self.block_may_write(body, sym));
+                // A global or player variable can also be changed by other
+                // rules while the body waits.
+                let written = self.root_sym(iter).is_some_and(|sym| {
+                    self.block_may_write(body, sym)
+                        || (!matches!(self.lookup(sym), Some(Binding::Local(_)))
+                            && self.block_may_wait(body))
+                });
                 let arr = if crate::opt::is_stable_read(&self.b, arr) && !written {
                     arr
                 } else {
