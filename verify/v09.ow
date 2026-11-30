@@ -1,0 +1,497 @@
+settings
+{
+    main {
+        Description: "OverRust v0.9 behaviour checks. Step out of the spawn room, then wait about 30 seconds for the report."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: host
+		5: bot_team
+		6: bot
+		7: bot2
+		8: a22_on
+		9: f_starts
+		10: c_starts
+		11: f_loop
+		12: c_loop
+		13: f_endless
+		14: c_endless
+		15: snap
+		16: a24_scale
+		17: a24_accel
+		18: still_rooted
+		19: h1
+		20: h2
+		21: start1
+		22: start2
+		23: s1
+		24: s2
+		25: d1
+		26: d2
+		27: everyone
+		28: teams
+		29: samples
+		30: with_dead
+		31: living_wrong
+		32: dead_wrong
+		33: objective_wrong
+		34: with_objective
+		35: _tmp0
+		36: _tmp1
+		37: _tmp2
+		38: _tmp3
+		39: _tmp4
+		40: detail
+		41: detail_2
+		42: detail_3
+		43: label
+		44: detail_4
+		45: detail_5
+		46: detail_6
+		47: detail_7
+		48: detail_8
+		49: left_ana_k
+		50: as_zen
+		51: _hoist51
+		52: _hoist52
+		53: _hoist53
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot_team = Null;
+		Global.bot = Null;
+		Global.bot2 = Null;
+		Global.snap = Empty Array;
+		Global.still_rooted = Null;
+		Global.start1 = Null;
+		Global.start2 = Null;
+		Global.everyone = Null;
+		Global.teams = Null;
+	}
+}
+
+rule("A22 filter: no wait")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Ana;
+	}
+
+	conditions
+	{
+		Is Dummy Bot(Event Player) == True;
+		Global.a22_on == 1;
+	}
+
+	actions
+	{
+		Global.f_starts += 1;
+	}
+}
+
+rule("A22 condition: no wait")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Dummy Bot(Event Player) == True;
+		Global.a22_on == 1;
+		Hero Of(Event Player) == Hero(Ana);
+	}
+
+	actions
+	{
+		Global.c_starts += 1;
+	}
+}
+
+rule("A22 filter: wait, loop if condition")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Ana;
+	}
+
+	conditions
+	{
+		Is Dummy Bot(Event Player) == True;
+		Global.a22_on == 1;
+	}
+
+	actions
+	{
+		Global.f_loop += 1;
+		Wait(0.1, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("A22 condition: wait, loop if condition")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Dummy Bot(Event Player) == True;
+		Global.a22_on == 1;
+		Hero Of(Event Player) == Hero(Ana);
+	}
+
+	actions
+	{
+		Global.c_loop += 1;
+		Wait(0.1, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("A22 filter: endless loop")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		Ana;
+	}
+
+	conditions
+	{
+		Is Dummy Bot(Event Player) == True;
+		Global.a22_on == 1;
+	}
+
+	actions
+	{
+		While(Global.a22_on == 1);
+			Global.f_endless += 1;
+			Wait(0.1, Ignore Condition);
+		End;
+	}
+}
+
+rule("A22 condition: endless loop")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Is Dummy Bot(Event Player) == True;
+		Global.a22_on == 1;
+		Hero Of(Event Player) == Hero(Ana);
+	}
+
+	actions
+	{
+		While(Global.a22_on == 1);
+			Global.c_endless += 1;
+			Wait(0.1, Ignore Condition);
+		End;
+	}
+}
+
+rule("A24 re-issue Start Scaling Player every tick")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.a24_scale == 1;
+	}
+
+	actions
+	{
+		Start Scaling Player(Global.bot2, 1.5, True);
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("A24 re-issue Start Accelerating every tick")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.a24_accel == 1;
+	}
+
+	actions
+	{
+		Start Accelerating(Global.bot2, Left, 10, 4, To World, Direction Rate and Max Speed);
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("OverRust v0.9 behaviour checks")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust v0.9 checks: step out of the spawn room to start"), Null, Null, Top, 0, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Wait Until(!Is In Spawn Room(Host Player), 9999);
+		Destroy All HUD Text;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust v0.9 behaviour checks   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Global.stage = 1;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 4, Nearest Walkable Position(Position Of(Global.host) + Vector(3, 0, 3)), Forward);
+		Wait(1, Ignore Condition);
+		Global.bot = Players In Slot(4, Global.bot_team);
+		Global.a22_on = 1;
+		Wait(0.5, Ignore Condition);
+		Start Forcing Player To Be Hero(Global.bot, Hero(Ana));
+		Wait(1.5, Ignore Condition);
+		Start Forcing Player To Be Hero(Global.bot, Hero(Zenyatta));
+		Wait(0.3, Ignore Condition);
+		Global.left_ana_k = Array(Global.f_starts, Global.c_starts, Global.f_loop, Global.c_loop, Global.f_endless, Global.c_endless);
+		Wait(1.5, Ignore Condition);
+		Global.as_zen = Array(Global.f_starts, Global.c_starts, Global.f_loop, Global.c_loop, Global.f_endless, Global.c_endless);
+		Start Forcing Player To Be Hero(Global.bot, Hero(Ana));
+		Wait(1.5, Ignore Condition);
+		Global._tmp0 = Array(Global.f_starts, Global.c_starts, Global.f_loop, Global.c_loop, Global.f_endless, Global.c_endless);
+		Global.a22_on = 0;
+		Stop Forcing Player To Be Hero(Global.bot);
+		Destroy Dummy Bot(Global.bot_team, 4);
+		Global.detail = Custom String("starts: filter {0}   condition {1}   (2 changes to Ana)", Global.f_starts, Global.c_starts);
+		If((Global.f_starts == Global.c_starts) && (Global.f_starts == 2));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A22a a hero filter starts a rule when a condition would"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A22a a hero filter starts a rule when a condition would"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global._hoist51 = Global.as_zen[2];
+		Global._tmp1 = Global._hoist51 - Global.left_ana_k[2];
+		Global._hoist52 = Global.as_zen[3];
+		Global._tmp2 = Global._hoist52 - Global.left_ana_k[3];
+		Global._tmp3 = Global._tmp0[2] - Global._hoist51;
+		Global._tmp4 = Global._tmp0[3] - Global._hoist52;
+		Global.detail_2 = Custom String("passes while Zenyatta: filter {0}   condition {1}   after the return to Ana: {2}", Global._tmp1, Global._tmp2, Custom String("{0} {1}", Global._tmp3, Global._tmp4));
+		If(((Global._tmp1 == 0) == (Global._tmp2 == 0)) && ((Global._tmp3 > 0) == (Global._tmp4 > 0)));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A22b with Wait and Loop If Condition Is True, both stop and restart alike"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A22b with Wait and Loop If Condition Is True, both stop and restart alike"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global._tmp0 = Global.as_zen[4] - Global.left_ana_k[4];
+		Global._tmp1 = Global.as_zen[5] - Global.left_ana_k[5];
+		Global.detail_3 = Custom String("passes while Zenyatta: filter {0}   condition {1}   (more than 0: still running)", Global._tmp0, Global._tmp1);
+		If((Global._tmp0 > 0) == (Global._tmp1 > 0));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A22c an endless loop goes on, or stops, alike after the hero changes"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A22c an endless loop goes on, or stops, alike after the hero changes"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.stage = 2;
+		Wait(1, Ignore Condition);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(-3, 0, 4)), Forward);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 3, Nearest Walkable Position(Position Of(Global.host) + Vector(3, 0, 4)), Forward);
+		Wait(1, Ignore Condition);
+		Global.bot = Players In Slot(2, Global.bot_team);
+		Global.bot2 = Players In Slot(3, Global.bot_team);
+		Set Status(Global.bot, Null, Rooted, 2);
+		Wait(1.5, Ignore Condition);
+		Set Status(Global.bot, Null, Rooted, 2);
+		Wait(1, Ignore Condition);
+		Global.still_rooted = Has Status(Global.bot, Rooted);
+		Global.label = Custom String("A24a Set Status re-issued after 1.5 s of 2: rooted at 2.5 s: {0}", Global.still_rooted);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label), Custom String("True: the duration restarts, so O7 must keep re-issued Set Status with a duration"), Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Start Scaling Player(Global.bot, 1.5, True);
+		Global.a24_scale = 1;
+		Wait(1.5, Ignore Condition);
+		Global._tmp0 = Global.bot;
+		Global.h1 = Y Component Of(Eye Position(Global._tmp0)) - Y Component Of(Position Of(Global._tmp0));
+		Global._tmp1 = Global.bot2;
+		Global.h2 = Y Component Of(Eye Position(Global._tmp1)) - Y Component Of(Position Of(Global._tmp1));
+		Global.detail_4 = Custom String("eye height once {0}   every tick {1}   (also look: same size?)", Global.h1, Global.h2);
+		If((((Global.h1 - Global.h2) < 0.05) && ((Global.h2 - Global.h1) < 0.05)) && (Global.h1 > 0));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A24b Start Scaling Player re-issued every tick: same size as once"), Global.detail_4, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A24b Start Scaling Player re-issued every tick: same size as once"), Global.detail_4, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.a24_scale = 0;
+		Stop Scaling Player(Global.bot);
+		Stop Scaling Player(Global.bot2);
+		Wait(0.5, Ignore Condition);
+		Global.start1 = Position Of(Global.bot);
+		Global.start2 = Position Of(Global.bot2);
+		Start Accelerating(Global.bot, Left, 10, 4, To World, Direction Rate and Max Speed);
+		Global.a24_accel = 1;
+		Wait(1, Ignore Condition);
+		Global.s1 = Speed Of(Global.bot);
+		Global.s2 = Speed Of(Global.bot2);
+		Global.d1 = Distance Between(Global.start1, Position Of(Global.bot));
+		Global.d2 = Distance Between(Global.start2, Position Of(Global.bot2));
+		Global.a24_accel = 0;
+		Stop Accelerating(Global.bot);
+		Stop Accelerating(Global.bot2);
+		Global.detail_5 = Custom String("speed once {0}   every tick {1}   moved {2}", Global.s1, Global.s2, Custom String("{0} and {1} in 1 s", Global.d1, Global.d2));
+		If((((((Global.s1 - Global.s2) < 0.3) && ((Global.s2 - Global.s1) < 0.3)) && ((Global.d1 - Global.d2) < 0.3)) && ((Global.d2 - Global.d1) < 0.3)) && (Global.s1 > 0.5));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A24c Start Accelerating re-issued every tick: same speed and distance as once"), Global.detail_5, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A24c Start Accelerating re-issued every tick: same speed and distance as once"), Global.detail_5, Null, Left, 6, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		Destroy Dummy Bot(Global.bot_team, 2);
+		Destroy Dummy Bot(Global.bot_team, 3);
+		Global.stage = 3;
+		Wait(1, Ignore Condition);
+		For Global Variable(_tmp0, 1, 5, 1);
+			Create Dummy Bot(Hero(Zenyatta), Global.bot_team, Global._tmp0, Nearest Walkable Position(Position Of(Global.host) + Vector((2 * Global._tmp0) - 5, 0, 5)), Forward);
+		End;
+		Wait(1, Ignore Condition);
+		Kill(Players In Slot(1, Global.bot_team), Null);
+		Kill(Players In Slot(3, Global.bot_team), Null);
+		Global.teams = Array(All Teams, Global.bot_team, Team Of(Global.host));
+		For Global Variable(left_ana_k, 0, 80, 1);
+			For Global Variable(_tmp0, 0, Count Of(Global.teams), 1);
+				Global._hoist53 = Global.teams[Global._tmp0];
+				Global.everyone = All Players(Global._hoist53);
+				Global._tmp1 = All Living Players(Global._hoist53);
+				Global._tmp2 = Filtered Array(Global.everyone, Is Alive(Current Array Element));
+				Global._tmp3 = 0;
+				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
+					Global._tmp3 = 1;
+				Else;
+					For Global Variable(_tmp4, 0, Count Of(Global._tmp1), 1);
+						If(Global._tmp1[Global._tmp4] != Global._tmp2[Global._tmp4]);
+							Global._tmp3 = 1;
+						End;
+					End;
+				End;
+				Global.living_wrong += Global._tmp3;
+				Global._tmp1 = All Dead Players(Global._hoist53);
+				Global._tmp2 = Filtered Array(Global.everyone, Is Dead(Current Array Element));
+				Global._tmp3 = 0;
+				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
+					Global._tmp3 = 1;
+				Else;
+					For Global Variable(_tmp4, 0, Count Of(Global._tmp1), 1);
+						If(Global._tmp1[Global._tmp4] != Global._tmp2[Global._tmp4]);
+							Global._tmp3 = 1;
+						End;
+					End;
+				End;
+				Global.dead_wrong += Global._tmp3;
+				Global._tmp1 = All Players On Objective(Global._hoist53);
+				Global._tmp2 = Filtered Array(Global.everyone, Is On Objective(Current Array Element));
+				Global._tmp3 = 0;
+				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
+					Global._tmp3 = 1;
+				Else;
+					For Global Variable(_tmp4, 0, Count Of(Global._tmp1), 1);
+						If(Global._tmp1[Global._tmp4] != Global._tmp2[Global._tmp4]);
+							Global._tmp3 = 1;
+						End;
+					End;
+				End;
+				Global.objective_wrong += Global._tmp3;
+			End;
+			Global.samples += 1;
+			If(Number of Dead Players(All Teams) > 0);
+				Global.with_dead += 1;
+			End;
+			If(Count Of(All Players On Objective(All Teams)) > 0);
+				Global.with_objective += 1;
+			End;
+			Wait(0.1, Ignore Condition);
+		End;
+		For Global Variable(_tmp0, 1, 5, 1);
+			Destroy Dummy Bot(Global.bot_team, Global._tmp0);
+		End;
+		Global.detail_6 = Custom String("differences {0} in {1} samples x 3 teams   samples with a dead player: {2}", Global.living_wrong, Global.samples, Global.with_dead);
+		If(Global.living_wrong == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A26a All Living Players == filtered by Is Alive (members and order)"), Global.detail_6, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A26a All Living Players == filtered by Is Alive (members and order)"), Global.detail_6, Null, Left, 7, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32;
+		End;
+		Global.detail_7 = Custom String("differences {0} in {1} samples x 3 teams", Global.dead_wrong, Global.samples);
+		If(Global.dead_wrong == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A26b All Dead Players == filtered by Is Dead"), Global.detail_7, Null, Left, 8, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A26b All Dead Players == filtered by Is Dead"), Global.detail_7, Null, Left, 8, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 64;
+		End;
+		Global.detail_8 = Custom String("differences {0}   samples with a player on the objective: {1} (0: not exercised here)", Global.objective_wrong, Global.with_objective);
+		If(Global.objective_wrong == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A26c All Players On Objective == filtered by Is On Objective"), Global.detail_8, Null, Left, 9, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A26c All Players On Objective == filtered by Is On Objective"), Global.detail_8, Null, Left, 9, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 128;
+		End;
+		Global.stage = 99;
+	}
+}

@@ -1,0 +1,345 @@
+//! OverRust v0.9 behaviour checks.
+//!
+//! Checks, inside the real game, the facts the v0.9 server-load passes
+//! rely on: A22 (O3, a hero condition moved into the event filter), A24
+//! (O7, an action re-issued with the same arguments dropped) and A26 (O9,
+//! a filtered player list replaced by the matching built-in list). Every
+//! row states the assumption the pass needs: PASS means the game agrees,
+//! FAIL means the pass must not apply in that case. INFO rows measure
+//! something with no right answer; their detail says what to look at. See
+//! verify/README.md.
+//!
+//! Values are kept in variables so nothing is folded away, and the lists
+//! of A26 are built from a variable so the compiler cannot rewrite one
+//! form into the other.
+
+settings {
+    main {
+        Description: "OverRust v0.9 behaviour checks. Step out of the spawn room, then wait about 30 seconds for the report."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+global host = null;
+global bot_team = null;
+global bot = null;
+global bot2 = null;
+
+// A22: counters of the rules filtered by hero (`f_`) and of the rules
+// with a hero condition (`c_`), and snapshots of them.
+global a22_on: Number = 0;
+global f_starts: Number = 0;
+global c_starts: Number = 0;
+global f_loop: Number = 0;
+global c_loop: Number = 0;
+global f_endless: Number = 0;
+global c_endless: Number = 0;
+global snap: Array<Number> = [];
+
+// A24
+global a24_scale: Number = 0;
+global a24_accel: Number = 0;
+global still_rooted = null;
+global h1: Number = 0;
+global h2: Number = 0;
+global start1 = null;
+global start2 = null;
+global s1: Number = 0;
+global s2: Number = 0;
+global d1: Number = 0;
+global d2: Number = 0;
+
+// A26
+global everyone = null;
+global teams = null;
+global samples: Number = 0;
+global with_dead: Number = 0;
+global living_wrong: Number = 0;
+global dead_wrong: Number = 0;
+global objective_wrong: Number = 0;
+global with_objective: Number = 0;
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// An informational row: a measured value, no pass/fail.
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Right,
+        sort_order: row,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+    );
+}
+
+// ------------------------------------------------------------ A22 probes
+//
+// Each pair differs only in where the hero test is: in the event filter
+// (what O3 writes) or in a condition (what the source says). The dummy
+// bot test keeps the host out of both.
+
+rule "A22 filter: no wait" on each_player(team: All, player: Hero::Ana) when is_dummy_bot(event_player()) && a22_on == 1 {
+    f_starts += 1;
+}
+
+rule "A22 condition: no wait" on each_player(team: All, player: All) when is_dummy_bot(event_player()) && a22_on == 1 && hero_of(event_player()) == Hero::Ana {
+    c_starts += 1;
+}
+
+rule "A22 filter: wait, loop if condition" on each_player(team: All, player: Hero::Ana) when is_dummy_bot(event_player()) && a22_on == 1 {
+    f_loop += 1;
+    wait(0.1);
+    loop_if_condition_is_true();
+}
+
+rule "A22 condition: wait, loop if condition" on each_player(team: All, player: All) when is_dummy_bot(event_player()) && a22_on == 1 && hero_of(event_player()) == Hero::Ana {
+    c_loop += 1;
+    wait(0.1);
+    loop_if_condition_is_true();
+}
+
+// Loops that never look at the conditions again (A1: a running rule is
+// not stopped by its conditions).
+rule "A22 filter: endless loop" on each_player(team: All, player: Hero::Ana) when is_dummy_bot(event_player()) && a22_on == 1 {
+    while a22_on == 1 {
+        f_endless += 1;
+        wait(0.1);
+    }
+}
+
+rule "A22 condition: endless loop" on each_player(team: All, player: All) when is_dummy_bot(event_player()) && a22_on == 1 && hero_of(event_player()) == Hero::Ana {
+    while a22_on == 1 {
+        c_endless += 1;
+        wait(0.1);
+    }
+}
+
+// ------------------------------------------------------------ A24 probes
+
+rule "A24 re-issue Start Scaling Player every tick" when a24_scale == 1 {
+    start_scaling_player(bot2, 1.5, true);
+    wait(0.016);
+    loop_if_condition_is_true();
+}
+
+rule "A24 re-issue Start Accelerating every tick" when a24_accel == 1 {
+    start_accelerating(bot2, vector(1, 0, 0), 10, 4, Relative::ToWorld, AccelerationReevaluation::DirectionRateAndMaxSpeed);
+    wait(0.016);
+    loop_if_condition_is_true();
+}
+
+// ------------------------------------------------------------ helpers
+
+/// The bot in `slot` of the bot team, created next to the host.
+fn make_bot(hero: Hero, slot: Number, dx: Number, dz: Number) {
+    create_dummy_bot(hero, bot_team, slot, nearest_walkable_position(position_of(host) + vector(dx, 0, dz)), vector(0, 0, 1));
+}
+
+/// The counters of A22, in a fixed order.
+fn counters() -> Array<Number> {
+    return [f_starts, c_starts, f_loop, c_loop, f_endless, c_endless];
+}
+
+fn height(p: Player) -> Number {
+    return y_component_of(eye_position(p)) - y_component_of(position_of(p));
+}
+
+/// 1 when the two lists differ in length, members or order.
+fn differ(x: Array<Player>, y: Array<Player>) -> Number {
+    let out = 0;
+    if x.len() != y.len() {
+        out = 1;
+    } else {
+        for k in 0..x.len() {
+            if x[k] != y[k] {
+                out = 1;
+            }
+        }
+    }
+    return out;
+}
+
+// ------------------------------------------------------------ main rule
+
+rule "OverRust v0.9 behaviour checks" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: "OverRust v0.9 checks: step out of the spawn room to start",
+        location: HudLocation::Top,
+        header_color: Color::Yellow,
+    );
+    wait(1);
+    wait_until(!is_in_spawn_room(host_player()), 9999);
+    destroy_all_hud_text();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust v0.9 behaviour checks   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+
+    stage = 1;
+    // A22: a bot changes hero Zenyatta -> Ana -> Zenyatta -> Ana.
+    make_bot(Hero::Zenyatta, 4, 3, 3);
+    wait(1);
+    bot = players_in_slot(4, bot_team);
+    a22_on = 1;
+    wait(0.5);
+    start_forcing_player_to_be_hero(bot, Hero::Ana);
+    wait(1.5);
+    start_forcing_player_to_be_hero(bot, Hero::Zenyatta);
+    wait(0.3);
+    let left_ana = counters();
+    wait(1.5);
+    let as_zen = counters();
+    start_forcing_player_to_be_hero(bot, Hero::Ana);
+    wait(1.5);
+    let back = counters();
+    a22_on = 0;
+    stop_forcing_player_to_be_hero(bot);
+    destroy_dummy_bot(bot_team, 4);
+    report(1, 1, "A22a a hero filter starts a rule when a condition would",
+        f_starts == c_starts && f_starts == 2,
+        format!("starts: filter {}   condition {}   (2 changes to Ana)", f_starts, c_starts));
+    let f_zen = as_zen[2] - left_ana[2];
+    let c_zen = as_zen[3] - left_ana[3];
+    let f_back = back[2] - as_zen[2];
+    let c_back = back[3] - as_zen[3];
+    report(2, 2, "A22b with Wait and Loop If Condition Is True, both stop and restart alike",
+        (f_zen == 0) == (c_zen == 0) && (f_back > 0) == (c_back > 0),
+        format!("passes while Zenyatta: filter {}   condition {}   {}", f_zen, c_zen,
+            format!("after the return to Ana: {} {}", f_back, c_back)));
+    let fe = as_zen[4] - left_ana[4];
+    let ce = as_zen[5] - left_ana[5];
+    report(3, 4, "A22c an endless loop goes on, or stops, alike after the hero changes",
+        (fe > 0) == (ce > 0),
+        format!("passes while Zenyatta: filter {}   condition {}   (more than 0: still running)", fe, ce));
+
+    stage = 2;
+    // A24: two bots side by side; bot gets each action once, bot2 every tick.
+    wait(1);
+    make_bot(Hero::Zenyatta, 2, -3, 4);
+    make_bot(Hero::Zenyatta, 3, 3, 4);
+    wait(1);
+    bot = players_in_slot(2, bot_team);
+    bot2 = players_in_slot(3, bot_team);
+    set_status(bot, null, Status::Rooted, 2);
+    wait(1.5);
+    set_status(bot, null, Status::Rooted, 2);
+    wait(1);
+    still_rooted = has_status(bot, Status::Rooted);
+    info(4, format!("A24a Set Status re-issued after 1.5 s of 2: rooted at 2.5 s: {}", still_rooted),
+        "True: the duration restarts, so O7 must keep re-issued Set Status with a duration");
+    start_scaling_player(bot, 1.5, true);
+    a24_scale = 1;
+    wait(1.5);
+    h1 = height(bot);
+    h2 = height(bot2);
+    report(5, 8, "A24b Start Scaling Player re-issued every tick: same size as once",
+        h1 - h2 < 0.05 && h2 - h1 < 0.05 && h1 > 0,
+        format!("eye height once {}   every tick {}   (also look: same size?)", h1, h2));
+    a24_scale = 0;
+    stop_scaling_player(bot);
+    stop_scaling_player(bot2);
+    wait(0.5);
+    start1 = position_of(bot);
+    start2 = position_of(bot2);
+    start_accelerating(bot, vector(1, 0, 0), 10, 4, Relative::ToWorld, AccelerationReevaluation::DirectionRateAndMaxSpeed);
+    a24_accel = 1;
+    wait(1);
+    s1 = speed_of(bot);
+    s2 = speed_of(bot2);
+    d1 = distance_between(start1, position_of(bot));
+    d2 = distance_between(start2, position_of(bot2));
+    a24_accel = 0;
+    stop_accelerating(bot);
+    stop_accelerating(bot2);
+    report(6, 16, "A24c Start Accelerating re-issued every tick: same speed and distance as once",
+        s1 - s2 < 0.3 && s2 - s1 < 0.3 && d1 - d2 < 0.3 && d2 - d1 < 0.3 && s1 > 0.5,
+        format!("speed once {}   every tick {}   {}", s1, s2, format!("moved {} and {} in 1 s", d1, d2)));
+    destroy_dummy_bot(bot_team, 2);
+    destroy_dummy_bot(bot_team, 3);
+
+    stage = 3;
+    // A26: four bots, two of them killed; the built-in lists and the
+    // filtered lists are compared ten times a second for eight seconds.
+    wait(1);
+    for slot in 1..5 {
+        make_bot(Hero::Zenyatta, slot, 2 * slot - 5, 5);
+    }
+    wait(1);
+    kill(players_in_slot(1, bot_team), null);
+    kill(players_in_slot(3, bot_team), null);
+    teams = [Team::AllTeams, bot_team, team_of(host)];
+    for k in 0..80 {
+        for t in teams {
+            everyone = all_players(t);
+            living_wrong += differ(all_living_players(t), everyone.filter(|p| is_alive(p)));
+            dead_wrong += differ(all_dead_players(t), everyone.filter(|p| is_dead(p)));
+            objective_wrong += differ(all_players_on_objective(t), everyone.filter(|p| is_on_objective(p)));
+        }
+        samples += 1;
+        if all_dead_players(Team::AllTeams).len() > 0 {
+            with_dead += 1;
+        }
+        if all_players_on_objective(Team::AllTeams).len() > 0 {
+            with_objective += 1;
+        }
+        wait(0.1);
+    }
+    for slot in 1..5 {
+        destroy_dummy_bot(bot_team, slot);
+    }
+    report(7, 32, "A26a All Living Players == filtered by Is Alive (members and order)", living_wrong == 0,
+        format!("differences {} in {} samples x 3 teams   samples with a dead player: {}", living_wrong, samples, with_dead));
+    report(8, 64, "A26b All Dead Players == filtered by Is Dead", dead_wrong == 0,
+        format!("differences {} in {} samples x 3 teams", dead_wrong, samples));
+    report(9, 128, "A26c All Players On Objective == filtered by Is On Objective", objective_wrong == 0,
+        format!("differences {}   samples with a player on the objective: {} (0: not exercised here)", objective_wrong, with_objective));
+    stage = 99;
+}
