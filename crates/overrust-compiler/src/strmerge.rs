@@ -246,7 +246,11 @@ fn inline(b: &Builder, ps: &[Part], args: &[ExprId], k: usize) -> Option<(Vec<Pa
             (_, p) => joined.push(p),
         }
     }
-    (width(&joined) <= LONG_TEXT_LIMIT).then_some((joined, new_args))
+    // Text joined across a field can spell a new field (`a` + `{` + `0}b`
+    // reads `a{0}b`, where `{` was a literal brace): keep only merges
+    // whose text reads back as the same pieces.
+    let reads_back = parts(&render(&joined)).as_ref() == Some(&joined);
+    (reads_back && width(&joined) <= LONG_TEXT_LIMIT).then_some((joined, new_args))
 }
 
 #[cfg(test)]
@@ -326,6 +330,11 @@ mod tests {
         // A field used twice is not inlined (that would evaluate it twice).
         let inner = custom(&mut b, "c{0}", &[x]);
         let outer = custom(&mut b, "{0}{0}", &[inner]);
+        assert_eq!(merge_into(&mut b, outer), outer);
+        // A literal brace passed as an argument stays an argument: merged,
+        // `a{0}0}b` with `{` would read as a field.
+        let brace = custom(&mut b, "{", &[]);
+        let outer = custom(&mut b, "a{0}0}b", &[brace]);
         assert_eq!(merge_into(&mut b, outer), outer);
         // Over 128 characters stays nested.
         let long = "y".repeat(127);

@@ -81,6 +81,12 @@ version may change the language.
 
 ### Fixed after qualification (pre-1.0 audit)
 
+* **`--experimental long-strings` turned a literal `{0}` into a
+  placeholder.** v0.1.1 writes the `{` of such text as an argument;
+  merging that argument back into its string spelled `{0}` again, so
+  `"a{0}b"` showed `a0b`. A merge is now kept only if its text reads
+  back as the same pieces. Found by the audit mode (`verify/audit.ovr`,
+  X4) running in every compile mode.
 * **`pass` in a rule that skips** emitted nothing, so a `Skip` counted
   over it skipped the following action instead. In a rule that uses
   `Skip`, `pass` is now a disabled placeholder action, so every count
