@@ -74,6 +74,14 @@ they ship.
 | 8 | **Source-level debugging** | A Debug Adapter Protocol server over the simulator: breakpoints on source lines, stepping through rules, watches on variables, the event that triggered each rule. In game, a `--debug` build adds an inspector HUD (current rule, chosen variables) keyed by the same source map, so a paste can be traced without editing the program. |
 | 9 | **MCP server** (`overrust mcp`) | The compiler's commands (`check`, `compile`, `simulate`, `test`, `cost`, `explain`) and the catalog reference as Model Context Protocol tools and resources, with the same JSON diagnostics. Built last because it exposes the features above rather than adding new ones. |
 
+## v0.7: packages and a standard library
+
+| | Feature | What it gives |
+|---|---|---|
+| 10 | **Packages** | `overrust.toml` and `overrust.lock`; Git and folder dependencies; minimal version selection; content-hashed, read-only cache; namespaces with `use` and `pub`; a dependency costs only what the mode reaches ([packages.md](packages.md)). Done. |
+| 11 | **Standard library** | `std` built into the compiler: math, vectors, players, timers, zones, rounds and HUDs, with no variables or rules of its own ([std.md](std.md)). Done. |
+| 12 | **Packages in the playground** | Several files and `std` in the browser. `std` works there already; several files wait for the playground (held with the website). |
+
 ## Carried over from the alpha
 
 These do not wait for a release; they land when their input arrives.
@@ -93,6 +101,7 @@ These do not wait for a release; they land when their input arrives.
 
 ## Not planned
 
-* A package registry. `mod` files cover sharing until there is demand.
+* A central package registry. Packages are Git repositories and folders;
+  a registry would add a service to run and trust for little gain.
 * Closures as runtime values and recursion with a stack. The Workshop
   has no cheap way to do either; inlining covers the common cases.

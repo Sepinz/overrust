@@ -372,12 +372,30 @@ score))` shows the score as it changes. The compiler knows this and never
 moves such an argument into a temporary variable. [The
 reference](reference/actions.md) marks these actions.
 
-## Modules
+## Modules and packages
 
-`mod util;` loads `util.ovr` from the same folder. Every file's items
-share one namespace: write `RADIUS`, not `util::RADIUS` (that is an error
-with the fix). `pub` is accepted on items and has no effect in this
-alpha.
+`mod util;` loads `util.ovr` from the same folder. The files of one
+package share one namespace: write `RADIUS`, not `util::RADIUS` (that is
+an error with the fix).
+
+Packages, a program's dependencies and the standard library, each have
+their own namespace. Their `pub` items are reached by path or imported
+with `use`:
+
+```rust
+use std::timer::Cooldown;
+use kit::{start_round, Mode as KitMode};
+
+rule "r" {
+    start_round(30);
+    let x = std::math::clamp(score, 0, 10);
+}
+```
+
+`pub` marks what other packages may use; inside its own package an item
+is always visible. A local variable hides an item of the same name. See
+[packages.md](packages.md) for dependencies, versions and the lockfile,
+and [std.md](std.md) for the standard library.
 
 ## Workshop limits
 

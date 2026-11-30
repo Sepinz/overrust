@@ -1,11 +1,27 @@
 # Status
 
-_Last updated: 2026-11-30, for v0.5.0. Built on `feat/v0.5` (on top of
-the unreleased v0.4.0) and not released: the in-game event, call and
-limit checks are pending, see "Needs in-game verification"._
+_Last updated: 2026-11-30, for v0.7.0. Built on `feat/v0.7` (on top of
+the unreleased v0.6.0) and not released: see "Needs in-game verification" in the
+[v0.7.0 qualification report](qualification/v0.7.0.md)._
 
 ## Working
 
+* New in v0.7 (details in the [qualification report](qualification/v0.7.0.md)):
+  * **Packages** ([packages.md](packages.md)): `overrust new`, `add`,
+    `remove`, `update`, `fetch` and `tree`; Git (https and ssh) and folder
+    dependencies; minimal version selection, one copy of each package;
+    `overrust.lock` pins commits and SHA-256 content hashes, so a moved
+    tag or a changed cache cannot change a locked build; `--locked` and
+    `--offline`.
+  * **Namespaces**: `use`, `pub`, `pkg::item`; a package may use only what
+    its manifest lists (E0510-E0518).
+  * **Budgets**: a dependency costs only what the mode reaches; its
+    variables carry its prefix; libraries may not pin slots or set lobby
+    settings; `overrust tree` shows each package's elements, rules and
+    variables.
+  * **`std`**: math, vec, players, timer, zone, round and hud, built into
+    the compiler with no variables or rules of its own, each with tests
+    run in the simulator ([std.md](std.md)).
 * New in v0.5 (details in the [qualification report](qualification/v0.5.0.md)):
   * **A source-level debugger** on the simulator (`overrust debug`, and
     the VS Code extension's `overrust` debugger through `overrust dap`):

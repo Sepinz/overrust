@@ -154,6 +154,15 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
+| E0510 | no package named `…`: a path or `use` names a package the package's manifest does not list. The note names the packages that do depend on it. |
+| E0511 | the standard library has no module `…`; the help suggests the nearest or lists them. |
+| E0512 | `…` is private to `…`: only `pub` items can be used from outside their package. |
+| E0513 | `…` has no item `…`; the help suggests the nearest `pub` item. |
+| E0514 | `…` is imported twice, or imported and also defined in this package: an import never hides a package's own item. Import it under another name with `as`. |
+| E0515 | a package has no modules inside it (`kit::sub::x`), or a path names only the package. |
+| E0516 | `settings` in a dependency: lobby settings belong to the mode. |
+| E0517 | `#[index]` in a dependency: a library may not pin variable slots. |
+| E0518 | cannot load package `…`: its entry file is missing or unreadable. |
 | E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`, a function `#[subroutine]` and `#[disabled]`, a rule `#[disabled]`. |
 | E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`): `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |

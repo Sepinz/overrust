@@ -51,12 +51,15 @@ impl Round {
     pub fn phase_time(&self) -> Number {
         total_time_elapsed() - self.since
     }
+    /// Whether the round is in setup.
     pub fn in_setup(&self) -> Bool {
         self.phase == Phase::Setup
     }
+    /// Whether the round is being played.
     pub fn is_playing(&self) -> Bool {
         self.phase == Phase::Playing
     }
+    /// Whether the round has ended.
     pub fn is_over(&self) -> Bool {
         self.phase == Phase::Over
     }
