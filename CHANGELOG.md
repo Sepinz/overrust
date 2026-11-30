@@ -29,7 +29,8 @@ simulator says only that behaviour is unchanged and where a pass acts.
   prices file. `verify/load/wrap.py` adds the same sampler to any mode for
   an A/B of a real program.
 * `verify/v09.ow`: behaviour checks A22 (event filters), A24 (re-issued
-  status, scaling, acceleration) and A26 (built-in player lists).
+  status, scaling, acceleration), A26 (built-in player lists, members and
+  order) and A27 (appending Null).
 * The simulator counts work by class: actions, values, condition checks
   and values, and on top of them custom strings, subroutine calls, rule
   starts, ray casts, array elements, nearest walkable positions, entity
@@ -53,7 +54,7 @@ simulator says only that behaviour is unchanged and where a pass acts.
 | `operand-order` | orders pure `And`/`Or` operands cheapest first | A21, load O2 |
 | `event-filter` | moves hero, team and slot conditions of `Each Player` rules into the event filter | A22, load O3 |
 | `global-rules` | documented no-op: no case was proved safe | A23, load O4 |
-| `loop-builtins` | `For` loops that map, filter, count or search an array become array values | load O6 |
+| `loop-builtins` | `For` loops that map, filter, count or search an array become array values | A27, load O6 |
 | `no-churn` | drops exact repeats of status, scaling and acceleration actions in one tick | A24, load O7 |
 | `reevaluation` | narrows re-evaluation of HUD, effect and text creation to arguments that can change | A25, load O8 |
 | `living-players` | `Filtered Array(All Players, Is Alive)` and the like become the built-in lists | A26, load O9 |

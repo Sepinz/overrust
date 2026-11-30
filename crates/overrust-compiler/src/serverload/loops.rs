@@ -35,6 +35,11 @@
 //!   appending `x` or `f(x)` adds one element (an array would add its
 //!   elements), and `Mapped`/`Filtered Array` keep the element order and
 //!   duplicates. `f(x)` must itself be a value that is not an array.
+//! * Appended values are never a player or an id, the values that can be
+//!   Null: the loop appends `Null` with `Append To Array`, the array
+//!   values keep it as an element, and whether the two agree is check A27.
+//!   Elements of `A` itself (`x`) are taken as they are: a built-in list
+//!   of players holds no Null.
 //! * The rule has no counted jump (`Skip`), whose layout must not move.
 //!
 //! Not rewritten (on purpose): searches that keep an index
@@ -887,11 +892,25 @@ impl Kinds {
                     }
                     "add" | "subtract" | "multiply" | "divide" | "modulo" | "raise_to_power"
                     | "min" | "max" | "abs" => args.iter().all(|&a| self.scalar_ctx(b, a, known)),
+                    // A player or an id can be Null (`Closest Player To` with
+                    // no player, `Last Created Entity` before any): whether
+                    // appending Null adds an element as `Mapped Array` keeps
+                    // one is check A27, so such values are left alone.
                     _ => {
                         f.ret.depth == 0
                             && !matches!(
                                 f.ret.base,
-                                BaseTy::Any | BaseTy::Players | BaseTy::Void | BaseTy::Var
+                                BaseTy::Any
+                                    | BaseTy::Players
+                                    | BaseTy::Void
+                                    | BaseTy::Var
+                                    | BaseTy::Player
+                                    | BaseTy::EntityId
+                                    | BaseTy::TextId
+                                    | BaseTy::DamageModId
+                                    | BaseTy::HealModId
+                                    | BaseTy::HealOverTimeId
+                                    | BaseTy::DamageOverTimeId
                             )
                     }
                 }

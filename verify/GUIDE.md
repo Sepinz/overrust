@@ -61,7 +61,7 @@ the stage; stage 99 (or the `/ 1` mark) means the mode has finished.
 
 | # | Paste | What you do | Rows | Release | Decides |
 |---|---|---|---|---|---|
-| 9 | `v09.ow` | start, **step out of the spawn room**, stand still about 30 s; bots change hero, accelerate, grow and die | A22a to A22c, A24a to A24c, A26a to A26c | v0.9 | A22: `--experimental event-filter` (a hero filter starts and stops a rule as a `Hero Of` condition does). A24: `no-churn` (re-issuing the same status, scaling or acceleration changes nothing). A26: `living-players` (the built-in player lists equal the filters). A FAIL keeps that pass off for good |
+| 9 | `v09.ow` | start, **step out of the spawn room**, stand still about 30 s; bots change hero, accelerate, grow and die | A22a to A22c, A24a to A24c, A26a to A26e, A27 | v0.9 | A22: `--experimental event-filter` (a hero filter starts and stops a rule as a `Hero Of` condition does). A24: `no-churn` (re-issuing the same status, scaling or acceleration changes nothing). A26: `living-players` (the built-in player lists equal the filters, in order). A27: `loop-builtins` (appending Null adds an element, as `Mapped Array` keeps one). A FAIL keeps that pass off for good |
 
 The simulator does not model these behaviours, so the rows come from
 the game alone. Details: [README.md](README.md#v09-checks-v09ow).

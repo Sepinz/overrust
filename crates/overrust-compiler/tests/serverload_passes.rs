@@ -519,6 +519,28 @@ fn o6_on_workshop_input() {
     assert_eq!(off, text_ow(&ow2, with("loop-builtins")));
 }
 
+#[test]
+fn o6_values_that_can_be_null_are_not_appended() {
+    // `Player Closest To Reticle` is Null with no player to return. The loop
+    // appends it with `Append To Array`; `Mapped Array` keeps a Null element.
+    // Whether the two agree is A27, so such loops are left alone.
+    let ow = "variables { global: 0: t 1: i 2: a }
+rule(\"r\") { event { Ongoing - Global; } actions { Wait(0.1, Ignore Condition); Global.t = Empty Array; For Global Variable(i, 0, Count Of(All Players(All Teams)), 1); Modify Global Variable(t, Append To Array, Player Closest To Reticle(Value In Array(All Players(All Teams), Global.i), Team 2)); End; Small Message(All Players(All Teams), Count Of(Global.t)); Loop; } }
+";
+    assert_eq!(
+        text_ow(ow, Options::default()),
+        text_ow(ow, with("loop-builtins"))
+    );
+    // An array that holds such a value, filtered.
+    let ow = "variables { global: 0: t 1: i 2: a }
+rule(\"r\") { event { Ongoing - Global; } actions { Wait(0.1, Ignore Condition); Global.a = Array(Host Player, Player Closest To Reticle(Host Player, Team 2), Host Player); Global.t = Empty Array; For Global Variable(i, 0, Count Of(Global.a), 1); If(Is Dead(Value In Array(Global.a, Global.i))); Modify Global Variable(t, Append To Array, Value In Array(Global.a, Global.i)); End; End; Small Message(All Players(All Teams), Count Of(Global.t)); Loop; } }
+";
+    assert_eq!(
+        text_ow(ow, Options::default()),
+        text_ow(ow, with("loop-builtins"))
+    );
+}
+
 // ------------------------------------------------------------------ O2
 
 #[test]

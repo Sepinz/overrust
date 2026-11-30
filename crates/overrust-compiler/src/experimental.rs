@@ -87,7 +87,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     ),
     (
         "loop-builtins",
-        "load O6",
+        "A27, load O6",
         "turn `For` loops that filter, map, count or search an array into the array values",
     ),
     (
@@ -156,7 +156,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "loop-builtins",
-        "Same behaviour, proved by the compiler and checked by the simulator, for the simple filter, map, count and any/all loops over an array of known type only. The saving assumes the game's array values cost less per element than a loop's actions, which is not yet measured (load experiment O6).",
+        "Same behaviour, proved by the compiler and checked by the simulator, for the simple filter, map, count and any/all loops over an array of known type only. Values that can be Null (players, ids) are not appended, so the one game behaviour assumed, that appending Null adds an element as `Mapped Array` keeps one (A27), matters only for a Null read out of an array. The saving assumes the game's array values cost less per element than a loop's actions, which is not yet measured (load experiment O6).",
     ),
     (
         "no-churn",

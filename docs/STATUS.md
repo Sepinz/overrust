@@ -394,7 +394,7 @@ Binary size: about 2.1 MB on Windows (`lto = "fat"`, `strip`), of which the lang
 
 New in 0.9: the load harness v2 (`verify/load/`, a sitting of about 75
 minutes: `calibration.ow`, then `optimisations.ow`) and the behaviour
-checks `verify/v09.ow` (A22, A24, A26; about 1 minute). Instructions:
+checks `verify/v09.ow` (A22, A24, A26, A27; about 1 minute). Instructions:
 `verify/GUIDE.md`, Parts 4 and 5. The harness prices the constructs the
 cost model counts, answers A18 to A20 (do conditions on unchanged values
 cost anything; how often a condition on a moving value is checked) and

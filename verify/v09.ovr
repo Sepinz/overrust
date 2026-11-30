@@ -2,8 +2,10 @@
 //!
 //! Checks, inside the real game, the facts the v0.9 server-load passes
 //! rely on: A22 (O3, a hero condition moved into the event filter), A24
-//! (O7, an action re-issued with the same arguments dropped) and A26 (O9,
-//! a filtered player list replaced by the matching built-in list). Every
+//! (O7, an action re-issued with the same arguments dropped), A26 (O9,
+//! a filtered player list replaced by the matching built-in list) and A27
+//! (O6, a loop that appends replaced by `Mapped Array`, which keeps Null
+//! elements). Every
 //! row states the assumption the pass needs: PASS means the game agrees,
 //! FAIL means the pass must not apply in that case. INFO rows measure
 //! something with no right answer; their detail says what to look at. See
@@ -68,6 +70,13 @@ global living_wrong: Number = 0;
 global dead_wrong: Number = 0;
 global objective_wrong: Number = 0;
 global with_objective: Number = 0;
+global not_objective_wrong: Number = 0;
+global hero_wrong: Number = 0;
+
+// A27
+global nothing = null;
+global appended: Array<Number> = [];
+global mapped: Array<Number> = [];
 
 /// One result row. `row` orders the rows on screen; `bit` is the row's bit
 /// in the report code.
@@ -309,9 +318,12 @@ rule "OverRust v0.9 behaviour checks" {
     // A26: four bots, two of them killed; the built-in lists and the
     // filtered lists are compared ten times a second for eight seconds.
     wait(1);
+    // Zenyatta in slots 1, 3 and 4, Ana in slot 2: `Players On Hero` is
+    // compared on a mixed list, with a dead Zenyatta in it.
     for slot in 1..5 {
         make_bot(Hero::Zenyatta, slot, 2 * slot - 5, 5);
     }
+    start_forcing_player_to_be_hero(players_in_slot(2, bot_team), Hero::Ana);
     wait(1);
     kill(players_in_slot(1, bot_team), null);
     kill(players_in_slot(3, bot_team), null);
@@ -322,6 +334,8 @@ rule "OverRust v0.9 behaviour checks" {
             living_wrong += differ(all_living_players(t), everyone.filter(|p| is_alive(p)));
             dead_wrong += differ(all_dead_players(t), everyone.filter(|p| is_dead(p)));
             objective_wrong += differ(all_players_on_objective(t), everyone.filter(|p| is_on_objective(p)));
+            not_objective_wrong += differ(all_players_not_on_objective(t), everyone.filter(|p| !is_on_objective(p)));
+            hero_wrong += differ(players_on_hero(Hero::Zenyatta, t), everyone.filter(|p| hero_of(p) == Hero::Zenyatta));
         }
         samples += 1;
         if all_dead_players(Team::AllTeams).len() > 0 {
@@ -341,5 +355,18 @@ rule "OverRust v0.9 behaviour checks" {
         format!("differences {} in {} samples x 3 teams", dead_wrong, samples));
     report(9, 128, "A26c All Players On Objective == filtered by Is On Objective", objective_wrong == 0,
         format!("differences {}   samples with a player on the objective: {} (0: not exercised here)", objective_wrong, with_objective));
+    report(10, 256, "A26d All Players Not On Objective == filtered by not Is On Objective", not_objective_wrong == 0,
+        format!("differences {} in {} samples x 3 teams (dead players included?)", not_objective_wrong, samples));
+    report(11, 512, "A26e Players On Hero == filtered by Hero Of (members and order)", hero_wrong == 0,
+        format!("differences {} in {} samples x 3 teams", hero_wrong, samples));
+
+    // A27: appending Null to an array, against a Mapped Array whose
+    // values are Null. `nothing` is a variable so nothing is folded.
+    appended = [];
+    appended.push(nothing);
+    appended.push(1);
+    mapped = [1, 2].map(|x| if x == 1 { nothing } else { 1 });
+    report(12, 1024, "A27 appending Null adds an element, as Mapped Array keeps one", appended.len() == mapped.len(),
+        format!("appended Null then 1: {} elements   mapped [Null, 1]: {} elements", appended.len(), mapped.len()));
     stage = 99;
 }

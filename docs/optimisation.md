@@ -140,7 +140,14 @@ What the rewrite relies on, all checked by the compiler:
   appended as its elements, but kept whole by `Filtered Array`), and
   `f(A[i])` is not an array: known from the catalog's types, from the
   statement that set `A` just before the loop, or for a global that every
-  write in the program keeps such an array and the first rule sets first;
+  write in the program keeps such an array and the first rule sets first
+  (that the first rule runs before any other in the first tick is
+  assumed, as for A23);
+* nothing appended can be Null: no player or id value (`Closest Player
+  To`, `Last Created Entity`, ...) is appended or held in an `Array(..)`
+  that `A` is set to. The loop's `Append To Array` with Null and `Mapped
+  Array`'s Null element agree only if appending Null adds an element,
+  which is check A27 (`verify/v09.ow`); the simulator assumes it does;
 * the loop variable ends as the loop left it: set to the count after the
   value, unless it is a compiler temporary nothing reads after a loop
   (only then is a loop with a `break` rewritten);
@@ -150,6 +157,11 @@ Left as loops: searches that keep an index (`Index Of Array Value` is
 not known to compare as `==` does), any other statement in the body,
 other bounds or steps, and arrays of unknown type (most variables of
 Workshop and OverPy input). The saving is load experiment O6.
+
+On the corpus this changed no program: real loops mostly run over
+variables whose type the compiler cannot prove (Workshop and OverPy
+input has no declared types). Widening it needs type facts for array
+variables, not a looser rule.
 
 ## `no-churn` (O7)
 
@@ -269,3 +281,7 @@ would pass the element limit. The Inspector is an editor tool, so players
 see no difference; the simulator does not count the two recording
 actions as effects. The in-game help says recording costs load; that is
 load experiment O10.
+
+The action is added to debug builds too (debug information never changes
+the output), so with this flag the Inspector records nothing while you
+debug in game. Leave the flag off for a debugging session.

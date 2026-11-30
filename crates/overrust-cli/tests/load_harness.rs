@@ -198,14 +198,15 @@ fn rows(o: &Outcome) -> Vec<(String, String, String)> {
 }
 
 /// The v0.9 behaviour checks run to their end in the test world and show
-/// every row: three for A22, three for A24, three for A26.
+/// every row: three for A22, three for A24, five for A26, one for A27.
 #[test]
 fn v09_checks_run_to_the_end() {
     let o = run(&verify().join("v09.ow"), 45.0);
     assert!(matches!(global(&o, "stage"), Value::Num(n) if *n == 99.0));
     let shown = rows(&o);
     for id in [
-        "A22a", "A22b", "A22c", "A24a", "A24b", "A24c", "A26a", "A26b", "A26c",
+        "A22a", "A22b", "A22c", "A24a", "A24b", "A24c", "A26a", "A26b", "A26c", "A26d", "A26e",
+        "A27",
     ] {
         assert!(
             shown.iter().any(|r| r.1.starts_with(id)),

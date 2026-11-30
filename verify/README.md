@@ -24,7 +24,7 @@ know anything about the Workshop.
 | `hud-std.ow` | Checks G1 and G2 (v0.7: the `std::timer` and `std::hud` HUDs change on their own) and F1 (v0.4: how many times a `For` with a step of 0 runs), from `hud-std.ovr`. |
 | `GUIDE.md` | Every check still open, v0.1.1 to v0.7, in one sitting, with a results sheet. |
 | `load/` | Load harness v2 (v0.9): `calibration.ow` and `optimisations.ow`, written by `load/gen.py`. See [Server-load sitting](#server-load-sitting). |
-| `v09.ow` | v0.9 behaviour checks A22, A24 and A26, from `v09.ovr`. See [v0.9 checks](#v09-checks-v09ow). |
+| `v09.ow` | v0.9 behaviour checks A22, A24, A26 and A27, from `v09.ovr`. See [v0.9 checks](#v09-checks-v09ow). |
 
 A test keeps the `.ow` files in sync with their sources, so they are
 always current.
@@ -182,6 +182,9 @@ sides.
 | A26a | `All Living Players(t)` is `Filtered Array(All Players(t), Is Alive)`: same players, same order, while bots die |
 | A26b | the same for `All Dead Players` and `Is Dead` |
 | A26c | the same for `All Players On Objective`; Skirmish has no objective, so it is exercised only if its detail counts a sample |
+| A26d | the same for `All Players Not On Objective` and `Not(Is On Objective)`, dead players included |
+| A26e | `Players On Hero(Zenyatta, t)` is the filter on `Hero Of`: same members and order, with an Ana among the Zenyattas and a dead Zenyatta |
+| A27 | appending Null to an array adds an element, as `Mapped Array` keeps a Null element (O6) |
 
 A FAIL means the pass must not apply in that case. The simulator does
 not model hero changes of filtered rules, speed or size, so these rows

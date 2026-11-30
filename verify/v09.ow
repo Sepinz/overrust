@@ -50,25 +50,33 @@ variables
 		32: dead_wrong
 		33: objective_wrong
 		34: with_objective
-		35: _tmp0
-		36: _tmp1
-		37: _tmp2
-		38: _tmp3
-		39: _tmp4
-		40: detail
-		41: detail_2
-		42: detail_3
-		43: label
-		44: detail_4
-		45: detail_5
-		46: detail_6
-		47: detail_7
-		48: detail_8
-		49: left_ana_k
-		50: as_zen
-		51: _hoist51
-		52: _hoist52
-		53: _hoist53
+		35: not_objective_wrong
+		36: hero_wrong
+		37: nothing
+		38: appended
+		39: mapped
+		40: _tmp0
+		41: _tmp1
+		42: _tmp2
+		43: _tmp3
+		44: _tmp4
+		45: detail
+		46: detail_2
+		47: detail_3
+		48: label
+		49: detail_4
+		50: detail_5
+		51: detail_6
+		52: detail_7
+		53: detail_8
+		54: detail_9
+		55: detail_10
+		56: detail_11
+		57: left_ana_k
+		58: as_zen
+		59: _hoist59
+		60: _hoist60
+		61: _hoist61
 }
 
 rule("OverRust: initialize globals")
@@ -90,6 +98,9 @@ rule("OverRust: initialize globals")
 		Global.start2 = Null;
 		Global.everyone = Null;
 		Global.teams = Null;
+		Global.nothing = Null;
+		Global.appended = Empty Array;
+		Global.mapped = Empty Array;
 	}
 }
 
@@ -317,12 +328,12 @@ rule("OverRust v0.9 behaviour checks")
 			Global.failed += 1;
 			Global.fail_mask += 1;
 		End;
-		Global._hoist51 = Global.as_zen[2];
-		Global._tmp1 = Global._hoist51 - Global.left_ana_k[2];
-		Global._hoist52 = Global.as_zen[3];
-		Global._tmp2 = Global._hoist52 - Global.left_ana_k[3];
-		Global._tmp3 = Global._tmp0[2] - Global._hoist51;
-		Global._tmp4 = Global._tmp0[3] - Global._hoist52;
+		Global._hoist59 = Global.as_zen[2];
+		Global._tmp1 = Global._hoist59 - Global.left_ana_k[2];
+		Global._hoist60 = Global.as_zen[3];
+		Global._tmp2 = Global._hoist60 - Global.left_ana_k[3];
+		Global._tmp3 = Global._tmp0[2] - Global._hoist59;
+		Global._tmp4 = Global._tmp0[3] - Global._hoist60;
 		Global.detail_2 = Custom String("passes while Zenyatta: filter {0}   condition {1}   after the return to Ana: {2}", Global._tmp1, Global._tmp2, Custom String("{0} {1}", Global._tmp3, Global._tmp4));
 		If(((Global._tmp1 == 0) == (Global._tmp2 == 0)) && ((Global._tmp3 > 0) == (Global._tmp4 > 0)));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   A22b with Wait and Loop If Condition Is True, both stop and restart alike"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
@@ -405,15 +416,16 @@ rule("OverRust v0.9 behaviour checks")
 		For Global Variable(_tmp0, 1, 5, 1);
 			Create Dummy Bot(Hero(Zenyatta), Global.bot_team, Global._tmp0, Nearest Walkable Position(Position Of(Global.host) + Vector((2 * Global._tmp0) - 5, 0, 5)), Forward);
 		End;
+		Start Forcing Player To Be Hero(Players In Slot(2, Global.bot_team), Hero(Ana));
 		Wait(1, Ignore Condition);
 		Kill(Players In Slot(1, Global.bot_team), Null);
 		Kill(Players In Slot(3, Global.bot_team), Null);
 		Global.teams = Array(All Teams, Global.bot_team, Team Of(Global.host));
 		For Global Variable(left_ana_k, 0, 80, 1);
 			For Global Variable(_tmp0, 0, Count Of(Global.teams), 1);
-				Global._hoist53 = Global.teams[Global._tmp0];
-				Global.everyone = All Players(Global._hoist53);
-				Global._tmp1 = All Living Players(Global._hoist53);
+				Global._hoist61 = Global.teams[Global._tmp0];
+				Global.everyone = All Players(Global._hoist61);
+				Global._tmp1 = All Living Players(Global._hoist61);
 				Global._tmp2 = Filtered Array(Global.everyone, Is Alive(Current Array Element));
 				Global._tmp3 = 0;
 				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
@@ -426,7 +438,7 @@ rule("OverRust v0.9 behaviour checks")
 					End;
 				End;
 				Global.living_wrong += Global._tmp3;
-				Global._tmp1 = All Dead Players(Global._hoist53);
+				Global._tmp1 = All Dead Players(Global._hoist61);
 				Global._tmp2 = Filtered Array(Global.everyone, Is Dead(Current Array Element));
 				Global._tmp3 = 0;
 				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
@@ -439,7 +451,7 @@ rule("OverRust v0.9 behaviour checks")
 					End;
 				End;
 				Global.dead_wrong += Global._tmp3;
-				Global._tmp1 = All Players On Objective(Global._hoist53);
+				Global._tmp1 = All Players On Objective(Global._hoist61);
 				Global._tmp2 = Filtered Array(Global.everyone, Is On Objective(Current Array Element));
 				Global._tmp3 = 0;
 				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
@@ -452,6 +464,32 @@ rule("OverRust v0.9 behaviour checks")
 					End;
 				End;
 				Global.objective_wrong += Global._tmp3;
+				Global._tmp1 = All Players Not On Objective(Global._hoist61);
+				Global._tmp2 = Filtered Array(Global.everyone, !Is On Objective(Current Array Element));
+				Global._tmp3 = 0;
+				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
+					Global._tmp3 = 1;
+				Else;
+					For Global Variable(_tmp4, 0, Count Of(Global._tmp1), 1);
+						If(Global._tmp1[Global._tmp4] != Global._tmp2[Global._tmp4]);
+							Global._tmp3 = 1;
+						End;
+					End;
+				End;
+				Global.not_objective_wrong += Global._tmp3;
+				Global._tmp1 = Players On Hero(Hero(Zenyatta), Global._hoist61);
+				Global._tmp2 = Filtered Array(Global.everyone, Hero Of(Current Array Element) == Hero(Zenyatta));
+				Global._tmp3 = 0;
+				If(Count Of(Global._tmp1) != Count Of(Global._tmp2));
+					Global._tmp3 = 1;
+				Else;
+					For Global Variable(_tmp4, 0, Count Of(Global._tmp1), 1);
+						If(Global._tmp1[Global._tmp4] != Global._tmp2[Global._tmp4]);
+							Global._tmp3 = 1;
+						End;
+					End;
+				End;
+				Global.hero_wrong += Global._tmp3;
 			End;
 			Global.samples += 1;
 			If(Number of Dead Players(All Teams) > 0);
@@ -491,6 +529,37 @@ rule("OverRust v0.9 behaviour checks")
 			Create HUD Text(All Players(All Teams), Custom String("FAIL   A26c All Players On Objective == filtered by Is On Objective"), Global.detail_8, Null, Left, 9, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 128;
+		End;
+		Global.detail_9 = Custom String("differences {0} in {1} samples x 3 teams (dead players included?)", Global.not_objective_wrong, Global.samples);
+		If(Global.not_objective_wrong == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A26d All Players Not On Objective == filtered by not Is On Objective"), Global.detail_9, Null, Left, 10, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A26d All Players Not On Objective == filtered by not Is On Objective"), Global.detail_9, Null, Left, 10, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 256;
+		End;
+		Global.detail_10 = Custom String("differences {0} in {1} samples x 3 teams", Global.hero_wrong, Global.samples);
+		If(Global.hero_wrong == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A26e Players On Hero == filtered by Hero Of (members and order)"), Global.detail_10, Null, Left, 11, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A26e Players On Hero == filtered by Hero Of (members and order)"), Global.detail_10, Null, Left, 11, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 512;
+		End;
+		Global.appended = Empty Array;
+		Modify Global Variable(appended, Append To Array, Global.nothing);
+		Modify Global Variable(appended, Append To Array, 1);
+		Global.mapped = Mapped Array(Array(1, 2), (Current Array Element == 1) ? Global.nothing : 1);
+		Global.detail_11 = Custom String("appended Null then 1: {0} elements   mapped [Null, 1]: {1} elements", Count Of(Global.appended), Count Of(Global.mapped));
+		If(Count Of(Global.appended) == Count Of(Global.mapped));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A27 appending Null adds an element, as Mapped Array keeps one"), Global.detail_11, Null, Left, 12, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A27 appending Null adds an element, as Mapped Array keeps one"), Global.detail_11, Null, Left, 12, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1024;
 		End;
 		Global.stage = 99;
 	}
