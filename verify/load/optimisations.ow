@@ -1,0 +1,4356 @@
+settings
+{
+	main
+	{
+		Description: "OverRust load harness v2, optimisations session, about 25 minutes. Step out of the spawn room and stand still until the top line says done."
+	}
+	modes
+	{
+		Skirmish
+		{
+		}
+		General
+		{
+			Game Mode Start: Immediately
+		}
+	}
+}
+
+variables
+{
+	global:
+		0: gk
+		1: exp
+		2: kind
+		3: pkind
+		4: hk
+		5: hb
+		6: hj
+		7: dk
+		8: view
+		9: halt
+		10: last
+		11: peak
+		12: sum
+		13: cnt
+		14: mn
+		15: mx
+		16: mean
+		17: left
+		18: tb
+		19: nbl
+		20: phase
+		21: names
+		22: isr
+		23: pat
+		24: kn
+		25: bm
+		26: bs
+		27: nv
+		28: dd
+		29: hl
+		30: hid
+		31: topid
+		32: baseid
+		33: base
+		34: nbase
+		35: sa
+		36: na
+		37: sb
+		38: nb
+		39: lg
+		40: lt
+		41: x
+		42: a
+		43: b
+		44: zero
+		45: arr
+		46: p0
+		47: p1
+		48: p2
+		49: i
+		50: bots
+		51: bwant
+		52: bt
+		53: bh
+		54: bj
+		55: g12
+		56: g18
+		57: w18
+		58: c18
+		59: lo20
+		60: hi20
+		61: m20
+		62: hold20
+		63: h20
+		64: s20
+		65: t20
+		66: q20
+		67: p20
+		68: u20
+		69: r20
+		70: cnt6
+		71: j6
+		72: ar10
+		73: i8
+}
+
+subroutines
+{
+	0: se
+	1: sr
+	2: apply
+	3: begin
+	4: bstart
+	5: bend
+	6: endx
+	7: draw
+	8: top
+}
+
+rule("harness: se")
+{
+	event
+	{
+		Subroutine;
+		se;
+	}
+}
+
+rule("harness: sr")
+{
+	event
+	{
+		Subroutine;
+		sr;
+	}
+}
+
+rule("OverRust load harness v2: optimisations")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Disable Inspector Recording;
+		Global.a = 3;
+		Global.b = 4;
+		Global.zero = 0;
+		Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);
+		Global.pat = Array(1, 2, 2, 1, 1, 2, 2, 1);
+		Global.bots = Empty Array;
+		Global.lg = Empty Array;
+		Global.lt = Empty Array;
+		Global.topid = -1;
+		Global.baseid = -1;
+		Global.names = Empty Array;
+		Global.isr = Empty Array;
+		Global.kn = Empty Array;
+		Modify Global Variable(kn, Append To Array, Custom String("baseline"));
+		Modify Global Variable(kn, Append To Array, Custom String("A"));
+		Modify Global Variable(kn, Append To Array, Custom String("B"));
+		Modify Global Variable(kn, Append To Array, Custom String("run"));
+		Modify Global Variable(names, Append To Array, Custom String("O2 n=80"));
+		Modify Global Variable(isr, Append To Array, 0);
+		Modify Global Variable(names, Append To Array, Custom String("O3 n=544"));
+		Modify Global Variable(isr, Append To Array, 0);
+		Modify Global Variable(names, Append To Array, Custom String("X:team"));
+		Modify Global Variable(isr, Append To Array, 0);
+		Modify Global Variable(names, Append To Array, Custom String("O4 n=544"));
+		Modify Global Variable(isr, Append To Array, 0);
+		Modify Global Variable(names, Append To Array, Custom String("O6 n=8"));
+		Modify Global Variable(isr, Append To Array, 0);
+		Modify Global Variable(names, Append To Array, Custom String("O7 n=136"));
+		Modify Global Variable(isr, Append To Array, 0);
+		Modify Global Variable(names, Append To Array, Custom String("O8"));
+		Modify Global Variable(isr, Append To Array, 0);
+		Modify Global Variable(names, Append To Array, Custom String("O9 n=320"));
+		Modify Global Variable(isr, Append To Array, 0);
+		Modify Global Variable(names, Append To Array, Custom String("O10 n=496"));
+		Modify Global Variable(isr, Append To Array, 0);
+		For Global Variable(dk, 0, 9, 1);
+			Global.hid[Global.dk] = -1;
+			Global.nv[Global.dk] = 0;
+		End;
+		Global.phase = 0;
+		Global.left = -1;
+		Call Subroutine(top);
+		Wait Until(Is Alive(Host Player) && !Is In Spawn Room(Host Player), 99999);
+		For Global Variable(hj, 0, 10, 1);
+			Global.left = 10 - Global.hj;
+			Call Subroutine(top);
+			Wait(1, Ignore Condition);
+		End;
+		Global.p0 = Position Of(Host Player) + Vector(0, 1.5, 0);
+		Global.p1 = Global.p0 + Vector(0, -4, 0);
+		Global.p2 = Global.p0 + Vector(1, 3, 1);
+		Global.tb = 74;
+		Global.phase = 1;
+		For Global Variable(dk, -1, 9, 1);
+			Call Subroutine(draw);
+		End;
+		Global.exp = -1;
+		Global.kind = 0;
+		Global.gk = -1;
+		Global.hb = 0;
+		Global.nbl = 1;
+		Modify Global Variable(lg, Append To Array, Global.gk);
+		Modify Global Variable(lt, Append To Array, Round To Integer(Total Time Elapsed, To Nearest));
+		Global.sum = 0;
+		Global.cnt = 0;
+		Global.mn = 9999;
+		Global.mx = -9999;
+		Global.tb -= 1;
+		For Global Variable(hj, 0, 10, 1);
+			Wait(2, Ignore Condition);
+			Global.last = Server Load Average;
+			Global.peak = Server Load Peak;
+			If(Global.hj >= 2);
+				Global.sum += Global.last;
+				Global.cnt += 1;
+				Global.mn = Min(Global.mn, Global.last);
+				Global.mx = Max(Global.mx, Global.last);
+			End;
+			Global.left = 20 - 2 * (Global.hj + 1);
+			If(Global.kind != 0 && Global.last > 180);
+				Global.halt = 1;
+				Global.hl[Global.hk] = 1;
+				Global.gk = -1;
+				Global.kind = 0;
+				Call Subroutine(endx);
+				Global.tb -= 1 - Global.hb - 1;
+				Break;
+			End;
+			Call Subroutine(top);
+		End;
+		Global.mean = Global.sum / Global.cnt;
+		Global.base[0] = Global.mean;
+		Global.base[2] = Global.mx - Global.mn;
+		Global.nbase = 1;
+		Global.dk = -1;
+		Call Subroutine(draw);
+		For Global Variable(hk, 0, 9, 1);
+			Global.exp = Global.hk;
+			Global.halt = 0;
+			Global.pkind = 0;
+			Global.sa = 0;
+			Global.na = 0;
+			Global.sb = 0;
+			Global.nb = 0;
+			Global.nbl = If-Then-Else(Global.isr[Global.hk], 2, 8);
+			Call Subroutine(begin);
+			For Global Variable(hb, 0, Global.nbl, 1);
+				If(Global.halt == 0);
+					Global.kind = If-Then-Else(Global.isr[Global.hk], 3, Global.pat[Global.hb]);
+					Global.gk = Global.hk * 4 + Global.kind;
+					If(Global.kind != Global.pkind);
+						Call Subroutine(apply);
+					End;
+					Global.pkind = Global.kind;
+					If(Global.bwant > 0);
+						Wait(0.5, Ignore Condition);
+						For Global Variable(bj, 0, 5, 1);
+							If(Count Of(Global.bots) < Global.bwant && Players In Slot(Global.bj, Global.bt) == Null);
+								Create Dummy Bot(Global.bh, Global.bt, Global.bj, Nearest Walkable Position(Position Of(Host Player) + Vector(Global.bj * 2 - 4, 0, 5)), Vector(0, 0, 1));
+								Modify Global Variable(bots, Append To Array, Last Created Entity);
+							End;
+						End;
+						Set Status(Global.bots, Null, Invincible, 9999);
+						Global.bwant = 0;
+					End;
+					Call Subroutine(bstart);
+					Modify Global Variable(lg, Append To Array, Global.gk);
+					Modify Global Variable(lt, Append To Array, Round To Integer(Total Time Elapsed, To Nearest));
+					Global.sum = 0;
+					Global.cnt = 0;
+					Global.mn = 9999;
+					Global.mx = -9999;
+					Global.tb -= 1;
+					For Global Variable(hj, 0, 10, 1);
+						Wait(2, Ignore Condition);
+						Global.last = Server Load Average;
+						Global.peak = Server Load Peak;
+						If(Global.hj >= 2);
+							Global.sum += Global.last;
+							Global.cnt += 1;
+							Global.mn = Min(Global.mn, Global.last);
+							Global.mx = Max(Global.mx, Global.last);
+						End;
+						Global.left = 20 - 2 * (Global.hj + 1);
+						If(Global.kind != 0 && Global.last > 180);
+							Global.halt = 1;
+							Global.hl[Global.hk] = 1;
+							Global.gk = -1;
+							Global.kind = 0;
+							Call Subroutine(endx);
+							Global.tb -= Global.nbl - Global.hb - 1;
+							Break;
+						End;
+						Call Subroutine(top);
+					End;
+					Global.mean = Global.sum / Global.cnt;
+					If(Global.kind == 1 || Global.kind == 2);
+						Global.bm[Global.hk * 8 + Global.hb] = Global.mean;
+						Global.bs[Global.hk * 8 + Global.hb] = Global.mx - Global.mn;
+					End;
+					If(Global.kind == 1);
+						Global.sa += Global.mean;
+						Global.na += 1;
+					End;
+					If(Global.kind == 2);
+						Global.sb += Global.mean;
+						Global.nb += 1;
+					End;
+					If(Global.na > 0 && Global.nb > 0);
+						Global.dd[Global.hk] = Global.sb / Global.nb - Global.sa / Global.na;
+					End;
+					Global.nv[Global.hk] = Global.hb + 1;
+					Call Subroutine(bend);
+					Global.dk = Global.hk;
+					Call Subroutine(draw);
+				End;
+			End;
+			Global.kind = 0;
+			Global.gk = -1;
+			Global.pkind = 0;
+			Call Subroutine(endx);
+		End;
+		Global.exp = -1;
+		Global.kind = 0;
+		Global.gk = -1;
+		Global.hb = 0;
+		Global.nbl = 1;
+		Modify Global Variable(lg, Append To Array, Global.gk);
+		Modify Global Variable(lt, Append To Array, Round To Integer(Total Time Elapsed, To Nearest));
+		Global.sum = 0;
+		Global.cnt = 0;
+		Global.mn = 9999;
+		Global.mx = -9999;
+		Global.tb -= 1;
+		For Global Variable(hj, 0, 10, 1);
+			Wait(2, Ignore Condition);
+			Global.last = Server Load Average;
+			Global.peak = Server Load Peak;
+			If(Global.hj >= 2);
+				Global.sum += Global.last;
+				Global.cnt += 1;
+				Global.mn = Min(Global.mn, Global.last);
+				Global.mx = Max(Global.mx, Global.last);
+			End;
+			Global.left = 20 - 2 * (Global.hj + 1);
+			If(Global.kind != 0 && Global.last > 180);
+				Global.halt = 1;
+				Global.hl[Global.hk] = 1;
+				Global.gk = -1;
+				Global.kind = 0;
+				Call Subroutine(endx);
+				Global.tb -= 1 - Global.hb - 1;
+				Break;
+			End;
+			Call Subroutine(top);
+		End;
+		Global.mean = Global.sum / Global.cnt;
+		Global.base[1] = Global.mean;
+		Global.base[3] = Global.mx - Global.mn;
+		Global.nbase = 2;
+		Global.dk = -1;
+		Call Subroutine(draw);
+		Destroy All Dummy Bots;
+		Global.phase = 2;
+		Call Subroutine(top);
+		Enable Inspector Recording;
+		Global.bm = Global.bm;
+		Global.bs = Global.bs;
+		Global.base = Global.base;
+		Global.names = Global.names;
+		Global.lg = Global.lg;
+		Global.lt = Global.lt;
+	}
+}
+
+rule("harness: Interact switches means / spread")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Is Button Held(Host Player, Button(Interact)) == True;
+	}
+
+	actions
+	{
+		Global.view = 1 - Global.view;
+		For Global Variable(dk, -1, 9, 1);
+			Call Subroutine(draw);
+		End;
+		Call Subroutine(top);
+	}
+}
+
+rule("harness: draw")
+{
+	event
+	{
+		Subroutine;
+		draw;
+	}
+
+	actions
+	{
+		If(Global.dk < 0);
+			If(Global.baseid != -1);
+				Destroy HUD Text(Global.baseid);
+			End;
+			Create HUD Text(All Players(All Teams), Null, Null, Custom String("baseline | {0} | {1}   ({2})", If-Then-Else(Global.nbase > 0, Round To Integer((If-Then-Else(Global.view == 0, Global.base[0], Global.base[2])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nbase > 1, Round To Integer((If-Then-Else(Global.view == 0, Global.base[1], Global.base[3])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.view == 0, Custom String("means"), Custom String("spread: max - min"))), Left, 0, Color(White), Color(White), Color(Yellow), None, Default Visibility);
+			Global.baseid = Last Text ID;
+		Else;
+			If(Global.hid[Global.dk] != -1);
+				Destroy HUD Text(Global.hid[Global.dk]);
+			End;
+			If(Global.dk < 5);
+				Create HUD Text(All Players(All Teams), Null, Null, Custom String("{0} {1} {2}", Global.names[Global.dk], Custom String("| {0} {1} {2}", If-Then-Else(Global.nv[Global.dk] > 0, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 0], Global.bs[Global.dk * 8 + 0])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 1, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 1], Global.bs[Global.dk * 8 + 1])) * 10, To Nearest) / 10, Custom String("-")), Custom String("{0} {1}", If-Then-Else(Global.nv[Global.dk] > 2, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 2], Global.bs[Global.dk * 8 + 2])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 3, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 3], Global.bs[Global.dk * 8 + 3])) * 10, To Nearest) / 10, Custom String("-")))), Custom String("| {0} {1} {2}", If-Then-Else(Global.nv[Global.dk] > 4, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 4], Global.bs[Global.dk * 8 + 4])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 5, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 5], Global.bs[Global.dk * 8 + 5])) * 10, To Nearest) / 10, Custom String("-")), Custom String("{0} {1} | d {2}", If-Then-Else(Global.nv[Global.dk] > 6, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 6], Global.bs[Global.dk * 8 + 6])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 7, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 7], Global.bs[Global.dk * 8 + 7])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.hl[Global.dk] == 1, Custom String("STOPPED"), Round To Integer((Global.dd[Global.dk]) * 10, To Nearest) / 10)))), Left, Global.dk + 1, Color(White), Color(White), If-Then-Else(Global.hl[Global.dk] == 1, Color(Red), Color(White)), None, Default Visibility);
+			Else;
+				Create HUD Text(All Players(All Teams), Null, Null, Custom String("{0} {1} {2}", Global.names[Global.dk], Custom String("| {0} {1} {2}", If-Then-Else(Global.nv[Global.dk] > 0, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 0], Global.bs[Global.dk * 8 + 0])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 1, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 1], Global.bs[Global.dk * 8 + 1])) * 10, To Nearest) / 10, Custom String("-")), Custom String("{0} {1}", If-Then-Else(Global.nv[Global.dk] > 2, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 2], Global.bs[Global.dk * 8 + 2])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 3, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 3], Global.bs[Global.dk * 8 + 3])) * 10, To Nearest) / 10, Custom String("-")))), Custom String("| {0} {1} {2}", If-Then-Else(Global.nv[Global.dk] > 4, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 4], Global.bs[Global.dk * 8 + 4])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 5, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 5], Global.bs[Global.dk * 8 + 5])) * 10, To Nearest) / 10, Custom String("-")), Custom String("{0} {1} | d {2}", If-Then-Else(Global.nv[Global.dk] > 6, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 6], Global.bs[Global.dk * 8 + 6])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 7, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 7], Global.bs[Global.dk * 8 + 7])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.hl[Global.dk] == 1, Custom String("STOPPED"), Round To Integer((Global.dd[Global.dk]) * 10, To Nearest) / 10)))), Right, Global.dk, Color(White), Color(White), If-Then-Else(Global.hl[Global.dk] == 1, Color(Red), Color(White)), None, Default Visibility);
+			End;
+			Global.hid[Global.dk] = Last Text ID;
+		End;
+	}
+}
+
+rule("harness: top")
+{
+	event
+	{
+		Subroutine;
+		top;
+	}
+
+	actions
+	{
+		If(Global.topid != -1);
+			Destroy HUD Text(Global.topid);
+		End;
+		If(Global.phase == 0);
+			Create HUD Text(All Players(All Teams), Custom String("OverRust load v2: optimisations   step out of the spawn room, then stand still"), If-Then-Else(Global.left < 0, Custom String("waiting"), Custom String("starting in {0} s", Global.left)), Null, Top, 0, Color(White), Color(Yellow), Color(Sky Blue), None, Default Visibility);
+		End;
+		If(Global.phase == 1);
+			Create HUD Text(All Players(All Teams), Custom String("{0}   {1}   {2}", Custom String("OverRust load v2: optimisations"), Custom String("{0} ({1} of {2})", If-Then-Else(Global.exp < 0, Custom String("baseline"), Global.names[Global.exp]), Global.exp + 1, 9), Custom String("block {0} of {1}: {2}", Global.hb + 1, Global.nbl, Global.kn[Global.kind])), Custom String("{0} s left in this block   about {1} min left   {2}", Global.left, Round To Integer((Global.tb * 20 + Global.left) / 60, Up), Custom String("load {0}   peak {1}", Round To Integer((Global.last) * 10, To Nearest) / 10, Round To Integer((Global.peak) * 10, To Nearest) / 10)), Custom String("bots {0}   press Interact to show {1}", Count Of(Filtered Array(All Players(All Teams), Is Dummy Bot(Current Array Element))), If-Then-Else(Global.view == 0, Custom String("the spread"), Custom String("the means"))), Top, 0, Color(White), Color(Yellow), Color(Sky Blue), None, Default Visibility);
+		End;
+		If(Global.phase == 2);
+			Create HUD Text(All Players(All Teams), Custom String("OverRust load v2: optimisations   done: take a screenshot, press Interact, take another"), Custom String("one screenshot per view; send both"), Custom String("bots {0}   press Interact to show {1}", Count Of(Filtered Array(All Players(All Teams), Is Dummy Bot(Current Array Element))), If-Then-Else(Global.view == 0, Custom String("the spread"), Custom String("the means"))), Top, 0, Color(White), Color(Yellow), Color(Sky Blue), None, Default Visibility);
+		End;
+		Global.topid = Last Text ID;
+	}
+}
+
+rule("harness: apply")
+{
+	event
+	{
+		Subroutine;
+		apply;
+	}
+
+	actions
+	{
+		If(Global.gk == 5);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+			Global.bwant = 4;
+			Global.bt = Team 1;
+			Global.bh = Hero(Zenyatta);
+		End;
+		If(Global.gk == 6);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+			Global.bwant = 4;
+			Global.bt = Team 2;
+			Global.bh = Hero(Zenyatta);
+		End;
+		If(Global.gk == 9);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+			Global.bwant = 4;
+			Global.bt = Team 2;
+			Global.bh = Hero(Zenyatta);
+		End;
+		If(Global.gk == 10);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+			Global.bwant = 4;
+			Global.bt = Team 1;
+			Global.bh = Hero(Zenyatta);
+		End;
+		If(Global.gk == 22);
+			Start Scaling Player(Global.bots, 1, True);
+			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
+		End;
+		If(Global.gk == 25);
+			Destroy All In-World Text;
+			For Global Variable(i8, 0, 60, 1);
+				Create In-World Text(All Players(All Teams), Custom String("O8"), Vector(0, -500, 0), 1, Do Not Clip, Visible To Position and String, Color(White), Default Visibility);
+			End;
+		End;
+		If(Global.gk == 26);
+			Destroy All In-World Text;
+			For Global Variable(i8, 0, 60, 1);
+				Create In-World Text(All Players(All Teams), Custom String("O8"), Vector(0, -500, 0), 1, Do Not Clip, Visible To, Color(White), Default Visibility);
+			End;
+		End;
+		If(Global.gk == 33);
+			Enable Inspector Recording;
+		End;
+		If(Global.gk == 34);
+			Disable Inspector Recording;
+		End;
+	}
+}
+
+rule("harness: begin")
+{
+	event
+	{
+		Subroutine;
+		begin;
+	}
+
+	actions
+	{
+		If(Global.exp == 3);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+			Global.bwant = 4;
+			Global.bt = Team 2;
+			Global.bh = Hero(Zenyatta);
+		End;
+		If(Global.exp == 5);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+			Global.bwant = 4;
+			Global.bt = Team 2;
+			Global.bh = Hero(Zenyatta);
+		End;
+		If(Global.exp == 7);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+			Global.bwant = 4;
+			Global.bt = Team 2;
+			Global.bh = Hero(Zenyatta);
+		End;
+	}
+}
+
+rule("harness: bstart")
+{
+	event
+	{
+		Subroutine;
+		bstart;
+	}
+}
+
+rule("harness: bend")
+{
+	event
+	{
+		Subroutine;
+		bend;
+	}
+}
+
+rule("harness: endx")
+{
+	event
+	{
+		Subroutine;
+		endx;
+	}
+
+	actions
+	{
+		If(Global.exp == 1);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+		End;
+		If(Global.exp == 2);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+		End;
+		If(Global.exp == 3);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+		End;
+		If(Global.exp == 5);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+		End;
+		If(Global.exp == 6);
+			Destroy All In-World Text;
+		End;
+		If(Global.exp == 7);
+			Destroy All Dummy Bots;
+			Global.bots = Empty Array;
+		End;
+		If(Global.exp == 8);
+			Disable Inspector Recording;
+			Global.ar10 = Empty Array;
+		End;
+	}
+}
+
+rule("O2 A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 1;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 10, 1);
+			Global.x = (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100) && Global.zero;
+			Global.x = (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100) && Global.zero;
+			Global.x = (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100) && Global.zero;
+			Global.x = (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100) && Global.zero;
+			Global.x = (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100) && Global.zero;
+			Global.x = (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100) && Global.zero;
+			Global.x = (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100) && Global.zero;
+			Global.x = (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100) && Global.zero;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O2 B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 2;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 10, 1);
+			Global.x = Global.zero && (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100);
+			Global.x = Global.zero && (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100);
+			Global.x = Global.zero && (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100);
+			Global.x = Global.zero && (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100);
+			Global.x = Global.zero && (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100);
+			Global.x = Global.zero && (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100);
+			Global.x = Global.zero && (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100);
+			Global.x = Global.zero && (Count Of(Filtered Array(Global.arr, Current Array Element > 10)) > 100);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O3 condition 0")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 0")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 1")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 1")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 2")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 2")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 3")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 3")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 4")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 4")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 5")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 5")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 6")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 6")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 7")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 7")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 8")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 8")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 9")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 9")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 10")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 10")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 11")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 11")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 12")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 12")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 13")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 13")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 14")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 14")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 15")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 15")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 16")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 16")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 17")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 17")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 18")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 18")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 19")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 19")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 20")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 20")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 21")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 21")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 22")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 22")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 23")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 23")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 24")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 24")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 25")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 25")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 26")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 26")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 27")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 27")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 28")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 28")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 29")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 29")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 30")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 30")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 31")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 31")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 32")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 32")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 33")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 33")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 34")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 34")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 35")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 35")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 36")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 36")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 37")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 37")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 38")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 38")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 39")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 39")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 40")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 40")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 41")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 41")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 42")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 42")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 43")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 43")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 44")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 44")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 45")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 45")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 46")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 46")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 47")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 47")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 48")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 48")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 49")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 49")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 50")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 50")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 51")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 51")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 52")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 52")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 53")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 53")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 54")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 54")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 55")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 55")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 56")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 56")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 57")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 57")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 58")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 58")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 59")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 59")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 60")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 60")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 61")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 61")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 62")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 62")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 63")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 63")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 64")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 64")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 65")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 65")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 66")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 66")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 67")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 67")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 68")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 68")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 69")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 69")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 70")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 70")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 71")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 71")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 72")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 72")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 73")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 73")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 74")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 74")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 75")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 75")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 76")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 76")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 77")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 77")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 78")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 78")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 79")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 79")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 80")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 80")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 81")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 81")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 82")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 82")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 83")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 83")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 84")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 84")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 85")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 85")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 86")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 86")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 87")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 87")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 88")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 88")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 89")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 89")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 90")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 90")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 91")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 91")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 92")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 92")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 93")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 93")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 94")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 94")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 95")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 95")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 96")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 96")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 97")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 97")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 98")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 98")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 99")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 99")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 100")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 100")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 101")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 101")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 102")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 102")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 103")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 103")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 104")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 104")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 105")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 105")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 106")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 106")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 107")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 107")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 108")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 108")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 109")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 109")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 110")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 110")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 111")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 111")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 112")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 112")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 113")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 113")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 114")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 114")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 115")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 115")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 116")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 116")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 117")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 117")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 118")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 118")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 119")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 119")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 120")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 120")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 121")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 121")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 122")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 122")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 123")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 123")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 124")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 124")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 125")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 125")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 126")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 126")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 127")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 127")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 128")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 128")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 129")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 129")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 130")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 130")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 131")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 131")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 132")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 132")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 133")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 133")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 134")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 134")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O3 condition 135")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 1;
+		All;
+	}
+
+	conditions
+	{
+		Hero Of(Event Player) == Hero(Ana);
+	}
+}
+
+rule("O3 filter 135")
+{
+	event
+	{
+		Ongoing - Each Player;
+		Team 2;
+		Ana;
+	}
+}
+
+rule("O4 A")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.gk == 13;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 17, 1);
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O4 B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 14;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 17, 1);
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+			Global.x = Global.a + Global.b;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O6 A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 17;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 4, 1);
+			Global.cnt6 = 0;
+			For Global Variable(j6, 0, 20, 1);
+				If(Global.arr[Global.j6] > 10);
+					Global.cnt6 += 1;
+				End;
+			End;
+			Global.cnt6 = 0;
+			For Global Variable(j6, 0, 20, 1);
+				If(Global.arr[Global.j6] > 10);
+					Global.cnt6 += 1;
+				End;
+			End;
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O6 B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 18;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 4, 1);
+			Global.cnt6 = Count Of(Filtered Array(Global.arr, Current Array Element > 10));
+			Global.cnt6 = Count Of(Filtered Array(Global.arr, Current Array Element > 10));
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O7 A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 21;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 17, 1);
+			Start Scaling Player(Global.bots, 1, True);
+			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
+			Start Scaling Player(Global.bots, 1, True);
+			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
+			Start Scaling Player(Global.bots, 1, True);
+			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
+			Start Scaling Player(Global.bots, 1, True);
+			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
+			Start Scaling Player(Global.bots, 1, True);
+			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
+			Start Scaling Player(Global.bots, 1, True);
+			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
+			Start Scaling Player(Global.bots, 1, True);
+			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
+			Start Scaling Player(Global.bots, 1, True);
+			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O7 B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 22;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 17, 1);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O9 A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 29;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 40, 1);
+			Global.x = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+			Global.x = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+			Global.x = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+			Global.x = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+			Global.x = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+			Global.x = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+			Global.x = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+			Global.x = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O9 B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 30;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 40, 1);
+			Global.x = All Living Players(All Teams);
+			Global.x = All Living Players(All Teams);
+			Global.x = All Living Players(All Teams);
+			Global.x = All Living Players(All Teams);
+			Global.x = All Living Players(All Teams);
+			Global.x = All Living Players(All Teams);
+			Global.x = All Living Players(All Teams);
+			Global.x = All Living Players(All Teams);
+		End;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O10 A")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 33;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 62, 1);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+		End;
+		Global.ar10 = Empty Array;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
+
+rule("O10 B")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.gk == 34;
+	}
+
+	actions
+	{
+		For Global Variable(i, 0, 62, 1);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+			Modify Global Variable(ar10, Append To Array, Global.i);
+		End;
+		Global.ar10 = Empty Array;
+		Wait(0.016, Ignore Condition);
+		Loop If Condition Is True;
+	}
+}
