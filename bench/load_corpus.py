@@ -69,7 +69,7 @@ def compile_to(o: str, src: Path, out: Path, flag: str | None) -> str | None:
     args = [o, "compile", str(src), "-o", str(out)]
     if flag:
         args += ["--experimental", flag]
-    r = subprocess.run(args, capture_output=True, text=True, timeout=900)
+    r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
     return None if r.returncode == 0 else (r.stderr.strip().splitlines() or ["failed"])[-1]
 
 
@@ -77,7 +77,7 @@ def work(o: str, ow: Path, seconds: int) -> float | None:
     """Simulated actions + values a second, summed over the scenarios."""
     r = subprocess.run(
         [o, "cost", str(ow), "--seconds", str(seconds)],
-        capture_output=True, text=True, timeout=900,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900,
     )
     if r.returncode != 0:
         return None
@@ -121,7 +121,7 @@ def main() -> None:
             if row["changed"]:
                 r = subprocess.run(
                     [o, "compare", str(base), str(flagged), "--seconds", str(a.seconds)],
-                    capture_output=True, text=True, timeout=1800,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800,
                 )
                 row["same"] = r.returncode == 0
                 if not row["same"]:
