@@ -54,20 +54,22 @@ fn split_if(s: Stmt, rest: Vec<Stmt>, cont: ActionId) -> (Stmt, bool) {
     else {
         unreachable!("split_if is only called on If")
     };
-    let (rest, rest_falls) = seq(rest, cont);
     let conds: Vec<_> = elifs.iter().map(|(c, _)| *c).collect();
     let bodies = std::iter::once(then)
         .chain(elifs.into_iter().map(|(_, b)| b))
         // A missing else falls through.
         .chain(std::iter::once(els.unwrap_or_default()));
     let mut falls = false;
+    // `if c { a } else { b } rest` is `if c { a rest } else { b rest }`.
+    // `rest` joins each branch before that branch is rewritten, so an `if`
+    // nested in `a` that continues on one path gets `rest` only on the
+    // paths that fall through. Appending `rest` after the rewritten branch
+    // would run it after the nested `continue` too.
     let mut branches: Vec<Vec<Stmt>> = bodies
-        .map(|b| {
-            let (mut b, f) = seq(b, cont);
-            if f {
-                b.extend(rest.iter().cloned());
-                falls |= rest_falls;
-            }
+        .map(|mut b| {
+            b.extend(rest.iter().cloned());
+            let (b, f) = seq(b, cont);
+            falls |= f;
             b
         })
         .collect();

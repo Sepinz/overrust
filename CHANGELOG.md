@@ -141,8 +141,10 @@ applies (inlined calls evaluated in Rust's order, `inline-locals`).
   `g + bump()`, where `bump` changes `g`, used the new `g` on the left,
   and `cond && f()`, `if c { f() } else { x }` and `match` arms ran `f`
   even when not taken. Expressions are now evaluated as in Rust (see
-  "Evaluation order" in the language guide). Programs without such calls
-  compile exactly as before.
+  "Evaluation order" in the language guide). Arguments the game keeps
+  evaluating (HUDs, effects, `chase_*`, `wait_until`) are left as live
+  reads, as before. Programs without such calls compile exactly as
+  before.
   Subroutine arguments, named arguments and struct literal fields
   (`Pair { a: g, b: bump() }`) are evaluated in the order written too.
 * **An expression function reading a random argument twice** drew it
@@ -178,6 +180,10 @@ applies (inlined calls evaluated in Rust's order, `inline-locals`).
 * **`for i in 0..n step k {}` did not parse**: `k {}` was read as a struct
   literal. The step, like the range, cannot be a bare struct literal.
   Found by the mutation fuzzer through a decompiled program.
+* **`continue` in an `if` inside another branch ran the rest of the loop
+  body anyway.** In `match k { 0 => {} _ => { if c { continue; } } }
+  rest`, and likewise for an `if` nested in an `if` or `else`, `rest` ran
+  after the `continue`.
 
 ### Known limitations
 

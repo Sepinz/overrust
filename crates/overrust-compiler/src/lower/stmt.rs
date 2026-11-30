@@ -79,7 +79,11 @@ impl<'a> Lowerer<'a> {
     pub fn stmt(&mut self, s: &overrust_syntax::ast::Stmt) {
         let at = self.origin_at(s.span);
         let outer = std::mem::replace(&mut self.cur_src, at);
+        // A statement inside a live argument (an inlined body) runs once,
+        // in Rust order: settling applies again.
+        let live = std::mem::take(&mut self.live_args);
         self.stmt_at(s);
+        self.live_args = live;
         self.cur_src = outer;
     }
 

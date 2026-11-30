@@ -157,7 +157,16 @@ fn difference(a: &Outcome, b: &Outcome, vars: &[String]) -> Option<String> {
 }
 
 fn variants() -> Vec<(String, Options)> {
-    let mut v = vec![("optimised".to_string(), Options::default())];
+    let mut v = vec![
+        ("optimised".to_string(), Options::default()),
+        (
+            "unoptimised, shared locals".to_string(),
+            Options {
+                optimize: false,
+                ..Options::default()
+            },
+        ),
+    ];
     for (name, _, _) in FLAGS {
         let mut x = Experimental::default();
         x.enable(name);
@@ -220,8 +229,11 @@ fn optimisations_do_not_change_behaviour() {
             continue;
         }
         let name = p.display().to_string();
+        // Every local in a variable of its own: each variant must agree,
+        // which also checks the live ranges slot sharing relies on.
         let reference = Options {
             optimize: false,
+            isolate_locals: true,
             ..Options::default()
         };
         let Some(text) = compile_str("a.ovr", &src, reference).0.output else {
