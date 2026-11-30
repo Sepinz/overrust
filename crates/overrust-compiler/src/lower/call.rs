@@ -190,7 +190,12 @@ impl<'a> Lowerer<'a> {
                 let expected = Type::from_catalog(f.params[0].ty);
                 self.note_callee(method.span, callee);
                 let r = self.expr(recv, Some(expected));
-                return self.catalog_call(callee, Some(r), args, span, method.span, stmt);
+                let arr_ty = r.1;
+                let out = self.catalog_call(callee, Some(r), args, span, method.span, stmt);
+                if matches!(m.as_str(), "with" | "without") {
+                    return out.map(|(e, t)| (self.one_element_arg(e, arr_ty), t));
+                }
+                return out;
             }
         }
         let (_, rt) = self.expr(recv, None);
@@ -1047,6 +1052,22 @@ impl<'a> Lowerer<'a> {
     /// `Append To Array` and `Remove From Array By Value` take an array
     /// argument as its elements: an array pushed onto an array of arrays
     /// is wrapped, so it is one element, as `Vec::push` adds one.
+    /// `a.with(row)` / `a.without(row)` on an array of arrays: the row is
+    /// one element (as `one_element` makes it for `push` and `remove`).
+    fn one_element_arg(&mut self, e: ExprId, arr_ty: Type) -> ExprId {
+        if arr_ty.depth < 2 {
+            return e;
+        }
+        let Expr::Value(f, args) = self.b.get(e).clone() else {
+            return e;
+        };
+        let [a, v] = args[..] else {
+            return e;
+        };
+        let wrapped = self.b.value(self.sp.array, &[v]);
+        self.b.value(f, &[a, wrapped])
+    }
+
     pub(crate) fn one_element(&mut self, op: &str, arr_ty: Type, v: ExprId) -> ExprId {
         if op != "RemoveFromArrayByIndex" && arr_ty.depth >= 2 {
             self.b.value(self.sp.array, &[v])

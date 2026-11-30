@@ -230,3 +230,25 @@ rule "other" {
 }
 "#);
 }
+
+/// `with` and `without` on an array of arrays take the row as one element,
+/// as `push` and `remove` do (`Append To Array` flattens an array).
+#[test]
+fn with_and_without_on_an_array_of_arrays_take_one_row() {
+    run(r#"
+global grid: Array<Array<Number>> = [];
+global more: Array<Array<Number>> = [];
+global row: Array<Number> = [];
+rule "t" {
+    one = 1;
+    row = [5, one];
+    grid = [[1, 2]];
+    more = grid.with(row);
+    check(more.len() == 2, "with len");
+    check(more[1][1] == 1, "with row");
+    more = more.without(row);
+    check(more.len() == 1, "without len");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+"#);
+}
