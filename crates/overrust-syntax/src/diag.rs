@@ -78,19 +78,51 @@ impl Diagnostic {
     }
 }
 
+/// Distinct diagnostics of one severity kept before the rest are dropped:
+/// pathological input (a million bad lines) must not flood the output or
+/// fill memory. Repeats of a kept diagnostic do not count, since `dedup`
+/// removes them later.
+pub const MAX_PER_SEVERITY: usize = 1000;
+
 /// Accumulates diagnostics. Cheap to create; append-only.
 #[derive(Default, Debug)]
 pub struct Diagnostics {
     pub list: Vec<Diagnostic>,
+    /// Distinct diagnostics kept, by severity (note, warning, error).
+    kept: [usize; 3],
+    seen: std::collections::HashSet<(&'static str, u32, u32, String)>,
 }
 
 impl Diagnostics {
     pub fn new() -> Self {
         Self::default()
     }
-    #[inline]
+    /// Adds `d`, unless `MAX_PER_SEVERITY` distinct diagnostics of its
+    /// severity are already kept: then the first one over is replaced by
+    /// E0119 (or W0119) saying reporting stopped, and the rest are dropped.
+    /// An error is never dropped silently, so `has_errors` stays true.
     pub fn push(&mut self, d: Diagnostic) {
-        self.list.push(d);
+        let k = match d.severity {
+            Severity::Note => 0,
+            Severity::Warning => 1,
+            Severity::Error => 2,
+        };
+        let key = (d.code, d.span.lo, d.span.hi, d.message.clone());
+        if self.kept[k] < MAX_PER_SEVERITY {
+            if self.seen.insert(key) {
+                self.kept[k] += 1;
+            }
+            self.list.push(d);
+        } else if self.seen.contains(&key) {
+            self.list.push(d);
+        } else if self.kept[k] == MAX_PER_SEVERITY {
+            self.kept[k] += 1;
+            let what = ["notes", "warnings", "errors"][k];
+            let code = ["", "W0119", "E0119"][k];
+            let msg = format!("too many {what}; stopped reporting after {MAX_PER_SEVERITY}");
+            self.list
+                .push(Diagnostic::new(d.severity, code, msg, d.span));
+        }
     }
     pub fn error(&mut self, code: &'static str, msg: impl Into<String>, span: Span) {
         self.push(Diagnostic::error(code, msg, span));
@@ -111,7 +143,9 @@ impl Diagnostics {
             .count()
     }
     pub fn extend(&mut self, other: Diagnostics) {
-        self.list.extend(other.list);
+        for d in other.list {
+            self.push(d);
+        }
     }
     /// Removes repeated diagnostics (same code, span and message), keeping
     /// the first. Inlining reports an error once per call site otherwise.
@@ -227,7 +261,9 @@ pub fn render(d: &Diagnostic, sm: &SourceMap, opts: RenderOptions) -> String {
     by_line.sort_by_key(|x| (x.0, x.1));
 
     let mut last_line: Option<usize> = None;
+    let mut shown = (0, 0);
     for &(l, c, e, msg, primary) in &by_line {
+        let line_text = file.line_text(l);
         if last_line != Some(l) {
             if let Some(prev) = last_line
                 && l > prev + 1
@@ -235,13 +271,25 @@ pub fn render(d: &Diagnostic, sm: &SourceMap, opts: RenderOptions) -> String {
                 st.wrap("1;34", "...", &mut out);
                 out.push('\n');
             }
+            // The first span on a line has the smallest column.
+            shown = window(line_text, c);
             st.wrap("1;34", &format!("{:>gw$} | ", l + 1), &mut out);
-            let _ = writeln!(out, "{}", expand_tabs(file.line_text(l)));
+            let (ws, we) = shown;
+            let cut_before = if ws > 0 { "..." } else { "" };
+            let cut_after = if we < line_text.len() { "..." } else { "" };
+            let _ = writeln!(
+                out,
+                "{cut_before}{}{cut_after}",
+                expand_tabs(&line_text[ws..we])
+            );
         }
         last_line = Some(l);
-        let line_text = file.line_text(l);
-        let col = display_width(&line_text[..c.min(line_text.len())]);
-        let width = display_width(line_text.get(c..e.min(line_text.len())).unwrap_or(" ")).max(1);
+        let (ws, we) = shown;
+        let lead = if ws > 0 { 3 } else { 0 };
+        let c = floor_boundary(line_text, c.clamp(ws, we));
+        let e = floor_boundary(line_text, e.clamp(c, we));
+        let col = lead + display_width(&line_text[ws..c]);
+        let width = display_width(line_text.get(c..e).unwrap_or(" ")).max(1);
         st.wrap("1;34", &format!("{pad} | "), &mut out);
         out.push_str(&" ".repeat(col));
         let (ch, color) = if primary {
@@ -273,6 +321,36 @@ pub fn render(d: &Diagnostic, sm: &SourceMap, opts: RenderOptions) -> String {
         let _ = writeln!(out, ": {h}");
     }
     out
+}
+
+/// Characters of a source line a snippet shows. A longer line (minified or
+/// generated input) is cut to a window around the first span on it, so one
+/// diagnostic never prints megabytes.
+const MAX_SHOWN: usize = 160;
+
+/// The byte range of `line` a snippet shows when its first span starts at
+/// byte `c`: the whole line, or `MAX_SHOWN` characters from a little before
+/// `c`.
+fn window(line: &str, c: usize) -> (usize, usize) {
+    if line.len() <= MAX_SHOWN || line.chars().count() <= MAX_SHOWN {
+        return (0, line.len());
+    }
+    let c = floor_boundary(line, c.min(line.len()));
+    let start = line[..c].char_indices().rev().nth(39).map_or(0, |(i, _)| i);
+    let end = line[start..]
+        .char_indices()
+        .nth(MAX_SHOWN)
+        .map_or(line.len(), |(i, _)| start + i);
+    (start, end)
+}
+
+/// The largest character boundary of `s` at or before byte `i`.
+fn floor_boundary(s: &str, mut i: usize) -> usize {
+    i = i.min(s.len());
+    while !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
 }
 
 fn expand_tabs(s: &str) -> String {
@@ -385,6 +463,61 @@ mod tests {
             s,
             "error[E0201]: unknown function `foo`\n --> main.ovr:2:5\n  |\n2 |     foo(1);\n  |     ^^^ not found\n  |\n  = help: did you mean `floor`?\n"
         );
+    }
+
+    /// A diagnostic on a line of megabytes (minified or generated input)
+    /// shows a window of it around the span, not the whole line.
+    #[test]
+    fn a_long_line_is_cut_around_the_span() {
+        let mut sm = SourceMap::new();
+        let line = format!("{}é?{}", "a".repeat(100_000), "b".repeat(100_000));
+        let f = sm.add("main.ovr", &line);
+        let at = sm.file(f).base + 100_002;
+        let d = Diagnostic::error("E0109", "expected expression", Span::new(at, at + 1));
+        let s = render(&d, &sm, RenderOptions::default());
+        assert!(s.len() < 600, "{s}");
+        let shown = s.lines().nth(3).unwrap();
+        assert!(
+            shown.starts_with("1 | ...") && shown.ends_with("..."),
+            "{s}"
+        );
+        // The caret is under the `?`.
+        let caret = s.lines().nth(4).unwrap();
+        assert_eq!(
+            caret.find('^').unwrap() - 4,
+            shown[4..].chars().position(|c| c == '?').unwrap(),
+            "{s}"
+        );
+        // A short line is shown whole, as before.
+        let f = sm.add("b.ovr", "let x = ;");
+        let at = sm.file(f).base + 8;
+        let d = Diagnostic::error("E0109", "expected expression", Span::new(at, at + 1));
+        let s = render(&d, &sm, RenderOptions::default());
+        assert!(s.contains("1 | let x = ;\n  |         ^"), "{s}");
+    }
+
+    /// A million distinct errors keep the first `MAX_PER_SEVERITY` and say
+    /// reporting stopped; repeats of a kept one do not count, and an error
+    /// is never hidden by warnings.
+    #[test]
+    fn diagnostics_stop_after_a_limit() {
+        let mut d = Diagnostics::new();
+        for i in 0..5_000u32 {
+            d.push(Diagnostic::warning("W0108", "unused", Span::new(i, i + 1)));
+        }
+        for i in 0..1_000_000u32 {
+            d.push(Diagnostic::error("E0201", "unknown", Span::new(i, i + 1)));
+        }
+        assert!(d.has_errors());
+        assert_eq!(d.error_count(), MAX_PER_SEVERITY + 1);
+        assert_eq!(d.warning_count(), MAX_PER_SEVERITY + 1);
+        assert!(d.list.iter().any(|x| x.code == "E0119"));
+        assert!(d.list.iter().any(|x| x.code == "W0119"));
+        // A repeat of a kept error is still recorded (dedup removes it).
+        d.push(Diagnostic::error("E0201", "unknown", Span::new(3, 4)));
+        assert_eq!(d.error_count(), MAX_PER_SEVERITY + 2);
+        d.dedup();
+        assert_eq!(d.error_count(), MAX_PER_SEVERITY + 1);
     }
 
     #[test]

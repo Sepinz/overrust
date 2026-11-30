@@ -324,6 +324,19 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
 
 ### Fixed
 
+* **Pathological input no longer crashes or runs away** (pre-1.0 audit).
+  The tool runs on a 512 MiB stack, so deep input (a 400 KB string, a
+  20,000-operand condition) gets a diagnostic instead of a stack
+  overflow. Strings over 65,536 characters, array literals over 10,000
+  elements, calls over 10,000 arguments and names over 1,024 bytes are
+  E0118 (a 10 MB string took minutes, a million-element array never
+  finished, `format!` with 100,000 arguments used over 4 GB). OverPy
+  expressions nest at most 256 deep (E0104; 500,000 parentheses
+  overflowed the stack). At most 1,000 errors and 1,000 warnings are
+  reported (E0119, W0119), and a diagnostic on a very long line shows a
+  window of it: five megabytes of garbage on one line printed 265 MB.
+  A closed output pipe (`overrust fmt - | head`) ends quietly with code 2.
+
 * **`push` of an array onto an array of arrays** appended its elements one
   by one (`grid.push(row)` on `[[1, 2]]` gave length 3, not 2), because
   `Append To Array` flattens an array argument. The pushed array is now
