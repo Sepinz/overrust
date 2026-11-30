@@ -1,0 +1,68 @@
+//! Arguments the game keeps evaluating stay live reads with v0.3's
+//! subroutine calls and structs, run in the simulator in every
+//! optimisation mode (tests/simulate.rs). Each check is worked out by
+//! hand.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+struct Pt {
+    x: Number,
+    y: Number,
+}
+
+global p: Pt = Pt { x: 0, y: 0 };
+global score: Number = 0;
+global a: Number = 0;
+global b: Number = 0;
+global c: Number = 0;
+global hits: Number = 0;
+
+const EXPECTED: Number = 4;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+#[subroutine]
+fn one() -> Number {
+    hits += 1;
+    1
+}
+
+#[subroutine]
+fn twice(n: Number) -> Number {
+    n * 2
+}
+
+rule "Live" {
+    wait(0.016);
+    chase_global_var_at_rate(a, score + one(), 1000, ChaseRateReevaluation::DestinationAndRate);
+    chase_global_var_at_rate(b, p.x + twice(3), 1000, ChaseRateReevaluation::DestinationAndRate);
+    chase_global_var_at_rate(c, p.y + 0, 1000, ChaseRateReevaluation::DestinationAndRate);
+    wait(0.1);
+    score = 40;
+    p.x = 10;
+    p = Pt { x: 10, y: 7 };
+    wait(0.5);
+    check(a == 41, "a subroutine result beside a live read");
+    check(b == 16, "a struct field beside a subroutine call with an argument");
+    check(c == 7, "a struct field replaced whole");
+    check(hits == 1, "the subroutine ran once");
+    stop_chasing_global_var(a);
+    stop_chasing_global_var(b);
+    stop_chasing_global_var(c);
+}
+
+rule "Report" {
+    wait(1);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

@@ -243,10 +243,35 @@ see "Needs in-game verification"._
 * Against Rust's semantics: `tests/differential.rs` generates random
   two-rule programs (assignments whose index and value call functions,
   arrays copied and changed, `for` over arrays the body changes,
-  functions that change globals, waits between rules) and runs each the
-  way Rust would in a model interpreter; the simulator must show the same
-  values in every optimisation mode. 5,000 programs pass; the build
-  before these fixes failed about one program in seven.
+  functions that change globals, waits between rules, `break` and
+  `continue` in nested branches, `loop`, subroutine calls, `match`
+  expressions, 2D arrays, closures, `*`/`min`/`max`/`abs`, and player
+  rules on player variables) and runs each the way Rust would in a model
+  interpreter; the simulator must show the same values in every
+  optimisation mode and with every local in a variable of its own.
+  40,000 programs pass; the build before the first fixes failed about
+  one program in seven, and the build before the nested `continue` fix
+  fails 8 of 2,000. A failing program is reduced automatically to a
+  small one that fails the same way. Each program is also compiled with
+  every combination of the default passes (`--no-opt`) and each
+  experimental flag alone.
+* Rule conditions: `tests/conditions.rs` generates programs whose `when`
+  conditions (comparisons, `&&`/`||`/`!`, `min`/`max`/`abs`, inlined
+  functions, array closures; global and player rules; `AbortWhenFalse`
+  and `RestartWhenTrue` waits) watch globals a driver rule changes over
+  time. When a rule fires depends on the game's scheduling, so the oracle
+  is the reference build (unoptimised, every local in its own variable):
+  every mode must report the same firings and values. 20,000 programs
+  pass; a planted fault in `&&` splitting is caught and reduced to a
+  24-line program.
+* Slot sharing is checked against `Options::isolate_locals` (every local
+  in a variable of its own): the corpus must behave the same in every
+  mode. A colouring that shares a live slot fails 139 of 200 random
+  programs and `checks.ovr`.
+* Arguments the game keeps evaluating (HUDs, effects, `chase_*`,
+  `wait_until`) are checked to stay live reads
+  (`tests/behaviour/live.ovr`), and nested `continue` and `break`
+  against hand-computed values (`tests/behaviour/control.ovr`).
 * `for global i in a..b` and `for p.i in a..b` count in a declared
   variable; `e as T` casts; `r#loop()` names keyword-named actions.
 * Tests: unit tests, golden tests (programs, experimental output, pinning,

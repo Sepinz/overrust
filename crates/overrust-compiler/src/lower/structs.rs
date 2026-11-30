@@ -678,9 +678,10 @@ impl<'a> Lowerer<'a> {
 
     /// Copies `e` into a new local now (unless it keeps its value
     /// anyway), so that statements emitted before it is used cannot change
-    /// it: a later operand that calls a subroutine runs first.
+    /// it: a later operand that calls a subroutine runs first. Not inside
+    /// an argument the game keeps evaluating, which stays a live read.
     pub(crate) fn snapshot(&mut self, e: ExprId, ty: Type) -> ExprId {
-        if self.in_condition || self.keeps_value(e) {
+        if self.in_condition || self.live_args > 0 || self.keeps_value(e) {
             return e;
         }
         self.force_snapshot(e, ty)
@@ -714,6 +715,7 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn copy_before(&mut self, e: ExprId, ty: Type, h: Hazard) -> ExprId {
         match h {
             Hazard::None => e,
+            _ if self.live_args > 0 => e,
             Hazard::Calls => self.snapshot(e, ty),
             Hazard::Mutates if self.in_condition => e,
             Hazard::Mutates => self.force_snapshot(e, ty),

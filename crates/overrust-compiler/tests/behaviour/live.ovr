@@ -1,0 +1,79 @@
+//! Arguments the game keeps evaluating stay live reads, run in the
+//! simulator in every optimisation mode (tests/simulate.rs). A call in
+//! such an argument whose body runs statements must not freeze the other
+//! operands into a temporary; the body's own statements still run in
+//! Rust order. Each check is worked out by hand.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global score: Number = 0;
+global y: Number = 0;
+global z: Number = 0;
+global g: Number = 0;
+global v: Number = 0;
+global hits: Number = 0;
+global done_at: Number = 0;
+
+const EXPECTED: Number = 4;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+#[subroutine]
+fn sub() {
+    hits += 1;
+}
+
+/// Runs a statement that changes no variable the argument reads.
+fn kick() -> Number {
+    start_rule(sub, StartRuleBehavior::RestartRule);
+    0
+}
+
+fn bump() -> Number {
+    g += 1;
+    g
+}
+
+/// A body with an ordered statement of its own: `g` is read before `bump`.
+fn ordered() -> Number {
+    v = g + bump();
+    0
+}
+
+rule "Live" {
+    wait(0.016);
+    chase_global_var_at_rate(y, score + kick(), 1000, ChaseRateReevaluation::DestinationAndRate);
+    g = 1;
+    chase_global_var_at_rate(z, score + ordered(), 1000, ChaseRateReevaluation::DestinationAndRate);
+    wait(0.1);
+    score = 50;
+    wait(0.5);
+    check(y == 50, "a chase destination stays live");
+    check(z == 50, "a chase destination with an ordered body stays live");
+    check(v == 3, "the body's statements run in Rust order");
+    check(done_at > 0 && done_at < 1, "a wait_until condition stays live");
+    stop_chasing_global_var(y);
+    stop_chasing_global_var(z);
+}
+
+rule "Waiter" {
+    wait(0.016);
+    wait_until(score + kick() > 5, 3);
+    done_at = total_time_elapsed();
+}
+
+rule "Report" {
+    wait(1);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}
