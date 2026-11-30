@@ -168,7 +168,9 @@ in the test corpus, optimised and not, tests included).
   and `.txt` files (by absolute path, so a path is never read as an
   option), source text is capped at 4 MB and written to a private folder
   the call cleans up, and an internal error ends the call, not the
-  server.
+  server. A message line is read up to 64 MiB and the rest of a longer
+  one dropped, and a line that is too long or not UTF-8 is answered with
+  an error while the session goes on.
 
 ## [0.4.0] - 2026-11-30
 
@@ -432,6 +434,9 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
   reported (E0119, W0119), and a diagnostic on a very long line shows a
   window of it: five megabytes of garbage on one line printed 265 MB.
   A closed output pipe (`overrust fmt - | head`) ends quietly with code 2.
+  The language server keeps at most 4 KB of a header line, so a line
+  without end costs no memory, and a header that is not UTF-8 is ignored
+  instead of ending the session.
 
 * **`push` of an array onto an array of arrays** appended its elements one
   by one (`grid.push(row)` on `[[1, 2]]` gave length 3, not 2), because
