@@ -62,6 +62,12 @@ pub(crate) fn unreadable(d: &overrust_syntax::Diagnostics) -> String {
     format!("the compiled program could not be read back{why}")
 }
 
+/// Colour diagnostics when stderr is a terminal, unless `NO_COLOR` is set
+/// to a non-empty value (no-color.org).
+pub(crate) fn auto_color() -> bool {
+    std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty()) && std::io::stderr().is_terminal()
+}
+
 fn real_main() -> ExitCode {
     match parse_args(std::env::args().skip(1)) {
         Ok(Parsed::Run(a)) => run(&a),
@@ -524,7 +530,7 @@ fn migrate(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCod
     let mut diags = overrust_syntax::Diagnostics::new();
     let mut load = overrust_compiler::overpy::disk_loader();
     let prog = overrust_compiler::overpy::compile(&mut sm, root, input, &mut load, &mut diags);
-    let color = std::io::stderr().is_terminal();
+    let color = auto_color();
     for x in &diags.list {
         eprintln!("{}", render(x, &sm, RenderOptions { color }));
     }
@@ -566,7 +572,7 @@ fn decompile(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitC
     let d = overrust_compiler::decompile::decompile_workshop(&text);
     let mut sm = SourceMap::new();
     sm.add(input.to_string_lossy().into_owned(), text);
-    let color = std::io::stderr().is_terminal();
+    let color = auto_color();
     for x in &d.diags.list {
         eprintln!("{}", render(x, &sm, RenderOptions { color }));
     }
@@ -696,7 +702,7 @@ fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
             Err(FormatError::Syntax(d)) => {
                 let mut sm = SourceMap::new();
                 sm.add(path.to_string_lossy().into_owned(), src);
-                let color = std::io::stderr().is_terminal();
+                let color = auto_color();
                 for d in d.list.iter().filter(|d| d.severity == Severity::Error) {
                     eprintln!("{}", render(d, &sm, RenderOptions { color }));
                 }
@@ -816,9 +822,7 @@ fn plural(n: usize) -> &'static str {
 }
 
 fn report(c: &Compilation, sm: &SourceMap, args: &Args) {
-    let color = args
-        .color
-        .unwrap_or_else(|| std::io::stderr().is_terminal());
+    let color = args.color.unwrap_or_else(auto_color);
     let mut err = std::io::stderr().lock();
     let mut list: Vec<_> = c
         .diags

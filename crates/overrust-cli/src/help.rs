@@ -65,7 +65,7 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           `all`; see `overrust --experimental help`)
     --locked              Fail instead of changing overrust.lock (for CI)
     --offline             Fail instead of fetching packages
-    --color <WHEN>        auto | always | never (default: auto)
+    --color <WHEN>        auto | always | never (default: auto; NO_COLOR turns auto off)
     --message-format <F>  human (default) or json: one JSON object per
                           diagnostic and line on stderr
     -q, --quiet           Suppress warnings
