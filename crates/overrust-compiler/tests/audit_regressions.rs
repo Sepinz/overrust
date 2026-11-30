@@ -318,5 +318,9 @@ fn a_loop_over_rejoining_calls_is_analysed_once_per_function() {
     let start = std::time::Instant::now();
     let (c, _) = compile_str("t.ovr", &text, Options::default());
     assert!(start.elapsed().as_secs() < 5, "took {:?}", start.elapsed());
-    assert!(c.diags.list.iter().any(|d| d.code == "E0501"), "{:?}", c.diags.list);
+    assert!(
+        c.diags.list.iter().any(|d| d.code == "E0501"),
+        "{:?}",
+        c.diags.list
+    );
 }
