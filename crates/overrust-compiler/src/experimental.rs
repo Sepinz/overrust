@@ -30,7 +30,7 @@ pub struct Experimental {
     /// Fold number arithmetic whose result is exact in 32-bit precision
     /// only (A16).
     pub f32_fold: bool,
-    /// Order the operands of pure `And`/`Or` values cheapest-and-most-decisive first (v0.9).
+    /// Order the operands of pure Bool `And`/`Or` chains cheapest first (v0.9).
     pub operand_order: bool,
     /// Move hero, team and slot conditions of `Each Player` rules into the event filter (v0.9).
     pub event_filter: bool,
@@ -73,7 +73,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "operand-order",
         "A21, load O2",
-        "order the operands of pure `And`/`Or` values cheapest-and-most-decisive first",
+        "order the operands of pure Bool `And`/`Or` chains cheapest first, by a static estimate",
     ),
     (
         "event-filter",
@@ -103,7 +103,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "living-players",
         "A26, load O9",
-        "write `Filtered Array(All Players(t), Is Alive(..))` as `All Living Players(t)`",
+        "write `Filtered Array(All Players(t), Is Alive(..))` as `All Living Players(t)`, and the dead, on-objective and hero forms",
     ),
     (
         "inspector-off",
@@ -144,7 +144,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "operand-order",
-        "Behaviour is unchanged whatever the game does. The saving assumes the game stops evaluating `And` at a false operand and `Or` at a true one inside values as well as rule conditions (A21), and is not yet seen on the game's own load reading (load experiment O2).",
+        "Behaviour is unchanged whatever the game does (only Bool operands that draw no random value move). The order comes from a static estimate, not a measured price, and the saving assumes the game stops evaluating `And` at a false operand and `Or` at a true one inside values as well as rule conditions (A21); not yet seen on the game's own load reading (load experiment O2).",
     ),
     (
         "event-filter",
@@ -156,7 +156,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "loop-builtins",
-        "Same behaviour, checked by the simulator; the saving assumes the game's array values cost less per element than a loop's actions, which is not yet measured (load experiment O6).",
+        "Same behaviour, proved by the compiler and checked by the simulator, for the simple filter, map, count and any/all loops over an array of known type only. The saving assumes the game's array values cost less per element than a loop's actions, which is not yet measured (load experiment O6).",
     ),
     (
         "no-churn",
@@ -168,11 +168,11 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "living-players",
-        "Assumes both give the same players in the same order (A26), and that the built-in value is cheaper (load experiment O9).",
+        "Assumes the built-in lists (living, dead, on objective, not on objective, on a hero) give the same players in the same order as the filter (A26), and that the built-in value is cheaper (load experiment O9).",
     ),
     (
         "inspector-off",
-        "Changes nothing the players see; the in-game help says it reduces load, which is not yet seen on the game's own reading (load experiment O10).",
+        "Changes nothing the players see; left out of programs that log to the Inspector or switch its recording, and of test builds. The in-game help says it reduces load, which is not yet seen on the game's own reading (load experiment O10).",
     ),
 ];
 
