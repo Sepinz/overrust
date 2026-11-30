@@ -1,3 +1,17 @@
+settings
+{
+    main {
+        Description: "OverRust checks A15 to A17. Start it and read the lines after 2 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
 variables
 {
 	global:

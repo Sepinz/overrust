@@ -1,3 +1,17 @@
+settings
+{
+    main {
+        Description: "OverRust check E1. Nothing to run: open the Workshop and read the element count (43 or 53)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
 variables
 {
 	global:
