@@ -229,6 +229,12 @@ pub struct Lowerer<'a> {
     pub(super) frame: Src,
     /// Positions at which a yield (wait / subroutine call) was emitted.
     yields: Vec<u32>,
+    /// Above 0 while the arguments of an action the game keeps evaluating
+    /// are lowered (a HUD, an effect, `chase_*`, `wait_until`). Their reads
+    /// stay live, so [`Self::settle`] copies nothing into a temporary there.
+    /// Statements lowered meanwhile (an inlined body) run once, in order,
+    /// and set it back to 0 for themselves.
+    live_args: u32,
     lambda_depth: u32,
     /// Inside an inlined function that returns early: the local holding
     /// the result, if any. `return` stores into it and breaks out of the
@@ -379,6 +385,7 @@ fn lower_impl(
         cur_src: Src::NONE,
         frame: Src::NONE,
         yields: Vec::new(),
+        live_args: 0,
         lambda_depth: 0,
         fn_exit: None,
         extensions_on: ast

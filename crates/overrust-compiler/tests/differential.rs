@@ -69,6 +69,10 @@ enum E {
     Scale(Box<E>, i64),
     If(Box<B>, Box<E>, Box<E>),
     Call(usize, Vec<E>),
+    /// `match e { 0 => a, 1 => b, _ => c }`
+    Match(Box<E>, Box<E>, Box<E>, Box<E>),
+    /// `m[i][j]`, guarded: 0 when out of range.
+    Cell(String, usize, usize),
 }
 
 enum B {
@@ -109,6 +113,21 @@ enum S {
     For(String, i64, Vec<S>),
     Return(E),
     Wait,
+    /// `if b { break; }`
+    Break(B),
+    /// `if b { c += 1; continue; }`, counting the loop's counter `c` up
+    /// first when it has one.
+    Continue(B, Option<String>),
+    /// `let c = 0; loop { if c >= n { break; } body; c += 1; }`
+    Loop(String, i64, Vec<S>),
+    /// A call of the rule's subroutine `k`.
+    CallSub(usize),
+    /// `m = [a, b, ..]`
+    SetRows(String, Vec<A>),
+    /// `if m.len() > i { if m[i].len() > j { m[i][j] = e; } }`
+    SetCell(String, usize, usize, E),
+    /// `if m.len() > i { m[i].push(e); }`
+    PushRow(String, usize, E),
 }
 
 struct Func {
@@ -132,6 +151,16 @@ struct Ctx {
     calls: usize,
     in_fn: bool,
     in_loop: bool,
+    /// Inside a loop `break` and `continue` may leave: `Some(counter)`,
+    /// where `counter` is the `while`/`loop` counter `continue` must
+    /// count up first.
+    brk: Option<Option<String>>,
+    /// Subroutines it may call: `subs[..subs]`.
+    subs: usize,
+    in_sub: bool,
+    /// 2D arrays it may change, and only read.
+    grids: Vec<String>,
+    ro_grids: Vec<String>,
 }
 
 struct Gen<'a> {
@@ -160,14 +189,26 @@ impl Gen<'_> {
         if leaf {
             let vars = Self::readable(c);
             let arrs = Self::arrays(c);
-            return match self.r.below(6) {
+            let grids: Vec<String> = c.grids.iter().chain(&c.ro_grids).cloned().collect();
+            return match self.r.below(7) {
                 0 | 1 if !vars.is_empty() => E::Var(self.r.pick(&vars).clone()),
                 2 if !arrs.is_empty() => E::Len(self.r.pick(&arrs).clone()),
                 3 if !arrs.is_empty() => E::At(self.r.pick(&arrs).clone(), self.r.below(3)),
+                4 if !grids.is_empty() => E::Cell(
+                    self.r.pick(&grids).clone(),
+                    self.r.below(2),
+                    self.r.below(2),
+                ),
                 _ => E::Const(self.r.small()),
             };
         }
-        match self.r.below(7) {
+        match self.r.below(8) {
+            7 => E::Match(
+                Box::new(self.expr(c, d - 1)),
+                Box::new(self.expr(c, d - 1)),
+                Box::new(self.expr(c, d - 1)),
+                Box::new(self.expr(c, d - 1)),
+            ),
             0 | 1 => E::Bin(
                 Op::Add,
                 Box::new(self.expr(c, d - 1)),
@@ -224,7 +265,7 @@ impl Gen<'_> {
     }
 
     fn stmt(&mut self, c: &mut Ctx, d: u32) -> S {
-        let k = self.r.below(19);
+        let k = self.r.below(26);
         let nest = d > 0;
         match k {
             0 => {
@@ -292,6 +333,7 @@ impl Gen<'_> {
                 let mut inner = c.clone();
                 inner.ro.push(n.clone());
                 inner.in_loop = true;
+                inner.brk = Some(Some(n.clone()));
                 let body = self.block(&inner, 3, d - 1);
                 S::While(n, 1 + self.r.below(3) as i64, body)
             }
@@ -300,10 +342,11 @@ impl Gen<'_> {
                 let mut inner = c.clone();
                 inner.ro.push(n.clone());
                 inner.in_loop = true;
+                inner.brk = Some(None);
                 let body = self.block(&inner, 3, d - 1);
                 S::For(n, 1 + self.r.below(3) as i64, body)
             }
-            14 if c.in_fn && !c.in_loop => S::Return(self.expr(c, 2)),
+            14 if c.in_fn && !c.in_loop && !c.in_sub => S::Return(self.expr(c, 2)),
             15 if !c.in_fn => S::Wait,
             16 | 17 if !c.arrs.is_empty() => {
                 let v = self.r.pick(&c.arrs).clone();
@@ -321,8 +364,37 @@ impl Gen<'_> {
                 let mut inner = c.clone();
                 inner.ro.push(n.clone());
                 inner.in_loop = true;
+                inner.brk = Some(None);
                 let body = self.block(&inner, 3, d - 1);
                 S::ForIn(n, a, body)
+            }
+            19 if c.brk.is_some() => S::Break(self.cond(c, 2)),
+            20 if c.brk.is_some() => {
+                let counter = c.brk.clone().flatten();
+                S::Continue(self.cond(c, 2), counter)
+            }
+            21 if nest && !c.in_fn => {
+                let n = self.name("c");
+                let mut inner = c.clone();
+                inner.ro.push(n.clone());
+                inner.in_loop = true;
+                inner.brk = Some(Some(n.clone()));
+                let body = self.block(&inner, 3, d - 1);
+                S::Loop(n, 1 + self.r.below(3) as i64, body)
+            }
+            22 if c.subs > 0 => S::CallSub(self.r.below(c.subs)),
+            23 if !c.grids.is_empty() => {
+                let m = self.r.pick(&c.grids).clone();
+                let rows = (0..1 + self.r.below(2)).map(|_| self.array(c)).collect();
+                S::SetRows(m, rows)
+            }
+            24 if !c.grids.is_empty() => {
+                let m = self.r.pick(&c.grids).clone();
+                S::SetCell(m, self.r.below(2), self.r.below(2), self.expr(c, 2))
+            }
+            25 if !c.grids.is_empty() => {
+                let m = self.r.pick(&c.grids).clone();
+                S::PushRow(m, self.r.below(2), self.expr(c, 2))
             }
             _ => {
                 let e = self.expr(c, 2);
@@ -376,6 +448,22 @@ fn esrc(e: &E, p: &str, out: &mut String) {
             esrc(b, p, out);
             out.push_str(" })");
         }
+        E::Match(s, a, b, rest) => {
+            out.push_str("(match ");
+            esrc(s, p, out);
+            out.push_str(" { 0 => ");
+            esrc(a, p, out);
+            out.push_str(", 1 => ");
+            esrc(b, p, out);
+            out.push_str(", _ => ");
+            esrc(rest, p, out);
+            out.push_str(" })");
+        }
+        E::Cell(m, i, j) => write!(
+            out,
+            "(if {m}.len() > {i} {{ if {m}[{i}].len() > {j} {{ {m}[{i}][{j}] }} else {{ 0 }} }} else {{ 0 }})"
+        )
+        .unwrap(),
         E::Call(f, args) => {
             write!(out, "{p}f{f}(").unwrap();
             for (i, a) in args.iter().enumerate() {
@@ -517,6 +605,44 @@ fn ssrc(s: &S, p: &str, ind: usize, out: &mut String) {
         }
         S::Return(x) => writeln!(out, "{pad}return {};", e(x)).unwrap(),
         S::Wait => writeln!(out, "{pad}wait(0.016);").unwrap(),
+        S::Break(c) => {
+            let mut cs = String::new();
+            bsrc(c, p, &mut cs);
+            writeln!(out, "{pad}if {cs} {{ break; }}").unwrap();
+        }
+        S::Continue(c, counter) => {
+            let mut cs = String::new();
+            bsrc(c, p, &mut cs);
+            match counter {
+                Some(n) => writeln!(out, "{pad}if {cs} {{ {n} += 1; continue; }}").unwrap(),
+                None => writeln!(out, "{pad}if {cs} {{ continue; }}").unwrap(),
+            }
+        }
+        S::Loop(c, n, b) => {
+            writeln!(out, "{pad}let {c} = 0;").unwrap();
+            writeln!(out, "{pad}loop {{").unwrap();
+            writeln!(out, "{pad}    if {c} >= {n} {{ break; }}").unwrap();
+            block(b, out);
+            writeln!(out, "{pad}    {c} += 1;").unwrap();
+            writeln!(out, "{pad}}}").unwrap();
+        }
+        S::CallSub(k) => writeln!(out, "{pad}{p}s{k}();").unwrap(),
+        S::SetRows(m, rows) => {
+            let rs: Vec<String> = rows.iter().map(a).collect();
+            writeln!(out, "{pad}{m} = [{}];", rs.join(", ")).unwrap();
+        }
+        S::SetCell(m, i, j, x) => writeln!(
+            out,
+            "{pad}if {m}.len() > {i} {{ if {m}[{i}].len() > {j} {{ {m}[{i}][{j}] = {}; }} }}",
+            e(x)
+        )
+        .unwrap(),
+        S::PushRow(m, i, x) => writeln!(
+            out,
+            "{pad}if {m}.len() > {i} {{ {m}[{i}].push({}); }}",
+            e(x)
+        )
+        .unwrap(),
     }
 }
 
@@ -532,15 +658,19 @@ const MAX_NUM: i64 = 1 << 20;
 struct Env {
     nums: HashMap<String, i64>,
     arrs: HashMap<String, Vec<i64>>,
+    grids: HashMap<String, Vec<Vec<i64>>>,
 }
 
 enum Flow {
     Next,
     Ret(i64),
+    Break,
+    Continue,
 }
 
 struct Model<'a> {
     fns: &'a [Func],
+    subs: &'a [Vec<S>],
     env: Env,
     /// Set when the program would index out of bounds (a Rust panic):
     /// such a program is not used.
@@ -594,6 +724,16 @@ impl Model<'_> {
                     self.eval(b)
                 }
             }
+            E::Match(s, a, b, rest) => match self.eval(s) {
+                0 => self.eval(a),
+                1 => self.eval(b),
+                _ => self.eval(rest),
+            },
+            E::Cell(m, i, j) => self.env.grids[m]
+                .get(*i)
+                .and_then(|r| r.get(*j))
+                .copied()
+                .unwrap_or(0),
             E::Call(f, args) => {
                 let vals: Vec<i64> = args.iter().map(|a| self.eval(a)).collect();
                 let func = &self.fns[*f];
@@ -602,7 +742,7 @@ impl Model<'_> {
                 }
                 match self.block(&func.body) {
                     Flow::Ret(v) => v,
-                    Flow::Next => self.eval(&func.result),
+                    _ => self.eval(&func.result),
                 }
             }
         }
@@ -637,8 +777,9 @@ impl Model<'_> {
             if self.invalid {
                 break;
             }
-            if let Flow::Ret(v) = self.stmt(s) {
-                return Flow::Ret(v);
+            match self.stmt(s) {
+                Flow::Next => {}
+                f => return f,
             }
             if self.env.nums.values().any(|v| v.abs() > MAX_NUM) {
                 self.invalid = true;
@@ -713,8 +854,10 @@ impl Model<'_> {
                         return Flow::Next;
                     }
                     self.env.nums.insert(x.clone(), v);
-                    if let Flow::Ret(r) = self.block(b) {
-                        return Flow::Ret(r);
+                    match self.block(b) {
+                        Flow::Ret(r) => return Flow::Ret(r),
+                        Flow::Break => break,
+                        Flow::Next | Flow::Continue => {}
                     }
                 }
             }
@@ -735,14 +878,64 @@ impl Model<'_> {
                     _ => self.block(rest),
                 };
             }
-            S::While(c, n, b) | S::For(c, n, b) => {
+            S::While(c, n, b) | S::For(c, n, b) | S::Loop(c, n, b) => {
                 for i in 0..*n {
                     self.env.nums.insert(c.clone(), i);
-                    if let Flow::Ret(v) = self.block(b) {
-                        return Flow::Ret(v);
+                    match self.block(b) {
+                        Flow::Ret(v) => return Flow::Ret(v),
+                        Flow::Break => break,
+                        Flow::Next | Flow::Continue => {}
                     }
                 }
-                self.env.nums.insert(c.clone(), *n);
+            }
+            S::Break(c) => {
+                if self.test(c) {
+                    return Flow::Break;
+                }
+            }
+            S::Continue(c, _) => {
+                if self.test(c) {
+                    return Flow::Continue;
+                }
+            }
+            S::CallSub(k) => {
+                let subs = self.subs;
+                self.block(&subs[*k]);
+            }
+            S::SetRows(m, rows) => {
+                let v: Vec<Vec<i64>> = rows.iter().map(|a| self.array(a)).collect();
+                self.env.grids.insert(m.clone(), v);
+            }
+            S::SetCell(m, i, j, e) => {
+                let fits = |g: &Vec<Vec<i64>>| g.get(*i).is_some_and(|r| r.len() > *j);
+                if fits(&self.env.grids[m]) {
+                    let v = self.eval(e);
+                    match self
+                        .env
+                        .grids
+                        .get_mut(m)
+                        .unwrap()
+                        .get_mut(*i)
+                        .and_then(|r| r.get_mut(*j))
+                    {
+                        Some(x) => *x = v,
+                        None => self.invalid = true,
+                    }
+                }
+            }
+            S::PushRow(m, i, e) => {
+                if self.env.grids[m].len() > *i {
+                    let v = self.eval(e);
+                    match self.env.grids.get_mut(m).unwrap().get_mut(*i) {
+                        Some(r) => {
+                            r.push(v);
+                            if r.len() > MAX_LEN {
+                                self.invalid = true;
+                            }
+                        }
+                        None => self.invalid = true,
+                    }
+                }
             }
             S::Return(e) => return Flow::Ret(self.eval(e)),
             S::Wait => {}
@@ -764,6 +957,7 @@ fn rule(r: &mut Rng, idx: usize) -> Option<RuleCase> {
     let prefix = format!("r{idx}_");
     let globals: Vec<String> = (0..3).map(|i| format!("{prefix}g{i}")).collect();
     let garrs: Vec<String> = (0..2).map(|i| format!("{prefix}a{i}")).collect();
+    let grid = format!("{prefix}m0");
     let mut g = Gen {
         r,
         prefix: prefix.clone(),
@@ -786,6 +980,19 @@ fn rule(r: &mut Rng, idx: usize) -> Option<RuleCase> {
             calls: f,
             in_fn: true,
             in_loop: false,
+            brk: None,
+            subs: 0,
+            in_sub: false,
+            grids: if writes {
+                vec![grid.clone()]
+            } else {
+                Vec::new()
+            },
+            ro_grids: if writes {
+                Vec::new()
+            } else {
+                vec![grid.clone()]
+            },
         };
         let body = if g.r.below(4) == 0 {
             Vec::new()
@@ -815,7 +1022,20 @@ fn rule(r: &mut Rng, idx: usize) -> Option<RuleCase> {
         calls: fns.len(),
         in_fn: false,
         in_loop: false,
+        brk: None,
+        subs: 0,
+        in_sub: false,
+        grids: vec![grid.clone()],
+        ro_grids: Vec::new(),
     };
+    // One subroutine: statements on the globals, run by `Call Subroutine`.
+    let sub_ctx = Ctx {
+        in_fn: true,
+        in_sub: true,
+        ..c.clone()
+    };
+    let subs = vec![g.block(&sub_ctx, 3, 2)];
+    let c = Ctx { subs: 1, ..c };
     let mut top = c.clone();
     let body: Vec<S> = (0..10).map(|_| g.stmt(&mut top, 2)).collect();
 
@@ -826,8 +1046,13 @@ fn rule(r: &mut Rng, idx: usize) -> Option<RuleCase> {
         .map(|_| (0..g.r.below(3)).map(|_| g.r.small()).collect())
         .collect();
 
+    let init_m: Vec<Vec<i64>> = (0..g.r.below(3))
+        .map(|_| (0..g.r.below(3)).map(|_| g.r.small()).collect())
+        .collect();
+
     let mut m = Model {
         fns: &fns,
+        subs: &subs,
         env: Env::default(),
         invalid: false,
     };
@@ -837,6 +1062,7 @@ fn rule(r: &mut Rng, idx: usize) -> Option<RuleCase> {
     for (n, v) in garrs.iter().zip(&init_a) {
         m.env.arrs.insert(n.clone(), v.clone());
     }
+    m.env.grids.insert(grid.clone(), init_m.clone());
     m.block(&body);
     if m.invalid {
         return None;
@@ -849,6 +1075,7 @@ fn rule(r: &mut Rng, idx: usize) -> Option<RuleCase> {
     for n in &garrs {
         writeln!(src, "global {n}: Array<Number> = [];").unwrap();
     }
+    writeln!(src, "global {grid}: Array<Array<Number>> = [];").unwrap();
     for (f, func) in fns.iter().enumerate() {
         let ps: Vec<String> = func.params.iter().map(|p| format!("{p}: Number")).collect();
         writeln!(src, "fn {prefix}f{f}({}) -> Number {{", ps.join(", ")).unwrap();
@@ -858,6 +1085,13 @@ fn rule(r: &mut Rng, idx: usize) -> Option<RuleCase> {
         let mut e = String::new();
         esrc(&func.result, &prefix, &mut e);
         writeln!(src, "    {e}\n}}").unwrap();
+    }
+    for (k, b) in subs.iter().enumerate() {
+        writeln!(src, "#[subroutine]\nfn {prefix}s{k}() {{").unwrap();
+        for s in b {
+            ssrc(s, &prefix, 1, &mut src);
+        }
+        writeln!(src, "}}").unwrap();
     }
     writeln!(src, "rule \"R{idx}\" {{").unwrap();
     for (n, v) in globals.iter().zip(&init_n) {
@@ -871,6 +1105,14 @@ fn rule(r: &mut Rng, idx: usize) -> Option<RuleCase> {
             writeln!(src, "    {n} = [{}];", xs.join(", ")).unwrap();
         }
     }
+    let rows: Vec<String> = init_m
+        .iter()
+        .map(|r| {
+            let xs: Vec<String> = r.iter().map(i64::to_string).collect();
+            format!("[{}]", xs.join(", "))
+        })
+        .collect();
+    writeln!(src, "    {grid} = [{}];", rows.join(", ")).unwrap();
     writeln!(src, "    wait(0.016);").unwrap();
     for s in &body {
         ssrc(s, &prefix, 1, &mut src);
@@ -886,6 +1128,31 @@ fn rule(r: &mut Rng, idx: usize) -> Option<RuleCase> {
         checks += 1;
         for (i, x) in v.iter().enumerate() {
             writeln!(src, "    check({n}[{i}] == {x}, \"{n}[{i}]\");").unwrap();
+            checks += 1;
+        }
+    }
+    let gm = &m.env.grids[&grid];
+    writeln!(
+        src,
+        "    check({grid}.len() == {}, \"{grid}.len\");",
+        gm.len()
+    )
+    .unwrap();
+    checks += 1;
+    for (i, r) in gm.iter().enumerate() {
+        writeln!(
+            src,
+            "    check({grid}[{i}].len() == {}, \"{grid}[{i}].len\");",
+            r.len()
+        )
+        .unwrap();
+        checks += 1;
+        for (j, x) in r.iter().enumerate() {
+            writeln!(
+                src,
+                "    check({grid}[{i}][{j}] == {x}, \"{grid}[{i}][{j}]\");"
+            )
+            .unwrap();
             checks += 1;
         }
     }
@@ -980,6 +1247,12 @@ fn judge(seed: u64, text: &str) -> Vec<String> {
                 .iter()
                 .map(|d| format!("{} {}", d.code, d.message))
                 .collect();
+            // A program over the element limit says nothing about
+            // correctness; the generator can make one now and then.
+            let errors: Vec<&String> = errs.iter().filter(|e| e.starts_with('E')).collect();
+            if !errors.is_empty() && errors.iter().all(|e| e.starts_with("E0501 ")) {
+                continue;
+            }
             out.push(format!(
                 "seed {seed} ({label}): does not compile: {}",
                 errs.join("; ")
