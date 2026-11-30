@@ -35,7 +35,10 @@ fn every_standard_module_passes_its_tests() {
         let p = e.path();
         if p.extension().is_some_and(|x| x == "ovr") {
             let m = p.file_stem().unwrap().to_string_lossy().into_owned();
-            assert!(m == "hud" || ran.contains(&m), "std::{m} has no test program in std/tests");
+            assert!(
+                m == "hud" || ran.contains(&m),
+                "std::{m} has no test program in std/tests"
+            );
         }
     }
 }
@@ -58,8 +61,16 @@ fn std_hud_compiles_to_live_huds_without_variables() {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     assert_eq!(out.matches("Create HUD Text(").count(), 4, "{out}");
     // The countdown HUD reads the variable, not a copy of it.
-    assert!(out.contains("Global.clock_end - Total Time Elapsed"), "{out}");
+    assert!(
+        out.contains("Global.clock_end - Total Time Elapsed"),
+        "{out}"
+    );
     // One variable: the countdown's end. No copies of arguments.
-    let globals = out.split("player:").next().unwrap_or("").matches(": ").count();
+    let globals = out
+        .split("player:")
+        .next()
+        .unwrap_or("")
+        .matches(": ")
+        .count();
     assert_eq!(globals, 1, "{out}");
 }

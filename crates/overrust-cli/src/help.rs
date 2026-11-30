@@ -5,7 +5,7 @@ pub const USAGE: &str = "\
 overrust - a Rust-inspired language for the Overwatch Workshop
 
 USAGE:
-    overrust <COMMAND> <FILE> [OPTIONS]
+    overrust <COMMAND> [FILE] [OPTIONS]
     overrust help <COMMAND>
 
 COMMANDS:
@@ -28,9 +28,16 @@ COMMANDS:
     lsp       Run the language server (editors start this)
     dap       Run the debug adapter (editors start this)
     mcp       Serve OverRust's tools to AI agents (Model Context Protocol)
+    new       Create a package: a mode, or a library with --lib
+    add       Add a dependency from Git or a folder
+    remove    Remove a dependency
+    update    Raise dependencies to their newest compatible version
+    fetch     Resolve, lock and download every dependency
+    tree      Show the dependencies and what each costs
 
 FILE is OverRust (.ovr), Workshop text (.ow, .txt, .workshop) or OverPy
-(.opy). `-` reads standard input (OverRust or Workshop text).
+(.opy). `-` reads standard input (OverRust or Workshop text). Without
+FILE, the package around the current folder (its overrust.toml) is used.
 
 Run `overrust help <COMMAND>` for the options of a command.
 
@@ -57,6 +64,8 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --experimental <LIST> Enable optimisations that rely on game behaviour
                           not yet verified in game (comma-separated, or
                           `all`; see `overrust --experimental help`)
+    --locked              Fail instead of changing overrust.lock (for CI)
+    --offline             Fail instead of fetching packages
     --color <WHEN>        auto | always | never (default: auto)
     --message-format <F>  human (default) or json: one JSON object per
                           diagnostic and line on stderr
@@ -119,6 +128,68 @@ lines. Code inlined from a function is listed once per call (`main.ovr:4
 via main.ovr:13`). Elements of code no line wrote (hoisted values,
 outlined subroutines) and of rule headers and conditions are listed apart.
 FILE must be a file, not standard input.
+
+OPTIONS:
+";
+
+const NEW: &str = "overrust new <NAME> [--lib]
+
+Creates the folder NAME with an overrust.toml and a main.ovr (or, with
+--lib, a lib.ovr) that has a test. NAME is lower case letters, digits
+and _, at most 16 characters.
+
+OPTIONS:
+    --lib                 A library other packages use
+";
+
+const ADD: &str = "overrust add <URL | PATH> [--version R | --tag T | --rev C] [--name N]
+
+Adds a dependency to overrust.toml, resolves it and writes overrust.lock.
+URL is https://, ssh:// or git@host:path. Without --version, --tag or
+--rev, the newest vX.Y.Z tag becomes the minimum version. PATH is a
+folder with an overrust.toml, used as it is. The name defaults to the
+repository's (ow-kit becomes ow_kit) or the package's own.
+
+OPTIONS:
+    --version <R>         A minimum version: 1.2 means 1.2.0 up to 2.0.0
+    --tag <T>             Exactly this tag
+    --rev <C>             Exactly this commit (7 to 40 hex digits)
+    --name <N>            The name the program uses for it
+    --offline             Fail instead of reaching the network
+";
+
+const REMOVE: &str = "overrust remove <NAME>
+
+Removes a dependency from overrust.toml and updates overrust.lock.
+
+OPTIONS:
+";
+
+const UPDATE: &str = "overrust update [NAME]
+
+Raises each Git dependency's version requirement (or NAME's) to its
+newest tag of the same major version, and updates overrust.lock. The only
+way versions move: a new release changes nothing until you run this.
+
+OPTIONS:
+";
+
+const FETCH: &str = "overrust fetch [--locked] [--offline]
+
+Resolves the dependencies, writes overrust.lock and downloads every
+package into the cache (~/.overrust/cache, or $OVERRUST_HOME/cache), so
+later builds work offline.
+
+OPTIONS:
+    --locked              Fail instead of changing overrust.lock
+    --offline             Fail instead of fetching
+";
+
+const TREE: &str = "overrust tree [--locked] [--offline]
+
+Prints the dependency graph, and what each package costs the program in
+the Workshop: elements, rules, and global and player variables. A
+package's functions count in the rules that call them.
 
 OPTIONS:
 ";
@@ -340,6 +411,12 @@ pub fn command(cmd: &str) -> Option<String> {
         "trace" => (TRACE, false),
         "dap" => (DAP, false),
         "mcp" => (MCP, false),
+        "new" => (NEW, false),
+        "add" => (ADD, false),
+        "remove" => (REMOVE, false),
+        "update" => (UPDATE, false),
+        "fetch" => (FETCH, false),
+        "tree" => (TREE, false),
         _ => return None,
     };
     let mut s = String::from(text);
@@ -372,7 +449,7 @@ mod tests {
                 assert!(h.starts_with(&format!("overrust {name}")), "{name}");
             }
         }
-        assert_eq!(n, 17);
+        assert_eq!(n, 23);
         assert!(command("nope").is_none());
     }
 }

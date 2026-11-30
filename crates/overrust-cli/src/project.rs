@@ -11,7 +11,7 @@ use overrust_pkg::cache::Cache;
 use overrust_pkg::git::GitRegistry;
 use overrust_pkg::lock::Lockfile;
 use overrust_pkg::manifest::Manifest;
-use overrust_pkg::resolve::{Resolution, Source, resolve};
+use overrust_pkg::resolve::{Registry, Resolution, Source, resolve};
 use overrust_pkg::semver::Version;
 use std::path::{Path, PathBuf};
 
@@ -200,7 +200,16 @@ pub(crate) fn open(dir: &Path, flags: Flags) -> Result<Project, String> {
     };
     let cache = cache(flags)?;
     let resolution = resolve_with(dir, &manifest, &cache, old.as_ref())?;
-    let lock = Lockfile::from_resolution(&resolution, dir, &mut |u, c| cache.package_hash(u, c))?;
+    // A commit the old lockfile records keeps its hash: `materialise`
+    // checks the files against it. Only new commits are hashed from Git.
+    let lock = Lockfile::from_resolution(&resolution, dir, &mut |u, c| match locked(
+        old.as_ref(),
+        u,
+        c,
+    ) {
+        Some((_, Some(h))) => Ok(h.to_string()),
+        _ => cache.package_hash(u, c),
+    })?;
     let text = lock.to_string();
     if old_text.as_deref() != Some(text.as_str()) {
         if flags.locked {
@@ -237,11 +246,68 @@ pub(crate) fn resolve_with(
     lock: Option<&Lockfile>,
 ) -> Result<Resolution, String> {
     let mut read_path = |p: &Path| read_manifest(p).map(|(_, m)| m);
-    let mut reg = GitRegistry(cache);
+    let mut reg = LockedRegistry {
+        git: GitRegistry(cache),
+        cache,
+        lock,
+    };
     resolve(manifest, dir, &mut read_path, &mut reg, lock).map_err(|errs| {
         let lines: Vec<String> = errs.iter().map(|e| e.message.clone()).collect();
         lines.join("\n")
     })
+}
+
+/// The lockfile's entry for a commit of a repository: its name and hash.
+fn locked<'l>(
+    lock: Option<&'l Lockfile>,
+    url: &str,
+    commit: &str,
+) -> Option<(&'l str, Option<&'l str>)> {
+    let norm = overrust_pkg::url::normalize(url);
+    lock?
+        .packages
+        .iter()
+        .find(|p| {
+            p.commit.as_deref() == Some(commit)
+                && p.git_url()
+                    .is_some_and(|u| overrust_pkg::url::normalize(u) == norm)
+        })
+        .map(|p| (p.name.as_str(), p.hash.as_deref()))
+}
+
+/// Reads a locked commit's manifest from its cached files, checked against
+/// the lockfile's content hash, instead of asking Git: every Git command is
+/// a process, and a locked build should not need one.
+struct LockedRegistry<'a> {
+    git: GitRegistry<'a>,
+    cache: &'a Cache,
+    lock: Option<&'a Lockfile>,
+}
+
+impl Registry for LockedRegistry<'_> {
+    fn versions(&mut self, url: &str) -> Result<Vec<(Version, String)>, String> {
+        self.git.versions(url)
+    }
+    fn tag(&mut self, url: &str, tag: &str) -> Result<String, String> {
+        self.git.tag(url, tag)
+    }
+    fn rev(&mut self, url: &str, rev: &str) -> Result<String, String> {
+        self.git.rev(url, rev)
+    }
+    fn manifest(&mut self, url: &str, commit: &str) -> Result<Manifest, String> {
+        if let Some((name, Some(hash))) = locked(self.lock, url, commit) {
+            let dir = self.cache.extract(name, url, commit, Some(hash))?;
+            let text = std::fs::read_to_string(dir.join(MANIFEST))
+                .map_err(|e| format!("package `{name}`: cannot read its {MANIFEST}: {e}"))?;
+            return Manifest::parse(&text).map_err(|e| {
+                format!(
+                    "package `{name}`: {MANIFEST}:{}:{}: {}",
+                    e.line, e.col, e.message
+                )
+            });
+        }
+        self.git.manifest(url, commit)
+    }
 }
 
 /// Makes every resolved package's files available, checked against the

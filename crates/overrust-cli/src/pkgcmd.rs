@@ -329,9 +329,15 @@ fn tree(dir: &Path, flags: Flags) -> Result<String, String> {
             .iter()
             .find(|k| k.name == name)
             .map_or_else(String::new, |k| {
+                let s = |n: u32| if n == 1 { "" } else { "s" };
                 format!(
-                    "  {} elements, {} rules, {} global and {} player variables",
-                    k.elements, k.rules, k.globals, k.players
+                    "  {} element{}, {} rule{}, {} global and {} player variables",
+                    k.elements,
+                    s(k.elements),
+                    k.rules,
+                    s(k.rules),
+                    k.globals,
+                    k.players
                 )
             })
     };
