@@ -45,6 +45,8 @@ applies (inlined calls evaluated in Rust's order, `inline-locals`).
   waits. `--all` adds heuristic findings, `--deny LEVEL` fails on
   findings at least that sure (for CI), `--tick-budget N` sets W0602's
   budget, `--message-format json` gives each finding's `"confidence"`.
+* `--no-analysis` skips the analysis in `compile` and `check` (it costs
+  about 1.8 ms on 1,000 rules).
 * `analyze --simulate` plays the program in the simulator's scenarios for
   a minute (`--seconds`, `--scenario`) and reports what happened: a tick
   that hit the action limit (W0650), more than 128 texts at once or

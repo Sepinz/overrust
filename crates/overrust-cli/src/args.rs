@@ -345,6 +345,10 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 simulate = true;
                 only.push(("--simulate", &[Command::Analyze]));
             }
+            "--no-analysis" => {
+                opts.analysis = overrust_compiler::analysis::Level::Off;
+                only.push(("--no-analysis", &[Command::Compile, Command::Check]));
+            }
             "--all" => {
                 opts.analysis = overrust_compiler::analysis::Level::All;
                 only.push(("--all", &[Command::Analyze]));
@@ -475,4 +479,28 @@ fn passes_help() -> String {
          `overrust explain` shows what each one saves.\n",
     );
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(a: &[&str]) -> Result<Parsed, String> {
+        parse_args(a.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn no_analysis_turns_the_analysis_off_for_compile_and_check() {
+        for cmd in ["compile", "check"] {
+            let Ok(Parsed::Run(a)) = run(&[cmd, "x.ovr", "--no-analysis"]) else {
+                panic!("{cmd} --no-analysis");
+            };
+            assert!(a.opts.analysis == overrust_compiler::analysis::Level::Off);
+        }
+        let Ok(Parsed::Run(a)) = run(&["compile", "x.ovr"]) else {
+            panic!("compile");
+        };
+        assert!(a.opts.analysis != overrust_compiler::analysis::Level::Off);
+        assert!(run(&["analyze", "x.ovr", "--no-analysis"]).is_err());
+    }
 }

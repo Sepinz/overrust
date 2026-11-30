@@ -391,6 +391,11 @@ on either.
   128-text and 1,000-element limits are community figures (L1, L4).
   Event values read after a wait (W0610) are checked in the rule's own
   actions, not in subroutines it calls.
+* The default analysis costs about 1.8 ms per compile on 1,000 rules
+  (7% end to end), over the 3% the design aimed for. `--no-analysis`
+  skips it. Code inlined from a function into several rules gives one
+  finding, which names none of the rules. Conditional recursion is found
+  only in simulated games (W0653).
 * `overrust load` from the roadmap was not built: `overrust cost` already
   reports the work per scenario, and pricing it as server load waits for
   the calibration.

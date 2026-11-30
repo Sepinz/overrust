@@ -47,6 +47,8 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --verbose-syntax      Emit function-call syntax instead of infix
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
+    --no-analysis         Skip the static analysis (W06xx findings) for
+                          `compile` and `check`
     --experimental <LIST> Enable optimisations that rely on game behaviour
                           not yet verified in game (comma-separated, or
                           `all`; see `overrust --experimental help`)
