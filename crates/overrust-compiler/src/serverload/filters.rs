@@ -194,9 +194,27 @@ fn enum_literal(
     }
 }
 
-/// Whether actions always finish in the tick they start and never read
-/// the rule's conditions: no wait, no loop, no condition-reading action,
-/// here or in the subroutines they call.
+/// Actions that can change a player's hero, team or slot. With a
+/// condition, the rest of an action list runs after such a change; with a
+/// filter, the game may end the rule instance at once (unverified, A22),
+/// so a rule that can make its own player stop matching is left alone.
+/// Whoever the action targets: the compiler does not prove it is someone
+/// else.
+pub(crate) const CHANGES_FILTER: &[&str] = &[
+    "start_forcing_player_to_be_hero",
+    "stop_forcing_player_to_be_hero",
+    "set_player_allowed_heroes",
+    "reset_player_hero_availability",
+    "move_player_to_team",
+    "create_dummy_bot",
+    "destroy_dummy_bot",
+    "destroy_all_dummy_bots",
+];
+
+/// Whether actions always finish in the tick they start, never read the
+/// rule's conditions and never change a player's hero, team or slot: no
+/// wait, no loop, no condition-reading action, nothing of
+/// [`CHANGES_FILTER`], here or in the subroutines they call.
 pub(crate) fn settled(p: &Program, stmts: &[Stmt], seen: &mut Vec<SubIdx>) -> bool {
     let sp = Special::get();
     let cat = catalog();
@@ -218,7 +236,8 @@ pub(crate) fn settled(p: &Program, stmts: &[Stmt], seen: &mut Vec<SubIdx>) -> bo
                     | "loop_if_condition_is_true"
                     | "abort_if_condition_is_false"
                     | "abort_if_condition_is_true"
-            ) {
+            ) || CHANGES_FILTER.contains(&ident)
+            {
                 return false;
             }
             if *id == sp.call_subroutine {
@@ -246,4 +265,17 @@ pub(crate) fn settled(p: &Program, stmts: &[Stmt], seen: &mut Vec<SubIdx>) -> bo
         }
         Stmt::While { body, .. } | Stmt::For { body, .. } => settled(p, body, seen),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CHANGES_FILTER;
+    use overrust_catalog::catalog;
+
+    #[test]
+    fn every_filter_changing_action_is_in_the_catalog() {
+        for ident in CHANGES_FILTER {
+            assert!(catalog().action_by_ident(ident).is_some(), "{ident}");
+        }
+    }
 }

@@ -441,8 +441,22 @@ fn event_filter_leaves_near_misses() {
     let mut waits: Vec<&str> = COUNT.to_vec();
     waits.push("Wait(0.5, Ignore Condition)");
     waits.push("Small Message(Event Player, Custom String(\"late\"))");
+    let mover = "rule(\"mover\")
+{
+	event
+	{
+		Subroutine;
+		mover;
+	}
+
+	actions
+	{
+		Move Player To Team(Event Player, Team 1, -1);
+	}
+}
+";
     let src = format!(
-        "{}{sub}",
+        "{}{sub}{mover}",
         program(&[
             // Can be running when the hero changes.
             each_player(
@@ -533,6 +547,44 @@ fn event_filter_leaves_near_misses() {
                     "Hero Of(Event Player) == Hero(Ana)"
                 ],
                 COUNT,
+            ),
+            // Changes its own player's hero, team or slot: with a filter
+            // the game may end the instance before the rest runs (A22).
+            each_player(
+                "forces a hero",
+                "All",
+                "All",
+                &["Hero Of(Event Player) == Hero(Ana)"],
+                &[
+                    "Start Forcing Player To Be Hero(Event Player, Hero(Mercy))",
+                    COUNT[0],
+                    COUNT[1]
+                ],
+            ),
+            each_player(
+                "allowed heroes",
+                "All",
+                "All",
+                &["Hero Of(Event Player) == Hero(Ana)"],
+                &[
+                    "Set Player Allowed Heroes(Event Player, Hero(Mercy))",
+                    COUNT[0],
+                    COUNT[1]
+                ],
+            ),
+            each_player(
+                "moves team",
+                "All",
+                "All",
+                &["Team Of(Event Player) == Team 1"],
+                &["Move Player To Team(Event Player, Team 2, -1)", COUNT[0]],
+            ),
+            each_player(
+                "calls a move",
+                "All",
+                "All",
+                &["Team Of(Event Player) == Team 2"],
+                &["Call Subroutine(mover)", COUNT[0]],
             ),
             // Another event.
             each(
