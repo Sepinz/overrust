@@ -515,7 +515,7 @@ impl<W: Write> Server<W> {
         candidates.sort();
         candidates.into_iter().find(|c| {
             self.text_of(&c.to_string_lossy())
-                .is_some_and(|t| t.lines().any(|l| declares_mod(l, &stem)))
+                .is_some_and(|t| t.split(['\n', '\r']).any(|l| declares_mod(l, &stem)))
         })
     }
 

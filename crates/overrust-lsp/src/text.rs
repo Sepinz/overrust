@@ -22,16 +22,30 @@ impl Encoding {
     }
 }
 
+/// Where the line break at or after `from` is: its first byte and the
+/// start of the next line. `\n`, `\r\n` and a lone `\r` all end a line,
+/// as the protocol says.
+fn line_break(text: &str, from: usize) -> Option<(usize, usize)> {
+    let b = text.as_bytes();
+    let i = from + b[from..].iter().position(|&c| c == b'\n' || c == b'\r')?;
+    let next = if b[i] == b'\r' && b.get(i + 1) == Some(&b'\n') {
+        i + 2
+    } else {
+        i + 1
+    };
+    Some((i, next))
+}
+
 /// Byte offset of a (line, column) position, clamped to the text.
 pub fn offset(text: &str, line: u32, col: u32, enc: Encoding) -> usize {
     let mut start = 0;
     for _ in 0..line {
-        match text[start..].find('\n') {
-            Some(i) => start += i + 1,
+        match line_break(text, start) {
+            Some((_, next)) => start = next,
             None => return text.len(),
         }
     }
-    let end = text[start..].find('\n').map_or(text.len(), |i| start + i);
+    let end = line_break(text, start).map_or(text.len(), |(e, _)| e);
     let line_text = &text[start..end];
     let mut units = 0u32;
     for (i, c) in line_text.char_indices() {
@@ -53,9 +67,11 @@ pub fn position(text: &str, off: usize, enc: Encoding) -> (u32, u32) {
     while !text.is_char_boundary(off) {
         off -= 1;
     }
-    let before = &text[..off];
-    let line = before.matches('\n').count() as u32;
-    let start = before.rfind('\n').map_or(0, |i| i + 1);
+    let (mut line, mut start) = (0u32, 0usize);
+    while let Some((_, next)) = line_break(text, start).filter(|&(_, n)| n <= off) {
+        line += 1;
+        start = next;
+    }
     let col = match enc {
         Encoding::Utf8 => (off - start) as u32,
         Encoding::Utf16 => text[start..off].encode_utf16().count() as u32,
@@ -135,6 +151,21 @@ fn percent_decode(s: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_line_break_the_protocol_names_ends_a_line() {
+        let t = "a\rb\r\nc\nd";
+        for (want, at) in [((0, 0), 0), ((1, 0), 2), ((2, 0), 5), ((3, 0), 7)] {
+            assert_eq!(position(t, at, Encoding::Utf16), want);
+            assert_eq!(offset(t, want.0, want.1, Encoding::Utf16), at);
+        }
+        // Past the end of a line is its end, before the break.
+        assert_eq!(offset(t, 1, 9, Encoding::Utf8), 3);
+        for (i, _) in t.char_indices() {
+            let (l, c) = position(t, i, Encoding::Utf8);
+            assert!(offset(t, l, c, Encoding::Utf8) <= i);
+        }
+    }
 
     #[test]
     fn positions_round_trip_in_both_encodings() {
