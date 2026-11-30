@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 /// Largest message accepted (bytes).
 const MAX_MESSAGE: usize = 64 << 20;
+/// Longest header line kept (bytes); the rest of a longer one is dropped.
+const MAX_HEADER: usize = 4096;
 
 pub struct Doc {
     pub uri: String,
@@ -128,14 +130,45 @@ pub fn run(input: impl BufRead, output: impl Write) -> io::Result<bool> {
     Ok(s.shutdown)
 }
 
+/// Reads up to and including the next `\n` into `buf`, keeping at most
+/// `max` bytes of the line: the rest of a longer line is read and dropped,
+/// so a line without end costs no memory. Returns the bytes read (more than
+/// `buf` holds when the line was cut), 0 at the end of the input.
+pub fn read_line_capped(r: &mut impl BufRead, buf: &mut Vec<u8>, max: usize) -> io::Result<usize> {
+    let mut read = 0;
+    loop {
+        let chunk = match r.fill_buf() {
+            Ok(c) => c,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        if chunk.is_empty() {
+            return Ok(read);
+        }
+        let (n, end) = match chunk.iter().position(|&b| b == b'\n') {
+            Some(i) => (i + 1, true),
+            None => (chunk.len(), false),
+        };
+        let room = max.saturating_sub(buf.len());
+        buf.extend_from_slice(&chunk[..n.min(room)]);
+        r.consume(n);
+        read += n;
+        if end {
+            return Ok(read);
+        }
+    }
+}
+
 fn read_message(r: &mut impl BufRead) -> io::Result<Option<String>> {
     let mut len = None;
-    let mut line = String::new();
+    let mut line = Vec::new();
     loop {
         line.clear();
-        if r.read_line(&mut line)? == 0 {
+        if read_line_capped(r, &mut line, MAX_HEADER)? == 0 {
             return Ok(None);
         }
+        // A header that is not UTF-8 or is too long is not one we know.
+        let line = String::from_utf8_lossy(&line);
         let l = line.trim_end();
         if l.is_empty() {
             if len.is_some() {
