@@ -7,44 +7,6 @@ version may change the language.
 
 ## [Unreleased]
 
-### Changed
-
-- E0464 follows control flow outside loops. A read of a subroutine's
-  parameter or local after its recursive call no longer counts when a
-  `return` always follows the call, or when the read is in another arm
-  of the `if`, `else if` or `match` the call is in (an `else if` or
-  `match` arm condition included). `if n > 5 { f(n - 1); return; }
-  out.push(n);` and `match n { 0 => out.push(1), _ => f(n - 1) }` now
-  compile. Inside a loop the check is unchanged, since the other arm runs
-  on the next iteration. Every program rejected before that is still
-  rejected reads the value after the call on some path; eight such
-  variants stay in the error golden.
-
-### Fixed
-
-* **Evaluation order, beyond the 0.1.1 fix.** Subroutine arguments,
-  named arguments and struct literal fields (`Pair { a: g, b: bump() }`)
-  are evaluated in the order written too.
-* **The same for structs.** `pts[i].x = f()` and `pts[i] = Pt { .. }`
-  evaluated the place first; a struct argument of an expression function
-  was read after the body's calls; `pts[i].method()` with `&self` read
-  the element at the `i` the body had changed; and `for p in pts` saw
-  the body's writes, pushes and `&mut self` calls. All now follow Rust.
-* **`for i in 0..n step k {}` did not parse**: `k {}` was read as a struct
-  literal. The step, like the range, cannot be a bare struct literal.
-  Found by the mutation fuzzer through a decompiled program.
-* **Assigning one field of a struct whose other fields have no variable
-  was E0475.** `let mut l = R { q: g, m: 2 }; l.q.p.y = 5;` was rejected
-  because `l.m`, a constant never written, is kept as a value; so was
-  `self.x += k` in a `#[subroutine]` method that never reads `self.y`.
-  Only the leaves being written need a variable now. Found by the random
-  struct programs of `tests/structs_differential.rs`.
-* **Struct `==` and `!=` read the left side after the right.** In
-  `g == bump()`, where `bump` changes `g` (a subroutine, an inlined
-  function or a `&mut self` method), the new `g` was compared. The left
-  side is now the value it had before the right side ran, as for
-  numbers. Found by the same tests, in every compile mode alike.
-
 ## [0.3.0] - 2026-11-30
 
 Subroutines that take and return values, and structs. Programs that use
@@ -106,6 +68,44 @@ neither compile to the same Workshop text as with 0.2.0.
   program at 64 nested calls.
 * Structs cannot be passed to actions, shown in messages or used as
   `Any` (E0333); arrays of structs support only the methods above.
+
+### Changed after qualification
+
+- E0464 follows control flow outside loops. A read of a subroutine's
+  parameter or local after its recursive call no longer counts when a
+  `return` always follows the call, or when the read is in another arm
+  of the `if`, `else if` or `match` the call is in (an `else if` or
+  `match` arm condition included). `if n > 5 { f(n - 1); return; }
+  out.push(n);` and `match n { 0 => out.push(1), _ => f(n - 1) }` now
+  compile. Inside a loop the check is unchanged, since the other arm runs
+  on the next iteration. Every program rejected before that is still
+  rejected reads the value after the call on some path; eight such
+  variants stay in the error golden.
+
+### Fixed after qualification
+
+* **Evaluation order, beyond the 0.1.1 fix.** Subroutine arguments,
+  named arguments and struct literal fields (`Pair { a: g, b: bump() }`)
+  are evaluated in the order written too.
+* **The same for structs.** `pts[i].x = f()` and `pts[i] = Pt { .. }`
+  evaluated the place first; a struct argument of an expression function
+  was read after the body's calls; `pts[i].method()` with `&self` read
+  the element at the `i` the body had changed; and `for p in pts` saw
+  the body's writes, pushes and `&mut self` calls. All now follow Rust.
+* **`for i in 0..n step k {}` did not parse**: `k {}` was read as a struct
+  literal. The step, like the range, cannot be a bare struct literal.
+  Found by the mutation fuzzer through a decompiled program.
+* **Assigning one field of a struct whose other fields have no variable
+  was E0475.** `let mut l = R { q: g, m: 2 }; l.q.p.y = 5;` was rejected
+  because `l.m`, a constant never written, is kept as a value; so was
+  `self.x += k` in a `#[subroutine]` method that never reads `self.y`.
+  Only the leaves being written need a variable now. Found by the random
+  struct programs of `tests/structs_differential.rs`.
+* **Struct `==` and `!=` read the left side after the right.** In
+  `g == bump()`, where `bump` changes `g` (a subroutine, an inlined
+  function or a `&mut self` method), the new `g` was compared. The left
+  side is now the value it had before the right side ran, as for
+  numbers. Found by the same tests, in every compile mode alike.
 
 ## [0.2.0] - 2026-11-30
 
