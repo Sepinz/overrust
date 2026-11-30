@@ -1,227 +1,267 @@
 {
- "exe_bytes": 2675712,
+ "exe_bytes": 2732544,
  "programs": {
   "examples/hello.ovr": {
    "ok": true,
-   "best_ms": 16.28,
-   "median_ms": 18.57,
-   "peak_ws_kb": 12380,
+   "best_ms": 14.14,
+   "median_ms": 14.55,
+   "peak_ws_kb": 12412,
    "elements": 20,
    "sha": "db1ec1d965ed6d77"
   },
   "examples/streaks.ovr": {
    "ok": true,
-   "best_ms": 15.86,
-   "median_ms": 16.84,
-   "peak_ws_kb": 12532,
+   "best_ms": 14.12,
+   "median_ms": 14.41,
+   "peak_ws_kb": 12512,
    "elements": 101,
    "sha": "cf7dc32fd176c6bc"
   },
   "examples/zone/main.ovr": {
    "ok": true,
-   "best_ms": 16.03,
-   "median_ms": 16.38,
-   "peak_ws_kb": 12464,
+   "best_ms": 14.41,
+   "median_ms": 14.71,
+   "peak_ws_kb": 12512,
    "elements": 112,
    "sha": "df0dad6546e465e4"
   },
   "crates/overrust-compiler/tests/cases/basics.ovr": {
    "ok": true,
-   "best_ms": 15.84,
-   "median_ms": 16.01,
-   "peak_ws_kb": 12428,
+   "best_ms": 14.27,
+   "median_ms": 14.54,
+   "peak_ws_kb": 12472,
    "elements": 30,
    "sha": "19f6ad4e2756fe70"
   },
   "crates/overrust-compiler/tests/cases/bool-proofs.ovr": {
    "ok": true,
-   "best_ms": 15.79,
-   "median_ms": 16.27,
-   "peak_ws_kb": 12444,
+   "best_ms": 14.23,
+   "median_ms": 14.48,
+   "peak_ws_kb": 12464,
    "elements": 25,
    "sha": "a0f605845ab2499e"
   },
   "crates/overrust-compiler/tests/cases/comments.ovr": {
    "ok": true,
-   "best_ms": 15.65,
-   "median_ms": 16.02,
-   "peak_ws_kb": 12372,
+   "best_ms": 14.03,
+   "median_ms": 14.22,
+   "peak_ws_kb": 12400,
    "elements": 23,
    "sha": "692a3e0fd04efc2f"
   },
   "crates/overrust-compiler/tests/cases/continue.ovr": {
    "ok": true,
-   "best_ms": 15.86,
-   "median_ms": 16.5,
-   "peak_ws_kb": 12476,
+   "best_ms": 14.25,
+   "median_ms": 14.44,
+   "peak_ws_kb": 12472,
    "elements": 157,
    "sha": "9b2d82378a0c86d9"
   },
   "crates/overrust-compiler/tests/cases/counters.ovr": {
    "ok": true,
-   "best_ms": 15.72,
-   "median_ms": 16.0,
-   "peak_ws_kb": 12468,
+   "best_ms": 13.99,
+   "median_ms": 14.37,
+   "peak_ws_kb": 12520,
    "elements": 56,
    "sha": "a882e7899b941fbc"
   },
   "crates/overrust-compiler/tests/cases/features.ovr": {
    "ok": true,
-   "best_ms": 16.38,
-   "median_ms": 16.77,
-   "peak_ws_kb": 12680,
+   "best_ms": 14.48,
+   "median_ms": 14.84,
+   "peak_ws_kb": 12756,
    "elements": 139,
    "sha": "bf861773fda6f0f3"
   },
   "crates/overrust-compiler/tests/cases/format_numbers.ovr": {
    "ok": true,
-   "best_ms": 15.53,
-   "median_ms": 15.87,
-   "peak_ws_kb": 12320,
+   "best_ms": 13.84,
+   "median_ms": 13.97,
+   "peak_ws_kb": 12412,
    "elements": 11,
    "sha": "d4caee765330b34c"
   },
   "crates/overrust-compiler/tests/cases/game_strings.ovr": {
    "ok": true,
-   "best_ms": 15.42,
-   "median_ms": 16.06,
-   "peak_ws_kb": 12396,
+   "best_ms": 13.97,
+   "median_ms": 14.31,
+   "peak_ws_kb": 12476,
    "elements": 25,
    "sha": "9ee3f958f45a2482"
   },
   "crates/overrust-compiler/tests/cases/modify.ovr": {
    "ok": true,
-   "best_ms": 15.72,
-   "median_ms": 16.0,
+   "best_ms": 14.17,
+   "median_ms": 14.3,
    "peak_ws_kb": 12440,
    "elements": 50,
    "sha": "8aa58c12d06cc557"
   },
   "crates/overrust-compiler/tests/cases/omit_end.ovr": {
    "ok": true,
-   "best_ms": 15.92,
-   "median_ms": 16.55,
-   "peak_ws_kb": 12428,
+   "best_ms": 14.1,
+   "median_ms": 14.24,
+   "peak_ws_kb": 12472,
    "elements": 85,
    "sha": "88975438e0dd0cb5"
   },
   "crates/overrust-compiler/tests/cases/outline.ovr": {
    "ok": true,
-   "best_ms": 15.88,
-   "median_ms": 16.15,
+   "best_ms": 14.17,
+   "median_ms": 14.25,
    "peak_ws_kb": 12460,
    "elements": 78,
    "sha": "dd452cba67e719a8"
   },
   "crates/overrust-compiler/tests/cases/pinning.ovr": {
    "ok": true,
-   "best_ms": 16.04,
-   "median_ms": 16.48,
-   "peak_ws_kb": 12376,
+   "best_ms": 13.96,
+   "median_ms": 14.22,
+   "peak_ws_kb": 12416,
    "elements": 29,
    "sha": "d04ec0d97ff0d27e"
   },
   "crates/overrust-compiler/tests/cases/portable.ovr": {
    "ok": true,
-   "best_ms": 15.74,
-   "median_ms": 16.39,
-   "peak_ws_kb": 12348,
+   "best_ms": 13.97,
+   "median_ms": 14.43,
+   "peak_ws_kb": 12380,
    "elements": 14,
    "sha": "f950c27a275484ad"
   },
   "crates/overrust-compiler/tests/cases/sub_params.ovr": {
    "ok": true,
-   "best_ms": 16.09,
-   "median_ms": 16.44,
-   "peak_ws_kb": 12488,
+   "best_ms": 13.96,
+   "median_ms": 14.08,
+   "peak_ws_kb": 12532,
    "elements": 82,
    "sha": "db3e2830c5704811"
   },
   "crates/overrust-compiler/tests/cases/tour.ovr": {
    "ok": true,
-   "best_ms": 15.88,
-   "median_ms": 16.35,
-   "peak_ws_kb": 12524,
+   "best_ms": 13.94,
+   "median_ms": 14.27,
+   "peak_ws_kb": 12572,
    "elements": 94,
    "sha": "3f6633970defb272"
   },
   "crates/overrust-compiler/tests/cases/value_if.ovr": {
    "ok": true,
-   "best_ms": 15.47,
-   "median_ms": 16.38,
-   "peak_ws_kb": 12404,
+   "best_ms": 14.06,
+   "median_ms": 14.22,
+   "peak_ws_kb": 12460,
    "elements": 28,
    "sha": "6c5a2c869be916ce"
   },
   "crates/overrust-compiler/tests/behaviour/checks.ovr": {
    "ok": true,
-   "best_ms": 19.17,
-   "median_ms": 19.8,
-   "peak_ws_kb": 13236,
+   "best_ms": 17.33,
+   "median_ms": 17.44,
+   "peak_ws_kb": 13320,
    "elements": 2639,
-   "sha": "27e42ac49d79c302"
+   "sha": "436762f371efd63e"
+  },
+  "crates/overrust-compiler/tests/behaviour/eval_order.ovr": {
+   "ok": true,
+   "best_ms": 15.52,
+   "median_ms": 15.69,
+   "peak_ws_kb": 12920,
+   "elements": 1674,
+   "sha": "eb669eb6a7b974e4"
+  },
+  "crates/overrust-compiler/tests/behaviour/eval_order_v03.ovr": {
+   "ok": true,
+   "best_ms": 14.43,
+   "median_ms": 14.71,
+   "peak_ws_kb": 12712,
+   "elements": 398,
+   "sha": "b0c8c942c68543fc"
+  },
+  "crates/overrust-compiler/tests/behaviour/places.ovr": {
+   "ok": true,
+   "best_ms": 15.44,
+   "median_ms": 15.59,
+   "peak_ws_kb": 12924,
+   "elements": 911,
+   "sha": "f6322899cd439e5e"
+  },
+  "crates/overrust-compiler/tests/behaviour/places_v03.ovr": {
+   "ok": true,
+   "best_ms": 15.2,
+   "median_ms": 15.32,
+   "peak_ws_kb": 12972,
+   "elements": 542,
+   "sha": "5c9124ae7394986c"
+  },
+  "crates/overrust-compiler/tests/behaviour/recursion_flow.ovr": {
+   "ok": true,
+   "best_ms": 14.37,
+   "median_ms": 14.71,
+   "peak_ws_kb": 12696,
+   "elements": 412,
+   "sha": "556f2fb4e815e40a"
   },
   "crates/overrust-compiler/tests/behaviour/structs.ovr": {
    "ok": true,
-   "best_ms": 18.32,
-   "median_ms": 18.72,
-   "peak_ws_kb": 13148,
+   "best_ms": 16.26,
+   "median_ms": 16.58,
+   "peak_ws_kb": 13172,
    "elements": 1230,
    "sha": "123d307ff3676161"
   },
   "crates/overrust-compiler/tests/behaviour/subroutines.ovr": {
    "ok": true,
-   "best_ms": 17.55,
-   "median_ms": 18.33,
-   "peak_ws_kb": 12992,
-   "elements": 1055,
-   "sha": "60299b900824eb0b"
+   "best_ms": 15.8,
+   "median_ms": 16.05,
+   "peak_ws_kb": 13148,
+   "elements": 1059,
+   "sha": "12d1f1c2bb84300d"
   },
   "verify/verify.ovr": {
    "ok": true,
-   "best_ms": 18.91,
-   "median_ms": 19.23,
-   "peak_ws_kb": 13096,
+   "best_ms": 17.14,
+   "median_ms": 17.29,
+   "peak_ws_kb": 13044,
    "elements": 2700,
-   "sha": "be76569f6b1cad16"
+   "sha": "c58011da1f22dbf2"
   },
   "verify/events.ovr": {
    "ok": true,
-   "best_ms": 16.9,
-   "median_ms": 17.62,
-   "peak_ws_kb": 12680,
+   "best_ms": 15.15,
+   "median_ms": 15.48,
+   "peak_ws_kb": 12752,
    "elements": 1263,
    "sha": "0d02c5b8c5545ebc"
   },
   "bench/modes/koth/koth.ovr": {
    "ok": true,
-   "best_ms": 18.72,
-   "median_ms": 19.65,
-   "peak_ws_kb": 12900,
+   "best_ms": 16.67,
+   "median_ms": 16.84,
+   "peak_ws_kb": 13004,
    "elements": 776,
    "sha": "28ed6f0107b3d544"
   },
   "bench/gen/rules100/main.ovr": {
    "ok": true,
-   "best_ms": 16.74,
-   "median_ms": 18.06,
-   "peak_ws_kb": 12672,
+   "best_ms": 15.72,
+   "median_ms": 15.95,
+   "peak_ws_kb": 12640,
    "elements": 2510,
    "sha": "eeaa50186b757549"
   },
   "bench/gen/rules1000/main.ovr": {
    "ok": true,
-   "best_ms": 29.71,
-   "median_ms": 30.65,
-   "peak_ws_kb": 17436,
+   "best_ms": 29.09,
+   "median_ms": 29.58,
+   "peak_ws_kb": 17388,
    "elements": 24710,
    "sha": "44472320b5e3246c"
   },
   "bench/gen/big.ovr": {
    "ok": false,
-   "best_ms": 74.49,
-   "median_ms": 74.49,
-   "peak_ws_kb": 29612,
+   "best_ms": 71.9,
+   "median_ms": 71.9,
+   "peak_ws_kb": 29848,
    "elements": 87002,
    "sha": "e3b0c44298fc1c14"
   }
