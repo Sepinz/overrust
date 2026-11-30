@@ -333,7 +333,7 @@ counted-element columns come from the game's counting rules.
 | `Zezombye__overpy/src/tests/z_junkensteinsvictory.opy` | 32758 | 32010= | 32287= | = |
 | `Zezombye__overpy/src/tests/z_lootquest.opy` | 28545 | 27995= | 28124! | ! |
 | `Zezombye__overpy/src/tests/z_mauganipplepve.opy` | 6405 | 6368= | 6302= | = |
-| `Zezombye__overpy/src/tests/z_owware.opy` | 28026 | 27446= | 27282= | ! |
+| `Zezombye__overpy/src/tests/z_owware.opy` | 28026 | 27446= | 27282! | ! |
 | `Zezombye__overpy/src/tests/z_pictionary.opy` | 6313 | 5909= | 5926= | = |
 | `Zezombye__overpy/src/tests/z_uno.opy` | 14528 | 14254= | 14010= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/customGameSettings.opy` | 1 | 1= | 1= | = |
@@ -349,7 +349,7 @@ counted-element columns come from the game's counting rules.
 | `Zezombye__overpy/src/tests/decompiler/results/z_junkensteinsvictory.opy` | 32758 | 32010= | 32247= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_lootquest.opy` | 28638 | 28085= | 28106= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_mauganipplepve.opy` | 6405 | 6368= | 6298= | = |
-| `Zezombye__overpy/src/tests/decompiler/results/z_owware.opy` | 28026 | 27446= | 27244= | ! |
+| `Zezombye__overpy/src/tests/decompiler/results/z_owware.opy` | 28026 | 27446= | 27244! | ! |
 | `Zezombye__overpy/src/tests/decompiler/results/z_pictionary.opy` | 6327 | 5923= | 5926= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_uno.opy` | 14533 | 14257= | 14008= | = |
 | `Zezombye__overpy/src/languageServer/docs/feature-showcase.opy` | 164 | 163= | fail | fail |
@@ -369,13 +369,36 @@ counted-element columns come from the game's counting rules.
 | `Zomg15__utils/raycasts.opy` | 0 | 0= | 0= | = |
 | `Zomg15__utils/screen.opy` | 0 | 0= | 0= | = |
 
-100 programs that OverPy compiles. Same behaviour: W2 99/100, W3 91/100, migrated 89/100. W3 is smaller than OverPy's output on 54.
+100 programs that OverPy compiles. Same behaviour: W2 99/100, W3 89/100, migrated 89/100. W3 is smaller than OverPy's output on 54.
 `=` is the same behaviour as W1, `!` a difference, `fail` does not compile.
 
 <!-- /opy-diff-table -->
 
 `bench/opy_errors.py` lists the diagnostics on the corpus, grouped and
 counted. This is how the front end's gaps were found and ranked.
+
+### Speed, memory, size and work
+
+`python bench/opy_bench.py [--runs N] [--seconds S]` (Windows) measures
+both compilers on every program both compile: the time to compile it (a
+new process each run, as a user waits for it), the peak memory, the
+elements of each output, and the simulated work each output does per
+second in a 12-player game (`overrust cost --scenario full`). The
+experimental optimisations are measured apart, and are off by default.
+On 2026-11-30, 92 programs, OverPy 9.7.21 on Node 24:
+
+| Measure | OverPy | OverRust | OverRust / OverPy |
+|---|---:|---:|---:|
+| Compile time, all programs | 27.6 s | 5.04 s | 0.18 |
+| Peak memory, the highest of any program | 297 MB | 46 MB | 0.16 |
+| Elements, all programs | 1,001,130 | 989,127 | 0.988 |
+| Elements, with `--experimental all` | | 950,378 | 0.949 |
+| Simulated actions per second | 1,643,774 | 1,651,314 | 1.005 |
+| Values evaluated per second, in actions | 4,368,669 | 4,347,943 | 0.995 |
+| Values evaluated per second, in conditions | 19,688,941 | 19,805,702 | 1.006 |
+
+The qualification report for v0.6
+([qualification/v0.6.0.md](qualification/v0.6.0.md)) has the details.
 
 ## Migrating
 
@@ -409,6 +432,12 @@ Every program that compiles but differs, and why:
   2026-11-29 (check I6: it shows `0`). Only text can tell the two apart,
   and OverRust keeps what the game does. The decompiler-test copy of
   lootquest has no such line and agrees.
+* owware (two copies): a rule waits 20 s and then runs an empty
+  `while true:`, a loop that never waits, so the server stops the game.
+  OverPy deletes empty loops, and with it the rule; OverRust keeps the
+  loop the source wrote, and warns that it never ends (W0601). The two
+  behave the same for the first 20 s, so a comparison shorter than that
+  does not see it; `bench/opy_diff.py` compares 60 s.
 * owware (migrated, two copies): a player variable has the same name as a
   global, which OverRust does not allow, so the migration renames it
   (`IIIIllllIIlI_`). The game never shows a variable's name; the

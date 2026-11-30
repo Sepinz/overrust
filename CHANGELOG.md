@@ -41,8 +41,15 @@ version may change the language.
   compiles it (`not b`), with warning W0913, instead of being an error.
 * A HUD text written `""` is null, and a HUD with no text is left out
   (warning W0914), as OverPy writes them. On the corpus, OverRust's
-  build of 91 of 100 programs behaves as OverPy's does (86 before), and
-  89 migrated programs (84 before).
+  build of 91 of 100 programs behaves as OverPy's does in a 5 s
+  comparison (86 before), and 89 migrated programs (84 before).
+* `bench/opy_diff.py` compares each program for 60 simulated seconds, not
+  5: owware's two copies run an empty endless loop after 20 s, which
+  OverPy deletes and OverRust keeps (W0601). At 60 s, 89 of 100 programs
+  behave as OverPy's build does.
+* `bench/opy_bench.py`: compile time, peak memory, elements and simulated
+  work of both compilers on the corpus (the v0.6 qualification report
+  quotes it).
 * `x = x op y` is one Modify action, as OverPy writes it (for `+ - * / %
   **`, `min`, `max` and `.concat`, with `x` first and no random index).
   The corpus loses 837 elements, and OverRust's build is smaller than

@@ -36,6 +36,8 @@ order. Each is explained below; only the first needs you to play.
 | 5 | `events.ow` | start, step out of spawn, wait 30 s | a screenshot |
 | 6 | `calls.ow` | start, wait 15 s (no need to move) | a screenshot |
 | 7 | `limits.ow` | start, wait 20 s (no need to move) | a screenshot |
+| 8 | `strings-numbers.ow` | start, wait 2 s | two PASS / FAIL lines, or the paste error |
+| 9 | `hero-count.ow` | paste only, read the editor's count | one number: 43 or 53 |
 
 Steps 1 to 4 were done on 2026-11-29 (results in `observed.txt` and
 `docs/STATUS.md`). The calibration matched the cost model exactly; the
@@ -277,6 +279,17 @@ at the top say **PASS** or **FAIL** for A15 and A16. A FAIL line gives
 the values it saw. The two strings are shown below them. If the paste
 itself shows an error, note the error text: that is an answer too (a
 FAIL of A15).
+
+## Check E1: how many elements hero constants count
+
+`hero-count.ow` is one action that sets a variable to an array of twenty
+`Hero(Ana)`. OverRust counts it as 43 elements. OverPy counts one more
+element for every second hero constant in an action, so 53. The two
+counters agree everywhere else they were compared, and this is the
+largest known cause of their difference on the OverPy corpus (446 of
+2,225 elements). Paste it, open Script Diagnostics (the gauge icon) and
+note the element count. No default depends on it: it decides which
+counter OverRust trusts when it compares itself with OverPy.
 
 ## Check A14: a lone `Else`
 

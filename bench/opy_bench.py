@@ -140,7 +140,7 @@ def report(rows, opy_ver, node, ours_ver, runs, seconds) -> None:
           f"{geomean([b / a for a, b in zip(ms_o, ms_r)]):.3f} |")
     mem_o = [r["opy_mem"] for r in rows]
     mem_r = [r["our_mem"] for r in rows]
-    print(f"| Peak memory, largest program | {max(mem_o) / 2**20:.0f} MB | "
+    print(f"| Peak memory, the highest of any program | {max(mem_o) / 2**20:.0f} MB | "
           f"{max(mem_r) / 2**20:.0f} MB | {max(mem_r) / max(mem_o):.3f} |")
     print(f"| Peak memory per program (geometric mean of ratios) | | | "
           f"{geomean([b / a for a, b in zip(mem_o, mem_r)]):.3f} |")
