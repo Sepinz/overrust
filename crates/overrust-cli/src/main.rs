@@ -23,6 +23,46 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 fn main() -> ExitCode {
+    // `overrust fmt - | head` closes standard output early: `print!` then
+    // panics, which with `panic = "abort"` would abort the process. Stop
+    // quietly instead, as an output error (exit code 2).
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info
+            .payload()
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| info.payload().downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        if msg.starts_with("failed printing to stdout") {
+            std::process::exit(2);
+        }
+        default_hook(info);
+    }));
+    // Everything runs on a thread with a large stack: deeply nested input
+    // must get a diagnostic, never a stack overflow (which cannot be caught).
+    let worker = std::thread::Builder::new()
+        .stack_size(overrust_compiler::STACK_SIZE)
+        .spawn(real_main);
+    match worker {
+        Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+        Err(_) => real_main(),
+    }
+}
+
+/// Why the compiled program could not be read back for analysis: the
+/// reader's first error. This happens only when the output is beyond what
+/// the reader accepts, such as an expression nested deeper than 200 levels.
+pub(crate) fn unreadable(d: &overrust_syntax::Diagnostics) -> String {
+    let why = d
+        .list
+        .iter()
+        .find(|x| x.severity == Severity::Error)
+        .map_or_else(String::new, |x| format!(": {} ({})", x.message, x.code));
+    format!("the compiled program could not be read back{why}")
+}
+
+fn real_main() -> ExitCode {
     match parse_args(std::env::args().skip(1)) {
         Ok(Parsed::Run(a)) => run(&a),
         Ok(Parsed::Fmt { files, check }) => fmt(&files, check),

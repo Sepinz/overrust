@@ -38,8 +38,24 @@ pub(crate) fn serve() -> ExitCode {
     let stdin = std::io::stdin();
     let mut server = tools::Server::new();
     let mut out = std::io::stdout().lock();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
+    let mut input = stdin.lock();
+    let mut raw = Vec::new();
+    loop {
+        raw.clear();
+        match input.read_until(b'\n', &mut raw) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        // A line that is not UTF-8 is a parse error for that message, not
+        // the end of the session.
+        let Ok(line) = std::str::from_utf8(&raw) else {
+            let _ = writeln!(
+                out,
+                r#"{{"jsonrpc":"2.0","id":null,"error":{{"code":-32700,"message":"the message is not UTF-8"}}}}"#
+            );
+            let _ = out.flush();
+            continue;
+        };
         if line.trim().is_empty() {
             continue;
         }

@@ -83,7 +83,7 @@ pub fn run_one(c: &Compilation, sm: &SourceMap, t: &TestInfo, o: &RunOptions) ->
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
     if d.has_errors() {
-        return fail("the compiled program could not be read back".into());
+        return fail(crate::unreadable(&d));
     }
     let rule_name = format!("{TEST_RULE}{}", t.name);
     let Some(rule) = p.rules.iter().rposition(|r| r.name == rule_name) else {
