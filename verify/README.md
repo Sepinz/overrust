@@ -14,6 +14,8 @@ know anything about the Workshop.
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
 | `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Awaits its first run; see [Event checks](#event-checks-eventsow). |
 | `events-observed.txt` | What the game showed for `events.ow`. Empty until the first run. |
+| `calls.ow` | Call checks C1 to C6, from `calls.ovr` (v0.3): what subroutine parameters, results and recursion assume. Awaits its first run; see [Call checks](#call-checks-callsow). |
+| `calls-observed.txt` | What the game showed for `calls.ow`. Empty until the first run. |
 
 A test keeps the `.ow` files in sync with their sources, so they are
 always current.
@@ -30,6 +32,7 @@ order. Each is explained below; only the first needs you to play.
 | 3 | `calibration/cal0.ow` … `cal5.ow` | paste only, read the editor's count | six numbers |
 | 4 | `runtime/runtime.ow` | start, stand still about 2 minutes | a screenshot |
 | 5 | `events.ow` | start, step out of spawn, wait 30 s | a screenshot |
+| 6 | `calls.ow` | start, wait 15 s (no need to move) | a screenshot |
 
 Steps 1 to 4 were done on 2026-11-29 (results in `observed.txt` and
 `docs/STATUS.md`). The calibration matched the cost model exactly; the
@@ -37,6 +40,29 @@ server-load run was too noisy to read most constructs. To paste
 `lone-else.ow` or a calibration file through Settings (rather than the
 Workshop editor), put the `settings { ... }` block of `verify.ow` in front
 of it: the import button appears only for text with settings.
+
+## Call checks (`calls.ow`)
+
+Paste and start it as `verify.ow` (steps below) and wait about 15
+seconds; you need not move. The top line shows `N passed  N failed`, a
+report code and the stage. Stage 98 means the five checks are done; the
+mode then calls a subroutine 1,000 levels deep, and stage 99 means the
+game let it finish. Send a screenshot with every row, both sides of the
+screen.
+
+| Row | The simulator predicts |
+|---|---|
+| C1 | a subroutine that waits 0.5 s holds up its caller for that long, and its result is there afterwards |
+| C2 | `Abort` in a subroutine called by another subroutine returns to that one, which goes on |
+| C3 | a subroutine can call itself 10 levels deep |
+| C4 | and 50 levels deep |
+| C5 | a second rule calling a waiting subroutine overwrites the first call's parameter: both calls read 2 |
+| C6 | (INFO) how deep 1,000 nested calls got: the number on the right. The simulator stops a program at 64 |
+
+A FAIL in C1 to C4 means the calling convention is wrong in game for
+that case, and the matching feature must be turned off until it is
+fixed. A FAIL in C5 would mean the game keeps parameters per call, which
+would make W0109 unnecessary.
 
 ## Event checks (`events.ow`)
 

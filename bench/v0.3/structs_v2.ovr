@@ -1,0 +1,29 @@
+// The v0.2 idiom for structs.ovr: one variable or array per field.
+global zone_center: Vector = vector(0, 0, 0);
+global zone_radius: Number = 5;
+global zone_owner: Team = Team::AllTeams;
+global zones_center: Array<Vector> = [];
+global zones_radius: Array<Number> = [];
+global zones_owner: Array<Team> = [];
+global inside: Number = 0;
+global total: Number = 0;
+
+rule "Setup" {
+    zones_center.push(vector(10, 0, 0));
+    zones_radius.push(3);
+    zones_owner.push(Team::Team1);
+    zones_center.push(vector(-10, 0, 0));
+    zones_radius.push(4);
+    zones_owner.push(Team::Team2);
+    zones_radius[1] += 2;
+}
+
+rule "Tick" on each_player(team: All, player: All) {
+    zone_radius += 1;
+    if distance_between(position_of(event_player()), zone_center) <= zone_radius {
+        inside += 1;
+    }
+    for r in zones_radius {
+        total += r;
+    }
+}

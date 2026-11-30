@@ -164,7 +164,24 @@ pub enum ExprKind {
         expr: ExprId,
         ty: Type,
     },
+    /// `Name { field: value, other, ..base }`: a struct value.
+    Struct {
+        name: Ident,
+        fields: Vec<FieldInit>,
+        /// `..base`: the fields not written are taken from `base`.
+        base: Option<ExprId>,
+    },
     Error,
+}
+
+/// One field of a struct literal. `name` alone (`Zone { radius }`) is
+/// shorthand for `radius: radius`; its value is then a `Name` expression
+/// with the field's own span.
+#[derive(Clone, Debug)]
+pub struct FieldInit {
+    pub name: Ident,
+    pub value: ExprId,
+    pub shorthand: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -294,6 +311,28 @@ pub struct Param {
     pub name: Ident,
     pub ty: Option<Type>,
     pub default: Option<ExprId>,
+    /// How a method's `self` is taken: `self`, `&self` or `&mut self`.
+    /// `None` for every other parameter.
+    pub receiver: Option<Receiver>,
+}
+
+/// The receiver of a method.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Receiver {
+    /// `self`: a copy.
+    Value,
+    /// `&self`: read only (the same as `self` here).
+    Ref,
+    /// `&mut self`: writes go to the value the method was called on.
+    RefMut,
+}
+
+/// A field of a struct declaration.
+#[derive(Clone, Debug)]
+pub struct StructField {
+    pub name: Ident,
+    pub ty: Type,
+    pub doc: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -347,6 +386,17 @@ pub enum ItemKind {
     },
     Mod {
         name: Ident,
+    },
+    /// `struct Name { field: Type, ... }`
+    Struct {
+        name: Ident,
+        fields: Vec<StructField>,
+    },
+    /// `impl Name { fn ... }`: methods and associated functions of a
+    /// struct. Every item inside is a `Fn`.
+    Impl {
+        ty: Ident,
+        items: Vec<Item>,
     },
 }
 

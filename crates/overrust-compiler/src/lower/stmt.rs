@@ -28,7 +28,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Lowers a loop body, without `Continue` actions (see [`super::cont`]).
-    fn loop_body(&mut self, b: &Block) -> Vec<Stmt> {
+    pub(crate) fn loop_body(&mut self, b: &Block) -> Vec<Stmt> {
         let body = self.sub_block(b);
         let cont = self.sp.r#continue;
         // `continue` moves the statements after it into the branches that
@@ -178,6 +178,9 @@ impl<'a> Lowerer<'a> {
                 self.emit(action(a, &[]));
             }
             StmtKind::Return(v) if self.fn_exit.is_some() => self.early_return(*v, s.span),
+            StmtKind::Return(v) if self.in_subroutine && self.cur_sub.is_some() => {
+                self.sub_return(*v, s.span)
+            }
             StmtKind::Return(v) => {
                 if let Some(v) = v {
                     self.err(
@@ -207,6 +210,25 @@ impl<'a> Lowerer<'a> {
             )
             .with_note("the Workshop's `Break` leaves only the innermost loop")
             .with_help("set a flag and `break`, or make the function a `#[subroutine]`");
+            return;
+        }
+        if let Some((rt, _)) = self.fn_exit_agg.clone() {
+            match v {
+                Some(v) => {
+                    let val = self.val(v, Some(rt));
+                    self.check_val(rt, &val, self.span_of(v));
+                    self.store_exit(val, span);
+                }
+                None => {
+                    let t = self.ty_str(rt);
+                    self.err(
+                        "E0462",
+                        format!("`return` needs a value of type `{t}`"),
+                        span,
+                    );
+                }
+            }
+            self.emit(action(self.sp.r#break, &[]));
             return;
         }
         match (v, ret) {
@@ -240,6 +262,16 @@ impl<'a> Lowerer<'a> {
     /// Loop conditions are re-evaluated by the Workshop, so they cannot
     /// depend on statements emitted before the loop.
     fn loop_cond(&mut self, cond: AstExpr) -> ExprId {
+        if self.calls_sub(cond) {
+            self.err(
+                "E0457",
+                "a loop condition cannot call a subroutine",
+                self.span_of(cond),
+            )
+            .with_note("the Workshop re-evaluates the condition without running actions")
+            .with_help("use `loop { if !f() { break; } ... }`");
+            return self.b.bool(false);
+        }
         let saved = std::mem::replace(&mut self.in_condition, true);
         let (c, t) = self.expr(cond, Some(Type::BOOL));
         self.in_condition = saved;
@@ -286,6 +318,10 @@ impl<'a> Lowerer<'a> {
             self.err("E0474", "`let` is not allowed here", span);
             return;
         }
+        if declared.is_some_and(|t| t.is_struct()) || self.peek_struct(init).is_some() {
+            self.let_struct(name, declared, init);
+            return;
+        }
         let (v, t) = self.expr(init, declared);
         if let Some(d) = declared {
             self.check_assign(d, t, self.span_of(init));
@@ -313,7 +349,9 @@ impl<'a> Lowerer<'a> {
         fn target_is(ast: &Ast, e: AstExpr, sym: Sym) -> bool {
             match &ast.expr(e).kind {
                 ExprKind::Name(id) => id.sym == sym,
-                ExprKind::Index { base, .. } | ExprKind::Paren(base) => target_is(ast, *base, sym),
+                ExprKind::Index { base, .. }
+                | ExprKind::Paren(base)
+                | ExprKind::Field { base, .. } => target_is(ast, *base, sym),
                 _ => false,
             }
         }
@@ -344,11 +382,7 @@ impl<'a> Lowerer<'a> {
                 _ => false,
             }
         }
-        self.ast.items.iter().any(|it| match &it.kind {
-            ItemKind::Rule(r) => scan(self.ast, &r.body, sym),
-            ItemKind::Fn(f) => scan(self.ast, &f.body, sym),
-            _ => false,
-        })
+        self.all_bodies().iter().any(|b| scan(self.ast, b, sym))
     }
 
     /// Resolves an assignment target.
@@ -365,6 +399,11 @@ impl<'a> Lowerer<'a> {
                             index: None,
                             ty: self.locals[l as usize].ty,
                         }),
+                        Binding::Agg(a) => {
+                            let t = self.agg_binds[a as usize].ty;
+                            self.not_scalar(t, span);
+                            None
+                        }
                         _ => {
                             let n = self.name(id.sym).to_string();
                             self.err("E0475", format!("cannot assign to `{n}`"), span)
@@ -409,12 +448,25 @@ impl<'a> Lowerer<'a> {
                         self.err("E0476", format!("cannot assign to constant `{n}`"), span);
                         None
                     }
+                    Some(ItemRef::StructVar(k)) => {
+                        let t = self.struct_vars[k as usize].ty;
+                        self.not_scalar(t, span);
+                        None
+                    }
                     _ => {
                         let n = self.name(id.sym).to_string();
                         self.unknown_name(&n, id.span);
                         None
                     }
                 }
+            }
+            ExprKind::Field { base, .. } if self.peek_struct(*base).is_some() => {
+                let (ft, mut places) = self.place_leaves(e)?;
+                if ft.is_struct() || places.len() != 1 {
+                    self.not_scalar(ft, span);
+                    return None;
+                }
+                places.pop()
             }
             ExprKind::Field { base, field } => {
                 if let Some(r @ ItemRef::Player(_)) = self.items.get(&field.sym).copied() {
@@ -552,6 +604,10 @@ impl<'a> Lowerer<'a> {
             self.err("E0474", "assignment is not allowed here", span);
             return;
         }
+        if self.peek_struct(target).is_some() {
+            self.struct_assign(op, target, value, span);
+            return;
+        }
         if let Some((inner, index)) = self.nested_index(target) {
             let Some(place) = self.nested_place(inner, index) else {
                 self.expr(value, None);
@@ -645,7 +701,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Assigns a lowered value to a resolved place.
-    fn assign_place(
+    pub(crate) fn assign_place(
         &mut self,
         op: AssignOp,
         place: &Place,
@@ -707,7 +763,7 @@ impl<'a> Lowerer<'a> {
     }
 
     /// An `Operation` enum literal.
-    fn operation(&mut self, name: &str) -> ExprId {
+    pub(crate) fn operation(&mut self, name: &str) -> ExprId {
         let opid = self.sp.operation;
         let vi = self
             .cat
@@ -739,6 +795,13 @@ impl<'a> Lowerer<'a> {
         {
             return None;
         }
+        let cur = self.read_place(place);
+        self.modify_op(cur, v)
+    }
+
+    /// `v` as `cur op y` (or `y op cur` for commutative `op`): the
+    /// operation and `y`.
+    pub(crate) fn modify_op(&self, cur: ExprId, v: ExprId) -> Option<(&'static str, ExprId)> {
         let Expr::Value(f, args) = self.b.get(v).clone() else {
             return None;
         };
@@ -756,7 +819,6 @@ impl<'a> Lowerer<'a> {
             "max" => ("Max", true),
             _ => return None,
         };
-        let cur = self.read_place(place);
         if args[0] == cur {
             Some((name, args[1]))
         } else if commutative && args[1] == cur {
@@ -798,6 +860,10 @@ impl<'a> Lowerer<'a> {
     fn if_stmt(&mut self, cond: AstExpr, then: &Block, els: Option<&Else>) {
         let (c, ct) = self.expr(cond, Some(Type::BOOL));
         self.expect_bool(ct, self.span_of(cond));
+        if self.cur_sub.is_some() {
+            self.note_sub_reads(c);
+            self.noted_conds.insert(c);
+        }
         let then = self.sub_block(then);
         let mut elifs = Vec::new();
         let mut else_block = None;
@@ -812,6 +878,17 @@ impl<'a> Lowerer<'a> {
                     let StmtKind::If { cond, then, els } = &s.kind else {
                         unreachable!()
                     };
+                    // A condition that calls a subroutine runs its call
+                    // first: only in the `else` branch.
+                    if self.calls_sub(*cond) {
+                        self.blocks.push(Vec::new());
+                        self.push_scope();
+                        self.stmt(s);
+                        self.pop_scope();
+                        else_block = self.blocks.pop();
+                        cur = None;
+                        continue;
+                    }
                     // `else if` conditions are evaluated lazily by the Workshop.
                     let c = self.loop_cond(*cond);
                     let b = self.sub_block(then);
@@ -874,6 +951,12 @@ impl<'a> Lowerer<'a> {
                     body,
                     src: Src::NONE,
                 });
+            }
+            _ if self.peek_struct(iter).is_some() => {
+                if step.is_some() {
+                    self.err("E0481", "`step` is only valid with ranges", span);
+                }
+                self.struct_for(var, iter, body);
             }
             _ => {
                 if step.is_some() {
@@ -1021,7 +1104,7 @@ impl<'a> Lowerer<'a> {
         self.pop_scope();
     }
 
-    fn for_var(&mut self, l: u32) -> (Option<ExprId>, VarIdx) {
+    pub(crate) fn for_var(&mut self, l: u32) -> (Option<ExprId>, VarIdx) {
         let v = self.local_var(l);
         match self.locals[l as usize].scope {
             VarScope::Global => (None, v),

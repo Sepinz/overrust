@@ -34,6 +34,9 @@ impl<'a> Lowerer<'a> {
                 (self.string_literal(&text, e.span), Type::STRING)
             }
             ExprKind::Paren(inner) => self.expr(*inner, expected),
+            ExprKind::Cast { .. } if self.peek_struct(id).is_some() => {
+                self.struct_value_expr(id, expected)
+            }
             ExprKind::Cast { expr, ty } => {
                 let t = self.resolve_type(ty);
                 let (x, _) = self.expr(*expr, Some(t));
@@ -44,6 +47,10 @@ impl<'a> Lowerer<'a> {
             ExprKind::Array(elems) => self.array_expr(elems, expected),
             ExprKind::Unary { op, expr } => self.unary(*op, *expr, e.span),
             ExprKind::Binary { op, lhs, rhs } => self.binary(*op, *lhs, *rhs, e.span),
+            ExprKind::Index { base, .. } if self.peek_struct(id).is_some() => {
+                let _ = base;
+                self.struct_value_expr(id, expected)
+            }
             ExprKind::Index { base, index } => {
                 let (b, bt) = self.expr(*base, None);
                 let (i, it) = self.expr(*index, Some(Type::NUMBER));
@@ -66,7 +73,13 @@ impl<'a> Lowerer<'a> {
                 let v = self.sp.value_in_array;
                 (self.b.value(v, &[b, i]), bt.elem())
             }
+            ExprKind::If { .. } | ExprKind::Match { .. } if self.peek_struct(id).is_some() => {
+                self.struct_value_expr(id, expected)
+            }
             ExprKind::If { cond, then, els } => {
+                if self.calls_sub(*then) || self.calls_sub(*els) {
+                    self.conditional_sub_call(e.span);
+                }
                 let (c, ct) = self.expr(*cond, Some(Type::BOOL));
                 self.expect_bool(ct, self.span_of(*cond));
                 let (t, tt) = self.expr(*then, expected);
@@ -99,6 +112,7 @@ impl<'a> Lowerer<'a> {
                 self.err("E0404", "ranges can only be used in `for` loops", e.span);
                 (self.b.null(), Type::ERROR)
             }
+            ExprKind::Struct { .. } => self.struct_value_expr(id, expected),
             ExprKind::Error => (self.b.null(), Type::ERROR),
         }
     }
@@ -136,6 +150,10 @@ impl<'a> Lowerer<'a> {
             return match b {
                 Binding::Local(id) => (self.read_local(id), self.locals[id as usize].ty),
                 Binding::Value(e, t) => (e, t),
+                Binding::Agg(a) => {
+                    let t = self.agg_binds[a as usize].ty;
+                    self.not_scalar(t, ident.span)
+                }
                 Binding::Lambda { depth, index, ty } => {
                     if depth != self.lambda_depth {
                         let n = self.name(ident.sym).to_string();
@@ -181,7 +199,11 @@ impl<'a> Lowerer<'a> {
                 return (self.b.add(Expr::Player(ep, idx)), ty);
             }
             Some(ItemRef::Const(c)) => return self.const_value(c, ident.span),
-            Some(ItemRef::Enum(_)) | Some(ItemRef::Fn(_)) => {
+            Some(ItemRef::StructVar(k)) => {
+                let t = self.struct_vars[k as usize].ty;
+                return self.not_scalar(t, ident.span);
+            }
+            Some(ItemRef::Enum(_)) | Some(ItemRef::Fn(_)) | Some(ItemRef::Struct(_)) => {
                 let n = self.name(ident.sym).to_string();
                 self.err("E0408", format!("`{n}` is not a value"), ident.span);
                 return (self.b.null(), Type::ERROR);
@@ -380,7 +402,11 @@ impl<'a> Lowerer<'a> {
         (lit, Type::of(Base::Literal(eid.0)))
     }
 
-    fn array_expr(&mut self, elems: &[AstExpr], expected: Option<Type>) -> (ExprId, Type) {
+    pub(crate) fn array_expr(
+        &mut self,
+        elems: &[AstExpr],
+        expected: Option<Type>,
+    ) -> (ExprId, Type) {
         if elems.is_empty() {
             let v = self.sp.empty_array;
             let t = expected
@@ -444,6 +470,9 @@ impl<'a> Lowerer<'a> {
         let sp = self.sp;
         match op {
             BinOp::And | BinOp::Or => {
+                if self.calls_sub(r) {
+                    self.conditional_sub_call(self.span_of(r));
+                }
                 let (a, at) = self.expr(l, Some(Type::BOOL));
                 let (b, bt) = self.expr(r, Some(Type::BOOL));
                 self.expect_bool(at, self.span_of(l));
@@ -453,8 +482,26 @@ impl<'a> Lowerer<'a> {
                 let v = if op == BinOp::And { sp.and } else { sp.or };
                 (self.b.value(v, &[a, b]), Type::BOOL)
             }
+            BinOp::Eq | BinOp::Ne
+                if self.peek_struct(l).is_some() || self.peek_struct(r).is_some() =>
+            {
+                self.struct_eq(op == BinOp::Ne, l, r, span)
+            }
+            BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge
+                if self.peek_struct(l).is_some() || self.peek_struct(r).is_some() =>
+            {
+                self.err(
+                    "E0338",
+                    format!("structs cannot be compared with `{}`", op.as_str()),
+                    span,
+                )
+                .with_help("compare a field, e.g. `a.score > b.score`");
+                (self.b.null(), Type::ERROR)
+            }
             BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
                 let (a, at) = self.expr(l, None);
+                let h = self.hazard(&[r]);
+                let a = self.copy_before(a, at, h);
                 let (b, bt) = self.expr(r, Some(at));
                 if matches!(op, BinOp::Eq | BinOp::Ne) {
                     if !(at.accepts(bt) || bt.accepts(at)) {
@@ -484,6 +531,11 @@ impl<'a> Lowerer<'a> {
             }
             BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod | BinOp::Pow => {
                 let (a, at) = self.expr(l, None);
+                // A subroutine call on the right runs before this
+                // expression, and a `&mut self` method there writes its
+                // receiver: the left is read first.
+                let h = self.hazard(&[r]);
+                let a = self.copy_before(a, at, h);
                 let (b, bt) = self.expr(r, None);
                 if op == BinOp::Add && (at == Type::STRING || bt == Type::STRING) {
                     return (self.concat(a, b), Type::STRING);
@@ -566,6 +618,26 @@ impl<'a> Lowerer<'a> {
 
     fn field(&mut self, base: AstExpr, field: Ident, span: Span) -> (ExprId, Type) {
         let fname = self.name(field.sym).to_string();
+        // A field of a struct value.
+        if self.peek_struct(base).is_some() {
+            let Some((bt, leaves)) = self.agg(base, None) else {
+                return (self.b.null(), Type::ERROR);
+            };
+            let Some((ft, mut ls)) = self.pick_field(bt, leaves, field) else {
+                return (self.b.null(), Type::ERROR);
+            };
+            if ft.is_struct() || ls.len() != 1 {
+                return self.not_scalar(ft, span);
+            }
+            let l = ls.pop().expect("one leaf");
+            return (self.leaf_read(&l), ft);
+        }
+        // A struct-typed player variable of a player.
+        if let Some(ItemRef::StructVar(k)) = self.items.get(&field.sym).copied() {
+            let t = self.struct_vars[k as usize].ty;
+            self.expr(base, Some(Type::PLAYER));
+            return self.not_scalar(t, span);
+        }
         // Player variable on a player expression.
         if let Some(ItemRef::Player(pi)) = self.items.get(&field.sym).copied() {
             let (b, bt) = self.expr(base, Some(Type::PLAYER));
@@ -674,6 +746,9 @@ impl Lowerer<'_> {
         let mut branches: Vec<(ExprId, ExprId)> = Vec::new();
         let mut default = None;
         let mut ty: Option<Type> = None;
+        if let Some(a) = arms.iter().find(|a| self.calls_sub(a.value)) {
+            self.conditional_sub_call(self.span_of(a.value));
+        }
         for (ai, arm) in arms.iter().enumerate() {
             let saved = std::mem::replace(&mut self.in_condition, true);
             let mut cond: Option<ExprId> = None;

@@ -1,0 +1,1693 @@
+//! Structs.
+//!
+//! A struct value never exists at run time as one Workshop value. The
+//! compiler keeps it as its *leaves*: its fields, a nested struct's fields
+//! flattened in turn, each a value of its own (scalar replacement). So
+//!
+//! * a `global zone: Zone` is one Workshop variable per leaf
+//!   (`zone_centre`, `zone_radius`): reading `zone.radius` is reading one
+//!   variable (2 elements), writing it one `Set Global Variable`;
+//! * a `let` of a struct is one local per leaf, and a leaf the program
+//!   never writes whose value is a constant is no variable at all;
+//! * an array of structs is one array per leaf ("struct of arrays");
+//! * copying a struct copies its leaves, `==` compares them.
+//!
+//! Packing a struct into one array variable would save variables but
+//! cost 3 more elements per field read and a rebuilt array per field write
+//! (see `docs/design/v0.3-calling-convention-and-structs.md`).
+
+use super::stmt::{Place, PlaceBase};
+use super::*;
+use overrust_syntax::ast::{ExprId as AstExpr, ExprKind, FieldInit};
+
+pub struct FieldDef {
+    pub name: Sym,
+    pub ty: Type,
+    /// The field's first leaf and how many it has.
+    pub first: usize,
+    pub count: usize,
+    pub span: Span,
+}
+
+pub struct LeafDef {
+    /// Field names from the struct down to the leaf.
+    pub path: Vec<Sym>,
+    pub ty: Type,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    Pending,
+    InProgress,
+    Done,
+}
+
+pub struct StructDef {
+    pub name: Sym,
+    pub span: Span,
+    pub item: usize,
+    pub fields: Vec<FieldDef>,
+    pub leaves: Vec<LeafDef>,
+    /// Functions of its `impl` blocks, by name.
+    pub methods: Vec<(Sym, usize)>,
+    layout: Layout,
+}
+
+/// A `global` or `player` variable of a struct type.
+pub struct StructVar {
+    pub name: Sym,
+    /// The struct type, or an array of it.
+    pub ty: Type,
+    pub global: bool,
+    /// One Workshop variable per leaf.
+    pub leaves: Vec<VarIdx>,
+    pub span: Span,
+}
+
+/// What later operands may do to a value already read (see
+/// `Lowerer::hazard`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Hazard {
+    None,
+    /// They call a subroutine.
+    Calls,
+    /// They call a `&mut self` method.
+    Mutates,
+}
+
+/// One leaf of a struct value: where it is stored, or its value.
+#[derive(Clone, Copy, Debug)]
+pub enum Leaf {
+    P(Place),
+    V(ExprId, Type),
+}
+
+pub struct AggBind {
+    pub ty: Type,
+    pub leaves: Vec<Leaf>,
+    /// `&self`, a `for` element: not assignable.
+    pub readonly: bool,
+}
+
+/// A lowered value: a single value or a struct's leaves.
+#[derive(Clone, Debug)]
+pub enum Val {
+    S(ExprId, Type),
+    A(Type, Vec<Leaf>),
+}
+
+impl Val {
+    pub fn ty(&self) -> Type {
+        match self {
+            Val::S(_, t) | Val::A(t, _) => *t,
+        }
+    }
+}
+
+/// Workshop variable names are at most 32 characters.
+const MAX_VAR_NAME: usize = 32;
+
+impl<'a> Lowerer<'a> {
+    // ------------------------------------------------------------ declaring
+
+    pub(crate) fn collect_struct_names(&mut self) {
+        let ast = self.ast;
+        for (i, item) in ast.items.iter().enumerate() {
+            let ItemKind::Struct { name, fields } = &item.kind else {
+                continue;
+            };
+            let mut seen: Vec<Sym> = Vec::new();
+            for f in fields {
+                if seen.contains(&f.name.sym) {
+                    let n = self.name(f.name.sym).to_string();
+                    self.err(
+                        "E0332",
+                        format!("field `{n}` is declared twice"),
+                        f.name.span,
+                    );
+                }
+                seen.push(f.name.sym);
+            }
+            self.structs.push(StructDef {
+                name: name.sym,
+                span: name.span,
+                item: i,
+                fields: Vec::new(),
+                leaves: Vec::new(),
+                methods: Vec::new(),
+                layout: Layout::Pending,
+            });
+            self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
+        }
+    }
+
+    /// Whether a written type names a struct (or an array of one).
+    pub(crate) fn names_struct(&self, t: &overrust_syntax::ast::Type) -> bool {
+        match &t.kind {
+            TypeKind::Named(id) => matches!(self.items.get(&id.sym), Some(ItemRef::Struct(_))),
+            TypeKind::Array(inner) => self.names_struct(inner),
+        }
+    }
+
+    pub(crate) fn layout_structs(&mut self) {
+        for si in 0..self.structs.len() {
+            self.layout(si);
+        }
+    }
+
+    fn layout(&mut self, si: usize) {
+        match self.structs[si].layout {
+            Layout::Done => return,
+            Layout::InProgress => {
+                let n = self.name(self.structs[si].name).to_string();
+                self.err(
+                    "E0334",
+                    format!("struct `{n}` contains itself"),
+                    self.structs[si].span,
+                )
+                .with_note(
+                    "a struct is stored as its fields, so it cannot hold a value of its own type",
+                )
+                .with_help("store an index into an array instead");
+                return;
+            }
+            Layout::Pending => {}
+        }
+        self.structs[si].layout = Layout::InProgress;
+        let ast: &'a Ast = self.ast;
+        let ItemKind::Struct { fields, .. } = &ast.items[self.structs[si].item].kind else {
+            unreachable!("struct items")
+        };
+        let mut defs = Vec::new();
+        let mut leaves = Vec::new();
+        for f in fields {
+            let ty = self.resolve_type(&f.ty);
+            let first = leaves.len();
+            match ty.base {
+                Base::Struct(inner) if ty.depth == 0 => {
+                    self.layout(inner as usize);
+                    if self.structs[si].layout != Layout::InProgress {
+                        // Cycle reported; keep going with what there is.
+                    }
+                    for l in &self.structs[inner as usize].leaves {
+                        let mut path = vec![f.name.sym];
+                        path.extend(&l.path);
+                        leaves.push(LeafDef { path, ty: l.ty });
+                    }
+                }
+                Base::Struct(_) => {
+                    self.err(
+                        "E0335",
+                        "a struct field cannot be an array of structs",
+                        f.ty.span,
+                    )
+                    .with_note("an array of structs is one array per field; an array of them inside a struct would be an array of arrays, which the Workshop cannot index in place")
+                    .with_help("declare the array as a `global` or `player` variable");
+                }
+                _ => leaves.push(LeafDef {
+                    path: vec![f.name.sym],
+                    ty,
+                }),
+            }
+            defs.push(FieldDef {
+                name: f.name.sym,
+                ty,
+                first,
+                count: leaves.len() - first,
+                span: f.name.span,
+            });
+        }
+        let s = &mut self.structs[si];
+        s.fields = defs;
+        s.leaves = leaves;
+        s.layout = Layout::Done;
+    }
+
+    /// Registers the functions of `impl` blocks as methods.
+    pub(crate) fn collect_impls(&mut self) {
+        let ast = self.ast;
+        for (i, item) in ast.items.iter().enumerate() {
+            let ItemKind::Impl { ty, items } = &item.kind else {
+                continue;
+            };
+            let si = match self.items.get(&ty.sym).copied() {
+                Some(ItemRef::Struct(si)) => si,
+                other => {
+                    let n = self.name(ty.sym).to_string();
+                    let msg = if other.is_some() {
+                        format!("`{n}` is not a struct")
+                    } else {
+                        format!("cannot find struct `{n}`")
+                    };
+                    self.err("E0330", msg, ty.span)
+                        .with_help("`impl` blocks add methods to a `struct`");
+                    continue;
+                }
+            };
+            self.note_item(ty.span, ItemRef::Struct(si));
+            for (j, m) in items.iter().enumerate() {
+                let ItemKind::Fn(f) = &m.kind else { continue };
+                if self.structs[si as usize]
+                    .methods
+                    .iter()
+                    .any(|(s, _)| *s == f.name.sym)
+                {
+                    let n = self.name(f.name.sym).to_string();
+                    self.err(
+                        "E0303",
+                        format!("`{n}` is defined more than once"),
+                        f.name.span,
+                    );
+                    continue;
+                }
+                let sub = if m.attr(self.sym.subroutine).is_some() {
+                    let full = format!("{}_{}", self.name(ty.sym), self.name(f.name.sym));
+                    if full.len() > MAX_NAME_LEN {
+                        self.err(
+                            "E0302",
+                            format!("subroutine name `{full}` is not a valid Workshop name"),
+                            f.name.span,
+                        )
+                        .with_note(format!("a method's subroutine is named `Struct_method`, at most {MAX_NAME_LEN} characters"));
+                    }
+                    if self.subroutine_names.len() >= MAX_SUBROUTINES {
+                        self.err(
+                            "E0309",
+                            format!("too many subroutines (the Workshop allows {MAX_SUBROUTINES})"),
+                            f.name.span,
+                        );
+                        None
+                    } else {
+                        self.subroutine_names.push(Some(full));
+                        Some(SubIdx(self.subroutine_names.len() as u8 - 1))
+                    }
+                } else {
+                    None
+                };
+                for p in f.params.iter().skip(1) {
+                    if p.receiver.is_some() {
+                        self.err("E0115", "`self` must be the first parameter", p.name.span);
+                    }
+                }
+                self.fns.push(FnInfo {
+                    item: i,
+                    inner: Some(j),
+                    of_struct: Some(si),
+                    sub,
+                    ctx: Context::Global,
+                    mixed: false,
+                });
+                let fi = self.fns.len() - 1;
+                self.structs[si as usize].methods.push((f.name.sym, fi));
+            }
+        }
+    }
+
+    /// Gives the leaves of struct-typed `global`/`player` variables their
+    /// Workshop variables, after every other variable.
+    pub(crate) fn collect_struct_vars(
+        &mut self,
+        list: &[usize],
+        used_g: &mut [bool; MAX_VARS],
+        used_p: &mut [bool; MAX_VARS],
+        mut next_g: usize,
+        mut next_p: usize,
+    ) {
+        let ast = self.ast;
+        for &i in list {
+            let item = &ast.items[i];
+            let (global, d) = match &item.kind {
+                ItemKind::Global(d) => (true, d),
+                ItemKind::Player(d) => (false, d),
+                _ => continue,
+            };
+            if let Some(a) = item.attr(self.sym.index) {
+                self.err("E0336", "`#[index]` cannot place a struct variable", a.span)
+                    .with_note("a struct variable is one Workshop variable per field");
+            }
+            self.check_ident_name(d.name, "variable");
+            let ty = d.ty.as_ref().map_or(Type::ERROR, |t| self.resolve_type(t));
+            if ty.depth > 1 {
+                self.err(
+                    "E0335",
+                    "arrays of arrays of structs are not supported",
+                    d.ty.as_ref().map_or(d.name.span, |t| t.span),
+                );
+            }
+            let mut leaves = Vec::new();
+            for (k, (path, lt)) in self.leaf_paths(ty).into_iter().enumerate() {
+                let (used, next) = if global {
+                    (&mut *used_g, &mut next_g)
+                } else {
+                    (&mut *used_p, &mut next_p)
+                };
+                while *next < MAX_VARS && used[*next] {
+                    *next += 1;
+                }
+                if *next >= MAX_VARS {
+                    self.err(
+                        "E0306",
+                        format!(
+                            "too many {} variables (the Workshop allows {MAX_VARS})",
+                            if global { "global" } else { "player" }
+                        ),
+                        d.name.span,
+                    )
+                    .with_note("a struct variable takes one Workshop variable per field");
+                    break;
+                }
+                used[*next] = true;
+                let idx = VarIdx(*next as u16);
+                let name = self.leaf_var_name(d.name.sym, &path, k);
+                if let Some(prev) = self.items.get(&name).copied()
+                    && !matches!(prev, ItemRef::StructVar(_))
+                {
+                    let n = self.name(name).to_string();
+                    let v = self.name(d.name.sym).to_string();
+                    self.err(
+                        "E0303",
+                        format!("`{n}` is defined more than once"),
+                        d.name.span,
+                    )
+                    .with_note(format!(
+                        "`{v}` stores a field in a Workshop variable named `{n}`"
+                    ));
+                }
+                let info = VarInfo {
+                    name,
+                    ty: lt,
+                    idx,
+                    span: d.name.span,
+                };
+                if global {
+                    self.globals.push(info);
+                } else {
+                    self.players.push(info);
+                }
+                leaves.push(idx);
+            }
+            self.struct_vars.push(StructVar {
+                name: d.name.sym,
+                ty,
+                global,
+                leaves,
+                span: d.name.span,
+            });
+            self.declare(
+                d.name,
+                ItemRef::StructVar(self.struct_vars.len() as u16 - 1),
+            );
+        }
+    }
+
+    /// `zone_centre`: the Workshop name of a struct variable's leaf.
+    fn leaf_var_name(&mut self, var: Sym, path: &[Sym], k: usize) -> Sym {
+        let mut s = self.name(var).to_string();
+        for p in path {
+            s.push('_');
+            s.push_str(self.name(*p));
+        }
+        if s.len() > MAX_VAR_NAME {
+            let tail = format!("_{k}");
+            s.truncate(MAX_VAR_NAME - tail.len());
+            s.push_str(&tail);
+        }
+        self.int.intern(&s)
+    }
+
+    // ------------------------------------------------------------- layouts
+
+    /// The struct a type is (or holds the elements of).
+    pub fn struct_of(&self, t: Type) -> Option<&StructDef> {
+        match t.base {
+            Base::Struct(i) => self.structs.get(i as usize),
+            _ => None,
+        }
+    }
+
+    /// The leaves of a value of type `t`: their field paths and types (for
+    /// an array of structs, arrays of the leaf types). A non-struct type is
+    /// its own single leaf.
+    pub fn leaf_paths(&self, t: Type) -> Vec<(Vec<Sym>, Type)> {
+        match self.struct_of(t) {
+            Some(s) => s
+                .leaves
+                .iter()
+                .map(|l| {
+                    let ty = Type {
+                        base: l.ty.base,
+                        depth: l.ty.depth + t.depth,
+                    };
+                    (l.path.clone(), ty)
+                })
+                .collect(),
+            None => vec![(Vec::new(), t)],
+        }
+    }
+
+    pub fn leaf_types(&self, t: Type) -> Vec<Type> {
+        self.leaf_paths(t).into_iter().map(|(_, t)| t).collect()
+    }
+
+    /// `zone_radius`: a local name for a leaf.
+    pub fn leaf_local_name(&mut self, base: Sym, path: &[Sym]) -> Sym {
+        if path.is_empty() {
+            return base;
+        }
+        let mut s = self.name(base).to_string();
+        for p in path {
+            s.push('_');
+            s.push_str(self.name(*p));
+        }
+        self.int.intern(&s)
+    }
+
+    // ------------------------------------------------------- static types
+
+    /// A type written in the source, resolved without reporting errors
+    /// (`None` if it names nothing). `Self` is the struct `self_ty`.
+    fn quiet_type(&self, t: &overrust_syntax::ast::Type, self_ty: Option<u16>) -> Option<Type> {
+        match &t.kind {
+            TypeKind::Array(inner) => self.quiet_type(inner, self_ty).map(Type::array),
+            TypeKind::Named(id) => {
+                let n = self.name(id.sym);
+                if let Some(t) = builtin_type(n) {
+                    return Some(t);
+                }
+                match self.items.get(&id.sym) {
+                    Some(ItemRef::Struct(s)) => Some(Type::of(Base::Struct(*s))),
+                    Some(ItemRef::Enum(e)) => Some(Type::of(Base::Enum(*e))),
+                    _ if n == "Self" => self_ty.map(|s| Type::of(Base::Struct(s))),
+                    _ => None,
+                }
+            }
+        }
+    }
+
+    /// The declared result type of function `fi`.
+    fn fn_ret_type(&self, fi: usize) -> Option<Type> {
+        let f = self.fn_decl(fi);
+        self.quiet_type(f.ret.as_ref()?, self.fns[fi].of_struct)
+    }
+
+    /// The struct type of `e` if it is a struct value, found from the
+    /// source alone: whether to lower it as one.
+    pub fn peek_struct(&self, e: AstExpr) -> Option<Type> {
+        self.peek_type(e).filter(|t| t.is_struct())
+    }
+
+    fn peek_type(&self, e: AstExpr) -> Option<Type> {
+        match &self.ast.expr(e).kind {
+            ExprKind::Struct { name, .. } => self.struct_named(name.sym),
+            ExprKind::Paren(x) => self.peek_type(*x),
+            ExprKind::Cast { ty, .. } => self.quiet_type(ty, self.cur_impl),
+            ExprKind::Name(id) => match self.lookup(id.sym) {
+                Some(b) => Some(self.binding_type(b)),
+                None => match self.items.get(&id.sym) {
+                    Some(ItemRef::StructVar(k)) => Some(self.struct_vars[*k as usize].ty),
+                    _ => None,
+                },
+            },
+            ExprKind::Field { base, field } => {
+                if let Some(ItemRef::StructVar(k)) = self.items.get(&field.sym)
+                    && !self.struct_vars[*k as usize].global
+                    && self.peek_struct(*base).is_none()
+                {
+                    return Some(self.struct_vars[*k as usize].ty);
+                }
+                let bt = self.peek_type(*base)?;
+                if bt.depth != 0 {
+                    return None;
+                }
+                let s = self.struct_of(bt)?;
+                s.fields.iter().find(|f| f.name == field.sym).map(|f| f.ty)
+            }
+            ExprKind::Index { base, .. } => {
+                let bt = self.peek_type(*base)?;
+                (bt.depth > 0).then(|| bt.elem())
+            }
+            ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
+                ExprKind::Name(id) if self.lookup(id.sym).is_none() => {
+                    match self.items.get(&id.sym) {
+                        Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
+                        _ => None,
+                    }
+                }
+                ExprKind::Path(segs) => self.fn_ret_type(self.path_fn(segs)?),
+                _ => None,
+            },
+            ExprKind::MethodCall { recv, method, .. } => {
+                if let Some(rt) = self.peek_struct(*recv)
+                    && rt.depth == 0
+                {
+                    let fi = self.method_of(rt, method.sym)?;
+                    return self.fn_ret_type(fi);
+                }
+                match self.items.get(&method.sym) {
+                    Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
+                    _ => None,
+                }
+            }
+            ExprKind::If { then, els, .. } => {
+                self.peek_type(*then).or_else(|| self.peek_type(*els))
+            }
+            ExprKind::Match { arms, .. } => arms.iter().find_map(|a| self.peek_type(a.value)),
+            ExprKind::Array(xs) => xs.iter().find_map(|&x| self.peek_type(x)).map(Type::array),
+            _ => None,
+        }
+    }
+
+    fn struct_named(&self, sym: Sym) -> Option<Type> {
+        match self.items.get(&sym) {
+            Some(ItemRef::Struct(s)) => Some(Type::of(Base::Struct(*s))),
+            _ if self.name(sym) == "Self" => self.cur_impl.map(|s| Type::of(Base::Struct(s))),
+            _ => None,
+        }
+    }
+
+    /// The method `name` of the struct `t`.
+    pub fn method_of(&self, t: Type, name: Sym) -> Option<usize> {
+        self.struct_of(t)?
+            .methods
+            .iter()
+            .find(|(m, _)| *m == name)
+            .map(|(_, f)| *f)
+    }
+
+    // -------------------------------------------------------------- values
+
+    /// Lowers `e` as a value: a single one, or a struct's leaves when its
+    /// type (expected or its own) is a struct.
+    pub fn val(&mut self, e: AstExpr, expected: Option<Type>) -> Val {
+        let want = expected
+            .filter(|t| t.is_struct())
+            .or_else(|| self.peek_struct(e));
+        if want.is_some() {
+            return match self.agg(e, want) {
+                Some((t, l)) => Val::A(t, l),
+                None => Val::S(self.b.null(), Type::ERROR),
+            };
+        }
+        let (x, t) = self.expr(e, expected);
+        Val::S(x, t)
+    }
+
+    /// Checks a value against the type it must have.
+    pub fn check_val(&mut self, expected: Type, v: &Val, span: Span) -> bool {
+        self.check_assign(expected, v.ty(), span)
+    }
+
+    /// A value's leaves (a single value is its own leaf).
+    pub fn leaves(&self, v: Val) -> Vec<Leaf> {
+        match v {
+            Val::S(e, t) => vec![Leaf::V(e, t)],
+            Val::A(_, l) => l,
+        }
+    }
+
+    pub fn leaf_ty(&self, l: &Leaf) -> Type {
+        match l {
+            Leaf::P(p) => p.ty,
+            Leaf::V(_, t) => *t,
+        }
+    }
+
+    /// The value of a leaf now.
+    pub fn leaf_read(&mut self, l: &Leaf) -> ExprId {
+        match l {
+            Leaf::P(p) => self.read_place(p),
+            Leaf::V(e, _) => *e,
+        }
+    }
+
+    /// Reports a struct value used where a single value is needed.
+    pub(crate) fn not_scalar(&mut self, t: Type, span: Span) -> (ExprId, Type) {
+        if !t.is_error() {
+            let s = self.ty_str(t);
+            self.err(
+                "E0333",
+                format!("a `{s}` cannot be used as a single value here"),
+                span,
+            )
+            .with_note(
+                "a struct is stored as its fields; the Workshop has no value holding them all",
+            )
+            .with_help("use one of its fields, or pass it to a function or variable of its type");
+        }
+        (self.b.null(), Type::ERROR)
+    }
+
+    /// A struct-valued expression in a single-value position.
+    pub(crate) fn struct_value_expr(
+        &mut self,
+        id: AstExpr,
+        _expected: Option<Type>,
+    ) -> (ExprId, Type) {
+        let span = self.span_of(id);
+        match self.agg(id, None) {
+            Some((t, _)) => self.not_scalar(t, span),
+            None => (self.b.null(), Type::ERROR),
+        }
+    }
+
+    /// Converts a value to a single one (E0333 for a struct).
+    pub fn scalar(&mut self, v: Val, span: Span) -> (ExprId, Type) {
+        match v {
+            Val::S(e, t) => (e, t),
+            Val::A(t, _) => self.not_scalar(t, span),
+        }
+    }
+
+    /// Whether `e` need not be copied to keep its value across a later
+    /// subroutine call: a constant, or a local (which only this body
+    /// writes; see [`Self::hazard`] for a later operand that does).
+    pub(crate) fn keeps_value(&self, e: ExprId) -> bool {
+        if crate::opt::is_constant(&self.b, e) {
+            return true;
+        }
+        match self.b.get(e) {
+            Expr::Global(v) => v.0 >= VIRTUAL_BASE && v.0 != u16::MAX,
+            Expr::Player(p, v) => {
+                v.0 >= VIRTUAL_BASE
+                    && v.0 != u16::MAX
+                    && matches!(self.b.get(*p), Expr::Value(f, a) if *f == self.sp.event_player && a.is_empty())
+            }
+            _ => false,
+        }
+    }
+
+    /// Copies `e` into a new local now (unless it keeps its value
+    /// anyway), so that statements emitted before it is used cannot change
+    /// it: a later operand that calls a subroutine runs first.
+    pub(crate) fn snapshot(&mut self, e: ExprId, ty: Type) -> ExprId {
+        if self.in_condition || self.keeps_value(e) {
+            return e;
+        }
+        self.force_snapshot(e, ty)
+    }
+
+    pub(crate) fn force_snapshot(&mut self, e: ExprId, ty: Type) -> ExprId {
+        if crate::opt::is_constant(&self.b, e) {
+            return e;
+        }
+        let n = self.int.intern("_arg");
+        let l = self.new_local(n, ty);
+        self.write_local(l, e);
+        self.read_local(l)
+    }
+
+    /// What a value read before the operands `later` are evaluated needs
+    /// to keep its value: nothing, a copy unless it is a constant or a
+    /// local (a later subroutine call), or a copy unless it is a constant
+    /// (a later `&mut self` method, which writes the caller's locals).
+    pub(crate) fn hazard(&self, later: &[AstExpr]) -> Hazard {
+        if later.iter().any(|&g| self.mutates_receiver(g)) {
+            Hazard::Mutates
+        } else if later.iter().any(|&g| self.calls_sub(g)) {
+            Hazard::Calls
+        } else {
+            Hazard::None
+        }
+    }
+
+    /// `e` read now, kept from what operands with hazard `h` do.
+    pub(crate) fn copy_before(&mut self, e: ExprId, ty: Type, h: Hazard) -> ExprId {
+        match h {
+            Hazard::None => e,
+            Hazard::Calls => self.snapshot(e, ty),
+            Hazard::Mutates if self.in_condition => e,
+            Hazard::Mutates => self.force_snapshot(e, ty),
+        }
+    }
+
+    pub(crate) fn copy_leaf_before(&mut self, l: Leaf, h: Hazard) -> Leaf {
+        if h == Hazard::None {
+            return l;
+        }
+        let ty = self.leaf_ty(&l);
+        let e = self.leaf_read(&l);
+        Leaf::V(self.copy_before(e, ty, h), ty)
+    }
+
+    pub(crate) fn copy_val_before(&mut self, v: Val, h: Hazard) -> Val {
+        match v {
+            Val::S(e, t) => Val::S(self.copy_before(e, t, h), t),
+            Val::A(t, ls) => Val::A(
+                t,
+                ls.into_iter()
+                    .map(|l| self.copy_leaf_before(l, h))
+                    .collect(),
+            ),
+        }
+    }
+
+    /// The leaves of a struct-valued expression (`None` after an error).
+    pub fn agg(&mut self, e: AstExpr, expected: Option<Type>) -> Option<(Type, Vec<Leaf>)> {
+        let ast = self.ast;
+        let span = self.span_of(e);
+        match &ast.expr(e).kind {
+            ExprKind::Paren(x) => self.agg(*x, expected),
+            ExprKind::Cast { expr, ty } => {
+                let t = self.resolve_type(ty);
+                let (at, l) = self.agg(*expr, Some(t))?;
+                self.check_assign(t, at, span);
+                Some((t, l))
+            }
+            ExprKind::Struct { name, fields, base } => {
+                self.struct_literal(*name, fields, *base, span)
+            }
+            ExprKind::Name(id) => self.agg_name(*id, expected, e),
+            ExprKind::Field { base, field } => {
+                if let Some(ItemRef::StructVar(k)) = self.items.get(&field.sym).copied()
+                    && !self.struct_vars[k as usize].global
+                    && self.peek_struct(*base).is_none()
+                {
+                    self.note_item(field.span, ItemRef::StructVar(k));
+                    let (p, pt) = self.expr(*base, Some(Type::PLAYER));
+                    if !Type::PLAYER.accepts(pt) {
+                        let s = self.ty_str(pt);
+                        let n = self.name(field.sym).to_string();
+                        self.err(
+                            "E0419",
+                            format!("player variable `{n}` accessed on a value of type `{s}`"),
+                            span,
+                        );
+                    }
+                    return Some(self.struct_var_leaves(k, Some(p)));
+                }
+                let (bt, leaves) = self.agg(*base, None)?;
+                self.pick_field(bt, leaves, *field)
+            }
+            ExprKind::Index { base, index } => {
+                let (bt, leaves) = self.agg(*base, None)?;
+                if bt.depth == 0 {
+                    let s = self.ty_str(bt);
+                    self.err(
+                        "E0401",
+                        format!("cannot index into a value of type `{s}`"),
+                        self.span_of(*base),
+                    );
+                    return None;
+                }
+                let i = self.index_value(*index);
+                let mut out = Vec::with_capacity(leaves.len());
+                for l in leaves {
+                    out.push(match l {
+                        Leaf::P(p) if p.index.is_none() => Leaf::P(Place {
+                            index: Some(i),
+                            ty: p.ty.elem(),
+                            ..p
+                        }),
+                        l => {
+                            let t = self.leaf_ty(&l).elem();
+                            let a = self.leaf_read(&l);
+                            Leaf::V(self.b.value(self.sp.value_in_array, &[a, i]), t)
+                        }
+                    });
+                }
+                Some((bt.elem(), out))
+            }
+            ExprKind::Call { callee, args } => {
+                let v = self.call_val(*callee, args, span)?;
+                self.expect_agg(v, expected, span)
+            }
+            ExprKind::MethodCall { recv, method, args } => {
+                let v = self.method_call_val(*recv, *method, args, span, false)?;
+                self.expect_agg(v, expected, span)
+            }
+            ExprKind::If { cond, then, els } => {
+                if self.calls_sub(*then) || self.calls_sub(*els) {
+                    self.conditional_sub_call(span);
+                }
+                let (c, ct) = self.expr(*cond, Some(Type::BOOL));
+                self.expect_bool(ct, self.span_of(*cond));
+                let c = if crate::opt::nondeterministic(&self.b, c) {
+                    self.force_snapshot(c, Type::BOOL)
+                } else {
+                    c
+                };
+                let want = expected
+                    .or_else(|| self.peek_struct(*then))
+                    .or_else(|| self.peek_struct(*els));
+                let (tt, tl) = self.agg(*then, want)?;
+                let (ft, fl) = self.agg(*els, Some(tt))?;
+                if !tt.accepts(ft) {
+                    self.check_assign(tt, ft, self.span_of(*els));
+                    return None;
+                }
+                let mut out = Vec::with_capacity(tl.len());
+                for (a, b) in tl.iter().zip(&fl) {
+                    let t = self.leaf_ty(a);
+                    let (x, y) = (self.leaf_read(a), self.leaf_read(b));
+                    out.push(Leaf::V(self.b.value(self.sp.if_then_else, &[c, x, y]), t));
+                }
+                Some((tt, out))
+            }
+            ExprKind::Array(elems) => self.struct_array_literal(elems, expected, span),
+            ExprKind::Match { .. } => {
+                self.err("E0335", "a `match` cannot produce a struct value yet", span)
+                    .with_help("use `if` / `else`, or a `match` statement that assigns a variable");
+                None
+            }
+            _ => {
+                let (_, t) = self.expr(e, expected);
+                if let Some(want) = expected {
+                    self.check_assign(want, t, span);
+                } else if !t.is_error() {
+                    let s = self.ty_str(t);
+                    self.err("E0313", format!("expected a struct, found `{s}`"), span);
+                }
+                None
+            }
+        }
+    }
+
+    fn expect_agg(
+        &mut self,
+        v: Val,
+        expected: Option<Type>,
+        span: Span,
+    ) -> Option<(Type, Vec<Leaf>)> {
+        match v {
+            Val::A(t, l) => Some((t, l)),
+            Val::S(_, t) => {
+                if let Some(want) = expected {
+                    self.check_assign(want, t, span);
+                } else if !t.is_error() {
+                    let s = self.ty_str(t);
+                    self.err("E0313", format!("expected a struct, found `{s}`"), span);
+                }
+                None
+            }
+        }
+    }
+
+    fn agg_name(
+        &mut self,
+        id: Ident,
+        expected: Option<Type>,
+        e: AstExpr,
+    ) -> Option<(Type, Vec<Leaf>)> {
+        if let Some((b, decl)) = self.lookup_decl(id.sym) {
+            self.read_decls.extend(decl);
+            self.note_binding(id, b, decl);
+            if let Binding::Agg(a) = b {
+                let ab = &self.agg_binds[a as usize];
+                return Some((ab.ty, ab.leaves.clone()));
+            }
+        } else if let Some(ItemRef::StructVar(k)) = self.items.get(&id.sym).copied() {
+            self.note_item(id.span, ItemRef::StructVar(k));
+            if self.struct_vars[k as usize].global {
+                return Some(self.struct_var_leaves(k, None));
+            }
+            if self.ctx != Context::Player {
+                let n = self.name(id.sym).to_string();
+                self.err(
+                    "E0407",
+                    format!("player variable `{n}` used without a player"),
+                    id.span,
+                )
+                .with_help(format!(
+                    "this rule has no event player; write `some_player.{n}`"
+                ));
+                return None;
+            }
+            let ep = self.b.value0(self.sp.event_player);
+            return Some(self.struct_var_leaves(k, Some(ep)));
+        }
+        let (_, t) = self.expr(e, expected);
+        if !t.is_error() {
+            let s = self.ty_str(t);
+            let want = expected.map(|w| self.ty_str(w));
+            let msg = match want {
+                Some(w) => format!("mismatched types: expected `{w}`, found `{s}`"),
+                None => format!("expected a struct, found `{s}`"),
+            };
+            self.err("E0313", msg, id.span);
+        }
+        None
+    }
+
+    /// The leaves of struct variable `k` (of player `p` for a player one).
+    fn struct_var_leaves(&mut self, k: u16, p: Option<ExprId>) -> (Type, Vec<Leaf>) {
+        let sv = &self.struct_vars[k as usize];
+        let ty = sv.ty;
+        let idxs = sv.leaves.clone();
+        let tys = self.leaf_types(ty);
+        let leaves = idxs
+            .iter()
+            .zip(tys)
+            .map(|(&v, t)| {
+                Leaf::P(Place {
+                    base: match p {
+                        None => PlaceBase::Global(v),
+                        Some(p) => PlaceBase::Player(p, v),
+                    },
+                    index: None,
+                    ty: t,
+                })
+            })
+            .collect();
+        (ty, leaves)
+    }
+
+    /// The leaves of field `field` of a struct value.
+    pub(crate) fn pick_field<T: Clone>(
+        &mut self,
+        bt: Type,
+        leaves: Vec<T>,
+        field: Ident,
+    ) -> Option<(Type, Vec<T>)> {
+        let fname = self.name(field.sym).to_string();
+        let found = (bt.depth == 0)
+            .then(|| self.struct_of(bt))
+            .flatten()
+            .and_then(|s| s.fields.iter().find(|f| f.name == field.sym))
+            .map(|f| (f.ty, f.first, f.count));
+        let Some((ty, first, count)) = found else {
+            if bt.is_error() {
+                return None;
+            }
+            let s = self.ty_str(bt);
+            let cands: Vec<String> = self
+                .struct_of(bt)
+                .map(|s| {
+                    s.fields
+                        .iter()
+                        .map(|f| self.name(f.name).to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let sug = suggest(&fname, cands.iter().map(String::as_str)).map(str::to_string);
+            let d = self.err(
+                "E0420",
+                format!("no field `{fname}` on type `{s}`"),
+                field.span,
+            );
+            if let Some(sug) = sug {
+                d.help.push(format!("did you mean `{sug}`?"));
+            }
+            return None;
+        };
+        // A value whose lowering failed (already reported) has no leaves.
+        leaves.get(first..first + count).map(|l| (ty, l.to_vec()))
+    }
+
+    /// An array index used once per leaf: a random one is drawn once.
+    fn index_value(&mut self, index: AstExpr) -> ExprId {
+        let (i, it) = self.expr(index, Some(Type::NUMBER));
+        if !Type::NUMBER.accepts(it) {
+            let s = self.ty_str(it);
+            self.err(
+                "E0402",
+                format!("array index must be a `Number`, found `{s}`"),
+                self.span_of(index),
+            );
+        }
+        if crate::opt::nondeterministic(&self.b, i) && !self.in_condition {
+            return self.force_snapshot(i, Type::NUMBER);
+        }
+        i
+    }
+
+    /// `Name { field: value, other, ..base }`
+    fn struct_literal(
+        &mut self,
+        name: Ident,
+        fields: &[FieldInit],
+        base: Option<AstExpr>,
+        span: Span,
+    ) -> Option<(Type, Vec<Leaf>)> {
+        let Some(ty) = self.struct_named(name.sym) else {
+            let n = self.name(name.sym).to_string();
+            let cands: Vec<String> = self
+                .structs
+                .iter()
+                .map(|s| self.name(s.name).to_string())
+                .collect();
+            let sug = suggest(&n, cands.iter().map(String::as_str)).map(str::to_string);
+            let d = self.err("E0330", format!("cannot find struct `{n}`"), name.span);
+            if let Some(s) = sug {
+                d.help.push(format!("did you mean `{s}`?"));
+            }
+            for f in fields {
+                self.val(f.value, None);
+            }
+            return None;
+        };
+        if let Base::Struct(si) = ty.base {
+            self.note_item(name.span, ItemRef::Struct(si));
+        }
+        let n = self.struct_of(ty).map_or(0, |s| s.leaves.len());
+        let mut out: Vec<Option<Leaf>> = vec![None; n];
+        let mut given: Vec<Sym> = Vec::new();
+        for (k, f) in fields.iter().enumerate() {
+            let def = self
+                .struct_of(ty)
+                .and_then(|s| s.fields.iter().find(|d| d.name == f.name.sym))
+                .map(|d| (d.ty, d.first, d.count));
+            let rest: Vec<AstExpr> = fields[k + 1..]
+                .iter()
+                .map(|g| g.value)
+                .chain(base)
+                .collect();
+            let later = self.hazard(&rest);
+            let Some((fty, first, count)) = def else {
+                let fname = self.name(f.name.sym).to_string();
+                let s = self.ty_str(ty);
+                self.err(
+                    "E0420",
+                    format!("no field `{fname}` on type `{s}`"),
+                    f.name.span,
+                );
+                self.val(f.value, None);
+                continue;
+            };
+            if given.contains(&f.name.sym) {
+                let fname = self.name(f.name.sym).to_string();
+                self.err(
+                    "E0332",
+                    format!("field `{fname}` is given twice"),
+                    f.name.span,
+                );
+            }
+            given.push(f.name.sym);
+            let v = self.val(f.value, Some(fty));
+            self.check_val(fty, &v, self.span_of(f.value));
+            let v = self.copy_val_before(v, later);
+            let ls = self.leaves(v);
+            if ls.len() == count {
+                for (j, l) in ls.into_iter().enumerate() {
+                    out[first + j] = Some(l);
+                }
+            }
+        }
+        if let Some(b) = base {
+            let (bt, bl) = self.agg(b, Some(ty))?;
+            if !ty.accepts(bt) {
+                self.check_assign(ty, bt, self.span_of(b));
+                return None;
+            }
+            for (slot, l) in out.iter_mut().zip(bl) {
+                if slot.is_none() {
+                    *slot = Some(l);
+                }
+            }
+        } else if let Some(s) = self.struct_of(ty) {
+            let missing: Vec<String> = s
+                .fields
+                .iter()
+                .filter(|f| !given.contains(&f.name))
+                .map(|f| format!("`{}`", self.name(f.name)))
+                .collect();
+            if !missing.is_empty() {
+                let sname = self.name(s.name).to_string();
+                self.err(
+                    "E0331",
+                    format!(
+                        "missing {} {} in `{sname}`",
+                        if missing.len() == 1 {
+                            "field"
+                        } else {
+                            "fields"
+                        },
+                        missing.join(", ")
+                    ),
+                    span,
+                )
+                .with_help(
+                    "give every field a value, or take the others from another value with `..base`",
+                );
+                return None;
+            }
+        }
+        let null = self.b.null();
+        let tys = self.leaf_types(ty);
+        let leaves = out
+            .into_iter()
+            .zip(tys)
+            .map(|(l, t)| l.unwrap_or(Leaf::V(null, t)))
+            .collect();
+        Some((ty, leaves))
+    }
+
+    /// `[Zone { .. }, Zone { .. }]`: one array per leaf.
+    fn struct_array_literal(
+        &mut self,
+        elems: &[AstExpr],
+        expected: Option<Type>,
+        span: Span,
+    ) -> Option<(Type, Vec<Leaf>)> {
+        let ty = expected
+            .filter(|t| t.is_struct() && t.depth > 0)
+            .or_else(|| {
+                elems
+                    .iter()
+                    .find_map(|&x| self.peek_struct(x))
+                    .map(Type::array)
+            });
+        let Some(ty) = ty else {
+            let (_, t) = self.array_expr(elems, expected);
+            if let Some(want) = expected {
+                self.check_assign(want, t, span);
+            }
+            return None;
+        };
+        if ty.depth > 1 {
+            self.err(
+                "E0335",
+                "arrays of arrays of structs are not supported",
+                span,
+            );
+            return None;
+        }
+        let tys = self.leaf_types(ty);
+        if elems.is_empty() {
+            let leaves = tys
+                .into_iter()
+                .map(|t| Leaf::V(self.b.value0(self.sp.empty_array), t))
+                .collect();
+            return Some((ty, leaves));
+        }
+        if elems.len() > 1000 {
+            self.err(
+                "E0414",
+                "arrays are limited to 1000 elements in the Workshop",
+                span,
+            );
+        }
+        let mut cols: Vec<Vec<ExprId>> = vec![Vec::with_capacity(elems.len()); tys.len()];
+        for (k, &x) in elems.iter().enumerate() {
+            let later = self.hazard(&elems[k + 1..]);
+            let (et, ls) = self.agg(x, Some(ty.elem()))?;
+            if !ty.elem().accepts(et) {
+                self.check_assign(ty.elem(), et, self.span_of(x));
+                return None;
+            }
+            for (c, l) in cols.iter_mut().zip(ls) {
+                let l = self.copy_leaf_before(l, later);
+                c.push(self.leaf_read(&l));
+            }
+        }
+        let leaves = cols
+            .into_iter()
+            .zip(tys)
+            .map(|(c, t)| Leaf::V(self.b.value(self.sp.array, &c), t))
+            .collect();
+        Some((ty, leaves))
+    }
+
+    // ---------------------------------------------------------------- places
+
+    /// The leaves of an assignable struct value: where to store each.
+    pub fn place_leaves(&mut self, e: AstExpr) -> Option<(Type, Vec<Place>)> {
+        let ast = self.ast;
+        let span = self.span_of(e);
+        match &ast.expr(e).kind {
+            ExprKind::Paren(x) => self.place_leaves(*x),
+            ExprKind::Name(id) => {
+                if let Some((b, decl)) = self.lookup_decl(id.sym) {
+                    self.note_binding(*id, b, decl);
+                    let n = self.name(id.sym).to_string();
+                    let Binding::Agg(a) = b else {
+                        self.err("E0475", format!("cannot assign a struct to `{n}`"), span);
+                        return None;
+                    };
+                    let ab = &self.agg_binds[a as usize];
+                    let ty = ab.ty;
+                    let places: Option<Vec<Place>> = (!ab.readonly)
+                        .then(|| {
+                            ab.leaves
+                                .iter()
+                                .map(|l| match l {
+                                    Leaf::P(p) => Some(*p),
+                                    Leaf::V(..) => None,
+                                })
+                                .collect()
+                        })
+                        .flatten();
+                    if places.is_none() {
+                        self.err("E0475", format!("cannot assign to `{n}`"), span)
+                            .with_note("`&self`, loop elements and parameters bound to constants are read-only");
+                    }
+                    return places.map(|p| (ty, p));
+                }
+                match self.items.get(&id.sym).copied() {
+                    Some(ItemRef::StructVar(k)) => {
+                        self.note_item(id.span, ItemRef::StructVar(k));
+                        let p = if self.struct_vars[k as usize].global {
+                            None
+                        } else if self.ctx != Context::Player {
+                            let n = self.name(id.sym).to_string();
+                            self.err(
+                                "E0407",
+                                format!("player variable `{n}` used without a player"),
+                                span,
+                            )
+                            .with_help(format!("write `some_player.{n} = ...`"));
+                            return None;
+                        } else {
+                            Some(self.b.value0(self.sp.event_player))
+                        };
+                        let (ty, leaves) = self.struct_var_leaves(k, p);
+                        Some((ty, places_of(leaves)))
+                    }
+                    _ => {
+                        self.place(e)?;
+                        None
+                    }
+                }
+            }
+            ExprKind::Field { base, field } => {
+                if let Some(ItemRef::StructVar(k)) = self.items.get(&field.sym).copied()
+                    && !self.struct_vars[k as usize].global
+                    && self.peek_struct(*base).is_none()
+                {
+                    self.note_item(field.span, ItemRef::StructVar(k));
+                    let (p, _) = self.expr(*base, Some(Type::PLAYER));
+                    let (ty, leaves) = self.struct_var_leaves(k, Some(p));
+                    return Some((ty, places_of(leaves)));
+                }
+                let (bt, places) = self.place_leaves(*base)?;
+                self.pick_field(bt, places, *field)
+            }
+            ExprKind::Index { base, index } => {
+                let (bt, places) = self.place_leaves(*base)?;
+                if bt.depth == 0 {
+                    let s = self.ty_str(bt);
+                    self.err(
+                        "E0401",
+                        format!("cannot index into a value of type `{s}`"),
+                        self.span_of(*base),
+                    );
+                    return None;
+                }
+                if places.iter().any(|p| p.index.is_some()) {
+                    self.err(
+                        "E0478",
+                        "nested index assignment is not supported by the Workshop",
+                        span,
+                    );
+                    return None;
+                }
+                let i = self.index_value(*index);
+                // Read once per leaf store: copied unless it keeps its value.
+                let i = self.snapshot(i, Type::NUMBER);
+                let places = places
+                    .into_iter()
+                    .map(|p| Place {
+                        index: Some(i),
+                        ty: p.ty.elem(),
+                        ..p
+                    })
+                    .collect();
+                Some((bt.elem(), places))
+            }
+            _ => {
+                self.err("E0470", "invalid assignment target", span)
+                    .with_help("assign to a variable, a field, or `array[index]`");
+                None
+            }
+        }
+    }
+
+    /// The variable a place stores into.
+    fn place_var(&self, p: &Place) -> (VarScope, VarIdx) {
+        match p.base {
+            PlaceBase::Global(v) => (VarScope::Global, v),
+            PlaceBase::Player(_, v) => (VarScope::Player, v),
+            PlaceBase::Local(l) => (self.locals[l as usize].scope, self.local_var(l)),
+        }
+    }
+
+    /// Whether IR `e` reads variable `var`.
+    pub(crate) fn reads_var(&self, e: ExprId, var: (VarScope, VarIdx)) -> bool {
+        let mut stack = vec![e];
+        while let Some(id) = stack.pop() {
+            match self.b.get(id) {
+                Expr::Global(v) if var.0 == VarScope::Global && *v == var.1 => return true,
+                Expr::Player(p, v) => {
+                    if var.0 == VarScope::Player && *v == var.1 {
+                        return true;
+                    }
+                    stack.push(*p);
+                }
+                Expr::Value(_, args) => stack.extend(args.iter().copied()),
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Values that read a variable stored into before them are read
+    /// first: `a = Zone { x: a.y, y: a.x }` swaps.
+    fn ordered_values(&mut self, places: &[Place], vals: &[Leaf]) -> Vec<ExprId> {
+        let vars: Vec<(VarScope, VarIdx)> = places.iter().map(|p| self.place_var(p)).collect();
+        let mut exprs: Vec<ExprId> = vals.iter().map(|l| self.leaf_read(l)).collect();
+        for k in 1..exprs.len() {
+            if (0..k).any(|j| self.reads_var(exprs[k], vars[j])) {
+                let t = self.leaf_ty(&vals[k]);
+                exprs[k] = self.force_snapshot(exprs[k], t);
+            }
+        }
+        exprs
+    }
+
+    /// Stores a struct's leaves into places.
+    pub fn store_leaves(&mut self, places: &[Place], vals: &[Leaf], span: Span) {
+        let exprs = self.ordered_values(places, vals);
+        for ((p, v), l) in places.iter().zip(exprs).zip(vals) {
+            let t = self.leaf_ty(l);
+            self.assign_place(AssignOp::Set, p, v, t, span, span);
+        }
+    }
+
+    /// `target = value` for a struct target.
+    pub(crate) fn struct_assign(
+        &mut self,
+        op: AssignOp,
+        target: AstExpr,
+        value: AstExpr,
+        span: Span,
+    ) {
+        if op != AssignOp::Set {
+            self.err(
+                "E0479",
+                "compound assignment does not apply to structs",
+                span,
+            )
+            .with_help("assign the fields one by one");
+            self.val(value, None);
+            return;
+        }
+        let Some((pt, places)) = self.place_leaves(target) else {
+            self.val(value, None);
+            return;
+        };
+        let Some((vt, leaves)) = self.agg(value, Some(pt)) else {
+            return;
+        };
+        if !self.check_assign(pt, vt, self.span_of(value)) {
+            return;
+        }
+        self.store_leaves(&places, &leaves, span);
+    }
+
+    /// `let name = value` for a struct value: a local per leaf, none for a
+    /// constant leaf the program never writes.
+    pub(crate) fn let_struct(&mut self, name: Ident, declared: Option<Type>, init: AstExpr) {
+        let Some((t, leaves)) = self.agg(init, declared) else {
+            let ty = declared.unwrap_or(Type::ERROR);
+            let a = self.new_agg(ty, Vec::new(), true);
+            self.bind_at(name, Binding::Agg(a), false);
+            return;
+        };
+        if let Some(d) = declared {
+            self.check_assign(d, t, self.span_of(init));
+        }
+        let ty = declared.unwrap_or(t);
+        let writes = self.struct_writes(name.sym);
+        let paths = self.leaf_paths(ty);
+        let mut out = Vec::with_capacity(leaves.len());
+        let mut stores: Vec<(u32, Leaf)> = Vec::new();
+        for (l, (path, lt)) in leaves.into_iter().zip(paths) {
+            let written = match &writes {
+                None => true,
+                Some(ws) => ws
+                    .iter()
+                    .any(|w| path.starts_with(w) || w.starts_with(&path)),
+            };
+            if let Leaf::V(e, vt) = l
+                && !written
+                && crate::opt::is_constant(&self.b, e)
+            {
+                if vt != lt {
+                    self.loose.push(e);
+                }
+                out.push(Leaf::V(e, lt));
+                continue;
+            }
+            let n = self.leaf_local_name(name.sym, &path);
+            let id = self.new_local(n, lt);
+            stores.push((id, l));
+            out.push(Leaf::P(Place {
+                base: PlaceBase::Local(id),
+                index: None,
+                ty: lt,
+            }));
+        }
+        for (id, l) in stores {
+            let v = self.leaf_read(&l);
+            self.write_local(id, v);
+        }
+        let a = self.new_agg(ty, out, false);
+        self.bind_at(name, Binding::Agg(a), false);
+    }
+
+    /// The initialiser of a struct-typed `global`/`player` variable:
+    /// stores its leaves, skipping zeros (variables start at 0). True if
+    /// it stored any.
+    pub(crate) fn init_struct_var(&mut self, k: u16, init: AstExpr) -> bool {
+        let sv = &self.struct_vars[k as usize];
+        let (ty, global, span) = (sv.ty, sv.global, sv.span);
+        let p = (!global).then(|| self.b.value0(self.sp.event_player));
+        let (_, leaves) = self.struct_var_leaves(k, p);
+        let places = places_of(leaves);
+        let Some((vt, vals)) = self.agg(init, Some(ty)) else {
+            return false;
+        };
+        if !self.check_assign(ty, vt, self.span_of(init)) {
+            return false;
+        }
+        let exprs: Vec<ExprId> = vals.iter().map(|l| self.leaf_read(l)).collect();
+        let mut any = false;
+        for ((pl, e), l) in places.iter().zip(exprs).zip(&vals) {
+            if matches!(self.b.get(e), Expr::Num(n) if *n == 0.0) {
+                continue;
+            }
+            let t = self.leaf_ty(l);
+            self.assign_place(AssignOp::Set, pl, e, t, span, span);
+            any = true;
+        }
+        any
+    }
+
+    pub(crate) fn new_agg(&mut self, ty: Type, leaves: Vec<Leaf>, readonly: bool) -> u32 {
+        self.agg_binds.push(AggBind {
+            ty,
+            leaves,
+            readonly,
+        });
+        self.agg_binds.len() as u32 - 1
+    }
+
+    /// `a == b` / `a != b` for structs: every leaf compared.
+    pub(crate) fn struct_eq(
+        &mut self,
+        ne: bool,
+        l: AstExpr,
+        r: AstExpr,
+        span: Span,
+    ) -> (ExprId, Type) {
+        let Some((at, al)) = self.agg(l, None) else {
+            self.val(r, None);
+            return (self.b.null(), Type::ERROR);
+        };
+        let Some((bt, bl)) = self.agg(r, Some(at)) else {
+            return (self.b.null(), Type::ERROR);
+        };
+        if at != bt {
+            let (sa, sb) = (self.ty_str(at), self.ty_str(bt));
+            self.err("E0416", format!("cannot compare `{sa}` with `{sb}`"), span);
+            return (self.b.null(), Type::ERROR);
+        }
+        if at.depth > 0 {
+            self.err("E0335", "arrays of structs cannot be compared", span)
+                .with_help("compare the elements in a loop");
+            return (self.b.null(), Type::ERROR);
+        }
+        let (cmp, join) = if ne {
+            ("Ne", self.sp.or)
+        } else {
+            ("Eq", self.sp.and)
+        };
+        let mut acc: Option<ExprId> = None;
+        for (a, b) in al.iter().zip(&bl) {
+            let (x, y) = (self.leaf_read(a), self.leaf_read(b));
+            let c = self.b.compare(x, cmp, y);
+            acc = Some(match acc {
+                None => c,
+                Some(p) => self.b.value(join, &[p, c]),
+            });
+        }
+        (acc.unwrap_or_else(|| self.b.bool(!ne)), Type::BOOL)
+    }
+
+    // ------------------------------------------------------ struct arrays
+
+    /// Methods of an array of structs: `push`, `remove_at`, `len`.
+    pub(crate) fn struct_array_method(
+        &mut self,
+        recv: AstExpr,
+        at: Type,
+        m: &str,
+        args: &[Arg],
+        span: Span,
+        stmt: bool,
+    ) -> Option<Val> {
+        match m {
+            "push" | "remove_at" if stmt => {
+                if args.len() != 1 {
+                    self.err(
+                        "E0463",
+                        format!("`.{m}()` takes exactly one argument"),
+                        span,
+                    );
+                    return None;
+                }
+                let (_, places) = self.place_leaves(recv)?;
+                if places.iter().any(|p| p.index.is_some()) {
+                    self.err(
+                        "E0478",
+                        "nested index assignment is not supported by the Workshop",
+                        span,
+                    );
+                    return None;
+                }
+                let vars: Vec<(VarScope, VarIdx)> =
+                    places.iter().map(|p| self.place_var(p)).collect();
+                let opid = self.sp.operation;
+                if m == "push" {
+                    let (vt, leaves) = self.agg(args[0].value, Some(at.elem()))?;
+                    if !self.check_assign(at.elem(), vt, self.span_of(args[0].value)) {
+                        return None;
+                    }
+                    let vals = self.ordered_values(&places, &leaves);
+                    let vi = self.cat.enum_(opid).variant("AppendToArray")?;
+                    let lit = self.b.literal(opid, vi);
+                    for (p, v) in places.iter().zip(vals) {
+                        self.modify_place(p, lit, v);
+                    }
+                } else {
+                    let (i, it) = self.expr(args[0].value, Some(Type::NUMBER));
+                    self.check_assign(Type::NUMBER, it, self.span_of(args[0].value));
+                    // Removing from the first array changes what an index
+                    // computed from it (`len() - 1`) means for the next.
+                    let i = if vars.iter().any(|&v| self.reads_var(i, v)) {
+                        self.force_snapshot(i, Type::NUMBER)
+                    } else {
+                        self.snapshot(i, Type::NUMBER)
+                    };
+                    let vi = self.cat.enum_(opid).variant("RemoveFromArrayByIndex")?;
+                    let lit = self.b.literal(opid, vi);
+                    for p in &places {
+                        self.modify_place(p, lit, i);
+                    }
+                }
+                Some(Val::S(self.b.null(), Type::VOID))
+            }
+            "len" | "count" => {
+                if !args.is_empty() {
+                    self.err("E0448", format!("`.{m}()` takes no arguments"), span);
+                }
+                let (_, leaves) = self.agg(recv, None)?;
+                let n = match leaves.first() {
+                    Some(l) => {
+                        let a = self.leaf_read(l);
+                        self.b.value(self.sp.count_of, &[a])
+                    }
+                    None => self.b.num(0.0),
+                };
+                Some(Val::S(n, Type::NUMBER))
+            }
+            _ => {
+                let s = self.ty_str(at);
+                self.err("E0335", format!("`.{m}()` is not supported on `{s}`"), span)
+                    .with_note("an array of structs is one array per field")
+                    .with_help("arrays of structs support `push`, `remove_at`, `len`, indexing and `for` loops");
+                None
+            }
+        }
+    }
+
+    /// `for z in zones { }` over an array of structs.
+    pub(crate) fn struct_for(
+        &mut self,
+        var: Ident,
+        iter: AstExpr,
+        body: &overrust_syntax::ast::Block,
+    ) -> bool {
+        let Some((at, leaves)) = self.agg(iter, None) else {
+            return false;
+        };
+        if at.depth != 1 {
+            let s = self.ty_str(at);
+            self.err(
+                "E0482",
+                format!("cannot iterate over a value of type `{s}`"),
+                self.span_of(iter),
+            );
+            return false;
+        }
+        let mut temps = Vec::new();
+        let mut arrs = Vec::with_capacity(leaves.len());
+        for l in &leaves {
+            let t = self.leaf_ty(l);
+            let e = self.leaf_read(l);
+            if crate::opt::is_stable_read(&self.b, e) {
+                arrs.push((e, t));
+            } else {
+                let n = self.int.intern("__iter");
+                let id = self.new_local(n, t);
+                self.write_local(id, e);
+                temps.push(id);
+                arrs.push((self.read_local(id), t));
+            }
+        }
+        let idx_name = self.int.intern("__i");
+        let i = self.new_local(idx_name, Type::NUMBER);
+        self.bind(idx_name, Binding::Local(i));
+        let start = self.b.num(0.0);
+        let stop = match arrs.first() {
+            Some(&(a, _)) => self.b.value(self.sp.count_of, &[a]),
+            None => self.b.num(0.0),
+        };
+        let step = self.b.num(1.0);
+        let ir = self.read_local(i);
+        let elems = arrs
+            .iter()
+            .map(|&(a, t)| Leaf::V(self.b.value(self.sp.value_in_array, &[a, ir]), t.elem()))
+            .collect();
+        self.push_scope();
+        let ab = self.new_agg(at.elem(), elems, true);
+        self.bind_at(var, Binding::Agg(ab), false);
+        self.read_decls.insert(var.span);
+        let body = self.loop_body(body);
+        self.touch_local(i);
+        for t in temps {
+            self.touch_local(t);
+        }
+        self.pop_scope();
+        let (player, v) = self.for_var(i);
+        self.emit(Stmt::For {
+            player,
+            var: v,
+            start,
+            stop,
+            step,
+            body,
+            src: Src::NONE,
+        });
+        true
+    }
+}
+
+fn places_of(leaves: Vec<Leaf>) -> Vec<Place> {
+    leaves
+        .into_iter()
+        .filter_map(|l| match l {
+            Leaf::P(p) => Some(p),
+            Leaf::V(..) => None,
+        })
+        .collect()
+}

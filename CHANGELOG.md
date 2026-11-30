@@ -7,6 +7,67 @@ version may change the language.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+Subroutines that take and return values, and structs. Programs that use
+neither compile to the same Workshop text as with 0.2.0.
+
+### Language
+
+* `#[subroutine]` functions take parameters (positional, named and
+  default) and return a value (`-> T`, `return v;` or a final
+  expression). Parameters and the result are variables of the subroutine;
+  the caller writes them, calls, and copies the result out, so a later
+  call never changes a result already read. Arguments are evaluated left
+  to right, and a value read before a later call (or `&mut self` method)
+  in the same expression keeps the value it had then.
+* A parameter the body never uses costs nothing, and one every call
+  passes the same number or boolean is a constant inside. `f(n - 1)`
+  inside `f` writes the parameter with one Modify, as `n -= 1` does.
+* Recursion is allowed when nothing of the subroutine is used after the
+  call that re-enters it (tail calls, mutual recursion that finishes its
+  work first); otherwise it is an error (E0464), since the Workshop has
+  no call stack.
+* `struct` declarations, struct literals with field shorthand and
+  `..base`, field access and assignment at any depth, `==`/`!=` by field,
+  and `impl` blocks with methods (`self`, `&self`, `&mut self`) and
+  associated functions (`Zone::new(...)`). `Self` names the struct.
+* Struct values are stored one Workshop variable per field (scalar
+  replacement); an array of structs is one array per field, with `push`,
+  `remove_at`, `len`, indexing, `zones[i].f = v`, `zones[i] = z` and
+  `for z in zones`. A struct param of a subroutine gets variables only for
+  the fields its body uses, and a `let` field that is a constant and
+  never written gets none.
+* New errors: E0115, E0116 (a parameter declared twice), E0330 to E0338
+  (structs), E0464 (recursion that
+  would overwrite a live value), E0465 (`start_rule`/`call_subroutine`
+  on a subroutine with parameters or a result), E0466 (a call in a part
+  of an expression the Workshop evaluates only sometimes). E0457 now also
+  covers calls in `when`, closure and `while` conditions, and E0449 a
+  parameter given twice in a call to a user function (it was dropped
+  silently, or reported as a missing argument). E0310 and E0458 are
+  retired.
+* New warning W0109: a subroutine reads a parameter after a wait and is
+  called from more than one rule, so a call during the wait overwrites
+  it. W0106 (subroutine variables shared by players) covers parameters.
+
+### Tools
+
+* `verify/calls.ow`: an in-game check of what the calling convention
+  assumes beyond the checks E6, A10 and Q3 already run: waits in a
+  subroutine (C1), `Abort` in a nested call (C2), recursion 10 and 50
+  levels deep (C3, C4), a parameter overwritten during a wait (C5), and
+  how deep the game lets calls nest (C6). It awaits its first run.
+* The language server lists structs, fields and methods as document
+  symbols, and finds references to structs.
+
+### Known limitations
+
+* The game's call depth limit is not known (C6); the simulator stops a
+  program at 64 nested calls.
+* Structs cannot be passed to actions, shown in messages or used as
+  `Any` (E0333); arrays of structs support only the methods above.
+
 ## [0.2.0] - 2026-11-30
 
 Know what your mode does: source maps, gameplay tests and optimisation
@@ -133,5 +194,6 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.3.0]: https://github.com/Sepinz/overrust/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Sepinz/overrust/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Sepinz/overrust/releases/tag/v0.1.0

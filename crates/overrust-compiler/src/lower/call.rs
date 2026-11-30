@@ -54,6 +54,13 @@ fn is_lambda_value(sp: &Special, v: ValueId) -> bool {
         || v == sp.is_true_for_any
 }
 
+/// The receiver of a method call: a value, or (for `&mut self`) the
+/// expression whose places the method writes.
+pub enum Recv {
+    Val(Val),
+    Place(AstExpr),
+}
+
 #[derive(Clone, Copy)]
 pub enum Callee {
     Action(overrust_catalog::ActionId),
@@ -63,6 +70,59 @@ pub enum Callee {
 impl<'a> Lowerer<'a> {
     /// `f(args)` — returns `None` after reporting an error.
     pub fn call_expr(
+        &mut self,
+        callee: AstExpr,
+        args: &[Arg],
+        span: Span,
+        stmt: bool,
+    ) -> Option<(ExprId, Type)> {
+        if let ExprKind::Path(segs) = &self.ast.expr(callee).kind
+            && let Some(fi) = self.path_fn(segs)
+        {
+            let v = self.user_call_val(fi, None, args, span, stmt)?;
+            return Some(self.scalar(v, span));
+        }
+        if let ExprKind::Name(name) = self.ast.expr(callee).kind
+            && self.lookup(name.sym).is_none()
+            && let Some(ItemRef::Fn(fi)) = self.items.get(&name.sym).copied()
+        {
+            self.note_item(name.span, ItemRef::Fn(fi));
+            let v = self.user_call_val(fi as usize, None, args, span, stmt)?;
+            return Some(self.scalar(v, span));
+        }
+        self.call_expr_other(callee, args, span, stmt)
+    }
+
+    /// A call that may produce a struct: of a user function or method.
+    pub(crate) fn call_val(&mut self, callee: AstExpr, args: &[Arg], span: Span) -> Option<Val> {
+        match &self.ast.expr(callee).kind {
+            ExprKind::Path(segs) => {
+                if let Some(fi) = self.path_fn(segs) {
+                    return self.user_call_val(fi, None, args, span, false);
+                }
+                let n: Vec<&str> = segs.iter().map(|s| self.name(s.sym)).collect();
+                let n = n.join("::");
+                self.err("E0443", format!("cannot find function `{n}`"), span);
+                None
+            }
+            ExprKind::Name(name) if self.lookup(name.sym).is_none() => {
+                match self.items.get(&name.sym).copied() {
+                    Some(ItemRef::Fn(fi)) => {
+                        self.note_item(name.span, ItemRef::Fn(fi));
+                        self.user_call_val(fi as usize, None, args, span, false)
+                    }
+                    _ => self
+                        .call_expr_other(callee, args, span, false)
+                        .map(|(e, t)| Val::S(e, t)),
+                }
+            }
+            _ => self
+                .call_expr_other(callee, args, span, false)
+                .map(|(e, t)| Val::S(e, t)),
+        }
+    }
+
+    fn call_expr_other(
         &mut self,
         callee: AstExpr,
         args: &[Arg],
@@ -85,10 +145,6 @@ impl<'a> Lowerer<'a> {
                 name.span,
             );
             return None;
-        }
-        if let Some(ItemRef::Fn(fi)) = self.items.get(&name.sym).copied() {
-            self.note_item(name.span, ItemRef::Fn(fi));
-            return self.user_call(fi as usize, None, args, span, stmt);
         }
         if let Some(r) = self.items.get(&name.sym) {
             let _ = r;
@@ -263,6 +319,10 @@ impl<'a> Lowerer<'a> {
         span: Span,
         stmt: bool,
     ) -> Option<(ExprId, Type)> {
+        if self.peek_struct(recv).is_some() {
+            let v = self.method_call_val(recv, method, args, span, stmt)?;
+            return Some(self.scalar(v, span));
+        }
         let m = self.name(method.sym).to_string();
         // Array mutation methods (statements on a place).
         if stmt && matches!(m.as_str(), "push" | "remove" | "remove_at") {
@@ -274,7 +334,14 @@ impl<'a> Lowerer<'a> {
         {
             self.note_item(method.span, ItemRef::Fn(fi));
             let r = self.expr(recv, None);
-            return self.user_call(fi as usize, Some(r), args, span, stmt);
+            let v = self.user_call_val(
+                fi as usize,
+                Some(Recv::Val(Val::S(r.0, r.1))),
+                args,
+                span,
+                stmt,
+            )?;
+            return Some(self.scalar(v, span));
         }
         let alias = METHOD_ALIASES
             .iter()
@@ -321,6 +388,77 @@ impl<'a> Lowerer<'a> {
             d.help.push(format!("did you mean `.{s}()`?"));
         }
         None
+    }
+
+    /// `recv.method(args)` where it may produce a struct: a method of the
+    /// receiver's struct, an array-of-structs method, or a free function
+    /// called as a method.
+    pub(crate) fn method_call_val(
+        &mut self,
+        recv: AstExpr,
+        method: Ident,
+        args: &[Arg],
+        span: Span,
+        stmt: bool,
+    ) -> Option<Val> {
+        if let Some(rt) = self.peek_struct(recv) {
+            let m = self.name(method.sym).to_string();
+            if rt.depth > 0 {
+                return self.struct_array_method(recv, rt, &m, args, span, stmt);
+            }
+            let Some(fi) = self.method_of(rt, method.sym) else {
+                let s = self.ty_str(rt);
+                let cands: Vec<String> = self
+                    .struct_of(rt)
+                    .map(|d| {
+                        d.methods
+                            .iter()
+                            .map(|(n, _)| self.name(*n).to_string())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let sug = suggest(&m, cands.iter().map(String::as_str)).map(str::to_string);
+                let d = self.err(
+                    "E0444",
+                    format!("no method `{m}` on type `{s}`"),
+                    method.span,
+                );
+                match sug {
+                    Some(sug) => d.help.push(format!("did you mean `.{sug}()`?")),
+                    None => d.help.push(format!(
+                        "declare it in `impl {s} {{ fn {m}(&self) {{ ... }} }}`"
+                    )),
+                }
+                self.val(recv, None);
+                return None;
+            };
+            self.note_item(method.span, ItemRef::Fn(fi as u16));
+            let takes_self = self.fn_decl(fi).params.first().and_then(|p| p.receiver);
+            let r = match takes_self {
+                Some(Receiver::RefMut) => Recv::Place(recv),
+                Some(_) => Recv::Val(self.val(recv, Some(rt))),
+                None => {
+                    let s = self.ty_str(rt);
+                    self.err(
+                        "E0444",
+                        format!("`{m}` is an associated function of `{s}`, not a method"),
+                        method.span,
+                    )
+                    .with_help(format!("call it as `{s}::{m}(...)`"));
+                    return None;
+                }
+            };
+            return self.user_call_val(fi, Some(r), args, span, stmt);
+        }
+        if let Some(ItemRef::Fn(fi)) = self.items.get(&method.sym).copied()
+            && self.fns[fi as usize].sub.is_none()
+        {
+            self.note_item(method.span, ItemRef::Fn(fi));
+            let r = self.val(recv, None);
+            return self.user_call_val(fi as usize, Some(Recv::Val(r)), args, span, stmt);
+        }
+        self.method_call(recv, method, args, span, stmt)
+            .map(|(e, t)| Val::S(e, t))
     }
 
     /// Lowers a call to a catalog action or value.
@@ -724,6 +862,24 @@ impl<'a> Lowerer<'a> {
             if let Some(ItemRef::Fn(fi)) = self.items.get(&id.sym).copied()
                 && let Some(s) = self.fns[fi as usize].sub
             {
+                let takes = self.sub_sigs[fi as usize]
+                    .as_ref()
+                    .is_some_and(|g| g.takes_values());
+                if takes {
+                    let n = self.name(id.sym).to_string();
+                    self.err(
+                        "E0465",
+                        format!("`{}` cannot run `{n}`, which takes arguments or returns a value", f.ident),
+                        sp_,
+                    )
+                    .with_note("its parameters and result live in variables that only a direct call sets and reads")
+                    .with_help(if f.ident == "start_rule" {
+                        format!("start a subroutine without parameters that calls `{n}(...)`")
+                    } else {
+                        format!("call it directly: `{n}(...)`")
+                    });
+                    return (self.b.null(), Type::ERROR);
+                }
                 return (self.b.add(Expr::SubRef(s)), Type::VOID);
             }
             let n = self.name(id.sym).to_string();
@@ -788,79 +944,65 @@ impl<'a> Lowerer<'a> {
         span: Span,
         stmt: bool,
     ) -> Option<(ExprId, Type)> {
-        let item = &self.ast.items[self.fns[fi].item];
-        let ItemKind::Fn(f) = &item.kind else {
-            return None;
-        };
-        if let Some(sub) = self.fns[fi].sub {
-            if !stmt || self.in_condition {
-                self.err(
-                    "E0457",
-                    "subroutine calls are statements and produce no value",
-                    span,
-                );
-                return None;
-            }
-            if !args.is_empty() || recv.is_some() {
-                self.err("E0458", "subroutines take no arguments", span);
-            }
-            let r = self.b.add(Expr::SubRef(sub));
-            self.mark_yield();
-            self.emit(action(self.sp.call_subroutine, &[r]));
-            return Some((self.b.null(), Type::VOID));
+        let recv = recv.map(|(e, t)| Recv::Val(Val::S(e, t)));
+        let v = self.user_call_val(fi, recv, args, span, stmt)?;
+        Some(self.scalar(v, span))
+    }
+
+    /// Calls a user function, which may take and return structs.
+    pub(crate) fn user_call_val(
+        &mut self,
+        fi: usize,
+        recv: Option<Recv>,
+        args: &[Arg],
+        span: Span,
+        stmt: bool,
+    ) -> Option<Val> {
+        let f = self.fn_decl(fi);
+        if self.fns[fi].sub.is_some() {
+            let recv = match recv {
+                Some(Recv::Val(v)) => Some(v),
+                Some(Recv::Place(e)) => Some(self.val(e, None)),
+                None => None,
+            };
+            return self.sub_call(fi, recv, args, span, stmt);
         }
         if self.inline_stack.contains(&fi) {
             let n = self.name(f.name.sym).to_string();
             self.err("E0459", format!("recursive call to `{n}`"), span)
                 .with_note("functions are inlined; recursion is not supported")
-                .with_help("use a loop, or a `#[subroutine]` with explicit state");
+                .with_help("make it a `#[subroutine]` (see E0464 for what recursion allows), or use a loop");
             return None;
         }
-        // Evaluate arguments in the caller's scope.
-        let mut vals: Vec<Option<(ExprId, Type, Span)>> = vec![None; f.params.len()];
-        let mut next = 0;
-        if let Some((e, t)) = recv
-            && !vals.is_empty()
-        {
-            vals[0] = Some((e, t, span));
-            next = 1;
-        }
-        for a in args {
-            let idx = match a.name {
-                Some(nm) => match f.params.iter().position(|p| p.name.sym == nm.sym) {
-                    Some(i) => {
-                        self.note_named_arg(nm, f.params[i].name.span);
-                        i
-                    }
+        // `&mut self` binds the receiver's places; anything else is a value.
+        let mut recv_places: Option<(Type, Vec<super::stmt::Place>)> = None;
+        let recv_val = match recv {
+            Some(Recv::Place(e)) => {
+                let named = target_root(self.ast, e);
+                match if named { self.place_leaves(e) } else { None } {
+                    Some(p) => recv_places = Some(p),
                     None => {
-                        let pn = self.name(nm.sym).to_string();
-                        self.err("E0447", format!("no parameter named `{pn}`"), nm.span);
-                        continue;
-                    }
-                },
-                None => {
-                    while next < vals.len() && vals[next].is_some() {
-                        next += 1;
-                    }
-                    if next >= vals.len() {
-                        let n = self.name(f.name.sym).to_string();
                         self.err(
-                            "E0448",
-                            format!("`{n}` takes {} arguments", f.params.len()),
-                            self.span_of(a.value),
-                        );
-                        continue;
+                            "E0337",
+                            "this method takes `&mut self`, so it must be called on a variable",
+                            self.span_of(e),
+                        )
+                        .with_help("store the value in a `let` first");
+                        return None;
                     }
-                    next
                 }
-            };
-            let expected = f.params[idx].ty.as_ref().map(|t| self.resolve_type(t));
-            let (e, t) = self.expr(a.value, expected);
-            if let Some(et) = expected {
-                self.check_assign(et, t, self.span_of(a.value));
+                None
             }
-            vals[idx] = Some((e, t, self.span_of(a.value)));
-        }
+            Some(Recv::Val(v)) => Some(v),
+            None => None,
+        };
+        // Evaluate arguments in the caller's scope. A `&mut self` receiver
+        // holds the first parameter: a placeholder stands for it.
+        let recv_val = match (&recv_places, recv_val) {
+            (Some(_), _) => Some(Val::S(self.b.null(), Type::ERROR)),
+            (None, v) => v,
+        };
+        let mut vals = self.call_args(fi, recv_val, args);
         let expr_fn = f.body.stmts.len() == 1
             && (matches!(
                 f.body.stmts[0].kind,
@@ -880,39 +1022,60 @@ impl<'a> Lowerer<'a> {
         // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
         let saved_scopes = std::mem::take(&mut self.scopes);
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
+        let saved_impl = std::mem::replace(&mut self.cur_impl, self.fns[fi].of_struct);
         self.push_scope();
         for (i, p) in f.params.iter().enumerate() {
-            let declared = p.ty.as_ref().map(|t| self.resolve_type(t));
-            let (e, t) = match vals[i] {
-                Some((e, t, _)) => (e, t),
+            let declared = match p.receiver {
+                Some(_) => self.cur_impl.map(|s| Type::of(Base::Struct(s))),
+                None => p.ty.as_ref().map(|t| self.resolve_type(t)),
+            };
+            if i == 0
+                && let Some((pt, places)) = recv_places.take()
+            {
+                let leaves = places.into_iter().map(Leaf::P).collect();
+                let a = self.new_agg(pt, leaves, false);
+                self.bind_at(p.name, Binding::Agg(a), true);
+                continue;
+            }
+            let v = match vals[i].take() {
+                Some((v, _)) => v,
                 None => match p.default {
-                    Some(d) => {
-                        // Defaults are evaluated without caller locals.
-                        let r = self.expr(d, declared);
-                        (r.0, r.1)
-                    }
+                    // Defaults are evaluated without caller locals.
+                    Some(d) => self.val(d, declared),
                     None => {
                         let pn = self.name(p.name.sym).to_string();
                         let n = self.name(f.name.sym).to_string();
                         self.err("E0450", format!("missing argument `{pn}` for `{n}`"), span);
-                        (self.b.null(), Type::ERROR)
+                        Val::S(self.b.null(), Type::ERROR)
                     }
                 },
             };
-            let ty = declared.unwrap_or(t);
-            if expr_fn || crate::opt::is_constant(&self.b, e) {
-                self.bind_value(p.name, e, t, ty, true);
-            } else {
-                let l = self.new_local(p.name.sym, ty);
-                self.write_local(l, e);
-                self.bind_at(p.name, Binding::Local(l), true);
+            match v {
+                Val::S(e, t) => {
+                    let ty = declared.unwrap_or(t);
+                    if expr_fn || crate::opt::is_constant(&self.b, e) {
+                        self.bind_value(p.name, e, t, ty, true);
+                    } else {
+                        let l = self.new_local(p.name.sym, ty);
+                        self.write_local(l, e);
+                        self.bind_at(p.name, Binding::Local(l), true);
+                    }
+                }
+                Val::A(t, leaves) => {
+                    let ty = declared.unwrap_or(t);
+                    let readonly = p.receiver == Some(Receiver::Ref);
+                    let leaves =
+                        self.bind_struct_param(p.name.sym, &f.body, leaves, readonly, expr_fn);
+                    let a = self.new_agg(ty, leaves, readonly);
+                    self.bind_at(p.name, Binding::Agg(a), true);
+                }
             }
         }
         self.inline_stack.push(fi);
         // The body's statements are inlined into the current statement.
         let saved_frame = std::mem::replace(&mut self.frame, self.cur_src);
         let ret_ty = f.ret.as_ref().map(|t| self.resolve_type(t));
-        let mut result = (self.b.null(), Type::VOID);
+        let mut result = Val::S(self.b.null(), Type::VOID);
         let stmts = &f.body.stmts;
         let early = stmts.iter().enumerate().any(|(i, s)| {
             let tail =
@@ -920,6 +1083,7 @@ impl<'a> Lowerer<'a> {
             !tail && returns(s)
         });
         let saved_exit = self.fn_exit.take();
+        let saved_exit_agg = self.fn_exit_agg.take();
         if early {
             result = self.early_body(stmts, ret_ty);
         } else {
@@ -931,16 +1095,16 @@ impl<'a> Lowerer<'a> {
                 let outer = std::mem::replace(&mut self.cur_src, at);
                 match &s.kind {
                     overrust_syntax::ast::StmtKind::Expr(e) if last && ret_ty.is_some() => {
-                        result = self.expr(*e, ret_ty);
+                        result = self.val(*e, ret_ty);
                     }
                     overrust_syntax::ast::StmtKind::Return(Some(e)) if last => {
-                        result = self.expr(*e, ret_ty);
+                        result = self.val(*e, ret_ty);
                     }
                     // `if c { a } else { b }` as the final value.
                     overrust_syntax::ast::StmtKind::If { .. }
                         if last && ret_ty.is_some() && is_value_if(s) =>
                     {
-                        result = self.if_value(s, ret_ty);
+                        result = self.value_if_val(s, ret_ty);
                     }
                     overrust_syntax::ast::StmtKind::Return(None) => {}
                     _ => self.stmt(s),
@@ -949,9 +1113,10 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.fn_exit = saved_exit;
+        self.fn_exit_agg = saved_exit_agg;
         if let Some(rt) = ret_ty {
             let sp = stmts.last().map(|s| s.span).unwrap_or(span);
-            if result.1 == Type::VOID {
+            if result.ty() == Type::VOID {
                 let n = self.name(f.name.sym).to_string();
                 self.err(
                     "E0462",
@@ -959,8 +1124,11 @@ impl<'a> Lowerer<'a> {
                     sp,
                 );
             } else {
-                self.check_assign(rt, result.1, sp);
-                result.1 = rt;
+                self.check_val(rt, &result, sp);
+                result = match result {
+                    Val::S(e, _) => Val::S(e, rt),
+                    Val::A(_, l) => Val::A(rt, l),
+                };
             }
         }
         self.inline_stack.pop();
@@ -969,43 +1137,94 @@ impl<'a> Lowerer<'a> {
         self.pop_scope();
         self.scopes = saved_scopes;
         self.loop_depth = saved_loop;
+        self.cur_impl = saved_impl;
         Some(result)
+    }
+
+    /// The leaves an inlined struct parameter is bound to. A leaf the body
+    /// may write, or a computed one, is copied to a local (a call takes
+    /// its arguments by value); a constant, or a caller's local the body
+    /// cannot write, is used where it is. `&self` reads the receiver in
+    /// place.
+    fn bind_struct_param(
+        &mut self,
+        name: Sym,
+        body: &overrust_syntax::ast::Block,
+        leaves: Vec<Leaf>,
+        readonly: bool,
+        expr_fn: bool,
+    ) -> Vec<Leaf> {
+        if readonly || expr_fn {
+            return leaves;
+        }
+        let written = self.assigns_in(body, name);
+        let mut out = Vec::with_capacity(leaves.len());
+        for l in leaves {
+            let keep = match l {
+                Leaf::V(e, _) => crate::opt::is_constant(&self.b, e) && !written,
+                Leaf::P(p) => {
+                    !written
+                        && p.index.is_none()
+                        && matches!(p.base, super::stmt::PlaceBase::Local(_))
+                }
+            };
+            if keep {
+                out.push(l);
+                continue;
+            }
+            let t = self.leaf_ty(&l);
+            let v = self.leaf_read(&l);
+            let id = self.new_local(name, t);
+            self.write_local(id, v);
+            out.push(Leaf::P(super::stmt::Place {
+                base: super::stmt::PlaceBase::Local(id),
+                index: None,
+                ty: t,
+            }));
+        }
+        out
     }
 
     /// The body of an inlined function that returns early, wrapped in a
     /// `While(True)` that runs once: `return` is a `Break` (after storing
     /// the result in a local). Returns the result as the tail would.
-    fn early_body(
-        &mut self,
-        stmts: &[overrust_syntax::ast::Stmt],
-        ret_ty: Option<Type>,
-    ) -> (ExprId, Type) {
+    fn early_body(&mut self, stmts: &[overrust_syntax::ast::Stmt], ret_ty: Option<Type>) -> Val {
         use overrust_syntax::ast::StmtKind;
-        let ret = ret_ty.map(|rt| {
+        let agg_ret = ret_ty.filter(|t| t.is_struct());
+        let ret = ret_ty.filter(|t| !t.is_struct()).map(|rt| {
             let n = self.int.intern("_ret");
             (self.new_local(n, rt), rt)
         });
+        let agg_slots = agg_ret.map(|rt| {
+            let n = self.int.intern("_ret");
+            let tys = self.leaf_types(rt);
+            let ids: Vec<u32> = tys.into_iter().map(|t| self.new_local(n, t)).collect();
+            (rt, ids)
+        });
         self.fn_exit = Some(ret);
+        self.fn_exit_agg = agg_slots.clone();
         self.blocks.push(Vec::new());
         let mut ends_with_value = false;
         for (i, s) in stmts.iter().enumerate() {
             let last = i + 1 == stmts.len();
             let at = self.b.prog.origin(s.span, self.frame);
             let outer = std::mem::replace(&mut self.cur_src, at);
-            let tail = match (&s.kind, ret) {
-                (StmtKind::Expr(e), Some(_)) if last => Some(self.expr(*e, ret_ty)),
-                (StmtKind::If { .. }, Some(_)) if last && is_value_if(s) => {
-                    Some(self.if_value(s, ret_ty))
+            let tail = match &s.kind {
+                StmtKind::Expr(e) if last && ret_ty.is_some() => Some(self.val(*e, ret_ty)),
+                StmtKind::If { .. } if last && ret_ty.is_some() && is_value_if(s) => {
+                    Some(self.value_if_val(s, ret_ty))
                 }
                 _ => None,
             };
-            match (tail, ret) {
-                (Some((v, vt)), Some((l, rt))) => {
-                    self.check_assign(rt, vt, s.span);
-                    self.write_local(l, v);
+            match tail {
+                Some(v) => {
+                    if let Some(rt) = ret_ty {
+                        self.check_val(rt, &v, s.span);
+                    }
+                    self.store_exit(v, s.span);
                     ends_with_value = true;
                 }
-                _ => {
+                None => {
                     if last && matches!(s.kind, StmtKind::Return(Some(_))) {
                         ends_with_value = true;
                     }
@@ -1028,10 +1247,96 @@ impl<'a> Lowerer<'a> {
             body,
             src: Src::NONE,
         });
-        match ret {
-            Some((l, rt)) if ends_with_value => (self.read_local(l), rt),
-            _ => (self.b.null(), Type::VOID),
+        if !ends_with_value {
+            return Val::S(self.b.null(), Type::VOID);
         }
+        if let Some((l, rt)) = ret {
+            return Val::S(self.read_local(l), rt);
+        }
+        if let Some((rt, ids)) = agg_slots {
+            let tys = self.leaf_types(rt);
+            let leaves = ids
+                .into_iter()
+                .zip(tys)
+                .map(|(id, t)| {
+                    Leaf::P(super::stmt::Place {
+                        base: super::stmt::PlaceBase::Local(id),
+                        index: None,
+                        ty: t,
+                    })
+                })
+                .collect();
+            return Val::A(rt, leaves);
+        }
+        Val::S(self.b.null(), Type::VOID)
+    }
+
+    /// Stores the result of an early-returning inlined function.
+    pub(crate) fn store_exit(&mut self, v: Val, span: Span) {
+        if let Some((_, ids)) = self.fn_exit_agg.clone() {
+            let leaves = self.leaves(v);
+            if leaves.len() != ids.len() {
+                return;
+            }
+            let places: Vec<super::stmt::Place> = ids
+                .iter()
+                .zip(&leaves)
+                .map(|(&id, l)| super::stmt::Place {
+                    base: super::stmt::PlaceBase::Local(id),
+                    index: None,
+                    ty: self.leaf_ty(l),
+                })
+                .collect();
+            self.store_leaves(&places, &leaves, span);
+            return;
+        }
+        if let Some(Some((l, _))) = self.fn_exit {
+            let (e, _) = self.scalar(v, span);
+            self.write_local(l, e);
+        }
+    }
+
+    /// `if c { a } else if d { b } else { e }` as a value, a struct one too.
+    pub(crate) fn value_if_val(
+        &mut self,
+        s: &overrust_syntax::ast::Stmt,
+        expected: Option<Type>,
+    ) -> Val {
+        if !expected.is_some_and(|t| t.is_struct()) {
+            let (e, t) = self.if_value(s, expected);
+            return Val::S(e, t);
+        }
+        use overrust_syntax::ast::{Else, StmtKind};
+        let StmtKind::If { cond, then, els } = &s.kind else {
+            unreachable!("value ifs")
+        };
+        let single = |b: &overrust_syntax::ast::Block| match &b.stmts[0].kind {
+            StmtKind::Expr(e) => *e,
+            _ => unreachable!("value ifs"),
+        };
+        let (c, ct) = self.expr(*cond, Some(Type::BOOL));
+        self.expect_bool(ct, self.span_of(*cond));
+        let c = if crate::opt::nondeterministic(&self.b, c) {
+            self.force_snapshot(c, Type::BOOL)
+        } else {
+            c
+        };
+        let a = self.val(single(then), expected);
+        let b = match els {
+            Some(Else::Block(b)) => self.val(single(b), expected),
+            Some(Else::If(inner)) => self.value_if_val(inner, expected),
+            None => unreachable!("value ifs have an else"),
+        };
+        let (Val::A(t, al), Val::A(_, bl)) = (a, b) else {
+            return Val::S(self.b.null(), Type::ERROR);
+        };
+        let mut out = Vec::with_capacity(al.len());
+        for (x, y) in al.iter().zip(&bl) {
+            let lt = self.leaf_ty(x);
+            let (x, y) = (self.leaf_read(x), self.leaf_read(y));
+            out.push(Leaf::V(self.b.value(self.sp.if_then_else, &[c, x, y]), lt));
+        }
+        Val::A(t, out)
     }
 }
 
@@ -1103,7 +1408,20 @@ fn reevaluates(f: &overrust_catalog::Func) -> bool {
 
 /// True if `s` is an `if` whose every branch is a single expression and
 /// which has a final `else`, so it can be used as a value.
-fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
+/// Whether `e` is a variable, or a field or element of one: something
+/// `&mut self` can write.
+fn target_root(ast: &overrust_syntax::ast::Ast, e: AstExpr) -> bool {
+    use overrust_syntax::ast::ExprKind;
+    match &ast.expr(e).kind {
+        ExprKind::Name(_) => true,
+        ExprKind::Field { base, .. } | ExprKind::Index { base, .. } | ExprKind::Paren(base) => {
+            target_root(ast, *base)
+        }
+        _ => false,
+    }
+}
+
+pub(crate) fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
     use overrust_syntax::ast::{Else, StmtKind};
     let single = |b: &overrust_syntax::ast::Block| matches!(b.stmts.as_slice(), [x] if matches!(x.kind, StmtKind::Expr(_)));
     match &s.kind {

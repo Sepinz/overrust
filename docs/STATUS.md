@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-11-29, for v0.1.0._
+_Last updated: 2026-11-30, for v0.3.0._
 
 ## Working
 
@@ -43,7 +43,9 @@ _Last updated: 2026-11-29, for v0.1.0._
   `bench/wsstats.py` exactly on all 20 files. It parses the 1,000-rule
   outputs in 5 to 8 ms.
 * Language: globals, player variables, `#[index]`, consts, enums, inlined
-  functions, `#[subroutine]`, rules with events, filters and `when`,
+  functions, `#[subroutine]` with parameters and return values (0.3),
+  structs with methods and arrays of structs (0.3), rules with events,
+  filters and `when`,
   `if/while/loop/for/match/break/continue/return`, locals, compound
   assignment, array push/remove, closures over arrays, method sugar, named
   and default arguments, `format!`, string concatenation and auto-splitting,
@@ -217,6 +219,17 @@ Binary size: about 2.1 MB on Windows (`lto = "fat"`, `strip`), of which the lang
 
 ## Needs in-game verification (human)
 
+New in 0.3: the call verification mode, `verify/calls.ow` (instructions
+in `verify/README.md`). It checks what the subroutine calling convention
+assumes beyond checks E6, A10 and Q3: a waiting subroutine holds up its
+caller (C1), `Abort` in a nested subroutine returns one level (C2), a
+subroutine can call itself 10 and 50 levels deep (C3, C4), and a call
+during a wait overwrites a parameter (C5, the W0109 hazard). C6 shows how
+deep the game lets calls nest. The simulator passes all of them. Results
+go in `verify/calls-observed.txt`, which `conformance.rs` then holds the
+simulator to. Structs need no new check: they use only actions earlier
+modes already ran in game.
+
 New: the event verification mode, `verify/events.ow` (instructions in
 `verify/README.md`). It checks the event semantics of `overrust test`'s
 world (rows T1 to T17: event values, death credit, joining and leaving,
@@ -315,7 +328,24 @@ on either.
 
 ## Known limitations
 
-* Subroutines take no parameters and return no value.
+* Subroutine parameters are variables of the subroutine, not of each
+  call: recursion that needs a value after its own call is an error
+  (E0464), and two rules running a subroutine that waits share its
+  parameters (W0109). The game's call depth limit is not known yet
+  (check C6); the simulator stops a program at 64 nested calls.
+* Structs are one Workshop variable per field, so their fields count
+  towards the 128-variable limits. Arrays of structs support `push`,
+  `remove_at`, `len`, indexing and `for`; other array methods are errors
+  (E0335). A packed representation is not implemented.
+* E0464 is cautious: in `if n > 5 { f(n - 1); return; } out.push(n);`
+  the read of `n` after the `if` counts as after the call, though the
+  `return` means it never is. Move the work into an `else`.
+* An inlined function that assigns a global, called in an expression
+  that read the global earlier (`g + bump()`), shows the new value on
+  the left too (since 0.1). Subroutine calls and `&mut self` methods do
+  not have this problem: what was read before them is copied.
+* The decompiler renames a subroutine whose name is also a catalog name
+  (`add` becomes `add_`), so the round trip changes its rule name.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name
   across the function and is conservative.
 * Expression functions duplicate expensive arguments when inlined.

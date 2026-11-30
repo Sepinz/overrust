@@ -1,0 +1,232 @@
+//! Subroutine parameters and return values, run in the simulator in every
+//! optimisation mode (tests/simulate.rs). The inputs are globals set at run
+//! time, so nothing folds away: each check judges the calling convention
+//! against a value worked out by hand. The last message is `DONE ok`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global one: Number = 0;
+global two: Number = 0;
+global three: Number = 0;
+global ten: Number = 0;
+
+global counter: Number = 0;
+global log: Array<Number> = [];
+global total: Number = 0;
+player mine: Number = 0;
+
+const EXPECTED: Number = 25;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+#[subroutine(global)]
+fn plus(a: Number, b: Number) -> Number {
+    a + b
+}
+
+/// Reads its parameter after a wait and after calling another subroutine.
+#[subroutine(global)]
+fn slow_twice(x: Number) -> Number {
+    wait(0.05);
+    let y = plus(x, one);
+    wait(0.05);
+    x + y - one
+}
+
+/// Changes a global the caller also passes as an argument.
+#[subroutine(global)]
+fn bump_get() -> Number {
+    counter = 100;
+    counter
+}
+
+#[subroutine(global)]
+fn pair(x: Number, y: Number) -> Number {
+    x * 1000 + y
+}
+
+/// `return` from inside a loop.
+#[subroutine(global)]
+fn first_multiple(of: Number, from: Number) -> Number {
+    for i in from..from + 100 {
+        if i % of == 0 {
+            return i;
+        }
+    }
+    -1
+}
+
+/// Tail recursion: nothing of the subroutine is used after its own call.
+#[subroutine(global)]
+fn count_down(n: Number) {
+    if n <= 0 {
+        return;
+    }
+    log.push(n);
+    count_down(n - one);
+}
+
+/// Mutual recursion, with the work done before each call.
+#[subroutine(global)]
+fn ping(n: Number) {
+    if n > 0 {
+        total += 1;
+        pong(n - 1);
+    }
+}
+
+#[subroutine(global)]
+fn pong(n: Number) {
+    if n > 0 {
+        total += 10;
+        ping(n - 1);
+    }
+}
+
+/// Passes its own parameters on swapped: writing `swap_a` first must not
+/// change the value passed for `b`.
+#[subroutine(global)]
+fn swap(a: Number, b: Number, n: Number) {
+    if n <= 0 {
+        return;
+    }
+    log.push(a);
+    swap(b, a, n - one);
+}
+
+/// A statement call whose result is ignored still runs.
+#[subroutine(global)]
+fn note(x: Number) -> Number {
+    log.push(x);
+    x
+}
+
+#[subroutine(global)]
+fn set_counter(v: Number) {
+    counter = v;
+}
+
+/// An inlined function around a subroutine call.
+fn add_twice(x: Number) -> Number {
+    plus(x, x) * 2
+}
+
+/// A per-player subroutine: its slots are player variables.
+#[subroutine(player)]
+fn mine_plus(k: Number) -> Number {
+    wait(0.02);
+    mine + k
+}
+
+/// Called with the same constant everywhere: the parameter folds away,
+/// and must still read as that constant.
+#[subroutine(global)]
+fn times(x: Number, k: Number) -> Number {
+    x * k
+}
+
+rule "Setup" {
+    one = 1;
+    two = 2;
+    three = 3;
+    ten = 10;
+}
+
+rule "Calls" {
+    wait(0.1);
+    check(plus(one, two) == 3, "add");
+    check(plus(plus(one, two), plus(three, ten)) == 16, "calls in both arguments");
+    check(plus(one, plus(two, three)) == 6, "a call to itself in the second argument");
+    check(plus(plus(one, two), three) == 6, "a call to itself in the first argument");
+    check(plus(one, two) * plus(three, ten) == 39, "two results in one expression");
+    check(plus(one, two) - plus(ten, ten) == -17, "order of results");
+    let a = plus(ten, one);
+    let b = plus(two, two);
+    check(a == 11 && b == 4, "results kept in locals");
+    counter = one;
+    check(pair(counter, bump_get()) == 1100, "arguments are read left to right");
+    counter = one;
+    check(counter + bump_get() == 101, "an operand is read before a later call");
+    check(slow_twice(ten) == 20, "parameter read after a wait and a nested call");
+    let m3 = first_multiple(three, ten);
+    let m10 = first_multiple(ten, one);
+    check(m3 == 12 && m10 == 10, "return from a loop");
+    check(times(three, 5) + times(two, 5) == 25, "constant parameter");
+    total = 0;
+    for i in 0..3 {
+        total += plus(i, one);
+    }
+    check(total == 6, "call in a loop");
+}
+
+// Passes that move or merge code: hoisting must not lift a read of
+// `counter` out of a loop whose body changes it through a call; local
+// substitution must not read a result slot after a later call reused it;
+// allocation must not share a caller temporary with a live one.
+rule "Optimiser interactions" {
+    wait(0.3);
+    counter = 0;
+    total = 0;
+    for i in 0..3 {
+        total += counter * two;
+        set_counter(i + one);
+    }
+    check(total == 0 + 2 + 4, "loop-invariant read across a call");
+    let first = plus(one, one);
+    let second = plus(ten, ten);
+    let third = plus(first, second);
+    check(first == 2 && second == 20 && third == 22, "results across later calls");
+    check(add_twice(three) + add_twice(one) == 16, "inlined functions calling a subroutine");
+    let w = plus(one, two);
+    wait(0.05);
+    let z = plus(three, three);
+    check(w + z == 9, "result kept across a wait and another call");
+}
+
+rule "Recursion" {
+    wait(0.4);
+    log = [];
+    count_down(three);
+    check(log.len() == 3 && log[0] == 3 && log[2] == 1, "tail recursion");
+    total = 0;
+    ping(5);
+    check(total == 1 + 10 + 1 + 10 + 1, "mutual recursion");
+    log = [];
+    swap(one, two, three);
+    check(log.len() == 3 && log[0] == 1 && log[1] == 2 && log[2] == 1, "parameters passed on swapped");
+    log = [];
+    note(ten);
+    note(two);
+    check(log.len() == 2 && log[1] == 2, "ignored results still run");
+}
+
+rule "Players" on each_player(team: All, player: All) {
+    wait(0.1);
+    mine = slot_of(event_player()) + one;
+    // Every player runs it at once; each keeps its own slots.
+    mine = mine_plus(ten);
+}
+
+rule "Report" {
+    wait(1);
+    check(all_players().filter(|p| p.mine > ten).len() == 4, "per-player slots");
+    check(all_players().filter(|p| p.mine == ten + 1).len() == 2, "per-player values");
+    total = 0;
+    for p in all_players() {
+        total += p.mine;
+    }
+    check(total == 11 + 11 + 12 + 12, "every player's result");
+    check(log.len() == 2, "log");
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

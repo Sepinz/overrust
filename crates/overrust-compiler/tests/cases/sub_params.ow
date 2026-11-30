@@ -1,0 +1,134 @@
+variables
+{
+	global:
+		0: total
+		1: s__scaled
+		2: plus_a
+		3: plus_b
+		4: plus_ret
+		5: scaled_x
+		6: scaled_ret
+
+	player:
+		0: score
+		1: clamp_score_ret
+}
+
+subroutines
+{
+	0: plus
+	1: clamp_score
+	2: scaled
+	3: ignore
+}
+
+rule("Calls")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.plus_a = 1;
+		Global.plus_b = 2;
+		Call Subroutine(plus);
+		Global.s__scaled = Global.plus_ret;
+		Global.plus_a = 3;
+		Global.plus_b = 4;
+		Call Subroutine(plus);
+		Global.plus_a = Global.s__scaled;
+		Global.plus_b = Global.plus_ret;
+		Call Subroutine(plus);
+		Global.total = Global.plus_ret;
+		Global.scaled_x = Global.total;
+		Call Subroutine(scaled);
+		Global.s__scaled = Global.scaled_ret;
+		Global.scaled_x = 2;
+		Call Subroutine(scaled);
+		Global.total += Global.s__scaled + Global.scaled_ret;
+		Call Subroutine(ignore);
+	}
+}
+
+rule("Player")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Call Subroutine(clamp_score);
+		Event Player.score = Event Player.clamp_score_ret;
+	}
+}
+
+rule("plus")
+{
+	event
+	{
+		Subroutine;
+		plus;
+	}
+
+	actions
+	{
+		Wait(0.1, Ignore Condition);
+		Global.plus_ret = Global.plus_a + Global.plus_b;
+	}
+}
+
+rule("clamp_score")
+{
+	event
+	{
+		Subroutine;
+		clamp_score;
+	}
+
+	actions
+	{
+		If(Event Player.score < 0);
+			Event Player.clamp_score_ret = 0;
+			Abort;
+		End;
+		If(Event Player.score > 10);
+			Event Player.clamp_score_ret = 10;
+			Abort;
+		End;
+		Event Player.clamp_score_ret = Event Player.score;
+	}
+}
+
+rule("scaled")
+{
+	event
+	{
+		Subroutine;
+		scaled;
+	}
+
+	actions
+	{
+		Global.scaled_ret = Global.scaled_x * 5;
+	}
+}
+
+rule("ignore")
+{
+	event
+	{
+		Subroutine;
+		ignore;
+	}
+
+	actions
+	{
+		Global.total += 1;
+	}
+}

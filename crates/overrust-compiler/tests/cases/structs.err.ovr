@@ -1,0 +1,56 @@
+struct Point {
+    x: Number,
+    y: Number,
+}
+
+struct Pair {
+    a: Point,
+    a: Number,
+}
+
+struct Loop {
+    next: Loop,
+}
+
+impl Point {
+    fn len(&self) -> Number {
+        self.x + self.y
+    }
+
+    fn reset(&mut self) {
+        self.x = 0;
+    }
+
+    fn origin() -> Self {
+        Point { x: 0, y: 0 }
+    }
+
+    #[subroutine]
+    fn bad(&mut self) {
+        self.x = 1;
+    }
+}
+
+impl Nowhere {
+    fn f() {}
+}
+
+global p: Point = Point { x: 1, y: 2 };
+#[index(3)] global q: Point = Point { x: 1, y: 2 };
+global n: Number = 0;
+
+rule "Errors" {
+    let a = Point { x: 1 };
+    let b = Point { x: 1, y: 2, z: 3 };
+    let c = Thing { x: 1 };
+    n = p;
+    n = p + p;
+    n = if p < p { 1 } else { 0 };
+    small_message(all_players(), p);
+    p.z = 3;
+    p += p;
+    Point::origin().reset();
+    p.origin();
+    n = p.width();
+    let d: Point = 3;
+}

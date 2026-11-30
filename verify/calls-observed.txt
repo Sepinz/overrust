@@ -1,0 +1,2 @@
+# What the game showed for calls.ow (v0.3 call checks C1 to C5), one row
+# per line: STATUS | label | detail. Empty until the first run.

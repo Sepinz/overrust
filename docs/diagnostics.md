@@ -27,6 +27,8 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0110 | too many syntax errors; stopped reporting after … |
 | E0111 | expected a loop variable: `i`, `global i` or `player.i` |
 | E0112 | an attribute a statement cannot take: a statement takes only `#[disabled]` |
+| E0115 | expected `fn` in `impl`, found …: an `impl` block holds only functions |
+| E0116 | parameter `…` is declared twice |
 
 ## Declarations and rules
 
@@ -41,7 +43,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0307 | enum discriminants must be number literals |
 | E0308 | duplicate variant `…` |
 | E0309 | too many subroutines (the Workshop allows …) |
-| E0310 | subroutines cannot take parameters or return values yet |
+| E0310 | (retired in 0.3: subroutines take parameters and return values) |
 | E0311 | constant depends on itself |
 | E0312 | constant value must be computable at compile time |
 | E0313 | mismatched types: expected `…`, found `…` |
@@ -53,6 +55,15 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0325 | invalid player filter |
 | E0326 | rule name is longer than … characters |
 | E0327 | expected `Bool`, found `…` |
+| E0330 | cannot find struct `…` (in a struct literal or an `impl`) |
+| E0331 | missing field `…` in `…`: a struct literal gives every field, or takes the rest from `..base` |
+| E0332 | field `…` is declared twice, or given twice in a literal |
+| E0333 | a `…` cannot be used as a single value here: a struct is one Workshop variable per field, so it cannot be an action's argument, a message, an `Any` or an operand |
+| E0334 | struct `…` contains itself |
+| E0335 | an operation structs do not support: `.…()` on an array of structs other than `push`, `remove_at`, `len`; comparing arrays of structs; a struct-valued `match` expression |
+| E0336 | `#[index]` cannot place a struct variable |
+| E0337 | `&mut self` where it cannot work: on a `#[subroutine]` method, or a method called on a value that is not a variable |
+| E0338 | structs cannot be compared with `<`, `<=`, `>`, `>=` |
 
 ## Expressions, calls and statements
 
@@ -103,13 +114,16 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0454 | `…` is not a subroutine |
 | E0455 | local `…` is stored in a … variable here; use the … form of `…` |
 | E0456 | `…` is not a … variable |
-| E0457 | subroutine calls are statements and produce no value |
-| E0458 | subroutines take no arguments |
+| E0457 | a subroutine call where no action can run (a `when` condition, a closure, a `while` condition), or the value of a subroutine that returns none |
+| E0458 | (retired in 0.3: subroutines take arguments) |
 | E0459 | recursive call to `…` |
 | E0460 | `…` contains statements and cannot be used in a condition or closure |
 | E0461 | `return` inside a loop of an inlined function: the Workshop's `Break` leaves only the innermost loop. An early `return` elsewhere in a function is supported. |
 | E0462 | `…` must end with a value of type `…` |
 | E0463 | `.…()` takes exactly one argument |
+| E0464 | `…` is live across a call that re-enters its subroutine (recursion, direct or through others) and would be overwritten: subroutine variables are not a call stack |
+| E0465 | `start_rule` or `call_subroutine` on a subroutine that takes arguments or returns a value |
+| E0466 | a subroutine call in a part of an expression the Workshop evaluates only sometimes: the right side of `&&`/`\|\|`, an arm of an `if` or `match` expression |
 | E0470 | invalid assignment target |
 | E0471 | `let` requires an initial value |
 | E0472 | `…` outside of a loop |
@@ -238,12 +252,21 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0106 | a subroutine called from player and global rules keeps a local across a wait in a global variable, shared by every player running it |
 | W0107 | a `for` range with a step of 0 never ends |
 | W0108 | unused variable: a `let` that is never read. Name it `_x` to silence it. |
+| W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
 
 ## Notes on selected codes
 
 * **E0104**: expressions, blocks and operator chains nest at most 256 deep.
 * **E0110**: after 50 syntax errors in a file the rest are suppressed;
   fix the first ones and recompile.
+* **E0464**: recursion is allowed when nothing of the subroutine is used
+  after the call that re-enters it (tail calls, or work finished before
+  the call). `n * fact(n - 1)` needs `n` after the inner call has set it
+  to `n - 1`. See [the design note](design/v0.3-calling-convention-and-structs.md#recursion).
+* **W0109**: a subroutine's parameters are variables of the subroutine,
+  one set (per player, for `#[subroutine(player)]`). Two rules running it
+  at once share them across its waits. The game check C5
+  (`verify/calls.ow`) shows it.
 * **E0500**: locals that stay live across `wait()` need their own Workshop
   variable. Shorten their lifetimes or move them into fewer rules.
 * **E0501**: the element count uses the cost model in

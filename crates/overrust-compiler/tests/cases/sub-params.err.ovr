@@ -1,0 +1,65 @@
+global g: Number = 0;
+global flag: Bool = false;
+
+#[subroutine]
+fn add(a: Number, b: Number) -> Number {
+    a + b
+}
+
+#[subroutine]
+fn missing(a: Number) -> Number {
+    if a > 1 {
+        return 2;
+    }
+}
+
+#[subroutine]
+fn fact(n: Number) -> Number {
+    if n <= 1 {
+        return 1;
+    }
+    n * fact(n - 1)
+}
+
+#[subroutine]
+fn act() {
+    g += 1;
+}
+
+rule "Errors" {
+    g = add(1, true);
+    g = add(1);
+    g = add(1, 2, 3);
+    let x = act();
+    flag = flag && add(1, 2) > 0;
+    g = if flag { add(1, 2) } else { 0 };
+    while add(g, 1) < 10 {
+        g += 1;
+        wait(0.1);
+    }
+    start_rule(add, DoNothing);
+    call_subroutine(add);
+    g = all_players().filter(|p| add(1, 2) > 0).len();
+}
+
+/// W0109: `x` is read after the wait, and two rules call it.
+#[subroutine]
+fn slow(x: Number) {
+    wait(1);
+    g += x;
+}
+
+rule "A" { slow(1); }
+rule "B" { slow(2); }
+
+// E0116: two parameters of one name.
+#[subroutine]
+fn twice(a: Number, a: Number) {}
+
+// E0449: one parameter given twice.
+#[subroutine]
+fn pair_of(a: Number, b: Number) {}
+rule "Given twice" {
+    pair_of(1, a: 2);
+    pair_of(a: 1, a: 2, b: 3);
+}

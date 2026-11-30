@@ -1,0 +1,939 @@
+//! Subroutine parameters and results: the calling convention.
+//!
+//! The Workshop's `Call Subroutine` takes no arguments and returns
+//! nothing; a subroutine runs in the caller's rule, with its event values,
+//! until it ends or `Abort`s (which returns to the caller, check Q3).
+//! OverRust passes values through variables:
+//!
+//! * Every parameter leaf and every result leaf is a variable that belongs
+//!   to the subroutine alone (a *slot*): a local of the subroutine pinned
+//!   for its whole body, so it is never shared with any other local or
+//!   with the temporaries other rules use between their waits. Slots of a
+//!   subroutine whose locals are player variables are player variables of
+//!   the event player.
+//! * The caller evaluates the arguments left to right, then writes the
+//!   slots, then calls. An argument is first copied to a local when a later
+//!   argument calls a subroutine (which runs before the slots are written)
+//!   or when a slot written before it is one it reads (`f(b, a)` inside
+//!   `f`).
+//! * `return v` writes the result slots and `Abort`s; a final value writes
+//!   them. A caller that uses the result copies it to a local right after
+//!   the call, before anything else can call the subroutine again;
+//!   `inline-locals` drops the copy where it is not needed.
+//! * A parameter no call site needs costs nothing: one the body never
+//!   names has no slot, and one every call passes the same literal (that
+//!   the body never assigns) is that literal in the body.
+//! * Recursion is allowed when static slots are enough: no local, parameter
+//!   or result of a subroutine in the cycle may be live across a call back
+//!   into the cycle (E0464). There is no call stack.
+
+use super::stmt::{Place, PlaceBase};
+use super::*;
+use overrust_syntax::ast::{Arg, ExprId as AstExpr, ExprKind, StmtKind};
+
+/// Owner ids of subroutine bodies: `SUB_OWNER_BASE + function index`,
+/// known before any body is lowered (parameter slots belong to them).
+pub const SUB_OWNER_BASE: u32 = 0x4000_0000;
+
+#[derive(Clone, Debug)]
+pub struct SubParam {
+    pub ty: Type,
+    /// One slot per leaf; `None` for a parameter the body never names.
+    pub slots: Vec<Option<u32>>,
+    /// The literal every call passes (bound in the body, no slot).
+    pub konst: Option<ExprId>,
+}
+
+#[derive(Clone, Debug)]
+pub struct SubSig {
+    pub params: Vec<SubParam>,
+    pub ret: Option<(Type, Vec<u32>)>,
+}
+
+impl SubSig {
+    /// The parameter slots.
+    pub fn slots(&self) -> Vec<u32> {
+        self.params
+            .iter()
+            .flat_map(|p| p.slots.iter().flatten().copied())
+            .collect()
+    }
+    pub fn takes_values(&self) -> bool {
+        !self.params.is_empty() || self.ret.is_some()
+    }
+}
+
+/// What the call sites pass for one parameter.
+#[derive(Clone, Copy, PartialEq)]
+enum Passed {
+    Nothing,
+    Num(u64),
+    Bool(bool),
+    Varies,
+}
+
+impl<'a> Lowerer<'a> {
+    /// Finds which functions call subroutines and what each call site
+    /// passes each subroutine parameter.
+    pub(crate) fn scan_sub_calls(&mut self) {
+        self.check_param_names();
+        self.compute_fn_calls_sub();
+    }
+
+    /// E0116: a function with two parameters of one name.
+    fn check_param_names(&mut self) {
+        for fi in 0..self.fns.len() {
+            let f = self.fn_decl(fi);
+            for (k, p) in f.params.iter().enumerate() {
+                if f.params[..k].iter().any(|q| q.name.sym == p.name.sym) {
+                    let n = self.name(p.name.sym).to_string();
+                    self.err(
+                        "E0116",
+                        format!("parameter `{n}` is declared twice"),
+                        p.name.span,
+                    );
+                }
+            }
+        }
+    }
+
+    fn literal_of(&self, e: AstExpr) -> Passed {
+        match &self.ast.expr(e).kind {
+            ExprKind::Num(n) => Passed::Num(n.to_bits()),
+            ExprKind::Bool(b) => Passed::Bool(*b),
+            ExprKind::Paren(x) => self.literal_of(*x),
+            ExprKind::Unary {
+                op: overrust_syntax::ast::UnOp::Neg,
+                expr,
+            } => match self.ast.expr(*expr).kind {
+                ExprKind::Num(n) => Passed::Num((-n).to_bits()),
+                _ => Passed::Varies,
+            },
+            _ => Passed::Varies,
+        }
+    }
+
+    /// What every call site of each subroutine passes each parameter.
+    fn passed_literals(&self) -> Vec<Vec<Passed>> {
+        let mut out: Vec<Vec<Passed>> = (0..self.fns.len())
+            .map(|fi| vec![Passed::Nothing; self.fn_decl(fi).params.len()])
+            .collect();
+        let merge = |slot: &mut Passed, p: Passed| {
+            *slot = match (*slot, p) {
+                (Passed::Nothing, p) => p,
+                (a, b) if a == b => a,
+                _ => Passed::Varies,
+            }
+        };
+        for body in self.all_bodies() {
+            let mut es = Vec::new();
+            super::scan::block_exprs(self.ast, body, &mut es);
+            for e in es {
+                match &self.ast.expr(e).kind {
+                    ExprKind::Call { args, .. } => {
+                        for fi in self.callees_of(e) {
+                            if self.fns[fi].sub.is_none() {
+                                continue;
+                            }
+                            let f = self.fn_decl(fi);
+                            let mut given: Vec<Option<AstExpr>> = vec![None; f.params.len()];
+                            let mut next = 0;
+                            for a in args {
+                                let idx = match a.name {
+                                    Some(n) => f.params.iter().position(|p| p.name.sym == n.sym),
+                                    None => {
+                                        while next < given.len() && given[next].is_some() {
+                                            next += 1;
+                                        }
+                                        (next < given.len()).then_some(next)
+                                    }
+                                };
+                                if let Some(i) = idx {
+                                    given[i] = Some(a.value);
+                                }
+                            }
+                            for (i, p) in f.params.iter().enumerate() {
+                                let v = match (given[i], p.default) {
+                                    (Some(x), _) | (None, Some(x)) => self.literal_of(x),
+                                    (None, None) => Passed::Varies,
+                                };
+                                merge(&mut out[fi][i], v);
+                            }
+                        }
+                    }
+                    ExprKind::MethodCall { .. } => {
+                        for fi in self.callees_of(e) {
+                            out[fi].fill(Passed::Varies);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+
+    /// Creates the slots of every subroutine's parameters and result.
+    pub(crate) fn declare_sub_sigs(&mut self) {
+        let passed = self.passed_literals();
+        self.sub_sigs = vec![None; self.fns.len()];
+        for (fi, passed) in passed.iter().enumerate() {
+            if self.fns[fi].sub.is_none() {
+                continue;
+            }
+            let f = self.fn_decl(fi);
+            let scope = match self.fns[fi].ctx {
+                Context::Global => VarScope::Global,
+                Context::Player => VarScope::Player,
+            };
+            let owner = SUB_OWNER_BASE + fi as u32;
+            self.cur_impl = self.fns[fi].of_struct;
+            let fname = self.name(f.name.sym).to_string();
+            let mut params = Vec::new();
+            for (i, p) in f.params.iter().enumerate() {
+                let ty = match (p.receiver, &p.ty) {
+                    (Some(r), _) => {
+                        if r == Receiver::RefMut {
+                            self.err(
+                                "E0337",
+                                "a `#[subroutine]` method cannot take `&mut self`",
+                                p.name.span,
+                            )
+                            .with_note("a subroutine works on a copy of its arguments")
+                            .with_help("take `self` and return the new value, or remove `#[subroutine]` to inline the method");
+                        }
+                        self.cur_impl
+                            .map_or(Type::ERROR, |s| Type::of(Base::Struct(s)))
+                    }
+                    (None, Some(t)) => self.resolve_type(t),
+                    (None, None) => Type::ANY,
+                };
+                // `format!("{n}")` reads `n` without a name expression.
+                let in_format = self.in_format_string(&f.body, p.name.sym);
+                let named = in_format || super::scan::mentions(self.ast, &f.body, p.name.sym);
+                let konst = match passed[i] {
+                    _ if ty.is_struct() || !named => None,
+                    _ if self.assigns_in(&f.body, p.name.sym) => None,
+                    Passed::Num(bits) => Some(self.b.num(f64::from_bits(bits))),
+                    Passed::Bool(b) => Some(self.b.bool(b)),
+                    _ => None,
+                };
+                // A struct parameter whose body reads only some fields
+                // needs slots for those leaves only.
+                let used = if ty.is_struct() && !in_format {
+                    super::scan::used_paths(self.ast, &f.body, p.name.sym)
+                } else {
+                    None
+                };
+                let slots = if !named || konst.is_some() {
+                    vec![None; self.leaf_types(ty).len()]
+                } else {
+                    let pname = self.name(p.name.sym).to_string();
+                    self.leaf_paths(ty)
+                        .into_iter()
+                        .map(|(path, lt)| {
+                            if let Some(u) = &used
+                                && !u.iter().any(|q| path.starts_with(q))
+                            {
+                                return None;
+                            }
+                            let mut n = format!("{fname}_{pname}");
+                            for s in &path {
+                                n.push('_');
+                                n.push_str(self.name(*s));
+                            }
+                            let sym = self.int.intern(&n);
+                            Some(self.new_slot(sym, lt, scope, owner))
+                        })
+                        .collect()
+                };
+                params.push(SubParam { ty, slots, konst });
+            }
+            let ret = f.ret.as_ref().map(|t| {
+                let ty = self.resolve_type(t);
+                let slots = self
+                    .leaf_paths(ty)
+                    .into_iter()
+                    .map(|(path, lt)| {
+                        let mut n = format!("{fname}_ret");
+                        for s in &path {
+                            n.push('_');
+                            n.push_str(self.name(*s));
+                        }
+                        let sym = self.int.intern(&n);
+                        self.new_slot(sym, lt, scope, owner)
+                    })
+                    .collect();
+                (ty, slots)
+            });
+            self.cur_impl = None;
+            self.sub_sigs[fi] = Some(SubSig { params, ret });
+        }
+    }
+
+    fn new_slot(&mut self, name: Sym, ty: Type, scope: VarScope, owner: u32) -> u32 {
+        self.locals.push(Local {
+            name,
+            ty,
+            scope,
+            owner,
+            start: 0,
+            end: 1,
+            ephemeral: false,
+            pinned: true,
+            removed: false,
+        });
+        self.locals.len() as u32 - 1
+    }
+
+    /// `Set Variable` of a subroutine's slot, from a caller (the slot's
+    /// live range is the subroutine's).
+    /// Writes a parameter slot. `f(n - 1)` inside `f` is one Modify, as
+    /// `n = n - 1` is.
+    fn write_slot(&mut self, slot: u32, value: ExprId, ty: Type) {
+        let v = self.local_var(slot);
+        let scope = self.locals[slot as usize].scope;
+        if (ty.is_numeric() || Type::VECTOR.accepts(ty)) && !ty.is_error() {
+            let cur = match scope {
+                VarScope::Global => self.b.add(Expr::Global(v)),
+                VarScope::Player => {
+                    let ep = self.b.value0(self.sp.event_player);
+                    self.b.add(Expr::Player(ep, v))
+                }
+            };
+            if let Some((opname, rhs)) = self.modify_op(cur, value) {
+                let op = self.operation(opname);
+                let r = self.b.add(Expr::VarRef(scope, v));
+                let stmt = match scope {
+                    VarScope::Global => action(self.sp.modify_global_var, &[r, op, rhs]),
+                    VarScope::Player => {
+                        let ep = self.b.value0(self.sp.event_player);
+                        action(self.sp.modify_player_var, &[ep, r, op, rhs])
+                    }
+                };
+                self.emit(stmt);
+                return;
+            }
+        }
+        let stmt = match scope {
+            VarScope::Global => {
+                let r = self.b.add(Expr::VarRef(VarScope::Global, v));
+                action(self.sp.set_global_var, &[r, value])
+            }
+            VarScope::Player => {
+                let ep = self.b.value0(self.sp.event_player);
+                let r = self.b.add(Expr::VarRef(VarScope::Player, v));
+                action(self.sp.set_player_var, &[ep, r, value])
+            }
+        };
+        self.emit(stmt);
+    }
+
+    fn read_slot(&mut self, slot: u32) -> ExprId {
+        if self.locals[slot as usize].owner == self.owner {
+            return self.read_local(slot);
+        }
+        let v = self.local_var(slot);
+        match self.locals[slot as usize].scope {
+            VarScope::Global => self.b.add(Expr::Global(v)),
+            VarScope::Player => {
+                let ep = self.b.value0(self.sp.event_player);
+                self.b.add(Expr::Player(ep, v))
+            }
+        }
+    }
+
+    /// E0466: a subroutine call where the Workshop may not evaluate it.
+    pub(crate) fn conditional_sub_call(&mut self, span: Span) {
+        self.err(
+            "E0466",
+            "a subroutine call cannot be evaluated conditionally here",
+            span,
+        )
+        .with_note("the call is an action, so it runs before the expression it is in, whatever the condition")
+        .with_help("call it in a statement first (`let v = f();`), or use an `if` statement");
+    }
+
+    /// Evaluates the arguments of a call to `fi`, left to right, matching
+    /// them to parameters (`None` where the default applies).
+    pub(crate) fn call_args(
+        &mut self,
+        fi: usize,
+        recv: Option<Val>,
+        args: &[Arg],
+    ) -> Vec<Option<(Val, Span)>> {
+        let f = self.fn_decl(fi);
+        let mut vals: Vec<Option<(Val, Span)>> = vec![None; f.params.len()];
+        let mut next = 0;
+        if let Some(v) = recv
+            && !vals.is_empty()
+        {
+            let rest: Vec<AstExpr> = args.iter().map(|a| a.value).collect();
+            let h = self.hazard(&rest);
+            let v = self.copy_val_before(v, h);
+            vals[0] = Some((v, f.name.span));
+            next = 1;
+        }
+        // Parameter types may name `Self`.
+        let saved_impl = self.cur_impl;
+        for (k, a) in args.iter().enumerate() {
+            let idx = match a.name {
+                Some(nm) => match f.params.iter().position(|p| p.name.sym == nm.sym) {
+                    Some(i) => {
+                        self.note_named_arg(nm, f.params[i].name.span);
+                        i
+                    }
+                    None => {
+                        let pn = self.name(nm.sym).to_string();
+                        self.err("E0447", format!("no parameter named `{pn}`"), nm.span);
+                        continue;
+                    }
+                },
+                None => {
+                    while next < vals.len() && vals[next].is_some() {
+                        next += 1;
+                    }
+                    if next >= vals.len() {
+                        let n = self.name(f.name.sym).to_string();
+                        self.err(
+                            "E0448",
+                            format!("`{n}` takes {} arguments", f.params.len()),
+                            self.span_of(a.value),
+                        );
+                        continue;
+                    }
+                    next
+                }
+            };
+            if vals[idx].is_some() {
+                let pn = self.name(f.params[idx].name.sym).to_string();
+                self.err(
+                    "E0449",
+                    format!("parameter `{pn}` given more than once"),
+                    self.span_of(a.value),
+                );
+                continue;
+            }
+            self.cur_impl = self.fns[fi].of_struct;
+            let expected = f.params[idx].ty.as_ref().map(|t| self.resolve_type(t));
+            self.cur_impl = saved_impl;
+            let v = self.val(a.value, expected);
+            if let Some(et) = expected {
+                self.check_val(et, &v, self.span_of(a.value));
+            }
+            let rest: Vec<AstExpr> = args[k + 1..].iter().map(|g| g.value).collect();
+            let h = self.hazard(&rest);
+            let v = self.copy_val_before(v, h);
+            vals[idx] = Some((v, self.span_of(a.value)));
+        }
+        vals
+    }
+
+    /// A call of subroutine `fi`: writes the parameter slots, calls, and
+    /// (for a value) copies the result out.
+    pub(crate) fn sub_call(
+        &mut self,
+        fi: usize,
+        recv: Option<Val>,
+        args: &[Arg],
+        span: Span,
+        stmt: bool,
+    ) -> Option<Val> {
+        let f = self.fn_decl(fi);
+        let sub = self.fns[fi].sub?;
+        let n = self.name(f.name.sym).to_string();
+        let sig = self.sub_sigs.get(fi).cloned().flatten()?;
+        if self.in_condition {
+            self.err(
+                "E0457",
+                format!("`{n}` is a subroutine and cannot be called in a condition or closure"),
+                span,
+            )
+            .with_note("the Workshop evaluates conditions and closures without running actions")
+            .with_help("call it in a statement before (`let v = f();`), or in the loop body");
+            return None;
+        }
+        if !stmt && sig.ret.is_none() {
+            self.err("E0457", format!("subroutine `{n}` returns no value"), span)
+                .with_help(format!("declare its result type: `fn {n}(...) -> Type`"));
+            return None;
+        }
+        let vals = self.call_args(fi, recv, args);
+        // Defaults are evaluated without the caller's locals.
+        let mut writes: Vec<(u32, ExprId, Type)> = Vec::new();
+        for (i, p) in f.params.iter().enumerate() {
+            let param = &sig.params[i];
+            let v = match &vals[i] {
+                Some((v, _)) => v.clone(),
+                None => match p.default {
+                    Some(d) => {
+                        let saved = std::mem::take(&mut self.scopes);
+                        self.push_scope();
+                        let v = self.val(d, Some(param.ty));
+                        self.scopes = saved;
+                        v
+                    }
+                    None => {
+                        let pn = self.name(p.name.sym).to_string();
+                        self.err("E0450", format!("missing argument `{pn}` for `{n}`"), span);
+                        continue;
+                    }
+                },
+            };
+            if param.konst.is_some() {
+                continue;
+            }
+            let leaves = self.leaves(v);
+            if leaves.len() != param.slots.len() {
+                continue;
+            }
+            for (l, slot) in leaves.iter().zip(&param.slots) {
+                if let Some(s) = slot {
+                    let t = self.leaf_ty(l);
+                    let e = self.leaf_read(l);
+                    writes.push((*s, e, t));
+                }
+            }
+        }
+        // A value reading a slot written before it is read first
+        // (`f(b, a)` inside `f`).
+        for k in 1..writes.len() {
+            let reads_earlier = (0..k).any(|j| {
+                let s = writes[j].0;
+                let var = (self.locals[s as usize].scope, self.local_var(s));
+                self.reads_var(writes[k].1, var)
+            });
+            if reads_earlier {
+                writes[k].1 = self.force_snapshot(writes[k].1, writes[k].2);
+            }
+        }
+        for (s, e, t) in writes {
+            self.write_slot(s, e, t);
+        }
+        let r = self.b.add(Expr::SubRef(sub));
+        self.mark_yield();
+        let outer = self.loop_starts.first().copied();
+        self.sub_calls.push((self.owner, self.pos, fi, span, outer));
+        self.emit(action(self.sp.call_subroutine, &[r]));
+        let Some((rt, slots)) = sig.ret else {
+            return Some(Val::S(self.b.null(), Type::VOID));
+        };
+        if stmt {
+            // The result is not used.
+            return Some(Val::S(self.b.null(), Type::VOID));
+        }
+        // Copied now: the next call of the subroutine overwrites it.
+        let tys = self.leaf_types(rt);
+        let mut leaves = Vec::with_capacity(slots.len());
+        let tmp = self.int.intern(&format!("_{n}"));
+        for (s, t) in slots.into_iter().zip(tys) {
+            let v = self.read_slot(s);
+            let l = self.new_local(tmp, t);
+            self.write_local(l, v);
+            leaves.push(Leaf::P(Place {
+                base: PlaceBase::Local(l),
+                index: None,
+                ty: t,
+            }));
+        }
+        Some(if rt.is_struct() {
+            Val::A(rt, leaves)
+        } else {
+            let e = self.leaf_read(&leaves[0]);
+            Val::S(e, rt)
+        })
+    }
+
+    // ---------------------------------------------------------- callee side
+
+    pub(crate) fn lower_subroutines(&mut self) {
+        for fi in 0..self.fns.len() {
+            let Some(sub) = self.fns[fi].sub else {
+                continue;
+            };
+            let item = self.fn_item(fi);
+            let f = self.fn_decl(fi);
+            let ctx = self.fns[fi].ctx;
+            self.begin_body(ctx);
+            self.owner = SUB_OWNER_BASE + fi as u32;
+            self.in_subroutine = true;
+            self.cur_sub = Some(fi);
+            self.cur_impl = self.fns[fi].of_struct;
+            self.rule_event = None;
+            let first = self.locals.len();
+            self.bind_sub_params(fi);
+            self.sub_body(fi);
+            let actions = self.end_body();
+            self.in_subroutine = false;
+            self.cur_sub = None;
+            self.cur_impl = None;
+            if self.fns[fi].mixed {
+                self.warn_shared_locals(first, fi, f.name.span);
+            } else {
+                let waiting = self.params_across_waits(fi);
+                if !waiting.is_empty() {
+                    self.waiting_params.push((fi, waiting));
+                }
+            }
+            let disabled = item.attr(self.sym.disabled).is_some();
+            if f.body.stmts.is_empty() && !disabled {
+                // Declared with no rule, as the game's own exports have
+                // them (a live mode calls one, 2026-10-30): calling it does
+                // nothing either way, and no rule costs no elements.
+                continue;
+            }
+            let name = self.subroutine_names[sub.0 as usize]
+                .clone()
+                .unwrap_or_else(|| self.name(f.name.sym).to_string());
+            self.rules.push(Rule {
+                name,
+                event: EventHeader::Subroutine(sub),
+                conditions: Vec::new(),
+                actions,
+                disabled,
+                origin: Some(item.span),
+            });
+        }
+    }
+
+    fn bind_sub_params(&mut self, fi: usize) {
+        let f = self.fn_decl(fi);
+        let Some(sig) = self.sub_sigs[fi].clone() else {
+            return;
+        };
+        for (p, sp) in f.params.iter().zip(&sig.params) {
+            if let Some(k) = sp.konst {
+                self.bind_value(p.name, k, sp.ty, sp.ty, true);
+                continue;
+            }
+            let tys = self.leaf_types(sp.ty);
+            let leaves: Vec<Leaf> = sp
+                .slots
+                .iter()
+                .zip(&tys)
+                .map(|(s, &t)| match s {
+                    Some(s) => Leaf::P(Place {
+                        base: PlaceBase::Local(*s),
+                        index: None,
+                        ty: t,
+                    }),
+                    None => Leaf::V(self.b.null(), t),
+                })
+                .collect();
+            if sp.ty.is_struct() {
+                let a = self.new_agg(sp.ty, leaves, p.receiver == Some(Receiver::Ref));
+                self.bind_at(p.name, Binding::Agg(a), true);
+            } else {
+                match leaves[0] {
+                    Leaf::P(Place {
+                        base: PlaceBase::Local(s),
+                        ..
+                    }) => self.bind_at(p.name, Binding::Local(s), true),
+                    _ => {
+                        let null = self.b.null();
+                        self.bind_value(p.name, null, sp.ty, sp.ty, true)
+                    }
+                }
+            }
+        }
+    }
+
+    /// A subroutine's body; its final value (if it returns one) is stored
+    /// in the result slots.
+    fn sub_body(&mut self, fi: usize) {
+        let f = self.fn_decl(fi);
+        let ret = self.sub_sigs[fi].as_ref().and_then(|s| s.ret.clone());
+        let stmts = &f.body.stmts;
+        let mut ends_with_value = false;
+        for (i, s) in stmts.iter().enumerate() {
+            let last = i + 1 == stmts.len();
+            let at = self.b.prog.origin(s.span, self.frame);
+            let outer = std::mem::replace(&mut self.cur_src, at);
+            match (&s.kind, &ret) {
+                (StmtKind::Expr(e), Some((rt, _))) if last => {
+                    let v = self.val(*e, Some(*rt));
+                    self.check_val(*rt, &v, self.span_of(*e));
+                    self.store_result(v, s.span);
+                    ends_with_value = true;
+                }
+                (StmtKind::Return(Some(e)), Some((rt, _))) if last => {
+                    let v = self.val(*e, Some(*rt));
+                    self.check_val(*rt, &v, self.span_of(*e));
+                    // The end of the body: no `Abort` needed.
+                    self.store_result(v, s.span);
+                    ends_with_value = true;
+                }
+                (StmtKind::If { .. }, Some((rt, _))) if last && super::call::is_value_if(s) => {
+                    let v = self.value_if_val(s, Some(*rt));
+                    self.check_val(*rt, &v, s.span);
+                    self.store_result(v, s.span);
+                    ends_with_value = true;
+                }
+                _ => {
+                    if last && super::scan::always_returns(s) {
+                        ends_with_value = true;
+                    }
+                    self.stmt(s);
+                }
+            }
+            self.cur_src = outer;
+        }
+        if let Some((rt, _)) = ret
+            && !ends_with_value
+        {
+            let n = self.name(f.name.sym).to_string();
+            let t = self.ty_str(rt);
+            let sp = stmts.last().map_or(f.name.span, |s| s.span);
+            self.err(
+                "E0462",
+                format!("`{n}` must end with a value of type `{t}`"),
+                sp,
+            );
+        }
+    }
+
+    /// Stores a result in the current subroutine's result slots.
+    pub(crate) fn store_result(&mut self, v: Val, span: Span) {
+        let Some((_, slots)) = self
+            .cur_sub
+            .and_then(|fi| self.sub_sigs[fi].as_ref())
+            .and_then(|s| s.ret.clone())
+        else {
+            return;
+        };
+        let leaves = self.leaves(v);
+        if leaves.len() != slots.len() {
+            return;
+        }
+        let places: Vec<Place> = slots
+            .iter()
+            .zip(&leaves)
+            .map(|(&s, l)| Place {
+                base: PlaceBase::Local(s),
+                index: None,
+                ty: self.leaf_ty(l),
+            })
+            .collect();
+        self.store_leaves(&places, &leaves, span);
+    }
+
+    /// `return v` in a subroutine.
+    pub(crate) fn sub_return(&mut self, v: Option<AstExpr>, span: Span) {
+        let ret = self
+            .cur_sub
+            .and_then(|fi| self.sub_sigs[fi].as_ref())
+            .and_then(|s| s.ret.clone());
+        match (v, ret) {
+            (Some(e), Some((rt, _))) => {
+                let val = self.val(e, Some(rt));
+                self.check_val(rt, &val, self.span_of(e));
+                self.store_result(val, span);
+            }
+            (None, Some((rt, _))) => {
+                let t = self.ty_str(rt);
+                self.err(
+                    "E0462",
+                    format!("`return` needs a value of type `{t}`"),
+                    span,
+                );
+            }
+            (Some(e), None) => {
+                self.err(
+                    "E0473",
+                    "rules and subroutines cannot return a value",
+                    self.span_of(e),
+                )
+                .with_help("declare the subroutine's result type: `fn name(...) -> Type`");
+            }
+            (None, None) => {}
+        }
+        self.emit(action(self.sp.abort, &[]));
+    }
+
+    /// A subroutine called from player and global rules keeps its locals
+    /// in global variables; one that lives across a wait is then shared by
+    /// every player running the subroutine at the same time. Its parameter
+    /// and result slots are too.
+    /// The parameters of subroutine `fi` live across a wait in its body
+    /// (just lowered), as "`name`".
+    fn params_across_waits(&self, fi: usize) -> Vec<String> {
+        let Some(sig) = &self.sub_sigs[fi] else {
+            return Vec::new();
+        };
+        let f = self.fn_decl(fi);
+        let mut out = Vec::new();
+        for (p, sp) in f.params.iter().zip(&sig.params) {
+            let crosses = sp.slots.iter().flatten().any(|&s| {
+                let l = &self.locals[s as usize];
+                self.yields.iter().any(|&y| y >= l.start && y < l.end)
+            });
+            if crosses {
+                out.push(format!("`{}`", self.name(p.name.sym)));
+            }
+        }
+        out
+    }
+
+    /// W0109: a subroutine that reads a parameter after a wait, called
+    /// from more than one rule. Two rules running it at once (for the same
+    /// player, if it is per player) share the parameter's variable.
+    fn warn_waiting_params(&mut self, reach: &[Vec<bool>]) {
+        let n = self.fns.len();
+        for (fi, names) in std::mem::take(&mut self.waiting_params) {
+            // Calls from its own recursion cycle re-enter it (E0464); they
+            // are not other rules.
+            let in_cycle = |o: u32| {
+                o >= SUB_OWNER_BASE && ((o - SUB_OWNER_BASE) as usize) < n && {
+                    let g = (o - SUB_OWNER_BASE) as usize;
+                    g == fi || reach[fi][g]
+                }
+            };
+            let mut owners: Vec<u32> = (self.sub_calls.iter())
+                .filter(|c| c.2 == fi && !in_cycle(c.0))
+                .map(|c| c.0)
+                .collect();
+            owners.sort_unstable();
+            owners.dedup();
+            if owners.len() < 2 {
+                continue;
+            }
+            let f = self.fn_decl(fi);
+            let (n, span) = (self.name(f.name.sym).to_string(), f.name.span);
+            let one = names.len() == 1;
+            self.warn(
+                "W0109",
+                format!(
+                    "`{n}` reads {} after a wait and is called from {} rules: a call made during the wait overwrites {}",
+                    names.join(", "),
+                    owners.len(),
+                    if one { "it" } else { "them" }
+                ),
+                span,
+            )
+            .with_note("a subroutine's parameters are variables of its own (per player for `#[subroutine(player)]`), not of each call")
+            .with_help("make sure only one rule runs it at a time, or read the parameters before the first wait");
+        }
+    }
+
+    fn warn_shared_locals(&mut self, first: usize, fi: usize, span: Span) {
+        let mut shared: Vec<String> = self.locals[first..]
+            .iter()
+            .filter(|l| !l.ephemeral && !l.removed)
+            .map(|l| format!("`{}`", self.name(l.name)))
+            .collect();
+        shared.extend(self.params_across_waits(fi));
+        if shared.is_empty() {
+            return;
+        }
+        self.warn(
+            "W0106",
+            format!(
+                "this subroutine is called from player and global rules, so its locals are global variables, and {} {} across a wait: players running it at once share {}",
+                shared.join(", "),
+                if shared.len() == 1 { "lives" } else { "live" },
+                if shared.len() == 1 { "it" } else { "them" }
+            ),
+            span,
+        )
+        .with_help(
+            "mark it `#[subroutine(player)]` to keep the locals per player, or `#[subroutine(global)]` if only one caller runs it at a time",
+        );
+    }
+
+    /// E0464: in a cycle of subroutine calls, a variable of a subroutine
+    /// that is live across a call back into the cycle would be overwritten
+    /// by the inner run (slots are static; there is no call stack).
+    /// Whether local `id` is read after the call statement at `y + 1`
+    /// (the argument reads before it do not count), or anywhere in the
+    /// loop around it, which runs again after the call.
+    fn read_after(&self, id: u32, y: u32, outer: Option<u32>) -> bool {
+        let from = outer.map_or(y + 1, |ls| ls.min(y + 1));
+        self.sub_reads
+            .iter()
+            .any(|&(l, r)| l == id && r >= from && (r > y || outer.is_some()))
+    }
+
+    pub(crate) fn check_recursion(&mut self) {
+        let n = self.fns.len();
+        let sub_of = |o: u32| -> Option<usize> {
+            (o >= SUB_OWNER_BASE)
+                .then(|| (o - SUB_OWNER_BASE) as usize)
+                .filter(|&f| f < n)
+        };
+        // reach[a][b]: a calls b, directly or not.
+        let mut reach = vec![vec![false; n]; n];
+        for &(o, _, g, _, _) in &self.sub_calls {
+            if let Some(f) = sub_of(o) {
+                reach[f][g] = true;
+            }
+        }
+        // Transitive closure (Warshall).
+        for k in 0..n {
+            let via = reach[k].clone();
+            for row in reach.iter_mut() {
+                if row[k] {
+                    for (r, &v) in row.iter_mut().zip(&via) {
+                        *r |= v;
+                    }
+                }
+            }
+        }
+        self.warn_waiting_params(&reach);
+        let ret_slots: Vec<u32> = (self.sub_sigs.iter().flatten())
+            .flat_map(|s| s.ret.iter().flat_map(|(_, v)| v.clone()))
+            .collect();
+        let mut done: Vec<u32> = Vec::new();
+        let calls = self.sub_calls.clone();
+        for (o, y, g, span, outer) in calls {
+            let Some(f) = sub_of(o) else { continue };
+            // The call re-enters `f` when `g` leads back to it.
+            if !(g == f || reach[g][f]) {
+                continue;
+            }
+            let live: Vec<u32> = (self.locals.iter().enumerate())
+                .map(|(id, l)| (id as u32, l))
+                .filter(|&(id, l)| {
+                    l.owner == o
+                        && !ret_slots.contains(&id)
+                        && !done.contains(&id)
+                        && y >= l.start
+                        && self.read_after(id, y, outer)
+                })
+                .map(|(id, _)| id)
+                .collect();
+            if live.is_empty() {
+                continue;
+            }
+            done.extend(&live);
+            let (fname, gname) = (
+                self.name(self.fn_decl(f).name.sym).to_string(),
+                self.name(self.fn_decl(g).name.sym).to_string(),
+            );
+            // Parameter slots are named `{fname}_{param}`: show the param.
+            let prefix = format!("{fname}_");
+            let names: Vec<String> = live
+                .iter()
+                .map(|&id| {
+                    let n = self.name(self.locals[id as usize].name);
+                    format!("`{}`", n.strip_prefix(&prefix).unwrap_or(n))
+                })
+                .collect();
+            let what = if g == f {
+                format!("this recursive call to `{gname}`")
+            } else {
+                format!("this call to `{gname}`, which calls `{fname}` again,")
+            };
+            self.err(
+                "E0464",
+                format!(
+                    "{} {} live across {what} and would be overwritten",
+                    names.join(", "),
+                    if names.len() == 1 { "is" } else { "are" },
+                ),
+                span,
+            )
+            .with_note("a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them")
+            .with_help("use the value before the call, pass it on as an argument, or keep a stack in an array variable");
+        }
+    }
+}
