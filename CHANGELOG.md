@@ -269,6 +269,9 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
   reported (E0119, W0119), and a diagnostic on a very long line shows a
   window of it: five megabytes of garbage on one line printed 265 MB.
   A closed output pipe (`overrust fmt - | head`) ends quietly with code 2.
+  The language server keeps at most 4 KB of a header line, so a line
+  without end costs no memory, and a header that is not UTF-8 is ignored
+  instead of ending the session.
 
 * **`push` of an array onto an array of arrays** appended its elements one
   by one (`grid.push(row)` on `[[1, 2]]` gave length 3, not 2), because
