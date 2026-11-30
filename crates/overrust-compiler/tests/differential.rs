@@ -1,16 +1,21 @@
 //! Whole programs, judged against a model of Rust's semantics.
 //!
 //! Each program has two rules that run at the same time, each with its own
-//! globals and inlined functions. Their bodies are random statements:
-//! `let`, assignment and compound assignment, arrays that are copied,
-//! pushed and written (arrays are values: a copy never sees a later
-//! change), assignments whose index and value both call functions,
-//! `if`, `match`, `while`, `for` over ranges and over arrays the body
-//! changes, waits, and calls of functions that change globals and arrays,
-//! return early, or are a single expression. The interpreter below
-//! runs the same program the way Rust would. Every global, array element
-//! and top-level local is then checked in the simulator, in every
-//! optimisation mode.
+//! state, inlined functions and a subroutine; the second is sometimes a
+//! player rule, whose state and locals are player variables and which runs
+//! once for each player. Bodies are random statements: `let`, assignment
+//! and compound assignment, arrays and 2D arrays that are copied, pushed
+//! and written (arrays are values: a copy never sees a later change),
+//! assignments whose index and value both call functions, `if`, `match`
+//! statements and expressions, `while`, `loop`, `for` over ranges and
+//! over arrays the body changes, `break` and `continue` under nested
+//! branches, waits, subroutine calls, `*`, `min`, `max`, `abs`, closures
+//! (`filter`, `map`, `any`, `all`), and calls of functions that change
+//! globals and arrays, return early, or are a single expression. The
+//! interpreter below runs the same program the way Rust would. Every
+//! variable, array element and top-level local is then checked in the
+//! simulator, in every optimisation mode and with every local in a
+//! variable of its own.
 //!
 //! This is aimed at classes of bugs, not single cases: evaluation order,
 //! aliasing between copies, side effects that run too often or too early,
@@ -76,6 +81,12 @@ enum E {
     Match(Box<E>, Box<E>, Box<E>, Box<E>),
     /// `m[i][j]`, guarded: 0 when out of range.
     Cell(String, usize, usize),
+    Mul(Box<E>, Box<E>),
+    /// `min(a, b)` when the flag is set, else `max(a, b)`.
+    MinMax(bool, Box<E>, Box<E>),
+    Abs(Box<E>),
+    /// `a.filter(|x| x > v).len()`, `v` a variable or constant.
+    Count(String, Box<E>),
 }
 
 #[derive(Clone)]
@@ -86,12 +97,18 @@ enum B {
     Not(Box<B>),
     And(Box<B>, Box<B>),
     Or(Box<B>, Box<B>),
+    /// `a.all(|x| x > v)` when the flag is set, else `a.any(|x| x > v)`.
+    Each(bool, String, Box<E>),
 }
 
 #[derive(Clone)]
 enum A {
     Var(String),
     Lit(Vec<E>),
+    /// `a.map(|x| x + v)`
+    Map(String, Box<E>),
+    /// `a.filter(|x| x > v)`
+    Filter(String, Box<E>),
 }
 
 #[derive(Clone)]
@@ -209,7 +226,18 @@ impl Gen<'_> {
                 _ => E::Const(self.r.small()),
             };
         }
-        match self.r.below(8) {
+        let arrs = Self::arrays(c);
+        match self.r.below(12) {
+            8 => E::Mul(Box::new(self.expr(c, d - 1)), Box::new(self.expr(c, d - 1))),
+            9 => E::MinMax(
+                self.r.below(2) == 0,
+                Box::new(self.expr(c, d - 1)),
+                Box::new(self.expr(c, d - 1)),
+            ),
+            10 => E::Abs(Box::new(self.expr(c, d - 1))),
+            11 if !arrs.is_empty() => {
+                E::Count(self.r.pick(&arrs).clone(), Box::new(self.captured(c)))
+            }
             7 => E::Match(
                 Box::new(self.expr(c, d - 1)),
                 Box::new(self.expr(c, d - 1)),
@@ -241,9 +269,24 @@ impl Gen<'_> {
         }
     }
 
+    /// A value a closure may read: a variable or a constant.
+    fn captured(&mut self, c: &Ctx) -> E {
+        let vars = Self::readable(c);
+        if !vars.is_empty() && self.r.below(2) == 0 {
+            E::Var(self.r.pick(&vars).clone())
+        } else {
+            E::Const(self.r.small())
+        }
+    }
+
     fn cond(&mut self, c: &Ctx, d: u32) -> B {
         if d == 0 {
             return B::Lit(self.r.below(2) == 0);
+        }
+        let arrs = Self::arrays(c);
+        if !arrs.is_empty() && self.r.below(7) == 0 {
+            let a = self.r.pick(&arrs).clone();
+            return B::Each(self.r.below(2) == 0, a, Box::new(self.captured(c)));
         }
         match self.r.below(6) {
             0 | 1 => B::Lt(self.expr(c, d - 1), self.expr(c, d - 1)),
@@ -257,7 +300,12 @@ impl Gen<'_> {
     fn array(&mut self, c: &Ctx) -> A {
         let arrs = Self::arrays(c);
         if !arrs.is_empty() && self.r.below(2) == 0 {
-            A::Var(self.r.pick(&arrs).clone())
+            let a = self.r.pick(&arrs).clone();
+            match self.r.below(4) {
+                0 => A::Map(a, Box::new(self.captured(c))),
+                1 => A::Filter(a, Box::new(self.captured(c))),
+                _ => A::Var(a),
+            }
         } else {
             A::Lit((0..1 + self.r.below(3)).map(|_| self.expr(c, 1)).collect())
         }
@@ -471,6 +519,30 @@ fn esrc(e: &E, p: &str, out: &mut String) {
             "(if {m}.len() > {i} {{ if {m}[{i}].len() > {j} {{ {m}[{i}][{j}] }} else {{ 0 }} }} else {{ 0 }})"
         )
         .unwrap(),
+        E::Mul(a, b) => {
+            out.push('(');
+            esrc(a, p, out);
+            out.push_str(" * ");
+            esrc(b, p, out);
+            out.push(')');
+        }
+        E::MinMax(min, a, b) => {
+            out.push_str(if *min { "min(" } else { "max(" });
+            esrc(a, p, out);
+            out.push_str(", ");
+            esrc(b, p, out);
+            out.push(')');
+        }
+        E::Abs(a) => {
+            out.push_str("abs(");
+            esrc(a, p, out);
+            out.push(')');
+        }
+        E::Count(a, v) => {
+            write!(out, "{a}.filter(|x| x > ").unwrap();
+            esrc(v, p, out);
+            out.push_str(").len()");
+        }
         E::Call(f, args) => {
             write!(out, "{p}f{f}(").unwrap();
             for (i, a) in args.iter().enumerate() {
@@ -512,6 +584,11 @@ fn bsrc(b: &B, p: &str, out: &mut String) {
             bsrc(y, p, out);
             out.push(')');
         }
+        B::Each(all, a, v) => {
+            write!(out, "{a}.{}(|x| x > ", if *all { "all" } else { "any" }).unwrap();
+            esrc(v, p, out);
+            out.push(')');
+        }
     }
 }
 
@@ -527,6 +604,16 @@ fn asrc(a: &A, p: &str, out: &mut String) {
                 esrc(x, p, out);
             }
             out.push(']');
+        }
+        A::Map(a, v) => {
+            write!(out, "{a}.map(|x| x + ").unwrap();
+            esrc(v, p, out);
+            out.push(')');
+        }
+        A::Filter(a, v) => {
+            write!(out, "{a}.filter(|x| x > ").unwrap();
+            esrc(v, p, out);
+            out.push(')');
         }
     }
 }
@@ -685,18 +772,22 @@ struct Model<'a> {
 }
 
 impl Model<'_> {
+    // Once a program is invalid its blocks stop early, so a function's
+    // result can name a local that never ran; the program is discarded.
     fn num(&self, v: &str) -> i64 {
-        *self
-            .env
-            .nums
-            .get(v)
-            .unwrap_or_else(|| panic!("unbound {v}"))
+        match self.env.nums.get(v) {
+            Some(x) => *x,
+            None if self.invalid => 0,
+            None => panic!("unbound {v}"),
+        }
     }
     fn arr(&self, v: &str) -> &Vec<i64> {
-        self.env
-            .arrs
-            .get(v)
-            .unwrap_or_else(|| panic!("unbound {v}"))
+        static EMPTY: Vec<i64> = Vec::new();
+        match self.env.arrs.get(v) {
+            Some(x) => x,
+            None if self.invalid => &EMPTY,
+            None => panic!("unbound {v}"),
+        }
     }
 
     /// The value of `e`. Workshop numbers are `f32`: a program whose
@@ -724,6 +815,20 @@ impl Model<'_> {
                 }
             }
             E::Scale(a, k) => self.eval(a) * k,
+            E::Mul(a, b) => {
+                let x = self.eval(a);
+                x.saturating_mul(self.eval(b))
+            }
+            E::MinMax(min, a, b) => {
+                let x = self.eval(a);
+                let y = self.eval(b);
+                if *min { x.min(y) } else { x.max(y) }
+            }
+            E::Abs(a) => self.eval(a).abs(),
+            E::Count(a, v) => {
+                let v = self.eval(v);
+                self.arr(a).iter().filter(|&&x| x > v).count() as i64
+            }
             E::If(c, a, b) => {
                 if self.test(c) {
                     self.eval(a)
@@ -769,6 +874,15 @@ impl Model<'_> {
             B::Not(x) => !self.test(x),
             B::And(x, y) => self.test(x) && self.test(y),
             B::Or(x, y) => self.test(x) || self.test(y),
+            B::Each(all, a, v) => {
+                let v = self.eval(v);
+                let xs = self.arr(a);
+                if *all {
+                    xs.iter().all(|&x| x > v)
+                } else {
+                    xs.iter().any(|&x| x > v)
+                }
+            }
         }
     }
 
@@ -776,6 +890,14 @@ impl Model<'_> {
         match a {
             A::Var(v) => self.arr(v).clone(),
             A::Lit(xs) => xs.iter().map(|x| self.eval(x)).collect(),
+            A::Map(a, v) => {
+                let v = self.eval(v);
+                self.arr(a).iter().map(|x| x + v).collect()
+            }
+            A::Filter(a, v) => {
+                let v = self.eval(v);
+                self.arr(a).iter().copied().filter(|&x| x > v).collect()
+            }
         }
     }
 
@@ -1055,8 +1177,13 @@ fn gen_rule(r: &mut Rng, idx: usize) -> RuleAst {
     let init_m: Vec<Vec<i64>> = (0..g.r.below(3))
         .map(|_| (0..g.r.below(3)).map(|_| g.r.small()).collect())
         .collect();
+    // The second rule is sometimes a player rule: its state is player
+    // variables, its locals take player variables, and it runs once for
+    // each player.
+    let player = idx == 1 && g.r.below(2) == 0;
     RuleAst {
         idx,
+        player,
         globals,
         garrs,
         grid,
@@ -1073,6 +1200,7 @@ fn gen_rule(r: &mut Rng, idx: usize) -> RuleAst {
 #[derive(Clone)]
 struct RuleAst {
     idx: usize,
+    player: bool,
     globals: Vec<String>,
     garrs: Vec<String>,
     grid: String,
@@ -1089,6 +1217,7 @@ struct RuleAst {
 fn render(ast: &RuleAst) -> Option<RuleCase> {
     let RuleAst {
         idx,
+        player,
         globals,
         garrs,
         grid,
@@ -1130,13 +1259,14 @@ fn render(ast: &RuleAst) -> Option<RuleCase> {
     }
 
     let mut src = String::new();
+    let kw = if player { "player" } else { "global" };
     for n in &globals {
-        writeln!(src, "global {n}: Number = 0;").unwrap();
+        writeln!(src, "{kw} {n}: Number = 0;").unwrap();
     }
     for n in &garrs {
-        writeln!(src, "global {n}: Array<Number> = [];").unwrap();
+        writeln!(src, "{kw} {n}: Array<Number> = [];").unwrap();
     }
-    writeln!(src, "global {grid}: Array<Array<Number>> = [];").unwrap();
+    writeln!(src, "{kw} {grid}: Array<Array<Number>> = [];").unwrap();
     for (f, func) in fns.iter().enumerate() {
         let ps: Vec<String> = func.params.iter().map(|p| format!("{p}: Number")).collect();
         writeln!(src, "fn {prefix}f{f}({}) -> Number {{", ps.join(", ")).unwrap();
@@ -1148,13 +1278,28 @@ fn render(ast: &RuleAst) -> Option<RuleCase> {
         writeln!(src, "    {e}\n}}").unwrap();
     }
     for (k, b) in subs.iter().enumerate() {
-        writeln!(src, "#[subroutine]\nfn {prefix}s{k}() {{").unwrap();
+        // A player rule's subroutine reads the event player's variables,
+        // also when no call was generated (which would make it global).
+        let attr = if player {
+            "#[subroutine(player)]"
+        } else {
+            "#[subroutine]"
+        };
+        writeln!(src, "{attr}\nfn {prefix}s{k}() {{").unwrap();
         for s in b {
             ssrc(s, &prefix, 1, &mut src);
         }
         writeln!(src, "}}").unwrap();
     }
-    writeln!(src, "rule \"R{idx}\" {{").unwrap();
+    if player {
+        writeln!(
+            src,
+            "rule \"R{idx}\" on each_player(team: All, player: All) {{"
+        )
+        .unwrap();
+    } else {
+        writeln!(src, "rule \"R{idx}\" {{").unwrap();
+    }
     for (n, v) in globals.iter().zip(&init_n) {
         writeln!(src, "    {n} = {v};").unwrap();
     }
@@ -1218,6 +1363,9 @@ fn render(ast: &RuleAst) -> Option<RuleCase> {
         }
     }
     writeln!(src, "}}").unwrap();
+    if player {
+        checks *= Config::default().players.len();
+    }
     Some(RuleCase { src, checks })
 }
 
@@ -1363,6 +1511,8 @@ fn at_e(e: &mut E, k: &mut usize, f: &mut dyn FnMut(&mut E)) -> bool {
         E::If(c, a, b) => at_b(c, k, f) || at_e(a, k, f) || at_e(b, k, f),
         E::Call(_, args) => args.iter_mut().any(|a| at_e(a, k, f)),
         E::Match(s, a, b, c) => at_e(s, k, f) || at_e(a, k, f) || at_e(b, k, f) || at_e(c, k, f),
+        E::Mul(a, b) | E::MinMax(_, a, b) => at_e(a, k, f) || at_e(b, k, f),
+        E::Abs(a) | E::Count(_, a) => at_e(a, k, f),
         E::Const(_) | E::Var(_) | E::Len(_) | E::At(..) | E::Cell(..) => false,
     }
 }
@@ -1373,6 +1523,7 @@ fn at_b(b: &mut B, k: &mut usize, f: &mut dyn FnMut(&mut E)) -> bool {
         B::Lt(x, y) | B::Eq(x, y) => at_e(x, k, f) || at_e(y, k, f),
         B::Not(x) => at_b(x, k, f),
         B::And(x, y) | B::Or(x, y) => at_b(x, k, f) || at_b(y, k, f),
+        B::Each(_, _, v) => at_e(v, k, f),
     }
 }
 
@@ -1380,6 +1531,7 @@ fn at_a(a: &mut A, k: &mut usize, f: &mut dyn FnMut(&mut E)) -> bool {
     match a {
         A::Var(_) => false,
         A::Lit(xs) => xs.iter_mut().any(|x| at_e(x, k, f)),
+        A::Map(_, v) | A::Filter(_, v) => at_e(v, k, f),
     }
 }
 
@@ -1417,8 +1569,8 @@ fn at_ss_e(v: &mut [S], k: &mut usize, f: &mut dyn FnMut(&mut E)) -> bool {
 /// Part `i` of `e`, if it has one.
 fn part(e: E, i: usize) -> Option<E> {
     let parts: Vec<E> = match e {
-        E::Bin(_, a, b) | E::If(_, a, b) => vec![*a, *b],
-        E::Scale(a, _) => vec![*a],
+        E::Bin(_, a, b) | E::If(_, a, b) | E::Mul(a, b) | E::MinMax(_, a, b) => vec![*a, *b],
+        E::Scale(a, _) | E::Abs(a) => vec![*a],
         E::Call(_, args) => args,
         E::Match(s, a, b, c) => vec![*s, *a, *b, *c],
         _ => Vec::new(),
@@ -1651,7 +1803,23 @@ fn random_programs_run_as_rust_does() {
     let mut bad = Vec::new();
     let mut first = None;
     for seed in 1..=programs {
-        let lines = judge(seed, &program(seed));
+        // A panic in the generator or the model is the test's own bug;
+        // it is reported against its seed instead of ending the run.
+        let text = std::panic::catch_unwind(|| program(seed));
+        let lines = match text {
+            Ok(text) => judge(seed, &text),
+            Err(e) => {
+                let msg = e
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                bad.push(format!(
+                    "seed {seed}: the generator or model panicked: {msg}"
+                ));
+                continue;
+            }
+        };
         if !lines.is_empty() && first.is_none() {
             first = Some(seed);
         }
