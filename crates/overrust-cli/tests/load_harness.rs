@@ -143,6 +143,58 @@ fn pastes_match_the_generator() {
     eprintln!("note: no Python found; verify/load/gen.py --check skipped");
 }
 
+/// A prices file written by `decode.py` reads back in `overrust cost
+/// --prices`, with a backslash and a quote in its source. Skipped (with a
+/// note) when no Python is installed.
+#[test]
+fn decode_prices_file_reads_back() {
+    let dir = std::env::temp_dir().join(format!("overrust-load-prices-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("results.txt");
+    let mut text = String::from("baseline | 13.0 | 13.4\n");
+    for (k, id) in ["P:value", "P:raycast", "S12"].iter().enumerate() {
+        let b = 22 + 2 * k;
+        text += &format!("{id} n=100 | 20 {b} {b}.2 20.1 | 19.9 {b}.1 {b} 20 | d 0\n");
+    }
+    std::fs::write(&input, text).unwrap();
+    let prices = dir.join("prices.toml");
+    let source = r#"build 1.2, C:\temp\run1 "quoted""#;
+    let script = verify().join("load/decode.py");
+    let mut ran = false;
+    for py in ["python3", "python"] {
+        let Ok(o) = Command::new(py)
+            .arg(&script)
+            .arg(&input)
+            .arg("--prices")
+            .arg(&prices)
+            .args(["--date", "2026-11-30", "--source", source])
+            .output()
+        else {
+            continue;
+        };
+        if String::from_utf8_lossy(&o.stderr).contains("Microsoft Store") {
+            continue;
+        }
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        ran = true;
+        break;
+    }
+    if !ran {
+        eprintln!("note: no Python found; the prices file round trip skipped");
+        return;
+    }
+    let o = Command::new(EXE)
+        .args(["cost", "--seconds", "1", "--prices"])
+        .arg(&prices)
+        .arg(verify().join("v09.ow"))
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(out.contains(source), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The schedule as the harness logged it: (gk, start second) per block.
 fn schedule(o: &Outcome) -> Vec<(f64, f64)> {
     let codes = numbers(global(o, "lg"));
@@ -169,6 +221,8 @@ fn first_experiment_runs(file: &str) {
     // Every block's mean is on record, and the line shows all eight.
     assert_eq!(numbers(global(&o, "base")).len(), 3, "{file}");
     assert_eq!(numbers(global(&o, "bm")).len(), 8, "{file}");
+    // The settle diagnostic: one number per block.
+    assert_eq!(numbers(global(&o, "bf")).len(), 8, "{file}");
     assert_eq!(numbers(global(&o, "nv"))[0], 8.0, "{file}");
 }
 

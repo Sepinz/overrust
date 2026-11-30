@@ -42,9 +42,24 @@ DEFAULT_NOISE = 2.0
 TARGET_TIMES_NOISE = 10
 
 
+def sizing_price(price: float, low: float, high: float) -> float | None:
+    """The price to size the next session by. A price whose interval
+    includes 0 was below what its session could see (about the interval's
+    half-width h): it is sized as if it were h / 2, or its estimate if that
+    is smaller (but not below h / 10), which multiplies its occurrences by
+    ten or more, so the next session repeats it more. A price below 0 is
+    left to the first guess (None)."""
+    if low > 0:
+        return price
+    if high < 0:
+        return None
+    half = (high - low) / 2
+    return min(half / 2, max(price, half / 10))
+
+
 def read_prices(path: Path) -> tuple[float | None, dict[str, float]]:
-    """(noise, {key: price}) of a prices file. A price whose interval
-    includes 0 gives its upper end, so the next session repeats it more."""
+    """(noise, {key: price to size by}) of a prices file (see
+    sizing_price)."""
     noise = None
     prices: dict[str, float] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -54,8 +69,9 @@ def read_prices(path: Path) -> tuple[float | None, dict[str, float]]:
         m = re.match(r"\s*(\w+)\s*=\s*\{\s*price\s*=\s*([-\d.eE+]+)\s*,\s*low\s*=\s*([-\d.eE+]+)\s*,"
                      r"\s*high\s*=\s*([-\d.eE+]+)", line)
         if m:
-            price, low, high = (float(m.group(k)) for k in (2, 3, 4))
-            prices[m.group(1)] = price if low > 0 else high
+            sized = sizing_price(*(float(m.group(k)) for k in (2, 3, 4)))
+            if sized is not None:
+                prices[m.group(1)] = sized
     return noise, prices
 
 

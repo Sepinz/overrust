@@ -66,12 +66,18 @@ calibration --block 16 -o cal16.ow`.
 ### Steps
 
 1. Paste the file like `verify.ow` (Settings, clipboard icon) and start.
-2. Pick **Soldier: 76** (any hero but Ana and Zenyatta will do; avoid
-   heroes that heal or buff allies on their own). The bots are Ana and
-   Zenyatta.
+   The paste pins the map to **Workshop Expanse** (flat and empty) in
+   Skirmish. The `enabled maps` setting is not yet verified in game: if
+   the paste is refused, or the game starts on another map, note it; a
+   wrong setting makes the paste fail visibly, it does not change a
+   result silently.
+2. Pick **Soldier: 76**. The mode forces the host to Soldier: 76 after the
+   countdown anyway, so every session runs the same hero. The bots are
+   Ana and Zenyatta.
 3. Walk out of the spawn room onto open ground and stand still. A 10
    second count starts when you are outside. Do not move, shoot or use
    abilities until the top line says **done**. Looking around is fine.
+   Note the map, the hero and the server region with the results.
 4. Up to four bots appear about 5 m away, change team, hero or number
    between blocks, and leave. They cannot die and do nothing.
 5. The top line shows the experiment (`P:raycast (6 of 19)`), the block
@@ -94,15 +100,23 @@ is B - A so far. The `baseline` line is the harness alone, at the start
 and at the end. `A20` shows four counts per block instead of means (see
 below).
 
-If something disturbs a block (you moved, a spike, a message), note the
-experiment and block; that pair can be left out. A line in red that says
+A block is **disturbed** when, during it, you moved, jumped, shot or used
+an ability; you opened a menu, the scoreboard or the chat; a message,
+notification or another window took focus; or the game froze or
+stuttered visibly. Note the experiment and the block number from the top
+line (`block 3 of 8`) when it happens, before you see the numbers, and
+write that block as `x` in the results: its pair is left out. Nothing
+else is a reason to leave a block out: a block that only looks unusual
+afterwards stays in. A line in red that says
 **STOPPED** means the load passed 180 and the harness stopped that
 experiment before the server could; the rest of the session goes on.
 
 If the game closes the server anyway, note the experiment on the top
 line and send what you have. `python verify/load/gen.py --session
 calibration --resume ID -o rest.ow` writes a paste that starts at that
-experiment; `--only ID,ID` writes a few.
+experiment; `--only ID,ID` writes a few. Transcribe each paste's
+screenshots into a file of its own and give `decode.py` all of them (see
+below).
 
 ### What is measured
 
@@ -135,33 +149,90 @@ and expected difference.
 
 ### From screenshots to prices
 
-Write the lines into a text file as they appear, one per line; extra
-characters do not matter, and a disturbed block can be written `x`. Add
-`date:` and `source:` lines (game build, map, hero). Then:
+Write the lines into a text file exactly as they appear, one per line:
+the id and `n=`, two groups of four numbers between `|`, and `d` with
+its number (`-` for a block not run, `x` for a block you marked
+disturbed). Then the second screenshot's lines (the spread view) after
+its baseline line. Add `date:`, `source:`, `map:`, `hero:` and
+`region:` lines. Then:
 
 ```
-python verify/load/decode.py results.txt --markdown report.md --prices prices.toml
+python verify/load/decode.py results.txt --markdown report.md --prices prices.toml \
+    --date 2026-12-01 --source "game build, Workshop Expanse, Soldier: 76, region"
 ```
 
-For each experiment it reports B - A with a bootstrap 95% interval over
-the four A/B pairs; a price or a saving counts only when the interval
-excludes 0. The prices file gives each construct's load per 1000 a
-second; `overrust cost --prices` is to read it. It also records the noise (the
-spread of one block mean), and `gen.py --prices prices.toml` sizes the
-next session from it. A prices file is only ever written from a real
-session.
+Reading is strict: a letter O in a number, a comma decimal, a group
+without four entries, an unknown or repeated id, or an id without
+numbers stops it with the line number. The screen's `d` is a checksum:
+a line whose numbers disagree with it is reported as a likely typo. It
+prints back what it read, to compare with the screenshot. `--date` and
+`--source` are required with `--prices`.
+
+A session cut short and resumed is several files: `decode.py first.txt
+rest.txt`. The experiment it stopped in shows on both screenshots:
+delete the incomplete line (decode.py refuses two different lines for
+one experiment). The report says which file each experiment came from.
+Decode the calibration and optimisations sessions separately.
+
+For each experiment it reports B - A with a 95% t-interval over the
+four A/B pairs: the s.d. of the pair differences is pooled within a
+noise group (the experiments that create bots: `X:team`,
+`P:condition_check`, S13, S14, O3, O4, O7, O9; and the rest, O8's
+in-world texts included, since they have no bots), never from fewer
+than 6 residuals. Each experiment's own s.d. gives a second interval
+(df 3); an experiment whose own s.d. is over twice the pool's is flagged
+noisy and gets the wider interval. A18, A19s, A19n, S12 to S14 and O2
+to O10 are one family of hypotheses: their p-values are adjusted by
+Holm-Bonferroni, the verdicts use the adjusted result, and a null result
+gives the smallest effect the session could have detected. The `P:`
+prices are estimates with plain 95% intervals.
+
+**When a pass may go on by default.** A pass is considered for the
+default only when its saving is significant after the Holm adjustment
+*and* the saving is seen again in a second session (another day, the
+same paste). One session is never enough.
+
+Prices are given as the cost model counts them: a surcharge class
+(custom_string, raycast, ...) over the generic actions and values it
+also counts. Each `P:` experiment's B adds such generic work over A (a
+raycast adds five values: the call and four arguments over A's one
+value), as the simulator counts it (`extra` in `experiments.py`), and
+decode.py takes the `P:action` and `P:value` prices of that work off,
+with the combined interval. Without that, the cost model would count
+those values twice.
+
+The prices file gives each construct's load per 1000 a second; `overrust
+cost --prices` is to read it. It also records the noise (the spread of
+one block mean of the experiments without bots) and the baseline drift,
+and `gen.py --prices prices.toml` sizes the next session from it: a
+price whose interval includes 0 gets more repetitions next time. A
+prices file is only ever written from a real session.
+`decode.py --compare old.toml new.toml` compares two prices files key
+by key, with the combined interval of each difference, and flags the
+ones that disagree.
+
+The spread view (the second screenshot) is used by one rule fixed in
+advance: a block whose spread is over 3 times the session's median
+spread is flagged next to your `x` blocks in the report, and kept.
 
 The Inspector holds the raw arrays at the end (`bm` means, `bs`
-spreads, `lg` and `lt` the schedule as it ran): the harness keeps
-recording off during the session, because recording costs load.
+spreads, `bf` the settle diagnostic: per block, the first kept sample
+minus the mean of the others; `lg` and `lt` the schedule as it ran):
+the harness keeps recording off during the session, because recording
+costs load. Every block runs its kind's setup (bots replaced, texts
+re-created), also when the kind does not change, so A and B blocks pay
+the same switching cost.
 
 ### Real programs (`wrap.py`)
 
 `python verify/load/wrap.py PROGRAM.ow -o OUT.ow --label A` adds the
 sampler alone to any mode, in variables the mode does not use. Wrap the
 build without a pass as A and with it as B, paste them in the order A B
-B A with the same bots and map, and give the four top lines to
-`decode.py --wrap`. Corpus programs are never committed.
+B A A B B A (at least 8 pastes) with the same bots and map, and give the
+top lines in that order to `decode.py --wrap`. Each paste is a new
+server, so the noise between pastes includes server-to-server variation:
+expect the result to be inconclusive unless the saving is large. Corpus
+programs are never committed.
 
 ## v0.9 checks (`v09.ow`)
 

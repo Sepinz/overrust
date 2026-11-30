@@ -30,6 +30,16 @@ first guess from the first run (runtime/gen.py, N = 100: a loop pass about
 1.6, a Custom String about 2.2, a plain action below the noise). gen.py
 picks `reps` so that the expected difference is `target` load units, and
 a previous session's prices replace the guesses.
+
+Generic work. The cost model prices a surcharge class (custom_string,
+raycast, ...) over the generic actions and values it also counts (see
+`crates/overrust-workshop/src/sim/work.rs`). A `P:` experiment's B - A
+holds, besides the construct, the generic work B has over A: `extra`,
+per occurrence, as the simulator counts it (`overrust cost --json`: the
+peak tick of a rule running A, and of one running B). decode.py takes the
+prices of those classes off, so that the cost model does not count them
+twice: a raycast's B adds the raycast and five values (the call and its
+other four arguments) over A's one value.
 """
 
 from __future__ import annotations
@@ -100,6 +110,7 @@ class Exp:
     lo: int = 1
     hi: int = 1000
     behaviour: bool = False
+    extra: tuple[tuple[str, float], ...] = ()
 
     def reps(self, target: float, price: float | None = None) -> int:
         """Repetitions for an expected difference of `target` load units."""
@@ -192,32 +203,36 @@ def _entity_pair() -> list[str]:
 
 PRICES = [
     Exp("P:action", "calibration", "B: Global.x = 1   A: nothing (same loop)",
-        ab_loop("P:action", [], ["Global.x = 1;"]), prior=0.3, lo=64),
+        ab_loop("P:action", [], ["Global.x = 1;"]), prior=0.3, lo=64,
+        extra=(("value", 1),)),
     Exp("P:value", "calibration", "B: x = a + b + a + b + a   A: x = a   (8 values more)",
         ab_loop("P:value", ["Global.x = Global.a;"],
                 ["Global.x = Global.a + Global.b + Global.a + Global.b + Global.a;"]), unit=8, prior=0.1, lo=32),
     Exp("P:custom_string", "calibration", 'B: x = Custom String("{0}", a)   A: x = a',
         ab_loop("P:custom_string", ["Global.x = Global.a;"], ['Global.x = Custom String("{0}", Global.a);']),
-        prior=2.2, lo=16),
+        prior=2.2, lo=16, extra=(("value", 4),)),
     Exp("P:call_subroutine", "calibration", "B: Call Subroutine(an empty subroutine)   A: nothing",
-        ab_loop("P:call_subroutine", [], ["Call Subroutine(se);"]), prior=0.5, lo=32),
+        ab_loop("P:call_subroutine", [], ["Call Subroutine(se);"]), prior=0.5, lo=32, extra=(("action", 1),)),
     Exp("P:start_rule", "calibration", "B: Start Rule(an empty subroutine, Restart Rule)   A: nothing",
-        ab_loop("P:start_rule", [], ["Start Rule(sr, Restart Rule);"]), prior=1.0, lo=16, hi=500),
+        ab_loop("P:start_rule", [], ["Start Rule(sr, Restart Rule);"]), prior=1.0, lo=16, hi=500,
+        extra=(("action", 1), ("value", 1))),
     Exp("P:raycast", "calibration", "B: x = Ray Cast Hit Position(p0, p1, Null, Null, False), 4 m down   A: x = p0",
         ab_loop("P:raycast", ["Global.x = Global.p0;"],
                 ["Global.x = Ray Cast Hit Position(Global.p0, Global.p1, Null, Null, False);"]),
-        prior=2.0, lo=8, hi=500),
+        prior=2.0, lo=8, hi=500, extra=(("value", 5),)),
     Exp("P:array_element", "calibration", "B: x = Filtered Array(arr, element > 10), 20 elements   A: x = arr",
         ab_loop("P:array_element", ["Global.x = Global.arr;"],
-                ["Global.x = Filtered Array(Global.arr, Current Array Element > 10);"]), unit=20, prior=0.2, lo=8),
+                ["Global.x = Filtered Array(Global.arr, Current Array Element > 10);"]), unit=20, prior=0.2, lo=8,
+        extra=(("value", 81 / 20),)),
     Exp("P:nearest_walkable", "calibration", "B: x = Nearest Walkable Position(p2)   A: x = p2",
         ab_loop("P:nearest_walkable", ["Global.x = Global.p2;"], ["Global.x = Nearest Walkable Position(Global.p2);"]),
-        prior=2.0, lo=8, hi=500),
+        prior=2.0, lo=8, hi=500, extra=(("value", 1),)),
     Exp("P:entity_pair", "calibration", "B: Create HUD Text (seen by nobody) and Destroy HUD Text   A: nothing",
-        ab_loop("P:entity_pair", [], _entity_pair()), prior=3.0, lo=8, hi=100),
+        ab_loop("P:entity_pair", [], _entity_pair()), prior=3.0, lo=8, hi=100,
+        extra=(("action", 2), ("value", 19), ("custom_string", 1))),
     Exp("P:condition_check", "calibration",
         "B: 4 bots in team 1, where Each Player rules check `Total Time Elapsed < 0`   A: the bots in team 2",
-        _condition_check, unit=BOTS, prior=0.6, lo=25, hi=150),
+        _condition_check, unit=BOTS, prior=0.6, lo=25, hi=150, extra=(("condition_value", 4),)),
     Exp("P:condition_value", "calibration",
         f"B: gate, then a sum of {TERMS} Total Time Elapsed < 0   A: gate, then Total Time Elapsed < 0",
         _condition_value, unit=2 * TERMS - 2, prior=0.1, lo=25, hi=150),
@@ -400,3 +415,17 @@ EXPERIMENT_VARS = ["x", "a", "b", "zero", "arr", "p0", "p1", "p2", LOOP_VAR, "bo
 
 def session(name: str) -> list[Exp]:
     return [e for e in EXPERIMENTS if e.session == name]
+
+
+def uses_bots(e: Exp) -> bool:
+    """Whether the experiment's hooks create bots."""
+    part = e.build(Codes(0), e.lo)
+    hooks = part.begin + part.on_a + part.on_b + part.on_r + part.bstart
+    return any(line.startswith("Global.bwant = ") for line in hooks)
+
+
+def noise_group(e: Exp) -> str:
+    """The experiments whose pair differences share one noise: `bots`
+    (bots created, moved or replaced: their own noise) and `loops` (the
+    rest, O8's in-world texts included)."""
+    return "bots" if uses_bots(e) else "loops"
