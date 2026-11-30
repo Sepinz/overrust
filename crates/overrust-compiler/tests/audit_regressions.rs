@@ -257,7 +257,11 @@ rule "t" {
 /// an array pushed onto an `Array<Number>` was compiled without an error.
 #[test]
 fn push_checks_the_element_type() {
-    for bad in [r#"nums.push("ten");"#, "nums.push([1, 2]);", r#"nums.remove("x");"#] {
+    for bad in [
+        r#"nums.push("ten");"#,
+        "nums.push([1, 2]);",
+        r#"nums.remove("x");"#,
+    ] {
         let text = format!("global nums: Array<Number> = [];\nrule \"t\" {{ {bad} }}\n");
         let (c, _) = compile_str("t.ovr", &text, Options::default());
         assert!(
@@ -270,4 +274,26 @@ fn push_checks_the_element_type() {
               rule \"t\" { nums.push(1); grid.push(nums); grid[0].push(2); nums.remove_at(0); }\n";
     let (c, _) = compile_str("t.ovr", ok, Options::default());
     assert!(!c.diags.has_errors(), "{:?}", c.diags.list);
+}
+
+/// Functions that each call the next twice double the work per level: 25
+/// levels ran for hours (a check walked the call tree once per path).
+/// Inlining stops at a budget with E0501, and the check is remembered.
+#[test]
+fn exponential_inlining_stops_at_a_budget() {
+    let mut text = String::from("global g: Number = 0;\n");
+    for i in 0..25 {
+        text += &format!(
+            "fn f{i}(x: Number) -> Number {{ f{}(x) + f{}(x) }}\n",
+            i + 1,
+            i + 1
+        );
+    }
+    text += "fn f25(x: Number) -> Number { x }\nrule \"t\" { g = f0(g); }\n";
+    let start = std::time::Instant::now();
+    let (c, _) = compile_str("t.ovr", &text, Options::default());
+    assert!(start.elapsed().as_secs() < 5, "took {:?}", start.elapsed());
+    let e0501: Vec<_> = c.diags.list.iter().filter(|d| d.code == "E0501").collect();
+    assert!(!e0501.is_empty(), "{:?}", c.diags.list);
+    assert!(c.diags.list.len() < 10, "{:?}", c.diags.list);
 }
