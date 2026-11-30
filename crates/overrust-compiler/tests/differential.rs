@@ -1271,11 +1271,12 @@ fn assemble(rules: &[RuleAst; 2]) -> Option<String> {
 // value, so the reduced program is judged as strictly as the original.
 
 /// How a program failed, so that reducing keeps the same failure.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 enum Failure {
     Wrong,
     Unfinished,
-    Rejected,
+    /// Rejected with this first error code.
+    Rejected(String),
 }
 
 fn failure(lines: &[String]) -> Option<Failure> {
@@ -1283,10 +1284,16 @@ fn failure(lines: &[String]) -> Option<Failure> {
         Some(Failure::Wrong)
     } else if lines.iter().any(|l| l.contains("did not finish")) {
         Some(Failure::Unfinished)
-    } else if !lines.is_empty() {
-        Some(Failure::Rejected)
     } else {
-        None
+        let line = lines.first()?;
+        let code = line
+            .split([' ', ';'])
+            .find(|w| {
+                w.len() == 5 && w.starts_with('E') && w[1..].bytes().all(|b| b.is_ascii_digit())
+            })
+            .unwrap_or("")
+            .to_string();
+        Some(Failure::Rejected(code))
     }
 }
 
@@ -1537,6 +1544,13 @@ fn modes() -> Vec<(&'static str, Options)> {
             },
         ),
         (
+            "isolated locals",
+            Options {
+                isolate_locals: true,
+                ..Options::default()
+            },
+        ),
+        (
             "--experimental all",
             Options {
                 experimental: Experimental::all(),
@@ -1584,10 +1598,15 @@ fn judge(seed: u64, text: &str) -> Vec<String> {
                 .iter()
                 .map(|d| format!("{} {}", d.code, d.message))
                 .collect();
-            // A program over the element limit says nothing about
-            // correctness; the generator can make one now and then.
+            // A program over the element limit, or out of variables with
+            // every local in its own, says nothing about correctness; the
+            // generator can make one now and then.
             let errors: Vec<&String> = errs.iter().filter(|e| e.starts_with('E')).collect();
-            if !errors.is_empty() && errors.iter().all(|e| e.starts_with("E0501 ")) {
+            if !errors.is_empty()
+                && errors
+                    .iter()
+                    .all(|e| e.starts_with("E0501 ") || e.starts_with("E0500 "))
+            {
                 continue;
             }
             out.push(format!(
