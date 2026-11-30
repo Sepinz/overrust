@@ -1,21 +1,48 @@
 name: Release
 
-# Pushing a tag `v*` builds the binaries and the VS Code extension for each
-# platform and drafts a GitHub release with them. The draft is published
-# by hand after a look.
+# Pushing a tag `v*` checks that the tag names the version in Cargo.toml
+# and the VS Code extension, runs the tests, builds the binaries and the
+# VS Code extension for each platform and drafts a GitHub release with
+# them. The draft is published by hand after a look.
+#
+# Third-party actions are pinned to a commit (the tag they had is in the
+# comment), and @vscode/vsce to an exact version: a moved tag or a new
+# release cannot change what builds a release.
 
 on:
   push:
     tags: ['v*']
 
+# Only the job that drafts the release may write.
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: The tag names the version being released
+        shell: bash
+        run: |
+          crate="v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          ext="v$(node -p "require('./editors/vscode/package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$crate" ] || [ "$GITHUB_REF_NAME" != "$ext" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, Cargo.toml $crate, extension $ext"
+            exit 1
+          fi
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - run: cargo test --workspace --locked
+
   build:
+    needs: verify
     name: ${{ matrix.target }}
     strategy:
       fail-fast: false
@@ -27,9 +54,12 @@ jobs:
           - { os: macos-latest, target: x86_64-apple-darwin, vscode: darwin-x64, exe: overrust }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
           targets: ${{ matrix.target }}
       - run: cargo build --release --locked -p overrust-cli --target ${{ matrix.target }}
       - name: Archive the binary
@@ -45,7 +75,7 @@ jobs:
           else
             tar czf $name.tar.gz $name
           fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
       - name: Package the extension with the binary
@@ -55,8 +85,8 @@ jobs:
           npm ci
           mkdir -p bin
           cp ../../target/${{ matrix.target }}/release/${{ matrix.exe }} bin/
-          npx @vscode/vsce package --target ${{ matrix.vscode }} -o ../../dist/overrust-${{ matrix.vscode }}.vsix
-      - uses: actions/upload-artifact@v4
+          npx --yes @vscode/vsce@4.1.1 package --target ${{ matrix.vscode }} -o ../../dist/overrust-${{ matrix.vscode }}.vsix
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.target }}
           path: |
@@ -67,9 +97,10 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
           merge-multiple: true
@@ -80,5 +111,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* --draft --prerelease \
+            --repo "$GITHUB_REPOSITORY" \
             --title "OverRust $GITHUB_REF_NAME" \
             --notes "See CHANGELOG.md for what is in this release."
