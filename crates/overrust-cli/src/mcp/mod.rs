@@ -17,8 +17,13 @@
 mod tools;
 
 use overrust_lsp::json::{Json, obj, parse};
-use std::io::{BufRead, Write};
+use overrust_lsp::server::read_line_capped;
+use std::io::Write;
 use std::process::ExitCode;
+
+/// Longest message read (bytes), as for the language server. Source text
+/// passed to a tool is limited far below this (4 MB).
+const MAX_MESSAGE: usize = 64 << 20;
 
 /// The protocol version this server speaks, when the client's is newer.
 const PROTOCOL: &str = "2025-06-18";
@@ -42,24 +47,33 @@ pub(crate) fn serve() -> ExitCode {
     let mut raw = Vec::new();
     loop {
         raw.clear();
-        match input.read_until(b'\n', &mut raw) {
+        let n = match read_line_capped(&mut input, &mut raw, MAX_MESSAGE) {
             Ok(0) | Err(_) => break,
-            Ok(_) => {}
-        }
-        // A line that is not UTF-8 is a parse error for that message, not
-        // the end of the session.
-        let Ok(line) = std::str::from_utf8(&raw) else {
-            let _ = writeln!(
-                out,
-                r#"{{"jsonrpc":"2.0","id":null,"error":{{"code":-32700,"message":"the message is not UTF-8"}}}}"#
-            );
-            let _ = out.flush();
-            continue;
+            Ok(n) => n,
+        };
+        // A line too long (the rest of it was read and dropped, not kept)
+        // or not UTF-8 is an error for that message, not the end of the
+        // session.
+        let line = if n > raw.len() {
+            Err("the message is over 64 MiB")
+        } else {
+            std::str::from_utf8(&raw).map_err(|_| "the message is not UTF-8")
+        };
+        let line = match line {
+            Ok(line) => line,
+            Err(why) => {
+                let _ = writeln!(
+                    out,
+                    r#"{{"jsonrpc":"2.0","id":null,"error":{{"code":-32700,"message":"{why}"}}}}"#
+                );
+                let _ = out.flush();
+                continue;
+            }
         };
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(reply) = handle(&mut server, &line) {
+        if let Some(reply) = handle(&mut server, line) {
             let _ = writeln!(out, "{reply}");
             let _ = out.flush();
         }
