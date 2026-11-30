@@ -113,8 +113,12 @@ struct W<'a, 'p> {
     /// Memoised subroutine bodies (`None` while being computed).
     subs: Vec<Option<Option<Seg>>>,
     /// Variables that only ever hold an array of players (every write sets
-    /// one): a loop over one runs at most once per player.
+    /// one) in the rule being measured: a loop over one runs at most once
+    /// per player.
     players: HashMap<Var, bool>,
+    /// The same over every rule, for subroutines (measured once for all
+    /// their callers).
+    every: HashMap<Var, bool>,
     sets: PlayerSets,
 }
 
@@ -158,11 +162,18 @@ fn players_array(cx: &Ctx<'_>, sets: &PlayerSets, vars: &HashMap<Var, bool>, e: 
     }
 }
 
-/// The variables every write of which sets an array of players.
-fn player_vars(cx: &Ctx<'_>, sets: &PlayerSets) -> HashMap<Var, bool> {
+/// The variables every write of which, in the bodies of `rules`, sets
+/// an array of players. A stretch of work runs without a wait, so no
+/// other rule runs in it: a rule's own writes and its subroutines' count.
+fn player_vars(
+    cx: &Ctx<'_>,
+    sets: &PlayerSets,
+    rules: impl Iterator<Item = usize>,
+) -> HashMap<Var, bool> {
     let none = HashMap::new();
     let mut out: HashMap<Var, bool> = HashMap::new();
-    for b in cx.bodies.iter().flatten() {
+    for r in rules {
+        let Some(b) = &cx.bodies[r] else { continue };
         for ins in &b.ins {
             let (mut reads, mut writes) = (Vec::new(), Vec::new());
             cx.node_vars(ins, &mut reads, &mut writes);
@@ -246,7 +257,7 @@ impl W<'_, '_> {
                 ..
             } => {
                 let head = 1.0 + self.values(&[*start, *stop, *step]);
-                let n = trips(self.cx, *start, *stop, *step, body).or_else(|| {
+                let n = trips(self.cx, *start, *stop, *step).or_else(|| {
                     self.over_players(*start, *stop, *step)
                         .then_some(f64::from(self.cx.o.players))
                 });
@@ -271,7 +282,9 @@ impl W<'_, '_> {
             None => {
                 // Recursion: counted once.
                 self.subs[r] = Some(None);
+                let own = std::mem::replace(&mut self.players, self.every.clone());
                 let seg = self.block(&self.cx.p.rules[r].actions);
+                self.players = own;
                 self.subs[r] = Some(Some(seg));
                 Some(seg)
             }
@@ -282,13 +295,12 @@ impl W<'_, '_> {
 /// The trip count of a `For` with constant start, stop and step; `None`
 /// otherwise. (A body that writes the loop variable changes it: W0602 is
 /// a heuristic, and such a loop is rare enough not to be modelled.)
-fn trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId, body: &[Stmt]) -> Option<f64> {
+fn trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId) -> Option<f64> {
     let num = |e: ExprId| match cx.p.expr(e) {
         Expr::Num(n) => Some(*n),
         _ => None,
     };
     let (a, b, s) = (num(start)?, num(stop)?, num(step)?);
-    let _ = body;
     if s > 0.0 {
         Some(((b - a) / s).ceil().max(0.0))
     } else if s < 0.0 {
@@ -300,10 +312,14 @@ fn trips(cx: &Ctx<'_>, start: ExprId, stop: ExprId, step: ExprId, body: &[Stmt])
 
 pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
     let sets = PlayerSets::new();
+    let is_sub = |r: usize| matches!(cx.p.rules[r].event, EventHeader::Subroutine(_));
+    let every = player_vars(cx, &sets, 0..cx.p.rules.len());
+    let in_subs = player_vars(cx, &sets, (0..cx.p.rules.len()).filter(|&r| is_sub(r)));
     let mut w = W {
         cx,
         subs: vec![None; cx.p.rules.len()],
-        players: player_vars(cx, &sets),
+        players: HashMap::new(),
+        every,
         sets,
     };
     let mut stretches = Vec::new();
@@ -311,6 +327,11 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
         if rule.disabled || matches!(rule.event, EventHeader::Subroutine(_)) {
             continue;
         }
+        let mut own = player_vars(cx, &w.sets, std::iter::once(r));
+        for (&v, &ok) in &in_subs {
+            *own.entry(v).or_insert(true) &= ok;
+        }
+        w.players = own;
         let mut seg = w.block(&rule.actions);
         // `Loop` restarts the list: the end runs into the start.
         let loops = rule.actions.iter().any(|s| {
@@ -351,8 +372,6 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) -> Vec<Stretch> {
             );
         }
     }
-    let _: Option<Var> = None;
-    let _ = VarScope::Global;
     stretches.sort_by(|a, b| b.work.total_cmp(&a.work));
     stretches
 }

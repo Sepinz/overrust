@@ -64,10 +64,12 @@ pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
             continue;
         }
         let d = diagnostic(p, f);
-        let allowed = input
-            .allows
-            .iter()
-            .any(|&(sp, code)| code == f.code && sp.lo <= d.span.lo && d.span.lo < sp.hi);
+        // Inside the item, or in code inlined into a rule it covers.
+        let rule = p.rules.get(f.rule).and_then(|r| r.origin);
+        let allowed = input.allows.iter().any(|&(sp, code)| {
+            let covers = |lo: u32| sp.lo <= lo && lo < sp.hi;
+            code == f.code && (covers(d.span.lo) || rule.is_some_and(|o| covers(o.lo)))
+        });
         if !allowed {
             diags.push(d);
         }

@@ -52,6 +52,17 @@ fn a_loop_whose_condition_nothing_inside_changes_is_proven() {
 }
 
 #[test]
+fn an_exit_inside_the_body_may_be_taken_on_the_first_pass() {
+    // Found by review: when `flag` is true the loop ends at once.
+    let p = prog(
+        "rule \"spin\" { while true { if flag { abort(); } x = 1; } }\nrule \"set\" { flag = true; }",
+    );
+    let f = findings(&p);
+    assert!(f.contains(&("W0601", "possible")), "{f:?}");
+    assert!(!f.contains(&("W0601", "proven")), "{f:?}");
+}
+
+#[test]
 fn a_loop_that_makes_progress_is_only_a_heuristic() {
     let p = prog("rule \"count\" { while x < 10 { x += 1; } }");
     assert!(has(&p, "W0601", "heuristic"), "{:?}", findings(&p));
@@ -198,6 +209,23 @@ fn more_texts_at_the_start_than_the_game_shows() {
         "rule \"r\" on each_player(team: All, player: All) { for i in 0..12 { create_hud_text(event_player(), \"hi\"); } }",
     );
     assert!(has(&each, "W0606", "possible"), "{:?}", findings(&each));
+}
+
+#[test]
+fn a_loop_left_early_does_not_prove_its_texts() {
+    // Found by review: `break` and `abort_if` make the 200 trips one.
+    for exit in ["break;", "abort_if(flag);"] {
+        let p = prog(&format!(
+            "rule \"r\" {{ for i in 0..200 {{ create_hud_text(all_players(), \"hi\"); {exit} }} }}"
+        ));
+        let f = findings(&p);
+        assert!(!f.contains(&("W0606", "proven")), "{exit}: {f:?}");
+    }
+    // A text after a loop that may never end is not certain either.
+    let p = prog(
+        "rule \"r\" { while flag { wait(1.0); } for i in 0..200 { create_hud_text(all_players(), \"hi\"); } }",
+    );
+    assert!(!has(&p, "W0606", "proven"), "{:?}", findings(&p));
 }
 
 // ------------------------------------------------------------------ W0607
@@ -454,4 +482,86 @@ fn a_loop_over_players_is_bounded_by_the_player_count() {
     let players = stretch("for p in all_players().filter(|p| p.is_alive()) { heal(p, null, 1); }");
     assert!(players.is_finite() && players > 12.0, "{players}");
     assert!(stretch("for a in arr { arr.push(a); }").is_infinite());
+}
+
+/// Found by review: another rule's `For` reusing the loop's temporary
+/// variable made the loop over players unbounded.
+#[test]
+fn another_rule_reusing_a_temporary_keeps_the_player_bound() {
+    let src = "global x: Number = 0;\nrule \"heavy\" { for p in all_players() { kill(p, null); } wait(1); }\nrule \"unrelated\" { for i in 0..3 { x += i; } }";
+    let opts = Options {
+        stretches: true,
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", src, opts);
+    assert!(c.output.is_some(), "{:?}", c.diags);
+    let heavy = c
+        .analysis
+        .stretches
+        .iter()
+        .find(|s| s.0 == "heavy")
+        .unwrap();
+    assert!(heavy.1.is_finite(), "{:?}", c.analysis.stretches);
+}
+
+// ------------------------------------------------------------------ review
+
+/// Programs the adversarial review wrote: each was a false or a missed
+/// finding.
+#[test]
+fn a_creation_or_append_behind_a_guard_is_not_proven() {
+    let src = "global made: Bool = false;\nglobal recent: Array<Number> = [];\n\
+        rule \"hud\" { loop { if !made { create_hud_text(all_players(), \"score\"); made = true; } wait(1); } }\n\
+        rule \"ten\" { loop { if recent.len() < 10 { recent.push(total_time_elapsed()); } wait(1); } }";
+    let f = findings(src);
+    for code in ["W0605", "W0607"] {
+        assert!(f.contains(&(code, "heuristic")), "{code}: {f:?}");
+        assert!(!f.contains(&(code, "proven")), "{code}: {f:?}");
+        assert!(!f.contains(&(code, "possible")), "{code}: {f:?}");
+    }
+    // Unguarded, it is still proven.
+    let p = prog("rule \"hud\" { loop { create_hud_text(all_players(), \"s\"); wait(1); } }");
+    assert!(has(&p, "W0605", "proven"), "{:?}", findings(&p));
+}
+
+#[test]
+fn an_allowed_loop_does_not_hide_another() {
+    let p = prog(
+        "#[allow(W0601)]\nfn deliberate() { loop { x += 1; } }\nrule \"two\" { if flag { deliberate(); } else { loop { n += 1; } } }",
+    );
+    let f = findings(&p);
+    assert_eq!(f.iter().filter(|c| c.0 == "W0601").count(), 1, "{f:?}");
+}
+
+#[test]
+fn allow_on_a_rule_covers_what_is_inlined_into_it() {
+    let p = prog(
+        "fn banner() { create_hud_text(all_players(), \"b\"); }\n#[allow(W0605)]\nrule \"r\" on died(team: All, player: All) { banner(); }",
+    );
+    quiet(&p, "W0605");
+}
+
+fn workshop_findings(text: &str) -> Vec<(&'static str, Option<&'static str>)> {
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = overrust_workshop::parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    let c = compile_program(p, Options::default());
+    c.diags
+        .list
+        .iter()
+        .filter(|d| d.confidence.is_some())
+        .map(|d| (d.code, d.confidence))
+        .collect()
+}
+
+#[test]
+fn a_huge_skip_and_an_unmet_loop_if_false_are_no_loops() {
+    let skip = "variables { global: 0: x }\nrule(\"s\") { event { Ongoing - Global; } actions { Skip(99999999999999999999999); Global.x += 1; } }\n";
+    assert_eq!(workshop_findings(skip), []);
+    let lif = "variables { global: 0: x }\nrule(\"a\") { event { Ongoing - Global; } actions { Global.x += 1; Loop If Condition Is False; } }\n\
+        rule(\"b\") { event { Ongoing - Global; } conditions { Global.x > 0; } actions { Small Message(All Players(All Teams), Custom String(\"hi\")); Loop If Condition Is False; } }\n";
+    assert_eq!(workshop_findings(lif), []);
+    // Loop If Condition Is True with conditions nothing changes: forever.
+    let lit = "variables { global: 0: x }\nrule(\"c\") { event { Ongoing - Global; } actions { Global.x += 1; Loop If Condition Is True; } }\n";
+    assert!(workshop_findings(lit).contains(&("W0601", Some("proven"))));
 }

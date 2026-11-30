@@ -18,12 +18,12 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
 }
 
 /// The reads, writes and world actions of a set of nodes.
-struct Region {
-    writes: Vec<Var>,
-    world: bool,
+pub(super) struct Region {
+    pub writes: Vec<Var>,
+    pub world: bool,
 }
 
-fn region(cx: &Ctx<'_>, r: usize, nodes: impl Iterator<Item = usize>) -> Region {
+pub(super) fn region(cx: &Ctx<'_>, r: usize, nodes: impl Iterator<Item = usize>) -> Region {
     let mut writes = Vec::new();
     let mut world = false;
     for pc in nodes {
@@ -39,7 +39,7 @@ fn region(cx: &Ctx<'_>, r: usize, nodes: impl Iterator<Item = usize>) -> Region 
 /// `e` has the same value every time it is evaluated inside a stretch of
 /// actions that does `reg`: within a tick nothing else runs (D8), so only
 /// the stretch itself can change what `e` reads.
-fn invariant(cx: &Ctx<'_>, e: ExprId, reg: &Region) -> bool {
+pub(super) fn invariant(cx: &Ctx<'_>, e: ExprId, reg: &Region) -> bool {
     let fl = cx.f.flags(e);
     if fl & RANDOM != 0 || (fl & WORLD != 0 && reg.world) {
         return false;
@@ -90,7 +90,7 @@ pub(super) fn bounded_fors(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> Vec<(usize, 
 /// itself changes). A bounded `For` (see [`bounded_fors`]) runs the same
 /// number of times whenever its start, stop and step are the same, so its
 /// head and `End` are decided by those.
-fn decisions(
+pub(super) fn decisions(
     cx: &Ctx<'_>,
     r: usize,
     b: &Body<'_>,
@@ -161,8 +161,11 @@ fn decisions(
 fn waitless_loops(cx: &Ctx<'_>, r: usize, out: &mut Vec<Finding>) {
     let Some(b) = &cx.bodies[r] else { return };
     let bounded = bounded_fors(cx, r, b);
+    let held = conditions_hold(cx, r, b);
     let keep = |v: usize, w: usize| {
-        b.time[v] != Time::Yield && !bounded.iter().any(|&(e, h)| e == v && w == h + 1)
+        b.time[v] != Time::Yield
+            && !bounded.iter().any(|&(e, h)| e == v && w == h + 1)
+            && !(held && condition_edge_never_taken(cx, b, v, w))
     };
     let cycles = b.g.cycles(&keep);
     if cycles.is_empty() {
@@ -174,10 +177,13 @@ fn waitless_loops(cx: &Ctx<'_>, r: usize, out: &mut Vec<Finding>) {
             continue;
         }
         let inside = |x: usize| c.binary_search(&x).is_ok();
+        // An edge out of the loop that can be taken.
+        let leaves =
+            |x: usize, y: usize| !inside(y) && !(held && condition_edge_never_taken(cx, b, x, y));
         let maybe = c.iter().any(|&x| b.time[x] == Time::Maybe);
         let exits = c
             .iter()
-            .any(|&x| b.g.succ[x].iter().any(|&y| !inside(y as usize)));
+            .any(|&x| b.g.succ[x].iter().any(|&y| leaves(x, y as usize)));
         let reg = region(cx, r, c.iter().copied());
         let mut decided = Vec::new();
         let mut fixed = true;
@@ -204,9 +210,15 @@ fn waitless_loops(cx: &Ctx<'_>, r: usize, out: &mut Vec<Finding>) {
         } else {
             cx.src(r, head)
         };
+        // An exit decided at the head is decided before the body runs: if
+        // the body runs once, it runs forever. One decided further in can
+        // be taken on the first pass, so the loop may well end.
+        let head_exits = c
+            .iter()
+            .all(|&x| x == head || !b.g.succ[x].iter().any(|&y| leaves(x, y as usize)));
         let conf = if (exits && !invariant_exit) || maybe_varies {
             Confidence::Heuristic
-        } else if maybe {
+        } else if maybe || (exits && !head_exits) {
             Confidence::Possible
         } else {
             Confidence::Proven
@@ -234,11 +246,16 @@ fn waitless_loops(cx: &Ctx<'_>, r: usize, out: &mut Vec<Finding>) {
                 .iter()
                 .map(|&v| format!("`{}`", cx.var_name(v)))
                 .collect();
+            let once = if head_exits {
+                "once it runs, it runs forever"
+            } else {
+                "unless it ends on its first pass, it runs forever"
+            };
             f = f.note(if names.is_empty() {
-                "once it runs, it runs forever".to_string()
+                once.to_string()
             } else {
                 format!(
-                    "once it runs, it runs forever: it ends on {}, which nothing in the loop changes",
+                    "{once}: it ends on {}, which nothing in the loop changes",
                     names.join(", ")
                 )
             });
@@ -250,6 +267,34 @@ fn waitless_loops(cx: &Ctx<'_>, r: usize, out: &mut Vec<Finding>) {
             "wait inside the loop (`wait(0.016)` is one tick), or change what ends it inside it",
         );
         out.push(f);
+    }
+}
+
+/// Whether the rule's conditions hold at every action: it runs only when
+/// they do, nothing in it can wait (so nothing else runs), and nothing in
+/// it changes what they read.
+fn conditions_hold(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> bool {
+    let rule = &cx.p.rules[r];
+    if matches!(rule.event, crate::ir::EventHeader::Subroutine(_))
+        || b.time.iter().any(|&t| t != Time::Plain)
+    {
+        return false;
+    }
+    let reg = region(cx, r, 0..b.ins.len());
+    rule.conditions.iter().all(|&c| invariant(cx, c, &reg))
+}
+
+/// With the conditions holding, `Loop If Condition Is False` never loops
+/// and `Loop If Condition Is True` always does; `Abort If Condition Is
+/// True` always aborts and `Abort If Condition Is False` never does.
+fn condition_edge_never_taken(cx: &Ctx<'_>, b: &Body<'_>, v: usize, w: usize) -> bool {
+    let a = cx.a;
+    match b.ins.get(v) {
+        Some(Ins::Act { id, .. }) if *id == a.loop_if_false => w <= v,
+        Some(Ins::Act { id, .. }) if *id == a.loop_if_true => w > v,
+        Some(Ins::Act { id, .. }) if *id == a.abort_if_true => w == v + 1,
+        Some(Ins::Act { id, .. }) if *id == a.abort_if_false => w != v + 1,
+        _ => false,
     }
 }
 

@@ -343,10 +343,15 @@ fn decidable(cx: &Ctx<'_>, e: ExprId) -> bool {
 
 /// Most combinations of variable values tried for one rule.
 const COMBINATIONS: usize = 512;
+/// Most tried in the whole program: past it, the remaining rules are not
+/// checked (about 20 ms of evaluation at worst).
+const PROGRAM_COMBINATIONS: usize = 20_000;
 
 fn never_hold(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
     let mut ev = Evaluator::new(cx.p);
     let vals = values(cx, &mut ev);
+    let mut budget = PROGRAM_COMBINATIONS;
+    let mut set = Vec::new();
     for (r, rule) in cx.p.rules.iter().enumerate() {
         if cx.bodies[r].is_none() || rule.conditions.is_empty() {
             continue;
@@ -375,9 +380,13 @@ fn never_hold(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
             continue;
         }
         let total = total.unwrap_or(1);
+        let Some(left) = budget.checked_sub(total) else {
+            break;
+        };
+        budget = left;
         let mut possible = false;
         for k in 0..total {
-            let mut set = Vec::new();
+            set.clear();
             let mut rest = k;
             for (v, s) in &sets {
                 let pick = rest % (s.len() + 1);

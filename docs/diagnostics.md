@@ -276,13 +276,13 @@ finding is possible or surer, for CI.
 
 | Code | Problem | Confidence |
 |---|---|---|
-| W0601 | a loop can run forever without waiting: the server closes the instance | proven when a wait-free cycle has no exit, or its exits test values nothing in it changes; heuristic when the exit depends on what the loop changes, or on a call or `Wait Until` that may wait |
+| W0601 | a loop can run forever without waiting: the server closes the instance | proven when a wait-free cycle has no exit, or its only exit is tested at its head on values nothing in it changes (once the body runs, it runs forever); possible when such an exit is tested further in, so the loop may end on its first pass, or a call or `Wait Until` in it may wait; heuristic when the exit depends on what the loop changes. `Loop If Condition Is False` and `Abort If Condition Is True` count the rule's conditions as true when nothing in the rule can wait or change them |
 | W0602 | more work between two waits than the budget (2,000 work units: an action is 1, a value 0.25, a loop counted by its trip count, a loop over players once per player; `--tick-budget`) | heuristic |
-| W0603 | subroutines call each other in a cycle with no wait on it | proven when every path round it calls; possible when the calls are conditional |
+| W0603 | subroutines call each other in a cycle with no wait on it | proven when every path round it calls. Conditional recursion is not reported statically: `analyze --simulate` finds it when a scenario recurses too deep (W0653) |
 | W0604 | a rule's actions fire its own event, directly or through other rules | possible |
-| W0605 | texts, effects, icons, modifications, health pools or assists created repeatedly and never destroyed | proven in a loop that never ends, with no destroy of that kind anywhere; possible in a rule that runs more than once. Possible only when some text is destroyed (W0606) |
-| W0606 | more than 128 texts created by what runs once at the start | proven; possible when the program destroys texts |
-| W0607 | an array that only grows | proven in a loop that never ends; possible in a rule that runs repeatedly |
+| W0605 | texts, effects, icons, modifications, health pools or assists created repeatedly and never destroyed | proven when it runs on every pass of a loop that never ends, with no destroy of that kind anywhere and a constant duration; possible in a rule that runs more than once; heuristic when a condition the loop changes guards it (`if !made { ...; made = true; }`) |
+| W0606 | more than 128 texts created by what runs once at the start | proven when every run creates them (a loop that can be left early counts one); possible when the program destroys texts, or adds up branches of which only one runs |
+| W0607 | an array that only grows | proven when it is appended on every pass of a loop that never ends; possible in a rule that runs repeatedly; heuristic when a condition in the rule reads the array (`if log.len() < 10`) or the loop guards the append |
 | W0608 | a variable written before a wait and read after it, which another rule (or another player's run) can change meanwhile | heuristic |
 | W0609 | a rule whose conditions can never all hold | proven |
 | W0610 | an event value naming the other player (`attacker()` in a damage or death rule, `healer()`, `victim()`, `healee()`) read after a wait: that player may have left | heuristic |

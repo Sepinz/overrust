@@ -37,7 +37,14 @@ impl ExprFacts {
                 Expr::Num(_) => (0, 1),
                 Expr::Text(_) | Expr::Literal(..) | Expr::VarRef(..) | Expr::SubRef(_) => (0, 0),
                 Expr::Global(_) => (VARS, 1),
-                Expr::Player(pl, _) => (VARS | flags[pl.0 as usize], 1 + values[pl.0 as usize]),
+                Expr::Player(pl, _) => {
+                    let k = pl.0 as usize;
+                    if k < i {
+                        (VARS | flags[k], values[k].saturating_add(1))
+                    } else {
+                        (VARS, 1)
+                    }
+                }
                 Expr::Value(id, args) => {
                     let mut f = op_flags(table[id.0 as usize]);
                     let mut v = 1u32;

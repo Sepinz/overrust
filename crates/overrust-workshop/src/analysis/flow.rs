@@ -158,7 +158,9 @@ impl Graph {
                             // Never skips.
                         } else {
                             match num(count) {
-                                Some(k) => s.push(clamp(pc + 1 + k.max(0.0) as usize)),
+                                Some(k) => {
+                                    s.push(clamp((pc + 1).saturating_add(k.max(0.0) as usize)))
+                                }
                                 // An unknown count: any later action.
                                 None => s.extend((pc + 1..=n).map(|t| t as u32)),
                             }

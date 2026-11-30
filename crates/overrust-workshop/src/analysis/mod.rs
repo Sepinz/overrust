@@ -227,8 +227,26 @@ pub fn analyze(p: &Program, o: &Options) -> Report {
     if let Some(s) = o.simulate {
         simulated::check(&cx, s, &mut findings);
     }
-    findings.sort_by_key(|f| (f.rule, f.at.index().unwrap_or(usize::MAX), f.code));
-    findings.dedup_by(|a, b| a.code == b.code && a.rule == b.rule && a.message == b.message);
+    findings.sort_by(|a, b| {
+        (
+            a.rule,
+            a.at.index().unwrap_or(usize::MAX),
+            a.code,
+            &a.message,
+        )
+            .cmp(&(
+                b.rule,
+                b.at.index().unwrap_or(usize::MAX),
+                b.code,
+                &b.message,
+            ))
+    });
+    findings.dedup_by(|a, b| {
+        a.code == b.code
+            && a.rule == b.rule
+            && a.at.index() == b.at.index()
+            && a.message == b.message
+    });
     Report {
         findings,
         stretches,
@@ -363,7 +381,10 @@ impl<'p> Ctx<'p> {
                 let time: Vec<Time> = (0..=b.ins.len()).map(|pc| self.node_time(b, pc)).collect();
                 let end = b.g.end();
                 let free = b.g.reach(0, &|x| time[x] == Time::Yield);
-                let always = !free[end];
+                // Waits on every way out, and does wait: a subroutine that
+                // never returns and never waits does not count.
+                let always =
+                    !free[end] && (0..=b.ins.len()).any(|i| free[i] && time[i] == Time::Yield);
                 let may = time
                     .iter()
                     .enumerate()

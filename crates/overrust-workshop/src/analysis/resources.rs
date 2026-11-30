@@ -3,7 +3,8 @@
 //! only grow (W0607).
 
 use super::facts::{self, Var};
-use super::loops::bounded_fors;
+use super::flow::Graph;
+use super::loops::{bounded_fors, decisions, region};
 use super::{ARRAY_LIMIT, Confidence, Ctx, Finding, TEXT_LIMIT};
 use crate::ir::{EventHeader, Expr, ExprId};
 use crate::sim::entities::KINDS;
@@ -34,6 +35,12 @@ pub(crate) struct Site {
     /// The product of the trip counts of the bounded `For` loops around
     /// it; `None` if one is not a constant.
     pub mult: Option<f64>,
+    /// Whether no loop around it can be left early (`break`, `abort`,
+    /// `loop`), so that it runs `mult` times whenever it runs once.
+    pub exact: bool,
+    /// In a loop that never ends but not on every pass, behind a condition
+    /// that reads what the loop changes (`if !made { ...; made = true; }`).
+    pub guarded: bool,
 }
 
 impl Site {
@@ -42,6 +49,8 @@ impl Site {
         in_loop: false,
         forever: false,
         mult: Some(1.0),
+        exact: true,
+        guarded: false,
     };
 }
 
@@ -65,22 +74,38 @@ impl Places {
             if cycles.is_empty() && bounded.is_empty() {
                 continue;
             }
-            let mut s = vec![
-                Site {
-                    in_loop: false,
-                    forever: false,
-                    mult: Some(1.0),
-                };
-                b.ins.len() + 1
-            ];
+            let mut s = vec![Site::DEFAULT; b.ins.len() + 1];
+            let reached = b.g.reach(0, &|_| false);
             for c in cycles {
+                // Code that never runs is in no loop.
+                if !reached[c[0]] {
+                    continue;
+                }
                 let inside = |x: usize| c.binary_search(&x).is_ok();
                 let exits = c
                     .iter()
                     .any(|&x| b.g.succ[x].iter().any(|&y| !inside(y as usize)));
                 for &x in &c {
                     s[x].in_loop = true;
-                    s[x].forever |= !exits;
+                }
+                if !exits {
+                    let every = every_pass(&b.g, &c);
+                    let reg = region(cx, r, c.iter().copied());
+                    let mut decided = Vec::new();
+                    for &x in &c {
+                        if b.g.succ[x].len() > 1 {
+                            decisions(cx, r, b, &bounded, x, &mut decided);
+                        }
+                    }
+                    let mut rd = Vec::new();
+                    for &e in &decided {
+                        facts::reads(cx.p, e, &mut rd);
+                    }
+                    let self_guarded = rd.iter().any(|v| reg.writes.binary_search(v).is_ok());
+                    for (i, &x) in c.iter().enumerate() {
+                        s[x].forever |= every[i];
+                        s[x].guarded |= !every[i] && self_guarded;
+                    }
                 }
             }
             for &(end, h) in &bounded {
@@ -90,11 +115,17 @@ impl Places {
                     } => const_trips(cx, start, stop, step),
                     _ => None,
                 };
+                let early = (h + 1..end).any(|x| {
+                    b.g.succ[x]
+                        .iter()
+                        .any(|&y| (y as usize) <= h || (y as usize) > end)
+                });
                 for site in &mut s[h + 1..end] {
                     site.mult = match (site.mult, n) {
                         (Some(m), Some(k)) => Some(m * k),
                         _ => None,
                     };
+                    site.exact &= !early;
                 }
             }
             sites[r] = s;
@@ -161,6 +192,112 @@ impl Places {
     pub fn at(&self, r: usize, pc: usize) -> Runs {
         site_runs(self.runs[r], self.site(r, pc))
     }
+}
+
+/// Which nodes of `c` (sorted, a cycle with no exit, entered at `c[0]`)
+/// run on every pass: those that dominate the return to `c[0]`
+/// (Cooper, Harvey and Kennedy's iteration).
+fn every_pass(g: &Graph, c: &[usize]) -> Vec<bool> {
+    let n = c.len();
+    let idx = |x: u32| c.binary_search(&(x as usize)).ok();
+    // Depth-first from the head over edges inside the cycle; an edge back
+    // to the head goes to `n`, the end of a pass.
+    let mut post = Vec::with_capacity(n + 1);
+    let mut seen = vec![false; n + 1];
+    let mut stack = vec![(0usize, 0usize)];
+    seen[0] = true;
+    let mut preds: Vec<Vec<usize>> = vec![Vec::new(); n + 1];
+    while let Some(top) = stack.last_mut() {
+        let (v, k) = *top;
+        let succ = &g.succ[c[v]];
+        if k < succ.len() {
+            top.1 += 1;
+            let Some(j) = idx(succ[k]) else { continue };
+            let j = if j == 0 { n } else { j };
+            preds[j].push(v);
+            if !seen[j] {
+                seen[j] = true;
+                if j == n {
+                    post.push(n);
+                } else {
+                    stack.push((j, 0));
+                }
+            }
+        } else {
+            post.push(v);
+            stack.pop();
+        }
+    }
+    let mut every = vec![false; n];
+    if !seen[n] {
+        return every;
+    }
+    let mut order = vec![usize::MAX; n + 1];
+    for (i, &v) in post.iter().enumerate() {
+        order[v] = i;
+    }
+    let mut idom = vec![usize::MAX; n + 1];
+    idom[0] = 0;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for &v in post.iter().rev() {
+            if v == 0 {
+                continue;
+            }
+            let mut new = usize::MAX;
+            for &p in &preds[v] {
+                if idom[p] == usize::MAX {
+                    continue;
+                }
+                new = if new == usize::MAX {
+                    p
+                } else {
+                    let (mut a, mut b) = (p, new);
+                    while a != b {
+                        while order[a] < order[b] {
+                            a = idom[a];
+                        }
+                        while order[b] < order[a] {
+                            b = idom[b];
+                        }
+                    }
+                    a
+                };
+            }
+            if new != idom[v] {
+                idom[v] = new;
+                changed = true;
+            }
+        }
+    }
+    let mut v = idom[n];
+    while v != usize::MAX {
+        every[v] = true;
+        if v == 0 {
+            break;
+        }
+        v = idom[v];
+    }
+    every
+}
+
+/// Whether a condition in rule `r` reads `v` (a length check before an
+/// append keeps the array bounded).
+fn guarded_by(cx: &Ctx<'_>, r: usize, v: Var) -> bool {
+    let Some(b) = &cx.bodies[r] else { return false };
+    let bounded = bounded_fors(cx, r, b);
+    let mut decided = Vec::new();
+    for x in 0..b.ins.len() {
+        if b.g.succ[x].len() > 1 {
+            decisions(cx, r, b, &bounded, x, &mut decided);
+        }
+    }
+    let mut rd = Vec::new();
+    for &e in &decided {
+        facts::reads(cx.p, e, &mut rd);
+    }
+    rd.contains(&v)
 }
 
 fn site_runs(rule: Runs, s: Site) -> Runs {
@@ -251,9 +388,15 @@ fn entities(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
                 continue;
             }
             let runs = places.at(r, pc);
+            let timed = k
+                .duration
+                .is_some_and(|d| !matches!(args.get(d).map(|&e| cx.p.expr(e)), Some(Expr::Num(_))));
             let conf = match runs {
-                Runs::Forever => Confidence::Proven,
-                Runs::Repeats => Confidence::Possible,
+                Runs::Forever | Runs::Repeats if places.site(r, pc).guarded => {
+                    Confidence::Heuristic
+                }
+                Runs::Forever if !timed => Confidence::Proven,
+                Runs::Forever | Runs::Repeats => Confidence::Possible,
                 _ => continue,
             };
             done[r] = true;
@@ -291,10 +434,23 @@ fn entities(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
     }
 }
 
-/// Whether every path through rule `r` reaches node `pc`.
+/// Whether every run of rule `r` reaches node `pc`: no path avoiding it
+/// ends the rule, and none loops (bounded `For` loops aside, which end).
 pub(super) fn certain(cx: &Ctx<'_>, r: usize, pc: usize) -> bool {
     let Some(b) = &cx.bodies[r] else { return false };
-    !b.g.reach(0, &|x| x == pc)[b.g.end()]
+    let avoid = b.g.reach(0, &|x| x == pc);
+    if !avoid[pc] || avoid[b.g.end()] {
+        return false;
+    }
+    let bounded = bounded_fors(cx, r, b);
+    let keep = |v: usize, w: usize| {
+        v != pc
+            && w != pc
+            && avoid[v]
+            && avoid[w]
+            && !bounded.iter().any(|&(e, h)| e == v && w == h + 1)
+    };
+    b.g.cycles(&keep).is_empty()
 }
 
 fn texts_at_start(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
@@ -317,7 +473,8 @@ fn texts_at_start(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
             Runs::Once => {
                 once += m;
                 if certain(cx, r, pc) {
-                    sure += m;
+                    // A loop left early may run it only once.
+                    sure += if s.exact { m } else { 1.0 };
                 }
             }
             Runs::PerPlayer => each += m,
@@ -406,7 +563,9 @@ fn array_use(cx: &Ctx<'_>, id: ActionId, args: &[ExprId], out: &mut Vec<Use>) {
                 if let Some(&first) = a.first() {
                     facts::reads(cx.p, first, &mut rd);
                 }
-                matches!(cx.p.expr(a[0]), Expr::Global(_) | Expr::Player(..)) && rd.contains(&v)
+                a.first().is_some_and(|&first| {
+                    matches!(cx.p.expr(first), Expr::Global(_) | Expr::Player(..))
+                }) && rd.contains(&v)
             }
             _ => false,
         };
@@ -468,6 +627,11 @@ fn arrays(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
             continue;
         }
         let conf = match places.at(r, pc) {
+            // `if recent.len() < 10 { recent.push(..) }`: bounded by a
+            // condition on the array, or by what the loop changes.
+            Runs::Forever | Runs::Repeats if places.site(r, pc).guarded || guarded_by(cx, r, v) => {
+                Confidence::Heuristic
+            }
             Runs::Forever => Confidence::Proven,
             Runs::Repeats => Confidence::Possible,
             _ => continue,
