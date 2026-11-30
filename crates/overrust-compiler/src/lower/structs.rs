@@ -1208,10 +1208,42 @@ impl<'a> Lowerer<'a> {
 
     /// The leaves of an assignable struct value: where to store each.
     pub fn place_leaves(&mut self, e: AstExpr) -> Option<(Type, Vec<Place>)> {
+        let (ty, places) = self.place_leaves_of(e)?;
+        match places.into_iter().collect::<Option<Vec<Place>>>() {
+            Some(p) => Some((ty, p)),
+            None => {
+                let n = self.root_name(e);
+                self.err("E0475", format!("cannot assign to `{n}`"), self.span_of(e))
+                    .with_note(
+                        "`&self`, loop elements and parameters bound to constants are read-only",
+                    );
+                None
+            }
+        }
+    }
+
+    /// The name a place expression starts from.
+    fn root_name(&self, e: AstExpr) -> String {
+        match &self.ast.expr(e).kind {
+            ExprKind::Paren(x)
+            | ExprKind::Field { base: x, .. }
+            | ExprKind::Index { base: x, .. } => self.root_name(*x),
+            ExprKind::Name(id) => self.name(id.sym).to_string(),
+            _ => "this value".to_string(),
+        }
+    }
+
+    /// The leaves of a struct place, each `None` where the leaf has no
+    /// variable (a constant the program never writes there). A field of
+    /// the value needs only its own leaves to be variables: `l.q.p.y = 5`
+    /// is fine when `l.m` is a constant.
+    fn place_leaves_of(&mut self, e: AstExpr) -> Option<(Type, Vec<Option<Place>>)> {
         let ast = self.ast;
         let span = self.span_of(e);
+        let all =
+            |r: Option<(Type, Vec<Place>)>| r.map(|(t, p)| (t, p.into_iter().map(Some).collect()));
         match &ast.expr(e).kind {
-            ExprKind::Paren(x) => self.place_leaves(*x),
+            ExprKind::Paren(x) => self.place_leaves_of(*x),
             ExprKind::Name(id) => {
                 if let Some((b, decl)) = self.lookup_decl(id.sym) {
                     self.note_binding(*id, b, decl);
@@ -1222,22 +1254,20 @@ impl<'a> Lowerer<'a> {
                     };
                     let ab = &self.agg_binds[a as usize];
                     let ty = ab.ty;
-                    let places: Option<Vec<Place>> = (!ab.readonly)
-                        .then(|| {
-                            ab.leaves
-                                .iter()
-                                .map(|l| match l {
-                                    Leaf::P(p) => Some(*p),
-                                    Leaf::V(..) => None,
-                                })
-                                .collect()
-                        })
-                        .flatten();
-                    if places.is_none() {
+                    if ab.readonly {
                         self.err("E0475", format!("cannot assign to `{n}`"), span)
                             .with_note("`&self`, loop elements and parameters bound to constants are read-only");
+                        return None;
                     }
-                    return places.map(|p| (ty, p));
+                    let places = ab
+                        .leaves
+                        .iter()
+                        .map(|l| match l {
+                            Leaf::P(p) => Some(*p),
+                            Leaf::V(..) => None,
+                        })
+                        .collect();
+                    return Some((ty, places));
                 }
                 match self.items.get(&id.sym).copied() {
                     Some(ItemRef::StructVar(k)) => {
@@ -1257,7 +1287,7 @@ impl<'a> Lowerer<'a> {
                             Some(self.b.value0(self.sp.event_player))
                         };
                         let (ty, leaves) = self.struct_var_leaves(k, p);
-                        Some((ty, places_of(leaves)))
+                        all(Some((ty, places_of(leaves))))
                     }
                     _ => {
                         self.place(e)?;
@@ -1273,9 +1303,9 @@ impl<'a> Lowerer<'a> {
                     self.note_item(field.span, ItemRef::StructVar(k));
                     let (p, _) = self.expr(*base, Some(Type::PLAYER));
                     let (ty, leaves) = self.struct_var_leaves(k, Some(p));
-                    return Some((ty, places_of(leaves)));
+                    return all(Some((ty, places_of(leaves))));
                 }
-                let (bt, places) = self.place_leaves(*base)?;
+                let (bt, places) = self.place_leaves_of(*base)?;
                 self.pick_field(bt, places, *field)
             }
             ExprKind::Index { base, index } => {
@@ -1302,10 +1332,12 @@ impl<'a> Lowerer<'a> {
                 let i = self.snapshot(i, Type::NUMBER);
                 let places = places
                     .into_iter()
-                    .map(|p| Place {
-                        index: Some(i),
-                        ty: p.ty.elem(),
-                        ..p
+                    .map(|p| {
+                        Some(Place {
+                            index: Some(i),
+                            ty: p.ty.elem(),
+                            ..p
+                        })
                     })
                     .collect();
                 Some((bt.elem(), places))
@@ -1507,9 +1539,20 @@ impl<'a> Lowerer<'a> {
             self.val(r, None);
             return (self.b.null(), Type::ERROR);
         };
+        // As for numbers, the left side is the value it had before the
+        // right side ran: `g == bump()` compares the old `g`.
+        let h = self.hazard(&[r]);
+        let al: Vec<Leaf> = al
+            .into_iter()
+            .map(|x| self.copy_leaf_before(x, h))
+            .collect();
+        let mut m = self.mark();
         let Some((bt, bl)) = self.agg(r, Some(at)) else {
             return (self.b.null(), Type::ERROR);
         };
+        let mut held: Vec<Option<Leaf>> = al.into_iter().map(Some).collect();
+        self.settle_leaves(&mut m, &mut held);
+        let al: Vec<Leaf> = held.into_iter().flatten().collect();
         if at != bt {
             let (sa, sb) = (self.ty_str(at), self.ty_str(bt));
             self.err("E0416", format!("cannot compare `{sa}` with `{sb}`"), span);

@@ -70,6 +70,17 @@ version may change the language.
   body anyway.** In `match k { 0 => {} _ => { if c { continue; } } }
   rest`, and likewise for an `if` nested in an `if` or `else`, `rest` ran
   after the `continue`.
+* **Assigning one field of a struct whose other fields have no variable
+  was E0475.** `let mut l = R { q: g, m: 2 }; l.q.p.y = 5;` was rejected
+  because `l.m`, a constant never written, is kept as a value; so was
+  `self.x += k` in a `#[subroutine]` method that never reads `self.y`.
+  Only the leaves being written need a variable now. Found by the random
+  struct programs of `tests/structs_differential.rs`.
+* **Struct `==` and `!=` read the left side after the right.** In
+  `g == bump()`, where `bump` changes `g` (a subroutine, an inlined
+  function or a `&mut self` method), the new `g` was compared. The left
+  side is now the value it had before the right side ran, as for
+  numbers. Found by the same tests, in every compile mode alike.
 
 ## [0.3.0] - 2026-11-30
 
