@@ -361,6 +361,11 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
 * **`push` and `remove` did not check the element type.**
   `nums.push("ten")` or `nums.push([1, 2])` on an `Array<Number>`
   compiled silently; it is now E0313, as the same assignment is.
+* **Functions that call each other many times over** made the compiler
+  run for minutes or hours (25 functions that each call the next twice:
+  a check walked the call tree once per path). The check is remembered,
+  and inlining over 100,000 calls stops with E0501, as such a program
+  could not fit the element limit.
 * **`for x in arr` over a global or player array whose body waits** read
   the array live, so another rule that changed it during the wait changed
   which elements the loop visited. The loop now runs over a copy.
