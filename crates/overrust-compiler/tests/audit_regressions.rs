@@ -205,3 +205,28 @@ fn a_lone_cr_starts_a_line_in_positions() {
         .collect();
     assert_eq!(lines, ["a", "b", "c", "d"]);
 }
+
+/// `for x in arr` over a global runs over the array as it was when the
+/// loop started, also when another rule changes the global while the
+/// body waits (the body itself never writes `arr`).
+#[test]
+fn for_over_a_global_ignores_changes_made_while_it_waits() {
+    run(r#"
+global arr: Array<Number> = [];
+rule "t" {
+    arr = [1, 2, 3];
+    c = 0;
+    for x in arr {
+        wait(0.1);
+        c += 1;
+    }
+    check(c == 3, "visited the elements the loop started with");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+rule "other" {
+    wait(0.15);
+    arr.push(9);
+    arr.push(9);
+}
+"#);
+}
