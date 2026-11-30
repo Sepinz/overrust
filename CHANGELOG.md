@@ -94,6 +94,28 @@ applies (inlined calls evaluated in Rust's order, `inline-locals`).
   not keep the locals it reads alive until there, so a local starting in
   between could take the same variable. Programs with functions that
   compute in locals could get wrong results with optimisation on.
+* **Assignments evaluated the place before the value.** `a[i] = f()`
+  read `i` before `f` ran, so an `f` that changed `i` wrote the wrong
+  element; compound assignment did the same. The value is now evaluated
+  first, as in Rust.
+* **`grid[i][j] = v` evaluated `i` twice**, once to copy the row and once
+  to store it back, so an index with a side effect ran twice, and a value
+  that wrote `grid` was lost when the copied row was stored back. Each
+  index is evaluated once, after the value.
+* **`grid[i].push(v)` read `i` after `v`.** The array and its index are
+  evaluated first, then the argument.
+* **An expression function read its arguments after its body's calls.**
+  In `fn f(a: Number) -> Number { bump() + a }`, `f(g)` saw the `g` that
+  `bump` had already changed. Arguments are kept from the call.
+* **`for x in arr` saw changes the body made to `arr`**, so pushing in
+  the body never ended the loop. It runs over the array as it was.
+* **A closure's element passed to an expression function with a closure
+  of its own** read the inner closure's element. This is now E0406.
+* **The same for structs.** `pts[i].x = f()` and `pts[i] = Pt { .. }`
+  evaluated the place first; a struct argument of an expression function
+  was read after the body's calls; `pts[i].method()` with `&self` read
+  the element at the `i` the body had changed; and `for p in pts` saw
+  the body's writes, pushes and `&mut self` calls. All now follow Rust.
 
 ### Known limitations
 

@@ -1029,6 +1029,14 @@ impl<'a> Lowerer<'a> {
             .with_help("only single-expression functions can be used here");
             return None;
         }
+        // An expression function's parameters are read where they are
+        // used. That is right only when nothing runs between the call and
+        // the read: not when the body calls a function with statements
+        // (they run first), and not when the argument reads a closure's
+        // element and the body has a closure of its own (the element would
+        // be that closure's).
+        let body_emits = expr_fn && self.fn_emits(fi);
+        let body_closure = expr_fn && self.lambda_depth > 0 && self.fn_has_closure(fi);
         // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
         let saved_scopes = std::mem::take(&mut self.scopes);
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
@@ -1047,19 +1055,23 @@ impl<'a> Lowerer<'a> {
                 self.bind_at(p.name, Binding::Agg(a), true);
                 continue;
             }
-            let v = match vals[i].take() {
-                Some((v, _)) => v,
+            let (v, arg_span) = match vals[i].take() {
+                Some(v) => v,
                 None => match p.default {
                     // Defaults are evaluated without caller locals.
-                    Some(d) => self.val(d, declared),
+                    Some(d) => (self.val(d, declared), span),
                     None => {
                         let pn = self.name(p.name.sym).to_string();
                         let n = self.name(f.name.sym).to_string();
                         self.err("E0450", format!("missing argument `{pn}` for `{n}`"), span);
-                        Val::S(self.b.null(), Type::ERROR)
+                        (Val::S(self.b.null(), Type::ERROR), span)
                     }
                 },
             };
+            let no_locals = self.in_condition || self.lambda_depth > 0;
+            // The body runs statements before it reads the parameter: the
+            // argument is kept from the call.
+            let late = body_emits && !no_locals;
             match v {
                 Val::S(e, t) => {
                     let ty = declared.unwrap_or(t);
@@ -1070,7 +1082,6 @@ impl<'a> Lowerer<'a> {
                     let twice = expr_fn
                         && crate::opt::nondeterministic(&self.b, e)
                         && super::order::reads_in_block(self.ast, &f.body, p.name.sym) > 1;
-                    let no_locals = self.in_condition || self.lambda_depth > 0;
                     if twice && no_locals {
                         let pn = self.name(p.name.sym).to_string();
                         let n = self.name(f.name.sym).to_string();
@@ -1081,7 +1092,17 @@ impl<'a> Lowerer<'a> {
                         )
                         .with_help("draw the value once into a variable, outside the condition or closure");
                     }
-                    let by_value = if twice { no_locals } else { expr_fn };
+                    if body_closure && self.reads_closure_element(e) {
+                        let pn = self.name(p.name.sym).to_string();
+                        let n = self.name(f.name.sym).to_string();
+                        self.err(
+                            "E0406",
+                            format!("the argument for `{pn}` would read the element of the closure inside `{n}`, not this closure's"),
+                            arg_span,
+                        )
+                        .with_help("loop over the array with `for` and call the function there");
+                    }
+                    let by_value = if twice || late { no_locals } else { expr_fn };
                     if by_value || crate::opt::is_constant(&self.b, e) {
                         self.bind_value(p.name, e, t, ty, true);
                     } else {
@@ -1093,8 +1114,25 @@ impl<'a> Lowerer<'a> {
                 Val::A(t, leaves) => {
                     let ty = declared.unwrap_or(t);
                     let readonly = p.receiver == Some(Receiver::Ref);
-                    let leaves =
-                        self.bind_struct_param(p.name.sym, &f.body, leaves, readonly, expr_fn);
+                    if body_closure && leaves.iter().any(|l| self.leaf_reads_closure(l)) {
+                        let pn = self.name(p.name.sym).to_string();
+                        let n = self.name(f.name.sym).to_string();
+                        self.err(
+                            "E0406",
+                            format!("the argument for `{pn}` would read the element of the closure inside `{n}`, not this closure's"),
+                            arg_span,
+                        )
+                        .with_help("loop over the array with `for` and call the function there");
+                    }
+                    let in_place = expr_fn && !late;
+                    let leaves = self.bind_struct_param(
+                        p.name.sym,
+                        &f.body,
+                        leaves,
+                        readonly,
+                        in_place,
+                        !no_locals && !in_place,
+                    );
                     let a = self.new_agg(ty, leaves, readonly);
                     self.bind_at(p.name, Binding::Agg(a), true);
                 }
@@ -1175,16 +1213,34 @@ impl<'a> Lowerer<'a> {
     /// its arguments by value); a constant, or a caller's local the body
     /// cannot write, is used where it is. `&self` reads the receiver in
     /// place.
+    ///
+    /// `in_place` reads every leaf where it is (an expression function
+    /// whose body runs nothing first). Otherwise, when `pin` is set, a
+    /// read-only leaf at a computed index or player keeps that index or
+    /// player from the call.
     fn bind_struct_param(
         &mut self,
         name: Sym,
         body: &overrust_syntax::ast::Block,
         leaves: Vec<Leaf>,
         readonly: bool,
-        expr_fn: bool,
+        in_place: bool,
+        pin: bool,
     ) -> Vec<Leaf> {
-        if readonly || expr_fn {
+        if in_place {
             return leaves;
+        }
+        if readonly {
+            if !pin {
+                return leaves;
+            }
+            return leaves
+                .into_iter()
+                .map(|l| match l {
+                    Leaf::P(p) => Leaf::P(self.pin_place(name, p)),
+                    v => v,
+                })
+                .collect();
         }
         let written = self.assigns_in(body, name);
         let mut out = Vec::with_capacity(leaves.len());
@@ -1212,6 +1268,40 @@ impl<'a> Lowerer<'a> {
             }));
         }
         out
+    }
+
+    /// `p` with its index and player copied to locals unless they keep
+    /// their value.
+    fn pin_place(&mut self, name: Sym, p: super::stmt::Place) -> super::stmt::Place {
+        let mut p = p;
+        if let Some(i) = p.index
+            && !self.keeps_value(i)
+        {
+            let id = self.new_local(name, Type::NUMBER);
+            self.write_local(id, i);
+            p.index = Some(self.read_local(id));
+        }
+        if let super::stmt::PlaceBase::Player(pl, v) = p.base
+            && !self.keeps_value(pl)
+        {
+            let id = self.new_local(name, Type::PLAYER);
+            self.write_local(id, pl);
+            p.base = super::stmt::PlaceBase::Player(self.read_local(id), v);
+        }
+        p
+    }
+
+    /// Whether a leaf reads the element or index of the closure being
+    /// lowered.
+    fn leaf_reads_closure(&self, l: &Leaf) -> bool {
+        match l {
+            Leaf::V(e, _) => self.reads_closure_element(*e),
+            Leaf::P(p) => {
+                p.index.is_some_and(|i| self.reads_closure_element(i))
+                    || matches!(p.base, super::stmt::PlaceBase::Player(pl, _)
+                        if self.reads_closure_element(pl))
+            }
+        }
     }
 
     /// The body of an inlined function that returns early, wrapped in a
@@ -1408,24 +1498,33 @@ impl<'a> Lowerer<'a> {
             );
             return;
         }
-        let nested = self.nested_index(recv);
-        let place = match nested {
-            Some((inner, index)) => self.nested_place(inner, index),
-            None => self.place(recv),
-        };
-        let Some(place) = place else {
-            return;
-        };
-        let (v, _) = self.expr(args[0].value, None);
         let opid = self.sp.operation;
         let Some(vi) = self.cat.enum_(opid).variant(op) else {
             return;
         };
+        // The receiver is evaluated first, then the argument; the change
+        // applies to the array as it is after the argument ran.
+        if let Some((inner, index)) = self.nested_index(recv) {
+            let Some(mut n) = self.nested_target(inner, index, &mut []) else {
+                return;
+            };
+            let mut m = self.mark();
+            let (v, _) = self.expr(args[0].value, None);
+            self.settle_nested(&mut m, &mut n);
+            let (place, rows) = self.nested_open(&n);
+            let lit = self.b.literal(opid, vi);
+            self.modify_place(&place, lit, v);
+            self.nested_close(rows);
+            return;
+        }
+        let Some(mut place) = self.place(recv) else {
+            return;
+        };
+        let mut m = self.mark();
+        let (v, _) = self.expr(args[0].value, None);
+        self.settle_place(&mut m, &mut place);
         let lit = self.b.literal(opid, vi);
         self.modify_place(&place, lit, v);
-        if let Some((inner, _)) = nested {
-            self.write_back(inner, &place);
-        }
     }
 }
 
@@ -1450,8 +1549,6 @@ fn reevaluates(f: &overrust_catalog::Func) -> bool {
     f.reevaluates()
 }
 
-/// True if `s` is an `if` whose every branch is a single expression and
-/// which has a final `else`, so it can be used as a value.
 /// Whether `e` is a variable, or a field or element of one: something
 /// `&mut self` can write.
 fn target_root(ast: &overrust_syntax::ast::Ast, e: AstExpr) -> bool {
@@ -1465,6 +1562,8 @@ fn target_root(ast: &overrust_syntax::ast::Ast, e: AstExpr) -> bool {
     }
 }
 
+/// True if `s` is an `if` whose every branch is a single expression and
+/// which has a final `else`, so it can be used as a value.
 pub(crate) fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
     use overrust_syntax::ast::{Else, StmtKind};
     let single = |b: &overrust_syntax::ast::Block| matches!(b.stmts.as_slice(), [x] if matches!(x.kind, StmtKind::Expr(_)));

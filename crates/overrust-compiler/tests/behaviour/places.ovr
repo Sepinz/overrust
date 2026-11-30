@@ -1,0 +1,185 @@
+//! When places, arguments and loop arrays are evaluated, run in the
+//! simulator in every optimisation mode (tests/simulate.rs). Each check is
+//! what Rust computes, worked out by hand:
+//!
+//! * an assignment evaluates its value first and its place after it, also
+//!   for compound assignment and nested indices (`grid[i][j] = v`);
+//! * a method on an array element evaluates the receiver first;
+//! * an expression function's argument is evaluated at the call, before
+//!   the body's own calls;
+//! * `for x in arr` runs over the array as it was when the loop started.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global g: Number = 0;
+global i: Number = 0;
+global log: Array<Number> = [];
+global arr: Array<Number> = [];
+global grid: Array<Array<Number>> = [];
+global sum: Number = 0;
+global n: Number = 0;
+
+const EXPECTED: Number = 17;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn bump() -> Number {
+    g += 1;
+    g
+}
+
+/// An expression function whose body runs statements before it reads `a`.
+fn bump_then(a: Number) -> Number {
+    bump() + a
+}
+
+fn push_nine() -> Number {
+    arr.push(9);
+    0
+}
+
+fn len_after(a: Array<Number>) -> Number {
+    push_nine() + a.len()
+}
+
+fn place_fn() -> Number {
+    log.push(1);
+    0
+}
+
+fn value_fn() -> Number {
+    log.push(2);
+    5
+}
+
+/// Returns the old `i`, then counts it up.
+fn next_i() -> Number {
+    i += 1;
+    i - 1
+}
+
+fn three_i() -> Number {
+    i += 1;
+    3
+}
+
+fn write_grid() -> Number {
+    grid[0][0] = 9;
+    7
+}
+
+fn spoil() -> Number {
+    arr[0] = 50;
+    0
+}
+
+rule "Cases" {
+    wait(0.1);
+
+    // Expression functions: the argument is evaluated at the call.
+    g = 10;
+    let r = bump_then(g);
+    check(r == 21 && g == 11, "argument before the body's call");
+    arr = [1, 2];
+    check(len_after(arr) == 2 && arr.len() == 3, "array argument before the body's call");
+
+    // Value first, then the place.
+    arr = [0, 0];
+    log = [];
+    arr[place_fn()] = value_fn();
+    check(log.len() == 2 && log[0] == 2 && log[1] == 1 && arr[0] == 5, "value before place");
+    log = [];
+    arr[place_fn()] += value_fn();
+    check(log[0] == 2 && log[1] == 1 && arr[0] == 10, "compound: value before place");
+    arr = [0, 0];
+    i = 0;
+    arr[i] = three_i();
+    check(arr[0] == 0 && arr[1] == 3, "index read after the value");
+
+    // Nested indices: each index once, in order, after the value.
+    grid = [[0, 0], [0, 0]];
+    i = 0;
+    grid[next_i()][1] = 5;
+    check(i == 1 && grid[0][1] == 5 && grid[1][0] == 0 && grid[1][1] == 0, "nested: index called once");
+    grid = [[0, 0], [0, 0]];
+    i = 0;
+    grid[i][1] = three_i();
+    check(grid[1][1] == 3 && grid[0][1] == 0, "nested: index after the value");
+    grid = [[1, 0], [0, 0]];
+    grid[0][1] = write_grid();
+    check(grid[0][0] == 9 && grid[0][1] == 7, "nested: the value's own write is kept");
+    grid = [[0, 0], [0, 0]];
+    i = 0;
+    grid[i][next_i() + 1] = 4;
+    check(grid[0][1] == 4 && grid[1][1] == 0 && i == 1, "nested: outer index first");
+
+    // A method on an element: the receiver first.
+    grid = [[0], [0]];
+    i = 0;
+    grid[i].push(three_i());
+    check(grid[0].len() == 2 && grid[0][1] == 3 && grid[1].len() == 1, "push: receiver first");
+    arr = [0, 0];
+    i = 0;
+    log = [];
+    arr.push(three_i());
+    check(arr.len() == 3 && arr[2] == 3 && i == 1, "push on a variable");
+
+    // `for x in arr` runs over the array as it was.
+    arr = [1, 2, 3];
+    sum = 0;
+    for x in arr {
+        sum += x;
+        arr[2] = 100;
+    }
+    check(sum == 6 && arr[2] == 100, "for: writes in the body");
+    arr = [1, 2, 3];
+    n = 0;
+    for x in arr {
+        arr.push(x);
+        n += 1;
+    }
+    check(n == 3 && arr.len() == 6, "for: pushes in the body");
+    arr = [1, 2, 3];
+    sum = 0;
+    for x in arr {
+        sum += x;
+        spoil();
+    }
+    check(sum == 6 && arr[0] == 50, "for: a call writes the array");
+    arr = [1, 2, 3];
+    sum = 0;
+    for x in arr {
+        sum += x;
+    }
+    check(sum == 6, "for: read-only body");
+    let local = [4, 5];
+    sum = 0;
+    for x in local {
+        sum += x;
+        local.push(1);
+    }
+    check(sum == 9 && local.len() == 4, "for: local array");
+    let grow = [1];
+    n = 0;
+    for x in grow {
+        n += x;
+        grow = [7, 7, 7];
+    }
+    check(n == 1 && grow.len() == 3, "for: array replaced in the body");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

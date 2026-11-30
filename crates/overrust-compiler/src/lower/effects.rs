@@ -1,0 +1,289 @@
+//! What source code may do, judged on the syntax tree before it is
+//! lowered.
+//!
+//! Lowering sometimes has to choose a form before it lowers the code that
+//! decides whether the form is safe: whether an expression function's
+//! argument can be put where the parameter is read, or whether `for x in
+//! arr` may read `arr` live. These answers are cautious: "may emit" and
+//! "may write" are true whenever they cannot be ruled out.
+
+use super::{ItemRef, Lowerer};
+use overrust_syntax::Sym;
+use overrust_syntax::ast::{Block, Else, ExprId as AstExpr, ExprKind, ItemKind, StmtKind};
+
+impl Lowerer<'_> {
+    /// The declaration of user function `fi` (a method's too).
+    fn decl_of(&self, fi: usize) -> Option<&overrust_syntax::ast::FnDecl> {
+        match &self.fn_item(fi).kind {
+            ItemKind::Fn(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    /// The user function `e` calls directly, if it calls one: a function,
+    /// `Type::f(..)`, or a method of a struct.
+    fn callee_of(&self, e: AstExpr) -> Option<usize> {
+        let sym = match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
+                ExprKind::Name(i) => i.sym,
+                ExprKind::Path(segs) => return self.path_fn(segs),
+                _ => return None,
+            },
+            ExprKind::MethodCall { recv, method, .. } => {
+                if let Some(rt) = self.peek_struct(*recv)
+                    && rt.depth == 0
+                {
+                    return self.method_of(rt, method.sym);
+                }
+                method.sym
+            }
+            _ => return None,
+        };
+        match self.items.get(&sym) {
+            Some(ItemRef::Fn(fi)) => Some(usize::from(*fi)),
+            _ => None,
+        }
+    }
+
+    /// Whether calling `fi` may run actions before the expression it is
+    /// in: it has statements, is a subroutine, or calls such a function.
+    pub(crate) fn fn_emits(&self, fi: usize) -> bool {
+        self.fn_emits_in(fi, &mut Vec::new())
+    }
+
+    fn fn_emits_in(&self, fi: usize, seen: &mut Vec<usize>) -> bool {
+        if seen.contains(&fi) {
+            return true;
+        }
+        seen.push(fi);
+        let Some(f) = self.decl_of(fi) else {
+            return true;
+        };
+        if self.fns[fi].sub.is_some() {
+            return true;
+        }
+        // Only a single expression (or `if c { a } else { b }`) emits
+        // nothing of its own.
+        let expression = f.body.stmts.len() == 1
+            && f.ret.is_some()
+            && (matches!(f.body.stmts[0].kind, StmtKind::Expr(_))
+                || super::call::is_value_if(&f.body.stmts[0]));
+        !expression || self.block_any(&f.body, &mut |l, e| l.call_emits(e, &mut seen.clone()))
+    }
+
+    /// Whether the body of user function `fi` contains a closure.
+    pub(crate) fn fn_has_closure(&self, fi: usize) -> bool {
+        self.decl_of(fi).is_some_and(|f| {
+            self.block_any(&f.body, &mut |l, x| {
+                matches!(l.ast.expr(x).kind, ExprKind::Lambda { .. })
+            })
+        })
+    }
+
+    /// Whether the lowered value `e` reads the element or index of the
+    /// closure being lowered.
+    pub(crate) fn reads_closure_element(&self, e: overrust_workshop::ExprId) -> bool {
+        use overrust_workshop::Expr;
+        match self.b.get(e) {
+            Expr::Value(v, args) => {
+                *v == self.sp.current_array_element
+                    || *v == self.sp.current_array_index
+                    || args.iter().any(|&a| self.reads_closure_element(a))
+            }
+            Expr::Player(p, _) => self.reads_closure_element(*p),
+            _ => false,
+        }
+    }
+
+    fn call_emits(&self, e: AstExpr, seen: &mut Vec<usize>) -> bool {
+        self.callee_of(e)
+            .is_some_and(|fi| self.fn_emits_in(fi, seen))
+    }
+
+    /// Whether running `b` may change the variable `sym` names: it assigns
+    /// it or an element of it, pushes or removes on it, or calls a function
+    /// that does (a function can reach only globals and player variables).
+    pub(crate) fn block_may_write(&self, b: &Block, sym: Sym) -> bool {
+        self.block_writes(b, sym, &mut Vec::new())
+    }
+
+    fn block_writes(&self, b: &Block, sym: Sym, seen: &mut Vec<usize>) -> bool {
+        b.stmts.iter().any(|s| match &s.kind {
+            StmtKind::Assign { target, value, .. } => {
+                self.root_sym(*target) == Some(sym)
+                    || self.expr_calls_writer(*target, sym, seen)
+                    || self.expr_calls_writer(*value, sym, seen)
+            }
+            StmtKind::Expr(e) => {
+                let mutates = matches!(
+                    &self.ast.expr(*e).kind,
+                    ExprKind::MethodCall { recv, method, .. }
+                        if self.root_sym(*recv) == Some(sym)
+                            && (matches!(self.name(method.sym), "push" | "remove" | "remove_at")
+                                || self.mut_self(*e))
+                );
+                mutates || self.expr_calls_writer(*e, sym, seen)
+            }
+            StmtKind::Let { init, .. } => {
+                init.is_some_and(|e| self.expr_calls_writer(e, sym, seen))
+            }
+            StmtKind::Return(e) => e.is_some_and(|e| self.expr_calls_writer(e, sym, seen)),
+            StmtKind::If { cond, then, els } => {
+                self.expr_calls_writer(*cond, sym, seen)
+                    || self.block_writes(then, sym, seen)
+                    || match els {
+                        Some(Else::Block(b)) => self.block_writes(b, sym, seen),
+                        Some(Else::If(s)) => self.block_writes(
+                            &Block {
+                                stmts: vec![(**s).clone()],
+                                span: s.span,
+                            },
+                            sym,
+                            seen,
+                        ),
+                        None => false,
+                    }
+            }
+            StmtKind::While { cond, body } => {
+                self.expr_calls_writer(*cond, sym, seen) || self.block_writes(body, sym, seen)
+            }
+            StmtKind::For {
+                var,
+                iter,
+                step,
+                body,
+                ..
+            } => {
+                var.sym == sym
+                    || self.expr_calls_writer(*iter, sym, seen)
+                    || step.is_some_and(|e| self.expr_calls_writer(e, sym, seen))
+                    || self.block_writes(body, sym, seen)
+            }
+            StmtKind::Loop { body } | StmtKind::Block(body) => self.block_writes(body, sym, seen),
+            StmtKind::Match { scrutinee, arms } => {
+                self.expr_calls_writer(*scrutinee, sym, seen)
+                    || arms.iter().any(|a| self.block_writes(&a.body, sym, seen))
+            }
+            StmtKind::Break | StmtKind::Continue => false,
+        })
+    }
+
+    /// Whether `e` calls a function whose body may write `sym`.
+    fn expr_calls_writer(&self, e: AstExpr, sym: Sym, seen: &mut Vec<usize>) -> bool {
+        self.expr_any(e, &mut |l, x| {
+            l.callee_of(x).is_some_and(|fi| {
+                if seen.contains(&fi) {
+                    return false;
+                }
+                seen.push(fi);
+                l.fns[fi].sub.is_some()
+                    || l.decl_of(fi)
+                        .is_some_and(|f| l.block_writes(&f.body, sym, &mut seen.clone()))
+            })
+        })
+    }
+
+    /// Whether method call `e` calls a `&mut self` method.
+    fn mut_self(&self, e: AstExpr) -> bool {
+        self.callee_of(e)
+            .and_then(|fi| self.decl_of(fi))
+            .and_then(|f| f.params.first())
+            .is_some_and(|p| p.receiver == Some(overrust_syntax::ast::Receiver::RefMut))
+    }
+
+    /// The variable an assignment target or receiver is rooted in:
+    /// `a` for `a`, `a[i][j]`, `a.f` (a struct) and `(a)`; `v` for `p.v`.
+    pub(crate) fn root_sym(&self, e: AstExpr) -> Option<Sym> {
+        match &self.ast.expr(e).kind {
+            ExprKind::Name(i) => Some(i.sym),
+            ExprKind::Paren(x) => self.root_sym(*x),
+            ExprKind::Index { base, .. } => self.root_sym(*base),
+            ExprKind::Field { base, .. } if self.peek_struct(*base).is_some() => {
+                self.root_sym(*base)
+            }
+            ExprKind::Field { field, .. } => Some(field.sym),
+            _ => None,
+        }
+    }
+
+    /// Whether `f` holds for `e` or any expression inside it.
+    fn expr_any(&self, e: AstExpr, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
+        if f(self, e) {
+            return true;
+        }
+        let sub = |x: AstExpr, f: &mut dyn FnMut(&Self, AstExpr) -> bool| self.expr_any(x, f);
+        match &self.ast.expr(e).kind {
+            ExprKind::Name(_)
+            | ExprKind::Path(_)
+            | ExprKind::Num(_)
+            | ExprKind::Str(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Null
+            | ExprKind::Error => false,
+            ExprKind::Call { callee, args } => {
+                sub(*callee, f) || args.iter().any(|a| sub(a.value, f))
+            }
+            ExprKind::MethodCall { recv, args, .. } => {
+                sub(*recv, f) || args.iter().any(|a| sub(a.value, f))
+            }
+            ExprKind::Macro { args, .. } => args.iter().any(|a| sub(a.value, f)),
+            ExprKind::Field { base, .. } => sub(*base, f),
+            ExprKind::Index { base, index } => sub(*base, f) || sub(*index, f),
+            ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) | ExprKind::Cast { expr, .. } => {
+                sub(*expr, f)
+            }
+            ExprKind::Binary { lhs, rhs, .. } => sub(*lhs, f) || sub(*rhs, f),
+            ExprKind::Range { lo, hi, .. } => sub(*lo, f) || sub(*hi, f),
+            ExprKind::Array(xs) => xs.iter().any(|&x| sub(x, f)),
+            ExprKind::If { cond, then, els } => sub(*cond, f) || sub(*then, f) || sub(*els, f),
+            ExprKind::Match { scrutinee, arms } => {
+                sub(*scrutinee, f)
+                    || arms
+                        .iter()
+                        .any(|a| a.patterns.iter().any(|&p| sub(p, f)) || sub(a.value, f))
+            }
+            ExprKind::Lambda { body, .. } => sub(*body, f),
+            ExprKind::Struct { fields, base, .. } => {
+                fields.iter().any(|x| sub(x.value, f)) || base.is_some_and(|b| sub(b, f))
+            }
+        }
+    }
+
+    /// Whether `f` holds for an expression anywhere in `b`.
+    fn block_any(&self, b: &Block, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
+        b.stmts.iter().any(|s| self.stmt_any(&s.kind, f))
+    }
+
+    fn stmt_any(&self, s: &StmtKind, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
+        match s {
+            StmtKind::Let { init, .. } => init.is_some_and(|e| self.expr_any(e, f)),
+            StmtKind::Assign { target, value, .. } => {
+                self.expr_any(*target, f) || self.expr_any(*value, f)
+            }
+            StmtKind::Expr(e) => self.expr_any(*e, f),
+            StmtKind::Return(e) => e.is_some_and(|e| self.expr_any(e, f)),
+            StmtKind::If { cond, then, els } => {
+                self.expr_any(*cond, f)
+                    || self.block_any(then, f)
+                    || match els {
+                        Some(Else::Block(b)) => self.block_any(b, f),
+                        Some(Else::If(s)) => self.stmt_any(&s.kind, f),
+                        None => false,
+                    }
+            }
+            StmtKind::While { cond, body } => self.expr_any(*cond, f) || self.block_any(body, f),
+            StmtKind::For {
+                iter, step, body, ..
+            } => {
+                self.expr_any(*iter, f)
+                    || step.is_some_and(|e| self.expr_any(e, f))
+                    || self.block_any(body, f)
+            }
+            StmtKind::Loop { body } | StmtKind::Block(body) => self.block_any(body, f),
+            StmtKind::Match { scrutinee, arms } => {
+                self.expr_any(*scrutinee, f) || arms.iter().any(|a| self.block_any(&a.body, f))
+            }
+            StmtKind::Break | StmtKind::Continue => false,
+        }
+    }
+}
