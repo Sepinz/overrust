@@ -151,6 +151,10 @@ neither compile to the same Workshop text as with 0.2.0.
 
 ### Fixed after qualification
 
+* **`for b in bags` over a global array of structs whose body waits**
+  read the field arrays live, so another rule pushing to `bags` during
+  the wait changed which elements the loop visited. The loop now runs
+  over a copy, as 0.1.1 does for plain arrays.
 * **`push` of a struct with an array field** (`bags.push(Bag { items:
   [1, 2, 3] })`) appended the field's elements one by one to the field's
   array, so the struct's fields no longer lined up. The field is now one
