@@ -652,3 +652,34 @@ fn hud_texts_that_are_empty_are_written_as_overpy_writes_them() {
         "{t}"
     );
 }
+
+#[test]
+fn x_equals_x_op_y_is_one_modify_as_overpy_writes_it() {
+    // Observed: OverPy writes a Modify for `x = x op y` with `x` first,
+    // and keeps the Set when `x` is second or the index is random.
+    let t = ok(
+        "globalvar A\nglobalvar B\nplayervar P\nrule \"a\":\n    @Event eachPlayer\n    \
+         A = A * 2\n    A = 2 * A\n    A = A - 3\n    A = A ** 2\n    A = min(A, 7)\n    A = max(8, A)\n    \
+         A[2] = A[2] * 9\n    A[B] = A[B] + 1\n    \
+         A[random.randint(0,3)] = A[random.randint(0,3)] + 1\n    \
+         eventPlayer.P[2] = eventPlayer.P[2] * 0.5\n    hostPlayer.P = hostPlayer.P + 1\n    \
+         A[2] = A[3] * 2\n    A = A.concat(1)\n",
+    );
+    for line in [
+        "Modify Global Variable(A, Multiply, 2);",
+        "Set Global Variable(A, Multiply(2, Global Variable(A)));",
+        "Modify Global Variable(A, Subtract, 3);",
+        "Modify Global Variable(A, Raise To Power, 2);",
+        "Modify Global Variable(A, Min, 7);",
+        "Set Global Variable(A, Max(8, Global Variable(A)));",
+        "Modify Global Variable At Index(A, 2, Multiply, 9);",
+        "Modify Global Variable At Index(A, Global Variable(B), Add, 1);",
+        "Set Global Variable At Index(A, Random Integer(0, 3), Add(Value In Array(Global Variable(A), Random Integer(0, 3)), 1));",
+        "Modify Player Variable At Index(Event Player, P, 2, Multiply, 0.5);",
+        "Modify Player Variable(Host Player, P, Add, 1);",
+        "Set Global Variable At Index(A, 2, Multiply(Value In Array(Global Variable(A), 3), 2));",
+        "Modify Global Variable(A, Append To Array, 1);",
+    ] {
+        assert!(t.contains(line), "{line}\n{t}");
+    }
+}

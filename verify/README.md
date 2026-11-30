@@ -253,6 +253,31 @@ The INFO rows are measurements without a right answer:
 
 The INFO rows are on the right side of the screen.
 
+## Checks A15 and A16: strings of 128 characters, 32-bit numbers
+
+`strings-numbers.ow` is a separate, tiny mode, because the game may refuse
+to paste it.
+
+* **A15** uses two custom strings of exactly 128 characters, one plain and
+  one ending in a `{0}` field, the most the Workshop is documented to take.
+  OverRust stops at 125 unless `--experimental long-strings` is given;
+  OverPy writes 128.
+* **A16** checks three things from variables, so that the game computes
+  them itself:
+  * `0.5 / 0.7` equals the literal `0.71428573`, which is the 32-bit
+    result written as text;
+  * `16777216 + 1` equals `16777216`, as in 32-bit precision;
+  * `1 + 0.00001` does not equal `1`, so comparisons are exact.
+
+  If all three hold, `--experimental f32-fold` may fold number arithmetic
+  whose result is exact only in 32-bit precision.
+
+Paste it into a fresh custom game and start. After a second, two lines
+at the top say **PASS** or **FAIL** for A15 and A16. A FAIL line gives
+the values it saw. The two strings are shown below them. If the paste
+itself shows an error, note the error text: that is an answer too (a
+FAIL of A15).
+
 ## Check A14: a lone `Else`
 
 `lone-else.ow` is a separate, tiny mode, like A7 below, because the game

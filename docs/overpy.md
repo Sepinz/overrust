@@ -233,29 +233,29 @@ counted-element columns come from the game's counting rules.
 
 | Program | OverPy | W2 | W3 | Migrated |
 |---|---:|---:|---:|:---:|
-| `Overwatch-1-Classic__ow1_classic/src/dev_main.opy` | 22281 | 22135= | 22727= | = |
-| `Overwatch-1-Classic__ow1_classic/src/ow1c_main.opy` | 20620 | 20474= | 21073= | = |
-| `LeSqueed__FSJQS-6v6/src/main.opy` | 10827 | 10740= | 10846= | = |
+| `Overwatch-1-Classic__ow1_classic/src/dev_main.opy` | 22281 | 22135= | 22587= | = |
+| `Overwatch-1-Classic__ow1_classic/src/ow1c_main.opy` | 20620 | 20474= | 20933= | = |
+| `LeSqueed__FSJQS-6v6/src/main.opy` | 10827 | 10740= | 10785= | = |
 | `Overwatch-1-Emulator__ow1-emulator/src/dev_lobby.opy` | 0 | 0= | 0= | = |
-| `Overwatch-1-Emulator__ow1-emulator/src/dev_main.opy` | 13787 | 13627= | 13970= | = |
-| `Overwatch-1-Emulator__ow1-emulator/src/dev_workshop.opy` | 13787 | 13627= | 13970= | = |
-| `Overwatch-1-Emulator__ow1-emulator/src/main.opy` | 13355 | 13198= | 13549= | = |
+| `Overwatch-1-Emulator__ow1-emulator/src/dev_main.opy` | 13787 | 13627= | 13942= | = |
+| `Overwatch-1-Emulator__ow1-emulator/src/dev_workshop.opy` | 13787 | 13627= | 13942= | = |
+| `Overwatch-1-Emulator__ow1-emulator/src/main.opy` | 13355 | 13198= | 13521= | = |
 | `Overwatch-1-Emulator__ow1-emulator/src/main_lobby.opy` | 0 | 0= | 0= | = |
-| `Overwatch-1-Emulator__ow1-emulator/src/main_workshop.opy` | 13355 | 13198= | 13549= | = |
+| `Overwatch-1-Emulator__ow1-emulator/src/main_workshop.opy` | 13355 | 13198= | 13521= | = |
 | `Overwatch-1-Emulator__ow1-emulator/archive/references/doom_sumo_ow1_2.0.opy` | 5068 | 4927= | 4948= | = |
 | `Overwatch-1-Emulator__ow1-emulator/archive/references/role_lock.opy` | 987 | 979= | 979= | = |
 | `Overwatch-1-Emulator__ow1-emulator/archive/references/scrimtime.opy` | 8904 | 8795= | 8818= | = |
-| `Overwatch-1-Emulator__ow1-emulator/archive/references/txcxx.opy` | 17009 | 16915= | 16994= | = |
+| `Overwatch-1-Emulator__ow1-emulator/archive/references/txcxx.opy` | 17009 | 16915= | 16934= | = |
 | `6v6-Adjustments__6v6-adjustments/references/doom_sumo_ow1_2.0.opy` | 5068 | 4927= | 4948= | = |
 | `6v6-Adjustments__6v6-adjustments/references/role_lock.opy` | 987 | 979= | 979= | = |
 | `6v6-Adjustments__6v6-adjustments/references/scrimtime.opy` | 8904 | 8795= | 8818= | = |
 | `6v6-Adjustments__6v6-adjustments/src/dev_main.opy` | 6873 | 6779= | 7142= | = |
 | `bkan0n__workshop-skills/skills/overpy/examples/project/main.opy` | 6 | 6= | 6= | = |
 | `bkan0n__workshop-skills/examples/overpy/project/main.opy` | 6 | 6= | 6= | = |
-| `WallerTrevor__zombies/Zombies collection/PvE 3.0 OSTW all maps/tools/build/count-optimized.opy` | 23055 | 22770= | 23790= | = |
-| `WallerTrevor__zombies/Zombies collection/PvE 3.0 OSTW all maps/tools/build/count-plain.opy` | 24129 | 23578= | 23790= | = |
-| `WallerTrevor__zombies/Zombies collection/PvE 3.0 OSTW all maps/tools/build/decompiled.opy` | 24129 | 23578= | 23790= | = |
-| `WallerTrevor__zombies/Zombies collection/PvE 3.0 OSTW all maps/tools/build/optimized.opy` | 23055 | 22770= | 23790= | = |
+| `WallerTrevor__zombies/Zombies collection/PvE 3.0 OSTW all maps/tools/build/count-optimized.opy` | 23055 | 22770= | 23769= | = |
+| `WallerTrevor__zombies/Zombies collection/PvE 3.0 OSTW all maps/tools/build/count-plain.opy` | 24129 | 23578= | 23769= | = |
+| `WallerTrevor__zombies/Zombies collection/PvE 3.0 OSTW all maps/tools/build/decompiled.opy` | 24129 | 23578= | 23769= | = |
+| `WallerTrevor__zombies/Zombies collection/PvE 3.0 OSTW all maps/tools/build/optimized.opy` | 23055 | 22770= | 23769= | = |
 | `anyingiit__ow-ahehn/main.opy` | 1467 | 1466= | 1467= | = |
 | `anyingiit__ow-ahehn/test.opy` | 8 | 8= | 9= | = |
 | `sanykey__Overwatch-Zombie-Survival-Missions-Reforged/main.opy` | 29603 | 29508= | fail | fail |
@@ -264,8 +264,8 @@ counted-element columns come from the game's counting rules.
 | `sanykey__Overwatch-Zombie-Survival-Missions-Reforged/workshop-snapshots/Heat Street PvE Talents (KFVAY).opy` | 29038 | 28642= | 28649= | = |
 | `sanykey__Overwatch-Zombie-Survival-Missions-Reforged/workshop-snapshots/Jazzy's New Abilities.opy` | 32720 | 32188= | 31009= | = |
 | `sanykey__Overwatch-Zombie-Survival-Missions-Reforged/workshop-snapshots/Ladies from Hades (WZSM07).opy` | 31711 | fail | fail | fail |
-| `sanykey__Overwatch-Zombie-Survival-Missions-Reforged/workshop-snapshots/Lordy's ZSM (KT6ZY)/2026-10-30 Lordy's ZSM (KT6ZY).opy` | 31135 | 30801= | 30784= | = |
-| `sanykey__Overwatch-Zombie-Survival-Missions-Reforged/workshop-snapshots/ZSM Chaos (A3YV07)/2026-10-30 ZSM Chaos (A3YV07).opy` | 31414 | 31121= | 31126= | = |
+| `sanykey__Overwatch-Zombie-Survival-Missions-Reforged/workshop-snapshots/Lordy's ZSM (KT6ZY)/2026-10-30 Lordy's ZSM (KT6ZY).opy` | 31135 | 30801= | 30780= | = |
+| `sanykey__Overwatch-Zombie-Survival-Missions-Reforged/workshop-snapshots/ZSM Chaos (A3YV07)/2026-10-30 ZSM Chaos (A3YV07).opy` | 31414 | 31121= | 31114= | = |
 | `sanykey__Overwatch-Zombie-Survival-Missions-Reforged/workshop-snapshots/ZSMM (786TW)/2026-10-30 ZSMM (786TW).opy` | 32264 | 31888= | 31852= | = |
 | `sanykey__Overwatch-Zombie-Survival-Missions-Reforged/workshop-snapshots/ZSMM-remixed (QZD5F)/2026-10-30 ZSMM-remixed (QZD5F).opy` | 32260 | 31864= | 31822= | = |
 | `ballhallaa__ballkour/src/blizzard-world-winter.opy` | 11644 | 10409= | 10495= | = |
@@ -288,35 +288,35 @@ counted-element columns come from the game's counting rules.
 | `Zezombye__overpy/src/tests/translations.opy` | 728 | 659= | fail | fail |
 | `Zezombye__overpy/src/tests/translations2.opy` | 229 | 221= | fail | fail |
 | `Zezombye__overpy/src/tests/workshopSettings.opy` | 335 | 335= | 335= | = |
-| `Zezombye__overpy/src/tests/z_1v1arena.opy` | 18090 | 17961= | 18040= | = |
+| `Zezombye__overpy/src/tests/z_1v1arena.opy` | 18090 | 17961= | 17980= | = |
 | `Zezombye__overpy/src/tests/z_1v1buildyourhero.opy` | 10025 | 9986= | 10049= | = |
 | `Zezombye__overpy/src/tests/z_anapaintball.opy` | 22267 | 21878= | 21344= | = |
 | `Zezombye__overpy/src/tests/z_basewars.opy` | 9528 | 9421= | 9498= | = |
 | `Zezombye__overpy/src/tests/z_fivenightsatecopoint.opy` | 8314 | 8297= | 8322= | = |
 | `Zezombye__overpy/src/tests/z_heatstreet.opy` | 29043 | 28647= | 28657= | = |
-| `Zezombye__overpy/src/tests/z_islandparty.opy` | 11529 | 11442= | 11489= | = |
+| `Zezombye__overpy/src/tests/z_islandparty.opy` | 11529 | 11442= | 11485= | = |
 | `Zezombye__overpy/src/tests/z_junkensteinsvictory.opy` | 32758 | 32010= | 32287= | = |
-| `Zezombye__overpy/src/tests/z_lootquest.opy` | 28545 | 27995= | 28161! | ! |
+| `Zezombye__overpy/src/tests/z_lootquest.opy` | 28545 | 27995= | 28124! | ! |
 | `Zezombye__overpy/src/tests/z_mauganipplepve.opy` | 6405 | 6368= | 6302= | = |
 | `Zezombye__overpy/src/tests/z_owware.opy` | 28026 | 27446= | 27282= | ! |
-| `Zezombye__overpy/src/tests/z_pictionary.opy` | 6313 | 5909= | 5929= | = |
-| `Zezombye__overpy/src/tests/z_uno.opy` | 14528 | 14254= | 14016= | = |
+| `Zezombye__overpy/src/tests/z_pictionary.opy` | 6313 | 5909= | 5926= | = |
+| `Zezombye__overpy/src/tests/z_uno.opy` | 14528 | 14254= | 14010= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/customGameSettings.opy` | 1 | 1= | 1= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/mysteryUltimates.opy` | 2384 | 2360= | 2358= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/shionSettings.opy` | 1 | 1= | 1= | = |
-| `Zezombye__overpy/src/tests/decompiler/results/z_1v1arena.opy` | 18093 | 17961= | 18040= | = |
+| `Zezombye__overpy/src/tests/decompiler/results/z_1v1arena.opy` | 18093 | 17961= | 17980= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_1v1buildyourhero.opy` | 10109 | 10070= | 10049= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_anapaintball.opy` | 22267 | 21878= | 21338= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_basewars.opy` | 9534 | 9427= | 9498= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_fivenightsatecopoint.opy` | 8314 | 8297= | 8320= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_heatstreet.opy` | 29046 | 28650= | 28625= | = |
-| `Zezombye__overpy/src/tests/decompiler/results/z_islandparty.opy` | 11529 | 11442= | 11469= | = |
+| `Zezombye__overpy/src/tests/decompiler/results/z_islandparty.opy` | 11529 | 11442= | 11465= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_junkensteinsvictory.opy` | 32758 | 32010= | 32247= | = |
-| `Zezombye__overpy/src/tests/decompiler/results/z_lootquest.opy` | 28638 | 28085= | 28143= | = |
+| `Zezombye__overpy/src/tests/decompiler/results/z_lootquest.opy` | 28638 | 28085= | 28106= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_mauganipplepve.opy` | 6405 | 6368= | 6298= | = |
 | `Zezombye__overpy/src/tests/decompiler/results/z_owware.opy` | 28026 | 27446= | 27244= | ! |
-| `Zezombye__overpy/src/tests/decompiler/results/z_pictionary.opy` | 6327 | 5923= | 5929= | = |
-| `Zezombye__overpy/src/tests/decompiler/results/z_uno.opy` | 14533 | 14257= | 14014= | = |
+| `Zezombye__overpy/src/tests/decompiler/results/z_pictionary.opy` | 6327 | 5923= | 5926= | = |
+| `Zezombye__overpy/src/tests/decompiler/results/z_uno.opy` | 14533 | 14257= | 14008= | = |
 | `Zezombye__overpy/src/languageServer/docs/feature-showcase.opy` | 164 | 163= | fail | fail |
 | `Zezombye__overpy/src/languageServer/docs/showcase-include.opy` | 0 | 0= | 0= | = |
 | `Zezombye__overpy/modules/bots/example_gamemode.opy` | 7158 | 7151= | 8291= | = |
@@ -326,7 +326,7 @@ counted-element columns come from the game's counting rules.
 | `nebulaOW__parkour-framework/main.opy` | 524 | 519= | 519= | = |
 | `nebulaOW__parkour-framework/shootything.opy` | 199 | 199= | 199= | = |
 | `nebulaOW__parkour-framework/test.opy` | 4097 | 3977= | 3988= | = |
-| `nebulaOW__parkour-framework/test2.opy` | 18144 | 17708= | 17717= | = |
+| `nebulaOW__parkour-framework/test2.opy` | 18144 | 17708= | 17713= | = |
 | `Equivocatorrr__Pick-Your-Boss-Battle/Pick Your Boss Battle.opy` | 3810 | 3797= | 3804= | = |
 | `haysidney__OverwatchWorkshop/Lil Buddies.opy` | 593 | 591= | 591= | = |
 | `Zomg15__utils/mathf.opy` | 0 | 0= | 0= | = |
@@ -334,7 +334,7 @@ counted-element columns come from the game's counting rules.
 | `Zomg15__utils/raycasts.opy` | 0 | 0= | 0= | = |
 | `Zomg15__utils/screen.opy` | 0 | 0= | 0= | = |
 
-100 programs that OverPy compiles. Same behaviour: W2 99/100, W3 91/100, migrated 89/100. W3 is smaller than OverPy's output on 53.
+100 programs that OverPy compiles. Same behaviour: W2 99/100, W3 91/100, migrated 89/100. W3 is smaller than OverPy's output on 54.
 `=` is the same behaviour as W1, `!` a difference, `fail` does not compile.
 
 <!-- /opy-diff-table -->

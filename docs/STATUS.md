@@ -189,6 +189,21 @@ limit checks are pending, see "Needs in-game verification"._
   saving: a better condition order; an each-player rule whose conditions
   do not depend on the event player (checked once per player); a loop that
   waits every tick.
+* Experimental `long-strings` (check A15, `verify/strings-numbers.ow`):
+  custom strings are filled to the documented 128 characters instead of
+  125, by merging a nested string back into its parent where the result
+  keeps to 128 characters and 3 fields, as OverPy writes them. The
+  behaviour is the same on every corpus program; the OverPy corpus loses
+  3,310 elements in all (989,964 → 986,654), and the bots example
+  8,291 → 7,151 (OverPy's own build: 7,158).
+* Experimental `f32-fold` (check A16, same file): number arithmetic on
+  literals is folded when the result is exact in 32-bit precision, the
+  precision check I2 measured, instead of only when 32- and 64-bit agree
+  (`0.5 / 0.7` → `0.71428573`, which the game reads as its own 32-bit
+  result). The OverPy corpus loses 2,144 elements; with `long-strings` as
+  well, 5,454 (989,127 → 983,673), and OverRust's build is smaller than
+  OverPy's on 62 of 100 programs instead of 54. The behaviour is the same
+  on every corpus program.
 * Experimental `condition-order` (runtime check S12): rule conditions are
   reordered when the profiles show another order is cheaper in total and
   no more expensive in any scenario (exhaustive up to 6 conditions,

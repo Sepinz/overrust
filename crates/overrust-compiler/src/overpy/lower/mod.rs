@@ -1126,7 +1126,46 @@ impl Lower<'_> {
                 return;
             }
         };
+        if op.is_none()
+            && let Some((op, y)) = self.as_modify(target, v)
+        {
+            return self.write(target, Some(op), y, span, out);
+        }
         self.write(target, op, v, span, out);
+    }
+
+    /// `x = x op y` as OverPy writes it, one Modify (observed): for
+    /// `+ - * / % **`, `min` and `max` with `x` first, the same variable,
+    /// player and index on both sides, and no random value among them (the
+    /// Set would pick it twice, the Modify once).
+    fn as_modify(&mut self, target: &ast::Expr, v: ExprId) -> Option<(&'static str, ExprId)> {
+        let Expr::Value(f, args) = self.b.get(v).clone() else {
+            return None;
+        };
+        let sp = self.sp;
+        let op = [
+            (sp.add, "Add"),
+            (sp.subtract, "Subtract"),
+            (sp.multiply, "Multiply"),
+            (sp.divide, "Divide"),
+            (sp.modulo, "Modulo"),
+            (sp.raise_to_power, "RaiseToPower"),
+            (sp.min, "Min"),
+            (sp.max, "Max"),
+            (sp.append_to_array, "AppendToArray"),
+        ]
+        .into_iter()
+        .find(|&(g, _)| g == f)?
+        .1;
+        if args.len() != 2 {
+            return None;
+        }
+        // The target read as a value; its diagnostics, if any, come from
+        // the write itself.
+        let before = self.diags.list.len();
+        let cur = self.expr(target, Ty::ANY);
+        self.diags.list.truncate(before);
+        (args[0] == cur && !crate::opt::nondeterministic(&self.b, cur)).then_some((op, args[1]))
     }
 
     fn del(&mut self, target: &ast::Expr, out: &mut Vec<Stmt>) {

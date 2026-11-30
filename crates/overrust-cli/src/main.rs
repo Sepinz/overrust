@@ -1012,7 +1012,7 @@ mod tests {
         };
         assert_eq!(
             a.opts.experimental.enabled(),
-            vec!["outline", "condition-order"]
+            vec!["outline", "condition-order", "long-strings", "f32-fold"]
         );
         // Flags promoted to defaults are no longer accepted.
         assert!(args("compile a.ovr --experimental shared-temps").is_err());

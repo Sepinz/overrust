@@ -21,9 +21,27 @@ version may change the language.
   (warning W0914), as OverPy writes them. On the corpus, OverRust's
   build of 91 of 100 programs behaves as OverPy's does (86 before), and
   89 migrated programs (84 before).
+* `x = x op y` is one Modify action, as OverPy writes it (for `+ - * / %
+  **`, `min`, `max` and `.concat`, with `x` first and no random index).
+  The corpus loses 837 elements, and OverRust's build is smaller than
+  OverPy's on 54 programs (53 before).
 * Defines that grow exponentially (each level using the one below it
   twice) stop with error E0910 after 2,000,000 expansions instead of
   running for ever.
+
+### Optimisation
+
+* `--experimental long-strings` fills custom strings to the documented 128
+  characters (125 by default), as OverPy does. In-game check A15
+  (`verify/strings-numbers.ow`) decides whether it becomes a default. On the
+  OverPy corpus it saves 3,310 elements, and makes the bots example
+  smaller than OverPy's build (7,151 against 7,158; 8,291 without it).
+* `--experimental f32-fold` folds number arithmetic whose result is exact
+  in 32-bit precision, the game's (check I2): `0.5 / 0.7` becomes
+  `0.71428573`. Check A16 decides whether it becomes a default. On the
+  OverPy corpus it saves 2,144 elements; with `long-strings`, 5,454, and
+  OverRust's build is smaller than OverPy's on 62 of 100 programs (54
+  without them).
 
 ## [0.5.0] - Unreleased
 

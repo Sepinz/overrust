@@ -127,18 +127,38 @@ struct Folder<'m> {
 /// uses. Each operand is taken as the game reads its literal (`0.1` is a
 /// different number in each precision), and the result must be written in
 /// at most 15 significant digits, as OverPy writes numbers.
-fn exact(x: f64, y: f64, op64: fn(f64, f64) -> f64, op32: fn(f32, f32) -> f32) -> Option<f64> {
+///
+/// With `only32` (experimental `f32-fold`, check A16) the result need only
+/// agree in 32-bit precision, the precision check I2 measured: it is the
+/// shortest literal the game reads as the 32-bit result.
+fn exact(
+    only32: bool,
+    x: f64,
+    y: f64,
+    op64: fn(f64, f64) -> f64,
+    op32: fn(f32, f32) -> f32,
+) -> Option<f64> {
     let (x32, y32) = (as_f32(x)?, as_f32(y)?);
     let r64 = sane(op64(x, y))?;
     let r32 = op32(x32, y32);
     let text = literal(r64);
-    let digits = text
-        .bytes()
+    if digits(&text) <= 15 && text.parse::<f64>().ok()? == r64 && text.parse::<f32>().ok()? == r32 {
+        return Some(r64);
+    }
+    if !only32 || !r32.is_finite() {
+        return None;
+    }
+    let r = sane(format!("{r32}").parse::<f64>().ok()?)?;
+    let text = literal(r);
+    (digits(&text) <= 15 && text.parse::<f32>().ok()? == r32).then_some(r)
+}
+
+/// Significant digits of a number literal.
+fn digits(text: &str) -> usize {
+    text.bytes()
         .filter(u8::is_ascii_digit)
         .skip_while(|&d| d == b'0')
-        .count();
-    (digits <= 15 && text.parse::<f64>().ok()? == r64 && text.parse::<f32>().ok()? == r32)
-        .then_some(r64)
+        .count()
 }
 
 /// The number the game reads for the literal of `n` in 32-bit precision.
@@ -234,7 +254,7 @@ fn const_vec(b: &Builder, e: ExprId) -> Option<[f64; 3]> {
 
 /// Folds `vec ± vec`, `vec * num`, `num * vec` and `vec / num` (num ≠ 0)
 /// when every operand is constant and every component folds exactly.
-fn fold_vector_arith(b: &mut Builder, v: ValueId, args: &[ExprId]) -> Option<ExprId> {
+fn fold_vector_arith(b: &mut Builder, v: ValueId, args: &[ExprId], x32: bool) -> Option<ExprId> {
     let sp = b.sp;
     if args.len() != 2 || ![sp.add, sp.subtract, sp.multiply, sp.divide].contains(&v) {
         return None;
@@ -245,9 +265,9 @@ fn fold_vector_arith(b: &mut Builder, v: ValueId, args: &[ExprId]) -> Option<Exp
         let (p, q) = (const_vec(b, l)?, const_vec(b, r)?);
         for k in 0..3 {
             out[k] = if v == sp.add {
-                exact(p[k], q[k], |a, b| a + b, |a, b| a + b)?
+                exact(x32, p[k], q[k], |a, b| a + b, |a, b| a + b)?
             } else {
-                exact(p[k], q[k], |a, b| a - b, |a, b| a - b)?
+                exact(x32, p[k], q[k], |a, b| a - b, |a, b| a - b)?
             };
         }
     } else {
@@ -261,9 +281,9 @@ fn fold_vector_arith(b: &mut Builder, v: ValueId, args: &[ExprId]) -> Option<Exp
                 if s == 0.0 {
                     return None;
                 }
-                exact(vec[k], s, |a, b| a / b, |a, b| a / b)?
+                exact(x32, vec[k], s, |a, b| a / b, |a, b| a / b)?
             } else {
-                exact(vec[k], s, |a, b| a * b, |a, b| a * b)?
+                exact(x32, vec[k], s, |a, b| a * b, |a, b| a * b)?
             };
         }
     }
@@ -280,7 +300,8 @@ fn fold_vector_arith(b: &mut Builder, v: ValueId, args: &[ExprId]) -> Option<Exp
 
 /// One local rewrite step; returns `None` if nothing applies.
 /// `_x`: no optimisation here waits for an in-game check at the moment.
-fn simplify(b: &mut Builder, e: ExprId, _x: Experimental) -> Option<ExprId> {
+fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
+    let x32 = x.f32_fold;
     let sp = b.sp;
     let Expr::Value(v, args) = b.get(e).clone() else {
         return None;
@@ -288,7 +309,7 @@ fn simplify(b: &mut Builder, e: ExprId, _x: Experimental) -> Option<ExprId> {
     let a = |i: usize| args[i];
     let n = |b: &Builder, i: usize| num(b, args[i]);
 
-    if let Some(r) = fold_vector_arith(b, v, &args) {
+    if let Some(r) = fold_vector_arith(b, v, &args, x.f32_fold) {
         return Some(r);
     }
 
@@ -300,14 +321,14 @@ fn simplify(b: &mut Builder, e: ExprId, _x: Experimental) -> Option<ExprId> {
             }
         }
         let (x, y) = (n(b, 0)?, n(b, 1)?);
-        return Some(b.num(exact(x, y, |a, b| a + b, |a, b| a + b)?));
+        return Some(b.num(exact(x32, x, y, |a, b| a + b, |a, b| a + b)?));
     }
     if v == sp.subtract {
         if n(b, 1) == Some(0.0) && always(b, a(0), BaseTy::Number) {
             return Some(a(0));
         }
         let (x, y) = (n(b, 0)?, n(b, 1)?);
-        return Some(b.num(exact(x, y, |a, b| a - b, |a, b| a - b)? + 0.0));
+        return Some(b.num(exact(x32, x, y, |a, b| a - b, |a, b| a - b)? + 0.0));
     }
     if v == sp.multiply {
         // x * 1 and 1 * x are identities for numbers and vectors; for an
@@ -320,7 +341,7 @@ fn simplify(b: &mut Builder, e: ExprId, _x: Experimental) -> Option<ExprId> {
             return Some(a(1));
         }
         let (x, y) = (n(b, 0)?, n(b, 1)?);
-        return Some(b.num(exact(x, y, |a, b| a * b, |a, b| a * b)? + 0.0));
+        return Some(b.num(exact(x32, x, y, |a, b| a * b, |a, b| a * b)? + 0.0));
     }
     if v == sp.divide {
         if n(b, 1) == Some(1.0)
@@ -333,7 +354,7 @@ fn simplify(b: &mut Builder, e: ExprId, _x: Experimental) -> Option<ExprId> {
             // Verified in game (check A5).
             return Some(b.num(0.0));
         }
-        return Some(b.num(exact(x, y, |a, b| a / b, |a, b| a / b)? + 0.0));
+        return Some(b.num(exact(x32, x, y, |a, b| a / b, |a, b| a / b)? + 0.0));
     }
     if v == sp.modulo {
         let (x, y) = (n(b, 0)?, n(b, 1)?);
@@ -344,27 +365,27 @@ fn simplify(b: &mut Builder, e: ExprId, _x: Experimental) -> Option<ExprId> {
         // The game's modulo truncates like Rust's `%` (`-7 % 3` is -1,
         // measured in game, check I1). A negative divisor is unmeasured.
         if y > 0.0 {
-            return Some(b.num(exact(x, y, |a, b| a % b, |a, b| a % b)? + 0.0));
+            return Some(b.num(exact(x32, x, y, |a, b| a % b, |a, b| a % b)? + 0.0));
         }
         return None;
     }
     if v == sp.raise_to_power {
         let (x, y) = (n(b, 0)?, n(b, 1)?);
         if x > 0.0 || (x == 0.0 && y > 0.0) {
-            return Some(b.num(exact(x, y, f64::powf, f32::powf)?));
+            return Some(b.num(exact(x32, x, y, f64::powf, f32::powf)?));
         }
         return None;
     }
     if v == sp.abs {
         let x = n(b, 0)?;
-        return Some(b.num(exact(x, 0.0, |a, _| a.abs(), |a, _| a.abs())?));
+        return Some(b.num(exact(x32, x, 0.0, |a, _| a.abs(), |a, _| a.abs())?));
     }
     if v == sp.min || v == sp.max {
         let (x, y) = (n(b, 0)?, n(b, 1)?);
         return Some(b.num(if v == sp.min {
-            exact(x, y, f64::min, f32::min)?
+            exact(x32, x, y, f64::min, f32::min)?
         } else {
-            exact(x, y, f64::max, f32::max)?
+            exact(x32, x, y, f64::max, f32::max)?
         }));
     }
     if v == sp.not {
@@ -576,6 +597,9 @@ pub fn optimize(b: &mut Builder, rules: &mut [Rule], x: Experimental) {
         } else {
             opt_block(b, &mut f, actions)
         };
+    }
+    if x.long_strings {
+        crate::strmerge::merge_strings(b, rules);
     }
 }
 
@@ -888,6 +912,18 @@ mod tests {
         let div = b.value(sp.divide, &[one, third]);
         let r = fold_expr(&mut b, div);
         assert_eq!(show(&b, r), "1 / 3", "1/3 rounds differently in f32");
+        // With f32-fold, the shortest literal of the 32-bit result.
+        let x32 = Experimental {
+            f32_fold: true,
+            ..Experimental::default()
+        };
+        let r = fold_expr_with(&mut b, div, x32);
+        assert_eq!(show(&b, r), "0.33333334");
+        let (h, s) = (b.num(0.5), b.num(0.7));
+        let d = b.value(sp.divide, &[h, s]);
+        let r = fold_expr_with(&mut b, d, x32);
+        assert_eq!(show(&b, r), "0.71428573");
+        assert_eq!("0.71428573".parse::<f32>(), Ok(0.5f32 / 0.7f32));
         // Comparisons fold when both precisions agree.
         let lt = b.compare(a, "Lt", c);
         let r = fold_expr(&mut b, lt);
