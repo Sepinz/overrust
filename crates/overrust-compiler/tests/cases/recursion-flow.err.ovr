@@ -2,6 +2,7 @@
 // read after the recursive call overwrote it.
 global out: Array<Number> = [];
 global c: Bool = false;
+global k: Number = 0;
 
 // No `return`: the read after the `if` runs after the call.
 #[subroutine(global)]
@@ -92,7 +93,48 @@ fn cond_after(n: Number) {
     }
 }
 
+// A disabled `return` does not run: the read after it does.
+#[subroutine(global)]
+fn disabled_return(n: Number) {
+    if n > 5 {
+        disabled_return(n - 1);
+        #[disabled]
+        return;
+    }
+    out.push(n);
+}
+
+// Every arm returns, but a `match` without `_` may run no arm.
+#[subroutine(global)]
+fn match_no_wildcard(n: Number) {
+    if n > 5 {
+        match_no_wildcard(n - 1);
+        match k {
+            0 => { return; }
+            1 => { return; }
+        }
+    }
+    out.push(n);
+}
+
+// Every arm returns, but the last `else if` has no `else`.
+#[subroutine(global)]
+fn elif_no_else(n: Number) {
+    if n > 5 {
+        elif_no_else(n - 1);
+        if c {
+            return;
+        } else if k == 0 {
+            return;
+        }
+    }
+    out.push(n);
+}
+
 rule "Calls" {
+    disabled_return(9);
+    match_no_wildcard(9);
+    elif_no_else(9);
     no_return(9);
     maybe_return(9);
     in_loop(3);
