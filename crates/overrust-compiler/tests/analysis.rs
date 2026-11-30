@@ -1,0 +1,350 @@
+//! The static analysis (W06xx): each check's finding with its confidence,
+//! and the programs each must stay quiet on.
+
+use overrust_compiler::analysis::Level;
+use overrust_compiler::{Options, compile_program, compile_str};
+
+/// (code, confidence) of the analysis findings, all levels.
+fn findings(src: &str) -> Vec<(&'static str, &'static str)> {
+    let opts = Options {
+        analysis: Level::All,
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", src, opts);
+    assert!(c.output.is_some(), "{:#?}", c.diags);
+    c.diags
+        .list
+        .iter()
+        .filter_map(|d| d.confidence.map(|k| (d.code, k)))
+        .collect()
+}
+
+fn has(src: &str, code: &str, conf: &str) -> bool {
+    findings(src).contains(&(code, conf))
+}
+
+fn quiet(src: &str, code: &str) {
+    let f = findings(src);
+    assert!(
+        !f.iter().any(|(c, _)| *c == code),
+        "unexpected {code}: {f:?}\n{src}"
+    );
+}
+
+const G: &str = "global x: Number = 0;\nglobal flag: Bool = false;\nglobal n: Number = 0;\n";
+
+fn prog(body: &str) -> String {
+    format!("{G}{body}")
+}
+
+// ------------------------------------------------------------------ W0601
+
+#[test]
+fn a_loop_with_no_wait_and_no_exit_is_proven() {
+    let p = prog("rule \"spin\" { loop { x += 1; } }");
+    assert!(has(&p, "W0601", "proven"), "{:?}", findings(&p));
+}
+
+#[test]
+fn a_loop_whose_condition_nothing_inside_changes_is_proven() {
+    let p = prog("rule \"spin\" { while flag { x += 1; } }\nrule \"set\" { flag = true; }");
+    assert!(has(&p, "W0601", "proven"), "{:?}", findings(&p));
+}
+
+#[test]
+fn a_loop_that_makes_progress_is_only_a_heuristic() {
+    let p = prog("rule \"count\" { while x < 10 { x += 1; } }");
+    assert!(has(&p, "W0601", "heuristic"), "{:?}", findings(&p));
+    // Not reported by default.
+    let (c, _) = compile_str("t.ovr", &p, Options::default());
+    assert!(!c.diags.list.iter().any(|d| d.code == "W0601"));
+}
+
+#[test]
+fn bounded_and_waiting_loops_are_quiet() {
+    quiet(&prog("rule \"r\" { for i in 0..5 { x += i; } }"), "W0601");
+    quiet(&prog("rule \"r\" { loop { x += 1; wait(1); } }"), "W0601");
+    quiet(
+        &prog("rule \"r\" { loop { if x > 3 { wait(1); } else { wait(0.5); } } }"),
+        "W0601",
+    );
+    // Retired: a bounded loop without a wait used to be W0101.
+    let (c, _) = compile_str(
+        "t.ovr",
+        &prog("rule \"r\" { for i in 0..5 { x += i; } }"),
+        Options::default(),
+    );
+    assert!(!c.diags.list.iter().any(|d| d.code == "W0101"));
+}
+
+#[test]
+fn a_call_waits_only_if_the_subroutine_does() {
+    let waits =
+        prog("#[subroutine] fn pause() { wait(1); }\nrule \"r\" { loop { x += 1; pause(); } }");
+    quiet(&waits, "W0601");
+    let busy = prog("#[subroutine] fn bump() { x += 1; }\nrule \"r\" { loop { bump(); } }");
+    assert!(has(&busy, "W0601", "proven"), "{:?}", findings(&busy));
+    let sometimes = prog(
+        "#[subroutine] fn maybe() { if x > 2 { wait(1); } }\nrule \"r\" { loop { x += 1; maybe(); } }",
+    );
+    // The subroutine's own branch depends on x, which the loop changes:
+    // only a heuristic, not reported by default.
+    assert_eq!(
+        findings(&sometimes)
+            .iter()
+            .filter(|f| f.0 == "W0601")
+            .collect::<Vec<_>>(),
+        [&("W0601", "heuristic")]
+    );
+}
+
+#[test]
+fn a_wait_until_may_not_wait() {
+    let p = prog("rule \"r\" { loop { wait_until(flag, 99); } }\nrule \"s\" { flag = true; }");
+    assert!(has(&p, "W0601", "possible"), "{:?}", findings(&p));
+}
+
+#[test]
+fn a_rule_that_loops_without_waiting_is_found_in_workshop_text() {
+    let text = "variables { global: 0: x }\nrule(\"spin\") { event { Ongoing - Global; } actions { Global.x += 1; Loop; } }\n";
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = overrust_workshop::parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    let c = compile_program(p, Options::default());
+    let got: Vec<_> = c
+        .diags
+        .list
+        .iter()
+        .map(|d| (d.code, d.confidence))
+        .collect();
+    assert!(got.contains(&("W0601", Some("proven"))), "{got:?}");
+}
+
+#[test]
+fn allow_silences_a_code_in_its_rule() {
+    let p = prog("#[allow(W0601)]\nrule \"spin\" { loop { x += 1; } }");
+    quiet(&p, "W0601");
+}
+
+// ------------------------------------------------------------------ W0602
+
+#[test]
+fn a_huge_bounded_loop_is_a_heavy_tick() {
+    let p = prog("rule \"r\" { for i in 0..5000 { x += i; } }");
+    assert!(has(&p, "W0602", "heuristic"), "{:?}", findings(&p));
+    quiet(&prog("rule \"r\" { for i in 0..50 { x += i; } }"), "W0602");
+    // Waiting inside splits the work.
+    quiet(
+        &prog("rule \"r\" { for i in 0..5000 { x += i; wait(0.016); } }"),
+        "W0602",
+    );
+}
+
+// ------------------------------------------------------------------ W0603
+
+#[test]
+fn unconditional_recursion_without_a_wait_is_proven() {
+    let p = prog("#[subroutine] fn f() { x += 1; f(); }\nrule \"r\" { f(); }");
+    assert!(has(&p, "W0603", "proven"), "{:?}", findings(&p));
+    let stops =
+        prog("#[subroutine] fn f() { if x > 0 { x -= 1; f(); } }\nrule \"r\" { x = 5; f(); }");
+    quiet(&stops, "W0603");
+    let waits = prog("#[subroutine] fn f() { wait(1); x += 1; f(); }\nrule \"r\" { f(); }");
+    quiet(&waits, "W0603");
+}
+
+// ------------------------------------------------------------------ W0605, W0606
+
+#[test]
+fn texts_created_forever_and_never_destroyed_are_proven() {
+    let p = prog("rule \"r\" { loop { create_hud_text(all_players(), \"hi\"); wait(1); } }");
+    assert!(has(&p, "W0605", "proven"), "{:?}", findings(&p));
+    let destroyed = prog(
+        "rule \"r\" { loop { create_hud_text(all_players(), \"hi\"); wait(1); destroy_hud_text(last_text_id()); } }",
+    );
+    quiet(&destroyed, "W0605");
+    // Created once at the start: fine.
+    quiet(
+        &prog("rule \"r\" { create_hud_text(all_players(), \"hi\"); }"),
+        "W0605",
+    );
+}
+
+#[test]
+fn effects_created_in_a_repeating_rule_are_possible() {
+    let p = prog(
+        "rule \"r\" on died(team: All, player: All) { create_effect(all_players(), Effect::Sphere, Color::Red, event_player(), 1); }",
+    );
+    assert!(has(&p, "W0605", "possible"), "{:?}", findings(&p));
+    // A damage over time with a duration ends by itself.
+    quiet(
+        &prog(
+            "rule \"r\" on died(team: All, player: All) { start_damage_over_time(event_player(), null, 3, 10); }",
+        ),
+        "W0605",
+    );
+}
+
+#[test]
+fn more_texts_at_the_start_than_the_game_shows() {
+    let p = prog("rule \"r\" { for i in 0..200 { create_hud_text(all_players(), \"hi\"); } }");
+    assert!(has(&p, "W0606", "proven"), "{:?}", findings(&p));
+    quiet(
+        &prog("rule \"r\" { for i in 0..20 { create_hud_text(all_players(), \"hi\"); } }"),
+        "W0606",
+    );
+    // Twelve texts per player, twelve players.
+    let each = prog(
+        "rule \"r\" on each_player(team: All, player: All) { for i in 0..12 { create_hud_text(event_player(), \"hi\"); } }",
+    );
+    assert!(has(&each, "W0606", "possible"), "{:?}", findings(&each));
+}
+
+// ------------------------------------------------------------------ W0607
+
+#[test]
+fn an_array_that_only_grows() {
+    let a = "global log: Array<Number> = [];\n";
+    let p = format!("{a}rule \"r\" {{ loop {{ log.push(1); wait(1); }} }}");
+    assert!(has(&p, "W0607", "proven"), "{:?}", findings(&p));
+    let ev = format!("{a}rule \"r\" on died(team: All, player: All) {{ log.push(1); }}");
+    assert!(has(&ev, "W0607", "possible"), "{:?}", findings(&ev));
+    let reset = format!(
+        "{a}rule \"r\" {{ loop {{ log.push(1); wait(1); }} }}\nrule \"c\" on died(team: All, player: All) {{ log = []; }}"
+    );
+    quiet(&reset, "W0607");
+}
+
+// ------------------------------------------------------------------ W0608
+
+#[test]
+fn a_global_kept_across_a_wait_by_every_player() {
+    let p = prog(
+        "rule \"p\" on each_player(team: All, player: All) { n = 5; wait(1); small_message(all_players(), format!(\"{n}\")); }",
+    );
+    assert!(has(&p, "W0608", "possible"), "{:?}", findings(&p));
+    // A global rule has one instance: nothing to race with.
+    quiet(
+        &prog("rule \"g\" { n = 5; wait(1); small_message(all_players(), format!(\"{n}\")); }"),
+        "W0608",
+    );
+    // Read again only after writing again.
+    quiet(
+        &prog(
+            "rule \"p\" on each_player(team: All, player: All) { n = 5; wait(1); n = 6; small_message(all_players(), format!(\"{n}\")); }",
+        ),
+        "W0608",
+    );
+    // Compiler locals are the allocator's business.
+    quiet(
+        &prog(
+            "rule \"p\" on each_player(team: All, player: All) { let k = x; wait(1); small_message(all_players(), format!(\"{k}\")); }",
+        ),
+        "W0608",
+    );
+}
+
+#[test]
+fn another_rule_writing_the_global_is_a_heuristic() {
+    let p = prog(
+        "rule \"g\" { n = 5; wait(1); small_message(all_players(), format!(\"{n}\")); }\nrule \"h\" on died(team: All, player: All) { n = 1; }",
+    );
+    assert!(has(&p, "W0608", "heuristic"), "{:?}", findings(&p));
+}
+
+// ------------------------------------------------------------------ W0609
+
+#[test]
+fn a_condition_on_a_value_never_given_is_proven() {
+    let p = prog(
+        "rule \"a\" on died(team: All, player: All) { x = 1; }\nrule \"b\" when x == 3 { small_message(all_players(), \"never\"); }",
+    );
+    assert!(has(&p, "W0609", "proven"), "{:?}", findings(&p));
+    let can = prog(
+        "rule \"a\" on died(team: All, player: All) { x = 3; }\nrule \"b\" when x == 3 { small_message(all_players(), \"yes\"); }",
+    );
+    quiet(&can, "W0609");
+    let computed = prog(
+        "rule \"a\" on died(team: All, player: All) { x = n + 1; }\nrule \"b\" when x == 3 { small_message(all_players(), \"maybe\"); }",
+    );
+    quiet(&computed, "W0609");
+    // Two conditions that contradict each other's variable values.
+    let both = prog(
+        "rule \"a\" on died(team: All, player: All) { x = 1; n = 2; }\nrule \"b\" when x == 1 && n == 1 { small_message(all_players(), \"never\"); }",
+    );
+    assert!(has(&both, "W0609", "proven"), "{:?}", findings(&both));
+    // Number against bool compares as bool in game (check A11).
+    let truthy = prog(
+        "rule \"a\" on died(team: All, player: All) { x = 7; }\nrule \"b\" when x == true { small_message(all_players(), \"yes\"); }",
+    );
+    let _ = truthy;
+}
+
+// ------------------------------------------------------------------ W0604, W0611, W0612
+
+#[test]
+fn damage_in_a_damage_rule_feeds_itself() {
+    let p = prog(
+        "rule \"d\" on took_damage(team: All, player: All) { damage(event_player(), null, 1); }",
+    );
+    assert!(has(&p, "W0604", "possible"), "{:?}", findings(&p));
+    quiet(
+        &prog(
+            "rule \"d\" on took_damage(team: All, player: All) { heal(event_player(), null, 1); }",
+        ),
+        "W0604",
+    );
+}
+
+#[test]
+fn a_wait_in_a_damage_rule_drops_events() {
+    let p = prog("rule \"d\" on took_damage(team: All, player: All) { wait(1); x += 1; }");
+    assert!(has(&p, "W0611", "possible"), "{:?}", findings(&p));
+    quiet(
+        &prog("rule \"d\" on died(team: All, player: All) { wait(1); x += 1; }"),
+        "W0611",
+    );
+}
+
+// ------------------------------------------------------------------ the corpus
+
+/// Every example and behaviour program compiles with no proven finding:
+/// they are correct programs, so a proven finding there would be a false
+/// positive.
+#[test]
+fn correct_programs_have_no_proven_findings() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    for dir in [
+        "examples",
+        "crates/overrust-compiler/tests/behaviour",
+        "verify",
+    ] {
+        for e in std::fs::read_dir(root.join(dir)).expect("dir").flatten() {
+            let p = e.path();
+            if p.extension().is_some_and(|x| x == "ovr") {
+                files.push(p);
+            }
+        }
+    }
+    assert!(files.len() > 5);
+    for f in files {
+        let src = std::fs::read_to_string(&f).expect("read");
+        let mut sm = overrust_syntax::SourceMap::new();
+        let root = sm.add(f.to_string_lossy(), src);
+        let c = overrust_compiler::compile(
+            &mut sm,
+            root,
+            &overrust_compiler::FsLoader,
+            Options::default(),
+        );
+        let proven: Vec<_> = c
+            .diags
+            .list
+            .iter()
+            .filter(|d| d.confidence == Some("proven"))
+            .map(|d| (d.code, d.message.clone()))
+            .collect();
+        assert!(proven.is_empty(), "{}: {proven:?}", f.display());
+    }
+}

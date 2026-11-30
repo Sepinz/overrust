@@ -23,8 +23,8 @@
 
 mod chase;
 pub mod compare;
-mod eval;
-mod exec;
+pub(crate) mod eval;
+pub(crate) mod exec;
 pub mod scenario;
 mod script;
 mod strings;
@@ -631,6 +631,27 @@ pub fn eval_expr(prog: &Program, e: crate::ir::ExprId) -> Value {
     let cfg = Config::default();
     let mut sim = Sim::new(prog, &cfg);
     sim.eval(e, None)
+}
+
+/// The values of expressions with some variables set (the rest have
+/// their initial value), evaluated at tick 0 with player 0 as the event
+/// player: how the static analysis decides what a condition can be, with
+/// the simulator's own comparisons.
+pub fn eval_with(
+    prog: &Program,
+    exprs: &[crate::ir::ExprId],
+    vars: &[(crate::ir::VarScope, u16, Value)],
+) -> Vec<Value> {
+    let cfg = Config::default();
+    let mut sim = Sim::new(prog, &cfg);
+    let me = Value::Player(0);
+    for (scope, i, v) in vars {
+        match scope {
+            crate::ir::VarScope::Global => sim.set_global(*i, v.clone()),
+            crate::ir::VarScope::Player => sim.set_player_var(&me, *i, v.clone()),
+        }
+    }
+    exprs.iter().map(|&e| sim.eval(e, Some(0))).collect()
 }
 
 impl<'p> Sim<'p> {

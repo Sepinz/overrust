@@ -1,0 +1,297 @@
+//! Event feedback loops (W0604), waits that drop events (W0611), the
+//! `Start Rule` restart crash (W0612) and the start-of-game condition
+//! burst (W0613).
+
+use super::flow::Time;
+use super::resources::{Places, Runs};
+use super::{Confidence, Ctx, Finding};
+use crate::ir::{EventHeader, Expr};
+use crate::sim::exec::Ins;
+use overrust_catalog::{ActionId, catalog};
+
+/// Actions and the player events they fire in the game.
+const FIRES: &[(&str, &[&str])] = &[
+    ("damage", &["player_took_damage", "player_dealt_damage"]),
+    (
+        "start_damage_over_time",
+        &["player_took_damage", "player_dealt_damage"],
+    ),
+    (
+        "kill",
+        &[
+            "player_died",
+            "player_earned_elimination",
+            "player_dealt_final_blow",
+        ],
+    ),
+    ("heal", &["player_received_healing", "player_dealt_healing"]),
+    (
+        "start_heal_over_time",
+        &["player_received_healing", "player_dealt_healing"],
+    ),
+    (
+        "create_dummy_bot",
+        &["player_joined_match", "ongoing_each_player"],
+    ),
+];
+
+/// Events that come many times a second in a fight, where one instance
+/// per player means a wait drops the ones arriving meanwhile.
+const FREQUENT: &[&str] = &[
+    "player_took_damage",
+    "player_dealt_damage",
+    "player_received_healing",
+    "player_dealt_healing",
+];
+
+/// Rules that evaluate their conditions from the first tick: more than
+/// this at once is a community-reported cause of crashes at start.
+const START_CONDITIONS: f64 = 400.0;
+
+pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
+    let places = Places::new(cx);
+    feedback(cx, &places, out);
+    dropped(cx, out);
+    restart_crash(cx, &places, out);
+    start_burst(cx, out);
+}
+
+fn event_ident(cx: &Ctx<'_>, r: usize) -> Option<&'static str> {
+    match cx.p.rules[r].event {
+        EventHeader::Player { event, .. } | EventHeader::Global(event) => {
+            Some(catalog().event(event).ident)
+        }
+        EventHeader::Subroutine(_) => None,
+    }
+}
+
+/// For each rule (and the subroutines it calls), the firing actions in it.
+fn firing(
+    cx: &Ctx<'_>,
+    r: usize,
+    seen: &mut Vec<bool>,
+    out: &mut Vec<(usize, usize, &'static [&'static str])>,
+) {
+    if seen[r] {
+        return;
+    }
+    seen[r] = true;
+    let Some(b) = &cx.bodies[r] else { return };
+    let table: Vec<(ActionId, &'static [&'static str])> = FIRES
+        .iter()
+        .filter_map(|(a, e)| catalog().action_by_ident(a).map(|id| (id, *e)))
+        .collect();
+    for (pc, ins) in b.ins.iter().enumerate() {
+        let Ins::Act { id, args } = *ins else {
+            continue;
+        };
+        if let Some(&(_, evs)) = table.iter().find(|(a, _)| *a == id) {
+            out.push((r, pc, evs));
+        }
+        if (id == cx.a.call || id == cx.a.start_rule)
+            && let Some(t) = cx.sub_of(args)
+        {
+            firing(cx, t, seen, out);
+        }
+    }
+}
+
+fn feedback(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
+    let n = cx.p.rules.len();
+    // fires[r]: (where, events) of what rule r's run fires.
+    let mut fires = Vec::with_capacity(n);
+    for r in 0..n {
+        let mut list = Vec::new();
+        if places.runs[r] != Runs::Never && event_ident(cx, r).is_some() {
+            firing(cx, r, &mut vec![false; n], &mut list);
+        }
+        fires.push(list);
+    }
+    let listens = |r: usize, ev: &str| event_ident(cx, r) == Some(ev) && cx.bodies[r].is_some();
+    // Edges r -> t when r fires an event t runs on.
+    let edges = |r: usize| -> Vec<(usize, usize, usize, &'static str)> {
+        let mut e = Vec::new();
+        for &(wr, pc, evs) in &fires[r] {
+            for &ev in evs {
+                for t in 0..n {
+                    if listens(t, ev) {
+                        e.push((t, wr, pc, ev));
+                    }
+                }
+            }
+        }
+        e
+    };
+    let mut reported = vec![false; n];
+    for r in 0..n {
+        if reported[r] || fires[r].is_empty() || event_ident(cx, r) == Some("ongoing_global") {
+            continue;
+        }
+        // Is r reachable from itself?
+        let mut prev: Vec<Option<(usize, usize, usize, &'static str)>> = vec![None; n];
+        let mut work = vec![r];
+        let mut seen = vec![false; n];
+        let mut back = None;
+        'search: while let Some(x) = work.pop() {
+            for (t, wr, pc, ev) in edges(x) {
+                if t == r {
+                    back = Some((x, wr, pc, ev));
+                    break 'search;
+                }
+                if !seen[t] {
+                    seen[t] = true;
+                    prev[t] = Some((x, wr, pc, ev));
+                    work.push(t);
+                }
+            }
+        }
+        let Some((last, wr, pc, ev)) = back else {
+            continue;
+        };
+        let mut chain = vec![(last, wr, pc, ev)];
+        let mut x = last;
+        while x != r {
+            let Some(p) = prev[x] else { break };
+            chain.push(p);
+            x = p.0;
+        }
+        chain.reverse();
+        for c in &chain {
+            reported[c.0] = true;
+        }
+        let (_, wr0, pc0, ev0) = chain[0];
+        let pretty = |e: &str| {
+            catalog()
+                .events
+                .iter()
+                .find(|x| x.ident == e)
+                .map_or(e.to_string(), |x| x.wname.to_string())
+        };
+        let action = match cx.bodies[wr0].as_ref().map(|b| b.ins[pc0]) {
+            Some(Ins::Act { id, .. }) => catalog().action(id).wname,
+            _ => "this",
+        };
+        let msg = if chain.len() == 1 {
+            format!(
+                "`{action}` in a `{}` rule fires the rule's own event again",
+                pretty(ev0)
+            )
+        } else {
+            format!(
+                "`{action}` fires `{}`, whose rules lead back to this rule's event",
+                pretty(ev0)
+            )
+        };
+        let mut f = Finding::new("W0604", Confidence::Possible, r, cx.src(wr0, pc0), msg)
+            .note("each firing starts the rules again, so the events can feed each other every tick")
+            .help("guard the action with a condition the action itself makes false, or mark the events your own actions cause");
+        for &(t, wr, pc, ev) in &chain[1..] {
+            f = f.related(
+                wr,
+                cx.src(wr, pc),
+                format!("fires `{}` for rule `{}`", pretty(ev), cx.rule_name(t)),
+            );
+        }
+        out.push(f);
+    }
+}
+
+fn dropped(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
+    for (r, b) in cx.bodies.iter().enumerate() {
+        let Some(b) = b else { continue };
+        let Some(ev) = event_ident(cx, r) else {
+            continue;
+        };
+        if !FREQUENT.contains(&ev) {
+            continue;
+        }
+        let reached = b.g.reach(0, &|_| false);
+        let Some(pc) = (0..b.ins.len()).find(|&pc| reached[pc] && b.time[pc] != Time::Plain) else {
+            continue;
+        };
+        out.push(
+            Finding::new(
+                "W0611",
+                Confidence::Possible,
+                r,
+                cx.src(r, pc),
+                "a wait in a damage or healing rule: events for the same player that arrive while it waits are dropped".to_string(),
+            )
+            .note("each player runs one instance of an event rule at a time (community report)")
+            .help("move the waiting part into a subroutine started with `start_rule`, or record the event in a variable for another rule"),
+        );
+    }
+}
+
+fn restart_crash(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
+    for (r, b) in cx.bodies.iter().enumerate() {
+        let Some(b) = b else { continue };
+        for (pc, ins) in b.ins.iter().enumerate() {
+            let Ins::Act { id, args } = *ins else {
+                continue;
+            };
+            if id != cx.a.start_rule {
+                continue;
+            }
+            let restart = !matches!(
+                args.get(1).map(|&e| cx.p.expr(e)),
+                Some(Expr::Literal(_, 1))
+            );
+            let Some(t) = cx.sub_of(args) else { continue };
+            if !restart || !cx.sums[t].may_wait || places.at(r, pc) < Runs::Repeats {
+                continue;
+            }
+            out.push(
+                Finding::new(
+                    "W0612",
+                    Confidence::Heuristic,
+                    r,
+                    cx.src(r, pc),
+                    format!(
+                        "`Start Rule` restarts `{}`, which waits, from a place that runs repeatedly",
+                        cx.rule_name(t)
+                    ),
+                )
+                .note("restarting a waiting subroutine a few hundred times has been reported to crash the server")
+                .help("use `Do Nothing` when it is already running, or end it before starting it again"),
+            );
+        }
+    }
+}
+
+fn start_burst(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
+    let mut n = 0.0;
+    let mut first = None;
+    for (r, rule) in cx.p.rules.iter().enumerate() {
+        if cx.bodies[r].is_none() || rule.conditions.is_empty() {
+            continue;
+        }
+        let k = match event_ident(cx, r) {
+            Some("ongoing_global") => 1.0,
+            Some("ongoing_each_player") => f64::from(cx.o.players),
+            _ => continue,
+        };
+        n += k * rule.conditions.len() as f64;
+        first.get_or_insert(r);
+    }
+    if n > START_CONDITIONS
+        && let Some(r) = first
+    {
+        out.push(
+            Finding::new(
+                "W0613",
+                Confidence::Heuristic,
+                r,
+                crate::ir::Src::NONE,
+                format!(
+                    "{n:.0} rule conditions are checked from the first tick (with {} players)",
+                    cx.o.players
+                ),
+            )
+            .note("community reports put the risk of a crash at the start above 400 to 500")
+            .help(
+                "gate groups of rules behind one cheap condition that turns true after the start",
+            ),
+        );
+    }
+}

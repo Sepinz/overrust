@@ -183,6 +183,14 @@ fn run(args: &Args) -> ExitCode {
             }
         }
         Command::Stats => print_stats(&c, start.elapsed()),
+        Command::Analyze => {
+            print!("{}", analysis_summary(&c, &sm, args.opts.tick_budget));
+            if let Some(level) = args.deny
+                && denied(&c, level)
+            {
+                return ExitCode::FAILURE;
+            }
+        }
         Command::Cost => match cost::report(
             out,
             &rule_sources(&c, &sm),
@@ -393,6 +401,7 @@ fn from_ir(
             lines: Vec::new(),
             origins: Vec::new(),
             tests: Vec::new(),
+            analysis: Default::default(),
         };
     }
     let mut c = overrust_compiler::compile_program(prog, opts);
@@ -566,6 +575,56 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
         }
     }
     lines
+}
+
+/// Whether a finding is as sure as `level` or surer.
+fn denied(c: &Compilation, level: overrust_workshop::analysis::Confidence) -> bool {
+    use overrust_workshop::analysis::Confidence;
+    c.diags.list.iter().any(|d| {
+        d.confidence
+            .and_then(Confidence::parse)
+            .is_some_and(|k| k <= level)
+    })
+}
+
+/// `analyze`'s summary: findings by confidence, the heaviest stretches.
+fn analysis_summary(c: &Compilation, sm: &SourceMap, budget: f64) -> String {
+    use std::fmt::Write as _;
+    let mut s = String::new();
+    let count = |k: &str| {
+        c.diags
+            .list
+            .iter()
+            .filter(|d| d.confidence == Some(k))
+            .count()
+    };
+    let (p, m, h) = (count("proven"), count("possible"), count("heuristic"));
+    let _ = writeln!(
+        s,
+        "analysed {} rule{}: {p} proven, {m} possible, {h} heuristic finding{}",
+        c.analysis.rules,
+        plural(c.analysis.rules),
+        plural(p + m + h)
+    );
+    if c.analysis.stretches.is_empty() {
+        return s;
+    }
+    let _ = writeln!(
+        s,
+        "
+heaviest work between waits (units; W0602 above {budget}):"
+    );
+    for (rule, work, span) in c.analysis.stretches.iter().take(5) {
+        let at = json::position(sm, span.lo)
+            .map_or(String::new(), |(f, l, col)| format!("  {f}:{l}:{col}"));
+        let w = if work.is_finite() {
+            format!("{work:.0}")
+        } else {
+            "unbounded".to_string()
+        };
+        let _ = writeln!(s, "    {w:>9}  {rule}{at}");
+    }
+    s
 }
 
 fn plural(n: usize) -> &'static str {
@@ -815,6 +874,67 @@ mod tests {
         assert!(a.opts.experimental.outline);
         assert!(args("sim a.ovr --seconds 0").is_err());
         assert!(args("sim a.ovr --seconds x").is_err());
+    }
+
+    #[test]
+    fn parses_analyze() {
+        use overrust_workshop::analysis::Confidence;
+        let Ok(Parsed::Run(a)) = args("analyze a.ovr --all --deny possible --tick-budget 500")
+        else {
+            panic!()
+        };
+        assert_eq!(a.cmd, Command::Analyze);
+        assert_eq!(a.opts.analysis, overrust_compiler::analysis::Level::All);
+        assert_eq!(a.deny, Some(Confidence::Possible));
+        assert_eq!(a.opts.tick_budget, 500.0);
+        assert!(args("analyze a.ovr --deny sure").is_err());
+        assert!(args("analyze a.ovr --tick-budget -1").is_err());
+        assert!(args("compile a.ovr --all").is_err());
+        assert!(args("compile a.ovr --deny proven").is_err());
+        assert!(args("check a.ovr --tick-budget 100").is_ok());
+    }
+
+    #[test]
+    fn analyze_summarises_and_denies() {
+        use overrust_workshop::analysis::Confidence;
+        let src = "global n: Number = 0;
+                   rule \"spin\" {
+    loop { n += 1; }
+}
+                   rule \"heavy\" {
+    for i in 0..3000 { n += i; }
+}
+";
+        let opts = Options {
+            analysis: overrust_compiler::analysis::Level::All,
+            ..Options::default()
+        };
+        let mut sm = SourceMap::new();
+        let root = sm.add("a.ovr", src);
+        let c = compile(&mut sm, root, &FsLoader, opts);
+        let s = analysis_summary(&c, &sm, 2000.0);
+        assert!(
+            s.starts_with("analysed 2 rules: 1 proven, 0 possible, 1 heuristic findings"),
+            "{s}"
+        );
+        assert!(s.contains("unbounded  spin  a.ovr:3:5"), "{s}");
+        assert!(s.contains("heavy  a.ovr:6:5"), "{s}");
+        assert!(denied(&c, Confidence::Proven));
+        let json = c
+            .diags
+            .list
+            .iter()
+            .map(|d| json::diagnostic(d, &sm))
+            .collect::<Vec<_>>()
+            .join(
+                "
+",
+            );
+        assert!(
+            json.contains("\"severity\":\"note\",\"code\":\"W0602\""),
+            "{json}"
+        );
+        assert!(json.contains("\"confidence\":\"proven\""), "{json}");
     }
 
     #[test]

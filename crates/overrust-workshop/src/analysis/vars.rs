@@ -1,0 +1,385 @@
+//! Variables: values another rule changes during a wait (W0608), and
+//! conditions no value of their variables can satisfy (W0609).
+
+use super::facts::{self, EVENT, RANDOM, UNKNOWN, VARS, Var, WORLD};
+use super::flow::Time;
+use super::resources::{Places, Runs};
+use super::{Confidence, Ctx, Finding};
+use crate::ir::{EventHeader, Expr, ExprId, Src, VarScope};
+use crate::sim::eval::{Op, ops};
+use crate::sim::exec::Ins;
+use crate::sim::{Value, eval_with};
+
+pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
+    races(cx, out);
+    never_hold(cx, out);
+}
+
+// ---------------------------------------------------------------- W0608
+
+/// Rules several instances of which can run at once: player events run
+/// one instance per player, and so do the subroutines they call or start.
+fn multi_instance(cx: &Ctx<'_>) -> Vec<bool> {
+    let n = cx.p.rules.len();
+    let mut multi: Vec<bool> =
+        cx.p.rules
+            .iter()
+            .map(|r| matches!(r.event, EventHeader::Player { .. }))
+            .collect();
+    for _ in 0..n.min(256) {
+        let mut changed = false;
+        for r in 0..n {
+            if !multi[r] {
+                continue;
+            }
+            let Some(b) = &cx.bodies[r] else { continue };
+            for ins in &b.ins {
+                if let Ins::Act { id, args } = *ins
+                    && (id == cx.a.call || id == cx.a.start_rule)
+                    && let Some(t) = cx.sub_of(args)
+                    && !multi[t]
+                {
+                    multi[t] = true;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    multi
+}
+
+/// Global variables as a bitset (indices under 128).
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct State {
+    /// Written by this run, and a wait has passed since.
+    carried: u128,
+    /// Written by this run since the last wait.
+    fresh: u128,
+}
+
+fn bits(vars: &[Var]) -> u128 {
+    vars.iter()
+        .filter(|v| v.0 == VarScope::Global && v.1 < 128)
+        .fold(0, |acc, v| acc | 1u128 << v.1)
+}
+
+fn races(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
+    let multi = multi_instance(cx);
+    let places = Places::new(cx);
+    // Which rules (not subroutines: their writes count for their callers)
+    // write each global variable.
+    let n = cx.p.rules.len();
+    let mut writers: Vec<u128> = vec![0; n];
+    for (r, (body, w)) in cx.bodies.iter().zip(writers.iter_mut()).enumerate() {
+        let Some(b) = body else { continue };
+        if matches!(cx.p.rules[r].event, EventHeader::Subroutine(_)) {
+            continue;
+        }
+        // Writes in the first tick of a rule that runs once (setup, the
+        // initializer) are over before any other rule's wait ends.
+        let first_tick = b.g.reach(0, &|x| b.time[x] != Time::Plain);
+        for (pc, &early) in first_tick.iter().enumerate().take(b.ins.len()) {
+            if early && places.at(r, pc) == Runs::Once && b.time[pc] == Time::Plain {
+                continue;
+            }
+            *w |= bits(&cx.effect(r, pc).1);
+        }
+    }
+    for (r, body) in cx.bodies.iter().enumerate() {
+        let Some(b) = body else { continue };
+        let len = b.ins.len();
+        let effects: Vec<(u128, u128)> = (0..len)
+            .map(|pc| {
+                let (rd, wr, _) = cx.effect(r, pc);
+                let (mut rd, wr) = (bits(&rd), bits(&wr));
+                // `Modify` reads its variable and writes it at once: it
+                // works on the current value, not on a remembered one.
+                if let Ins::Act { id, args } = b.ins[pc]
+                    && (id == cx.a.mod_gv || id == cx.a.mod_pv)
+                {
+                    let mut own = Vec::new();
+                    facts::writes(cx.p, args, &mut own);
+                    rd &= !bits(&own);
+                }
+                (rd, wr)
+            })
+            .collect();
+        let mut state: Vec<Option<State>> = vec![None; len + 1];
+        state[0] = Some(State::default());
+        let mut work = vec![0usize];
+        let mut hazard: Vec<(u16, usize)> = Vec::new();
+        let mut flagged = 0u128;
+        while let Some(pc) = work.pop() {
+            let Some(mut s) = state[pc] else { continue };
+            if pc < len {
+                let (rd, wr) = effects[pc];
+                let hit = rd & s.carried & !flagged;
+                if hit != 0 {
+                    for v in 0..128u16 {
+                        if hit >> v & 1 == 1 {
+                            hazard.push((v, pc));
+                        }
+                    }
+                    flagged |= hit;
+                }
+                s.carried &= !wr;
+                s.fresh |= wr;
+                match b.time[pc] {
+                    Time::Yield => {
+                        s.carried |= s.fresh;
+                        s.fresh = 0;
+                    }
+                    Time::Maybe => s.carried |= s.fresh,
+                    Time::Plain => {}
+                }
+            }
+            for &t in &b.g.succ[pc] {
+                let t = t as usize;
+                let merged = match state[t] {
+                    None => s,
+                    Some(o) => State {
+                        carried: o.carried | s.carried,
+                        fresh: o.fresh | s.fresh,
+                    },
+                };
+                if state[t] != Some(merged) {
+                    state[t] = Some(merged);
+                    work.push(t);
+                }
+            }
+        }
+        for (v, pc) in hazard {
+            let var = (VarScope::Global, v);
+            if !cx.is_user_var(var) {
+                continue;
+            }
+            let others: Vec<usize> = (0..n)
+                .filter(|&t| t != r && writers[t] >> v & 1 == 1)
+                .collect();
+            let (conf, why) = if multi[r] {
+                (
+                    Confidence::Possible,
+                    "every player runs this rule, and another player's run can change it meanwhile"
+                        .to_string(),
+                )
+            } else if let Some(&t) = others.first() {
+                (
+                    Confidence::Heuristic,
+                    format!("rule `{}` can change it meanwhile", cx.rule_name(t)),
+                )
+            } else {
+                continue;
+            };
+            let name = cx.var_name(var);
+            let mut f = Finding::new(
+                "W0608",
+                conf,
+                r,
+                cx.src(r, pc),
+                format!("`{name}` is read here after a wait, expecting the value this rule gave it before the wait"),
+            )
+            .note(why)
+            .help(if multi[r] {
+                format!("use a player variable (`Event Player.{}`) for a value each player keeps", short(&name))
+            } else {
+                "read the value again after the wait, or keep it in a variable only this rule writes".to_string()
+            });
+            for &t in others.iter().take(3) {
+                f = f.related(t, Src::NONE, format!("`{}` writes it", cx.rule_name(t)));
+            }
+            out.push(f);
+        }
+    }
+}
+
+fn short(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
+}
+
+// ---------------------------------------------------------------- W0609
+
+/// The values each variable can have, when every write of it is a
+/// constant; `None` once a write is not.
+struct Values {
+    known: Vec<(Var, Vec<Value>)>,
+    unknown: Vec<Var>,
+}
+
+impl Values {
+    fn get(&self, v: Var) -> Option<&[Value]> {
+        if self.unknown.contains(&v) {
+            return None;
+        }
+        Some(
+            self.known
+                .iter()
+                .find(|(k, _)| *k == v)
+                .map_or(&[][..], |(_, vals)| vals.as_slice()),
+        )
+    }
+
+    fn add(&mut self, v: Var, val: Option<Value>) {
+        if self.unknown.contains(&v) {
+            return;
+        }
+        let Some(val) = val else {
+            self.unknown.push(v);
+            return;
+        };
+        match self.known.iter_mut().find(|(k, _)| *k == v) {
+            Some((_, list)) => {
+                if !list.iter().any(|x| x.same(&val)) {
+                    list.push(val);
+                }
+                if list.len() > 16 {
+                    self.unknown.push(v);
+                }
+            }
+            None => self.known.push((v, vec![val])),
+        }
+    }
+}
+
+/// A constant: no variables, game state, randomness, event or settings.
+fn constant(cx: &Ctx<'_>, e: ExprId) -> bool {
+    cx.f.flags(e) & (RANDOM | WORLD | VARS | EVENT | UNKNOWN) == 0
+}
+
+fn values(cx: &Ctx<'_>) -> Values {
+    let mut vals = Values {
+        known: Vec::new(),
+        unknown: Vec::new(),
+    };
+    for b in cx.bodies.iter().flatten() {
+        for ins in &b.ins {
+            match *ins {
+                Ins::For { player, var, .. } => {
+                    let scope = if player.is_some() {
+                        VarScope::Player
+                    } else {
+                        VarScope::Global
+                    };
+                    vals.add((scope, var.0), None);
+                }
+                Ins::Act { id, args } => {
+                    let mut w = Vec::new();
+                    facts::writes(cx.p, args, &mut w);
+                    for v in w {
+                        let set = id == cx.a.set_gv || id == cx.a.set_pv;
+                        let value = args.last().copied().filter(|&e| set && constant(cx, e));
+                        let val = value.map(|e| crate::sim::eval_expr(cx.p, e));
+                        vals.add(v, val);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    vals
+}
+
+/// Conditions the value-set check can decide: variables, constants and
+/// the event player only.
+fn decidable(cx: &Ctx<'_>, e: ExprId) -> bool {
+    let table = ops();
+    let mut stack = vec![e];
+    while let Some(e) = stack.pop() {
+        match cx.p.expr(e) {
+            Expr::Value(v, args) => {
+                let fl = cx.f.flags(e);
+                if fl & (RANDOM | WORLD | UNKNOWN) != 0 {
+                    return false;
+                }
+                let op = table[v.0 as usize];
+                if fl & EVENT != 0 && matches!(op, Op::EventValue(_) | Op::Role(_)) {
+                    return false;
+                }
+                stack.extend(args.iter().copied());
+            }
+            Expr::Player(p, _) => stack.push(*p),
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Most combinations of variable values tried for one rule.
+const COMBINATIONS: usize = 512;
+
+fn never_hold(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
+    let vals = values(cx);
+    for (r, rule) in cx.p.rules.iter().enumerate() {
+        if cx.bodies[r].is_none() || rule.conditions.is_empty() {
+            continue;
+        }
+        if !rule.conditions.iter().all(|&c| decidable(cx, c)) {
+            continue;
+        }
+        let mut vars = Vec::new();
+        for &c in &rule.conditions {
+            facts::reads(cx.p, c, &mut vars);
+        }
+        vars.sort_unstable();
+        vars.dedup();
+        let Some(sets) = vars
+            .iter()
+            .map(|&v| vals.get(v).map(|s| (v, s)))
+            .collect::<Option<Vec<_>>>()
+        else {
+            continue;
+        };
+        // Each variable is unset (its initial value) or one of its values.
+        let total = sets
+            .iter()
+            .try_fold(1usize, |acc, (_, s)| acc.checked_mul(s.len() + 1));
+        if total.is_none_or(|t| t > COMBINATIONS) {
+            continue;
+        }
+        let total = total.unwrap_or(1);
+        let mut possible = false;
+        for k in 0..total {
+            let mut set = Vec::new();
+            let mut rest = k;
+            for (v, s) in &sets {
+                let pick = rest % (s.len() + 1);
+                rest /= s.len() + 1;
+                if pick > 0 {
+                    set.push((v.0, v.1, s[pick - 1].clone()));
+                }
+            }
+            let results = eval_with(cx.p, &rule.conditions, &set);
+            if results.iter().all(Value::truthy) {
+                possible = true;
+                break;
+            }
+        }
+        if possible {
+            continue;
+        }
+        let mut f = Finding::new(
+            "W0609",
+            Confidence::Proven,
+            r,
+            Src::NONE,
+            "this rule's conditions can never all hold: the rule never runs".to_string(),
+        );
+        if sets.is_empty() {
+            f = f.note("its conditions are false whatever happens");
+        }
+        for (v, s) in &sets {
+            let mut shown: Vec<String> = vec!["its initial value (0)".to_string()];
+            shown.extend(s.iter().map(|x| x.to_string()));
+            f = f.note(format!(
+                "`{}` is only ever {} (every action that sets it sets a constant)",
+                cx.var_name(*v),
+                shown.join(", ")
+            ));
+        }
+        out.push(
+            f.help("check the values the program gives these variables against the conditions"),
+        );
+    }
+}

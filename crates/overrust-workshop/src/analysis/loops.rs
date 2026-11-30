@@ -1,0 +1,429 @@
+//! Loops that never wait (W0601), recursion that never waits (W0603) and
+//! `For` loops over a chased variable (W0614).
+
+use super::facts::{self, RANDOM, Var, WORLD};
+use super::flow::Time;
+use super::{Body, Confidence, Ctx, Finding};
+use crate::ir::{Expr, ExprId, VarScope};
+use crate::sim::exec::Ins;
+
+pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
+    for r in 0..cx.bodies.len() {
+        if cx.bodies[r].is_some() {
+            waitless_loops(cx, r, out);
+        }
+    }
+    recursion(cx, out);
+    chased_for(cx, out);
+}
+
+/// The reads, writes and world actions of a set of nodes.
+struct Region {
+    writes: Vec<Var>,
+    world: bool,
+}
+
+fn region(cx: &Ctx<'_>, r: usize, nodes: impl Iterator<Item = usize>) -> Region {
+    let mut writes = Vec::new();
+    let mut world = false;
+    for pc in nodes {
+        let (_, w, wo) = cx.effect(r, pc);
+        writes.extend(w);
+        world |= wo;
+    }
+    writes.sort_unstable();
+    writes.dedup();
+    Region { writes, world }
+}
+
+/// `e` has the same value every time it is evaluated inside a stretch of
+/// actions that does `reg`: within a tick nothing else runs (D8), so only
+/// the stretch itself can change what `e` reads.
+fn invariant(cx: &Ctx<'_>, e: ExprId, reg: &Region) -> bool {
+    let fl = cx.f.flags(e);
+    if fl & RANDOM != 0 || (fl & WORLD != 0 && reg.world) {
+        return false;
+    }
+    let mut rd = Vec::new();
+    facts::reads(cx.p, e, &mut rd);
+    !rd.iter().any(|v| reg.writes.binary_search(v).is_ok())
+}
+
+/// `For` loops whose trip count is fixed when they start: a constant
+/// non-zero step, a stop the body cannot change, a variable only the loop
+/// writes. Returns their `End` positions.
+pub(super) fn bounded_fors(cx: &Ctx<'_>, r: usize, b: &Body<'_>) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for &(end, h) in &b.g.for_backs {
+        let Ins::For {
+            player,
+            var,
+            stop,
+            step,
+            ..
+        } = b.ins[h]
+        else {
+            continue;
+        };
+        let constant_step = matches!(cx.p.expr(step), Expr::Num(s) if *s != 0.0);
+        if !constant_step {
+            continue;
+        }
+        let body = region(cx, r, h + 1..end);
+        let scope = if player.is_some() {
+            VarScope::Player
+        } else {
+            VarScope::Global
+        };
+        if body.writes.binary_search(&(scope, var.0)).is_ok() {
+            continue;
+        }
+        if invariant(cx, stop, &body) {
+            out.push((end, h));
+        }
+    }
+    out
+}
+
+/// The expressions that decide where a branching node goes; `false` when
+/// something other than an expression decides (a loop variable the node
+/// itself changes). A bounded `For` (see [`bounded_fors`]) runs the same
+/// number of times whenever its start, stop and step are the same, so its
+/// head and `End` are decided by those.
+fn decisions(
+    cx: &Ctx<'_>,
+    r: usize,
+    b: &Body<'_>,
+    bounded: &[(usize, usize)],
+    pc: usize,
+    out: &mut Vec<ExprId>,
+) -> bool {
+    let a = cx.a;
+    let for_head = |h: usize| bounded.iter().any(|&(_, bh)| bh == h);
+    match b.ins[pc] {
+        Ins::If { cond, next } => {
+            out.push(cond);
+            let mut at = next;
+            while let Some(Ins::ElseIf { cond, next, .. }) = b.ins.get(at) {
+                out.push(*cond);
+                at = *next;
+            }
+        }
+        Ins::While { cond, .. } => out.push(cond),
+        Ins::For {
+            player,
+            stop,
+            step,
+            start,
+            ..
+        } => {
+            out.extend([start, stop, step]);
+            out.extend(player);
+            return for_head(pc);
+        }
+        Ins::End { back: Some(h) } => {
+            if let Ins::For {
+                player,
+                stop,
+                step,
+                start,
+                ..
+            } = b.ins[h]
+            {
+                out.extend([start, stop, step]);
+                out.extend(player);
+                return for_head(h);
+            }
+        }
+        Ins::Act { id, args } => {
+            if id == a.loop_if || id == a.abort_if || id == a.skip_if {
+                out.extend(args.iter().take(2).copied());
+            } else if id == a.skip {
+                out.extend(args.first().copied());
+            } else if id == a.loop_if_false
+                || id == a.loop_if_true
+                || id == a.abort_if_false
+                || id == a.abort_if_true
+            {
+                // The rule's conditions; a subroutine's are its caller's.
+                let rule = &cx.p.rules[r];
+                if matches!(rule.event, crate::ir::EventHeader::Subroutine(_)) {
+                    return false;
+                }
+                out.extend(rule.conditions.iter().copied());
+            }
+        }
+        _ => {}
+    }
+    true
+}
+
+fn waitless_loops(cx: &Ctx<'_>, r: usize, out: &mut Vec<Finding>) {
+    let Some(b) = &cx.bodies[r] else { return };
+    let bounded = bounded_fors(cx, r, b);
+    let keep = |v: usize, w: usize| {
+        b.time[v] != Time::Yield && !bounded.iter().any(|&(e, h)| e == v && w == h + 1)
+    };
+    let cycles = b.g.cycles(&keep);
+    if cycles.is_empty() {
+        return;
+    }
+    let reached = b.g.reach(0, &|_| false);
+    for c in cycles {
+        if !reached[c[0]] {
+            continue;
+        }
+        let inside = |x: usize| c.binary_search(&x).is_ok();
+        let maybe = c.iter().any(|&x| b.time[x] == Time::Maybe);
+        let exits = c
+            .iter()
+            .any(|&x| b.g.succ[x].iter().any(|&y| !inside(y as usize)));
+        let reg = region(cx, r, c.iter().copied());
+        let mut decided = Vec::new();
+        let mut fixed = true;
+        for &x in &c {
+            if b.g.succ[x].len() > 1 {
+                fixed &= decisions(cx, r, b, &bounded, x, &mut decided);
+            }
+        }
+        let invariant_exit = fixed && decided.iter().all(|&e| invariant(cx, e, &reg));
+        // Whether a `Wait Until` or a call that may wait does so can depend
+        // on what the loop changes: then the loop may well wait in time.
+        let maybe_varies = c
+            .iter()
+            .any(|&x| b.time[x] == Time::Maybe && !wait_invariant(cx, b, x, &reg));
+        // The loop's head: the target of its first back edge.
+        let (from, head) = c
+            .iter()
+            .flat_map(|&x| b.g.succ[x].iter().map(move |&y| (x, y as usize)))
+            .filter(|&(x, y)| y <= x && inside(y) && keep(x, y))
+            .min_by_key(|&(_, y)| y)
+            .unwrap_or((c[0], c[0]));
+        let at = if head == 0 && matches!(b.ins.get(from), Some(Ins::Act { .. })) {
+            cx.src(r, from)
+        } else {
+            cx.src(r, head)
+        };
+        let conf = if (exits && !invariant_exit) || maybe_varies {
+            Confidence::Heuristic
+        } else if maybe {
+            Confidence::Possible
+        } else {
+            Confidence::Proven
+        };
+        let msg = if !exits {
+            "this loop never waits and never ends".to_string()
+        } else if invariant_exit {
+            "this loop never waits, and nothing in it changes what decides whether it ends"
+                .to_string()
+        } else {
+            "this loop never waits, and how often it runs depends on values it changes".to_string()
+        };
+        let mut f = Finding::new("W0601", conf, r, at, msg).note(
+            "the game shuts the server down when a rule runs without end in one tick \
+             (no other rule runs until it waits)",
+        );
+        if exits && invariant_exit {
+            let mut vars = Vec::new();
+            for &e in &decided {
+                facts::reads(cx.p, e, &mut vars);
+            }
+            vars.sort_unstable();
+            vars.dedup();
+            let names: Vec<String> = vars
+                .iter()
+                .map(|&v| format!("`{}`", cx.var_name(v)))
+                .collect();
+            f = f.note(if names.is_empty() {
+                "once it runs, it runs forever".to_string()
+            } else {
+                format!(
+                    "once it runs, it runs forever: it ends on {}, which nothing in the loop changes",
+                    names.join(", ")
+                )
+            });
+        }
+        if maybe {
+            f = f.note("unless a `Wait Until` or a called subroutine in it waits");
+        }
+        f = f.help(
+            "wait inside the loop (`wait(0.016)` is one tick), or change what ends it inside it",
+        );
+        out.push(f);
+    }
+}
+
+/// Whether a node that may wait decides so the same way however often a
+/// stretch doing `reg` runs.
+fn wait_invariant(cx: &Ctx<'_>, b: &Body<'_>, pc: usize, reg: &Region) -> bool {
+    let Some(Ins::Act { id, args }) = b.ins.get(pc).copied() else {
+        return true;
+    };
+    if id == cx.a.wait_until {
+        return args.first().is_none_or(|&e| invariant(cx, e, reg));
+    }
+    if id == cx.a.call
+        && let Some(t) = cx.sub_of(args)
+    {
+        let s = &cx.sums[t];
+        return !s.reads.iter().any(|v| reg.writes.binary_search(v).is_ok());
+    }
+    true
+}
+
+/// Subroutines that call each other in a cycle without waiting, on every
+/// path: the calls nest without end.
+fn recursion(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
+    // calls[s]: (callee, call node) for calls a subroutine certainly makes
+    // before it can wait.
+    let n = cx.bodies.len();
+    let mut calls: Vec<Vec<(usize, usize)>> = vec![Vec::new(); n];
+    for (s, body) in cx.bodies.iter().enumerate() {
+        let Some(b) = body else { continue };
+        if !matches!(cx.p.rules[s].event, crate::ir::EventHeader::Subroutine(_)) {
+            continue;
+        }
+        for (pc, ins) in b.ins.iter().enumerate() {
+            let Ins::Act { id, args } = *ins else {
+                continue;
+            };
+            if id != cx.a.call {
+                continue;
+            }
+            let Some(t) = cx.sub_of(args) else { continue };
+            // Every path from the start reaches this call, and none waits
+            // first.
+            let seen = b.g.reach(0, &|x| x == pc || b.time[x] != Time::Plain);
+            let early = (0..seen.len()).any(|x| seen[x] && x != pc && b.time[x] != Time::Plain);
+            if !seen[b.g.end()] && !early {
+                calls[s].push((t, pc));
+            }
+        }
+    }
+    let mut reported = vec![false; n];
+    for s in 0..n {
+        if reported[s] || calls[s].is_empty() {
+            continue;
+        }
+        // A path from s back to s along certain calls.
+        let mut prev: Vec<Option<(usize, usize)>> = vec![None; n];
+        let mut work = vec![s];
+        let mut seen = vec![false; n];
+        let mut found = None;
+        'search: while let Some(x) = work.pop() {
+            for &(t, pc) in &calls[x] {
+                if t == s {
+                    found = Some((x, pc));
+                    break 'search;
+                }
+                if !seen[t] {
+                    seen[t] = true;
+                    prev[t] = Some((x, pc));
+                    work.push(t);
+                }
+            }
+        }
+        let Some((last, pc)) = found else { continue };
+        let mut chain = vec![(last, pc)];
+        let mut x = last;
+        while x != s {
+            let Some((p, ppc)) = prev[x] else { break };
+            chain.push((p, ppc));
+            x = p;
+        }
+        chain.reverse();
+        for &(m, _) in &chain {
+            reported[m] = true;
+        }
+        let names: Vec<String> = chain
+            .iter()
+            .map(|&(m, _)| format!("`{}`", cx.rule_name(m)))
+            .collect();
+        let (first, at) = chain[0];
+        let msg = if chain.len() == 1 {
+            format!(
+                "subroutine `{}` calls itself before it can wait",
+                cx.rule_name(first)
+            )
+        } else {
+            format!(
+                "subroutines {} call each other in a cycle before any of them can wait",
+                names.join(", ")
+            )
+        };
+        let mut f = Finding::new("W0603", Confidence::Proven, first, cx.src(first, at), msg)
+            .note("every call nests inside the last, without end, in one tick")
+            .note("the game's call depth limit is not known (check C6); the simulator stops at 64")
+            .help("stop the recursion with a condition, or wait before the call");
+        for &(m, cpc) in &chain[1..] {
+            f = f.related(m, cx.src(m, cpc), "calls on from here");
+        }
+        out.push(f);
+    }
+}
+
+/// A `For` loop over a variable some chase action names does not run
+/// (community report).
+fn chased_for(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
+    let mut chased: Vec<Var> = Vec::new();
+    // Disabled rules count too: the report says the chase need only exist.
+    for rule in &cx.p.rules {
+        collect_chases(cx, &rule.actions, &mut chased);
+    }
+    if chased.is_empty() {
+        return;
+    }
+    for (r, b) in cx.bodies.iter().enumerate() {
+        let Some(b) = b else { continue };
+        for (pc, ins) in b.ins.iter().enumerate() {
+            if let Ins::For { player, var, .. } = *ins {
+                let scope = if player.is_some() {
+                    VarScope::Player
+                } else {
+                    VarScope::Global
+                };
+                if chased.contains(&(scope, var.0)) {
+                    out.push(
+                        Finding::new(
+                            "W0614",
+                            Confidence::Possible,
+                            r,
+                            cx.src(r, pc),
+                            format!(
+                                "this loop's variable `{}` is chased elsewhere: the game does not run such a loop",
+                                cx.var_name((scope, var.0))
+                            ),
+                        )
+                        .note("a community report (not yet checked in game): a `For` loop whose variable any chase action names, even in a disabled rule, does not run")
+                        .help("give the loop a variable of its own"),
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn collect_chases(cx: &Ctx<'_>, stmts: &[crate::ir::Stmt], out: &mut Vec<Var>) {
+    use crate::ir::Stmt;
+    for s in stmts {
+        match s {
+            Stmt::Action { id, args, .. } => {
+                if cx.a.chases.contains(id) {
+                    facts::writes(cx.p, args, out);
+                }
+            }
+            Stmt::If {
+                then, elifs, els, ..
+            } => {
+                collect_chases(cx, then, out);
+                for (_, b) in elifs {
+                    collect_chases(cx, b, out);
+                }
+                if let Some(b) = els {
+                    collect_chases(cx, b, out);
+                }
+            }
+            Stmt::While { body, .. } | Stmt::For { body, .. } => collect_chases(cx, body, out),
+        }
+    }
+}

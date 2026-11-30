@@ -160,6 +160,8 @@ rule "probe: interact" on each_player(team: All, player: All) when is_dummy_bot(
 }
 
 // T13: a rule busy with a `wait` when the second of two damages arrives.
+// The wait is the point: W0611 warns of exactly this.
+#[allow(W0611)]
 rule "probe: busy" on took_damage(team: All, player: All) when event_player() == bot {
     b_busy += 1;
     wait(1);

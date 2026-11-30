@@ -15,15 +15,6 @@ warning[W0108]: unused variable `x`
   |
   = help: it is never read; remove it, or name it `_x` if that is deliberate
 
-warning[W0101]: loop body never waits
- --> recursion.err.ovr:4:5
-  |
-4 |     while true { }
-  |     ^^^^^^^^^^^^^^
-  |
-  = note: a Workshop loop that runs many iterations without `wait()` can crash the server
-  = help: add `wait(0.016)` if the loop may iterate more than a few hundred times
-
 warning[W0108]: unused variable `y`
  --> recursion.err.ovr:3:9
   |

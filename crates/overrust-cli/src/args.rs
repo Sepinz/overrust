@@ -13,6 +13,7 @@ pub(crate) enum Command {
     Cost,
     Explain,
     Test,
+    Analyze,
 }
 
 impl Command {
@@ -25,6 +26,7 @@ impl Command {
             Command::Cost => "cost",
             Command::Explain => "explain",
             Command::Test => "test",
+            Command::Analyze => "analyze",
         }
     }
 }
@@ -52,6 +54,8 @@ pub(crate) struct Args {
     pub(crate) ignored: bool,
     /// `--junit FILE`: also write a JUnit XML report.
     pub(crate) junit: Option<PathBuf>,
+    /// `--deny LEVEL`: `analyze` fails on a finding this sure or surer.
+    pub(crate) deny: Option<overrust_workshop::analysis::Confidence>,
 }
 
 #[derive(Debug)]
@@ -226,6 +230,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut seed = None;
     let mut ignored = false;
     let mut junit = None;
+    let mut deny = None;
     let mut help = false;
     // Options only some commands take, kept to report on the others.
     let mut only: Vec<(&str, &[Command])> = Vec::new();
@@ -325,6 +330,30 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 junit = Some(PathBuf::from(o));
                 only.push(("--junit", &[Command::Test]));
             }
+            "--all" => {
+                opts.analysis = overrust_compiler::analysis::Level::All;
+                only.push(("--all", &[Command::Analyze]));
+            }
+            "--deny" => {
+                let v = it
+                    .next()
+                    .ok_or("`--deny` needs proven, possible or heuristic")?;
+                deny = Some(
+                    overrust_workshop::analysis::Confidence::parse(&v).ok_or_else(|| {
+                        format!("`--deny` takes proven, possible or heuristic, not `{v}`")
+                    })?,
+                );
+                only.push(("--deny", &[Command::Analyze]));
+            }
+            "--tick-budget" => {
+                let v = it.next().ok_or("`--tick-budget` needs a number")?;
+                opts.tick_budget = v
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|s| *s > 0.0 && s.is_finite())
+                    .ok_or_else(|| format!("`--tick-budget` needs a positive number, not `{v}`"))?;
+                only.push(("--tick-budget", &[Command::Analyze, Command::Check]));
+            }
             "--experimental" => {
                 let list = it
                     .next()
@@ -364,6 +393,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     "cost" => Command::Cost,
                     "explain" => Command::Explain,
                     "test" => Command::Test,
+                    "analyze" | "analyse" => Command::Analyze,
                     other => {
                         return Err(format!("unknown command `{other}` (try `overrust --help`)"));
                     }
@@ -402,6 +432,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         seed,
         ignored,
         junit,
+        deny,
     }))
 }
 
