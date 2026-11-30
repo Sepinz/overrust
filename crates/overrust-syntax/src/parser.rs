@@ -866,8 +866,10 @@ impl<'a> Parser<'a> {
                 };
                 self.expect(Tok::KwIn);
                 let iter = self.parse_head();
+                // The step is followed by the body too: `step n {}` is not
+                // a struct literal.
                 let step = if self.eat(Tok::KwStep) {
-                    Some(self.parse_expr())
+                    Some(self.parse_head())
                 } else {
                     None
                 };
@@ -1640,6 +1642,7 @@ mod tests {
                 x[0] += 1;
                 for i in 0..10 step 2 { if i == 3 { continue; } else if i > 5 { break; } else { wait(); } }
                 for p in all_players() { p.money = 0; }
+                for i in 0..10 step n {}
                 while true { loop { return; } }
                 let y = if x[0] > 1 { 2 } else { 3 };
                 let ps = all_players().filter(|p| p.is_alive());

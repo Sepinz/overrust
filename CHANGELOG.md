@@ -61,6 +61,9 @@ version may change the language.
   was read after the body's calls; `pts[i].method()` with `&self` read
   the element at the `i` the body had changed; and `for p in pts` saw
   the body's writes, pushes and `&mut self` calls. All now follow Rust.
+* **`for i in 0..n step k {}` did not parse**: `k {}` was read as a struct
+  literal. The step, like the range, cannot be a bare struct literal.
+  Found by the mutation fuzzer through a decompiled program.
 
 ## [0.3.0] - 2026-11-30
 
