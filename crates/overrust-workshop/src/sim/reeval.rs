@@ -230,4 +230,62 @@ mod tests {
         assert_eq!(parts("None"), Some(0));
         assert_eq!(parts("Direction and Turn Rate"), None);
     }
+
+    /// Each part covers the parameters the Workshop names for it, read
+    /// from the catalog's parameter names rather than from this table: a
+    /// wrong index here would otherwise pass the simulator, which uses the
+    /// same table. Where a part covers more than its own name (an in-world
+    /// text's scale, a progress bar's sort order, a beam's radius), the
+    /// extra parameter is listed: covering more only keeps re-evaluation.
+    #[test]
+    fn each_part_covers_the_parameters_named_for_it() {
+        let c = catalog();
+        let names = |ident: &str| -> Vec<&str> {
+            let f = c.action(c.must_action(ident));
+            f.params.iter().map(|p| p.name).collect()
+        };
+        let mut seen = Vec::new();
+        for &(ident, _, cover) in CREATIONS {
+            let n = names(ident);
+            for &(part, idx) in cover {
+                for &i in idx {
+                    let name = n[i];
+                    let ok = match part {
+                        VISIBLE_TO => name == "visible_to",
+                        STRING => ["header", "subheader", "text", "string"]
+                            .iter()
+                            .any(|k| name.contains(k)),
+                        SORT_ORDER => name == "sort_order",
+                        COLOR => name.contains("color"),
+                        POSITION => ["position", "scale", "start", "end"]
+                            .iter()
+                            .any(|k| name.contains(k)),
+                        RADIUS => name == "radius" || ident == "create_beam_effect",
+                        VALUES => {
+                            name.contains("value")
+                                || name.contains("percent")
+                                || name.contains("text")
+                                || name == "sort_order"
+                        }
+                        _ => false,
+                    };
+                    assert!(
+                        ok,
+                        "{ident}: part {part} covers parameter {i} `{name}`: {n:?}"
+                    );
+                    seen.push(format!("{ident} {part} {name}"));
+                }
+            }
+            // Every colour, position and visibility parameter is covered.
+            for (i, name) in n.iter().enumerate() {
+                if name.contains("color") || *name == "visible_to" || name.contains("position") {
+                    assert!(
+                        cover.iter().any(|(_, idx)| idx.contains(&i)),
+                        "{ident}: `{name}` ({i}) is covered by no part"
+                    );
+                }
+            }
+        }
+        assert!(!seen.is_empty());
+    }
 }
