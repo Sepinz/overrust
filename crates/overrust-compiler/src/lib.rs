@@ -98,6 +98,12 @@ pub trait FileLoader {
     fn load(&self, path: &Path) -> std::io::Result<String>;
 }
 
+/// The stack size for threads that compile or simulate. The parser, the
+/// lowering and the simulator recurse over expressions, so a pathological
+/// program (a chain of 10,000 `||`) needs far more than the 1 MiB main
+/// thread of Windows. The memory is reserved, not used, until it is needed.
+pub const STACK_SIZE: usize = 512 << 20;
+
 pub struct FsLoader;
 
 impl FileLoader for FsLoader {
@@ -598,6 +604,7 @@ fn profile_all(
             .iter()
             .map(|&s| {
                 std::thread::Builder::new()
+                    .stack_size(STACK_SIZE)
                     .spawn_scoped(sc, move || one(s))
                     .map_err(|_| s)
             })
