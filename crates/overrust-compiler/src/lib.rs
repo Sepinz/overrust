@@ -51,6 +51,11 @@ pub struct Options {
     /// The default passes that run when `optimize` is set (`--no-opt=NAME`
     /// turns one off).
     pub passes: passes::Passes,
+    /// Gives every local a Workshop variable of its own, with no sharing
+    /// between locals or rules. A testing aid: a program must behave the
+    /// same either way, which checks the live ranges slot sharing relies
+    /// on. It can run out of variables where sharing would not.
+    pub isolate_locals: bool,
 }
 
 impl Default for Options {
@@ -64,6 +69,7 @@ impl Default for Options {
             scenarios: ScenarioSet::default(),
             test: None,
             passes: passes::Passes::default(),
+            isolate_locals: false,
         }
     }
 }
@@ -251,7 +257,7 @@ pub fn compile(
     }
 
     let t = Instant::now();
-    let alloc = alloc::allocate(&mut lowered, &int, &mut diags);
+    let alloc = alloc::allocate(&mut lowered, &int, opts.isolate_locals, &mut diags);
     timings.alloc = t.elapsed();
     if diags.has_errors() {
         return fail(diags, timings);
