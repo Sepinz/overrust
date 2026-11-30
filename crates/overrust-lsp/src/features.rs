@@ -12,6 +12,7 @@ use overrust_syntax::ast::ItemKind;
 use overrust_syntax::{FileId, Span};
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::path::Path;
 
 /// Keywords offered by completion.
 const KEYWORDS: &[&str] = &[
@@ -136,7 +137,11 @@ fn locate<W: Write>(s: &Server<W>, p: &Json) -> Option<At> {
 
 fn location<W: Write>(s: &Server<W>, pr: &Project, span: Span) -> Option<Json> {
     let (file, range) = s.range(&pr.sm, span)?;
-    Some(obj([("uri", s.uri_of(&file).into()), ("range", range)]))
+    let uri = s.uri_of(&file);
+    // A file with no URI (the built-in `<std>/math.ovr`) is not one the
+    // editor can open: it is left out rather than sent as a broken link.
+    uri.contains(':')
+        .then(|| obj([("uri", uri.into()), ("range", range)]))
 }
 
 /// The reference under the cursor; a cursor just after a name counts.
@@ -223,16 +228,27 @@ fn highlights<W: Write>(s: &Server<W>, p: &Json) -> Json {
     Json::Arr(list)
 }
 
-/// A reference that rename may change: declared in the source.
-fn renamable(at: &At) -> Option<&Ref> {
-    ref_at(at).filter(|r| r.decl.is_some() && r.kind != RefKind::Event)
+/// A reference that rename may change: declared in the source, and in
+/// this project, as is every use (not the standard library or a package,
+/// which are not the user's to edit here).
+fn renamable<'a, W: Write>(s: &Server<W>, at: &'a At) -> Option<&'a Ref> {
+    let r = ref_at(at).filter(|r| r.decl.is_some() && r.kind != RefKind::Event)?;
+    let sm = &at.project.sm;
+    let root = Path::new(&sm.file(at.project.root).name).parent()?;
+    let own = |span: Span| {
+        s.range(sm, span).is_some_and(|(file, _)| {
+            s.uri_of(&file).contains(':') && Path::new(&file).starts_with(root)
+        })
+    };
+    let decl = r.decl?;
+    (own(decl) && at.project.analysis.index.uses(decl).all(|u| own(u.span))).then_some(r)
 }
 
 fn prepare_rename<W: Write>(s: &Server<W>, p: &Json) -> Json {
     let Some(at) = locate(s, p) else {
         return Json::Null;
     };
-    match renamable(&at) {
+    match renamable(s, &at) {
         Some(r) => s
             .range(&at.project.sm, r.span)
             .map_or(Json::Null, |(_, r)| r),
@@ -296,8 +312,8 @@ fn rename<W: Write>(s: &Server<W>, p: &Json) -> Result<Json, String> {
     if !is_ident(new) {
         return Err(format!("`{new}` is not a valid name"));
     }
-    let Some(r) = renamable(&at) else {
-        return Err("only names declared in the program can be renamed".into());
+    let Some(r) = renamable(s, &at) else {
+        return Err("only names declared in this project can be renamed".into());
     };
     let Some(decl) = r.decl else {
         return Ok(Json::Null);
@@ -597,6 +613,12 @@ fn formatting<W: Write>(s: &Server<W>, p: &Json) -> Json {
     let Some(text) = s.text_of(&name) else {
         return Json::Null;
     };
+    // The formatter is OverRust's: OverPy and Workshop text are left as
+    // they are, even where they happen to parse as OverRust.
+    let ext = Path::new(&name).extension().and_then(|e| e.to_str());
+    if ext.is_some_and(|e| e.eq_ignore_ascii_case("opy") || e.eq_ignore_ascii_case("ow")) {
+        return Json::Null;
+    }
     // A file that does not parse is left alone; diagnostics say why.
     let Ok(out) = overrust_syntax::format::format(&text) else {
         return Json::Null;
