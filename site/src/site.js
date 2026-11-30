@@ -36,18 +36,38 @@ themeButton?.addEventListener('click', () => {
 
 // ---- Docs menu -------------------------------------------------------------
 
-document.getElementById('menu')?.addEventListener('click', (e) => {
-  const open = document.body.toggleAttribute('data-menu');
-  e.currentTarget.setAttribute('aria-expanded', String(open));
+const menu = document.getElementById('menu');
+function setMenu(open, refocus = false) {
+  document.body.toggleAttribute('data-menu', open);
+  menu?.setAttribute('aria-expanded', String(open));
+  if (!open && refocus) menu?.focus();
+}
+menu?.addEventListener('click', () => setMenu(!document.body.hasAttribute('data-menu')));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.hasAttribute('data-menu')) setMenu(false, true);
 });
+// Wide enough for the full layout: the menu is not a menu any more.
+matchMedia('(min-width: 861px)').addEventListener('change', (e) => e.matches && setMenu(false));
+
+/** Arrow keys, Home and End move between tabs: the index to select. */
+export function tabKey(e, i, n) {
+  const to = { ArrowRight: i + 1, ArrowLeft: i - 1 + n, Home: 0, End: n - 1 }[e.key];
+  if (to === undefined) return -1;
+  e.preventDefault();
+  return to % n;
+}
 
 // ---- Copy buttons ------------------------------------------------------------
 
 for (const block of document.querySelectorAll('.code-block')) {
   const copy = block.querySelector('.copy');
   copy?.addEventListener('click', async () => {
-    await navigator.clipboard.writeText(block.querySelector('code').innerText);
-    copy.textContent = 'Copied';
+    try {
+      await navigator.clipboard.writeText(block.querySelector('code').innerText);
+      copy.textContent = 'Copied';
+    } catch {
+      copy.textContent = 'Copy failed';
+    }
     setTimeout(() => (copy.textContent = 'Copy'), 1500);
   });
 }
@@ -71,10 +91,10 @@ for (const list of document.querySelectorAll('.os-tabs')) {
   });
   list.addEventListener('keydown', (e) => {
     const i = buttons.indexOf(document.activeElement);
-    if (i < 0 || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-    const b = buttons[(i + 1) % buttons.length];
-    b.focus();
-    select(b);
+    const to = i < 0 ? -1 : tabKey(e, i, buttons.length);
+    if (to < 0) return;
+    buttons[to].focus();
+    select(buttons[to]);
   });
 }
 
@@ -118,15 +138,24 @@ if (filter) {
 const dialog = document.getElementById('search');
 const input = document.getElementById('search-input');
 const results = document.getElementById('search-results');
+const searchStatus = document.getElementById('search-status');
 let index = null;
 let shown = [];
 let active = 0;
 
-async function loadIndex() {
-  if (!index) {
-    const res = await fetch(base + 'search.json');
-    index = (await res.json()).map((e) => ({ ...e, lt: e.t.toLowerCase(), lw: (e.w || '').toLowerCase() }));
-  }
+// Fetched once, on the first search; a failed fetch is tried again on the
+// next one.
+function loadIndex() {
+  index ??= fetch(base + 'search.json')
+    .then((res) => {
+      if (!res.ok) throw new Error(`the search index answered ${res.status}`);
+      return res.json();
+    })
+    .then((all) => all.map((e) => ({ ...e, lt: e.t.toLowerCase(), lw: (e.w || '').toLowerCase() })))
+    .catch((e) => {
+      index = null;
+      throw e;
+    });
   return index;
 }
 
@@ -155,7 +184,9 @@ function render() {
         ${e.x ? `<span class="sr-text">${esc(e.x)}</span>` : ''}</a></li>`,
     )
     .join('');
-  input.setAttribute('aria-activedescendant', shown.length ? `sr-${active}` : '');
+  if (shown.length) input.setAttribute('aria-activedescendant', `sr-${active}`);
+  else input.removeAttribute('aria-activedescendant');
+  input.setAttribute('aria-expanded', String(shown.length > 0));
   results.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
 }
 
@@ -164,7 +195,17 @@ const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>'
 async function search() {
   const q = input.value.trim().toLowerCase().replace(/\s+/g, ' ');
   const words = q.split(' ').filter(Boolean);
-  const all = await loadIndex();
+  let all;
+  try {
+    all = await loadIndex();
+  } catch (e) {
+    shown = [];
+    render();
+    results.innerHTML = `<li class="sr-empty">Search is unavailable: ${esc(e.message)}. Check the connection and try again.</li>`;
+    if (searchStatus) searchStatus.textContent = 'Search is unavailable.';
+    return;
+  }
+  if (q !== input.value.trim().toLowerCase().replace(/\s+/g, ' ')) return;
   if (!q) {
     shown = all.filter((e) => e.k === 'page').slice(0, 12);
   } else {
@@ -179,6 +220,8 @@ async function search() {
   }
   active = 0;
   render();
+  if (!shown.length) results.innerHTML = `<li class="sr-empty">Nothing matches “${esc(input.value.trim())}”.</li>`;
+  if (searchStatus) searchStatus.textContent = q ? `${shown.length} result${shown.length === 1 ? '' : 's'}` : '';
 }
 
 function openSearch() {

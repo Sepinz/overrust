@@ -1,5 +1,7 @@
 // The home page: the examples' tabs and the install command.
 
+import { tabKey } from './site.js';
+
 function tabs(list, onSelect) {
   const buttons = [...list.querySelectorAll('[role="tab"]')];
   const select = (b) => {
@@ -16,11 +18,10 @@ function tabs(list, onSelect) {
   });
   list.addEventListener('keydown', (e) => {
     const i = buttons.indexOf(document.activeElement);
-    if (i < 0 || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-    e.preventDefault();
-    const b = buttons[(i + (e.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length];
-    b.focus();
-    select(b);
+    const to = i < 0 ? -1 : tabKey(e, i, buttons.length);
+    if (to < 0) return;
+    buttons[to].focus();
+    select(buttons[to]);
   });
 }
 
@@ -46,8 +47,13 @@ if (install && cmd) {
   }
   tabs(install, (b) => (cmd.textContent = b.dataset.cmd));
   document.getElementById('install-copy').addEventListener('click', async (e) => {
-    await navigator.clipboard.writeText(cmd.textContent);
-    e.target.textContent = 'Copied';
-    setTimeout(() => (e.target.textContent = 'Copy'), 1500);
+    const button = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(cmd.textContent);
+      button.textContent = 'Copied';
+    } catch {
+      button.textContent = 'Copy failed';
+    }
+    setTimeout(() => (button.textContent = 'Copy'), 1500);
   });
 }

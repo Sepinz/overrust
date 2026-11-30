@@ -139,3 +139,70 @@ test('assets are content-hashed and the compiler ships once', { skip }, () => {
     assert.ok(all.includes(f), `${f} is missing`);
   }
 });
+
+/** Builds again into a new folder with `env`, and gives a reader for it. */
+function buildWith(env) {
+  const out = mkdtempSync(join(tmpdir(), 'overrust-site-'));
+  const r = spawnSync(process.execPath, ['build.mjs'], {
+    cwd: site,
+    env: { ...process.env, OVERRUST_WASM: wasm, SITE_DIST: out, ...env },
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+  return { read: (f) => readFileSync(join(out, f), 'utf8'), done: () => rmSync(out, { recursive: true, force: true }) };
+}
+
+test('every page says so while the site is ahead of the latest release, and none does once it is out', { skip }, () => {
+  const ahead = buildWith({ OVERRUST_RELEASED: 'v0.0.1' });
+  const version = ahead.read('index.html').match(/OverRust (\d+\.\d+\.\d+) preview/)?.[1];
+  try {
+    assert.ok(version, 'the home page names the preview');
+    for (const p of ['index.html', 'play/index.html', 'install/index.html', 'docs/language/index.html', '404.html']) {
+      assert.match(ahead.read(p), /class="preview-note"[^]*the installers give v0\.0\.1/, p);
+    }
+    assert.match(ahead.read('install/index.html'), /id="which-version"[^]*v0\.0\.1/);
+  } finally {
+    ahead.done();
+  }
+  const released = buildWith({ OVERRUST_RELEASED: `v${version}` });
+  try {
+    for (const p of ['index.html', 'play/index.html', 'install/index.html']) {
+      assert.doesNotMatch(released.read(p), /preview-note|which-version/, p);
+    }
+  } finally {
+    released.done();
+  }
+});
+
+test('the sitemap lists every page but the 404, which is not indexed', { skip }, () => {
+  const map = read('sitemap.xml');
+  const locs = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  const html = pages().filter((p) => p !== '404.html');
+  assert.equal(locs.length, html.length);
+  for (const p of html) assert.ok(locs.some((l) => l.endsWith('/' + p.replace(/index\.html$/, ''))), p);
+  const nf = read('404.html');
+  assert.match(nf, /<meta name="robots" content="noindex">/);
+  assert.doesNotMatch(nf, /rel="canonical"/);
+});
+
+test('docs pages link to the previous and next page in the menu’s order', { skip }, () => {
+  const html = read('docs/testing/index.html');
+  const prev = html.match(/class="prev" href="([^"]+)"/)?.[1];
+  const next = html.match(/class="next" href="([^"]+)"/)?.[1];
+  assert.equal(target('docs/testing/index.html', prev), 'docs/language/index.html');
+  assert.equal(target('docs/testing/index.html', next), 'docs/debugging/index.html');
+  assert.doesNotMatch(read('docs/getting-started/index.html'), /class="prev"/);
+});
+
+test('the playground preloads its modules and the compiler', { skip }, () => {
+  const html = read('play/index.html');
+  for (const m of ['editor', 'engine', 'highlight', 'site']) {
+    const link = html.match(new RegExp(`<link rel="modulepreload" href="([^"]*/${m}-[0-9a-f]{10}\.js)">`));
+    assert.ok(link && target('play/index.html', link[1]), m);
+  }
+  const wasmLink = html.match(/<link rel="preload" href="([^"]+\.wasm)" as="fetch"/);
+  assert.ok(wasmLink && target('play/index.html', wasmLink[1]));
+  // The page has a top-level heading and a polite region for results.
+  assert.match(html, /<h1 class="visually-hidden">/);
+  assert.match(html, /id="play-announce" aria-live="polite"/);
+});

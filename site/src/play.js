@@ -5,6 +5,7 @@
 import { Editor } from './editor.js';
 import { Engine } from './engine.js';
 import { escapeHtml, highlightWorkshop } from './highlight.js';
+import { tabKey } from './site.js';
 
 const FILE = 'main.ovr';
 const cfg = JSON.parse(document.getElementById('play-config').textContent);
@@ -135,8 +136,12 @@ async function compile() {
   if (gen !== state.generation) return;
   if (r.stopped) {
     const status = $('#play-status');
-    status.dataset.state = 'warning';
-    status.textContent = r.stderr === 'stopped' ? 'Stopped' : r.stderr;
+    status.dataset.state = engine.broken ? 'error' : 'warning';
+    status.textContent = engine.broken
+      ? `The compiler could not run: ${engine.broken}. Reload the page to try again.`
+      : r.stderr === 'stopped'
+        ? 'Stopped'
+        : r.stderr;
     return;
   }
   showCommand(['compile', FILE, ...buildFlags()]);
@@ -166,6 +171,17 @@ async function compile() {
   status.textContent = errors
     ? `${errors} error${errors > 1 ? 's' : ''}`
     : `Compiled in ${Math.max(1, Math.round(r.ms))} ms` + (warnings ? ` · ${warnings} warning${warnings > 1 ? 's' : ''}` : '');
+  const heard = `${errors}/${warnings}`;
+  if (heard !== state.heard) {
+    state.heard = heard;
+    announce(
+      errors
+        ? `${errors} error${errors > 1 ? 's' : ''}` + (warnings ? `, ${warnings} warning${warnings > 1 ? 's' : ''}` : '')
+        : warnings
+          ? `Compiled with ${warnings} warning${warnings > 1 ? 's' : ''}`
+          : 'Compiled with no problems',
+    );
+  }
   if (ok) counts(source, gen);
   for (const k of ['explain', 'tests', 'simulate', 'analyze']) state.stale.add(k);
   if (state.tab !== 'output' && state.tab !== 'problems') runTab(state.tab);
@@ -214,6 +230,7 @@ async function runTab(tab) {
   state.stale.delete(tab);
   const gen = state.generation;
   const panel = $(`#panel-${tab}`);
+  panel.dataset.runs = String(Number(panel.dataset.runs || 0) + 1);
   panel.setAttribute('aria-busy', 'true');
   let html;
   try {
@@ -221,7 +238,8 @@ async function runTab(tab) {
   } catch (e) {
     html = `<p class="panel-empty">${escapeHtml(String(e))}</p>`;
   }
-  panel.removeAttribute('aria-busy');
+  panel.dataset.runs = String(Number(panel.dataset.runs) - 1);
+  if (panel.dataset.runs === '0') panel.removeAttribute('aria-busy');
   if (gen !== state.generation) return;
   panel.innerHTML = html;
 }
@@ -374,8 +392,35 @@ function toast(text) {
   const t = $('#play-toast');
   t.textContent = text;
   t.hidden = false;
+  announce(text);
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (t.hidden = true), 2600);
+}
+
+/** Says `text` to screen readers, through a polite region always present. */
+function announce(text) {
+  const a = $('#play-announce');
+  a.textContent = '';
+  // A change after a moment empty is read even when the text repeats.
+  clearTimeout(announce.timer);
+  announce.timer = setTimeout(() => (a.textContent = text), 60);
+}
+
+/**
+ * Copies text, or the text a promise gives. Safari allows a copy only in
+ * the click itself, so a promise goes through a `ClipboardItem` made then.
+ */
+async function copy(text, done) {
+  try {
+    if (typeof text === 'string') await navigator.clipboard.writeText(text);
+    else if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
+      const blob = text.then((t) => new Blob([t], { type: 'text/plain' }));
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+    } else await navigator.clipboard.writeText(await text);
+    toast(done);
+  } catch {
+    toast('The browser did not allow copying. Select the text and copy it by hand.');
+  }
 }
 
 function selectTab(tab) {
@@ -439,11 +484,10 @@ $('#play-tabs').addEventListener('click', (e) => {
 });
 
 $('#play-tabs').addEventListener('keydown', (e) => {
-  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const tabs = [...document.querySelectorAll('#play-tabs [role="tab"]')];
   const i = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true');
-  const j = e.key === 'ArrowRight' ? (i + 1) % tabs.length : e.key === 'ArrowLeft' ? (i - 1 + tabs.length) % tabs.length : -1;
+  const j = tabKey(e, i, tabs.length);
   if (j < 0) return;
-  e.preventDefault();
   tabs[j].focus();
   selectTab(tabs[j].id.slice(4));
 });
@@ -469,8 +513,7 @@ $('#opt-goal').addEventListener('change', (e) => {
 
 $('#btn-copy').addEventListener('click', async () => {
   if (!state.output) return;
-  await navigator.clipboard.writeText(state.output);
-  toast('Copied. In the game: Workshop → Paste Rule Set.');
+  copy(state.output, 'Copied. In the game: Workshop → Paste Rule Set.');
 });
 
 $('#btn-format').addEventListener('click', async () => {
@@ -480,14 +523,16 @@ $('#btn-format').addEventListener('click', async () => {
   else toast('Already formatted.');
 });
 
-$('#btn-share').addEventListener('click', async () => {
-  const p = new URLSearchParams();
-  p.set('code', await pack(editor.value));
-  if (state.goal !== 'balanced') p.set('goal', state.goal);
-  if (!state.optimize) p.set('opt', '0');
-  history.replaceState(null, '', '#' + p.toString());
-  await navigator.clipboard.writeText(location.href);
-  toast('Link copied. It holds the code itself: nothing is uploaded.');
+$('#btn-share').addEventListener('click', () => {
+  const link = (async () => {
+    const p = new URLSearchParams();
+    p.set('code', await pack(editor.value));
+    if (state.goal !== 'balanced') p.set('goal', state.goal);
+    if (!state.optimize) p.set('opt', '0');
+    history.replaceState(null, '', '#' + p.toString());
+    return location.href;
+  })();
+  copy(link, 'Link copied. It holds the code itself: nothing is uploaded.');
 });
 
 $('#play-examples').addEventListener('change', (e) => {
@@ -557,7 +602,8 @@ document.addEventListener('keydown', (e) => {
     await engine.ready;
   } catch (e) {
     $('#play-status').dataset.state = 'error';
-    $('#play-status').textContent = 'The compiler could not load: ' + e.message;
+    $('#play-status').textContent = `The compiler could not load: ${e.message}. Reload the page to try again.`;
+    announce($('#play-status').textContent);
     return;
   }
   $('#play').removeAttribute('data-loading');

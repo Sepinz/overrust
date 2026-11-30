@@ -57,6 +57,14 @@ export class Editor {
     this.tip = host.querySelector('.ed-tip');
     this.ta = host.querySelector('textarea');
     this.ta.setAttribute('aria-label', opts.label || 'Source code');
+    // How to leave an editor where Tab indents, read with its name.
+    const hint = document.createElement('p');
+    hint.id = `${host.id || 'ed'}-hint`;
+    hint.className = 'visually-hidden';
+    hint.textContent = 'Tab indents. To leave the editor, press Escape, then Tab.';
+    host.append(hint);
+    this.ta.setAttribute('aria-describedby', hint.id);
+    this.ta.addEventListener('focus', () => (this.escaped = false));
     if (opts.readOnly) this.ta.readOnly = true;
     this.ta.value = opts.value || '';
     this.ta.addEventListener('input', () => this.changed());
@@ -214,7 +222,9 @@ export class Editor {
       .join('');
     this.tip.hidden = false;
     const host = this.tip.parentElement.getBoundingClientRect();
-    this.tip.style.left = `${Math.min(e.clientX - host.left + 12, host.width - 340)}px`;
+    // Inside the editor, however narrow it is.
+    const room = Math.max(0, host.width - this.tip.offsetWidth - 8);
+    this.tip.style.left = `${Math.max(8, Math.min(e.clientX - host.left + 12, room))}px`;
     this.tip.style.top = `${e.clientY - host.top + 18}px`;
   }
 
@@ -267,13 +277,17 @@ export class Editor {
     const lineStart = v.lastIndexOf('\n', s - 1) + 1;
     if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // Escape then Tab leaves the editor, so the keyboard is never trapped.
-      if (this.escaped) return;
+      if (this.escaped) {
+        this.escaped = false;
+        return;
+      }
       e.preventDefault();
       const multi = v.slice(s, t).includes('\n');
       if (!multi && !e.shiftKey) return insert(ta, INDENT.slice((s - lineStart) % 4));
       this.indentLines(e.shiftKey ? -1 : 1);
     } else if (e.key === 'Escape') {
       this.escaped = true;
+      this.tip.hidden = true;
       return;
     } else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
       e.preventDefault();

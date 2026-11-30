@@ -9,6 +9,7 @@
 // running the same WebAssembly module the playground ships, at build time.
 
 import { Marked, Renderer } from 'marked';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
@@ -32,6 +33,19 @@ const wasmBytes = readFileSync(WASM);
 const module = new WebAssembly.Module(wasmBytes);
 const cli = (args, files = {}, stdin = '') => run(module, { args, files, stdin });
 const VERSION = cli(['--version']).stdout.trim().replace(/^overrust\s+/, '');
+// The newest release tag (`OVERRUST_RELEASED`, else the newest `v*` git tag).
+// While the compiler built here is newer, every page says so: the installers
+// give the release, not this build.
+const RELEASED = (() => {
+  if (process.env.OVERRUST_RELEASED) return process.env.OVERRUST_RELEASED.replace(/^v/, '');
+  try {
+    const tags = execFileSync('git', ['tag', '--list', 'v*', '--sort=-v:refname'], { cwd: ROOT, encoding: 'utf8' });
+    return tags.split('\n')[0].trim().replace(/^v/, '') || null;
+  } catch {
+    return null;
+  }
+})();
+const PREVIEW = RELEASED !== null && RELEASED !== VERSION;
 const read = (p) => readFileSync(join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 const hash = (data) => createHash('sha256').update(data).digest('hex').slice(0, 10);
 
@@ -238,9 +252,14 @@ function plainMd(s) {
 // ---- Pages -----------------------------------------------------------------------
 
 const ASSETS = {};
+/** The modules each script imports, directly or not. */
+const DEPS = {};
 
-function head({ route, title, description }) {
+function head({ route, title, description, noindex = false, preload = [] }) {
   const r = (p) => rel(route, p);
+  const where = noindex
+    ? '<meta name="robots" content="noindex">'
+    : `<meta property="og:url" content="${SITE_URL}${route}">\n<link rel="canonical" href="${SITE_URL}${route}">`;
   return `<!doctype html>
 <html lang="en" data-root="${rel(route, '')}">
 <head>
@@ -255,10 +274,12 @@ function head({ route, title, description }) {
 <meta property="og:title" content="${escapeHtml(title)}">
 <meta property="og:description" content="${escapeHtml(description)}">
 <meta property="og:type" content="website">
-<meta property="og:url" content="${SITE_URL}${route}">
-<link rel="canonical" href="${SITE_URL}${route}">
+<meta property="og:site_name" content="OverRust">
+<meta name="twitter:card" content="summary">
+${where}
 <link rel="icon" href="${r('favicon.svg')}" type="image/svg+xml">
 <link rel="stylesheet" href="${r(ASSETS['site.css'])}">
+${preload.join('\n')}
 <script>${THEME_SCRIPT}</script>
 </head>`;
 }
@@ -295,24 +316,32 @@ function header(route, section) {
     ['play', 'play/', 'Playground'],
     ['install', 'install/', 'Install'],
   ]
-    .map(([k, to, label]) => `<a href="${r(to)}"${k === section ? ' aria-current="page"' : ''}>${label}</a>`)
+    .map(([k, to, label]) => `<a href="${r(to)}"${k === section ? ' aria-current="true"' : ''}>${label}</a>`)
     .join('');
   return `<a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <button class="icon-button" id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav${section === 'docs' || section === 'reference' ? ' sidebar' : ''}">${ICON.menu}</button>
+  <button class="icon-button" id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav${['docs', 'reference', 'install'].includes(section) ? ' sidebar' : ''}">${ICON.menu}</button>
   <a class="brand" href="${r('')}">${MARK}<span>OverRust</span><span class="brand-version">${escapeHtml(VERSION)}</span></a>
   <nav class="nav" id="site-nav" aria-label="Site">${nav}</nav>
   <div class="top-tools">
-    <button class="search-button" id="search-open" type="button" aria-label="Search">${ICON.search}<span>Search docs and API</span><kbd>/</kbd></button>
+    <button class="search-button" id="search-open" type="button" aria-keyshortcuts="/">${ICON.search}<span>Search docs and API</span><kbd>/</kbd></button>
     <button class="icon-button" id="theme" type="button" aria-label="Dark theme" aria-pressed="false">${ICON.sun}${ICON.moon}</button>
     <a class="icon-button" href="${REPO}" aria-label="OverRust on GitHub" rel="noopener">${ICON.github}</a>
   </div>
 </header>
 <dialog id="search" aria-label="Search">
-  <div class="search-field">${ICON.search}<input id="search-input" type="search" placeholder="Search actions, values, constants and docs" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="search-results"></div>
+  <div class="search-field">${ICON.search}<input id="search-input" type="search" placeholder="Search actions, values, constants and docs" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-label="Search the docs and the Workshop reference"></div>
   <ul id="search-results" role="listbox" aria-label="Results"></ul>
+  <p id="search-status" class="visually-hidden" aria-live="polite"></p>
   <div class="search-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></div>
-</dialog>`;
+</dialog>${PREVIEW ? previewNote(route) : ''}`;
+}
+
+/** Says, on every page, that the site is ahead of the latest release. */
+function previewNote(route) {
+  const v = escapeHtml(VERSION);
+  const rv = escapeHtml(RELEASED);
+  return `<p class="preview-note"><strong>Preview of OverRust ${v}</strong><span class="long">, which is not released yet. The playground runs ${v}; the installers give v${rv}, the latest release, which lacks some of what these pages describe.</span><span class="short">: the installers give v${rv}.</span> <a href="${rel(route, 'install/')}#which-version">Which version?</a></p>`;
 }
 
 function footer(route) {
@@ -326,8 +355,13 @@ function footer(route) {
 const scripts = (route, extra = []) =>
   ['site.js', ...extra].map((s) => `<script type="module" src="${rel(route, ASSETS[s])}"></script>`).join('\n');
 
-function page({ route, title, description, section, body, extraScripts = [], bodyClass = '' }) {
-  return `${head({ route, title, description })}
+// The modules a page's scripts import, fetched at once rather than one
+// import at a time.
+const preloads = (route, extra) =>
+  [...new Set(extra.flatMap((s) => DEPS[s] || []))].map((d) => `<link rel="modulepreload" href="${rel(route, ASSETS[d])}">`);
+
+function page({ route, title, description, section, body, extraScripts = [], bodyClass = '', noindex = false, preload = [] }) {
+  return `${head({ route, title, description, noindex, preload: [...preloads(route, extraScripts), ...preload] })}
 <body${bodyClass ? ` class="${bodyClass}"` : ''}>
 ${header(route, section)}
 ${body}
@@ -346,9 +380,19 @@ function sidebar(route) {
   ).join('')}</nav>`;
 }
 
+/** Links to the previous and next pages, in the menu's order. */
+function pager(route) {
+  const all = DOCS.flatMap((g) => g.pages);
+  const i = all.findIndex(([to]) => to === route);
+  const link = (k, cls, label) =>
+    all[k] ? `<a class="${cls}" href="${rel(route, all[k][0])}" rel="${cls}"><span>${label}</span>${escapeHtml(all[k][2])}</a>` : '';
+  if (i < 0) return '';
+  return `<nav class="pager" aria-label="Previous and next page">${link(i - 1, 'prev', 'Previous')}${link(i + 1, 'next', 'Next')}</nav>`;
+}
+
 function toc(headings) {
   const items = headings.filter((h) => h.depth === 2);
-  if (items.length < 3) return '<aside class="toc"></aside>';
+  if (items.length < 3) return '<div class="toc"></div>';
   return `<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul>${items
     .map((h) => `<li><a href="#${h.id}">${escapeHtml(h.text)}</a></li>`)
     .join('')}</ul></aside>`;
@@ -387,7 +431,7 @@ function docsPage(route, src, menuTitle) {
       title: `${h1} · OverRust`,
       description,
       section,
-      body: `<div class="docs">${sidebar(route)}<main class="prose" id="main">${html}<a class="edit-link" href="${REPO}/blob/main/${src}" rel="noopener">Edit this page on GitHub</a></main>${toc(headings)}</div>${footer(route)}`,
+      body: `<div class="docs">${sidebar(route)}<main class="prose" id="main">${html}<a class="edit-link" href="${REPO}/blob/main/${src}" rel="noopener">Edit this page on GitHub</a>${pager(route)}</main>${toc(headings)}</div>${footer(route)}`,
     }),
   );
 }
@@ -431,7 +475,7 @@ ${e.defs.length ? `<div class="defaults">Defaults: ${e.defs.map(([p, v]) => `<co
 <div class="ref-filter"><label class="visually-hidden" for="ref-q">Filter ${title.toLowerCase()}</label>
 <input id="ref-q" type="search" placeholder="Filter ${entries.length} ${title.toLowerCase()} by OverRust or Workshop name" autocomplete="off" spellcheck="false">
 <p class="ref-count" id="ref-count" aria-live="polite"></p></div>
-<div id="ref-list">${html}</div></main><aside class="toc"></aside></div>${footer(route)}`,
+<div id="ref-list">${html}</div></main><div class="toc"></div></div>${footer(route)}`,
     }),
   );
   return entries.length;
@@ -474,7 +518,7 @@ function constantsPage(route, src) {
 <div class="ref-filter"><label class="visually-hidden" for="ref-q">Filter constants</label>
 <input id="ref-q" type="search" placeholder="Filter ${chunks.length} enums and ${variants} constants" autocomplete="off" spellcheck="false">
 <p class="ref-count" id="ref-count" aria-live="polite"></p></div>
-<div id="ref-list">${html}</div></main><aside class="toc"></aside></div>${footer(route)}`,
+<div id="ref-list">${html}</div></main><div class="toc"></div></div>${footer(route)}`,
     }),
   );
 }
@@ -517,8 +561,8 @@ rule "Award points" on final_blow {
   const exhibit = examples
     .map(
       (e, i) => `<div class="exhibit-panes" id="ex-${e.id}" role="tabpanel" aria-labelledby="ex-tab-${e.id}"${i ? ' hidden' : ''}>
-  <div class="exhibit-pane"><h3>main.ovr<span>${escapeHtml(e.blurb)}</span></h3><pre tabindex="0"><code>${highlightOvr(e.code)}</code></pre></div>
-  <div class="exhibit-pane"><h3>Workshop text<span>${e.elements.toLocaleString('en')} elements</span></h3><pre tabindex="0"><code>${highlightWorkshop(e.output)}</code></pre></div>
+  <div class="exhibit-pane"><p class="pane-title">main.ovr<span>${escapeHtml(e.blurb)}</span></p><pre tabindex="0"><code>${highlightOvr(e.code)}</code></pre></div>
+  <div class="exhibit-pane"><p class="pane-title">Workshop text<span>${e.elements.toLocaleString('en')} elements</span></p><pre tabindex="0"><code>${highlightWorkshop(e.output)}</code></pre></div>
 </div>`,
     )
     .join('');
@@ -532,7 +576,7 @@ rule "Award points" on final_blow {
 <section class="hero">
   <div class="hero-inner">
     <div>
-      <p class="eyebrow"><b>Alpha</b> OverRust ${escapeHtml(VERSION)}</p>
+      <p class="eyebrow"><b>Alpha</b> OverRust ${escapeHtml(VERSION)}${PREVIEW ? ` preview · latest release v${escapeHtml(RELEASED)}` : ''}</p>
       <h1>Workshop modes, written in a <em>real language</em>.</h1>
       <p class="lede">OverRust is a typed, Rust-inspired language for the Overwatch Workshop. One small compiler checks your code, makes it smaller, tests it in a simulator and turns it into Workshop text you paste into the game.</p>
       <div class="hero-actions">
@@ -540,10 +584,10 @@ rule "Award points" on final_blow {
         <a class="button" href="${r('docs/getting-started/')}">Get started</a>
       </div>
       <div class="install-tabs" role="tablist" aria-label="Install command">
-        <button role="tab" aria-selected="true" data-cmd="curl -fsSL ${SITE_URL}install.sh | sh">macOS and Linux</button>
-        <button role="tab" aria-selected="false" tabindex="-1" data-cmd="irm ${SITE_URL}install.ps1 | iex">Windows</button>
+        <button role="tab" aria-selected="true" aria-controls="install-cmd" data-cmd="curl -fsSL ${SITE_URL}install.sh | sh">macOS and Linux</button>
+        <button role="tab" aria-selected="false" aria-controls="install-cmd" tabindex="-1" data-cmd="irm ${SITE_URL}install.ps1 | iex">Windows</button>
       </div>
-      <div class="install-line"><span class="prompt" aria-hidden="true">$</span><code id="install-cmd">curl -fsSL ${SITE_URL}install.sh | sh</code><button type="button" id="install-copy">Copy</button></div>
+      <div class="install-line"><span class="prompt" aria-hidden="true">$</span><code id="install-cmd" role="tabpanel" aria-label="Install command">curl -fsSL ${SITE_URL}install.sh | sh</code><button type="button" id="install-copy">Copy</button></div>
     </div>
     <div class="exhibit">
       <div class="exhibit-bar" role="tablist" aria-label="Examples">${tabs}<a id="ex-open" href="${r('play/')}#example=${examples[0].id}">Open in playground →</a></div>
@@ -554,7 +598,7 @@ rule "Award points" on final_blow {
 
 <section class="section">
   <div class="section-head"><span class="kicker">One binary</span><h2>From an idea to the game, with the whole workflow in one tool.</h2>
-  <p>The compiler, simulator, test runner, profiler, debugger, decompiler, formatter and language server are one program of about 2 MB. The playground below runs that same program, compiled to WebAssembly.</p></div>
+  <p>The compiler, simulator, test runner, profiler, debugger, decompiler, formatter and language server are one program, with no runtime to install. The playground runs that same program, compiled to WebAssembly.</p></div>
   <div class="bento">
     <div class="cell wide ink">
       <h3>Typed, with diagnostics that say what to do</h3>
@@ -562,9 +606,9 @@ rule "Award points" on final_blow {
       <pre><code>${escapeHtml(diag.stderr.trim())}</code></pre>
     </div>
     <div class="cell tall">
-      <span class="figure">24<small>ms</small></span>
+      <span class="figure">29<small>ms</small></span>
       <h3>To build a 1,000-rule program</h3>
-      <p>From the command line, with 16 MB of memory. Edits in the playground compile as you type.</p>
+      <p>From the command line, with 17 MB of memory (OverRust 0.5.0, median of 21 runs on a desktop PC). Edits in the playground compile as you type.</p>
       <span class="cmd">overrust compile main.ovr</span>
     </div>
     <div class="cell">
@@ -649,7 +693,9 @@ function playground(examples) {
     <button class="button" id="btn-format" type="button" title="Format (Shift+Alt+F)">Format</button>
     <button class="button" id="btn-share" type="button" title="Copy a link with this code (Ctrl+S)">Share</button>
   </div>
+  <noscript><p class="play-noscript">The playground runs the compiler in your browser and needs JavaScript. The <a href="${r('docs/getting-started/')}">documentation</a> reads without it.</p></noscript>
   <main class="play-main" id="main">
+    <h1 class="visually-hidden">OverRust playground</h1>
     <section class="play-pane" aria-label="Source">
       <div class="pane-head"><span class="file">main.ovr</span></div>
       <div class="ed" id="play-editor"></div>
@@ -677,13 +723,14 @@ function playground(examples) {
     </section>
   </main>
   <div class="play-status">
-    <span id="play-status" role="status" aria-live="polite">Loading…</span>
+    <span id="play-status">Loading…</span>
     <span id="play-counts"></span>
     <button id="btn-stop" type="button">Stop</button>
     <span id="play-cmd" title="The same command, from a terminal"></span>
   </div>
 </div>
-<div class="toast" id="play-toast" role="status" hidden></div>
+<div class="toast" id="play-toast" aria-hidden="true" hidden></div>
+<p class="visually-hidden" id="play-announce" aria-live="polite"></p>
 <dialog id="import-dialog" aria-labelledby="import-title">
   <form id="import-form" method="dialog">
     <h2 id="import-title">Import from the game</h2>
@@ -705,6 +752,8 @@ function playground(examples) {
       body,
       bodyClass: 'play-page',
       extraScripts: ['play.js'],
+      // The compiler, fetched while the page's scripts load.
+      preload: [`<link rel="preload" href="${r(ASSETS['overrust.wasm'])}" as="fetch" type="application/wasm" crossorigin>`],
     }),
   );
 }
@@ -718,8 +767,9 @@ function installPage() {
   const body = `<div class="docs">${sidebar(route)}<main class="prose" id="main">
 <h1>Install OverRust</h1>
 <p class="page-lede">One command installs the <code>overrust</code> binary for your system from the latest release, checks it against the release’s SHA-256 checksums and puts it on your <code>PATH</code>.</p>
+${PREVIEW ? `<p class="callout-note" id="which-version">The latest release is <strong>v${escapeHtml(RELEASED)}</strong>, and these commands install it. This site already describes OverRust ${escapeHtml(VERSION)}, which is not released yet: some commands on it, such as <code>overrust test</code> and <code>overrust debug</code>, are not in v${escapeHtml(RELEASED)}. To use them now, build from source (below); the playground runs ${escapeHtml(VERSION)} already.</p>` : ''}
 <ol class="steps">
-<li><h3>Install the command line</h3>
+<li><h2>Install the command line</h2>
   <div class="os-tabs" role="tablist" aria-label="System">
     <button role="tab" aria-selected="true" aria-controls="os-unix" id="os-tab-unix">macOS and Linux</button>
     <button role="tab" aria-selected="false" aria-controls="os-win" id="os-tab-win" tabindex="-1">Windows</button>
@@ -729,25 +779,26 @@ function installPage() {
   <div role="tabpanel" id="os-win" aria-labelledby="os-tab-win" hidden>${block(`irm ${SITE_URL}install.ps1 | iex`)}
   <p>In PowerShell. Installs into <code>%USERPROFILE%\\.overrust\\bin</code> and adds it to your user <code>PATH</code>.</p></div>
 </li>
-<li><h3>Check it</h3>${block('overrust --version')}<p>Open a new terminal first if the command is not found: the <code>PATH</code> change applies to new shells.</p></li>
-<li><h3>Add the editor</h3><p>Each release has the VS Code extension for each platform, with the binary inside: errors as you type, completion, hover, formatting, the debugger and one-command export to the game. Download <code>overrust-&lt;platform&gt;.vsix</code> from the <a href="${REPO}/releases" rel="noopener">releases page</a>, then:</p>${block('code --install-extension overrust-linux-x64.vsix')}</li>
-<li><h3>Write a program</h3><p><a href="${r('docs/getting-started/')}">Getting started</a> goes from a first program to running it in the game. Or try the language first in the <a href="${r('play/')}">playground</a>, with nothing installed.</p></li>
+<li><h2>Check it</h2>${block('overrust --version')}<p>Open a new terminal first if the command is not found: the <code>PATH</code> change applies to new shells.</p></li>
+<li><h2>Add the editor</h2><p>Each release has the VS Code extension for each platform, with the binary inside: errors as you type, completion, hover, formatting, the debugger and one-command export to the game. Download <code>overrust-&lt;platform&gt;.vsix</code> from the <a href="${REPO}/releases" rel="noopener">releases page</a>, then:</p>${block('code --install-extension overrust-linux-x64.vsix')}</li>
+<li><h2>Write a program</h2><p><a href="${r('docs/getting-started/')}">Getting started</a> goes from a first program to running it in the game. Or try the language first in the <a href="${r('play/')}">playground</a>, with nothing installed.</p></li>
 </ol>
 <h2 id="options">Options</h2>
 <p>The scripts read these environment variables:</p>
 <div class="table-wrap"><table><thead><tr><th>Variable</th><th>Meaning</th></tr></thead><tbody>
-<tr><td><code>OVERRUST_VERSION</code></td><td>A release tag such as <code>v0.5.0</code>. Default: the newest release.</td></tr>
+<tr><td><code>OVERRUST_VERSION</code></td><td>A release tag such as <code>v0.1.0</code>. Default: the newest release.</td></tr>
 <tr><td><code>OVERRUST_HOME</code></td><td>Where to install. Default: <code>~/.overrust</code>; the binary goes in its <code>bin</code> folder.</td></tr>
 <tr><td><code>OVERRUST_NO_MODIFY_PATH</code></td><td>Set to <code>1</code> to leave <code>PATH</code> and shell profiles alone.</td></tr>
 </tbody></table></div>
+<p>Through a pipe, the variable goes to the shell that runs the script: <code>curl -fsSL ${SITE_URL}install.sh | OVERRUST_VERSION=v0.1.0 sh</code>. In PowerShell, set it first: <code>$env:OVERRUST_VERSION = 'v0.1.0'</code>.</p>
 <p>To read a script before running it: <a href="${r('install.sh')}">install.sh</a>, <a href="${r('install.ps1')}">install.ps1</a>.</p>
 <h2 id="manual">By hand</h2>
 <p>Download the archive for your platform from the <a href="${REPO}/releases" rel="noopener">releases page</a>, check it against <code>SHA256SUMS.txt</code>, unpack it and put <code>overrust</code> (<code>overrust.exe</code> on Windows) on your <code>PATH</code>.</p>
 <h2 id="source">From source</h2>
 <p>With Rust 1.88 or newer:</p>${block(`cargo install --git ${REPO} overrust-cli`)}
 <h2 id="uninstall">Uninstall</h2>
-<p>Delete <code>~/.overrust</code> (<code>%USERPROFILE%\\.overrust</code> on Windows) and the line the installer added to your shell profile, marked <code># overrust</code>. On Windows, remove the folder from your user <code>PATH</code> in the system settings.</p>
-</main><aside class="toc"></aside></div>${footer(route)}`;
+<p>Delete <code>~/.overrust</code> (<code>%USERPROFILE%\\.overrust</code> on Windows). On Linux and macOS, also delete the line marked <code># overrust</code> from each of <code>~/.profile</code>, <code>~/.bash_profile</code>, <code>~/.bashrc</code> and <code>~/.zshrc</code> that has it; in fish, run <code>set -U fish_user_paths (string match -v ~/.overrust/bin $fish_user_paths)</code>. On Windows, remove the folder from your user <code>PATH</code> in the system settings.</p>
+</main><div class="toc"></div></div>${footer(route)}`;
   emit(
     'install/index.html',
     page({
@@ -764,8 +815,9 @@ function notFound() {
   // Served at any depth, so its links are absolute to the site.
   const route = '';
   const body = `<main class="prose" id="main" style="margin:0 auto;padding-top:96px">
-<h1>Not found</h1><p class="page-lede">There is no page here. Try the search (<kbd>/</kbd>), or start from the <a href="${SITE_URL}">home page</a>.</p></main>`;
-  emit('404.html', page({ route, title: 'Not found · OverRust', description: 'Page not found.', section: '', body }).replaceAll(
+<h1>Not found</h1><p class="page-lede">There is no page here. Try the search (<kbd>/</kbd>), or one of these:</p>
+<ul class="not-found-links"><li><a class="button" href="${SITE_URL}">Home</a></li><li><a class="button" href="${SITE_URL}docs/getting-started/">Getting started</a></li><li><a class="button" href="${SITE_URL}play/">Playground</a></li><li><a class="button" href="${SITE_URL}reference/">Workshop reference</a></li></ul></main>${footer(route)}`;
+  emit('404.html', page({ route, title: 'Not found · OverRust', description: 'Page not found.', section: '', body, noindex: true }).replaceAll(
     /(href|src|data-root)="(?!https?:|#|data:)([^"]*)"/g,
     (m, a, p) => `${a}="${new URL(p, SITE_URL).pathname}"`,
   ));
@@ -784,7 +836,12 @@ function assets() {
   const versioned = {};
   const resolve = (f) => {
     if (versioned[f]) return versioned[f];
-    const body = text[f].replace(/from '\.\/([a-z]+\.js)'/g, (m, dep) => `from './${resolve(dep).split('/').pop()}'`);
+    DEPS[f] = [];
+    const body = text[f].replace(/from '\.\/([a-z]+\.js)'/g, (m, dep) => {
+      const name = resolve(dep);
+      DEPS[f].push(dep, ...DEPS[dep]);
+      return `from './${name.split('/').pop()}'`;
+    });
     const name = `assets/${f.replace(/\.(js|css)$/, '')}-${hash(body)}.${f.split('.').pop()}`;
     writeFileSync(join(DIST, name), body);
     versioned[f] = name;
@@ -818,12 +875,20 @@ function main() {
     writeFileSync(join(DIST, p), content);
   }
   writeFileSync(join(DIST, 'search.json'), JSON.stringify(search));
+  const urls = [...out.keys()]
+    .filter((p) => p.endsWith('index.html'))
+    .map((p) => `  <url><loc>${SITE_URL}${p.replace(/index\.html$/, '')}</loc></url>`);
+  writeFileSync(
+    join(DIST, 'sitemap.xml'),
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`,
+  );
   cpSync(join(SITE, 'static'), DIST, { recursive: true });
   writeFileSync(join(DIST, '.nojekyll'), '');
   const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
   console.log(
     `built ${out.size} pages into ${relative(ROOT, DIST)}: ${search.length} search entries, ` +
-      `${stats.runnable} of ${stats.blocks} code blocks open in the playground, compiler ${kb(wasmBytes.length)} (OverRust ${VERSION})`,
+      `${stats.runnable} of ${stats.blocks} code blocks open in the playground, compiler ${kb(wasmBytes.length)} (OverRust ${VERSION}` +
+      `${PREVIEW ? `, a preview: the latest release is v${RELEASED}` : ''})`,
   );
 }
 

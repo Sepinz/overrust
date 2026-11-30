@@ -8,7 +8,7 @@
   --paper-3: oklch(93.2% 0.009 85);
   --ink: oklch(22% 0.02 265);
   --ink-2: oklch(40% 0.02 265);
-  --ink-3: oklch(55% 0.016 265);
+  --ink-3: oklch(50% 0.016 265);
   --rule: oklch(88.5% 0.01 85);
   --rule-strong: oklch(80% 0.012 85);
   --accent: oklch(67% 0.19 44);
@@ -21,6 +21,7 @@
   --warning: oklch(68% 0.15 72);
   --ok: oklch(56% 0.14 152);
   --note: oklch(56% 0.12 250);
+  --focus: var(--accent-text);
 
   /* The ink panel: code, editor, terminal. Same in both themes. */
   --panel: oklch(21.5% 0.018 265);
@@ -38,7 +39,7 @@
   --t-number: oklch(84% 0.12 82);
   --t-const: oklch(84% 0.1 62);
   --t-macro: oklch(79% 0.13 300);
-  --t-comment: oklch(60% 0.02 265);
+  --t-comment: oklch(68% 0.02 265);
   --t-doc: oklch(66% 0.05 205);
   --t-attr: oklch(70% 0.06 265);
   --t-op: oklch(75% 0.03 265);
@@ -66,11 +67,13 @@
     --paper-3: oklch(24.5% 0.018 265);
     --ink: oklch(93% 0.008 85);
     --ink-2: oklch(78% 0.012 85);
-    --ink-3: oklch(64% 0.014 265);
+    --ink-3: oklch(66% 0.014 265);
     --rule: oklch(29% 0.018 265);
     --rule-strong: oklch(37% 0.02 265);
     --accent-text: oklch(76% 0.15 48);
     --accent-wash: oklch(28% 0.05 45);
+    --error: oklch(68% 0.19 25);
+    --focus: var(--accent);
     --link: oklch(76% 0.11 250);
     --panel: oklch(14.5% 0.014 265);
     --panel-2: oklch(19% 0.016 265);
@@ -86,11 +89,13 @@
   --paper-3: oklch(24.5% 0.018 265);
   --ink: oklch(93% 0.008 85);
   --ink-2: oklch(78% 0.012 85);
-  --ink-3: oklch(64% 0.014 265);
+  --ink-3: oklch(66% 0.014 265);
   --rule: oklch(29% 0.018 265);
   --rule-strong: oklch(37% 0.02 265);
   --accent-text: oklch(76% 0.15 48);
   --accent-wash: oklch(28% 0.05 45);
+  --error: oklch(68% 0.19 25);
+  --focus: var(--accent);
   --link: oklch(76% 0.11 250);
   --panel: oklch(14.5% 0.014 265);
   --panel-2: oklch(19% 0.016 265);
@@ -128,7 +133,7 @@ a:hover {
   text-decoration-thickness: 2px;
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -603,7 +608,7 @@ kbd {
   border-left: 1px solid var(--panel-rule);
   background: var(--panel-2);
 }
-.exhibit-pane h3 {
+.exhibit-pane .pane-title {
   margin: 0;
   padding: 9px 14px;
   border-bottom: 1px solid var(--panel-rule);
@@ -612,7 +617,7 @@ kbd {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
-.exhibit-pane h3 span {
+.exhibit-pane .pane-title span {
   float: right;
   color: var(--accent);
   letter-spacing: 0;
@@ -1225,8 +1230,12 @@ dialog::backdrop {
 .steps > li:last-child::after {
   display: none;
 }
-.steps h3 {
+.steps h2 {
   margin: 2px 0 6px !important;
+  padding-top: 0;
+  border-top: 0;
+  font: 720 1.15rem / 1.3 var(--font-ui);
+  letter-spacing: -0.015em;
 }
 .os-tabs {
   display: inline-flex;
@@ -1492,7 +1501,6 @@ dialog::backdrop {
   font: 0.82rem / 1.6 var(--font-mono);
   text-align: right;
   user-select: none;
-  opacity: 0.8;
 }
 .ed-code {
   position: relative;
@@ -1530,6 +1538,10 @@ dialog::backdrop {
   color: transparent;
   caret-color: var(--accent);
   -webkit-text-fill-color: transparent;
+}
+.ed:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .ed-input::selection {
   background: oklch(55% 0.12 255 / 0.45);
@@ -1963,10 +1975,13 @@ dialog::backdrop {
     background: var(--paper);
     border-right: 0;
     transform: translateX(-100%);
-    transition: transform 0.25s var(--ease);
+    visibility: hidden;
+    transition: transform 0.25s var(--ease), visibility 0s linear 0.25s;
   }
   body[data-menu] .sidebar {
     transform: none;
+    visibility: visible;
+    transition: transform 0.25s var(--ease);
   }
   .exhibit-panes {
     grid-template-columns: 1fr;
@@ -1978,7 +1993,11 @@ dialog::backdrop {
   .exhibit pre {
     height: 260px;
   }
-  .play-bar .optional {
+  .play-bar {
+    flex-wrap: wrap;
+  }
+  .play-bar .grow,
+  .play-bar .sep {
     display: none;
   }
   #play-cmd {
@@ -1994,7 +2013,96 @@ dialog::backdrop {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
+    animation: none !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Shown while the site describes a version newer than the latest release. */
+.preview-note {
+  margin: 0;
+  padding: 9px 20px;
+  background: var(--accent-wash);
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  text-align: center;
+}
+.preview-note strong {
+  color: var(--ink);
+}
+.preview-note .short {
+  display: none;
+}
+@media (max-width: 600px) {
+  .preview-note {
+    padding: 7px 14px;
+  }
+  .preview-note .long {
+    display: none;
+  }
+  .preview-note .short {
+    display: inline;
+  }
+}
+.callout-note {
+  margin: 0 0 28px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--accent-wash);
+  color: var(--ink-2);
+}
+
+/* Previous and next page, at the end of each documentation page. */
+.pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 48px;
+}
+.pager a {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+.pager a:hover {
+  border-color: var(--rule-strong);
+  background: var(--paper-2);
+}
+.pager a span {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.pager .next {
+  grid-column: 2;
+  text-align: right;
+}
+.not-found-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+.play-noscript {
+  margin: 0;
+  padding: 12px 20px;
+  background: var(--accent-wash);
+  color: var(--ink);
+}
+.sr-empty {
+  padding: 14px 16px;
+  color: var(--ink-3);
+}
+.not-found-links li {
+  margin: 0;
 }

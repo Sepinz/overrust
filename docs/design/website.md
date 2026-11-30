@@ -30,13 +30,18 @@ WASI library would add a dependency and several times the size, for calls
 the binary never makes. The test above runs through the same shim in
 Node.
 
-**W3. A fresh instance per command, in a worker.** The compiled
-`WebAssembly.Module` is cached. Each command instantiates it again (about
-2 ms), so no state leaks between runs, and a crash or `exit` ends only
-that run. All of it runs in a Web Worker, so the page never stalls.
-Commands queue on the page and go to the worker one at a time, so the
-30 s limit counts only while a command runs. Stop, or the limit, ends the
-worker and starts a new one; the rest of the queue goes on there. Typing
+**W3. A fresh instance per command, in a worker.** The page compiles the
+`WebAssembly.Module` once (streamed, with a plain download as the
+fallback) and hands it to the worker, which answers when it is ready.
+Each command instantiates the module again (about 2 ms), so no state
+leaks between runs, and a crash or `exit` ends only that run. All of it
+runs in a Web Worker, so the page never stalls. Commands queue on the
+page and go to the worker one at a time, so the 30 s limit counts only
+while a command runs. Stop, or the limit, ends the worker and starts a
+new one from the same module, with nothing downloaded again; the rest of
+the queue goes on there. A worker that fails three times in a row is not
+restarted: the playground says the compiler could not run and every
+later command ends at once, instead of starting workers forever. Typing
 compiles after 220 ms of quiet, and a newer compile replaces a queued one
 that has not started.
 
@@ -55,7 +60,7 @@ compiler itself, through the same shim:
   compiles, as it is or wrapped in a rule.
 
 **W5. No framework, system fonts, no third parties.** The page JavaScript
-is plain modules: 56 KB before compression, 19 KB gzipped for the
+is plain modules: 65 KB before compression, 23 KB gzipped for the
 playground. The site loads no fonts, analytics or CDN files. A Content
 Security Policy (`default-src 'self'`, `wasm-unsafe-eval`, a hash for the
 one inline theme script) is set by a meta tag, because Pages cannot set
@@ -107,6 +112,16 @@ served from localhost. It covers:
   throwaway Windows runner only);
 * a system with no binary.
 
+**W9. The site says when it is ahead of the installers.** The site is
+built from a branch, and the installers take the newest release. When
+the two differ, every page carries a short notice, the home page names
+the preview, and the install page explains which version each way of
+installing gives. `build.mjs` takes the release from `OVERRUST_RELEASED`
+(the Pages workflow asks GitHub for the newest release that is not a
+draft) or else from the newest `v*` tag. Once the release that matches
+the site is out, the next build drops the notice with no edit. A test
+builds both ways.
+
 ## The playground
 
 | Part | What it does |
@@ -130,18 +145,18 @@ built, with gzip -9 and brotli for what a server can send.
 
 | File | Built | gzip | brotli |
 |---|---:|---:|---:|
-| `overrust.wasm` (profile `web`: release, `opt-level = "s"`) | 2,515,469 | 914,651 | 682,425 |
-| Playground page JS (play, editor, engine, worker, wasi, highlight, site) | 56,485 | 19,459 | 16,947 |
-| `site.css` | 43,530 | 8,684 | 7,466 |
-| `play/index.html` | 23,492 | 6,901 | 5,917 |
-| `search.json` (1,440 entries, loaded on first search) | 195,264 | 29,828 | 25,244 |
-| Largest page: `reference/actions/` | 141,135 | 14,930 | 11,691 |
-| Whole site (35 files) | 3,725,145 | 1,163,988 | 890,938 |
+| `overrust.wasm` (profile `web`: release, `opt-level = "s"`) | 2,532,057 | 920,256 | 686,615 |
+| Playground page JS (play, editor, engine, worker, wasi, highlight, site) | 65,375 | 22,572 | 19,595 |
+| `site.css` | 43,933 | 9,045 | 7,775 |
+| `play/index.html` | 24,795 | 7,304 | 6,241 |
+| `search.json` (1,441 entries, loaded on first search) | 195,377 | 29,855 | 25,282 |
+| Largest page: `reference/actions/` | 141,718 | 15,133 | 11,931 |
+| Whole site (36 files, the sitemap included) | 3,786,241 | 1,183,974 | 906,588 |
 
 Without the compiler, a documentation page costs under 40 KB gzipped,
 JavaScript and CSS included. The compiler is fetched only by the
-playground, streamed and compiled while the page renders, and cached by
-its hashed name.
+playground, preloaded with the page's modules, compiled while the page
+renders, and cached by its hashed name.
 
 Timings in Chromium on a desktop, served from localhost, so network time
 is left out:
@@ -159,13 +174,19 @@ of the compiler.
 
 ## How it was verified
 
-* `npm test` in `site/` (22 tests, run by CI's `website` job and again
-  before each Pages deploy):
+* `npm test` in `site/` (26 tests, run by CI's `website` job and again
+  before each Pages deploy; the Windows user `PATH` test runs on CI
+  only):
   * equivalence with the native build on the corpus (W1);
   * the site build: every internal link, asset and anchor resolves;
     no Markdown is left unconverted; every action and value in the
     catalog has its entry and its search result; assets are
-    content-hashed and the compiler ships once;
+    content-hashed and the compiler ships once; the preview notice
+    appears while the site is ahead of the latest release and not
+    after; the sitemap lists every page but the 404, which is not
+    indexed; the docs pager follows the menu; the playground preloads
+    its modules and the compiler and has a heading and a polite live
+    region;
   * the highlighter's word lists equal the VS Code grammar, and
     highlighting keeps every character of the corpus and escapes
     markup;
@@ -178,6 +199,28 @@ of the compiler.
   reference filtering, the install page and the 404 page. Also checked:
   Stop during a run, a burst of typing, and opening a link without losing
   the user's draft.
+* A pre-launch audit (content, accessibility, failure paths) before
+  publication. What it changed, each checked again in the browser:
+  * failure paths: a missing compiler reports the HTTP status; a worker
+    that cannot start is tried a bounded number of times, then reported;
+    a timeout ends one command and the next runs without a new download;
+  * keyboard: Escape closes the mobile menu and returns focus, the closed
+    menu leaves the tab order, tabs take Home and End, and the editor
+    says how to leave it (Escape, then Tab) and lets Tab indent again
+    afterwards;
+  * screen readers: results are announced in one polite region, only
+    when the counts change; search announces its count and says when
+    nothing matches or the index cannot load; the playground has a
+    heading; clipboard failures are reported instead of ignored;
+  * contrast: the muted text, comments, the dark theme's error colour and
+    the focus ring meet WCAG AA, computed from the theme's colours;
+  * content: the version notice (W9), install examples that name a
+    release that exists, how to give the installers options through a
+    pipe and in PowerShell, the uninstall steps, and figures measured
+    again (the release binary is 3.6 MB; `bench` compiles a 1,000-rule
+    program in a median of 29 ms with a 17 MB peak, over 21 runs);
+  * pages: previous and next links on the docs, a sitemap, a 404 that is
+    not indexed and leads back, social metadata.
 * An independent review of `site/` and the workflows found no XSS and no
   checksum bypass. Its seven medium findings (installer `PATH` handling,
   the engine's queue and Stop while loading, drafts overwritten by links,
@@ -198,3 +241,12 @@ of the compiler.
   after the first deploy. The size above assumes gzip.
 * The install commands work once the site is published. Until then, the
   scripts can be run from a checkout: `sh site/static/install.sh`.
+* Copying to the clipboard could not be checked in the test browser,
+  which refuses it; it reports the refusal. It is to be checked by hand
+  in a normal browser.
+* No preview image for links shared on social sites.
+* Pages serves files with a ten-minute cache. Hashed assets are safe; a
+  page may show its previous version for up to ten minutes after a
+  deploy.
+* The browser colour (`theme-color`) follows the system theme, not the
+  theme chosen on the site.
