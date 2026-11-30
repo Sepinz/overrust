@@ -419,7 +419,15 @@ pub fn command(cmd: &str) -> Option<String> {
         _ => return None,
     };
     let mut s = String::from(text);
-    if build {
+    if build && text == ANALYZE {
+        // `analyze` is the analysis: it has no `--no-analysis`.
+        s.extend(
+            BUILD_OPTIONS
+                .lines()
+                .filter(|l| !l.trim_start().starts_with("--no-analysis"))
+                .map(|l| format!("{l}\n")),
+        );
+    } else if build {
         s.push_str(BUILD_OPTIONS);
     }
     s.push_str("    -h, --help            Show this help\n");
