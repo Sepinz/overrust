@@ -115,6 +115,8 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/language.md](docs/language.md) | Language guide |
 | [docs/reference/](docs/reference/) | Every action, value, constant and event, generated from the catalog |
 | [docs/diagnostics.md](docs/diagnostics.md) | Error and warning codes |
+| [docs/source-maps.md](docs/source-maps.md) | Source maps: from Workshop text back to the source line |
+| [docs/testing.md](docs/testing.md) | Testing a mode with `overrust test` in the simulator |
 | [docs/overpy.md](docs/overpy.md) | Coming from OverPy |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler design and decisions |
 | [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations |
