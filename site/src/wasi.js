@@ -50,6 +50,25 @@ function normalize(path) {
 }
 
 /**
+ * What to tell the user when the compiler stops on a limit of the browser,
+ * not of the program: its stack (the engine's, or the module's own 16 MiB)
+ * or its 512 MiB of memory. `null` for any other error.
+ * @param {unknown} e
+ * @returns {string|null}
+ */
+export function stopped(e) {
+  const tail =
+    ' The browser build has less stack and memory than the command-line tool, which compiles this program: see the install page.\n';
+  if (e instanceof RangeError && /call stack/i.test(e.message)) {
+    return `error: the program is nested too deeply for the browser.${tail}`;
+  }
+  if (e instanceof WebAssembly.RuntimeError) {
+    return `error: the compiler stopped in the browser (${e.message}).${tail}`;
+  }
+  return null;
+}
+
+/**
  * Runs the program in `module` (a compiled `WebAssembly.Module`).
  *
  * @param {WebAssembly.Module} module
@@ -311,9 +330,16 @@ export function run(module, { args = [], files = {}, stdin = '', maxWritten = MA
     instance.exports._start();
   } catch (e) {
     if (e instanceof Exit) code = e.code;
-    // A panic aborts (`unreachable`); its message is already on stderr.
-    else if (e instanceof WebAssembly.RuntimeError) code = 101;
-    else throw e;
+    else {
+      const why = stopped(e);
+      if (why === null) throw e;
+      code = 101;
+      // A panic aborts (`unreachable`) with its message already on stderr;
+      // anything else (the stack or memory running out) would say nothing.
+      if (!(e instanceof WebAssembly.RuntimeError && err.length > 0 && /unreachable/.test(e.message))) {
+        err.push(encoder.encode(why));
+      }
+    }
   }
   // Files trimmed to their length, so no spare capacity is sent on.
   for (const [k, v] of fs) if (owned.has(v.buffer)) fs.set(k, v.slice());

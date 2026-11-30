@@ -23,6 +23,11 @@ version may change the language.
   archive against the release's `SHA256SUMS.txt`.
 * Optimisation runs its profiling on one thread when the platform cannot
   start one (WebAssembly), with the same results.
+* The playground's compiler has a 16 MiB stack (600 nested inlined calls
+  overflowed the default 1 MiB), and a program nested past what the
+  browser allows (a 5,000-operand condition, 1,000 nested calls) ends
+  with "nested too deeply for the browser" instead of an empty error.
+  The command-line tool compiles such programs.
 
 ## [0.5.0] - Unreleased
 

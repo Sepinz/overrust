@@ -163,3 +163,30 @@ test('the browser build cannot grow past 512 MiB, nor write without bound', { sk
   assert.equal(capped.code, 1);
   assert.match(capped.stderr, /wrote more than 64 bytes/);
 });
+
+test('a program nested past the browser stack gets a message, not a crash', { skip: wasmOnly }, () => {
+  const module = new WebAssembly.Module(readFileSync(wasmPath));
+  // A 600-deep chain of inlined calls fits the module's 16 MiB stack.
+  const chain = (n) => {
+    let t = 'global g: Number = 0;\n';
+    for (let i = 0; i < n; i++) t += `fn f${i}(x: Number) -> Number { f${i + 1}(x) + 1 }\n`;
+    return t + `fn f${n}(x: Number) -> Number { x }\nrule "t" { g = f0(g); }\n`;
+  };
+  const fits = run(module, { args: ['check', 'a.ovr'], files: { 'a.ovr': chain(600) } });
+  assert.equal(fits.code, 0, fits.stderr);
+  // Far deeper exhausts the engine's stack; the command line compiles it.
+  const deep = run(module, { args: ['check', 'a.ovr'], files: { 'a.ovr': chain(5000) } });
+  assert.equal(deep.code, 101);
+  assert.match(deep.stderr, /nested too deeply for the browser/);
+  // The module still runs afterwards.
+  const again = run(module, { args: ['check', 'a.ovr'], files: { 'a.ovr': chain(10) } });
+  assert.equal(again.code, 0, again.stderr);
+});
+
+test('stopped() names browser limits and nothing else', async () => {
+  const { stopped } = await import('../src/wasi.js');
+  assert.match(stopped(new RangeError('Maximum call stack size exceeded')), /nested too deeply/);
+  assert.match(stopped(new WebAssembly.RuntimeError('memory access out of bounds')), /out of bounds/);
+  assert.equal(stopped(new TypeError('x')), null);
+  assert.equal(stopped(new RangeError('Invalid array length')), null);
+});
