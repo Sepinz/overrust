@@ -153,7 +153,9 @@ player variables if every caller is a player rule, otherwise in globals.
 `#[test]` functions are tests: no build emits them, and `overrust test`
 runs them in the simulator. In them, `assert(condition)` and
 `assert_eq(a, b)` (each with an optional message) end the test when they
-fail. See [testing.md](testing.md).
+fail. `#[test(players: 2, seed: 7, seconds: 30, events: 20)]` sets up the
+test's world, and `#[ignore]` skips a test unless it is asked for. See
+[testing.md](testing.md).
 
 ## Locals and variable slots
 

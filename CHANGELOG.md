@@ -28,11 +28,27 @@ version may change the language.
   source line; `--filter` picks tests by name. `compile --test NAME`
   writes a test's build for the game, where its result is in the
   Inspector log.
+* The test world: `damage`, `heal` and `kill` fire the damage, healing,
+  death, final blow and elimination events with their event values;
+  dummy bots join and leave the match and run the player rules;
+  `press_button` and the holding actions drive `is_button_held`; forced
+  heroes and the score actions are what `hero_of`, `score_of` and
+  `team_score` read. A failed test lists the last actions on the game
+  with their source lines.
+* `#[test(players: N, seed: N, seconds: N, events: N)]` sets a test's
+  world; `#[ignore]` skips a test unless it is asked for. `test --seed N`,
+  `--ignored`, `--junit FILE` (JUnit XML) and `--message-format json`
+  (one JSON object per test) are for CI.
+* Errors inside tests (types, names, settings) are reported by `check`,
+  `compile` and the language server, not only by `test`.
+* `verify/events.ow`: an in-game check of the test world's event
+  semantics, each row stating what the simulator predicts.
 
 ### Simulator
 
 * With player events off (as in a test), deaths that actions cause still
   fire `Player Died` rules.
+* A destroyed dummy bot no longer counts in player counts and lists.
 
 ### Fixes
 

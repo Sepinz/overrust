@@ -46,6 +46,12 @@ pub(crate) struct Args {
     pub(crate) filter: Option<String>,
     /// `--test NAME`: build with that test compiled in.
     pub(crate) test: Option<String>,
+    /// `--seed N`: the random seed of every test.
+    pub(crate) seed: Option<u64>,
+    /// `--ignored`: run the `#[ignore]` tests too.
+    pub(crate) ignored: bool,
+    /// `--junit FILE`: also write a JUnit XML report.
+    pub(crate) junit: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -217,6 +223,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut json = false;
     let mut filter = None;
     let mut test = None;
+    let mut seed = None;
+    let mut ignored = false;
+    let mut junit = None;
     let mut help = false;
     // Options only some commands take, kept to report on the others.
     let mut only: Vec<(&str, &[Command])> = Vec::new();
@@ -286,6 +295,22 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             "--filter" => {
                 filter = Some(it.next().ok_or("`--filter` needs a test name")?);
                 only.push(("--filter", &[Command::Test]));
+            }
+            "--seed" => {
+                let v = it.next().ok_or("`--seed` needs a whole number")?;
+                seed = Some(v.parse::<u64>().map_err(|_| {
+                    format!("`--seed` needs a whole number of 0 or more, not `{v}`")
+                })?);
+                only.push(("--seed", &[Command::Test]));
+            }
+            "--ignored" => {
+                ignored = true;
+                only.push(("--ignored", &[Command::Test]));
+            }
+            "--junit" => {
+                let o = it.next().ok_or("`--junit` needs a file name")?;
+                junit = Some(PathBuf::from(o));
+                only.push(("--junit", &[Command::Test]));
             }
             "--experimental" => {
                 let list = it
@@ -361,5 +386,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         json,
         filter,
         test,
+        seed,
+        ignored,
+        junit,
     }))
 }

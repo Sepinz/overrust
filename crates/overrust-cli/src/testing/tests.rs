@@ -1,0 +1,367 @@
+use super::*;
+use overrust_compiler::compile_str;
+
+const RUN: RunOptions = RunOptions {
+    filter: None,
+    seconds: 10.0,
+    seed: None,
+    ignored: false,
+};
+
+fn results(src: &str, o: RunOptions) -> (String, String, bool) {
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    assert!(c.output.is_some(), "{:?}", c.diags.list);
+    let ran = run_all(&c.tests, &o, Options::default(), &|opts| {
+        Ok(compile_str("t.ovr", src, opts))
+    });
+    (
+        human(&ran, c.tests.len()),
+        json_lines(&ran, c.tests.len()),
+        all_passed(&ran),
+    )
+}
+
+fn report(src: &str, filter: Option<&str>) -> (String, bool) {
+    let (h, _, ok) = results(src, RunOptions { filter, ..RUN });
+    (h, ok)
+}
+
+/// Asserts that every test of `src` passes.
+fn passes(src: &str) {
+    let (r, ok) = report(src, None);
+    assert!(ok, "{r}");
+}
+
+const GAME: &str = "global score: Number = 0;\n\
+    fn add(n: Number) { score += n; }\n\
+    rule \"doubles\" when score == 3 { score = 6; }\n\
+    #[test]\nfn adds() {\n    add(3);\n    wait(0.1);\n    assert_eq(score, 6);\n}\n\
+    #[test]\nfn wrong() {\n    add(1);\n    assert(score == 2, \"one is not two\");\n    add(5);\n}\n\
+    #[test]\nfn hangs() {\n    wait_until(score > 100, 99999);\n}\n";
+
+#[test]
+fn passes_fails_and_names_the_failing_line() {
+    let (r, ok) = report(GAME, None);
+    assert!(!ok, "{r}");
+    assert!(r.starts_with("running 3 tests\n"), "{r}");
+    assert!(r.contains("test adds ... ok (0.1"), "{r}");
+    assert!(
+        r.contains("test wrong ... FAILED\n    t.ovr:13: one is not two\n"),
+        "{r}"
+    );
+    assert!(
+        r.contains("test hangs ... FAILED\n    did not end within 10 s"),
+        "{r}"
+    );
+    assert!(r.contains("test result: FAILED. 1 passed; 2 failed"), "{r}");
+}
+
+#[test]
+fn a_failure_shows_the_last_actions_on_the_game() {
+    let src = "#[test]\nfn t() {\n    small_message(all_players(), \"hello\");\n    wait(0.5);\n    assert(false, \"no\");\n}\n";
+    let (r, _) = report(src, None);
+    assert!(r.contains("last actions on the game:"), "{r}");
+    assert!(r.contains("0.00 s  Small Message("), "{r}");
+    assert!(r.contains("[t.ovr:3]"), "{r}");
+    // The test's own Inspector logs are not listed.
+    assert!(!r.contains("Log To Inspector"), "{r}");
+}
+
+#[test]
+fn assert_eq_shows_both_values() {
+    let src = "global x: Number = 4;\n#[test]\nfn t() {\n    assert_eq(x + 1, 6);\n}\n";
+    let (r, _) = report(src, None);
+    assert!(r.contains("t.ovr:4: x + 1 == 6 (5 != 6)"), "{r}");
+    // A comma inside an argument is not the one between them.
+    let src = "global x: Number = 4;\n#[test]\nfn t() {\n    assert_eq(max(x, 1), 6);\n}\n";
+    let (r, _) = report(src, None);
+    assert!(r.contains("t.ovr:4: max(x, 1) == 6 (4 != 6)"), "{r}");
+}
+
+#[test]
+fn a_filter_picks_tests_by_name() {
+    let (r, ok) = report(GAME, Some("add"));
+    assert!(ok, "{r}");
+    assert!(r.contains("1 passed; 0 failed; 2 filtered out"), "{r}");
+}
+
+#[test]
+fn ignored_tests_run_only_when_asked() {
+    let src = "#[test]\n#[ignore]\nfn slow() {\n    assert(false);\n}\n#[test]\nfn quick() {}\n";
+    let (r, ok) = report(src, None);
+    assert!(ok, "{r}");
+    assert!(r.contains("test slow ... ignored"), "{r}");
+    assert!(r.contains("1 passed; 0 failed; 1 ignored"), "{r}");
+    // By its exact name, or with `--ignored`, it runs.
+    let (r, ok) = report(src, Some("slow"));
+    assert!(!ok && r.contains("test slow ... FAILED"), "{r}");
+    let (r, _, ok) = results(
+        src,
+        RunOptions {
+            ignored: true,
+            ..RUN
+        },
+    );
+    assert!(!ok && r.contains("test slow ... FAILED"), "{r}");
+}
+
+#[test]
+fn a_test_returning_early_passes() {
+    passes(
+        "global x: Number = 1;\n#[test]\nfn t() {\n    if x == 1 {\n        return;\n    }\n    assert(false);\n}\n",
+    );
+}
+
+// ------------------------------------------------------------ the world
+
+#[test]
+fn damage_fires_both_events_with_their_values() {
+    passes(
+        "global took: Number = 0;\nglobal dealt: Number = 0;\nglobal ok: Number = 0;\n\
+         rule \"took\" on took_damage { took = event_damage(); if attacker() == players_in_slot(0, Team::Team2) && victim() == event_player() { ok += 1; } }\n\
+         rule \"dealt\" on dealt_damage { dealt = event_damage(); if victim() == players_in_slot(0, Team::Team1) && attacker() == event_player() { ok += 1; } }\n\
+         #[test]\nfn hit() {\n    damage(players_in_slot(0, Team::Team1), players_in_slot(0, Team::Team2), 30);\n    wait(0.1);\n    assert_eq(took, 30);\n    assert_eq(dealt, 30);\n    assert_eq(ok, 2);\n    assert_eq(health(players_in_slot(0, Team::Team1)), 170);\n}\n",
+    );
+}
+
+#[test]
+fn damage_past_zero_counts_what_was_left_and_kills() {
+    passes(
+        "global took: Number = 0;\nglobal died_by = null;\nglobal blows: Number = 0;\nglobal elims: Number = 0;\n\
+         rule \"took\" on took_damage { took = event_damage(); }\n\
+         rule \"died\" on died { died_by = attacker(); }\n\
+         rule \"blow\" on final_blow { blows += 1; }\n\
+         rule \"elim\" on elimination { elims += 1; }\n\
+         #[test]\nfn overkill() {\n    let a = players_in_slot(0, Team::Team2);\n    damage(players_in_slot(0, Team::Team1), a, 500);\n    wait(0.1);\n    assert_eq(took, 200);\n    assert(died_by == a);\n    assert_eq(blows, 1);\n    assert_eq(elims, 1);\n    assert(is_dead(players_in_slot(0, Team::Team1)));\n}\n",
+    );
+}
+
+#[test]
+fn damage_and_healing_without_a_source_fire_no_event() {
+    // As in the game (verify.ovr, 2026-11-28): health changes, no event.
+    passes(
+        "global n: Number = 0;\n\
+         rule \"took\" on took_damage { n += 1; }\n\
+         rule \"got\" on received_healing { n += 1; }\n\
+         #[test]\nfn sourceless() {\n    let p = players_in_slot(0, Team::Team1);\n    damage(p, null, 50);\n    heal(p, null, 20);\n    wait(0.1);\n    assert_eq(n, 0);\n    assert_eq(health(p), 170);\n}\n",
+    );
+}
+
+#[test]
+fn kill_without_a_killer_credits_nobody() {
+    passes(
+        "global deaths: Number = 0;\nglobal blows: Number = 0;\nglobal by = null;\n\
+         rule \"died\" on died { deaths += 1; by = attacker(); }\n\
+         rule \"blow\" on final_blow { blows += 1; }\n\
+         #[test]\nfn falls() {\n    kill(all_players());\n    wait(0.1);\n    assert_eq(deaths, 4);\n    assert(by == null);\n    assert_eq(blows, 0);\n    assert_eq(number_of_dead_players(), 4);\n}\n",
+    );
+}
+
+#[test]
+fn healing_fires_events_only_when_it_heals() {
+    passes(
+        "global got: Number = 0;\nglobal n: Number = 0;\nglobal healer_ok: Number = 0;\n\
+         rule \"got\" on received_healing { got = event_healing(); n += 1; if healer() == players_in_slot(1, Team::Team1) { healer_ok = 1; } }\n\
+         #[test]\nfn heals() {\n    let p = players_in_slot(0, Team::Team1);\n    heal(p, null, 50);\n    wait(0.1);\n    assert_eq(n, 0, \"full health: nothing healed\");\n    damage(p, null, 80);\n    heal(p, players_in_slot(1, Team::Team1), 50);\n    wait(0.1);\n    assert_eq(got, 50);\n    assert_eq(healer_ok, 1);\n    assert_eq(health(p), 170);\n}\n",
+    );
+}
+
+#[test]
+fn every_player_joins_and_bots_join_and_leave() {
+    passes(
+        "global joined: Number = 0;\nglobal left: Number = 0;\nglobal bot_joined: Number = 0;\n\
+         rule \"join\" on joined { joined += 1; if is_dummy_bot(event_player()) { bot_joined += 1; } }\n\
+         rule \"leave\" on left { left += 1; }\n\
+         #[test(players: 2)]\nfn bots() {\n    wait(0.1);\n    assert_eq(joined, 2);\n    create_dummy_bot(Hero::Reinhardt, Team::Team2, 3, vector(0, 0, 0), vector(0, 0, 1));\n    wait(0.1);\n    assert_eq(bot_joined, 1);\n    assert_eq(number_of_players(), 3);\n    assert(hero_of(players_in_slot(3, Team::Team2)) == Hero::Reinhardt);\n    destroy_dummy_bot(Team::Team2, 3);\n    wait(0.1);\n    assert_eq(left, 1);\n    assert_eq(number_of_players(), 2);\n}\n",
+    );
+}
+
+#[test]
+fn a_bot_runs_the_rules_of_each_player() {
+    passes(
+        "global ran: Number = 0;\n\
+         rule \"each\" on each_player when is_dummy_bot(event_player()) { ran += 1; }\n\
+         #[test]\nfn bot_rules() {\n    create_dummy_bot(Hero::Ana, Team::Team1, -1, vector(0, 0, 0), vector(0, 0, 1));\n    wait(0.1);\n    assert_eq(ran, 1);\n}\n",
+    );
+}
+
+#[test]
+fn buttons_are_what_actions_press_and_hold() {
+    passes(
+        "global presses: Number = 0;\n\
+         rule \"interact\" on each_player when is_button_held(event_player(), Button::Interact) { presses += 1; }\n\
+         #[test]\nfn press() {\n    let p = players_in_slot(0, Team::Team1);\n    assert(!is_button_held(p, Button::Interact));\n    press_button(p, Button::Interact);\n    wait(0.1);\n    assert_eq(presses, 1);\n    assert(!is_button_held(p, Button::Interact), \"a press lasts a moment\");\n    start_holding_button(p, Button::Jump);\n    wait(0.5);\n    assert(is_button_held(p, Button::Jump));\n    stop_holding_button(p, Button::Jump);\n    assert(!is_button_held(p, Button::Jump));\n}\n",
+    );
+}
+
+#[test]
+fn heroes_and_scores_are_what_actions_set() {
+    passes(
+        "#[test]\nfn set() {\n    let p = players_in_slot(0, Team::Team2);\n    start_forcing_player_to_be_hero(p, Hero::Mercy);\n    assert(hero_of(p) == Hero::Mercy);\n    set_player_score(p, 5);\n    modify_player_score(p, 2);\n    assert_eq(score_of(p), 7);\n    modify_team_score(Team::Team1, 3);\n    set_team_score(Team::Team2, 9);\n    assert_eq(team_score(Team::Team1), 3);\n    assert_eq(team_score(Team::Team2), 9);\n}\n",
+    );
+}
+
+#[test]
+fn nothing_happens_unless_an_action_makes_it() {
+    passes(
+        "global hurt: Number = 0;\n\
+         rule \"hurt\" on took_damage { hurt += 1; }\n\
+         rule \"died\" on died { hurt += 1; }\n\
+         #[test(seconds: 20)]\nfn quiet() {\n    wait(15);\n    assert_eq(hurt, 0);\n    assert_eq(number_of_living_players(), 4);\n}\n",
+    );
+}
+
+#[test]
+fn random_events_can_be_asked_for() {
+    passes(
+        "global hurt: Number = 0;\n\
+         rule \"hurt\" on took_damage { hurt += 1; }\n\
+         #[test(events: 20, seconds: 20)]\nfn noisy() {\n    wait(5);\n    assert(hurt > 0);\n}\n",
+    );
+}
+
+#[test]
+fn players_and_seed_shape_the_world() {
+    passes(
+        "#[test(players: 7)]\nfn seven() {\n    assert_eq(number_of_players(), 7);\n    assert_eq(number_of_players(Team::Team1), 4);\n}\n",
+    );
+    passes("#[test(players: 0)]\nfn empty() {\n    assert_eq(number_of_players(), 0);\n}\n");
+    // The same seed gives the same random values; another seed others.
+    let src = "global r: Number = 0;\n#[test(seed: 1)]\nfn a() {\n    r = random_integer(0, 1000000);\n    assert_eq(r, -1);\n}\n";
+    let value = |seed: Option<u64>| {
+        let (r, _, _) = results(src, RunOptions { seed, ..RUN });
+        r.lines()
+            .find(|l| l.contains("!= -1"))
+            .unwrap_or_default()
+            .to_string()
+    };
+    assert_eq!(value(None), value(None));
+    assert_eq!(value(None), value(Some(1)));
+    assert_ne!(value(None), value(Some(2)));
+}
+
+#[test]
+fn deaths_actions_cause_fire_player_died_rules() {
+    passes(
+        "global deaths: Number = 0;\n\
+         rule \"count\" on player_died { deaths += 1; }\n\
+         #[test]\nfn kill_counts() {\n    kill(all_players());\n    wait(0.1);\n    assert_eq(deaths, 4);\n}\n",
+    );
+}
+
+// ------------------------------------------------------------ builds
+
+#[test]
+fn tests_are_left_out_of_a_normal_build() {
+    let (c, _) = compile_str("t.ovr", GAME, Options::default());
+    let out = c.output.unwrap();
+    assert!(!out.contains("[test]") && !out.contains("test: "), "{out}");
+    assert_eq!(c.tests.len(), 3);
+}
+
+#[test]
+fn a_test_build_ends_with_the_test_rule_and_its_inspector_logs() {
+    let opts = Options {
+        test: Some(1),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", GAME, opts);
+    let out = c.output.unwrap();
+    let last = out.rfind("rule(").unwrap();
+    let rule = &out[last..];
+    assert!(rule.starts_with("rule(\"test: wrong\")"), "{rule}");
+    assert!(rule.contains("Ongoing - Global"), "{rule}");
+    assert!(
+        rule.contains("Log To Inspector(Custom String(\"[test] failed: one is not two\"))"),
+        "{rule}"
+    );
+    assert!(rule.contains("[test] passed"), "{rule}");
+    assert!(!out.contains("test: adds"), "{out}");
+}
+
+fn codes(src: &str) -> Vec<&'static str> {
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    c.diags.list.iter().map(|d| d.code).collect()
+}
+
+#[test]
+fn errors_in_tests_are_reported_by_every_build() {
+    // A type error inside a test, though no test is being run.
+    assert!(
+        codes("global x: Number = 0;\n#[test]\nfn t() {\n    x = true;\n}\n").contains(&"E0313")
+    );
+    assert!(codes("#[test]\nfn t() {\n    nope();\n}\n").contains(&"E0443"));
+    assert!(codes("#[test]\nfn t(n: Number) {\n}\n").contains(&"E0477"));
+    assert!(codes("rule \"r\" { assert(true); }\n").contains(&"E0474"));
+}
+
+#[test]
+fn test_settings_are_checked() {
+    assert!(codes("#[test(sed: 1)]\nfn t() {}\n").contains(&"E0478"));
+    assert!(codes("#[test(players: 99)]\nfn t() {}\n").contains(&"E0478"));
+    assert!(codes("#[test(seconds: 0)]\nfn t() {}\n").contains(&"E0478"));
+    assert!(codes("#[test(7)]\nfn t() {}\n").contains(&"E0478"));
+    assert!(codes("#[ignore]\nfn t() {}\n").contains(&"E0478"));
+    assert!(
+        codes("#[test(seed: 3, players: 2, seconds: 5, events: 40)]\n#[ignore]\nfn t() {}\n")
+            .is_empty()
+    );
+    let (c, _) = compile_str(
+        "t.ovr",
+        "#[test(seed: 3, players: 2, seconds: 5)]\nfn t() {}\n",
+        Options::default(),
+    );
+    let t = &c.tests[0];
+    assert_eq!(
+        (t.seed, t.players, t.seconds),
+        (Some(3), Some(2), Some(5.0))
+    );
+}
+
+// ------------------------------------------------------------ reports
+
+#[test]
+fn json_lines_report_each_test_and_the_totals() {
+    let (_, j, _) = results(GAME, RUN);
+    let lines: Vec<&str> = j.lines().collect();
+    assert_eq!(lines.len(), 4, "{j}");
+    assert!(
+        lines[0].starts_with(
+            "{\"type\":\"test\",\"name\":\"adds\",\"result\":\"passed\",\"seconds\":0.1"
+        ),
+        "{j}"
+    );
+    assert!(
+        lines[1].starts_with("{\"type\":\"test\",\"name\":\"wrong\",\"result\":\"failed\",\"message\":\"one is not two\",\"file\":\"t.ovr\",\"line\":13,\"location\":\"t.ovr:13\",\"trace\":["),
+        "{j}"
+    );
+    assert_eq!(
+        lines[3],
+        "{\"type\":\"summary\",\"passed\":1,\"failed\":2,\"ignored\":0,\"filtered\":0}"
+    );
+}
+
+#[test]
+fn junit_report_has_a_case_per_test() {
+    let (c, _) = compile_str("t.ovr", GAME, Options::default());
+    let ran = run_all(&c.tests, &RUN, Options::default(), &|opts| {
+        Ok(compile_str("t.ovr", GAME, opts))
+    });
+    let x = junit(&ran, "t.ovr");
+    assert!(x.starts_with("<?xml"), "{x}");
+    assert!(
+        x.contains(
+            "<testsuite name=\"t.ovr\" tests=\"3\" failures=\"2\" errors=\"0\" skipped=\"0\""
+        ),
+        "{x}"
+    );
+    assert!(
+        x.contains("<testcase name=\"adds\" classname=\"t.ovr\""),
+        "{x}"
+    );
+    assert!(
+        x.contains("<failure message=\"t.ovr:13: one is not two\">"),
+        "{x}"
+    );
+    assert_eq!(x.matches("<testcase").count(), 3);
+}

@@ -119,8 +119,8 @@ fn compile_file(path: &std::path::Path, opts: Options) -> Result<(Compilation, S
 /// compiling it without tests.
 fn test_index(args: &Args, name: &str) -> Result<usize, String> {
     let (c, _) = compile_file(&args.input, args.opts)?;
-    c.tests.iter().position(|t| t.0 == name).ok_or_else(|| {
-        let names: Vec<&str> = c.tests.iter().map(|t| t.0.as_str()).collect();
+    c.tests.iter().position(|t| t.name == name).ok_or_else(|| {
+        let names: Vec<&str> = c.tests.iter().map(|t| t.name.as_str()).collect();
         match names.as_slice() {
             [] => format!("the program has no test `{name}` (it has no tests)"),
             n => format!(
@@ -219,16 +219,26 @@ fn run(args: &Args) -> ExitCode {
                 eprintln!("error: `test` needs a file, not standard input");
                 return ExitCode::from(2);
             }
-            let names: Vec<String> = c.tests.iter().map(|t| t.0.clone()).collect();
-            let (r, ok) = testing::run(
-                &names,
-                args.filter.as_deref(),
-                args.seconds,
-                args.opts,
-                &|o| compile_file(&args.input, o),
-            );
-            print!("{r}");
-            if !ok {
+            let o = testing::RunOptions {
+                filter: args.filter.as_deref(),
+                seconds: args.seconds,
+                seed: args.seed,
+                ignored: args.ignored,
+            };
+            let ran = testing::run_all(&c.tests, &o, args.opts, &|o| compile_file(&args.input, o));
+            if args.json {
+                print!("{}", testing::json_lines(&ran, c.tests.len()));
+            } else {
+                print!("{}", testing::human(&ran, c.tests.len()));
+            }
+            if let Some(path) = &args.junit {
+                let suite = args.input.display().to_string();
+                if let Err(e) = std::fs::write(path, testing::junit(&ran, &suite)) {
+                    eprintln!("error: cannot write {}: {e}", path.display());
+                    return ExitCode::from(2);
+                }
+            }
+            if !testing::all_passed(&ran) {
                 return ExitCode::FAILURE;
             }
         }

@@ -6,38 +6,49 @@ opening the game.
 
 ```rust
 global round: Number = 0;
-global kills: Number = 0;
 
-rule "count kills" on player_died {
-    kills += 1;
-    if kills >= 2 {
+rule "score eliminations" on elimination {
+    modify_player_score(event_player(), 1);
+    if score_of(event_player()) >= 3 {
         round += 1;
-        kills = 0;
     }
 }
 
-#[test]
-fn two_deaths_end_a_round() {
-    kill(all_players(Team::Team1));
-    wait(0.1);
-    assert_eq(round, 1, "two deaths end a round");
-    assert_eq(kills, 0);
+#[test(players: 2)]
+fn three_eliminations_end_a_round() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    for i in 0..3 {
+        kill(b, a);
+        wait(0.1);
+        resurrect(b);
+    }
+    assert_eq(score_of(a), 3);
+    assert_eq(round, 1, "three eliminations end a round");
 }
 ```
 
 ```text
 $ overrust test main.ovr
 running 1 test
-test two_deaths_end_a_round ... ok (0.13 s)
+test three_eliminations_end_a_round ... ok (0.35 s)
 
 test result: ok. 1 passed; 0 failed
 ```
 
-A failing test names the line of its assert:
+A failing test names the line of its check and lists the last actions
+the program took on the game (up to eight), each with its time and
+source line. With `>= 4` in the rule:
 
 ```text
-test one_death_does_not ... FAILED
-    main.ovr:24: round == 1
+test three_eliminations_end_a_round ... FAILED
+    main.ovr:20: three eliminations end a round (0 != 1)
+    last actions on the game:
+       0.02 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
+       0.11 s  Resurrect(Player 1)  [main.ovr:17]
+       0.11 s  Kill(Player 1, Player 0)  [main.ovr:15]
+       0.13 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
+       ...
 ```
 
 The exit status is 1 if any test fails, so a CI job can run it as it is.
@@ -46,8 +57,8 @@ The exit status is 1 if any test fails, so a CI job can run it as it is.
 
 A test is a function with `#[test]`, with no parameters and no return
 value. Its body is ordinary OverRust: it can set variables, call the
-mode's functions and subroutines, use actions (`kill`, `damage`, `heal`,
-`teleport`, ...) and `wait`. `return` ends it early and it still passes.
+mode's functions and subroutines, use actions and `wait`. `return` ends
+it early and it still passes.
 
 | Check | Fails when |
 |---|---|
@@ -61,8 +72,100 @@ check's own source text. `assert` and `assert_eq` can be used in a test
 and in the functions a test calls; anywhere else they are errors.
 
 Tests are left out of every other build: `compile`, `stats` and the rest
-never emit them, and they cost the mode no elements. `check` does not look
-inside them either; `test` reports their errors.
+never emit them, and they cost the mode no elements. Their errors are
+still errors of every build: `check`, `compile` and the language server
+report a type error or an unknown name inside a test as they would
+anywhere else.
+
+### Settings
+
+A test can set up its own world:
+
+```rust
+#[test(players: 6, seed: 42, seconds: 60)]
+fn a_full_lobby() { ... }
+```
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `players: N` | players present at the start, 0 to 24, in alternating teams (Team 1 slot 0, Team 2 slot 0, Team 1 slot 1, ...) | 4 |
+| `seed: N` | the seed of `random_integer`, `random_real` and the other random values | fixed |
+| `seconds: N` | fail the test if it has not ended after `N` seconds of game time | 10, or `--seconds` |
+| `events: N` | also fire random game events (damage, deaths, ...) about `N` times per player per minute, for tests that must hold up under noise | 0 |
+
+Settings are checked like the rest of the program (E0478): an unknown
+name, a negative or fractional number or too many players is an error in
+every build.
+
+`#[ignore]` under `#[test]` skips a test. It still compiles and is checked;
+it runs when it is asked for by its exact name (`--filter name`) or with
+`--ignored`.
+
+## The test world
+
+The world a test runs in is built so that a test gets the same result on
+every run and sees exactly what its own actions cause:
+
+* Nothing happens unless an action makes it happen. Players do not move,
+  take damage, die or score on their own (unless `events:` is set).
+* Every player present at the start fires `Player Joined Match`.
+* `damage(victim, damager, amount)` lowers health and fires `Player Took
+  Damage` for the victim and `Player Dealt Damage` for the damager, with
+  `Attacker`, `Victim` and `Event Damage` set. `Event Damage` is what was
+  dealt: never more than the health that was left.
+* `heal(healee, healer, amount)` fires `Player Received Healing` and
+  `Player Dealt Healing` with `Healer`, `Healee` and `Event Healing`, only
+  for health actually healed (none at full health).
+* Damage and healing with no source (`null`) change health but fire no
+  event, as in the game.
+* `kill(player, killer)`, or damage that leaves no health, fires `Player
+  Died` (with `Attacker` the killer) and, when the killer is another
+  player, `Player Dealt Final Blow` and `Player Earned Elimination` for
+  the killer. `resurrect` and `respawn` restore the player.
+* `create_dummy_bot` adds a player, which fires `Player Joined Match` and
+  runs the mode's player rules; `destroy_dummy_bot` and
+  `destroy_all_dummy_bots` remove it, firing `Player Left Match`. Counts
+  such as `number_of_players()` follow.
+* `press_button(p, b)` makes `is_button_held(p, b)` true for the rules of
+  that tick and the next; `start_holding_button` and `stop_holding_button`
+  hold and release it.
+* `start_forcing_player_to_be_hero` sets `hero_of`;
+  `set_player_score`, `modify_player_score`, `set_team_score` and
+  `modify_team_score` set `score_of` and `team_score`.
+* `host_player()` is the first player who is not a bot, and nobody is in a
+  spawn room.
+* An event an action causes reaches the rules in the next tick: it never
+  interrupts the rule that acted. A rule still running for a player does
+  not start again for a new event of that player; the event is dropped.
+
+Values the world does not model (line of sight, facing, ultimate charge,
+...) answer the simulator's usual stand-in values; a test should not
+rely on them.
+
+### What the game has confirmed
+
+The test world's choices come from the game where it has been checked.
+`verify/events.ow` checks the rest in game: each of its rows states what
+the simulator predicts, and the simulator passes every row of it
+(`conformance.rs`). Until it has been run, the rows marked *awaits the
+game* are the simulator's best reading of the game, not a verified fact.
+
+| Behaviour | Status |
+|---|---|
+| An event does not interrupt the rule whose action caused it | verified in game (A1, 2026-11-28) |
+| Damage and healing with no source fire no event | verified in game (A1, 2026-11-28) |
+| Event values are seen by subroutines the event rule calls | verified in game (A10, 2026-11-29) |
+| A reused bot slot starts with its variables at 0 | verified in game (P1, 2026-11-28) |
+| `Is Dead(p)` is `Not(Is Alive(p))` | verified in game (A9, 2026-11-29) |
+| Damage and healing fire both events with their values (T1 to T3) | awaits the game |
+| `Player Died`, final blow and elimination credit (T4 to T6) | awaits the game; `kill(p, null)` fired no death event on one of two runs of A1 |
+| Joining and leaving (T7, T8) | awaits the game |
+| Buttons, forced heroes, scores (T9 to T11, T14) | awaits the game |
+| An event reaches the rules one tick later (T12) | awaits the game (informational) |
+| A rule busy with a wait does not start again for a second event (T13) | awaits the game |
+| Overkill damage reports the health left (T15) | awaits the game |
+| Healing at full health fires no event (T16) | awaits the game |
+| Movement, abilities, line of sight, objectives, hero stats | not simulated: test these in game |
 
 ## How a test runs
 
@@ -72,7 +175,7 @@ same pipeline and the same options as `compile` (`--no-opt`, `--goal`,
 output:
 
 ```text
-rule("test: two_deaths_end_a_round")
+rule("test: three_eliminations_end_a_round")
 {
 	event
 	{
@@ -88,36 +191,48 @@ rule("test: two_deaths_end_a_round")
 ```
 
 A failed check logs `[test] failed: ` and its message to the Inspector and
-aborts the rule. The Workshop text is read back and run in the simulator,
-and the test's result is read from those Inspector logs. Because the
-result is in the build itself, a test can also be run in the game:
-`overrust compile main.ovr --test two_deaths_end_a_round` writes that
-build, and after pasting it the Inspector shows `[test] passed` or the
-failure.
+aborts the rule. The Workshop text is read back and run in the test world,
+and the result is read from those Inspector logs. Because the result is in
+the build itself, a test can also be run in the game: `overrust compile
+main.ovr --test three_eliminations_end_a_round` writes that build, and
+after pasting it the Inspector shows `[test] passed` or the failure.
 
-The simulated world is the one `simulate` uses (two players in each team),
-with one difference: nothing happens in it unless an action makes it
-happen. Players do not die, deal damage or score on their own, so a test
-gets the same result on every run. Deaths that actions cause still fire
-`Player Died` rules, as in the game.
-
-A test ends when its rule does. A test that has not ended after 10
-seconds of game time fails (`--seconds N` changes the limit), and so does
-one that runs too many actions in one tick, which would crash a server.
+A test ends when its rule does. A test that has not ended in time fails,
+and so does one that runs too many actions in one tick, which would crash
+a server.
 
 ## Options
 
 | Option | |
 |---|---|
 | `--filter TEXT` | Run only the tests whose names contain `TEXT`. |
-| `--seconds N` | Fail a test that has not ended after `N` seconds (default 10). |
+| `--seconds N` | Time limit of the tests that set none (default 10). |
+| `--seed N` | Run every test with random seed `N`, its own `seed:` included. |
+| `--ignored` | Run the `#[ignore]` tests too. |
+| `--junit FILE` | Also write a JUnit XML report to `FILE`. |
+| `--message-format json` | Print one JSON object per test, then a summary. |
 
 The build options of `compile` apply to every test.
 
-## Not covered yet
+## Reports for CI
 
-The test world has no scripted player input yet: a test cannot yet make a
-player press a button, pick a hero, join or leave, deal a final blow or
-earn an elimination. Values the simulator does not model (a button being
-held, line of sight) return its usual stand-in values. These are the next
-steps, with a JSON report for CI.
+`--message-format json` prints one line per test and a summary line:
+
+```json
+{"type":"test","name":"adds","result":"passed","seconds":0.1}
+{"type":"test","name":"wrong","result":"failed","message":"one is not two","file":"main.ovr","line":13,"location":"main.ovr:13","trace":["0.00 s  Small Message(...)  [main.ovr:12]"]}
+{"type":"test","name":"slow","result":"ignored"}
+{"type":"summary","passed":1,"failed":1,"ignored":1,"filtered":0}
+```
+
+`result` is `passed`, `failed` or `ignored`. A failure has its `message`
+and, when the failing check is known, its `file`, `line` and `location`;
+`trace` holds the last actions on the game. A failure with no location
+(the time limit, a crash) has only `message` and `trace`.
+
+`--junit report.xml` writes the same results in the JUnit XML format most
+CI systems read: one `testcase` per test, with `failure` or `skipped`.
+
+```yaml
+- run: overrust test main.ovr --junit test-results.xml
+```

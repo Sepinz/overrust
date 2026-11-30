@@ -68,19 +68,32 @@ OPTIONS:
 ";
 
 const TEST: &str = "\
-overrust test <FILE> [--filter TEXT] [--seconds N] [OPTIONS]
+overrust test <FILE> [--filter TEXT] [--seconds N] [--seed N] [OPTIONS]
 
 Runs each `#[test] fn name() { ... }` of the program: the test is compiled
 with the whole program into one more rule, and the Workshop text is run in
-the simulator, where nothing happens unless an action makes it happen,
-until the test ends. `assert(condition)`, `assert(condition, \"message\")`
-and `assert_eq(a, b)` end a test that fails, naming the source line. Exits
+the simulator's test world until the test ends. In that world nothing
+happens unless an action makes it happen: `damage`, `heal` and `kill`
+fire the damage, healing, death, final blow and elimination events;
+`create_dummy_bot` and `destroy_dummy_bot` make players join and leave;
+`press_button` and `start_holding_button` press buttons. `assert(cond)`,
+`assert(cond, \"message\")` and `assert_eq(a, b)` end a test that fails,
+naming the source line and listing the last actions on the game. Exits
 with status 1 if a test fails.
+
+A test can set its own world: `#[test(players: 2, seed: 7, seconds: 30,
+events: 20)]` (players present, random seed, time limit, random game
+events per player per minute). `#[ignore]` skips a test unless it is
+asked for by name or with `--ignored`.
 
 OPTIONS:
     --filter <TEXT>       Run only the tests whose names contain TEXT
-    --seconds <N>         Fail a test that has not ended after N seconds
-                          (default 10)
+    --seconds <N>         Fail a test that has not ended after N seconds,
+                          unless it sets its own `seconds:` (default 10)
+    --seed <N>            Run every test with random seed N
+    --ignored             Run the `#[ignore]` tests too
+    --junit <FILE>        Also write a JUnit XML report to FILE
+    --message-format json One JSON object per test, then a summary
 ";
 
 const EXPLAIN: &str = "\

@@ -1,0 +1,7 @@
+# What the game showed when running verify/events.ow, recorded by hand
+# from in-game screenshots. crates/overrust-compiler/tests/conformance.rs
+# requires the simulator's test world to show the same status on every row
+# listed here.
+#
+# Each line is `STATUS | label | detail`; the detail is kept for the record
+# and not compared. No run yet: every row of events.ow awaits the game.

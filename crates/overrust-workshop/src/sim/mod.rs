@@ -26,6 +26,7 @@ pub mod compare;
 mod eval;
 mod exec;
 pub mod scenario;
+mod script;
 mod strings;
 pub mod value;
 mod world;
@@ -75,6 +76,10 @@ pub struct Config {
     /// On average, ticks between two deaths of one player that no action
     /// caused (0: players die only when an action kills them).
     pub death_period: u32,
+    /// The test world (`script.rs`): actions cause the events they cause
+    /// in the game (damage, healing, deaths, bots joining and leaving),
+    /// and buttons, heroes and scores are what actions set.
+    pub scripted: bool,
 }
 
 impl Default for Config {
@@ -101,6 +106,7 @@ impl Default for Config {
             event_period: 47,
             rare_event_period: 0,
             death_period: 0,
+            scripted: false,
         }
     }
 }
@@ -320,6 +326,9 @@ struct Instance {
     /// For a player event other than `Ongoing`: a number that spreads the
     /// event's firings over the ticks.
     fires: Option<u64>,
+    /// In the test world, a player event other than `Ongoing`: the event
+    /// whose deliveries start it.
+    queued: Option<overrust_catalog::EventId>,
     /// Conditions were true when it last started and have not been false
     /// since: it does not start again until they turn false and true.
     latched: bool,
@@ -416,6 +425,11 @@ pub(crate) struct Sim<'p> {
     current: usize,
     in_conditions: bool,
     work: Vec<RuleWork>,
+    /// The test world's state (`Config::scripted`).
+    script: script::Script,
+    /// The values of the event the running thread was started by, in the
+    /// test world.
+    cur_data: Option<script::EventData>,
 }
 
 /// Runs a program and returns what it did.
@@ -568,6 +582,9 @@ impl Sim<'_> {
             sim.tick = tick;
             sim.tick_actions = 0;
             sim.tick_values = 0;
+            if sim.script.on {
+                sim.script.delivering = std::mem::take(&mut sim.script.queue);
+            }
             sim.world_deaths();
             sim.step_chases();
             for inst in &mut instances {
@@ -591,6 +608,9 @@ impl Sim<'_> {
             sim.cost.peak_values = sim.cost.peak_values.max(sim.tick_values);
             if sim.stop.is_some() {
                 break;
+            }
+            for k in std::mem::take(&mut sim.script.joined) {
+                instances.extend(sim.player_instances(usize::from(k)));
             }
             if let Some(r) = until
                 && instances
@@ -661,7 +681,12 @@ impl<'p> Sim<'p> {
             current: 0,
             in_conditions: false,
             work: vec![RuleWork::default(); prog.rules.len()],
+            script: script::Script::default(),
+            cur_data: None,
         };
+        if cfg.scripted {
+            s.script_init();
+        }
         for (ri, r) in prog.rules.iter().enumerate() {
             if r.disabled {
                 s.rule_code.push(None);
@@ -706,6 +731,7 @@ impl<'p> Sim<'p> {
                 rule: i,
                 ev,
                 fires: None,
+                queued: None,
                 latched: false,
                 period: self.event_period,
                 died: false,
@@ -720,14 +746,19 @@ impl<'p> Sim<'p> {
                     team,
                     player,
                 } => {
-                    if Some(*event) == rare[4] {
+                    let scripted = self.script.on;
+                    if Some(*event) == rare[4] && !scripted {
                         // Nobody leaves the simulated match.
                         continue;
                     }
                     let fires = (Some(*event) != each).then_some(u64::from(event.0) * 7919);
                     // With no events of its own, the world still has the
                     // deaths actions cause.
-                    if fires.is_some() && self.event_period == 0 && Some(*event) != rare[0] {
+                    if fires.is_some()
+                        && self.event_period == 0
+                        && Some(*event) != rare[0]
+                        && !scripted
+                    {
                         continue;
                     }
                     for (k, p) in self.world.iter().enumerate() {
@@ -739,6 +770,16 @@ impl<'p> Sim<'p> {
                             x.fires = fires.map(|f| f + k as u64 * 104_729);
                             x.died = Some(*event) == rare[0];
                             x.once = Some(*event) == rare[3];
+                            if scripted && fires.is_some() {
+                                // Actions fire it; random firings only
+                                // if the world has random events.
+                                x.queued = Some(*event);
+                                x.died = false;
+                                x.once = false;
+                                if self.event_period == 0 || x.period == 0 {
+                                    x.fires = None;
+                                }
+                            }
                             out.push(x);
                         }
                     }
@@ -769,8 +810,14 @@ impl<'p> Sim<'p> {
 
     /// Starts, aborts, restarts and resumes one rule instance.
     fn schedule(&mut self, inst: &mut Instance) {
-        if let Some(f) = inst.fires {
-            return self.schedule_event(inst, f);
+        if inst.fires.is_some() || inst.queued.is_some() {
+            let spread = inst.fires.unwrap_or(0);
+            return self.schedule_event(inst, spread);
+        }
+        if inst.ev.is_some_and(|k| self.is_gone(usize::from(k))) {
+            // A player who left runs no more rules.
+            inst.thread = None;
+            return;
         }
         let cond = self.conditions(inst.rule, inst.ev);
         let mut th = inst.thread.take();
@@ -848,31 +895,48 @@ impl<'p> Sim<'p> {
     /// and it is not already running.
     fn schedule_event(&mut self, inst: &mut Instance, spread: u64) {
         let mut th = inst.thread.take();
-        let fired = if inst.died {
+        let data = inst.queued.and_then(|e| self.delivered(e, inst.ev));
+        let fired = if data.is_some() {
+            true
+        } else if inst.died {
             inst.ev.is_some_and(|k| self.died_now[usize::from(k)])
         } else if inst.once {
             !std::mem::replace(&mut inst.spent, true)
-        } else {
+        } else if inst.fires.is_some() {
             self.event_fires(spread, inst.period)
+        } else {
+            false
         };
-        if th.is_none()
-            && fired
-            && self.conditions(inst.rule, inst.ev)
-            && let Some(root) = self.rule_code[inst.rule]
-        {
-            th = Some(Thread::new(Some(inst.rule), inst.ev, root, self.tick));
+        if th.is_none() && fired {
+            self.cur_data = data;
+            if self.conditions(inst.rule, inst.ev)
+                && let Some(root) = self.rule_code[inst.rule]
+            {
+                let mut t = Thread::new(Some(inst.rule), inst.ev, root, self.tick);
+                t.data = data;
+                th = Some(t);
+            }
         }
         if let Some(t) = &mut th {
+            self.cur_data = t.data;
             let aborted = t.wait == Wait::AbortWhenFalse && !self.conditions(inst.rule, inst.ev);
             if aborted || self.resume(t) == Turn::Done {
                 th = None;
             }
         }
+        self.cur_data = None;
         inst.thread = th;
     }
 
-    /// Runs a thread if it is due.
+    /// Runs a thread if it is due, with its event's values.
     fn resume(&mut self, t: &mut Thread) -> Turn {
+        let saved = std::mem::replace(&mut self.cur_data, t.data);
+        let turn = self.resume_due(t);
+        self.cur_data = saved;
+        turn
+    }
+
+    fn resume_due(&mut self, t: &mut Thread) -> Turn {
         if let Wait::Until { cond, deadline } = t.wait {
             let ev = t.ev;
             if self.tick < deadline && !self.eval(cond, ev).truthy() {

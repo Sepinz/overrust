@@ -121,8 +121,8 @@ pub struct Compilation {
     pub lines: Vec<(u32, Src)>,
     /// The origins `lines` refers to (see [`overrust_workshop::Origin`]).
     pub origins: Vec<Origin>,
-    /// The program's `#[test]` functions in source order: name and span.
-    pub tests: Vec<(String, Span)>,
+    /// The program's `#[test]` functions in source order.
+    pub tests: Vec<lower::TestInfo>,
 }
 
 const HEAVIEST: usize = 10;

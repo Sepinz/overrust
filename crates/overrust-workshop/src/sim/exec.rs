@@ -238,6 +238,8 @@ pub(crate) struct Thread {
     pub wake: u32,
     pub wait: Wait,
     pub prev_cond: bool,
+    /// The values of the event that started it (test world).
+    pub data: Option<super::script::EventData>,
 }
 
 impl Thread {
@@ -250,6 +252,7 @@ impl Thread {
             wake: tick,
             wait: Wait::None,
             prev_cond: true,
+            data: None,
         }
     }
 
@@ -555,6 +558,9 @@ impl<'p> Sim<'p> {
         // model knows of it, and record it.
         let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
         self.apply_to_world(id, &vals);
+        if self.script.on {
+            self.script_action(id, &vals);
+        }
         if let Some(k) = self.creates.get(id.0 as usize).copied().flatten() {
             self.created[usize::from(k)] += 1;
         }

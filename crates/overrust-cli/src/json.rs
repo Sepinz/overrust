@@ -15,7 +15,7 @@ use overrust_syntax::{Diagnostic, Severity, SourceMap};
 use overrust_workshop::{Origin, Src};
 use std::fmt::Write;
 
-fn string(out: &mut String, s: &str) {
+pub(crate) fn string(out: &mut String, s: &str) {
     out.push('"');
     for c in s.chars() {
         match c {
