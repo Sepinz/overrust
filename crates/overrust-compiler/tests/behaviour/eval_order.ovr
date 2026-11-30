@@ -1,0 +1,305 @@
+//! Evaluation order, run in the simulator (tests/simulate.rs).
+//!
+//! OverRust evaluates as Rust does: operands and arguments left to right,
+//! each once, and the right side of `&&`, `||` and the branches of `if`
+//! and `match` only when they are taken. Inlined functions with statements
+//! make this hard: their statements run before the action that holds the
+//! expression, so a value read earlier in the expression must not see what
+//! they change. Every check here compares with the value Rust gives.
+//!
+//! `g` is reset to 10 before each check. `bump()` adds 1 to `g` and returns
+//! 100; `next()` adds 1 to `g` and returns the new `g`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+// Run-time inputs, set by "Setup", so that nothing folds away.
+global ten: Number = 0;
+global one: Number = 0;
+global yes: Bool = false;
+global nope: Bool = true;
+
+global g: Number = 0;
+global idx: Number = 0;
+global arr: Array<Number> = [];
+global s: String = "";
+global calls: Number = 0;
+global total: Number = 0;
+player pv: Number = 0;
+
+const EXPECTED: Number = 44;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn reset() {
+    g = ten;
+    calls = 0;
+}
+
+fn bump() -> Number {
+    g += one;
+    100
+}
+
+fn next() -> Number {
+    g += one;
+    g
+}
+
+fn bump_true() -> Bool {
+    g += one;
+    yes
+}
+
+fn bump_small() -> Number {
+    g += 5;
+    12
+}
+
+fn bump_idx() -> Number {
+    idx += one;
+    0
+}
+
+fn push_nine() -> Number {
+    arr.push(9);
+    0
+}
+
+fn early_bump() -> Number {
+    if yes {
+        g += one;
+        return 100;
+    }
+    0
+}
+
+fn tag() -> String {
+    g += one;
+    "b"
+}
+
+fn add(a: Number, b: Number) -> Number {
+    a + b
+}
+
+fn add_s(a: Number, b: Number) -> Number {
+    let t = a + b;
+    t
+}
+
+fn dbl(x: Number) -> Number {
+    x + x
+}
+
+fn zero(x: Number) -> Number {
+    x - x
+}
+
+fn plus_bump(a: Number) -> Number {
+    a + bump()
+}
+
+fn bump_pv(p: Player) -> Number {
+    p.pv += one;
+    0
+}
+
+fn hurt(p: Player) -> Number {
+    damage(p, null, 10);
+    0
+}
+
+fn idx_bump() -> Number {
+    idx += one;
+    7
+}
+
+fn counted(x: Number) -> Number {
+    calls += 1;
+    x
+}
+
+rule "Setup" {
+    ten = 10;
+    one = 1;
+    yes = true;
+    nope = false;
+}
+
+rule "Operands" {
+    wait(0.1);
+    reset();
+    let r = g + bump();
+    check(r == 110 && g == 11, "global read before a call");
+    reset();
+    let r = bump() + g;
+    check(r == 111, "global read after a call");
+    reset();
+    let r = next() + next();
+    check(r == 23 && g == 12, "two calls returning the global");
+    reset();
+    let r = g * 2 + (g + bump());
+    check(r == 130, "nested operands");
+    reset();
+    let r = -g + bump();
+    check(r == 90, "negated operand");
+    reset();
+    let r = g < bump_small();
+    check(r && g == 15, "comparison");
+    reset();
+    let x = ten;
+    let r = x + bump();
+    check(r == 110, "local read before a call");
+    reset();
+    let a = g;
+    let b = bump();
+    check(a + b == 110, "let before a call");
+    reset();
+    let r = g + early_bump();
+    check(r == 110 && g == 11, "early-returning call");
+    reset();
+    s = "a";
+    let r = s + tag();
+    check(r == "ab" && g == 11, "string concatenation");
+}
+
+rule "Arguments" {
+    wait(0.2);
+    reset();
+    check(add(g, bump()) == 110, "expression function arguments");
+    reset();
+    check(add_s(g, bump()) == 110, "function arguments");
+    reset();
+    check(min(g, bump()) == 10, "catalog arguments");
+    reset();
+    let v = [g, bump(), g];
+    check(v[0] == 10 && v[1] == 100 && v[2] == 11, "array literal");
+    reset();
+    s = format!("{} {}", g, bump());
+    check(s == "10 100", "format arguments");
+    reset();
+    check(dbl(next()) == 22 && g == 11, "argument evaluated once");
+    reset();
+    check(zero(random_real(0, 1000)) == 0, "random argument evaluated once");
+    reset();
+    arr = [1, 2, 3];
+    idx = 0;
+    check(arr[idx] + bump_idx() == 1, "index read before a call");
+    reset();
+    arr = [1, 2, 3];
+    check(arr.len() + push_nine() == 3 && arr.len() == 4, "array length before a call");
+}
+
+rule "Assignments" {
+    wait(0.3);
+    reset();
+    g = g + bump();
+    check(g == 110, "assignment reads the old value");
+    reset();
+    // Rust evaluates the right side of a compound assignment first.
+    g += bump();
+    check(g == 111, "compound assignment");
+    reset();
+    g = bump() + g;
+    check(g == 111, "assignment, call first");
+}
+
+rule "Short circuit" {
+    wait(0.4);
+    reset();
+    let r = nope && bump_true();
+    check(!r && g == 10, "&& skips its right side");
+    reset();
+    let r = yes || bump_true();
+    check(r && g == 10, "|| skips its right side");
+    reset();
+    let r = yes && bump_true();
+    check(r && g == 11, "&& runs its right side");
+    reset();
+    let r = nope || bump_true();
+    check(r && g == 11, "|| runs its right side");
+    reset();
+    if nope && bump_true() {
+        g = 0;
+    }
+    check(g == 10, "&& in an if condition");
+    reset();
+    let r = if nope { bump() } else { 5 };
+    check(r == 5 && g == 10, "if expression, branch not taken");
+    reset();
+    let r = if yes { bump() } else { 5 };
+    check(r == 100 && g == 11, "if expression, branch taken");
+    reset();
+    let r = if yes { 5 } else { counted(bump()) };
+    check(r == 5 && g == 10 && calls == 0, "if expression, else not taken");
+    reset();
+    let r = match one { 1 => 5, _ => bump() };
+    check(r == 5 && g == 10, "match expression, arm not taken");
+    reset();
+    let r = match one { 1 => bump(), _ => 5 };
+    check(r == 100 && g == 11, "match expression, arm taken");
+    reset();
+    let r = yes && (nope || bump_true());
+    check(r && g == 11, "nested short circuit");
+    reset();
+    let r = nope && (g + bump() > 0);
+    check(!r && g == 10, "&& skips a nested call");
+}
+
+rule "More" {
+    wait(0.5);
+    reset();
+    check(plus_bump(g) == 110, "expression function calling a function");
+    reset();
+    check(add(g, add(bump(), g)) == 121, "nested call arguments");
+    reset();
+    let r = if bump() > 0 { g } else { 0 };
+    check(r == 11, "if expression condition runs first");
+    reset();
+    total = 0;
+    for i in g..bump() {
+        total += 1;
+    }
+    check(total == 90, "range bounds");
+    reset();
+    arr = [1, 2, 3];
+    idx = 0;
+    // Rust evaluates the assigned value before the place.
+    arr[idx] = idx_bump();
+    check(arr[0] == 1 && arr[1] == 7, "index assignment");
+    reset();
+    arr = [1, 2, 3];
+    idx = 0;
+    arr[idx] += idx_bump();
+    check(arr[0] == 1 && arr[1] == 9, "index compound assignment");
+    let p = all_players()[0];
+    p.pv = ten;
+    let r = p.pv + bump_pv(p);
+    check(r == 10 && p.pv == 11, "player variable read before a call");
+    let h = health(p);
+    let r = health(p) + hurt(p);
+    check(r == h && health(p) == h - 10, "game state read before a call");
+    heal(p, null, 10);
+    reset();
+    let r = [g, bump()].len() + g;
+    check(r == 13, "array then global");
+    reset();
+    s = format!("{} {} {}", next(), g, next());
+    check(s == "11 11 12", "format arguments with two calls");
+}
+
+rule "Report" {
+    wait(0.8);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}
