@@ -19,6 +19,7 @@ mod outline;
 pub mod overpy;
 pub mod packages;
 pub mod passes;
+pub mod serverload;
 pub mod settings;
 pub mod srcmap;
 pub mod stdlib;
@@ -782,11 +783,17 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
                 .collect()
         })
     };
+    serverload::rewrite(prog, &opts.experimental);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
-    if opts.experimental.condition_order {
+    if opts.experimental.condition_order || opts.experimental.operand_order {
         let ps = run(prog);
-        condorder::order_conditions(prog, &ps);
+        if opts.experimental.condition_order {
+            condorder::order_conditions(prog, &ps);
+        }
+        if opts.experimental.operand_order {
+            serverload::operands::run(prog, &envelope(&ps));
+        }
         profiles = Some(ps);
     }
     // `speed` always needs a profile. `balanced` needs one only for a move

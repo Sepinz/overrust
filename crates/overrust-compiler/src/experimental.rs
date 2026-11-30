@@ -30,6 +30,22 @@ pub struct Experimental {
     /// Fold number arithmetic whose result is exact in 32-bit precision
     /// only (A16).
     pub f32_fold: bool,
+    /// Order the operands of pure `And`/`Or` values cheapest-and-most-decisive first (v0.9).
+    pub operand_order: bool,
+    /// Move hero, team and slot conditions of `Each Player` rules into the event filter (v0.9).
+    pub event_filter: bool,
+    /// Turn `Each Player` rules that use no player value into one global rule, where proved (v0.9).
+    pub global_rules: bool,
+    /// Turn `For` loops that filter, map, count or search an array into the array values (v0.9).
+    pub loop_builtins: bool,
+    /// Drop repeated identical status, scaling and acceleration actions, where proved (v0.9).
+    pub no_churn: bool,
+    /// Drop re-evaluation of HUD, effect and text arguments that are constant (v0.9).
+    pub reevaluation: bool,
+    /// Write `Filtered Array(All Players(t), Is Alive(..))` as `All Living Players(t)` (v0.9).
+    pub living_players: bool,
+    /// Disable Inspector recording in modes that never enable it (v0.9).
+    pub inspector_off: bool,
 }
 
 /// `(flag name, verification check id, description)`.
@@ -53,6 +69,46 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "f32-fold",
         "A16",
         "fold number arithmetic that is exact in 32-bit precision",
+    ),
+    (
+        "operand-order",
+        "A21, load O2",
+        "order the operands of pure `And`/`Or` values cheapest-and-most-decisive first",
+    ),
+    (
+        "event-filter",
+        "A22, load O3",
+        "move hero, team and slot conditions of `Each Player` rules into the event filter",
+    ),
+    (
+        "global-rules",
+        "A23, load O4",
+        "turn `Each Player` rules that use no player value into one global rule, where proved",
+    ),
+    (
+        "loop-builtins",
+        "load O6",
+        "turn `For` loops that filter, map, count or search an array into the array values",
+    ),
+    (
+        "no-churn",
+        "A24, load O7",
+        "drop repeated identical status, scaling and acceleration actions, where proved",
+    ),
+    (
+        "reevaluation",
+        "A25, load O8",
+        "drop re-evaluation of HUD, effect and text arguments that are constant",
+    ),
+    (
+        "living-players",
+        "A26, load O9",
+        "write `Filtered Array(All Players(t), Is Alive(..))` as `All Living Players(t)`",
+    ),
+    (
+        "inspector-off",
+        "load O10",
+        "disable Inspector recording in modes that never enable it",
     ),
 ];
 
@@ -86,42 +142,98 @@ pub const LIMITS: &[(&str, &str)] = &[
          result. Without it, OverRust folds only results that are the same \
          in 32- and 64-bit precision.",
     ),
+    (
+        "operand-order",
+        "Behaviour is unchanged whatever the game does. The saving assumes the game stops evaluating `And` at a false operand and `Or` at a true one inside values as well as rule conditions (A21), and is not yet seen on the game's own load reading (load experiment O2).",
+    ),
+    (
+        "event-filter",
+        "The rule is assumed to stop and start when a player changes hero or team exactly as it would with the condition (A22), and the event filter is assumed to be cheaper than the condition (load experiment O3).",
+    ),
+    (
+        "global-rules",
+        "Applied only where the compiler proves that one run does what one run per player did. Assumes a global rule's single check costs less than one check per player (A23, load experiment O4).",
+    ),
+    (
+        "loop-builtins",
+        "Same behaviour, checked by the simulator; the saving assumes the game's array values cost less per element than a loop's actions, which is not yet measured (load experiment O6).",
+    ),
+    (
+        "no-churn",
+        "Assumes that issuing the same `Set Status`, `Start Scaling` or `Start Accelerating` again with the same arguments changes nothing visible (A24), and that skipping it saves load (load experiment O7).",
+    ),
+    (
+        "reevaluation",
+        "Assumes that a constant argument shows the same whether or not it is re-evaluated (A25), and that re-evaluation costs load (load experiment O8).",
+    ),
+    (
+        "living-players",
+        "Assumes both give the same players in the same order (A26), and that the built-in value is cheaper (load experiment O9).",
+    ),
+    (
+        "inspector-off",
+        "Changes nothing the players see; the in-game help says it reduces load, which is not yet seen on the game's own reading (load experiment O10).",
+    ),
 ];
 
 impl Experimental {
     pub fn all() -> Self {
-        Experimental {
-            outline: true,
-            condition_order: true,
-            long_strings: true,
-            f32_fold: true,
+        let mut x = Experimental::default();
+        for (name, _, _) in FLAGS {
+            x.set(name, true);
+        }
+        x
+    }
+
+    /// The switch for the flag `name`, in the order of [`FLAGS`].
+    fn field(&mut self, name: &str) -> Option<&mut bool> {
+        Some(match name {
+            "outline" => &mut self.outline,
+            "condition-order" => &mut self.condition_order,
+            "long-strings" => &mut self.long_strings,
+            "f32-fold" => &mut self.f32_fold,
+            "operand-order" => &mut self.operand_order,
+            "event-filter" => &mut self.event_filter,
+            "global-rules" => &mut self.global_rules,
+            "loop-builtins" => &mut self.loop_builtins,
+            "no-churn" => &mut self.no_churn,
+            "reevaluation" => &mut self.reevaluation,
+            "living-players" => &mut self.living_players,
+            "inspector-off" => &mut self.inspector_off,
+            _ => return None,
+        })
+    }
+
+    fn set(&mut self, name: &str, on: bool) -> bool {
+        match self.field(name) {
+            Some(f) => {
+                *f = on;
+                true
+            }
+            None => false,
         }
     }
 
     /// Enables a flag by name (`all` enables every flag). Returns false for
     /// an unknown name.
     pub fn enable(&mut self, name: &str) -> bool {
-        match name {
-            "all" => *self = Self::all(),
-            "outline" => self.outline = true,
-            "condition-order" => self.condition_order = true,
-            "long-strings" => self.long_strings = true,
-            "f32-fold" => self.f32_fold = true,
-            _ => return false,
+        if name == "all" {
+            *self = Self::all();
+            return true;
         }
-        true
+        self.set(name, true)
     }
 
     /// Disables a flag by name. Returns false for an unknown name.
     pub fn disable(&mut self, name: &str) -> bool {
-        match name {
-            "outline" => self.outline = false,
-            "condition-order" => self.condition_order = false,
-            "long-strings" => self.long_strings = false,
-            "f32-fold" => self.f32_fold = false,
-            _ => return false,
-        }
-        true
+        self.set(name, false)
+    }
+
+    /// Exactly the flag `name` (which must be a name of [`FLAGS`]).
+    pub fn only(name: &str) -> Self {
+        let mut x = Experimental::default();
+        assert!(x.enable(name), "unknown experimental flag {name}");
+        x
     }
 
     /// Names of the enabled flags.
@@ -131,6 +243,14 @@ impl Experimental {
             self.condition_order,
             self.long_strings,
             self.f32_fold,
+            self.operand_order,
+            self.event_filter,
+            self.global_rules,
+            self.loop_builtins,
+            self.no_churn,
+            self.reevaluation,
+            self.living_players,
+            self.inspector_off,
         ];
         FLAGS
             .iter()
@@ -163,5 +283,8 @@ mod tests {
         assert!(!x.enable("bogus"));
         assert!(x.enable("all"));
         assert_eq!(x.enabled().len(), FLAGS.len());
+        // `enabled` lists the fields in the order of FLAGS.
+        let names: Vec<_> = FLAGS.iter().map(|f| f.0).collect();
+        assert_eq!(Experimental::all().enabled(), names);
     }
 }
