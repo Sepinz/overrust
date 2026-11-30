@@ -15,6 +15,10 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
 
 ### Fixed
 
+* **`+=` with a string on a number or vector.** `score += "ten"` on a
+  `Number` stored a Custom String in it without an error; it is now
+  E0479, as `-=` was and as `score = score + "ten"` (E0313) is. `+=`
+  still appends to a `String` or an untyped place.
 * **Evaluation order of inlined functions with statements.** Such a call
   ran its statements before the whole expression it was in, so
   `g + bump()`, where `bump` changes `g`, used the new `g` on the left,

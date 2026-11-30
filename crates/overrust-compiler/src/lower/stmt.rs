@@ -793,7 +793,12 @@ impl<'a> Lowerer<'a> {
             }
             return;
         }
-        if op == AssignOp::Add && (place.ty == Type::STRING || vt == Type::STRING) {
+        // `s += x` appends to a string. A string added to a place of
+        // another type is a type error (below), as `n = n + "x"` is: it
+        // would store a string in a number.
+        if op == AssignOp::Add
+            && (place.ty == Type::STRING || (place.ty.is_any() && vt == Type::STRING))
+        {
             let cur = self.read_place(&place);
             let joined = self.concat(cur, v);
             self.set_place(&place, joined);
