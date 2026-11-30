@@ -1,13 +1,14 @@
 # In-game testing guide: everything still open, v0.1.1 to v0.7
 
-One sitting, about 45 minutes, in one custom game lobby. This guide
+One sitting, about 50 minutes, in one custom game lobby. This guide
 lists every check that only the game can answer, for every release
 from v0.1.1 to v0.7, in the order that needs the fewest steps. Each check
 says which release waits on it and what its answer decides.
 
 Take every file from this folder on `feat/v0.7`. That is the top of the
-release stack, and it has every paste. `verify.ow` is byte for byte the
-same on every release branch, so one run answers for all of them.
+release stack, and it has every paste. `verify.ow` and `audit.ow` are
+byte for byte the same on every release branch, so one run answers for
+all of them.
 
 ## Before you start
 
@@ -34,7 +35,7 @@ These are counted or checked by the editor; nothing needs to run.
 | 1 | `hero-count.ow` | paste, open **Workshop** → gauge icon (Script Diagnostics) | the element count: **43** (OverRust) or **53** (OverPy) | v0.6, not blocking | which element counter to trust for hero constants (check E1) |
 | 2 | `overpy-settings.ow` | paste; look at the lobby | did the paste work? Does the mode name read **Blizzard Arena**? Then type `Blizzard Arena` into the mode name yourself: is it accepted, refused or censored? | v0.6 | that OverPy's lobby settings, translated by OverRust, paste (compared only with OverPy's text so far). The typed name says whether OverRust must keep OverPy's invisible soft hyphen in "Blizzard" |
 
-## Part 2: modes that run by themselves (about 15 minutes)
+## Part 2: modes that run by themselves (about 20 minutes)
 
 Paste, start, wait the time shown, take one screenshot of the whole
 screen (both sides). Each row is green PASS, red FAIL, blue INFO or
@@ -44,16 +45,17 @@ the stage; stage 99 (or the `/ 1` mark) means the mode has finished.
 | # | Paste | What you do | Rows | Release | Decides |
 |---|---|---|---|---|---|
 | 3 | `verify.ow` | start, **step out of the spawn room**, stand still about 15 s | A1 to A16, I1 to I9 | v0.1.1 | the regenerated file still passes as before (only temporaries moved). No change is expected |
-| 4 | `events.ow` | start, **step out of the spawn room**, stand still about 30 s | T1 to T17 | v0.2 | the test world of `overrust test` (damage, healing, death credit, bots joining and leaving, buttons, heroes, scores). A FAIL means the simulator changes before tests rely on that row |
-| 5 | `calls.ow` | start, wait about 15 s (no need to move) | C1 to C6 | v0.3 | C1 to C4: waits, `return` and recursion in subroutines are kept, or must be refused. C5: whether W0109 is needed. C6 (INFO): how deep calls can nest |
-| 6 | `limits.ow` | start, wait about 20 s (no need to move) | L1 to L6 | v0.4 | L1 and L4 (INFO): the text and array limits the warnings use (128 and 1,000 assumed). L2, L3: what `text_count()` and `entity_count()` count. L5, L6: what happens to a leaving bot's rules and texts |
-| 7 | `strings-numbers.ow` | start, wait 2 s | A15, A16 (PASS/FAIL), A17 (two yellow INFO lines), and an empty HUD | v0.6, not blocking | A15: `--experimental long-strings`. A16: `--experimental f32-fold`. A17: powers of negative numbers (the simulator shows `4, -8, 0` and `-2, 1, 0`). Also note: **is there any blank HUD line?** There should not be: a HUD whose texts are all null shows nothing (W0914 relies on it). A paste error is an answer too: note its text |
+| 4 | `audit.ow` | start, wait about 10 s (no need to move) | X1 to X7 | v0.1.1 | the Workshop behaviours the pre-1.0 audit fixes rely on: `Append To Array` of `Array(row)` adds one row (X1 to X3), a `{` given as a Custom String argument shows a literal brace (X4), a value shown twice is drawn once (X5), a loop over a global ignores another rule's pushes during its waits (X6), `10..=0` counting down runs 11 times (X7). A FAIL means that fix is wrong and v0.1.1 waits for it |
+| 5 | `events.ow` | start, **step out of the spawn room**, stand still about 30 s | T1 to T17 | v0.2 | the test world of `overrust test` (damage, healing, death credit, bots joining and leaving, buttons, heroes, scores). A FAIL means the simulator changes before tests rely on that row |
+| 6 | `calls.ow` | start, wait about 15 s (no need to move) | C1 to C6 | v0.3 | C1 to C4: waits, `return` and recursion in subroutines are kept, or must be refused. C5: whether W0109 is needed. C6 (INFO): how deep calls can nest |
+| 7 | `limits.ow` | start, wait about 20 s (no need to move) | L1 to L6 | v0.4 | L1 and L4 (INFO): the text and array limits the warnings use (128 and 1,000 assumed). L2, L3: what `text_count()` and `entity_count()` count. L5, L6: what happens to a leaving bot's rules and texts |
+| 8 | `strings-numbers.ow` | start, wait 2 s | A15, A16 (PASS/FAIL), A17 (two yellow INFO lines), P1 (one yellow INFO line), and an empty HUD | v0.6, not blocking | A15: `--experimental long-strings`. A16: `--experimental f32-fold`. A17: powers of negative numbers (the simulator shows `4, -8, 0` and `-2, 1, 0`). P1: whether `Skip` counts a disabled action (the simulator says 0, not counted; OverPy's `pass` relies on it, and OverRust's `pass` mirrors OverPy's either way). Also note: **is there any blank HUD line?** There should not be: a HUD whose texts are all null shows nothing (W0914 relies on it). A paste error is an answer too: note its text |
 
 ## Part 3: watch for 15 seconds (about 5 minutes)
 
 | # | Paste | What you do | What to look for | Release | Decides |
 |---|---|---|---|---|---|
-| 8 | `hud-std.ow` | start, watch about 15 s | **G1**: a bar on the left reads 100, drops to 0 after 1 s, then refills to 100 over 10 s, without anything else happening. **G2**: at the top, a countdown from 12 to 0 that ticks every second; the clock at the top right counts up; at 5 s the scores change from `0 - 0` to `3 - 1`; and the players line (`1 v 0`) is there. **F1** (INFO line on the left): the number of times a `For` with a step of 0 ran its body | v0.7 (G1, G2); v0.4 (F1), not blocking | G1, G2: the std HUD helpers update by re-evaluation alone, as their documentation says. F1: the simulator says 0, warning W0107 says the loop never ends. Whichever is wrong gets fixed |
+| 9 | `hud-std.ow` | start, watch about 15 s | **G1**: a bar on the left reads 100, drops to 0 after 1 s, then refills to 100 over 10 s, without anything else happening. **G2**: at the top, a countdown from 12 to 0 that ticks every second; the clock at the top right counts up; at 5 s the scores change from `0 - 0` to `3 - 1`; and the players line (`1 v 0`) is there. **F1** (INFO line on the left): the number of times a `For` with a step of 0 ran its body | v0.7 (G1, G2); v0.4 (F1), not blocking | G1, G2: the std HUD helpers update by re-evaluation alone, as their documentation says. F1: the simulator says 0, warning W0107 says the loop never ends. Whichever is wrong gets fixed |
 
 ## Not in this sitting
 
@@ -97,16 +99,17 @@ Copy this, fill it in and send it back (with the screenshots):
 2  overpy-settings.ow   paste ok? ____   mode name shown: ____
                         "Blizzard Arena" typed by hand: accepted / refused / censored
 3  verify.ow            passed ___ failed ___ (screenshot)
-4  events.ow            passed ___ failed ___ (screenshot)
-5  calls.ow             passed ___ failed ___ (screenshot)
-6  limits.ow            passed ___ failed ___ (screenshot)
-7  strings-numbers.ow   A15 ____  A16 ____  A17 lines: ____ / ____
+4  audit.ow             passed ___ failed ___ (screenshot)
+5  events.ow            passed ___ failed ___ (screenshot)
+6  calls.ow             passed ___ failed ___ (screenshot)
+7  limits.ow            passed ___ failed ___ (screenshot)
+8  strings-numbers.ow   A15 ____  A16 ____  A17 lines: ____ / ____  P1: ____
                         blank HUD line seen? yes / no   paste error: ____
-8  hud-std.ow           G1 bar refills over 10 s? ____  G2 countdown / clock / 3 - 1? ____
+9  hud-std.ow           G1 bar refills over 10 s? ____  G2 countdown / clock / 3 - 1? ____
                         F1 count after 15 s: ____
 game version: ____   date: ____
 ```
 
-The answers go into `observed.txt`, `events-observed.txt`,
+The answers go into `observed.txt`, `audit-observed.txt`, `events-observed.txt`,
 `calls-observed.txt` and `limits-observed.txt`, where `conformance.rs`
 holds the simulator to them.

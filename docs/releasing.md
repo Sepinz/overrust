@@ -9,13 +9,13 @@ Each branch contains the one below it:
 
 | Release | Branch | PR | In-game checks ([verify/GUIDE.md](../verify/GUIDE.md)) |
 |---|---|---|---|
-| 0.1.1 | `release/v0.1.1` | #3 | step 3, `verify.ow` |
-| 0.2.0 | `feat/source-maps` | #1 | step 4, `events.ow` |
-| 0.3.0 | `feat/v0.3` | #2 | step 5, `calls.ow` |
-| 0.4.0 | `feat/v0.4` | #4 | step 6, `limits.ow` (F1 is information only) |
+| 0.1.1 | `release/v0.1.1` | #3 | steps 3 and 4, `verify.ow` and `audit.ow` |
+| 0.2.0 | `feat/source-maps` | #1 | step 5, `events.ow` |
+| 0.3.0 | `feat/v0.3` | #2 | step 6, `calls.ow` |
+| 0.4.0 | `feat/v0.4` | #4 | step 7, `limits.ow` (F1 is information only) |
 | 0.5.0 | `feat/v0.5` | #5 | none |
-| 0.6.0 | `feat/v0.6` | #7 | step 2, the settings paste (A15-A17, E1 are information only) |
-| 0.7.0 | `feat/v0.7` | #8 | step 8, G1 and G2 |
+| 0.6.0 | `feat/v0.6` | #7 | step 2, the settings paste (A15-A17, E1 and P1 in step 8 are information only) |
+| 0.7.0 | `feat/v0.7` | #8 | step 9, G1 and G2 |
 | site | `feat/web` | #6 | not a release; deployed after 0.5.0 is public |
 
 ## A fix found during qualification
@@ -46,8 +46,10 @@ Releases go out in order, one at a time. For each one:
    or rebase would give the commits new ids and break every PR above it.
 4. Check that `main`'s `Cargo.toml` version is `X.Y.Z`, then tag the merge
    commit: `git tag -a vX.Y.Z -m "OverRust X.Y.Z"` and push the tag.
-5. The tag runs `release.yml`, which builds the binaries and VS Code
-   extensions for each platform and **drafts** a prerelease with
-   checksums. Look at the draft, then publish it by hand.
+5. The tag runs `release.yml`. Its first job refuses the tag unless the
+   tag, the workspace `Cargo.toml` version and the VS Code extension's
+   version agree, and `cargo test --workspace --locked` passes. It then builds the binaries and
+   VS Code extensions for each platform and **drafts** a prerelease
+   with checksums. Look at the draft, then publish it by hand.
 
 Delete no branch until the whole stack is on `main`.
