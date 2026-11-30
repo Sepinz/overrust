@@ -623,6 +623,9 @@ where
         if self.assign(id, args, ev) {
             return Next::Go(pc + 1);
         }
+        if inspector_switch(id) {
+            return Next::Go(pc + 1);
+        }
         self.chase_action(id, args, ev);
         // Everything else acts on the game world: apply what the world
         // model knows of it, and record it.
@@ -803,4 +806,19 @@ fn wait_ticks(secs: f64) -> u32 {
     } else {
         1
     }
+}
+
+/// `Enable` and `Disable Inspector Recording`: they decide what the
+/// Inspector (an editor tool) records and nothing in the game, so they are
+/// not effects. (`Log To Inspector` still is: a test reads its logs.)
+fn inspector_switch(id: ActionId) -> bool {
+    static S: std::sync::OnceLock<[Option<ActionId>; 2]> = std::sync::OnceLock::new();
+    let ids = S.get_or_init(|| {
+        let c = overrust_catalog::catalog();
+        [
+            c.action_by_ident("enable_inspector_recording"),
+            c.action_by_ident("disable_inspector_recording"),
+        ]
+    });
+    ids.contains(&Some(id))
 }

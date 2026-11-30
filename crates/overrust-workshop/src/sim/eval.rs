@@ -142,6 +142,8 @@ pub(crate) enum Op {
     CountPlayers(Life),
     IsAlive,
     IsDead,
+    /// `Is On Objective`: see [`Sim::on_objective`].
+    OnObjective,
     SlotOf,
     TeamOf,
     /// `Opposite Team Of`: Team 1 and Team 2 swap; All Teams stays.
@@ -178,6 +180,9 @@ pub(crate) enum Life {
     Any,
     Alive,
     Dead,
+    /// On the objective, or not ([`Sim::on_objective`]).
+    OnObjective,
+    OffObjective,
 }
 
 /// Op of every catalog value, indexed by `ValueId`.
@@ -294,6 +299,16 @@ pub(crate) fn ops() -> &'static [Op] {
             ("number_of_players", Op::CountPlayers(Life::Any)),
             ("number_of_living_players", Op::CountPlayers(Life::Alive)),
             ("number_of_dead_players", Op::CountPlayers(Life::Dead)),
+            ("all_players_on_objective", Op::Players(Life::OnObjective)),
+            (
+                "all_players_not_on_objective",
+                Op::Players(Life::OffObjective),
+            ),
+            (
+                "number_of_players_on_objective",
+                Op::CountPlayers(Life::OnObjective),
+            ),
+            ("is_on_objective", Op::OnObjective),
             ("is_alive", Op::IsAlive),
             ("is_dead", Op::IsDead),
             ("has_spawned", Op::Bool(true)),
@@ -810,6 +825,8 @@ where
                         Life::Any => true,
                         Life::Alive => p.alive,
                         Life::Dead => !p.alive,
+                        Life::OnObjective => self.on_objective(i),
+                        Life::OffObjective => !self.on_objective(i),
                     }
             })
             .map(|i| Value::Player(i as u8))
@@ -844,6 +861,12 @@ where
             }),
             Op::IsAlive => Value::Bool(player(self).is_some_and(|p| p.alive)),
             Op::IsDead => Value::Bool(!player(self).is_some_and(|p| p.alive)),
+            Op::OnObjective => match self.arg(args, 0, ev) {
+                Value::Player(p) if usize::from(p) < self.world.len() => {
+                    Value::Bool(self.on_objective(usize::from(p)))
+                }
+                _ => Value::Bool(false),
+            },
             Op::SlotOf => player(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),
             Op::TeamOf => player(self).map_or(Value::Null, |p| {
                 Value::Enum(self.sp.team_enum, u16::from(p.team))
@@ -942,6 +965,22 @@ where
         let mut h = 0x9e37_79b9_7f4a_7c15;
         c.iter().for_each(|x| Value::Num(*x).hash_into(&mut h));
         Value::Opaque(h)
+    }
+
+    /// Whether player `i` stands on the objective this tick. The world has
+    /// no map, so it is a fixed pseudo-random choice per player and tick;
+    /// what matters is that `Is On Objective`, `All Players On Objective`,
+    /// `All Players Not On Objective` and `Number of Players On Objective`
+    /// agree on it, as they do in the game (the assumption of the
+    /// `living-players` rewrite, A26).
+    pub(crate) fn on_objective(&self, i: usize) -> bool {
+        let mut h = 0x0b1e_c71e_5eed_0001 ^ self.seed;
+        Value::Num(i as f64).hash_into(&mut h);
+        Value::Num(f64::from(self.tick)).hash_into(&mut h);
+        h ^= h >> 31;
+        h = h.wrapping_mul(0x94d0_49bb_1331_11eb);
+        h ^= h >> 29;
+        h & 1 == 1
     }
 
     /// Is the running rule (or the rule running the subroutine) one of
