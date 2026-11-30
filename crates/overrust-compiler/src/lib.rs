@@ -796,14 +796,13 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     serverload::rewrite(prog, &x);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
-    if opts.experimental.condition_order || opts.experimental.operand_order {
+    // O2 orders by a static estimate and needs no profile.
+    if opts.experimental.operand_order {
+        serverload::operands::run(prog);
+    }
+    if opts.experimental.condition_order {
         let ps = run(prog);
-        if opts.experimental.condition_order {
-            condorder::order_conditions(prog, &ps);
-        }
-        if opts.experimental.operand_order {
-            serverload::operands::run(prog, &envelope(&ps));
-        }
+        condorder::order_conditions(prog, &ps);
         profiles = Some(ps);
     }
     // `speed` always needs a profile. `balanced` needs one only for a move

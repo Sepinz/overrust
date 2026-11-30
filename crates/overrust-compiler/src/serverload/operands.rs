@@ -24,72 +24,124 @@
 //! `And`/`Or` inside values (A21); without that the order is harmless.
 //! The simulator evaluates both operands either way.
 
+use super::living::Memo;
 use crate::hoist::is_random;
 use overrust_catalog::{BaseTy, ValueId, catalog};
 use overrust_syntax::FxHashMap;
 use overrust_workshop::build::Builder;
 use overrust_workshop::ir::{Expr, ExprId, Program};
-use overrust_workshop::sim::Profile;
 
 /// Elements a lambda's array is assumed to hold, for the estimate.
 const ARRAY_GUESS: u64 = 8;
 
-/// Rewrites `prog`; returns how many chains changed. The profile is not
-/// used: it has statistics for whole rule conditions only, and the order
-/// inside one is decided by the static estimate.
-pub fn run(prog: &mut Program, profile: &Profile) -> usize {
-    let _ = profile;
-    let and = catalog().must_value("and");
-    let or = catalog().must_value("or");
-    let mut costs: FxHashMap<ExprId, u64> = FxHashMap::default();
-    let mut changed = 0;
-    super::living::map_exprs(prog, |b, e| {
-        let r = reorder(b, &mut costs, and, or, e);
-        if r.is_some() {
-            changed += 1;
-        }
-        r
-    });
-    changed
+/// Rewrites `prog`; returns how many chains changed.
+///
+/// Each chain is handled once, from its root: its operands are found,
+/// rewritten themselves (a chain inside an operand is a chain of its own),
+/// then ordered. The inner `And`/`Or` nodes of a chain are never treated
+/// as chains, so a chain of N operands costs O(N log N), not O(N²).
+pub fn run(prog: &mut Program) -> usize {
+    let mut cx = Cx {
+        and: catalog().must_value("and"),
+        or: catalog().must_value("or"),
+        costs: FxHashMap::default(),
+        changed: 0,
+    };
+    super::living::map_slots(prog, |b, memo, e| cx.rewrite(b, memo, e));
+    cx.changed
 }
 
-/// The chain under `e`, reordered, if its order changes.
-fn reorder(
-    b: &mut Builder,
-    costs: &mut FxHashMap<ExprId, u64>,
+struct Cx {
     and: ValueId,
     or: ValueId,
+    costs: FxHashMap<ExprId, u64>,
+    changed: usize,
+}
+
+impl Cx {
+    /// `e` with every chain under it ordered.
+    fn rewrite(&mut self, b: &mut Builder, memo: &mut Memo, e: ExprId) -> ExprId {
+        if let Some(&n) = memo.get(&e) {
+            return n;
+        }
+        let out = match b.get(e).clone() {
+            Expr::Value(op, args) if (op == self.and || op == self.or) && args.len() == 2 => {
+                self.chain(b, memo, op, e)
+            }
+            Expr::Value(v, args) => {
+                let new: Vec<ExprId> = args.iter().map(|&a| self.rewrite(b, memo, a)).collect();
+                if new[..] == args[..] {
+                    e
+                } else {
+                    b.value(v, &new)
+                }
+            }
+            Expr::Player(p, v) => {
+                let np = self.rewrite(b, memo, p);
+                if np == p {
+                    e
+                } else {
+                    b.add(Expr::Player(np, v))
+                }
+            }
+            _ => e,
+        };
+        memo.insert(e, out);
+        out
+    }
+
+    /// The chain of `op` rooted at `e`, its operands rewritten and, when all
+    /// are pure Bools, ordered.
+    fn chain(&mut self, b: &mut Builder, memo: &mut Memo, op: ValueId, e: ExprId) -> ExprId {
+        let mut leaves = Vec::new();
+        flatten(b, op, e, &mut leaves);
+        // Whether an operand is a Bool is known for the nodes the type
+        // checker saw, so it is asked of the operands as written.
+        let orderable = leaves
+            .iter()
+            .all(|&l| is_bool(b, l) && !is_random(&b.prog, l));
+        let new: Vec<ExprId> = leaves.iter().map(|&l| self.rewrite(b, memo, l)).collect();
+        if orderable {
+            let mut keyed: Vec<(u64, usize)> = new
+                .iter()
+                .enumerate()
+                .map(|(i, &l)| (cost(b, &mut self.costs, l), i))
+                .collect();
+            keyed.sort_by_key(|k| (k.0, k.1));
+            if keyed.iter().enumerate().any(|(i, k)| k.1 != i) {
+                self.changed += 1;
+                let mut acc = new[keyed[0].1];
+                for k in &keyed[1..] {
+                    acc = b.value(op, &[acc, new[k.1]]);
+                }
+                return acc;
+            }
+        }
+        if new == leaves {
+            return e;
+        }
+        // Same order, new operands: the chain keeps its shape.
+        let mut next = new.into_iter();
+        rebuild(b, op, e, &mut next)
+    }
+}
+
+/// The chain of `op` rooted at `e` with its operands, left to right,
+/// replaced by `next`.
+fn rebuild(
+    b: &mut Builder,
+    op: ValueId,
     e: ExprId,
-) -> Option<ExprId> {
-    let Expr::Value(op, _) = b.get(e) else {
-        return None;
-    };
-    let op = *op;
-    if op != and && op != or {
-        return None;
+    next: &mut impl Iterator<Item = ExprId>,
+) -> ExprId {
+    match b.get(e).clone() {
+        Expr::Value(v, a) if v == op && a.len() == 2 => {
+            let l = rebuild(b, op, a[0], next);
+            let r = rebuild(b, op, a[1], next);
+            b.value(op, &[l, r])
+        }
+        _ => next.next().expect("one operand per leaf"),
     }
-    let mut leaves = Vec::new();
-    flatten(b, op, e, &mut leaves);
-    if leaves
-        .iter()
-        .any(|&l| !is_bool(b, l) || is_random(&b.prog, l))
-    {
-        return None;
-    }
-    let mut keyed: Vec<(u64, usize, ExprId)> = leaves
-        .iter()
-        .enumerate()
-        .map(|(i, &l)| (cost(b, costs, l), i, l))
-        .collect();
-    keyed.sort_by_key(|k| (k.0, k.1));
-    if keyed.iter().enumerate().all(|(i, k)| k.1 == i) {
-        return None;
-    }
-    let mut acc = keyed[0].2;
-    for k in &keyed[1..] {
-        acc = b.value(op, &[acc, k.2]);
-    }
-    Some(acc)
 }
 
 /// The operands of a chain of `op` (`And` or `Or`), left to right.

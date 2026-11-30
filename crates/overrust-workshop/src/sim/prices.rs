@@ -98,8 +98,17 @@ impl Prices {
         e
     }
 
-    /// Reads a prices file.
+    /// Reads a prices file. A byte-order mark (Windows PowerShell writes
+    /// one) is skipped, and `\r\n` and a lone `\r` end a line as `\n` does.
     pub fn parse(text: &str) -> Result<Prices, PricesError> {
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        let owned;
+        let text = if text.contains('\r') {
+            owned = text.replace("\r\n", "\n").replace('\r', "\n");
+            owned.as_str()
+        } else {
+            text
+        };
         let mut out = Prices {
             version: 0,
             measured: String::new(),
@@ -408,6 +417,22 @@ custom_string = { price = 10, low = 8, high = 12 }
         );
         assert_eq!(p.get(Class::Value).map(|v| v.low), Some(-0.25));
         assert_eq!(p.get(Class::Raycast), None);
+    }
+
+    #[test]
+    fn a_byte_order_mark_and_any_line_ending_are_read() {
+        let want = Prices::parse(SYNTHETIC).expect("parses");
+        for text in [
+            format!("\u{feff}{SYNTHETIC}"),
+            SYNTHETIC.replace('\n', "\r\n"),
+            SYNTHETIC.replace('\n', "\r"),
+            format!("\u{feff}{}", SYNTHETIC.replace('\n', "\r\n")),
+        ] {
+            let p = Prices::parse(&text).expect("parses");
+            assert_eq!(p.source, want.source);
+            assert_eq!(p.get(Class::Action), want.get(Class::Action));
+            assert_eq!(p.get(Class::CustomString), want.get(Class::CustomString));
+        }
     }
 
     #[test]

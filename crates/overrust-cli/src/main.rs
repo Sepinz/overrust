@@ -182,6 +182,18 @@ fn test_index(args: &Args, name: &str) -> Result<usize, String> {
 fn load_prices(
     path: &std::path::Path,
 ) -> Result<&'static overrust_workshop::sim::prices::Prices, String> {
+    // A prices file is a few hundred bytes; refuse anything that cannot be
+    // one before reading it.
+    const MAX_PRICES_BYTES: u64 = 1 << 20;
+    let len = std::fs::metadata(path)
+        .map_err(|e| format!("cannot read `{}`: {e}", path.display()))?
+        .len();
+    if len > MAX_PRICES_BYTES {
+        return Err(format!(
+            "`{}` is {len} bytes: a prices file (written by verify/load/decode.py) is a few hundred",
+            path.display()
+        ));
+    }
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("cannot read `{}`: {e}", path.display()))?;
     let p = overrust_workshop::sim::prices::Prices::parse(&text)

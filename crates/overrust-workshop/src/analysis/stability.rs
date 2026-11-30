@@ -122,7 +122,7 @@ fn costly_conditions(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
         }
         if i > 0 {
             f = f.note(
-                "an earlier condition may keep it from being evaluated, if the game stops at the                  first false condition (not verified in game, check S12)",
+                "an earlier condition may keep it from being evaluated, if the game stops at the first false condition (not verified in game, check S12)",
             );
         }
         out.push(f.help(
@@ -217,32 +217,47 @@ pub(super) fn least_time(
     from: usize,
     to: usize,
 ) -> Option<f64> {
+    let j = inside.binary_search(&to).ok()?;
+    let d = times_from(cx, b, inside, from)[j];
+    d.is_finite().then_some(d)
+}
+
+/// The least time from `from` to each node of `inside` (by its index
+/// there), going through `inside` only; infinite where it cannot be
+/// reached or a wait of unknown length is in the way. `from` itself is
+/// reached only by going round. Dijkstra with a heap: O(E log V).
+pub(super) fn times_from(cx: &Ctx<'_>, b: &Body<'_>, inside: &[usize], from: usize) -> Vec<f64> {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    /// A finite, non-negative time, ordered as its bits are.
+    #[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
+    struct T(u64);
     let idx = |x: usize| inside.binary_search(&x).ok();
     let n = inside.len();
     let mut dist = vec![f64::INFINITY; n];
     let mut done = vec![false; n];
-    let relax = |u: usize, du: f64, dist: &mut Vec<f64>| {
-        let w = waits(cx, b, u)?;
-        for &s in &b.g.succ[u] {
-            if let Some(j) = idx(s as usize)
-                && du + w < dist[j]
-            {
-                dist[j] = du + w;
+    let mut heap = BinaryHeap::new();
+    let relax =
+        |u: usize, du: f64, dist: &mut Vec<f64>, heap: &mut BinaryHeap<Reverse<(T, usize)>>| {
+            let Some(w) = waits(cx, b, u) else { return };
+            for &s in &b.g.succ[u] {
+                if let Some(j) = idx(s as usize)
+                    && du + w < dist[j]
+                {
+                    dist[j] = du + w;
+                    heap.push(Reverse((T(dist[j].to_bits()), j)));
+                }
             }
-        }
-        Some(())
-    };
-    relax(from, 0.0, &mut dist);
-    loop {
-        let next = (0..n)
-            .filter(|&i| !done[i] && dist[i].is_finite())
-            .min_by(|&a, &c| dist[a].total_cmp(&dist[c]))?;
-        if inside[next] == to {
-            return Some(dist[next]);
+        };
+    relax(from, 0.0, &mut dist, &mut heap);
+    while let Some(Reverse((_, next))) = heap.pop() {
+        if done[next] {
+            continue;
         }
         done[next] = true;
-        relax(inside[next], dist[next], &mut dist);
+        relax(inside[next], dist[next], &mut dist, &mut heap);
     }
+    dist
 }
 
 // ---------------------------------------------------------------- W0616
@@ -351,17 +366,25 @@ fn churn(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
             }
             for (k, dpc, link) in &destroys {
                 let (k, dpc) = (*k, *dpc);
-                if reported[k] {
+                if reported[k]
+                    || !creates.iter().any(|c| c.0 == k)
+                    || !tied(cx, b, &cyc, link, &last)
+                {
                     continue;
                 }
+                // Once per destroy, not once per create: a loop of N
+                // destroys and N creates stays O(N² log N) at worst, not
+                // O(N³).
+                let times = times_from(cx, b, &cyc, dpc);
                 for &(ck, cpc) in &creates {
-                    if ck != k || !tied(cx, b, &cyc, link, &last) {
+                    if ck != k {
                         continue;
                     }
-                    let Some(gap) = least_time(cx, b, &cyc, dpc, cpc) else {
+                    let Ok(j) = cyc.binary_search(&cpc) else {
                         continue;
                     };
-                    if gap > CHURN_GAP + 1e-9 {
+                    let gap = times[j];
+                    if !gap.is_finite() || gap > CHURN_GAP + 1e-9 {
                         continue;
                     }
                     let back = least_time(cx, b, &cyc, cpc, dpc);

@@ -584,6 +584,34 @@ fn o2_rule_condition_sub_expressions() {
     same_behaviour(&text(&src, reference()), &got, "O2 condition");
 }
 
+/// A long chain is ordered once, from its root: 3,000 operands compile in
+/// well under a second (it was quadratic: 4,000 took 14 s and 319 MB).
+#[test]
+fn o2_a_long_chain_is_ordered_quickly() {
+    let n = 3000;
+    let mut ops = Vec::new();
+    for i in 0..n {
+        if i % 2 == 0 {
+            ops.push(
+                "Is In Line Of Sight(Host Player, Vector(0, 0, 0), Barriers Do Not Block LOS)"
+                    .to_string(),
+            );
+        } else {
+            ops.push(format!("Global.a == {i}"));
+        }
+    }
+    let ow = format!(
+        "variables {{ global: 0: a 1: b }}
+rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ Global.b = {}; Wait(1, Ignore Condition); Loop; }} }}
+",
+        ops.join(" || ")
+    );
+    let t = std::time::Instant::now();
+    let got = text_ow(&ow, with("operand-order"));
+    assert!(t.elapsed().as_secs() < 20, "took {:?}", t.elapsed());
+    assert!(got.contains("Is In Line Of Sight"), "compiled");
+}
+
 #[test]
 fn o2_near_misses() {
     for cond in [

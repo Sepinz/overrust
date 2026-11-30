@@ -201,14 +201,25 @@ pub(crate) fn map_exprs(
     prog: &mut Program,
     mut f: impl FnMut(&mut Builder, ExprId) -> Option<ExprId>,
 ) {
+    map_slots(prog, |b, memo, e| walk(b, memo, &mut f, e));
+}
+
+/// Applies `g` to every expression slot of the program (each condition,
+/// action argument, `If`/`While` condition and loop bound), top-down: `g`
+/// does its own descent and records each node it replaces in the memo, so
+/// that expressions the type checker proved Bool stay proved.
+pub(crate) fn map_slots(
+    prog: &mut Program,
+    mut g: impl FnMut(&mut Builder, &mut Memo, ExprId) -> ExprId,
+) {
     let mut b = Builder::from_program(std::mem::take(prog));
     let mut memo: FxHashMap<ExprId, ExprId> = FxHashMap::default();
     let mut rules = std::mem::take(&mut b.prog.rules);
     for r in &mut rules {
         for c in &mut r.conditions {
-            *c = walk(&mut b, &mut memo, &mut f, *c);
+            *c = g(&mut b, &mut memo, *c);
         }
-        block(&mut b, &mut memo, &mut f, &mut r.actions);
+        block(&mut b, &mut memo, &mut g, &mut r.actions);
     }
     b.prog.rules = rules;
     let mut extra: Vec<ExprId> = b
@@ -225,19 +236,19 @@ pub(crate) fn map_exprs(
     *prog = b.prog;
 }
 
-type Memo = FxHashMap<ExprId, ExprId>;
+pub(crate) type Memo = FxHashMap<ExprId, ExprId>;
 
 fn block(
     b: &mut Builder,
     memo: &mut Memo,
-    f: &mut impl FnMut(&mut Builder, ExprId) -> Option<ExprId>,
+    f: &mut impl FnMut(&mut Builder, &mut Memo, ExprId) -> ExprId,
     stmts: &mut [Stmt],
 ) {
     for s in stmts {
         match s {
             Stmt::Action { args, .. } => {
                 for a in args.iter_mut() {
-                    *a = walk(b, memo, f, *a);
+                    *a = f(b, memo, *a);
                 }
             }
             Stmt::If {
@@ -247,10 +258,10 @@ fn block(
                 els,
                 ..
             } => {
-                *cond = walk(b, memo, f, *cond);
+                *cond = f(b, memo, *cond);
                 block(b, memo, f, then);
                 for (c, body) in elifs {
-                    *c = walk(b, memo, f, *c);
+                    *c = f(b, memo, *c);
                     block(b, memo, f, body);
                 }
                 if let Some(e) = els {
@@ -258,7 +269,7 @@ fn block(
                 }
             }
             Stmt::While { cond, body, .. } => {
-                *cond = walk(b, memo, f, *cond);
+                *cond = f(b, memo, *cond);
                 block(b, memo, f, body);
             }
             Stmt::For {
@@ -270,11 +281,11 @@ fn block(
                 ..
             } => {
                 if let Some(p) = player {
-                    *p = walk(b, memo, f, *p);
+                    *p = f(b, memo, *p);
                 }
-                *start = walk(b, memo, f, *start);
-                *stop = walk(b, memo, f, *stop);
-                *step = walk(b, memo, f, *step);
+                *start = f(b, memo, *start);
+                *stop = f(b, memo, *stop);
+                *step = f(b, memo, *step);
                 block(b, memo, f, body);
             }
         }

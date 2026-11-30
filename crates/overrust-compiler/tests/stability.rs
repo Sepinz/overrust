@@ -385,3 +385,30 @@ fn a_tick_that_never_ends_is_w0650_not_w0654() {
     assert!(f.iter().any(|f| f.0 == "W0650"), "{f:?}");
     assert!(!f.iter().any(|f| f.0 == "W0654"), "{f:?}");
 }
+
+/// A loop of many creates and many destroys a second apart: no churn,
+/// and the analysis stays fast (it was cubic in the pairs: 300 pairs
+/// took half a minute).
+#[test]
+fn many_creates_and_destroys_are_analysed_quickly() {
+    let n = 300;
+    let mut acts = String::new();
+    for _ in 0..n {
+        acts.push_str("Create HUD Text(All Players(All Teams), Custom String(\"a\"), Null, Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility); Global.h = Last Text ID; ");
+    }
+    acts.push_str("Wait(1, Ignore Condition); ");
+    for _ in 0..n {
+        acts.push_str("Destroy HUD Text(Global.h); ");
+    }
+    acts.push_str("Wait(1, Ignore Condition); Loop;");
+    let text = format!(
+        "variables {{ global: 0: h }}
+rule(\"churn\") {{ event {{ Ongoing - Global; }} actions {{ {acts} }} }}
+"
+    );
+    let t = std::time::Instant::now();
+    let found = workshop(&text);
+    assert!(!found.iter().any(|f| f.0 == "W0616"), "{found:?}");
+    // Generous: a regression to the cubic search takes tens of seconds.
+    assert!(t.elapsed().as_secs() < 20, "took {:?}", t.elapsed());
+}
