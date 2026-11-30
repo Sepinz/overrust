@@ -1068,9 +1068,19 @@ mod tests {
         let Ok(Parsed::Run(a)) = args("compile a.ovr --experimental all") else {
             panic!()
         };
+        let every: Vec<_> = FLAGS.iter().map(|f| f.0).collect();
+        assert_eq!(a.opts.experimental.enabled(), every);
+        assert_eq!(
+            &every[..4],
+            ["outline", "condition-order", "long-strings", "f32-fold"]
+        );
+        let Ok(Parsed::Run(a)) = args("compile a.ovr --experimental living-players,no-churn")
+        else {
+            panic!()
+        };
         assert_eq!(
             a.opts.experimental.enabled(),
-            vec!["outline", "condition-order", "long-strings", "f32-fold"]
+            vec!["no-churn", "living-players"]
         );
         // Flags promoted to defaults are no longer accepted.
         assert!(args("compile a.ovr --experimental shared-temps").is_err());
