@@ -1,0 +1,12 @@
+error[E0479]: cannot apply compound assignment to `Number` with `String`
+  --> compound-string.err.ovr:10:5
+   |
+10 |     score += "ten";
+   |     ^^^^^^^^^^^^^^^
+
+error[E0479]: cannot apply compound assignment to `Vector` with `String`
+  --> compound-string.err.ovr:11:5
+   |
+11 |     pos += "x";
+   |     ^^^^^^^^^^^
+
