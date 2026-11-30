@@ -1,0 +1,79 @@
+settings
+{
+    main {
+        Description: "OverRust std HUD checks. Watch for about 15 seconds; you need not move."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: f1_ticks
+		1: countdown_end
+		2: i
+
+	player:
+		0: dash_until
+}
+
+rule("G1 bars")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Create Progress Bar HUD Text(Event Player, 100 - Min(100, (Max(0, Event Player.dash_until - Total Time Elapsed) * 100) / 10), Custom String("G1  refills over 10 s"), Left, 0, Color(White), Color(White), Visible To Values and Color, Default Visibility);
+		Wait(1, Ignore Condition);
+		Event Player.dash_until = Total Time Elapsed + 10;
+	}
+}
+
+rule("G2 HUDs")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.countdown_end = Total Time Elapsed + 12;
+		Create HUD Text(All Players(All Teams), Custom String("G2  countdown, 12 to 0: {0}", Round To Integer(Max(0, Global.countdown_end - Total Time Elapsed), Up)), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("{0} - {1}", Team Score(Team 1), Team Score(Team 2)), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("{0} v {1}", Number of Living Players(Team 1), Number of Living Players(Team 2)), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Round To Integer(Total Time Elapsed, Down), Null, Null, Right, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("G2  at 5 s the scores become 3 - 1; the clock counts at the top right"), Null, Null, Top, 10, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Wait(5, Ignore Condition);
+		Set Team Score(Team 1, 3);
+		Set Team Score(Team 2, 1);
+	}
+}
+
+rule("F1 step 0")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(All Players(All Teams), Custom String("INFO   F1  body runs of a For with step 0: {0} (simulator: 0)", Global.f1_ticks), Null, Null, Left, 1, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		For Global Variable(i, 0, 3, 0);
+			Global.f1_ticks += 1;
+			Wait(0.5, Ignore Condition);
+		End;
+	}
+}

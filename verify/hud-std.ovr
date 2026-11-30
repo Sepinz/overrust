@@ -1,0 +1,67 @@
+//! OverRust verification mode for v0.7's standard library HUDs, and one
+//! question about `For` (v0.4).
+//!
+//! G1 and G2 are read by eye: the HUDs must change on their own, while no
+//! rule runs. F1 is INFO: the simulator and warning W0107 disagree about
+//! a `For` with a step of 0, and the game decides. See verify/README.md.
+
+use std::timer::{Cooldown, Countdown};
+
+settings {
+    main {
+        Description: "OverRust std HUD checks. Watch for about 15 seconds; you need not move."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global countdown: Countdown = Countdown::done();
+global f1_ticks: Number = 0;
+player dash: Cooldown = Cooldown::ready();
+
+// G1: each player's own bar, from their own variable. It is empty when
+// the cooldown has just been used and refills over 10 seconds.
+rule "G1 bars" on each_player(team: All, player: All) {
+    dash.show_bar("G1  refills over 10 s", 10);
+    wait(1);
+    dash.start(10);
+}
+
+// G2: the HUDs are created once, at the start; afterwards only the values
+// they read change.
+rule "G2 HUDs" {
+    countdown.start(12);
+    countdown.show("G2  countdown, 12 to 0:");
+    std::hud::team_scores();
+    std::hud::players_alive();
+    std::hud::match_time();
+    create_hud_text(
+        visible_to: all_players(),
+        header: "G2  at 5 s the scores become 3 - 1; the clock counts at the top right",
+        location: HudLocation::Top,
+        sort_order: 10,
+    );
+    wait(5);
+    set_team_score(Team::Team1, 3);
+    set_team_score(Team::Team2, 1);
+}
+
+// F1: a `For` with a step of 0. The simulator does not run the body; W0107
+// says it never ends. The body waits, so it cannot overload the server.
+rule "F1 step 0" {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   F1  body runs of a For with step 0: {} (simulator: 0)", f1_ticks),
+        location: HudLocation::Left,
+        sort_order: 1,
+    );
+    for i in 0..3 step 0 {
+        f1_ticks += 1;
+        wait(0.5);
+    }
+}

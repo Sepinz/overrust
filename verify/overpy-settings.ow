@@ -1,0 +1,75 @@
+settings
+{
+	main
+	{
+		Mode Name: "B­lizzard Arena"
+		Description: "v1.2\nby me"
+	}
+	lobby
+	{
+		Max Team 1 Players: 5
+		Allow Players Who Are In Queue: Yes
+		Map Rotation: After A Game
+	}
+	modes
+	{
+		Skirmish
+		{
+			enabled maps
+			{
+				Antarctic Peninsula 972777519512068154
+				Workshop Island
+			}
+		}
+		disabled Control
+		{
+			Score To Win: 2
+		}
+		General
+		{
+			Hero Limit: Off
+		}
+	}
+	heroes
+	{
+		General
+		{
+			Ana
+			{
+				Health: 50%
+				Sleep Dart Cooldown Time: 14%
+			}
+		}
+		Team 2
+		{
+			Health: 200%
+			enabled heroes
+			{
+				Reinhardt
+			}
+		}
+	}
+	workshop
+	{
+		Speed: 1.5
+		Hard mode: On
+		Difficulty: [2]
+	}
+	extensions
+	{
+		Play More Effects
+	}
+}
+
+rule("x")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create HUD Text(All Players(All Teams), Custom String("a"), Null, Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}

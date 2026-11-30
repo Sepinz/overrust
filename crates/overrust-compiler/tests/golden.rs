@@ -135,6 +135,37 @@ fn verification_mode_is_up_to_date() {
         &c.output.expect("limits.ovr compiles"),
     );
 
+    // The std HUD checks (G1, G2) and F1, whose `For` has a step of 0 on
+    // purpose: one W0107 and nothing else.
+    let src = std::fs::read_to_string(dir.join("hud-std.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let (c, _) = compile_str("hud-std.ovr", &src, Options::default());
+    let codes: Vec<_> = c.diags.list.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["W0107"], "hud-std.ovr diagnostics");
+    check(
+        &dir.join("hud-std.ow"),
+        &c.output.expect("hud-std.ovr compiles"),
+    );
+
+    // The settings paste is OverPy's settings.opy as `overrust compile`
+    // writes it.
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/overpy/settings.opy");
+    let src = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("\r\n", "\n");
+    let mut sm = overrust_syntax::SourceMap::new();
+    let file = sm.add("settings.opy", src);
+    let mut d = overrust_syntax::Diagnostics::new();
+    let mut load = |_: &Path| Err::<String, String>("settings.opy includes nothing".into());
+    let prog = overrust_compiler::overpy::compile(&mut sm, file, &path, &mut load, &mut d);
+    assert!(!d.has_errors(), "settings.opy: {:?}", d.list);
+    let c = overrust_compiler::compile_program(prog, Options::default());
+    check(
+        &dir.join("overpy-settings.ow"),
+        &c.output.expect("settings.opy compiles"),
+    );
+
     // Check A14 is hand-written (OverRust never writes a lone `Else`): it
     // must read with one W0705 per lone `Else` and nothing else.
     let src = std::fs::read_to_string(dir.join("lone-else.ow"))
