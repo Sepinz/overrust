@@ -804,7 +804,15 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
         if p.global_names.len() <= i {
             p.global_names.resize(i + 1, None);
         }
-        p.global_names[i] = Some(format!("_hoist{t}"));
+        // A user variable may already be called `_hoistN`: two variables
+        // of one name would be one variable to the game.
+        let mut name = format!("_hoist{t}");
+        let mut k = 2;
+        while p.global_names.iter().flatten().any(|n| *n == name) {
+            name = format!("_hoist{t}_{k}");
+            k += 1;
+        }
+        p.global_names[i] = Some(name);
     }
     Hoisted {
         moved: pass.hoisted,

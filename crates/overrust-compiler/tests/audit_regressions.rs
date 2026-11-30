@@ -1,0 +1,171 @@
+//! Miscompilations found by the pre-1.0 correctness audit. Each program
+//! checks itself in the simulator (run from the emitted Workshop text, as
+//! the game reads it) and prints `FAIL name` for every wrong result.
+//! Each failed before its fix.
+
+use overrust_compiler::goal::Goal;
+use overrust_compiler::{Options, compile_str};
+use overrust_syntax::Diagnostics;
+use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::{Config, simulate};
+
+fn modes() -> Vec<(&'static str, Options)> {
+    vec![
+        ("optimised", Options::default()),
+        (
+            "unoptimised",
+            Options {
+                optimize: false,
+                ..Options::default()
+            },
+        ),
+        (
+            "--goal speed",
+            Options {
+                goal: Goal::Speed,
+                ..Options::default()
+            },
+        ),
+    ]
+}
+
+fn failures(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (label, opts) in modes() {
+        let (c, _) = compile_str("audit.ovr", text, opts);
+        let Some(ow) = c.output else {
+            out.push(format!("{label}: does not compile: {:?}", c.diags.list));
+            continue;
+        };
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(&ow, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let msgs: Vec<String> = simulate(&p, &Config::default())
+            .effects
+            .iter()
+            .filter(|e| overrust_catalog::catalog().action(e.action).ident == "small_message")
+            .map(|e| e.args.get(1).map(|a| a.to_string()).unwrap_or_default())
+            .collect();
+        for m in &msgs {
+            if m.starts_with("FAIL") {
+                out.push(format!("{label}: {m}"));
+            }
+        }
+        if !msgs.iter().any(|m| m == "DONE") {
+            out.push(format!("{label}: did not finish: {msgs:?}"));
+        }
+    }
+    out
+}
+
+const PRELUDE: &str = r#"
+global one: Number = 0;
+global c: Number = 0;
+global last: Number = 0;
+fn check(ok: Bool, name: String) {
+    if !ok {
+        small_message(all_players(Team::AllTeams), format!("FAIL {}", name));
+    }
+}
+"#;
+
+fn run(body: &str) {
+    let text = format!("{PRELUDE}\n{body}");
+    let bad = failures(&text);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// `push` of an array onto an array of arrays appends it as one element
+/// (Rust's `Vec<Vec<_>>::push`); `Append To Array` flattens it.
+#[test]
+fn push_onto_array_of_arrays_adds_one_element() {
+    run(r#"
+global grid: Array<Array<Number>> = [];
+global row: Array<Number> = [];
+rule "t" {
+    one = 1;
+    row = [5, one];
+    grid = [[1, 2]];
+    grid.push(row);
+    check(grid.len() == 2, "grid len");
+    check(grid[1][1] == 1, "grid[1][1]");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+"#);
+}
+
+#[test]
+fn inclusive_range_with_negative_step() {
+    run(r#"
+global st: Number = 0;
+rule "t" {
+    st = -1;
+    c = 0;
+    for i in 10..=0 step -1 { c += 1; last = i; }
+    check(c == 11, "constant step count");
+    check(last == 0, "constant step last");
+    c = 0;
+    for i in 10..=0 step st { c += 1; }
+    check(c == 11, "variable step count");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+"#);
+}
+
+/// A literal `{0}` (plain string, or `{{0}}` in `format!`) is text, not a
+/// Custom String placeholder (in game, check Q4: `[{0}]` shows `[0]`).
+#[test]
+fn literal_braces_are_not_placeholders() {
+    run(r#"
+global s: String = "";
+rule "t" {
+    one = 4;
+    s = "a{0}b";
+    check(string_length(s) == 5, "plain literal");
+    s = format!("{} and {{1}}", one);
+    check(string_length(s) == 9, "escaped in format");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+"#);
+}
+
+/// `format!("{0} {0}", x)` evaluates `x` once, as Rust does, also when
+/// `x` draws a random number.
+#[test]
+fn positional_format_argument_is_evaluated_once() {
+    run(r#"
+global s: String = "";
+global parts: Array<String> = [];
+rule "t" {
+    s = format!("{0}|{0}", random_integer(1, 1000000));
+    parts = string_split(s, "|");
+    check(parts[0] == parts[1], "same draw");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+"#);
+}
+
+/// The hoisting pass names its temporaries `_hoistN` without checking
+/// the name is free: a user variable of that name and the temporary then
+/// share one name in the output, so the game binds both to one variable.
+#[test]
+fn hoist_temporary_does_not_take_a_user_name() {
+    run(r#"
+global _hoist9: Number = 0;
+global a: Number = 0;
+global g: Number = 0;
+global h: Number = 0;
+global arr: Array<Number> = [];
+rule "t" {
+    g = 2;
+    h = 5;
+    _hoist9 = 77;
+    for i in 0..50 {
+        a += distance_between(vector(g, h, g * h), vector(h, g, h * g + 1)) * i;
+        arr.push(distance_between(vector(g, h, g * h), vector(h, g, h * g + 1)));
+    }
+    check(_hoist9 == 77, "user _hoist9");
+    small_message(all_players(Team::AllTeams), "DONE");
+}
+"#);
+}
