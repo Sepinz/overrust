@@ -12,7 +12,7 @@ use overrust_catalog::{ActionId, catalog};
 
 /// How often a rule (or a statement) runs.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub(super) enum Runs {
+pub(crate) enum Runs {
     Never,
     /// Once per game: an `Ongoing - Global` rule without conditions.
     Once,
@@ -28,7 +28,7 @@ pub(super) enum Runs {
 /// Where a statement runs in its list: in a loop (that never ends?) and
 /// how many times bounded loops around it run it.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Site {
+pub(crate) struct Site {
     pub in_loop: bool,
     pub forever: bool,
     /// The product of the trip counts of the bounded `For` loops around
@@ -36,7 +36,16 @@ pub(super) struct Site {
     pub mult: Option<f64>,
 }
 
-pub(super) struct Places {
+impl Site {
+    /// A site outside every loop.
+    const DEFAULT: Site = Site {
+        in_loop: false,
+        forever: false,
+        mult: Some(1.0),
+    };
+}
+
+pub(crate) struct Places {
     /// By rule: how often it runs.
     pub runs: Vec<Runs>,
     /// By rule and node.
@@ -51,6 +60,11 @@ impl Places {
             let Some(b) = b else { continue };
             let bounded = bounded_fors(cx, r, b);
             let keep = |v: usize, w: usize| !bounded.iter().any(|&(e, h)| e == v && w == h + 1);
+            let cycles = b.g.cycles(&keep);
+            // No loop: every site is the default (`sites[r]` stays empty).
+            if cycles.is_empty() && bounded.is_empty() {
+                continue;
+            }
             let mut s = vec![
                 Site {
                     in_loop: false,
@@ -59,7 +73,7 @@ impl Places {
                 };
                 b.ins.len() + 1
             ];
-            for c in b.g.cycles(&keep) {
+            for c in cycles {
                 let inside = |x: usize| c.binary_search(&x).is_ok();
                 let exits = c
                     .iter()
@@ -105,26 +119,31 @@ impl Places {
             };
         }
         // Subroutines run as often as their callers' calls do.
+        let mut calls = Vec::new();
+        for (r, b) in cx.bodies.iter().enumerate() {
+            let Some(b) = b else { continue };
+            for (pc, ins) in b.ins.iter().enumerate() {
+                if let Ins::Act { id, args } = *ins
+                    && (id == cx.a.call || id == cx.a.start_rule)
+                    && let Some(t) = cx.sub_of(args)
+                {
+                    calls.push((r, pc, t));
+                }
+            }
+        }
+        let site = |sites: &[Vec<Site>], r: usize, pc: usize| {
+            sites[r].get(pc).copied().unwrap_or(Site::DEFAULT)
+        };
         for _ in 0..n.min(256) {
             let mut changed = false;
-            for r in 0..n {
-                let Some(b) = &cx.bodies[r] else { continue };
+            for &(r, pc, t) in &calls {
                 if runs[r] == Runs::Never {
                     continue;
                 }
-                for (pc, ins) in b.ins.iter().enumerate() {
-                    let Ins::Act { id, args } = *ins else {
-                        continue;
-                    };
-                    if id != cx.a.call && id != cx.a.start_rule {
-                        continue;
-                    }
-                    let Some(t) = cx.sub_of(args) else { continue };
-                    let here = site_runs(runs[r], sites[r][pc]);
-                    if here > runs[t] {
-                        runs[t] = here;
-                        changed = true;
-                    }
+                let here = site_runs(runs[r], site(&sites, r, pc));
+                if here > runs[t] {
+                    runs[t] = here;
+                    changed = true;
                 }
             }
             if !changed {
@@ -134,8 +153,13 @@ impl Places {
         Places { runs, sites }
     }
 
+    /// Where `pc` of rule `r` sits: in a loop, how many times.
+    pub fn site(&self, r: usize, pc: usize) -> Site {
+        self.sites[r].get(pc).copied().unwrap_or(Site::DEFAULT)
+    }
+
     pub fn at(&self, r: usize, pc: usize) -> Runs {
-        site_runs(self.runs[r], self.sites[r][pc])
+        site_runs(self.runs[r], self.site(r, pc))
     }
 }
 
@@ -186,10 +210,10 @@ fn ids(list: &[&str]) -> Vec<ActionId> {
 const SELF_ENDING: f64 = 9000.0;
 
 pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
-    let places = Places::new(cx);
-    entities(cx, &places, out);
-    texts_at_start(cx, &places, out);
-    arrays(cx, &places, out);
+    let places = cx.places();
+    entities(cx, places, out);
+    texts_at_start(cx, places, out);
+    arrays(cx, places, out);
 }
 
 /// Every enabled action, with its rule and node.
@@ -235,7 +259,7 @@ fn entities(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
             done.push(r);
             let why = if runs == Runs::Forever {
                 "it runs in a loop that never ends"
-            } else if places.sites[r][pc].in_loop {
+            } else if places.site(r, pc).in_loop {
                 "it runs in a loop"
             } else {
                 "the rule runs more than once"
@@ -285,7 +309,7 @@ fn texts_at_start(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
         if !creates.contains(&id) {
             continue;
         }
-        let s = places.sites[r][pc];
+        let s = places.site(r, pc);
         let (Some(m), false) = (s.mult, s.in_loop) else {
             continue;
         };

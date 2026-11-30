@@ -49,7 +49,12 @@ fn analysis_cost() {
                 let t = Instant::now();
                 let c = compile(&mut sm, root, &FsLoader, opts);
                 times.push(t.elapsed().as_secs_f64() * 1000.0);
-                assert!(c.output.is_some(), "{prog} compiles");
+                // big.ovr is over the element limit on purpose (E0501,
+                // reported after the analysis has run).
+                assert!(
+                    c.output.is_some() || prog.ends_with("big.ovr"),
+                    "{prog} compiles"
+                );
             }
             row.push(median(times));
         }

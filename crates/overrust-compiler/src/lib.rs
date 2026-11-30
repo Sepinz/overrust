@@ -59,6 +59,9 @@ pub struct Options {
     /// Also run the program in simulated games for the analysis
     /// (`analyze --simulate`: W0650-W0653).
     pub simulate: Option<overrust_workshop::analysis::Simulate>,
+    /// Measure each rule's heaviest stretch of work between waits
+    /// (`Compilation::analysis`), as `analyze` lists them.
+    pub stretches: bool,
 }
 
 impl Default for Options {
@@ -75,6 +78,7 @@ impl Default for Options {
             analysis: analysis::Level::default(),
             tick_budget: overrust_workshop::analysis::DEFAULT_TICK_BUDGET,
             simulate: None,
+            stretches: false,
         }
     }
 }
@@ -299,6 +303,7 @@ pub fn compile(
             user_globals: Some(declared(&lowered.globals)),
             user_players: Some(declared(&lowered.players)),
             allows: &lowered.allows,
+            stretches: opts.stretches,
         },
         &mut diags,
     );
@@ -468,6 +473,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
             user_globals: None,
             user_players: None,
             allows: &[],
+            stretches: opts.stretches,
         },
         &mut diags,
     );

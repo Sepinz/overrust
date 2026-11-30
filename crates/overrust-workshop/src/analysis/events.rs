@@ -60,12 +60,14 @@ const OTHER_PLAYER: &[(&str, &str)] = &[
 const START_CONDITIONS: f64 = 400.0;
 
 pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
-    let places = Places::new(cx);
-    feedback(cx, &places, out);
+    let places = cx.places();
+    feedback(cx, places, out);
     dropped(cx, out);
-    restart_crash(cx, &places, out);
-    start_burst(cx, out);
-    other_player_after_wait(cx, out);
+    if cx.o.heuristics {
+        restart_crash(cx, places, out);
+        start_burst(cx, out);
+        other_player_after_wait(cx, out);
+    }
 }
 
 fn event_ident(cx: &Ctx<'_>, r: usize) -> Option<&'static str> {
@@ -77,22 +79,22 @@ fn event_ident(cx: &Ctx<'_>, r: usize) -> Option<&'static str> {
     }
 }
 
-/// For each rule (and the subroutines it calls), the firing actions in it.
+/// The firing actions in rule `r` and the subroutines it calls. `seen`
+/// marks the rules visited (and `touched` lists them, to clear after).
 fn firing(
     cx: &Ctx<'_>,
+    table: &[(ActionId, &'static [&'static str])],
     r: usize,
-    seen: &mut Vec<bool>,
+    seen: &mut [bool],
+    touched: &mut Vec<usize>,
     out: &mut Vec<(usize, usize, &'static [&'static str])>,
 ) {
     if seen[r] {
         return;
     }
     seen[r] = true;
+    touched.push(r);
     let Some(b) = &cx.bodies[r] else { return };
-    let table: Vec<(ActionId, &'static [&'static str])> = FIRES
-        .iter()
-        .filter_map(|(a, e)| catalog().action_by_ident(a).map(|id| (id, *e)))
-        .collect();
     for (pc, ins) in b.ins.iter().enumerate() {
         let Ins::Act { id, args } = *ins else {
             continue;
@@ -103,32 +105,58 @@ fn firing(
         if (id == cx.a.call || id == cx.a.start_rule)
             && let Some(t) = cx.sub_of(args)
         {
-            firing(cx, t, seen, out);
+            firing(cx, table, t, seen, touched, out);
         }
     }
 }
 
 fn feedback(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
     let n = cx.p.rules.len();
+    let table: Vec<(ActionId, &'static [&'static str])> = FIRES
+        .iter()
+        .filter_map(|(a, e)| catalog().action_by_ident(a).map(|id| (id, *e)))
+        .collect();
     // fires[r]: (where, events) of what rule r's run fires.
     let mut fires = Vec::with_capacity(n);
+    let mut seen = vec![false; n];
+    let mut touched = Vec::new();
     for r in 0..n {
         let mut list = Vec::new();
         if places.runs[r] != Runs::Never && event_ident(cx, r).is_some() {
-            firing(cx, r, &mut vec![false; n], &mut list);
+            firing(cx, &table, r, &mut seen, &mut touched, &mut list);
+            for t in touched.drain(..) {
+                seen[t] = false;
+            }
         }
         fires.push(list);
     }
-    let listens = |r: usize, ev: &str| event_ident(cx, r) == Some(ev) && cx.bodies[r].is_some();
+    if fires.iter().all(Vec::is_empty) {
+        return;
+    }
+    // The enabled rules on each event fired anywhere.
+    let mut on: Vec<(&'static str, Vec<usize>)> = Vec::new();
+    for &(_, evs) in &table {
+        for &ev in evs {
+            if !on.iter().any(|(e, _)| *e == ev) {
+                let rules = (0..n)
+                    .filter(|&t| event_ident(cx, t) == Some(ev) && cx.bodies[t].is_some())
+                    .collect();
+                on.push((ev, rules));
+            }
+        }
+    }
+    let listeners = |ev: &str| -> &[usize] {
+        on.iter()
+            .find(|(e, _)| *e == ev)
+            .map_or(&[], |(_, v)| v.as_slice())
+    };
     // Edges r -> t when r fires an event t runs on.
     let edges = |r: usize| -> Vec<(usize, usize, usize, &'static str)> {
         let mut e = Vec::new();
         for &(wr, pc, evs) in &fires[r] {
             for &ev in evs {
-                for t in 0..n {
-                    if listens(t, ev) {
-                        e.push((t, wr, pc, ev));
-                    }
+                for &t in listeners(ev) {
+                    e.push((t, wr, pc, ev));
                 }
             }
         }

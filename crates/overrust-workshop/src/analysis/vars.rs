@@ -3,12 +3,12 @@
 
 use super::facts::{self, EVENT, RANDOM, UNKNOWN, VARS, Var, WORLD};
 use super::flow::Time;
-use super::resources::{Places, Runs};
+use super::resources::Runs;
 use super::{Confidence, Ctx, Finding};
 use crate::ir::{EventHeader, Expr, ExprId, Src, VarScope};
 use crate::sim::eval::{Op, ops};
 use crate::sim::exec::Ins;
-use crate::sim::{Value, eval_with};
+use crate::sim::{Evaluator, Value};
 
 pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
     races(cx, out);
@@ -66,51 +66,61 @@ fn bits(vars: &[Var]) -> u128 {
         .fold(0, |acc, v| acc | 1u128 << v.1)
 }
 
+/// Node `pc`'s global reads and writes as bitsets. `Modify` reads its
+/// variable and writes it at once: it works on the current value, not on
+/// a remembered one, so that read is left out.
+fn node_bits(
+    cx: &Ctx<'_>,
+    r: usize,
+    b: &super::Body<'_>,
+    pc: usize,
+    buf: &mut (Vec<Var>, Vec<Var>),
+) -> (u128, u128) {
+    cx.effect_into(r, pc, &mut buf.0, &mut buf.1);
+    let (mut rd, wr) = (bits(&buf.0), bits(&buf.1));
+    if let Ins::Act { id, args } = b.ins[pc]
+        && (id == cx.a.mod_gv || id == cx.a.mod_pv)
+    {
+        buf.1.clear();
+        facts::writes(cx.p, args, &mut buf.1);
+        rd &= !bits(&buf.1);
+    }
+    (rd, wr)
+}
+
 fn races(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
     let multi = multi_instance(cx);
-    let places = Places::new(cx);
-    // Which rules (not subroutines: their writes count for their callers)
-    // write each global variable.
-    let n = cx.p.rules.len();
-    let mut writers: Vec<u128> = vec![0; n];
-    for (r, (body, w)) in cx.bodies.iter().zip(writers.iter_mut()).enumerate() {
-        let Some(b) = body else { continue };
-        if matches!(cx.p.rules[r].event, EventHeader::Subroutine(_)) {
-            continue;
-        }
-        // Writes in the first tick of a rule that runs once (setup, the
-        // initializer) are over before any other rule's wait ends.
-        let first_tick = b.g.reach(0, &|x| b.time[x] != Time::Plain);
-        for (pc, &early) in first_tick.iter().enumerate().take(b.ins.len()) {
-            if early && places.at(r, pc) == Runs::Once && b.time[pc] == Time::Plain {
-                continue;
-            }
-            *w |= bits(&cx.effect(r, pc).1);
-        }
+    // Without heuristics only rules several instances run are checked.
+    if !cx.o.heuristics && !multi.iter().any(|&m| m) {
+        return;
     }
+    let n = cx.p.rules.len();
+    // Each node's global reads and writes, as bitsets, made when needed.
+    let mut effects: Vec<Option<Vec<(u128, u128)>>> = vec![None; n];
+    let mut buf = (Vec::new(), Vec::new());
+    let mut bits_of = |r: usize, b: &super::Body<'_>| {
+        effects[r]
+            .get_or_insert_with(|| {
+                (0..b.ins.len())
+                    .map(|pc| node_bits(cx, r, b, pc, &mut buf))
+                    .collect()
+            })
+            .clone()
+    };
+    // (rule, variable, node): reads of a value written before a wait.
+    let mut hazards: Vec<(usize, u16, usize)> = Vec::new();
     for (r, body) in cx.bodies.iter().enumerate() {
         let Some(b) = body else { continue };
+        // In a rule one instance runs, W0608 is only a heuristic; and a
+        // rule that never waits carries nothing across a wait.
+        if (!multi[r] && !cx.o.heuristics) || b.time.iter().all(|t| *t == Time::Plain) {
+            continue;
+        }
         let len = b.ins.len();
-        let effects: Vec<(u128, u128)> = (0..len)
-            .map(|pc| {
-                let (rd, wr, _) = cx.effect(r, pc);
-                let (mut rd, wr) = (bits(&rd), bits(&wr));
-                // `Modify` reads its variable and writes it at once: it
-                // works on the current value, not on a remembered one.
-                if let Ins::Act { id, args } = b.ins[pc]
-                    && (id == cx.a.mod_gv || id == cx.a.mod_pv)
-                {
-                    let mut own = Vec::new();
-                    facts::writes(cx.p, args, &mut own);
-                    rd &= !bits(&own);
-                }
-                (rd, wr)
-            })
-            .collect();
+        let effects = bits_of(r, b);
         let mut state: Vec<Option<State>> = vec![None; len + 1];
         state[0] = Some(State::default());
         let mut work = vec![0usize];
-        let mut hazard: Vec<(u16, usize)> = Vec::new();
         let mut flagged = 0u128;
         while let Some(pc) = work.pop() {
             let Some(mut s) = state[pc] else { continue };
@@ -120,7 +130,7 @@ fn races(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
                 if hit != 0 {
                     for v in 0..128u16 {
                         if hit >> v & 1 == 1 {
-                            hazard.push((v, pc));
+                            hazards.push((r, v, pc));
                         }
                     }
                     flagged |= hit;
@@ -151,7 +161,32 @@ fn races(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
                 }
             }
         }
-        for (v, pc) in hazard {
+    }
+    if hazards.is_empty() {
+        return;
+    }
+    // Which rules (not subroutines: their writes count for their callers)
+    // write each global variable.
+    let places = cx.places();
+    let mut writers: Vec<u128> = vec![0; n];
+    for (r, body) in cx.bodies.iter().enumerate() {
+        let Some(b) = body else { continue };
+        if matches!(cx.p.rules[r].event, EventHeader::Subroutine(_)) {
+            continue;
+        }
+        let effects = bits_of(r, b);
+        // Writes in the first tick of a rule that runs once (setup, the
+        // initializer) are over before any other rule's wait ends.
+        let first_tick = b.g.reach(0, &|x| b.time[x] != Time::Plain);
+        for (pc, &early) in first_tick.iter().enumerate().take(b.ins.len()) {
+            if early && places.at(r, pc) == Runs::Once && b.time[pc] == Time::Plain {
+                continue;
+            }
+            writers[r] |= effects[pc].1;
+        }
+    }
+    {
+        for (r, v, pc) in hazards {
             let var = (VarScope::Global, v);
             if !cx.is_user_var(var) {
                 continue;
@@ -248,7 +283,7 @@ fn constant(cx: &Ctx<'_>, e: ExprId) -> bool {
     cx.f.flags(e) & (RANDOM | WORLD | VARS | EVENT | UNKNOWN) == 0
 }
 
-fn values(cx: &Ctx<'_>) -> Values {
+fn values(cx: &Ctx<'_>, ev: &mut Evaluator<'_>) -> Values {
     let mut vals = Values {
         known: Vec::new(),
         unknown: Vec::new(),
@@ -270,7 +305,7 @@ fn values(cx: &Ctx<'_>) -> Values {
                     for v in w {
                         let set = id == cx.a.set_gv || id == cx.a.set_pv;
                         let value = args.last().copied().filter(|&e| set && constant(cx, e));
-                        let val = value.map(|e| crate::sim::eval_expr(cx.p, e));
+                        let val = value.map(|e| ev.expr(e));
                         vals.add(v, val);
                     }
                 }
@@ -310,7 +345,8 @@ fn decidable(cx: &Ctx<'_>, e: ExprId) -> bool {
 const COMBINATIONS: usize = 512;
 
 fn never_hold(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
-    let vals = values(cx);
+    let mut ev = Evaluator::new(cx.p);
+    let vals = values(cx, &mut ev);
     for (r, rule) in cx.p.rules.iter().enumerate() {
         if cx.bodies[r].is_none() || rule.conditions.is_empty() {
             continue;
@@ -350,7 +386,7 @@ fn never_hold(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
                     set.push((v.0, v.1, s[pick - 1].clone()));
                 }
             }
-            let results = eval_with(cx.p, &rule.conditions, &set);
+            let results = ev.with(&rule.conditions, &set);
             if results.iter().all(Value::truthy) {
                 possible = true;
                 break;

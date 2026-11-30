@@ -443,7 +443,11 @@ fn a_loop_over_players_is_bounded_by_the_player_count() {
         let src = format!(
             "global arr: Array<Number> = [];\nrule \"r\" {{ {body} wait(1); loop_if_condition_is_true(); }}"
         );
-        let (c, _) = compile_str("t.ovr", &src, Options::default());
+        let opts = Options {
+            stretches: true,
+            ..Options::default()
+        };
+        let (c, _) = compile_str("t.ovr", &src, opts);
         assert!(c.output.is_some(), "{:?}", c.diags);
         c.analysis.stretches[0].1
     };

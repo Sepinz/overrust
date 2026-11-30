@@ -126,6 +126,16 @@ every run and sees exactly what its own actions cause:
   runs the mode's player rules; `destroy_dummy_bot` and
   `destroy_all_dummy_bots` remove it, firing `Player Left Match`. Counts
   such as `number_of_players()` follow.
+* `text_count()` is the number of HUD, in-world and progress bar texts
+  that exist, and `entity_count()` the effects, beam effects and icons:
+  each create action adds one, its destroy action (given the id from
+  `last_text_id()` or `last_created_entity()`) or the destroy-all action
+  removes them. `damage_modification_count()` and
+  `healing_modification_count()` count the modifications started and not
+  stopped. What the game counts is checked by `verify/limits.ow` (L2,
+  L3); texts made for a player who leaves stay (L6). There is no limit
+  on how many exist: the game's 128 texts is a warning (W0606, W0651),
+  not a failure.
 * `press_button(p, b)` makes `is_button_held(p, b)` true for the rules of
   that tick and the next; `start_holding_button` and `stop_holding_button`
   hold and release it.

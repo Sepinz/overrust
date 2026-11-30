@@ -131,6 +131,12 @@ pub struct Options {
     pub user_players: Option<Vec<bool>>,
     /// Also run the program in simulated games (W0650-W0653).
     pub simulate: Option<Simulate>,
+    /// Run the checks whose findings are all heuristic (W0602, W0608 in
+    /// rules one instance runs, W0610, W0612, W0613). Off, the report
+    /// leaves them out and the analysis costs less.
+    pub heuristics: bool,
+    /// Measure the heaviest stretch of each rule (W0602 needs them).
+    pub stretches: bool,
 }
 
 impl Default for Options {
@@ -140,6 +146,8 @@ impl Default for Options {
             players: 12,
             user_globals: None,
             user_players: None,
+            heuristics: true,
+            stretches: true,
             simulate: None,
         }
     }
@@ -199,6 +207,8 @@ pub(crate) struct Ctx<'p> {
     pub sub_rule: Vec<Option<usize>>,
     /// By rule index (meaningful for subroutines).
     pub sums: Vec<Summary>,
+    /// How often each place runs, built on first use (after `summarise`).
+    places: std::cell::OnceCell<resources::Places>,
 }
 
 pub fn analyze(p: &Program, o: &Options) -> Report {
@@ -209,7 +219,11 @@ pub fn analyze(p: &Program, o: &Options) -> Report {
     resources::check(&cx, &mut findings);
     events::check(&cx, &mut findings);
     vars::check(&cx, &mut findings);
-    let stretches = work::check(&cx, &mut findings);
+    let stretches = if o.heuristics || o.stretches {
+        work::check(&cx, &mut findings)
+    } else {
+        Vec::new()
+    };
     if let Some(s) = o.simulate {
         simulated::check(&cx, s, &mut findings);
     }
@@ -225,9 +239,16 @@ impl<'p> Ctx<'p> {
     fn new(p: &'p Program, o: &'p Options) -> Ctx<'p> {
         let sp = crate::Special::get();
         let f = ExprFacts::new(p);
+        // Built on the first constant condition: most programs have none.
+        let ev: std::cell::RefCell<Option<crate::sim::Evaluator<'_>>> = Default::default();
         let truth = |e: crate::ir::ExprId| {
             let fixed = facts::RANDOM | facts::WORLD | facts::VARS | facts::EVENT | facts::UNKNOWN;
-            (f.flags(e) & fixed == 0).then(|| crate::sim::eval_expr(p, e).truthy())
+            (f.flags(e) & fixed == 0).then(|| {
+                ev.borrow_mut()
+                    .get_or_insert_with(|| crate::sim::Evaluator::new(p))
+                    .expr(e)
+                    .truthy()
+            })
         };
         let mut sub_rule = vec![None; 256];
         let bodies = p
@@ -255,7 +276,13 @@ impl<'p> Ctx<'p> {
             bodies,
             sub_rule,
             sums: vec![Summary::default(); p.rules.len()],
+            places: std::cell::OnceCell::new(),
         }
+    }
+
+    /// How often each place of each rule runs.
+    pub(super) fn places(&self) -> &resources::Places {
+        self.places.get_or_init(|| resources::Places::new(self))
     }
 
     /// The rule a `Call Subroutine` or `Start Rule` argument names.
@@ -302,8 +329,15 @@ impl<'p> Ctx<'p> {
         // Own reads, writes and world actions of each body.
         let mut own: Vec<Summary> = vec![Summary::default(); self.p.rules.len()];
         let mut callees: Vec<Vec<usize>> = vec![Vec::new(); self.p.rules.len()];
-        for (r, b) in self.bodies.iter().enumerate() {
-            let Some(b) = b else { continue };
+        // Only subroutines are called: only their summaries are read.
+        let subs: Vec<usize> = (0..self.p.rules.len())
+            .filter(|&r| {
+                self.bodies[r].is_some()
+                    && matches!(self.p.rules[r].event, EventHeader::Subroutine(_))
+            })
+            .collect();
+        for &r in &subs {
+            let Some(b) = &self.bodies[r] else { continue };
             let s = &mut own[r];
             for ins in &b.ins {
                 self.node_vars(ins, &mut s.reads, &mut s.writes);
@@ -324,7 +358,7 @@ impl<'p> Ctx<'p> {
         self.sums = own.clone();
         for _ in 0..=self.p.rules.len().min(256) {
             let mut changed = false;
-            for r in 0..self.p.rules.len() {
+            for &r in &subs {
                 let Some(b) = &self.bodies[r] else { continue };
                 let time: Vec<Time> = (0..=b.ins.len()).map(|pc| self.node_time(b, pc)).collect();
                 let end = b.g.end();
@@ -422,9 +456,23 @@ impl<'p> Ctx<'p> {
     pub fn effect(&self, r: usize, pc: usize) -> (Vec<Var>, Vec<Var>, bool) {
         let mut reads = Vec::new();
         let mut writes = Vec::new();
+        let world = self.effect_into(r, pc, &mut reads, &mut writes);
+        (reads, writes, world)
+    }
+
+    /// [`Ctx::effect`] into buffers the caller reuses (cleared first).
+    pub fn effect_into(
+        &self,
+        r: usize,
+        pc: usize,
+        reads: &mut Vec<Var>,
+        writes: &mut Vec<Var>,
+    ) -> bool {
+        reads.clear();
+        writes.clear();
         let mut world = false;
         let Some(b) = &self.bodies[r] else {
-            return (reads, writes, world);
+            return world;
         };
         match b.ins.get(pc) {
             Some(Ins::End { back: Some(h) }) => {
@@ -443,12 +491,12 @@ impl<'p> Ctx<'p> {
                     };
                     reads.push((scope, var.0));
                     writes.push((scope, var.0));
-                    facts::reads(self.p, *stop, &mut reads);
-                    facts::reads(self.p, *step, &mut reads);
+                    facts::reads(self.p, *stop, reads);
+                    facts::reads(self.p, *step, reads);
                 }
             }
             Some(ins) => {
-                self.node_vars(ins, &mut reads, &mut writes);
+                self.node_vars(ins, reads, writes);
                 if let Ins::Act { id, args } = *ins {
                     world |= self.a.acts_on_world(id, args, self.p);
                     if id == self.a.call
@@ -463,7 +511,7 @@ impl<'p> Ctx<'p> {
             }
             None => {}
         }
-        (reads, writes, world)
+        world
     }
 
     /// `Global.name` or `Player.name`, as the output spells the variable.

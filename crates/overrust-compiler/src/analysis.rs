@@ -41,6 +41,8 @@ pub struct Input<'a> {
     pub user_globals: Option<Vec<bool>>,
     pub user_players: Option<Vec<bool>>,
     pub allows: &'a [Allow],
+    /// Measure the heaviest stretches (`analyze` lists them).
+    pub stretches: bool,
 }
 
 pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
@@ -52,6 +54,8 @@ pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
         user_globals: input.user_globals,
         user_players: input.user_players,
         simulate: input.simulate,
+        heuristics: input.level == Level::All,
+        stretches: input.stretches,
         ..analysis::Options::default()
     };
     let report = analysis::analyze(p, &opts);

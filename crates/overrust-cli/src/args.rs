@@ -433,6 +433,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     }
     let input = input.ok_or_else(|| format!("`{}` needs a file (or `-` for stdin)", cmd.name()))?;
     if cmd == Command::Analyze {
+        opts.stretches = true;
         if !seconds_set {
             // Leaks need time to show.
             seconds = ANALYZE_SECONDS;

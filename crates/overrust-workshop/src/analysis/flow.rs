@@ -26,6 +26,9 @@ pub(crate) struct Graph {
     pub succ: Vec<Vec<u32>>,
     /// For each `For` whose `End` jumps back: (`End` position, head).
     pub for_backs: Vec<(usize, usize)>,
+    /// Some edge goes back (to the same node or an earlier one). Nodes are
+    /// numbered in list order, so without one the graph has no cycle.
+    back: bool,
 }
 
 impl Graph {
@@ -168,7 +171,15 @@ impl Graph {
             s.sort_unstable();
             s.dedup();
         }
-        Graph { succ, for_backs }
+        let back = succ
+            .iter()
+            .enumerate()
+            .any(|(x, ts)| ts.iter().any(|&t| t as usize <= x));
+        Graph {
+            succ,
+            for_backs,
+            back,
+        }
     }
 
     /// Nodes reachable from `from`, not leaving nodes `stop` says are
@@ -195,6 +206,9 @@ impl Graph {
     /// Strongly connected components with a cycle, over the edges `keep`
     /// allows (`keep(from, to)`). Iterative Tarjan.
     pub fn cycles(&self, keep: &dyn Fn(usize, usize) -> bool) -> Vec<Vec<usize>> {
+        if !self.back {
+            return Vec::new();
+        }
         let n = self.succ.len();
         let mut index = vec![u32::MAX; n];
         let mut low = vec![0u32; n];
