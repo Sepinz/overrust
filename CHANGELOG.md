@@ -11,8 +11,7 @@ version may change the language.
 
 Find problems before players do: a static analysis of the program the
 game runs, with simulated checks on request. Programs compile to the same
-Workshop text as with 0.3.0, except where a fix below
-applies (inlined calls evaluated in Rust's order, `inline-locals`).
+Workshop text as with 0.3.0.
 
 ### Analysis
 
@@ -62,84 +61,9 @@ applies (inlined calls evaluated in Rust's order, `inline-locals`).
 * `verify/limits.ow`: an in-game check of the limits and counts the
   analysis relies on (L1 to L6). It awaits its first run.
 
-### Changed
+### Fixes
 
-* E0464 follows control flow outside loops. A read of a subroutine's
-  parameter or local after its recursive call no longer counts when a
-  `return` always follows the call, or when the read is in another arm
-  of the `if`, `else if` or `match` the call is in (an `else if` or
-  `match` arm condition included). `if n > 5 { f(n - 1); return; }
-  out.push(n);` and `match n { 0 => out.push(1), _ => f(n - 1) }` now
-  compile. Inside a loop the check is unchanged, since the other arm runs
-  on the next iteration. Every program rejected before that is still
-  rejected reads the value after the call on some path; eight such
-  variants stay in the error golden.
-
-### Fixed
-
-* **`+=` with a string on a number or vector.** `score += "ten"` on a
-  `Number` stored a Custom String in it without an error; it is now
-  E0479, as `-=` was and as `score = score + "ten"` (E0313) is. `+=`
-  still appends to a `String` or an untyped place.
-* **Evaluation order of inlined functions with statements.** Such a call
-  ran its statements before the whole expression it was in, so
-  `g + bump()`, where `bump` changes `g`, used the new `g` on the left,
-  and `cond && f()`, `if c { f() } else { x }` and `match` arms ran `f`
-  even when not taken. Expressions are now evaluated as in Rust (see
-  "Evaluation order" in the language guide). Arguments the game keeps
-  evaluating (HUDs, effects, `chase_*`, `wait_until`) are left as live
-  reads, as before. Programs without such calls compile exactly as
-  before.
-  Subroutine arguments, named arguments and struct literal fields
-  (`Pair { a: g, b: bump() }`) are evaluated in the order written too.
-* **An expression function reading a random argument twice** drew it
-  twice (`fn zero(x) -> Number { x - x }` on `random_real(0, 10)` was
-  not 0). It is drawn once; in conditions and closures it is E0460.
-* **The `inline-locals` optimisation could make two locals share a
-  variable while both were live.** Moving a value to its single read did
-  not keep the locals it reads alive until there, so a local starting in
-  between could take the same variable. Programs with functions that
-  compute in locals could get wrong results with optimisation on.
-* **Assignments evaluated the place before the value.** `a[i] = f()`
-  read `i` before `f` ran, so an `f` that changed `i` wrote the wrong
-  element; compound assignment did the same. The value is now evaluated
-  first, as in Rust.
-* **`grid[i][j] = v` evaluated `i` twice**, once to copy the row and once
-  to store it back, so an index with a side effect ran twice, and a value
-  that wrote `grid` was lost when the copied row was stored back. Each
-  index is evaluated once, after the value.
-* **`grid[i].push(v)` read `i` after `v`.** The array and its index are
-  evaluated first, then the argument.
-* **An expression function read its arguments after its body's calls.**
-  In `fn f(a: Number) -> Number { bump() + a }`, `f(g)` saw the `g` that
-  `bump` had already changed. Arguments are kept from the call.
-* **`for x in arr` saw changes the body made to `arr`**, so pushing in
-  the body never ended the loop. It runs over the array as it was.
-* **A closure's element passed to an expression function with a closure
-  of its own** read the inner closure's element. This is now E0406.
-* **The same for structs.** `pts[i].x = f()` and `pts[i] = Pt { .. }`
-  evaluated the place first; a struct argument of an expression function
-  was read after the body's calls; `pts[i].method()` with `&self` read
-  the element at the `i` the body had changed; and `for p in pts` saw
-  the body's writes, pushes and `&mut self` calls. All now follow Rust.
-* **`for i in 0..n step k {}` did not parse**: `k {}` was read as a struct
-  literal. The step, like the range, cannot be a bare struct literal.
-  Found by the mutation fuzzer through a decompiled program.
-* **`continue` in an `if` inside another branch ran the rest of the loop
-  body anyway.** In `match k { 0 => {} _ => { if c { continue; } } }
-  rest`, and likewise for an `if` nested in an `if` or `else`, `rest` ran
-  after the `continue`.
-* **Assigning one field of a struct whose other fields have no variable
-  was E0475.** `let mut l = R { q: g, m: 2 }; l.q.p.y = 5;` was rejected
-  because `l.m`, a constant never written, is kept as a value; so was
-  `self.x += k` in a `#[subroutine]` method that never reads `self.y`.
-  Only the leaves being written need a variable now. Found by the random
-  struct programs of `tests/structs_differential.rs`.
-* **Struct `==` and `!=` read the left side after the right.** In
-  `g == bump()`, where `bump` changes `g` (a subroutine, an inlined
-  function or a `&mut self` method), the new `g` was compared. The left
-  side is now the value it had before the right side ran, as for
-  numbers. Found by the same tests, in every compile mode alike.
+* Includes every fix of 0.1.1 and of 0.3.0, listed under those versions.
 
 ### Known limitations
 
@@ -212,10 +136,50 @@ neither compile to the same Workshop text as with 0.2.0.
 * Structs cannot be passed to actions, shown in messages or used as
   `Any` (E0333); arrays of structs support only the methods above.
 
+### Changed after qualification
+
+- E0464 follows control flow outside loops. A read of a subroutine's
+  parameter or local after its recursive call no longer counts when a
+  `return` always follows the call, or when the read is in another arm
+  of the `if`, `else if` or `match` the call is in (an `else if` or
+  `match` arm condition included). `if n > 5 { f(n - 1); return; }
+  out.push(n);` and `match n { 0 => out.push(1), _ => f(n - 1) }` now
+  compile. Inside a loop the check is unchanged, since the other arm runs
+  on the next iteration. Every program rejected before that is still
+  rejected reads the value after the call on some path; eight such
+  variants stay in the error golden.
+
+### Fixed after qualification
+
+* **Evaluation order, beyond the 0.1.1 fix.** Subroutine arguments,
+  named arguments and struct literal fields (`Pair { a: g, b: bump() }`)
+  are evaluated in the order written too.
+* **The same for structs.** `pts[i].x = f()` and `pts[i] = Pt { .. }`
+  evaluated the place first; a struct argument of an expression function
+  was read after the body's calls; `pts[i].method()` with `&self` read
+  the element at the `i` the body had changed; and `for p in pts` saw
+  the body's writes, pushes and `&mut self` calls. All now follow Rust.
+* **`for i in 0..n step k {}` did not parse**: `k {}` was read as a struct
+  literal. The step, like the range, cannot be a bare struct literal.
+  Found by the mutation fuzzer through a decompiled program.
+* **Assigning one field of a struct whose other fields have no variable
+  was E0475.** `let mut l = R { q: g, m: 2 }; l.q.p.y = 5;` was rejected
+  because `l.m`, a constant never written, is kept as a value; so was
+  `self.x += k` in a `#[subroutine]` method that never reads `self.y`.
+  Only the leaves being written need a variable now. Found by the random
+  struct programs of `tests/structs_differential.rs`.
+* **Struct `==` and `!=` read the left side after the right.** In
+  `g == bump()`, where `bump` changes `g` (a subroutine, an inlined
+  function or a `&mut self` method), the new `g` was compared. The left
+  side is now the value it had before the right side ran, as for
+  numbers. Found by the same tests, in every compile mode alike.
+
 ## [0.2.0] - 2026-11-30
 
 Know what your mode does: source maps, gameplay tests and optimisation
 reports.
+
+It includes every fix of 0.1.1, listed under 0.1.1 below.
 
 ### Tools
 
@@ -276,6 +240,57 @@ reports.
   an empty program; it now asks for a file, as `test` does.
 * `simulate`'s message for the simulator's memory bound had a run of
   spaces in the middle.
+
+## [0.1.1] - not yet released
+
+A correctness release: programs that ran differently from Rust now run
+as Rust does. Programs without the constructs below compile exactly as
+with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
+
+### Fixed
+
+* **`+=` with a string on a number or vector.** `score += "ten"` on a
+  `Number` stored a Custom String in it without an error; it is now
+  E0479, as `-=` was and as `score = score + "ten"` (E0313) is. `+=`
+  still appends to a `String` or an untyped place.
+* **Evaluation order of inlined functions with statements.** Such a call
+  ran its statements before the whole expression it was in, so
+  `g + bump()`, where `bump` changes `g`, used the new `g` on the left,
+  and `cond && f()`, `if c { f() } else { x }` and `match` arms ran `f`
+  even when not taken. Expressions are now evaluated as in Rust (see
+  "Evaluation order" in the language guide). Arguments the game keeps
+  evaluating (HUDs, effects, `chase_*`, `wait_until`) are left as live
+  reads, as before. Programs without such calls compile exactly as
+  before.
+* **An expression function reading a random argument twice** drew it
+  twice (`fn zero(x) -> Number { x - x }` on `random_real(0, 10)` was
+  not 0). It is drawn once; in conditions and closures it is E0460.
+* **The `inline-locals` optimisation could make two locals share a
+  variable while both were live.** Moving a value to its single read did
+  not keep the locals it reads alive until there, so a local starting in
+  between could take the same variable. Programs with functions that
+  compute in locals could get wrong results with optimisation on.
+* **Assignments evaluated the place before the value.** `a[i] = f()`
+  read `i` before `f` ran, so an `f` that changed `i` wrote the wrong
+  element; compound assignment did the same. The value is now evaluated
+  first, as in Rust.
+* **`grid[i][j] = v` evaluated `i` twice**, once to copy the row and once
+  to store it back, so an index with a side effect ran twice, and a value
+  that wrote `grid` was lost when the copied row was stored back. Each
+  index is evaluated once, after the value.
+* **`grid[i].push(v)` read `i` after `v`.** The array and its index are
+  evaluated first, then the argument.
+* **An expression function read its arguments after its body's calls.**
+  In `fn f(a: Number) -> Number { bump() + a }`, `f(g)` saw the `g` that
+  `bump` had already changed. Arguments are kept from the call.
+* **`for x in arr` saw changes the body made to `arr`**, so pushing in
+  the body never ended the loop. It runs over the array as it was.
+* **A closure's element passed to an expression function with a closure
+  of its own** read the inner closure's element. This is now E0406.
+* **`continue` in an `if` inside another branch ran the rest of the loop
+  body anyway.** In `match k { 0 => {} _ => { if c { continue; } } }
+  rest`, and likewise for an `if` nested in an `if` or `else`, `rest` ran
+  after the `continue`.
 
 ## [0.1.0] - 2026-11-29
 
@@ -343,4 +358,5 @@ The first public alpha. Requires Rust 1.88 to build from source.
 [0.4.0]: https://github.com/Sepinz/overrust/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Sepinz/overrust/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Sepinz/overrust/releases/tag/v0.2.0
+[0.1.1]: https://github.com/Sepinz/overrust/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Sepinz/overrust/releases/tag/v0.1.0
