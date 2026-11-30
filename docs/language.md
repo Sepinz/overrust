@@ -113,8 +113,9 @@ iteration, as the Workshop's `For` does: `for i in 0..count` sees a
 
 `for x in arr` runs over the array as it was when the loop started, as
 Rust's does: writes to `arr` in the body, pushes, and calls of functions
-that change it do not change which elements the loop visits. When the
-body may change the array, the compiler loops over a copy; otherwise it
+that change it do not change which elements the loop visits, nor do
+other rules that change a global or player array while the body waits.
+When the array may change, the compiler loops over a copy; otherwise it
 reads the array itself.
 
 `for i in` declares a new local. `for global i in` counts in the declared
