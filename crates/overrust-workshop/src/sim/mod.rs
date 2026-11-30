@@ -421,8 +421,17 @@ pub(crate) struct Sim<'p> {
 /// Runs a program and returns what it did.
 pub fn simulate(prog: &Program, cfg: &Config) -> Outcome {
     let mut sim = Sim::new(prog, cfg);
-    sim.run_ticks(cfg);
+    sim.run_ticks(cfg, None);
     sim.outcome()
+}
+
+/// Simulates until rule `rule` (an `Ongoing - Global` rule) has run to its
+/// end, or for `cfg.ticks`: the outcome, and the tick in which the rule
+/// ended (`None` if it did not end, or the run stopped first).
+pub fn simulate_until(prog: &Program, cfg: &Config, rule: usize) -> (Outcome, Option<u32>) {
+    let mut sim = Sim::new(prog, cfg);
+    let ended = sim.run_ticks(cfg, Some(rule));
+    (sim.outcome(), ended)
 }
 
 /// How often each action of each rule ran: `counts[rule][i]` for the
@@ -473,7 +482,7 @@ pub fn profile(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
             .collect(),
     );
     sim.patterns = vec![BTreeMap::new(); prog.rules.len()];
-    sim.run_ticks(cfg);
+    sim.run_ticks(cfg, None);
     let p = sim.profile.take().unwrap_or_default();
     let counts = sim.per_rule(p);
     let v = sim.entry_values.take().unwrap_or_default();
@@ -549,7 +558,9 @@ pub fn flat_size(s: &crate::ir::Stmt) -> usize {
 }
 
 impl Sim<'_> {
-    fn run_ticks(&mut self, cfg: &Config) {
+    /// Runs the ticks; with `until`, stops after the tick in which that
+    /// rule's instance ended, and returns that tick.
+    fn run_ticks(&mut self, cfg: &Config, until: Option<usize>) -> Option<u32> {
         let sim = self;
         let mut instances = sim.instances();
         let mut started: Vec<(usize, Thread)> = Vec::new();
@@ -581,7 +592,15 @@ impl Sim<'_> {
             if sim.stop.is_some() {
                 break;
             }
+            if let Some(r) = until
+                && instances
+                    .iter()
+                    .any(|x| x.rule == r && x.latched && x.thread.is_none())
+            {
+                return Some(tick);
+            }
         }
+        None
     }
 }
 
@@ -706,7 +725,9 @@ impl<'p> Sim<'p> {
                         continue;
                     }
                     let fires = (Some(*event) != each).then_some(u64::from(event.0) * 7919);
-                    if fires.is_some() && self.event_period == 0 {
+                    // With no events of its own, the world still has the
+                    // deaths actions cause.
+                    if fires.is_some() && self.event_period == 0 && Some(*event) != rare[0] {
                         continue;
                     }
                     for (k, p) in self.world.iter().enumerate() {

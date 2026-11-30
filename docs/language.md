@@ -150,6 +150,11 @@ in this alpha: pass values in variables. Their locals live in
 player variables if every caller is a player rule, otherwise in globals.
 `#[subroutine(player)]` or `#[subroutine(global)]` sets that explicitly.
 
+`#[test]` functions are tests: no build emits them, and `overrust test`
+runs them in the simulator. In them, `assert(condition)` and
+`assert_eq(a, b)` (each with an optional message) end the test when they
+fail. See [testing.md](testing.md).
+
 ## Locals and variable slots
 
 The Workshop has no local variables, so every runtime `let` occupies a

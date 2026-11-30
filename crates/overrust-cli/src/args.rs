@@ -12,6 +12,7 @@ pub(crate) enum Command {
     Simulate,
     Cost,
     Explain,
+    Test,
 }
 
 impl Command {
@@ -23,6 +24,7 @@ impl Command {
             Command::Simulate => "simulate",
             Command::Cost => "cost",
             Command::Explain => "explain",
+            Command::Test => "test",
         }
     }
 }
@@ -40,6 +42,10 @@ pub(crate) struct Args {
     pub(crate) seconds: f64,
     /// `--message-format json`.
     pub(crate) json: bool,
+    /// `--filter TEXT`: run the tests whose names contain it.
+    pub(crate) filter: Option<String>,
+    /// `--test NAME`: build with that test compiled in.
+    pub(crate) test: Option<String>,
 }
 
 #[derive(Debug)]
@@ -209,6 +215,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut quiet = false;
     let mut seconds = 10.0;
     let mut json = false;
+    let mut filter = None;
+    let mut test = None;
     let mut help = false;
     // Options only some commands take, kept to report on the others.
     let mut only: Vec<(&str, &[Command])> = Vec::new();
@@ -256,7 +264,28 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     .ok()
                     .filter(|s| *s > 0.0 && s.is_finite())
                     .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
-                only.push(("--seconds", &[Command::Simulate, Command::Cost]));
+                only.push((
+                    "--seconds",
+                    &[Command::Simulate, Command::Cost, Command::Test],
+                ));
+            }
+            "--test" => {
+                test = Some(it.next().ok_or("`--test` needs a test name")?);
+                only.push((
+                    "--test",
+                    &[
+                        Command::Compile,
+                        Command::Check,
+                        Command::Stats,
+                        Command::Simulate,
+                        Command::Cost,
+                        Command::Explain,
+                    ],
+                ));
+            }
+            "--filter" => {
+                filter = Some(it.next().ok_or("`--filter` needs a test name")?);
+                only.push(("--filter", &[Command::Test]));
             }
             "--experimental" => {
                 let list = it
@@ -296,6 +325,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     "simulate" | "sim" => Command::Simulate,
                     "cost" => Command::Cost,
                     "explain" => Command::Explain,
+                    "test" => Command::Test,
                     other => {
                         return Err(format!("unknown command `{other}` (try `overrust --help`)"));
                     }
@@ -329,5 +359,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         quiet,
         seconds,
         json,
+        filter,
+        test,
     }))
 }

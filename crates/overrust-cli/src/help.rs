@@ -15,6 +15,7 @@ COMMANDS:
     simulate  Compile and run in the simulator
     cost      Profile elements, simulated work and server load
     explain   Show what optimisation saved or spent on each source line
+    test      Run the program's #[test] functions in the simulator
     fmt       Format source files
     decompile Turn Workshop text (as copied from the game) into OverRust
     migrate   Translate an OverPy project into OverRust
@@ -60,8 +61,26 @@ Paste Rule Set). Writes to standard output unless `-o` names a file.
 
 OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE (`-`: stdout)
+    --test <NAME>         Build with the test NAME compiled in, as `test`
+                          runs it (its asserts log to the Inspector)
     --source-map <FILE>   Write where each output line came from to FILE,
                           as JSON (see docs/source-maps.md)
+";
+
+const TEST: &str = "\
+overrust test <FILE> [--filter TEXT] [--seconds N] [OPTIONS]
+
+Runs each `#[test] fn name() { ... }` of the program: the test is compiled
+with the whole program into one more rule, and the Workshop text is run in
+the simulator, where nothing happens unless an action makes it happen,
+until the test ends. `assert(condition)`, `assert(condition, \"message\")`
+and `assert_eq(a, b)` end a test that fails, naming the source line. Exits
+with status 1 if a test fails.
+
+OPTIONS:
+    --filter <TEXT>       Run only the tests whose names contain TEXT
+    --seconds <N>         Fail a test that has not ended after N seconds
+                          (default 10)
 ";
 
 const EXPLAIN: &str = "\
@@ -181,6 +200,7 @@ pub fn command(cmd: &str) -> Option<String> {
         "simulate" | "sim" => (SIMULATE, true),
         "cost" => (COST, true),
         "explain" => (EXPLAIN, true),
+        "test" => (TEST, true),
         "fmt" => (FMT, false),
         "decompile" => (DECOMPILE, false),
         "migrate" => (MIGRATE, false),
@@ -218,7 +238,7 @@ mod tests {
                 assert!(h.starts_with(&format!("overrust {name}")), "{name}");
             }
         }
-        assert_eq!(n, 11);
+        assert_eq!(n, 12);
         assert!(command("nope").is_none());
     }
 }

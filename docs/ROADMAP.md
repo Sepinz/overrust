@@ -35,6 +35,14 @@ simulator already runs whole modes headless. Source maps make test
 failures and the profiler point at lines, and `explain` makes the
 optimiser's choices checkable instead of trusted.
 
+Progress (2026-11-30, unreleased): source maps are done and used by
+`cost`, `simulate`, `explain` and `test` (the language server is next).
+`test` runs `#[test]` functions with `assert` and `assert_eq` in a world
+where only the program's actions cause events; scripted player input
+(buttons, heroes, joining) and a JSON report are next. `explain` compares
+the optimised and unoptimised builds by rule and by source line; a
+breakdown by pass and `--no-opt=<name>` are next.
+
 ## v0.3: the language people asked for
 
 | | Feature | What it gives |

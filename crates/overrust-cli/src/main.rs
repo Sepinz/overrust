@@ -6,6 +6,7 @@ mod explain;
 mod help;
 mod json;
 mod simulate;
+mod testing;
 
 use args::{Args, Command, Parsed, parse_args};
 use overrust_compiler::experimental::{FLAGS, LIMITS};
@@ -114,9 +115,35 @@ fn compile_file(path: &std::path::Path, opts: Options) -> Result<(Compilation, S
     Ok((c, sm))
 }
 
+/// The index of the test named `name` among the program's tests, found by
+/// compiling it without tests.
+fn test_index(args: &Args, name: &str) -> Result<usize, String> {
+    let (c, _) = compile_file(&args.input, args.opts)?;
+    c.tests.iter().position(|t| t.0 == name).ok_or_else(|| {
+        let names: Vec<&str> = c.tests.iter().map(|t| t.0.as_str()).collect();
+        match names.as_slice() {
+            [] => format!("the program has no test `{name}` (it has no tests)"),
+            n => format!(
+                "the program has no test `{name}` (its tests: {})",
+                n.join(", ")
+            ),
+        }
+    })
+}
+
 fn run(args: &Args) -> ExitCode {
     let start = Instant::now();
-    let (c, sm) = match compile_file(&args.input, args.opts) {
+    let mut opts = args.opts;
+    if let Some(name) = &args.test {
+        match test_index(args, name) {
+            Ok(i) => opts.test = Some(i),
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let (c, sm) = match compile_file(&args.input, opts) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("error: {e}");
@@ -184,6 +211,25 @@ fn run(args: &Args) -> ExitCode {
                     eprintln!("error: {e}");
                     return ExitCode::FAILURE;
                 }
+            }
+        }
+        Command::Test => {
+            if args.input.as_os_str() == "-" {
+                // Each test compiles the program again: it must be a file.
+                eprintln!("error: `test` needs a file, not standard input");
+                return ExitCode::from(2);
+            }
+            let names: Vec<String> = c.tests.iter().map(|t| t.0.clone()).collect();
+            let (r, ok) = testing::run(
+                &names,
+                args.filter.as_deref(),
+                args.seconds,
+                args.opts,
+                &|o| compile_file(&args.input, o),
+            );
+            print!("{r}");
+            if !ok {
+                return ExitCode::FAILURE;
             }
         }
         Command::Simulate => match simulate::report(
@@ -317,6 +363,7 @@ fn from_ir(
             rules: Vec::new(),
             lines: Vec::new(),
             origins: Vec::new(),
+            tests: Vec::new(),
         };
     }
     let mut c = overrust_compiler::compile_program(prog, opts);

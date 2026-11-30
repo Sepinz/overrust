@@ -44,6 +44,9 @@ pub struct Options {
     /// Worlds profile-guided decisions must pay in (`--scenario`); empty:
     /// the default set.
     pub scenarios: ScenarioSet,
+    /// The `#[test]` function (by its index in [`Compilation::tests`]) to
+    /// compile into a final rule; `None`: tests are left out.
+    pub test: Option<usize>,
 }
 
 impl Default for Options {
@@ -55,6 +58,7 @@ impl Default for Options {
             portable: false,
             goal: goal::Goal::default(),
             scenarios: ScenarioSet::default(),
+            test: None,
         }
     }
 }
@@ -117,6 +121,8 @@ pub struct Compilation {
     pub lines: Vec<(u32, Src)>,
     /// The origins `lines` refers to (see [`overrust_workshop::Origin`]).
     pub origins: Vec<Origin>,
+    /// The program's `#[test]` functions in source order: name and span.
+    pub tests: Vec<(String, Span)>,
 }
 
 const HEAVIEST: usize = 10;
@@ -210,6 +216,7 @@ pub fn compile(
             rules: Vec::new(),
             lines: Vec::new(),
             origins: Vec::new(),
+            tests: Vec::new(),
         }
     };
     if diags.has_errors() {
@@ -217,7 +224,8 @@ pub fn compile(
     }
 
     let t = Instant::now();
-    let mut lowered = lower::lower(&ast, &mut int, sm, &mut diags);
+    let tests = lower::tests(&ast, &mut int);
+    let mut lowered = lower::lower_with_test(&ast, &mut int, sm, &mut diags, opts.test);
     timings.lower = t.elapsed();
     if diags.has_errors() {
         return fail(diags, timings);
@@ -288,6 +296,7 @@ pub fn compile(
         rules,
         lines,
         origins: std::mem::take(&mut prog.origins),
+        tests,
     }
 }
 
@@ -438,6 +447,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         rules,
         lines,
         origins: std::mem::take(&mut prog.origins),
+        tests: Vec::new(),
     }
 }
 

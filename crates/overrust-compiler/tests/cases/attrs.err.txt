@@ -20,5 +20,5 @@ error[E0114]: unknown attribute `#[pure]` on a function
 10 | #[pure]
    | ^^^^^^^
    |
-   = help: a function takes `#[subroutine]` or `#[disabled]`
+   = help: a function takes `#[subroutine]`, `#[disabled]` or `#[test]`
 

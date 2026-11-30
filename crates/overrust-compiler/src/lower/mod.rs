@@ -202,6 +202,11 @@ pub struct Lowerer<'a> {
     loop_starts: Vec<u32>,
     /// Index of the first local of the current owner.
     owner_first_local: usize,
+    /// The `#[test]` function to compile into a rule (its index among the
+    /// program's tests), if any.
+    test: Option<usize>,
+    /// Lowering a test: `assert` is allowed.
+    pub(crate) in_test: bool,
     // Cached symbols
     sym: Syms,
 }
@@ -216,6 +221,7 @@ pub struct Syms {
     pub self_: Sym,
     pub underscore: Sym,
     pub global: Sym,
+    pub test: Sym,
 }
 
 pub struct Lowered {
@@ -228,8 +234,42 @@ pub struct Lowered {
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
-    lower_impl(ast, int, sm, diags, false).0
+    lower_impl(ast, int, sm, diags, false, None).0
 }
+
+/// Lowers the program with its `test`-th `#[test]` function (in
+/// [`tests`] order) compiled into a final `Ongoing - Global` rule.
+pub fn lower_with_test(
+    ast: &Ast,
+    int: &mut Interner,
+    sm: &SourceMap,
+    diags: &mut Diagnostics,
+    test: Option<usize>,
+) -> Lowered {
+    lower_impl(ast, int, sm, diags, false, test).0
+}
+
+/// The program's `#[test]` functions, in source order: name and span of
+/// the item.
+pub fn tests(ast: &Ast, int: &mut Interner) -> Vec<(String, Span)> {
+    let test = int.intern("test");
+    ast.items
+        .iter()
+        .filter_map(|item| match &item.kind {
+            ItemKind::Fn(f) if item.attr(test).is_some() => {
+                Some((int.resolve(f.name.sym).to_string(), item.span))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Text every failed `assert` logs to the Inspector, before its message.
+pub const TEST_FAILED: &str = "[test] failed: ";
+/// Text a test logs to the Inspector when it reaches its end.
+pub const TEST_PASSED: &str = "[test] passed";
+/// Prefix of the name of the rule a test is compiled into.
+pub const TEST_RULE: &str = "test: ";
 
 /// Lowers and records every name resolution in an index.
 pub fn lower_indexed(
@@ -238,7 +278,7 @@ pub fn lower_indexed(
     sm: &SourceMap,
     diags: &mut Diagnostics,
 ) -> (Lowered, crate::index::Index) {
-    let (l, ix) = lower_impl(ast, int, sm, diags, true);
+    let (l, ix) = lower_impl(ast, int, sm, diags, true, None);
     (l, ix.unwrap_or_default())
 }
 
@@ -248,6 +288,7 @@ fn lower_impl(
     sm: &SourceMap,
     diags: &mut Diagnostics,
     indexed: bool,
+    test: Option<usize>,
 ) -> (Lowered, Option<crate::index::Index>) {
     let sym = Syms {
         subroutine: int.intern("subroutine"),
@@ -259,6 +300,7 @@ fn lower_impl(
         self_: int.intern("self"),
         underscore: int.intern("_"),
         global: int.intern("global"),
+        test: int.intern("test"),
     };
     let mut l = Lowerer {
         cat: catalog(),
@@ -307,6 +349,8 @@ fn lower_impl(
         owner_counter: 0,
         loop_starts: Vec::new(),
         owner_first_local: 0,
+        test,
+        in_test: false,
         sym,
     };
     if indexed {
@@ -318,6 +362,7 @@ fn lower_impl(
     l.infer_subroutine_contexts();
     l.lower_inits();
     l.lower_rules();
+    l.lower_test();
     l.lower_subroutines();
     if indexed {
         l.index_functions();
@@ -820,7 +865,7 @@ impl<'a> Lowerer<'a> {
         for item in &ast.items {
             let (what, takes): (&str, &[&str]) = match &item.kind {
                 ItemKind::Global(_) | ItemKind::Player(_) => ("a variable", &["index"]),
-                ItemKind::Fn(_) => ("a function", &["subroutine", "disabled"]),
+                ItemKind::Fn(_) => ("a function", &["subroutine", "disabled", "test"]),
                 ItemKind::Rule(_) => ("a rule", &["disabled"]),
                 ItemKind::Const { .. } => ("a constant", &[]),
                 ItemKind::Enum { .. } => ("an enum", &[]),
@@ -835,7 +880,11 @@ impl<'a> Lowerer<'a> {
                     format!("{what} takes no attributes")
                 } else {
                     let list: Vec<String> = takes.iter().map(|t| format!("`#[{t}]`")).collect();
-                    format!("{what} takes {}", list.join(" or "))
+                    let (last, rest) = list.split_last().expect("not empty");
+                    match rest {
+                        [] => format!("{what} takes {last}"),
+                        _ => format!("{what} takes {} or {last}", rest.join(", ")),
+                    }
                 };
                 self.err(
                     "E0114",
@@ -1507,6 +1556,89 @@ impl<'a> Lowerer<'a> {
                 origin: Some(item.span),
             });
         }
+    }
+
+    /// The requested `#[test]` function, as the last rule: `Ongoing -
+    /// Global`, named `test: name`, its body inlined and followed by a log
+    /// of [`TEST_PASSED`].
+    fn lower_test(&mut self) {
+        let Some(want) = self.test else {
+            return;
+        };
+        let ast = self.ast;
+        let found = ast
+            .items
+            .iter()
+            .filter(|item| {
+                matches!(item.kind, ItemKind::Fn(_)) && item.attr(self.sym.test).is_some()
+            })
+            .nth(want);
+        let Some(item) = found else {
+            self.err(
+                "E0476",
+                format!("the program has no test {want}"),
+                Span::DUMMY,
+            );
+            return;
+        };
+        let ItemKind::Fn(f) = &item.kind else {
+            return;
+        };
+        let name = self.name(f.name.sym).to_string();
+        if (TEST_RULE.len() + name.chars().count()) > MAX_RULE_NAME_LEN {
+            self.err(
+                "E0326",
+                format!(
+                    "test name is too long for its rule name (`{TEST_RULE}` and at most {} \
+                     characters)",
+                    MAX_RULE_NAME_LEN - TEST_RULE.len()
+                ),
+                f.name.span,
+            );
+            return;
+        }
+        if item.attr(self.sym.subroutine).is_some() || !f.params.is_empty() || f.ret.is_some() {
+            self.err(
+                "E0477",
+                "a `#[test]` function takes no parameters, returns nothing and is not a subroutine",
+                f.name.span,
+            );
+            return;
+        }
+        let Some(ItemRef::Fn(fi)) = self.items.get(&f.name.sym).copied() else {
+            return;
+        };
+        let Some(global) = self.cat.event_by_ident("ongoing_global") else {
+            return;
+        };
+        self.begin_body(Context::Global);
+        self.in_subroutine = false;
+        self.in_test = true;
+        self.rule_event = Some(global);
+        self.cur_src = Src::NONE;
+        self.frame = Src::NONE;
+        self.user_call(fi as usize, None, &[], f.name.span, true);
+        // The pass log comes from the test's closing line.
+        self.cur_src = self.b.prog.origin(
+            Span::new(item.span.hi.saturating_sub(1), item.span.hi),
+            Src::NONE,
+        );
+        let log = self.cat.action_by_ident("log_to_inspector");
+        if let Some(log) = log {
+            let text = self.string_literal(TEST_PASSED, item.span);
+            self.emit(action(log, &[text]));
+        }
+        self.cur_src = Src::NONE;
+        self.in_test = false;
+        let actions = self.end_body();
+        self.rules.push(Rule {
+            name: format!("{TEST_RULE}{name}"),
+            event: EventHeader::Global(global),
+            conditions: Vec::new(),
+            actions,
+            disabled: false,
+            origin: Some(item.span),
+        });
     }
 
     fn default_rule_name(&self, span: Span, _i: usize) -> String {

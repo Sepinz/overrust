@@ -46,7 +46,8 @@ game, in the same infix form the game itself exports.
 * **Tools in the same binary.** `simulate` runs a mode headless and
   prints what it does; `cost` shows which rules, conditions and actions
   cost the most; `explain` shows what optimisation saved or spent on each
-  source line; `compare` reports the first difference in behaviour
+  source line; `test` runs a mode's `#[test]` functions in the simulator
+  and names the line of each failed assert; `compare` reports the first difference in behaviour
   between two programs, in any of the input languages. Every report
   names the source line of each action, through inlined functions, and
   `compile --source-map` writes the same map for other tools.
@@ -73,6 +74,7 @@ overrust stats main.ovr                # elements, variables, heaviest rules, ti
 overrust cost main.ovr                 # profiler: costliest rules, conditions, actions
 overrust explain main.ovr              # what optimisation did to each rule and source line
 overrust simulate main.ovr             # run it headless: actions on the game, work per tick
+overrust test main.ovr                 # run the #[test] functions in the simulator
 overrust decompile game.ow -o game.ovr # Workshop text to OverRust
 overrust migrate main.opy -o main.ovr  # an OverPy project to OverRust
 overrust fmt src/*.ovr                 # format in place (--check: list unformatted files)

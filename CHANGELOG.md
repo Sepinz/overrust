@@ -21,6 +21,18 @@ version may change the language.
 * `explain` compiles a program with and without optimisation and lists
   the elements each rule and each source line costs in both, largest
   change first, with lines that changed alike grouped into one row.
+* `test` runs the `#[test]` functions of a program (`docs/testing.md`):
+  each is compiled with the whole program into one more rule and run in
+  the simulator, in a world where nothing happens unless an action makes
+  it happen. `assert`, `assert_eq` and their messages name the failing
+  source line; `--filter` picks tests by name. `compile --test NAME`
+  writes a test's build for the game, where its result is in the
+  Inspector log.
+
+### Simulator
+
+* With player events off (as in a test), deaths that actions cause still
+  fire `Player Died` rules.
 
 ### Fixes
 
