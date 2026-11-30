@@ -1025,8 +1025,10 @@ impl<'a> Lowerer<'a> {
             let mut m = self.mark();
             let (v, _) = self.expr(args[0].value, None);
             self.settle_nested(&mut m, &mut n);
+            let target_ty = n.last_ty();
             let (place, rows) = self.nested_open(&n);
             let lit = self.b.literal(opid, vi);
+            let v = self.one_element(op, target_ty, v);
             self.modify_place(&place, lit, v);
             self.nested_close(rows);
             return;
@@ -1038,7 +1040,19 @@ impl<'a> Lowerer<'a> {
         let (v, _) = self.expr(args[0].value, None);
         self.settle_place(&mut m, &mut place);
         let lit = self.b.literal(opid, vi);
+        let v = self.one_element(op, place.ty, v);
         self.modify_place(&place, lit, v);
+    }
+
+    /// `Append To Array` and `Remove From Array By Value` take an array
+    /// argument as its elements: an array pushed onto an array of arrays
+    /// is wrapped, so it is one element, as `Vec::push` adds one.
+    pub(crate) fn one_element(&mut self, op: &str, arr_ty: Type, v: ExprId) -> ExprId {
+        if op != "RemoveFromArrayByIndex" && arr_ty.depth >= 2 {
+            self.b.value(self.sp.array, &[v])
+        } else {
+            v
+        }
     }
 }
 
