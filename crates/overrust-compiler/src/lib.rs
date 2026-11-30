@@ -62,7 +62,7 @@ pub struct Options {
     /// The work a rule may do between two waits before W0602.
     pub tick_budget: f64,
     /// Also run the program in simulated games for the analysis
-    /// (`analyze --simulate`: W0650-W0653).
+    /// (`analyze --simulate`: W0650-W0654).
     pub simulate: Option<overrust_workshop::analysis::Simulate>,
     /// Measure each rule's heaviest stretch of work between waits
     /// (`Compilation::analysis`), as `analyze` lists them.

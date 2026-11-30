@@ -63,8 +63,8 @@ pub(super) fn check(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
     let places = cx.places();
     feedback(cx, places, out);
     dropped(cx, out);
+    restart_crash(cx, places, out);
     if cx.o.heuristics {
-        restart_crash(cx, places, out);
         start_burst(cx, out);
         other_player_after_wait(cx, out);
     }
@@ -263,9 +263,19 @@ fn dropped(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
     }
 }
 
+/// Restarts after which the server has been reported to crash (OverPy's
+/// `w_start_rule_crash`, community report; check pending in game).
+const RESTART_CRASH: f64 = 465.0;
+
+/// W0612: `Start Rule(sub, Restart Rule)` on a subroutine that waits.
+/// Proven when it runs on every pass of a loop that never ends (it
+/// restarts without bound); possible in a loop that may end; heuristic
+/// when only the rule's own triggers repeat it, or a condition the loop
+/// changes guards it.
 fn restart_crash(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
     for (r, b) in cx.bodies.iter().enumerate() {
         let Some(b) = b else { continue };
+        let mut loops: Option<Vec<Vec<usize>>> = None;
         for (pc, ins) in b.ins.iter().enumerate() {
             let Ins::Act { id, args } = *ins else {
                 continue;
@@ -273,29 +283,95 @@ fn restart_crash(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
             if id != cx.a.start_rule {
                 continue;
             }
-            let restart = !matches!(
-                args.get(1).map(|&e| cx.p.expr(e)),
-                Some(Expr::Literal(_, 1))
-            );
-            let Some(t) = cx.sub_of(args) else { continue };
-            if !restart || !cx.sums[t].may_wait || places.at(r, pc) < Runs::Repeats {
+            // `Do Nothing` (1) never restarts; a value we cannot read may.
+            let behaviour = args.get(1).map(|&e| cx.p.expr(e));
+            if matches!(behaviour, Some(Expr::Literal(_, 1))) {
                 continue;
             }
-            out.push(
-                Finding::new(
-                    "W0612",
-                    Confidence::Heuristic,
-                    r,
-                    cx.src(r, pc),
-                    format!(
-                        "`Start Rule` restarts `{}`, which waits, from a place that runs repeatedly",
-                        cx.rule_name(t)
-                    ),
-                )
-                .note("restarting a waiting subroutine a few hundred times has been reported to crash the server")
-                .help("use `Do Nothing` when it is already running, or end it before starting it again"),
-            );
+            let surely = matches!(behaviour, Some(Expr::Literal(_, 0)) | None);
+            let Some(t) = cx.sub_of(args) else { continue };
+            if !cx.sums[t].may_wait || places.at(r, pc) < Runs::Repeats {
+                continue;
+            }
+            let site = places.site(r, pc);
+            // The loop it is in, and how often that loop restarts it when
+            // its waits are known.
+            let cyc = if site.in_loop {
+                let ls = loops.get_or_insert_with(|| super::stability::loops_of(cx, r, b));
+                ls.iter().find(|c| c.binary_search(&pc).is_ok())
+            } else {
+                None
+            };
+            let period = cyc.and_then(|c| super::stability::least_time(cx, b, c, pc, pc));
+            // A retry (`Loop If Condition Is True`) whose own pass changes
+            // what decides whether it goes round again usually ends soon.
+            let retry = cyc.is_some_and(|c| super::stability::self_ending(cx, r, b, c));
+            let conf = if !site.in_loop || site.guarded || (!site.forever && retry) {
+                Confidence::Heuristic
+            } else if site.forever && surely {
+                Confidence::Proven
+            } else {
+                Confidence::Possible
+            };
+            if conf == Confidence::Heuristic && !cx.o.heuristics {
+                continue;
+            }
+            let (msg, why) = match conf {
+                Confidence::Proven => (
+                    "on every pass of a loop that never ends",
+                    "it restarts it without end".to_string(),
+                ),
+                Confidence::Possible => (
+                    "inside a loop",
+                    "it restarts it on each pass while the loop runs".to_string(),
+                ),
+                _ => (
+                    "from a place that runs repeatedly",
+                    "each run of the rule restarts it".to_string(),
+                ),
+            };
+            let mut f = Finding::new(
+                "W0612",
+                conf,
+                r,
+                cx.src(r, pc),
+                format!(
+                    "`Start Rule` restarts `{}`, which waits, {msg}",
+                    sub_name(cx, t)
+                ),
+            )
+            .note(format!(
+                "{why}; the server has been reported to crash after about {RESTART_CRASH:.0} restarts of a subroutine that waits (community report)"
+            ));
+            if let Some(p) = period.filter(|p| *p > 0.0) {
+                f = f.note(format!(
+                    "the loop can restart it every {p:.2} s: {RESTART_CRASH:.0} restarts in {:.0} s",
+                    p * RESTART_CRASH
+                ));
+            }
+            out.push(f.help(
+                "start it with `Do Nothing` (`StartRuleBehavior::DoNothing`) so a running instance is left alone, \
+                 or keep it running and signal it through a variable",
+            ));
         }
+    }
+}
+
+/// A subroutine's name: its rule's, or (Workshop text, whose subroutine
+/// rules are often unnamed) the name the subroutine is declared with.
+fn sub_name<'a>(cx: &'a Ctx<'_>, r: usize) -> &'a str {
+    let name = cx.rule_name(r);
+    if !name.is_empty() {
+        return name;
+    }
+    match cx.p.rules[r].event {
+        EventHeader::Subroutine(s) => {
+            cx.p.subroutine_names
+                .get(usize::from(s.0))
+                .and_then(|n| n.as_deref())
+                .unwrap_or(name)
+        }
+        _ => name,
     }
 }
 
