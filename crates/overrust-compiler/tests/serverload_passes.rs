@@ -589,17 +589,18 @@ fn o2_rule_condition_sub_expressions() {
 #[test]
 fn o2_a_long_chain_is_ordered_quickly() {
     let n = 3000;
-    let mut ops = Vec::new();
-    for i in 0..n {
-        if i % 2 == 0 {
-            ops.push(
-                "Is In Line Of Sight(Host Player, Vector(0, 0, 0), Barriers Do Not Block LOS)"
-                    .to_string(),
-            );
-        } else {
-            ops.push(format!("Global.a == {i}"));
-        }
-    }
+    let ops: Vec<String> = (0..n)
+        .map(|i| {
+            if i % 2 == 0 {
+                // Distinct, so none is hoisted into a variable.
+                format!(
+                    "Is In Line Of Sight(Host Player, Vector({i}, 0, 0), Barriers Do Not Block LOS)"
+                )
+            } else {
+                format!("Global.a == {i}")
+            }
+        })
+        .collect();
     let ow = format!(
         "variables {{ global: 0: a 1: b }}
 rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ Global.b = {}; Wait(1, Ignore Condition); Loop; }} }}
@@ -609,7 +610,15 @@ rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ Global.b = {}; Wait(1, I
     let t = std::time::Instant::now();
     let got = text_ow(&ow, with("operand-order"));
     assert!(t.elapsed().as_secs() < 20, "took {:?}", t.elapsed());
-    assert!(got.contains("Is In Line Of Sight"), "compiled");
+    // Every cheap comparison comes before the first line-of-sight test.
+    let line = got.lines().find(|l| l.contains("Global.b =")).expect("b");
+    let los = line.find("Is In Line of Sight").expect("los");
+    assert_eq!(
+        line[..los].matches("Global.a ==").count(),
+        n / 2,
+        "{}",
+        &line[..300]
+    );
 }
 
 #[test]
