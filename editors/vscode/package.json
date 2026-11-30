@@ -156,7 +156,7 @@
     "vscode-textmate": "^9.2.0"
   },
   "scripts": {
-    "test:grammar": "node test/grammar.js syntaxes/overrust.tmLanguage.json ../../crates/overrust-compiler/tests/cases/tour.ovr ../../verify/verify.ovr",
+    "test:grammar": "node test/grammar.js syntaxes/overrust.tmLanguage.json ../../crates/overrust-compiler/tests/cases/tour.ovr ../../verify/verify.ovr ../../verify/calls.ovr ../../crates/overrust-compiler/tests/behaviour/structs.ovr ../../crates/overrust-compiler/tests/behaviour/subroutines.ovr",
     "test:server": "node test/server.js"
   }
 }

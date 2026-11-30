@@ -59,7 +59,8 @@ neither compile to the same Workshop text as with 0.2.0.
   levels deep (C3, C4), a parameter overwritten during a wait (C5), and
   how deep the game lets calls nest (C6). It awaits its first run.
 * The language server lists structs, fields and methods as document
-  symbols, and finds references to structs.
+  symbols, and finds references to structs. The VS Code grammar
+  highlights `impl` and `Self`.
 
 ### Known limitations
 
