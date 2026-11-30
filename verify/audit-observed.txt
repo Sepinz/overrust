@@ -1,0 +1,4 @@
+# What the game showed for audit.ow, one row per line:
+#   STATUS | label | detail
+# (status PASS or FAIL; label as shown, e.g. `X1  push adds an array as one row`).
+# Empty until the first run.

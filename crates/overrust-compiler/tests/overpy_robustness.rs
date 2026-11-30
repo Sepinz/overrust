@@ -117,3 +117,20 @@ fn opy_line_endings_and_bom_give_one_program() {
     assert_eq!(workshop(&lf.join("\r")), want);
     assert_eq!(workshop(&format!("\u{feff}{}", lf.join("\n"))), want);
 }
+
+/// `pass` in a rule that skips is OverPy's disabled placeholder, so a
+/// `Skip` counts the same actions as in OverPy's output (whether or not
+/// the game counts disabled actions); a rule that does not skip loses it.
+#[test]
+fn opy_pass_keeps_its_slot_where_a_skip_counts_it() {
+    let src = "globalvar x\nrule \"p\":\n    x = 0\n    goto loc+1\n    pass\n    x += 1\n\
+               rule \"q\":\n    if x:\n        pass\n    x += 2\n";
+    let out = workshop(src);
+    let (p, q) = out.split_once("rule(\"q\")").expect("two rules");
+    let squashed: String = p.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        squashed.contains("Skip(1); \"pass\" disabled Abort; Global.x += 1;"),
+        "{p}"
+    );
+    assert!(!q.contains("disabled"), "{q}");
+}

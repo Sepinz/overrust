@@ -137,6 +137,24 @@ Packages, a standard library and reusable gameplay code.
   OverRust's build is smaller than OverPy's on 62 of 100 programs (54
   without them).
 
+### Fixed after qualification (pre-1.0 audit)
+
+* **`pass` in a rule that skips** emitted nothing, so a `Skip` counted
+  over it skipped the following action instead. In a rule that uses
+  `Skip`, `pass` is now a disabled placeholder action, so every count
+  lands where the source says (in-game check P1 confirms disabled
+  actions count).
+* **Input that crashed or ran away:** `#!mainFile` with a multibyte quote
+  and a `\x` or `\u` escape before a multibyte character panicked; a
+  self-referencing `#!define` produced millions of errors (now one, with
+  a budget on what expansion copies).
+* **Missing required arguments** (`max([1, 5, 2])`, `vect(1, 2)`) were
+  filled with the Workshop's defaults; they are now E0955, as OverPy
+  refuses them.
+* **A byte order mark** at the start of a `.opy` file was refused, and a
+  **lone CR** line end compiled into a different program; the mark is
+  skipped and a lone CR ends a line, as in Python.
+
 ## [0.5.0] - Unreleased
 
 Debug programs in source terms, and let AI agents drive the compiler.
@@ -476,9 +494,9 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
   compiled silently; it is now E0313, as the same assignment is.
 * **Functions that call each other many times over** made the compiler
   run for minutes or hours (25 functions that each call the next twice:
-  a check walked the call tree once per path). The check is remembered,
-  and inlining over 100,000 calls stops with E0501, as such a program
-  could not fit the element limit.
+  checks walked the call tree once per path). Each check now visits a
+  function once, and inlining over 100,000 calls stops with E0501, as
+  such a program could not fit the element limit.
 * **`for x in arr` over a global or player array whose body waits** read
   the array live, so another rule that changed it during the wait changed
   which elements the loop visited. The loop now runs over a copy.
