@@ -1,0 +1,158 @@
+//! OverRust audit verification mode (pre-1.0 audit fixes).
+//!
+//! Checks, inside the real game, the Workshop behaviours that the fixes
+//! from the pre-1.0 correctness audit rely on. Every row states what the
+//! simulator predicts: PASS means the game agrees. The mode also runs in
+//! the simulator, where every row must pass
+//! (crates/overrust-compiler/tests/conformance.rs). See verify/README.md.
+//!
+//! Rows are `X*`. Inputs are globals set at run time, so nothing folds
+//! away.
+
+settings {
+    main {
+        Description: "OverRust audit verification. The report appears after about 5 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+
+global one: Number = 0;
+global grid: Array<Array<Number>> = [];
+global more: Array<Array<Number>> = [];
+global row: Array<Number> = [];
+global arr: Array<Number> = [];
+global text: String = "";
+global count: Number = 0;
+global last: Number = 0;
+global back: Number = 0;
+global half: String = "";
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+// X6: changes `arr` while the main rule's loop over it waits.
+rule "X6 other rule" {
+    wait(2.2);
+    arr.push(9);
+    arr.push(9);
+}
+
+// ------------------------------------------------------------ main rule
+
+rule "OverRust audit verification" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust audit verification   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+
+    stage = 1;
+    // X1: `push` of an array onto an array of arrays wraps it in
+    // `Array(..)`: Append To Array then adds it as one element.
+    row = [5, one];
+    grid = [[1, 2]];
+    grid.push(row);
+    report(1, 1, "X1  push adds an array as one row", grid.len() == 2 && grid[1][1] == 1,
+        format!("rows {} (2)   last row second value {} (1)", grid.len(), grid[1][1]));
+
+    stage = 2;
+    // X2: `remove` of an array from an array of arrays removes that row.
+    grid.remove(row);
+    report(2, 2, "X2  remove takes an array as one row", grid.len() == 1 && grid[0][1] == 2,
+        format!("rows {} (1)   first row second value {} (2)", grid.len(), grid[0][1]));
+
+    stage = 3;
+    // X3: `with` and `without`, the value forms, do the same.
+    more = grid.with(row);
+    let with_len = more.len();
+    more = more.without(row);
+    report(3, 4, "X3  with and without take one row", with_len == 2 && more.len() == 1,
+        format!("with {} (2)   without {} (1)", with_len, more.len()));
+
+    stage = 4;
+    // X4: a literal `{0}` in a string is text, not a placeholder (the
+    // `{` is a Custom String argument). The row shows the text itself.
+    text = "a{0}b";
+    report(4, 8, "X4  a literal {0} in a string is text", string_length(text) == 5,
+        format!("length {} (5)   shown: {}", string_length(text), text));
+
+    stage = 5;
+    // X5: an argument shown twice in `format!` is drawn once.
+    text = format!("{0}|{0}", random_integer(100000, 999999 * one));
+    half = string_slice(text, 0, 6);
+    let same = string_slice(text, 7, 6) == half;
+    report(5, 16, "X5  a random value shown twice is drawn once", same,
+        format!("shown: {}", text));
+
+    stage = 6;
+    // X6: `for x in arr` over a global runs over the array as it was when
+    // the loop started, though another rule pushes to it during a wait.
+    arr = [1, 2, 3];
+    count = 0;
+    for x in arr {
+        wait(0.5);
+        count += 1;
+    }
+    report(6, 32, "X6  a loop over a global ignores changes during its waits", count == 3,
+        format!("iterations {} (3)   array now {} long (5)", count, arr.len()));
+
+    stage = 7;
+    // X7: `..=` counting down stops at the end it names.
+    back = 0 - one;
+    count = 0;
+    last = 99;
+    for i in 10..=0 step back {
+        count += 1;
+        last = i;
+    }
+    report(7, 64, "X7  10..=0 counting down runs 11 times", count == 11 && last == 0,
+        format!("iterations {} (11)   last {} (0)", count, last));
+
+    stage = 99;
+}
