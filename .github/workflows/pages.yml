@@ -1,8 +1,10 @@
 name: Website
 
-# Publishes site/ to GitHub Pages. It runs only for main (or by hand), so
-# nothing is published until a change is merged there. Pages must be set
-# to "GitHub Actions" in the repository's settings.
+# Builds site/ for GitHub Pages on every change to main, and checks it.
+# It publishes only when run by hand (Actions, Run workflow), so a merge
+# into main never deploys the site by itself: deploying is a release
+# decision. Pages must be set to "GitHub Actions" in the repository's
+# settings.
 
 on:
   push:
@@ -53,6 +55,7 @@ jobs:
 
   deploy:
     needs: build
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       pages: write
