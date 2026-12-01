@@ -1,8 +1,9 @@
 # The website, the playground and the installers
 
-Status: built on `feat/web`, not yet published. GitHub Pages publishes
-`site/` from `main` (`.github/workflows/pages.yml`) once Pages is set to
-"GitHub Actions" in the repository's settings. Read with
+Status: on `main` since 1.0.0-rc.1, not yet published.
+`.github/workflows/pages.yml` builds and checks `site/` on every change
+to `main`, and publishes it to GitHub Pages only when run by hand, once
+Pages is set to "GitHub Actions" in the repository's settings. Read with
 [ARCHITECTURE.md](../ARCHITECTURE.md) (D1: no external crates).
 
 The goal is to make OverRust easy to reach for Workshop creators who have

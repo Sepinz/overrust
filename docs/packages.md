@@ -26,7 +26,7 @@ file, they use the dependencies of the package the file is in.
 [package]
 name = "koth"            # lower case, digits and _, at most 16 characters
 version = "0.1.0"        # needed only to be depended on by version
-overrust = "0.7"         # the oldest compiler that can build it
+overrust = "0.7"         # the oldest compiler that can build it (a pre-release such as 1.0.0-rc.1 counts as 1.0.0)
 entry = "main.ovr"       # where its items start (default main.ovr; lib.ovr for a library)
 
 [dependencies]

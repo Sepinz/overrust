@@ -37,7 +37,8 @@ How this release was checked is in
 
 ### Website and playground
 
-* A website (`site/`, published to GitHub Pages from `main`): a landing
+* A website (`site/`, built for GitHub Pages from `main` and published
+  by hand, `pages.yml`): a landing
   page, the documentation, a searchable reference of every action,
   value, constant and event, and an install page.
 * A playground that runs the `overrust` command line itself, built for

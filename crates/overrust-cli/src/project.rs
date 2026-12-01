@@ -101,7 +101,15 @@ fn file_urls_allowed() -> bool {
 /// The compiler's own version, which manifests' `overrust = "..."` is
 /// checked against.
 fn compiler_version() -> Version {
-    Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or(Version::new(0, 0, 0))
+    release_version(env!("CARGO_PKG_VERSION"))
+}
+
+/// The `X.Y.Z` of a Cargo version. A pre-release counts as its release
+/// (`1.0.0-rc.1` as `1.0.0`): `overrust = "..."` names releases, and the
+/// package versions it is compared with have no pre-releases.
+fn release_version(cargo: &str) -> Version {
+    let core = cargo.split(['-', '+']).next().unwrap_or(cargo);
+    Version::parse(core).unwrap_or(Version::new(0, 0, 0))
 }
 
 /// Reads and checks `dir/overrust.toml`.
@@ -399,4 +407,29 @@ pub(crate) fn editor_packages() -> overrust_compiler::PackageSource {
         seen.insert(dir, (stamp, found.clone()));
         found
     })
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn the_compiler_knows_its_own_version() {
+        // A version it cannot read became 0.0.0 and refused every package
+        // that names a minimum (1.0.0-rc.1, before this test).
+        let want = Version::new(
+            env!("CARGO_PKG_VERSION_MAJOR").parse().unwrap(),
+            env!("CARGO_PKG_VERSION_MINOR").parse().unwrap(),
+            env!("CARGO_PKG_VERSION_PATCH").parse().unwrap(),
+        );
+        assert_eq!(compiler_version(), want);
+        assert_ne!(compiler_version(), Version::new(0, 0, 0));
+    }
+
+    #[test]
+    fn a_pre_release_counts_as_its_release() {
+        assert_eq!(release_version("1.0.0-rc.1"), Version::new(1, 0, 0));
+        assert_eq!(release_version("1.2.3+build.5"), Version::new(1, 2, 3));
+        assert_eq!(release_version("0.7.0"), Version::new(0, 7, 0));
+    }
 }
