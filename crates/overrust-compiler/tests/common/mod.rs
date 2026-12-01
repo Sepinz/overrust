@@ -66,6 +66,26 @@ pub fn modes() -> Vec<(String, Options)> {
                 ..Options::default()
             },
         ),
+        (
+            "--experimental long-strings",
+            Options {
+                experimental: Experimental {
+                    long_strings: true,
+                    ..Experimental::default()
+                },
+                ..Options::default()
+            },
+        ),
+        (
+            "--experimental f32-fold",
+            Options {
+                experimental: Experimental {
+                    f32_fold: true,
+                    ..Experimental::default()
+                },
+                ..Options::default()
+            },
+        ),
     ];
     let mut out: Vec<(String, Options)> =
         modes.drain(..).map(|(l, o)| (l.to_string(), o)).collect();

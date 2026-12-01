@@ -20,6 +20,7 @@ pub mod overpy;
 pub mod passes;
 pub mod settings;
 pub mod srcmap;
+pub mod strmerge;
 mod substitute;
 pub mod types;
 

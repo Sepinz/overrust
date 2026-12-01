@@ -343,14 +343,21 @@ impl Parser<'_> {
                 self.bump();
                 let start = self.span();
                 // `settings { ... }`, or `settings "file.json"`.
-                if matches!(self.k(), K::Str { .. }) {
+                let body = if let K::Str { text, .. } = self.k() {
+                    let path = text.clone();
                     self.bump();
+                    SettingsBody::File(path)
+                } else if self.is_op("{") {
+                    SettingsBody::Inline(self.expr()?)
                 } else {
-                    self.skip_balanced()?;
-                }
+                    let d = self.describe();
+                    return self.error(format!(
+                        "expected `{{` or a file name after `settings`, found {d}"
+                    ));
+                };
                 let span = start.to(self.prev_span());
                 self.end_line().ok();
-                Ok(Some(Item::Settings("".into(), span)))
+                Ok(Some(Item::Settings(body, span)))
             }
             _ => {
                 let d = self.describe();
@@ -358,30 +365,6 @@ impl Parser<'_> {
                     "expected `rule`, `def` or a declaration, found {d}"
                 ))
             }
-        }
-    }
-
-    /// Skips `{ ... }` (settings), leaving its span to the caller.
-    fn skip_balanced(&mut self) -> R<()> {
-        if !self.is_op("{") {
-            let d = self.describe();
-            return self.error(format!("expected `{{`, found {d}"));
-        }
-        let mut depth = 0;
-        loop {
-            match self.k() {
-                K::Op("{") => depth += 1,
-                K::Op("}") => {
-                    depth -= 1;
-                    if depth == 0 {
-                        self.bump();
-                        return Ok(());
-                    }
-                }
-                K::Eof => return self.error("unclosed `{` in settings"),
-                _ => {}
-            }
-            self.bump();
         }
     }
 
@@ -944,7 +927,22 @@ impl Parser<'_> {
                 span,
             });
         }
-        self.comparison()
+        let e = self.comparison()?;
+        // `a not b`, usually a missing `and`: OverPy drops `a` and reads
+        // `not b` (observed), so a program that compiles with OverPy runs
+        // the same; the warning says what was dropped.
+        if self.is_name("not") && !matches!(self.k_at(1), K::Name(m) if &**m == "in") {
+            self.diags.push(
+                Diagnostic::warning(
+                    "W0913",
+                    "the value before `not` is ignored, as OverPy ignores it",
+                    e.span,
+                )
+                .with_help("an operator is likely missing: `a and not b` or `a or not b`"),
+            );
+            return self.not();
+        }
+        Ok(e)
     }
 
     fn comparison(&mut self) -> R<Expr> {
@@ -1327,13 +1325,28 @@ impl Parser<'_> {
             parts.push((prefix, text, raw, raw_lo, fields, self.span()));
             self.bump();
         }
-        let is_f = |p: &str| p.contains(['f', 'F']);
-        let any_f = parts.iter().any(|p| is_f(&p.0));
+        // The first string's prefixes apply to the whole joined string, and
+        // OverPy refuses prefixes on the others (observed in 9.7).
+        for (p, _, _, _, _, span) in &parts[1..] {
+            if !p.is_empty() {
+                self.diags.push(
+                    Diagnostic::error(
+                        "E0975",
+                        format!("the prefix `{p}` must be on the first of the joined strings"),
+                        *span,
+                    )
+                    .with_help(
+                        "prefixes apply to the whole joined string: move it to the first one",
+                    ),
+                );
+            }
+        }
+        let any_f = parts[0].0.contains(['f', 'F']);
         let mut prefix: String = parts[0].0.replace(['f', 'F'], "");
         let mut text = String::new();
         let mut fargs = Vec::new();
-        for (p, t, raw, raw_lo, fields, span) in &parts {
-            if is_f(p) {
+        for (_, t, raw, raw_lo, fields, span) in &parts {
+            if any_f {
                 self.fstring(
                     raw,
                     *raw_lo,
@@ -1342,8 +1355,6 @@ impl Parser<'_> {
                     &mut text,
                     &mut fargs,
                 );
-            } else if any_f {
-                text.push_str(&t.replace('{', "{{").replace('}', "}}"));
             } else {
                 text.push_str(t);
             }
@@ -1478,8 +1489,9 @@ mod tests {
         let E::Str { text, fargs, .. } = e.k else {
             panic!()
         };
-        assert_eq!(&*text, "a{}b{{c}}{{d}}");
-        assert_eq!(fargs.len(), 1);
+        // The first string's `f` applies to the joined one (OverPy 9.7).
+        assert_eq!(&*text, "a{}b{{c}}{}");
+        assert_eq!(fargs.len(), 2);
     }
 
     #[test]

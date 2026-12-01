@@ -37,6 +37,8 @@ order. Each is explained below; only the first needs you to play.
 | 5 | `events.ow` | start, step out of spawn, press Interact, wait 30 s | a screenshot |
 | 6 | `calls.ow` | start, wait 15 s (no need to move) | a screenshot |
 | 7 | `limits.ow` | start, wait 20 s (no need to move) | a screenshot |
+| 8 | `strings-numbers.ow` | start, wait 2 s | two PASS / FAIL lines, the INFO lines (A17, P1, W0914), or the paste error |
+| 9 | `hero-count.ow` | paste only, read the editor's count | one number: 43 or 53 |
 
 Steps 1 to 4 were done on 2026-11-29 (results in `observed.txt` and
 `docs/STATUS.md`). The calibration matched the cost model exactly; the
@@ -256,6 +258,61 @@ The INFO rows are measurements without a right answer:
 | I9 | How `String Slice` rounds its length and `Char In String` its index: three results, `bc ab c` if both round (they do, 2026-11-29). |
 
 The INFO rows are on the right side of the screen.
+
+## Checks A15 and A16: strings of 128 characters, 32-bit numbers
+
+`strings-numbers.ow` is a separate, tiny mode, because the game may refuse
+to paste it.
+
+* **A15** uses two custom strings of exactly 128 characters, one plain and
+  one ending in a `{0}` field, the most the Workshop is documented to take.
+  OverRust stops at 125 unless `--experimental long-strings` is given;
+  OverPy writes 128.
+* **A16** checks three things from variables, so that the game computes
+  them itself:
+  * `0.5 / 0.7` equals the literal `0.71428573`, which is the 32-bit
+    result written as text;
+  * `16777216 + 1` equals `16777216`, as in 32-bit precision;
+  * `1 + 0.00001` does not equal `1`, so comparisons are exact.
+
+  The game showed True True **True** on 2026-12-01: `1 + 0.00001 == 1`,
+  although the two differ in 32-bit precision, so the game's `==` has a
+  tolerance and `f32-fold`'s premise is false. It stays experimental;
+  check X9 in `audit.ow` measures the tolerance.
+
+* **A17** (INFO) shows `Raise To Power` of a negative number, from
+  variables: `(-2)^2`, `(-2)^3`, `(-2)^0.5`, `(-2)^1`, `(-2)^0` and
+  `0^(-1)`. OverPy folds every power of a negative number to 0 (and
+  `0^(-1)` to 0), so it assumes the game gives 0; OverRust's simulator
+  shows `4, -8, 0` and `-2, 1, 0` (the last of each is not a number or
+  infinity, shown as 0). The game showed 0 for all six on 2026-12-01:
+  every power of a negative base is 0, as OverPy assumes. The simulator
+  now does the same; OverRust still folds only powers of a base that is
+  not negative.
+* **P1** (INFO) shows whether `Skip(1)` counts a disabled action. The
+  game showed 1 (it does, 2026-12-01), as OverRust's jumps assume; the
+  simulator now counts it too.
+* **W0914** (INFO) puts a HUD whose texts are all Null between two lines.
+  W0914 drops such a HUD, as OverPy does, on the assumption that it shows
+  nothing: no empty line between the two means the assumption holds.
+
+Paste it into a fresh custom game and start. After a second, two lines
+at the top say **PASS** or **FAIL** for A15 and A16 (both strings kept
+128 characters on 2026-12-01: A15 passed). A FAIL line gives
+the values it saw. The two strings are shown below them. If the paste
+itself shows an error, note the error text: that is an answer too (a
+FAIL of A15).
+
+## Check E1: how many elements hero constants count
+
+`hero-count.ow` is one action that sets a variable to an array of twenty
+`Hero(Ana)`. OverRust counts it as 43 elements. OverPy counts one more
+element for every second hero constant in an action, so 53. The two
+counters agree everywhere else they were compared, and this is the
+largest known cause of their difference on the OverPy corpus (446 of
+2,225 elements). Paste it, open Script Diagnostics (the gauge icon) and
+note the element count. No default depends on it: it decides which
+counter OverRust trusts when it compares itself with OverPy.
 
 ## Check A14: a lone `Else`
 

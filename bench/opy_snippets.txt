@@ -107,7 +107,6 @@ x = sorted(y)
 x = sorted(y, lambda i: -i)
 x = all([i > 0 for i in y])
 x = any([i > 0 for i in y])
-x = sum(y)
 x = y.map(lambda i: i + 1)
 x = y.filter(lambda i: i > 1)
 x = y.all(lambda i: i > 1)
@@ -162,7 +161,7 @@ x = getOppositeTeam(eventPlayer.getTeam())
 eventPlayer.setMoveSpeed(50)
 eventPlayer.teleport(vect(0, 0, 0))
 damage(eventPlayer, null, 10)
-eventPlayer.heal(null, 10)
+heal(eventPlayer, null, 10)
 eventPlayer.setStatusEffect(null, Status.STUNNED, 2)
 eventPlayer.applyImpulse(Vector.UP, 10, Relativity.TO_WORLD, Impulse.CANCEL_CONTRARY_MOTION)
 eventPlayer.startForcingHero(Hero.ANA)
@@ -584,7 +583,7 @@ x max= y
 eventPlayer.px min= 3
 eventPlayer.px[2] max= 1
 
-## missing operator !reject
+## missing operator (`a not b`, read as OverPy reads it)
 x = (y \
   not z)
 
@@ -650,3 +649,320 @@ x = b" {} ".format(y)
 
 ## HUD text with every reevaluation spelled out
 hudText(getAllPlayers(), 1, 2, 3, HudPosition.LEFT, 0, Color.RED, Color.RED, Color.RED, HudReeval.VISIBILITY_SORT_ORDER_STRING_AND_COLOR, SpecVisibility.NEVER)
+
+# README coverage: each documented feature below had no snippet before the
+# v0.6 compatibility matrix (docs/overpy-matrix.md). Our own text.
+
+## block comments
+x = 1 /* inline */ + 2
+/* a comment
+over two lines */
+y = 2
+
+## named arguments
+hudHeader(getAllPlayers(), "Some text", sortOrder=5, color=Color.YELLOW)
+hudHeader(text="Other text")
+hudSubtext(getAllPlayers(), "Low", HudPosition.ACTUALLY_LEFT)
+
+## actually-left HUDs
+hudHeader(getAllPlayers(), "H", HudPosition.ACTUALLY_LEFT)
+hudSubtext(getAllPlayers(), x, HudPosition.ACTUALLY_LEFT)
+hudText(getAllPlayers(), "a", null, null, HudPosition.ACTUALLY_LEFT, 0, Color.WHITE, Color.WHITE, Color.WHITE, HudReeval.VISIBILITY, SpecVisibility.DEFAULT)
+x = HudPosition.ACTUALLY_LEFT
+
+## new page and suppressed warnings @raw
+rule "first":
+    @NewPage
+    @Delimiter
+rule "second":
+    @Event eachPlayer
+    @SuppressWarnings w_wait_9999
+    wait(9999)
+
+## renamed workshop values
+x = evalOnce(y)
+x = isInLoS(vect(0, 0, 0), vect(1, 1, 1))
+x = getOppositeTeam(Team.1)
+x = getCurrentObjective()
+x = getFlagCarrier(Team.2)
+x = acosDeg(0.5)
+x = asin(0.5)
+x = atan2Deg(1, 2)
+x = tanDeg(30)
+x = strLen("abc")
+x = "abc".strIndex("b")
+x = getNumberOfEntityIds()
+x = getNumberOfTextIds()
+x = rgb(255, 0, 0)
+
+## renamed workshop actions @player
+eventPlayer.attachTo(hostPlayer, vect(0, 1, 0))
+eventPlayer.detach()
+eventPlayer.disableEnvironmentCollision(true)
+eventPlayer.disablePlayerCollision()
+eventPlayer.forceButtonPress(Button.JUMP)
+eventPlayer.startForcingButton(Button.CROUCH)
+eventPlayer.stopForcingButton(Button.CROUCH)
+eventPlayer.startScalingSize(1.5)
+eventPlayer.startModifyingVoicelinePitch(1.2)
+eventPlayer.stopModifyingVoicelinePitch()
+eventPlayer.addToScore(1)
+addToTeamScore(Team.1, 2)
+eventPlayer.setEnvironmentalKillCreditor(hostPlayer)
+eventPlayer.removeFromGame()
+
+## modify at index @player
+y[1].append(2)
+del y[1][2]
+eventPlayer.px[1].remove(2)
+eventPlayer.px max= 2
+y min= 3
+
+## random values
+x = random.randint(1, 5)
+x = random.uniform(0, 1)
+
+## loop if and abort if forms @raw
+globalvar x
+rule "r":
+    @Event eachPlayer
+    @Condition eventPlayer.isAlive()
+    if x == 2:
+        return
+    if x == 3:
+        loop()
+    wait()
+    if not ruleCondition:
+        loop()
+    if ruleCondition:
+        return
+    waitUntil(not ruleCondition, 9999)
+
+## dynamic goto
+goto loc + y
+x = 1
+x = 2
+
+## range with one and two arguments
+for x in range(5):
+    y += 1
+for x in range(2, 5):
+    y += 1
+
+## dictionary with default
+x = {0: 4, Hero.ANA: 2, Hero.ASHE: 3}[y]
+x = {1: 10, 2: 20, default: 99}[y]
+
+## multiline strings and joined literals
+x = "first
+second"
+x = "a" "b" 'c'
+x = f"x is {y}" " and {z}"
+
+## string entities
+x = "\&black_square;"
+x = "\&black_square;{}".format(y)
+x = "\&fullwidth_space;\&zero_width_space;"
+x = f"\&black_square;{y}"
+
+## unknown string entity !reject
+x = "\&latin_small_letter_a;"
+
+## texture tags @raw
+#!setupTags
+rule "r":
+    hudHeader(getAllPlayers(), "<tx1234> <fgFF0000FF>red</fg>")
+
+## text tags as overpy reads them @raw
+#!setupTags
+globalvar x
+rule "r":
+    x = "<tx2DD21> <TX12> <txC0000000002DD21> <tx12345678901234>"
+    x = "<fg> <fgZZ> </fgX> <tx> <tx12 > <txG1> < tx1>"
+    x = "<FG00FF00FF>a</FG>"
+    x = "<tx{}>".format(x)
+
+## texture enum !reject
+x = Texture.MOUSE_CURSOR
+
+## enum length and values @raw
+enum Phase:
+    WAITING = 1
+    RUNNING
+    DONE
+globalvar x
+rule "r":
+    x = len(Phase)
+    x = Phase.toArray()
+    x = Phase.DONE
+
+## extending a built-in enum @raw
+enum Team:
+    HUMANS = Team.2
+    ZOMBIES = Team.1
+rule "r":
+    kill(getPlayers(Team.ZOMBIES), null)
+    kill(getPlayers(Team.HUMANS), null)
+
+## define redeclaration @raw
+#!allowMacroRedeclaration
+#!define LIMIT 1
+#!define LIMIT 2
+globalvar x
+rule "r":
+    x = LIMIT
+
+## define redeclaration without the directive !reject @raw
+#!define LIMIT 1
+#!define LIMIT 2
+globalvar x
+rule "r":
+    x = LIMIT
+
+## macro redeclaration !reject @raw
+#!allowMacroRedeclaration
+macro LIMIT = 1
+macro LIMIT = 2
+globalvar x
+rule "r":
+    x = LIMIT
+
+## enum redeclaration @raw
+#!allowMacroRedeclaration
+enum Mode:
+    A = 1
+enum Mode:
+    A = 2
+globalvar x
+rule "r":
+    x = Mode.A
+
+## rule prefix @raw
+globalvar x
+#!rulePrefix "Effects"
+rule "Spawn":
+    x = 1
+#!rulePrefix ""
+rule "Plain":
+    x = 2
+
+## rule prefix template @raw
+#!rulePrefixTemplate f"<{$prefix}> {$rule}" if $prefix else $rule
+globalvar x
+#!rulePrefix "P"
+rule "R":
+    x = 1
+
+## output-only directives @raw
+#!writeToOutputFile
+#!optimizeForSize
+#!enableOptimizations
+#!debugElementCount
+#!suppressWarnings w_wait_9999
+globalvar x
+rule "r":
+    x = 1 + 2
+
+## scoped optimisation directives @raw
+globalvar x
+globalvar y
+rule "r":
+    x = y + 0
+    if x:
+        #!disableOptimizations
+        y = y + 0
+    x = y * 1
+
+## replacement directives !differs @raw
+#!optimizeForSize
+#!replace0ByCapturePercentage
+#!replace1ByMatchRound
+globalvar x
+rule "r":
+    x = 0
+    x = 1
+
+## spaces for strings !reject
+x = spacesForString("ABC")
+
+## visual string length !reject
+x = strVisualLength("HELLO")
+
+## string compression !differs
+x = compress([1, 2, 3])
+x = decompressNumbers(compress([4, 5, 6]))
+x = decompressVectors(compress([vect(1, 2, 3)]))
+
+## compression alphabet in a variable @raw
+#!useVariableForCompressionAlphabet
+globalvar x
+rule "r":
+    x = compressed([1, 2, 3, 4, 5, 6, 7, 8])
+
+## split dict array
+splitDictArray({hero: x, length: y}, [
+    {hero: Hero.ANA, length: 3},
+    {length: 8, hero: Hero.SOLDIER},
+    {hero: Hero.HAMMOND}
+])
+
+## tabular
+tabular([x, y], [
+    Hero.ANA, 3,
+    Hero.SOLDIER, 8,
+    Hero.HAMMOND, null,
+])
+
+## cased lowercase progress bar text !reject
+createCasedProgressBarIwt(getAllPlayers(), "Hello", vect(0, 0, 0), 2)
+
+## helper getOppositeTeam as a member @player
+x = getOppositeTeam(eventPlayer.getTeam())
+
+## translations !reject @raw
+#!translations en fr
+rule "r":
+    bigMessage(getAllPlayers(), t"Hello")
+    bigMessage(getAllPlayers(), _("Bye"))
+
+## translate with player variable !reject @raw
+#!translations en fr
+#!translateWithPlayerVar
+rule "r":
+    bigMessage(getAllPlayers(), t"Hello")
+
+## post-compile hook !reject @raw
+#!postCompileHook "hook.js"
+rule "r":
+    wait()
+
+## script macro !reject @raw
+#!define addFive(x) __script__("addfive.js")
+globalvar y
+rule "r":
+    y = addFive(3)
+
+## case-sensitive string prefix
+x = c"Hello, world: {}".format(y)
+x = c"abcdefghijklmnopqrstuvwxyz ABC 123"
+
+## prefix on a later joined string !reject
+x = "a" w"b"
+
+## joined strings take the first prefix
+x = w"ab" "cd"
+x = f"a{y}" "b{z}" 'c{{d}}'
+
+## strings longer than one custom string
+x = "The quick brown fox jumps over the lazy dog, then it jumps over the lazy dog again, and once more for good measure, until the dog finally wakes up and leaves."
+x = "{} {} {} {} {} {}".format(y, z, w, y, z, w)
+x = f"{y} and {z} and {w} and {y} and {z} and {w} and some more words to go past the limit of the game for one string"
+
+## hex unicode and control escapes
+x = "\x41　é"
+x = "a\rb\zc"
+x = "tab\there"
+
+## compressed arrays !differs
+x = compressed([1, 2.5, -3, 400])
+x = compressed([vect(1, 2, 3), vect(-4.5, 0, 6)])

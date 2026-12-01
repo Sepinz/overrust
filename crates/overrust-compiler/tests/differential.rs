@@ -1948,6 +1948,20 @@ fn every_pass_is_exercised() {
                 ..Experimental::default()
             },
         ),
+        (
+            "long-strings",
+            Experimental {
+                long_strings: true,
+                ..Experimental::default()
+            },
+        ),
+        (
+            "f32-fold",
+            Experimental {
+                f32_fold: true,
+                ..Experimental::default()
+            },
+        ),
     ] {
         let n = (1..=programs)
             .filter(|&seed| {

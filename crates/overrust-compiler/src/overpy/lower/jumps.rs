@@ -44,11 +44,21 @@ impl Jumps {
     }
 
     fn marker(id: u32) -> Stmt {
+        Self::marker_of('L', id)
+    }
+
+    /// `pass`: in a rule that skips, OverPy's disabled placeholder, which
+    /// takes an action's place in the count (see [`Lower::finish_pass`]).
+    pub fn pass() -> Stmt {
+        Self::marker_of('P', 0)
+    }
+
+    fn marker_of(kind: char, id: u32) -> Stmt {
         Stmt::Action {
             id: Special::get().abort,
             args: Box::new([]),
             disabled: true,
-            comment: Some(format!("{MARK}L{id}").into()),
+            comment: Some(format!("{MARK}{kind}{id}").into()),
             src: Src::NONE,
         }
     }
@@ -248,6 +258,13 @@ impl Lower<'_> {
     /// Lays the rule out, replaces jump placeholders by action counts and
     /// removes label markers.
     pub(super) fn patch_jumps(&mut self, actions: &mut Vec<Stmt>) {
+        self.patch_labels(actions);
+        let skip_if = catalog().action_by_ident("skip_if");
+        let skips = contains(actions, &|id| id == self.sp.skip || Some(id) == skip_if);
+        finish_pass(actions, skips);
+    }
+
+    fn patch_labels(&mut self, actions: &mut Vec<Stmt>) {
         if self.jumps.next == 0 {
             return;
         }
@@ -288,6 +305,8 @@ impl Lower<'_> {
         for mut s in std::mem::take(list) {
             match mark_of(&s) {
                 Some(('L', _)) => continue,
+                // Counted as an action, and kept as one by `finish_pass`.
+                Some(('P', _)) => *at += 1,
                 Some((kind, id)) => {
                     let here = *at;
                     let offset = |q: u32| q.checked_sub(here + 1);
@@ -358,6 +377,52 @@ impl Lower<'_> {
         }
         *list = out;
     }
+}
+
+/// Whether an action in `list` (at any depth) has an id `is`.
+fn contains(list: &[Stmt], is: &dyn Fn(overrust_catalog::ActionId) -> bool) -> bool {
+    list.iter().any(|s| match s {
+        Stmt::Action { id, .. } => is(*id),
+        Stmt::If {
+            then, elifs, els, ..
+        } => {
+            contains(then, is)
+                || elifs.iter().any(|(_, b)| contains(b, is))
+                || els.as_ref().is_some_and(|b| contains(b, is))
+        }
+        Stmt::While { body, .. } | Stmt::For { body, .. } => contains(body, is),
+    })
+}
+
+/// `pass` markers become OverPy's `"pass"` disabled `Abort` in a rule
+/// that skips, where it takes a slot in the count of a `Skip` (as in
+/// OverPy's output, whether or not the game counts disabled actions);
+/// elsewhere they are dropped.
+fn finish_pass(list: &mut Vec<Stmt>, keep: bool) {
+    list.retain_mut(|s| {
+        if let Some(('P', _)) = mark_of(s) {
+            if let Stmt::Action { comment, .. } = s {
+                *comment = Some("pass".into());
+            }
+            return keep;
+        }
+        match s {
+            Stmt::If {
+                then, elifs, els, ..
+            } => {
+                finish_pass(then, keep);
+                for (_, b) in elifs.iter_mut() {
+                    finish_pass(b, keep);
+                }
+                if let Some(b) = els {
+                    finish_pass(b, keep);
+                }
+            }
+            Stmt::While { body, .. } | Stmt::For { body, .. } => finish_pass(body, keep),
+            Stmt::Action { .. } => {}
+        }
+        true
+    });
 }
 
 /// A statement of an empty switch case: `pass`, `break`, a comment, or a

@@ -189,6 +189,25 @@ limit checks are pending, see "Needs in-game verification"._
   saving: a better condition order; an each-player rule whose conditions
   do not depend on the event player (checked once per player); a loop that
   waits every tick.
+* Experimental `long-strings` (check A15, `verify/strings-numbers.ow`):
+  custom strings are filled to the documented 128 characters instead of
+  125, by merging a nested string back into its parent where the result
+  keeps to 128 characters and 3 fields, as OverPy writes them. The
+  behaviour is the same on every corpus program; the OverPy corpus loses
+  3,310 elements in all (989,964 → 986,654), and the bots example
+  8,291 → 7,151 (OverPy's own build: 7,158). A15 passed in game
+  (2026-12-01): the game keeps 128 characters. Making it a default waits
+  for the release after the v1.0 feature freeze.
+* Experimental `f32-fold` (check A16, same file): number arithmetic on
+  literals is folded when the result is exact in 32-bit precision, the
+  precision check I2 measured, instead of only when 32- and 64-bit agree
+  (`0.5 / 0.7` → `0.71428573`, which the game reads as its own 32-bit
+  result). The OverPy corpus loses 2,144 elements; with `long-strings` as
+  well, 5,454 (989,127 → 983,673), and OverRust's build is smaller than
+  OverPy's on 62 of 100 programs instead of 54. The behaviour is the same
+  on every corpus program. A16 failed in game (2026-12-01): `1 + 0.00001
+  == 1` is True, so the game's `==` has a tolerance and the fold's premise
+  (comparisons are exact) does not hold. It stays experimental.
 * Experimental `condition-order` (runtime check S12): rule conditions are
   reordered when the profiles show another order is cheaper in total and
   no more expensive in any scenario (exhaustive up to 6 conditions,
@@ -603,8 +622,12 @@ Order chosen by dependency: each step builds on the one before it.
    Next: semantic tokens, inlay hints for argument names and types,
    workspace symbols, an index cache if large programs need one.
 7. ~~OverPy import~~: compiling and migrating `.opy` done (2026-11-29).
-   Next: the remaining differences on the corpus (see overpy.md), lobby
-   settings and extensions in the output, the full list of the game's
+   Lobby settings and extensions in the output: done (2026-11-30), each
+   settings block the one OverPy writes on the corpus.
+   Next (v0.6, by how many corpus programs each blocks): translations
+   (`#!translations`, `_("...")`), OverPy's debugging helpers
+   (`debug()`), `__script__`, `Texture`, `compressed`; the remaining
+   differences on the corpus (see overpy.md), the full list of the game's
    own strings (`string("...")` accepts any literal for now), `x = x op
    c` as one Modify where OverPy's types allow it, and `migrate` writing
    OverPy's `switch` (a `Skip` into a table of `Else`-separated cases) as

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Snippet-level differential test of OverRust's OverPy front end.
 
-  python bench/opy_snippets.py [--only SUBSTR] [-v]
+  python bench/opy_snippets.py [--only SUBSTR] [--file SNIPPETS] [-v]
 
 Every snippet of bench/opy_snippets.txt (our own text, one construct each)
 is compiled twice, both without optimisations:
@@ -17,7 +17,9 @@ spell one behaviour differently, `DIFF` a difference in what they do.
 
 Snippets OverPy rejects must be rejected by OverRust too (`both reject`);
 a snippet marked `!reject` must be rejected by OverRust whatever OverPy
-does (a construct whose OverPy output is wrong, see docs/overpy.md).
+does (a construct whose OverPy output is wrong, see docs/overpy.md). A
+snippet marked `!differs` behaves differently by design, a difference
+listed under "Partial" in docs/overpy.md: it is reported, not counted.
 
 Results: bench/out/opy_snippets.json. Requires the release build and node.
 """
@@ -97,7 +99,8 @@ def first_diff(a: str, b: str) -> str:
 def main() -> int:
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     verbose = "-v" in sys.argv
-    progs = [p for p in snippets(BENCH / "opy_snippets.txt") if not only or only in p[0]]
+    src = Path(sys.argv[sys.argv.index("--file") + 1]) if "--file" in sys.argv else BENCH / "opy_snippets.txt"
+    progs = [p for p in snippets(src) if not only or only in p[0]]
     OUT.mkdir(parents=True, exist_ok=True)
     files = []
     for i, (_, _, text) in enumerate(progs):
@@ -137,7 +140,11 @@ def main() -> int:
                 c = run([str(EXE), "compare", r["out"], str(OUT / f"{i}.w3.ow"),
                          "--seconds", "2"])
                 same = c.returncode == 0
-                res["status"] = "same behaviour" if same else "DIFF"
+                res["status"] = (
+                    "same behaviour" if same
+                    else "documented difference" if "!differs" in flags
+                    else "DIFF"
+                )
                 res["why"] = first_diff(a, b) + ("" if same else "\n      " + c.stdout.strip()[:300])
         counts[res["status"]] = counts.get(res["status"], 0) + 1
         results.append(res)

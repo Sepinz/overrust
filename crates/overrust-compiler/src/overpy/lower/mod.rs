@@ -13,9 +13,10 @@
 mod call;
 mod expr;
 mod jumps;
+mod settings;
 mod tags;
 
-use super::ast::{self, Annotation, E, Item, MacroBody, S};
+use super::ast::{self, Annotation, E, Item, MacroBody, S, SettingsBody};
 use super::names::{Names, names};
 use super::pre::Options as PreOptions;
 use overrust_catalog::{ActionId, BaseTy, EnumId, Ty, ValueId, catalog};
@@ -53,6 +54,8 @@ pub struct Lower<'a> {
     pused: [bool; VARS],
     sused: [bool; VARS],
     enums: FxHashMap<Box<str>, Vec<Member>>,
+    /// Expressions evaluated for the settings block (`settings.rs`).
+    settings_steps: u32,
     macros: FxHashMap<Box<str>, Vec<Macro>>,
     /// Names bound to the current array element, innermost last.
     lambdas: Vec<(Box<str>, Option<Box<str>>)>,
@@ -67,6 +70,9 @@ pub struct Lower<'a> {
     rule_conds: Vec<ast::Expr>,
     /// `#!setupTags` is on.
     setup_tags: bool,
+    /// `HudPosition.ACTUALLY_LEFT` was read in the current statement: a
+    /// HUD it positions gets OverPy's padding (see `push_action`).
+    actually_left: bool,
 }
 
 /// Default variable names: `A`…`Z`, then `AA`…`DX` (indices 0…127).
@@ -101,6 +107,7 @@ pub fn lower(
         pused: [false; VARS],
         sused: [false; VARS],
         enums: FxHashMap::default(),
+        settings_steps: 0,
         macros: FxHashMap::default(),
         lambdas: Vec::new(),
         depth: 0,
@@ -108,9 +115,10 @@ pub fn lower(
         in_loop: 0,
         rule_conds: Vec::new(),
         setup_tags: options.setup_tags,
+        actually_left: false,
     };
     let _ = sm;
-    l.declarations(items);
+    l.declarations(items, options);
     if options.setup_tags {
         l.declare_var(false, tags::VAR, None, Span::new(0, 0));
     }
@@ -179,12 +187,28 @@ pub fn lower(
             _ => {}
         }
     }
-    if !options.extensions.is_empty() {
+    let mut settings = None;
+    let mut first = None;
+    for item in items {
+        if let Item::Settings(body, span) = item {
+            if first.is_some() {
+                l.err("E0974", "a program has one `settings` block", *span);
+                continue;
+            }
+            first = Some(*span);
+            // A file not read: `read` reported why.
+            if let SettingsBody::Inline(e) = body {
+                settings = l.settings_text(e, &options.extensions);
+            }
+        }
+    }
+    let has_settings = items.iter().any(|i| matches!(i, Item::Settings(..)));
+    if !options.extensions.is_empty() && !has_settings {
         l.diags.push(
             Diagnostic::warning(
                 "W0901",
                 format!(
-                    "extensions ({}) are not yet written to the output: enable them in the lobby settings",
+                    "extensions ({}) need a `settings` block to be written in: OverPy leaves them out too",
                     options.extensions.join(", ")
                 ),
                 Span::DUMMY,
@@ -194,6 +218,7 @@ pub fn lower(
     }
     let mut prog = std::mem::take(&mut l.b.prog);
     prog.rules = rules;
+    prog.settings = settings;
     let names_of = |m: &FxHashMap<Box<str>, VarIdx>, used: &[bool; VARS]| {
         let mut v: Vec<Option<String>> = vec![None; VARS];
         for (n, i) in m {
@@ -324,7 +349,12 @@ impl Lower<'_> {
         out
     }
 
-    fn declarations(&mut self, items: &[Item]) {
+    fn declarations(&mut self, items: &[Item], options: &PreOptions) {
+        let mut redeclared: Vec<(String, Span)> = options
+            .redefined
+            .iter()
+            .map(|(n, sp)| (format!("`#!define {n}`"), *sp))
+            .collect();
         // Explicit indices first, so that undeclared slots are known.
         for it in items {
             match it {
@@ -360,8 +390,14 @@ impl Lower<'_> {
                 Item::Def { name, span, .. } if !self.subs.contains_key(name) => {
                     self.declare_sub(name, None, *span)
                 }
-                Item::Enum { name, members, .. } => {
-                    self.enums.insert(name.clone(), members.clone());
+                Item::Enum {
+                    name,
+                    members,
+                    span,
+                } => {
+                    if self.enums.insert(name.clone(), members.clone()).is_some() {
+                        redeclared.push((format!("enum `{name}`"), *span));
+                    }
                 }
                 Item::Macro {
                     receiver,
@@ -370,19 +406,41 @@ impl Lower<'_> {
                     defaults,
                     body,
                     span,
-                } => self.macros.entry(name.clone()).or_default().push(Macro {
-                    receiver: receiver.clone(),
-                    params: params.clone(),
-                    body: body.clone(),
-                    span: *span,
-                    defaults: defaults.clone(),
-                }),
-                Item::Settings(_, span) => self.warn(
-                    "W0902",
-                    "lobby settings are not yet translated: the output has no settings block",
-                    *span,
-                ),
+                } => {
+                    let all = self.macros.entry(name.clone()).or_default();
+                    if all.iter().any(|m| m.receiver == *receiver) {
+                        // OverPy refuses this even with
+                        // `#!allowMacroRedeclaration` (observed).
+                        self.diags.push(
+                            Diagnostic::error(
+                                "E0976",
+                                format!("the macro `{name}` is already declared"),
+                                *span,
+                            )
+                            .with_help("give the macro another name, or use `#!define` with `#!allowMacroRedeclaration`"),
+                        );
+                    }
+                    all.push(Macro {
+                        receiver: receiver.clone(),
+                        params: params.clone(),
+                        body: body.clone(),
+                        span: *span,
+                        defaults: defaults.clone(),
+                    });
+                }
                 _ => {}
+            }
+        }
+        let allowed = options
+            .ignored
+            .iter()
+            .any(|(d, _)| d == "allowMacroRedeclaration");
+        if !allowed {
+            for (what, span) in redeclared {
+                self.diags.push(
+                    Diagnostic::error("E0976", format!("{what} is declared a second time"), span)
+                        .with_help("add `#!allowMacroRedeclaration` to let the later one replace it, as OverPy does"),
+                );
             }
         }
     }
@@ -726,6 +784,7 @@ impl Lower<'_> {
     }
 
     fn stmt(&mut self, s: &ast::Stmt, out: &mut Vec<Stmt>, first: bool) {
+        self.actually_left = false;
         match &s.k {
             S::Expr(e) => self.expr_stmt(e, out),
             S::Assign { target, op, value } => self.assign(target, op, value, s.span, out),
@@ -794,7 +853,8 @@ impl Lower<'_> {
                 let a = self.sp.abort;
                 out.push(self.action(a, vec![]));
             }
-            S::Pass | S::Comment(_) => {}
+            S::Pass => out.push(jumps::Jumps::pass()),
+            S::Comment(_) => {}
             S::Goto(target) => self.goto(target, out),
             S::Label(name) => out.push(self.jumps.label(name)),
             S::Del(target) => self.del(target, out),
@@ -1110,7 +1170,46 @@ impl Lower<'_> {
                 return;
             }
         };
+        if op.is_none()
+            && let Some((op, y)) = self.as_modify(target, v)
+        {
+            return self.write(target, Some(op), y, span, out);
+        }
         self.write(target, op, v, span, out);
+    }
+
+    /// `x = x op y` as OverPy writes it, one Modify (observed): for
+    /// `+ - * / % **`, `min` and `max` with `x` first, the same variable,
+    /// player and index on both sides, and no random value among them (the
+    /// Set would pick it twice, the Modify once).
+    fn as_modify(&mut self, target: &ast::Expr, v: ExprId) -> Option<(&'static str, ExprId)> {
+        let Expr::Value(f, args) = self.b.get(v).clone() else {
+            return None;
+        };
+        let sp = self.sp;
+        let op = [
+            (sp.add, "Add"),
+            (sp.subtract, "Subtract"),
+            (sp.multiply, "Multiply"),
+            (sp.divide, "Divide"),
+            (sp.modulo, "Modulo"),
+            (sp.raise_to_power, "RaiseToPower"),
+            (sp.min, "Min"),
+            (sp.max, "Max"),
+            (sp.append_to_array, "AppendToArray"),
+        ]
+        .into_iter()
+        .find(|&(g, _)| g == f)?
+        .1;
+        if args.len() != 2 {
+            return None;
+        }
+        // The target read as a value; its diagnostics, if any, come from
+        // the write itself.
+        let before = self.diags.list.len();
+        let cur = self.expr(target, Ty::ANY);
+        self.diags.list.truncate(before);
+        (args[0] == cur && !crate::opt::nondeterministic(&self.b, cur)).then_some((op, args[1]))
     }
 
     fn del(&mut self, target: &ast::Expr, out: &mut Vec<Stmt>) {
