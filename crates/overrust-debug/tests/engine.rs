@@ -1,0 +1,810 @@
+//! The debugger, driven as a front end drives it: breakpoints, stepping,
+//! variables, watchpoints, exception stops and reverse execution, on
+//! small programs whose behaviour is worked out by hand.
+
+use overrust_compiler::MemLoader;
+use overrust_debug::engine::{
+    BreakpointSpec, Event, Exception, Query, Reason, Reply, Resume, Stopped, VarOut,
+};
+use overrust_debug::prepare::{Target, prepare};
+use overrust_debug::session::Session;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
+
+const ADDS: &str = "\
+global score: Number = 0;
+
+fn add(n: Number) {
+    let doubled = n * 2;
+    score += doubled;
+}
+
+#[test]
+fn adds() {
+    add(3);
+    let k = score + 1;
+    wait(0.1);
+    add(k);
+    assert_eq(score, 20);
+}
+";
+
+struct Driver {
+    s: Session,
+    ev: Receiver<Event>,
+    output: Vec<String>,
+}
+
+fn start(src: &str, target: Target, bps: &[u32]) -> Driver {
+    start_with(src, target, |s| {
+        let specs = bps
+            .iter()
+            .map(|&line| BreakpointSpec {
+                line,
+                ..Default::default()
+            })
+            .collect();
+        s.set_breakpoints("t.ovr", specs);
+    })
+}
+
+fn start_with(src: &str, target: Target, setup: impl FnOnce(&Session)) -> Driver {
+    let p = prepare("t.ovr", src.to_string(), &MemLoader::default(), &target)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (tx, rx) = channel();
+    let s = Session::start(p.launch, move |e| {
+        let _ = tx.send(e);
+    });
+    setup(&s);
+    s.begin();
+    Driver {
+        s,
+        ev: rx,
+        output: Vec::new(),
+    }
+}
+
+fn test(name: &str) -> Target {
+    Target {
+        test: Some(name.into()),
+        ..Default::default()
+    }
+}
+
+impl Driver {
+    /// The next stop; `None` when the run ends first.
+    fn stop(&mut self) -> Option<Stopped> {
+        loop {
+            match self
+                .ev
+                .recv_timeout(Duration::from_secs(20))
+                .expect("an event")
+            {
+                Event::Stopped(s) => return Some(s),
+                Event::Ended(_) => return None,
+                Event::Output(o) => self.output.push(o),
+                Event::Thread { .. } => {}
+            }
+        }
+    }
+
+    fn go(&mut self, how: Resume) -> Option<Stopped> {
+        self.s.resume(how);
+        self.stop()
+    }
+
+    fn line(s: &Option<Stopped>) -> u32 {
+        s.as_ref().and_then(|s| s.at.as_ref()).map_or(0, |a| a.line)
+    }
+
+    fn stack(&self, thread: u32) -> Vec<(String, u32)> {
+        match self.s.query(Query::Stack { thread }) {
+            Reply::Stack(f) => f
+                .into_iter()
+                .map(|f| (f.name, f.at.map_or(0, |a| a.line)))
+                .collect(),
+            r => panic!("{r:?}"),
+        }
+    }
+
+    /// Variables of a scope of the top frame.
+    fn scope(&self, thread: u32, name: &str) -> Vec<VarOut> {
+        let Reply::Stack(frames) = self.s.query(Query::Stack { thread }) else {
+            panic!()
+        };
+        let Reply::Scopes(scopes) = self.s.query(Query::Scopes {
+            frame: frames[0].id,
+        }) else {
+            panic!()
+        };
+        let sc = scopes
+            .iter()
+            .find(|s| s.name == name)
+            .unwrap_or_else(|| panic!("no scope {name} in {scopes:?}"));
+        match self.s.query(Query::Variables {
+            reference: sc.reference,
+        }) {
+            Reply::Variables(v) => v,
+            r => panic!("{r:?}"),
+        }
+    }
+
+    fn eval(&self, text: &str) -> String {
+        match self.s.query(Query::Evaluate {
+            text: text.into(),
+            frame: None,
+        }) {
+            Reply::Value(v) => v.value,
+            Reply::Error(e) => format!("error: {e}"),
+            r => panic!("{r:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_breakpoint_stops_each_time_its_line_runs() {
+    let mut d = start(ADDS, test("adds"), &[5]);
+    let s = d.stop();
+    assert_eq!(Driver::line(&s), 5, "{s:?}");
+    assert!(matches!(s.as_ref().unwrap().reason, Reason::Breakpoint(_)));
+    assert_eq!(d.eval("score"), "0");
+    let s = d.go(Resume::Continue);
+    assert_eq!(Driver::line(&s), 5, "{s:?}");
+    assert_eq!(d.eval("score"), "6");
+    assert!(d.go(Resume::Continue).is_none(), "the test then ends");
+}
+
+#[test]
+fn the_stack_shows_inlined_calls_as_frames() {
+    let mut d = start(ADDS, test("adds"), &[5]);
+    let s = d.stop().unwrap();
+    let stack = d.stack(s.thread);
+    assert_eq!(stack[0], ("add".to_string(), 5), "{stack:?}");
+    assert_eq!(stack[1], ("adds".to_string(), 10), "{stack:?}");
+    let s = d.go(Resume::Continue).unwrap();
+    let stack = d.stack(s.thread);
+    assert_eq!(stack[1], ("adds".to_string(), 13), "{stack:?}");
+}
+
+#[test]
+fn locals_are_the_names_in_scope() {
+    let mut d = start(ADDS, test("adds"), &[5, 14]);
+    let s = d.stop().unwrap();
+    let locals = d.scope(s.thread, "Locals");
+    let doubled = locals.iter().find(|v| v.name == "doubled");
+    assert_eq!(doubled.map(|v| v.value.as_str()), Some("6"), "{locals:?}");
+    // `k` belongs to the caller: not in scope in `add`.
+    assert!(locals.iter().all(|v| v.name != "k"), "{locals:?}");
+    d.go(Resume::Continue);
+    let s = d.go(Resume::Continue).unwrap();
+    assert_eq!(Driver::line(&Some(s.clone())), 14);
+    let locals = d.scope(s.thread, "Locals");
+    let k = locals.iter().find(|v| v.name == "k");
+    assert_eq!(k.map(|v| v.value.as_str()), Some("7"), "{locals:?}");
+    assert_eq!(d.eval("k * 2 + score"), "34");
+}
+
+#[test]
+fn stepping_over_into_and_out() {
+    let mut d = start(ADDS, test("adds"), &[10]);
+    // `add` is inlined: its first action is on line 5. The breakpoint on
+    // the call stops at the call, in the test's frame.
+    let call = d.stop().unwrap();
+    assert_eq!(call.at.as_ref().unwrap().line, 10);
+    assert_eq!(d.stack(call.thread), [("adds".to_string(), 10)]);
+    // Into `add`, running nothing.
+    let s = d.go(Resume::StepIn).unwrap();
+    assert_eq!(s.at.as_ref().unwrap().line, 5, "{s:?}");
+    assert_eq!(s.actions, call.actions);
+    assert_eq!(d.stack(s.thread).len(), 2);
+    // Out of it: the next line of the test.
+    let s = d.go(Resume::Next);
+    assert_eq!(Driver::line(&s), 11, "{s:?}");
+    // Over the wait.
+    let s = d.go(Resume::Next);
+    assert_eq!(Driver::line(&s), 12, "{s:?}");
+    let s = d.go(Resume::Next);
+    assert_eq!(Driver::line(&s), 13, "{s:?}");
+    assert!(s.as_ref().unwrap().tick > 0, "after the wait");
+    // Into the second call (its `let` needs a variable now), then out.
+    let s = d.go(Resume::StepIn);
+    assert_eq!(Driver::line(&s), 4, "{s:?}");
+    let s = d.go(Resume::StepOut);
+    assert_eq!(Driver::line(&s), 14, "{s:?}");
+}
+
+#[test]
+fn next_stops_at_each_turn_of_a_loop() {
+    let src = "\
+global total: Number = 0;
+
+#[test]
+fn sums() {
+    for i in 0..3 {
+        total += i;
+    }
+    assert_eq(total, 3);
+}
+";
+    let mut d = start(src, test("sums"), &[6]);
+    let mut lines = vec![Driver::line(&d.stop())];
+    while let Some(s) = d.go(Resume::Next) {
+        lines.push(s.at.map_or(0, |a| a.line));
+    }
+    // The body, then the loop's head, for each turn.
+    assert_eq!(lines.iter().filter(|&&l| l == 6).count(), 3, "{lines:?}");
+    assert!(lines.contains(&8), "{lines:?}");
+}
+
+/// A loop whose body is one line and whose `End` is its only other action:
+/// each turn is still a new line to step to, forwards and back.
+#[test]
+fn each_turn_of_a_one_line_loop_is_a_step() {
+    let src = "\
+global total: Number = 0;
+
+fn add(n: Number) {
+    total += n;
+}
+
+#[test]
+fn sums() {
+    for i in 0..3 {
+        add(i);
+    }
+    assert_eq(total, 3);
+}
+";
+    // Optimised, `add(i)` is one action on line 4: the loop is that
+    // action and its `End`.
+    let target = Target {
+        optimize: true,
+        ..test("sums")
+    };
+    let mut d = start(src, target, &[4]);
+    let first = d.stop().unwrap();
+    assert_eq!(d.eval("n"), "0");
+    let s = d.go(Resume::Next).unwrap();
+    assert_eq!(s.at.as_ref().map(|a| a.line), Some(4), "{s:?}");
+    assert_eq!(d.eval("n"), "1");
+    let s = d.go(Resume::Next).unwrap();
+    assert_eq!(d.eval("n"), "2", "{s:?}");
+    // Back one turn at a time, to where it began.
+    let s = d.go(Resume::StepBack).unwrap();
+    assert_eq!(s.at.as_ref().map(|a| a.line), Some(4), "{s:?}");
+    assert_eq!((d.eval("n"), d.eval("total")), ("1".into(), "0".into()));
+    let s = d.go(Resume::StepBack).unwrap();
+    assert_eq!(s.actions, first.actions, "{s:?}");
+    assert_eq!(d.eval("n"), "0");
+}
+
+/// A step from where there is no source (the rule the compiler adds to
+/// set globals' initial values) goes to the first line run; a step off
+/// the end of a thread goes to the next line run, in any thread.
+#[test]
+fn steps_go_on_across_threads() {
+    let src = "\
+global a: Number = 5;
+global b: Number = 0;
+
+rule \"First\" {
+    b = a;
+}
+
+rule \"Second\" {
+    wait(0.1);
+    b += 1;
+}
+";
+    let target = Target {
+        stop_on_entry: true,
+        ..Target::default()
+    };
+    let mut d = start(src, target, &[]);
+    let entry = d.stop().unwrap();
+    assert!(matches!(entry.reason, Reason::Entry), "{entry:?}");
+    assert_eq!(entry.at, None, "the entry is in the compiler's rule");
+    let s = d.go(Resume::StepIn).expect("a line");
+    assert_eq!(s.at.as_ref().map(|a| a.line), Some(5), "{s:?}");
+    // Off the end of `First`: the next line run is `Second`'s.
+    let s = d.go(Resume::Next).expect("a line");
+    assert_eq!(s.at.as_ref().map(|a| a.line), Some(9), "{s:?}");
+    let s = d.go(Resume::Next).expect("a line");
+    assert_eq!(s.at.as_ref().map(|a| a.line), Some(10), "{s:?}");
+    assert_eq!(d.eval("b"), "5");
+}
+
+#[test]
+fn stepping_back_returns_to_the_same_state() {
+    let mut d = start(ADDS, test("adds"), &[11]);
+    let first = d.stop().unwrap();
+    assert_eq!(d.eval("score"), "6");
+    let s = d.go(Resume::Next).unwrap();
+    assert_eq!(s.at.as_ref().unwrap().line, 12);
+    let back = d.go(Resume::StepBack).unwrap();
+    assert_eq!(back.at, first.at, "{back:?}");
+    assert_eq!(back.actions, first.actions);
+    assert_eq!(d.eval("score"), "6");
+    // Forward again, the same way.
+    let s = d.go(Resume::Next).unwrap();
+    assert_eq!(s.at.as_ref().unwrap().line, 12);
+}
+
+#[test]
+fn reverse_continue_finds_the_previous_hit() {
+    let mut d = start(ADDS, test("adds"), &[5]);
+    let a = d.stop().unwrap();
+    let b = d.go(Resume::Continue).unwrap();
+    assert!(b.actions > a.actions);
+    let r = d.go(Resume::ReverseContinue).unwrap();
+    assert_eq!(r.actions, a.actions, "{r:?}");
+    assert_eq!(d.eval("score"), "0");
+}
+
+#[test]
+fn a_watchpoint_stops_after_the_change() {
+    let mut d = start(ADDS, test("adds"), &[10]);
+    let s = d.stop().unwrap();
+    let Reply::Watch(Some(w)) = d.s.query(Query::WatchExpr {
+        text: "score".into(),
+        frame: None,
+    }) else {
+        panic!()
+    };
+    d.s.set_watches(vec![w]);
+    let s2 = d.go(Resume::Continue).unwrap();
+    match &s2.reason {
+        Reason::Watch { name, old, new, by } => {
+            assert_eq!(
+                (name.as_str(), old.as_str(), new.as_str()),
+                ("score", "0", "6")
+            );
+            assert_eq!(by.as_deref(), Some("t.ovr:5"));
+        }
+        r => panic!("{r:?}"),
+    }
+    assert!(s2.actions > s.actions);
+    let s3 = d.go(Resume::Continue).unwrap();
+    assert!(
+        matches!(&s3.reason, Reason::Watch { new, .. } if new == "20"),
+        "{s3:?}"
+    );
+}
+
+#[test]
+fn a_failed_assert_stops_the_run() {
+    let src = ADDS.replace("assert_eq(score, 20)", "assert_eq(score, 21)");
+    let mut d = start(&src, test("adds"), &[]);
+    let s = d.stop().unwrap();
+    assert!(
+        matches!(s.reason, Reason::Exception(Exception::AssertFailed, _)),
+        "{s:?}"
+    );
+    assert_eq!(s.at.as_ref().unwrap().line, 14);
+}
+
+#[test]
+fn conditions_hit_counts_and_logpoints() {
+    let mut d = start_with(ADDS, test("adds"), |s| {
+        s.set_breakpoints(
+            "t.ovr",
+            vec![
+                BreakpointSpec {
+                    line: 5,
+                    log_message: Some("n is {n}, score {score}".into()),
+                    ..Default::default()
+                },
+                BreakpointSpec {
+                    line: 5,
+                    condition: Some("doubled > 10".into()),
+                    ..Default::default()
+                },
+            ],
+        );
+    });
+    let s = d.stop().unwrap();
+    assert_eq!(d.eval("doubled"), "14", "{s:?}");
+    assert_eq!(d.output.len(), 2, "{:?}", d.output);
+    assert!(
+        d.output[0].ends_with("t.ovr:5: n is 3, score 0\n"),
+        "{:?}",
+        d.output
+    );
+    assert!(
+        d.output[1].ends_with("t.ovr:5: n is 7, score 6\n"),
+        "{:?}",
+        d.output
+    );
+    assert!(d.go(Resume::Continue).is_none());
+
+    let mut d = start_with(ADDS, test("adds"), |s| {
+        s.set_breakpoints(
+            "t.ovr",
+            vec![BreakpointSpec {
+                line: 5,
+                hit_condition: Some("2".into()),
+                ..Default::default()
+            }],
+        );
+    });
+    d.stop().unwrap();
+    assert_eq!(d.eval("score"), "6");
+}
+
+#[test]
+fn breakpoints_move_to_the_next_line_with_code() {
+    let d = start(ADDS, test("adds"), &[]);
+    let out = d.s.set_breakpoints(
+        "t.ovr",
+        vec![
+            BreakpointSpec {
+                line: 2,
+                ..Default::default()
+            },
+            BreakpointSpec {
+                line: 5,
+                ..Default::default()
+            },
+        ],
+    );
+    assert!(out.iter().all(|b| b.verified), "{out:?}");
+    assert_eq!(out[1].line, 5);
+    assert!(out[0].line > 2, "{out:?}");
+    let none = d.s.set_breakpoints(
+        "other.ovr",
+        vec![BreakpointSpec {
+            line: 1,
+            ..Default::default()
+        }],
+    );
+    assert!(!none[0].verified);
+}
+
+/// Lines count from 1: a breakpoint on line 0 binds nowhere (it used to
+/// move silently to the first line with code), and neither does one past
+/// the end of the file.
+#[test]
+fn breakpoints_outside_the_file_are_refused() {
+    let mut d = start(ADDS, test("adds"), &[]);
+    let lines = ADDS.lines().count() as u32;
+    let out = d.s.set_breakpoints(
+        "t.ovr",
+        [0, lines + 1, 1000]
+            .iter()
+            .map(|&line| BreakpointSpec {
+                line,
+                ..Default::default()
+            })
+            .collect(),
+    );
+    for b in &out {
+        assert!(!b.verified, "{out:?}");
+        assert!(
+            b.message.as_deref().is_some_and(|m| m.contains("line")),
+            "{out:?}"
+        );
+    }
+    assert!(
+        out[0].message.as_deref().unwrap().contains("from 1"),
+        "{out:?}"
+    );
+    // None of them stops the run.
+    assert!(d.stop().is_none(), "stopped on a refused breakpoint");
+}
+
+#[test]
+fn restart_and_goto_replay_deterministically() {
+    let mut d = start(ADDS, test("adds"), &[13]);
+    let a = d.stop().unwrap();
+    let s = d.go(Resume::Restart).unwrap();
+    assert_eq!(s.reason, Reason::Entry);
+    let b = d.go(Resume::Continue).unwrap();
+    assert_eq!((a.actions, a.tick, &a.at), (b.actions, b.tick, &b.at));
+    let g = d.go(Resume::Goto(a.actions - 1)).unwrap();
+    assert_eq!(g.actions, a.actions - 1);
+    assert_eq!(g.reason, Reason::Goto);
+}
+
+/// `a` and `c` share a variable (their live ranges do not overlap: the
+/// compiler gives them one); `a` stays in scope after its last use.
+const SHARED: &str = "global g: Number = 2;
+
+#[test]
+fn shared() {
+    let a = g + 1;
+    g = a * 10;
+    if g > 5 {
+        let b = g + 7;
+        g = b;
+    }
+    let c = g + 2;
+    g = c;
+    assert_eq(g, 39);
+}
+";
+
+#[test]
+fn a_local_past_its_last_use_shows_no_other_locals_value() {
+    let target = Target {
+        optimize: false,
+        ..test("shared")
+    };
+    let mut d = start(SHARED, target, &[12]);
+    let s = d.stop().unwrap();
+    assert_eq!(s.at.as_ref().unwrap().line, 12);
+    assert_eq!(d.eval("c"), "39");
+    let a = d.eval("a");
+    assert!(a.contains("not live"), "`a` must not show `c`'s value: {a}");
+    let locals = d.scope(s.thread, "Locals");
+    let a = locals
+        .iter()
+        .find(|v| v.name == "a")
+        .map(|v| v.value.clone());
+    assert!(
+        a.as_deref().is_some_and(|v| v.contains("not live")),
+        "{locals:?}"
+    );
+    // Where `a` is live it shows its value.
+    let mut d = start(
+        SHARED,
+        Target {
+            optimize: false,
+            ..test("shared")
+        },
+        &[6],
+    );
+    d.stop().unwrap();
+    assert_eq!(d.eval("a"), "3");
+}
+
+#[test]
+fn a_breakpoint_on_an_if_with_an_else_stops_once() {
+    let src = "global g: Number = 2;
+
+#[test]
+fn branches() {
+    if g == 2 {
+        g = 3;
+    } else {
+        g = 4;
+    }
+    g = 5;
+}
+";
+    let mut d = start(src, test("branches"), &[5]);
+    let s = d.stop().unwrap();
+    assert_eq!(s.at.as_ref().unwrap().line, 5);
+    assert!(
+        d.go(Resume::Continue).is_none(),
+        "the `if` runs once: one stop"
+    );
+    // Stepping from the `if`: into the branch, then past the `else`.
+    let mut d = start(src, test("branches"), &[5]);
+    d.stop().unwrap();
+    let lines: Vec<u32> = std::iter::from_fn(|| {
+        let s = d.go(Resume::Next);
+        s.map(|s| s.at.map_or(0, |a| a.line))
+    })
+    .collect();
+    // 11: the test's end (it reports that it passed).
+    assert_eq!(lines, [6, 10, 11], "{lines:?}");
+}
+
+#[test]
+fn a_player_out_of_range_is_an_error() {
+    let mut d = start(ADDS, test("adds"), &[5]);
+    d.stop().unwrap();
+    for k in ["99", "-1", "1.5", "1e30"] {
+        let v = d.eval(&format!("players[{k}].score"));
+        assert!(v.starts_with("error"), "players[{k}]: {v}");
+    }
+    // The session still answers.
+    assert_eq!(d.eval("score"), "0");
+}
+
+#[test]
+fn hit_counts_start_again_in_each_run() {
+    let mut d = start_with(ADDS, test("adds"), |s| {
+        s.set_breakpoints(
+            "t.ovr",
+            vec![BreakpointSpec {
+                line: 5,
+                hit_condition: Some("2".into()),
+                ..Default::default()
+            }],
+        );
+    });
+    let a = d.stop().unwrap();
+    assert_eq!(d.eval("score"), "6");
+    assert_eq!(d.go(Resume::Restart).unwrap().reason, Reason::Entry);
+    let b = d.go(Resume::Continue).unwrap();
+    assert_eq!(
+        (a.actions, &a.at),
+        (b.actions, &b.at),
+        "the second hit again"
+    );
+    assert_eq!(d.eval("score"), "6");
+    // The first time the line ran did not meet the hit condition: going
+    // back finds no stop before this one, so it goes to the start.
+    let r = d.go(Resume::ReverseContinue);
+    assert_eq!(r.as_ref().map(|r| &r.reason), Some(&Reason::Entry), "{r:?}");
+}
+
+#[test]
+fn replays_do_not_log_again() {
+    let mut d = start_with(ADDS, test("adds"), |s| {
+        s.set_breakpoints(
+            "t.ovr",
+            vec![
+                BreakpointSpec {
+                    line: 5,
+                    log_message: Some("score {score}".into()),
+                    ..Default::default()
+                },
+                BreakpointSpec {
+                    line: 11,
+                    ..Default::default()
+                },
+            ],
+        );
+    });
+    d.stop().unwrap();
+    assert_eq!(d.output.len(), 1, "{:?}", d.output);
+    d.go(Resume::StepBack).unwrap();
+    d.go(Resume::StepBack).unwrap();
+    let s = d.go(Resume::Goto(1)).unwrap();
+    assert_eq!(s.reason, Reason::Goto);
+    assert_eq!(d.output.len(), 1, "replays are quiet: {:?}", d.output);
+}
+
+#[test]
+fn going_to_a_hit_then_on_stops_at_the_next_hit() {
+    let mut d = start(ADDS, test("adds"), &[5]);
+    let a = d.stop().unwrap();
+    let b = d.go(Resume::Continue).unwrap();
+    let g = d.go(Resume::Goto(a.actions)).unwrap();
+    assert_eq!(g.actions, a.actions);
+    let n = d.go(Resume::Continue).unwrap();
+    assert_eq!(n.actions, b.actions, "{n:?}");
+}
+
+#[test]
+fn stepping_back_from_the_end_shows_the_last_action() {
+    let mut d = start(ADDS, test("adds"), &[]);
+    assert!(d.stop().is_none(), "no stops: the run ends");
+    let last = d.go(Resume::StepBack).expect("back from the end");
+    assert_eq!(d.eval("score"), "20", "{last:?}");
+    let before = d.go(Resume::StepBack).unwrap();
+    assert!(before.actions < last.actions, "{before:?} then {last:?}");
+}
+
+#[test]
+fn values_set_in_the_debugger_hold_in_replays() {
+    let mut d = start(ADDS, test("adds"), &[11, 14]);
+    let s = d.stop().unwrap();
+    let globals = d.scope(s.thread, "Globals");
+    assert!(globals.iter().any(|v| v.name == "score"), "{globals:?}");
+    let Reply::Stack(frames) = d.s.query(Query::Stack { thread: s.thread }) else {
+        panic!()
+    };
+    let Reply::Scopes(scopes) = d.s.query(Query::Scopes {
+        frame: frames[0].id,
+    }) else {
+        panic!()
+    };
+    let g = scopes.iter().find(|s| s.name == "Globals").unwrap();
+    let r = d.s.query(Query::SetVariable {
+        reference: g.reference,
+        name: "score".into(),
+        value: "100".into(),
+    });
+    assert!(matches!(r, Reply::Value(_)), "{r:?}");
+    assert_eq!(d.eval("score"), "100");
+    let next = d.go(Resume::Next).unwrap();
+    assert_eq!(next.at.as_ref().unwrap().line, 12);
+    assert_eq!(d.eval("score"), "100");
+    // Back before the change, and forward again: it is made again.
+    let back = d.go(Resume::StepBack).unwrap();
+    assert_eq!(back.at, s.at);
+    assert_eq!(d.eval("score"), "100");
+    let again = d.go(Resume::Next).unwrap();
+    assert_eq!(again.actions, next.actions);
+    assert_eq!(d.eval("score"), "100");
+}
+
+const ZONES: &str = "\
+struct Zone { center: Vector, radius: Number }
+global zones: Array<Zone> = [];
+global one: Zone = Zone { center: vector(1, 2, 3), radius: 4 };
+global bonus: Number = 9;
+
+#[test]
+fn regions() {
+    zones.push(Zone { center: vector(0, 0, 0), radius: 5 });
+    zones.push(Zone { center: vector(1, 0, 0), radius: 7 });
+    let local_zones: Array<Zone> = zones;
+    assert_eq(local_zones[1].radius + one.radius + bonus, 20);
+}
+";
+
+impl Driver {
+    fn children(&self, v: &VarOut) -> Vec<VarOut> {
+        assert!(v.reference != 0, "{} has no children: {v:?}", v.name);
+        match self.s.query(Query::Variables {
+            reference: v.reference,
+        }) {
+            Reply::Variables(v) => v,
+            r => panic!("{r:?}"),
+        }
+    }
+}
+
+fn named<'a>(vars: &'a [VarOut], name: &str) -> &'a VarOut {
+    vars.iter()
+        .find(|v| v.name == name)
+        .unwrap_or_else(|| panic!("no {name} in {vars:?}"))
+}
+
+#[test]
+fn struct_globals_show_by_their_source_name() {
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("regions")
+        };
+        let mut d = start(ZONES, target, &[11]);
+        let s = d.stop().expect("a stop on line 11");
+        let globals = d.scope(s.thread, "Globals");
+        let names: Vec<&str> = globals.iter().map(|v| v.name.as_str()).collect();
+        // One entry per struct variable, not one per field's variable.
+        for want in ["zones", "one", "bonus"] {
+            assert!(names.contains(&want), "optimize {optimize}: {names:?}");
+        }
+        for leaf in ["zones_center", "zones_radius", "one_center", "one_radius"] {
+            assert!(!names.contains(&leaf), "optimize {optimize}: {names:?}");
+        }
+
+        let zones = named(&globals, "zones");
+        assert_eq!(zones.value, "[Zone] (2 elements)");
+        let elems = d.children(zones);
+        let names: Vec<&str> = elems.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(names, ["[0]", "[1]"]);
+        assert_eq!(elems[1].evaluate.as_deref(), Some("zones[1]"));
+        let second = d.children(&elems[1]);
+        assert_eq!(named(&second, "radius").value, "7");
+        assert_eq!(
+            named(&second, "radius").evaluate.as_deref(),
+            Some("zones[1].radius")
+        );
+
+        let one = d.children(named(&globals, "one"));
+        assert_eq!(named(&one, "radius").value, "4");
+    }
+}
+
+#[test]
+fn arrays_of_structs_evaluate_by_element_and_field() {
+    let mut d = start(ZONES, test("regions"), &[11]);
+    d.stop().expect("a stop on line 11");
+    assert_eq!(d.eval("zones[1].radius"), "7");
+    assert_eq!(d.eval("zones[0].radius + one.radius"), "9");
+    assert_eq!(d.eval("local_zones[0].radius"), "5");
+    assert_eq!(d.eval("zones[5].radius"), "null");
+    let whole = d.eval("zones");
+    assert!(whole.contains("name an element's field"), "{whole}");
+    assert!(whole.contains("zones[0].center"), "{whole}");
+    let one = d.eval("one");
+    assert!(one.contains("is a struct"), "{one}");
+}
+
+#[test]
+fn a_local_array_of_structs_lists_its_elements() {
+    let mut d = start(ZONES, test("regions"), &[11]);
+    let s = d.stop().expect("a stop on line 11");
+    let locals = d.scope(s.thread, "Locals");
+    let l = named(&locals, "local_zones");
+    assert_eq!(l.value, "[Zone] (2 elements)", "{locals:?}");
+    let elems = d.children(l);
+    let first = d.children(&elems[0]);
+    assert_eq!(named(&first, "radius").value, "5");
+}

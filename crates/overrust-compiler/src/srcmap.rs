@@ -40,12 +40,15 @@ pub struct SourceLines {
     lines: Vec<(u32, u32)>,
     /// Frames and their parents (the call each was inlined into).
     frames: Vec<(Frame, Option<u32>)>,
+    /// The origin (index into `Compilation::origins`) of each frame.
+    origin: Vec<u32>,
 }
 
 impl SourceLines {
     pub fn new(c: &Compilation, sm: &SourceMap) -> SourceLines {
         let mut renum = vec![None; c.origins.len()];
         let mut frames = Vec::new();
+        let mut origin = Vec::new();
         for (i, o) in c.origins.iter().enumerate() {
             let Some(id) = sm.lookup(o.span.lo) else {
                 continue;
@@ -61,6 +64,7 @@ impl SourceLines {
                 .index()
                 .and_then(|p| renum.get(p).copied().flatten());
             renum[i] = Some(frames.len() as u32);
+            origin.push(i as u32);
             frames.push((
                 Frame {
                     file: f.name.clone(),
@@ -76,7 +80,11 @@ impl SourceLines {
             .filter_map(|&(l, s)| Some((l, renum.get(s.index()?).copied().flatten()?)))
             .collect();
         lines.sort_by_key(|&(l, _)| l);
-        SourceLines { lines, frames }
+        SourceLines {
+            lines,
+            frames,
+            origin,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -94,6 +102,22 @@ impl SourceLines {
         while let Some(i) = at {
             let (f, parent) = &self.frames[i as usize];
             out.push(f);
+            at = *parent;
+        }
+        out
+    }
+
+    /// [`Self::chain`], with each frame's origin (an index into
+    /// `Compilation::origins`).
+    pub fn chain_origins(&self, line: u32) -> Vec<(&Frame, usize)> {
+        let Ok(k) = self.lines.binary_search_by_key(&line, |&(l, _)| l) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        let mut at = Some(self.lines[k].1);
+        while let Some(i) = at {
+            let (f, parent) = &self.frames[i as usize];
+            out.push((f, self.origin[i as usize] as usize));
             at = *parent;
         }
         out

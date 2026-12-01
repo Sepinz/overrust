@@ -417,7 +417,10 @@ fn format_text(text: &str, args: &[Value]) -> String {
     out
 }
 
-impl Sim<'_> {
+impl<const OBS: bool> Sim<'_, OBS>
+where
+    Self: super::debug::Hooks,
+{
     pub(crate) fn eval(&mut self, id: ExprId, ev: Option<u8>) -> Value {
         self.count_value();
         let prog = self.prog;

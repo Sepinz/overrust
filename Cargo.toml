@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/overrust-syntax", "crates/overrust-catalog", "crates/overrust-workshop", "crates/overrust-compiler", "crates/overrust-cli", "crates/overrust-lsp"]
+members = ["crates/overrust-syntax", "crates/overrust-catalog", "crates/overrust-workshop", "crates/overrust-compiler", "crates/overrust-cli", "crates/overrust-lsp", "crates/overrust-debug"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Sepinz/overrust"
@@ -15,6 +15,7 @@ overrust-catalog = { path = "crates/overrust-catalog" }
 overrust-workshop = { path = "crates/overrust-workshop" }
 overrust-compiler = { path = "crates/overrust-compiler" }
 overrust-lsp = { path = "crates/overrust-lsp" }
+overrust-debug = { path = "crates/overrust-debug" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

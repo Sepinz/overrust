@@ -186,10 +186,13 @@ impl<'a> Lowerer<'a> {
                 }
                 let locals = self.locals.len();
                 let rules = self.rules.len();
+                let vis = (self.vis.len(), self.vis_at.len());
                 self.lower_test(item);
                 // Checked, not kept.
                 self.rules.truncate(rules);
                 self.locals.truncate(locals);
+                self.vis.truncate(vis.0);
+                self.vis_at.truncate(vis.1);
             }
             return;
         };

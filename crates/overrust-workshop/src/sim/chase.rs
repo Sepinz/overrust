@@ -69,7 +69,10 @@ impl Chase {
     }
 }
 
-impl<'p> Sim<'p> {
+impl<'p, const OBS: bool> Sim<'p, OBS>
+where
+    Self: super::debug::Hooks,
+{
     fn chased(&self, c: &Chase) -> Value {
         match &c.player {
             Some(p) => self.player_var(p, c.var),

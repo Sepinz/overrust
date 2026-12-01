@@ -856,7 +856,7 @@ impl<'a> Lowerer<'a> {
         let r = self.expr(*body, None);
         self.in_condition = saved;
         // Closure scopes hold no locals; drop without touching live ranges.
-        self.scopes.pop();
+        self.drop_scope();
         self.lambda_depth -= 1;
         r
     }
@@ -1068,7 +1068,7 @@ impl<'a> Lowerer<'a> {
         let body_emits = expr_fn && self.fn_emits(fi);
         let body_closure = expr_fn && self.lambda_depth > 0 && self.fn_has_closure(fi);
         // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
-        let saved_scopes = std::mem::take(&mut self.scopes);
+        let saved_scopes = self.take_scopes();
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
         let saved_impl = std::mem::replace(&mut self.cur_impl, self.fns[fi].of_struct);
         self.push_scope();
@@ -1188,7 +1188,7 @@ impl<'a> Lowerer<'a> {
                 let last = i + 1 == stmts.len();
                 // A tail value is lowered here, not by `stmt`: it comes
                 // from this statement too.
-                let at = self.b.prog.origin(s.span, self.frame);
+                let at = self.origin_at(s.span);
                 let outer = std::mem::replace(&mut self.cur_src, at);
                 match &s.kind {
                     overrust_syntax::ast::StmtKind::Expr(e) if last && ret_ty.is_some() => {
@@ -1232,7 +1232,7 @@ impl<'a> Lowerer<'a> {
         self.frame = saved_frame;
         // Close the callee scope (ends parameter live ranges).
         self.pop_scope();
-        self.scopes = saved_scopes;
+        self.put_scopes(saved_scopes);
         self.loop_depth = saved_loop;
         self.cur_impl = saved_impl;
         Some(result)
@@ -1356,7 +1356,7 @@ impl<'a> Lowerer<'a> {
         let mut ends_with_value = false;
         for (i, s) in stmts.iter().enumerate() {
             let last = i + 1 == stmts.len();
-            let at = self.b.prog.origin(s.span, self.frame);
+            let at = self.origin_at(s.span);
             let outer = std::mem::replace(&mut self.cur_src, at);
             let tail = match &s.kind {
                 StmtKind::Expr(e) if last && ret_ty.is_some() => Some(self.val(*e, ret_ty)),

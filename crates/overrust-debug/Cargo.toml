@@ -1,0 +1,16 @@
+[package]
+name = "overrust-debug"
+description = "Source-level debugger for OverRust programs, over the Workshop simulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+overrust-syntax.workspace = true
+overrust-catalog.workspace = true
+overrust-workshop.workspace = true
+overrust-compiler.workspace = true
+overrust-lsp.workspace = true
+
+[lints]
+workspace = true
