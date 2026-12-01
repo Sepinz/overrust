@@ -177,10 +177,10 @@ impl<'a> Lowerer<'a> {
                 }
             };
         }
-        if let Some(r) = self.items.get(&ident.sym).copied() {
+        if let Some(r) = self.item(&ident).copied() {
             self.note_item(ident.span, r);
         }
-        match self.items.get(&ident.sym).copied() {
+        match self.item(&ident).copied() {
             Some(ItemRef::Global(i)) => {
                 let g = &self.globals[i as usize];
                 let (idx, ty) = (g.idx, g.ty);
@@ -250,7 +250,7 @@ impl<'a> Lowerer<'a> {
         for s in self.scopes.iter().flatten() {
             cands.push(self.name(s.0).to_string());
         }
-        for k in self.items.keys() {
+        for (_, k) in self.items.keys() {
             cands.push(self.name(*k).to_string());
         }
         for v in &self.cat.values {
@@ -295,7 +295,7 @@ impl<'a> Lowerer<'a> {
         let en_name = self.name(en.sym).to_string();
         let var_name = self.name(var.sym).to_string();
         // User enum
-        if let Some(ItemRef::Enum(ei)) = self.items.get(&en.sym).copied() {
+        if let Some(ItemRef::Enum(ei)) = self.item(&en).copied() {
             self.note_item(en.span, ItemRef::Enum(ei));
             let ue = &self.enums[ei as usize];
             if let Some((_, v)) = ue.variants.iter().find(|(s, _)| *s == var.sym) {
@@ -660,13 +660,13 @@ impl<'a> Lowerer<'a> {
             return (self.leaf_read(&l), ft);
         }
         // A struct-typed player variable of a player.
-        if let Some(ItemRef::StructVar(k)) = self.items.get(&field.sym).copied() {
+        if let Some(ItemRef::StructVar(k)) = self.item(&field).copied() {
             let t = self.struct_vars[k as usize].ty;
             self.expr(base, Some(Type::PLAYER));
             return self.not_scalar(t, span);
         }
         // Player variable on a player expression.
-        if let Some(ItemRef::Player(pi)) = self.items.get(&field.sym).copied() {
+        if let Some(ItemRef::Player(pi)) = self.item(&field).copied() {
             let (b, bt) = self.expr(base, Some(Type::PLAYER));
             if !(Type::PLAYER.accepts(bt)) {
                 let s = self.ty_str(bt);

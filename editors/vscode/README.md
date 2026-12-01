@@ -26,7 +26,7 @@ for the Overwatch Workshop.
   --simulate` for the file.
 
 **OverPy projects** (`.opy`) get OverRust's diagnostics as you type too,
-and the three commands work on them. Open any file of the project: a
+and the commands work on them. Open any file of the project: a
 file with `#!mainFile` is checked as part of its main file. Hover,
 completion and the other features are for OverRust files only. If the
 OverPy extension already reports errors for you, turn `overrust.overpy`
@@ -49,7 +49,7 @@ set to it):
 cd editors/vscode
 npm install
 npx @vscode/vsce package
-code --install-extension overrust-0.2.0.vsix
+code --install-extension overrust-0.7.0.vsix
 ```
 
 A copy of the binary in `editors/vscode/bin/` before packaging is

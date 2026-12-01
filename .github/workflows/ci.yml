@@ -30,6 +30,9 @@ jobs:
       - run: cargo test --workspace
       # Element counts and simulated work must not get worse.
       - run: cargo test --release -p overrust-compiler --test perf_baseline
+      # docs/std.md is generated from the standard library's sources.
+      - if: runner.os == 'Linux'
+        run: python3 bench/std_doc.py --check
 
   msrv:
     name: build with Rust 1.88

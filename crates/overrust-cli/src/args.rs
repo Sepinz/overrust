@@ -59,6 +59,8 @@ pub(crate) struct Args {
     pub(crate) junit: Option<PathBuf>,
     /// `--deny LEVEL`: `analyze` fails on a finding this sure or surer.
     pub(crate) deny: Option<overrust_workshop::analysis::Confidence>,
+    /// `--locked` and `--offline`, for a program in a project.
+    pub(crate) flags: crate::project::Flags,
 }
 
 #[derive(Debug)]
@@ -100,6 +102,8 @@ pub(crate) enum Parsed {
     Trace(Box<crate::debugging::TraceArgs>),
     /// `overrust mcp`: tools for AI agents.
     Mcp,
+    /// `new`, `add`, `remove`, `update`, `fetch` or `tree`.
+    Pkg(crate::pkgcmd::PkgCmd, crate::project::Flags),
 }
 
 /// The help of a command the parser knows.
@@ -146,11 +150,7 @@ fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
             "-h" | "--help" => return Ok(cmd_help("compare")),
             "--seconds" => {
                 let s = it.next().ok_or("`--seconds` needs a number")?;
-                seconds = s
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|n| n.is_finite() && *n > 0.0)
-                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{s}`"))?;
+                seconds = seconds_arg(&s)?;
             }
             "--scenario" => {
                 let s = it.next().ok_or("`--scenario` needs a list of names")?;
@@ -226,6 +226,23 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         let migrate = it.next().is_some_and(|a| a == "migrate");
         return parse_decompile(it, migrate);
     }
+    if let Some(c) = it
+        .peek()
+        .filter(|a| {
+            matches!(
+                a.as_str(),
+                "new" | "add" | "remove" | "update" | "fetch" | "tree"
+            )
+        })
+        .cloned()
+    {
+        it.next();
+        if it.peek().is_some_and(|a| a == "-h" || a == "--help") {
+            return Ok(cmd_help(&c));
+        }
+        let (cmd, flags) = crate::pkgcmd::parse(&c, it)?;
+        return Ok(Parsed::Pkg(cmd, flags));
+    }
     if it.peek().is_some_and(|a| a == "compare") {
         it.next();
         return parse_compare(it);
@@ -261,6 +278,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut ignored = false;
     let mut junit = None;
     let mut deny = None;
+    let mut flags = crate::project::Flags::default();
     let mut simulate = false;
     let mut seconds_set = false;
     let mut help = false;
@@ -270,6 +288,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         match a.as_str() {
             "-h" | "--help" => help = true,
             "-V" | "--version" => return Ok(Parsed::Version),
+            "--locked" => flags.locked = true,
+            "--offline" => flags.offline = true,
             "-o" | "--output" => {
                 let o = it.next().ok_or("`-o` needs a file name")?;
                 // `-o -` is standard output, as without `-o`.
@@ -318,11 +338,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             }
             "--seconds" => {
                 let v = it.next().ok_or("`--seconds` needs a number")?;
-                seconds = v
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|s| *s > 0.0 && s.is_finite())
-                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
+                seconds = seconds_arg(&v)?;
                 seconds_set = true;
                 only.push((
                     "--seconds",
@@ -374,7 +390,19 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             }
             "--no-analysis" => {
                 opts.analysis = overrust_compiler::analysis::Level::Off;
-                only.push(("--no-analysis", &[Command::Compile, Command::Check]));
+                // `analyze` is the analysis: only it refuses the option.
+                only.push((
+                    "--no-analysis",
+                    &[
+                        Command::Compile,
+                        Command::Check,
+                        Command::Stats,
+                        Command::Simulate,
+                        Command::Cost,
+                        Command::Explain,
+                        Command::Test,
+                    ],
+                ));
             }
             "--all" => {
                 opts.analysis = overrust_compiler::analysis::Level::All;
@@ -462,7 +490,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             cmd.name()
         ));
     }
-    let input = input.ok_or_else(|| format!("`{}` needs a file (or `-` for stdin)", cmd.name()))?;
+    // Without a file: the project around the current folder.
+    let input = input.unwrap_or_else(|| PathBuf::from("."));
     if cmd == Command::Analyze {
         opts.stretches = true;
         if !seconds_set {
@@ -492,6 +521,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         ignored,
         junit,
         deny,
+        flags,
     }))
 }
 
@@ -508,12 +538,39 @@ fn passes_help() -> String {
     s
 }
 
+/// The longest simulation `--seconds` asks for: ten million ticks.
+pub(crate) const MAX_SECONDS: f64 = 160_000.0;
+
+/// A `--seconds` value: a positive number of at most [`MAX_SECONDS`].
+fn seconds_arg(v: &str) -> Result<f64, String> {
+    let n = v
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite() && *n > 0.0)
+        .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
+    if n > MAX_SECONDS {
+        return Err(format!(
+            "`--seconds` may be at most {MAX_SECONDS}, not `{v}`"
+        ));
+    }
+    Ok(n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn run(a: &[&str]) -> Result<Parsed, String> {
         parse_args(a.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn seconds_must_be_positive_and_bounded() {
+        assert_eq!(seconds_arg("2.5"), Ok(2.5));
+        assert!(seconds_arg("0").is_err());
+        assert!(seconds_arg("nan").is_err());
+        assert!(seconds_arg("1e300").unwrap_err().contains("at most 160000"));
+        const { assert!(MAX_SECONDS / overrust_workshop::sim::TICK <= 1e7 + 1.0) };
     }
 
     #[test]

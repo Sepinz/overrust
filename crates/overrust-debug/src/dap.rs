@@ -11,7 +11,7 @@ use crate::engine::{
 use crate::map::DebugMap;
 use crate::prepare::{Target, prepare};
 use crate::session::Session;
-use overrust_compiler::FsLoader;
+use overrust_compiler::{FileLoader, PackageInfo, PackageSource};
 use overrust_lsp::json::{Json, obj, parse};
 use overrust_lsp::server::read_message;
 use overrust_workshop::sim::debug::VarRef;
@@ -81,10 +81,36 @@ struct Adapter {
     started: bool,
     /// The last exception stop: (id, label, message).
     exception: Arc<Mutex<Option<(String, String, String)>>>,
+    /// Finds the program's packages; without it, programs have none.
+    packages: Option<PackageSource>,
+}
+
+/// Reads files from disk and lists the packages it was given.
+struct Loader(Vec<PackageInfo>, Vec<String>);
+
+impl FileLoader for Loader {
+    fn load(&self, path: &std::path::Path) -> io::Result<String> {
+        std::fs::read_to_string(path)
+    }
+    fn packages(&self) -> Vec<PackageInfo> {
+        self.0.clone()
+    }
+    fn root_deps(&self) -> Vec<String> {
+        self.1.clone()
+    }
 }
 
 /// Serves one debugging session; returns when the client disconnects.
 pub fn serve(input: impl BufRead, output: impl Write + Send + 'static) -> io::Result<()> {
+    serve_with(input, output, None)
+}
+
+/// [`serve`], with a way to find the program's packages.
+pub fn serve_with(
+    input: impl BufRead,
+    output: impl Write + Send + 'static,
+    packages: Option<PackageSource>,
+) -> io::Result<()> {
     let mut input = input;
     let mut a = Adapter {
         out: Out(Arc::new(Mutex::new((Box::new(output), 0)))),
@@ -95,6 +121,7 @@ pub fn serve(input: impl BufRead, output: impl Write + Send + 'static) -> io::Re
         configured: false,
         started: false,
         exception: Arc::new(Mutex::new(None)),
+        packages,
     };
     while let Some(text) = read_message(&mut input)? {
         let Ok(req) = parse(&text) else {
@@ -248,7 +275,11 @@ impl Adapter {
             stop_on_entry: args.get("stopOnEntry").as_bool().unwrap_or(false),
             optimize: args.get("optimize").as_bool().unwrap_or(true),
         };
-        let prepared = prepare(&program, text, &FsLoader, &target)?;
+        let (pkgs, deps) = match &self.packages {
+            Some(f) => f(std::path::Path::new(&program))?,
+            None => (Vec::new(), Vec::new()),
+        };
+        let prepared = prepare(&program, text, &Loader(pkgs, deps), &target)?;
         for w in &prepared.warnings {
             self.out.event(
                 "output",

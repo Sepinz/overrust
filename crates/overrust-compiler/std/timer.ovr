@@ -1,0 +1,140 @@
+//! Timers that cost nothing while they run.
+//!
+//! A timer stores the moment it ends, not the time left, so no rule has
+//! to count it down: `remaining()` is worked out when it is read. Declare
+//! the variable yourself, where you need it:
+//!
+//! ```
+//! use std::timer::Cooldown;
+//! player dash: Cooldown = Cooldown::ready();
+//! rule "Dash" on each_player when is_button_held(event_player(), Button::Ability1) && dash.is_ready() {
+//!     dash.start(6);
+//! }
+//! ```
+//!
+//! A condition that reads one (`dash.is_ready()`) reads the match clock,
+//! which changes every tick, so the game checks it every tick: cheap, but
+//! not free. Read it after something else that rules a player out first.
+
+/// A countdown: running until its end, then done.
+pub struct Countdown {
+    end: Number,
+}
+
+impl Countdown {
+    /// A countdown that has already ended.
+    pub fn done() -> Self {
+        Countdown { end: 0 }
+    }
+    /// A countdown that ends `seconds` from now.
+    pub fn of(seconds: Number) -> Self {
+        Countdown { end: total_time_elapsed() + seconds }
+    }
+    /// Starts it again: it ends `seconds` from now.
+    pub fn start(&mut self, seconds: Number) {
+        self.end = total_time_elapsed() + seconds;
+    }
+    /// Ends it now.
+    pub fn stop(&mut self) {
+        self.end = 0;
+    }
+    /// Seconds until it ends; 0 once it has.
+    pub fn remaining(&self) -> Number {
+        max(0, self.end - total_time_elapsed())
+    }
+    /// Whole seconds until it ends, rounded up, for showing: 3, 2, 1, 0.
+    pub fn seconds_left(&self) -> Number {
+        round_to_integer(max(0, self.end - total_time_elapsed()), Rounding::Up)
+    }
+    /// Whether it is still running.
+    pub fn is_running(&self) -> Bool {
+        total_time_elapsed() < self.end
+    }
+    /// Whether it has ended.
+    pub fn is_done(&self) -> Bool {
+        total_time_elapsed() >= self.end
+    }
+    /// Adds `seconds` to a running countdown (subtracts, if negative).
+    pub fn extend(&mut self, seconds: Number) {
+        self.end += seconds;
+    }
+    /// Shows `label` and the whole seconds left to everyone, at the top of
+    /// the screen, for as long as the match lasts. It reads the countdown
+    /// itself, so it follows every `start`, `stop` and `extend`, and the
+    /// match clock does the counting: no rule runs each second.
+    pub fn show(&self, label: String) {
+        create_hud_text(
+            visible_to: all_players(Team::AllTeams),
+            header: format!("{} {}", label, round_to_integer(max(0, self.end - total_time_elapsed()), Rounding::Up)),
+            location: HudLocation::Top,
+            reevaluation: HudReevaluation::VisibleToAndString,
+        );
+    }
+}
+
+/// An ability cooldown: ready, or cooling down until a moment.
+pub struct Cooldown {
+    until: Number,
+}
+
+impl Cooldown {
+    /// A cooldown that is ready now.
+    pub fn ready() -> Self {
+        Cooldown { until: 0 }
+    }
+    /// Uses it: ready again `seconds` from now.
+    pub fn start(&mut self, seconds: Number) {
+        self.until = total_time_elapsed() + seconds;
+    }
+    /// Makes it ready now.
+    pub fn reset(&mut self) {
+        self.until = 0;
+    }
+    /// Whether it is ready.
+    pub fn is_ready(&self) -> Bool {
+        total_time_elapsed() >= self.until
+    }
+    /// Seconds until it is ready; 0 when it is.
+    pub fn remaining(&self) -> Number {
+        max(0, self.until - total_time_elapsed())
+    }
+    /// How much of the cooldown is left as a fraction of `seconds` (1 just
+    /// used, 0 ready): for a progress bar.
+    pub fn fraction(&self, seconds: Number) -> Number {
+        max(0, self.until - total_time_elapsed()) / seconds
+    }
+    /// A progress bar on the left of the event player's screen, full when
+    /// the cooldown is ready and refilling over `seconds` after it is
+    /// used. For a player cooldown: call it once per player, on the
+    /// variable itself, from an `on each_player` rule
+    /// (`rule "Bars" on each_player { dash.show_bar("Dash", 6); }`).
+    pub fn show_bar(&self, label: String, seconds: Number) {
+        create_progress_bar_hud_text(
+            visible_to: event_player(),
+            value: 100 - min(100, max(0, self.until - total_time_elapsed()) * 100 / seconds),
+            text: label,
+            location: HudLocation::Left,
+            reevaluation: ProgressBarHudReevaluation::VisibleToValuesAndColor,
+        );
+    }
+}
+
+/// A stopwatch: the time since it was started.
+pub struct Stopwatch {
+    start: Number,
+}
+
+impl Stopwatch {
+    /// A stopwatch started now.
+    pub fn started() -> Self {
+        Stopwatch { start: total_time_elapsed() }
+    }
+    /// Starts it again from 0.
+    pub fn restart(&mut self) {
+        self.start = total_time_elapsed();
+    }
+    /// Seconds since it was started.
+    pub fn elapsed(&self) -> Number {
+        total_time_elapsed() - self.start
+    }
+}

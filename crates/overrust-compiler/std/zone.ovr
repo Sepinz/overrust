@@ -1,0 +1,64 @@
+//! Areas on the map: circles and boxes, and who is inside them.
+//!
+//! ```
+//! use std::zone::Circle;
+//! global point: Circle = Circle::at(vector(0, 0, 0), 8);
+//! rule "Contest" when point.held_by_one() { ... }
+//! ```
+
+/// A circle on the ground: who stands within `radius` of `center`.
+pub struct Circle {
+    center: Vector,
+    radius: Number,
+}
+
+impl Circle {
+    /// The circle of `radius` around `center`.
+    pub fn at(center: Vector, radius: Number) -> Self {
+        Circle { center, radius }
+    }
+    /// Whether `p` is inside.
+    pub fn contains(&self, p: Player) -> Bool {
+        distance_between(position_of(p), self.center) <= self.radius
+    }
+    /// The living players of `team` inside.
+    pub fn players(&self, team: Team) -> Array<Player> {
+        all_living_players(team).filter(|q| distance_between(position_of(q), self.center) <= self.radius)
+    }
+    /// How many living players of `team` are inside.
+    pub fn holders(&self, team: Team) -> Number {
+        count_of(all_living_players(team).filter(|q| distance_between(position_of(q), self.center) <= self.radius))
+    }
+    /// Whether exactly one team has living players inside.
+    pub fn held_by_one(&self) -> Bool {
+        (self.holders(Team::Team1) > 0) != (self.holders(Team::Team2) > 0)
+    }
+    /// Draws it for everyone, in `color`; the ring follows the circle.
+    pub fn show(&self, color: Color) {
+        create_effect(all_players(Team::AllTeams), Effect::Ring, color, self.center, self.radius);
+    }
+}
+
+/// A box with opposite corners `lo` and `hi`.
+pub struct Box {
+    lo: Vector,
+    hi: Vector,
+}
+
+impl Box {
+    /// The box between two corners, in any order.
+    pub fn between(a: Vector, b: Vector) -> Self {
+        Box {
+            lo: vector(min(a.x, b.x), min(a.y, b.y), min(a.z, b.z)),
+            hi: vector(max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)),
+        }
+    }
+    /// Whether `p` stands inside.
+    pub fn contains(&self, p: Player) -> Bool {
+        std::vec::in_box(position_of(p), self.lo, self.hi)
+    }
+    /// The living players of `team` inside.
+    pub fn players(&self, team: Team) -> Array<Player> {
+        all_living_players(team).filter(|q| std::vec::in_box(position_of(q), self.lo, self.hi))
+    }
+}

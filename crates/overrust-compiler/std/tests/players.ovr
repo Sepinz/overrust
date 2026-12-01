@@ -1,0 +1,26 @@
+//! std::players, with players placed by `teleport`, which the simulator
+//! models.
+use std::players::*;
+
+#[test(players: 4)]
+fn enemies_allies_and_health() {
+    let a = players_in_slot(0, Team::Team1);
+    let ally = players_in_slot(1, Team::Team1);
+    let near = players_in_slot(0, Team::Team2);
+    let far = players_in_slot(1, Team::Team2);
+    teleport(a, vector(0, 0, 0));
+    teleport(ally, vector(2, 0, 0));
+    teleport(near, vector(3, 0, 0));
+    teleport(far, vector(100, 0, 0));
+    wait(0.1);
+    assert_eq(count_of(living_enemies(a)), 2);
+    assert_eq(count_of(living_allies(a)), 1);
+    assert_eq(count_of(enemies_near(a, 10)), 1);
+    assert_eq(enemies_near(a, 10)[0], near);
+    assert_eq(count_of(allies_near(a, 10)), 1);
+    assert_eq(health_percent(a), 100);
+    assert(!last_alive(a));
+    kill(ally, near);
+    wait(0.1);
+    assert(last_alive(a));
+}

@@ -144,7 +144,7 @@ impl<'a> Lowerer<'a> {
     /// Whether a written type names a struct (or an array of one).
     pub(crate) fn names_struct(&self, t: &overrust_syntax::ast::Type) -> bool {
         match &t.kind {
-            TypeKind::Named(id) => matches!(self.items.get(&id.sym), Some(ItemRef::Struct(_))),
+            TypeKind::Named(id) => matches!(self.item(id), Some(ItemRef::Struct(_))),
             TypeKind::Array(inner) => self.names_struct(inner),
         }
     }
@@ -230,7 +230,7 @@ impl<'a> Lowerer<'a> {
             let ItemKind::Impl { ty, items } = &item.kind else {
                 continue;
             };
-            let si = match self.items.get(&ty.sym).copied() {
+            let si = match self.item(ty).copied() {
                 Some(ItemRef::Struct(si)) => si,
                 other => {
                     let n = self.name(ty.sym).to_string();
@@ -358,8 +358,12 @@ impl<'a> Lowerer<'a> {
                 }
                 used[*next] = true;
                 let idx = VarIdx(*next as u16);
-                let name = self.leaf_var_name(d.name.sym, &path, k);
-                if let Some(prev) = self.items.get(&name).copied()
+                let base = self.workshop_name(d.name);
+                let name = self.leaf_var_name(base, &path, k);
+                if let Some(prev) = self
+                    .items
+                    .get(&(self.ast.packages.of(d.name.span), name))
+                    .copied()
                     && !matches!(prev, ItemRef::StructVar(_))
                 {
                     let n = self.name(name).to_string();
@@ -474,7 +478,7 @@ impl<'a> Lowerer<'a> {
                 if let Some(t) = builtin_type(n) {
                     return Some(t);
                 }
-                match self.items.get(&id.sym) {
+                match self.item(id) {
                     Some(ItemRef::Struct(s)) => Some(Type::of(Base::Struct(*s))),
                     Some(ItemRef::Enum(e)) => Some(Type::of(Base::Enum(*e))),
                     _ if n == "Self" => self_ty.map(|s| Type::of(Base::Struct(s))),
@@ -498,18 +502,18 @@ impl<'a> Lowerer<'a> {
 
     pub(crate) fn peek_type(&self, e: AstExpr) -> Option<Type> {
         match &self.ast.expr(e).kind {
-            ExprKind::Struct { name, .. } => self.struct_named(name.sym),
+            ExprKind::Struct { name, .. } => self.struct_named(*name),
             ExprKind::Paren(x) => self.peek_type(*x),
             ExprKind::Cast { ty, .. } => self.quiet_type(ty, self.cur_impl),
             ExprKind::Name(id) => match self.lookup(id.sym) {
                 Some(b) => Some(self.binding_type(b)),
-                None => match self.items.get(&id.sym) {
+                None => match self.item(id) {
                     Some(ItemRef::StructVar(k)) => Some(self.struct_vars[*k as usize].ty),
                     _ => None,
                 },
             },
             ExprKind::Field { base, field } => {
-                if let Some(ItemRef::StructVar(k)) = self.items.get(&field.sym)
+                if let Some(ItemRef::StructVar(k)) = self.item(field)
                     && !self.struct_vars[*k as usize].global
                     && self.peek_struct(*base).is_none()
                 {
@@ -527,12 +531,10 @@ impl<'a> Lowerer<'a> {
                 (bt.depth > 0).then(|| bt.elem())
             }
             ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
-                ExprKind::Name(id) if self.lookup(id.sym).is_none() => {
-                    match self.items.get(&id.sym) {
-                        Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
-                        _ => None,
-                    }
-                }
+                ExprKind::Name(id) if self.lookup(id.sym).is_none() => match self.item(id) {
+                    Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
+                    _ => None,
+                },
                 ExprKind::Path(segs) => self.fn_ret_type(self.path_fn(segs)?),
                 _ => None,
             },
@@ -543,7 +545,7 @@ impl<'a> Lowerer<'a> {
                     let fi = self.method_of(rt, method.sym)?;
                     return self.fn_ret_type(fi);
                 }
-                match self.items.get(&method.sym) {
+                match self.item(method) {
                     Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
                     _ => None,
                 }
@@ -557,10 +559,10 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    fn struct_named(&self, sym: Sym) -> Option<Type> {
-        match self.items.get(&sym) {
+    fn struct_named(&self, id: Ident) -> Option<Type> {
+        match self.item(&id) {
             Some(ItemRef::Struct(s)) => Some(Type::of(Base::Struct(*s))),
-            _ if self.name(sym) == "Self" => self.cur_impl.map(|s| Type::of(Base::Struct(s))),
+            _ if self.name(id.sym) == "Self" => self.cur_impl.map(|s| Type::of(Base::Struct(s))),
             _ => None,
         }
     }
@@ -666,6 +668,9 @@ impl<'a> Lowerer<'a> {
             return true;
         }
         match self.b.get(e) {
+            // The rule's event player is the same for the whole run of the
+            // rule, and of any subroutine it calls.
+            Expr::Value(f, a) => *f == self.sp.event_player && a.is_empty(),
             Expr::Global(v) => v.0 >= VIRTUAL_BASE && v.0 != u16::MAX,
             Expr::Player(p, v) => {
                 v.0 >= VIRTUAL_BASE
@@ -760,7 +765,7 @@ impl<'a> Lowerer<'a> {
             }
             ExprKind::Name(id) => self.agg_name(*id, expected, e),
             ExprKind::Field { base, field } => {
-                if let Some(ItemRef::StructVar(k)) = self.items.get(&field.sym).copied()
+                if let Some(ItemRef::StructVar(k)) = self.item(field).copied()
                     && !self.struct_vars[k as usize].global
                     && self.peek_struct(*base).is_none()
                 {
@@ -897,7 +902,7 @@ impl<'a> Lowerer<'a> {
                 let ab = &self.agg_binds[a as usize];
                 return Some((ab.ty, ab.leaves.clone()));
             }
-        } else if let Some(ItemRef::StructVar(k)) = self.items.get(&id.sym).copied() {
+        } else if let Some(ItemRef::StructVar(k)) = self.item(&id).copied() {
             self.note_item(id.span, ItemRef::StructVar(k));
             if self.struct_vars[k as usize].global {
                 return Some(self.struct_var_leaves(k, None));
@@ -1020,7 +1025,7 @@ impl<'a> Lowerer<'a> {
         base: Option<AstExpr>,
         span: Span,
     ) -> Option<(Type, Vec<Leaf>)> {
-        let Some(ty) = self.struct_named(name.sym) else {
+        let Some(ty) = self.struct_named(name) else {
             let n = self.name(name.sym).to_string();
             let cands: Vec<String> = self
                 .structs
@@ -1269,7 +1274,7 @@ impl<'a> Lowerer<'a> {
                         .collect();
                     return Some((ty, places));
                 }
-                match self.items.get(&id.sym).copied() {
+                match self.item(id).copied() {
                     Some(ItemRef::StructVar(k)) => {
                         self.note_item(id.span, ItemRef::StructVar(k));
                         let p = if self.struct_vars[k as usize].global {
@@ -1296,7 +1301,7 @@ impl<'a> Lowerer<'a> {
                 }
             }
             ExprKind::Field { base, field } => {
-                if let Some(ItemRef::StructVar(k)) = self.items.get(&field.sym).copied()
+                if let Some(ItemRef::StructVar(k)) = self.item(field).copied()
                     && !self.struct_vars[k as usize].global
                     && self.peek_struct(*base).is_none()
                 {

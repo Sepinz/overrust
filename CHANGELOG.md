@@ -29,6 +29,64 @@ version may change the language.
   with "nested too deeply for the browser" instead of an empty error.
   The command-line tool compiles such programs.
 
+## [0.7.0] - Unreleased
+
+Packages, a standard library and reusable gameplay code.
+
+### Packages
+
+* A package is a folder with `overrust.toml`. Dependencies come from Git
+  (`https`, `ssh`) by `version`, `tag` or `rev`, or from a `path`. See
+  `docs/packages.md`.
+* Minimal version selection: a requirement is a minimum and the smallest
+  version that meets every requirement is chosen, so versions move only
+  when a manifest changes. One copy of each package; a requirement across
+  major versions, two pins or a cycle is an error naming the requirers.
+* `overrust.lock` records each Git package's commit and a SHA-256 hash of
+  its files, read from Git objects. Sorted, no timestamps: the same
+  manifests write the same bytes. Files that do not match are refused,
+  from the network and from the cache. A moved tag cannot change a locked
+  build. Each entry records the requirement it was resolved for, so a
+  changed requirement resolves again. A locked build reads the cache
+  without running Git (15 ms, as a single file).
+* New commands: `new`, `add`, `remove`, `update`, `fetch`, `tree`. Every
+  build command takes `--locked` (CI) and `--offline`, and works without
+  a file in a package folder.
+* Git runs with only https and ssh enabled and no prompts; packages with
+  symbolic links, submodules, escaping paths or over 16 MiB are refused.
+  There are no build scripts.
+* The package manager is a new crate, `overrust-pkg`, with no
+  dependencies: its own TOML subset, semver, SHA-256 (NIST vectors) and
+  resolver.
+
+### Language
+
+* `use kit::{a, b as c};`, `use kit::*;` and paths `kit::item` reach a
+  package's `pub` items. Each package has its own namespace; locals still
+  hide items. New errors E0510 to E0518.
+* A dependency costs only what the program reaches: unused variables,
+  subroutines and rules of dependencies are dropped. A package's rules
+  run once the program names the package. Its variables and subroutines
+  get its prefix in the Workshop (`kit_state`), its rules its name
+  (`kit: Tick`). `overrust tree` shows each package's elements, rules and
+  variables.
+* A library may not set lobby settings (E0516) or pin slots (E0517).
+
+### Standard library
+
+* `std::math`, `vec`, `players`, `timer`, `zone`, `round` and `hud`,
+  built into the compiler and loaded when named. std declares no
+  variables and no rules. Timers (`Countdown`, `Cooldown`, `Stopwatch`)
+  store a deadline, so no rule counts them down. Each module has tests
+  run in the simulator. Reference: `docs/std.md`.
+
+### Compiler
+
+* An inlined method no longer copies the event player into a variable to
+  keep its receiver (it saved one player variable per such call in
+  reevaluated HUDs).
+* The simulator evaluates `Opposite Team Of`.
+
 ## [0.6.0] - Unreleased
 
 ### OverPy compatibility
@@ -643,6 +701,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.7.0]: https://github.com/Sepinz/overrust/releases/tag/v0.7.0
 [0.6.0]: https://github.com/Sepinz/overrust/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Sepinz/overrust/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Sepinz/overrust/releases/tag/v0.4.0

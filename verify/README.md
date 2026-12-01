@@ -19,33 +19,29 @@ know anything about the Workshop.
 | `calls-observed.txt` | What the game showed for `calls.ow`. |
 | `limits.ow` | Limit checks L1 to L6, from `limits.ovr` (v0.4): the text and array limits and the counts the static analysis and `overrust test` rely on. Passed on 2026-12-01: the game keeps 128 texts and 1,000 array elements; see [Limit checks](#limit-checks-limitsow). |
 | `limits-observed.txt` | What the game showed for `limits.ow`. |
+| `strings-numbers.ow` | Checks A15 to A17 (v0.6), written by hand; see [Checks A15 and A16](#checks-a15-and-a16-strings-of-128-characters-32-bit-numbers). |
+| `hero-count.ow` | Check E1 (v0.6): an element count to read in the editor; see [Check E1](#check-e1-how-many-elements-hero-constants-count). |
+| `overpy-settings.ow` | Lobby settings translated from OverPy (`tests/overpy/settings.opy`), with the soft hyphen OverPy writes in "Blizzard" (v0.6). |
+| `hud-std.ow` | Checks G1 and G2 (v0.7: the `std::timer` and `std::hud` HUDs change on their own) and F1 (v0.4: how many times a `For` with a step of 0 runs), from `hud-std.ovr`. |
+| `GUIDE.md` | Every check still open, v0.1.1 to v0.7, in one sitting, with a results sheet. |
 
 A test keeps the `.ow` files in sync with their sources, so they are
 always current.
 
-## Everything in one sitting (about 15 minutes)
+## Everything in one sitting
 
-Every open question about the game is covered by these pastes, in this
-order. Each is explained below; only the first needs you to play.
+**[GUIDE.md](GUIDE.md)** lists every check still open, in one sitting of
+about 20 minutes, with which release each one blocks and a results sheet.
+Every paste in it has a settings block, so each one imports through
+**Settings** and replaces the one before.
 
-| # | Paste | What you do | What to record |
-|---|---|---|---|
-| 1 | `verify.ow` | start, step out of spawn, press Interact, wait 15 s | a screenshot |
-| 2 | `lone-else.ow` | start, wait 3 s | PASS / FAIL line, or the paste error |
-| 3 | `calibration/cal0.ow` … `cal5.ow` | paste only, read the editor's count | six numbers |
-| 4 | `runtime/runtime.ow` | start, stand still about 2 minutes | a screenshot |
-| 5 | `events.ow` | start, step out of spawn, press Interact, wait 30 s | a screenshot |
-| 6 | `calls.ow` | start, wait 15 s (no need to move) | a screenshot |
-| 7 | `limits.ow` | start, wait 20 s (no need to move) | a screenshot |
-| 8 | `strings-numbers.ow` | start, wait 2 s | two PASS / FAIL lines, the INFO lines (A17, P1, W0914), or the paste error |
-| 9 | `hero-count.ow` | paste only, read the editor's count | one number: 43 or 53 |
-
-Steps 1 to 4 were done on 2026-11-29 (results in `observed.txt` and
-`docs/STATUS.md`). The calibration matched the cost model exactly; the
-server-load run was too noisy to read most constructs. To paste
-`lone-else.ow` or a calibration file through Settings (rather than the
-Workshop editor), put the `settings { ... }` block of `verify.ow` in front
-of it: the import button appears only for text with settings.
+Done on 2026-11-29 (results in `observed.txt` and `docs/STATUS.md`):
+`verify.ow` (its earlier version), `lone-else.ow`, the calibration
+`calibration/cal0.ow` … `cal5.ow` (it matched the cost model exactly) and
+`runtime/runtime.ow` (too noisy to read most constructs; the v0.9 plan
+replaces it). To paste `lone-else.ow` or a calibration file through
+Settings, put the `settings { ... }` block of `verify.ow` in front of it:
+the import button appears only for text with settings.
 
 ## Limit checks (`limits.ow`)
 

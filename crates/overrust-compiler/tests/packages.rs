@@ -1,0 +1,372 @@
+//! Packages (v0.7): names across packages, `pub`, what a dependency costs,
+//! and that a program using a package behaves exactly like the same
+//! program written in one file.
+
+use overrust_compiler::{Compilation, MemLoader, Options, PackageInfo, compile, compile_str};
+use overrust_syntax::{Diagnostics, SourceMap};
+use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::scenario::by_name;
+use overrust_workshop::sim::{Outcome, simulate};
+use std::path::PathBuf;
+
+/// A dependency: its name, the packages it uses, and its files (the first
+/// is its entry).
+struct Dep<'a> {
+    name: &'a str,
+    deps: &'a [&'a str],
+    files: &'a [(&'a str, &'a str)],
+}
+
+fn build(main: &str, root_deps: &[&str], deps: &[Dep]) -> Compilation {
+    let mut loader = MemLoader::default();
+    for d in deps {
+        for (f, src) in d.files {
+            loader.files.push((
+                PathBuf::from(format!("deps/{}/{f}", d.name)),
+                src.to_string(),
+            ));
+        }
+        loader.packages.push(PackageInfo {
+            name: d.name.to_string(),
+            entry: PathBuf::from(format!("deps/{}/{}", d.name, d.files[0].0)),
+            deps: d.deps.iter().map(|s| s.to_string()).collect(),
+        });
+    }
+    loader.root_deps = root_deps.iter().map(|s| s.to_string()).collect();
+    let mut sm = SourceMap::new();
+    let root = sm.add("main.ovr", main);
+    compile(&mut sm, root, &loader, Options::default())
+}
+
+fn ok(c: &Compilation) -> &str {
+    let errs: Vec<String> = c
+        .diags
+        .list
+        .iter()
+        .map(|d| format!("{} {}", d.code, d.message))
+        .collect();
+    c.output
+        .as_deref()
+        .unwrap_or_else(|| panic!("did not compile: {errs:#?}"))
+}
+
+fn codes(c: &Compilation) -> Vec<&str> {
+    c.diags
+        .list
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code)
+        .collect()
+}
+
+const KIT: &str = r#"
+pub global state: Number = 0;
+global hidden: Number = 0;
+pub player score: Number = 0;
+pub enum Mode { Idle, Run }
+pub const STEP: Number = 2;
+
+/// Counts up by `STEP`; only `state` is touched.
+pub fn bump() {
+    state += STEP;
+}
+pub fn twice(x: Number) -> Number { helper(x) * 2 }
+fn helper(x: Number) -> Number { x + hidden }
+
+#[subroutine]
+pub fn announce(p: Player) {
+    small_message(p, "kit");
+}
+
+rule "Tick" {
+    loop {
+        wait(1);
+        hidden += 1;
+    }
+}
+"#;
+
+fn kit() -> Dep<'static> {
+    Dep {
+        name: "kit",
+        deps: &[],
+        files: &[("lib.ovr", KIT)],
+    }
+}
+
+#[test]
+fn a_dependency_s_items_are_reached_by_path_or_use_and_keep_their_own_names() {
+    let c = build(
+        r#"
+use kit::{bump, Mode};
+global state: Number = 5;
+fn helper(x: Number) -> Number { x - 1 }
+rule "main" {
+    bump();
+    kit::bump();
+    state = helper(kit::twice(1)) + kit::STEP;
+    if kit::state > 3 { state = Mode::Run as Number; }
+}
+"#,
+        &["kit"],
+        &[kit()],
+    );
+    let out = ok(&c);
+    // Both `state`s and both `helper`s exist side by side.
+    assert!(out.contains("Global.kit_state"), "{out}");
+    assert!(out.contains("Global.state = "), "{out}");
+    // The program's `helper` subtracts; kit's adds `hidden`.
+    assert!(out.contains("- 1"), "{out}");
+    // `use kit::...` names the package, so its rule runs, under its name.
+    assert!(out.contains("rule(\"kit: Tick\")"), "{out}");
+}
+
+#[test]
+fn only_pub_items_can_be_used_from_outside() {
+    let c = build("rule \"r\" { let x = kit::helper(1); }", &["kit"], &[kit()]);
+    assert_eq!(codes(&c), ["E0512"]);
+    let c = build(
+        "use kit::hidden;\nrule \"r\" { hidden = 1; }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(codes(&c), ["E0512"]);
+    let c = build("rule \"r\" { kit::bumpp(); }", &["kit"], &[kit()]);
+    assert_eq!(codes(&c), ["E0513"]);
+    assert!(c.diags.list[0].help.iter().any(|h| h.contains("kit::bump")));
+}
+
+#[test]
+fn a_package_the_program_does_not_depend_on_is_unknown() {
+    // `fx` exists, but the program's manifest does not list it.
+    let fx = Dep {
+        name: "fx",
+        deps: &[],
+        files: &[("lib.ovr", "pub fn f() -> Number { 1 }")],
+    };
+    let c = build(
+        "rule \"r\" { let x = fx::f(); }\nuse fx::f;",
+        &["kit"],
+        &[kit(), fx],
+    );
+    assert_eq!(codes(&c), ["E0510", "E0510"]);
+}
+
+#[test]
+fn a_program_without_dependencies_has_no_packages() {
+    let c = compile_str(
+        "main.ovr",
+        "rule \"r\" { kit::bump(); }",
+        Options::default(),
+    )
+    .0;
+    assert_eq!(codes(&c), ["E0510"]);
+}
+
+#[test]
+fn imports_may_not_hide_the_package_s_own_items() {
+    let c = build(
+        "use kit::bump;\nfn bump() {}\nrule \"r\" { bump(); }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(codes(&c), ["E0514"]);
+    let c = build(
+        "use kit::bump as go;\nfn bump() {}\nrule \"r\" { go(); bump(); }",
+        &["kit"],
+        &[kit()],
+    );
+    ok(&c);
+}
+
+#[test]
+fn a_dependency_costs_nothing_until_it_is_used() {
+    let alone = compile_str(
+        "main.ovr",
+        "global g: Number = 0;\nrule \"r\" { g = 1; }",
+        Options::default(),
+    )
+    .0;
+    let with = build(
+        "global g: Number = 0;\nrule \"r\" { g = 1; }",
+        &["kit"],
+        &[kit()],
+    );
+    assert_eq!(
+        ok(&with),
+        ok(&alone),
+        "an unused dependency changed the output"
+    );
+    assert_eq!(with.counts.elements, alone.counts.elements);
+}
+
+#[test]
+fn only_what_the_program_reaches_is_kept() {
+    // `twice` reads `hidden` through `helper`; `state`, `score` and the
+    // subroutine are never reached. The rule runs (the package is used).
+    let c = build(
+        "global g: Number = 0;\nrule \"r\" { g = kit::twice(3); }",
+        &["kit"],
+        &[kit()],
+    );
+    let out = ok(&c);
+    assert!(out.contains("kit_hidden"), "{out}");
+    for gone in ["kit_state", "kit_score", "kit_announce"] {
+        assert!(!out.contains(gone), "{gone} was kept:\n{out}");
+    }
+    // A subroutine is kept once something calls it.
+    let c = build(
+        "rule \"r\" on joined { kit::announce(event_player()); }",
+        &["kit"],
+        &[kit()],
+    );
+    assert!(ok(&c).contains("kit_announce"));
+}
+
+#[test]
+fn a_dependency_may_not_pin_slots_or_carry_settings() {
+    let bad = Dep {
+        name: "bad",
+        deps: &[],
+        files: &[(
+            "lib.ovr",
+            "#[index(3)] pub global x: Number = 0;\nsettings { }\n",
+        )],
+    };
+    let c = build("use bad::x;\nrule \"r\" { x = 1; }", &["bad"], &[bad]);
+    let mut got = codes(&c);
+    got.sort();
+    assert_eq!(got, ["E0516", "E0517"]);
+}
+
+#[test]
+fn packages_use_their_own_dependencies_and_files() {
+    let base = Dep {
+        name: "base",
+        deps: &[],
+        files: &[("lib.ovr", "pub fn one() -> Number { 1 }")],
+    };
+    let mid = Dep {
+        name: "mid",
+        deps: &["base"],
+        files: &[
+            (
+                "lib.ovr",
+                "mod more;\npub fn two() -> Number { base::one() + more() }",
+            ),
+            ("more.ovr", "fn more() -> Number { 1 }"),
+        ],
+    };
+    let c = build(
+        "global g: Number = 0;\nrule \"r\" { g = mid::two(); }",
+        &["mid"],
+        &[base, mid],
+    );
+    assert!(ok(&c).contains("Global.g = 2"), "{}", ok(&c));
+    // The program itself may not reach `base`: it does not depend on it.
+    let base = Dep {
+        name: "base",
+        deps: &[],
+        files: &[("lib.ovr", "pub fn one() -> Number { 1 }")],
+    };
+    let mid = Dep {
+        name: "mid",
+        deps: &["base"],
+        files: &[("lib.ovr", "pub fn two() -> Number { 2 }")],
+    };
+    let c = build(
+        "rule \"r\" { let x = base::one(); }",
+        &["mid"],
+        &[base, mid],
+    );
+    assert_eq!(codes(&c), ["E0510"]);
+}
+
+#[test]
+fn locals_still_shadow_imported_items() {
+    let c = build(
+        "use kit::STEP;\nglobal g: Number = 0;\nrule \"r\" { let STEP = 7; g = STEP; }",
+        &["kit"],
+        &[kit()],
+    );
+    assert!(ok(&c).contains("Global.g = 7"), "{}", ok(&c));
+}
+
+fn run(text: &str) -> Outcome {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    simulate(&p, &by_name("skirmish").unwrap().config(625))
+}
+
+/// The same mode as a package and as one file: the game sees the same
+/// actions at the same ticks, and the variables end with the same values.
+#[test]
+fn a_program_with_a_package_behaves_like_the_same_program_in_one_file() {
+    let lib = r#"
+pub global left: Number = 0;
+pub player hits: Number = 0;
+pub fn start(seconds: Number) { left = seconds; }
+pub fn running() -> Bool { left > 0 }
+pub fn hit(p: Player) { p.hits += 1; }
+rule "Countdown" {
+    loop {
+        wait(1);
+        if left > 0 { left -= 1; }
+    }
+}
+"#;
+    let packaged = build(
+        r#"
+use timer::{start, running, hit, hits};
+global rounds: Number = 0;
+rule "Begin" { start(3); }
+rule "Each" on joined {
+    hit(event_player());
+    if running() { rounds += event_player().hits; }
+}
+"#,
+        &["timer"],
+        &[Dep {
+            name: "timer",
+            deps: &[],
+            files: &[("lib.ovr", lib)],
+        }],
+    );
+    let flat = compile_str(
+        "main.ovr",
+        r#"
+global timer_left: Number = 0;
+player timer_hits: Number = 0;
+global rounds: Number = 0;
+rule "Begin" { timer_left = 3; }
+rule "Each" on joined {
+    event_player().timer_hits += 1;
+    if timer_left > 0 { rounds += event_player().timer_hits; }
+}
+rule "timer: Countdown" {
+    loop {
+        wait(1);
+        if timer_left > 0 { timer_left -= 1; }
+    }
+}
+"#,
+        Options::default(),
+    )
+    .0;
+    let (a, b) = (run(ok(&packaged)), run(ok(&flat)));
+    assert_eq!(a.effects.len(), b.effects.len());
+    for (x, y) in a.effects.iter().zip(&b.effects) {
+        assert!(x.same(y), "{} against {}", x.describe(), y.describe());
+    }
+    let mut ga = a.globals.clone();
+    let mut gb = b.globals.clone();
+    ga.sort_by(|x, y| x.0.cmp(&y.0));
+    gb.sort_by(|x, y| x.0.cmp(&y.0));
+    assert_eq!(ga.len(), gb.len());
+    for ((n, x), (m, y)) in ga.iter().zip(&gb) {
+        assert_eq!(n, m);
+        assert!(x.same(y), "{n}: {x} against {y}");
+    }
+    assert_eq!(packaged.counts.elements, flat.counts.elements);
+}

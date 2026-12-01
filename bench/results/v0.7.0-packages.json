@@ -1,0 +1,68 @@
+{
+  "overrust": "overrust 0.7.0",
+  "library": "40 globals, 40 player variables, 40 subroutines, 42 functions, 1 rule",
+  "budget": {
+    "no dependency (hand-written clamp)": {
+      "elements": 12,
+      "rules": 1,
+      "conditions": 0,
+      "actions": 1,
+      "globals": 1,
+      "players": 0
+    },
+    "depends on big, uses nothing": {
+      "elements": 12,
+      "rules": 1,
+      "conditions": 0,
+      "actions": 1,
+      "globals": 1,
+      "players": 0
+    },
+    "big::pick (a function)": {
+      "elements": 19,
+      "rules": 2,
+      "conditions": 0,
+      "actions": 5,
+      "globals": 2,
+      "players": 0
+    },
+    "use big::pick": {
+      "elements": 19,
+      "rules": 2,
+      "conditions": 0,
+      "actions": 5,
+      "globals": 2,
+      "players": 0
+    },
+    "big::touch (writes one global)": {
+      "elements": 12,
+      "rules": 2,
+      "conditions": 0,
+      "actions": 6,
+      "globals": 2,
+      "players": 0
+    }
+  },
+  "time": {
+    "plain file": {
+      "median_ms": 14.8,
+      "min_ms": 14.6
+    },
+    "path dependency": {
+      "median_ms": 15.2,
+      "min_ms": 15.1
+    },
+    "git dependency, locked and cached (--locked --offline)": {
+      "median_ms": 15.4,
+      "min_ms": 15.2
+    },
+    "git dependency, empty cache (fetch + check)": {
+      "median_ms": 296.2,
+      "min_ms": 293.6
+    }
+  },
+  "reproducible": {
+    "same_lockfile": true,
+    "same_output": true
+  }
+}
