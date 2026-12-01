@@ -9,7 +9,7 @@
 use super::eval::{Arith, append, remove};
 use super::value::Value;
 use super::{Effect, Sim, Stop, TICK};
-use crate::ir::{Expr, ExprId, Stmt, VarIdx};
+use crate::ir::{Expr, ExprId, Src, Stmt, VarIdx};
 use overrust_catalog::ActionId;
 
 #[derive(Clone, Copy, Debug)]
@@ -58,9 +58,13 @@ pub(crate) fn flatten<'p>(
     stmts: &'p [Stmt],
     sim_break: ActionId,
     sim_continue: ActionId,
-) -> Vec<Ins<'p>> {
+) -> (Vec<Ins<'p>>, Vec<Src>) {
     struct F<'p> {
         out: Vec<Ins<'p>>,
+        /// The origin of each instruction.
+        srcs: Vec<Src>,
+        /// The origin of the statement being flattened.
+        at: Src,
         loops: Vec<usize>,
         brk: ActionId,
         cont: ActionId,
@@ -78,9 +82,18 @@ pub(crate) fn flatten<'p>(
                 _ => {}
             }
         }
+        fn push(&mut self, ins: Ins<'p>) {
+            self.out.push(ins);
+            self.srcs.push(self.at);
+        }
         fn stmt(&mut self, s: &'p Stmt) {
+            let outer = std::mem::replace(&mut self.at, s.src());
+            self.stmt_at(s);
+            self.at = outer;
+        }
+        fn stmt_at(&mut self, s: &'p Stmt) {
             match s {
-                Stmt::Action { disabled: true, .. } => self.out.push(Ins::Disabled),
+                Stmt::Action { disabled: true, .. } => self.push(Ins::Disabled),
                 Stmt::Action { id, args, .. } => {
                     let ins = if *id == self.brk {
                         Ins::Break(self.loops.last().copied())
@@ -95,16 +108,17 @@ pub(crate) fn flatten<'p>(
                     } else {
                         Ins::Act { id: *id, args }
                     };
-                    self.out.push(ins);
+                    self.push(ins);
                 }
                 Stmt::If {
                     cond,
                     then,
                     elifs,
                     els,
+                    ..
                 } => {
                     let mut heads = vec![self.out.len()];
-                    self.out.push(Ins::If {
+                    self.push(Ins::If {
                         cond: *cond,
                         next: 0,
                     });
@@ -114,7 +128,7 @@ pub(crate) fn flatten<'p>(
                         let at = self.out.len();
                         self.set_next(*heads.last().unwrap_or(&at), at);
                         heads.push(at);
-                        self.out.push(Ins::ElseIf {
+                        self.push(Ins::ElseIf {
                             cond: *c,
                             next: 0,
                             end: 0,
@@ -126,11 +140,11 @@ pub(crate) fn flatten<'p>(
                         let at = self.out.len();
                         self.set_next(*heads.last().unwrap_or(&at), at);
                         else_at = Some(at);
-                        self.out.push(Ins::Else { end: 0 });
+                        self.push(Ins::Else { end: 0 });
                         self.block(body);
                     }
                     let end = self.out.len();
-                    self.out.push(Ins::End { back: None });
+                    self.push(Ins::End { back: None });
                     if else_at.is_none() {
                         self.set_next(*heads.last().unwrap_or(&end), end);
                     }
@@ -142,9 +156,9 @@ pub(crate) fn flatten<'p>(
                         }
                     }
                 }
-                Stmt::While { cond, body } => {
+                Stmt::While { cond, body, .. } => {
                     let head = self.out.len();
-                    self.out.push(Ins::While {
+                    self.push(Ins::While {
                         cond: *cond,
                         end: 0,
                     });
@@ -157,9 +171,10 @@ pub(crate) fn flatten<'p>(
                     stop,
                     step,
                     body,
+                    ..
                 } => {
                     let head = self.out.len();
-                    self.out.push(Ins::For {
+                    self.push(Ins::For {
                         player: *player,
                         var: *var,
                         start: *start,
@@ -173,10 +188,12 @@ pub(crate) fn flatten<'p>(
         }
         fn looped(&mut self, head: usize, body: &'p [Stmt]) {
             self.loops.push(head);
+            let at = self.at;
             self.block(body);
+            self.at = at;
             self.loops.pop();
             let end = self.out.len();
-            self.out.push(Ins::End { back: Some(head) });
+            self.push(Ins::End { back: Some(head) });
             match &mut self.out[head] {
                 Ins::While { end: e, .. } | Ins::For { end: e, .. } => *e = end,
                 _ => {}
@@ -185,6 +202,8 @@ pub(crate) fn flatten<'p>(
     }
     let mut f = F {
         out: Vec::new(),
+        srcs: Vec::new(),
+        at: Src::NONE,
         loops: Vec::new(),
         brk: sim_break,
         cont: sim_continue,
@@ -192,7 +211,7 @@ pub(crate) fn flatten<'p>(
         ifs: Vec::new(),
     };
     f.block(stmts);
-    f.out
+    (f.out, f.srcs)
 }
 
 /// What a thread is waiting for.
@@ -222,6 +241,8 @@ pub(crate) struct Thread {
     pub wake: u32,
     pub wait: Wait,
     pub prev_cond: bool,
+    /// The values of the event that started it (test world).
+    pub data: Option<super::script::EventData>,
 }
 
 impl Thread {
@@ -234,6 +255,7 @@ impl Thread {
             wake: tick,
             wait: Wait::None,
             prev_cond: true,
+            data: None,
         }
     }
 
@@ -278,13 +300,13 @@ impl<'p> Sim<'p> {
             }
             // Work in a subroutine counts towards the rule that runs it.
             self.current = t.rule.unwrap_or(self.code_rule[t.frames[0].0]);
+            self.entry = (code, pc);
             if !self.count_action() {
                 return Turn::Done;
             }
             if let Some(p) = &mut self.profile {
                 p[code][pc] += 1;
             }
-            self.entry = (code, pc);
             let next = self.step(t, ins, code, pc);
             match next {
                 Next::Go(to) => {
@@ -543,6 +565,9 @@ impl<'p> Sim<'p> {
         // model knows of it, and record it.
         let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
         self.apply_to_world(id, &vals);
+        if self.script.on {
+            self.script_action(id, &vals);
+        }
         if let Some(k) = self.creates.get(id.0 as usize).copied().flatten() {
             self.created[usize::from(k)] += 1;
         }
@@ -554,6 +579,7 @@ impl<'p> Sim<'p> {
             tick: self.tick,
             action: id,
             args: vals,
+            at: self.here(),
         });
         Next::Go(pc + 1)
     }

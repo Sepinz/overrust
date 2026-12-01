@@ -1,9 +1,25 @@
 # Status
 
-_Last updated: 2026-11-30, for v0.1.0 (published 2026-11-30)._
+_Last updated: 2026-11-30, for v0.2.0. Qualified but not released: the
+in-game event check is pending, see "Needs in-game verification"._
 
 ## Working
 
+* New in v0.2 (details in the [qualification report](qualification/v0.2.0.md)):
+  * **Source maps.** `compile --source-map` records where each output line
+    came from, through optimisation and inlining
+    ([source-maps.md](source-maps.md)). `simulate`, `cost`, `test`,
+    `explain` and the editor name `file:line` throughout.
+  * **`overrust test`.** It runs `#[test]` functions in a scripted test
+    world, with per-test settings, seeds, failure reports and JSON and
+    JUnit output ([testing.md](testing.md)). The world's event semantics
+    are the simulator's predictions until `verify/events.ow` has been run
+    in game.
+  * **`overrust explain` and `--no-opt=PASS`.** They show elements by
+    rule, by line and by optimisation pass.
+  * **Editor.** Element hints are shown at the end of each line. *Run
+    Tests* and *Explain Optimisation* have been tested headlessly, not
+    yet in a VS Code window.
 * Language server (`overrust lsp`, decision D24) and VS Code extension
   (`editors/vscode`): diagnostics from the compiler itself, quick fixes for
   "did you mean", hover with types, signatures, doc comments and Workshop
@@ -204,7 +220,18 @@ _Last updated: 2026-11-30, for v0.1.0 (published 2026-11-30)._
   40,000 programs pass; the build before the first fixes failed about
   one program in seven, and the build before the nested `continue` fix
   fails 8 of 2,000. A failing program is reduced automatically to a
-  small one that fails the same way.
+  small one that fails the same way. Each program is also compiled with
+  every combination of the default passes (`--no-opt`) and each
+  experimental flag alone.
+* Rule conditions: `tests/conditions.rs` generates programs whose `when`
+  conditions (comparisons, `&&`/`||`/`!`, `min`/`max`/`abs`, inlined
+  functions, array closures; global and player rules; `AbortWhenFalse`
+  and `RestartWhenTrue` waits) watch globals a driver rule changes over
+  time. When a rule fires depends on the game's scheduling, so the oracle
+  is the reference build (unoptimised, every local in its own variable):
+  every mode must report the same firings and values. 20,000 programs
+  pass; a planted fault in `&&` splitting is caught and reduced to a
+  24-line program.
 * Slot sharing is checked against `Options::isolate_locals` (every local
   in a variable of its own): the corpus must behave the same in every
   mode. A colouring that shares a live slot fails 139 of 200 random
@@ -239,6 +266,15 @@ Release build, Windows, one run each (not yet a rigorous benchmark):
 Binary size: about 2.1 MB on Windows (`lto = "fat"`, `strip`), of which the language server is 183 KB.
 
 ## Needs in-game verification (human)
+
+New: the event verification mode, `verify/events.ow` (instructions in
+`verify/README.md`). It checks the event semantics of `overrust test`'s
+world (rows T1 to T17: event values, death credit, joining and leaving,
+buttons, heroes, scores, event timing and dropped events). Each row
+states the simulator's prediction, and the simulator passes all of them;
+until the game has run it, those behaviours are marked *awaits the game*
+in `docs/testing.md`. Results go in `verify/events-observed.txt`, which
+`conformance.rs` then holds the simulator to.
 
 New: the server-load calibration mode, `verify/runtime/runtime.ow`
 (instructions in `verify/README.md`). It measures the real cost of eleven

@@ -5,6 +5,66 @@
 //! flow. The emitter flattens structure into `If`/`End` actions.
 
 use overrust_catalog::{ActionId, EnumId, EventId, ValueId};
+use overrust_syntax::Span;
+
+/// Where a statement came from: an index into [`Program::origins`], for
+/// source maps, reports, profiles and debuggers.
+///
+/// It never takes part in equality or hashing: two statements that do the
+/// same thing are the same statement to every pass (outlining, merging,
+/// deduplication), wherever they were written.
+#[derive(Clone, Copy, Debug)]
+pub struct Src(u32);
+
+impl Src {
+    /// No known origin (generated code, OverPy input).
+    pub const NONE: Src = Src(u32::MAX);
+
+    pub fn is_none(self) -> bool {
+        self.0 == u32::MAX
+    }
+
+    /// Index into [`Program::origins`], or `None` for [`Src::NONE`].
+    pub fn index(self) -> Option<usize> {
+        (!self.is_none()).then_some(self.0 as usize)
+    }
+
+    /// `self`, or `other` when `self` has no position.
+    pub fn or(self, other: Src) -> Src {
+        if self.is_none() { other } else { self }
+    }
+}
+
+/// One place code came from.
+///
+/// `parent` makes origins a tree of frames: the statements of an inlined
+/// function have the call as their parent (and the call its own caller's
+/// statement, and so on), so a report can show the whole chain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Origin {
+    /// The source statement (a global offset into the source map).
+    pub span: Span,
+    /// The frame this statement was inlined into, or [`Src::NONE`].
+    pub parent: Src,
+}
+
+impl Default for Src {
+    fn default() -> Self {
+        Src::NONE
+    }
+}
+
+impl PartialEq for Src {
+    fn eq(&self, _: &Src) -> bool {
+        true
+    }
+}
+
+impl Eq for Src {}
+
+impl std::hash::Hash for Src {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub struct ExprId(pub u32);
@@ -82,16 +142,19 @@ pub enum Stmt {
         args: Box<[ExprId]>,
         disabled: bool,
         comment: Option<Box<str>>,
+        src: Src,
     },
     If {
         cond: ExprId,
         then: Vec<Stmt>,
         elifs: Vec<(ExprId, Vec<Stmt>)>,
         els: Option<Vec<Stmt>>,
+        src: Src,
     },
     While {
         cond: ExprId,
         body: Vec<Stmt>,
+        src: Src,
     },
     /// `For Global Variable` / `For Player Variable` (player = `Some`).
     For {
@@ -101,7 +164,29 @@ pub enum Stmt {
         stop: ExprId,
         step: ExprId,
         body: Vec<Stmt>,
+        src: Src,
     },
+}
+
+impl Stmt {
+    /// Where this statement came from (`Src::NONE` if unknown).
+    pub fn src(&self) -> Src {
+        match self {
+            Stmt::Action { src, .. }
+            | Stmt::If { src, .. }
+            | Stmt::While { src, .. }
+            | Stmt::For { src, .. } => *src,
+        }
+    }
+
+    /// Gives this statement `src` if it has no position yet.
+    pub fn stamp(&mut self, at: Src) {
+        let (Stmt::Action { src, .. }
+        | Stmt::If { src, .. }
+        | Stmt::While { src, .. }
+        | Stmt::For { src, .. }) = self;
+        *src = src.or(at);
+    }
 }
 
 /// Rule event header.
@@ -143,6 +228,8 @@ pub struct Program {
     pub player_names: Vec<Option<String>>,
     pub subroutine_names: Vec<Option<String>>,
     pub rules: Vec<Rule>,
+    /// Where statements came from (see [`Src`]).
+    pub origins: Vec<Origin>,
     /// Expressions a type checker proved to be a Bool where they are an
     /// operand of `Not`, `And` or `Or` (OverRust source). Workshop and
     /// OverPy input carry any type there, so their programs leave it empty
@@ -154,6 +241,21 @@ impl Program {
     #[inline]
     pub fn expr(&self, id: ExprId) -> &Expr {
         &self.exprs[id.0 as usize]
+    }
+
+    /// The origin for `span` inlined into `parent` (the last one again
+    /// when it is the same, as it is for each action of one statement).
+    pub fn origin(&mut self, span: Span, parent: Src) -> Src {
+        let o = Origin { span, parent };
+        if self.origins.last() != Some(&o) {
+            self.origins.push(o);
+        }
+        Src(self.origins.len() as u32 - 1)
+    }
+
+    /// The origin `src` names, if any.
+    pub fn origin_of(&self, src: Src) -> Option<&Origin> {
+        src.index().and_then(|i| self.origins.get(i))
     }
 
     pub fn add(&mut self, e: Expr) -> ExprId {

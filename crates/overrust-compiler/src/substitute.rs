@@ -120,6 +120,7 @@ fn count_block(b: &Builder, stmts: &[Stmt], uses: &mut [Uses]) {
                 then,
                 elifs,
                 els,
+                ..
             } => {
                 count_expr(b, *cond, uses);
                 count_block(b, then, uses);
@@ -131,7 +132,7 @@ fn count_block(b: &Builder, stmts: &[Stmt], uses: &mut [Uses]) {
                     count_block(b, e, uses);
                 }
             }
-            Stmt::While { cond, body } => {
+            Stmt::While { cond, body, .. } => {
                 count_expr(b, *cond, uses);
                 count_block(b, body, uses);
             }
@@ -142,6 +143,7 @@ fn count_block(b: &Builder, stmts: &[Stmt], uses: &mut [Uses]) {
                 stop,
                 step,
                 body,
+                ..
             } => {
                 if let Some(l) = local_of(var.0) {
                     uses[l].refs += 1;

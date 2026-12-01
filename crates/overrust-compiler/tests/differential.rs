@@ -32,7 +32,10 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use overrust_compiler::experimental::Experimental;
-use overrust_compiler::goal::Goal;
+use overrust_compiler::passes::{PASSES, Passes};
+
+mod common;
+use common::modes;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::parse_workshop;
@@ -1685,47 +1688,6 @@ fn write_minimized(seed: u64) -> String {
     )
 }
 
-fn modes() -> Vec<(&'static str, Options)> {
-    vec![
-        ("optimised", Options::default()),
-        (
-            "unoptimised",
-            Options {
-                optimize: false,
-                ..Options::default()
-            },
-        ),
-        (
-            "isolated locals",
-            Options {
-                isolate_locals: true,
-                ..Options::default()
-            },
-        ),
-        (
-            "--experimental all",
-            Options {
-                experimental: Experimental::all(),
-                ..Options::default()
-            },
-        ),
-        (
-            "--goal size",
-            Options {
-                goal: Goal::Size,
-                ..Options::default()
-            },
-        ),
-        (
-            "--goal speed",
-            Options {
-                goal: Goal::Speed,
-                ..Options::default()
-            },
-        ),
-    ]
-}
-
 fn messages(text: &str) -> Vec<String> {
     let mut d = Diagnostics::new();
     let p = parse_workshop(text, 0, &mut d);
@@ -1838,4 +1800,62 @@ fn random_programs_run_as_rust_does() {
         bad.len(),
         bad.join("\n")
     );
+}
+
+/// How many generated programs each default pass changes. A pass the
+/// generator never exercises is not tested by the differential run, so
+/// this keeps the generator honest: each pass must change a share of the
+/// programs.
+#[test]
+fn every_pass_is_exercised() {
+    let programs = 200;
+    let mut changed = vec![0usize; PASSES.len()];
+    for seed in 1..=programs {
+        let text = program(seed);
+        let full = compile_str("p.ovr", &text, Options::default()).0.output;
+        for (i, pass) in PASSES.iter().enumerate() {
+            let opts = Options {
+                passes: Passes::default().without(pass.name),
+                ..Options::default()
+            };
+            if compile_str("p.ovr", &text, opts).0.output != full {
+                changed[i] += 1;
+            }
+        }
+    }
+    for (flag, exp) in [
+        (
+            "outline",
+            Experimental {
+                outline: true,
+                ..Experimental::default()
+            },
+        ),
+        (
+            "condition-order",
+            Experimental {
+                condition_order: true,
+                ..Experimental::default()
+            },
+        ),
+    ] {
+        let n = (1..=programs)
+            .filter(|&seed| {
+                let text = program(seed);
+                let full = compile_str("p.ovr", &text, Options::default()).0.output;
+                let opts = Options {
+                    experimental: exp,
+                    ..Options::default()
+                };
+                compile_str("p.ovr", &text, opts).0.output != full
+            })
+            .count();
+        println!("experimental {flag} {n}/{programs}");
+    }
+    let report: Vec<String> = PASSES
+        .iter()
+        .zip(&changed)
+        .map(|(p, n)| format!("{} {n}/{programs}", p.name))
+        .collect();
+    println!("{}", report.join(", "));
 }

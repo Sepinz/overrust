@@ -13,6 +13,9 @@ mod effects;
 mod expr;
 mod order;
 mod stmt;
+mod testing;
+
+pub use testing::{MAX_TEST_PLAYERS, TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo, tests};
 pub(crate) mod strings;
 
 use crate::types::{Base, Type, builtin_type};
@@ -23,7 +26,9 @@ use overrust_syntax::{
     DiagExt, Diagnostic, Diagnostics, FxHashMap, Interner, SourceMap, Span, Sym,
 };
 use overrust_workshop::build::Builder;
-use overrust_workshop::{EventHeader, Expr, ExprId, Rule, Special, Stmt, SubIdx, VarIdx, VarScope};
+use overrust_workshop::{
+    EventHeader, Expr, ExprId, Rule, Special, Src, Stmt, SubIdx, VarIdx, VarScope,
+};
 
 pub const MAX_VARS: usize = 128;
 pub const MAX_SUBROUTINES: usize = 128;
@@ -163,6 +168,12 @@ pub struct Lowerer<'a> {
     owner: u32,
     /// Statement position counter within the current body.
     pos: u32,
+    /// The source statement being lowered: what `emit` stamps on the
+    /// statements it produces (source maps).
+    pub(super) cur_src: Src,
+    /// The call an inlined function body is being lowered for: the parent
+    /// of the origins of its statements.
+    pub(super) frame: Src,
     /// Positions at which a yield (wait / subroutine call) was emitted.
     yields: Vec<u32>,
     /// Above 0 while the arguments of an action the game keeps evaluating
@@ -206,6 +217,11 @@ pub struct Lowerer<'a> {
     loop_starts: Vec<u32>,
     /// Index of the first local of the current owner.
     owner_first_local: usize,
+    /// The `#[test]` function to compile into a rule (its index among the
+    /// program's tests), if any.
+    test: Option<usize>,
+    /// Lowering a test: `assert` is allowed.
+    pub(crate) in_test: bool,
     // Cached symbols
     sym: Syms,
 }
@@ -220,6 +236,8 @@ pub struct Syms {
     pub self_: Sym,
     pub underscore: Sym,
     pub global: Sym,
+    pub test: Sym,
+    pub ignore: Sym,
 }
 
 pub struct Lowered {
@@ -232,7 +250,19 @@ pub struct Lowered {
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
-    lower_impl(ast, int, sm, diags, false).0
+    lower_impl(ast, int, sm, diags, false, None).0
+}
+
+/// Lowers the program with its `test`-th `#[test]` function (in
+/// [`tests`] order) compiled into a final `Ongoing - Global` rule.
+pub fn lower_with_test(
+    ast: &Ast,
+    int: &mut Interner,
+    sm: &SourceMap,
+    diags: &mut Diagnostics,
+    test: Option<usize>,
+) -> Lowered {
+    lower_impl(ast, int, sm, diags, false, test).0
 }
 
 /// Lowers and records every name resolution in an index.
@@ -242,7 +272,7 @@ pub fn lower_indexed(
     sm: &SourceMap,
     diags: &mut Diagnostics,
 ) -> (Lowered, crate::index::Index) {
-    let (l, ix) = lower_impl(ast, int, sm, diags, true);
+    let (l, ix) = lower_impl(ast, int, sm, diags, true, None);
     (l, ix.unwrap_or_default())
 }
 
@@ -252,6 +282,7 @@ fn lower_impl(
     sm: &SourceMap,
     diags: &mut Diagnostics,
     indexed: bool,
+    test: Option<usize>,
 ) -> (Lowered, Option<crate::index::Index>) {
     let sym = Syms {
         subroutine: int.intern("subroutine"),
@@ -263,6 +294,8 @@ fn lower_impl(
         self_: int.intern("self"),
         underscore: int.intern("_"),
         global: int.intern("global"),
+        test: int.intern("test"),
+        ignore: int.intern("ignore"),
     };
     let mut l = Lowerer {
         cat: catalog(),
@@ -286,6 +319,8 @@ fn lower_impl(
         ctx: Context::Global,
         owner: 0,
         pos: 0,
+        cur_src: Src::NONE,
+        frame: Src::NONE,
         yields: Vec::new(),
         live_args: 0,
         lambda_depth: 0,
@@ -312,6 +347,8 @@ fn lower_impl(
         owner_counter: 0,
         loop_starts: Vec::new(),
         owner_first_local: 0,
+        test,
+        in_test: false,
         sym,
     };
     if indexed {
@@ -324,6 +361,7 @@ fn lower_impl(
     l.lower_inits();
     l.lower_rules();
     l.lower_subroutines();
+    l.lower_tests();
     if indexed {
         l.index_functions();
     }
@@ -402,7 +440,8 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    pub fn emit(&mut self, s: Stmt) {
+    pub fn emit(&mut self, mut s: Stmt) {
+        s.stamp(self.cur_src);
         self.pos += 1;
         self.touch_locals_in(&s);
         if let Some(b) = self.blocks.last_mut() {
@@ -824,7 +863,7 @@ impl<'a> Lowerer<'a> {
         for item in &ast.items {
             let (what, takes): (&str, &[&str]) = match &item.kind {
                 ItemKind::Global(_) | ItemKind::Player(_) => ("a variable", &["index"]),
-                ItemKind::Fn(_) => ("a function", &["subroutine", "disabled"]),
+                ItemKind::Fn(_) => ("a function", &["subroutine", "disabled", "test", "ignore"]),
                 ItemKind::Rule(_) => ("a rule", &["disabled"]),
                 ItemKind::Const { .. } => ("a constant", &[]),
                 ItemKind::Enum { .. } => ("an enum", &[]),
@@ -839,7 +878,11 @@ impl<'a> Lowerer<'a> {
                     format!("{what} takes no attributes")
                 } else {
                     let list: Vec<String> = takes.iter().map(|t| format!("`#[{t}]`")).collect();
-                    format!("{what} takes {}", list.join(" or "))
+                    let (last, rest) = list.split_last().expect("not empty");
+                    match rest {
+                        [] => format!("{what} takes {last}"),
+                        _ => format!("{what} takes {} or {last}", rest.join(", ")),
+                    }
                 };
                 self.err(
                     "E0114",
@@ -1768,5 +1811,6 @@ pub fn action(id: overrust_catalog::ActionId, args: &[ExprId]) -> Stmt {
         args: args.into(),
         disabled: false,
         comment: None,
+        src: Src::NONE,
     }
 }

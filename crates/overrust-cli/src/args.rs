@@ -11,6 +11,8 @@ pub(crate) enum Command {
     Stats,
     Simulate,
     Cost,
+    Explain,
+    Test,
 }
 
 impl Command {
@@ -21,6 +23,8 @@ impl Command {
             Command::Stats => "stats",
             Command::Simulate => "simulate",
             Command::Cost => "cost",
+            Command::Explain => "explain",
+            Command::Test => "test",
         }
     }
 }
@@ -30,12 +34,24 @@ pub(crate) struct Args {
     pub(crate) cmd: Command,
     pub(crate) input: PathBuf,
     pub(crate) output: Option<PathBuf>,
+    /// `--source-map FILE`.
+    pub(crate) source_map: Option<PathBuf>,
     pub(crate) opts: Options,
     pub(crate) color: Option<bool>,
     pub(crate) quiet: bool,
     pub(crate) seconds: f64,
     /// `--message-format json`.
     pub(crate) json: bool,
+    /// `--filter TEXT`: run the tests whose names contain it.
+    pub(crate) filter: Option<String>,
+    /// `--test NAME`: build with that test compiled in.
+    pub(crate) test: Option<String>,
+    /// `--seed N`: the random seed of every test.
+    pub(crate) seed: Option<u64>,
+    /// `--ignored`: run the `#[ignore]` tests too.
+    pub(crate) ignored: bool,
+    /// `--junit FILE`: also write a JUnit XML report.
+    pub(crate) junit: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -199,11 +215,17 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut cmd = None;
     let mut input = None;
     let mut output = None;
+    let mut source_map = None;
     let mut opts = Options::default();
     let mut color = None;
     let mut quiet = false;
     let mut seconds = 10.0;
     let mut json = false;
+    let mut filter = None;
+    let mut test = None;
+    let mut seed = None;
+    let mut ignored = false;
+    let mut junit = None;
     let mut help = false;
     // Options only some commands take, kept to report on the others.
     let mut only: Vec<(&str, &[Command])> = Vec::new();
@@ -217,6 +239,11 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 output = (o != "-").then(|| PathBuf::from(o));
                 only.push(("-o", &[Command::Compile]));
             }
+            "--source-map" => {
+                let o = it.next().ok_or("`--source-map` needs a file name")?;
+                source_map = Some(PathBuf::from(o));
+                only.push(("--source-map", &[Command::Compile]));
+            }
             "--message-format" => {
                 json = match it.next().as_deref() {
                     Some("human") => false,
@@ -225,6 +252,19 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 }
             }
             "--no-opt" => opts.optimize = false,
+            s if s.starts_with("--no-opt=") => {
+                let list = &s["--no-opt=".len()..];
+                if list == "help" {
+                    return Ok(Parsed::Help(passes_help()));
+                }
+                for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                    if !opts.passes.disable(name) {
+                        return Err(format!(
+                            "unknown optimisation pass `{name}` (try `--no-opt=help`)"
+                        ));
+                    }
+                }
+            }
             "--goal" => {
                 let v = it
                     .next()
@@ -246,7 +286,44 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     .ok()
                     .filter(|s| *s > 0.0 && s.is_finite())
                     .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
-                only.push(("--seconds", &[Command::Simulate, Command::Cost]));
+                only.push((
+                    "--seconds",
+                    &[Command::Simulate, Command::Cost, Command::Test],
+                ));
+            }
+            "--test" => {
+                test = Some(it.next().ok_or("`--test` needs a test name")?);
+                only.push((
+                    "--test",
+                    &[
+                        Command::Compile,
+                        Command::Check,
+                        Command::Stats,
+                        Command::Simulate,
+                        Command::Cost,
+                        Command::Explain,
+                    ],
+                ));
+            }
+            "--filter" => {
+                filter = Some(it.next().ok_or("`--filter` needs a test name")?);
+                only.push(("--filter", &[Command::Test]));
+            }
+            "--seed" => {
+                let v = it.next().ok_or("`--seed` needs a whole number")?;
+                seed = Some(v.parse::<u64>().map_err(|_| {
+                    format!("`--seed` needs a whole number of 0 or more, not `{v}`")
+                })?);
+                only.push(("--seed", &[Command::Test]));
+            }
+            "--ignored" => {
+                ignored = true;
+                only.push(("--ignored", &[Command::Test]));
+            }
+            "--junit" => {
+                let o = it.next().ok_or("`--junit` needs a file name")?;
+                junit = Some(PathBuf::from(o));
+                only.push(("--junit", &[Command::Test]));
             }
             "--experimental" => {
                 let list = it
@@ -285,6 +362,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     "stats" => Command::Stats,
                     "simulate" | "sim" => Command::Simulate,
                     "cost" => Command::Cost,
+                    "explain" => Command::Explain,
+                    "test" => Command::Test,
                     other => {
                         return Err(format!("unknown command `{other}` (try `overrust --help`)"));
                     }
@@ -312,10 +391,29 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         cmd,
         input,
         output,
+        source_map,
         opts,
         color,
         quiet,
         seconds,
         json,
+        filter,
+        test,
+        seed,
+        ignored,
+        junit,
     }))
+}
+
+/// `--no-opt=help`: the passes `--no-opt=NAME` turns off.
+fn passes_help() -> String {
+    let mut s = String::from("Optimisation passes (on unless `--no-opt` or `--no-opt=NAME`):\n\n");
+    for p in overrust_compiler::passes::PASSES {
+        s.push_str(&format!("    {:<15} {}\n", p.name, p.what));
+    }
+    s.push_str(
+        "\nTurn passes off with e.g. `--no-opt=hoist` or `--no-opt=fold,hoist`; \
+         `overrust explain` shows what each one saves.\n",
+    );
+    s
 }

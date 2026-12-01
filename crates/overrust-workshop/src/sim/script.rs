@@ -1,0 +1,485 @@
+//! The test world (`Config::scripted`): a world where nothing happens
+//! unless an action makes it happen, and where actions make happen what
+//! they do in the game.
+//!
+//! The default world fires player events at random and answers unmodelled
+//! values from an oracle, which is right for profiling a mode but useless
+//! for testing one: a test must see the events its own actions cause,
+//! with their real event values, and nothing else. Here:
+//!
+//! * `Damage`, `Heal` and `Kill` fire `Player Took Damage` / `Player Dealt
+//!   Damage`, `Player Received Healing` / `Player Dealt Healing`, and
+//!   `Player Died` / `Player Dealt Final Blow` / `Player Earned
+//!   Elimination`, with `Attacker`, `Victim`, `Healer`, `Healee`, `Event
+//!   Damage` and `Event Healing` set from the action's arguments;
+//! * `Create Dummy Bot` and `Destroy Dummy Bot` add and remove players and
+//!   fire `Player Joined Match` and `Player Left Match`; every player of
+//!   the world joins at the start;
+//! * `Start Holding Button` and `Stop Holding Button` are what `Is Button
+//!   Held` reads; `Press Button` is not (the game showed on 2026-12-01 that
+//!   a press does not start an `Is Button Held` rule, check T9); `Kill`
+//!   with no killer has the victim as `Attacker` (check T5); `Start
+//!   Forcing Player To Be Hero` sets
+//!   `Hero Of`; the score actions set `Score Of` and `Team Score`.
+//!
+//! An event an action causes reaches the rules in the next tick (check A1
+//! verified in game that it does not interrupt the acting rule). Which of
+//! these choices the game has confirmed is listed in `docs/testing.md`
+//! and checked by `verify/events.ovr`.
+
+use super::{Instance, Sim, SimPlayer, Value};
+use overrust_catalog::{ActionId, EventId, catalog};
+use std::sync::OnceLock;
+
+/// Values of the player event a rule is running for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct EventData {
+    /// The other player of the event: `Attacker` in `Player Took Damage`,
+    /// `Victim` in `Player Dealt Damage`, and so on (`None`: null).
+    pub other: Option<u8>,
+    /// `Event Damage` or `Event Healing`.
+    pub amount: f64,
+}
+
+/// An event an action caused, for the rules of the next tick.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Fired {
+    pub event: EventId,
+    pub player: u8,
+    pub data: EventData,
+}
+
+/// The test world's own state, beside `Sim::world`.
+#[derive(Default)]
+pub(crate) struct Script {
+    pub on: bool,
+    /// Events fired this tick, delivered in the next.
+    pub queue: Vec<Fired>,
+    /// Events being delivered this tick.
+    pub delivering: Vec<Fired>,
+    /// Players added this tick, whose rule instances are still to be made.
+    pub joined: Vec<u8>,
+    /// Per player: has left the match (a destroyed bot).
+    pub gone: Vec<bool>,
+    pub bot: Vec<bool>,
+    /// Per player: buttons held (bit = variant of the Button enum).
+    pub held: Vec<u64>,
+    pub score: Vec<f64>,
+    /// By team (0 unused, 1, 2).
+    pub team_score: [f64; 3],
+}
+
+impl Script {
+    /// Moves the queued events to this tick's delivery: one of each
+    /// event per player, since a rule instance starts once per tick. The
+    /// others wait for the next tick, in order, so a rule that does not
+    /// wait runs once for each (a rule still running drops them, check
+    /// T13 of `verify/events.ovr`).
+    pub(crate) fn next_delivery(&mut self) {
+        let mut now: Vec<Fired> = Vec::new();
+        let mut later = Vec::new();
+        for f in std::mem::take(&mut self.queue) {
+            if now
+                .iter()
+                .any(|d| d.event == f.event && d.player == f.player)
+            {
+                later.push(f);
+            } else {
+                now.push(f);
+            }
+        }
+        self.delivering = now;
+        self.queue = later;
+    }
+}
+
+/// Highest slot number a dummy bot may take in a team.
+const MAX_SLOT: u8 = 11;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Act {
+    CreateBot,
+    DestroyBot,
+    DestroyAllBots,
+    Press,
+    Hold,
+    Release,
+    ForceHero,
+    SetScore,
+    AddScore,
+    SetTeamScore,
+    AddTeamScore,
+}
+
+fn table() -> &'static [Option<Act>] {
+    static T: OnceLock<Vec<Option<Act>>> = OnceLock::new();
+    T.get_or_init(|| {
+        let c = catalog();
+        let mut t = vec![None; c.actions.len()];
+        for (ident, act) in [
+            ("create_dummy_bot", Act::CreateBot),
+            ("destroy_dummy_bot", Act::DestroyBot),
+            ("destroy_all_dummy_bots", Act::DestroyAllBots),
+            ("press_button", Act::Press),
+            ("start_holding_button", Act::Hold),
+            ("stop_holding_button", Act::Release),
+            ("start_forcing_player_to_be_hero", Act::ForceHero),
+            ("set_player_score", Act::SetScore),
+            ("modify_player_score", Act::AddScore),
+            ("set_team_score", Act::SetTeamScore),
+            ("modify_team_score", Act::AddTeamScore),
+        ] {
+            if let Some(id) = c.action_by_ident(ident) {
+                t[usize::from(id.0)] = Some(act);
+            }
+        }
+        t
+    })
+}
+
+/// The players a `Players` argument names.
+fn players(v: &Value) -> Vec<usize> {
+    match v {
+        Value::Player(p) => vec![usize::from(*p)],
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|x| match x {
+                Value::Player(p) => Some(usize::from(*p)),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn player(v: &Value) -> Option<u8> {
+    match v {
+        Value::Player(p) => Some(*p),
+        _ => None,
+    }
+}
+
+/// The variant of an enum value (`Team 1` is 1, `All Teams` 0).
+fn variant(v: &Value) -> Option<u16> {
+    match v {
+        Value::Enum(_, k) => Some(*k),
+        _ => None,
+    }
+}
+
+/// The value functions the test world answers itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Query {
+    ButtonHeld,
+    ScoreOf,
+    TeamScore,
+    IsBot,
+    Host,
+    InSpawn,
+}
+
+impl Sim<'_> {
+    /// Sets up the test world: every player of the world joins.
+    pub(crate) fn script_init(&mut self) {
+        let n = self.world.len();
+        self.script = Script {
+            on: true,
+            gone: vec![false; n],
+            bot: vec![false; n],
+            held: vec![0; n],
+            score: vec![0.0; n],
+            ..Script::default()
+        };
+        for k in 0..n {
+            self.fire("player_joined_match", k, None, 0.0);
+        }
+    }
+
+    pub(crate) fn is_gone(&self, k: usize) -> bool {
+        self.script.gone.get(k).copied().unwrap_or(false)
+    }
+
+    /// Fires `event` for player `k` in the next tick.
+    ///
+    /// (See [`Script::next_delivery`] for several of one kind.)
+    pub(crate) fn fire(&mut self, event: &str, k: usize, other: Option<usize>, amount: f64) {
+        let (Some(event), Ok(player)) = (self.cat.event_by_ident(event), u8::try_from(k)) else {
+            return;
+        };
+        self.script.queue.push(Fired {
+            event,
+            player,
+            data: EventData {
+                other: other.and_then(|o| u8::try_from(o).ok()),
+                amount,
+            },
+        });
+    }
+
+    /// The event `event` of player `k` delivered this tick, if any.
+    pub(crate) fn delivered(&self, event: EventId, k: Option<u8>) -> Option<EventData> {
+        let k = k?;
+        self.script
+            .delivering
+            .iter()
+            .find(|f| f.event == event && f.player == k)
+            .map(|f| f.data)
+    }
+
+    /// The events of a player's damage, healing or death (called from the
+    /// world model with the amounts the action actually dealt). Damage and
+    /// healing with no source change health but fire no event, as the
+    /// game showed on 2026-11-28 (`verify.ovr`, check A1).
+    pub(crate) fn damaged(&mut self, victim: usize, by: Option<usize>, dealt: f64) {
+        let Some(a) = by.filter(|_| dealt > 0.0) else {
+            return;
+        };
+        self.fire("player_took_damage", victim, by, dealt);
+        self.fire("player_dealt_damage", a, Some(victim), dealt);
+    }
+
+    pub(crate) fn healed(&mut self, healee: usize, by: Option<usize>, healed: f64) {
+        let Some(h) = by.filter(|_| healed > 0.0) else {
+            return;
+        };
+        self.fire("player_received_healing", healee, by, healed);
+        self.fire("player_dealt_healing", h, Some(healee), healed);
+    }
+
+    /// With no killer, `Attacker` is the victim: the game's `Kill(p, Null)`
+    /// gives a `Player Died` whose `Attacker` is not null (check T5,
+    /// 2026-12-01).
+    pub(crate) fn died(&mut self, victim: usize, by: Option<usize>) {
+        self.fire("player_died", victim, by.or(Some(victim)), 0.0);
+        if let Some(a) = by.filter(|&a| a != victim) {
+            self.fire("player_dealt_final_blow", a, Some(victim), 0.0);
+            self.fire("player_earned_elimination", a, Some(victim), 0.0);
+        }
+    }
+
+    /// The player an action's `damager`, `healer` or `killer` names.
+    pub(crate) fn source(&self, v: &Value) -> Option<usize> {
+        player(v)
+            .map(usize::from)
+            .filter(|&k| k < self.world.len() && !self.is_gone(k))
+    }
+
+    /// The test world's actions: bots, buttons, heroes and scores.
+    pub(crate) fn script_action(&mut self, id: ActionId, args: &[Value]) {
+        let Some(&Some(act)) = table().get(usize::from(id.0)) else {
+            return;
+        };
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let present = |s: &Self, ps: Vec<usize>| -> Vec<usize> {
+            ps.into_iter()
+                .filter(|&k| k < s.world.len() && !s.is_gone(k))
+                .collect()
+        };
+        match act {
+            Act::CreateBot => {
+                let hero = variant(&arg(0)).unwrap_or(0);
+                let team = variant(&arg(1)).unwrap_or(0) as u8;
+                let slot = arg(2).to_num();
+                let pos = match arg(3) {
+                    Value::Vector(v) => v,
+                    _ => [0.0; 3],
+                };
+                self.create_bot(hero, team, slot, pos);
+            }
+            Act::DestroyBot => {
+                let team = variant(&arg(0)).unwrap_or(0) as u8;
+                let slot = arg(1).to_num();
+                let found: Vec<usize> = (0..self.world.len())
+                    .filter(|&k| {
+                        let p = &self.world[k];
+                        self.script.bot[k]
+                            && !self.is_gone(k)
+                            && (team == 0 || p.team == team)
+                            && f64::from(p.slot) == slot
+                    })
+                    .collect();
+                for k in found {
+                    self.leave(k);
+                }
+            }
+            Act::DestroyAllBots => {
+                for k in 0..self.world.len() {
+                    if self.script.bot[k] && !self.is_gone(k) {
+                        self.leave(k);
+                    }
+                }
+            }
+            // A press is not a hold for `Is Button Held` (check T9).
+            Act::Press => {}
+            Act::Hold | Act::Release => {
+                let Some(bit) = variant(&arg(1)).filter(|&b| b < 64).map(|b| 1u64 << b) else {
+                    return;
+                };
+                for k in present(self, players(&arg(0))) {
+                    if act == Act::Hold {
+                        self.script.held[k] |= bit;
+                    } else {
+                        self.script.held[k] &= !bit;
+                    }
+                }
+            }
+            Act::ForceHero => {
+                let Some(hero) = variant(&arg(1)) else { return };
+                for k in present(self, players(&arg(0))) {
+                    self.world[k].hero = hero;
+                }
+            }
+            Act::SetScore | Act::AddScore => {
+                let n = arg(1).to_num();
+                for k in present(self, players(&arg(0))) {
+                    let s = &mut self.script.score[k];
+                    *s = if act == Act::SetScore { n } else { *s + n };
+                }
+            }
+            Act::SetTeamScore | Act::AddTeamScore => {
+                let team = variant(&arg(0)).unwrap_or(0) as usize;
+                let n = arg(1).to_num();
+                for (t, s) in self
+                    .script
+                    .team_score
+                    .iter_mut()
+                    .enumerate()
+                    .take(3)
+                    .skip(1)
+                {
+                    if team == 0 || team == t {
+                        *s = if act == Act::SetTeamScore { n } else { *s + n };
+                    }
+                }
+            }
+        }
+    }
+
+    /// A dummy bot in `team` (`0`: the team with fewer players) and `slot`
+    /// (negative: the first free one), if that slot is free.
+    fn create_bot(&mut self, hero: u16, team: u8, slot: f64, pos: [f64; 3]) {
+        let count = |s: &Self, t: u8| {
+            (0..s.world.len())
+                .filter(|&k| s.world[k].team == t && !s.is_gone(k))
+                .count()
+        };
+        let team = match team {
+            1 | 2 => team,
+            _ if count(self, 2) < count(self, 1) => 2,
+            _ => 1,
+        };
+        let taken = |s: &Self, n: u8| {
+            (0..s.world.len()).any(|k| {
+                let p = &s.world[k];
+                p.team == team && p.slot == n && !s.is_gone(k)
+            })
+        };
+        let slot = if slot < 0.0 {
+            (0..=MAX_SLOT).find(|&n| !taken(self, n))
+        } else if slot.fract() == 0.0 && slot <= f64::from(MAX_SLOT) && !taken(self, slot as u8) {
+            Some(slot as u8)
+        } else {
+            None
+        };
+        let Some(slot) = slot else { return };
+        let k = self.world.len();
+        if k >= 255 {
+            return;
+        }
+        self.world.push(SimPlayer {
+            slot,
+            team,
+            hero,
+            alive: true,
+            health: super::world::BASE_MAX_HEALTH,
+            max_health: super::world::BASE_MAX_HEALTH,
+            position: pos,
+        });
+        self.respawn_at.push(None);
+        self.died_now.push(false);
+        self.death_pending.push(false);
+        self.pvars.push(Vec::new());
+        let s = &mut self.script;
+        s.gone.push(false);
+        s.bot.push(true);
+        s.held.push(0);
+        s.score.push(0.0);
+        s.joined.push(k as u8);
+        self.fire("player_joined_match", k, None, 0.0);
+    }
+
+    /// Player `k` leaves the match: `Player Left Match` fires for it, and
+    /// its other rules stop.
+    fn leave(&mut self, k: usize) {
+        self.script.gone[k] = true;
+        self.fire("player_left_match", k, None, 0.0);
+    }
+
+    /// The rule instances of a player who joined after the start, in rule
+    /// order (see [`Sim::instances`]).
+    pub(super) fn player_instances(&self, k: usize) -> Vec<Instance> {
+        let each = self.cat.event_by_ident("ongoing_each_player");
+        let mut out = Vec::new();
+        for (i, r) in self.prog.rules.iter().enumerate() {
+            if self.rule_code[i].is_none() {
+                continue;
+            }
+            let crate::ir::EventHeader::Player {
+                event,
+                team,
+                player,
+            } = &r.event
+            else {
+                continue;
+            };
+            if !self.matches(&self.world[k], team, player) {
+                continue;
+            }
+            out.push(Instance {
+                rule: i,
+                ev: Some(k as u8),
+                fires: None,
+                queued: (Some(*event) != each).then_some(*event),
+                latched: false,
+                period: self.event_period,
+                died: false,
+                once: false,
+                spent: false,
+                thread: None,
+            });
+        }
+        out
+    }
+
+    /// A value the test world answers, from its evaluated arguments.
+    pub(crate) fn query(&self, q: Query, args: &[Value], ev: Option<u8>) -> Value {
+        let who = |i: usize| -> Option<usize> {
+            let p = match args.get(i) {
+                Some(v) => player(v),
+                None => ev,
+            };
+            p.map(usize::from)
+                .filter(|&k| k < self.world.len() && !self.is_gone(k))
+        };
+        match q {
+            Query::ButtonHeld => {
+                let (Some(k), Some(b)) = (who(0), args.get(1).and_then(variant)) else {
+                    return Value::Bool(false);
+                };
+                let bit = if b < 64 { 1u64 << b } else { 0 };
+                Value::Bool(self.script.held[k] & bit != 0)
+            }
+            Query::ScoreOf => who(0).map_or(Value::ZERO, |k| Value::num(self.script.score[k])),
+            Query::TeamScore => {
+                let t = args.first().and_then(variant).unwrap_or(0) as usize;
+                Value::num(self.script.team_score.get(t).copied().unwrap_or(0.0))
+            }
+            Query::IsBot => Value::Bool(who(0).is_some_and(|k| self.script.bot[k])),
+            Query::Host => (0..self.world.len())
+                .find(|&k| !self.script.bot[k] && !self.is_gone(k))
+                .map_or(Value::Null, |k| Value::Player(k as u8)),
+            // Players of the test world are out in the map.
+            Query::InSpawn => Value::Bool(false),
+        }
+    }
+}

@@ -15,16 +15,19 @@ pub mod lower;
 pub mod opt;
 mod outline;
 pub mod overpy;
+pub mod passes;
 pub mod settings;
+pub mod srcmap;
 mod substitute;
 pub mod types;
 
 use overrust_syntax::ast::{Ast, ItemKind};
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, Interner, SourceMap, Span, parser};
 use overrust_workshop::count::{Counter, Counts, ELEMENT_LIMIT, count};
+use overrust_workshop::emit::emit_mapped;
 use overrust_workshop::sim::scenario::ScenarioSet;
 use overrust_workshop::sim::{Profile, envelope};
-use overrust_workshop::{EmitOptions, emit};
+use overrust_workshop::{EmitOptions, Origin, Src};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -42,6 +45,12 @@ pub struct Options {
     /// Worlds profile-guided decisions must pay in (`--scenario`); empty:
     /// the default set.
     pub scenarios: ScenarioSet,
+    /// The `#[test]` function (by its index in [`Compilation::tests`]) to
+    /// compile into a final rule; `None`: tests are left out.
+    pub test: Option<usize>,
+    /// The default passes that run when `optimize` is set (`--no-opt=NAME`
+    /// turns one off).
+    pub passes: passes::Passes,
     /// Gives every local a Workshop variable of its own, with no sharing
     /// between locals or rules. A testing aid: a program must behave the
     /// same either way, which checks the live ranges slot sharing relies
@@ -58,6 +67,8 @@ impl Default for Options {
             portable: false,
             goal: goal::Goal::default(),
             scenarios: ScenarioSet::default(),
+            test: None,
+            passes: passes::Passes::default(),
             isolate_locals: false,
         }
     }
@@ -121,6 +132,14 @@ pub struct Compilation {
     /// For each emitted rule, in order: its name and the source item it
     /// came from (`None` for generated rules).
     pub rules: Vec<(String, Option<Span>)>,
+    /// Source map: each line of `output` (0-based) that holds an action
+    /// with a known origin, and that origin, in output order. Empty for
+    /// OverPy input.
+    pub lines: Vec<(u32, Src)>,
+    /// The origins `lines` refers to (see [`overrust_workshop::Origin`]).
+    pub origins: Vec<Origin>,
+    /// The program's `#[test]` functions in source order.
+    pub tests: Vec<lower::TestInfo>,
 }
 
 const HEAVIEST: usize = 10;
@@ -212,6 +231,9 @@ pub fn compile(
             heaviest: Vec::new(),
             experimental: opts.experimental.enabled(),
             rules: Vec::new(),
+            lines: Vec::new(),
+            origins: Vec::new(),
+            tests: Vec::new(),
         }
     };
     if diags.has_errors() {
@@ -219,15 +241,18 @@ pub fn compile(
     }
 
     let t = Instant::now();
-    let mut lowered = lower::lower(&ast, &mut int, sm, &mut diags);
+    let tests = lower::tests(&ast, &mut int);
+    let mut lowered = lower::lower_with_test(&ast, &mut int, sm, &mut diags, opts.test);
     timings.lower = t.elapsed();
     if diags.has_errors() {
         return fail(diags, timings);
     }
 
     let t = Instant::now();
-    if opts.optimize {
+    if opts.optimize && opts.passes.fold() {
         opt::optimize(&mut lowered.b, &mut lowered.rules, opts.experimental);
+    }
+    if opts.optimize && opts.passes.inline_locals() {
         substitute::substitute_single_use(&mut lowered);
     }
     timings.optimize = t.elapsed();
@@ -269,7 +294,7 @@ pub fn compile(
             .with_help("run `overrust stats` to see which rules are heaviest"),
         );
     }
-    let output = emit(&prog, opts.emit);
+    let (output, lines) = emit_mapped(&prog, opts.emit);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
@@ -288,6 +313,9 @@ pub fn compile(
         heaviest,
         experimental: opts.experimental.enabled(),
         rules,
+        lines,
+        origins: std::mem::take(&mut prog.origins),
+        tests,
     }
 }
 
@@ -394,7 +422,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     let mut timings = Timings::default();
     let t = Instant::now();
     let mut prog = prog;
-    if opts.optimize {
+    if opts.optimize && opts.passes.fold() {
         let mut rules = std::mem::take(&mut prog.rules);
         let mut b = overrust_workshop::build::Builder::from_program(prog);
         opt::optimize(&mut b, &mut rules, opts.experimental);
@@ -418,7 +446,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
             Span::DUMMY,
         ));
     }
-    let output = emit(&prog, opts.emit);
+    let (output, lines) = emit_mapped(&prog, opts.emit);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
@@ -436,6 +464,9 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         heaviest,
         experimental: opts.experimental.enabled(),
         rules,
+        lines,
+        origins: std::mem::take(&mut prog.origins),
+        tests: Vec::new(),
     }
 }
 
@@ -515,22 +546,24 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     // `speed` always needs a profile. `balanced` needs one only for a move
     // out of a loop that costs elements: hoist by elements first, and again
     // from the start with a profile if such a move came up.
-    if opts.goal == goal::Goal::Speed && profiles.is_none() {
+    if opts.goal == goal::Goal::Speed && opts.passes.hoist() && profiles.is_none() {
         profiles = Some(run(prog));
     }
-    let env = profiles.as_deref().map(envelope);
-    let before = (env.is_none() && opts.goal != goal::Goal::Size)
-        .then(|| (prog.rules.clone(), prog.global_names.clone()));
-    let mut done = hoist::hoist(prog, env.as_ref(), opts.goal);
-    if let Some(before) = before.filter(|_| done.wants_profile) {
-        (prog.rules, prog.global_names) = before;
-        let ps = run(prog);
-        done = hoist::hoist(prog, Some(&envelope(&ps)), opts.goal);
-        profiles = Some(ps);
-    }
-    if done.moved > 0 {
-        // The profiles describe the program before hoisting.
-        profiles = None;
+    if opts.passes.hoist() {
+        let env = profiles.as_deref().map(envelope);
+        let before = (env.is_none() && opts.goal != goal::Goal::Size)
+            .then(|| (prog.rules.clone(), prog.global_names.clone()));
+        let mut done = hoist::hoist(prog, env.as_ref(), opts.goal);
+        if let Some(before) = before.filter(|_| done.wants_profile) {
+            (prog.rules, prog.global_names) = before;
+            let ps = run(prog);
+            done = hoist::hoist(prog, Some(&envelope(&ps)), opts.goal);
+            profiles = Some(ps);
+        }
+        if done.moved > 0 {
+            // The profiles describe the program before hoisting.
+            profiles = None;
+        }
     }
     if opts.experimental.outline {
         let ps = profiles.unwrap_or_else(|| run(prog));

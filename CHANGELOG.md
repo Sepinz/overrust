@@ -7,6 +7,82 @@ version may change the language.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+Know what your mode does: source maps, gameplay tests and optimisation
+reports.
+
+It includes every fix of 0.1.1, listed under 0.1.1 below.
+
+### Tools
+
+* `compile --source-map FILE` writes where each line of the Workshop
+  output came from, as JSON (`docs/source-maps.md`). Actions map to the
+  statement they were compiled from, through optimisation, with the chain
+  of calls an inlined function's code came through; compiled Workshop
+  text maps to its input's lines.
+* `cost` names the source line of each of the costliest actions
+  (`main.ovr:4 via main.ovr:13` for inlined code), not only its rule.
+* `simulate` names the source line of each action on the game, and where
+  a run that stopped was (the loop that never waits, for instance).
+* `explain` compiles a program with and without optimisation and lists
+  the elements each rule and each source line costs in both, largest
+  change first, with lines that changed alike grouped into one row.
+* `test` runs the `#[test]` functions of a program (`docs/testing.md`):
+  each is compiled with the whole program into one more rule and run in
+  the simulator, in a world where nothing happens unless an action makes
+  it happen. `assert`, `assert_eq` and their messages name the failing
+  source line; `--filter` picks tests by name. `compile --test NAME`
+  writes a test's build for the game, where its result is in the
+  Inspector log.
+* The test world: `damage`, `heal` and `kill` fire the damage, healing,
+  death, final blow and elimination events with their event values;
+  dummy bots join and leave the match and run the player rules;
+  `press_button` and the holding actions drive `is_button_held`; forced
+  heroes and the score actions are what `hero_of`, `score_of` and
+  `team_score` read. A failed test lists the last actions on the game
+  with their source lines.
+* `#[test(players: N, seed: N, seconds: N, events: N)]` sets a test's
+  world; `#[ignore]` skips a test unless it is asked for. `test --seed N`,
+  `--ignored`, `--junit FILE` (JUnit XML) and `--message-format json`
+  (one JSON object per test) are for CI.
+* Errors inside tests (types, names, settings) are reported by `check`,
+  `compile` and the language server, not only by `test`.
+* `verify/events.ow`: an in-game check of the test world's event
+  semantics, each row stating what the simulator predicts.
+* `--no-opt=PASS,...` turns off single optimisation passes (`fold`,
+  `inline-locals`, `hoist`; `--no-opt=help` lists them); `--no-opt` alone
+  still turns off all of them.
+* `explain` lists what each optimisation pass changes, measured by
+  compiling once more with that pass off, with the source lines it
+  changes most.
+* The language server shows each line's elements at its end as inlay
+  hints, and what the line costs unoptimised when that differs. VS Code:
+  `overrust.elementHints` turns them off; new commands *Run Tests* and
+  *Explain Optimisation*.
+
+### Simulator
+
+* With player events off (as in a test), deaths that actions cause still
+  fire `Player Died` rules.
+* A destroyed dummy bot no longer counts in player counts and lists.
+
+### Fixes
+
+* `explain -` read standard input once per build, so it compared against
+  an empty program; it now asks for a file, as `test` does.
+* `simulate`'s message for the simulator's memory bound had a run of
+  spaces in the middle.
+* After the in-game run of `verify/events.ow` (2026-12-01): in the test
+  world, `press_button` no longer makes `is_button_held` true (the game's
+  press does not start an `is_button_held` rule, T9), and `kill(p, null)`
+  gives `Player Died` the victim as `Attacker` (the game's is not null,
+  T5). `events.ow` starts when the host presses Interact outside the
+  spawn room (Is In Spawn Room is false in hero select and inside a
+  Skirmish spawn room) and runs in Team Deathmatch (Skirmish ignores
+  score actions, T14); T3 expects what was healed, not what was asked.
+  Twelve rows passed and are recorded in `verify/events-observed.txt`.
+
 ## [0.1.1] - not yet released
 
 A correctness release: programs that ran differently from Rust now run
@@ -186,5 +262,6 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.2.0]: https://github.com/Sepinz/overrust/releases/tag/v0.2.0
 [0.1.1]: https://github.com/Sepinz/overrust/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Sepinz/overrust/releases/tag/v0.1.0

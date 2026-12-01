@@ -14,6 +14,8 @@ COMMANDS:
     stats     Compile and print element counts, variable use and timings
     simulate  Compile and run in the simulator
     cost      Profile elements, simulated work and server load
+    explain   Show what optimisation saved or spent on each source line
+    test      Run the program's #[test] functions in the simulator
     fmt       Format source files
     decompile Turn Workshop text (as copied from the game) into OverRust
     migrate   Translate an OverPy project into OverRust
@@ -32,6 +34,8 @@ GLOBAL OPTIONS:
 ";
 
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
+    --no-opt=<LIST>       Turn off only these passes: fold, inline-locals,
+                          hoist (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements), balanced (default),
                           speed (least work), or a number: elements one
@@ -52,13 +56,63 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
 ";
 
 const COMPILE: &str = "\
-overrust compile <FILE> [-o FILE] [OPTIONS]
+overrust compile <FILE> [-o FILE] [--source-map FILE] [OPTIONS]
 
 Compiles FILE to Workshop text, ready to paste in the game (Workshop >
 Paste Rule Set). Writes to standard output unless `-o` names a file.
 
 OPTIONS:
     -o, --output <FILE>   Write Workshop text to FILE (`-`: stdout)
+    --test <NAME>         Build with the test NAME compiled in, as `test`
+                          runs it (its asserts log to the Inspector)
+    --source-map <FILE>   Write where each output line came from to FILE,
+                          as JSON (see docs/source-maps.md)
+";
+
+const TEST: &str = "\
+overrust test <FILE> [--filter TEXT] [--seconds N] [--seed N] [OPTIONS]
+
+Runs each `#[test] fn name() { ... }` of the program: the test is compiled
+with the whole program into one more rule, and the Workshop text is run in
+the simulator's test world until the test ends. In that world nothing
+happens unless an action makes it happen: `damage`, `heal` and `kill`
+fire the damage, healing, death, final blow and elimination events;
+`create_dummy_bot` and `destroy_dummy_bot` make players join and leave;
+`start_holding_button` holds a button (`press_button` is not a hold). `assert(cond)`,
+`assert(cond, \"message\")` and `assert_eq(a, b)` end a test that fails,
+naming the source line and listing the last actions on the game. Exits
+with status 1 if a test fails.
+
+A test can set its own world: `#[test(players: 2, seed: 7, seconds: 30,
+events: 20)]` (players present, random seed, time limit, random game
+events per player per minute). `#[ignore]` skips a test unless it is
+asked for by name or with `--ignored`.
+
+OPTIONS:
+    --filter <TEXT>       Run only the tests whose names contain TEXT
+                          (an error if none does)
+    --seconds <N>         Fail a test that has not ended after N seconds,
+                          unless it sets its own `seconds:` (default 10)
+    --seed <N>            Run every test with random seed N
+    --ignored             Run the `#[ignore]` tests too
+    --junit <FILE>        Also write a JUnit XML report to FILE
+    --message-format json One JSON object per test, then a summary
+";
+
+const EXPLAIN: &str = "\
+overrust explain <FILE> [OPTIONS]
+
+Compiles FILE without optimisation and with the options given, and lists
+the elements each rule and each source line costs in both, largest change
+first: what the optimiser saved or spent, line by line. It also compiles
+FILE once with each pass that ran turned off (the default passes and any
+`--experimental` ones), and lists what each pass changes and on which
+lines. Code inlined from a function is listed once per call (`main.ovr:4
+via main.ovr:13`). Elements of code no line wrote (hoisted values,
+outlined subroutines) and of rule headers and conditions are listed apart.
+FILE must be a file, not standard input.
+
+OPTIONS:
 ";
 
 const CHECK: &str = "\
@@ -164,6 +218,8 @@ pub fn command(cmd: &str) -> Option<String> {
         "stats" => (STATS, true),
         "simulate" | "sim" => (SIMULATE, true),
         "cost" => (COST, true),
+        "explain" => (EXPLAIN, true),
+        "test" => (TEST, true),
         "fmt" => (FMT, false),
         "decompile" => (DECOMPILE, false),
         "migrate" => (MIGRATE, false),
@@ -201,7 +257,7 @@ mod tests {
                 assert!(h.starts_with(&format!("overrust {name}")), "{name}");
             }
         }
-        assert_eq!(n, 10);
+        assert_eq!(n, 12);
         assert!(command("nope").is_none());
     }
 }

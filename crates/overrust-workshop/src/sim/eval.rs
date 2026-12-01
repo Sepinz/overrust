@@ -9,6 +9,7 @@
 //! tick (across a wait) changes them, as the game world would.
 
 use super::Sim;
+use super::script::Query;
 use super::strings::StrOp;
 use super::value::Value;
 use crate::ir::{Expr, ExprId, VarScope};
@@ -122,6 +123,8 @@ pub(crate) enum Op {
     /// events listed (A10: in `Player Took Damage`, `Victim` is the event
     /// player), an oracle elsewhere.
     Role(&'static [&'static str]),
+    /// A value the test world answers (`script.rs`); an oracle elsewhere.
+    Script(super::script::Query),
     /// A value of a player event (`Event Damage`, ...): modelled in the
     /// events listed, null, 0 or false elsewhere (`check::events_of`).
     EventValue(&'static [&'static str]),
@@ -256,6 +259,12 @@ pub(crate) fn ops() -> &'static [Op] {
             ("max_health", Op::MaxHealth),
             ("normalized_health", Op::NormalizedHealth),
             ("event_player", Op::EventPlayer),
+            ("is_button_held", Op::Script(Query::ButtonHeld)),
+            ("score_of", Op::Script(Query::ScoreOf)),
+            ("team_score", Op::Script(Query::TeamScore)),
+            ("is_dummy_bot", Op::Script(Query::IsBot)),
+            ("host_player", Op::Script(Query::Host)),
+            ("is_in_spawn_room", Op::Script(Query::InSpawn)),
             ("victim", Op::Role(&["player_took_damage", "player_died"])),
             (
                 "attacker",
@@ -465,6 +474,46 @@ impl Sim<'_> {
             Op::Oracle => {
                 let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
                 self.oracle_typed(v, &vals, ev)
+            }
+            Op::Script(q) => {
+                let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
+                if self.script.on {
+                    self.query(q, &vals, ev)
+                } else {
+                    self.oracle_typed(v, &vals, ev)
+                }
+            }
+            Op::Role(events) if self.script.on && self.cur_data.is_some() => {
+                // The event player in `events`; the event's other player
+                // in the other events the value belongs to.
+                if self.running_event_in(events) {
+                    return ev.map_or(Value::Null, Value::Player);
+                }
+                let defined = crate::check::events_of(self.cat.value(v).ident);
+                match self.cur_data {
+                    Some(d) if defined.is_some_and(|e| self.running_event_in(e)) => {
+                        d.other.map_or(Value::Null, Value::Player)
+                    }
+                    _ => Value::Null,
+                }
+            }
+            Op::EventValue(events) if self.script.on && self.cur_data.is_some() => {
+                let d = self.cur_data.unwrap_or(super::script::EventData {
+                    other: None,
+                    amount: 0.0,
+                });
+                let ident = self.cat.value(v).ident;
+                match ident {
+                    "event_damage" | "event_healing" if self.running_event_in(events) => {
+                        Value::num(d.amount)
+                    }
+                    "event_was_critical_hit"
+                    | "event_was_health_pack"
+                    | "event_was_environment" => Value::Bool(false),
+                    "event_damage" | "event_healing" => Value::ZERO,
+                    _ if self.running_event_in(events) => self.oracle_typed(v, &[], ev),
+                    _ => Value::Null,
+                }
             }
             Op::Role(events) => {
                 if let Some(p) = ev.filter(|_| self.running_event_in(events)) {
@@ -737,7 +786,8 @@ impl Sim<'_> {
         (0..self.world.len())
             .filter(|&i| {
                 let p = &self.world[i];
-                (team == 0 || p.team == team)
+                !self.is_gone(i)
+                    && (team == 0 || p.team == team)
                     && match life {
                         Life::Any => true,
                         Life::Alive => p.alive,

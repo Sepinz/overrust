@@ -21,6 +21,7 @@ use super::pre::Options as PreOptions;
 use overrust_catalog::{ActionId, BaseTy, EnumId, Ty, ValueId, catalog};
 use overrust_syntax::{Diagnostic, Diagnostics, FxHashMap, SourceMap, Span};
 use overrust_workshop::build::Builder;
+use overrust_workshop::ir::Src;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Rule, Stmt, SubIdx, VarIdx, VarScope};
 use overrust_workshop::{Program, Special};
 
@@ -615,6 +616,7 @@ impl Lower<'_> {
                     then,
                     elifs,
                     els,
+                    ..
                 } => {
                     stack.push(*cond);
                     stmts.extend(then);
@@ -624,7 +626,7 @@ impl Lower<'_> {
                     }
                     stmts.extend(els.iter().flatten());
                 }
-                Stmt::While { cond, body } => {
+                Stmt::While { cond, body, .. } => {
                     stack.push(*cond);
                     stmts.extend(body);
                 }
@@ -719,6 +721,7 @@ impl Lower<'_> {
             args: args.into(),
             disabled: false,
             comment: None,
+            src: Src::NONE,
         }
     }
 
@@ -758,6 +761,7 @@ impl Lower<'_> {
                     then,
                     elifs,
                     els,
+                    src: Src::NONE,
                 });
             }
             S::While(cond, body) => {
@@ -765,7 +769,11 @@ impl Lower<'_> {
                 self.in_loop += 1;
                 let body = self.block(body);
                 self.in_loop -= 1;
-                out.push(Stmt::While { cond, body });
+                out.push(Stmt::While {
+                    cond,
+                    body,
+                    src: Src::NONE,
+                });
             }
             S::DoWhile(body, cond) => self.do_while(body, cond, first, out),
             S::For { var, iter, body } => self.for_loop(var, iter, body, s.span, out),
@@ -861,9 +869,14 @@ impl Lower<'_> {
             then: vec![brk],
             elifs: vec![],
             els: None,
+            src: Src::NONE,
         });
         let t = self.b.bool(true);
-        out.push(Stmt::While { cond: t, body: b });
+        out.push(Stmt::While {
+            cond: t,
+            body: b,
+            src: Src::NONE,
+        });
     }
 
     fn for_loop(
@@ -907,6 +920,7 @@ impl Lower<'_> {
             stop,
             step,
             body,
+            src: Src::NONE,
         });
     }
 
