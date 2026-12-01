@@ -92,7 +92,8 @@ impl Graph {
                     // The head runs once, on entry (the `End` goes back past
                     // it): a constant range that is not empty always enters.
                     let enters = match (num(Some(&start)), num(Some(&stop)), num(Some(&step))) {
-                        (Some(a), Some(b), Some(k)) => (k > 0.0 && a < b) || (k < 0.0 && a > b),
+                        // A step of 0 counts up (check F1, 2026-12-01).
+                        (Some(a), Some(b), Some(k)) => (k >= 0.0 && a < b) || (k < 0.0 && a > b),
                         _ => false,
                     };
                     if !enters {
@@ -110,7 +111,7 @@ impl Graph {
                     Ins::For { end, .. } => s.push(end as u32),
                     _ => s.push(h as u32),
                 },
-                Ins::Break(None) | Ins::Continue(None) => s.push(next),
+                Ins::Break(None) | Ins::Continue(None) | Ins::Disabled => s.push(next),
                 Ins::Act { id, args } => {
                     if id == a.abort {
                         s.push(n as u32);
