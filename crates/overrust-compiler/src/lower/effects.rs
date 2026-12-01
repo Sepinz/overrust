@@ -12,22 +12,31 @@ use overrust_syntax::Sym;
 use overrust_syntax::ast::{Block, Else, ExprId as AstExpr, ExprKind, ItemKind, StmtKind};
 
 impl Lowerer<'_> {
-    /// The declaration of user function `fi`.
+    /// The declaration of user function `fi` (a method's too).
     fn decl_of(&self, fi: usize) -> Option<&overrust_syntax::ast::FnDecl> {
-        match &self.ast.items[self.fns[fi].item].kind {
+        match &self.fn_item(fi).kind {
             ItemKind::Fn(f) => Some(f),
             _ => None,
         }
     }
 
-    /// The user function `e` calls directly, if it calls one.
+    /// The user function `e` calls directly, if it calls one: a function,
+    /// `Type::f(..)`, or a method of a struct.
     fn callee_of(&self, e: AstExpr) -> Option<usize> {
         let sym = match &self.ast.expr(e).kind {
             ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
                 ExprKind::Name(i) => i.sym,
+                ExprKind::Path(segs) => return self.path_fn(segs),
                 _ => return None,
             },
-            ExprKind::MethodCall { method, .. } => method.sym,
+            ExprKind::MethodCall { recv, method, .. } => {
+                if let Some(rt) = self.peek_struct(*recv)
+                    && rt.depth == 0
+                {
+                    return self.method_of(rt, method.sym);
+                }
+                method.sym
+            }
             _ => return None,
         };
         match self.items.get(&sym) {
@@ -149,7 +158,8 @@ impl Lowerer<'_> {
                     &self.ast.expr(*e).kind,
                     ExprKind::MethodCall { recv, method, .. }
                         if self.root_sym(*recv) == Some(sym)
-                            && matches!(self.name(method.sym), "push" | "remove" | "remove_at")
+                            && (matches!(self.name(method.sym), "push" | "remove" | "remove_at")
+                                || self.mut_self(*e))
                 );
                 mutates || self.expr_calls_writer(*e, sym, seen)
             }
@@ -212,13 +222,24 @@ impl Lowerer<'_> {
         })
     }
 
+    /// Whether method call `e` calls a `&mut self` method.
+    fn mut_self(&self, e: AstExpr) -> bool {
+        self.callee_of(e)
+            .and_then(|fi| self.decl_of(fi))
+            .and_then(|f| f.params.first())
+            .is_some_and(|p| p.receiver == Some(overrust_syntax::ast::Receiver::RefMut))
+    }
+
     /// The variable an assignment target or receiver is rooted in:
-    /// `a` for `a`, `a[i][j]` and `(a)`; `v` for `p.v`.
+    /// `a` for `a`, `a[i][j]`, `a.f` (a struct) and `(a)`; `v` for `p.v`.
     pub(crate) fn root_sym(&self, e: AstExpr) -> Option<Sym> {
         match &self.ast.expr(e).kind {
             ExprKind::Name(i) => Some(i.sym),
             ExprKind::Paren(x) => self.root_sym(*x),
             ExprKind::Index { base, .. } => self.root_sym(*base),
+            ExprKind::Field { base, .. } if self.peek_struct(*base).is_some() => {
+                self.root_sym(*base)
+            }
             ExprKind::Field { field, .. } => Some(field.sym),
             _ => None,
         }
@@ -261,6 +282,9 @@ impl Lowerer<'_> {
                         .any(|a| a.patterns.iter().any(|&p| sub(p, f)) || sub(a.value, f))
             }
             ExprKind::Lambda { body, .. } => sub(*body, f),
+            ExprKind::Struct { fields, base, .. } => {
+                fields.iter().any(|x| sub(x.value, f)) || base.is_some_and(|b| sub(b, f))
+            }
         }
     }
 

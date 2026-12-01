@@ -12,15 +12,17 @@ player kills: Number = 0;            // a player variable (one per player)
 const MAX: Number = 10;              // compile-time constant (no variable used)
 enum Phase { Lobby, Playing, Ended } // numbered 0, 1, 2 (or `= n`)
 fn half(x: Number) -> Number { x / 2 }   // inlined at each call
-#[subroutine] fn reset() { ... }     // a real Workshop subroutine
+#[subroutine] fn spawn(p: Player, at: Vector) -> Number { ... }  // a Workshop subroutine
+struct Zone { center: Vector, radius: Number }   // a value with fields
+impl Zone { fn grow(&mut self, by: Number) { self.radius += by; } }
 rule "Name" on event(filters) when cond { ... }
 settings { ... }                     // raw Workshop settings, copied verbatim
 mod util;                            // includes util.ovr next to this file
 ```
 
 Items take only the attributes shown: `#[index(n)]` on variables,
-`#[subroutine]` and `#[disabled]` on functions, and `#[disabled]` on
-rules. Any other attribute is an error (E0114), so a misspelt one is not
+`#[subroutine]` and `#[disabled]` on functions (also inside `impl`), and
+`#[disabled]` on rules. Any other attribute is an error (E0114), so a misspelt one is not
 silently dropped.
 
 `settings { ... }` is copied to the game as written, in the Workshop's own
@@ -38,8 +40,9 @@ Workshop, so zero initialisers for globals cost nothing.
 ## Types
 
 `Number`, `Bool`, `String`, `Vector`, `Player`, `Team`, `Hero`, `Button`,
-`Color`, `Map`, `GameMode`, the Workshop handle types, user enums, and arrays
-`Array<T>` (written `[T]` in messages). `Any` opts out of checking.
+`Color`, `Map`, `GameMode`, the Workshop handle types, user enums, user
+structs, and arrays `Array<T>` (written `[T]` in messages). `Any` opts
+out of checking.
 
 ## Rules
 
@@ -147,15 +150,132 @@ counter, and it keeps its last value after the loop.
 ## Functions
 
 Plain `fn`s are inlined. A function whose body is a single expression can
-be used anywhere, including conditions and closures. Recursion is not
-supported. An early `return` (one before the end) wraps the inlined body
-in a `While` that runs once and leaves it with `Break`. That costs three
-actions, so a `return` in the function's own loop is an error (E0461):
-`Break` leaves only the innermost loop. `#[subroutine]` functions
-become Workshop subroutines. They take no parameters and return no value
-in this alpha: pass values in variables. Their locals live in
-player variables if every caller is a player rule, otherwise in globals.
+be used anywhere, including conditions and closures. An inlined function
+cannot call itself (E0459): make it a `#[subroutine]`. An early `return`
+(one before the end) wraps the inlined body in a `While` that runs once
+and leaves it with `Break`. That costs three actions, so a `return` in the
+function's own loop is an error (E0461): `Break` leaves only the
+innermost loop. `#[subroutine]` functions become Workshop subroutines
+(next section). Their parameters, result and locals live in player
+variables if every caller is a player rule, otherwise in globals.
 `#[subroutine(player)]` or `#[subroutine(global)]` sets that explicitly.
+
+## Subroutines
+
+```rust
+#[subroutine]
+fn nearest_enemy(p: Player, range: Number) -> Player {
+    let found = players_within_radius(position_of(p), range, opposite_team_of(team_of(p)))
+        .sorted(|e| distance_between(position_of(p), position_of(e)))
+        .first();
+    found
+}
+
+rule "Mark" on each_player(team: All, player: All) {
+    let e = nearest_enemy(event_player(), 20);
+    ...
+}
+```
+
+A subroutine is one copy of its code that every caller runs (a Workshop
+`Call Subroutine`), where an inlined function is copied into each caller.
+Use one for code that is long or called from many places.
+
+* **Parameters and the result** are variables of the subroutine
+  (`nearest_enemy_p`, `nearest_enemy_ret`, shown in `stats`). The caller
+  sets the parameters, calls, and reads the result. Arguments are
+  evaluated left to right, and anything read before a later call, or
+  before a later `&mut self` method, in the same expression keeps the
+  value it had then. A parameter the body never
+  uses costs nothing; one that every call passes the same number or
+  boolean is that constant inside.
+* `return v;` stores `v` and ends the subroutine (`Abort`, which returns
+  to the caller: check Q3); a final expression is the result. A
+  subroutine with a result must end with one (E0462).
+* **Where calls go.** A call is an action, so it cannot be in a `when`
+  condition, a closure or a `while` condition (E0457), or in the
+  sometimes-evaluated part of an expression: the right side of `&&` and
+  `||`, or an arm of an `if`/`match` expression (E0466). Call it in a
+  statement first: `let near = nearest_enemy(p, 20); if near != null && ...`.
+  `start_rule` and `call_subroutine` take only subroutines without
+  parameters or result (E0465).
+* **Recursion** works when nothing of the subroutine is needed after its
+  own call: tail calls (`count_down(n - 1)` as the last thing), mutual
+  recursion that finishes its work before each call. There is no call
+  stack, so `n * fact(n - 1)` is an error (E0464): the inner call
+  overwrites `n`. Keep a stack in an array variable, or use a loop. The
+  check follows control flow: `if n > 5 { f(n - 1); return; } out.push(n);`
+  and a read in another arm of the `if` or `match` compile. Inside a
+  loop, any read in the loop counts, since the loop comes round again. The
+  game nests at least 1,001 calls (check C6, 2026-12-01).
+* **Waits.** A subroutine that waits holds up its caller. Its parameters
+  are not per call: if another rule calls it during the wait, a
+  parameter read after the wait has the second caller's value (W0109).
+  A `#[subroutine(player)]` has one set per player, so only two rules of
+  the same player calling it at once clash.
+
+How the calls are compiled, and what is verified in the game, is in
+[the v0.3 design note](design/v0.3-calling-convention-and-structs.md).
+
+## Structs
+
+```rust
+struct Zone {
+    center: Vector,
+    radius: Number,
+    owner: Team,
+}
+
+impl Zone {
+    fn new(center: Vector) -> Self {
+        Zone { center, radius: 5, owner: Team::AllTeams }
+    }
+    fn contains(&self, p: Player) -> Bool {
+        distance_between(position_of(p), self.center) <= self.radius
+    }
+    fn grow(&mut self, by: Number) {
+        self.radius += by;
+    }
+}
+
+global zones: Array<Zone> = [];
+
+rule "Zones" {
+    zones.push(Zone::new(vector(0, 0, 0)));
+    zones[0].grow(2);
+    for z in zones {
+        ...
+    }
+}
+```
+
+A struct is a value made of named fields, which may be numbers, vectors,
+players, arrays, other structs, and any other type.
+
+* **Storage.** A struct variable is one Workshop variable per field
+  (`zone_center`, `zone_radius`, ...; nested fields are flattened), and
+  an array of structs is one array per field. Reading or writing a field
+  costs what a plain variable costs; the price is variables: each field
+  counts towards the 128 per scope. A `let` of a struct is a local per
+  field, and a field that is a constant and never written needs none.
+* **Values.** `Zone { center: c, radius: 5, owner: t }` (every field,
+  E0331), `Zone { radius: 9, ..other }` (the rest from `other`), field
+  shorthand `Zone { center, radius, owner }`. Assignment copies, so
+  changing a copy never changes the original. `==` and `!=` compare every
+  field; `<` and the other orderings are errors (E0338).
+* **Methods** are inlined functions in an `impl` block. `&self` reads the
+  value, `self` takes a copy, `&mut self` changes the variable it is
+  called on (`zones[i].grow(1)` changes the array). `Self` names the
+  struct, and a function without a receiver is called as `Zone::new(...)`.
+  A `#[subroutine]` method takes `self` or `&self` only (E0337).
+* **Arrays of structs**: `push`, `remove_at`, `len`, indexing,
+  `zones[i].radius = 3`, `zones[i] = z`, and `for z in zones`. Other
+  array methods (`filter`, `sorted`, `contains`, ...) are errors (E0335):
+  loop over the array instead.
+* A struct is never one Workshop value, so it cannot be passed to an
+  action, shown in a message, or used as an `Any` (E0333): use its
+  fields. A struct cannot contain itself (E0334), and `#[index]` cannot
+  place a struct variable (E0336).
 
 `#[test]` functions are tests: no build emits them, and `overrust test`
 runs them in the simulator. In them, `assert(condition)` and
@@ -164,7 +284,7 @@ fail. `#[test(players: 2, seed: 7, seconds: 30, events: 20)]` sets up the
 test's world, and `#[ignore]` skips a test unless it is asked for. See
 [testing.md](testing.md).
 
-### Evaluation order
+## Evaluation order
 
 Expressions are evaluated as in Rust: operands and arguments left to
 right, each once, and the right side of `&&` and `||`, the branches of
@@ -233,7 +353,8 @@ Workshop variable. The allocator keeps that cheap:
   when they come back.
 * `return;` in a rule ends it (the Workshop's `Abort`). In a
   `#[subroutine]` it returns to the caller, which carries on: the game
-  ends only the subroutine (check Q3).
+  ends only the subroutine (check Q3). `return v;` also stores the
+  result.
 
 ## Arguments that keep evaluating
 

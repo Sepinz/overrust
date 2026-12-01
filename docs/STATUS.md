@@ -1,10 +1,20 @@
 # Status
 
-_Last updated: 2026-11-30, for v0.2.0. Qualified but not released: the
-in-game event check is pending, see "Needs in-game verification"._
+_Last updated: 2026-11-30, for v0.3.0. Qualified on `feat/v0.3` but not
+released: the in-game event and call checks are pending, see "Needs
+in-game verification"._
 
 ## Working
 
+* New in v0.3 (details in the [qualification report](qualification/v0.3.0.md)):
+  * **Subroutine parameters and results**, with recursion where it is
+    correct without a call stack (E0464 otherwise). See
+    [language.md](language.md#subroutines) and the
+    [design note](design/v0.3-calling-convention-and-structs.md).
+  * **Structs** with methods and arrays of structs, stored one variable
+    per field ([language.md](language.md#structs)).
+  * The calling convention's game behaviour is the simulator's
+    prediction until `verify/calls.ow` has been run in game.
 * New in v0.2 (details in the [qualification report](qualification/v0.2.0.md)):
   * **Source maps.** `compile --source-map` records where each output line
     came from, through optimisation and inlining
@@ -61,7 +71,9 @@ in-game event check is pending, see "Needs in-game verification"._
   `bench/wsstats.py` exactly on all 20 files. It parses the 1,000-rule
   outputs in 5 to 8 ms.
 * Language: globals, player variables, `#[index]`, consts, enums, inlined
-  functions, `#[subroutine]`, rules with events, filters and `when`,
+  functions, `#[subroutine]` with parameters and return values (0.3),
+  structs with methods and arrays of structs (0.3), rules with events,
+  filters and `when`,
   `if/while/loop/for/match/break/continue/return`, locals, compound
   assignment, array push/remove, closures over arrays, method sugar, named
   and default arguments, `format!`, string concatenation and auto-splitting,
@@ -232,6 +244,22 @@ in-game event check is pending, see "Needs in-game verification"._
   every mode must report the same firings and values. 20,000 programs
   pass; a planted fault in `&&` splitting is caught and reduced to a
   24-line program.
+* v0.3's language: `tests/structs_differential.rs` generates programs
+  with nested structs (a struct of structs of structs), `&self`, `&mut
+  self` and `self` methods, struct literals with fields in any order,
+  struct update syntax, arrays of structs, subroutines with parameters
+  and results (in arguments and operands, waiting, calling each other,
+  tail-recursive, player subroutines), inline functions that change
+  globals, and loops with `break` and `continue`. An independent model
+  of Rust's semantics (`tests/v03/model.rs`) writes the expected value of
+  every global, field, array element and top-level local into the
+  program as checks, so a bug every compile mode shares still fails.
+  Every mode, and every local in a variable of its own, must pass every
+  check: 20,000 programs pass in every mode (500 run by default). It found the E0475 fix above and the order of
+  struct `==` (wrong in every mode alike); turning off
+  the settling of struct literal fields fails 109 of 300 programs, and the
+  first is reduced to a one-line assignment. `STRUCTS_SEED=n` reruns one
+  program; failures are reduced automatically.
 * Slot sharing is checked against `Options::isolate_locals` (every local
   in a variable of its own): the corpus must behave the same in every
   mode. A colouring that shares a live slot fails 139 of 200 random
@@ -266,6 +294,17 @@ Release build, Windows, one run each (not yet a rigorous benchmark):
 Binary size: about 2.1 MB on Windows (`lto = "fat"`, `strip`), of which the language server is 183 KB.
 
 ## Needs in-game verification (human)
+
+New in 0.3: the call verification mode, `verify/calls.ow` (instructions
+in `verify/README.md`). It checks what the subroutine calling convention
+assumes beyond checks E6, A10 and Q3: a waiting subroutine holds up its
+caller (C1), `Abort` in a nested subroutine returns one level (C2), a
+subroutine can call itself 10 and 50 levels deep (C3, C4), and a call
+during a wait overwrites a parameter (C5, the W0109 hazard). C6 shows how
+deep the game lets calls nest. The simulator passes all of them. Results
+go in `verify/calls-observed.txt`, which `conformance.rs` then holds the
+simulator to. Structs need no new check: they use only actions earlier
+modes already ran in game.
 
 New: the event verification mode, `verify/events.ow` (instructions in
 `verify/README.md`). It checks the event semantics of `overrust test`'s
@@ -383,7 +422,24 @@ on either.
 
 ## Known limitations
 
-* Subroutines take no parameters and return no value.
+* Subroutine parameters are variables of the subroutine, not of each
+  call: recursion that needs a value after its own call is an error
+  (E0464), and two rules running a subroutine that waits share its
+  parameters (W0109). The game nests at least 1,001 calls (check
+  C6, 2026-12-01); the simulator stops a program at 10,000.
+* Structs are one Workshop variable per field, so their fields count
+  towards the 128-variable limits. Arrays of structs support `push`,
+  `remove_at`, `len`, indexing and `for`; other array methods are errors
+  (E0335). A packed representation is not implemented.
+* E0464 is cautious in two places. Inside a loop, a read anywhere in
+  the loop counts as after a call in it, even in an arm that cannot run
+  in the same iteration. And a local assigned again after the call,
+  before it is read, still counts as live. Both reject correct programs
+  only; move the work out of the loop, or into a new `let`. (A `return`
+  in every arm of a later `if` with an `else`, or of a `match` with a
+  `_` arm, counts as a `return`.)
+* The decompiler renames a subroutine whose name is also a catalog name
+  (`add` becomes `add_`), so the round trip changes its rule name.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name
   across the function and is conservative.
 * Expression functions duplicate expensive arguments when inlined.

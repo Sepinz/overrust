@@ -7,6 +7,127 @@ version may change the language.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+Subroutines that take and return values, and structs. Programs that use
+neither compile to the same Workshop text as with 0.2.0.
+
+### Language
+
+* `#[subroutine]` functions take parameters (positional, named and
+  default) and return a value (`-> T`, `return v;` or a final
+  expression). Parameters and the result are variables of the subroutine;
+  the caller writes them, calls, and copies the result out, so a later
+  call never changes a result already read. Arguments are evaluated left
+  to right, and a value read before a later call (or `&mut self` method)
+  in the same expression keeps the value it had then.
+* A parameter the body never uses costs nothing, and one every call
+  passes the same number or boolean is a constant inside. `f(n - 1)`
+  inside `f` writes the parameter with one Modify, as `n -= 1` does.
+* Recursion is allowed when nothing of the subroutine is used after the
+  call that re-enters it (tail calls, mutual recursion that finishes its
+  work first); otherwise it is an error (E0464), since the Workshop has
+  no call stack.
+* `struct` declarations, struct literals with field shorthand and
+  `..base`, field access and assignment at any depth, `==`/`!=` by field,
+  and `impl` blocks with methods (`self`, `&self`, `&mut self`) and
+  associated functions (`Zone::new(...)`). `Self` names the struct.
+* Struct values are stored one Workshop variable per field (scalar
+  replacement); an array of structs is one array per field, with `push`,
+  `remove_at`, `len`, indexing, `zones[i].f = v`, `zones[i] = z` and
+  `for z in zones`. A struct param of a subroutine gets variables only for
+  the fields its body uses, and a `let` field that is a constant and
+  never written gets none.
+* New errors: E0115, E0116 (a parameter declared twice), E0330 to E0338
+  (structs), E0464 (recursion that
+  would overwrite a live value), E0465 (`start_rule`/`call_subroutine`
+  on a subroutine with parameters or a result), E0466 (a call in a part
+  of an expression the Workshop evaluates only sometimes). E0457 now also
+  covers calls in `when`, closure and `while` conditions, and E0449 a
+  parameter given twice in a call to a user function (it was dropped
+  silently, or reported as a missing argument). E0310 and E0458 are
+  retired.
+* New warning W0109: a subroutine reads a parameter after a wait and is
+  called from more than one rule, so a call during the wait overwrites
+  it. W0106 (subroutine variables shared by players) covers parameters.
+
+### Tools
+
+* `verify/calls.ow`: an in-game check of what the calling convention
+  assumes beyond the checks E6, A10 and Q3 already run: waits in a
+  subroutine (C1), `Abort` in a nested call (C2), recursion 10 and 50
+  levels deep (C3, C4), a parameter overwritten during a wait (C5), and
+  how deep the game lets calls nest (C6). It awaits its first run.
+* The language server lists structs, fields and methods as document
+  symbols, and finds references to structs. The VS Code grammar
+  highlights `impl` and `Self`.
+
+### Known limitations
+
+* The game's call depth limit is not known (C6); the simulator stops a
+  program at 64 nested calls.
+* Structs cannot be passed to actions, shown in messages or used as
+  `Any` (E0333); arrays of structs support only the methods above.
+
+### Changed after qualification
+
+- E0464 follows control flow outside loops. A read of a subroutine's
+  parameter or local after its recursive call no longer counts when a
+  `return` always follows the call, or when the read is in another arm
+  of the `if`, `else if` or `match` the call is in (an `else if` or
+  `match` arm condition included). `if n > 5 { f(n - 1); return; }
+  out.push(n);` and `match n { 0 => out.push(1), _ => f(n - 1) }` now
+  compile. Inside a loop the check is unchanged, since the other arm runs
+  on the next iteration. Every program rejected before that is still
+  rejected reads the value after the call on some path; eight such
+  variants stay in the error golden.
+- E0464 also counts a later `if` or `match` that returns in every arm
+  (an `if` with an `else`, a `match` with a `_` arm) as a `return` after
+  the call (pre-1.0 audit). `f(n - 1); if c { return; } else { return; }`
+  followed by a read of `n` now compiles.
+
+### Fixed after qualification
+
+* **The simulator stopped a program at 64 nested calls.** The game ran
+  1,001 (check C6, 2026-12-01; C1 to C5 passed); the simulator now stops
+  runaway recursion at 10,000.
+
+* **A `#[disabled] return` counted as a return for E0464.** The game
+  skips a disabled action, so the reads after it run after the recursive
+  call: `f(n - 1); #[disabled] return; ... out.push(n)` compiled and
+  pushed the overwritten `n`. A disabled `return` no longer ends the
+  calls before it. Found by the pre-1.0 audit; tested in the error golden.
+* **`for b in bags` over a global array of structs whose body waits**
+  read the field arrays live, so another rule pushing to `bags` during
+  the wait changed which elements the loop visited. The loop now runs
+  over a copy, as 0.1.1 does for plain arrays.
+* **`push` of a struct with an array field** (`bags.push(Bag { items:
+  [1, 2, 3] })`) appended the field's elements one by one to the field's
+  array, so the struct's fields no longer lined up. The field is now one
+  element, as for any array pushed onto an array of arrays (see 0.1.1).
+* **Evaluation order, beyond the 0.1.1 fix.** Subroutine arguments,
+  named arguments and struct literal fields (`Pair { a: g, b: bump() }`)
+  are evaluated in the order written too.
+* **The same for structs.** `pts[i].x = f()` and `pts[i] = Pt { .. }`
+  evaluated the place first; a struct argument of an expression function
+  was read after the body's calls; `pts[i].method()` with `&self` read
+  the element at the `i` the body had changed; and `for p in pts` saw
+  the body's writes, pushes and `&mut self` calls. All now follow Rust.
+* **`for i in 0..n step k {}` did not parse**: `k {}` was read as a struct
+  literal. The step, like the range, cannot be a bare struct literal.
+  Found by the mutation fuzzer through a decompiled program.
+* **Assigning one field of a struct whose other fields have no variable
+  was E0475.** `let mut l = R { q: g, m: 2 }; l.q.p.y = 5;` was rejected
+  because `l.m`, a constant never written, is kept as a value; so was
+  `self.x += k` in a `#[subroutine]` method that never reads `self.y`.
+  Only the leaves being written need a variable now. Found by the random
+  struct programs of `tests/structs_differential.rs`.
+* **Struct `==` and `!=` read the left side after the right.** In
+  `g == bump()`, where `bump` changes `g` (a subroutine, an inlined
+  function or a `&mut self` method), the new `g` was compared. The left
+  side is now the value it had before the right side ran, as for
+  numbers. Found by the same tests, in every compile mode alike.
+
 ## [0.2.0] - 2026-11-30
 
 Know what your mode does: source maps, gameplay tests and optimisation
@@ -262,6 +383,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.3.0]: https://github.com/Sepinz/overrust/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Sepinz/overrust/releases/tag/v0.2.0
 [0.1.1]: https://github.com/Sepinz/overrust/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Sepinz/overrust/releases/tag/v0.1.0

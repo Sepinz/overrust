@@ -112,6 +112,18 @@ fn verification_mode_is_up_to_date() {
         &c.output.expect("events.ovr compiles"),
     );
 
+    // The call checks warn W0109 on purpose: C5 shows the hazard.
+    let src = std::fs::read_to_string(dir.join("calls.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let (c, _) = compile_str("calls.ovr", &src, Options::default());
+    let codes: Vec<_> = c.diags.list.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["W0109"], "calls.ovr diagnostics");
+    check(
+        &dir.join("calls.ow"),
+        &c.output.expect("calls.ovr compiles"),
+    );
+
     // Check A14 is hand-written (OverRust never writes a lone `Else`): it
     // must read with one W0705 per lone `Else` and nothing else.
     let src = std::fs::read_to_string(dir.join("lone-else.ow"))
@@ -121,4 +133,69 @@ fn verification_mode_is_up_to_date() {
     let _ = overrust_workshop::parse::parse_workshop(&src, 0, &mut d);
     let codes: Vec<_> = d.list.iter().map(|x| x.code).collect();
     assert_eq!(codes, ["W0705", "W0705"], "lone-else.ow");
+}
+
+/// `f(n - 1)` inside `f` writes the parameter slot with one Modify, as the
+/// statement `n = n - 1` does, with or without optimisations.
+#[test]
+fn a_call_updating_its_own_parameter_is_one_modify() {
+    let src = "global total: Number = 0;
+        #[subroutine]
+        fn count_down(n: Number, by: Number) {
+            if n <= 0 { return; }
+            total += n;
+            count_down(n - by, by);
+        }
+        rule \"r\" { count_down(5, 1); count_down(9, 3); }";
+    for optimize in [true, false] {
+        let opts = Options {
+            optimize,
+            ..Options::default()
+        };
+        let (c, _) = compile_str("t.ovr", src, opts);
+        let out = c.output.expect("compiles");
+        assert!(
+            out.contains("Global.count_down_n -= Global.count_down_by;"),
+            "optimize={optimize}:\n{out}"
+        );
+        assert!(!out.contains("Global.count_down_n = Global.count_down_n"));
+    }
+}
+
+/// Subroutine parameters and structs cost what the v0.2 idiom they replace
+/// costs: `bench/v0.3/X.ovr` and `X_v2.ovr` (parameters in globals, one
+/// variable per field) compile to the same elements and variables.
+#[test]
+fn new_abstractions_cost_what_their_hand_written_idiom_costs() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bench/v0.3");
+    for name in ["sub_params", "structs"] {
+        let compile = |file: String| {
+            let src = std::fs::read_to_string(dir.join(&file)).unwrap();
+            let (c, _) = compile_str(&file, &src, Options::default());
+            let out = c.output.unwrap_or_else(|| panic!("{file}: {:?}", c.diags));
+            let vars = out
+                .lines()
+                .filter(|l| l.trim_start().starts_with(|c: char| c.is_ascii_digit()))
+                .count();
+            (c.counts.elements, vars)
+        };
+        assert_eq!(
+            compile(format!("{name}.ovr")),
+            compile(format!("{name}_v2.ovr")),
+            "{name}: (elements, variables) with the feature and without"
+        );
+    }
+}
+
+/// A parameter the body reads only in a format string is used: it gets its
+/// variable and the caller's value.
+#[test]
+fn a_parameter_read_only_in_a_format_string_is_passed() {
+    let src = "#[subroutine(global)]
+        fn show(n: Number) { small_message(all_players(), format!(\"n={n}\")); }
+        rule \"r\" { wait(0.1); show(7); show(8); }";
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    let out = c.output.expect("compiles");
+    assert!(out.contains("Global.show_n = 7;"), "{out}");
+    assert!(out.contains("Global.show_n = 8;"), "{out}");
 }

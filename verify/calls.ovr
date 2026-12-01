@@ -1,0 +1,220 @@
+//! OverRust call verification mode (v0.3).
+//!
+//! Checks, inside the real game, the Workshop behaviours the v0.3 calling
+//! convention relies on and that no earlier mode covered: a subroutine
+//! that waits holds up its caller, `Abort` in a nested subroutine returns
+//! one level only, a subroutine can call itself (and how deep: C6), and a
+//! second caller during a wait overwrites a parameter (the W0109 hazard).
+//! Every row states what the simulator predicts: PASS means the game
+//! agrees. The mode also runs in the simulator, where every row must pass
+//! (crates/overrust-compiler/tests/conformance.rs). See verify/README.md.
+//!
+//! It is written with the features it checks, so the compiled code is the
+//! code a v0.3 mode gets. Rows are `C*`. Inputs are globals set at run
+//! time, so nothing folds away.
+
+settings {
+    main {
+        Description: "OverRust call verification. The report appears after about 10 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+
+global one: Number = 0;
+global log: Array<Number> = [];
+global depth: Number = 0;
+global deepest: Number = 0;
+global seen_a: Number = 0;
+global seen_b: Number = 0;
+global after_inner: Number = 0;
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// An informational row: a measured value, no pass/fail.
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Right,
+        sort_order: row,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+    );
+}
+
+// ------------------------------------------------------------ subroutines
+
+/// C1: waits, then returns a value computed from its parameters.
+#[subroutine(global)]
+fn slow_sum(a: Number, b: Number) -> Number {
+    wait(0.5);
+    a + b
+}
+
+/// C2: the inner subroutine aborts early; the outer one goes on.
+#[subroutine(global)]
+fn outer(x: Number) -> Number {
+    let y = inner(x);
+    after_inner += 1;
+    y * 10
+}
+
+#[subroutine(global)]
+fn inner(x: Number) -> Number {
+    if x > 0 {
+        return x + one;
+    }
+    0
+}
+
+/// C3 and C4: a subroutine that calls itself, `n` levels deep. The work
+/// is done before the call, so nothing is needed after it (E0464).
+#[subroutine(global)]
+fn descend(n: Number) {
+    depth += 1;
+    if depth > deepest {
+        deepest = depth;
+    }
+    if n <= 0 {
+        return;
+    }
+    log.push(n);
+    descend(n - one);
+}
+
+/// C5: reads its parameter after a wait; a second rule calls it during
+/// the wait. W0109 warns about exactly this.
+#[subroutine(global)]
+fn hold(x: Number) -> Number {
+    wait(1);
+    x
+}
+
+// The main rule starts C5's call at about 1.5 s; it waits until 2.5 s.
+rule "C5 second caller" {
+    wait(2);
+    seen_b = hold(2);
+}
+
+// ------------------------------------------------------------ main rule
+
+rule "OverRust call verification" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust call verification   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+
+    stage = 1;
+    // C1: Call Subroutine waits for a subroutine that waits, and the
+    // result is there when it returns.
+    let t0 = total_time_elapsed();
+    let s = slow_sum(one, 2);
+    let took = total_time_elapsed() - t0;
+    report(1, 1, "C1  a waiting subroutine holds up its caller", s == 3 && took >= 0.45,
+        format!("result {} (3)   caller waited {} s (0.5)", s, took));
+
+    stage = 2;
+    // C2: Abort in a nested subroutine returns to the subroutine that
+    // called it, which goes on.
+    after_inner = 0;
+    let r = outer(4);
+    report(2, 2, "C2  Abort in a nested subroutine returns one level", r == 50 && after_inner == 1,
+        format!("result {} (50)   outer went on {} (1)", r, after_inner));
+
+    stage = 3;
+    // C3: a subroutine calls itself 10 levels deep.
+    log = [];
+    depth = 0;
+    deepest = 0;
+    descend(10);
+    report(3, 4, "C3  a subroutine calls itself", log.len() == 10 && deepest == 11 && log[9] == 1,
+        format!("levels {} (11)   values {} (10)", deepest, log.len()));
+
+    stage = 4;
+    // C4: 50 levels (the simulator stops a program at 64).
+    log = [];
+    depth = 0;
+    deepest = 0;
+    descend(50);
+    report(4, 8, "C4  50 levels of recursion", deepest == 51,
+        format!("levels reached {} (51)", deepest));
+
+    stage = 5;
+    // C5: another rule calls `hold` during this call's wait: both read
+    // the second caller's argument, as the convention predicts.
+    seen_a = hold(1);
+    wait(1);
+    report(5, 16, "C5  a call during a wait overwrites the parameter", seen_a == 2 && seen_b == 2,
+        format!("first caller read {} (2)   second {} (2)", seen_a, seen_b));
+
+    stage = 98;
+    info(10, "done", "please send a screenshot");
+
+    // C6 (INFO): the game's own depth limit. The row shows, live, how
+    // deep 1000 levels got; if the game stops the rule at its limit, the
+    // number stops there. The game reached all 1001 (2026-12-01); the
+    // simulator stops a program at 10,000.
+    depth = 0;
+    deepest = 0;
+    create_hud_text(
+        visible_to: all_players(),
+        header: "INFO   C6  deepest recursion reached (of 1001)",
+        subheader: format!("{} levels", deepest),
+        location: HudLocation::Right,
+        sort_order: 11,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+    );
+    wait(0.5);
+    descend(1000);
+    stage = 99;
+}

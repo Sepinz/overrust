@@ -1,0 +1,98 @@
+//! Struct `==` and `!=` evaluate the left side first, as numbers do: a
+//! right side that changes the left side's variables (a subroutine, an
+//! inlined function, a `&mut self` method) compares against the value the
+//! left side had before it ran. The comparison read the left side after
+//! the right until the random struct programs of
+//! tests/structs_differential.rs found it (seeds 4235, 9212 and 16227 of
+//! the first 20,000). Run in the simulator in every optimisation mode
+//! (tests/simulate.rs); each check is worked out by hand.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+struct P {
+    x: Number,
+    y: Number,
+}
+
+struct Q {
+    p: P,
+    n: Number,
+}
+
+impl P {
+    fn bumped(&mut self) -> P {
+        self.x += 1;
+        P { x: self.x, y: self.y }
+    }
+}
+
+global g: P = P { x: 1, y: 2 };
+global n: Number = 1;
+global qs: Array<Q> = [Q { p: P { x: -2, y: 4 }, n: 1 }];
+
+#[subroutine]
+fn bump() -> P {
+    g.x += 1;
+    g
+}
+
+#[subroutine]
+fn bump_n() -> Number {
+    n += 1;
+    n
+}
+
+#[subroutine]
+fn bump_elem() -> Q {
+    qs[0].p.x += 2;
+    qs[0]
+}
+
+fn bump_inline() -> P {
+    g.y += 1;
+    g
+}
+
+const EXPECTED: Number = 10;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+rule "Equality" {
+    // A subroutine changing a global the left side reads.
+    check(!(g == bump()), "g == bump()");
+    check(g.x == 2, "bump ran once");
+    // The number case, for comparison.
+    check(!(n == bump_n()), "n == bump_n()");
+    // An inlined function.
+    check(g != bump_inline(), "g != bump_inline()");
+    check(g.y == 3, "bump_inline ran once");
+    // An element of an array of structs, in an `if`.
+    let mut hit = 0;
+    if qs[0] == bump_elem() {
+        hit = 1;
+    }
+    check(hit == 0, "qs[0] == bump_elem()");
+    check(qs[0].p.x == 0, "bump_elem ran once");
+    // A `&mut self` method on the local compared.
+    let mut l = P { x: 5, y: 6 };
+    check(!(l == l.bumped()), "l == l.bumped()");
+    check(l.x == 6, "bumped ran once");
+    // Nothing on the right changes the left: unchanged.
+    check(l == P { x: 6, y: 6 }, "l == literal");
+}
+
+rule "Report" {
+    wait(1);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

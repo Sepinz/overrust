@@ -1,0 +1,237 @@
+//! Structs, run in the simulator in every optimisation mode
+//! (tests/simulate.rs). Inputs are globals set at run time, so nothing
+//! folds away. The last message is `DONE ok`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global one: Number = 0;
+global two: Number = 0;
+global three: Number = 0;
+global ten: Number = 0;
+
+struct Point {
+    x: Number,
+    y: Number,
+}
+
+struct Zone {
+    center: Point,
+    radius: Number,
+    owner: Number,
+}
+
+impl Point {
+    fn new(x: Number, y: Number) -> Self {
+        Point { x, y }
+    }
+
+    fn sum(&self) -> Number {
+        self.x + self.y
+    }
+
+    fn scaled(self, k: Number) -> Point {
+        Point { x: self.x * k, y: self.y * k }
+    }
+
+    fn grow_x(&mut self, k: Number) -> Number {
+        self.x += k;
+        self.x
+    }
+
+    fn shift(&mut self, dx: Number) {
+        self.x += dx;
+    }
+}
+
+impl Zone {
+    fn contains(&self, p: Point) -> Bool {
+        abs(p.x - self.center.x) + abs(p.y - self.center.y) <= self.radius
+    }
+
+    fn grow(&mut self, by: Number) {
+        self.radius += by;
+    }
+
+    /// A subroutine method: its receiver and parameter are passed in slots.
+    #[subroutine(global)]
+    fn area(&self) -> Number {
+        wait(0.02);
+        self.radius * self.radius
+    }
+}
+
+global zone: Zone = Zone { center: Point { x: 0, y: 0 }, radius: 5, owner: 0 };
+global zones: Array<Zone> = [];
+global last: Point = Point { x: 0, y: 0 };
+player home: Point = Point { x: 0, y: 0 };
+
+const EXPECTED: Number = 32;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn mid(a: Point, b: Point) -> Point {
+    Point { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
+
+fn farther(a: Point, b: Point) -> Point {
+    if a.sum() > b.sum() {
+        return a;
+    }
+    b
+}
+
+struct Counter {
+    v: Number,
+    at: Point,
+}
+
+impl Counter {
+    // Changes the variable it is called on, then calls a subroutine.
+    fn bump(&mut self) -> Number {
+        self.v += 100;
+        self.at.x += 100;
+        same(self.v)
+    }
+}
+
+#[subroutine(global)]
+fn same(x: Number) -> Number {
+    x
+}
+
+#[subroutine(global)]
+fn pair(x: Number, y: Number) -> Number {
+    x * 1000 + y
+}
+
+#[subroutine(global)]
+fn pair_point(p: Point, y: Number) -> Number {
+    p.x * 1000 + y
+}
+
+#[subroutine(global)]
+fn mirrored(p: Point) -> Point {
+    Point { x: p.y, y: p.x }
+}
+
+rule "Setup" {
+    one = 1;
+    two = 2;
+    three = 3;
+    ten = 10;
+}
+
+rule "Values" {
+    wait(0.1);
+    let p = Point { x: one, y: two };
+    check(p.x == 1 && p.y == 2, "fields");
+    let q = p;
+    q.x = ten;
+    check(p.x == 1 && q.x == 10 && q.y == 2, "copy is independent");
+    check(p == Point { x: one, y: two } && p != q, "equality");
+    let r = Point { x: three, ..p };
+    check(r.x == 3 && r.y == 2, "struct update");
+    p = Point { x: p.y, y: p.x };
+    check(p.x == 2 && p.y == 1, "swap through a literal");
+    let c = if one > two { p } else { q };
+    check(c == q, "if expression");
+    let k = Point { x: 4, y: 5 };
+    check(k.sum() == 9, "constant fields");
+    let n = Zone { center: Point { x: one, y: one }, radius: two, owner: three };
+    check(n.center.x == 1 && n.radius == 2, "nested");
+    n.center.y = ten;
+    check(n.center.y == 10 && n.center.x == 1, "nested field assignment");
+}
+
+rule "Methods" {
+    wait(0.1);
+    let p = Point::new(one, two);
+    check(p.sum() == 3, "&self method");
+    check(p.scaled(ten) == Point { x: 10, y: 20 } && p.x == 1, "self method copies");
+    p.shift(three);
+    check(p.x == 4 && p.y == 2, "&mut self method");
+    zone.grow(one);
+    check(zone.radius == 6, "&mut self on a global");
+    check(zone.contains(Point::new(two, three)) && !zone.contains(Point::new(ten, 0)), "method with a struct argument");
+    check(zone.area() == 36, "subroutine method");
+}
+
+rule "Functions" {
+    wait(0.1);
+    let a = Point { x: two, y: 0 };
+    let b = Point { x: ten, y: two };
+    check(mid(a, b) == Point { x: 6, y: 1 }, "struct parameters and result");
+    check(farther(a, b) == b && farther(b, a) == b, "early return of a struct");
+    let m = mirrored(b);
+    check(m.x == 2 && m.y == 10, "subroutine with a struct");
+    check(mirrored(mirrored(a)) == a, "nested subroutine calls with structs");
+    last = mid(a, b);
+    check(last.x == 6, "global struct variable");
+}
+
+// A value read before a later operand changes it keeps the value it had.
+rule "Mutated by a later operand" {
+    wait(0.2);
+    let c = Counter { v: one, at: Point { x: one, y: 0 } };
+    check(pair(c.v, c.bump()) == 1101, "argument before a mutating method");
+    let d = Counter { v: one, at: Point { x: one, y: 0 } };
+    check(d.v + d.bump() == 102, "operand before a mutating method");
+    let e = Counter { v: one, at: Point { x: one, y: 0 } };
+    check(pair_point(e.at, e.bump()) == 1101, "struct argument before a mutating method");
+    // No subroutine: an element's method between two reads of it.
+    let pts = [Point { x: one, y: ten }];
+    check(
+        pts[0].sum() + pts[0].grow_x(one) + pts[0].sum() == 25,
+        "reads around a mutating method of an element"
+    );
+}
+
+rule "Arrays" {
+    wait(0.2);
+    zones = [];
+    zones.push(Zone { center: Point { x: one, y: 0 }, radius: one, owner: 0 });
+    zones.push(Zone { center: Point { x: two, y: 0 }, radius: two, owner: 0 });
+    zones.push(Zone { center: Point { x: three, y: 0 }, radius: three, owner: 0 });
+    check(zones.len() == 3, "push");
+    check(zones[1].radius == 2 && zones[2].center.x == 3, "index");
+    zones[0].owner = ten;
+    check(zones[0].owner == 10 && zones[1].owner == 0, "field of an element");
+    let total = 0;
+    for z in zones {
+        total += z.radius;
+    }
+    check(total == 6, "for over structs");
+    zones.remove_at(0);
+    check(zones.len() == 2 && zones[0].radius == 2, "remove_at");
+    let z = zones[1];
+    check(z.center == Point { x: 3, y: 0 }, "element copy");
+    zones[0] = z;
+    check(zones[0].radius == 3, "element assignment");
+}
+
+rule "Players" on each_player(team: All, player: All) {
+    wait(0.1);
+    home = Point { x: slot_of(event_player()), y: one };
+    home.y += one;
+}
+
+rule "Report" {
+    wait(1);
+    let ys = 0;
+    for p in all_players() {
+        ys += p.home.y;
+    }
+    check(ys == 8, "player struct variable");
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

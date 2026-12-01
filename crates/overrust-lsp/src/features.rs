@@ -28,6 +28,9 @@ const SYM_CONSTANT: u32 = 14;
 const SYM_ENUM: u32 = 10;
 const SYM_ENUM_MEMBER: u32 = 22;
 const SYM_EVENT: u32 = 24;
+const SYM_STRUCT: u32 = 23;
+const SYM_FIELD: u32 = 8;
+const SYM_METHOD: u32 = 6;
 const CI_FUNCTION: u32 = 3;
 const CI_VARIABLE: u32 = 6;
 const CI_MODULE: u32 = 9;
@@ -685,6 +688,38 @@ fn symbols<W: Write>(s: &Server<W>, p: &Json) -> Json {
                     (None, None) => ("rule".to_string(), it.span),
                 };
                 sym(&label, SYM_EVENT, it.span, sel, Vec::new())
+            }
+            ItemKind::Struct { name, fields } => {
+                let ch = fields
+                    .iter()
+                    .map(|f| {
+                        sym(
+                            int.resolve(f.name.sym),
+                            SYM_FIELD,
+                            f.name.span,
+                            f.name.span,
+                            Vec::new(),
+                        )
+                    })
+                    .collect();
+                sym(int.resolve(name.sym), SYM_STRUCT, it.span, name.span, ch)
+            }
+            ItemKind::Impl { ty, items } => {
+                let ch = items
+                    .iter()
+                    .filter_map(|m| match &m.kind {
+                        ItemKind::Fn(d) => Some(sym(
+                            int.resolve(d.name.sym),
+                            SYM_METHOD,
+                            m.span,
+                            d.name.span,
+                            Vec::new(),
+                        )),
+                        _ => None,
+                    })
+                    .collect();
+                let label = format!("impl {}", int.resolve(ty.sym));
+                sym(&label, SYM_STRUCT, it.span, ty.span, ch)
             }
             ItemKind::Settings { .. } => continue,
         };

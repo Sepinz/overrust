@@ -1,0 +1,100 @@
+//! Fields of a struct `let` assigned through a nested path, run in the
+//! simulator in every optimisation mode (tests/simulate.rs). A field that
+//! is a constant the program never writes gets no variable; assigning a
+//! different field, nested deeper (`l.q.p.y = 5` while `l.m` is that
+//! constant), was rejected (E0475) until the random struct programs of
+//! tests/structs_differential.rs found it. The same check rejected writing
+//! a field of a subroutine's `self` when another field is never read. Each
+//! check is worked out by hand.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+struct P {
+    x: Number,
+    y: Number,
+}
+
+struct Q {
+    p: P,
+    n: Number,
+}
+
+struct R {
+    q: Q,
+    m: Number,
+}
+
+impl P {
+    fn bump(&mut self, k: Number) {
+        self.x += k;
+    }
+
+    // Only `x` is read, so `y` gets no slot in the subroutine.
+    #[subroutine]
+    fn add_x(self, k: Number) {
+        self.x += k;
+        out = self.x;
+    }
+}
+
+global out: Number = 0;
+
+global g: Q = Q { p: P { x: 1, y: 2 }, n: 3 };
+
+const EXPECTED: Number = 14;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+rule "Fields" {
+    // A field two levels down, beside a constant field.
+    let mut l = R { q: g, m: 2 };
+    l.q.p.y = 5;
+    check(l.q.p.y == 5, "l.q.p.y written");
+    check(l.m == 2, "l.m kept");
+    check(l.q.p.x == 1, "l.q.p.x copied");
+    check(g.p.y == 2, "g.p.y not written through l");
+
+    // One level down, assigned and compounded.
+    let mut a = Q { p: g.p, n: 2 };
+    a.p.y = 7;
+    a.p.x += 1;
+    check(a.p.y == 7, "a.p.y written");
+    check(a.p.x == 2, "a.p.x compounded");
+    check(a.n == 2, "a.n kept");
+
+    // Every leaf a constant; a `&mut self` method on a nested field.
+    let mut b = R { q: Q { p: P { x: 1, y: 2 }, n: 3 }, m: 4 };
+    b.q.p.bump(10);
+    check(b.q.p.x == 11, "b.q.p.x bumped");
+    check(b.q.n == 3, "b.q.n kept");
+    check(b.m == 4, "b.m kept");
+
+    // In a loop.
+    let mut c = Q { p: P { x: 0, y: 0 }, n: 9 };
+    for i in 0..3 {
+        c.p.x += i;
+    }
+    check(c.p.x == 3, "c.p.x summed");
+    check(c.n == 9, "c.n kept");
+
+    // A field of a subroutine's `self` whose other fields have no slot.
+    g.p.add_x(5);
+    check(out == 6, "self.x in the subroutine");
+    check(g.p.x == 1, "g.p.x unchanged by the copy");
+}
+
+rule "Report" {
+    wait(1);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

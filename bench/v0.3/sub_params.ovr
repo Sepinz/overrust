@@ -1,0 +1,13 @@
+// v0.3: a subroutine with parameters and a result.
+global out: Number = 1;
+global hits: Number = 0;
+
+#[subroutine]
+fn scaled(base: Number, mult: Number) -> Number {
+    hits += 1;
+    base * mult + 1
+}
+
+rule "A" { out = scaled(out, 2); }
+rule "B" { out = scaled(out, 3) + scaled(4, out); }
+rule "C" { wait(1); out = scaled(out, out); }

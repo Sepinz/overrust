@@ -17,6 +17,7 @@
 //! Neither changes an expression whose operands emit no statements, which
 //! is almost every expression: the output stays as it was.
 
+use super::structs::{Leaf, Val};
 use super::{Lowerer, VIRTUAL_BASE};
 use crate::types::Type;
 use overrust_catalog::{Tags, catalog};
@@ -265,6 +266,36 @@ impl Lowerer<'_> {
         self.read_local(l)
     }
 
+    /// [`Lowerer::settle`] for every value of `v`, struct fields included.
+    /// A field read through its variable becomes a copy only when the
+    /// statements since `m` could change it.
+    pub(crate) fn settle_val(&mut self, m: &mut Mark, v: Val) -> Val {
+        match v {
+            Val::S(e, t) => Val::S(self.settle(m, e, t), t),
+            Val::A(t, leaves) => {
+                let leaves = leaves.into_iter().map(|l| self.settle_leaf(m, l)).collect();
+                Val::A(t, leaves)
+            }
+        }
+    }
+
+    /// [`Lowerer::settle`] for one struct field.
+    pub(crate) fn settle_leaf(&mut self, m: &mut Mark, l: Leaf) -> Leaf {
+        let ty = self.leaf_ty(&l);
+        let e = self.leaf_read(&l);
+        let s = self.settle(m, e, ty);
+        if s == e { l } else { Leaf::V(s, ty) }
+    }
+
+    /// Settles every field filled so far.
+    pub(crate) fn settle_leaves(&mut self, m: &mut Mark, out: &mut [Option<Leaf>]) {
+        for slot in out.iter_mut() {
+            if let Some(l) = slot.take() {
+                *slot = Some(self.settle_leaf(m, l));
+            }
+        }
+    }
+
     /// The statement writing `v` to local `l`, not emitted.
     fn store(&mut self, l: u32, v: ExprId) -> Stmt {
         self.write_local(l, v);
@@ -308,6 +339,9 @@ pub(crate) fn reads_of(
                     .sum::<usize>()
         }
         K::Lambda { body, .. } => 2 * r(*body),
+        K::Struct { fields, base, .. } => {
+            fields.iter().map(|f| r(f.value)).sum::<usize>() + base.map_or(0, r)
+        }
     }
 }
 

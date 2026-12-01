@@ -1,0 +1,12 @@
+# What the game showed for calls.ow (v0.3 call checks C1 to C5), one row
+# per line: STATUS | label | detail.
+#
+# Run of 2026-12-01 (Overwatch 2.25.1.0.155284, Europe): 5 passed 0 failed,
+# stage 99. C5 confirms W0109: a call during a wait overwrites the
+# parameter. C6 (information): the deepest recursion reached 1001 levels
+# of 1001, so the game nests at least 1,001 calls.
+PASS | C1  a waiting subroutine holds up its caller | result 3 (3)   caller waited 0.51 s (0.5)
+PASS | C2  Abort in a nested subroutine returns one level | *
+PASS | C3  a subroutine calls itself | levels 11 (11)   values 10 (10)
+PASS | C4  50 levels of recursion | levels reached 51 (51)
+PASS | C5  a call during a wait overwrites the parameter | first caller read 2 (2)   second 2 (2)

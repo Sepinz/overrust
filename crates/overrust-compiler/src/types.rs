@@ -32,6 +32,9 @@ pub enum Base {
     Enum(u16),
     /// A bare catalog enum literal (only valid as an argument).
     Literal(u16),
+    /// A user-defined struct (index into the compiler's struct table). It
+    /// has no single runtime value: the compiler keeps one per leaf field.
+    Struct(u16),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -82,6 +85,10 @@ impl Type {
     pub fn is_array_like(self) -> bool {
         self.depth > 0 || matches!(self.base, Base::Any | Base::Error | Base::Players)
     }
+    /// A struct, or an array of structs.
+    pub fn is_struct(self) -> bool {
+        matches!(self.base, Base::Struct(_))
+    }
     pub fn is_numeric(self) -> bool {
         self.depth == 0 && matches!(self.base, Base::Number | Base::Any | Base::Error)
     }
@@ -114,7 +121,15 @@ impl Type {
 
     /// Whether a value of type `actual` may be passed where `self` is expected.
     pub fn accepts(self, actual: Type) -> bool {
-        if self.is_any() || actual.is_any() || self == actual {
+        if self == actual || self.is_error() || actual.is_error() {
+            return true;
+        }
+        // A struct is no single value: `Any` neither holds one nor
+        // stands for one.
+        if self.is_struct() || actual.is_struct() {
+            return self.depth > 0 && actual.depth == self.depth && actual.base == Base::Any;
+        }
+        if self.is_any() || actual.is_any() {
             return true;
         }
         if actual.is_error() || self.is_error() {
@@ -150,6 +165,10 @@ impl Type {
     }
 }
 
+/// Set in the index passed to a type display's name function for a
+/// struct (the index without it is an enum's).
+pub const STRUCT_NAME: u16 = 0x8000;
+
 pub struct TypeDisplay<'a> {
     ty: Type,
     names: &'a dyn Fn(u16) -> String,
@@ -179,6 +198,7 @@ impl fmt::Display for TypeDisplay<'_> {
             Base::GameMode => f.write_str("GameMode")?,
             Base::Handle(h) => write!(f, "{}", Ty::of(h))?,
             Base::Enum(i) => f.write_str(&(self.names)(i))?,
+            Base::Struct(i) => f.write_str(&(self.names)(i | STRUCT_NAME))?,
             Base::Literal(e) => f.write_str(self.cat.enums[e as usize].name)?,
         }
         for _ in 0..self.ty.depth {
@@ -224,5 +244,18 @@ mod tests {
         assert!(Type::NUMBER.accepts(Type::ERROR));
         assert!(Type::ANY.accepts(Type::VECTOR.array()));
         assert!(!Type::NUMBER.array().accepts(Type::NUMBER));
+    }
+
+    #[test]
+    fn structs_are_not_any() {
+        let s = Type::of(Base::Struct(0));
+        assert!(s.accepts(s));
+        assert!(!Type::ANY.accepts(s));
+        assert!(!s.accepts(Type::ANY));
+        assert!(!s.accepts(Type::of(Base::Struct(1))));
+        assert!(s.accepts(Type::ERROR));
+        // `[]` is an empty array of any struct.
+        assert!(s.array().accepts(Type::ANY.array()));
+        assert!(!s.array().accepts(s));
     }
 }

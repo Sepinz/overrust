@@ -1,0 +1,41 @@
+//! Subroutine parameters and return values (v0.3 calling convention).
+global total: Number = 0;
+player score: Number = 0;
+
+/// Two parameters, one return value.
+#[subroutine(global)]
+fn plus(a: Number, b: Number) -> Number {
+    wait(0.1);
+    a + b
+}
+
+/// `return` in the middle aborts the subroutine after storing the result.
+#[subroutine(player)]
+fn clamp_score(lo: Number, hi: Number) -> Number {
+    if score < lo { return lo; }
+    if score > hi { return hi; }
+    score
+}
+
+/// Every call passes 5 for `k`: the parameter folds to the constant.
+#[subroutine(global)]
+fn scaled(x: Number, k: Number) -> Number {
+    x * k
+}
+
+/// An unused parameter needs no slot.
+#[subroutine(global)]
+fn ignore(_unused: Number) {
+    total += 1;
+}
+
+rule "Calls" {
+    let s = plus(1, 2);
+    total = plus(s, plus(3, 4));
+    total += scaled(total, 5) + scaled(2, 5);
+    ignore(9);
+}
+
+rule "Player" on each_player(team: All, player: All) {
+    score = clamp_score(0, 10);
+}

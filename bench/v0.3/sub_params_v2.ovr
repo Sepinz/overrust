@@ -1,0 +1,36 @@
+// The v0.2 idiom for sub_params.ovr: parameters passed in globals.
+global out: Number = 1;
+global hits: Number = 0;
+global scaled_base: Number = 0;
+global scaled_mult: Number = 0;
+global scaled_ret: Number = 0;
+
+#[subroutine]
+fn scaled() {
+    hits += 1;
+    scaled_ret = scaled_base * scaled_mult + 1;
+}
+
+rule "A" {
+    scaled_base = out;
+    scaled_mult = 2;
+    scaled();
+    out = scaled_ret;
+}
+rule "B" {
+    scaled_base = out;
+    scaled_mult = 3;
+    scaled();
+    let first = scaled_ret;
+    scaled_base = 4;
+    scaled_mult = out;
+    scaled();
+    out = first + scaled_ret;
+}
+rule "C" {
+    wait(1);
+    scaled_base = out;
+    scaled_mult = out;
+    scaled();
+    out = scaled_ret;
+}

@@ -161,6 +161,39 @@ fn simulator_agrees_with_the_game_on_the_alpha_checks() {
     assert_eq!(shown, game);
 }
 
+/// The call verification mode (`verify/calls.ovr`, v0.3) states what the
+/// simulator predicts about subroutine calls: every row must pass in it.
+/// The game's answers, once recorded in `verify/calls-observed.txt`, must
+/// be the simulator's too.
+#[test]
+fn simulator_passes_the_call_verification_mode() {
+    let cfg = Config {
+        ticks: 63 * 12,
+        ..Config::default()
+    };
+    let rows = rows_of("calls.ovr", &cfg);
+    let checks: Vec<_> = rows.iter().filter(|r| r.0 != "INFO").collect();
+    assert_eq!(checks.len(), 5, "{rows:#?}");
+    let wrong: Vec<_> = checks.iter().filter(|r| r.0 != "PASS").collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
+    let observed = std::fs::read_to_string(root.join("calls-observed.txt")).unwrap();
+    for line in observed.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let parts: Vec<&str> = line.splitn(3, '|').map(str::trim).collect();
+        let [status, label, _] = parts[..] else {
+            panic!("malformed line in calls-observed.txt: {line}");
+        };
+        let row = rows.iter().find(|r| r.1 == label);
+        assert!(
+            row.is_some_and(|r| r.0 == status),
+            "{label}: game {status}, simulator {row:?}"
+        );
+    }
+}
+
 /// The event verification mode (`verify/events.ovr`) states, row by row,
 /// what the test world of `overrust test` predicts: run in that world,
 /// with one player as in a custom game alone, every row must pass. The
