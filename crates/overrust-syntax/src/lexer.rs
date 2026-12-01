@@ -45,6 +45,7 @@ pub enum Tok {
     KwAs,
     KwMut,
     KwStruct,
+    KwImpl,
     KwSelf,
     KwStep,
     // punctuation
@@ -89,6 +90,8 @@ pub enum Tok {
     Hash,
     Question,
     At,
+    /// `&` alone (`&self`, `&mut self`).
+    Amp,
     Unknown,
     Eof,
 }
@@ -129,6 +132,7 @@ impl Tok {
             KwAs => "`as`",
             KwMut => "`mut`",
             KwStruct => "`struct`",
+            KwImpl => "`impl`",
             KwSelf => "`self`",
             KwStep => "`step`",
             LParen => "`(`",
@@ -172,6 +176,7 @@ impl Tok {
             Hash => "`#`",
             Question => "`?`",
             At => "`@`",
+            Amp => "`&`",
             Unknown => "unknown character",
             Eof => "end of file",
         }
@@ -221,6 +226,7 @@ fn keyword(s: &[u8]) -> Option<Tok> {
         b"as" => KwAs,
         b"mut" => KwMut,
         b"struct" => KwStruct,
+        b"impl" => KwImpl,
         b"self" => KwSelf,
         b"step" => KwStep,
         _ => return None,
@@ -398,6 +404,7 @@ pub fn lex(src: &str, base: u32, diags: &mut Diagnostics) -> Lexed {
                 (b'%', b'=', _) => (Tok::PercentEq, 2),
                 (b'%', _, _) => (Tok::Percent, 1),
                 (b'&', b'&', _) => (Tok::AndAnd, 2),
+                (b'&', _, _) => (Tok::Amp, 1),
                 (b'|', b'|', _) => (Tok::OrOr, 2),
                 (b'|', _, _) => (Tok::Pipe, 1),
                 (b'#', _, _) => (Tok::Hash, 1),

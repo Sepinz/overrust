@@ -132,9 +132,9 @@
         },
         {
           "name": "keyword.other.overrust",
-          "match": "\\b(rule|fn|let|mut|const|global|player|enum|mod|use|pub|settings|as|struct)\\b"
+          "match": "\\b(rule|fn|let|mut|const|global|player|enum|mod|use|pub|settings|as|struct|impl)\\b"
         },
-        { "name": "variable.language.self.overrust", "match": "\\bself\\b" }
+        { "name": "variable.language.self.overrust", "match": "\\b(self|Self)\\b" }
       ]
     },
     "paths": {

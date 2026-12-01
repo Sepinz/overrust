@@ -1,0 +1,173 @@
+//! Recursion that E0464 accepts because of control flow, run in the
+//! simulator in every optimisation mode (tests/simulate.rs). Each
+//! subroutine reads its parameter only where the recursive call cannot
+//! have run first: after a `return` that always follows the call (also
+//! one in every arm of a later `if` or `match`), or in another arm of an
+//! `if` or `match`. The results are worked out by hand.
+//! The rejected variants are in tests/cases/recursion-flow.err.ovr.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global one: Number = 0;
+global five: Number = 0;
+global out: Array<Number> = [];
+global flag: Bool = false;
+
+const EXPECTED: Number = 9;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// Above five, recurse and return: `n` is read only on the other path.
+#[subroutine(global)]
+fn down_to_five(n: Number) {
+    if n > five {
+        down_to_five(n - one);
+        return;
+    }
+    out.push(n);
+}
+
+/// The read is in the `else` arm.
+#[subroutine(global)]
+fn else_arm(n: Number) {
+    if n > five {
+        else_arm(n - one);
+    } else {
+        out.push(n * 10);
+    }
+}
+
+/// The read is in another `match` arm.
+#[subroutine(global)]
+fn match_arm(n: Number) {
+    match n {
+        0 => out.push(100),
+        _ => match_arm(n - one),
+    }
+}
+
+/// A value read before the call, and the call then always returns.
+#[subroutine(global)]
+fn count_down(n: Number) -> Number {
+    if n <= 0 {
+        return 0;
+    }
+    out.push(n);
+    if n > 0 {
+        return count_down(n - one);
+    }
+    n
+}
+
+/// Deeper: the call is in a nested `if`, whose block always returns.
+#[subroutine(global)]
+fn nested(n: Number) {
+    if n > five {
+        if n > five + one {
+            nested(n - one);
+        } else {
+            nested(n - one - one);
+        }
+        return;
+    }
+    out.push(n + 1000);
+}
+
+/// The `else if` condition reads `n`; it never runs after the first arm.
+#[subroutine(global)]
+fn elif_cond(n: Number) {
+    if n > five {
+        elif_cond(n - one);
+    } else if n > one {
+        out.push(n);
+    } else {
+        out.push(0);
+    }
+}
+
+/// Every arm of the `if` after the call returns: the read after it never
+/// runs after the call.
+#[subroutine(global)]
+fn every_arm(n: Number) {
+    if n > five {
+        every_arm(n - one);
+        if flag {
+            out.push(1);
+            return;
+        } else {
+            return;
+        }
+    }
+    out.push(n);
+}
+
+/// The same with a `match` that has a `_` arm.
+#[subroutine(global)]
+fn every_match_arm(n: Number) {
+    if n > five {
+        every_match_arm(n - one);
+        match one {
+            1 => {
+                out.push(2);
+                return;
+            }
+            _ => {
+                return;
+            }
+        }
+    }
+    out.push(n);
+}
+
+rule "Setup" {
+    one = 1;
+    five = 5;
+    flag = true;
+}
+
+rule "Cases" {
+    wait(0.1);
+    out = [];
+    down_to_five(9);
+    check(out.len() == 1 && out[0] == 5, "after return");
+    out = [];
+    else_arm(8);
+    check(out.len() == 1 && out[0] == 50, "else arm");
+    out = [];
+    match_arm(3);
+    check(out.len() == 1 && out[0] == 100, "match arm");
+    out = [];
+    let r = count_down(3);
+    check(r == 0 && out.len() == 3 && out[0] == 3 && out[2] == 1, "value before the call");
+    out = [];
+    nested(9);
+    check(out.len() == 1 && out[0] == 1004, "nested if");
+    out = [];
+    elif_cond(7);
+    check(out.len() == 1 && out[0] == 5, "else if condition");
+    out = [];
+    every_arm(7);
+    check(out.len() == 3 && out[0] == 5 && out[1] == 1 && out[2] == 1, "every arm returns");
+    out = [];
+    every_match_arm(7);
+    check(out.len() == 3 && out[0] == 5 && out[1] == 2 && out[2] == 2, "every match arm returns");
+    out = [];
+    down_to_five(2);
+    check(out.len() == 1 && out[0] == 2, "no recursion");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

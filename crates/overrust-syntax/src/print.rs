@@ -267,6 +267,8 @@ impl<'a> Printer<'a> {
                 ItemKind::Rule(r) => vec![r.body.span],
                 ItemKind::Fn(f) => vec![f.body.span],
                 ItemKind::Settings { raw } => vec![*raw],
+                // `impl_doc` places the comments between its functions.
+                ItemKind::Impl { ty, .. } => vec![Span::new(ty.span.hi, it.span.hi)],
                 _ => Vec::new(),
             };
             if self.has_orphans(sp, &handled) {
@@ -323,8 +325,66 @@ impl<'a> Printer<'a> {
             ItemKind::Rule(r) => self.rule_doc(r),
             ItemKind::Settings { raw } => self.settings(*raw),
             ItemKind::Mod { name } => text(format!("mod {};", self.name(*name))),
+            ItemKind::Struct { name, fields } => self.struct_doc(*name, fields),
+            ItemKind::Impl { ty, items } => self.impl_doc(*ty, items, it.span),
         });
         concat(v)
+    }
+
+    fn struct_doc(&mut self, name: Ident, fields: &[StructField]) -> Doc {
+        let head = format!("struct {} {{", self.name(name));
+        if fields.is_empty() {
+            return text(head + "}");
+        }
+        let mut inner = Vec::new();
+        for f in fields {
+            if !self.trivia()
+                && let Some(doc) = &f.doc
+            {
+                for line in doc.split('\n') {
+                    inner.push(Doc::Hard);
+                    inner.push(text(if line.is_empty() {
+                        "///".to_string()
+                    } else {
+                        format!("/// {line}")
+                    }));
+                }
+            }
+            inner.push(Doc::Hard);
+            inner.push(text(format!("{}: {},", self.name(f.name), self.ty(&f.ty))));
+        }
+        concat(vec![text(head), nest(concat(inner)), Doc::Hard, text("}")])
+    }
+
+    /// `impl Name { ... }`: its functions like a file's items, comments
+    /// between them kept.
+    fn impl_doc(&mut self, ty: Ident, items: &[Item], span: Span) -> Doc {
+        let head = format!("impl {} {{", self.name(ty));
+        let mut pieces = Vec::new();
+        let mut prev = ty.span.hi;
+        for it in items {
+            let lo = item_lo(it);
+            self.comments_before(lo, &mut prev, &mut pieces);
+            let doc = self.item_piece(it, lo);
+            pieces.push(Piece {
+                doc,
+                lo,
+                hi: it.span.hi,
+                trailing: false,
+                decl: None,
+            });
+            prev = it.span.hi;
+        }
+        self.comments_before(span.hi, &mut prev, &mut pieces);
+        if pieces.is_empty() {
+            return text(head + "}");
+        }
+        concat(vec![
+            text(head),
+            nest(self.join(pieces, true)),
+            Doc::Hard,
+            text("}"),
+        ])
     }
 
     fn var_decl(&mut self, d: &VarDecl) -> Doc {
@@ -361,6 +421,14 @@ impl<'a> Printer<'a> {
     fn fn_doc(&mut self, f: &FnDecl) -> Doc {
         let mut params = Vec::new();
         for p in &f.params {
+            if let Some(r) = p.receiver {
+                params.push(text(match r {
+                    Receiver::Value => "self",
+                    Receiver::Ref => "&self",
+                    Receiver::RefMut => "&mut self",
+                }));
+                continue;
+            }
             let mut c = vec![text(self.name(p.name).to_string())];
             if let Some(t) = &p.ty {
                 c.push(text(format!(": {}", self.ty(t))));
@@ -878,8 +946,49 @@ impl<'a> Printer<'a> {
                 let e = self.expr_at(*expr, UNARY);
                 concat(vec![e, text(format!(" as {}", self.ty(ty)))])
             }
+            ExprKind::Struct { name, fields, base } => self.struct_lit(*name, fields, *base),
             ExprKind::Error => text("<error>"),
         }
+    }
+
+    fn struct_lit(&mut self, name: Ident, fields: &[FieldInit], base: Option<ExprId>) -> Doc {
+        let mut items: Vec<Doc> = Vec::new();
+        for f in fields {
+            if f.shorthand {
+                items.push(text(self.name(f.name).to_string()));
+            } else {
+                let v = self.expr(f.value);
+                items.push(concat(vec![text(format!("{}: ", self.name(f.name))), v]));
+            }
+        }
+        if let Some(b) = base {
+            let v = self.expr(b);
+            items.push(concat(vec![text(".."), v]));
+        }
+        let head = format!("{} {{", self.name(name));
+        if items.is_empty() {
+            return text(head + "}");
+        }
+        let has_base = base.is_some();
+        let mut inner = vec![Doc::Line];
+        let n = items.len();
+        for (i, d) in items.into_iter().enumerate() {
+            if i > 0 {
+                inner.push(text(","));
+                inner.push(Doc::Line);
+            }
+            inner.push(d);
+            // No comma may follow `..base`.
+            if i + 1 == n && !has_base {
+                inner.push(Doc::IfBreak(","));
+            }
+        }
+        group(concat(vec![
+            text(head),
+            nest(concat(inner)),
+            Doc::Line,
+            text("}"),
+        ]))
     }
 
     fn unary(&mut self, op: UnOp, operand: ExprId) -> Doc {

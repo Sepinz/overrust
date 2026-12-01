@@ -5,7 +5,7 @@ error[E0459]: recursive call to `f`
   |                             ^^^^
   |
   = note: functions are inlined; recursion is not supported
-  = help: use a loop, or a `#[subroutine]` with explicit state
+  = help: make it a `#[subroutine]` (see E0464 for what recursion allows), or use a loop
 
 warning[W0108]: unused variable `x`
  --> recursion.err.ovr:1:6

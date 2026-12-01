@@ -12,11 +12,16 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The programs to check: the test cases (with errors or not) and the
-/// examples.
+/// The programs to check: the test cases (with errors or not), the
+/// behaviour programs, the verification modes and the examples.
 fn programs() -> Vec<PathBuf> {
     let mut out = Vec::new();
-    for dir in ["crates/overrust-compiler/tests/cases", "examples"] {
+    for dir in [
+        "crates/overrust-compiler/tests/cases",
+        "crates/overrust-compiler/tests/behaviour",
+        "verify",
+        "examples",
+    ] {
         for e in std::fs::read_dir(repo().join(dir)).unwrap().flatten() {
             let p = e.path();
             if p.is_dir() && p.join("main.ovr").exists() {

@@ -53,8 +53,8 @@ unoptimised builds by pass, by rule and by source line, and
 
 | | Feature | What it gives |
 |---|---|---|
-| 4 | **Subroutine parameters and return values** | `#[subroutine] fn spawn(p: Player, at: Vector) -> Number`. Arguments pass through dedicated slots chosen by the allocator; calls across a `wait` keep their own copies; recursion is reported, not silently wrong. |
-| 5 | **Structs** | `struct Zone { centre: Vector, radius: Number, owner: Team }` as plain values. A struct variable becomes one Workshop variable per field; an array of structs becomes one array per field, so the 128-variable limit and element counts stay visible in `stats`. Methods are inlined functions. |
+| 4 | **Subroutine parameters and return values** | `#[subroutine] fn spawn(p: Player, at: Vector) -> Number`. Arguments pass through slots of the subroutine's own; unused and constant parameters cost nothing; recursion is allowed where static slots are correct and an error (E0464) where they are not; a parameter two rules could share across a `wait` is a warning (W0109), since the Workshop has no per-call storage. **Done in 0.3.0**; in-game checks C1 to C6 await the game. |
+| 5 | **Structs** | `struct Zone { centre: Vector, radius: Number, owner: Team }` as plain values. A struct variable becomes one Workshop variable per field; an array of structs becomes one array per field, so the 128-variable limit and element counts stay visible in `stats`. Methods are inlined functions. **Done in 0.3.0.** A packed representation for structs that are mostly copied is measured in the design note, not built. |
 
 Both are lowering work on top of the existing allocator and type checker,
 and both come with simulator differential tests and golden outputs before

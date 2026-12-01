@@ -1,0 +1,36 @@
+// v0.3: a struct with methods, and an array of structs.
+struct Zone {
+    center: Vector,
+    radius: Number,
+    owner: Team,
+}
+
+impl Zone {
+    fn contains(&self, p: Player) -> Bool {
+        distance_between(position_of(p), self.center) <= self.radius
+    }
+    fn grow(&mut self, by: Number) {
+        self.radius += by;
+    }
+}
+
+global zone: Zone = Zone { center: vector(0, 0, 0), radius: 5, owner: Team::AllTeams };
+global zones: Array<Zone> = [];
+global inside: Number = 0;
+global total: Number = 0;
+
+rule "Setup" {
+    zones.push(Zone { center: vector(10, 0, 0), radius: 3, owner: Team::Team1 });
+    zones.push(Zone { center: vector(-10, 0, 0), radius: 4, owner: Team::Team2 });
+    zones[1].grow(2);
+}
+
+rule "Tick" on each_player(team: All, player: All) {
+    zone.grow(1);
+    if zone.contains(event_player()) {
+        inside += 1;
+    }
+    for z in zones {
+        total += z.radius;
+    }
+}

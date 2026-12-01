@@ -30,6 +30,7 @@ pub enum RefKind {
     Variant,
     Function,
     Subroutine,
+    Struct,
     Local,
     Param,
     Event,
@@ -184,7 +185,7 @@ impl Lowerer<'_> {
             ItemRef::Fn(f) => {
                 let info = &self.fns[f as usize];
                 let sub = info.sub.is_some();
-                let it = &self.ast.items[info.item];
+                let it = self.fn_item(f as usize);
                 let ItemKind::Fn(d) = &it.kind else {
                     return;
                 };
@@ -211,6 +212,35 @@ impl Lowerer<'_> {
                     RefKind::Function
                 };
                 (kind, d.name.span, detail, it.doc.clone())
+            }
+            ItemRef::Struct(k) => {
+                let sd = &self.structs[k as usize];
+                let item = &self.ast.items[sd.item];
+                let fs: Vec<String> = sd
+                    .fields
+                    .iter()
+                    .map(|f| format!("{}: {}", self.name(f.name), self.ty_str(f.ty)))
+                    .collect();
+                let detail = format!("struct {} {{ {} }}", self.name(sd.name), fs.join(", "));
+                (RefKind::Struct, sd.span, detail, item.doc.clone())
+            }
+            ItemRef::StructVar(k) => {
+                let v = &self.struct_vars[k as usize];
+                let kw = if v.global { "global" } else { "player" };
+                let (decl, global) = (v.span, v.global);
+                let slots: Vec<String> = v.leaves.iter().map(|i| i.0.to_string()).collect();
+                let detail = format!("{kw} {}: {}", self.name(v.name), self.ty_str(v.ty));
+                let doc = self
+                    .doc_of(decl)
+                    .map_or(format!("variables {}", slots.join(", ")), |d| {
+                        format!("{d}\n\nvariables {}", slots.join(", "))
+                    });
+                let kind = if global {
+                    RefKind::Global
+                } else {
+                    RefKind::Player
+                };
+                (kind, decl, detail, Some(doc))
             }
         };
         self.push_ref(Ref {
@@ -366,10 +396,7 @@ impl Lowerer<'_> {
             if self.fns[fi].sub.is_some() {
                 continue;
             }
-            let name = match &self.ast.items[self.fns[fi].item].kind {
-                ItemKind::Fn(d) => d.name.span,
-                _ => continue,
-            };
+            let name = self.fn_decl(fi).name.span;
             // A player context, so that bare player variables resolve as
             // they do in the player rules that call most functions.
             self.begin_body(crate::lower::Context::Player);

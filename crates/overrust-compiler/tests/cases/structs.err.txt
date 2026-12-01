@@ -1,0 +1,182 @@
+error[E0332]: field `a` is declared twice
+ --> structs.err.ovr:8:5
+  |
+8 |     a: Number,
+  |     ^
+
+error[E0334]: struct `Loop` contains itself
+  --> structs.err.ovr:11:8
+   |
+11 | struct Loop {
+   |        ^^^^
+   |
+   = note: a struct is stored as its fields, so it cannot hold a value of its own type
+   = help: store an index into an array instead
+
+error[E0330]: cannot find struct `Nowhere`
+  --> structs.err.ovr:34:6
+   |
+34 | impl Nowhere {
+   |      ^^^^^^^
+   |
+   = help: `impl` blocks add methods to a `struct`
+
+error[E0336]: `#[index]` cannot place a struct variable
+  --> structs.err.ovr:39:1
+   |
+39 | #[index(3)] global q: Point = Point { x: 1, y: 2 };
+   | ^^^^^^^^^^^
+   |
+   = note: a struct variable is one Workshop variable per field
+
+error[E0337]: a `#[subroutine]` method cannot take `&mut self`
+  --> structs.err.ovr:29:17
+   |
+29 |     fn bad(&mut self) {
+   |                 ^^^^
+   |
+   = note: a subroutine works on a copy of its arguments
+   = help: take `self` and return the new value, or remove `#[subroutine]` to inline the method
+
+error[E0331]: missing field `y` in `Point`
+  --> structs.err.ovr:43:13
+   |
+43 |     let a = Point { x: 1 };
+   |             ^^^^^^^^^^^^^^
+   |
+   = help: give every field a value, or take the others from another value with `..base`
+
+error[E0420]: no field `z` on type `Point`
+  --> structs.err.ovr:44:33
+   |
+44 |     let b = Point { x: 1, y: 2, z: 3 };
+   |                                 ^
+
+error[E0330]: cannot find struct `Thing`
+  --> structs.err.ovr:45:13
+   |
+45 |     let c = Thing { x: 1 };
+   |             ^^^^^
+
+error[E0333]: a `Point` cannot be used as a single value here
+  --> structs.err.ovr:46:9
+   |
+46 |     n = p;
+   |         ^
+   |
+   = note: a struct is stored as its fields; the Workshop has no value holding them all
+   = help: use one of its fields, or pass it to a function or variable of its type
+
+error[E0333]: a `Point` cannot be used as a single value here
+  --> structs.err.ovr:47:9
+   |
+47 |     n = p + p;
+   |         ^
+   |
+   = note: a struct is stored as its fields; the Workshop has no value holding them all
+   = help: use one of its fields, or pass it to a function or variable of its type
+
+error[E0333]: a `Point` cannot be used as a single value here
+  --> structs.err.ovr:47:13
+   |
+47 |     n = p + p;
+   |             ^
+   |
+   = note: a struct is stored as its fields; the Workshop has no value holding them all
+   = help: use one of its fields, or pass it to a function or variable of its type
+
+error[E0338]: structs cannot be compared with `<`
+  --> structs.err.ovr:48:12
+   |
+48 |     n = if p < p { 1 } else { 0 };
+   |            ^^^^^
+   |
+   = help: compare a field, e.g. `a.score > b.score`
+
+error[E0333]: a `Point` cannot be used as a single value here
+  --> structs.err.ovr:49:34
+   |
+49 |     small_message(all_players(), p);
+   |                                  ^
+   |
+   = note: a struct is stored as its fields; the Workshop has no value holding them all
+   = help: use one of its fields, or pass it to a function or variable of its type
+
+error[E0420]: no field `z` on type `Point`
+  --> structs.err.ovr:50:7
+   |
+50 |     p.z = 3;
+   |       ^
+   |
+   = help: did you mean `x`?
+
+error[E0479]: compound assignment does not apply to structs
+  --> structs.err.ovr:51:5
+   |
+51 |     p += p;
+   |     ^^^^^^^
+   |
+   = help: assign the fields one by one
+
+error[E0337]: this method takes `&mut self`, so it must be called on a variable
+  --> structs.err.ovr:52:5
+   |
+52 |     Point::origin().reset();
+   |     ^^^^^^^^^^^^^^^
+   |
+   = help: store the value in a `let` first
+
+error[E0444]: `origin` is an associated function of `Point`, not a method
+  --> structs.err.ovr:53:7
+   |
+53 |     p.origin();
+   |       ^^^^^^
+   |
+   = help: call it as `Point::origin(...)`
+
+error[E0444]: no method `width` on type `Point`
+  --> structs.err.ovr:54:11
+   |
+54 |     n = p.width();
+   |           ^^^^^
+   |
+   = help: declare it in `impl Point { fn width(&self) { ... } }`
+
+error[E0313]: mismatched types: expected `Point`, found `Number`
+  --> structs.err.ovr:55:20
+   |
+55 |     let d: Point = 3;
+   |                    ^
+
+warning[W0108]: unused variable `a`
+  --> structs.err.ovr:43:9
+   |
+43 |     let a = Point { x: 1 };
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_a` if that is deliberate
+
+warning[W0108]: unused variable `b`
+  --> structs.err.ovr:44:9
+   |
+44 |     let b = Point { x: 1, y: 2, z: 3 };
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_b` if that is deliberate
+
+warning[W0108]: unused variable `c`
+  --> structs.err.ovr:45:9
+   |
+45 |     let c = Thing { x: 1 };
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_c` if that is deliberate
+
+warning[W0108]: unused variable `d`
+  --> structs.err.ovr:55:9
+   |
+55 |     let d: Point = 3;
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_d` if that is deliberate
+

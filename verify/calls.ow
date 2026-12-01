@@ -1,0 +1,266 @@
+settings
+{
+    main {
+        Description: "OverRust call verification. The report appears after about 10 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: one
+		5: log
+		6: depth
+		7: deepest
+		8: seen_a
+		9: seen_b
+		10: after_inner
+		11: _tmp0
+		12: _tmp1
+		13: detail
+		14: detail_2
+		15: detail_3
+		16: detail_4
+		17: detail_5
+		18: t0
+		19: slow_sum_a
+		20: slow_sum_ret
+		21: outer_ret
+		22: inner_x
+		23: inner_ret
+		24: descend_n
+		25: hold_x
+		26: hold_ret
+}
+
+subroutines
+{
+	0: slow_sum
+	1: outer
+	2: inner
+	3: descend
+	4: hold
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.log = Empty Array;
+	}
+}
+
+rule("C5 second caller")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(2, Ignore Condition);
+		Global.hold_x = 2;
+		Call Subroutine(hold);
+		Global.seen_b = Global.hold_ret;
+	}
+}
+
+rule("OverRust call verification")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust call verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.stage = 1;
+		Global.t0 = Total Time Elapsed;
+		Global.slow_sum_a = Global.one;
+		Call Subroutine(slow_sum);
+		Global._tmp0 = Global.slow_sum_ret;
+		Global._tmp1 = Total Time Elapsed - Global.t0;
+		Global.detail = Custom String("result {0} (3)   caller waited {1} s (0.5)", Global._tmp0, Global._tmp1);
+		If((Global._tmp0 == 3) && (Global._tmp1 >= 0.45));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   C1  a waiting subroutine holds up its caller"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   C1  a waiting subroutine holds up its caller"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.stage = 2;
+		Global.after_inner = 0;
+		Call Subroutine(outer);
+		Global._tmp0 = Global.outer_ret;
+		Global.detail_2 = Custom String("result {0} (50)   outer went on {1} (1)", Global._tmp0, Global.after_inner);
+		If((Global._tmp0 == 50) && (Global.after_inner == 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   C2  Abort in a nested subroutine returns one level"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   C2  Abort in a nested subroutine returns one level"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.stage = 3;
+		Global.log = Empty Array;
+		Global.depth = 0;
+		Global.deepest = 0;
+		Global.descend_n = 10;
+		Call Subroutine(descend);
+		Global.detail_3 = Custom String("levels {0} (11)   values {1} (10)", Global.deepest, Count Of(Global.log));
+		If(((Count Of(Global.log) == 10) && (Global.deepest == 11)) && (Global.log[9] == 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   C3  a subroutine calls itself"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   C3  a subroutine calls itself"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.stage = 4;
+		Global.log = Empty Array;
+		Global.depth = 0;
+		Global.deepest = 0;
+		Global.descend_n = 50;
+		Call Subroutine(descend);
+		Global.detail_4 = Custom String("levels reached {0} (51)", Global.deepest);
+		If(Global.deepest == 51);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   C4  50 levels of recursion"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   C4  50 levels of recursion"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.stage = 5;
+		Global.hold_x = 1;
+		Call Subroutine(hold);
+		Global.seen_a = Global.hold_ret;
+		Wait(1, Ignore Condition);
+		Global.detail_5 = Custom String("first caller read {0} (2)   second {1} (2)", Global.seen_a, Global.seen_b);
+		If((Global.seen_a == 2) && (Global.seen_b == 2));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   C5  a call during a wait overwrites the parameter"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   C5  a call during a wait overwrites the parameter"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		Global.stage = 98;
+		Create HUD Text(All Players(All Teams), Custom String("INFO   done"), Custom String("please send a screenshot"), Null, Right, 10, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.depth = 0;
+		Global.deepest = 0;
+		Create HUD Text(All Players(All Teams), Custom String("INFO   C6  deepest recursion reached (of 1001)"), Custom String("{0} levels", Global.deepest), Null, Right, 11, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Wait(0.5, Ignore Condition);
+		Global.descend_n = 1000;
+		Call Subroutine(descend);
+		Global.stage = 99;
+	}
+}
+
+rule("slow_sum")
+{
+	event
+	{
+		Subroutine;
+		slow_sum;
+	}
+
+	actions
+	{
+		Wait(0.5, Ignore Condition);
+		Global.slow_sum_ret = Global.slow_sum_a + 2;
+	}
+}
+
+rule("outer")
+{
+	event
+	{
+		Subroutine;
+		outer;
+	}
+
+	actions
+	{
+		Global.inner_x = 4;
+		Call Subroutine(inner);
+		Global.after_inner += 1;
+		Global.outer_ret = Global.inner_ret * 10;
+	}
+}
+
+rule("inner")
+{
+	event
+	{
+		Subroutine;
+		inner;
+	}
+
+	actions
+	{
+		If(Global.inner_x > 0);
+			Global.inner_ret = Global.inner_x + Global.one;
+			Abort;
+		End;
+		Global.inner_ret = 0;
+	}
+}
+
+rule("descend")
+{
+	event
+	{
+		Subroutine;
+		descend;
+	}
+
+	actions
+	{
+		Global.depth += 1;
+		If(Global.depth > Global.deepest);
+			Global.deepest = Global.depth;
+		End;
+		Abort If(Global.descend_n <= 0);
+		Modify Global Variable(log, Append To Array, Global.descend_n);
+		Global.descend_n -= Global.one;
+		Call Subroutine(descend);
+	}
+}
+
+rule("hold")
+{
+	event
+	{
+		Subroutine;
+		hold;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Global.hold_ret = Global.hold_x;
+	}
+}

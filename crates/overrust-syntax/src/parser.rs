@@ -3,7 +3,7 @@
 //! Grammar overview (see `docs/language.md` for the full reference):
 //!
 //! ```text
-//! item  := attr* 'pub'? ( global | player | const | enum | fn | rule | settings | mod )
+//! item  := attr* 'pub'? ( global | player | const | enum | struct | impl | fn | rule | settings | mod )
 //! rule  := 'rule' STRING? ('on' IDENT ('(' args ')')?)? ('when' expr)? block
 //! fn    := 'fn' IDENT '(' params ')' ('->' type)? block
 //! ```
@@ -44,6 +44,10 @@ pub struct Parser<'a> {
     /// Inside a `when`, `if` or `while` condition, where `=` is read as a
     /// mistyped `==`.
     in_cond: bool,
+    /// In the head of an `if`, `while`, `match`, `for` or `when`, before
+    /// its block: `Name {` starts the block there, not a struct literal
+    /// (as in Rust). Parentheses, brackets and arguments lift it.
+    no_struct: bool,
     /// Syntax errors reported so far in this file.
     errors: u32,
 }
@@ -71,6 +75,7 @@ pub fn parse_file(
         diags,
         panicking: false,
         in_cond: false,
+        no_struct: false,
         errors: 0,
     };
     p.parse_items();
@@ -259,6 +264,8 @@ impl<'a> Parser<'a> {
                 | Tok::KwPlayer
                 | Tok::KwConst
                 | Tok::KwEnum
+                | Tok::KwStruct
+                | Tok::KwImpl
                 | Tok::KwSettings
                 | Tok::KwMod
                 | Tok::Hash
@@ -415,6 +422,14 @@ impl<'a> Parser<'a> {
                 self.bump();
                 self.parse_enum()?
             }
+            Tok::KwStruct => {
+                self.bump();
+                self.parse_struct()?
+            }
+            Tok::KwImpl => {
+                self.bump();
+                self.parse_impl()?
+            }
             Tok::KwFn => {
                 self.bump();
                 ItemKind::Fn(self.parse_fn()?)
@@ -437,7 +452,7 @@ impl<'a> Parser<'a> {
                 let sp = self.span();
                 self.error(
                     Diagnostic::error("E0102", format!("expected an item, found {}", other.describe()), sp)
-                        .with_label("expected `rule`, `fn`, `global`, `player`, `const`, `enum`, `settings` or `mod`"),
+                        .with_label("expected `rule`, `fn`, `global`, `player`, `const`, `enum`, `struct`, `impl`, `settings` or `mod`"),
                 );
                 return None;
             }
@@ -487,11 +502,108 @@ impl<'a> Parser<'a> {
         Some(ItemKind::Enum { name, variants })
     }
 
+    /// `struct Name { field: Type, ... }`; the keyword is eaten.
+    fn parse_struct(&mut self) -> Option<ItemKind> {
+        let name = self.ident()?;
+        self.expect(Tok::LBrace);
+        let mut fields = Vec::new();
+        while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
+            let doc = self.take_doc();
+            let fname = self.ident()?;
+            self.expect(Tok::Colon);
+            let ty = self.parse_type()?;
+            fields.push(StructField {
+                name: fname,
+                ty,
+                doc,
+            });
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(Tok::RBrace);
+        Some(ItemKind::Struct { name, fields })
+    }
+
+    /// `impl Name { fn ... }`; the keyword is eaten. Only functions (with
+    /// their attributes) go inside.
+    fn parse_impl(&mut self) -> Option<ItemKind> {
+        let ty = self.ident()?;
+        self.expect(Tok::LBrace);
+        let mut items = Vec::new();
+        while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
+            let start = self.pos;
+            let doc = self.take_doc();
+            let attrs = self.parse_attrs();
+            let item_start = self.span();
+            let is_pub = self.eat(Tok::KwPub);
+            if self.peek() != Tok::KwFn {
+                let sp = self.span();
+                let found = self.peek().describe();
+                self.error(
+                    Diagnostic::error(
+                        "E0115",
+                        format!("expected `fn` in `impl`, found {found}"),
+                        sp,
+                    )
+                    .with_help("an `impl` block holds the struct's functions only"),
+                );
+                return None;
+            }
+            self.bump();
+            let f = self.parse_fn()?;
+            items.push(Item {
+                kind: ItemKind::Fn(f),
+                attrs,
+                doc,
+                is_pub,
+                span: item_start.to(self.prev_span()),
+            });
+            if self.pos == start {
+                self.bump();
+            }
+        }
+        self.expect(Tok::RBrace);
+        Some(ItemKind::Impl { ty, items })
+    }
+
+    /// `self`, `&self` or `&mut self` as a parameter.
+    fn parse_receiver(&mut self) -> Option<(Ident, Receiver)> {
+        let receiver = match (self.peek(), self.peek_at(1), self.peek_at(2)) {
+            (Tok::KwSelf, _, _) => Receiver::Value,
+            (Tok::Amp, Tok::KwSelf, _) => {
+                self.bump();
+                Receiver::Ref
+            }
+            (Tok::Amp, Tok::KwMut, Tok::KwSelf) => {
+                self.bump();
+                self.bump();
+                Receiver::RefMut
+            }
+            _ => return None,
+        };
+        let t = self.bump();
+        let sym = self.intern("self");
+        Some((Ident { sym, span: t.span }, receiver))
+    }
+
     fn parse_fn(&mut self) -> Option<FnDecl> {
         let name = self.ident()?;
         self.expect(Tok::LParen);
         let mut params = Vec::new();
         while !matches!(self.peek(), Tok::RParen | Tok::Eof) {
+            if let Some((pname, receiver)) = self.parse_receiver() {
+                params.push(Param {
+                    name: pname,
+                    ty: None,
+                    default: None,
+                    receiver: Some(receiver),
+                });
+                if !self.eat(Tok::Comma) {
+                    break;
+                }
+                continue;
+            }
             let pname = self.ident()?;
             let ty = if self.eat(Tok::Colon) {
                 Some(self.parse_type()?)
@@ -507,6 +619,7 @@ impl<'a> Parser<'a> {
                 name: pname,
                 ty,
                 default,
+                receiver: None,
             });
             if !self.eat(Tok::Comma) {
                 break;
@@ -629,7 +742,7 @@ impl<'a> Parser<'a> {
     fn parse_block(&mut self) -> Option<Block> {
         // Statements inside a condition's closure or arm assign as usual.
         let outer = std::mem::replace(&mut self.in_cond, false);
-        let b = self.parse_block_inner();
+        let b = self.nested(|p| p.parse_block_inner());
         self.in_cond = outer;
         b
     }
@@ -776,9 +889,11 @@ impl<'a> Parser<'a> {
                     }
                 };
                 self.expect(Tok::KwIn);
-                let iter = self.parse_expr();
+                let iter = self.parse_head();
+                // The step is followed by the body too: `step n {}` is not
+                // a struct literal.
                 let step = if self.eat(Tok::KwStep) {
-                    Some(self.parse_expr())
+                    Some(self.parse_head())
                 } else {
                     None
                 };
@@ -877,7 +992,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_match(&mut self, start: Span) -> Option<Stmt> {
-        let scrutinee = self.parse_expr();
+        let scrutinee = self.parse_head();
         self.expect(Tok::LBrace);
         let mut arms = Vec::new();
         while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
@@ -973,9 +1088,26 @@ impl<'a> Parser<'a> {
     /// (with `==`'s precedence) so the rest of the file still parses.
     fn parse_cond(&mut self) -> ExprId {
         let outer = std::mem::replace(&mut self.in_cond, true);
-        let e = self.parse_expr();
+        let e = self.parse_head();
         self.in_cond = outer;
         e
+    }
+
+    /// An expression followed by a block (`match x {`, `for i in a {`):
+    /// no struct literal at its top level.
+    fn parse_head(&mut self) -> ExprId {
+        let outer = std::mem::replace(&mut self.no_struct, true);
+        let e = self.parse_expr();
+        self.no_struct = outer;
+        e
+    }
+
+    /// Parses with struct literals allowed again (inside delimiters).
+    fn nested<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut self.no_struct, false);
+        let r = f(self);
+        self.no_struct = outer;
+        r
     }
 
     fn binop(&self) -> Option<(BinOp, u8, u8)> {
@@ -1179,7 +1311,7 @@ impl<'a> Parser<'a> {
                 None
             };
             let at = self.span();
-            let value = self.parse_expr();
+            let value = self.nested(|p| p.parse_expr());
             if args.len() == MAX_LIST {
                 self.too_large(format!("this call has more than {MAX_LIST} arguments"), at);
             }
@@ -1266,11 +1398,14 @@ impl<'a> Parser<'a> {
                     let span = t.span.to(self.prev_span());
                     return self.alloc(ExprKind::Path(segs), span);
                 }
+                if t.kind == Tok::Ident && self.struct_literal_ahead() {
+                    return self.parse_struct_literal(first);
+                }
                 self.alloc(ExprKind::Name(first), t.span)
             }
             Tok::LParen => {
                 self.bump();
-                let inner = self.parse_expr();
+                let inner = self.nested(|p| p.parse_expr());
                 self.expect(Tok::RParen);
                 let span = t.span.to(self.prev_span());
                 self.alloc(ExprKind::Paren(inner), span)
@@ -1280,7 +1415,7 @@ impl<'a> Parser<'a> {
                 let mut elems = Vec::new();
                 while !matches!(self.peek(), Tok::RBracket | Tok::Eof) {
                     let at = self.span();
-                    let e = self.parse_expr();
+                    let e = self.nested(|p| p.parse_expr());
                     if elems.len() < MAX_LIST {
                         elems.push(e);
                     } else if elems.len() == MAX_LIST {
@@ -1355,8 +1490,53 @@ impl<'a> Parser<'a> {
 
     /// `{ expr }` used by `if` expressions.
     /// `match x { a | b => v, _ => w }` as a value; the `match` is eaten.
+    /// After a name: `{` opens a struct literal, unless a block may follow
+    /// here, and it reads like one: `{}`, `{ a: `, `{ a, `, `{ a }` or
+    /// `{ ..`.
+    fn struct_literal_ahead(&self) -> bool {
+        if self.no_struct || self.peek() != Tok::LBrace {
+            return false;
+        }
+        matches!(
+            (self.peek_at(1), self.peek_at(2)),
+            (Tok::RBrace | Tok::DotDot, _) | (Tok::Ident, Tok::Colon | Tok::Comma | Tok::RBrace)
+        )
+    }
+
+    /// `Name { field: value, shorthand, ..base }`; the name is parsed.
+    fn parse_struct_literal(&mut self, name: Ident) -> ExprId {
+        self.bump(); // `{`
+        let outer = std::mem::replace(&mut self.no_struct, false);
+        let mut fields = Vec::new();
+        let mut base = None;
+        while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
+            if self.eat(Tok::DotDot) {
+                base = Some(self.parse_expr());
+                break;
+            }
+            let Some(fname) = self.ident() else { break };
+            let (value, shorthand) = if self.eat(Tok::Colon) {
+                (self.parse_expr(), false)
+            } else {
+                (self.alloc(ExprKind::Name(fname), fname.span), true)
+            };
+            fields.push(FieldInit {
+                name: fname,
+                value,
+                shorthand,
+            });
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+        }
+        self.no_struct = outer;
+        self.expect(Tok::RBrace);
+        let span = name.span.to(self.prev_span());
+        self.alloc(ExprKind::Struct { name, fields, base }, span)
+    }
+
     fn parse_match_expr(&mut self, start: Span) -> ExprId {
-        let scrutinee = self.parse_expr();
+        let scrutinee = self.parse_head();
         self.expect(Tok::LBrace);
         let mut arms = Vec::new();
         while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
@@ -1409,7 +1589,7 @@ impl<'a> Parser<'a> {
             let sp = self.span();
             return self.err_expr(sp);
         }
-        let e = self.parse_expr();
+        let e = self.nested(|p| p.parse_expr());
         self.expect(Tok::RBrace);
         e
     }
@@ -1510,6 +1690,7 @@ mod tests {
                 x[0] += 1;
                 for i in 0..10 step 2 { if i == 3 { continue; } else if i > 5 { break; } else { wait(); } }
                 for p in all_players() { p.money = 0; }
+                for i in 0..10 step n {}
                 while true { loop { return; } }
                 let y = if x[0] > 1 { 2 } else { 3 };
                 let ps = all_players().filter(|p| p.is_alive());

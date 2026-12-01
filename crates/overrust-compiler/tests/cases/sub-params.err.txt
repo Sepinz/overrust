@@ -1,0 +1,168 @@
+error[E0116]: parameter `a` is declared twice
+  --> sub-params.err.ovr:57:21
+   |
+57 | fn twice(a: Number, a: Number) {}
+   |                     ^
+
+error[E0313]: mismatched types: expected `Number`, found `Bool`
+  --> sub-params.err.ovr:30:16
+   |
+30 |     g = add(1, true);
+   |                ^^^^
+
+error[E0450]: missing argument `b` for `add`
+  --> sub-params.err.ovr:31:9
+   |
+31 |     g = add(1);
+   |         ^^^^^^
+
+error[E0448]: `add` takes 2 arguments
+  --> sub-params.err.ovr:32:19
+   |
+32 |     g = add(1, 2, 3);
+   |                   ^
+
+error[E0457]: subroutine `act` returns no value
+  --> sub-params.err.ovr:33:13
+   |
+33 |     let x = act();
+   |             ^^^^^
+   |
+   = help: declare its result type: `fn act(...) -> Type`
+
+error[E0466]: a subroutine call cannot be evaluated conditionally here
+  --> sub-params.err.ovr:34:20
+   |
+34 |     flag = flag && add(1, 2) > 0;
+   |                    ^^^^^^^^^^^^^
+   |
+   = note: the call is an action, so it runs before the expression it is in, whatever the condition
+   = help: call it in a statement first (`let v = f();`), or use an `if` statement
+
+error[E0466]: a subroutine call cannot be evaluated conditionally here
+  --> sub-params.err.ovr:35:9
+   |
+35 |     g = if flag { add(1, 2) } else { 0 };
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: the call is an action, so it runs before the expression it is in, whatever the condition
+   = help: call it in a statement first (`let v = f();`), or use an `if` statement
+
+error[E0457]: a loop condition cannot call a subroutine
+  --> sub-params.err.ovr:36:11
+   |
+36 |     while add(g, 1) < 10 {
+   |           ^^^^^^^^^^^^^^
+   |
+   = note: the Workshop re-evaluates the condition without running actions
+   = help: use `loop { if !f() { break; } ... }`
+
+error[E0465]: `start_rule` cannot run `add`, which takes arguments or returns a value
+  --> sub-params.err.ovr:40:16
+   |
+40 |     start_rule(add, DoNothing);
+   |                ^^^
+   |
+   = note: its parameters and result live in variables that only a direct call sets and reads
+   = help: start a subroutine without parameters that calls `add(...)`
+
+error[E0465]: `call_subroutine` cannot run `add`, which takes arguments or returns a value
+  --> sub-params.err.ovr:41:21
+   |
+41 |     call_subroutine(add);
+   |                     ^^^
+   |
+   = note: its parameters and result live in variables that only a direct call sets and reads
+   = help: call it directly: `add(...)`
+
+error[E0457]: `add` is a subroutine and cannot be called in a condition or closure
+  --> sub-params.err.ovr:42:34
+   |
+42 |     g = all_players().filter(|p| add(1, 2) > 0).len();
+   |                                  ^^^^^^^^^
+   |
+   = note: the Workshop evaluates conditions and closures without running actions
+   = help: call it in a statement before (`let v = f();`), or in the loop body
+
+warning[W0108]: unused variable `x`
+  --> sub-params.err.ovr:33:9
+   |
+33 |     let x = act();
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_x` if that is deliberate
+
+error[E0449]: parameter `a` given more than once
+  --> sub-params.err.ovr:63:19
+   |
+63 |     pair_of(1, a: 2);
+   |                   ^
+
+error[E0450]: missing argument `b` for `pair_of`
+  --> sub-params.err.ovr:63:5
+   |
+63 |     pair_of(1, a: 2);
+   |     ^^^^^^^^^^^^^^^^
+
+error[E0449]: parameter `a` given more than once
+  --> sub-params.err.ovr:64:22
+   |
+64 |     pair_of(a: 1, a: 2, b: 3);
+   |                      ^
+
+error[E0462]: `missing` must end with a value of type `Number`
+  --> sub-params.err.ovr:11:5
+   |
+11 |     if a > 1 {
+   |     ^^^^^^^^^^
+
+warning[W0108]: unused variable `a`
+  --> sub-params.err.ovr:57:10
+   |
+57 | fn twice(a: Number, a: Number) {}
+   |          ^
+   |
+   = help: it is never read; remove it, or name it `_a` if that is deliberate
+
+warning[W0108]: unused variable `a`
+  --> sub-params.err.ovr:57:21
+   |
+57 | fn twice(a: Number, a: Number) {}
+   |                     ^
+   |
+   = help: it is never read; remove it, or name it `_a` if that is deliberate
+
+warning[W0108]: unused variable `a`
+  --> sub-params.err.ovr:61:12
+   |
+61 | fn pair_of(a: Number, b: Number) {}
+   |            ^
+   |
+   = help: it is never read; remove it, or name it `_a` if that is deliberate
+
+warning[W0108]: unused variable `b`
+  --> sub-params.err.ovr:61:23
+   |
+61 | fn pair_of(a: Number, b: Number) {}
+   |                       ^
+   |
+   = help: it is never read; remove it, or name it `_b` if that is deliberate
+
+warning[W0109]: `slow` reads `x` after a wait and is called from 2 rules: a call made during the wait overwrites it
+  --> sub-params.err.ovr:47:4
+   |
+47 | fn slow(x: Number) {
+   |    ^^^^
+   |
+   = note: a subroutine's parameters are variables of its own (per player for `#[subroutine(player)]`), not of each call
+   = help: make sure only one rule runs it at a time, or read the parameters before the first wait
+
+error[E0464]: `n` is live across this recursive call to `fact` and would be overwritten
+  --> sub-params.err.ovr:21:9
+   |
+21 |     n * fact(n - 1)
+   |         ^^^^^^^^^^^
+   |
+   = note: a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them
+   = help: use the value before the call, pass it on as an argument, or keep a stack in an array variable
+
