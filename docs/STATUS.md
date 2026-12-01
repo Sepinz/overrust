@@ -195,7 +195,9 @@ limit checks are pending, see "Needs in-game verification"._
   keeps to 128 characters and 3 fields, as OverPy writes them. The
   behaviour is the same on every corpus program; the OverPy corpus loses
   3,310 elements in all (989,964 → 986,654), and the bots example
-  8,291 → 7,151 (OverPy's own build: 7,158).
+  8,291 → 7,151 (OverPy's own build: 7,158). A15 passed in game
+  (2026-12-01): the game keeps 128 characters. Making it a default waits
+  for the release after the v1.0 feature freeze.
 * Experimental `f32-fold` (check A16, same file): number arithmetic on
   literals is folded when the result is exact in 32-bit precision, the
   precision check I2 measured, instead of only when 32- and 64-bit agree
@@ -203,7 +205,9 @@ limit checks are pending, see "Needs in-game verification"._
   result). The OverPy corpus loses 2,144 elements; with `long-strings` as
   well, 5,454 (989,127 → 983,673), and OverRust's build is smaller than
   OverPy's on 62 of 100 programs instead of 54. The behaviour is the same
-  on every corpus program.
+  on every corpus program. A16 failed in game (2026-12-01): `1 + 0.00001
+  == 1` is True, so the game's `==` has a tolerance and the fold's premise
+  (comparisons are exact) does not hold. It stays experimental.
 * Experimental `condition-order` (runtime check S12): rule conditions are
   reordered when the profiles show another order is cheaper in total and
   no more expensive in any scenario (exhaustive up to 6 conditions,

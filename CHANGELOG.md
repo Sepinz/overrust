@@ -53,7 +53,8 @@ version may change the language.
   compilers' builds. Of 2,000 (seed 4), 1,892 behave the same and none is
   refused by OverRust only; the 7 that differ come from OverPy's folding
   of inexact arithmetic and of a vector times 0, and powers of negative
-  numbers are check A17 (`verify/strings-numbers.ow`).
+  numbers are check A17 (`verify/strings-numbers.ow`: the game gives 0
+  for every one, 2026-12-01).
 * `bench/opy_bench.py`: compile time, peak memory, elements and simulated
   work of both compilers on the corpus (the v0.6 qualification report
   quotes it).
@@ -69,12 +70,15 @@ version may change the language.
 
 * `--experimental long-strings` fills custom strings to the documented 128
   characters (125 by default), as OverPy does. In-game check A15
-  (`verify/strings-numbers.ow`) decides whether it becomes a default. On the
+  (`verify/strings-numbers.ow`) decides whether it becomes a default; it
+  passed on 2026-12-01 (both strings kept 128 characters). On the
   OverPy corpus it saves 3,310 elements, and makes the bots example
   smaller than OverPy's build (7,151 against 7,158; 8,291 without it).
 * `--experimental f32-fold` folds number arithmetic whose result is exact
   in 32-bit precision, the game's (check I2): `0.5 / 0.7` becomes
-  `0.71428573`. Check A16 decides whether it becomes a default. On the
+  `0.71428573`. Check A16 decides whether it becomes a default: on
+  2026-12-01 the game's `==` called `1 + 0.00001` equal to `1`, so it has
+  a tolerance, the fold's premise is false, and it stays experimental. On the
   OverPy corpus it saves 2,144 elements; with `long-strings`, 5,454, and
   OverRust's build is smaller than OverPy's on 62 of 100 programs (54
   without them).

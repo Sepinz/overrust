@@ -13,7 +13,7 @@ variables
 		9: j
 }
 
-rule("A15 strings of 128 characters, A16 32-bit numbers, A17 powers of negative numbers, P1 Skip over a disabled action")
+rule("A15 strings of 128 characters, A16 32-bit numbers, A17 powers of negative numbers, P1 Skip over a disabled action, W0914 a HUD of Null texts")
 {
 	event
 	{
@@ -51,5 +51,8 @@ rule("A15 strings of 128 characters, A16 32-bit numbers, A17 powers of negative 
 		disabled Abort;
 		Global.j = 1;
 		Create HUD Text(All Players(All Teams), Custom String("INFO   P1  Skip(1) counted the disabled action: {0} (1 yes, 0 no)", Global.j), Null, Null, Top, 6, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   W0914  is there an empty line between this line and the next one?"), Null, Null, Top, 7, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Null, Null, Null, Top, 8, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   W0914  next line: no gap means a HUD of Null texts shows nothing"), Null, Null, Top, 9, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
 	}
 }

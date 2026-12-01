@@ -37,7 +37,7 @@ order. Each is explained below; only the first needs you to play.
 | 5 | `events.ow` | start, step out of spawn, wait 30 s | a screenshot |
 | 6 | `calls.ow` | start, wait 15 s (no need to move) | a screenshot |
 | 7 | `limits.ow` | start, wait 20 s (no need to move) | a screenshot |
-| 8 | `strings-numbers.ow` | start, wait 2 s | two PASS / FAIL lines and the two A17 lines, or the paste error |
+| 8 | `strings-numbers.ow` | start, wait 2 s | two PASS / FAIL lines, the INFO lines (A17, P1, W0914), or the paste error |
 | 9 | `hero-count.ow` | paste only, read the editor's count | one number: 43 or 53 |
 
 Steps 1 to 4 were done on 2026-11-29 (results in `observed.txt` and
@@ -272,20 +272,30 @@ to paste it.
   * `16777216 + 1` equals `16777216`, as in 32-bit precision;
   * `1 + 0.00001` does not equal `1`, so comparisons are exact.
 
-  If all three hold, `--experimental f32-fold` may fold number arithmetic
-  whose result is exact only in 32-bit precision.
+  The game showed True True **True** on 2026-12-01: `1 + 0.00001 == 1`,
+  although the two differ in 32-bit precision, so the game's `==` has a
+  tolerance and `f32-fold`'s premise is false. It stays experimental;
+  check X9 in `audit.ow` measures the tolerance.
 
 * **A17** (INFO) shows `Raise To Power` of a negative number, from
   variables: `(-2)^2`, `(-2)^3`, `(-2)^0.5`, `(-2)^1`, `(-2)^0` and
   `0^(-1)`. OverPy folds every power of a negative number to 0 (and
   `0^(-1)` to 0), so it assumes the game gives 0; OverRust's simulator
   shows `4, -8, 0` and `-2, 1, 0` (the last of each is not a number or
-  infinity, shown as 0). OverRust folds
-  neither, so its output is right either way; the answer fixes the
-  simulator, and decides whether OverRust may fold such powers.
+  infinity, shown as 0). The game showed 0 for all six on 2026-12-01:
+  every power of a negative base is 0, as OverPy assumes. The simulator
+  now does the same; OverRust still folds only powers of a base that is
+  not negative.
+* **P1** (INFO) shows whether `Skip(1)` counts a disabled action. The
+  game showed 1 (it does, 2026-12-01), as OverRust's jumps assume; the
+  simulator now counts it too.
+* **W0914** (INFO) puts a HUD whose texts are all Null between two lines.
+  W0914 drops such a HUD, as OverPy does, on the assumption that it shows
+  nothing: no empty line between the two means the assumption holds.
 
 Paste it into a fresh custom game and start. After a second, two lines
-at the top say **PASS** or **FAIL** for A15 and A16. A FAIL line gives
+at the top say **PASS** or **FAIL** for A15 and A16 (both strings kept
+128 characters on 2026-12-01: A15 passed). A FAIL line gives
 the values it saw. The two strings are shown below them. If the paste
 itself shows an error, note the error text: that is an answer too (a
 FAIL of A15).
