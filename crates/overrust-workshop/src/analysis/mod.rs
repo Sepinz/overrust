@@ -14,6 +14,7 @@ pub(crate) mod flow;
 mod loops;
 mod resources;
 mod simulated;
+mod stability;
 mod vars;
 mod work;
 
@@ -129,7 +130,7 @@ pub struct Options {
     /// safe.
     pub user_globals: Option<Vec<bool>>,
     pub user_players: Option<Vec<bool>>,
-    /// Also run the program in simulated games (W0650-W0653).
+    /// Also run the program in simulated games (W0650-W0654).
     pub simulate: Option<Simulate>,
     /// Run the checks whose findings are all heuristic (W0602, W0608 in
     /// rules one instance runs, W0610, W0612, W0613). Off, the report
@@ -156,7 +157,8 @@ impl Default for Options {
 /// Every code the analysis reports (what `#[allow(...)]` accepts).
 pub const CODES: &[&str] = &[
     "W0601", "W0602", "W0603", "W0604", "W0605", "W0606", "W0607", "W0608", "W0609", "W0610",
-    "W0611", "W0612", "W0613", "W0614", "W0650", "W0651", "W0652", "W0653",
+    "W0611", "W0612", "W0613", "W0614", "W0615", "W0616", "W0650", "W0651", "W0652", "W0653",
+    "W0654",
 ];
 
 /// The default of [`Options::tick_budget`] (see the qualification report
@@ -219,6 +221,7 @@ pub fn analyze(p: &Program, o: &Options) -> Report {
     resources::check(&cx, &mut findings);
     events::check(&cx, &mut findings);
     vars::check(&cx, &mut findings);
+    stability::check(&cx, &mut findings);
     let stretches = if o.heuristics || o.stretches {
         work::check(&cx, &mut findings)
     } else {

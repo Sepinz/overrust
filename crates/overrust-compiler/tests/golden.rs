@@ -166,6 +166,24 @@ fn verification_mode_is_up_to_date() {
         &c.output.expect("settings.opy compiles"),
     );
 
+    // The v0.9 behaviour checks (A22, A24, A26).
+    let src = std::fs::read_to_string(dir.join("v09.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    // Built without O6 and O9, which became defaults after it ran in
+    // game: A26 and A27 compare filters and loops with the built-ins, which
+    // those passes would rewrite into what they are compared with. The
+    // paste stays the one that ran.
+    let opts = Options {
+        passes: overrust_compiler::passes::Passes::default()
+            .without("living-players")
+            .without("loop-builtins"),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("v09.ovr", &src, opts);
+    assert!(c.diags.list.is_empty(), "v09.ovr: {:?}", c.diags.list);
+    check(&dir.join("v09.ow"), &c.output.expect("v09.ovr compiles"));
+
     // Check A14 is hand-written (OverRust never writes a lone `Else`): it
     // must read with one W0705 per lone `Else` and nothing else.
     let src = std::fs::read_to_string(dir.join("lone-else.ow"))

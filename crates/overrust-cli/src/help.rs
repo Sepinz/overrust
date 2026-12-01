@@ -48,7 +48,8 @@ GLOBAL OPTIONS:
 
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --no-opt=<LIST>       Turn off only these passes: fold, inline-locals,
-                          hoist (comma-separated; `--no-opt=help` lists them)
+                          living-players, loop-builtins, hoist
+                          (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements), balanced (default),
                           speed (least work), or a number: elements one
@@ -208,8 +209,10 @@ Compiles FILE and reports what the static analysis finds in the program
 the game would run: loops that never wait (W0601), heavy ticks (W0602),
 recursion (W0603), event feedback (W0604), entities never removed
 (W0605), too many texts (W0606), arrays that only grow (W0607), values
-another rule changes during a wait (W0608), rules that never run (W0609)
-and more (see docs/diagnostics.md). Each finding says how sure it is:
+another rule changes during a wait (W0608), rules that never run (W0609),
+the `Start Rule` restart crash (W0612), ray casts in conditions (W0615),
+texts and effects remade every few ticks (W0616) and more (see
+docs/diagnostics.md). Each finding says how sure it is:
 
     proven     happens whenever that code runs
     simulated  happened in a simulated game (only with --simulate)
@@ -219,7 +222,8 @@ and more (see docs/diagnostics.md). Each finding says how sure it is:
 With --simulate it also plays the program in the simulator's scenarios
 and reports what happened there: a tick that never ended (W0650), texts
 past the game's limit or entities that kept growing (W0651), arrays past
-1000 elements (W0652) and calls nested too deep (W0653).
+1000 elements (W0652), calls nested too deep (W0653) and more than 20
+heavy actions in one tick of one rule (W0654).
 
 Then it lists the heaviest stretches of work between waits. `check` and
 `compile` report the proven and possible findings too.
@@ -267,8 +271,40 @@ Profiles FILE: its elements, the simulated work in each scenario and the
 server load, kept apart; the costliest rules, conditions and actions; and
 suggested changes.
 
+Work is counted by class, per second and in the busiest tick: action,
+value (in actions), condition_check, condition_value; and, counted again
+inside those, custom_string, call_subroutine, start_rule, raycast (Ray
+Cast Hit Position, Normal, Player), array_element (elements that Filtered,
+Mapped and Sorted Array, Is True For Any/All, Array Contains, Index Of
+Array Value and Remove From Array visit), nearest_walkable, entity_create
+and entity_destroy (HUD and in-world texts, progress bars, effects, beams,
+icons).
+
+Rule conditions are counted under two models. every tick: what the
+simulator assumes. on change: what a Blizzard developer described,
+unverified until checks A18-A20: a check counts when a variable a
+condition reads was written, a volatile value it reads (positions, time,
+random, raycasts, anything not known to be event-driven) may have moved,
+or an event changed an input (deaths, heroes, teams, players joining or
+leaving). on-change-strict counts a write only if it changed the value.
+The simulator itself always checks every tick.
+
+The server load is estimated only from prices measured in game.
+
 OPTIONS:
     --seconds <N>         How long each scenario runs (default 10)
+    --conditions <MODEL>  The condition model the rankings and suggestions
+                          use: every-tick (default), on-change or
+                          on-change-strict; the summary shows all three
+    --prices <FILE>       Prices of the classes measured in game (written
+                          by verify/load/decode.py): estimates the Server
+                          Load added per scenario and per rule, with its
+                          95% interval, and names the classes without a
+                          price
+    --json                The report as one JSON object: per scenario, the
+                          work by class per second under each condition
+                          model, the busiest tick and the load; per rule,
+                          its work by class per second
 ";
 
 const FMT: &str = "\

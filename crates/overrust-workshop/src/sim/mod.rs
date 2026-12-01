@@ -22,15 +22,21 @@
 //! applies it consistently.
 
 mod chase;
+pub mod churn;
 pub mod compare;
 pub mod debug;
 pub(crate) mod entities;
 pub(crate) mod eval;
 pub(crate) mod exec;
+mod filter;
+mod onchange;
+pub mod prices;
+pub mod reeval;
 pub mod scenario;
 mod script;
 mod strings;
 pub mod value;
+pub mod work;
 mod world;
 
 use crate::ir::{EventHeader, Program, Src};
@@ -40,6 +46,7 @@ use exec::{Ins, Thread, Turn, Wait};
 use overrust_catalog::{ActionId, BaseTy, Catalog, catalog};
 use std::collections::BTreeMap;
 pub use value::Value;
+pub use work::{Class, CondWork, ConditionModel, Work};
 
 /// Seconds per server tick.
 pub const TICK: f64 = 0.016;
@@ -121,6 +128,10 @@ pub struct Effect {
     pub args: Vec<Value>,
     /// The origin of the action (see [`crate::ir::Src`]): never compared.
     pub at: Src,
+    /// A creation with a re-evaluation option: the option's parameter and
+    /// the parts it re-evaluates that can change ([`reeval::seen`]). Two
+    /// creations are compared on these parts, not on the option.
+    pub seen: Option<(usize, u32)>,
 }
 
 impl Effect {
@@ -152,6 +163,12 @@ impl Effect {
         (0..self.args.len().min(o.args.len())).find(|&k| {
             if hidden_outline && k == 3 {
                 return false;
+            }
+            if let (Some((i, a)), Some((j, b))) = (self.seen, o.seen)
+                && i == k
+                && j == k
+            {
+                return a != b;
             }
             let ty = params.get(k).map(|p| p.ty);
             !same_argument(&self.args[k], &o.args[k], ty)
@@ -239,6 +256,38 @@ pub struct Cost {
     /// Evaluations of a rule's condition list, and the values they took.
     pub condition_checks: u64,
     pub condition_values: u64,
+    /// The work by class (see `work.rs`), conditions under the
+    /// every-tick model.
+    pub work: Work,
+    /// The most work of each class in one tick (each class's own busiest
+    /// tick).
+    pub peak: Work,
+    /// Condition checks and their values under the on-change model, and
+    /// its strict variant (`work::ConditionModel`): only counted by
+    /// [`simulate_on_change`] and [`profile_on_change`].
+    pub on_change: Option<CondWork>,
+    pub on_change_strict: Option<CondWork>,
+}
+
+impl Cost {
+    /// The work by class, conditions under `model`; `None` if that model
+    /// was not counted.
+    pub fn classes(&self, model: ConditionModel) -> Option<Work> {
+        classes(self.work, model, self.on_change, self.on_change_strict)
+    }
+}
+
+fn classes(
+    work: Work,
+    model: ConditionModel,
+    on_change: Option<CondWork>,
+    strict: Option<CondWork>,
+) -> Option<Work> {
+    match model {
+        ConditionModel::EveryTick => Some(work),
+        ConditionModel::OnChange => on_change.map(|c| work.with_conditions(c)),
+        ConditionModel::OnChangeStrict => strict.map(|c| work.with_conditions(c)),
+    }
 }
 
 /// Work attributed to one rule: its actions, including the subroutines it
@@ -249,6 +298,18 @@ pub struct RuleWork {
     pub values: u64,
     pub condition_checks: u64,
     pub condition_values: u64,
+    /// By class, as [`Cost::work`].
+    pub work: Work,
+    pub on_change: Option<CondWork>,
+    pub on_change_strict: Option<CondWork>,
+}
+
+impl RuleWork {
+    /// The work by class, conditions under `model`; `None` if that model
+    /// was not counted.
+    pub fn classes(&self, model: ConditionModel) -> Option<Work> {
+        classes(self.work, model, self.on_change, self.on_change_strict)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -358,6 +419,10 @@ struct Instance {
     once: bool,
     /// The `once` event has fired.
     spent: bool,
+    /// An `Ongoing - Each Player` rule with a team or player filter: the
+    /// filter, checked before the conditions at every check, as a
+    /// condition would be (`filter.rs`).
+    filter: Option<filter::Filter>,
     thread: Option<Thread>,
 }
 
@@ -406,6 +471,18 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     cost: Cost,
     tick_actions: u64,
     tick_values: u64,
+    /// This tick's condition checks and values, and surcharge classes.
+    tick_start: (u64, u64, Work),
+    /// Surcharge classes by rule.
+    rule_classes: Vec<Work>,
+    /// Count the work classes and the on-change model (never changes
+    /// what the program does: see `simulate_unaccounted`).
+    account: bool,
+    /// Surcharge class of each action and oracle value.
+    action_classes: &'static [Option<Class>],
+    pub(crate) oracle_classes: &'static [Option<Class>],
+    /// The on-change condition model's state (`onchange.rs`).
+    watch: Option<Box<onchange::Watch>>,
     /// Executions per action list entry, when profiling.
     profile: Option<Vec<Vec<u64>>>,
     /// Values evaluated per action list entry, when profiling, and the
@@ -443,6 +520,28 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
 /// Runs a program and returns what it did.
 pub fn simulate(prog: &Program, cfg: &Config) -> Outcome {
     let mut sim = Sim::<false>::new(prog, cfg);
+    sim.run_ticks(cfg, None);
+    sim.outcome()
+}
+
+/// [`simulate`], also counting condition checks under the on-change
+/// models (`Cost::on_change`): a little slower.
+pub fn simulate_on_change(prog: &Program, cfg: &Config) -> Outcome {
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.watch_conditions();
+    sim.run_ticks(cfg, None);
+    sim.outcome()
+}
+
+/// [`simulate`] without the work classes and the on-change condition
+/// model: the reference that proves counting them changes nothing the
+/// program does (`tests/accounting_neutral.rs`). Its `Cost::work` and
+/// `peak` hold only the generic classes.
+#[doc(hidden)]
+pub fn simulate_unaccounted(prog: &Program, cfg: &Config) -> Outcome {
+    let mut sim = Sim::<false>::bare(prog, cfg);
+    sim.account = false;
+    sim.load_rules();
     sim.run_ticks(cfg, None);
     sim.outcome()
 }
@@ -493,7 +592,20 @@ pub struct CondStat {
 
 /// Runs a program and counts how often each action runs.
 pub fn profile(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
+    profile_with(prog, cfg, false)
+}
+
+/// [`profile`], also counting condition checks under the on-change models
+/// (`Cost::on_change`).
+pub fn profile_on_change(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
+    profile_with(prog, cfg, true)
+}
+
+fn profile_with(prog: &Program, cfg: &Config, on_change: bool) -> (Outcome, Profile) {
     let mut sim = Sim::<false>::new(prog, cfg);
+    if on_change {
+        sim.watch_conditions();
+    }
     let zeros: Vec<Vec<u64>> = sim.code.iter().map(|c| vec![0; c.len()]).collect();
     sim.profile = Some(zeros.clone());
     sim.entry_values = Some(zeros);
@@ -596,6 +708,8 @@ where
             }
             sim.tick_actions = 0;
             sim.tick_values = 0;
+            let c = &sim.cost;
+            sim.tick_start = (c.condition_checks, c.condition_values, c.work);
             if sim.script.on {
                 sim.script.next_delivery();
             }
@@ -620,6 +734,7 @@ where
             }
             sim.cost.peak_actions = sim.cost.peak_actions.max(sim.tick_actions);
             sim.cost.peak_values = sim.cost.peak_values.max(sim.tick_values);
+            sim.tick_peaks();
             if sim.stop.is_some() {
                 break;
             }
@@ -729,6 +844,45 @@ where
         s
     }
 
+    /// Records this tick's work in the busiest-tick figures.
+    fn tick_peaks(&mut self) {
+        let c = &mut self.cost;
+        let (checks, cond_values, start) = self.tick_start;
+        let mut t = Work::default();
+        for (k, n) in t.0.iter_mut().enumerate() {
+            *n = c.work.0[k] - start.0[k];
+        }
+        let cond_values = c.condition_values - cond_values;
+        t.set(Class::Action, self.tick_actions);
+        t.set(Class::Value, self.tick_values - cond_values);
+        t.set(Class::ConditionCheck, c.condition_checks - checks);
+        t.set(Class::ConditionValue, cond_values);
+        for (p, n) in c.peak.0.iter_mut().zip(t.0) {
+            *p = (*p).max(n);
+        }
+    }
+
+    /// Counts `n` occurrences of a surcharge class.
+    #[inline]
+    pub(crate) fn count_class(&mut self, c: Class, n: u64) {
+        if !self.account || self.quiet {
+            return;
+        }
+        let k = c as usize;
+        self.cost.work.0[k] += n;
+        if let Some(w) = self.rule_classes.get_mut(self.current) {
+            w.0[k] += n;
+        }
+    }
+
+    /// The surcharge class of an action, if any, counted.
+    #[inline]
+    pub(crate) fn count_action_class(&mut self, id: ActionId) {
+        if let Some(&Some(c)) = self.action_classes.get(usize::from(id.0)) {
+            self.count_class(c, 1);
+        }
+    }
+
     /// A simulator without the rules' code: enough to evaluate values,
     /// which never run a rule, at a cost that does not grow with the
     /// program.
@@ -767,6 +921,12 @@ where
             cost: Cost::default(),
             tick_actions: 0,
             tick_values: 0,
+            tick_start: (0, 0, Work::default()),
+            rule_classes: vec![Work::default(); prog.rules.len()],
+            account: true,
+            action_classes: work::action_classes(),
+            oracle_classes: work::oracle_classes(),
+            watch: None,
             profile: None,
             entry_values: None,
             entry: (0, 0),
@@ -814,6 +974,14 @@ where
         }
     }
 
+    /// Also counts condition checks under the on-change models.
+    fn watch_conditions(&mut self) {
+        if self.account {
+            let players = self.world.len();
+            self.watch = Some(Box::new(onchange::Watch::new(self.prog, self.ops, players)));
+        }
+    }
+
     /// One instance per global rule, and per matching player for an
     /// `Ongoing - Each Player` rule. Other events never fire.
     fn instances(&self) -> Vec<Instance> {
@@ -842,6 +1010,7 @@ where
                 died: false,
                 once: false,
                 spent: false,
+                filter: None,
                 thread: None,
             };
             match &r.event {
@@ -866,8 +1035,14 @@ where
                     {
                         continue;
                     }
+                    let f = self.filter(team, player);
                     for (k, p) in self.world.iter().enumerate() {
-                        if self.matches(p, team, player) {
+                        if fires.is_none() && !f.is_all() {
+                            // Its filter can come to match later.
+                            let mut x = inst(Some(k as u8));
+                            x.filter = Some(f);
+                            out.push(x);
+                        } else if f.passes(p) {
                             let mut x = inst(Some(k as u8));
                             if rare.contains(&Some(*event)) && self.rare_event_period > 0 {
                                 x.period = self.rare_event_period;
@@ -895,22 +1070,9 @@ where
         out
     }
 
-    /// Whether a player passes a rule's team and player filters.
-    fn matches(&self, p: &SimPlayer, team: &str, player: &str) -> bool {
-        let team_ok = match team {
-            "Team 1" => p.team == 1,
-            "Team 2" => p.team == 2,
-            _ => true,
-        };
-        let player_ok = match player.strip_prefix("Slot ") {
-            Some(n) => n.trim().parse::<u8>().ok() == Some(p.slot),
-            None if player == "All" => true,
-            None => {
-                let heroes = self.cat.enum_(self.sp.hero_enum);
-                heroes.variant_by_wname(player) == Some(p.hero)
-            }
-        };
-        team_ok && player_ok
+    /// A rule's team and player filters.
+    fn filter(&self, team: &str, player: &str) -> filter::Filter {
+        filter::Filter::parse(team, player, self.cat.enum_(self.sp.hero_enum))
     }
 
     /// Starts, aborts, restarts and resumes one rule instance.
@@ -924,8 +1086,17 @@ where
             self.end_thread(inst.thread.take());
             return;
         }
-        let cond = self.conditions(inst.rule, inst.ev);
+        let passes = match (&inst.filter, inst.ev) {
+            (Some(f), Some(k)) => self.world.get(usize::from(k)).is_some_and(|p| f.passes(p)),
+            _ => true,
+        };
+        let cond = passes && self.conditions(inst.rule, inst.ev);
         let mut th = inst.thread.take();
+        if !passes && th.is_some() {
+            // A player who stops matching the filter ends the running
+            // instance; a false condition would not (check A22c).
+            self.end_thread(th.take());
+        }
         match &mut th {
             Some(t) => {
                 match t.wait {
@@ -1023,6 +1194,10 @@ where
         };
         if th.is_none() && fired {
             self.cur_data = data;
+            if let Some(w) = self.watch.as_deref_mut() {
+                // The event is a change: this check counts.
+                w.forget(inst.rule, inst.ev);
+            }
             if self.conditions(inst.rule, inst.ev)
                 && let Some(root) = self.rule_code[inst.rule]
             {
@@ -1137,14 +1312,35 @@ where
         if let Some(w) = self.work.get_mut(rule) {
             w.condition_checks += 1;
         }
+        let before = self.cost.condition_values;
         let conds = &prog.rules[rule].conditions;
         let ok = if self.cond_stats.is_none() {
             conds.iter().all(|&c| self.eval(c, ev).truthy())
         } else {
             self.observed_conditions(rule, conds, ev)
         };
+        if self.watch.as_deref().is_some_and(|w| !w.always(rule)) {
+            self.on_change_check(rule, ev, self.cost.condition_values - before);
+        }
         (self.current, self.in_conditions) = saved;
         ok
+    }
+
+    /// Counts a check under the on-change models when they would make it.
+    fn on_change_check(&mut self, rule: usize, ev: Option<u8>, values: u64) {
+        let Some(w) = self.watch.as_deref_mut() else {
+            return;
+        };
+        // The event state changes only at the start of a tick and in actions
+        // on the world, which all record an effect.
+        let when = (self.tick, self.effects.len() as u64);
+        w.check(
+            rule,
+            ev,
+            (&self.world, &self.script.gone, &self.script.bot),
+            when,
+            values,
+        );
     }
 
     /// Conditions when profiling: all evaluated, those after the first
@@ -1274,6 +1470,11 @@ where
         if self.globals.len() <= i {
             self.globals.resize(i + 1, Value::ZERO);
         }
+        if let Some(w) = self.watch.as_deref_mut()
+            && w.watches_global(i as u16)
+        {
+            w.wrote_global(i as u16, !debug::identical(&self.globals[i], &v));
+        }
         if self.observed_run() {
             self.observed_write(debug::VarRef::Global(i as u16), v);
         } else {
@@ -1310,6 +1511,11 @@ where
         if vars.len() <= i {
             vars.resize(i + 1, Value::ZERO);
         }
+        if let Some(w) = self.watch.as_deref_mut()
+            && w.watches_player(i as u16)
+        {
+            w.wrote_player(*p, i as u16, !debug::identical(&vars[i], &v));
+        }
         if observed {
             self.observed_write(debug::VarRef::Player(*p, i as u16), v);
         } else {
@@ -1317,7 +1523,46 @@ where
         }
     }
 
-    fn outcome(self) -> Outcome {
+    fn outcome(mut self) -> Outcome {
+        let c = &mut self.cost;
+        c.work.set(Class::Action, c.actions);
+        c.work.set(Class::Value, c.values - c.condition_values);
+        c.work.set(Class::ConditionCheck, c.condition_checks);
+        c.work.set(Class::ConditionValue, c.condition_values);
+        let watch = self.watch.take();
+        if watch.is_some() {
+            c.on_change = Some(CondWork::default());
+            c.on_change_strict = Some(CondWork::default());
+        }
+        for (i, r) in self.work.iter_mut().enumerate() {
+            if let Some(w) = watch.as_deref() {
+                let all = CondWork {
+                    checks: r.condition_checks,
+                    values: r.condition_values,
+                };
+                // A rule whose every check counts was not asked about.
+                let (oc, strict) = if w.always(i) {
+                    (all, all)
+                } else {
+                    w.counted(i)
+                };
+                for (rule, total, n) in [
+                    (&mut r.on_change, &mut c.on_change, oc),
+                    (&mut r.on_change_strict, &mut c.on_change_strict, strict),
+                ] {
+                    *rule = Some(n);
+                    if let Some(t) = total {
+                        t.checks += n.checks;
+                        t.values += n.values;
+                    }
+                }
+            }
+            r.work = self.rule_classes.get(i).copied().unwrap_or_default();
+            r.work.set(Class::Action, r.actions);
+            r.work.set(Class::Value, r.values);
+            r.work.set(Class::ConditionCheck, r.condition_checks);
+            r.work.set(Class::ConditionValue, r.condition_values);
+        }
         let named = |names: &[Option<String>], vals: &dyn Fn(u16) -> Value| {
             names
                 .iter()
@@ -1361,3 +1606,6 @@ where
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod work_tests;

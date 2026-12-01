@@ -1,0 +1,596 @@
+"""Tests of the load harness scripts (standard library only).
+
+    python -m unittest discover -s verify/load -p "test_*.py"
+
+The decoding data here is synthetic: generated with a known effect and
+known noise, never presented as a measurement.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import random
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import decode  # noqa: E402
+import gen  # noqa: E402
+import probe  # noqa: E402
+import stats  # noqa: E402
+import wrap  # noqa: E402
+from experiments import session  # noqa: E402
+from harness import Options, plan, program  # noqa: E402
+
+PATTERN = "ABBAABBA"
+LOOPS = ["P:action", "P:value", "P:custom_string", "P:call_subroutine", "P:start_rule", "P:raycast",
+         "P:array_element", "P:entity_pair", "P:condition_value", "A18", "A19s", "A19n", "S12"]
+BOTS = ["X:team", "P:condition_check", "S13", "S14"]
+
+
+def synthetic_values(rng: random.Random, effect: float, sd: float) -> list[float]:
+    """Block means with a linear drift, `effect` added to the B blocks and
+    Gaussian noise of s.d. `sd`, rounded as the screen shows them."""
+    base = 20 + rng.uniform(-3, 3)
+    drift = rng.uniform(-0.5, 0.5)
+    return [round(base + drift * k + (effect if kind == "B" else 0) + rng.gauss(0, sd), 1)
+            for k, kind in enumerate(PATTERN)]
+
+
+def screen_line(id_: str, vals: list[float], n: int | None = 100) -> str:
+    a = [v for k, v in zip(PATTERN, vals) if k == "A"]
+    b = [v for k, v in zip(PATTERN, vals) if k == "B"]
+    d = round(sum(b) / 4 - sum(a) / 4, 1)
+    size = f" n={n}" if n else ""
+    return (f"{id_}{size} | {' '.join(f'{v:g}' for v in vals[:4])} | {' '.join(f'{v:g}' for v in vals[4:])} "
+            f"| d {d:g}")
+
+
+def synthetic_session(seed: int, effects: dict[str, float], sd: float, sds: dict[str, float] | None = None,
+                      ids: list[str] | None = None) -> str:
+    rng = random.Random(seed)
+    lines = ["date: 2026-01-01", "source: synthetic test data", "baseline | 13.0 | 13.4   (means)"]
+    for id_ in ids or LOOPS + BOTS:
+        lines.append(screen_line(id_, synthetic_values(rng, effects.get(id_, 0.0), (sds or {}).get(id_, sd))))
+    return "\n".join(lines) + "\n"
+
+
+def run(text: str):
+    s = decode.parse(text)
+    results, nz = decode.decode(s)
+    return s, {r.id: r for r in results}, nz
+
+
+class TDistribution(unittest.TestCase):
+    def test_quantiles_match_the_table(self):
+        for df, t in ((1, 12.7062), (2, 4.3027), (3, 3.1824), (6, 2.4469), (12, 2.1788), (30, 2.0423),
+                      (1000, 1.9623)):
+            self.assertAlmostEqual(stats.t_quantile(0.975, df), t, places=3)
+        self.assertAlmostEqual(stats.t_quantile(0.80, 3), 0.9785, places=3)
+        self.assertAlmostEqual(stats.t_cdf(0, 5), 0.5)
+        self.assertAlmostEqual(stats.t_quantile(0.025, 4), -stats.t_quantile(0.975, 4))
+
+    def test_holm(self):
+        out = stats.holm({"a": 0.01, "b": 0.04, "c": 0.03, "d": 0.005})
+        self.assertEqual(out["d"], (0.02, True))
+        self.assertEqual(out["a"], (0.03, True))
+        self.assertFalse(out["c"][1])  # 0.03 > 0.05 / 2
+        self.assertFalse(out["b"][1])  # Holm stops at the first acceptance
+        self.assertAlmostEqual(out["c"][0], 0.06)
+        self.assertAlmostEqual(out["b"][0], 0.06)  # adjusted p-values never decrease
+
+
+class DecodeStatistics(unittest.TestCase):
+    def test_known_effect_is_recovered(self):
+        _, by_id, nz = run(synthetic_session(1, {"P:raycast": 8.0, "P:action": 5.0}, sd=1.5))
+        for id_, effect in (("P:raycast", 8.0), ("P:action", 5.0)):
+            e = by_id[id_].est
+            self.assertTrue(e.low <= effect <= e.high, f"{id_}: {e}")
+            self.assertTrue(e.significant, f"{id_}: {e}")
+            self.assertEqual(e.how, "pooled")
+        self.assertAlmostEqual(nz.block_sd("loops"), 1.5, delta=0.6)
+
+    def test_interval_coverage_and_false_positives(self):
+        """t-intervals cover the true effect about 95% of the time, with
+        equal noise and with experiments with bots three times noisier."""
+        for sds in (None, {k: 6.0 for k in BOTS}):
+            covered = total = 0
+            for seed in range(120):
+                text = synthetic_session(seed, {"S12": 4.0}, sd=2.0, sds=sds)
+                _, by_id, _ = run(text)
+                for id_, r in by_id.items():
+                    truth = 4.0 if id_ == "S12" else 0.0
+                    total += 1
+                    covered += r.est.low <= truth <= r.est.high
+            self.assertGreater(covered / total, 0.92, sds)
+            self.assertLess(covered / total, 0.98, sds)
+
+    def test_noisy_experiment_uses_the_wider_interval(self):
+        text = synthetic_session(3, {}, sd=1.0, sds={"S12": 8.0})
+        _, by_id, _ = run(text)
+        e = by_id["S12"].est
+        self.assertIn("noisy", e.how)
+        self.assertEqual(e.df, 3)
+
+    def test_small_pool_gives_no_pooled_interval(self):
+        _, by_id, _ = run(synthetic_session(4, {}, sd=1.0, ids=["P:raycast"]))
+        self.assertEqual(by_id["P:raycast"].est.how, "own s")
+        text = "A18 | 20 21 - - | - - - - | d 1\n"
+        _, by_id, _ = run(text)
+        self.assertIsNone(by_id["A18"].est)
+        self.assertEqual(by_id["A18"].why, "not enough pairs")
+
+    def test_team_control_is_subtracted(self):
+        rng = random.Random(5)
+        text = "\n".join([screen_line("P:condition_check", synthetic_values(rng, 12.0, 0.01), 544),
+                          screen_line("X:team", synthetic_values(rng, 3.0, 0.01), None),
+                          screen_line("S13", synthetic_values(rng, 0.0, 0.01), None)])
+        _, by_id, _ = run(text)
+        cc = by_id["P:condition_check"]
+        self.assertAlmostEqual(cc.est.mean, 9.0, delta=0.1)
+        self.assertIn("X:team", cc.note)
+
+    def test_holm_adjusts_the_family_only(self):
+        text = synthetic_session(6, {"S12": 6.0, "P:raycast": 6.0}, sd=1.0)
+        s, by_id, nz = run(text)
+        self.assertIsNotNone(by_id["S12"].holm)
+        self.assertIsNone(by_id["P:raycast"].holm)
+        self.assertTrue(by_id["S12"].holm[1])
+        self.assertGreaterEqual(by_id["A18"].holm[0], by_id["A18"].est.p)
+        md = decode.markdown(s, list(by_id.values()), nz)
+        self.assertIn("conditions stop at the first false one", md)
+        self.assertIn("Holm-Bonferroni over 6 hypotheses", md)
+        self.assertRegex(md, r"A18 .*smallest detectable after adjustment: \d")
+
+    def test_deterministic(self):
+        text = synthetic_session(7, {"P:value": 3.0}, sd=1.0)
+        a = decode.markdown(*run(text)[0:1], *decode.decode(decode.parse(text)))
+        b = decode.markdown(*run(text)[0:1], *decode.decode(decode.parse(text)))
+        self.assertEqual(a, b)
+
+
+class Prices(unittest.TestCase):
+    def test_price_is_per_thousand_a_second(self):
+        s, by_id, nz = run(synthetic_session(8, {"P:value": 10.0}, sd=0.5))
+        price, _ = decode.prices(s, nz)["value"]
+        # 100 a tick = 6250 a second; 10 load / 6.25 thousand a second.
+        self.assertAlmostEqual(price.mean, by_id["P:value"].est.mean / 6.25, places=6)
+
+    def test_generic_work_is_taken_off(self):
+        """P:raycast's B adds five values over A; P:action's one value."""
+        s, by_id, nz = run(synthetic_session(9, {"P:value": 4.0, "P:raycast": 9.0, "P:action": 6.0}, sd=0.5))
+        ps = decode.prices(s, nz)
+        value = ps["value"][0].mean
+        raw = by_id["P:raycast"].est.mean / 6.25
+        self.assertAlmostEqual(ps["raycast"][0].mean, raw - 5 * value, places=6)
+        action = by_id["P:action"].est.mean / 6.25 - value
+        self.assertAlmostEqual(ps["action"][0].mean, action, places=6)
+        # A sum of two differences is less certain than either.
+        self.assertGreater(ps["raycast"][0].se, by_id["P:raycast"].est.se / 6.25)
+
+    def test_correction_needs_the_value_price(self):
+        s, _, nz = run(synthetic_session(10, {"P:raycast": 9.0}, sd=0.5, ids=LOOPS[5:]))
+        price, why = decode.prices(s, nz)["raycast"]
+        self.assertIsNone(price)
+        self.assertIn("P:value", why)
+        self.assertIn("# raycast: not written", decode.prices_file(s, nz, "2026-01-01", "x"))
+
+    def test_condition_value_has_an_interval(self):
+        s, by_id, nz = run(synthetic_session(11, {"P:condition_value": 5.0}, sd=0.5))
+        md = decode.markdown(s, list(by_id.values()), nz)
+        self.assertRegex(md, r"P:condition_value: \+[\d.]+ \[\+[\d.]+, \+[\d.]+\] per 1000 checks")
+
+    def test_format_and_round_trip(self):
+        s, _, nz = run(synthetic_session(12, {"P:raycast": 8.0, "P:entity_pair": 9.0, "P:value": 0.2,
+                                              "P:action": 2.0, "P:custom_string": 3.0}, sd=0.2))
+        out = decode.prices_file(s, nz, "2026-01-01", "synthetic")
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "# Written by verify/load/decode.py from an in-game session. Do not edit.")
+        self.assertEqual(lines[1:4], ["version = 1", 'measured = "2026-01-01"', 'source = "synthetic"'])
+        self.assertRegex(lines[4], r"^noise = \d+\.\d\d ")
+        self.assertIn("# baseline: 13.0 to 13.4, drift +0.4", out)
+        self.assertRegex(out, r"(?m)^raycast = \{ price = [-\d.]+, low = [-\d.]+, high = [-\d.]+ \}")
+        self.assertRegex(out, r"(?m)^entity_create = ")
+        self.assertNotRegex(out, r"(?m)^entity_destroy = ")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "prices.toml"
+            p.write_text(out, encoding="utf-8")
+            noise, prices = gen.read_prices(p)
+        self.assertAlmostEqual(noise, round(nz.block_sd("loops"), 2))
+        self.assertIn("raycast", prices)
+
+    def test_strings_are_toml_basic_strings(self):
+        s, _, nz = run(synthetic_session(13, {"P:value": 4.0}, sd=1.0))
+        source = r'session C:\temp\run1 build\new "quoted"'
+        out = decode.prices_file(s, nz, "2026-01-01", source)
+        self.assertIn(r'source = "session C:\\temp\\run1 build\\new \"quoted\""', out)
+        try:
+            import tomllib
+        except ImportError:
+            return
+        data = tomllib.loads(out)
+        self.assertEqual(data["source"], source)
+        self.assertEqual(data["measured"], "2026-01-01")
+        for bad in ("line\nbreak", "tab\there", "bell\x07"):
+            with self.assertRaises(ValueError):
+                decode.prices_file(s, nz, "2026-01-01", bad)
+            with self.assertRaises(ValueError):
+                decode.prices_file(s, nz, bad, "x")
+
+    def test_prices_needs_date_and_source(self):
+        with tempfile.TemporaryDirectory() as d:
+            inp = Path(d) / "r.txt"
+            inp.write_text(synthetic_session(14, {"P:value": 4.0}, sd=1.0), encoding="utf-8")
+            for extra in (["--date", "2026-01-01"], ["--source", "x"]):
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                    decode.main([str(inp), "--prices", str(Path(d) / "p.toml"), *extra])
+
+    def test_non_significant_price_raises_reps(self):
+        """A price whose interval includes 0 sizes the next session larger
+        than its point estimate or its upper end would."""
+        exp = next(e for e in session("calibration") if e.id == "P:custom_string")
+        self.assertIsNone(gen.sizing_price(-0.5, -0.9, -0.1))
+        sized = gen.sizing_price(0.3, -0.4, 1.0)
+        self.assertLessEqual(sized, 0.3)
+        self.assertAlmostEqual(gen.sizing_price(0.01, -0.69, 0.71), 0.07)  # not below h / 10
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "prices.toml"
+            p.write_text("version = 1\nnoise = 2.00\n[prices]\n"
+                         "custom_string = { price = 0.3000, low = -0.4000, high = 1.0000 }\n"
+                         "raycast = { price = 0.5000, low = 0.2000, high = 0.8000 }\n", encoding="utf-8")
+            _, prices = gen.read_prices(p)
+        self.assertEqual(prices["raycast"], 0.5)
+        target = 20.0
+        self.assertGreaterEqual(exp.reps(target, prices["custom_string"]), exp.reps(target, 0.3))
+        self.assertGreater(exp.reps(target, prices["custom_string"]), exp.reps(target, 1.0))
+        self.assertGreater(exp.reps(target, prices["custom_string"]), exp.reps(target))
+
+
+class Compare(unittest.TestCase):
+    def test_compare(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a.toml", Path(d) / "b.toml"
+            head = 'version = 1\nmeasured = "2026-01-01"\nsource = "s"\nnoise = 1.00\n'
+            a.write_text(head + "# baseline: 13.0 to 13.4, drift +0.4\n[prices]\n"
+                         "raycast = { price = 0.5000, low = 0.4000, high = 0.6000 }\n"
+                         "value = { price = 0.0050, low = 0.0040, high = 0.0060 }\n"
+                         "action = { price = 0.1000, low = 0.0500, high = 0.1500 }\n", encoding="utf-8")
+            b.write_text(head + "[prices]\nraycast = { price = 0.9000, low = 0.8000, high = 1.0000 }\n"
+                         "value = { price = 0.0052, low = 0.0040, high = 0.0064 }\n", encoding="utf-8")
+            out = decode.compare(a, b)
+        self.assertRegex(out, r"\| raycast \| 0\.5000 \| 0\.9000 \| \+0\.4000 \[.*\] \| DISAGREE \|")
+        self.assertRegex(out, r"\| value .* \| agree \|")
+        self.assertIn("in one file only", out)
+        self.assertIn("drift +0.4", out)
+        self.assertIn("1 price(s) disagree", out)
+
+
+class DecodeParsing(unittest.TestCase):
+    MESSY = """
+    # transcribed from two screenshots
+    OverRust load v2: calibration   P:raycast (6 of 19)   block 3 of 8: B
+    map: Workshop Expanse
+    baseline | 13.2 | 13.5   (means)
+      p:Raycast  n = 160 |  23.4 30.2  31.0 25.1 | 24.0 29.9 30.5 24.7 | d 6.0 ~
+    P:action n=1000 | 20.1 x 22.5 19.9 | 20.0 22.1 22.6 ? | d 2.3
+    S12|21.0 26.9 27.1 20.8|21.2 27.0 26.6 21.4|d 5.9
+    A18 | 20 20.5 - - | - - - - | d .5
+    O3 n=544 | 30 25 - - | - - - - | d STOPPED
+    A20 true/pos/uef/ray | 300 150 300 150 | 310 155 310 150 | d 0
+    bf: 0.3 0.1 -0.2
+    baseline | 1.1 | 1.2   (spread: max - min)
+    P:raycast n=160 | 1 1 1 1 | 1 1 1 1 | d 6
+    """
+
+    def parse_error(self, text: str) -> str:
+        with self.assertRaises(decode.InputError) as cm:
+            decode.parse(text, "r.txt")
+        return "\n".join(cm.exception.messages)
+
+    def test_messy_input(self):
+        s = decode.parse(self.MESSY)
+        self.assertEqual(s.baselines[0][1], [13.2, 13.5])
+        ray = s.lines["P:raycast"]
+        self.assertEqual(ray.n, 160)
+        self.assertEqual(ray.values, [23.4, 30.2, 31.0, 25.1, 24.0, 29.9, 30.5, 24.7])
+        self.assertEqual(s.lines["P:action"].values[1], None)
+        self.assertEqual(s.lines["P:action"].marks[1], "x")
+        self.assertEqual(s.lines["P:action"].values[7], None)
+        self.assertEqual(s.lines["S12"].values[0], 21.0)
+        self.assertEqual(s.lines["A18"].marks, ["", "", "-", "-", "-", "-", "-", "-"])
+        self.assertTrue(s.lines["O3"].stopped)
+        self.assertEqual(s.lines["A20"].values[:4], [300, 150, 300, 150])
+        self.assertEqual(s.spreads["P:raycast"].values, [1.0] * 8)
+        self.assertEqual(s.meta["map"], "Workshop Expanse")
+        self.assertTrue(any("Inspector arrays ignored (bf)" in w for w in s.warnings))
+        self.assertFalse(any("typo" in w for w in s.warnings), s.warnings)
+
+    def test_number_forms(self):
+        s = decode.parse("S12 | .5 \u22121 -0.5 +2 | 1 2 3 4 | d \u22120.1\n")
+        self.assertEqual(s.lines["S12"].values[:4], [0.5, -1.0, -0.5, 2.0])
+        self.assertEqual(s.lines["S12"].d, -0.1)
+
+    def test_letter_o_is_an_error(self):
+        msg = self.parse_error("P:raycast n=160 | 23.4 3O.2 31.0 25.1 | 24.0 29.9 30.5 24.7 | d 6.0\n")
+        self.assertIn("r.txt:1", msg)
+        self.assertIn("did you mean 30.2", msg)
+        self.assertIn("3O.2", msg)
+
+    def test_comma_decimal_is_an_error(self):
+        msg = self.parse_error("baseline | 13 | 13\nP:raycast n=160 | 23,4 30.2 31.0 25.1 | 24.0 29.9 30.5 24.7\n")
+        self.assertIn("r.txt:2", msg)
+        self.assertIn("write 23.4", msg)
+
+    def test_group_sizes_are_checked(self):
+        for line in ("P:raycast n=160 | 23.4 30.2 25.1 | 24.0 29.9 30.5 24.7 | d 6.0",
+                     "P:raycast n=160 | 23.4 30.2 31.0 25.1 7 | 24.0 29.9 30.5 24.7 | d 6.0",
+                     "P:raycast n=160 | 23.4 30.2 31.0 25.1 24.0 29.9 30.5 24.7"):
+            self.assertIn("two groups of 4", self.parse_error(line))
+
+    def test_unknown_id_suggests_the_closest(self):
+        self.assertIn("did you mean P:raycast", self.parse_error("P:raycst n=160 | 1 2 3 4 | 5 6 7 8\n"))
+
+    def test_duplicate_and_bare_ids_are_errors(self):
+        msg = self.parse_error("S12 | 1 2 3 4 | 5 6 7 8\nS12 | 1 2 3 4 | 5 6 7 9\n")
+        self.assertIn("appears twice", msg)
+        self.assertIn("no numbers", self.parse_error("note: S13 was disturbed\n"))
+        self.assertIn("unexpected", self.parse_error("S12 extra | 1 2 3 4 | 5 6 7 8\n"))
+
+    def test_skipped_lines_are_listed(self):
+        s = decode.parse("S12 | 1 2 3 4 | 5 6 7 8\nsomething | 1 2 3 4 | 5\n", "r.txt")
+        self.assertTrue(any(w.startswith("r.txt:2: skipped") for w in s.warnings), s.warnings)
+
+    def test_checksum_finds_a_typo(self):
+        s = decode.parse("P:raycast n=160 | 23.4 30.2 31.0 25.1 | 24.0 29.9 35.0 24.7 | d 6.0\n", "r.txt")
+        self.assertTrue(any("r.txt:1" in w and "likely typo" in w for w in s.warnings), s.warnings)
+        self.assertIn("TYPO?", decode.readback(s))
+        s = decode.parse("P:raycast n=160 | 23.4 30.2 31.0 25.1 | 24.0 29.9 30.5 24.7 | d 6.1\n")
+        self.assertEqual(s.warnings, [])
+
+    def test_missing_blocks_drop_their_pairs(self):
+        s = decode.parse(self.MESSY)
+        self.assertEqual(len(decode.pair_diffs(s.lines["P:action"].values)), 2)
+        self.assertEqual(decode.pair_diffs(s.lines["A18"].values), [0.5])
+
+    def test_report_survives(self):
+        s = decode.parse(self.MESSY)
+        results, nz = decode.decode(s)
+        md = decode.markdown(s, results, nz)
+        self.assertIn("STOPPED", md)
+        self.assertIn("Position Of 0.50", md)
+        self.assertIn("P:action block 2 (B): marked disturbed", md)
+        self.assertIn("Baseline (harness only), start to end: 13.2 to 13.5, drift +0.3", md)
+
+    def test_high_spread_is_flagged_not_dropped(self):
+        text = synthetic_session(15, {}, sd=1.0) + "baseline | 1 | 1 (spread: max - min)\n"
+        text += "S12 | 1 1 1 1 | 1 9 1 1 | d 0\nA18 | 1 1 1 1 | 1 1 1 1 | d 0\n"
+        s, by_id, nz = run(text)
+        flags = decode.flagged_blocks(s)
+        self.assertEqual(flags, ["S12 block 6 (B): spread 9 over 3 x the median 1: flagged, kept"])
+        self.assertEqual(by_id["S12"].est.pairs, 4)
+
+
+class Merging(unittest.TestCase):
+    FIRST = "baseline | 13.2 | -\nS12 | 21 27 27 21 | 21 27 27 21 | d 6\nA18 | 20 20 - - | - - - - | d 0\n"
+    SECOND = "baseline | 13.4 | 13.6\nA18 | 20 21 21 20 | 20 21 21 20 | d 1\nA19s | 20 20 20 20 | 20 20 20 20 | d 0\n"
+
+    def write(self, d: str, **files: str) -> list[str]:
+        out = []
+        for name, text in files.items():
+            p = Path(d) / f"{name}.txt"
+            p.write_text(text, encoding="utf-8")
+            out.append(str(p))
+        return out
+
+    def test_conflicting_duplicate_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = self.write(d, first=self.FIRST, second=self.SECOND)
+            with self.assertRaises(decode.InputError) as cm:
+                decode.read_inputs(paths)
+        msg = "\n".join(cm.exception.messages)
+        self.assertIn("A18 is in", msg)
+        self.assertIn("delete the incomplete line", msg)
+
+    def test_resumed_session_merges(self):
+        first = self.FIRST.replace("A18 | 20 20 - - | - - - - | d 0\n", "")
+        with tempfile.TemporaryDirectory() as d:
+            paths = self.write(d, first=first, second=self.SECOND + "S12 | 21 27 27 21 | 21 27 27 21 | d 6\n")
+            s = decode.read_inputs(paths)
+            results, nz = decode.decode(s)
+            md = decode.markdown(s, results, nz)
+        self.assertEqual(set(s.lines), {"S12", "A18", "A19s"})
+        self.assertIn("first.txt", s.lines["S12"].where)
+        self.assertIn("second.txt", s.lines["A18"].where)
+        self.assertIn("Sources: S12 from", md)
+        self.assertTrue(any("read once" in w for w in s.warnings))
+        self.assertEqual(len(s.baselines), 2)
+
+    def test_sessions_are_not_mixed(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = self.write(d, cal="S12 | 1 2 3 4 | 5 6 7 8\n", opt="O2 | 1 2 3 4 | 5 6 7 8\n")
+            with self.assertRaises(decode.InputError):
+                decode.read_inputs(paths)
+
+    def test_errors_of_all_files_are_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = self.write(d, a="S12 | 1 2 3 4 | 5 6 7 8,5\n", b="A18 | 1 2 3 | 5 6 7 8\n")
+            with self.assertRaises(decode.InputError) as cm:
+                decode.read_inputs(paths)
+        self.assertEqual(len(cm.exception.messages), 2)
+
+
+class Generator(unittest.TestCase):
+    def test_committed_pastes_are_current(self):
+        self.assertEqual(gen.main(["--check"]), 0)
+
+    def test_deterministic(self):
+        exps = session("calibration")
+        a = program(plan(exps, Options()), Options())
+        b = program(plan(exps, Options()), Options())
+        self.assertEqual(a, b)
+
+    @staticmethod
+    def committed():
+        return sorted((HERE / "calibration").glob("*.ow")) + sorted((HERE / "optimisations").glob("*.ow"))
+
+    def test_one_paste_per_experiment(self):
+        names = {f"{p.parent.name}/{p.name}" for p in self.committed()}
+        want = {f"{s}/{gen.file_name(e.id)}" for s in ("calibration", "optimisations") for e in session(s)}
+        self.assertEqual(names, want)
+
+    def test_rule_budget(self):
+        for p in self.committed():
+            n = gen.rule_count(p.read_text(encoding="utf-8"))
+            self.assertLessEqual(n, gen.RULE_BUDGET, p.name)
+        # the largest experiments, at their caps, stay under the budget
+        for name in ("calibration", "optimisations"):
+            for e in session(name):
+                text = program(plan([e], Options(target=1e9)), Options(target=1e9))
+                self.assertLessEqual(gen.rule_count(text), gen.RULE_BUDGET, e.id)
+
+    def test_over_budget_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "big.ow"
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = gen.main(["--session", "calibration", "--only", "P:condition_value,P:condition_check", "-o", str(out)])
+            self.assertEqual(code, 1)
+            self.assertIn("over the budget", err.getvalue())
+            self.assertFalse(out.exists())
+
+    def test_every_block_applies_its_kind(self):
+        text = (HERE / "calibration" / "P-action.ow").read_text(encoding="utf-8")
+        self.assertNotIn("pkind", text)
+        self.assertRegex(text, r"Global\.gk = Global\.hk \* 4 \+ Global\.kind;\n\t+Call Subroutine\(apply\);")
+
+    def test_map_hero_and_settle_diagnostic(self):
+        for p in self.committed():
+            text = p.read_text(encoding="utf-8")
+            self.assertIn("\t\tSkirmish\n\t\t{\n\t\t\tenabled maps\n\t\t\t{\n\t\t\t\tWorkshop Expanse\n", text)
+            self.assertIn("Start Forcing Player To Be Hero(Host Player, Hero(Soldier: 76));", text)
+            self.assertIn("Global.bf[Global.hk * 8 + Global.hb] = Global.fb;", text)
+            self.assertIn("Global.bf = Global.bf;", text)
+
+    def test_hud_stays_in_the_left_column(self):
+        # Nothing at the top of the screen, where the game's banners are.
+        for p in self.committed():
+            text = p.read_text(encoding="utf-8")
+            places = re.findall(r"Create HUD Text\(All Players\(All Teams\), .*?, (Left|Top|Right), ", text)
+            self.assertTrue(places, p.name)
+            self.assertEqual(set(places), {"Left"}, p.name)
+            self.assertIn("harness: highest load", text)
+
+    def test_subsets_and_resume(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "part.ow"
+            gen.main(["--session", "calibration", "--only", "S12,P:raycast", "-o", str(out)])
+            text = out.read_text(encoding="utf-8")
+            self.assertIn('Custom String("P:raycast n=', text)
+            self.assertIn('Custom String("S12")', text)
+            self.assertNotIn("P:action", text)
+            gen.main(["--session", "calibration", "--resume", "S12", "-o", str(out)])
+            text = out.read_text(encoding="utf-8")
+            self.assertNotIn("P:action", text)
+            self.assertIn("S14", text)
+
+    def test_noise_rescales(self):
+        quiet = plan(session("calibration"), Options(target=10))
+        loud = plan(session("calibration"), Options(target=40))
+        ray = [p.reps for p in quiet + loud if p.exp.id == "P:raycast"]
+        self.assertLess(ray[0], ray[1])
+
+    def test_workshop_limits(self):
+        for p in self.committed():
+            text = p.read_text(encoding="utf-8")
+            for fmt in re.findall(r'Custom String\("([^"]*)"', text):
+                self.assertLessEqual(len(fmt), 128, fmt)
+                self.assertLessEqual(len(re.findall(r"\{\d\}", fmt)), 3, fmt)
+            globals_ = re.search(r"global:\n(.*?)\n\}", text, re.DOTALL).group(1).splitlines()
+            self.assertLessEqual(len(globals_), 128)
+
+
+class Probe(unittest.TestCase):
+    def build(self, *argv):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "p.ow"
+            self.assertEqual(probe.main([*argv, "-o", str(out)]), 0)
+            return out.read_text(encoding="utf-8")
+
+    def test_rules_probe_has_its_rules(self):
+        text = self.build("rules", "40", "--event", "player", "--cond", "gate+sum")
+        self.assertEqual(gen.rule_count(text), 40 + 2)
+        self.assertIn("Global.gate == 1;", text)
+
+    def test_every_kind_builds_and_reads_the_load(self):
+        for argv in (["load", "50"], ["spike", "500", "--period", "10"], ["churn", "hud"], ["churn", "bots"]):
+            text = self.build(*argv)
+            self.assertEqual(gen.rule_count(text), 3, argv)
+            self.assertIn("Global.mp = Max(Global.mp, Server Load Peak);", text)
+            self.assertNotIn(", Top, ", text)
+
+
+class Wrap(unittest.TestCase):
+    PROGRAM = """variables
+{
+\tglobal:
+\t\t0: score
+\t\t1: B
+}
+
+rule("game")
+{
+\tevent
+\t{
+\t\tOngoing - Global;
+\t}
+
+\tactions
+\t{
+\t\tGlobal.score = Global.C + Global.olh_x;
+\t}
+}
+"""
+
+    def test_default_names(self):
+        self.assertEqual([wrap.default_name(k) for k in (0, 25, 26, 51, 52, 127)], ["A", "Z", "AA", "AZ", "BA", "DX"])
+
+    def test_free_slots_avoid_used_names(self):
+        slots = wrap.free_slots(self.PROGRAM, 6)
+        used = {s for s, _ in slots}
+        self.assertNotIn(0, used)
+        self.assertNotIn(1, used)
+        self.assertNotIn(2, used)  # Global.C is slot 2's default name
+        self.assertEqual(len(used), 6)
+
+    def test_wrapped_program(self):
+        out = wrap.wrap(self.PROGRAM, "B")
+        self.assertTrue(out.startswith(self.PROGRAM.split("}\n")[0]))
+        self.assertIn("load v2 build B", out)
+        self.assertIn('rule("game")', out)
+        self.assertIn("\t\t3: olh_m", out)
+        self.assertNotIn("Subroutine", out)
+
+    def test_decode_wrap_needs_eight_pastes(self):
+        four = "A | 30 31 30\nB | 26 27 26\nB | 26 26 27\nA | 31 30 30\n"
+        self.assertIn("not enough pastes", decode.decode_wrap(four))
+        eight = ("load v2 build A | 30 31 30 | 30 31 30 | block 6 of 6\nload v2 build B | 26 27 26 | 26 27 26 | "
+                 "block 6 of 6\nB | 26 26 27\nA | 31 30 30\nA | 30 30 31\nB | 27 26 26\nB | 26 27 26\nA | 31 31 30\n")
+        out = decode.decode_wrap(eight)
+        self.assertIn("8 pastes, 4 A/B pairs", out)
+        self.assertRegex(out, r"B - A: -4\.\d \[-\d\.\d, -\d\.\d\] \(t, df 3\)")
+        self.assertIn("B saves load", out)
+        self.assertIn("server-to-server", out)
+
+    def test_decode_wrap_is_strict(self):
+        with self.assertRaises(decode.InputError):
+            decode.decode_wrap("A | 30 3O 30\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

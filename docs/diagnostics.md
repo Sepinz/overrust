@@ -307,18 +307,39 @@ finding is possible or surer, for CI.
 | W0609 | a rule whose conditions can never all hold | proven |
 | W0610 | an event value naming the other player (`attacker()` in a damage or death rule, `healer()`, `victim()`, `healee()`) read after a wait: that player may have left | heuristic |
 | W0611 | a wait in a damage or healing event rule: events arriving meanwhile are dropped | possible |
-| W0612 | `Start Rule` restarting a subroutine that waits, from a place that repeats | heuristic |
+| W0612 | `Start Rule(…, Restart Rule)` on a subroutine that waits, from a place that repeats: the server has been reported to crash after about 465 such restarts | proven when it runs on every pass of a loop that never ends; possible in a loop that can end, or on some passes of one; heuristic when only the rule's own conditions or events repeat it, a condition the loop changes guards it (`if !started { ...; started = true; }`), or the loop is a retry that changes what decides whether it goes round again (`x = 1; Loop If Condition Is True` with `x == 0` among the conditions). A subroutine with no wait, and `Do Nothing`, are not reported |
 | W0613 | more than 400 rule conditions checked from the first tick | heuristic |
 | W0614 | a `For` loop whose variable a chase action names: the game does not run it | possible |
+| W0615 | `Ray Cast Hit Position`, `Ray Cast Hit Normal`, `Ray Cast Hit Player` or `Nearest Walkable Position` in a condition of an `Ongoing - Global` or `Ongoing - Each Player` rule, which the game evaluates again as its inputs change | possible when the value's arguments read positions or other values of the world (they change every few ticks while players move); heuristic when they read only constants and variables. Event rules (whose conditions are checked when their event comes) and the same values in actions are not reported |
+| W0616 | a HUD text, in-world text, progress bar, effect, beam or icon destroyed and created again within 0.1 s (6 ticks), in a loop | proven when a loop that never ends does both on every pass and remakes it at least once a second; possible when it does so on some passes; heuristic when the loop can end (a `Loop If Condition Is True` retry), a condition the loop changes guards it, or it remakes it less often than once a second (or after a wait of unknown length) |
 | W0650 | a simulated tick hit the action limit (a loop that does not wait) | simulated |
 | W0651 | more than 128 texts at once, or entities that kept growing, in a simulated game | simulated |
 | W0652 | an array past 1,000 elements in a simulated game | simulated |
 | W0653 | calls nested deeper than the simulator allows | simulated |
+| W0654 | more than 20 heavy actions in one tick by one run of one rule (its subroutine calls included), in a simulated game | simulated |
 
 The limits behind W0606, W0651 and W0652 (128 texts, 1,000 array
 elements) are community figures; `verify/limits.ow` measures them in
 game. W0602's budget is not a measured server limit: it marks a stretch
 worth a look, and `overrust cost` shows where the work goes.
+
+The v0.9 server-stability lints (W0612's proven and possible levels,
+W0615, W0616, W0654) report crash causes that load readings do not show,
+from community reports: the restart crash (OverPy's
+`w_start_rule_crash`), ray casts that Dan Reed (Blizzard) calls "very
+expensive", and the workshop.codes crash guide's "more than about 20
+heavy actions in one rule within one tick". W0654 counts as heavy the
+actions that make the server create or remove something it keeps and
+sends to every player: creating and destroying HUD, in-world and
+progress bar texts, effects, beam effects and icons (`Destroy All ...`
+too), and creating and destroying dummy bots, which Dan Reed calls "very
+costly". Damage, healing, teleports, statuses and variable writes are
+not counted: a round reset routinely does dozens of them in one tick
+without a reported crash. W0654 counts per run of a rule (each player's
+run of a player rule separately), so the help (a `wait(0.016)` every 20
+or so) applies to the rule it names. The language server shows W0612,
+W0615 and W0616 like every analysis code; W0654 needs simulated games
+(`overrust analyze --simulate`).
 
 ## Notes on selected codes
 

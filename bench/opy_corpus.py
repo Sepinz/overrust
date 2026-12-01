@@ -20,12 +20,13 @@ from __future__ import annotations
 import csv
 import datetime
 import hashlib
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
-DEST = BENCH / "competitors" / "opy-corpus"
+DEST = Path(os.environ.get("OVERRUST_BENCH_HOME", BENCH)) / "competitors" / "opy-corpus"
 MANIFEST = BENCH / "opy_corpus.tsv"
 COLUMNS = ["repo", "commit", "spdx", "licence_file", "licence_sha256", "permission", "checked"]
 

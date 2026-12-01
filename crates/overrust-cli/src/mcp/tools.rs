@@ -815,7 +815,7 @@ pub(crate) fn list() -> Json {
             "Static analysis",
             "Find server crashes (too many actions per tick), infinite loops, leaked effects and texts, races and other hazards. `simulate` also runs the program in simulated games.",
             vec![
-                ("simulate", b("Also run simulated games (W0650-W0653)")),
+                ("simulate", b("Also run simulated games (W0650-W0654)")),
                 ("all", b("Include findings of low confidence")),
                 ("seconds", n("Seconds each simulated game runs")),
             ],

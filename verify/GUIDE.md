@@ -1,13 +1,15 @@
-# In-game testing guide: everything still open, v0.1.1 to v0.7
+# In-game testing guide: everything still open, v0.1.1 to v0.9
 
-One short sitting, about 20 minutes, in one custom game lobby. This
-guide lists every check that only the game can still answer, for every
-release from v0.1.1 to v0.7. Each check says which release waits on it
+One short sitting, about 20 minutes, in one custom game lobby, and for
+v0.9 a sitting of about 75 minutes of its own that measures server load
+(steps 6 and 7). This guide lists every check that only the game can
+still answer, for every release from v0.1.1 to v0.9. Each check says which release waits on it
 and what its answer decides. What the sitting of 2026-12-01 settled is
 summarised at the end.
 
-Take every file from this folder on `feat/v0.7`. That is the top of the
-release stack, and it has every paste. `verify.ow` and `audit.ow` are
+Take every file from this folder on `feat/v0.7` for steps 1 to 5, or on
+`feat/v0.9` for everything: each has every paste of the releases below
+it. `verify.ow` and `audit.ow` are
 byte for byte the same on every release branch, so one run answers for
 all of them.
 
@@ -44,13 +46,57 @@ stage 99 (or the `/ 1` mark) means the mode has finished.
 | 4 | `strings-numbers.ow` | start, wait 2 s | between the line ending "and the next one?" and the line starting "next line:", **is there an empty line?** | v0.6, not blocking | W0914 drops a HUD whose texts are all Null, as OverPy does, assuming it shows nothing. No gap: the assumption holds. A gap: W0914 must keep such HUDs. (A15 to A17 and P1 on the same screen were answered on 2026-12-01.) |
 | 5 | `hud-std.ow` | start, wait until you have spawned, **press Interact**, then watch about 15 s | **G2 scores**: at 5 s after you pressed, the scores at the top change from `0 - 0` to `3 - 1` | v0.7 | it now runs in Team Deathmatch: Skirmish ignored the score actions, so G2's scores could not change. G1, the countdown, the clock and the players line passed on 2026-12-01 |
 
+## v0.9: server load, a sitting of its own (about 4 minutes a paste)
+
+The harness was fixed and run on 2026-12-01 (one paste per game; see
+`docs/qualification/v0.9.0.md`, "Load harness fixed, and measured").
+Repeat it only to add a session: each paste is its own small game, so a
+closure loses one experiment. Paste the files of `load/calibration/` and
+`load/optimisations/` one at a time, a new custom game for each.
+
+Run this on another day if you like, but on its own: no other mode in
+between, and nothing else running on the PC. You stand still; the modes
+add, move and remove their own bots. Both pastes pin the map to
+**Workshop Expanse** and force the host to **Soldier: 76** after the
+countdown, so every session runs on the same map and hero (the map
+setting worked in game on 2026-12-01). Note the server region too (it changes the
+server, and so the load).
+
+A block is **disturbed** if during it you moved, jumped, shot or used
+an ability, opened a menu, the scoreboard or the chat, another window or
+a notification took focus, or the game froze or stuttered. Note the
+experiment and block (`block 3 of 8` on the top line) when it happens,
+before you see the numbers; nothing else is a reason to leave a block
+out.
+
+| # | Paste | Time | What to note |
+|---|---|---|---|
+| 6 | `load/calibration/*.ow`, one per game | about 4 minutes each | two screenshots when the top line says **done**: one as it is, one after pressing **Interact** once |
+| 7 | `load/optimisations/*.ow`, one per game | about 4 minutes each | the same two screenshots |
+
+Step by step: [README.md](README.md#server-load-sitting). Paste 6
+prices each construct the cost model counts (P: lines) and answers
+A18 to A20 and S12 to S14; paste 7 measures each v0.9 pass before and
+after (O lines: a negative `d` is a saving). Shorter versions (40 and 20
+minutes, 16 s blocks) are one command away; a session cut short can be
+resumed from the experiment on the top line. Keep the screenshots of
+each paste apart (first paste, resumed paste): they are decoded together
+as one session, one file each, and the experiment it stopped in is kept
+from the resumed paste only.
+
+Send the screenshots; `verify/load/decode.py` turns the lines into a
+report with 95% t-intervals, Holm-adjusted verdicts for the hypotheses
+(A18 to S14, O2 to O10) and a prices file. A pass is considered for the
+default only when its saving is significant after the Holm adjustment
+**and** is seen again in a second session; until then no saving is
+claimed.
+
 ## Not in this sitting
 
-* **Server load** (`runtime/runtime.ow`). The first run was too noisy
-  (±4 between stages) to read most constructs. The v0.9 plan replaces it
-  with a better measurement in a sitting of its own. Until then
-  `condition-order` and `outline` stay experimental. No release waits on
-  this.
+* **The first server-load run** (`runtime/runtime.ow`, 2026-11-29) was
+  too noisy (±4 between stages) to read most constructs. Steps 6 and 7
+  replace it; until they have run, `condition-order` and `outline` stay
+  experimental.
 * **A1 Kill** in `verify.ow` stays inconclusive (`??`): the death event
   has not fired in three runs. It is not a FAIL, and nothing depends on
   it beyond A1's other four rows, which pass.
@@ -88,6 +134,22 @@ Overwatch 2.25.1.0.155284, pastes from `feat/v0.7` 9748558.
   **A17**: every power of a negative base is 0, even `(-2)^2`; the
   simulator now agrees. **P1**: `Skip` counts a disabled action; the
   simulator now agrees, and OverRust's jumps already assumed it.
+* `v09.ow` (v0.9; started on Interact, the file as committed): 10
+  passed, 1 failed. **A22c failed, twice**: a hero filter ends a running
+  instance when its player stops matching, a condition does not (0 loop
+  passes against 13); `event-filter` rewrites only rules that cannot be
+  running then, and the simulator now models it. A24c passed (the host
+  lifted once and every tick, 4.59 and 4.49 m/s). A26c was not exercised
+  (no objective in Skirmish); the promotion audit did it.
+* `promo-*.ow` (v0.9 promotion audit, 2026-12-01): O6 6 of 6 and the raw
+  rows in Skirmish. O9: 0 differences in Control, Escort and Deathmatch,
+  396 samples with players on the objective. O7: **`Start Accelerating`
+  twice in a tick stacks** (3.85 m against 1.33 m in 0.5 s; one stop left
+  the host rising), and a long `Set Status` twice then one `Clear Status`
+  differed in one run of two. Both are out of `no-churn` now, for good;
+  the other eight actions matched. See `docs/qualification/v0.9.0.md`,
+  "Promotion audit". Following it, `living-players` and a conservative
+  `loop-builtins` are defaults; `no-churn` stays experimental.
 * `hud-std.ow` (started on Interact): G1 and G2's countdown, clock and
   players line passed. **F1**: a `For` with step 0 loops for ever, as
   W0107 says; the simulator now agrees.
@@ -103,6 +165,9 @@ Copy this, fill it in and send it back (with the screenshots):
 3  events.ow            passed ___ failed ___ (screenshot)
 4  strings-numbers.ow   empty line between the two W0914 lines? yes / no
 5  hud-std.ow           scores 3 - 1 at 5 s? ____
+6  load/calibration.ow  done? ____ (two screenshots)   disturbed blocks (id, block): ____
+                        map, hero and server region: ____
+7  load/optimisations.ow done? ____ (two screenshots)  disturbed blocks (id, block): ____
 game version: ____   date: ____
 ```
 
