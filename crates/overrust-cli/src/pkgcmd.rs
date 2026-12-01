@@ -347,14 +347,18 @@ fn tree(dir: &Path, flags: Flags) -> Result<String, String> {
     }
     let mut seen = Vec::new();
     for (i, d) in p.resolution.root_deps.iter().enumerate() {
+        let tree = Tree {
+            root: dir,
+            res: &p.resolution,
+            cost: &cost,
+        };
         branch(
             &mut out,
-            &p.resolution,
+            &tree,
             d,
             "",
             i + 1 == p.resolution.root_deps.len(),
             &mut seen,
-            &cost,
         );
     }
     let std: Vec<&str> = c
@@ -369,21 +373,32 @@ fn tree(dir: &Path, flags: Flags) -> Result<String, String> {
     Ok(out)
 }
 
+/// What every line of the dependency tree is drawn from.
+struct Tree<'a> {
+    root: &'a Path,
+    res: &'a overrust_pkg::resolve::Resolution,
+    cost: &'a dyn Fn(&str) -> String,
+}
+
 fn branch(
     out: &mut String,
-    res: &overrust_pkg::resolve::Resolution,
+    tree: &Tree,
     name: &str,
     indent: &str,
     last: bool,
     seen: &mut Vec<String>,
-    cost: &dyn Fn(&str) -> String,
 ) {
+    let (root, res, cost) = (tree.root, tree.res, tree.cost);
     let Some(r) = res.packages.iter().find(|p| p.name == name) else {
         return;
     };
     let src = match &r.source {
-        Source::Path(d) => format!("path {}", d.display()),
-        Source::Git { url, commit } => format!("{url} @ {}", &commit[..commit.len().min(10)]),
+        // Relative to the project, as in overrust.lock.
+        Source::Path(d) => {
+            let root = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
+            format!("path {}", overrust_pkg::lock::relative(&root, d))
+        }
+        Source::Git { url, commit } => format!("{url} @ {}", commit.get(..10).unwrap_or(commit)),
     };
     let ver = r.version.map_or_else(String::new, |v| format!(" {v}"));
     let again = seen.iter().any(|s| s == name);
@@ -402,7 +417,7 @@ fn branch(
     seen.push(name.to_string());
     let next = format!("{indent}{}", if last { "    " } else { "|   " });
     for (i, d) in r.deps.iter().enumerate() {
-        branch(out, res, d, &next, i + 1 == r.deps.len(), seen, cost);
+        branch(out, tree, d, &next, i + 1 == r.deps.len(), seen);
     }
 }
 

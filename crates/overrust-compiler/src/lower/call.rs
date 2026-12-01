@@ -380,7 +380,12 @@ impl<'a> Lowerer<'a> {
                 let expected = Type::from_catalog(f.params[0].ty);
                 self.note_callee(method.span, callee);
                 let r = self.expr(recv, Some(expected));
-                return self.catalog_call(callee, Some(r), args, span, method.span, stmt);
+                let arr_ty = r.1;
+                let out = self.catalog_call(callee, Some(r), args, span, method.span, stmt);
+                if matches!(m.as_str(), "with" | "without") {
+                    return out.map(|(e, t)| (self.one_element_arg(e, arr_ty), t));
+                }
+                return out;
             }
         }
         let (_, rt) = self.expr(recv, None);
@@ -1001,6 +1006,22 @@ impl<'a> Lowerer<'a> {
             };
             return self.sub_call(fi, recv, args, span, stmt);
         }
+        self.inlined += 1;
+        if self.inlined > super::MAX_INLINED {
+            if self.inlined == super::MAX_INLINED + 1 {
+                self.err(
+                    "E0501",
+                    format!(
+                        "the program inlines over {} function calls, too many to fit the \
+                         Workshop's element limit",
+                        super::MAX_INLINED
+                    ),
+                    span,
+                )
+                .with_help("make a function that is called from many places a `#[subroutine]`");
+            }
+            return None;
+        }
         if self.inline_stack.contains(&fi) {
             let n = self.name(f.name.sym).to_string();
             self.err("E0459", format!("recursive call to `{n}`"), span)
@@ -1533,10 +1554,13 @@ impl<'a> Lowerer<'a> {
                 return;
             };
             let mut m = self.mark();
-            let (v, _) = self.expr(args[0].value, None);
+            let (v, vt) = self.expr(args[0].value, None);
             self.settle_nested(&mut m, &mut n);
+            let target_ty = n.last_ty();
+            self.check_element(op, target_ty, vt, self.span_of(args[0].value));
             let (place, rows) = self.nested_open(&n);
             let lit = self.b.literal(opid, vi);
+            let v = self.one_element(op, target_ty, v);
             self.modify_place(&place, lit, v);
             self.nested_close(rows);
             return;
@@ -1545,10 +1569,47 @@ impl<'a> Lowerer<'a> {
             return;
         };
         let mut m = self.mark();
-        let (v, _) = self.expr(args[0].value, None);
+        let (v, vt) = self.expr(args[0].value, None);
         self.settle_place(&mut m, &mut place);
+        self.check_element(op, place.ty, vt, self.span_of(args[0].value));
         let lit = self.b.literal(opid, vi);
+        let v = self.one_element(op, place.ty, v);
         self.modify_place(&place, lit, v);
+    }
+
+    /// `Append To Array` and `Remove From Array By Value` take an array
+    /// argument as its elements: an array pushed onto an array of arrays
+    /// is wrapped, so it is one element, as `Vec::push` adds one.
+    /// `push` and `remove` take one element of the array's type, as
+    /// `Vec::push` does: `nums.push("ten")` on an `Array<Number>` is E0313.
+    fn check_element(&mut self, op: &str, arr_ty: Type, vt: Type, span: Span) {
+        if op != "RemoveFromArrayByIndex" && arr_ty.depth >= 1 {
+            self.check_assign(arr_ty.elem(), vt, span);
+        }
+    }
+
+    /// `a.with(row)` / `a.without(row)` on an array of arrays: the row is
+    /// one element (as `one_element` makes it for `push` and `remove`).
+    fn one_element_arg(&mut self, e: ExprId, arr_ty: Type) -> ExprId {
+        if arr_ty.depth < 2 {
+            return e;
+        }
+        let Expr::Value(f, args) = self.b.get(e).clone() else {
+            return e;
+        };
+        let [a, v] = args[..] else {
+            return e;
+        };
+        let wrapped = self.b.value(self.sp.array, &[v]);
+        self.b.value(f, &[a, wrapped])
+    }
+
+    pub(crate) fn one_element(&mut self, op: &str, arr_ty: Type, v: ExprId) -> ExprId {
+        if op != "RemoveFromArrayByIndex" && arr_ty.depth >= 2 {
+            self.b.value(self.sp.array, &[v])
+        } else {
+            v
+        }
     }
 }
 

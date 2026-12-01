@@ -25,9 +25,11 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0108 | `if` expression requires an `else` branch |
 | E0109 | expected expression, found … |
 | E0110 | too many syntax errors; stopped reporting after … |
+| E0118 | an input limit: a string of over 65,536 characters, an array literal of over 10,000 elements, a call with over 10,000 arguments, or a name of over 1,024 bytes. What is over the limit is dropped. |
+| E0119 | too many errors; stopped reporting after 1000 |
 | E0111 | expected a loop variable: `i`, `global i` or `player.i` |
 | E0112 | an attribute a statement cannot take: a statement takes only `#[disabled]` |
-| E0115 | expected `fn` in `impl`, found …: an `impl` block holds only functions |
+| E0115 | expected `fn` in `impl`, found …: an `impl` block holds only functions; or `self` not the first parameter of a method |
 | E0116 | parameter `…` is declared twice |
 
 ## Declarations and rules
@@ -53,7 +55,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0323 | unknown event filter `…` |
 | E0324 | invalid team filter |
 | E0325 | invalid player filter |
-| E0326 | rule name is longer than … characters |
+| E0326 | rule name is longer than … characters; or a test name too long for its `test: …` rule |
 | E0327 | expected `Bool`, found `…` |
 | E0330 | cannot find struct `…` (in a struct literal or an `impl`) |
 | E0331 | missing field `…` in `…`: a struct literal gives every field, or takes the rest from `..base` |
@@ -128,11 +130,11 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0471 | `let` requires an initial value |
 | E0472 | `…` outside of a loop |
 | E0473 | a `return` with a value in a rule, a subroutine, or a function without a return type |
-| E0474 | `let` is not allowed here |
-| E0475 | cannot assign to `…` |
-| E0476 | cannot assign to constant `…` |
-| E0477 | `…` is not a player variable |
-| E0478 | nested index assignment the compiler cannot write. `a[i][j] = v` and `a[i][j] += v` are written through a copy of the row and are not errors. |
+| E0474 | `let` or an assignment is not allowed here; or `assert`/`assert_eq` outside a `#[test]` function |
+| E0475 | cannot assign to `…` (also `&self`, loop elements and parameters bound to constants, which are read-only); or `assert`/`assert_eq` used as a value |
+| E0476 | cannot assign to constant `…`; or `--test NAME` names a test the program does not have |
+| E0477 | `…` is not a player variable; or a `#[test]` function that takes parameters, returns a value or is a `#[subroutine]` |
+| E0478 | nested index assignment the compiler cannot write. `a[i][j] = v` and `a[i][j] += v` are written through a copy of the row and are not errors. Also a wrong `#[test(...)]` setting (unknown, given twice, negative or fractional, `seconds: 0`, more than 24 `players`) or a misplaced `#[ignore]` |
 | E0479 | cannot apply compound assignment to `…` with `…` |
 | E0480 | range bounds must be numbers |
 | E0481 | `step` is only valid with ranges |
@@ -150,7 +152,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | Code | Message |
 |---|---|
 | E0500 | out of … variables: locals need … slots but only … of … are free |
-| E0501 | the program uses … elements, over the Workshop limit of … |
+| E0501 | the program uses … elements, over the Workshop limit of …; or it inlines over 100000 function calls |
 | W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
@@ -159,17 +161,18 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0512 | `…` is private to `…`: only `pub` items can be used from outside their package. |
 | E0513 | `…` has no item `…`; the help suggests the nearest `pub` item. |
 | E0514 | `…` is imported twice, or imported and also defined in this package: an import never hides a package's own item. Import it under another name with `as`. |
-| E0515 | a package has no modules inside it (`kit::sub::x`), or a path names only the package. |
+| E0515 | a package has no modules inside it (`use kit::sub::x;`), or a `use` path names only the package. In an expression, `kit::sub::x` is E0513. |
 | E0516 | `settings` in a dependency: lobby settings belong to the mode. |
 | E0517 | `#[index]` in a dependency: a library may not pin variable slots. |
 | E0518 | cannot load package `…`: its entry file is missing or unreadable. |
-| E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`, a function `#[subroutine]` and `#[disabled]`, a rule `#[disabled]`. |
+| E0519 | the project's packages are not ready (editor only): the language server reads `overrust.lock` and the package cache and never fetches; run `overrust fetch`. |
+| E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`; a function `#[subroutine]`, `#[disabled]`, `#[test]`, `#[ignore]` and `#[allow]` (a method only the first two and `#[allow]`); a rule `#[disabled]` and `#[allow]`. |
 | E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`): `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
 | W0510 | an unknown name in `settings`: a section, game mode, map, hero or extension the game does not know. Names are compared without case; the help suggests the nearest. Setting keys and values are not checked. |
 | W0511 | an effect, sound or other variant that needs a Workshop extension the `settings` block does not enable (`settings { extensions { Beam Effects } }`). Once per extension. |
-| W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on ongoing`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |
+| W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on each_player`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |
 
 ## Workshop text (parser and decompiler)
 
@@ -270,6 +273,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0107 | a `for` range with a step of 0 never ends |
 | W0108 | unused variable: a `let` that is never read. Name it `_x` to silence it. |
 | W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
+| W0119 | too many warnings; stopped reporting after 1000 |
 
 ## Static analysis
 
@@ -346,13 +350,21 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   after the call that re-enters it (tail calls, or work finished before
   the call). `n * fact(n - 1)` needs `n` after the inner call has set it
   to `n - 1`. Outside loops the check follows control flow: a read after
-  a `return` that always follows the call, or in another arm of the
-  `if`/`match` the call is in, does not count. Inside a loop every read
-  in the loop counts. See [the design note](design/v0.3-calling-convention-and-structs.md#recursion).
+  a `return` that always follows the call (or an `if` with an `else`, or
+  a `match` with a `_` arm, that returns in every arm), or in another
+  arm of the `if`/`match` the call is in, does not count. A
+  `#[disabled] return` does not run, so it does not count. Inside a loop
+  every read in the loop counts. See [the design note](design/v0.3-calling-convention-and-structs.md#recursion).
 * **W0109**: a subroutine's parameters are variables of the subroutine,
   one set (per player, for `#[subroutine(player)]`). Two rules running it
   at once share them across its waits. The game check C5
   (`verify/calls.ow`) shows it.
+* **E0118**: the limits are far past what a mode can use (the Workshop
+  holds 32,768 elements). They keep pathological input from taking
+  minutes or gigabytes.
+* **E0119**, **W0119**: at most 1,000 distinct errors and 1,000 distinct
+  warnings are reported; an error is never hidden by warnings. A line
+  longer than 160 characters is shown as a window around the problem.
 * **E0500**: locals that stay live across `wait()` need their own Workshop
   variable. Shorten their lifetimes or move them into fewer rules.
 * **E0501**: the element count uses the cost model in

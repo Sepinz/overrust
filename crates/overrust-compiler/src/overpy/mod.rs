@@ -35,8 +35,9 @@ pub fn main_file_of(text: &str) -> Option<String> {
     text.lines().find_map(|l| {
         let r = l.trim_start().strip_prefix("#!mainFile")?.trim();
         let q = r.chars().next()?;
-        let end = r[1..].find(q)? + 1;
-        Some(r[1..end].to_string())
+        let rest = &r[q.len_utf8()..];
+        let end = rest.find(q)?;
+        Some(rest[..end].to_string())
     })
 }
 

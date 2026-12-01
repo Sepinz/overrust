@@ -270,6 +270,12 @@ impl Parser {
         loop {
             self.ws();
             path.push(self.key_part(true)?.0);
+            if path.len() > MAX_DEPTH as usize {
+                return Err(self.err_at(
+                    start,
+                    format!("a table name may have at most {MAX_DEPTH} parts"),
+                ));
+            }
             self.ws();
             if self.peek() == Some('.') {
                 self.bump();
@@ -526,6 +532,15 @@ mod tests {
     }
     fn get<'a>(t: &'a Table, k: &str) -> &'a Value {
         &t[k].0
+    }
+
+    #[test]
+    fn deep_table_names_are_refused() {
+        let deep = format!("[{}]\n", vec!["a"; 100_000].join("."));
+        let e = parse(&deep).unwrap_err();
+        assert!(e.to_string().contains("at most"), "{e}");
+        let fine = format!("[{}]\nx = 1\n", vec!["a"; 32].join("."));
+        parse(&fine).unwrap();
     }
 
     #[test]

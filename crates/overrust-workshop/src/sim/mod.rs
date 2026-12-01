@@ -1079,6 +1079,11 @@ where
         };
         let cond = passes && self.conditions(inst.rule, inst.ev);
         let mut th = inst.thread.take();
+        if !passes && th.is_some() {
+            // A player who stops matching the filter ends the running
+            // instance; a false condition would not (check A22c).
+            self.end_thread(th.take());
+        }
         match &mut th {
             Some(t) => {
                 match t.wait {

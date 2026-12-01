@@ -2,7 +2,8 @@
 
 /// Check a URL before it reaches `git`. `allow_file` is for tests only.
 pub fn check(url: &str, allow_file: bool) -> Result<(), String> {
-    let bad = |why: &str| Err(format!("unsupported Git URL `{url}`: {why}"));
+    let shown = redact(url);
+    let bad = |why: &str| Err(format!("unsupported Git URL `{shown}`: {why}"));
     if url.is_empty() {
         return bad("it is empty");
     }
@@ -34,6 +35,14 @@ pub fn check(url: &str, allow_file: bool) -> Result<(), String> {
         .or_else(|| lower.strip_prefix("ssh://"))
     {
         let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+        if let Some((user, _)) = host.rsplit_once('@')
+            && (lower.starts_with("https://") || user.contains(':'))
+        {
+            return bad(
+                "it contains credentials, which would be written to overrust.lock; \
+                 use Git's credential helper or an SSH key instead",
+            );
+        }
         let host = host.rsplit('@').next().unwrap_or("");
         let host = host.split(':').next().unwrap_or("");
         if host.is_empty() || host.starts_with('-') {
@@ -61,6 +70,27 @@ pub fn check(url: &str, allow_file: bool) -> Result<(), String> {
         }
     }
     bad("use https://host/path, ssh://host/path or git@host:path")
+}
+
+/// The URL with any credentials replaced by `***`, for messages and the lockfile:
+/// `https://user:token@host/x` becomes `https://***@host/x`; `ssh://git@host/x` and
+/// `git@host:x` are unchanged.
+pub fn redact(url: &str) -> String {
+    let Some(i) = url.find("://") else {
+        return url.to_string();
+    };
+    let rest = &url[i + 3..];
+    let auth_end = rest.find('/').unwrap_or(rest.len());
+    let Some(at) = rest[..auth_end].rfind('@') else {
+        return url.to_string();
+    };
+    let user = &rest[..at];
+    let https = url[..i].eq_ignore_ascii_case("https");
+    if https || user.contains(':') {
+        format!("{}://***{}", &url[..i], &rest[at..])
+    } else {
+        url.to_string()
+    }
 }
 
 /// The identity of a repository: lowercase scheme and host, no trailing `/` or `.git`.
@@ -133,6 +163,23 @@ mod tests {
         assert!(check("file:///tmp/x", true).is_ok());
         assert!(check("file:", true).is_err());
         assert!(check("http://h/x", true).is_err());
+    }
+
+    #[test]
+    fn credentials_are_refused_and_never_shown() {
+        for u in [
+            "https://user:s3cr3t@github.com/x/y",
+            "https://s3cr3t@github.com/x/y",
+            "ssh://git:s3cr3t@host/x/y",
+        ] {
+            let e = check(u, false).unwrap_err();
+            assert!(!e.contains("s3cr3t"), "{e}");
+        }
+        assert_eq!(redact("https://user:s3cr3t@h/x"), "https://***@h/x");
+        assert_eq!(redact("https://tok@h/x"), "https://***@h/x");
+        assert_eq!(redact("ssh://git@h/x"), "ssh://git@h/x");
+        assert_eq!(redact("git@h:x/y"), "git@h:x/y");
+        assert!(check("ssh://git@host.example/x/y", false).is_ok());
     }
 
     #[test]

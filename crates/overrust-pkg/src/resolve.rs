@@ -200,7 +200,7 @@ fn path_key(p: &Path) -> String {
 }
 
 fn short(commit: &str) -> &str {
-    &commit[..commit.len().min(10)]
+    commit.get(..10).unwrap_or(commit)
 }
 
 impl<'a> Solver<'a> {

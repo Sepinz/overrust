@@ -156,11 +156,7 @@ fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
             "-h" | "--help" => return Ok(cmd_help("compare")),
             "--seconds" => {
                 let s = it.next().ok_or("`--seconds` needs a number")?;
-                seconds = s
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|n| n.is_finite() && *n > 0.0)
-                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{s}`"))?;
+                seconds = seconds_arg(&s)?;
             }
             "--scenario" => {
                 let s = it.next().ok_or("`--scenario` needs a list of names")?;
@@ -351,11 +347,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             }
             "--seconds" => {
                 let v = it.next().ok_or("`--seconds` needs a number")?;
-                seconds = v
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|s| *s > 0.0 && s.is_finite())
-                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
+                seconds = seconds_arg(&v)?;
                 seconds_set = true;
                 only.push((
                     "--seconds",
@@ -428,7 +420,19 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             }
             "--no-analysis" => {
                 opts.analysis = overrust_compiler::analysis::Level::Off;
-                only.push(("--no-analysis", &[Command::Compile, Command::Check]));
+                // `analyze` is the analysis: only it refuses the option.
+                only.push((
+                    "--no-analysis",
+                    &[
+                        Command::Compile,
+                        Command::Check,
+                        Command::Stats,
+                        Command::Simulate,
+                        Command::Cost,
+                        Command::Explain,
+                        Command::Test,
+                    ],
+                ));
             }
             "--all" => {
                 opts.analysis = overrust_compiler::analysis::Level::All;
@@ -567,12 +571,39 @@ fn passes_help() -> String {
     s
 }
 
+/// The longest simulation `--seconds` asks for: ten million ticks.
+pub(crate) const MAX_SECONDS: f64 = 160_000.0;
+
+/// A `--seconds` value: a positive number of at most [`MAX_SECONDS`].
+fn seconds_arg(v: &str) -> Result<f64, String> {
+    let n = v
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite() && *n > 0.0)
+        .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
+    if n > MAX_SECONDS {
+        return Err(format!(
+            "`--seconds` may be at most {MAX_SECONDS}, not `{v}`"
+        ));
+    }
+    Ok(n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn run(a: &[&str]) -> Result<Parsed, String> {
         parse_args(a.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn seconds_must_be_positive_and_bounded() {
+        assert_eq!(seconds_arg("2.5"), Ok(2.5));
+        assert!(seconds_arg("0").is_err());
+        assert!(seconds_arg("nan").is_err());
+        assert!(seconds_arg("1e300").unwrap_err().contains("at most 160000"));
+        const { assert!(MAX_SECONDS / overrust_workshop::sim::TICK <= 1e7 + 1.0) };
     }
 
     #[test]

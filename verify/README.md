@@ -10,6 +10,7 @@ know anything about the Workshop.
 | `verify.ow` | The mode to paste into Overwatch (game settings and rules). |
 | `verify-rules-only.ow` | The same rules without game settings. A fallback, see step 3. |
 | `verify.ovr` | The OverRust source the two files are compiled from. |
+| `audit.ow` | Audit checks X1 to X8, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on). Start it and read the eight rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
 | `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Awaits its first run; see [Event checks](#event-checks-eventsow). |
@@ -236,8 +237,9 @@ programs are never committed.
 
 ## v0.9 checks (`v09.ow`)
 
-Paste and start it as `verify.ow`, step out of the spawn room and wait
-about 30 seconds. Bots appear, change hero, accelerate, grow and die.
+Paste and start it, step out of the spawn room onto ground with open sky
+above, press **Interact** and stand still about 40 seconds. Bots appear,
+change hero, grow and die, and you are lifted twice (A24c).
 The top line shows `N passed  N failed`, a report code and the stage;
 stage 99 means it finished. Send a screenshot with every row, both
 sides.
@@ -249,7 +251,7 @@ sides.
 | A22c | a rule in an endless loop goes on, or stops, alike in both forms when the hero changes |
 | A24a | (INFO) whether `Set Status` re-issued with a duration restarts it. True: O7 keeps such re-issues |
 | A24b | `Start Scaling Player` re-issued every tick gives the same size as issued once (eye height; also look at the two bots) |
-| A24c | `Start Accelerating` re-issued every tick gives the same speed and distance as issued once |
+| A24c | `Start Accelerating` re-issued every tick gives the same speed and distance as issued once. Measured on the host, lifted upwards twice for half a second (once, then every tick): dummy bots barely move under it |
 | A26a | `All Living Players(t)` is `Filtered Array(All Players(t), Is Alive)`: same players, same order, while bots die |
 | A26b | the same for `All Dead Players` and `Is Dead` |
 | A26c | the same for `All Players On Objective`; Skirmish has no objective, so it is exercised only if its detail counts a sample |

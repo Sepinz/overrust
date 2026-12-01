@@ -61,9 +61,14 @@ fn world(seconds: f64) -> Config {
     }
 }
 
+/// The host's Interact press that starts `v09.ow`: the test world presses
+/// no buttons of its own, so the press is taken as made.
+const INTERACT_GATE: &str = "Wait Until(Is Button Held(Host Player, Button(Interact)), 9999);";
+
 fn run(p: &Path, seconds: f64) -> Outcome {
     let mut d = Diagnostics::new();
-    let prog = parse_workshop(&read(p), 0, &mut d);
+    let text = read(p).replace(INTERACT_GATE, "Wait Until(True, 9999);");
+    let prog = parse_workshop(&text, 0, &mut d);
     assert!(!d.has_errors(), "{}: {d:?}", p.display());
     let o = simulate(&prog, &world(seconds));
     assert!(o.stop.is_none(), "{}: {:?}", p.display(), o.stop);
@@ -255,7 +260,8 @@ fn rows(o: &Outcome) -> Vec<(String, String, String)> {
 /// every row: three for A22, three for A24, five for A26, one for A27.
 #[test]
 fn v09_checks_run_to_the_end() {
-    let o = run(&verify().join("v09.ow"), 45.0);
+    assert!(read(&verify().join("v09.ow")).contains(INTERACT_GATE));
+    let o = run(&verify().join("v09.ow"), 55.0);
     assert!(matches!(global(&o, "stage"), Value::Num(n) if *n == 99.0));
     let shown = rows(&o);
     for id in [

@@ -77,13 +77,18 @@ player's hero, team and slot stay the same. When they change, a
 condition is checked again and starts the rule when it turns true; the
 rewrite assumes a filter does the same for a player who comes to match it
 (hero filters do work for players who pick their hero after joining,
-which is every player). Whether a filter also stops a rule that is
-running when the player stops matching (a condition does not) does not
-matter here: the rules rewritten finish in the tick they start and
-never change their own player's hero, team or slot. The
-simulator models a filter of an `Ongoing - Each Player` rule as a
-condition checked first (`sim/filter.rs`), and models `Move Player To
-Team` in the test world so team and slot changes can be tested.
+which is every player; A22a passed in game). A filter does **not**
+agree with a condition for a rule that is running when its player stops
+matching: in game the filter ends the instance and the condition lets it
+go on (A22c failed on 2026-12-01, twice: 0 loop passes against 13). That
+is why the rules rewritten must finish in the tick they start and never
+change their own player's hero, team or slot; the test
+`a22c_a_filter_ends_a_running_instance_a_condition_does_not` keeps the
+difference and that restriction pinned. The simulator models a filter of
+an `Ongoing - Each Player` rule as a condition checked first that also
+ends a running instance when it stops matching (`sim/filter.rs`), and
+models `Move Player To Team` in the test world so team and slot changes
+can be tested.
 
 ## `global-rules` (O4)
 

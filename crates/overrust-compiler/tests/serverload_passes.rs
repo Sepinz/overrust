@@ -458,9 +458,9 @@ fn o6_near_misses() {
 
 #[test]
 fn o6_arrays_whose_elements_may_be_arrays_are_not_rewritten() {
-    // Appending a row adds its elements; `Filtered Array` would keep rows.
+    // Rows: O6 leaves arrays whose elements may be arrays alone.
     let src = shows(
-        "global grid: [[Number]] = [[1, 2], [3]];\nglobal acc: [Number] = [];",
+        "global grid: [[Number]] = [[1, 2], [3]];\nglobal acc: [[Number]] = [];",
         "    acc = [];\n    for row in grid { if row.len() > 1 { acc.push(row); } }",
         "acc",
     );
@@ -479,7 +479,7 @@ fn o6_arrays_whose_elements_may_be_arrays_are_not_rewritten() {
     rewritten(&src, "loop-builtins", &["Filtered Array(Global.nums"], &[]);
     // A mapping that may give an array is not a `Mapped Array`.
     let src = shows(
-        "global nums: [Number] = [1, 2];\nglobal acc: [Number] = [];\nglobal other: [Number] = [];",
+        "global nums: [Number] = [1, 2];\nglobal acc: [[Number]] = [];\nglobal other: [Number] = [];",
         "    acc = [];\n    for x in nums { acc.push(other); }",
         "acc",
     );
@@ -588,6 +588,18 @@ fn o2_rule_condition_sub_expressions() {
 /// well under a second (it was quadratic: 4,000 took 14 s and 319 MB).
 #[test]
 fn o2_a_long_chain_is_ordered_quickly() {
+    // The front end recurses over the chain: like the command line, run
+    // on a thread with the stack the library asks for (a debug build
+    // overflows the test thread's 2 MiB).
+    std::thread::Builder::new()
+        .stack_size(overrust_compiler::STACK_SIZE)
+        .spawn(long_chain)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn long_chain() {
     let n = 3000;
     let ops: Vec<String> = (0..n)
         .map(|i| {

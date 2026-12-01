@@ -24,9 +24,10 @@ variables
 		6: g
 		7: h
 		8: i
+		9: j
 }
 
-rule("A15 strings of 128 characters, A16 32-bit numbers, A17 powers of negative numbers")
+rule("A15 strings of 128 characters, A16 32-bit numbers, A17 powers of negative numbers, P1 Skip over a disabled action")
 {
 	event
 	{
@@ -59,5 +60,10 @@ rule("A15 strings of 128 characters, A16 32-bit numbers, A17 powers of negative 
 		Global.i = 0.5;
 		Create HUD Text(All Players(All Teams), Custom String("INFO   A17  (-2)^2 = {0}, (-2)^3 = {1}, (-2)^0.5 = {2}", Raise To Power(Global.h, 2), Raise To Power(Global.h, 3), Raise To Power(Global.h, Global.i)), Null, Null, Top, 4, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   A17  (-2)^1 = {0}, (-2)^0 = {1}, 0^(-1) = {2}", Raise To Power(Global.h, 1), Raise To Power(Global.h, 0), Raise To Power(0, Global.h + 1)), Null, Null, Top, 5, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Global.j = 0;
+		Skip(1);
+		disabled Abort;
+		Global.j = 1;
+		Create HUD Text(All Players(All Teams), Custom String("INFO   P1  Skip(1) counted the disabled action: {0} (1 yes, 0 no)", Global.j), Null, Null, Top, 6, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
 	}
 }

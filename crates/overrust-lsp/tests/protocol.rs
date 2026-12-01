@@ -846,6 +846,41 @@ fn inlay_hints_show_the_elements_of_each_line() {
     assert_eq!(at, Some(Some(10)));
 }
 
+/// A header line without end, or not UTF-8, costs no memory and does not
+/// end the session: it is a header the server does not know.
+#[test]
+fn odd_header_lines_are_ignored() {
+    let ping = obj([
+        ("jsonrpc", "2.0".into()),
+        ("id", 7u32.into()),
+        ("method", "shutdown".into()),
+    ]);
+    let mut input = b"X-Odd: \xff\xfe\r\n".to_vec();
+    input.extend_from_slice(b"X-Long: ");
+    input.resize(input.len() + (8 << 20), b'x');
+    input.extend_from_slice(b"\r\n");
+    input.extend_from_slice(frame(&ping).as_bytes());
+    let mut out = Vec::new();
+    overrust_lsp::run(input.as_slice(), &mut out).unwrap();
+    let msgs = messages(&out);
+    assert_eq!(msgs.len(), 1, "{msgs:?}");
+    assert_eq!(msgs[0].get("id").as_f64(), Some(7.0));
+}
+
+#[test]
+fn a_long_line_is_read_whole_but_kept_short() {
+    use overrust_lsp::server::read_line_capped;
+    let mut r = std::io::BufReader::with_capacity(16, &b"abcdefghijklmnopqrstuvwxyz\nrest"[..]);
+    let mut buf = Vec::new();
+    assert_eq!(read_line_capped(&mut r, &mut buf, 5).unwrap(), 27);
+    assert_eq!(buf, b"abcde");
+    buf.clear();
+    assert_eq!(read_line_capped(&mut r, &mut buf, 5).unwrap(), 4);
+    assert_eq!(buf, b"rest");
+    buf.clear();
+    assert_eq!(read_line_capped(&mut r, &mut buf, 5).unwrap(), 0);
+}
+
 /// The text a range covers, for UTF-16 positions.
 fn covered<'a>(text: &'a str, range: &Json) -> &'a str {
     let at = |p: &Json| {
@@ -1159,4 +1194,78 @@ rule \"R\" {\n    let k = 1;\n    let m = Mode::B;\n    g = k;\n    f();\n}\n";
             .replace("+ g", "+ total")
             .replace("global g", "global total")
     );
+}
+
+/// The standard library is not the user's to edit: renaming one of its
+/// functions is refused, and no location the server sends names a file
+/// that is not a `file:` URI (`<std>/math.ovr` is not one).
+#[test]
+fn the_standard_library_is_not_renamed_or_linked() {
+    let d = scratch("stdrename");
+    let u = uri(&d, "s.ovr");
+    let src =
+        "use std::math::*;\nglobal g: Number = 0;\nrule \"R\" {\n    g = clamp(g, 0, 3);\n}\n";
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let rename = s.at(
+        "textDocument/rename",
+        &u,
+        src,
+        "clamp(g",
+        1,
+        vec![("newName", "limit".into())],
+    );
+    let prepare = s.at("textDocument/prepareRename", &u, src, "clamp(g", 1, vec![]);
+    let def = s.at("textDocument/definition", &u, src, "clamp(g", 1, vec![]);
+    let refs = s.at(
+        "textDocument/references",
+        &u,
+        src,
+        "clamp(g",
+        1,
+        vec![("context", obj([("includeDeclaration", true.into())]))],
+    );
+    let (msgs, _) = s.finish();
+    let m = msgs
+        .iter()
+        .find(|m| m.get("id").as_u32() == Some(rename))
+        .unwrap();
+    assert_ne!(*m.get("error"), Json::Null, "{m:?}");
+    assert_eq!(*response(&msgs, prepare), Json::Null);
+    let mut uris = Vec::new();
+    for id in [def, refs] {
+        let r = response(&msgs, id);
+        let list = match r.as_arr().is_empty() {
+            true if r.get("uri").as_str().is_some() => vec![r.clone()],
+            _ => r.as_arr().to_vec(),
+        };
+        uris.extend(
+            list.iter()
+                .filter_map(|l| l.get("uri").as_str().map(str::to_string)),
+        );
+    }
+    assert!(uris.iter().all(|x| x.starts_with("file:")), "{uris:?}");
+}
+
+/// Text in a `.opy` file that also parses as OverRust is not rewritten in
+/// OverRust's style.
+#[test]
+fn overpy_files_are_not_formatted() {
+    let d = scratch("opyfmt");
+    let u = uri(&d, "m.opy");
+    let src = "rule  \"r\"  {  }\n";
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let id = s.request(
+        "textDocument/formatting",
+        obj([
+            ("textDocument", obj([("uri", u.as_str().into())])),
+            (
+                "options",
+                obj([("tabSize", Json::Num(4.0)), ("insertSpaces", true.into())]),
+            ),
+        ]),
+    );
+    let (msgs, _) = s.finish();
+    assert_eq!(*response(&msgs, id), Json::Null);
 }

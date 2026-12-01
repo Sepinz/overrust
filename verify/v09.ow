@@ -1,7 +1,7 @@
 settings
 {
     main {
-        Description: "OverRust v0.9 behaviour checks. Step out of the spawn room, then wait about 30 seconds for the report."
+        Description: "OverRust v0.9 behaviour checks. Step out of the spawn room, press Interact, then stand still about 40 seconds for the report."
     }
     modes {
         Skirmish {
@@ -277,7 +277,7 @@ rule("A24 re-issue Start Accelerating every tick")
 
 	actions
 	{
-		Start Accelerating(Global.bot2, Left, 10, 4, To World, Direction Rate and Max Speed);
+		Start Accelerating(Global.host, Up, 30, 5, To World, Direction Rate and Max Speed);
 		Wait(0.016, Ignore Condition);
 		Loop If Condition Is True;
 	}
@@ -293,9 +293,9 @@ rule("OverRust v0.9 behaviour checks")
 	actions
 	{
 		Disable Built-In Game Mode Completion;
-		Create HUD Text(All Players(All Teams), Custom String("OverRust v0.9 checks: step out of the spawn room to start"), Null, Null, Top, 0, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("OverRust v0.9 checks: step out of the spawn room, then press Interact"), Null, Null, Top, 0, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
 		Wait(1, Ignore Condition);
-		Wait Until(!Is In Spawn Room(Host Player), 9999);
+		Wait Until(Is Button Held(Host Player, Button(Interact)), 9999);
 		Destroy All HUD Text;
 		Create HUD Text(All Players(All Teams), Custom String("OverRust v0.9 behaviour checks   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global.host = Host Player;
@@ -387,20 +387,25 @@ rule("OverRust v0.9 behaviour checks")
 		Global.a24_scale = 0;
 		Stop Scaling Player(Global.bot);
 		Stop Scaling Player(Global.bot2);
-		Wait(0.5, Ignore Condition);
-		Global.start1 = Position Of(Global.bot);
-		Global.start2 = Position Of(Global.bot2);
-		Start Accelerating(Global.bot, Left, 10, 4, To World, Direction Rate and Max Speed);
-		Global.a24_accel = 1;
+		Destroy Dummy Bot(Global.bot_team, 2);
+		Destroy Dummy Bot(Global.bot_team, 3);
 		Wait(1, Ignore Condition);
-		Global.s1 = Speed Of(Global.bot);
-		Global.s2 = Speed Of(Global.bot2);
-		Global.d1 = Distance Between(Global.start1, Position Of(Global.bot));
-		Global.d2 = Distance Between(Global.start2, Position Of(Global.bot2));
+		Global.start1 = Position Of(Global.host);
+		Start Accelerating(Global.host, Up, 30, 5, To World, Direction Rate and Max Speed);
+		Wait(0.5, Ignore Condition);
+		Global.s1 = Speed Of(Global.host);
+		Global.d1 = Distance Between(Global.start1, Position Of(Global.host));
+		Stop Accelerating(Global.host);
+		Wait(3, Ignore Condition);
+		Global.start2 = Position Of(Global.host);
+		Global.a24_accel = 1;
+		Wait(0.5, Ignore Condition);
+		Global.s2 = Speed Of(Global.host);
+		Global.d2 = Distance Between(Global.start2, Position Of(Global.host));
 		Global.a24_accel = 0;
-		Stop Accelerating(Global.bot);
-		Stop Accelerating(Global.bot2);
-		Global.detail_5 = Custom String("speed once {0}   every tick {1}   moved {2}", Global.s1, Global.s2, Custom String("{0} and {1} in 1 s", Global.d1, Global.d2));
+		Stop Accelerating(Global.host);
+		Wait(3, Ignore Condition);
+		Global.detail_5 = Custom String("speed once {0}   every tick {1}   rose {2}", Global.s1, Global.s2, Custom String("{0} and {1} in 0.5 s", Global.d1, Global.d2));
 		If((((((Global.s1 - Global.s2) < 0.3) && ((Global.s2 - Global.s1) < 0.3)) && ((Global.d1 - Global.d2) < 0.3)) && ((Global.d2 - Global.d1) < 0.3)) && (Global.s1 > 0.5));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   A24c Start Accelerating re-issued every tick: same speed and distance as once"), Global.detail_5, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
@@ -409,8 +414,6 @@ rule("OverRust v0.9 behaviour checks")
 			Global.failed += 1;
 			Global.fail_mask += 16;
 		End;
-		Destroy Dummy Bot(Global.bot_team, 2);
-		Destroy Dummy Bot(Global.bot_team, 3);
 		Global.stage = 3;
 		Wait(1, Ignore Condition);
 		For Global Variable(_tmp0, 1, 5, 1);

@@ -106,6 +106,35 @@ fn quote(s: &str) -> String {
     Json::Str(s.to_string()).to_string()
 }
 
+/// A line that is not UTF-8, or longer than any message (kept to 64 MiB,
+/// the rest dropped unread into memory), is an error for that line; the
+/// session goes on.
+#[test]
+fn odd_lines_are_errors_and_the_session_goes_on() {
+    let mut a = Agent::start();
+    let reply = |a: &mut Agent, bytes: &[u8]| {
+        a.to.write_all(bytes).unwrap();
+        a.to.flush().unwrap();
+        let mut line = String::new();
+        a.from.read_line(&mut line).expect("a reply");
+        parse(line.trim()).expect("JSON")
+    };
+    let r = reply(&mut a, b"\xff\xfe{}\n");
+    assert_eq!(
+        r.at(&["error", "message"]).as_str(),
+        Some("the message is not UTF-8")
+    );
+    let mut long = vec![b' '; (64 << 20) + 10];
+    long.push(b'\n');
+    let r = reply(&mut a, &long);
+    assert_eq!(
+        r.at(&["error", "message"]).as_str(),
+        Some("the message is over 64 MiB")
+    );
+    let r = a.ask("ping", "{}");
+    assert!(r.get("error").is_null(), "{r}");
+}
+
 #[test]
 fn an_agent_checks_tests_and_traces_a_program() {
     let mut a = Agent::start();

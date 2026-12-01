@@ -24,6 +24,52 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 fn main() -> ExitCode {
+    // `overrust fmt - | head` closes standard output early: `print!` then
+    // panics, which with `panic = "abort"` would abort the process. Stop
+    // quietly instead, as an output error (exit code 2).
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info
+            .payload()
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| info.payload().downcast_ref::<&str>().copied())
+            .unwrap_or("");
+        if msg.starts_with("failed printing to stdout") {
+            std::process::exit(2);
+        }
+        default_hook(info);
+    }));
+    // Everything runs on a thread with a large stack: deeply nested input
+    // must get a diagnostic, never a stack overflow (which cannot be caught).
+    let worker = std::thread::Builder::new()
+        .stack_size(overrust_compiler::STACK_SIZE)
+        .spawn(real_main);
+    match worker {
+        Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+        Err(_) => real_main(),
+    }
+}
+
+/// Why the compiled program could not be read back for analysis: the
+/// reader's first error. This happens only when the output is beyond what
+/// the reader accepts, such as an expression nested deeper than 200 levels.
+pub(crate) fn unreadable(d: &overrust_syntax::Diagnostics) -> String {
+    let why = d
+        .list
+        .iter()
+        .find(|x| x.severity == Severity::Error)
+        .map_or_else(String::new, |x| format!(": {} ({})", x.message, x.code));
+    format!("the compiled program could not be read back{why}")
+}
+
+/// Colour diagnostics when stderr is a terminal, unless `NO_COLOR` is set
+/// to a non-empty value (no-color.org).
+pub(crate) fn auto_color() -> bool {
+    std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty()) && std::io::stderr().is_terminal()
+}
+
+fn real_main() -> ExitCode {
     match parse_args(std::env::args().skip(1)) {
         Ok(Parsed::Run(a)) => run(&a),
         Ok(Parsed::Fmt { files, check }) => fmt(&files, check),
@@ -43,7 +89,11 @@ fn main() -> ExitCode {
         Ok(Parsed::Pkg(cmd, flags)) => pkgcmd::run(&cmd, flags),
         Ok(Parsed::Lsp) => {
             let stdin = std::io::stdin();
-            match overrust_lsp::run(stdin.lock(), std::io::stdout()) {
+            match overrust_lsp::run_with(
+                stdin.lock(),
+                std::io::stdout(),
+                Some(project::editor_packages()),
+            ) {
                 // The protocol's exit code: 0 only after `shutdown`.
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::FAILURE,
@@ -518,7 +568,7 @@ fn migrate(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCod
     let mut diags = overrust_syntax::Diagnostics::new();
     let mut load = overrust_compiler::overpy::disk_loader();
     let prog = overrust_compiler::overpy::compile(&mut sm, root, input, &mut load, &mut diags);
-    let color = std::io::stderr().is_terminal();
+    let color = auto_color();
     for x in &diags.list {
         eprintln!("{}", render(x, &sm, RenderOptions { color }));
     }
@@ -560,7 +610,7 @@ fn decompile(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitC
     let d = overrust_compiler::decompile::decompile_workshop(&text);
     let mut sm = SourceMap::new();
     sm.add(input.to_string_lossy().into_owned(), text);
-    let color = std::io::stderr().is_terminal();
+    let color = auto_color();
     for x in &d.diags.list {
         eprintln!("{}", render(x, &sm, RenderOptions { color }));
     }
@@ -585,11 +635,91 @@ fn decompile(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitC
 /// `overrust fmt`: formats each file in place, or with `check` lists the
 /// files that are not formatted. Exit status 1 when a file needs formatting
 /// (with `check`) or could not be formatted.
+/// The files `fmt` works on: a folder means its `.ovr` files (and those of
+/// its subfolders, except hidden ones and `target`), and a name with `*` or
+/// `?` matches files in its folder. Windows shells pass `*.ovr` as it is.
+fn fmt_files(args: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)?
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        entries.sort();
+        for p in entries {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if p.is_dir() {
+                if !name.starts_with('.') && name != "target" && name != "node_modules" {
+                    walk(&p, out)?;
+                }
+            } else if p.extension().is_some_and(|e| e == "ovr") {
+                out.push(p);
+            }
+        }
+        Ok(())
+    }
+    fn matches(pat: &[char], name: &[char]) -> bool {
+        match (pat.first(), name.first()) {
+            (None, None) => true,
+            (Some('*'), _) => {
+                matches(&pat[1..], name) || (!name.is_empty() && matches(pat, &name[1..]))
+            }
+            (Some('?'), Some(_)) => matches(&pat[1..], &name[1..]),
+            (Some(a), Some(b)) => a == b && matches(&pat[1..], &name[1..]),
+            _ => false,
+        }
+    }
+    let mut out = Vec::new();
+    for a in args {
+        let text = a.to_string_lossy();
+        if text == "-" {
+            out.push(a.clone());
+        } else if a.is_dir() {
+            walk(a, &mut out).map_err(|e| format!("cannot read `{}`: {e}", a.display()))?;
+        } else if let Some(pat) = a
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| n.contains(['*', '?']))
+        {
+            let dir = a
+                .parent()
+                .filter(|d| !d.as_os_str().is_empty())
+                .unwrap_or(std::path::Path::new("."));
+            let pat: Vec<char> = pat.chars().collect();
+            let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+                .map_err(|e| format!("cannot read `{}`: {e}", dir.display()))?
+                .flatten()
+                .filter(|e| e.path().is_file())
+                .filter(|e| {
+                    e.file_name()
+                        .to_str()
+                        .is_some_and(|n| matches(&pat, &n.chars().collect::<Vec<_>>()))
+                })
+                .map(|e| dir.join(e.file_name()))
+                .collect();
+            if found.is_empty() {
+                return Err(format!("no file matches `{text}`"));
+            }
+            found.sort();
+            out.extend(found);
+        } else {
+            out.push(a.clone());
+        }
+    }
+    Ok(out)
+}
+
 fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
     use overrust_syntax::format::{FormatError, format};
+    let files = match fmt_files(files) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
     let mut failed = false;
     let mut unformatted = 0usize;
-    for path in files {
+    for path in &files {
         let stdin = path.as_os_str() == "-";
         let src = if stdin {
             let mut s = String::new();
@@ -610,7 +740,7 @@ fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
             Err(FormatError::Syntax(d)) => {
                 let mut sm = SourceMap::new();
                 sm.add(path.to_string_lossy().into_owned(), src);
-                let color = std::io::stderr().is_terminal();
+                let color = auto_color();
                 for d in d.list.iter().filter(|d| d.severity == Severity::Error) {
                     eprintln!("{}", render(d, &sm, RenderOptions { color }));
                 }
@@ -730,9 +860,7 @@ fn plural(n: usize) -> &'static str {
 }
 
 fn report(c: &Compilation, sm: &SourceMap, args: &Args) {
-    let color = args
-        .color
-        .unwrap_or_else(|| std::io::stderr().is_terminal());
+    let color = args.color.unwrap_or_else(auto_color);
     let mut err = std::io::stderr().lock();
     let mut list: Vec<_> = c
         .diags

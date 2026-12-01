@@ -258,6 +258,47 @@ fn a_filtered_rule_starts_when_its_player_becomes_the_hero() {
     assert!(difference(&o, &run_scripted(&cond, 4)).is_none());
 }
 
+/// Check A22c, seen in game on 2026-12-01 (twice): when its player stops
+/// matching, a hero filter ends a running instance and a hero condition
+/// does not (a looping instance ran 0 times against 13). This is why
+/// `event-filter` must leave every rule that can still be running when
+/// its player changes; the rule here is one, and stays untouched.
+#[test]
+fn a22c_a_filter_ends_a_running_instance_a_condition_does_not() {
+    let looping = [
+        "Event Player.pv += 1",
+        "Small Message(Event Player, Event Player.pv)",
+        "Wait(0.1, Ignore Condition)",
+        "Loop",
+    ];
+    let by_filter = program(&[each_player("ana", "All", "Ana", &[], &looping)]);
+    let by_condition = program(&[each_player(
+        "ana",
+        "All",
+        "All",
+        &["Hero Of(Event Player) == Hero(Ana)"],
+        &looping,
+    )]);
+    // Player 0 is Ana, becomes Mercy, then Ana again (the driver).
+    let filtered = run_scripted(&by_filter, 4);
+    let conditioned = run_scripted(&by_condition, 4);
+    let messages = |o: &Outcome| {
+        o.effects
+            .iter()
+            .filter(|e| e.describe().starts_with("Small Message"))
+            .count()
+    };
+    assert!(
+        messages(&filtered) < messages(&conditioned),
+        "filter {} condition {}",
+        messages(&filtered),
+        messages(&conditioned)
+    );
+    assert!(difference(&filtered, &conditioned).is_some());
+    // So the optimisation must not turn one into the other.
+    untouched(&by_condition, "event-filter");
+}
+
 #[test]
 fn move_player_to_team_changes_team_and_slot() {
     let text = program(&[each_player(

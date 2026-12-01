@@ -345,3 +345,58 @@ fn materialise(
     }
     Ok(out)
 }
+
+/// The packages of the program in file `path`, for `debug`, `trace` and the
+/// debug adapter: what `check` would use, with the same `flags`.
+pub(crate) fn packages_of(
+    path: &Path,
+    flags: Flags,
+) -> Result<(Vec<PackageInfo>, Vec<String>), String> {
+    match find(path) {
+        Some(dir) => {
+            let p = open_once(&dir, flags)?;
+            Ok((p.loader.packages.clone(), p.loader.root_deps.clone()))
+        }
+        None => Ok((Vec::new(), Vec::new())),
+    }
+}
+
+/// The package source the language server uses. It reads the lockfile and
+/// the cache only (`--locked --offline`): the editor never fetches and
+/// never writes the lockfile. A project is resolved again when its
+/// manifest or lockfile changes.
+pub(crate) fn editor_packages() -> overrust_compiler::PackageSource {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::time::SystemTime;
+    type Stamp = (Option<SystemTime>, Option<SystemTime>);
+    type Found = Result<(Vec<PackageInfo>, Vec<String>), String>;
+    let seen: Mutex<HashMap<PathBuf, (Stamp, Found)>> = Mutex::new(HashMap::new());
+    std::sync::Arc::new(move |path: &Path| {
+        if crate::Language::of(path) != crate::Language::OverRust {
+            return Ok((Vec::new(), Vec::new()));
+        }
+        let Some(dir) = find(path) else {
+            return Ok((Vec::new(), Vec::new()));
+        };
+        let mtime = |f: &str| {
+            std::fs::metadata(dir.join(f))
+                .and_then(|m| m.modified())
+                .ok()
+        };
+        let stamp = (mtime(MANIFEST), mtime(LOCKFILE));
+        let mut seen = seen.lock().map_err(|_| "a previous resolution failed")?;
+        if let Some((s, found)) = seen.get(&dir)
+            && *s == stamp
+        {
+            return found.clone();
+        }
+        let flags = Flags {
+            locked: true,
+            offline: true,
+        };
+        let found = open(&dir, flags).map(|p| (p.loader.packages, p.loader.root_deps));
+        seen.insert(dir, (stamp, found.clone()));
+        found
+    })
+}

@@ -27,7 +27,7 @@ game itself.
 | | Feature | What it gives |
 |---|---|---|
 | 1 | **Source maps** | Every emitted condition and action carries the source span it came from. `compile --source-map` writes them next to the output. Every report (simulator traces, test failures, `explain`, the language server) points at `file:line` for each action, not only each rule, as `cost` does today. |
-| 2 | **Automated gamemode tests** (`overrust test`) | `#[test]` functions script a match in the simulator: players join, pick heroes, press buttons, take damage, die; time advances; `assert!` checks variables, HUD text, messages and positions. Deterministic seeds, readable failure traces mapped to source lines, `--message-format json` for CI. A mode can be tested on every commit without opening the game. |
+| 2 | **Automated gamemode tests** (`overrust test`) | `#[test]` functions script a match in the simulator: players join, pick heroes, press buttons, take damage, die; time advances; `assert(...)` checks variables, HUD text, messages and positions. Deterministic seeds, readable failure traces mapped to source lines, `--message-format json` for CI. A mode can be tested on every commit without opening the game. |
 | 3 | **Optimisation transparency** (`overrust explain`) | For each rule: every transformation applied (folded, hoisted, pooled, dropped, outlined), the source span it touched, and its effect in elements and simulated work. `--no-opt=<name>` turns one pass off to compare. The editor shows the same as hints. |
 
 Why first: tests are the largest gap in every Workshop tool, and the

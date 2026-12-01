@@ -853,7 +853,8 @@ impl Lower<'_> {
                 let a = self.sp.abort;
                 out.push(self.action(a, vec![]));
             }
-            S::Pass | S::Comment(_) => {}
+            S::Pass => out.push(jumps::Jumps::pass()),
+            S::Comment(_) => {}
             S::Goto(target) => self.goto(target, out),
             S::Label(name) => out.push(self.jumps.label(name)),
             S::Del(target) => self.del(target, out),

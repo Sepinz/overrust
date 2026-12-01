@@ -20,10 +20,11 @@ settings { ... }                     // raw Workshop settings, copied verbatim
 mod util;                            // includes util.ovr next to this file
 ```
 
-Items take only the attributes shown: `#[index(n)]` on variables,
-`#[subroutine]` and `#[disabled]` on functions (also inside `impl`), and
-`#[disabled]` on rules. Any other attribute is an error (E0114), so a misspelt one is not
-silently dropped.
+Items take only these attributes: `#[index(n)]` on variables,
+`#[subroutine]` and `#[disabled]` on functions (also inside `impl`),
+`#[test]` and `#[ignore]` on functions outside `impl`, `#[disabled]` on
+rules, and `#[allow(...)]` on rules and functions. Any other attribute is
+an error (E0114), so a misspelt one is not silently dropped.
 
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
@@ -60,7 +61,7 @@ rule "Heal on kill" on final_blow(team: All, player: All) when kills > 2 && is_a
 ```
 
 * With no `on`, a rule is `Ongoing - Global`.
-* Event names: `global`/`ongoing`, `each_player`/`player`, `died`/`death`,
+* Event names: `ongoing`, `each_player`, `died`/`death`,
   `final_blow`, `elimination`, `dealt_damage`, `took_damage`, `dealt_healing`,
   `received_healing`, `joined`, `left`, `dealt_knockback`,
   `received_knockback`, or the full catalog names.
@@ -113,8 +114,9 @@ iteration, as the Workshop's `For` does: `for i in 0..count` sees a
 
 `for x in arr` runs over the array as it was when the loop started, as
 Rust's does: writes to `arr` in the body, pushes, and calls of functions
-that change it do not change which elements the loop visits. When the
-body may change the array, the compiler loops over a copy; otherwise it
+that change it do not change which elements the loop visits, nor do
+other rules that change a global or player array while the body waits.
+When the array may change, the compiler loops over a copy; otherwise it
 reads the array itself.
 
 `for i in` declares a new local. `for global i in` counts in the declared
@@ -403,7 +405,7 @@ The compiler checks the limits the game enforces, so a program that
 compiles stays within them:
 
 * 128 global and 128 player variables, counting the slots locals need
-  (E0500, E0921);
+  (E0306, E0500);
 * 32,768 elements (E0501); the count matched the editor's on every
   calibration paste;
 * 1,000 elements in an array literal (E0414).

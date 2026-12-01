@@ -92,7 +92,11 @@ error, with the reason.
     left out;
   * `break`, `continue`, `return`, `pass`;
   * labels and `goto label`, `goto loc + n`; `if c: goto label` is one
-    `Skip If`;
+    `Skip If`. In a rule that skips, `pass` is OverPy's `"pass"` disabled
+    `Abort`, so a `Skip` counts the same actions as in OverPy's output
+    (whether the game counts disabled actions is check P1, in
+    `verify/strings-numbers.ow`, of the in-game
+    guide; either way both builds then agree); elsewhere it emits nothing;
   * `goto RULE_START` (`Loop`);
   * `RULE_CONDITION` / `ruleCondition` (the rule's conditions);
   * `if [not] RULE_CONDITION:` with only `return`, `goto RULE_START` or
@@ -422,10 +426,6 @@ The remaining differences on the corpus are the same as W3's, below.
 
 Every program that compiles but differs, and why:
 
-* GLITCH IN THE SYSTEM, mauganipplepve (two copies): OverPy's optimiser
-  writes `Null` for an empty string in a HUD; OverRust keeps `""`. Check
-  I7 showed that the two look the same, so the difference is only in the
-  count, not in the game.
 * lootquest (`src/tests`): the source has `x *= 1` on a variable holding
   `False`. OverPy's optimiser deletes the action; OverRust keeps it, and
   the simulator makes `False * 1` the number 0, as the game showed on
@@ -452,18 +452,17 @@ any power of a negative number to 0 (check A17). It also writes `NaN`
 into its output for some folds, which the game does not accept.
 
 Every program that does not compile is refused with the reason:
-doom_sumo (two copies: an operator is missing in the source, which OverPy
-drops silently), Ladies from Hades (a constant removed from the game),
+Ladies from Hades (a constant removed from the game),
 ZSM `main.opy` and `postCompileHook.opy` (`#!postCompileHook`),
 `include.opy` (`__script__`), `example.opy` and `feature-showcase.opy`
 (`Texture`), and the two translation tests.
 
-W2 fails twice: Ladies from Hades (the same removed constant, in OverPy's
-output), and `postCompileHook.opy`, whose hook lowercases OverPy's output
-(`ongoing - each player`). Check Q5 showed that the game reads names in
-any case, and the Workshop reader now reads action, value and event names
-in any case too; keywords such as `Global` are still matched exactly. The
-table is from the run before that change.
+W2 fails once: Ladies from Hades (the same removed constant, in OverPy's
+output). `postCompileHook.opy`, whose hook lowercases OverPy's output
+(`ongoing - each player`), used to fail too; check Q5 showed that the game
+reads names in any case, and the Workshop reader now reads action, value
+and event names in any case (keywords such as `Global` are still matched
+exactly). The table is from the run before that change.
 
 ## Language server
 

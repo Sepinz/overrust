@@ -2,7 +2,9 @@
 
 use crate::json::{Json, obj, parse};
 use crate::text::{Encoding, normal, offset, path_of_uri, position, uri_of_path};
-use overrust_compiler::{Analysis, FileLoader, Options, analyze, compile, overpy};
+use overrust_compiler::{
+    Analysis, FileLoader, Options, PackageInfo, PackageSource, analyze, compile, overpy,
+};
 use overrust_syntax::diag::Severity;
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, SourceMap, Span};
 use std::cell::RefCell;
@@ -19,6 +21,8 @@ pub struct Costs {
 
 /// Largest message accepted (bytes).
 const MAX_MESSAGE: usize = 64 << 20;
+/// Longest header line kept (bytes); the rest of a longer one is dropped.
+const MAX_HEADER: usize = 4096;
 
 pub struct Doc {
     pub uri: String,
@@ -38,6 +42,8 @@ pub struct Server<W: Write> {
     edits: u64,
     /// The last element costs computed: `(edits, root, costs)`.
     costs: RefCell<Option<(u64, String, Rc<Costs>)>>,
+    /// Finds a program's packages; without it, programs have none.
+    packages: Option<PackageSource>,
 }
 
 /// A program as the compiler sees it: its files and their analysis.
@@ -57,9 +63,12 @@ impl Project {
     }
 }
 
-/// Reads files from open documents first, then from disk.
+/// Reads files from open documents first, then from disk, and lists the
+/// program's packages.
 struct Overlay<'a> {
     docs: &'a HashMap<String, Doc>,
+    packages: Vec<PackageInfo>,
+    root_deps: Vec<String>,
 }
 
 impl FileLoader for Overlay<'_> {
@@ -69,6 +78,12 @@ impl FileLoader for Overlay<'_> {
             Some(d) => Ok(d.text.clone()),
             None => std::fs::read_to_string(path),
         }
+    }
+    fn packages(&self) -> Vec<PackageInfo> {
+        self.packages.clone()
+    }
+    fn root_deps(&self) -> Vec<String> {
+        self.root_deps.clone()
     }
 }
 
@@ -104,7 +119,17 @@ pub fn declares_mod(line: &str, stem: &str) -> bool {
 
 /// Runs the server until `exit`. Returns whether `shutdown` came first.
 pub fn run(input: impl BufRead, output: impl Write) -> io::Result<bool> {
+    run_with(input, output, None)
+}
+
+/// [`run`], with a way to find each program's packages.
+pub fn run_with(
+    input: impl BufRead,
+    output: impl Write,
+    packages: Option<PackageSource>,
+) -> io::Result<bool> {
     let mut s = Server::new(output);
+    s.packages = packages;
     let mut input = input;
     while let Some(body) = read_message(&mut input)? {
         let msg = match parse(&body) {
@@ -140,16 +165,47 @@ pub fn run(input: impl BufRead, output: impl Write) -> io::Result<bool> {
     Ok(s.shutdown)
 }
 
+/// Reads up to and including the next `\n` into `buf`, keeping at most
+/// `max` bytes of the line: the rest of a longer line is read and dropped,
+/// so a line without end costs no memory. Returns the bytes read (more than
+/// `buf` holds when the line was cut), 0 at the end of the input.
+pub fn read_line_capped(r: &mut impl BufRead, buf: &mut Vec<u8>, max: usize) -> io::Result<usize> {
+    let mut read = 0;
+    loop {
+        let chunk = match r.fill_buf() {
+            Ok(c) => c,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        if chunk.is_empty() {
+            return Ok(read);
+        }
+        let (n, end) = match chunk.iter().position(|&b| b == b'\n') {
+            Some(i) => (i + 1, true),
+            None => (chunk.len(), false),
+        };
+        let room = max.saturating_sub(buf.len());
+        buf.extend_from_slice(&chunk[..n.min(room)]);
+        r.consume(n);
+        read += n;
+        if end {
+            return Ok(read);
+        }
+    }
+}
+
 /// Reads one `Content-Length` framed message (LSP and DAP frame alike):
 /// `None` at the end of input.
 pub fn read_message(r: &mut impl BufRead) -> io::Result<Option<String>> {
     let mut len = None;
-    let mut line = String::new();
+    let mut line = Vec::new();
     loop {
         line.clear();
-        if r.read_line(&mut line)? == 0 {
+        if read_line_capped(r, &mut line, MAX_HEADER)? == 0 {
             return Ok(None);
         }
+        // A header that is not UTF-8 or is too long is not one we know.
+        let line = String::from_utf8_lossy(&line);
         let l = line.trim_end();
         if l.is_empty() {
             if len.is_some() {
@@ -186,6 +242,29 @@ impl<W: Write> Server<W> {
             shutdown: false,
             edits: 0,
             costs: RefCell::new(None),
+            packages: None,
+        }
+    }
+
+    /// The loader for the program rooted at `root_name`, with its packages,
+    /// and why they could not be found.
+    fn overlay(&self, root_name: &str) -> (Overlay<'_>, Option<String>) {
+        let mut o = Overlay {
+            docs: &self.docs,
+            packages: Vec::new(),
+            root_deps: Vec::new(),
+        };
+        let found = match &self.packages {
+            Some(f) if !is_overpy(root_name) && is_file_name(root_name) => f(Path::new(root_name)),
+            _ => return (o, None),
+        };
+        match found {
+            Ok((p, r)) => {
+                o.packages = p;
+                o.root_deps = r;
+                (o, None)
+            }
+            Err(e) => (o, Some(e)),
         }
     }
 
@@ -469,7 +548,7 @@ impl<W: Write> Server<W> {
         candidates.sort();
         candidates.into_iter().find(|c| {
             self.text_of(&c.to_string_lossy())
-                .is_some_and(|t| t.lines().any(|l| declares_mod(l, &stem)))
+                .is_some_and(|t| t.split(['\n', '\r']).any(|l| declares_mod(l, &stem)))
         })
     }
 
@@ -482,8 +561,8 @@ impl<W: Write> Server<W> {
         let root_name = self.root_of(name);
         let text = self.text_of(&root_name)?;
         let mut sm = SourceMap::new();
-        let root = sm.add(root_name, text);
-        let analysis = analyze(&mut sm, root, &Overlay { docs: &self.docs });
+        let root = sm.add(root_name.clone(), text);
+        let analysis = analyze(&mut sm, root, &self.overlay(&root_name).0);
         Some(Project { sm, root, analysis })
     }
 
@@ -502,7 +581,7 @@ impl<W: Write> Server<W> {
             return Some(c.clone());
         }
         let text = self.text_of(&root_name)?;
-        let overlay = Overlay { docs: &self.docs };
+        let (overlay, _) = self.overlay(&root_name);
         let build = |o: Options| {
             let mut sm = SourceMap::new();
             let root = sm.add(root_name.clone(), text.clone());
@@ -529,7 +608,7 @@ impl<W: Write> Server<W> {
         };
         let mut sm = SourceMap::new();
         let root = sm.add(root_name.clone(), text);
-        let overlay = Overlay { docs: &self.docs };
+        let (overlay, unresolved) = self.overlay(&root_name);
         let diags = if is_overpy(&root_name) {
             // An OverPy project: its main file and everything it includes.
             let mut d = Diagnostics::new();
@@ -542,7 +621,19 @@ impl<W: Write> Server<W> {
                 analysis: overrust_compiler::analysis::Level::All,
                 ..Options::default()
             };
-            compile(&mut sm, root, &overlay, o).diags
+            let mut d = compile(&mut sm, root, &overlay, o).diags;
+            if let Some(e) = unresolved {
+                let base = sm.file(root).base;
+                d.list.insert(
+                    0,
+                    Diagnostic::error(
+                        "E0519",
+                        format!("the project's packages are not ready: {e}"),
+                        Span::new(base, base),
+                    ),
+                );
+            }
+            d
         };
         let mut by_file: HashMap<String, Vec<Json>> = sm
             .files()
@@ -664,4 +755,9 @@ impl<W: Write> Server<W> {
         let (line, col) = (num("line"), num("character"));
         offset(text, line, col, self.enc)
     }
+}
+
+/// Whether a document name is a file path (not an `untitled:` URI).
+fn is_file_name(name: &str) -> bool {
+    Path::new(name).is_absolute()
 }

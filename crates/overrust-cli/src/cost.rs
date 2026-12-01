@@ -117,7 +117,7 @@ pub fn report(
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
     if d.has_errors() {
-        return Err("the compiled program could not be read back".into());
+        return Err(crate::unreadable(&d));
     }
     let fits = sources.len() == p.rules.len()
         && sources.iter().zip(&p.rules).all(|((n, _), r)| *n == r.name);

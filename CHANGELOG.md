@@ -208,6 +208,30 @@ Packages, a standard library and reusable gameplay code.
   OverRust's build is smaller than OverPy's on 62 of 100 programs (54
   without them).
 
+### Fixed after qualification (pre-1.0 audit)
+
+* **`--experimental long-strings` turned a literal `{0}` into a
+  placeholder.** v0.1.1 writes the `{` of such text as an argument;
+  merging that argument back into its string spelled `{0}` again, so
+  `"a{0}b"` showed `a0b`. A merge is now kept only if its text reads
+  back as the same pieces. Found by the audit mode (`verify/audit.ovr`,
+  X4) running in every compile mode.
+* **`pass` in a rule that skips** emitted nothing, so a `Skip` counted
+  over it skipped the following action instead. In a rule that uses
+  `Skip`, `pass` is now a disabled placeholder action, so every count
+  lands where the source says (in-game check P1 confirms disabled
+  actions count).
+* **Input that crashed or ran away:** `#!mainFile` with a multibyte quote
+  and a `\x` or `\u` escape before a multibyte character panicked; a
+  self-referencing `#!define` produced millions of errors (now one, with
+  a budget on what expansion copies).
+* **Missing required arguments** (`max([1, 5, 2])`, `vect(1, 2)`) were
+  filled with the Workshop's defaults; they are now E0955, as OverPy
+  refuses them.
+* **A byte order mark** at the start of a `.opy` file was refused, and a
+  **lone CR** line end compiled into a different program; the mark is
+  skipped and a lone CR ends a line, as in Python.
+
 ## [0.5.0] - Unreleased
 
 Debug programs in source terms, and let AI agents drive the compiler.
@@ -273,7 +297,9 @@ in the test corpus, optimised and not, tests included).
   and `.txt` files (by absolute path, so a path is never read as an
   option), source text is capped at 4 MB and written to a private folder
   the call cleans up, and an internal error ends the call, not the
-  server.
+  server. A message line is read up to 64 MiB and the rest of a longer
+  one dropped, and a line that is too long or not UTF-8 is answered with
+  an error while the session goes on.
 
 ## [0.4.0] - 2026-11-30
 
@@ -416,9 +442,26 @@ neither compile to the same Workshop text as with 0.2.0.
   on the next iteration. Every program rejected before that is still
   rejected reads the value after the call on some path; eight such
   variants stay in the error golden.
+- E0464 also counts a later `if` or `match` that returns in every arm
+  (an `if` with an `else`, a `match` with a `_` arm) as a `return` after
+  the call (pre-1.0 audit). `f(n - 1); if c { return; } else { return; }`
+  followed by a read of `n` now compiles.
 
 ### Fixed after qualification
 
+* **A `#[disabled] return` counted as a return for E0464.** The game
+  skips a disabled action, so the reads after it run after the recursive
+  call: `f(n - 1); #[disabled] return; ... out.push(n)` compiled and
+  pushed the overwritten `n`. A disabled `return` no longer ends the
+  calls before it. Found by the pre-1.0 audit; tested in the error golden.
+* **`for b in bags` over a global array of structs whose body waits**
+  read the field arrays live, so another rule pushing to `bags` during
+  the wait changed which elements the loop visited. The loop now runs
+  over a copy, as 0.1.1 does for plain arrays.
+* **`push` of a struct with an array field** (`bags.push(Bag { items:
+  [1, 2, 3] })`) appended the field's elements one by one to the field's
+  array, so the struct's fields no longer lined up. The field is now one
+  element, as for any array pushed onto an array of arrays (see 0.1.1).
 * **Evaluation order, beyond the 0.1.1 fix.** Subroutine arguments,
   named arguments and struct literal fields (`Pair { a: g, b: bump() }`)
   are evaluated in the order written too.
@@ -517,6 +560,53 @@ with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
 
 ### Fixed
 
+* **Pathological input no longer crashes or runs away** (pre-1.0 audit).
+  The tool runs on a 512 MiB stack, so deep input (a 400 KB string, a
+  20,000-operand condition) gets a diagnostic instead of a stack
+  overflow. Strings over 65,536 characters, array literals over 10,000
+  elements, calls over 10,000 arguments and names over 1,024 bytes are
+  E0118 (a 10 MB string took minutes, a million-element array never
+  finished, `format!` with 100,000 arguments used over 4 GB). OverPy
+  expressions nest at most 256 deep (E0104; 500,000 parentheses
+  overflowed the stack). At most 1,000 errors and 1,000 warnings are
+  reported (E0119, W0119), and a diagnostic on a very long line shows a
+  window of it: five megabytes of garbage on one line printed 265 MB.
+  A closed output pipe (`overrust fmt - | head`) ends quietly with code 2.
+  The language server keeps at most 4 KB of a header line, so a line
+  without end costs no memory, and a header that is not UTF-8 is ignored
+  instead of ending the session.
+
+* **`push` of an array onto an array of arrays** appended its elements one
+  by one (`grid.push(row)` on `[[1, 2]]` gave length 3, not 2), because
+  `Append To Array` flattens an array argument. The pushed array is now
+  one element, as `Vec::push` adds one; `remove` on an array of arrays
+  likewise removes the row, and `with` and `without` likewise add and
+  remove one row.
+* **`a..=b` counting down** (`for i in 10..=0 step -1`) stopped one short:
+  the stop was always `b + 1`. It is `b - 1` when the step is negative,
+  chosen when the program runs if the step is a variable (a few elements
+  for such a loop).
+* **Literal `{0}`, `{1}` or `{2}` in a string** became a Custom String
+  placeholder: `"a{0}b"` showed `a0b` in the game. The brace is now text.
+* **An argument shown twice in `format!`** (`"{0}|{0}"`) was evaluated at
+  each use, so a random value was drawn twice; it is evaluated once.
+* **A user variable named like an optimiser temporary** (`_hoist9`) shared
+  its name with the temporary, so the game read the two as one variable.
+  The temporary now takes a free name.
+* **`push` and `remove` did not check the element type.**
+  `nums.push("ten")` or `nums.push([1, 2])` on an `Array<Number>`
+  compiled silently; it is now E0313, as the same assignment is.
+* **Functions that call each other many times over** made the compiler
+  run for minutes or hours (25 functions that each call the next twice:
+  checks walked the call tree once per path). Each check now visits a
+  function once, and inlining over 100,000 calls stops with E0501, as
+  such a program could not fit the element limit.
+* **`for x in arr` over a global or player array whose body waits** read
+  the array live, so another rule that changed it during the wait changed
+  which elements the loop visited. The loop now runs over a copy.
+* **Classic Mac line ends (a lone CR).** A `//` comment ran on to the
+  next line feed and swallowed the code after it, in `.ovr` and Workshop text;
+  diagnostics and editor positions treated the file as one line.
 * **`+=` with a string on a number or vector.** `score += "ten"` on a
   `Number` stored a Custom String in it without an error; it is now
   E0479, as `-=` was and as `score = score + "ten"` (E0313) is. `+=`

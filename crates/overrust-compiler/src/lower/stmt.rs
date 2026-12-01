@@ -5,6 +5,36 @@ use overrust_syntax::ast::{
     AssignOp, Block, Else, ExprId as AstExpr, ExprKind, MatchArm, StmtKind,
 };
 
+/// Whether every way through `s` ends in a `return` that runs (one not
+/// `#[disabled]`). A `match` needs a `_` arm: without one a value no arm
+/// names runs none. A `break` or `continue` before the `return` only
+/// happens in a loop, where E0464 already counts every read.
+fn returns(s: &overrust_syntax::ast::Stmt) -> bool {
+    if s.disabled {
+        return false;
+    }
+    let block = |b: &Block| b.stmts.iter().any(returns);
+    match &s.kind {
+        StmtKind::Return(_) => true,
+        StmtKind::Block(b) => block(b),
+        StmtKind::If {
+            then,
+            els: Some(els),
+            ..
+        } => {
+            block(then)
+                && match els {
+                    Else::Block(b) => block(b),
+                    Else::If(s) => returns(s),
+                }
+        }
+        StmtKind::Match { arms, .. } => {
+            arms.iter().any(|a| a.wildcard) && arms.iter().all(|a| block(&a.body))
+        }
+        _ => false,
+    }
+}
+
 /// An assignable location.
 #[derive(Clone, Copy, Debug)]
 pub enum PlaceBase {
@@ -22,6 +52,13 @@ pub struct Nested {
     idx: Vec<ExprId>,
     /// The type at each level: the variable's, then each element's.
     tys: Vec<Type>,
+}
+
+impl Nested {
+    /// The type of the innermost element named (the array a method changes).
+    pub(crate) fn last_ty(&self) -> Type {
+        self.tys.last().copied().unwrap_or(Type::ANY)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -138,7 +175,10 @@ impl<'a> Lowerer<'a> {
             }
             StmtKind::Assign { op, target, value } => self.assign(*op, *target, *value, s.span),
             StmtKind::Expr(e) => self.expr_stmt(*e),
-            StmtKind::If { cond, then, els } => self.if_stmt(*cond, then, els.as_ref()),
+            StmtKind::If { cond, then, els } => {
+                self.if_stmt(*cond, then, els.as_ref());
+                self.returns_on_every_path(s);
+            }
             StmtKind::While { cond, body } => {
                 self.begin_loop();
                 let c = self.loop_cond(*cond);
@@ -175,7 +215,10 @@ impl<'a> Lowerer<'a> {
                 step,
                 body,
             } => self.for_in_variable(*var, *bind, *iter, *step, body),
-            StmtKind::Match { scrutinee, arms } => self.match_stmt(*scrutinee, arms, s.span),
+            StmtKind::Match { scrutinee, arms } => {
+                self.match_stmt(*scrutinee, arms, s.span);
+                self.returns_on_every_path(s);
+            }
             StmtKind::Break | StmtKind::Continue => {
                 let brk = matches!(s.kind, StmtKind::Break);
                 if self.loop_depth == 0 {
@@ -199,13 +242,9 @@ impl<'a> Lowerer<'a> {
             StmtKind::Return(v) if self.fn_exit.is_some() => self.early_return(*v, s.span),
             StmtKind::Return(v) if self.in_subroutine && self.cur_sub.is_some() => {
                 self.sub_return(*v, s.span);
-                // Every call in this block so far is followed by this
-                // `return`: nothing after it runs after them.
-                let exit = self.sub_reads.len();
-                if let Some(f) = self.flow_frames.last_mut() {
-                    for i in f.drain(..) {
-                        self.sub_flow[i].exit = Some(exit);
-                    }
+                // A disabled `return` does not run: what follows it does.
+                if !s.disabled {
+                    self.calls_end_here();
                 }
             }
             StmtKind::Return(v) => {
@@ -223,6 +262,27 @@ impl<'a> Lowerer<'a> {
                 self.block(b);
                 self.pop_scope();
             }
+        }
+    }
+
+    /// For E0464: every call in this block so far, outside loops, is
+    /// followed by the subroutine's `return`; no read lowered after this
+    /// point runs after them.
+    fn calls_end_here(&mut self) {
+        let exit = self.sub_reads.len();
+        if let Some(f) = self.flow_frames.last_mut() {
+            for i in f.drain(..) {
+                self.sub_flow[i].exit = Some(exit);
+            }
+        }
+    }
+
+    /// After an `if` or `match` in a subroutine's own body: when every arm
+    /// returns, the calls before it (and in it) end with it, as after a
+    /// `return` in this block.
+    fn returns_on_every_path(&mut self, s: &overrust_syntax::ast::Stmt) {
+        if self.fn_exit.is_none() && self.in_subroutine && self.cur_sub.is_some() && returns(s) {
+            self.calls_end_here();
         }
     }
 
@@ -304,6 +364,25 @@ impl<'a> Lowerer<'a> {
         self.in_condition = saved;
         self.expect_bool(t, self.span_of(cond));
         c
+    }
+
+    /// The exclusive stop of `..=stop`: one past it in the direction the
+    /// loop counts (`stop + 1` counting up, `stop - 1` counting down).
+    fn inclusive_stop(&mut self, stop: ExprId, step: ExprId) -> ExprId {
+        let one = self.b.num(1.0);
+        let folded = crate::opt::fold_expr(&mut self.b, step);
+        let delta = match self.b.get(folded) {
+            Expr::Num(n) if *n < 0.0 => self.b.num(-1.0),
+            Expr::Num(_) => one,
+            _ => {
+                let zero = self.b.num(0.0);
+                let neg = self.b.num(-1.0);
+                let down = self.b.compare(step, "Lt", zero);
+                self.b.value(self.sp.if_then_else, &[down, neg, one])
+            }
+        };
+        let e = self.b.value(self.sp.add, &[stop, delta]);
+        crate::opt::fold_expr(&mut self.b, e)
     }
 
     /// A range loop's step (1 if none); a constant 0 never ends the loop.
@@ -1089,13 +1168,10 @@ impl<'a> Lowerer<'a> {
                 if !st.is_numeric() || !et.is_numeric() {
                     self.err("E0480", "range bounds must be numbers", iter_e.span);
                 }
-                if *inclusive {
-                    let one = self.b.num(1.0);
-                    let add = self.sp.add;
-                    stop = self.b.value(add, &[stop, one]);
-                    stop = crate::opt::fold_expr(&mut self.b, stop);
-                }
                 let step = self.for_step(step);
+                if *inclusive {
+                    stop = self.inclusive_stop(stop, step);
+                }
                 let l = self.new_local(var.sym, Type::NUMBER);
                 self.bind_at(var, Binding::Local(l), false);
                 // A counting loop need not read its index: no W0108.
@@ -1135,9 +1211,13 @@ impl<'a> Lowerer<'a> {
                 // Evaluate the array once unless it is a plain variable read
                 // that the body cannot change: arrays are values, so the
                 // loop runs over the array as it was when it started.
-                let written = self
-                    .root_sym(iter)
-                    .is_some_and(|sym| self.block_may_write(body, sym));
+                // A global or player variable can also be changed by other
+                // rules while the body waits.
+                let written = self.root_sym(iter).is_some_and(|sym| {
+                    self.block_may_write(body, sym)
+                        || (!matches!(self.lookup(sym), Some(Binding::Local(_)))
+                            && self.block_may_wait(body))
+                });
                 let arr = if crate::opt::is_stable_read(&self.b, arr) && !written {
                     arr
                 } else {
@@ -1247,13 +1327,10 @@ impl<'a> Lowerer<'a> {
         if !st.is_numeric() || !et.is_numeric() {
             self.err("E0480", "range bounds must be numbers", iter_e.span);
         }
-        if inclusive {
-            let one = self.b.num(1.0);
-            let add = self.sp.add;
-            stop = self.b.value(add, &[stop, one]);
-            stop = crate::opt::fold_expr(&mut self.b, stop);
-        }
         let step = self.for_step(step);
+        if inclusive {
+            stop = self.inclusive_stop(stop, step);
+        }
         let body = self.loop_body(body);
         if let Some((player, v)) = target {
             self.emit(Stmt::For {

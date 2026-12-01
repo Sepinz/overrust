@@ -130,6 +130,41 @@ pub struct PackageInfo {
     pub deps: Vec<String>,
 }
 
+/// Finds the dependencies of the program whose root file is the given path:
+/// its packages and the names its own code may use. The command-line tool
+/// supplies it to the editor and debugger servers, which do not resolve
+/// packages themselves.
+pub type PackageSource =
+    std::sync::Arc<dyn Fn(&Path) -> Result<(Vec<PackageInfo>, Vec<String>), String> + Send + Sync>;
+
+/// The stack size for threads that compile or simulate. The parser, the
+/// lowering and the simulator recurse over expressions, so a pathological
+/// program (a chain of 10,000 `||`) needs far more than the 1 MiB main
+/// thread of Windows. The memory is reserved, not used, until it is needed.
+pub const STACK_SIZE: usize = 512 << 20;
+
+/// The name of the file on disk that `path` reaches only by ignoring case
+/// (`helper.ovr` for `Helper.ovr`), if there is one and no exact match.
+fn case_mismatch(path: &Path) -> Option<String> {
+    let want = path.file_name()?.to_str()?;
+    let dir = match path.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
+    let mut other = None;
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let name = e.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name == want {
+            return None;
+        }
+        if name.eq_ignore_ascii_case(want) {
+            other = Some(name.to_string());
+        }
+    }
+    other
+}
+
 pub struct FsLoader;
 
 impl FileLoader for FsLoader {
@@ -612,6 +647,14 @@ fn parse_all(
                     std::io::ErrorKind::NotFound,
                     "a standard module has no `mod` files",
                 ))
+            } else if let Some(actual) = case_mismatch(&path) {
+                // Windows and macOS find `helper.ovr` for `mod Helper;`;
+                // Linux does not. Refuse it everywhere so a program builds
+                // the same on every system.
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("the file is named `{actual}`; the name must match its case"),
+                ))
             } else {
                 loader.load(&path)
             };
@@ -782,7 +825,12 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
             let hs: Vec<_> = worlds
                 .iter()
                 .map(|s| {
-                    sc.spawn(move || overrust_workshop::sim::profile(p, &s.config(PROFILE_TICKS)).1)
+                    std::thread::Builder::new()
+                        .stack_size(STACK_SIZE)
+                        .spawn_scoped(sc, move || {
+                            overrust_workshop::sim::profile(p, &s.config(PROFILE_TICKS)).1
+                        })
+                        .expect("cannot start a simulation thread")
                 })
                 .collect();
             hs.into_iter()

@@ -55,6 +55,17 @@ impl Lowerer<'_> {
         if seen.contains(&fi) {
             return true;
         }
+        // Remembered: a function called from many places would otherwise
+        // be walked once per path to it, twice as often per level.
+        if let Some(&e) = self.emits_memo.borrow().get(&fi) {
+            return e;
+        }
+        let e = self.fn_emits_walk(fi, seen);
+        self.emits_memo.borrow_mut().insert(fi, e);
+        e
+    }
+
+    fn fn_emits_walk(&self, fi: usize, seen: &mut Vec<usize>) -> bool {
         seen.push(fi);
         let Some(f) = self.decl_of(fi) else {
             return true;
@@ -98,6 +109,34 @@ impl Lowerer<'_> {
     fn call_emits(&self, e: AstExpr, seen: &mut Vec<usize>) -> bool {
         self.callee_of(e)
             .is_some_and(|fi| self.fn_emits_in(fi, seen))
+    }
+
+    /// Whether running `b` may wait (`wait`, `wait_until`, a subroutine,
+    /// or a function that does), so that other rules run in between and
+    /// may change any global or player variable.
+    pub(crate) fn block_may_wait(&self, b: &Block) -> bool {
+        let mut seen = Vec::new();
+        self.block_any(b, &mut |l, e| l.expr_waits(e, &mut seen))
+    }
+
+    fn expr_waits(&self, e: AstExpr, seen: &mut Vec<usize>) -> bool {
+        if let Some(fi) = self.callee_of(e) {
+            if seen.contains(&fi) {
+                return false;
+            }
+            seen.push(fi);
+            return self.fns[fi].sub.is_some()
+                || self
+                    .decl_of(fi)
+                    .is_some_and(|f| self.block_any(&f.body, &mut |l, x| l.expr_waits(x, seen)));
+        }
+        match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, .. } => matches!(
+                &self.ast.expr(*callee).kind,
+                ExprKind::Name(i) if matches!(self.name(i.sym), "wait" | "wait_until")
+            ),
+            _ => false,
+        }
     }
 
     /// Whether running `b` may change the variable `sym` names: it assigns
@@ -178,7 +217,7 @@ impl Lowerer<'_> {
                 seen.push(fi);
                 l.fns[fi].sub.is_some()
                     || l.decl_of(fi)
-                        .is_some_and(|f| l.block_writes(&f.body, sym, &mut seen.clone()))
+                        .is_some_and(|f| l.block_writes(&f.body, sym, seen))
             })
         })
     }

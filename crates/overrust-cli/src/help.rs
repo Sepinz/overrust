@@ -59,14 +59,13 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --verbose-syntax      Emit function-call syntax instead of infix
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
-    --no-analysis         Skip the static analysis (W06xx findings) for
-                          `compile` and `check`
+    --no-analysis         Skip the static analysis (W06xx findings)
     --experimental <LIST> Enable optimisations that rely on game behaviour
                           not yet verified in game (comma-separated, or
                           `all`; see `overrust --experimental help`)
     --locked              Fail instead of changing overrust.lock (for CI)
     --offline             Fail instead of fetching packages
-    --color <WHEN>        auto | always | never (default: auto)
+    --color <WHEN>        auto | always | never (default: auto; NO_COLOR turns auto off)
     --message-format <F>  human (default) or json: one JSON object per
                           diagnostic and line on stderr
     -q, --quiet           Suppress warnings
@@ -455,7 +454,15 @@ pub fn command(cmd: &str) -> Option<String> {
         _ => return None,
     };
     let mut s = String::from(text);
-    if build {
+    if build && text == ANALYZE {
+        // `analyze` is the analysis: it has no `--no-analysis`.
+        s.extend(
+            BUILD_OPTIONS
+                .lines()
+                .filter(|l| !l.trim_start().starts_with("--no-analysis"))
+                .map(|l| format!("{l}\n")),
+        );
+    } else if build {
         s.push_str(BUILD_OPTIONS);
     }
     s.push_str("    -h, --help            Show this help\n");

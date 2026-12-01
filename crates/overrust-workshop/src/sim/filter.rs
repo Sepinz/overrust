@@ -4,10 +4,11 @@
 //! player, and the filter is checked before the conditions at every check,
 //! exactly as a condition would be: a player who becomes the filtered hero
 //! (or moves to the filtered team or slot) starts the rule as a condition
-//! turning true would, and one who stops matching stops it from starting
-//! again (a running instance goes on, as it would after a false
-//! condition). That is the hypothesis check A22 measures in game; the
-//! `event-filter` optimisation (O3) relies on it only for rules that
+//! turning true would. One who stops matching ends a running instance at
+//! once, where a false condition lets it go on: seen in game (check A22c,
+//! 2026-12-01: a looping instance ran 0 times under a filter, 13 times
+//! under a condition, in the 1.5 s its bot was another hero). The
+//! `event-filter` optimisation (O3) therefore rewrites only rules that
 //! cannot be running when a player changes (see `docs/optimisation.md`).
 //! Other player events keep the instances of the players matching at the
 //! start (or when they join).

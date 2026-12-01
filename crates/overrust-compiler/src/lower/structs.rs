@@ -1628,6 +1628,7 @@ impl<'a> Lowerer<'a> {
                     let vi = self.cat.enum_(opid).variant("AppendToArray")?;
                     let lit = self.b.literal(opid, vi);
                     for (p, v) in places.iter().zip(vals) {
+                        let v = self.one_element("AppendToArray", p.ty, v);
                         self.modify_place(p, lit, v);
                     }
                 } else {
@@ -1692,10 +1693,13 @@ impl<'a> Lowerer<'a> {
             return false;
         }
         // Rust loops over the array as it was: a body that may change it
-        // gets a copy.
-        let written = self
-            .root_sym(iter)
-            .is_some_and(|sym| self.block_may_write(body, sym));
+        // gets a copy, as does one over a global or player array whose body
+        // waits (other rules may change it then).
+        let written = self.root_sym(iter).is_some_and(|sym| {
+            self.block_may_write(body, sym)
+                || (!matches!(self.lookup(sym), Some(Binding::Local(_) | Binding::Agg(_)))
+                    && self.block_may_wait(body))
+        });
         let mut temps = Vec::new();
         let mut arrs = Vec::with_capacity(leaves.len());
         for l in &leaves {

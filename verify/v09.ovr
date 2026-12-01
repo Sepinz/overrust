@@ -17,7 +17,7 @@
 
 settings {
     main {
-        Description: "OverRust v0.9 behaviour checks. Step out of the spawn room, then wait about 30 seconds for the report."
+        Description: "OverRust v0.9 behaviour checks. Step out of the spawn room, press Interact, then stand still about 40 seconds for the report."
     }
     modes {
         Skirmish {
@@ -171,7 +171,7 @@ rule "A24 re-issue Start Scaling Player every tick" when a24_scale == 1 {
 }
 
 rule "A24 re-issue Start Accelerating every tick" when a24_accel == 1 {
-    start_accelerating(bot2, vector(1, 0, 0), 10, 4, Relative::ToWorld, AccelerationReevaluation::DirectionRateAndMaxSpeed);
+    start_accelerating(host, vector(0, 1, 0), 30, 5, Relative::ToWorld, AccelerationReevaluation::DirectionRateAndMaxSpeed);
     wait(0.016);
     loop_if_condition_is_true();
 }
@@ -213,12 +213,15 @@ rule "OverRust v0.9 behaviour checks" {
     disable_built_in_game_mode_completion();
     create_hud_text(
         visible_to: all_players(),
-        header: "OverRust v0.9 checks: step out of the spawn room to start",
+        header: "OverRust v0.9 checks: step out of the spawn room, then press Interact",
         location: HudLocation::Top,
         header_color: Color::Yellow,
     );
     wait(1);
-    wait_until(!is_in_spawn_room(host_player()), 9999);
+    // Interact, not leaving the spawn room: `Is In Spawn Room` holds during
+    // hero select and is False inside a Skirmish spawn room (sitting of
+    // 2026-12-01), so the checks ran before anyone could see them.
+    wait_until(is_button_held(host_player(), Button::Interact), 9999);
     destroy_all_hud_text();
     create_hud_text(
         visible_to: all_players(),
@@ -295,24 +298,30 @@ rule "OverRust v0.9 behaviour checks" {
     a24_scale = 0;
     stop_scaling_player(bot);
     stop_scaling_player(bot2);
-    wait(0.5);
-    start1 = position_of(bot);
-    start2 = position_of(bot2);
-    start_accelerating(bot, vector(1, 0, 0), 10, 4, Relative::ToWorld, AccelerationReevaluation::DirectionRateAndMaxSpeed);
-    a24_accel = 1;
-    wait(1);
-    s1 = speed_of(bot);
-    s2 = speed_of(bot2);
-    d1 = distance_between(start1, position_of(bot));
-    d2 = distance_between(start2, position_of(bot2));
-    a24_accel = 0;
-    stop_accelerating(bot);
-    stop_accelerating(bot2);
-    report(6, 16, "A24c Start Accelerating re-issued every tick: same speed and distance as once",
-        s1 - s2 < 0.3 && s2 - s1 < 0.3 && d1 - d2 < 0.3 && d2 - d1 < 0.3 && s1 > 0.5,
-        format!("speed once {}   every tick {}   {}", s1, s2, format!("moved {} and {} in 1 s", d1, d2)));
     destroy_dummy_bot(bot_team, 2);
     destroy_dummy_bot(bot_team, 3);
+    // A24c on the host, once and then every tick, one after the other:
+    // dummy bots barely move under Start Accelerating (0.16 m/s in the
+    // sitting of 2026-12-01). Upwards, so no wall is in the way.
+    wait(1);
+    start1 = position_of(host);
+    start_accelerating(host, vector(0, 1, 0), 30, 5, Relative::ToWorld, AccelerationReevaluation::DirectionRateAndMaxSpeed);
+    wait(0.5);
+    s1 = speed_of(host);
+    d1 = distance_between(start1, position_of(host));
+    stop_accelerating(host);
+    wait(3);
+    start2 = position_of(host);
+    a24_accel = 1;
+    wait(0.5);
+    s2 = speed_of(host);
+    d2 = distance_between(start2, position_of(host));
+    a24_accel = 0;
+    stop_accelerating(host);
+    wait(3);
+    report(6, 16, "A24c Start Accelerating re-issued every tick: same speed and distance as once",
+        s1 - s2 < 0.3 && s2 - s1 < 0.3 && d1 - d2 < 0.3 && d2 - d1 < 0.3 && s1 > 0.5,
+        format!("speed once {}   every tick {}   {}", s1, s2, format!("rose {} and {} in 0.5 s", d1, d2)));
 
     stage = 3;
     // A26: four bots, two of them killed; the built-in lists and the
