@@ -1,0 +1,19 @@
+{
+  "name": "overrust-site",
+  "private": true,
+  "description": "The OverRust website: playground, documentation, reference and installers",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "wasm": "cargo build --profile web --target wasm32-wasip1 -p overrust-cli",
+    "build": "node build.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "serve": "node serve.mjs"
+  },
+  "devDependencies": {
+    "marked": "18.3.0"
+  }
+}

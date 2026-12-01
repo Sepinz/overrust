@@ -57,7 +57,18 @@ game, in the same infix form the game itself exports.
 
 ## Install
 
-Download the archive for your platform from the
+Try it first in the browser: the
+[playground](https://sepinz.github.io/overrust/play/) runs this compiler,
+built for WebAssembly, with diagnostics, optimisation reports, tests and
+the simulator, and nothing to install.
+
+```sh
+curl -fsSL https://sepinz.github.io/overrust/install.sh | sh   # Linux, macOS
+irm https://sepinz.github.io/overrust/install.ps1 | iex        # Windows PowerShell
+```
+
+The installers take the newest release, check it against its
+`SHA256SUMS.txt` and put `overrust` on your `PATH`. Or download the archive for your platform from the
 [releases page](https://github.com/Sepinz/overrust/releases), unpack it,
 and put `overrust` (`overrust.exe` on Windows) on your `PATH`. Each
 release also has the VS Code extension for each platform (`.vsix`, with
@@ -120,6 +131,7 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/testing.md](docs/testing.md) | Testing a mode with `overrust test` in the simulator |
 | [docs/overpy.md](docs/overpy.md) | Coming from OverPy |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler design and decisions |
+| [docs/design/website.md](docs/design/website.md) | The website, the WebAssembly playground and the installers |
 | [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What comes after v0.1.0 |
 | [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md) | What v0.1.1 fixes and how it was checked |

@@ -7,6 +7,28 @@ version may change the language.
 
 ## [Unreleased]
 
+### Website and playground
+
+* A website (`site/`, published to GitHub Pages from `main`): a landing
+  page, the documentation, a searchable reference of every action,
+  value, constant and event, and an install page.
+* A playground that runs the `overrust` command line itself, built for
+  WebAssembly (`cargo build --profile web --target wasm32-wasip1`), in
+  the browser: Workshop output as you type with source-line linking,
+  diagnostics, the optimisation report, `#[test]`s, the simulator,
+  analysis, formatting and importing Workshop text. Links hold the code
+  itself; nothing is uploaded. A test runs both builds on the corpus and
+  requires the same output.
+* One-command installers, `install.sh` and `install.ps1`, which check the
+  archive against the release's `SHA256SUMS.txt`.
+* Optimisation runs its profiling on one thread when the platform cannot
+  start one (WebAssembly), with the same results.
+* The playground's compiler has a 16 MiB stack (600 nested inlined calls
+  overflowed the default 1 MiB), and a program nested past what the
+  browser allows (a 5,000-operand condition, 1,000 nested calls) ends
+  with "nested too deeply for the browser" instead of an empty error.
+  The command-line tool compiles such programs.
+
 ## [0.5.0] - Unreleased
 
 Debug programs in source terms, and let AI agents drive the compiler.

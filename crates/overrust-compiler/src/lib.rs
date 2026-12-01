@@ -584,27 +584,43 @@ fn optimize_within_limit(
     ));
 }
 
+/// Profiles `p` in each scenario. The scenarios are independent: with
+/// `threads`, each runs on a thread of its own, and one that cannot get a
+/// thread (WebAssembly has none) runs here instead. The simulator is
+/// deterministic, so the profiles are the same either way.
+fn profile_all(
+    p: &overrust_workshop::Program,
+    worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
+    threads: bool,
+) -> Vec<Profile> {
+    let one = |s: &overrust_workshop::sim::scenario::Scenario| {
+        overrust_workshop::sim::profile(p, &s.config(PROFILE_TICKS)).1
+    };
+    if !threads {
+        return worlds.iter().map(|s| one(s)).collect();
+    }
+    std::thread::scope(|sc| {
+        let hs: Vec<_> = worlds
+            .iter()
+            .map(|&s| {
+                std::thread::Builder::new()
+                    .stack_size(STACK_SIZE)
+                    .spawn_scoped(sc, move || one(s))
+                    .map_err(|_| s)
+            })
+            .collect();
+        hs.into_iter()
+            .map(|h| match h {
+                Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                Err(s) => one(s),
+            })
+            .collect()
+    })
+}
+
 fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     let worlds = opts.scenarios.list();
-    // The scenarios are independent: one thread each.
-    let run = |p: &overrust_workshop::Program| -> Vec<Profile> {
-        std::thread::scope(|sc| {
-            let hs: Vec<_> = worlds
-                .iter()
-                .map(|s| {
-                    std::thread::Builder::new()
-                        .stack_size(STACK_SIZE)
-                        .spawn_scoped(sc, move || {
-                            overrust_workshop::sim::profile(p, &s.config(PROFILE_TICKS)).1
-                        })
-                        .expect("cannot start a simulation thread")
-                })
-                .collect();
-            hs.into_iter()
-                .map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
-                .collect()
-        })
-    };
+    let run = |p: &overrust_workshop::Program| profile_all(p, &worlds, true);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
     if opts.experimental.condition_order {
@@ -637,5 +653,25 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     if opts.experimental.outline {
         let ps = profiles.unwrap_or_else(|| run(prog));
         outline::outline(prog, Some(&envelope(&ps)), opts.goal.rate());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Profiles taken without threads, as on WebAssembly, are the ones
+    /// taken with them.
+    #[test]
+    fn profiles_without_threads_are_the_same() {
+        let src = include_str!("../../../examples/streaks.ovr");
+        let c = compile_str("streaks.ovr", src, Options::default()).0;
+        let mut d = Diagnostics::new();
+        let p = overrust_workshop::parse_workshop(&c.output.unwrap(), 0, &mut d);
+        let worlds = ScenarioSet::default().list();
+        let a = profile_all(&p, &worlds, true);
+        let b = profile_all(&p, &worlds, false);
+        assert_eq!(format!("{a:?}"), format!("{b:?}"));
+        assert!(a.iter().all(|x| !x.counts.is_empty()));
     }
 }
