@@ -119,16 +119,20 @@ every run and sees exactly what its own actions cause:
 * Damage and healing with no source (`null`) change health but fire no
   event, as in the game.
 * `kill(player, killer)`, or damage that leaves no health, fires `Player
-  Died` (with `Attacker` the killer) and, when the killer is another
+  Died` (with `Attacker` the killer, or the player itself when the killer
+  is `null`) and, when the killer is another
   player, `Player Dealt Final Blow` and `Player Earned Elimination` for
   the killer. `resurrect` and `respawn` restore the player.
 * `create_dummy_bot` adds a player, which fires `Player Joined Match` and
   runs the mode's player rules; `destroy_dummy_bot` and
   `destroy_all_dummy_bots` remove it, firing `Player Left Match`. Counts
   such as `number_of_players()` follow.
-* `press_button(p, b)` makes `is_button_held(p, b)` true for the rules of
-  that tick and the next; `start_holding_button` and `stop_holding_button`
-  hold and release it.
+* `start_holding_button` and `stop_holding_button` hold and release a
+  button for `is_button_held`. `press_button` does not make
+  `is_button_held` true (in the game it does not start an
+  `is_button_held` rule, T9).
+* The score actions follow the mode: Skirmish ignores them in the game
+  (T14), while the simulator always applies them.
 * `start_forcing_player_to_be_hero` sets `hero_of`;
   `set_player_score`, `modify_player_score`, `set_team_score` and
   `modify_team_score` set `score_of` and `team_score`.
@@ -162,15 +166,18 @@ game* are the simulator's best reading of the game, not a verified fact.
 | Event values are seen by subroutines the event rule calls | verified in game (A10, 2026-11-29) |
 | A reused bot slot starts with its variables at 0 | verified in game (P1, 2026-11-28) |
 | `Is Dead(p)` is `Not(Is Alive(p))` | verified in game (A9, 2026-11-29) |
-| Damage and healing fire both events with their values (T1 to T3) | awaits the game |
-| `Player Died`, final blow and elimination credit (T4 to T6) | awaits the game; `kill(p, null)` fired no death event on one of two runs of A1 |
-| Joining and leaving (T7, T8) | awaits the game |
-| Buttons, forced heroes, scores (T9 to T11, T14) | awaits the game |
-| An event reaches the rules one tick later (T12) | awaits the game (informational) |
-| A rule busy with a wait does not start again for a second event (T13) | awaits the game |
-| Overkill damage reports the health left (T15) | awaits the game |
-| Healing at full health fires no event (T16) | awaits the game |
-| Two events of one kind in one tick run a rule with no wait twice (T17) | awaits the game |
+| Damage and healing fire both events with their values; `Event Healing` is what was healed (T1 to T3) | verified in game (2026-12-01) |
+| `Player Died`, final blow and elimination credit (T4, T6) | verified in game (2026-12-01) |
+| `kill(p, null)`: `Attacker` is not null, no credit (T5) | seen in game (2026-12-01); the simulator uses the victim, which the next run checks |
+| Joining and leaving (T7, T8) | verified in game (2026-12-01) |
+| Holding buttons, forced heroes (T10, T11) | verified in game (2026-12-01) |
+| `press_button` does not start an `is_button_held` rule (T9) | seen in game (2026-12-01); the simulator now agrees |
+| Score actions (T14) | ignored by the game in Skirmish (2026-12-01); `events.ow` now runs in Team Deathmatch |
+| An event reaches the rules one tick later (T12) | verified in game (0.02 s, 2026-12-01) |
+| A rule busy with a wait does not start again for a second event (T13) | verified in game (2026-12-01) |
+| Overkill damage reports the health left (T15) | verified in game (2026-12-01) |
+| Healing at full health fires no event (T16) | verified in game (2026-12-01) |
+| Two events of one kind in one tick run a rule with no wait twice (T17) | verified in game (2026-12-01) |
 | Movement, abilities, line of sight, objectives, hero stats | not simulated: test these in game |
 
 ## How a test runs

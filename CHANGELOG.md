@@ -73,6 +73,15 @@ It includes every fix of 0.1.1, listed under 0.1.1 below.
   an empty program; it now asks for a file, as `test` does.
 * `simulate`'s message for the simulator's memory bound had a run of
   spaces in the middle.
+* After the in-game run of `verify/events.ow` (2026-12-01): in the test
+  world, `press_button` no longer makes `is_button_held` true (the game's
+  press does not start an `is_button_held` rule, T9), and `kill(p, null)`
+  gives `Player Died` the victim as `Attacker` (the game's is not null,
+  T5). `events.ow` starts when the host presses Interact outside the
+  spawn room (Is In Spawn Room is false in hero select and inside a
+  Skirmish spawn room) and runs in Team Deathmatch (Skirmish ignores
+  score actions, T14); T3 expects what was healed, not what was asked.
+  Twelve rows passed and are recorded in `verify/events-observed.txt`.
 
 ## [0.1.1] - not yet released
 
