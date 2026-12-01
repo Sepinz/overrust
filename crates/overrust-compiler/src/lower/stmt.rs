@@ -183,7 +183,6 @@ impl<'a> Lowerer<'a> {
                 self.begin_loop();
                 let c = self.loop_cond(*cond);
                 let body = self.loop_body(body);
-                self.warn_if_no_wait(&body, s.span);
                 self.emit(Stmt::While {
                     cond: c,
                     body,
@@ -195,7 +194,6 @@ impl<'a> Lowerer<'a> {
                 let c = self.b.bool(true);
                 self.begin_loop();
                 let body = self.loop_body(body);
-                self.warn_if_no_wait(&body, s.span);
                 self.emit(Stmt::While {
                     cond: c,
                     body,
@@ -399,14 +397,6 @@ impl<'a> Lowerer<'a> {
                 .with_help("use `loop { }` for a loop that runs until `break`");
         }
         e
-    }
-
-    fn warn_if_no_wait(&mut self, body: &[Stmt], span: Span) {
-        if !crate::opt::contains_wait(self.sp, body) {
-            self.warn("W0101", "loop body never waits", span)
-                .with_note("a Workshop loop that runs many iterations without `wait()` can crash the server")
-                .with_help("add `wait(0.016)` if the loop may iterate more than a few hundred times");
-        }
     }
 
     fn let_stmt(

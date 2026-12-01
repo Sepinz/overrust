@@ -4,7 +4,10 @@ Editor support for [OverRust](../../README.md), the Rust-inspired language
 for the Overwatch Workshop.
 
 * **Diagnostics as you type**, the same ones `overrust check` prints, with
-  quick fixes for misspelt names.
+  quick fixes for misspelt names. The static analysis's findings (W06xx:
+  loops that never wait, recursion, leaked texts and effects, races
+  across waits...) appear too; heuristic ones are faint hints, not
+  problems.
 * **Hover** for types, signatures, doc comments and the Workshop name of
   every action and value.
 * **Go to definition, find references, highlights and rename** across the
@@ -18,8 +21,9 @@ for the Overwatch Workshop.
 * **Commands:** *Compile and Copy Workshop Code* (`Ctrl+Shift+B`, or the
   button in the editor title) puts the compiled program on the clipboard,
   ready for *Paste Rule Set* in the game. *Show Cost Profile*,
-  *Simulate*, *Run Tests* and *Explain Optimisation* show `overrust
-  cost`, `simulate`, `test` and `explain` for the file.
+  *Simulate*, *Run Tests*, *Explain Optimisation* and *Analyze* show
+  `overrust cost`, `simulate`, `test`, `explain` and `analyze --all
+  --simulate` for the file.
 
 **OverPy projects** (`.opy`) get OverRust's diagnostics as you type too,
 and the three commands work on them. Open any file of the project: a

@@ -568,7 +568,12 @@ impl<W: Write> Server<W> {
             overpy::compile(&mut sm, root, Path::new(&root_name), &mut load, &mut d);
             d
         } else {
-            compile(&mut sm, root, &overlay, Options::default()).diags
+            // Heuristic findings too: the editor shows them as hints.
+            let o = Options {
+                analysis: overrust_compiler::analysis::Level::All,
+                ..Options::default()
+            };
+            compile(&mut sm, root, &overlay, o).diags
         };
         let mut by_file: HashMap<String, Vec<Json>> = sm
             .files()
@@ -632,21 +637,33 @@ impl<W: Write> Server<W> {
                 ]))
             })
             .collect();
-        let severity: u32 = match d.severity {
-            Severity::Error => 1,
-            Severity::Warning => 2,
-            Severity::Note => 3,
+        // A heuristic analysis finding is a hint: shown faintly, not listed
+        // among the problems.
+        let severity: u32 = match (d.severity, d.confidence) {
+            (Severity::Error, _) => 1,
+            (Severity::Warning, _) => 2,
+            (Severity::Note, Some("heuristic")) => 4,
+            (Severity::Note, _) => 3,
         };
+        let mut fields = vec![
+            ("range", range),
+            ("severity", severity.into()),
+            ("code", d.code.into()),
+            ("source", "overrust".into()),
+            ("message", message.into()),
+            ("relatedInformation", Json::Arr(related)),
+        ];
+        if let Some(c) = d.confidence {
+            fields.push(("data", obj([("confidence", c.into())])));
+        }
         Some((
             file,
-            obj([
-                ("range", range),
-                ("severity", severity.into()),
-                ("code", d.code.into()),
-                ("source", "overrust".into()),
-                ("message", message.into()),
-                ("relatedInformation", Json::Arr(related)),
-            ]),
+            Json::Obj(
+                fields
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), v))
+                    .collect(),
+            ),
         ))
     }
 

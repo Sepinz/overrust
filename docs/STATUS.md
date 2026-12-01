@@ -1,11 +1,31 @@
 # Status
 
-_Last updated: 2026-11-30, for v0.3.0. Qualified on `feat/v0.3` but not
-released: the in-game event and call checks are pending, see "Needs
-in-game verification"._
+_Last updated: 2026-11-30, for v0.4.0. Qualified locally on `feat/v0.4`
+but not released: the in-game event, call and limit checks are pending,
+see "Needs in-game verification"._
 
 ## Working
 
+* New in v0.4 (details in the [qualification report](qualification/v0.4.0.md)):
+  * **Static analysis of the program the game runs** (after
+    optimisation): loops that can run forever without waiting, heavy
+    stretches between waits, recursion without a wait, event feedback,
+    texts and effects never destroyed, too many texts at the start,
+    arrays that only grow, values another rule changes during a wait,
+    rules that never run, and more (W0601 to W0614). Each finding says
+    how sure it is: proven, possible or heuristic
+    ([diagnostics.md](diagnostics.md#static-analysis), the
+    [design note](design/v0.4-static-analysis.md)).
+  * **`overrust analyze`**, with `--all`, `--deny LEVEL` for CI,
+    `--simulate` (W0650 to W0653 from simulated games) and the heaviest
+    stretches of work between waits. `compile`, `check` and the editor
+    show the proven and possible findings; the editor shows heuristic
+    ones as hints. `#[allow(W06xx)]` silences a code in a rule or
+    function.
+  * `text_count()`, `entity_count()` and the modification counts follow
+    what create and destroy actions do, in `simulate` and `test`.
+  * The limits the analysis uses (128 texts, 1,000 array elements) are
+    community figures until `verify/limits.ow` has run in game.
 * New in v0.3 (details in the [qualification report](qualification/v0.3.0.md)):
   * **Subroutine parameters and results**, with recursion where it is
     correct without a call stack (E0464 otherwise). See
@@ -295,6 +315,14 @@ Binary size: about 2.1 MB on Windows (`lto = "fat"`, `strip`), of which the lang
 
 ## Needs in-game verification (human)
 
+New in 0.4: the limit verification mode, `verify/limits.ow`
+(instructions in `verify/README.md`). L1 measures how many HUD texts
+exist after creating 200 (the analysis uses the community figure of
+128), L4 how many elements an array keeps of 1,100 (1,000). L2 and L3
+check what `Text Count` and `Entity Count` count, L5 that a leaving
+bot's looping rule stops, L6 that a text only it saw stays. Results go in
+`verify/limits-observed.txt`.
+
 New in 0.3: the call verification mode, `verify/calls.ow` (instructions
 in `verify/README.md`). It checks what the subroutine calling convention
 assumes beyond checks E6, A10 and Q3: a waiting subroutine holds up its
@@ -422,6 +450,21 @@ on either.
 
 ## Known limitations
 
+* The static analysis is a model of the program, not of the game. A
+  loop's exit that depends on game state is "possible", not proven; a
+  heavy stretch (W0602) is measured in simulated work units, which are
+  not priced as server load until the heavier calibration runs; the
+  128-text and 1,000-element limits are community figures (L1, L4).
+  Event values read after a wait (W0610) are checked in the rule's own
+  actions, not in subroutines it calls.
+* The default analysis costs about 1.8 ms per compile on 1,000 rules
+  (7% end to end), over the 3% the design aimed for. `--no-analysis`
+  skips it. Code inlined from a function into several rules gives one
+  finding, which names none of the rules. Conditional recursion is found
+  only in simulated games (W0653).
+* `overrust load` from the roadmap was not built: `overrust cost` already
+  reports the work per scenario, and pricing it as server load waits for
+  the calibration.
 * Subroutine parameters are variables of the subroutine, not of each
   call: recursion that needs a value after its own call is an error
   (E0464), and two rules running a subroutine that waits share its

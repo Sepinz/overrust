@@ -157,6 +157,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
 | E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`, a function `#[subroutine]` and `#[disabled]`, a rule `#[disabled]`. |
+| E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`): `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
 | W0510 | an unknown name in `settings`: a section, game mode, map, hero or extension the game does not know. Names are compared without case; the help suggests the nearest. Setting keys and values are not checked. |
@@ -246,7 +247,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 
 | Code | Message |
 |---|---|
-| W0101 | loop body never waits |
+| W0101 | retired in v0.4: W0601 and W0602 replace it |
 | W0102 | unused value |
 | W0103 | expression statement has no effect |
 | W0104 | unreachable match arms after `_` |
@@ -256,6 +257,51 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0108 | unused variable: a `let` that is never read. Name it `_x` to silence it. |
 | W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
 | W0119 | too many warnings; stopped reporting after 1000 |
+
+## Static analysis
+
+The analysis looks at the program the game will run (after optimisation)
+and says how sure it is of each finding. `compile`, `check` and the
+editor show the proven and possible ones; `overrust analyze` shows them
+all with the evidence, and the summary of the heaviest stretches of work
+between waits. In JSON each one has a `"confidence"`.
+
+| Confidence | Meaning | Shown by |
+|---|---|---|
+| proven | happens on every run that reaches the code, under the Workshop semantics OverRust models | everywhere, as a warning |
+| simulated | happened in a simulated game | `analyze --simulate` |
+| possible | happens on some runs, depending on the game | everywhere, as a warning |
+| heuristic | a pattern that is often a problem in practice, not a fact about this program | `analyze --all`; the editor as a faint hint |
+
+`#[allow(W0605)]` on a rule or function silences codes inside it (E0117
+if a code is not one of these). `analyze --deny possible` exits 1 when a
+finding is possible or surer, for CI.
+
+| Code | Problem | Confidence |
+|---|---|---|
+| W0601 | a loop can run forever without waiting: the server closes the instance | proven when a wait-free cycle has no exit, or its only exit is tested at its head on values nothing in it changes (once the body runs, it runs forever); possible when such an exit is tested further in, so the loop may end on its first pass, or a call or `Wait Until` in it may wait; heuristic when the exit depends on what the loop changes. `Loop If Condition Is False` and `Abort If Condition Is True` count the rule's conditions as true when nothing in the rule can wait or change them |
+| W0602 | more work between two waits than the budget (2,000 work units: an action is 1, a value 0.25, a loop counted by its trip count, a loop over players once per player; `--tick-budget`) | heuristic |
+| W0603 | subroutines call each other in a cycle with no wait on it | proven when every path round it calls. Conditional recursion is not reported statically: `analyze --simulate` finds it when a scenario recurses too deep (W0653) |
+| W0604 | a rule's actions fire its own event, directly or through other rules | possible |
+| W0605 | texts, effects, icons, modifications, health pools or assists created repeatedly and never destroyed | proven when it runs on every pass of a loop that never ends, with no destroy of that kind anywhere and a constant duration; possible in a rule that runs more than once; heuristic when a condition the loop changes guards it (`if !made { ...; made = true; }`) |
+| W0606 | more than 128 texts created by what runs once at the start | proven when every run creates them (a loop that can be left early counts one); possible when the program destroys texts, or adds up branches of which only one runs |
+| W0607 | an array that only grows | proven when it is appended on every pass of a loop that never ends; possible in a rule that runs repeatedly; heuristic when a condition in the rule reads the array (`if log.len() < 10`) or the loop guards the append |
+| W0608 | a variable written before a wait and read after it, which another rule (or another player's run) can change meanwhile | heuristic |
+| W0609 | a rule whose conditions can never all hold | proven |
+| W0610 | an event value naming the other player (`attacker()` in a damage or death rule, `healer()`, `victim()`, `healee()`) read after a wait: that player may have left | heuristic |
+| W0611 | a wait in a damage or healing event rule: events arriving meanwhile are dropped | possible |
+| W0612 | `Start Rule` restarting a subroutine that waits, from a place that repeats | heuristic |
+| W0613 | more than 400 rule conditions checked from the first tick | heuristic |
+| W0614 | a `For` loop whose variable a chase action names: the game does not run it | possible |
+| W0650 | a simulated tick hit the action limit (a loop that does not wait) | simulated |
+| W0651 | more than 128 texts at once, or entities that kept growing, in a simulated game | simulated |
+| W0652 | an array past 1,000 elements in a simulated game | simulated |
+| W0653 | calls nested deeper than the simulator allows | simulated |
+
+The limits behind W0606, W0651 and W0652 (128 texts, 1,000 array
+elements) are community figures; `verify/limits.ow` measures them in
+game. W0602's budget is not a measured server limit: it marks a stretch
+worth a look, and `overrust cost` shows where the work goes.
 
 ## Notes on selected codes
 
@@ -286,5 +332,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 * **E0501**: the element count uses the cost model in
   `crates/overrust-workshop/src/count.rs`, which matched the editor's count on every calibration paste.
   `overrust stats` lists the heaviest rules.
-* **W0101**: a Workshop loop that iterates many times without waiting
-  can trip the server's instruction limit and crash the lobby.
+* **W0601**: a Workshop loop that iterates many times without waiting
+  can trip the server's instruction limit and crash the lobby. A loop
+  whose trip count is known (a `for` over constant bounds) is not
+  reported; its work counts towards W0602 instead.

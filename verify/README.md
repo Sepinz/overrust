@@ -17,6 +17,8 @@ know anything about the Workshop.
 | `events-observed.txt` | What the game showed for `events.ow`. |
 | `calls.ow` | Call checks C1 to C6, from `calls.ovr` (v0.3): what subroutine parameters, results and recursion assume. All passed on 2026-12-01, and C6 reached 1,001 levels; see [Call checks](#call-checks-callsow). |
 | `calls-observed.txt` | What the game showed for `calls.ow`. |
+| `limits.ow` | Limit checks L1 to L6, from `limits.ovr` (v0.4): the text and array limits and the counts the static analysis and `overrust test` rely on. Passed on 2026-12-01: the game keeps 128 texts and 1,000 array elements; see [Limit checks](#limit-checks-limitsow). |
+| `limits-observed.txt` | What the game showed for `limits.ow`. |
 
 A test keeps the `.ow` files in sync with their sources, so they are
 always current.
@@ -34,6 +36,7 @@ order. Each is explained below; only the first needs you to play.
 | 4 | `runtime/runtime.ow` | start, stand still about 2 minutes | a screenshot |
 | 5 | `events.ow` | start, step out of spawn, press Interact, wait 30 s | a screenshot |
 | 6 | `calls.ow` | start, wait 15 s (no need to move) | a screenshot |
+| 7 | `limits.ow` | start, wait 20 s (no need to move) | a screenshot |
 
 Steps 1 to 4 were done on 2026-11-29 (results in `observed.txt` and
 `docs/STATUS.md`). The calibration matched the cost model exactly; the
@@ -41,6 +44,31 @@ server-load run was too noisy to read most constructs. To paste
 `lone-else.ow` or a calibration file through Settings (rather than the
 Workshop editor), put the `settings { ... }` block of `verify.ow` in front
 of it: the import button appears only for text with settings.
+
+## Limit checks (`limits.ow`)
+
+Paste and start it as `verify.ow` (steps below) and wait about 20
+seconds; you need not move. An Ana bot joins the other team for a moment
+and leaves. The top line shows `N passed  N failed`, a report code and
+the stage; stage 99 means it finished. Send a screenshot with every row,
+both sides of the screen. Each row measures a difference, so the report's
+own texts do not count.
+
+| Row | The simulator predicts |
+|---|---|
+| L1 | (INFO) how many HUD texts exist after creating 200, and how many of the 200 creations got a new id. The game kept 128, with 128 new ids, on 2026-12-01; the analysis (W0606, W0651) and the simulator use 128 |
+| L2 | `Text Count` goes up by one for each of a HUD text, an in-world text, a progress bar HUD text and a progress bar in-world text: 1, 2, 3, 4 |
+| L3 | `Entity Count` goes up for an effect, a beam effect and an icon, not for a HUD text: 1, 2, 3, 3 |
+| L4 | (INFO) how many elements an array keeps of 1,100 appended. The game kept 1,000 on 2026-12-01; the analysis (W0607, W0652) and the simulator use 1,000 |
+| L5 | a looping rule of a dummy bot stops when the bot leaves: its counter stays the same afterwards |
+| L6 | a HUD text only a bot sees stays after the bot leaves: 1 before, 1 after |
+
+L1 and L4 decide the limits the warnings use: a different number goes
+into `analysis` (TEXT_LIMIT, ARRAY_LIMIT) and the simulator. A FAIL in L2
+or L3 means `text_count()` or `entity_count()` in tests counts the wrong
+kinds. A FAIL in L5 would mean a leaving player's rules go on, and W0610
+should report the event player too. A FAIL in L6 means the game removes
+such texts, which W0605 would then over-report for bots.
 
 ## Call checks (`calls.ow`)
 

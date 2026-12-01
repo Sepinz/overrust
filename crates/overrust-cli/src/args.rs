@@ -4,6 +4,9 @@ use crate::help::{self, USAGE};
 use overrust_compiler::Options;
 use std::path::PathBuf;
 
+/// How long `analyze --simulate` runs each scenario without `--seconds`.
+pub(crate) const ANALYZE_SECONDS: f64 = 60.0;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Command {
     Compile,
@@ -13,6 +16,7 @@ pub(crate) enum Command {
     Cost,
     Explain,
     Test,
+    Analyze,
 }
 
 impl Command {
@@ -25,6 +29,7 @@ impl Command {
             Command::Cost => "cost",
             Command::Explain => "explain",
             Command::Test => "test",
+            Command::Analyze => "analyze",
         }
     }
 }
@@ -52,6 +57,8 @@ pub(crate) struct Args {
     pub(crate) ignored: bool,
     /// `--junit FILE`: also write a JUnit XML report.
     pub(crate) junit: Option<PathBuf>,
+    /// `--deny LEVEL`: `analyze` fails on a finding this sure or surer.
+    pub(crate) deny: Option<overrust_workshop::analysis::Confidence>,
 }
 
 #[derive(Debug)]
@@ -226,6 +233,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut seed = None;
     let mut ignored = false;
     let mut junit = None;
+    let mut deny = None;
+    let mut simulate = false;
+    let mut seconds_set = false;
     let mut help = false;
     // Options only some commands take, kept to report on the others.
     let mut only: Vec<(&str, &[Command])> = Vec::new();
@@ -286,9 +296,15 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     .ok()
                     .filter(|s| *s > 0.0 && s.is_finite())
                     .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
+                seconds_set = true;
                 only.push((
                     "--seconds",
-                    &[Command::Simulate, Command::Cost, Command::Test],
+                    &[
+                        Command::Simulate,
+                        Command::Cost,
+                        Command::Test,
+                        Command::Analyze,
+                    ],
                 ));
             }
             "--test" => {
@@ -324,6 +340,38 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 let o = it.next().ok_or("`--junit` needs a file name")?;
                 junit = Some(PathBuf::from(o));
                 only.push(("--junit", &[Command::Test]));
+            }
+            "--simulate" => {
+                simulate = true;
+                only.push(("--simulate", &[Command::Analyze]));
+            }
+            "--no-analysis" => {
+                opts.analysis = overrust_compiler::analysis::Level::Off;
+                only.push(("--no-analysis", &[Command::Compile, Command::Check]));
+            }
+            "--all" => {
+                opts.analysis = overrust_compiler::analysis::Level::All;
+                only.push(("--all", &[Command::Analyze]));
+            }
+            "--deny" => {
+                let v = it
+                    .next()
+                    .ok_or("`--deny` needs proven, possible or heuristic")?;
+                deny = Some(
+                    overrust_workshop::analysis::Confidence::parse(&v).ok_or_else(|| {
+                        format!("`--deny` takes proven, possible or heuristic, not `{v}`")
+                    })?,
+                );
+                only.push(("--deny", &[Command::Analyze]));
+            }
+            "--tick-budget" => {
+                let v = it.next().ok_or("`--tick-budget` needs a number")?;
+                opts.tick_budget = v
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|s| *s > 0.0 && s.is_finite())
+                    .ok_or_else(|| format!("`--tick-budget` needs a positive number, not `{v}`"))?;
+                only.push(("--tick-budget", &[Command::Analyze, Command::Check]));
             }
             "--experimental" => {
                 let list = it
@@ -364,6 +412,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                     "cost" => Command::Cost,
                     "explain" => Command::Explain,
                     "test" => Command::Test,
+                    "analyze" | "analyse" => Command::Analyze,
                     other => {
                         return Err(format!("unknown command `{other}` (try `overrust --help`)"));
                     }
@@ -387,6 +436,19 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         ));
     }
     let input = input.ok_or_else(|| format!("`{}` needs a file (or `-` for stdin)", cmd.name()))?;
+    if cmd == Command::Analyze {
+        opts.stretches = true;
+        if !seconds_set {
+            // Leaks need time to show.
+            seconds = ANALYZE_SECONDS;
+        }
+        if simulate {
+            opts.simulate = Some(overrust_workshop::analysis::Simulate {
+                ticks: (seconds / overrust_workshop::sim::TICK).ceil() as u32,
+                scenarios: opts.scenarios,
+            });
+        }
+    }
     Ok(Parsed::Run(Args {
         cmd,
         input,
@@ -402,6 +464,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         seed,
         ignored,
         junit,
+        deny,
     }))
 }
 
@@ -416,4 +479,28 @@ fn passes_help() -> String {
          `overrust explain` shows what each one saves.\n",
     );
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(a: &[&str]) -> Result<Parsed, String> {
+        parse_args(a.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn no_analysis_turns_the_analysis_off_for_compile_and_check() {
+        for cmd in ["compile", "check"] {
+            let Ok(Parsed::Run(a)) = run(&[cmd, "x.ovr", "--no-analysis"]) else {
+                panic!("{cmd} --no-analysis");
+            };
+            assert!(a.opts.analysis == overrust_compiler::analysis::Level::Off);
+        }
+        let Ok(Parsed::Run(a)) = run(&["compile", "x.ovr"]) else {
+            panic!("compile");
+        };
+        assert!(a.opts.analysis != overrust_compiler::analysis::Level::Off);
+        assert!(run(&["analyze", "x.ovr", "--no-analysis"]).is_err());
+    }
 }

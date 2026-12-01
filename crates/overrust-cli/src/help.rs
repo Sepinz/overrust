@@ -16,6 +16,7 @@ COMMANDS:
     cost      Profile elements, simulated work and server load
     explain   Show what optimisation saved or spent on each source line
     test      Run the program's #[test] functions in the simulator
+    analyze   Find infinite loops, leaks, races and other server hazards
     fmt       Format source files
     decompile Turn Workshop text (as copied from the game) into OverRust
     migrate   Translate an OverPy project into OverRust
@@ -46,6 +47,8 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --verbose-syntax      Emit function-call syntax instead of infix
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
+    --no-analysis         Skip the static analysis (W06xx findings) for
+                          `compile` and `check`
     --experimental <LIST> Enable optimisations that rely on game behaviour
                           not yet verified in game (comma-separated, or
                           `all`; see `overrust --experimental help`)
@@ -122,6 +125,42 @@ Compiles FILE and reports its diagnostics, writing nothing else. The exit
 status is 1 when there is an error.
 
 OPTIONS:
+";
+
+const ANALYZE: &str = "overrust analyze <FILE> [--all] [--simulate] [--deny LEVEL] [OPTIONS]
+
+Compiles FILE and reports what the static analysis finds in the program
+the game would run: loops that never wait (W0601), heavy ticks (W0602),
+recursion (W0603), event feedback (W0604), entities never removed
+(W0605), too many texts (W0606), arrays that only grow (W0607), values
+another rule changes during a wait (W0608), rules that never run (W0609)
+and more (see docs/diagnostics.md). Each finding says how sure it is:
+
+    proven     happens whenever that code runs
+    simulated  happened in a simulated game (only with --simulate)
+    possible   happens in some runs, depending on the game
+    heuristic  a pattern that is often a problem (only with --all)
+
+With --simulate it also plays the program in the simulator's scenarios
+and reports what happened there: a tick that never ended (W0650), texts
+past the game's limit or entities that kept growing (W0651), arrays past
+1000 elements (W0652) and calls nested too deep (W0653).
+
+Then it lists the heaviest stretches of work between waits. `check` and
+`compile` report the proven and possible findings too.
+`#[allow(W06xx)]` on a rule or function silences a code inside it.
+
+The exit status is 1 when there is an error, or a finding as sure as the
+--deny level or surer.
+
+OPTIONS:
+    --all                 Report heuristic findings too
+    --simulate            Also play the program in simulated games
+    --seconds <N>         How long each simulated game runs (default 60)
+    --deny <LEVEL>        Fail on findings this sure or surer: proven,
+                          simulated, possible or heuristic
+    --tick-budget <N>     Work units one tick may do before W0602 (default
+                          2000; an action is 1, a value 0.25)
 ";
 
 const STATS: &str = "\
@@ -220,6 +259,7 @@ pub fn command(cmd: &str) -> Option<String> {
         "cost" => (COST, true),
         "explain" => (EXPLAIN, true),
         "test" => (TEST, true),
+        "analyze" | "analyse" => (ANALYZE, true),
         "fmt" => (FMT, false),
         "decompile" => (DECOMPILE, false),
         "migrate" => (MIGRATE, false),
@@ -257,7 +297,7 @@ mod tests {
                 assert!(h.starts_with(&format!("overrust {name}")), "{name}");
             }
         }
-        assert_eq!(n, 12);
+        assert_eq!(n, 13);
         assert!(command("nope").is_none());
     }
 }

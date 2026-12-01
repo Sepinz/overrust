@@ -571,9 +571,8 @@ impl<'p> Sim<'p> {
         if self.script.on {
             self.script_action(id, &vals);
         }
-        if let Some(k) = self.creates.get(id.0 as usize).copied().flatten() {
-            self.created[usize::from(k)] += 1;
-        }
+        let at = self.here();
+        self.live.apply(id, &vals, at);
         if self.effects.len() >= super::MAX_EFFECTS {
             self.stop = Some(Stop::ResourceLimit { tick: self.tick });
             return Next::Abort;
@@ -582,7 +581,7 @@ impl<'p> Sim<'p> {
             tick: self.tick,
             action: id,
             args: vals,
-            at: self.here(),
+            at,
         });
         Next::Go(pc + 1)
     }

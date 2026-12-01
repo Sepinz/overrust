@@ -4,6 +4,7 @@
 //! optimise → allocate variables → count elements → emit Workshop text.
 
 pub mod alloc;
+pub mod analysis;
 pub mod condorder;
 pub mod decompile;
 pub mod defaults;
@@ -51,6 +52,16 @@ pub struct Options {
     /// The default passes that run when `optimize` is set (`--no-opt=NAME`
     /// turns one off).
     pub passes: passes::Passes,
+    /// Which static-analysis findings to report.
+    pub analysis: analysis::Level,
+    /// The work a rule may do between two waits before W0602.
+    pub tick_budget: f64,
+    /// Also run the program in simulated games for the analysis
+    /// (`analyze --simulate`: W0650-W0653).
+    pub simulate: Option<overrust_workshop::analysis::Simulate>,
+    /// Measure each rule's heaviest stretch of work between waits
+    /// (`Compilation::analysis`), as `analyze` lists them.
+    pub stretches: bool,
     /// Gives every local a Workshop variable of its own, with no sharing
     /// between locals or rules. A testing aid: a program must behave the
     /// same either way, which checks the live ranges slot sharing relies
@@ -69,6 +80,10 @@ impl Default for Options {
             scenarios: ScenarioSet::default(),
             test: None,
             passes: passes::Passes::default(),
+            analysis: analysis::Level::default(),
+            tick_budget: overrust_workshop::analysis::DEFAULT_TICK_BUDGET,
+            simulate: None,
+            stretches: false,
             isolate_locals: false,
         }
     }
@@ -140,6 +155,8 @@ pub struct Compilation {
     pub origins: Vec<Origin>,
     /// The program's `#[test]` functions in source order.
     pub tests: Vec<lower::TestInfo>,
+    /// What the static analysis looked at.
+    pub analysis: analysis::Summary,
 }
 
 const HEAVIEST: usize = 10;
@@ -234,6 +251,7 @@ pub fn compile(
             lines: Vec::new(),
             origins: Vec::new(),
             tests: Vec::new(),
+            analysis: analysis::Summary::default(),
         }
     };
     if diags.has_errors() {
@@ -279,6 +297,28 @@ pub fn compile(
     }
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
+    let declared = |list: &[lower::VarInfo]| {
+        let mut v = vec![false; lower::MAX_VARS];
+        for g in list {
+            if let Some(x) = v.get_mut(usize::from(g.idx.0)) {
+                *x = true;
+            }
+        }
+        v
+    };
+    let summary = analysis::run(
+        &prog,
+        analysis::Input {
+            level: opts.analysis,
+            tick_budget: opts.tick_budget,
+            simulate: opts.simulate,
+            user_globals: Some(declared(&lowered.globals)),
+            user_players: Some(declared(&lowered.players)),
+            allows: &lowered.allows,
+            stretches: opts.stretches,
+        },
+        &mut diags,
+    );
     let counts = count(&prog);
     fill_element_count(&mut prog, counts.elements);
     if counts.elements > ELEMENT_LIMIT {
@@ -316,6 +356,7 @@ pub fn compile(
         lines,
         origins: std::mem::take(&mut prog.origins),
         tests,
+        analysis: summary,
     }
 }
 
@@ -435,6 +476,19 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         optimize_within_limit(&mut prog, &opts, &mut diags);
     }
     prog.omit_trailing_end = !opts.portable;
+    let summary = analysis::run(
+        &prog,
+        analysis::Input {
+            level: opts.analysis,
+            tick_budget: opts.tick_budget,
+            simulate: opts.simulate,
+            user_globals: None,
+            user_players: None,
+            allows: &[],
+            stretches: opts.stretches,
+        },
+        &mut diags,
+    );
     let counts = count(&prog);
     if counts.elements > ELEMENT_LIMIT {
         diags.push(Diagnostic::error(
@@ -467,6 +521,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         lines,
         origins: std::mem::take(&mut prog.origins),
         tests: Vec::new(),
+        analysis: summary,
     }
 }
 
