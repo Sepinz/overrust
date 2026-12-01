@@ -15,7 +15,7 @@ know anything about the Workshop.
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
 | `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Awaits its first run; see [Event checks](#event-checks-eventsow). |
 | `events-observed.txt` | What the game showed for `events.ow`. Empty until the first run. |
-| `calls.ow` | Call checks C1 to C6, from `calls.ovr` (v0.3): what subroutine parameters, results and recursion assume. Awaits its first run; see [Call checks](#call-checks-callsow). |
+| `calls.ow` | Call checks C1 to C6, from `calls.ovr` (v0.3): what subroutine parameters, results and recursion assume. All passed on 2026-12-01, and C6 reached 1,001 levels; see [Call checks](#call-checks-callsow). |
 | `calls-observed.txt` | What the game showed for `calls.ow`. Empty until the first run. |
 
 A test keeps the `.ow` files in sync with their sources, so they are
@@ -58,7 +58,7 @@ screen.
 | C3 | a subroutine can call itself 10 levels deep |
 | C4 | and 50 levels deep |
 | C5 | a second rule calling a waiting subroutine overwrites the first call's parameter: both calls read 2 |
-| C6 | (INFO) how deep 1,000 nested calls got: the number on the right. The simulator stops a program at 64 |
+| C6 | (INFO) how deep 1,000 nested calls got: the number on the right. The game reached 1,001 (2026-12-01); the simulator stops a program at 10,000 |
 
 A FAIL in C1 to C4 means the calling convention is wrong in game for
 that case, and the matching feature must be turned off until it is

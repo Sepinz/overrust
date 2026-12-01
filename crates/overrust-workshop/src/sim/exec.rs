@@ -270,7 +270,10 @@ pub(crate) enum Turn {
     Done,
 }
 
-const MAX_CALL_DEPTH: usize = 64;
+/// The game nests at least 1,001 calls (check C6, 2026-12-01); its own
+/// limit, if any, is above that. The simulator stops runaway recursion
+/// here.
+const MAX_CALL_DEPTH: usize = 10_000;
 
 impl<'p> Sim<'p> {
     /// Runs a thread until it waits or finishes.

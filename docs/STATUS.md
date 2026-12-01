@@ -407,8 +407,8 @@ on either.
 * Subroutine parameters are variables of the subroutine, not of each
   call: recursion that needs a value after its own call is an error
   (E0464), and two rules running a subroutine that waits share its
-  parameters (W0109). The game's call depth limit is not known yet
-  (check C6); the simulator stops a program at 64 nested calls.
+  parameters (W0109). The game nests at least 1,001 calls (check
+  C6, 2026-12-01); the simulator stops a program at 10,000.
 * Structs are one Workshop variable per field, so their fields count
   towards the 128-variable limits. Arrays of structs support `push`,
   `remove_at`, `len`, indexing and `for`; other array methods are errors

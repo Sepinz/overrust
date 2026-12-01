@@ -88,6 +88,10 @@ neither compile to the same Workshop text as with 0.2.0.
 
 ### Fixed after qualification
 
+* **The simulator stopped a program at 64 nested calls.** The game ran
+  1,001 (check C6, 2026-12-01; C1 to C5 passed); the simulator now stops
+  runaway recursion at 10,000.
+
 * **A `#[disabled] return` counted as a return for E0464.** The game
   skips a disabled action, so the reads after it run after the recursive
   call: `f(n - 1); #[disabled] return; ... out.push(n)` compiled and
