@@ -221,7 +221,9 @@ def main_rule(planned: list[Planned], opts: Options) -> str:
     a += [f"For Global Variable(dk, 0, {n}, 1);", "Global.hid[Global.dk] = -1;", "Global.nv[Global.dk] = 0;",
           "End;",
           "Global.phase = 0;", "Global.left = -1;", "Call Subroutine(top);",
-          "Wait Until(Is Alive(Host Player) && !Is In Spawn Room(Host Player), 99999);",
+          # Has Spawned: rules run during hero select, where the host may count
+          # as alive and outside a spawn room (sitting of 2026-12-01).
+          "Wait Until(Has Spawned(Host Player) && Is Alive(Host Player) && !Is In Spawn Room(Host Player), 99999);",
           "For Global Variable(hj, 0, 10, 1);", "Global.left = 10 - Global.hj;", "Call Subroutine(top);",
           "Wait(1, Ignore Condition);", "End;",
           "Start Forcing Player To Be Hero(Host Player, Hero(Soldier: 76));",

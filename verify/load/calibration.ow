@@ -204,7 +204,7 @@ rule("OverRust load harness v2: calibration")
 		Global.phase = 0;
 		Global.left = -1;
 		Call Subroutine(top);
-		Wait Until(Is Alive(Host Player) && !Is In Spawn Room(Host Player), 99999);
+		Wait Until(Has Spawned(Host Player) && Is Alive(Host Player) && !Is In Spawn Room(Host Player), 99999);
 		For Global Variable(hj, 0, 10, 1);
 			Global.left = 10 - Global.hj;
 			Call Subroutine(top);

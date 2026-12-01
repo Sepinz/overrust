@@ -76,7 +76,9 @@ calibration --block 16 -o cal16.ow`.
    countdown anyway, so every session runs the same hero. The bots are
    Ana and Zenyatta.
 3. Walk out of the spawn room onto open ground and stand still. A 10
-   second count starts when you are outside. Do not move, shoot or use
+   second count starts when you have spawned outside the spawn room (in
+   Skirmish the game may count you as outside already, so walk out during
+   the count; the count is not measured). Do not move, shoot or use
    abilities until the top line says **done**. Looking around is fine.
    Note the map, the hero and the server region with the results.
 4. Up to four bots appear about 5 m away, change team, hero or number
