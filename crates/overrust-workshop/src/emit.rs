@@ -141,7 +141,10 @@ impl<'a> Emitter<'a> {
     fn program(&mut self) {
         if let Some(s) = &self.p.settings {
             self.out.push_str("settings\n");
-            self.out.push_str(s.trim());
+            // The settings text is copied from the source: a file saved
+            // with Windows line endings must not put CR in the output.
+            self.out
+                .push_str(&s.trim().replace("\r\n", "\n").replace('\r', "\n"));
             self.out.push_str("\n\n");
         }
         let has_g = self.p.global_names.iter().any(Option::is_some);

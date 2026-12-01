@@ -20,10 +20,11 @@ settings { ... }                     // raw Workshop settings, copied verbatim
 mod util;                            // includes util.ovr next to this file
 ```
 
-Items take only the attributes shown: `#[index(n)]` on variables,
-`#[subroutine]` and `#[disabled]` on functions (also inside `impl`), and
-`#[disabled]` on rules. Any other attribute is an error (E0114), so a misspelt one is not
-silently dropped.
+Items take only these attributes: `#[index(n)]` on variables,
+`#[subroutine]` and `#[disabled]` on functions (also inside `impl`),
+`#[test]` and `#[ignore]` on functions outside `impl`, `#[disabled]` on
+rules, and `#[allow(...)]` on rules and functions. Any other attribute is
+an error (E0114), so a misspelt one is not silently dropped.
 
 `#[allow(W0605, W0608)]` on a rule or function silences those
 static-analysis findings inside it, for code that does what the warning
@@ -60,7 +61,7 @@ rule "Heal on kill" on final_blow(team: All, player: All) when kills > 2 && is_a
 ```
 
 * With no `on`, a rule is `Ongoing - Global`.
-* Event names: `global`/`ongoing`, `each_player`/`player`, `died`/`death`,
+* Event names: `ongoing`, `each_player`, `died`/`death`,
   `final_blow`, `elimination`, `dealt_damage`, `took_damage`, `dealt_healing`,
   `received_healing`, `joined`, `left`, `dealt_knockback`,
   `received_knockback`, or the full catalog names.
@@ -373,12 +374,30 @@ score))` shows the score as it changes. The compiler knows this and never
 moves such an argument into a temporary variable. [The
 reference](reference/actions.md) marks these actions.
 
-## Modules
+## Modules and packages
 
-`mod util;` loads `util.ovr` from the same folder. Every file's items
-share one namespace: write `RADIUS`, not `util::RADIUS` (that is an error
-with the fix). `pub` is accepted on items and has no effect in this
-alpha.
+`mod util;` loads `util.ovr` from the same folder. The files of one
+package share one namespace: write `RADIUS`, not `util::RADIUS` (that is
+an error with the fix).
+
+Packages, a program's dependencies and the standard library, each have
+their own namespace. Their `pub` items are reached by path or imported
+with `use`:
+
+```rust
+use std::timer::Cooldown;
+use kit::{start_round, Mode as KitMode};
+
+rule "r" {
+    start_round(30);
+    let x = std::math::clamp(score, 0, 10);
+}
+```
+
+`pub` marks what other packages may use; inside its own package an item
+is always visible. A local variable hides an item of the same name. See
+[packages.md](packages.md) for dependencies, versions and the lockfile,
+and [std.md](std.md) for the standard library.
 
 ## Workshop limits
 
@@ -386,7 +405,7 @@ The compiler checks the limits the game enforces, so a program that
 compiles stays within them:
 
 * 128 global and 128 player variables, counting the slots locals need
-  (E0500, E0921);
+  (E0306, E0500);
 * 32,768 elements (E0501); the count matched the editor's on every
   calibration paste;
 * 1,000 elements in an array literal (E0414).

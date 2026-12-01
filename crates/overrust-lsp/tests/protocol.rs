@@ -1153,3 +1153,77 @@ rule \"R\" {\n    let k = 1;\n    let m = Mode::B;\n    g = k;\n    f();\n}\n";
             .replace("global g", "global total")
     );
 }
+
+/// The standard library is not the user's to edit: renaming one of its
+/// functions is refused, and no location the server sends names a file
+/// that is not a `file:` URI (`<std>/math.ovr` is not one).
+#[test]
+fn the_standard_library_is_not_renamed_or_linked() {
+    let d = scratch("stdrename");
+    let u = uri(&d, "s.ovr");
+    let src =
+        "use std::math::*;\nglobal g: Number = 0;\nrule \"R\" {\n    g = clamp(g, 0, 3);\n}\n";
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let rename = s.at(
+        "textDocument/rename",
+        &u,
+        src,
+        "clamp(g",
+        1,
+        vec![("newName", "limit".into())],
+    );
+    let prepare = s.at("textDocument/prepareRename", &u, src, "clamp(g", 1, vec![]);
+    let def = s.at("textDocument/definition", &u, src, "clamp(g", 1, vec![]);
+    let refs = s.at(
+        "textDocument/references",
+        &u,
+        src,
+        "clamp(g",
+        1,
+        vec![("context", obj([("includeDeclaration", true.into())]))],
+    );
+    let (msgs, _) = s.finish();
+    let m = msgs
+        .iter()
+        .find(|m| m.get("id").as_u32() == Some(rename))
+        .unwrap();
+    assert_ne!(*m.get("error"), Json::Null, "{m:?}");
+    assert_eq!(*response(&msgs, prepare), Json::Null);
+    let mut uris = Vec::new();
+    for id in [def, refs] {
+        let r = response(&msgs, id);
+        let list = match r.as_arr().is_empty() {
+            true if r.get("uri").as_str().is_some() => vec![r.clone()],
+            _ => r.as_arr().to_vec(),
+        };
+        uris.extend(
+            list.iter()
+                .filter_map(|l| l.get("uri").as_str().map(str::to_string)),
+        );
+    }
+    assert!(uris.iter().all(|x| x.starts_with("file:")), "{uris:?}");
+}
+
+/// Text in a `.opy` file that also parses as OverRust is not rewritten in
+/// OverRust's style.
+#[test]
+fn overpy_files_are_not_formatted() {
+    let d = scratch("opyfmt");
+    let u = uri(&d, "m.opy");
+    let src = "rule  \"r\"  {  }\n";
+    let mut s = Session::new(false);
+    s.open(&u, src);
+    let id = s.request(
+        "textDocument/formatting",
+        obj([
+            ("textDocument", obj([("uri", u.as_str().into())])),
+            (
+                "options",
+                obj([("tabSize", Json::Num(4.0)), ("insertSpaces", true.into())]),
+            ),
+        ]),
+    );
+    let (msgs, _) = s.finish();
+    assert_eq!(*response(&msgs, id), Json::Null);
+}

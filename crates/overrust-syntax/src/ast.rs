@@ -4,7 +4,7 @@
 //! [`ExprId`]. Statements and items own their children directly; they are far
 //! less numerous than expressions.
 
-use crate::intern::Sym;
+use crate::intern::{FxHashMap, Sym};
 use crate::source::Span;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -398,6 +398,27 @@ pub enum ItemKind {
         ty: Ident,
         items: Vec<Item>,
     },
+    /// `use kit::countdown;`, `use kit::{a, b as c};`, `use kit::*;` or
+    /// `use kit;`: names of another package.
+    Use(UseDecl),
+}
+
+/// A `use` item. `path` is what precedes the last `::` (or the whole path
+/// for a single name); `names` the names it brings in.
+#[derive(Clone, Debug)]
+pub struct UseDecl {
+    pub path: Vec<Ident>,
+    pub kind: UseKind,
+}
+
+#[derive(Clone, Debug)]
+pub enum UseKind {
+    /// `use a::b;` or `use a::b as c;`: the last segment of `path`.
+    Single { alias: Option<Ident> },
+    /// `use a::{b, c as d};`
+    Group(Vec<(Ident, Option<Ident>)>),
+    /// `use a::*;`
+    Glob,
 }
 
 #[derive(Clone, Debug)]
@@ -420,6 +441,78 @@ impl Item {
 pub struct Ast {
     pub exprs: Vec<Expr>,
     pub items: Vec<Item>,
+    /// Which package each part of the program belongs to, and the names
+    /// each package brings in from others. Empty for a program of one
+    /// package.
+    pub packages: Packages,
+}
+
+/// The packages of a program (v0.7). Package 0 is the program's own; a
+/// program without dependencies has only that one, and every lookup
+/// behaves as before.
+#[derive(Default, Debug, Clone)]
+pub struct Packages {
+    /// Each package's name as the program writes it (`kit`, `std::math`);
+    /// the root's is empty.
+    pub names: Vec<String>,
+    /// `[lo, hi)` global source ranges and the package they belong to,
+    /// sorted by `lo`.
+    pub files: Vec<(u32, u32, u16)>,
+    /// Identifiers reached through a path (`kit::countdown`), by the start
+    /// of their span: they name an item of that package.
+    pub qualified: FxHashMap<u32, u16>,
+    /// Per package: names brought in by `use`, to the package and name
+    /// they stand for.
+    pub imports: Vec<FxHashMap<Sym, (u16, Sym)>>,
+    /// Per package: packages whose public items `use p::*` brings in.
+    pub globs: Vec<Vec<u16>>,
+    /// The Workshop name of a dependency's variable or subroutine.
+    pub workshop_names: FxHashMap<(u16, Sym), Sym>,
+}
+
+impl Packages {
+    /// The package the source at `span` belongs to.
+    pub fn of(&self, span: Span) -> u16 {
+        if self.files.is_empty() {
+            return 0;
+        }
+        let i = self.files.partition_point(|f| f.0 <= span.lo);
+        match i.checked_sub(1).map(|i| self.files[i]) {
+            Some((lo, hi, p)) if span.lo >= lo && span.lo < hi.max(lo + 1) => p,
+            _ => 0,
+        }
+    }
+
+    /// Whether the program has packages besides its own.
+    pub fn any(&self) -> bool {
+        self.names.len() > 1
+    }
+
+    /// The package and name `sym`, written at `span`, refers to among the
+    /// items `has` knows, following paths and `use`.
+    pub fn resolve(
+        &self,
+        sym: Sym,
+        span: Span,
+        has: impl Fn(u16, Sym) -> bool,
+    ) -> Option<(u16, Sym)> {
+        if let Some(&p) = self.qualified.get(&span.lo) {
+            return has(p, sym).then_some((p, sym));
+        }
+        let p = self.of(span);
+        if has(p, sym) {
+            return Some((p, sym));
+        }
+        let pi = usize::from(p);
+        if let Some(&(q, s)) = self.imports.get(pi).and_then(|m| m.get(&sym)) {
+            return has(q, s).then_some((q, s));
+        }
+        self.globs
+            .get(pi)?
+            .iter()
+            .find(|&&q| has(q, sym))
+            .map(|&q| (q, sym))
+    }
 }
 
 impl Ast {

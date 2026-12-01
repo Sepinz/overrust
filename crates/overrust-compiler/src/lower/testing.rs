@@ -138,8 +138,10 @@ pub fn tests(ast: &Ast, int: &mut Interner) -> Vec<TestInfo> {
     let test = int.intern("test");
     let mut out = Vec::new();
     for item in &ast.items {
+        // A dependency's tests are its own business.
         if let ItemKind::Fn(f) = &item.kind
             && item.attr(test).is_some()
+            && ast.packages.of(item.span) == 0
         {
             let name = int.resolve(f.name.sym).to_string();
             out.push(test_info(ast, int, item, name, &mut |_, _, _| {}));
@@ -154,7 +156,9 @@ impl<'a> Lowerer<'a> {
         ast.items
             .iter()
             .filter(|item| {
-                matches!(item.kind, ItemKind::Fn(_)) && item.attr(self.sym.test).is_some()
+                matches!(item.kind, ItemKind::Fn(_))
+                    && item.attr(self.sym.test).is_some()
+                    && ast.packages.of(item.span) == 0
             })
             .collect()
     }
@@ -236,7 +240,7 @@ impl<'a> Lowerer<'a> {
             );
             return;
         }
-        let Some(ItemRef::Fn(fi)) = self.items.get(&f.name.sym).copied() else {
+        let Some(ItemRef::Fn(fi)) = self.item(&f.name).copied() else {
             return;
         };
         let Some(global) = self.cat.event_by_ident("ongoing_global") else {

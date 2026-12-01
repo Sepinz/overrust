@@ -18,6 +18,8 @@ code and this file together.
 | `overrust-catalog` | The Workshop's actions, values, events and enums, as `.def` data files |
 | `overrust-workshop` | Workshop IR, hash-consing builder, element counter, text emitter, text parser |
 | `overrust-compiler` | Name resolution, type checking, lowering, optimisation, allocation |
+| `overrust-debug` | The source-level debugger and tracer on the simulator (`overrust debug`, `trace`, `dap`) |
+| `overrust-pkg` | Packages: manifest, lockfile, version resolution, Git fetching and the cache |
 | `overrust-lsp` | The language server (`overrust lsp`): protocol, documents, editor features |
 | `overrust-cli` | The `overrust` binary |
 
@@ -30,7 +32,7 @@ simulator reuse the lower crates without the CLI. The VS Code extension
 ## Decisions
 
 ### D1. No external dependencies (so far)
-The binary stays small (about 1.5 MB with everything, the language server 180 KB of it), builds fast, and has no supply-chain
+The binary stays small (about 4 MB with everything in v0.7.0), builds fast, and has no supply-chain
 surface. The few things we would take from crates (a fast hasher, colours,
 arg parsing) are small to write. Revisit only for something hard, such as
 a fuzzing harness that needs `cargo-fuzz`. The LSP transport turned out
@@ -126,7 +128,9 @@ sits behind a named flag (`--experimental <name>`, list with
 `--experimental help`). Each flag maps to one check in the verification
 mode (`verify/`), whose `A` ids are the flags' ids. A flag becomes a default
 only after its check passes in game. All eight (A1 to A8) passed on
-2026-11-28, so the list is currently empty.
+2026-11-28 and became defaults. The flags now listed (`outline`,
+`condition-order`, `long-strings`, `f32-fold`) wait on checks A10's
+server cost, S12, A15 and A16.
 
 ### D13. Re-evaluated arguments pin their locals
 Some actions keep reading their arguments after they ran: HUD and in-world

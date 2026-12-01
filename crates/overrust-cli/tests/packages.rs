@@ -1,0 +1,283 @@
+//! The package commands as a user runs them: the built binary, in a
+//! scratch folder, with Git repositories served from local folders. Skips
+//! (with a note) when `git` is not installed.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const EXE: &str = env!("CARGO_BIN_EXE_overrust");
+
+struct Sandbox {
+    root: PathBuf,
+}
+
+impl Sandbox {
+    fn new(name: &str) -> Sandbox {
+        let root = std::env::temp_dir().join(format!("overrust-pkg-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        Sandbox { root }
+    }
+
+    /// `overrust ARGS` in `dir` (relative to the sandbox).
+    fn run(&self, dir: &str, args: &[&str]) -> Output {
+        Command::new(EXE)
+            .args(args)
+            .current_dir(self.root.join(dir))
+            .env("OVERRUST_HOME", self.root.join("home"))
+            .env("OVERRUST_TEST_FILE_URLS", "1")
+            .output()
+            .unwrap()
+    }
+
+    fn ok(&self, dir: &str, args: &[&str]) -> String {
+        let o = self.run(dir, args);
+        let out = String::from_utf8_lossy(&o.stdout).into_owned();
+        assert!(
+            o.status.success(),
+            "`overrust {}` failed:\n{out}\n{}",
+            args.join(" "),
+            String::from_utf8_lossy(&o.stderr)
+        );
+        out
+    }
+
+    fn fails(&self, dir: &str, args: &[&str]) -> String {
+        let o = self.run(dir, args);
+        assert!(
+            !o.status.success(),
+            "`overrust {}` succeeded",
+            args.join(" ")
+        );
+        String::from_utf8_lossy(&o.stderr).into_owned()
+    }
+
+    fn path(&self, p: &str) -> PathBuf {
+        self.root.join(p)
+    }
+
+    fn read(&self, p: &str) -> String {
+        std::fs::read_to_string(self.path(p)).unwrap_or_default()
+    }
+
+    fn write(&self, p: &str, text: &str) {
+        std::fs::write(self.path(p), text).unwrap();
+    }
+
+    /// A `file://` URL for a folder of the sandbox.
+    fn url(&self, p: &str) -> String {
+        let s = self.path(p).to_string_lossy().replace('\\', "/");
+        if s.starts_with('/') {
+            format!("file://{s}")
+        } else {
+            format!("file:///{s}")
+        }
+    }
+}
+
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        // The cache is read-only; make it writable to remove it.
+        fn writable(p: &Path) {
+            if let Ok(m) = std::fs::symlink_metadata(p) {
+                let mut perm = m.permissions();
+                #[allow(clippy::permissions_set_readonly_false)]
+                perm.set_readonly(false);
+                let _ = std::fs::set_permissions(p, perm);
+                if m.is_dir()
+                    && let Ok(rd) = std::fs::read_dir(p)
+                {
+                    for e in rd.flatten() {
+                        writable(&e.path());
+                    }
+                }
+            }
+        }
+        writable(&self.root);
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let o = Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "core.autocrlf=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+}
+
+fn have_git() -> bool {
+    let ok = Command::new("git")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !ok {
+        eprintln!("note: git is not installed; skipping");
+    }
+    ok
+}
+
+/// A library `kit` with versions 1.0.0 (adds 1), 1.1.0 (adds 2) and
+/// 2.0.0 (adds 3), each tagged.
+fn kit(s: &Sandbox) {
+    s.ok("", &["new", "kit", "--lib"]);
+    let dir = s.path("kit");
+    git(&dir, &["init", "-q"]);
+    for (v, n) in [("1.0.0", 1), ("1.1.0", 2), ("2.0.0", 3)] {
+        s.write(
+            "kit/lib.ovr",
+            &format!("pub global state: Number = 0;\npub fn bump() {{ state += {n}; }}\n"),
+        );
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-qm", v]);
+        git(&dir, &["tag", &format!("v{v}")]);
+    }
+}
+
+#[test]
+fn a_mode_adds_a_library_locks_it_and_builds_offline() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("flow");
+    kit(&s);
+    s.ok("", &["new", "koth"]);
+    let url = s.url("kit");
+    // Without a version, `add` takes the newest tag as the minimum.
+    assert!(s.ok("koth", &["add", &url]).contains("version 2.0.0"));
+    s.ok("koth", &["remove", "kit"]);
+    assert!(
+        s.ok("koth", &["add", &url, "--version", "1.0"])
+            .contains("added `kit`")
+    );
+    let lock = s.read("koth/overrust.lock");
+    assert!(lock.contains("version = \"1.0.0\""), "{lock}");
+    assert!(lock.contains("hash = \"sha256-"), "{lock}");
+    let main = s.read("koth/main.ovr") + "rule \"Use\" { kit::bump(); }\n";
+    s.write("koth/main.ovr", &main);
+    let out = s.ok("koth", &["compile"]);
+    assert!(out.contains("Global.kit_state += 1;"), "{out}");
+    // Minimal version selection: 1.0 means 1.0.0 even though 1.1.0 exists.
+    // The same manifest gives the same lockfile, byte for byte.
+    std::fs::remove_file(s.path("koth/overrust.lock")).unwrap();
+    s.ok("koth", &["fetch"]);
+    assert_eq!(s.read("koth/overrust.lock"), lock);
+    // CI: the lockfile must already match, and nothing is fetched.
+    s.ok("koth", &["check", "--locked", "--offline"]);
+    let tree = s.ok("koth", &["tree"]);
+    assert!(
+        tree.contains("kit 1.0.0") && tree.contains("1 global"),
+        "{tree}"
+    );
+    // `update` stays within the major version.
+    assert!(s.ok("koth", &["update"]).contains("kit 1.0.0 -> 1.1.0"));
+    assert!(
+        s.ok("koth", &["compile"])
+            .contains("Global.kit_state += 2;")
+    );
+    assert!(s.read("koth/overrust.toml").contains("version = \"1.1.0\""));
+    // `--locked` refuses a lockfile that no longer matches the manifest.
+    let toml = s.read("koth/overrust.toml").replace("1.1.0", "1.0.0");
+    s.write("koth/overrust.toml", &toml);
+    assert!(s.fails("koth", &["check", "--locked"]).contains("--locked"));
+    s.ok("koth", &["check"]);
+    // `remove` takes it out, and the lockfile with it.
+    s.ok("koth", &["remove", "kit"]);
+    assert!(!s.path("koth/overrust.lock").exists());
+    assert!(
+        s.fails("koth", &["check"])
+            .contains("no package named `kit`")
+    );
+}
+
+#[test]
+fn a_tampered_cache_or_a_moved_tag_is_refused() {
+    if !have_git() {
+        return;
+    }
+    let s = Sandbox::new("tamper");
+    kit(&s);
+    s.ok("", &["new", "koth"]);
+    let url = s.url("kit");
+    s.ok("koth", &["add", &url, "--tag", "v1.0.0"]);
+    // Edit the cached copy: the content hash no longer matches the lockfile.
+    let src = std::fs::read_dir(s.path("home/cache/src"))
+        .unwrap()
+        .flatten()
+        .next()
+        .unwrap()
+        .path();
+    let lib = src.join("lib.ovr");
+    let mut perm = std::fs::metadata(&lib).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    std::fs::set_permissions(&lib, perm).unwrap();
+    std::fs::write(&lib, "pub fn evil() {}").unwrap();
+    assert!(s.fails("koth", &["check"]).contains("edited or damaged"));
+    // Move the tag to another commit: the lockfile pins the commit, so the
+    // locked build does not change.
+    let mut perm = std::fs::metadata(&src).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perm.set_readonly(false);
+    std::fs::set_permissions(&src, perm).unwrap();
+    std::fs::remove_dir_all(&src).unwrap();
+    git(&s.path("kit"), &["tag", "-f", "v1.0.0", "v1.1.0"]);
+    let main = s.read("koth/main.ovr") + "rule \"Use\" { kit::bump(); }\n";
+    s.write("koth/main.ovr", &main);
+    assert!(
+        s.ok("koth", &["compile", "--locked"])
+            .contains("Global.kit_state += 1;")
+    );
+    // Resolving again from scratch follows the tag, and changes the lock.
+    std::fs::remove_file(s.path("koth/overrust.lock")).unwrap();
+    assert!(
+        s.ok("koth", &["compile"])
+            .contains("Global.kit_state += 2;")
+    );
+}
+
+#[test]
+fn path_dependencies_and_errors_name_the_manifest() {
+    let s = Sandbox::new("path");
+    s.ok("", &["new", "zones", "--lib"]);
+    s.ok("", &["new", "koth"]);
+    assert!(s.ok("koth", &["add", "../zones"]).contains("path ../zones"));
+    let main = s.read("koth/main.ovr") + "rule \"Use\" { let x = zones::bounded(9, 5); }\n";
+    s.write("koth/main.ovr", &main);
+    s.ok("koth", &["check"]);
+    // A path dependency is not hashed: editing it is the point.
+    assert!(!s.read("koth/overrust.lock").contains("hash"));
+    // Running from a subfolder finds the project.
+    std::fs::create_dir(s.path("koth/sub")).unwrap();
+    s.ok("koth/sub", &["check"]);
+    // A bad manifest names its line.
+    s.write(
+        "koth/overrust.toml",
+        "[package]\nname = \"koth\"\nversoin = \"1\"\n",
+    );
+    let e = s.fails("koth", &["check"]);
+    assert!(e.contains("overrust.toml:3:"), "{e}");
+    // Plain http and transport helpers never reach Git.
+    s.write("koth/overrust.toml", "[package]\nname = \"koth\"\n");
+    assert!(
+        s.fails("koth", &["add", "http://example.com/a/b"])
+            .contains("https")
+    );
+    assert!(
+        s.fails("koth", &["add", "ext::sh -c x", "--name", "x"])
+            .contains("ext::")
+    );
+}

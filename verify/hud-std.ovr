@@ -1,0 +1,82 @@
+//! OverRust verification mode for v0.7's standard library HUDs, and one
+//! question about `For` (v0.4).
+//!
+//! G1 and G2 are read by eye: the HUDs must change on their own, while no
+//! rule runs. F1 is INFO: the simulator and warning W0107 disagree about
+//! a `For` with a step of 0, and the game decides. See verify/README.md.
+
+use std::timer::{Cooldown, Countdown};
+
+settings {
+    main {
+        Description: "OverRust std HUD checks. Press Interact once spawned, then watch for about 15 seconds; you need not move."
+    }
+    modes {
+        Team Deathmatch {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global countdown: Countdown = Countdown::done();
+global f1_ticks: Number = 0;
+player dash: Cooldown = Cooldown::ready();
+
+// The checks start when the host presses Interact: rules start while the
+// host is still in hero select, and what they show would be over before
+// it can be seen (2026-12-01). The mode is Team Deathmatch, because
+// Skirmish ignores team scores.
+
+// G1: each player's own bar, from their own variable. It is empty when
+// the cooldown has just been used and refills over 10 seconds.
+rule "G1 bars" on each_player(team: All, player: All) {
+    dash.show_bar("G1  refills over 10 s", 10);
+    wait_until(is_button_held(host_player(), Button::Interact), 9999);
+    dash.start(10);
+}
+
+// G2: the HUDs are created once, at the start; afterwards only the values
+// they read change.
+rule "G2 HUDs" {
+    create_hud_text(
+        visible_to: all_players(),
+        header: "Press Interact to start",
+        location: HudLocation::Top,
+        sort_order: 0,
+    );
+    let prompt = last_text_id();
+    wait_until(is_button_held(host_player(), Button::Interact), 9999);
+    destroy_hud_text(prompt);
+    countdown.start(12);
+    countdown.show("G2  countdown, 12 to 0:");
+    std::hud::team_scores();
+    std::hud::players_alive();
+    std::hud::match_time();
+    create_hud_text(
+        visible_to: all_players(),
+        header: "G2  at 5 s the scores become 3 - 1; the clock counts at the top right",
+        location: HudLocation::Top,
+        sort_order: 10,
+    );
+    wait(5);
+    set_team_score(Team::Team1, 3);
+    set_team_score(Team::Team2, 1);
+}
+
+// F1: a `For` with a step of 0 never ends (W0107). The game showed the
+// body rising for ever on 2026-12-01, and the simulator now does the
+// same. The body waits, so it cannot overload the server.
+rule "F1 step 0" {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   F1  body runs of a For with step 0: {} (keeps rising)", f1_ticks),
+        location: HudLocation::Left,
+        sort_order: 1,
+    );
+    for i in 0..3 step 0 {
+        f1_ticks += 1;
+        wait(0.5);
+    }
+}

@@ -1,0 +1,44 @@
+//! HUDs that keep themselves up to date. Each is created once, and the
+//! game re-evaluates it when what it shows changes, so no rule has to
+//! update it. Create them in a rule that runs once (`rule "HUD" { ... }`).
+//!
+//! These take no values on purpose. A function's arguments are worked out
+//! once, when it is called, so a HUD built from an argument would show
+//! that first value for ever (and the compiler would spend a variable to
+//! keep it). For a HUD of your own state, use the `show` methods on the
+//! state's type (`Countdown::show`, `Cooldown::show_bar`), which read the
+//! variable itself, or write `create_hud_text` in your rule.
+
+/// The two teams' scores at the top of the screen, for everyone: `3 - 1`.
+pub fn team_scores() {
+    create_hud_text(
+        visible_to: all_players(Team::AllTeams),
+        header: format!("{} - {}", team_score(Team::Team1), team_score(Team::Team2)),
+        location: HudLocation::Top,
+        reevaluation: HudReevaluation::VisibleToAndString,
+    );
+}
+
+/// Each team's living players, at the top of the screen: `4 v 2`.
+pub fn players_alive() {
+    create_hud_text(
+        visible_to: all_players(Team::AllTeams),
+        header: format!(
+            "{} v {}",
+            number_of_living_players(Team::Team1),
+            number_of_living_players(Team::Team2)
+        ),
+        location: HudLocation::Top,
+        reevaluation: HudReevaluation::VisibleToAndString,
+    );
+}
+
+/// The match clock, in whole seconds, at the top right.
+pub fn match_time() {
+    create_hud_text(
+        visible_to: all_players(Team::AllTeams),
+        header: round_to_integer(total_time_elapsed(), Rounding::Down),
+        location: HudLocation::Right,
+        reevaluation: HudReevaluation::VisibleToAndString,
+    );
+}
