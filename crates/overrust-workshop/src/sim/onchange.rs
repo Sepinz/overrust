@@ -1,0 +1,404 @@
+//! The "on change" condition model: accounting only.
+//!
+//! The simulator evaluates every rule instance's conditions every tick,
+//! and that never changes. Beside it, this module decides for each check
+//! whether the game would have made it if, as a Blizzard developer
+//! described, it re-evaluated a condition only when an input changed
+//! (checks A18 to A20 in game). A check counts under that model when:
+//!
+//! * it is the instance's first, or its event fired (a player event);
+//! * a condition reads a *volatile* value: anything not provably
+//!   event-driven or constant (positions, facing, health, time, random
+//!   values, raycasts, every unmodelled value not marked constant);
+//! * a global variable a condition reads was written since the instance's
+//!   previous check (in the strict variant: changed);
+//! * a player variable it reads was written for the event player (when the
+//!   condition reads `Event Player.x`), or for any player (any other
+//!   player expression);
+//! * an event-driven input changed and a condition reads one: who is
+//!   alive, heroes, teams, slots, bots, players joining and leaving.
+//!
+//! Nothing here writes to the simulation's state.
+
+use super::SimPlayer;
+use super::eval::Op;
+use crate::ir::{Expr, ExprId, Program};
+use overrust_catalog::{Tags, catalog};
+
+/// What a rule's conditions read.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Deps {
+    volatile: bool,
+    event: bool,
+    globals: Vec<u16>,
+    /// Player variables read of the event player.
+    mine: Vec<u16>,
+    /// Player variables read of other players.
+    anyone: Vec<u16>,
+}
+
+/// How a value's result can change, in the on-change model.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A function of its arguments (and the event's values).
+    Stable,
+    /// Changes with events the game knows of: deaths, heroes, teams,
+    /// players joining and leaving.
+    Event,
+    /// May change at any time.
+    Volatile,
+}
+
+fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
+    let f = catalog().value(v);
+    match op {
+        Op::Oracle if f.tags.has(Tags::CONST) || f.tags.has(Tags::CTX) => Kind::Stable,
+        Op::Oracle
+        | Op::RandInt
+        | Op::RandReal
+        | Op::RandValue
+        | Op::Randomized
+        | Op::TotalTime
+        | Op::PositionOf
+        | Op::Health
+        | Op::MaxHealth
+        | Op::NormalizedHealth
+        | Op::Last(_)
+        | Op::Count(_) => Kind::Volatile,
+        Op::Script(q) => match q {
+            super::script::Query::IsBot | super::script::Query::Host => Kind::Event,
+            _ => Kind::Volatile,
+        },
+        Op::Players(_)
+        | Op::CountPlayers(_)
+        | Op::IsAlive
+        | Op::IsDead
+        | Op::SlotOf
+        | Op::TeamOf
+        | Op::HeroOf
+        | Op::InSlot
+        | Op::OnHero
+        | Op::CountOnHero => Kind::Event,
+        _ => match f.ident {
+            "update_every_frame" => Kind::Volatile,
+            "has_spawned" | "is_game_in_progress" => Kind::Event,
+            _ => Kind::Stable,
+        },
+    }
+}
+
+impl Deps {
+    pub(crate) fn of(prog: &Program, ops: &[Op], conds: &[ExprId]) -> Deps {
+        let mut d = Deps::default();
+        for &c in conds {
+            d.walk(prog, ops, c);
+        }
+        for v in [&mut d.globals, &mut d.mine, &mut d.anyone] {
+            v.sort_unstable();
+            v.dedup();
+        }
+        d
+    }
+
+    fn player(&mut self, prog: &Program, ops: &[Op], who: ExprId, var: u16) {
+        let me = matches!(prog.expr(who), Expr::Value(v, a)
+            if a.is_empty() && matches!(ops[usize::from(v.0)], Op::EventPlayer));
+        if me {
+            self.mine.push(var);
+        } else {
+            self.anyone.push(var);
+            self.walk(prog, ops, who);
+        }
+    }
+
+    fn walk(&mut self, prog: &Program, ops: &[Op], e: ExprId) {
+        match prog.expr(e) {
+            Expr::Global(v) => self.globals.push(v.0),
+            Expr::Player(p, v) => self.player(prog, ops, *p, v.0),
+            Expr::Value(v, args) => {
+                let op = ops[usize::from(v.0)];
+                let var = |i: usize| match args.get(i).map(|&a| prog.expr(a)) {
+                    Some(Expr::VarRef(_, var)) => Some(var.0),
+                    _ => None,
+                };
+                match op {
+                    Op::GlobalVar => self.globals.extend(var(0)),
+                    Op::PlayerVar => match (args.first(), var(1)) {
+                        (Some(&who), Some(x)) => self.player(prog, ops, who, x),
+                        (Some(&who), None) => self.walk(prog, ops, who),
+                        _ => {}
+                    },
+                    _ => {
+                        match kind(op, *v) {
+                            Kind::Volatile => self.volatile = true,
+                            Kind::Event => self.event = true,
+                            Kind::Stable => {}
+                        }
+                        for &a in args.iter() {
+                            self.walk(prog, ops, a);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Stamps of the last write and the last change of a variable.
+type Stamps = [u64; 2];
+
+/// The state the on-change model keeps during a run.
+pub(crate) struct Watch {
+    /// By rule.
+    deps: Vec<Deps>,
+    /// Variables some condition reads (others are not stamped).
+    g_watched: Vec<bool>,
+    p_watched: Vec<bool>,
+    /// Increases at every stamped write.
+    stamp: u64,
+    globals: Vec<Stamps>,
+    /// By player, then variable.
+    players: Vec<Vec<Stamps>>,
+    /// By variable: the last write for any player.
+    any_player: Vec<Stamps>,
+    /// Event-driven state per player, and when it last changed.
+    event_state: Vec<u64>,
+    event_at: u64,
+    /// The tick and the effects recorded when the event state was last
+    /// looked at: it changes only at the start of a tick and in actions on
+    /// the world.
+    seen_at: Option<(u32, u64)>,
+    /// By rule: its conditions read a volatile value, so every check
+    /// counts (the caller counts those without asking).
+    always: Vec<bool>,
+    /// By rule, then instance (0: global, 1 + k: player k), `stride`
+    /// instances a rule: the stamp at the previous check, 0 before the
+    /// first.
+    last: Vec<u64>,
+    stride: usize,
+    /// By rule: the checks counted and their values, under the model and
+    /// its strict variant.
+    counts: Vec<[u64; 4]>,
+}
+
+impl Watch {
+    pub(crate) fn new(prog: &Program, ops: &[Op], players: usize) -> Watch {
+        let deps: Vec<Deps> = prog
+            .rules
+            .iter()
+            .map(|r| Deps::of(prog, ops, &r.conditions))
+            .collect();
+        let mut g_watched = Vec::new();
+        let mut p_watched = Vec::new();
+        let mark = |v: &mut Vec<bool>, i: u16| {
+            let i = usize::from(i);
+            if v.len() <= i {
+                v.resize(i + 1, false);
+            }
+            v[i] = true;
+        };
+        for d in &deps {
+            d.globals.iter().for_each(|&i| mark(&mut g_watched, i));
+            d.mine
+                .iter()
+                .chain(&d.anyone)
+                .for_each(|&i| mark(&mut p_watched, i));
+        }
+        let stride = players + 1;
+        Watch {
+            last: vec![0; deps.len() * stride],
+            stride,
+            always: deps.iter().map(|d| d.volatile).collect(),
+            counts: vec![[0; 4]; deps.len()],
+            deps,
+            g_watched,
+            p_watched,
+            stamp: 1,
+            globals: Vec::new(),
+            players: Vec::new(),
+            any_player: Vec::new(),
+            event_state: Vec::new(),
+            event_at: 0,
+            seen_at: None,
+        }
+    }
+
+    /// Every check of this rule counts.
+    #[inline]
+    pub(crate) fn always(&self, rule: usize) -> bool {
+        self.always.get(rule).copied().unwrap_or(true)
+    }
+
+    #[inline]
+    pub(crate) fn watches_global(&self, i: u16) -> bool {
+        self.g_watched.get(usize::from(i)).copied().unwrap_or(false)
+    }
+
+    #[inline]
+    pub(crate) fn watches_player(&self, i: u16) -> bool {
+        self.p_watched.get(usize::from(i)).copied().unwrap_or(false)
+    }
+
+    fn bump(&mut self, s: &mut Stamps, changed: bool) {
+        self.stamp += 1;
+        s[0] = self.stamp;
+        if changed {
+            s[1] = self.stamp;
+        }
+    }
+
+    pub(crate) fn wrote_global(&mut self, i: u16, changed: bool) {
+        let i = usize::from(i);
+        if self.globals.len() <= i {
+            self.globals.resize(i + 1, [0; 2]);
+        }
+        let mut s = self.globals[i];
+        self.bump(&mut s, changed);
+        self.globals[i] = s;
+    }
+
+    pub(crate) fn wrote_player(&mut self, p: u8, i: u16, changed: bool) {
+        let (p, i) = (usize::from(p), usize::from(i));
+        if self.players.len() <= p {
+            self.players.resize(p + 1, Vec::new());
+        }
+        if self.players[p].len() <= i {
+            self.players[p].resize(i + 1, [0; 2]);
+        }
+        if self.any_player.len() <= i {
+            self.any_player.resize(i + 1, [0; 2]);
+        }
+        let mut s = self.players[p][i];
+        self.bump(&mut s, changed);
+        self.players[p][i] = s;
+        let a = &mut self.any_player[i];
+        a[0] = s[0];
+        if changed {
+            a[1] = s[1];
+        }
+    }
+
+    /// Notes the world's event-driven state; stamps a change.
+    fn see_events(&mut self, world: &[SimPlayer], gone: &[bool], bot: &[bool]) {
+        let state = world.iter().enumerate().map(|(k, p)| {
+            let flag = |v: &[bool]| u64::from(v.get(k).copied().unwrap_or(false));
+            u64::from(p.alive)
+                | flag(gone) << 1
+                | flag(bot) << 2
+                | u64::from(p.team) << 8
+                | u64::from(p.slot) << 16
+                | u64::from(p.hero) << 24
+        });
+        let same = self.event_state.len() == world.len()
+            && state.clone().zip(&self.event_state).all(|(a, &b)| a == b);
+        if !same {
+            self.event_state.clear();
+            self.event_state.extend(state);
+            self.stamp += 1;
+            self.event_at = self.stamp;
+        }
+    }
+
+    fn last_mut(&mut self, rule: usize, ev: Option<u8>) -> Option<&mut u64> {
+        let slot = ev.map_or(0, |k| usize::from(k) + 1);
+        if slot >= self.stride {
+            // A player joined: room for more instances per rule.
+            let wider = slot + 1;
+            let mut last = vec![0; self.deps.len() * wider];
+            for (r, row) in self.last.chunks(self.stride).enumerate() {
+                last[r * wider..r * wider + row.len()].copy_from_slice(row);
+            }
+            (self.last, self.stride) = (last, wider);
+        }
+        self.last.get_mut(rule * self.stride + slot)
+    }
+
+    /// The next check of this instance counts whatever its inputs did (its
+    /// event fired).
+    pub(crate) fn forget(&mut self, rule: usize, ev: Option<u8>) {
+        if let Some(l) = self.last_mut(rule, ev) {
+            *l = 0;
+        }
+    }
+
+    /// The checks of a rule counted and their values, under the model
+    /// and under its strict variant.
+    pub(crate) fn counted(&self, rule: usize) -> (super::CondWork, super::CondWork) {
+        let c = self.counts.get(rule).copied().unwrap_or_default();
+        let w = |checks, values| super::CondWork { checks, values };
+        (w(c[0], c[1]), w(c[2], c[3]))
+    }
+
+    /// Counts a check that evaluated `values` values, under the model and
+    /// its strict variant, if they would have made it; records it as the
+    /// instance's previous check. `world` is the players, who has left and
+    /// who is a bot.
+    pub(crate) fn check(
+        &mut self,
+        rule: usize,
+        ev: Option<u8>,
+        world: (&[SimPlayer], &[bool], &[bool]),
+        when: (u32, u64),
+        values: u64,
+    ) {
+        let (due, strict) = self.due(rule, ev, world, when);
+        if let Some(c) = self.counts.get_mut(rule) {
+            if due {
+                c[0] += 1;
+                c[1] += values;
+            }
+            if strict {
+                c[2] += 1;
+                c[3] += values;
+            }
+        }
+    }
+
+    fn due(
+        &mut self,
+        rule: usize,
+        ev: Option<u8>,
+        (world, gone, bot): (&[SimPlayer], &[bool], &[bool]),
+        when: (u32, u64),
+    ) -> (bool, bool) {
+        let Some(d) = self.deps.get(rule) else {
+            return (true, true);
+        };
+        if d.volatile {
+            return (true, true);
+        }
+        if d.event && self.seen_at != Some(when) {
+            self.seen_at = Some(when);
+            self.see_events(world, gone, bot);
+        }
+        let stamp = self.stamp;
+        let Some(last) = self.last_mut(rule, ev).map(|l| std::mem::replace(l, stamp)) else {
+            return (true, true);
+        };
+        let d = &self.deps[rule];
+        if last == 0 || (d.event && self.event_at > last) {
+            return (true, true);
+        }
+        let mut due = [false; 2];
+        let mut see = |s: Option<&Stamps>| {
+            if let Some(s) = s {
+                due[0] |= s[0] > last;
+                due[1] |= s[1] > last;
+            }
+        };
+        for &g in &d.globals {
+            see(self.globals.get(usize::from(g)));
+        }
+        if let Some(k) = ev {
+            let mine = self.players.get(usize::from(k));
+            for &v in &d.mine {
+                see(mine.and_then(|m| m.get(usize::from(v))));
+            }
+        }
+        for &v in &d.anyone {
+            see(self.any_player.get(usize::from(v)));
+        }
+        (due[0], due[1])
+    }
+}

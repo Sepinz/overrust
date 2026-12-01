@@ -29,10 +29,15 @@ With `--table docs/overpy.md`, the results are also written there.
 
 Results go to bench/out/opy_diff.json; the table is printed. Requires the
 release build (cargo build --release) and node.
+
+Environment (optional): OVERRUST_EXE, the compiler to measure;
+OVERRUST_BENCH_HOME, the bench folder holding competitors/ (another
+checkout's); OVERRUST_BENCH_OUT, where results go instead of bench/out.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -41,9 +46,10 @@ from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parent
-COMP = BENCH / "competitors"
-OUT = BENCH / "out" / "opy_diff"
-EXE = ROOT / "target" / "release" / ("overrust.exe" if sys.platform == "win32" else "overrust")
+COMP = Path(os.environ.get("OVERRUST_BENCH_HOME", BENCH)) / "competitors"
+OUTROOT = Path(os.environ.get("OVERRUST_BENCH_OUT", BENCH / "out"))
+OUT = OUTROOT / "opy_diff"
+EXE = Path(os.environ.get("OVERRUST_EXE", ROOT / "target" / "release" / ("overrust.exe" if sys.platform == "win32" else "overrust")))
 OVERPY = COMP / "overpy" / "node_modules" / "overpy"
 
 
@@ -104,7 +110,7 @@ def main() -> int:
             continue
         w1 = Path(r["out"])
         row["opy"] = r["elements"]
-        row["w1"] = str(w1.relative_to(ROOT))
+        row["w1"] = str(w1.relative_to(ROOT)) if w1.is_relative_to(ROOT) else str(w1)
         row["ours"] = elements(w1, "--no-opt")
         w2 = w1.with_suffix(".w2.ow")
         ok, why = compiled(w1, w2)
@@ -128,8 +134,8 @@ def main() -> int:
             row["m_same"], row["m_why"] = same(w1, m, seconds)
         else:
             row["m_error"] = r.stderr[:200]
-    (BENCH / "out").mkdir(exist_ok=True)
-    (BENCH / "out" / "opy_diff.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    OUTROOT.mkdir(exist_ok=True)
+    (OUTROOT / "opy_diff.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
 
     def cell(row: dict, k: str) -> str:
         if f"{k}_error" in row:

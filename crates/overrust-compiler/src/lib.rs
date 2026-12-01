@@ -19,6 +19,7 @@ mod outline;
 pub mod overpy;
 pub mod packages;
 pub mod passes;
+pub mod serverload;
 pub mod settings;
 pub mod srcmap;
 pub mod stdlib;
@@ -61,7 +62,7 @@ pub struct Options {
     /// The work a rule may do between two waits before W0602.
     pub tick_budget: f64,
     /// Also run the program in simulated games for the analysis
-    /// (`analyze --simulate`: W0650-W0653).
+    /// (`analyze --simulate`: W0650-W0654).
     pub simulate: Option<overrust_workshop::analysis::Simulate>,
     /// Measure each rule's heaviest stretch of work between waits
     /// (`Compilation::analysis`), as `analyze` lists them.
@@ -73,6 +74,12 @@ pub struct Options {
     /// same either way, which checks the live ranges slot sharing relies
     /// on. It can run out of variables where sharing would not.
     pub isolate_locals: bool,
+    /// Prices of the work classes measured in game (`cost --prices`;
+    /// `sim::prices`). Profile-guided decisions (`hoist`, `outline`,
+    /// `condition-order`) keep their fixed weights (`VALUE_WEIGHT`) for
+    /// now: nothing reads this yet, so the default output is unchanged. A
+    /// later change can price their decisions with it.
+    pub prices: Option<&'static overrust_workshop::sim::prices::Prices>,
 }
 
 impl Default for Options {
@@ -92,6 +99,7 @@ impl Default for Options {
             stretches: false,
             debug_info: false,
             isolate_locals: false,
+            prices: None,
         }
     }
 }
@@ -846,8 +854,16 @@ fn profile_all(
 fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     let worlds = opts.scenarios.list();
     let run = |p: &overrust_workshop::Program| profile_all(p, &worlds, true);
+    // A test or debug build keeps the Inspector recording (O10).
+    let mut x = opts.experimental;
+    x.inspector_off &= opts.test.is_none();
+    serverload::rewrite(prog, &x, &opts.passes);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
+    // O2 orders by a static estimate and needs no profile.
+    if opts.experimental.operand_order {
+        serverload::operands::run(prog);
+    }
     if opts.experimental.condition_order {
         let ps = run(prog);
         condorder::order_conditions(prog, &ps);

@@ -1,0 +1,671 @@
+//! OverRust v0.9 promotion audit: O7 (`no-churn`), one action at a time.
+//!
+//! `no-churn` drops the second of two identical state actions issued in
+//! the same tick (nothing but unrelated assignments between them). That is
+//! safe only if, for each action, issuing it twice leaves the player in
+//! the same state as issuing it once: while it is active, and after ONE
+//! matching stop (`Stop ...`, `Clear Status`), which must end it in both
+//! cases. If the game kept two instances and one stop ended only one, the
+//! rewrite would change what happens after the stop.
+//!
+//! Each row uses two fresh bots: `one` gets the action once, `two` gets it
+//! twice in the same tick. Rows compare a measured value of the two while
+//! the action is active and after one stop. INFO rows have no value to
+//! read and are judged from the screenshot (the bot on the left is `one`).
+//! Start Accelerating is measured on the host (bots barely move under it),
+//! once and then twice, one after the other. Start Forcing Spawn Room is
+//! a team setting and is checked in promo-o9.ovr's Escort paste.
+
+settings {
+    main {
+        Description: "OverRust v0.9 promotion audit O7. Step out of the spawn room, press Interact, stand still about 90 seconds."
+    }
+    modes {
+        Skirmish {
+            enabled maps {
+                Workshop Expanse
+            }
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+global host = null;
+global bot_team = null;
+global one = null;
+global two = null;
+global k: Number = 0;
+global st_on_wrong: Number = 0;
+global st_off_wrong: Number = 0;
+global left_one: Number = 0;
+global left_two: Number = 0;
+global acc: Array<Number> = [];
+global st_seen: Number = 0;
+global v1: Number = 0;
+global v2: Number = 0;
+global w1: Number = 0;
+global w2: Number = 0;
+global p1 = null;
+global p2 = null;
+global q1 = null;
+global q2 = null;
+global name1: String = "";
+global name2: String = "";
+global forced1: String = "";
+global forced2: String = "";
+
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Right,
+        sort_order: row,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+    );
+}
+
+fn near(a: Number, b: Number, tol: Number) -> Bool {
+    return a - b < tol && b - a < tol;
+}
+
+fn height(p: Player) -> Number {
+    return y_component_of(eye_position(p)) - y_component_of(position_of(p));
+}
+
+/// Two fresh bots of `hero`, `one` on the left and `two` on the right,
+/// facing away from the host (+z), or towards it with `towards`.
+fn fresh(hero: Hero, towards: Bool) {
+    destroy_all_dummy_bots();
+    let facing = vector(0, 0, 1);
+    if towards {
+        facing = vector(0, 0, -1);
+    }
+    create_dummy_bot(hero, bot_team, 1, nearest_walkable_position(position_of(host) + vector(-2, 0, 6)), facing);
+    create_dummy_bot(hero, bot_team, 2, nearest_walkable_position(position_of(host) + vector(2, 0, 6)), facing);
+}
+
+rule "OverRust v0.9 promotion audit O7" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: "O7 audit: step out of the spawn room, then press Interact",
+        location: HudLocation::Left,
+        sort_order: 0,
+        header_color: Color::Yellow,
+    );
+    wait(1);
+    wait_until(is_button_held(host_player(), Button::Interact), 9999);
+    destroy_all_hud_text();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("O7 audit   {} passed   {} failed   code {}   stage {}", passed, failed, fail_mask, stage),
+        location: HudLocation::Left,
+        sort_order: 0,
+        header_color: Color::White,
+    );
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+
+    // 7. Start Scaling Barriers on two Reinhardts holding their barrier:
+    // no value to read. Screenshot at "barriers on" and "barriers off".
+    stage = 7;
+    fresh(Hero::Reinhardt, true);
+    wait(1.5);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_facing(host, direction_towards(eye_position(host), (position_of(one) + position_of(two)) / 2 + vector(0, 1, 0)), Relative::ToWorld);
+    start_holding_button(one, Button::SecondaryFire);
+    start_holding_button(two, Button::SecondaryFire);
+    start_scaling_barriers(one, 0.4, true);
+    start_scaling_barriers(two, 0.4, true);
+    start_scaling_barriers(two, 0.4, true);
+    info(8, "Start Scaling Barriers x2: SCREENSHOT NOW, barriers small and equal?", "left bot x1, right bot x2");
+    wait(6);
+    stop_scaling_barriers(one);
+    stop_scaling_barriers(two);
+    wait(1);
+    info(9, "Start Scaling Barriers, one stop: SCREENSHOT NOW, both full size?", "left bot x1, right bot x2");
+    wait(6);
+    stop_holding_button(one, Button::SecondaryFire);
+    stop_holding_button(two, Button::SecondaryFire);
+
+    // 8. Start Forcing Player Outlines, seen by the host through the bots
+    // (Always): screenshot while on and after one stop.
+    stage = 8;
+    fresh(Hero::Zenyatta, true);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_facing(host, direction_towards(eye_position(host), (position_of(one) + position_of(two)) / 2 + vector(0, 1, 0)), Relative::ToWorld);
+    start_forcing_player_outlines(one, host, true, Color::Red, OutlineType::Always);
+    start_forcing_player_outlines(two, host, true, Color::Red, OutlineType::Always);
+    start_forcing_player_outlines(two, host, true, Color::Red, OutlineType::Always);
+    info(10, "Start Forcing Player Outlines x2: SCREENSHOT NOW, both red outlines?", "left bot x1, right bot x2");
+    wait(6);
+    stop_forcing_player_outlines(one, host);
+    stop_forcing_player_outlines(two, host);
+    wait(1);
+    info(11, "Start Forcing Player Outlines, one stop: SCREENSHOT NOW, outlines gone on both?", "left bot x1, right bot x2");
+    wait(6);
+    destroy_all_dummy_bots();
+
+    // 1. Set Status, every status: with a duration of 1 s (on at 0.5 s,
+    // off at 1.5 s), and without (9999) followed by one Clear Status.
+    stage = 1;
+    // Hacked
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_status(one, null, Status::Hacked, 1);
+    set_status(two, null, Status::Hacked, 1);
+    set_status(two, null, Status::Hacked, 1);
+    wait(0.5);
+    if has_status(one, Status::Hacked) != has_status(two, Status::Hacked) {
+        st_on_wrong += 1;
+    }
+    if has_status(one, Status::Hacked) {
+        st_seen += 1;
+    }
+    wait(1);
+    if has_status(one, Status::Hacked) != has_status(two, Status::Hacked) || has_status(two, Status::Hacked) {
+        st_off_wrong += 1;
+    }
+    set_status(one, null, Status::Hacked, 9999);
+    set_status(two, null, Status::Hacked, 9999);
+    set_status(two, null, Status::Hacked, 9999);
+    wait(0.5);
+    clear_status(one, Status::Hacked);
+    clear_status(two, Status::Hacked);
+    wait(0.5);
+    if has_status(one, Status::Hacked) {
+        left_one += 1;
+    }
+    if has_status(two, Status::Hacked) {
+        left_two += 1;
+    }
+    // Burning
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_status(one, null, Status::Burning, 1);
+    set_status(two, null, Status::Burning, 1);
+    set_status(two, null, Status::Burning, 1);
+    wait(0.5);
+    if has_status(one, Status::Burning) != has_status(two, Status::Burning) {
+        st_on_wrong += 1;
+    }
+    if has_status(one, Status::Burning) {
+        st_seen += 1;
+    }
+    wait(1);
+    if has_status(one, Status::Burning) != has_status(two, Status::Burning) || has_status(two, Status::Burning) {
+        st_off_wrong += 1;
+    }
+    set_status(one, null, Status::Burning, 9999);
+    set_status(two, null, Status::Burning, 9999);
+    set_status(two, null, Status::Burning, 9999);
+    wait(0.5);
+    clear_status(one, Status::Burning);
+    clear_status(two, Status::Burning);
+    wait(0.5);
+    if has_status(one, Status::Burning) {
+        left_one += 2;
+    }
+    if has_status(two, Status::Burning) {
+        left_two += 2;
+    }
+    // KnockedDown
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_status(one, null, Status::KnockedDown, 1);
+    set_status(two, null, Status::KnockedDown, 1);
+    set_status(two, null, Status::KnockedDown, 1);
+    wait(0.5);
+    if has_status(one, Status::KnockedDown) != has_status(two, Status::KnockedDown) {
+        st_on_wrong += 1;
+    }
+    if has_status(one, Status::KnockedDown) {
+        st_seen += 1;
+    }
+    wait(1);
+    if has_status(one, Status::KnockedDown) != has_status(two, Status::KnockedDown) || has_status(two, Status::KnockedDown) {
+        st_off_wrong += 1;
+    }
+    set_status(one, null, Status::KnockedDown, 9999);
+    set_status(two, null, Status::KnockedDown, 9999);
+    set_status(two, null, Status::KnockedDown, 9999);
+    wait(0.5);
+    clear_status(one, Status::KnockedDown);
+    clear_status(two, Status::KnockedDown);
+    wait(0.5);
+    if has_status(one, Status::KnockedDown) {
+        left_one += 4;
+    }
+    if has_status(two, Status::KnockedDown) {
+        left_two += 4;
+    }
+    // Asleep
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_status(one, null, Status::Asleep, 1);
+    set_status(two, null, Status::Asleep, 1);
+    set_status(two, null, Status::Asleep, 1);
+    wait(0.5);
+    if has_status(one, Status::Asleep) != has_status(two, Status::Asleep) {
+        st_on_wrong += 1;
+    }
+    if has_status(one, Status::Asleep) {
+        st_seen += 1;
+    }
+    wait(1);
+    if has_status(one, Status::Asleep) != has_status(two, Status::Asleep) || has_status(two, Status::Asleep) {
+        st_off_wrong += 1;
+    }
+    set_status(one, null, Status::Asleep, 9999);
+    set_status(two, null, Status::Asleep, 9999);
+    set_status(two, null, Status::Asleep, 9999);
+    wait(0.5);
+    clear_status(one, Status::Asleep);
+    clear_status(two, Status::Asleep);
+    wait(0.5);
+    if has_status(one, Status::Asleep) {
+        left_one += 8;
+    }
+    if has_status(two, Status::Asleep) {
+        left_two += 8;
+    }
+    // Frozen
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_status(one, null, Status::Frozen, 1);
+    set_status(two, null, Status::Frozen, 1);
+    set_status(two, null, Status::Frozen, 1);
+    wait(0.5);
+    if has_status(one, Status::Frozen) != has_status(two, Status::Frozen) {
+        st_on_wrong += 1;
+    }
+    if has_status(one, Status::Frozen) {
+        st_seen += 1;
+    }
+    wait(1);
+    if has_status(one, Status::Frozen) != has_status(two, Status::Frozen) || has_status(two, Status::Frozen) {
+        st_off_wrong += 1;
+    }
+    set_status(one, null, Status::Frozen, 9999);
+    set_status(two, null, Status::Frozen, 9999);
+    set_status(two, null, Status::Frozen, 9999);
+    wait(0.5);
+    clear_status(one, Status::Frozen);
+    clear_status(two, Status::Frozen);
+    wait(0.5);
+    if has_status(one, Status::Frozen) {
+        left_one += 16;
+    }
+    if has_status(two, Status::Frozen) {
+        left_two += 16;
+    }
+    // Unkillable
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_status(one, null, Status::Unkillable, 1);
+    set_status(two, null, Status::Unkillable, 1);
+    set_status(two, null, Status::Unkillable, 1);
+    wait(0.5);
+    if has_status(one, Status::Unkillable) != has_status(two, Status::Unkillable) {
+        st_on_wrong += 1;
+    }
+    if has_status(one, Status::Unkillable) {
+        st_seen += 1;
+    }
+    wait(1);
+    if has_status(one, Status::Unkillable) != has_status(two, Status::Unkillable) || has_status(two, Status::Unkillable) {
+        st_off_wrong += 1;
+    }
+    set_status(one, null, Status::Unkillable, 9999);
+    set_status(two, null, Status::Unkillable, 9999);
+    set_status(two, null, Status::Unkillable, 9999);
+    wait(0.5);
+    clear_status(one, Status::Unkillable);
+    clear_status(two, Status::Unkillable);
+    wait(0.5);
+    if has_status(one, Status::Unkillable) {
+        left_one += 32;
+    }
+    if has_status(two, Status::Unkillable) {
+        left_two += 32;
+    }
+    // Invincible
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_status(one, null, Status::Invincible, 1);
+    set_status(two, null, Status::Invincible, 1);
+    set_status(two, null, Status::Invincible, 1);
+    wait(0.5);
+    if has_status(one, Status::Invincible) != has_status(two, Status::Invincible) {
+        st_on_wrong += 1;
+    }
+    if has_status(one, Status::Invincible) {
+        st_seen += 1;
+    }
+    wait(1);
+    if has_status(one, Status::Invincible) != has_status(two, Status::Invincible) || has_status(two, Status::Invincible) {
+        st_off_wrong += 1;
+    }
+    set_status(one, null, Status::Invincible, 9999);
+    set_status(two, null, Status::Invincible, 9999);
+    set_status(two, null, Status::Invincible, 9999);
+    wait(0.5);
+    clear_status(one, Status::Invincible);
+    clear_status(two, Status::Invincible);
+    wait(0.5);
+    if has_status(one, Status::Invincible) {
+        left_one += 64;
+    }
+    if has_status(two, Status::Invincible) {
+        left_two += 64;
+    }
+    // PhasedOut
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_status(one, null, Status::PhasedOut, 1);
+    set_status(two, null, Status::PhasedOut, 1);
+    set_status(two, null, Status::PhasedOut, 1);
+    wait(0.5);
+    if has_status(one, Status::PhasedOut) != has_status(two, Status::PhasedOut) {
+        st_on_wrong += 1;
+    }
+    if has_status(one, Status::PhasedOut) {
+        st_seen += 1;
+    }
+    wait(1);
+    if has_status(one, Status::PhasedOut) != has_status(two, Status::PhasedOut) || has_status(two, Status::PhasedOut) {
+        st_off_wrong += 1;
+    }
+    set_status(one, null, Status::PhasedOut, 9999);
+    set_status(two, null, Status::PhasedOut, 9999);
+    set_status(two, null, Status::PhasedOut, 9999);
+    wait(0.5);
+    clear_status(one, Status::PhasedOut);
+    clear_status(two, Status::PhasedOut);
+    wait(0.5);
+    if has_status(one, Status::PhasedOut) {
+        left_one += 128;
+    }
+    if has_status(two, Status::PhasedOut) {
+        left_two += 128;
+    }
+    // Rooted
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_status(one, null, Status::Rooted, 1);
+    set_status(two, null, Status::Rooted, 1);
+    set_status(two, null, Status::Rooted, 1);
+    wait(0.5);
+    if has_status(one, Status::Rooted) != has_status(two, Status::Rooted) {
+        st_on_wrong += 1;
+    }
+    if has_status(one, Status::Rooted) {
+        st_seen += 1;
+    }
+    wait(1);
+    if has_status(one, Status::Rooted) != has_status(two, Status::Rooted) || has_status(two, Status::Rooted) {
+        st_off_wrong += 1;
+    }
+    set_status(one, null, Status::Rooted, 9999);
+    set_status(two, null, Status::Rooted, 9999);
+    set_status(two, null, Status::Rooted, 9999);
+    wait(0.5);
+    clear_status(one, Status::Rooted);
+    clear_status(two, Status::Rooted);
+    wait(0.5);
+    if has_status(one, Status::Rooted) {
+        left_one += 256;
+    }
+    if has_status(two, Status::Rooted) {
+        left_two += 256;
+    }
+    // Stunned
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    set_status(one, null, Status::Stunned, 1);
+    set_status(two, null, Status::Stunned, 1);
+    set_status(two, null, Status::Stunned, 1);
+    wait(0.5);
+    if has_status(one, Status::Stunned) != has_status(two, Status::Stunned) {
+        st_on_wrong += 1;
+    }
+    if has_status(one, Status::Stunned) {
+        st_seen += 1;
+    }
+    wait(1);
+    if has_status(one, Status::Stunned) != has_status(two, Status::Stunned) || has_status(two, Status::Stunned) {
+        st_off_wrong += 1;
+    }
+    set_status(one, null, Status::Stunned, 9999);
+    set_status(two, null, Status::Stunned, 9999);
+    set_status(two, null, Status::Stunned, 9999);
+    wait(0.5);
+    clear_status(one, Status::Stunned);
+    clear_status(two, Status::Stunned);
+    wait(0.5);
+    if has_status(one, Status::Stunned) {
+        left_one += 512;
+    }
+    if has_status(two, Status::Stunned) {
+        left_two += 512;
+    }
+    report(1, 1, "Set Status x2: same as x1 (10 statuses, 1 s duration)", st_on_wrong == 0 && st_off_wrong == 0 && st_seen == 10,
+        format!("differ while on {}   still on after 1.5 s {}   statuses seen on {} of 10", st_on_wrong, st_off_wrong, st_seen));
+    report(2, 2, "Set Status x2 (9999 s): one Clear Status ends it, as after x1", left_one == left_two,
+        format!("statuses left after one Clear Status (bits: Hacked 1 Burning 2 Knocked 4 Asleep 8 Frozen 16 Unkillable 32 Invincible 64 Phased 128 Rooted 256 Stunned 512): x1 {}   x2 {}", left_one, left_two));
+
+    // 2. Start Scaling Player: size while on, size after one stop.
+    stage = 2;
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    v1 = height(one);
+    start_scaling_player(one, 1.6, true);
+    start_scaling_player(two, 1.6, true);
+    start_scaling_player(two, 1.6, true);
+    wait(1);
+    w1 = height(one);
+    w2 = height(two);
+    stop_scaling_player(one);
+    stop_scaling_player(two);
+    wait(1);
+    report(3, 4, "Start Scaling Player x2, then one stop: same as x1",
+        near(w1, w2, 0.05) && w1 > v1 + 0.2 && near(height(one), height(two), 0.05) && near(height(two), v1, 0.05),
+        format!("eye height on: {} {}   {}", w1, w2, format!("after stop: {} {}   normal {}", height(one), height(two), v1)));
+
+    // 3. Start Facing: a slow turn (60 deg/s) towards +x, then one stop and
+    // a Set Facing back to +z: a remaining forcing would turn it again.
+    stage = 3;
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    start_facing(one, vector(1, 0, 0), 60, Relative::ToWorld, FacingReevaluation::DirectionAndTurnRate);
+    start_facing(two, vector(1, 0, 0), 60, Relative::ToWorld, FacingReevaluation::DirectionAndTurnRate);
+    start_facing(two, vector(1, 0, 0), 60, Relative::ToWorld, FacingReevaluation::DirectionAndTurnRate);
+    wait(0.75);
+    v1 = distance_between(facing_direction_of(one), vector(1, 0, 0));
+    v2 = distance_between(facing_direction_of(two), vector(1, 0, 0));
+    stop_facing(one);
+    stop_facing(two);
+    wait(0.5);
+    set_facing(one, vector(0, 0, 1), Relative::ToWorld);
+    set_facing(two, vector(0, 0, 1), Relative::ToWorld);
+    wait(1);
+    w1 = distance_between(facing_direction_of(one), vector(0, 0, 1));
+    w2 = distance_between(facing_direction_of(two), vector(0, 0, 1));
+    report(4, 8, "Start Facing x2, then one stop: same turn as x1, free after",
+        near(v1, v2, 0.05) && v1 > 0.1 && w1 < 0.05 && w2 < 0.05,
+        format!("off target mid-turn: {} {}   {}", v1, v2, format!("after stop and Set Facing: {} {}", w1, w2)));
+
+    // 4. Start Forcing Throttle: both walk forward under Start Throttle In
+    // Direction; the forcing caps forward throttle at 0.3; one stop.
+    stage = 4;
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    start_forcing_throttle(one, 0, 0.3, 0, 1, 0, 1);
+    start_forcing_throttle(two, 0, 0.3, 0, 1, 0, 1);
+    start_forcing_throttle(two, 0, 0.3, 0, 1, 0, 1);
+    start_throttle_in_direction(one, vector(0, 0, 1), 1, Relative::ToWorld, ThrottleBehavior::ReplaceExistingThrottle, ThrottleReevaluation::DirectionAndMagnitude);
+    start_throttle_in_direction(two, vector(0, 0, 1), 1, Relative::ToWorld, ThrottleBehavior::ReplaceExistingThrottle, ThrottleReevaluation::DirectionAndMagnitude);
+    p1 = position_of(one);
+    p2 = position_of(two);
+    wait(1);
+    v1 = distance_between(p1, position_of(one));
+    v2 = distance_between(p2, position_of(two));
+    stop_forcing_throttle(one);
+    stop_forcing_throttle(two);
+    p1 = position_of(one);
+    p2 = position_of(two);
+    wait(1);
+    w1 = distance_between(p1, position_of(one));
+    w2 = distance_between(p2, position_of(two));
+    stop_throttle_in_direction(one);
+    stop_throttle_in_direction(two);
+    report(5, 16, "Start Forcing Throttle x2, then one stop: same as x1",
+        near(v1, v2, 0.3) && near(w1, w2, 0.3) && w1 > v1 + 0.5,
+        format!("metres in 1 s capped: {} {}   {}", v1, v2, format!("after stop: {} {}", w1, w2)));
+
+    // 5. Start Forcing Player Position: held while on (an upward impulse
+    // does nothing), free after one stop (the impulse lifts it).
+    stage = 5;
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    p1 = position_of(one);
+    p2 = position_of(two);
+    start_forcing_player_position(one, p1, false);
+    start_forcing_player_position(two, p2, false);
+    start_forcing_player_position(two, p2, false);
+    wait(0.3);
+    apply_impulse(one, vector(0, 1, 0), 10, Relative::ToWorld, Motion::CancelContraryMotion);
+    apply_impulse(two, vector(0, 1, 0), 10, Relative::ToWorld, Motion::CancelContraryMotion);
+    wait(0.3);
+    v1 = distance_between(p1, position_of(one));
+    v2 = distance_between(p2, position_of(two));
+    stop_forcing_player_position(one);
+    stop_forcing_player_position(two);
+    wait(0.3);
+    apply_impulse(one, vector(0, 1, 0), 10, Relative::ToWorld, Motion::CancelContraryMotion);
+    apply_impulse(two, vector(0, 1, 0), 10, Relative::ToWorld, Motion::CancelContraryMotion);
+    wait(0.3);
+    w1 = distance_between(p1, position_of(one));
+    w2 = distance_between(p2, position_of(two));
+    report(6, 32, "Start Forcing Player Position x2, then one stop: same as x1",
+        v1 < 0.2 && v2 < 0.2 && near(w1, w2, 0.3) && w1 > 1,
+        format!("moved while forced: {} {}   {}", v1, v2, format!("after stop and impulse: {} {}", w1, w2)));
+
+    // 6. Start Forcing Dummy Bot Name: the name a player formats to, while
+    // on and after one stop (also visible above the bots).
+    stage = 6;
+    fresh(Hero::Zenyatta, false);
+    wait(1);
+    one = players_in_slot(1, bot_team);
+    two = players_in_slot(2, bot_team);
+    name1 = format!("{}", one);
+    name2 = format!("{}", two);
+    start_forcing_dummy_bot_name(one, "Forced");
+    start_forcing_dummy_bot_name(two, "Forced");
+    start_forcing_dummy_bot_name(two, "Forced");
+    wait(0.5);
+    forced1 = format!("{}", one);
+    forced2 = format!("{}", two);
+    stop_forcing_dummy_bot_name(one);
+    stop_forcing_dummy_bot_name(two);
+    wait(0.5);
+    report(7, 64, "Start Forcing Dummy Bot Name x2, then one stop: same as x1",
+        forced1 == forced2 && format!("{}", one) == name1 && format!("{}", two) == name2,
+        format!("while on: {} / {}   after stop: {} / {}", forced1, forced2, format!("{}", one), format!("{}", two)));
+
+    // 9. Start Accelerating on the host, upwards, four trials in the order
+    // x2, x1, x2, x1, each from the ground: rise in the 0.5 s on, and in
+    // the 0.5 s after one stop.
+    stage = 9;
+    acc = [];
+    for trial in 0..4 {
+        wait(1);
+        wait_until(is_on_ground(host), 10);
+        wait(1);
+        p1 = position_of(host);
+        start_accelerating(host, vector(0, 1, 0), 30, 5, Relative::ToWorld, AccelerationReevaluation::DirectionRateAndMaxSpeed);
+        if trial == 0 || trial == 2 {
+            start_accelerating(host, vector(0, 1, 0), 30, 5, Relative::ToWorld, AccelerationReevaluation::DirectionRateAndMaxSpeed);
+        }
+        wait(0.5);
+        v1 = distance_between(p1, position_of(host));
+        stop_accelerating(host);
+        q1 = position_of(host);
+        wait(0.5);
+        w1 = y_component_of(position_of(host)) - y_component_of(q1);
+        acc.push(v1);
+        acc.push(w1);
+        stop_accelerating(host);
+        wait(2);
+    }
+    report(12, 128, "Start Accelerating x2, then one stop: same as x1 (host, 4 trials)",
+        near(acc[0], acc[2], 0.3) && near(acc[4], acc[6], 0.3) && near(acc[1], acc[3], 0.3) && near(acc[5], acc[7], 0.3) && acc[2] > 0.5,
+        format!("rise on, x2 x1 x2 x1: {} {} {}", acc[0], acc[2], format!("{} {}   after stop: {}", acc[4], acc[6], format!("{} {} {} {}", acc[1], acc[3], acc[5], acc[7]))));
+    stage = 99;
+}

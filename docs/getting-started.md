@@ -127,6 +127,18 @@ error[E0410]: cannot find `death` in this scope
 and what it costs before taking it into a match. They are
 estimates from a model of the game; the Workshop itself is what counts.
 
+`cost` counts work by class (actions, values, condition checks, custom
+strings, raycasts, array elements visited, entities created, ...), each
+per second and in the busiest tick. Rule conditions are counted twice:
+every tick, as the simulator runs them, and "on change", as a Blizzard
+developer described the game doing it (checked again only when an input
+may have changed; unverified until in-game checks A18 to A20).
+`--conditions on-change` ranks by the second. The game's `Server Load` is
+estimated only with `--prices FILE`, prices measured in game by the load
+harness (`verify/load/`); the report then gives the load each scenario
+adds, with its 95% interval, and names the classes without a price.
+`--json` writes the whole report as JSON.
+
 ## 5. Bigger programs
 
 Split a program into files with `mod`: `mod zone;` in `main.ovr` includes

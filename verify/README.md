@@ -24,6 +24,9 @@ know anything about the Workshop.
 | `overpy-settings.ow` | Lobby settings translated from OverPy (`tests/overpy/settings.opy`), with the soft hyphen OverPy writes in "Blizzard" (v0.6). |
 | `hud-std.ow` | Checks G1 and G2 (v0.7: the `std::timer` and `std::hud` HUDs change on their own) and F1 (v0.4: how many times a `For` with a step of 0 runs), from `hud-std.ovr`. |
 | `GUIDE.md` | Every check still open, v0.1.1 to v0.7, in one sitting, with a results sheet. |
+| `load/` | Load harness v2 (v0.9): one paste per experiment in `load/calibration/` and `load/optimisations/`, written by `load/gen.py`; `load/probe.py` writes the diagnostic pastes. See [Server-load sitting](#server-load-sitting). |
+| `v09.ow` | v0.9 behaviour checks A22, A24, A26 and A27, from `v09.ovr`. See [v0.9 checks](#v09-checks-v09ow). |
+| `promo-o6.ow`, `promo-o7.ow`, `promo-o9.ow`, `promo-o9-escort.ow`, `promo-o9-deathmatch.ow` | v0.9 promotion audit of O6, O7 and O9, from `promo-*.ovr` via `gen-promo.py`. See [Promotion audit](#promotion-audit-promo-ow). |
 
 A test keeps the `.ow` files in sync with their sources, so they are
 always current.
@@ -42,6 +45,264 @@ Done on 2026-11-29 (results in `observed.txt` and `docs/STATUS.md`):
 replaces it). To paste `lone-else.ow` or a calibration file through
 Settings, put the `settings { ... }` block of `verify.ow` in front of it:
 the import button appears only for text with settings.
+
+## Server-load sitting
+
+The load harness v2 (`load/`) measures what constructs and v0.9's passes
+cost on the game's own `Server Load Average`. It replaces the first,
+too noisy run (`runtime/runtime.ow`, Server-load calibration below). You
+paste, start, stand still and take screenshots; the mode does the rest,
+including its bots.
+
+Every experiment is a paste of its own, about four minutes: a baseline
+block, the experiment's eight blocks, a second baseline block.
+
+| # | Pastes | Time | What to record |
+|---|---|---|---|
+| 1 | `load/calibration/*.ow` (18) | about 4 minutes each | two screenshots at the end of each |
+| 2 | `load/optimisations/*.ow` (9) | about 4 minutes each | two screenshots at the end of each |
+| 3 | `v09.ow` | about 1 minute | one screenshot |
+
+Run them in any order, in as many sittings as suits you, on the same
+game build if you can. A paste the game closes costs four minutes, not a
+session: note it and go on with the next one. `python verify/load/gen.py
+--list` prints each paste with its rule count and length.
+
+Why one paste each: on 2026-12-01 the game closed both big pastes
+("excessive Workshop script load"). A server's start-up load grows with
+the number of rules, even rules that never fire: 300 rules ran (start-up
+peak 255), 600 and 900 were closed in hero select. `gen.py` refuses a
+paste of more than 200 rules, and the two experiments with two rules per
+repetition are capped at 90 repetitions.
+
+### Steps
+
+1. Paste the file like `verify.ow` (Settings, clipboard icon) and start.
+   The paste pins the map to **Workshop Expanse** (flat and empty) in
+   Skirmish. The `enabled maps` setting is not yet verified in game: if
+   the paste is refused, or the game starts on another map, note it; a
+   wrong setting makes the paste fail visibly, it does not change a
+   result silently.
+2. Pick **Soldier: 76**. The mode forces the host to Soldier: 76 after the
+   countdown anyway, so every session runs the same hero. The bots are
+   Ana and Zenyatta.
+3. Walk out of the spawn room onto open ground and stand still. A 10
+   second count starts when you have spawned outside the spawn room (in
+   Skirmish the game may count you as outside already, so walk out during
+   the count; the count is not measured). Do not move, shoot or use
+   abilities until the first line says **done**. Looking around is fine.
+   Note the map, the hero and the server region with the results.
+4. Up to four bots appear about 5 m away, change team, hero or number
+   between blocks, and leave. They cannot die and do nothing.
+5. Everything is in the left column, in small text, below the game's
+   own banners. The first line shows the experiment (`P:raycast (1 of
+   1)`) and the block (`block 3 of 8: B`); the second the seconds left
+   in the block and the minutes left, and the current load; the fourth
+   the highest load seen (peak and average, and the start-up peak before
+   the count). The baseline and experiment lines follow.
+6. When the first line says **done**, take a screenshot. Press
+   **Interact** once (the lines switch to the spread view: max - min of
+   each block's samples) and take a second screenshot.
+
+The experiment has one line:
+
+```
+P:raycast n=160 | 23.4 30.2 31 25.1 | 24 29.9 30.5 24.7 | d 6
+```
+
+`n=` is how many times the construct runs per tick. The eight numbers are
+the block means in the order A B B A A B B A (A without the construct or
+before the pass, B with it or after it); `-` is a block not run yet; `d`
+is B - A so far. The `baseline` line is the harness alone, at the start
+and at the end. `A20` shows four counts per block instead of means (see
+below).
+
+A block is **disturbed** when, during it, you moved, jumped, shot or used
+an ability; you opened a menu, the scoreboard or the chat; a message,
+notification or another window took focus; or the game froze or
+stuttered visibly. Note the experiment and the block number from the first
+line (`block 3 of 8`) when it happens, before you see the numbers, and
+write that block as `x` in the results: its pair is left out. Nothing
+else is a reason to leave a block out: a block that only looks unusual
+afterwards stays in. A line in red that says
+**STOPPED** means the load passed 180 and the harness stopped that
+experiment before the server could; the rest of the session goes on.
+The guard only catches a load that rises gradually: the game closes a
+server on work inside single ticks (a burst of `Nearest Walkable
+Position`, O7's re-issues every tick), which starves every rule, the
+guard included. Such constructs are kept small in `experiments.py`
+instead (see `docs/qualification/v0.9.0.md`, "Load harness fixed, and
+measured").
+
+If the game closes the server anyway, keep the last screenshot (the
+highest-load line says how far the load went), note the paste and go on
+with the next one. Run a closed paste again later; a paste closed twice
+is reported as not measured. Transcribe each paste's screenshots into a
+file of its own and give `decode.py` all of them (see below).
+`--session calibration --only ID,ID -o part.ow` still writes one paste
+of a few experiments, within the rule budget.
+
+### What is measured
+
+Calibration (`calibration/`): each `P:` line prices one construct, B
+with it and A without it, in the same loop. Workloads are sized so that
+each difference is about ten times the noise of the first run.
+
+| Id | Measures |
+|---|---|
+| `P:action`, `P:value`, `P:custom_string`, `P:call_subroutine`, `P:start_rule`, `P:raycast`, `P:array_element` | the construct, repeated `n` times a tick |
+| `P:entity_pair` | creating and destroying a HUD text (the pair) |
+| `P:condition_check` | a rule instance checking one condition that reads `Total Time Elapsed`, for bots moved into team 1 |
+| `X:team` | the same bots moved between teams with nothing else: subtracted from `P:condition_check` |
+| `P:condition_value` | values inside a condition read every tick |
+| `A18` | 100 rules on a global that never changes: does their condition cost anything? |
+| `A19s`, `A19n` | the same with the global written every tick, with the same value and with a new one |
+| `A20` | a bot jumps 3 m left and right; true rises, then the rises seen by a condition on `Position Of`, on `Update Every Frame(Position Of)` and on a raycast |
+| `S12`, `S13`, `S14` | the first run's stages again as pairs: a condition gate, four bots, 200 Ana rule instances |
+
+Optimisations (`optimisations/`): each `O` line is the exact before (A)
+and after (B) form of a v0.9 pass, so a negative `d` is a saving: O2
+`And` order, O3 hero condition into the event filter (corrected by
+`X:team`), O4 `Each Player` rule into one global rule, O6 a `For` loop
+into `Count Of(Filtered Array)`, O7 re-issued `Start Scaling Player` and
+`Start Accelerating`, O8 constant arguments re-evaluated by in-world
+texts, O9 `All Living Players`, O10 `Disable Inspector Recording`.
+
+`python verify/load/gen.py --list` prints every experiment with its size
+and expected difference.
+
+### From screenshots to prices
+
+Write the lines into a text file exactly as they appear, one per line:
+the id and `n=`, two groups of four numbers between `|`, and `d` with
+its number (`-` for a block not run, `x` for a block you marked
+disturbed). Then the second screenshot's lines (the spread view) after
+its baseline line. Add `date:`, `source:`, `map:`, `hero:` and
+`region:` lines. Then:
+
+```
+python verify/load/decode.py results.txt --markdown report.md --prices prices.toml \
+    --date 2026-12-01 --source "game build, Workshop Expanse, Soldier: 76, region"
+```
+
+Reading is strict: a letter O in a number, a comma decimal, a group
+without four entries, an unknown or repeated id, or an id without
+numbers stops it with the line number. The screen's `d` is a checksum:
+a line whose numbers disagree with it is reported as a likely typo. It
+prints back what it read, to compare with the screenshot. `--date` and
+`--source` are required with `--prices`.
+
+A session cut short and resumed is several files: `decode.py first.txt
+rest.txt`. The experiment it stopped in shows on both screenshots:
+delete the incomplete line (decode.py refuses two different lines for
+one experiment). The report says which file each experiment came from.
+Decode the calibration and optimisations sessions separately.
+
+For each experiment it reports B - A with a 95% t-interval over the
+four A/B pairs: the s.d. of the pair differences is pooled within a
+noise group (the experiments that create bots: `X:team`,
+`P:condition_check`, S13, S14, O3, O4, O7, O9; and the rest, O8's
+in-world texts included, since they have no bots), never from fewer
+than 6 residuals. Each experiment's own s.d. gives a second interval
+(df 3); an experiment whose own s.d. is over twice the pool's is flagged
+noisy and gets the wider interval. A18, A19s, A19n, S12 to S14 and O2
+to O10 are one family of hypotheses: their p-values are adjusted by
+Holm-Bonferroni, the verdicts use the adjusted result, and a null result
+gives the smallest effect the session could have detected. The `P:`
+prices are estimates with plain 95% intervals.
+
+**When a pass may go on by default.** A pass is considered for the
+default only when its saving is significant after the Holm adjustment
+*and* the saving is seen again in a second session (another day, the
+same paste). One session is never enough. It also needs every
+transformation checked in game (the promotion audit below). O6 and O9
+passed both and are defaults since v0.9; their savings are those of
+the synthetic experiments, not of a real mode.
+
+Prices are given as the cost model counts them: a surcharge class
+(custom_string, raycast, ...) over the generic actions and values it
+also counts. Each `P:` experiment's B adds such generic work over A (a
+raycast adds five values: the call and four arguments over A's one
+value), as the simulator counts it (`extra` in `experiments.py`), and
+decode.py takes the `P:action` and `P:value` prices of that work off,
+with the combined interval. Without that, the cost model would count
+those values twice.
+
+The prices file gives each construct's load per 1000 a second; `overrust
+cost --prices` is to read it. It also records the noise (the spread of
+one block mean of the experiments without bots) and the baseline drift,
+and `gen.py --prices prices.toml` sizes the next session from it: a
+price whose interval includes 0 gets more repetitions next time. A
+prices file is only ever written from a real session.
+`decode.py --compare old.toml new.toml` compares two prices files key
+by key, with the combined interval of each difference, and flags the
+ones that disagree.
+
+The spread view (the second screenshot) is used by one rule fixed in
+advance: a block whose spread is over 3 times the session's median
+spread is flagged next to your `x` blocks in the report, and kept.
+
+The Inspector holds the raw arrays at the end (`bm` means, `bs`
+spreads, `bf` the settle diagnostic: per block, the first kept sample
+minus the mean of the others; `lg` and `lt` the schedule as it ran):
+the harness keeps recording off during the session, because recording
+costs load. Every block runs its kind's setup (bots replaced, texts
+re-created), also when the kind does not change, so A and B blocks pay
+the same switching cost.
+
+### Real programs (`wrap.py`)
+
+`python verify/load/wrap.py PROGRAM.ow -o OUT.ow --label A` adds the
+sampler alone to any mode, in variables the mode does not use. Wrap the
+build without a pass as A and with it as B, paste them in the order A B
+B A A B B A (at least 8 pastes) with the same bots and map, and give the
+top lines in that order to `decode.py --wrap`. Each paste is a new
+server, so the noise between pastes includes server-to-server variation:
+expect the result to be inconclusive unless the saving is large. Corpus
+programs are never committed.
+
+## v0.9 checks (`v09.ow`)
+
+Paste and start it, step out of the spawn room onto ground with open sky
+above, press **Interact** and stand still about 40 seconds. Bots appear,
+change hero, grow and die, and you are lifted twice (A24c).
+The top line shows `N passed  N failed`, a report code and the stage;
+stage 99 means it finished. Send a screenshot with every row, both
+sides.
+
+| Row | The pass needs |
+|---|---|
+| A22a | a rule filtered by hero starts when a bot changes to that hero, as the same rule with a `Hero Of` condition does |
+| A22b | with `Wait` and `Loop If Condition Is True`, both forms stop when the bot changes hero and start again when it changes back |
+| A22c | a rule in an endless loop goes on, or stops, alike in both forms when the hero changes |
+| A24a | (INFO) whether `Set Status` re-issued with a duration restarts it. True: O7 keeps such re-issues |
+| A24b | `Start Scaling Player` re-issued every tick gives the same size as issued once (eye height; also look at the two bots) |
+| A24c | `Start Accelerating` re-issued every tick gives the same speed and distance as issued once. Measured on the host, lifted upwards twice for half a second (once, then every tick): dummy bots barely move under it |
+| A26a | `All Living Players(t)` is `Filtered Array(All Players(t), Is Alive)`: same players, same order, while bots die |
+| A26b | the same for `All Dead Players` and `Is Dead` |
+| A26c | the same for `All Players On Objective`; Skirmish has no objective, so it is exercised only if its detail counts a sample |
+| A26d | the same for `All Players Not On Objective` and `Not(Is On Objective)`, dead players included |
+| A26e | `Players On Hero(Zenyatta, t)` is the filter on `Hero Of`: same members and order, with an Ana among the Zenyattas and a dead Zenyatta |
+| A27 | appending Null to an array adds an element, as `Mapped Array` keeps a Null element (O6) |
+
+A FAIL means the pass must not apply in that case. The simulator does
+not model hero changes of filtered rules, speed or size, so these rows
+come from the game alone.
+
+## Promotion audit (`promo-*.ow`)
+
+Built by `python verify/gen-promo.py --exe PATH` (`--check` fails if a
+paste is out of date). Since `living-players` and `loop-builtins` are
+defaults, `gen-promo.py` compiles with
+`--no-opt=living-players,loop-builtins`, so each paste still compares
+the loop or filter with its built-in, as it did in game. Each shows `N passed  N failed`, a code and the
+stage; stage 99 means it finished. Send a screenshot of every row.
+
+| Paste | Mode | What to do | Checks |
+|---|---|---|---|
+| `promo-o6.ow` | Skirmish | step out of the spawn room, press **Interact**, stand still about 20 s | O6: each loop shape equals its built-in (duplicates, order, empty arrays, vectors, Booleans, players dead or gone); E9, the first tick; RAW rows for Workshop input: `If` and `Filtered Array` agree on truth, and a `For` variable ends at its stop value |
+| `promo-o7.ow` | Skirmish | step out, press **Interact**, stand still about 90 s; take a screenshot at each `SCREENSHOT NOW` row | O7: each state action issued twice and stopped once against once and stopped once, on two bots or the host. The barrier and outline rows are judged from the screenshots |
+| `promo-o9.ow`, `-escort`, `-deathmatch` | Control, Escort, Deathmatch | pick a hero and stand still about 2 minutes | O9: the five lists and four counts against their filters ten times a second, with bots on the objective, and in the tick of create, kill, resurrect, forced hero and destroy. Escort adds O7's `Start Forcing Spawn Room`. In Deathmatch, row 3 fails by design (no objective) |
 
 ## Limit checks (`limits.ow`)
 
@@ -380,4 +641,6 @@ the workloads will be made heavier.
 ```
 overrust compile verify/verify.ovr -o verify/verify.ow
 BLESS=1 cargo test -p overrust-compiler --test golden   # refreshes both .ow files
+python verify/load/gen.py                               # refreshes load/*.ow
+python -m unittest discover -s verify/load -p "test_*.py"
 ```

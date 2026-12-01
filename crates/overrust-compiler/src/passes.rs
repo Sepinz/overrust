@@ -3,6 +3,13 @@
 //!
 //! The experimental optimisations (`crate::experimental`) are passes too,
 //! but they are off unless `--experimental` turns them on.
+//!
+//! `living-players` (O9) and `loop-builtins` (O6) became default passes in
+//! v0.9 after the promotion audit (`docs/qualification/v0.9.0.md`). The
+//! default `loop-builtins` is the conservative form: it does not assume a
+//! global set by the first rule holds its array from the first tick (that
+//! ordering is not verified in game); `--experimental loop-builtins` adds
+//! those loops.
 
 /// One default pass.
 pub struct Pass {
@@ -20,6 +27,14 @@ pub const PASSES: &[Pass] = &[
     Pass {
         name: "inline-locals",
         what: "writes a local that is set once and read once where it is read, and drops its variable",
+    },
+    Pass {
+        name: "living-players",
+        what: "writes `Filtered Array(All Players(t), Is Alive / Is Dead / Is On Objective / Not Is On Objective / Hero Of == h)` as the built-in list, and `Count Of` such a list as the `Number Of` value (O9)",
+    },
+    Pass {
+        name: "loop-builtins",
+        what: "turns `For` loops that filter, map, count or test an array of known type into `Filtered Array`, `Mapped Array`, `Count Of` or `Is True For Any/All` (O6); not loops over a global known to be an array only from the first rule",
     },
     Pass {
         name: "hoist",
@@ -73,6 +88,14 @@ impl Passes {
         self.is_on("hoist")
     }
 
+    pub fn living_players(&self) -> bool {
+        self.is_on("living-players")
+    }
+
+    pub fn loop_builtins(&self) -> bool {
+        self.is_on("loop-builtins")
+    }
+
     /// The names of the passes that run.
     pub fn on(&self) -> Vec<&'static str> {
         PASSES
@@ -99,11 +122,23 @@ mod tests {
     #[test]
     fn passes_turn_off_by_name() {
         let mut p = Passes::default();
-        assert_eq!(p.on(), ["fold", "inline-locals", "hoist"]);
+        assert_eq!(
+            p.on(),
+            [
+                "fold",
+                "inline-locals",
+                "living-players",
+                "loop-builtins",
+                "hoist"
+            ]
+        );
         assert!(p.disable("hoist"));
         assert!(!p.disable("nope"));
         assert!(p.fold() && p.inline_locals() && !p.hoist());
+        assert!(p.living_players() && p.loop_builtins());
         assert_eq!(p.without("fold").off(), ["fold", "hoist"]);
         assert_eq!(p.off(), ["hoist"]);
+        assert!(p.disable("living-players") && p.disable("loop-builtins"));
+        assert!(!p.living_players() && !p.loop_builtins());
     }
 }

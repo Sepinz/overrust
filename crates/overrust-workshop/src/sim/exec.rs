@@ -542,6 +542,7 @@ where
     }
 
     fn action(&mut self, t: &mut Thread, id: ActionId, args: &'p [ExprId], pc: usize) -> Next {
+        self.count_action_class(id);
         let a = self.acts;
         let ev = t.ev;
         let arg = |s: &mut Self, i: usize| match args.get(i) {
@@ -633,6 +634,9 @@ where
         if self.assign(id, args, ev) {
             return Next::Go(pc + 1);
         }
+        if inspector_switch(id) {
+            return Next::Go(pc + 1);
+        }
         self.chase_action(id, args, ev);
         // Everything else acts on the game world: apply what the world
         // model knows of it, and record it.
@@ -647,12 +651,21 @@ where
             self.stop = Some(Stop::ResourceLimit { tick: self.tick });
             return Next::Abort;
         }
-        self.effects.push(Effect {
+        let seen = super::reeval::creation(id).and_then(|c| {
+            let option = vals.get(c.param)?;
+            super::reeval::seen(self.prog, id, args, option)
+        });
+        let effect = Effect {
             tick: self.tick,
             action: id,
             args: vals,
             at,
-        });
+            seen,
+        };
+        if super::churn::repeats(&self.effects, &effect) {
+            return Next::Go(pc + 1);
+        }
+        self.effects.push(effect);
         Next::Go(pc + 1)
     }
 
@@ -783,7 +796,10 @@ where
         match *op as usize {
             k @ 0..=7 => self.arith(ar[k], old, v),
             8 => append(old, v),
-            9 => remove(old, v),
+            9 => {
+                self.count_class(super::work::Class::ArrayElement, old.items().len() as u64);
+                remove(old, v)
+            }
             10 => {
                 let i = v.to_num().floor();
                 let mut items = old.items().as_ref().clone();
@@ -813,4 +829,19 @@ fn wait_ticks(secs: f64) -> u32 {
     } else {
         1
     }
+}
+
+/// `Enable` and `Disable Inspector Recording`: they decide what the
+/// Inspector (an editor tool) records and nothing in the game, so they are
+/// not effects. (`Log To Inspector` still is: a test reads its logs.)
+fn inspector_switch(id: ActionId) -> bool {
+    static S: std::sync::OnceLock<[Option<ActionId>; 2]> = std::sync::OnceLock::new();
+    let ids = S.get_or_init(|| {
+        let c = overrust_catalog::catalog();
+        [
+            c.action_by_ident("enable_inspector_recording"),
+            c.action_by_ident("disable_inspector_recording"),
+        ]
+    });
+    ids.contains(&Some(id))
 }

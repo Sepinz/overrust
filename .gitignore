@@ -5,6 +5,7 @@
 /bench/gen
 /bench/competitors
 /bench/__pycache__
+/verify/load/__pycache__
 /bench/ostw-harness/obj
 /bench/ostw-harness/bin
 .wright/

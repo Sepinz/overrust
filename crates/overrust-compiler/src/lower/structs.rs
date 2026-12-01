@@ -1388,7 +1388,9 @@ impl<'a> Lowerer<'a> {
     fn ordered_values(&mut self, places: &[Place], vals: &[Leaf]) -> Vec<ExprId> {
         let vars: Vec<(VarScope, VarIdx)> = places.iter().map(|p| self.place_var(p)).collect();
         let mut exprs: Vec<ExprId> = vals.iter().map(|l| self.leaf_read(l)).collect();
-        for k in 1..exprs.len() {
+        // The counts differ only in a tree with errors (the language
+        // server lowers those too); values past the places are not stored.
+        for k in 1..exprs.len().min(vars.len()) {
             if (0..k).any(|j| self.reads_var(exprs[k], vars[j])) {
                 let t = self.leaf_ty(&vals[k]);
                 exprs[k] = self.force_snapshot(exprs[k], t);

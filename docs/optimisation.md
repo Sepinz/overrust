@@ -1,0 +1,325 @@
+# Server-load optimisations (v0.9)
+
+v0.9's passes make the game do less work for the same behaviour. Each is
+an `--experimental` flag until its game assumption is checked in game
+(`verify/`) and the load harness shows a saving on the game's own load
+reading: until then, what each pass saves is not known, only what it
+does. `overrust --experimental help` lists the flags with what each still
+waits on. The plan is [design/v0.9-optimisation.md](design/v0.9-optimisation.md).
+
+**Defaults since the promotion audit (2026-12-01):** `living-players`
+(O9) and `loop-builtins` (O6), the latter in a conservative form (see its
+section). Both are ordinary default passes: `--no-opt` turns them off
+with the rest, `--no-opt=living-players` or `--no-opt=loop-builtins`
+turns one off alone (to diagnose or bisect a regression), and
+`overrust explain` lists them. The other six stay experimental.
+
+What the defaults save was measured in game on synthetic workloads
+built from each pass's own pattern: O6 -3.8 and -4.3 load units at 8
+loops of 20 elements a tick, O9 -17.4 and -18.2 at 320 lists a tick
+(two sessions each). What they save in a real mode is **not
+measured**. On the corpus O6 changes no program and O9 three, where the
+linear estimate is at most about 0.44 load units a tick, below what the
+harness detects (about 1.5). See `docs/qualification/v0.9.0.md`.
+
+Every pass runs on the final program, before profiling and hoisting, and
+leaves the simulated behaviour unchanged: the differential tests and the
+generated server-load programs (`tests/serverload_patterns.rs`) run each
+flag, and `tests/serverload_passes.rs` (O2, O6, O9, O10) and
+`tests/serverload_rewrites.rs` (O3, O4, O7, O8) have programs each pass
+must rewrite and near misses it must leave alone. None changes when anything
+happens.
+
+## `operand-order` (O2)
+
+A chain of `&&` or `||` whose operands are all Bools and draw no random
+value is reordered cheapest first, by a static estimate (values
+evaluated, more for raycasts, nearest-walkable and player searches, the
+player lists and distances, and a lambda's body counted for 8 elements).
+Equal estimates keep their order. This applies inside actions, `If` and
+`While` conditions and inside rule conditions.
+
+```
+before: If(Is True For Any(All Players(All Teams), Is Alive(Current Array Element)) && Global.k == 1)
+after:  If(Global.k == 1 && Is True For Any(All Players(All Teams), Is Alive(Current Array Element)))
+```
+
+For Bools both operators give the same result in any order, whatever the
+game returns for other types (check B5, which is why an operand not known
+to be a Bool keeps its place); a random operand keeps its place because
+the order decides which draw it gets. The saving assumes the game stops
+at the first decisive operand inside values (check A21); without it the
+order is harmless.
+
+## `event-filter` (O3)
+
+Moves a hero, team or slot condition of an `Ongoing - Each Player` rule
+into the rule's event filter, so the game does not check the rule for
+players who do not match.
+
+```text
+event { Ongoing - Each Player; All; All; }        event { Ongoing - Each Player; Team 2; Ana; }
+conditions {                                  =>  conditions {
+    Hero Of(Event Player) == Hero(Ana);               Global.x > 1;
+    Team Of(Event Player) == Team 2;              }
+    Global.x > 1;
+}
+```
+
+Rewritten: `Hero Of(Event Player) == Hero(X)` (either order) becomes the
+player filter `X`; `Team Of(Event Player) == Team 1` or `Team 2` the team
+filter; `Slot Of(Event Player) == n` (n an integer 0 to 11) the player
+filter `Slot n` when there is no hero condition. At most one condition of
+each kind; a rule with two hero (or two team, or two slot) conditions
+keeps them all.
+
+Left alone: any rule whose filters are not both `All`; any event but
+`Ongoing - Each Player`; a rule whose conditions draw a random value
+(the conditions before the moved one would no longer be evaluated for the
+players the filter turns away); a rule whose actions can wait (`Wait`,
+`Wait Until`, a `Loop` action, here or in a subroutine it calls); a rule
+that reads its own conditions (`Abort If Condition Is False`, `Loop If
+Condition Is True` and the like); a rule whose actions can change a
+player's hero, team or slot (`Start Forcing Player To Be Hero`, `Set
+Player Allowed Heroes`, `Move Player To Team`, creating or destroying a
+bot and the like, here or in a subroutine it calls, whoever they target:
+with a filter, the game may end the instance before the rest of its
+actions run); `Hero Of` another player, `!=`, `All
+Teams`, a slot that is not a literal.
+
+Assumes (check A22): a condition and a filter agree whenever the
+player's hero, team and slot stay the same. When they change, a
+condition is checked again and starts the rule when it turns true; the
+rewrite assumes a filter does the same for a player who comes to match it
+(hero filters do work for players who pick their hero after joining,
+which is every player; A22a passed in game). A filter does **not**
+agree with a condition for a rule that is running when its player stops
+matching: in game the filter ends the instance and the condition lets it
+go on (A22c failed on 2026-12-01, twice: 0 loop passes against 13). That
+is why the rules rewritten must finish in the tick they start and never
+change their own player's hero, team or slot; the test
+`a22c_a_filter_ends_a_running_instance_a_condition_does_not` keeps the
+difference and that restriction pinned. The simulator models a filter of
+an `Ongoing - Each Player` rule as a condition checked first that also
+ends a running instance when it stops matching (`sim/filter.rs`), and
+models `Move Player To Team` in the test world so team and slot changes
+can be tested.
+
+## `global-rules` (O4)
+
+Does nothing: no case was found that the compiler can prove. An `Each
+Player` rule that uses no player value still differs from one global
+rule in three ways:
+
+* its instances each run the actions, N times in the tick the conditions
+  turn true: only actions whose second run changes nothing could merge;
+* a player who joins while the conditions hold reruns the actions then;
+  a rerun of `x = 5` undoes whatever another rule changed in between;
+* with no players it never runs, and its first run waits for the first
+  player, where a global rule runs at the start. When the first player is
+  present relative to the global rules' first tick is not known (A23).
+
+The one case surviving all three (a constant written to state that no
+other rule writes, nor reads before a player exists) is too rare to
+justify a proof that could be wrong. The common uses of the pattern (a
+HUD made for all players in each player's rule, a counter) are the
+non-idempotent ones, which must stay as they are.
+
+## `loop-builtins` (O6)
+
+A default since v0.9 in the conservative form described below; turn it
+off with `--no-opt=loop-builtins`.
+
+A `For` loop from 0 to `Count Of(A)` by 1, whose body reads the array only
+as `A[i]`, becomes an array value. The variable it builds must be set just
+before the loop (with only assignments to other variables in between):
+
+| before | after |
+|---|---|
+| `t = []`, then `if c(A[i]) { t.push(A[i]) }` | `t = Filtered Array(A, c(CAE))` |
+| `t = []`, then `t.push(f(A[i]))` | `t = Mapped Array(A, f(CAE))` |
+| `t = 0`, then `if c(A[i]) { t += 1 }` | `t = Count Of(Filtered Array(A, c(CAE)))` |
+| `t = false`, then `if c(A[i]) { t = true; break? }` | `t = Is True For Any(A, c(CAE))` |
+| `t = true`, then `if c(A[i]) { t = false; break? }` | `t = Is True For All(A, Not(c(CAE)))` |
+
+```
+before: Global.n = 0;
+        For Global Variable(_tmp0, 0, Count Of(Global.nums), 1);
+            If(Global.nums[Global._tmp0] > 2);
+                Global.n += 1;
+            End;
+        End;
+after:  Global.n = Count Of(Filtered Array(Global.nums, Current Array Element > 2));
+```
+
+What the rewrite relies on, all checked by the compiler:
+
+* no wait or call in the loop, so it runs within one tick as the value
+  does;
+* `A`, `c` and `f` draw no random value, use no lambda and read neither
+  the loop variable (but through `A[i]`) nor `t`, and the body writes
+  only `t`: each element is tested once, in order, with the same values;
+* `A` is an array of non-array values (an array element would be
+  appended as its elements, but kept whole by `Filtered Array`), and
+  `f(A[i])` is not an array: known from the catalog's types, from the
+  statement that set `A` just before the loop. The default pass stops
+  there. With `--experimental loop-builtins` it also counts a global
+  that every write in the program keeps such an array and that the
+  first rule sets; that assumes the first rule runs before any other rule
+  in the first tick, which was seen for global rules (E9) but not
+  verified for `Each Player` rules, so it stays experimental;
+* nothing appended can be Null: no player or id value (`Closest Player
+  To`, `Last Created Entity`, ...) is appended or held in an `Array(..)`
+  that `A` is set to. The loop's `Append To Array` with Null and `Mapped
+  Array`'s Null element agree only if appending Null adds an element,
+  which is check A27 (`verify/v09.ow`); the simulator assumes it does;
+* the loop variable ends as the loop left it: set to the count after the
+  value, unless it is a compiler temporary nothing reads after a loop
+  (only then is a loop with a `break` rewritten);
+* no `Skip` in the rule (its jumps count actions).
+
+Left as loops: searches that keep an index (`Index Of Array Value` is
+not known to compare as `==` does), any other statement in the body,
+other bounds or steps, and arrays of unknown type (most variables of
+Workshop and OverPy input). The saving was measured on a synthetic
+loop (load experiment O6), not on a real mode.
+
+On the corpus this changed no program: real loops mostly run over
+variables whose type the compiler cannot prove (Workshop and OverPy
+input has no declared types). Widening it needs type facts for array
+variables, not a looser rule.
+
+## `no-churn` (O7)
+
+Experimental. `Start Accelerating` (the game stacks a repeat) and `Set
+Status` (a repeat did not reproduce in game) are permanently excluded.
+
+Drops an action that sets a state the game keeps when it repeats the
+action just before it with the same arguments.
+
+```text
+Start Scaling Player(Event Player, 1.5, True);       Start Scaling Player(Event Player, 1.5, True);
+Event Player.n = 1;                              =>  Event Player.n = 1;
+Start Scaling Player(Event Player, 1.5, True);
+```
+
+Rewritten: `Start Scaling Player`, `Start Scaling Barriers`, `Start
+Facing`, `Start Forcing Throttle`, `Start Forcing Player Outlines`,
+`Start Forcing Player Position`, `Start Forcing Dummy Bot Name` and
+`Start Forcing Spawn Room`,
+repeated in the same action list with the same argument expressions and
+nothing in between but assignments to variables the arguments do not
+read. The arguments may read only literals, `Event Player`, variables and
+pure values of them, never a random value or the world (`Position Of`,
+player lists). Not in a rule that jumps by counting actions (`Skip`).
+
+Left alone: a repeat after a `Wait`, after any other action on the game
+(a message, another `Start Scaling`), after an assignment to a variable
+the arguments read; `Start Forcing Player To Be Hero` (changing hero is
+not a state that a repeat leaves alone); `Start Accelerating`, which the
+game stacks when issued twice in one tick (the promotion audit of
+2026-12-01: 3.85 m instead of 1.33 m in 0.5 s, and one `Stop
+Accelerating` left it running); `Set Status`, whose repeat with a long
+duration followed by one `Clear Status` did not behave the same as one in
+one sitting of two.
+
+Not done: destroy-then-create of a HUD, effect or text as one creation
+with re-evaluated arguments. A re-evaluated entity changes every tick
+where the original changed only when recreated, and the entity ids
+(`Last Text ID`, `Last Created Entity`) and counts differ; the simulator
+does not show entities over time, so it could not judge such a rewrite.
+
+Assumes (check A24): the repeat sets what the first just set, in the same
+tick, so nothing visible changes; for a status with a duration, both
+start the same duration in the same tick. The simulator records such an
+immediate repeat once (`sim/churn.rs`); a repeat later or after anything
+else is recorded as usual.
+
+## `reevaluation` (O8)
+
+Narrows the re-evaluation option of a creation to the parts whose
+arguments can change.
+
+```text
+Create HUD Text(All Players(All Teams), Custom String("Score"), Null, Null, Left, 0,
+    Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+=>  ... Color(White), Visible To, Default Visibility);
+```
+
+Rewritten: `Create HUD Text`, `Create In-World Text`, `Create Progress
+Bar HUD Text`, `Create Progress Bar In-World Text`, `Create Icon`, `Create
+Effect` and `Create Beam Effect` whose option is written as a literal. A
+part (Visible To, String, Values, Position, Radius, Sort Order, Color) is
+dropped when every argument it covers is a constant: a literal, or
+`Custom String` without values, `String`, `Vector`, `Color`, `Custom
+Color`, `Hero`, `Team`, `Button`, `Null`, `True`, `False`, the named
+vectors and arithmetic, of constants. The new option is the narrowest of
+the action's enum that covers every part that can change, and adds a part
+the original did not have only if that part is constant too (an in-world
+text has no option with Position but not Visible To).
+
+Left alone: anything that reads a variable, a player or the world;
+`Visible To` of `All Players(All Teams)`, which changes as players join and
+leave; an option already as narrow as it can be; an option that is not a
+literal.
+
+Assumes (check A25): a constant argument shows the same whether or not it
+is re-evaluated, and each part covers the parameters OverRust takes it to
+cover (`overrust_workshop::sim::reeval`; where the game's documentation is
+vague a part is taken to cover more, such as an in-world text's scale
+under Position). The simulator records a creation with the parts of its
+option that can change, and compares two creations on those rather than
+on the option's literal value.
+
+## `living-players` (O9)
+
+A default since v0.9 (checked in game in Skirmish, Control, Escort and
+Deathmatch, objectives and same-tick changes included); turn it off
+with `--no-opt=living-players`.
+
+A filter of `All Players` on one of these exact predicates becomes the
+built-in list; a `Count Of` around it becomes the `Number Of` value:
+
+| `Filtered Array(All Players(t), ...)` | becomes |
+|---|---|
+| `Is Alive(Current Array Element)` | `All Living Players(t)` |
+| `Is Dead(Current Array Element)` | `All Dead Players(t)` |
+| `Is On Objective(Current Array Element)` | `All Players On Objective(t)` |
+| `Not(Is On Objective(Current Array Element))` | `All Players Not On Objective(t)` |
+| `Hero Of(Current Array Element) == Hero(h)` | `Players On Hero(Hero(h), t)` |
+
+```
+before: Count Of(Filtered Array(All Players(Team 1), Is Alive(Current Array Element)))
+after:  Number of Living Players(Team 1)
+```
+
+`!is_dead(p)` reaches the pass as `Is Alive` (the fold, check A9). Any
+other predicate, or one combined with another test, keeps its filter.
+Assumes the built-in list holds the same players in the same order (A26;
+the `Number Of` values count their lists, A12). The simulator models both
+sides from the same player state, `Is On Objective` included (a
+pseudo-random choice per player and tick that all four on-objective
+values share).
+
+## `inspector-off` (O10)
+
+`Disable Inspector Recording` runs first: as the first action of the
+first rule when that is an `Ongoing - Global` rule with no condition, no
+`Loop` and no `Skip`, otherwise in a new first rule.
+
+```
+before: rule("OverRust: initialize globals") { ... actions { Global.a = 0; ... } }
+after:  rule("OverRust: initialize globals") { ... actions { Disable Inspector Recording; Global.a = 0; ... } }
+```
+
+Not applied to a program that mentions `Enable Inspector Recording`,
+`Disable Inspector Recording` or `Log To Inspector` (with recording off
+its logs may be lost), to test builds, or where the added rule
+would pass the element limit. The Inspector is an editor tool, so players
+see no difference; the simulator does not count the two recording
+actions as effects. The in-game help says recording costs load; that is
+load experiment O10.
+
+The action is added to debug builds too (debug information never changes
+the output), so with this flag the Inspector records nothing while you
+debug in game. Leave the flag off for a debugging session.

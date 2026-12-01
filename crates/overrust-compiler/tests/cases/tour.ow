@@ -69,7 +69,7 @@ rule("Filters")
 		For Player Variable(Event Player, _tmp0, 0, 11, 2);
 			Global.pinned += Event Player._tmp0;
 		End;
-		Event Player.p = First Of(Filtered Array(All Players(All Teams), Is Alive(Current Array Element)));
+		Event Player.p = First Of(All Living Players(All Teams));
 		Event Player.p.kills = 10;
 		Wait(1, Ignore Condition);
 		Abort If(Event Player.kills > 10);

@@ -2,11 +2,14 @@
 //! reference programs under each goal must not get worse.
 //!
 //! `tests/perf/baseline.txt` records, per program and goal, the element
-//! count and the simulated work per second (actions, values in actions,
-//! values in conditions) in two scenarios. A change that makes any figure
-//! worse fails here; one that makes figures better asks for the baseline to
-//! be updated (`BLESS=1`), so every gain is recorded in the history. The
-//! figures are deterministic: the simulator has no hidden randomness.
+//! count and the simulated work per second in two scenarios: actions,
+//! values in actions, condition checks and values in conditions (every
+//! tick, and under the on-change model as `on_change.*`), and each
+//! surcharge class of `sim/work.rs` (custom_string, raycast, ...). A change
+//! that makes any figure worse fails here; one that makes figures better
+//! asks for the baseline to be updated (`BLESS=1`), so every gain is
+//! recorded in the history. The figures are deterministic: the simulator
+//! has no hidden randomness.
 
 use overrust_compiler::goal::Goal;
 use overrust_compiler::{Options, compile_str};
@@ -14,7 +17,8 @@ use overrust_syntax::Diagnostics;
 use overrust_workshop::count::count;
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::scenario::by_name;
-use overrust_workshop::sim::simulate;
+use overrust_workshop::sim::simulate_on_change;
+use overrust_workshop::sim::work::CLASSES;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -108,7 +112,7 @@ fn measure() -> BTreeMap<String, f64> {
             }
             for sc in SCENARIOS {
                 let cfg = by_name(sc).expect("scenario").config(TICKS);
-                let o = simulate(&p, &cfg);
+                let o = simulate_on_change(&p, &cfg);
                 let secs = f64::from(TICKS) * overrust_workshop::sim::TICK;
                 let c = o.cost;
                 let r = |n: u64| (n as f64 / secs * 10.0).round() / 10.0;
@@ -121,6 +125,22 @@ fn measure() -> BTreeMap<String, f64> {
                     key(&format!("{sc}.condition_values")),
                     r(c.condition_values),
                 );
+                out.insert(
+                    key(&format!("{sc}.condition_checks")),
+                    r(c.condition_checks),
+                );
+                let oc = c.on_change.expect("counted");
+                out.insert(
+                    key(&format!("{sc}.on_change.condition_checks")),
+                    r(oc.checks),
+                );
+                out.insert(
+                    key(&format!("{sc}.on_change.condition_values")),
+                    r(oc.values),
+                );
+                for class in CLASSES.into_iter().filter(|k| k.is_surcharge()) {
+                    out.insert(key(&format!("{sc}.{}", class.name())), r(c.work.get(class)));
+                }
             }
         }
     }

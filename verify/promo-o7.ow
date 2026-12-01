@@ -1,0 +1,749 @@
+settings
+{
+    main {
+        Description: "OverRust v0.9 promotion audit O7. Step out of the spawn room, press Interact, stand still about 90 seconds."
+    }
+    modes {
+        Skirmish {
+            enabled maps {
+                Workshop Expanse
+            }
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: host
+		5: bot_team
+		6: one
+		7: two
+		8: k
+		9: st_on_wrong
+		10: st_off_wrong
+		11: left_one
+		12: left_two
+		13: acc
+		14: st_seen
+		15: v1
+		16: v2
+		17: w1
+		18: w2
+		19: p1
+		20: p2
+		21: q1
+		22: q2
+		23: name1
+		24: name2
+		25: forced1
+		26: forced2
+		27: _tmp0
+		28: _tmp1
+		29: _tmp2
+		30: _tmp3
+		31: _tmp4
+		32: _tmp5
+		33: _tmp6
+		34: _tmp7
+		35: detail
+		36: detail_2
+		37: detail_3
+		38: detail_4
+		39: detail_5
+		40: detail_6
+		41: detail_7
+		42: detail_8
+		43: trial
+		44: _hoist44
+		45: _hoist45
+		46: _hoist46
+		47: _hoist47
+		48: _hoist48
+		49: _hoist49
+		50: _hoist50
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot_team = Null;
+		Global.one = Null;
+		Global.two = Null;
+		Global.acc = Empty Array;
+		Global.p1 = Null;
+		Global.p2 = Null;
+		Global.q1 = Null;
+		Global.q2 = Null;
+		Global._hoist44 = Custom String("");
+		Global.name1 = Global._hoist44;
+		Global.name2 = Global._hoist44;
+		Global.forced1 = Global._hoist44;
+		Global.forced2 = Global._hoist44;
+	}
+}
+
+rule("OverRust v0.9 promotion audit O7")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("O7 audit: step out of the spawn room, then press Interact"), Null, Null, Left, 0, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Wait Until(Is Button Held(Host Player, Button(Interact)), 9999);
+		Destroy All HUD Text;
+		Create HUD Text(All Players(All Teams), Custom String("O7 audit   {0} passed   {1} failed   code {2}", Global.passed, Global.failed, Custom String("{0}   stage {1}", Global.fail_mask, Global.stage)), Null, Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Global.stage = 7;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Global._tmp0 = Backward;
+		Create Dummy Bot(Hero(Reinhardt), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Reinhardt), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1.5, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Facing(Global.host, Direction Towards(Eye Position(Global.host), ((Position Of(Global.one) + Position Of(Global.two)) / 2) + Up), To World);
+		Start Holding Button(Global.one, Button(Secondary Fire));
+		Start Holding Button(Global.two, Button(Secondary Fire));
+		Start Scaling Barriers(Global.one, 0.4, True);
+		Start Scaling Barriers(Global.two, 0.4, True);
+		Start Scaling Barriers(Global.two, 0.4, True);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   Start Scaling Barriers x2: SCREENSHOT NOW, barriers small and equal?"), Custom String("left bot x1, right bot x2"), Null, Right, 8, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Wait(6, Ignore Condition);
+		Stop Scaling Barriers(Global.one);
+		Stop Scaling Barriers(Global.two);
+		Wait(1, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   Start Scaling Barriers, one stop: SCREENSHOT NOW, both full size?"), Custom String("left bot x1, right bot x2"), Null, Right, 9, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Wait(6, Ignore Condition);
+		Stop Holding Button(Global.one, Button(Secondary Fire));
+		Stop Holding Button(Global.two, Button(Secondary Fire));
+		Global.stage = 8;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Global._tmp0 = Backward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Facing(Global.host, Direction Towards(Eye Position(Global.host), ((Position Of(Global.one) + Position Of(Global.two)) / 2) + Up), To World);
+		Start Forcing Player Outlines(Global.one, Global.host, True, Color(Red), Always);
+		Start Forcing Player Outlines(Global.two, Global.host, True, Color(Red), Always);
+		Start Forcing Player Outlines(Global.two, Global.host, True, Color(Red), Always);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   Start Forcing Player Outlines x2: SCREENSHOT NOW, both red outlines?"), Custom String("left bot x1, right bot x2"), Null, Right, 10, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Wait(6, Ignore Condition);
+		Stop Forcing Player Outlines(Global.one, Global.host);
+		Stop Forcing Player Outlines(Global.two, Global.host);
+		Wait(1, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   Start Forcing Player Outlines, one stop: SCREENSHOT NOW, outlines gone on both?"), Custom String("left bot x1, right bot x2"), Null, Right, 11, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Wait(6, Ignore Condition);
+		Destroy All Dummy Bots;
+		Global.stage = 1;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Status(Global.one, Null, Hacked, 1);
+		Set Status(Global.two, Null, Hacked, 1);
+		Set Status(Global.two, Null, Hacked, 1);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Hacked) != Has Status(Global.two, Hacked));
+			Global.st_on_wrong += 1;
+		End;
+		If(Has Status(Global.one, Hacked));
+			Global.st_seen += 1;
+		End;
+		Wait(1, Ignore Condition);
+		If((Has Status(Global.one, Hacked) != Has Status(Global.two, Hacked)) || Has Status(Global.two, Hacked));
+			Global.st_off_wrong += 1;
+		End;
+		Set Status(Global.one, Null, Hacked, 9999);
+		Set Status(Global.two, Null, Hacked, 9999);
+		Set Status(Global.two, Null, Hacked, 9999);
+		Wait(0.5, Ignore Condition);
+		Clear Status(Global.one, Hacked);
+		Clear Status(Global.two, Hacked);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Hacked));
+			Global.left_one += 1;
+		End;
+		If(Has Status(Global.two, Hacked));
+			Global.left_two += 1;
+		End;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Status(Global.one, Null, Burning, 1);
+		Set Status(Global.two, Null, Burning, 1);
+		Set Status(Global.two, Null, Burning, 1);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Burning) != Has Status(Global.two, Burning));
+			Global.st_on_wrong += 1;
+		End;
+		If(Has Status(Global.one, Burning));
+			Global.st_seen += 1;
+		End;
+		Wait(1, Ignore Condition);
+		If((Has Status(Global.one, Burning) != Has Status(Global.two, Burning)) || Has Status(Global.two, Burning));
+			Global.st_off_wrong += 1;
+		End;
+		Set Status(Global.one, Null, Burning, 9999);
+		Set Status(Global.two, Null, Burning, 9999);
+		Set Status(Global.two, Null, Burning, 9999);
+		Wait(0.5, Ignore Condition);
+		Clear Status(Global.one, Burning);
+		Clear Status(Global.two, Burning);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Burning));
+			Global.left_one += 2;
+		End;
+		If(Has Status(Global.two, Burning));
+			Global.left_two += 2;
+		End;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Status(Global.one, Null, Knocked Down, 1);
+		Set Status(Global.two, Null, Knocked Down, 1);
+		Set Status(Global.two, Null, Knocked Down, 1);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Knocked Down) != Has Status(Global.two, Knocked Down));
+			Global.st_on_wrong += 1;
+		End;
+		If(Has Status(Global.one, Knocked Down));
+			Global.st_seen += 1;
+		End;
+		Wait(1, Ignore Condition);
+		If((Has Status(Global.one, Knocked Down) != Has Status(Global.two, Knocked Down)) || Has Status(Global.two, Knocked Down));
+			Global.st_off_wrong += 1;
+		End;
+		Set Status(Global.one, Null, Knocked Down, 9999);
+		Set Status(Global.two, Null, Knocked Down, 9999);
+		Set Status(Global.two, Null, Knocked Down, 9999);
+		Wait(0.5, Ignore Condition);
+		Clear Status(Global.one, Knocked Down);
+		Clear Status(Global.two, Knocked Down);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Knocked Down));
+			Global.left_one += 4;
+		End;
+		If(Has Status(Global.two, Knocked Down));
+			Global.left_two += 4;
+		End;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Status(Global.one, Null, Asleep, 1);
+		Set Status(Global.two, Null, Asleep, 1);
+		Set Status(Global.two, Null, Asleep, 1);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Asleep) != Has Status(Global.two, Asleep));
+			Global.st_on_wrong += 1;
+		End;
+		If(Has Status(Global.one, Asleep));
+			Global.st_seen += 1;
+		End;
+		Wait(1, Ignore Condition);
+		If((Has Status(Global.one, Asleep) != Has Status(Global.two, Asleep)) || Has Status(Global.two, Asleep));
+			Global.st_off_wrong += 1;
+		End;
+		Set Status(Global.one, Null, Asleep, 9999);
+		Set Status(Global.two, Null, Asleep, 9999);
+		Set Status(Global.two, Null, Asleep, 9999);
+		Wait(0.5, Ignore Condition);
+		Clear Status(Global.one, Asleep);
+		Clear Status(Global.two, Asleep);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Asleep));
+			Global.left_one += 8;
+		End;
+		If(Has Status(Global.two, Asleep));
+			Global.left_two += 8;
+		End;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Status(Global.one, Null, Frozen, 1);
+		Set Status(Global.two, Null, Frozen, 1);
+		Set Status(Global.two, Null, Frozen, 1);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Frozen) != Has Status(Global.two, Frozen));
+			Global.st_on_wrong += 1;
+		End;
+		If(Has Status(Global.one, Frozen));
+			Global.st_seen += 1;
+		End;
+		Wait(1, Ignore Condition);
+		If((Has Status(Global.one, Frozen) != Has Status(Global.two, Frozen)) || Has Status(Global.two, Frozen));
+			Global.st_off_wrong += 1;
+		End;
+		Set Status(Global.one, Null, Frozen, 9999);
+		Set Status(Global.two, Null, Frozen, 9999);
+		Set Status(Global.two, Null, Frozen, 9999);
+		Wait(0.5, Ignore Condition);
+		Clear Status(Global.one, Frozen);
+		Clear Status(Global.two, Frozen);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Frozen));
+			Global.left_one += 16;
+		End;
+		If(Has Status(Global.two, Frozen));
+			Global.left_two += 16;
+		End;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Status(Global.one, Null, Unkillable, 1);
+		Set Status(Global.two, Null, Unkillable, 1);
+		Set Status(Global.two, Null, Unkillable, 1);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Unkillable) != Has Status(Global.two, Unkillable));
+			Global.st_on_wrong += 1;
+		End;
+		If(Has Status(Global.one, Unkillable));
+			Global.st_seen += 1;
+		End;
+		Wait(1, Ignore Condition);
+		If((Has Status(Global.one, Unkillable) != Has Status(Global.two, Unkillable)) || Has Status(Global.two, Unkillable));
+			Global.st_off_wrong += 1;
+		End;
+		Set Status(Global.one, Null, Unkillable, 9999);
+		Set Status(Global.two, Null, Unkillable, 9999);
+		Set Status(Global.two, Null, Unkillable, 9999);
+		Wait(0.5, Ignore Condition);
+		Clear Status(Global.one, Unkillable);
+		Clear Status(Global.two, Unkillable);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Unkillable));
+			Global.left_one += 32;
+		End;
+		If(Has Status(Global.two, Unkillable));
+			Global.left_two += 32;
+		End;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Status(Global.one, Null, Invincible, 1);
+		Set Status(Global.two, Null, Invincible, 1);
+		Set Status(Global.two, Null, Invincible, 1);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Invincible) != Has Status(Global.two, Invincible));
+			Global.st_on_wrong += 1;
+		End;
+		If(Has Status(Global.one, Invincible));
+			Global.st_seen += 1;
+		End;
+		Wait(1, Ignore Condition);
+		If((Has Status(Global.one, Invincible) != Has Status(Global.two, Invincible)) || Has Status(Global.two, Invincible));
+			Global.st_off_wrong += 1;
+		End;
+		Set Status(Global.one, Null, Invincible, 9999);
+		Set Status(Global.two, Null, Invincible, 9999);
+		Set Status(Global.two, Null, Invincible, 9999);
+		Wait(0.5, Ignore Condition);
+		Clear Status(Global.one, Invincible);
+		Clear Status(Global.two, Invincible);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Invincible));
+			Global.left_one += 64;
+		End;
+		If(Has Status(Global.two, Invincible));
+			Global.left_two += 64;
+		End;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Status(Global.one, Null, Phased Out, 1);
+		Set Status(Global.two, Null, Phased Out, 1);
+		Set Status(Global.two, Null, Phased Out, 1);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Phased Out) != Has Status(Global.two, Phased Out));
+			Global.st_on_wrong += 1;
+		End;
+		If(Has Status(Global.one, Phased Out));
+			Global.st_seen += 1;
+		End;
+		Wait(1, Ignore Condition);
+		If((Has Status(Global.one, Phased Out) != Has Status(Global.two, Phased Out)) || Has Status(Global.two, Phased Out));
+			Global.st_off_wrong += 1;
+		End;
+		Set Status(Global.one, Null, Phased Out, 9999);
+		Set Status(Global.two, Null, Phased Out, 9999);
+		Set Status(Global.two, Null, Phased Out, 9999);
+		Wait(0.5, Ignore Condition);
+		Clear Status(Global.one, Phased Out);
+		Clear Status(Global.two, Phased Out);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Phased Out));
+			Global.left_one += 128;
+		End;
+		If(Has Status(Global.two, Phased Out));
+			Global.left_two += 128;
+		End;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Status(Global.one, Null, Rooted, 1);
+		Set Status(Global.two, Null, Rooted, 1);
+		Set Status(Global.two, Null, Rooted, 1);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Rooted) != Has Status(Global.two, Rooted));
+			Global.st_on_wrong += 1;
+		End;
+		If(Has Status(Global.one, Rooted));
+			Global.st_seen += 1;
+		End;
+		Wait(1, Ignore Condition);
+		If((Has Status(Global.one, Rooted) != Has Status(Global.two, Rooted)) || Has Status(Global.two, Rooted));
+			Global.st_off_wrong += 1;
+		End;
+		Set Status(Global.one, Null, Rooted, 9999);
+		Set Status(Global.two, Null, Rooted, 9999);
+		Set Status(Global.two, Null, Rooted, 9999);
+		Wait(0.5, Ignore Condition);
+		Clear Status(Global.one, Rooted);
+		Clear Status(Global.two, Rooted);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Rooted));
+			Global.left_one += 256;
+		End;
+		If(Has Status(Global.two, Rooted));
+			Global.left_two += 256;
+		End;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Set Status(Global.one, Null, Stunned, 1);
+		Set Status(Global.two, Null, Stunned, 1);
+		Set Status(Global.two, Null, Stunned, 1);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Stunned) != Has Status(Global.two, Stunned));
+			Global.st_on_wrong += 1;
+		End;
+		If(Has Status(Global.one, Stunned));
+			Global.st_seen += 1;
+		End;
+		Wait(1, Ignore Condition);
+		If((Has Status(Global.one, Stunned) != Has Status(Global.two, Stunned)) || Has Status(Global.two, Stunned));
+			Global.st_off_wrong += 1;
+		End;
+		Set Status(Global.one, Null, Stunned, 9999);
+		Set Status(Global.two, Null, Stunned, 9999);
+		Set Status(Global.two, Null, Stunned, 9999);
+		Wait(0.5, Ignore Condition);
+		Clear Status(Global.one, Stunned);
+		Clear Status(Global.two, Stunned);
+		Wait(0.5, Ignore Condition);
+		If(Has Status(Global.one, Stunned));
+			Global.left_one += 512;
+		End;
+		If(Has Status(Global.two, Stunned));
+			Global.left_two += 512;
+		End;
+		Global.detail = Custom String("differ while on {0}   still on after 1.5 s {1}   statuses seen on {2} of 10", Global.st_on_wrong, Global.st_off_wrong, Global.st_seen);
+		If(((Global.st_on_wrong == 0) && (Global.st_off_wrong == 0)) && (Global.st_seen == 10));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Set Status x2: same as x1 (10 statuses, 1 s duration)"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Set Status x2: same as x1 (10 statuses, 1 s duration)"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.detail_2 = Custom String("statuses left after one Clear Status (bits: Hacked 1 Burning 2 Knocked 4 Asleep 8 Frozen 16 Unkillable 32 Invincible 64 Ph{0}", Custom String("ased 128 Rooted 256 Stunned 512): x1 {0}   x2 {1}", Global.left_one, Global.left_two));
+		If(Global.left_one == Global.left_two);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Set Status x2 (9999 s): one Clear Status ends it, as after x1"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Set Status x2 (9999 s): one Clear Status ends it, as after x1"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.stage = 2;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Global._tmp0 = Global.one;
+		Global.v1 = Y Component Of(Eye Position(Global._tmp0)) - Y Component Of(Position Of(Global._tmp0));
+		Start Scaling Player(Global.one, 1.6, True);
+		Start Scaling Player(Global.two, 1.6, True);
+		Start Scaling Player(Global.two, 1.6, True);
+		Wait(1, Ignore Condition);
+		Global._tmp0 = Global.one;
+		Global.w1 = Y Component Of(Eye Position(Global._tmp0)) - Y Component Of(Position Of(Global._tmp0));
+		Global._tmp1 = Global.two;
+		Global.w2 = Y Component Of(Eye Position(Global._tmp1)) - Y Component Of(Position Of(Global._tmp1));
+		Stop Scaling Player(Global.one);
+		Stop Scaling Player(Global.two);
+		Wait(1, Ignore Condition);
+		Global._tmp0 = Global.w1;
+		Global._tmp1 = Global.w2;
+		Global._tmp2 = Global.one;
+		Global._tmp3 = Global.two;
+		Global._tmp4 = Y Component Of(Eye Position(Global._tmp2)) - Y Component Of(Position Of(Global._tmp2));
+		Global._tmp5 = Y Component Of(Eye Position(Global._tmp3)) - Y Component Of(Position Of(Global._tmp3));
+		Global._tmp2 = Global.two;
+		Global._tmp3 = Y Component Of(Eye Position(Global._tmp2)) - Y Component Of(Position Of(Global._tmp2));
+		Global._tmp6 = Global.v1;
+		Global._tmp2 = Global.one;
+		Global._tmp7 = Global.two;
+		Global.detail_3 = Custom String("eye height on: {0} {1}   after stop: {2}", Global.w1, Global.w2, Custom String("{0} {1}   normal {2}", Y Component Of(Eye Position(Global._tmp2)) - Y Component Of(Position Of(Global._tmp2)), Y Component Of(Eye Position(Global._tmp7)) - Y Component Of(Position Of(Global._tmp7)), Global.v1));
+		If((((((Global._tmp0 - Global._tmp1) < 0.05) && ((Global._tmp1 - Global._tmp0) < 0.05)) && (Global.w1 > (Global.v1 + 0.2))) && (((Global._tmp4 - Global._tmp5) < 0.05) && ((Global._tmp5 - Global._tmp4) < 0.05))) && (((Global._tmp3 - Global._tmp6) < 0.05) && ((Global._tmp6 - Global._tmp3) < 0.05)));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Start Scaling Player x2, then one stop: same as x1"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Start Scaling Player x2, then one stop: same as x1"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.stage = 3;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Start Facing(Global.one, Left, 60, To World, Direction and Turn Rate);
+		Start Facing(Global.two, Left, 60, To World, Direction and Turn Rate);
+		Start Facing(Global.two, Left, 60, To World, Direction and Turn Rate);
+		Wait(0.75, Ignore Condition);
+		Global.v1 = Distance Between(Facing Direction Of(Global.one), Left);
+		Global.v2 = Distance Between(Facing Direction Of(Global.two), Left);
+		Stop Facing(Global.one);
+		Stop Facing(Global.two);
+		Wait(0.5, Ignore Condition);
+		Set Facing(Global.one, Forward, To World);
+		Set Facing(Global.two, Forward, To World);
+		Wait(1, Ignore Condition);
+		Global.w1 = Distance Between(Facing Direction Of(Global.one), Forward);
+		Global.w2 = Distance Between(Facing Direction Of(Global.two), Forward);
+		Global._tmp0 = Global.v1;
+		Global._tmp1 = Global.v2;
+		Global.detail_4 = Custom String("off target mid-turn: {0} {1}   after stop and Set Facing: {2}", Global.v1, Global.v2, Custom String("{0} {1}", Global.w1, Global.w2));
+		If((((((Global._tmp0 - Global._tmp1) < 0.05) && ((Global._tmp1 - Global._tmp0) < 0.05)) && (Global.v1 > 0.1)) && (Global.w1 < 0.05)) && (Global.w2 < 0.05));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Start Facing x2, then one stop: same turn as x1, free after"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Start Facing x2, then one stop: same turn as x1, free after"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.stage = 4;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Start Forcing Throttle(Global.one, 0, 0.3, 0, 1, 0, 1);
+		Start Forcing Throttle(Global.two, 0, 0.3, 0, 1, 0, 1);
+		Start Forcing Throttle(Global.two, 0, 0.3, 0, 1, 0, 1);
+		Start Throttle In Direction(Global.one, Forward, 1, To World, Replace Existing Throttle, Direction and Magnitude);
+		Start Throttle In Direction(Global.two, Forward, 1, To World, Replace Existing Throttle, Direction and Magnitude);
+		Global.p1 = Position Of(Global.one);
+		Global.p2 = Position Of(Global.two);
+		Wait(1, Ignore Condition);
+		Global.v1 = Distance Between(Global.p1, Position Of(Global.one));
+		Global.v2 = Distance Between(Global.p2, Position Of(Global.two));
+		Stop Forcing Throttle(Global.one);
+		Stop Forcing Throttle(Global.two);
+		Global.p1 = Position Of(Global.one);
+		Global.p2 = Position Of(Global.two);
+		Wait(1, Ignore Condition);
+		Global.w1 = Distance Between(Global.p1, Position Of(Global.one));
+		Global.w2 = Distance Between(Global.p2, Position Of(Global.two));
+		Stop Throttle In Direction(Global.one);
+		Stop Throttle In Direction(Global.two);
+		Global._tmp0 = Global.v1;
+		Global._tmp1 = Global.v2;
+		Global._tmp2 = Global.w1;
+		Global._tmp3 = Global.w2;
+		Global.detail_5 = Custom String("metres in 1 s capped: {0} {1}   after stop: {2}", Global.v1, Global.v2, Custom String("{0} {1}", Global.w1, Global.w2));
+		If(((((Global._tmp0 - Global._tmp1) < 0.3) && ((Global._tmp1 - Global._tmp0) < 0.3)) && (((Global._tmp2 - Global._tmp3) < 0.3) && ((Global._tmp3 - Global._tmp2) < 0.3))) && (Global.w1 > (Global.v1 + 0.5)));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Start Forcing Throttle x2, then one stop: same as x1"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Start Forcing Throttle x2, then one stop: same as x1"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		Global.stage = 5;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Global.p1 = Position Of(Global.one);
+		Global.p2 = Position Of(Global.two);
+		Start Forcing Player Position(Global.one, Global.p1, False);
+		Start Forcing Player Position(Global.two, Global.p2, False);
+		Start Forcing Player Position(Global.two, Global.p2, False);
+		Wait(0.3, Ignore Condition);
+		Apply Impulse(Global.one, Up, 10, To World, Cancel Contrary Motion);
+		Apply Impulse(Global.two, Up, 10, To World, Cancel Contrary Motion);
+		Wait(0.3, Ignore Condition);
+		Global.v1 = Distance Between(Global.p1, Position Of(Global.one));
+		Global.v2 = Distance Between(Global.p2, Position Of(Global.two));
+		Stop Forcing Player Position(Global.one);
+		Stop Forcing Player Position(Global.two);
+		Wait(0.3, Ignore Condition);
+		Apply Impulse(Global.one, Up, 10, To World, Cancel Contrary Motion);
+		Apply Impulse(Global.two, Up, 10, To World, Cancel Contrary Motion);
+		Wait(0.3, Ignore Condition);
+		Global.w1 = Distance Between(Global.p1, Position Of(Global.one));
+		Global.w2 = Distance Between(Global.p2, Position Of(Global.two));
+		Global._tmp0 = Global.w1;
+		Global._tmp1 = Global.w2;
+		Global.detail_6 = Custom String("moved while forced: {0} {1}   after stop and impulse: {2}", Global.v1, Global.v2, Custom String("{0} {1}", Global.w1, Global.w2));
+		If((((Global.v1 < 0.2) && (Global.v2 < 0.2)) && (((Global._tmp0 - Global._tmp1) < 0.3) && ((Global._tmp1 - Global._tmp0) < 0.3))) && (Global.w1 > 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Start Forcing Player Position x2, then one stop: same as x1"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Start Forcing Player Position x2, then one stop: same as x1"), Global.detail_6, Null, Left, 6, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32;
+		End;
+		Global.stage = 6;
+		Destroy All Dummy Bots;
+		Global._tmp0 = Forward;
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 1, Nearest Walkable Position(Position Of(Global.host) + Vector(-2, 0, 6)), Global._tmp0);
+		Create Dummy Bot(Hero(Zenyatta), Global.bot_team, 2, Nearest Walkable Position(Position Of(Global.host) + Vector(2, 0, 6)), Global._tmp0);
+		Wait(1, Ignore Condition);
+		Global.one = Players In Slot(1, Global.bot_team);
+		Global.two = Players In Slot(2, Global.bot_team);
+		Global.name1 = Custom String("{0}", Global.one);
+		Global.name2 = Custom String("{0}", Global.two);
+		Start Forcing Dummy Bot Name(Global.one, Custom String("Forced"));
+		Start Forcing Dummy Bot Name(Global.two, Custom String("Forced"));
+		Start Forcing Dummy Bot Name(Global.two, Custom String("Forced"));
+		Wait(0.5, Ignore Condition);
+		Global.forced1 = Custom String("{0}", Global.one);
+		Global.forced2 = Custom String("{0}", Global.two);
+		Stop Forcing Dummy Bot Name(Global.one);
+		Stop Forcing Dummy Bot Name(Global.two);
+		Wait(0.5, Ignore Condition);
+		Global.detail_7 = Custom String("while on: {0} / {1}   after stop: {2}", Global.forced1, Global.forced2, Custom String("{0} / {1}", Global.one, Global.two));
+		If(((Global.forced1 == Global.forced2) && (Custom String("{0}", Global.one) == Global.name1)) && (Custom String("{0}", Global.two) == Global.name2));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Start Forcing Dummy Bot Name x2, then one stop: same as x1"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Start Forcing Dummy Bot Name x2, then one stop: same as x1"), Global.detail_7, Null, Left, 7, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 64;
+		End;
+		Global.stage = 9;
+		Global.acc = Empty Array;
+		For Global Variable(trial, 0, 4, 1);
+			Wait(1, Ignore Condition);
+			Wait Until(Is On Ground(Global.host), 10);
+			Wait(1, Ignore Condition);
+			Global.p1 = Position Of(Global.host);
+			Start Accelerating(Global.host, Up, 30, 5, To World, Direction Rate and Max Speed);
+			If((Global.trial == 0) || (Global.trial == 2));
+				Start Accelerating(Global.host, Up, 30, 5, To World, Direction Rate and Max Speed);
+			End;
+			Wait(0.5, Ignore Condition);
+			Global.v1 = Distance Between(Global.p1, Position Of(Global.host));
+			Stop Accelerating(Global.host);
+			Global.q1 = Position Of(Global.host);
+			Wait(0.5, Ignore Condition);
+			Global.w1 = Y Component Of(Position Of(Global.host)) - Y Component Of(Global.q1);
+			Modify Global Variable(acc, Append To Array, Global.v1);
+			Modify Global Variable(acc, Append To Array, Global.w1);
+			Stop Accelerating(Global.host);
+			Wait(2, Ignore Condition);
+		End;
+		Global._tmp0 = First Of(Global.acc);
+		Global._hoist44 = Global.acc[2];
+		Global._tmp1 = Global._hoist44;
+		Global._hoist45 = Global.acc[4];
+		Global._tmp2 = Global._hoist45;
+		Global._hoist46 = Global.acc[6];
+		Global._tmp3 = Global._hoist46;
+		Global._hoist47 = Global.acc[1];
+		Global._tmp4 = Global._hoist47;
+		Global._hoist48 = Global.acc[3];
+		Global._tmp5 = Global._hoist48;
+		Global._hoist49 = Global.acc[5];
+		Global._tmp6 = Global._hoist49;
+		Global._hoist50 = Global.acc[7];
+		Global._tmp7 = Global._hoist50;
+		Global.detail_8 = Custom String("rise on, x2 x1 x2 x1: {0} {1} {2}", First Of(Global.acc), Global._hoist44, Custom String("{0} {1}   after stop: {2}", Global._hoist45, Global._hoist46, Custom String("{0} {1} {2}", Global._hoist47, Global._hoist48, Custom String("{0} {1}", Global._hoist49, Global._hoist50))));
+		If(((((((Global._tmp0 - Global._tmp1) < 0.3) && ((Global._tmp1 - Global._tmp0) < 0.3)) && (((Global._tmp2 - Global._tmp3) < 0.3) && ((Global._tmp3 - Global._tmp2) < 0.3))) && (((Global._tmp4 - Global._tmp5) < 0.3) && ((Global._tmp5 - Global._tmp4) < 0.3))) && (((Global._tmp6 - Global._tmp7) < 0.3) && ((Global._tmp7 - Global._tmp6) < 0.3))) && (Global._hoist44 > 0.5));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Start Accelerating x2, then one stop: same as x1 (host, 4 trials)"), Global.detail_8, Null, Left, 12, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Start Accelerating x2, then one stop: same as x1 (host, 4 trials)"), Global.detail_8, Null, Left, 12, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 128;
+		End;
+		Global.stage = 99;
+	}
+}

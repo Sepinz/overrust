@@ -47,6 +47,12 @@ pub(crate) struct Args {
     pub(crate) seconds: f64,
     /// `--message-format json`.
     pub(crate) json: bool,
+    /// `cost --conditions MODEL`: the condition model of the rankings.
+    pub(crate) conditions: overrust_workshop::sim::ConditionModel,
+    /// `cost --prices FILE`: prices measured in game.
+    pub(crate) prices: Option<PathBuf>,
+    /// `cost --json`: the report as JSON.
+    pub(crate) cost_json: bool,
     /// `--filter TEXT`: run the tests whose names contain it.
     pub(crate) filter: Option<String>,
     /// `--test NAME`: build with that test compiled in.
@@ -66,7 +72,7 @@ pub(crate) struct Args {
 #[derive(Debug)]
 pub(crate) enum Parsed {
     Lsp,
-    Run(Args),
+    Run(Box<Args>),
     /// Help text to print.
     Help(String),
     Version,
@@ -272,6 +278,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut quiet = false;
     let mut seconds = 10.0;
     let mut json = false;
+    let mut conditions = overrust_workshop::sim::ConditionModel::default();
+    let mut prices = None;
+    let mut cost_json = false;
     let mut filter = None;
     let mut test = None;
     let mut seed = None;
@@ -363,6 +372,27 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                         Command::Explain,
                     ],
                 ));
+            }
+            "--conditions" => {
+                let v = it
+                    .next()
+                    .ok_or("`--conditions` needs every-tick, on-change or on-change-strict")?;
+                conditions = overrust_workshop::sim::ConditionModel::parse(&v).ok_or_else(|| {
+                    format!(
+                        "`--conditions` takes every-tick, on-change or on-change-strict, not `{v}`"
+                    )
+                })?;
+                only.push(("--conditions", &[Command::Cost]));
+            }
+            "--prices" => {
+                prices = Some(PathBuf::from(
+                    it.next().ok_or("`--prices` needs a prices file")?,
+                ));
+                only.push(("--prices", &[Command::Cost]));
+            }
+            "--json" => {
+                cost_json = true;
+                only.push(("--json", &[Command::Cost]));
             }
             "--filter" => {
                 filter = Some(it.next().ok_or("`--filter` needs a test name")?);
@@ -505,7 +535,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             });
         }
     }
-    Ok(Parsed::Run(Args {
+    Ok(Parsed::Run(Box::new(Args {
         cmd,
         input,
         output,
@@ -515,6 +545,9 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         quiet,
         seconds,
         json,
+        conditions,
+        prices,
+        cost_json,
         filter,
         test,
         seed,
@@ -522,18 +555,23 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         junit,
         deny,
         flags,
-    }))
+    })))
 }
 
 /// `--no-opt=help`: the passes `--no-opt=NAME` turns off.
 fn passes_help() -> String {
     let mut s = String::from("Optimisation passes (on unless `--no-opt` or `--no-opt=NAME`):\n\n");
     for p in overrust_compiler::passes::PASSES {
-        s.push_str(&format!("    {:<15} {}\n", p.name, p.what));
+        s.push_str(&format!("    {:<16} {}\n", p.name, p.what));
     }
     s.push_str(
         "\nTurn passes off with e.g. `--no-opt=hoist` or `--no-opt=fold,hoist`; \
-         `overrust explain` shows what each one saves.\n",
+         `overrust explain` shows what each one saves.\n\
+         \nliving-players (O9) and loop-builtins (O6) became defaults in v0.9 after an \
+         in-game audit. Their saving is measured on synthetic workloads only; \
+         what they save in a real mode is not measured. The default loop-builtins \
+         leaves loops over a global known to be an array only from its \
+         initialiser; `--experimental loop-builtins` also takes those.\n",
     );
     s
 }
