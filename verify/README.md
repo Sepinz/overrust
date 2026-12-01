@@ -26,6 +26,7 @@ know anything about the Workshop.
 | `GUIDE.md` | Every check still open, v0.1.1 to v0.7, in one sitting, with a results sheet. |
 | `load/` | Load harness v2 (v0.9): one paste per experiment in `load/calibration/` and `load/optimisations/`, written by `load/gen.py`; `load/probe.py` writes the diagnostic pastes. See [Server-load sitting](#server-load-sitting). |
 | `v09.ow` | v0.9 behaviour checks A22, A24, A26 and A27, from `v09.ovr`. See [v0.9 checks](#v09-checks-v09ow). |
+| `promo-o6.ow`, `promo-o7.ow`, `promo-o9.ow`, `promo-o9-escort.ow`, `promo-o9-deathmatch.ow` | v0.9 promotion audit of O6, O7 and O9, from `promo-*.ovr` via `gen-promo.py`. See [Promotion audit](#promotion-audit-promo-ow). |
 
 A test keeps the `.ow` files in sync with their sources, so they are
 always current.
@@ -284,6 +285,18 @@ sides.
 A FAIL means the pass must not apply in that case. The simulator does
 not model hero changes of filtered rules, speed or size, so these rows
 come from the game alone.
+
+## Promotion audit (`promo-*.ow`)
+
+Built by `python verify/gen-promo.py --exe PATH` (`--check` fails if a
+paste is out of date). Each shows `N passed  N failed`, a code and the
+stage; stage 99 means it finished. Send a screenshot of every row.
+
+| Paste | Mode | What to do | Checks |
+|---|---|---|---|
+| `promo-o6.ow` | Skirmish | step out of the spawn room, press **Interact**, stand still about 20 s | O6: each loop shape equals its built-in (duplicates, order, empty arrays, vectors, Booleans, players dead or gone); E9, the first tick; RAW rows for Workshop input: `If` and `Filtered Array` agree on truth, and a `For` variable ends at its stop value |
+| `promo-o7.ow` | Skirmish | step out, press **Interact**, stand still about 90 s; take a screenshot at each `SCREENSHOT NOW` row | O7: each state action issued twice and stopped once against once and stopped once, on two bots or the host. The barrier and outline rows are judged from the screenshots |
+| `promo-o9.ow`, `-escort`, `-deathmatch` | Control, Escort, Deathmatch | pick a hero and stand still about 2 minutes | O9: the five lists and four counts against their filters ten times a second, with bots on the objective, and in the tick of create, kill, resurrect, forced hero and destroy. Escort adds O7's `Start Forcing Spawn Room`. In Deathmatch, row 3 fails by design (no objective) |
 
 ## Limit checks (`limits.ow`)
 

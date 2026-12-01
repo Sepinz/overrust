@@ -7,21 +7,25 @@
 //! Start Scaling Player(Event Player, 1.5, True);
 //! ```
 //!
-//! The actions are `Set Status`, `Start Scaling Player`, `Start Scaling
-//! Barriers`, `Start Accelerating`, `Start Facing`, `Start Forcing
-//! Throttle`, `Start Forcing Player Outlines`, `Start Forcing Player
-//! Position`, `Start Forcing Dummy Bot Name` and `Start Forcing Spawn Room`
-//! (`overrust_workshop::sim::churn::ACTIONS`). The second is dropped only
-//! when it is the same action with the same argument expressions, in the
-//! same action list, with nothing between the two but assignments to
-//! variables its arguments do not read: the two run in the same tick,
-//! nothing else acts on the game in between, and the arguments take the
-//! same values. Its arguments must read nothing an action can change but
-//! variables: literals, `Event Player`, variables and pure values of them,
-//! no random value. The second then sets the state the first just set; a
-//! status with a duration starts the same duration in the same tick. That
-//! it changes nothing visible is check A24, which the simulator models in
-//! this form (`sim/churn.rs`).
+//! The actions are `Start Scaling Player`, `Start Scaling Barriers`,
+//! `Start Facing`, `Start Forcing Throttle`, `Start Forcing Player
+//! Outlines`, `Start Forcing Player Position`, `Start Forcing Dummy Bot
+//! Name` and `Start Forcing Spawn Room`
+//! (`overrust_workshop::sim::churn::ACTIONS`), each checked in game twice
+//! then stopped once against once then stopped once (verify/promo-o7.ovr,
+//! promo-o9-escort.ow). `Start Accelerating` stacks when issued twice in a
+//! tick and `Set Status` did not reproduce, so neither is rewritten.
+//!
+//! The second is dropped only when it is the same action with the same
+//! argument expressions, in the same action list, with nothing between
+//! the two but assignments to variables its arguments do not read: the
+//! two run in the same tick, nothing else acts on the game in between,
+//! and the arguments take the same values. Its arguments must read
+//! nothing an action can change but variables: literals, `Event Player`,
+//! variables and pure values of them, no random value. The second then
+//! sets the state the first just set. That it changes nothing visible is
+//! check A24 and the promotion audit, which the simulator models in this
+//! form (`sim/churn.rs`).
 //!
 //! Not done: the destroy-then-create of a HUD, effect or text as one
 //! creation with re-evaluated arguments. A re-evaluated entity updates

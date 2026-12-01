@@ -1,0 +1,330 @@
+//! OverRust v0.9 promotion audit: O9 (`living-players`) in modes with an
+//! objective, and O7's Start Forcing Spawn Room.
+//!
+//! O9 replaces `Filtered Array(All Players(t), p(Current Array Element))`
+//! by the built-in list for `p` = Is Alive, Is Dead, Is On Objective,
+//! Not(Is On Objective) and Hero Of == h, and `Count Of` of such a list by
+//! the matching `Number Of` value. A26 (v09.ow) checked the lists in
+//! Skirmish, which has no objective. This paste samples every pair ten
+//! times a second for about 80 seconds, from the first tick (hero select,
+//! setup, the point locked and unlocked) for the teams All, 1 and 2, with
+//! bots standing on the objective, one killed there, and the host away
+//! from it. A difference is a length, member or order mismatch (lists) or
+//! an unequal count (Number Of).
+//!
+//! The same text is pasted three times with a different `modes` block
+//! (gen-promo.py): Control (Lijiang Tower), Escort (Dorado) and Deathmatch
+//! (no objective, free for all: the team arguments still have to agree).
+//! In Escort the bots stand at the payload, and the paste also checks
+//! O7's Start Forcing Spawn Room: forced twice then stopped once, a killed
+//! bot must respawn where it does when forced once and stopped once.
+
+settings {
+    main {
+        Description: "OverRust v0.9 promotion audit O9. Pick a hero and stand still in the spawn room about 2 minutes."
+    }
+    modes {
+        Control {
+            enabled maps {
+                Lijiang Tower
+            }
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+global sampling: Number = 0;
+global host = null;
+global bot_team = null;
+global home_team = null;
+global spot = null;
+global teams = null;
+global everyone = null;
+global samples: Number = 0;
+global before_spawn: Number = 0;
+global with_dead: Number = 0;
+global with_objective: Number = 0;
+global locked: Number = 0;
+global living_wrong: Number = 0;
+global dead_wrong: Number = 0;
+global objective_wrong: Number = 0;
+global not_objective_wrong: Number = 0;
+global hero_wrong: Number = 0;
+global n_living_wrong: Number = 0;
+global n_dead_wrong: Number = 0;
+global n_objective_wrong: Number = 0;
+global n_hero_wrong: Number = 0;
+global victim = null;
+global r_once = null;
+global r_twice = null;
+global r_forced = null;
+global r_free = null;
+global now_checks: Number = 0;
+global now_wrong: Number = 0;
+global now_mask: Number = 0;
+
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Right,
+        sort_order: row,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+    );
+}
+
+/// 1 when the two lists differ in length, members or order.
+fn differ(x: Array<Player>, y: Array<Player>) -> Number {
+    let out = 0;
+    if x.len() != y.len() {
+        out = 1;
+    } else {
+        for k in 0..x.len() {
+            if x[k] != y[k] {
+                out = 1;
+            }
+        }
+    }
+    return out;
+}
+
+/// 1 when two counts differ.
+fn unequal(a: Number, b: Number) -> Number {
+    let out = 0;
+    if a != b {
+        out = 1;
+    }
+    return out;
+}
+
+/// Compares every pair in the same tick as the action before the call
+/// (no wait between them), for all teams. `bit` marks which action.
+fn check_now(bit: Number) {
+    let w = 0;
+    for t in teams {
+        everyone = all_players(t);
+        w += differ(all_living_players(t), everyone.filter(|p| is_alive(p)));
+        w += differ(all_dead_players(t), everyone.filter(|p| is_dead(p)));
+        w += differ(all_players_on_objective(t), everyone.filter(|p| is_on_objective(p)));
+        w += differ(all_players_not_on_objective(t), everyone.filter(|p| !is_on_objective(p)));
+        w += differ(players_on_hero(Hero::Zenyatta, t), everyone.filter(|p| hero_of(p) == Hero::Zenyatta));
+        w += unequal(number_of_living_players(t), everyone.filter(|p| is_alive(p)).len());
+        w += unequal(number_of_dead_players(t), everyone.filter(|p| is_dead(p)).len());
+        w += unequal(number_of_players_on_objective(t), everyone.filter(|p| is_on_objective(p)).len());
+        w += unequal(number_of_heroes(Hero::Zenyatta, t), everyone.filter(|p| hero_of(p) == Hero::Zenyatta).len());
+    }
+    now_checks += 1;
+    if w > 0 {
+        now_wrong += w;
+        if now_mask % (bit * 2) < bit {
+            now_mask += bit;
+        }
+    }
+}
+
+/// Where the bots stand: the payload in Escort, the current objective
+/// otherwise.
+fn objective_spot() -> Vector {
+    let out = objective_position(objective_index());
+    if current_game_mode() == GameMode::Escort {
+        out = payload_position();
+    }
+    return out;
+}
+
+rule "O9 sampler" when sampling == 1 {
+    for t in teams {
+        everyone = all_players(t);
+        living_wrong += differ(all_living_players(t), everyone.filter(|p| is_alive(p)));
+        dead_wrong += differ(all_dead_players(t), everyone.filter(|p| is_dead(p)));
+        objective_wrong += differ(all_players_on_objective(t), everyone.filter(|p| is_on_objective(p)));
+        not_objective_wrong += differ(all_players_not_on_objective(t), everyone.filter(|p| !is_on_objective(p)));
+        hero_wrong += differ(players_on_hero(Hero::Zenyatta, t), everyone.filter(|p| hero_of(p) == Hero::Zenyatta));
+        n_living_wrong += unequal(number_of_living_players(t), everyone.filter(|p| is_alive(p)).len());
+        n_dead_wrong += unequal(number_of_dead_players(t), everyone.filter(|p| is_dead(p)).len());
+        n_objective_wrong += unequal(number_of_players_on_objective(t), everyone.filter(|p| is_on_objective(p)).len());
+        n_hero_wrong += unequal(number_of_heroes(Hero::Zenyatta, t), everyone.filter(|p| hero_of(p) == Hero::Zenyatta).len());
+    }
+    samples += 1;
+    if !has_spawned(host_player()) {
+        before_spawn += 1;
+    }
+    if all_dead_players(Team::AllTeams).len() > 0 {
+        with_dead += 1;
+    }
+    if all_players_on_objective(Team::AllTeams).len() > 0 {
+        with_objective += 1;
+    }
+    if is_control_mode_point_locked() {
+        locked += 1;
+    }
+    wait(0.1);
+    loop_if_condition_is_true();
+}
+
+rule "OverRust v0.9 promotion audit O9" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("O9 audit   {} passed   {} failed   code {}   stage {}   samples {}", passed, failed, fail_mask, stage, samples),
+        location: HudLocation::Left,
+        sort_order: 0,
+        header_color: Color::White,
+    );
+    teams = [Team::AllTeams, Team::Team1, Team::Team2];
+    sampling = 1;
+    stage = 1;
+    wait_until(has_spawned(host_player()), 9999);
+    host = host_player();
+    home_team = team_of(host);
+    bot_team = opposite_team_of(home_team);
+    wait(1);
+    // The objective counts only once the round runs (and, in Control, the
+    // point is unlocked); the sampler keeps going meanwhile.
+    wait_until(is_game_in_progress(), 120);
+    if current_game_mode() == GameMode::Control {
+        wait_until(!is_control_mode_point_locked(), 90);
+    }
+    stage = 2;
+    // Five bots on the objective: Zenyatta, Ana, Zenyatta for the other
+    // team, Zenyatta, Ana for the host's (no-op teams in Deathmatch).
+    // Created in reverse slot order (higher slots first), so that a list
+    // kept in join order and one kept in slot order would differ.
+    spot = objective_spot();
+    create_dummy_bot(Hero::Zenyatta, bot_team, 3, spot + vector(0, 0, 1), vector(0, 0, 1));
+    check_now(1);
+    create_dummy_bot(Hero::Ana, bot_team, 2, spot + vector(-1, 0, 0), vector(0, 0, 1));
+    wait(0.1);
+    create_dummy_bot(Hero::Zenyatta, bot_team, 1, spot + vector(1, 0, 0), vector(0, 0, 1));
+    create_dummy_bot(Hero::Ana, home_team, 2, spot + vector(1, 0, 1), vector(0, 0, 1));
+    wait(0.1);
+    create_dummy_bot(Hero::Zenyatta, home_team, 1, spot + vector(0, 0, -1), vector(0, 0, 1));
+    check_now(1);
+    stage = 2;
+    // Keep them there while the objective unlocks and moves.
+    for k in 0..12 {
+        wait(3);
+        spot = objective_spot();
+        teleport(players_in_slot(1, bot_team), spot + vector(1, 0, 0));
+        teleport(players_in_slot(2, bot_team), spot + vector(-1, 0, 0));
+        teleport(players_in_slot(1, home_team), spot + vector(0, 0, -1));
+        teleport(players_in_slot(2, home_team), spot + vector(1, 0, 1));
+        if k == 5 {
+            // One dead player on the objective: killed there.
+            kill(players_in_slot(3, bot_team), null);
+            check_now(2);
+        }
+        if k == 8 {
+            // Same tick after Resurrect, a forced hero change and a
+            // destroyed bot (made again at once).
+            resurrect(players_in_slot(3, bot_team));
+            check_now(4);
+            start_forcing_player_to_be_hero(players_in_slot(2, bot_team), Hero::Zenyatta);
+            check_now(8);
+            destroy_dummy_bot(home_team, 2);
+            check_now(16);
+            create_dummy_bot(Hero::Ana, home_team, 2, spot + vector(1, 0, 1), vector(0, 0, 1));
+            check_now(1);
+        }
+        if k == 10 {
+            stop_forcing_player_to_be_hero(players_in_slot(2, bot_team));
+            check_now(8);
+        }
+    }
+    stage = 3;
+    wait(8);
+    sampling = 0;
+    wait(0.5);
+    report(1, 1, "All Living Players == filtered by Is Alive", living_wrong == 0,
+        format!("differences {} in {} samples x 3 teams   before host spawned {}   with a dead player {}", living_wrong, samples, before_spawn, with_dead));
+    report(2, 2, "All Dead Players == filtered by Is Dead", dead_wrong == 0, format!("differences {}", dead_wrong));
+    report(3, 4, "All Players On Objective == filtered by Is On Objective (exercised?)", objective_wrong == 0 && with_objective > 20,
+        format!("differences {}   samples with someone on the objective {}   point locked {}", objective_wrong, with_objective, locked));
+    report(4, 8, "All Players Not On Objective == filtered by not Is On Objective", not_objective_wrong == 0,
+        format!("differences {}", not_objective_wrong));
+    report(5, 16, "Players On Hero(Zenyatta) == filtered by Hero Of", hero_wrong == 0, format!("differences {}", hero_wrong));
+    report(6, 32, "Number Of Living / Dead Players == Count Of the filters", n_living_wrong == 0 && n_dead_wrong == 0,
+        format!("differences living {}   dead {}", n_living_wrong, n_dead_wrong));
+    report(7, 64, "Number Of Players On Objective == Count Of the filter", n_objective_wrong == 0,
+        format!("differences {}", n_objective_wrong));
+    report(8, 128, "Number Of Heroes(Zenyatta) == Count Of the filter", n_hero_wrong == 0,
+        format!("differences {}", n_hero_wrong));
+    report(11, 512, "Same tick as Create / Kill / Resurrect / force hero / Destroy: lists == filters",
+        now_wrong == 0 && now_checks >= 7,
+        format!("differences {} in {} checks   after (1 create 2 kill 4 resurrect 8 hero 16 destroy) {}", now_wrong, now_checks, now_mask));
+    info(9, format!("mode {}   map {}", current_game_mode(), current_map()), format!("samples {}", samples));
+
+    if current_game_mode() == GameMode::Escort {
+        // O7, Start Forcing Spawn Room: where a killed bot of the other
+        // team respawns when not forced, forced (room 2), forced once then
+        // stopped once, and forced twice then stopped once.
+        stage = 4;
+        victim = players_in_slot(1, bot_team);
+        kill(victim, null);
+        wait_until(is_alive(victim), 30);
+        wait(0.5);
+        r_free = position_of(victim);
+        start_forcing_spawn_room(bot_team, 2);
+        kill(victim, null);
+        wait_until(is_alive(victim), 30);
+        wait(0.5);
+        r_forced = position_of(victim);
+        stop_forcing_spawn_room(bot_team);
+        start_forcing_spawn_room(bot_team, 2);
+        stop_forcing_spawn_room(bot_team);
+        kill(victim, null);
+        wait_until(is_alive(victim), 30);
+        wait(0.5);
+        r_once = position_of(victim);
+        start_forcing_spawn_room(bot_team, 2);
+        start_forcing_spawn_room(bot_team, 2);
+        stop_forcing_spawn_room(bot_team);
+        kill(victim, null);
+        wait_until(is_alive(victim), 30);
+        wait(0.5);
+        r_twice = position_of(victim);
+        report(10, 256, "O7 Start Forcing Spawn Room x2, then one stop: same respawn as x1",
+            // Spawn points inside one room are metres apart and the rooms
+            // tens of metres: same room when closer than a quarter of the
+            // distance between the rooms.
+            distance_between(r_free, r_forced) > 20 && distance_between(r_once, r_twice) < distance_between(r_free, r_forced) / 4,
+            format!("once-stopped to twice-stopped {} m   free to forced {} m (under 20: not exercised)",
+                distance_between(r_once, r_twice), distance_between(r_free, r_forced)));
+    }
+    stage = 99;
+}

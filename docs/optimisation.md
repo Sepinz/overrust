@@ -179,10 +179,10 @@ Event Player.n = 1;                              =>  Event Player.n = 1;
 Start Scaling Player(Event Player, 1.5, True);
 ```
 
-Rewritten: `Set Status`, `Start Scaling Player`, `Start Scaling
-Barriers`, `Start Accelerating`, `Start Facing`, `Start Forcing
-Throttle`, `Start Forcing Player Outlines`, `Start Forcing Player
-Position`, `Start Forcing Dummy Bot Name` and `Start Forcing Spawn Room`,
+Rewritten: `Start Scaling Player`, `Start Scaling Barriers`, `Start
+Facing`, `Start Forcing Throttle`, `Start Forcing Player Outlines`,
+`Start Forcing Player Position`, `Start Forcing Dummy Bot Name` and
+`Start Forcing Spawn Room`,
 repeated in the same action list with the same argument expressions and
 nothing in between but assignments to variables the arguments do not
 read. The arguments may read only literals, `Event Player`, variables and
@@ -192,7 +192,12 @@ player lists). Not in a rule that jumps by counting actions (`Skip`).
 Left alone: a repeat after a `Wait`, after any other action on the game
 (a message, another `Start Scaling`), after an assignment to a variable
 the arguments read; `Start Forcing Player To Be Hero` (changing hero is
-not a state that a repeat leaves alone).
+not a state that a repeat leaves alone); `Start Accelerating`, which the
+game stacks when issued twice in one tick (the promotion audit of
+2026-12-01: 3.85 m instead of 1.33 m in 0.5 s, and one `Stop
+Accelerating` left it running); `Set Status`, whose repeat with a long
+duration followed by one `Clear Status` did not behave the same as one in
+one sitting of two.
 
 Not done: destroy-then-create of a HUD, effect or text as one creation
 with re-evaluated arguments. A re-evaluated entity changes every tick

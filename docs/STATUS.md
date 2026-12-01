@@ -409,7 +409,15 @@ but `global-rules` proves no case safe. The derived prices do not fit
 the cost model (some come out negative), so `overrust cost --prices`
 has no usable prices file yet. Every v0.9 pass stays experimental;
 promoting one is the user's decision. Still to do in game: prices that
-fit, O7 at every tick, and A26c on a mode with an objective.
+fit, and O7 at every tick.
+
+The promotion audit of O6, O7 and O9 (`verify/promo-*.ow`, 2026-12-01)
+checked every transformation in game. O9 held in Control, Escort,
+Deathmatch and Skirmish, including players on the objective. O6 held
+in game and in 2000 generated typed programs. O7 lost `Start
+Accelerating`, which the game stacks, and `Set Status`, which did not
+reproduce. Recommended defaults: `living-players` and `loop-builtins`.
+Nothing is promoted until the user decides.
 
 New in 0.4: the limit verification mode, `verify/limits.ow`
 (instructions in `verify/README.md`). L1 measures how many HUD texts

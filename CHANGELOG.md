@@ -41,6 +41,13 @@ simulator says only that behaviour is unchanged and where a pass acts.
 * Measured in game, 2026-12-01: O6, O7 and O9 save load in two sessions;
   O2, O3, O8 and O10 show no saving. The derived prices do not fit the
   cost model, so no prices file is published. No pass is on by default.
+* Promotion audit of O6, O7 and O9 (`verify/promo-o6.ovr`, `promo-o7.ovr`,
+  `promo-o9.ovr`, built by `verify/gen-promo.py`). Every transformation was
+  checked in game: O9 in Control, Escort, Deathmatch and Skirmish,
+  including the objective and same-tick changes; O7 action by action; O6
+  shape by shape, with `tests/loop_builtins_typed.rs` generating 2000
+  typed programs. Recommendation: `living-players` and `loop-builtins` as
+  defaults, `no-churn` experimental. No default has changed.
 * `verify/load/decode.py` turns the transcribed lines into a report
   (B - A with a t-interval per experiment, Holm-adjusted verdicts, the noise) and a
   prices file. `verify/load/wrap.py` adds the same sampler to any mode for
@@ -72,7 +79,7 @@ simulator says only that behaviour is unchanged and where a pass acts.
 | `event-filter` | moves hero, team and slot conditions of `Each Player` rules into the event filter | A22, load O3 |
 | `global-rules` | documented no-op: no case was proved safe | A23, load O4 |
 | `loop-builtins` | `For` loops that map, filter, count or search an array become array values | A27, load O6 |
-| `no-churn` | drops exact repeats of status, scaling and acceleration actions in one tick | A24, load O7 |
+| `no-churn` | drops exact repeats of scaling, facing and forcing actions in one tick | A24, promotion audit, load O7 |
 | `reevaluation` | narrows re-evaluation of HUD, effect and text creation to arguments that can change | A25, load O8 |
 | `living-players` | `Filtered Array(All Players, Is Alive)` and the like become the built-in lists | A26, load O9 |
 | `inspector-off` | disables Inspector recording in modes that never use it | load O10 |
@@ -82,6 +89,14 @@ Each pass has rewrite and near-miss tests (`tests/serverload_passes.rs`,
 checked against a generator of server-load patterns
 (`tests/serverload_patterns.rs`, 2000 programs) and the corpus. See
 `docs/optimisation.md`.
+
+### Fixed
+
+* `no-churn` dropped a second `Start Accelerating` in the same tick, but
+  the game stacks the two: the player accelerated faster, and one `Stop
+  Accelerating` did not stop it. A repeated long `Set Status` followed by
+  one `Clear Status` also differed in one in-game run of two. Neither
+  action is rewritten any more, and the simulator records both repeats.
 
 ### Diagnostics
 

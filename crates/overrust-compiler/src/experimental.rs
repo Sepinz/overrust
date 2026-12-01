@@ -160,7 +160,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "no-churn",
-        "Drops only an immediate repeat (same tick, nothing but variable assignments in between) of `Set Status`, `Start Scaling`, `Start Accelerating`, `Start Facing` or a `Start Forcing` state action with the same arguments. Assumes the repeat changes nothing visible, a status's duration included (A24), and that skipping it saves load (load experiment O7). Destroy-then-create of HUDs and effects is not rewritten.",
+        "Drops only an immediate repeat (same tick, nothing but variable assignments in between) of `Start Scaling`, `Start Facing` or a `Start Forcing` state action with the same arguments; each was checked in game (A24, promotion audit). `Start Accelerating` (stacks in game) and `Set Status` (not reproducible) are left alone. Assumes skipping the repeat saves load (load experiment O7 measured re-issue on later ticks, not this). Destroy-then-create of HUDs and effects is not rewritten.",
     ),
     (
         "reevaluation",

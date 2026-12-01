@@ -674,7 +674,7 @@ fn global_rules_changes_nothing() {
 #[test]
 fn no_churn_drops_an_immediate_repeat() {
     let scale = "Start Scaling Player(Event Player, 1.5, True)";
-    let status = "Set Status(Event Player, Null, Burning, 2)";
+    let room = "Start Forcing Spawn Room(Team 1, 2)";
     let throttle = "Start Forcing Throttle(Event Player, 0, 1, 0, 1, 0, Global.g)";
     let src = program(&[
         each_player(
@@ -685,11 +685,11 @@ fn no_churn_drops_an_immediate_repeat() {
             &[scale, scale, COUNT[0], COUNT[1]],
         ),
         each_player(
-            "status",
+            "room",
             "All",
             "All",
             &["Global.g >= 1"],
-            &[status, "Event Player.pw = 3", status, status, COUNT[1]],
+            &[room, "Event Player.pw = 3", room, room, COUNT[1]],
         ),
         each_player(
             "throttle",
@@ -705,8 +705,8 @@ fn no_churn_drops_an_immediate_repeat() {
             &["Global.g >= 1"],
             &[
                 "If(Event Player.pv > 0)",
-                "Start Accelerating(Event Player, Up, 10, Event Player.pv * 2, To World, Direction Rate and Max Speed)",
-                "Start Accelerating(Event Player, Up, 10, Event Player.pv * 2, To World, Direction Rate and Max Speed)",
+                "Start Facing(Event Player, Up, Event Player.pv * 2, To World, Direction and Turn Rate)",
+                "Start Facing(Event Player, Up, Event Player.pv * 2, To World, Direction and Turn Rate)",
                 "End",
                 "Small Message(All Players(All Teams), Global.g)",
             ],
@@ -714,9 +714,40 @@ fn no_churn_drops_an_immediate_repeat() {
     ]);
     let out = rewritten(&src, "no-churn");
     assert_eq!(out.matches("Start Scaling Player(").count(), 1, "{out}");
-    assert_eq!(out.matches("Set Status(").count(), 1, "{out}");
+    assert_eq!(out.matches("Start Forcing Spawn Room(").count(), 1, "{out}");
     assert_eq!(out.matches("Start Forcing Throttle(").count(), 1, "{out}");
-    assert_eq!(out.matches("Start Accelerating(").count(), 1, "{out}");
+    assert_eq!(out.matches("Start Facing(").count(), 1, "{out}");
+}
+
+/// Two actions the promotion audit of 2026-12-01 found the game does not
+/// treat as idempotent within one tick: `Start Accelerating` issued twice
+/// stacks (the host rose 3.85 m instead of 1.33 m in 0.5 s, and one `Stop
+/// Accelerating` left it rising, four trials alike), and `Set Status`
+/// twice with a long duration then one `Clear Status` left a different
+/// set of statuses than once in one of two sittings. `no-churn` keeps both
+/// repeats.
+#[test]
+fn no_churn_keeps_actions_the_game_stacks() {
+    let accelerate =
+        "Start Accelerating(Event Player, Up, 10, 20, To World, Direction Rate and Max Speed)";
+    let status = "Set Status(Event Player, Null, Burning, 9999)";
+    let src = program(&[
+        each_player(
+            "accelerate",
+            "All",
+            "All",
+            &[],
+            &[accelerate, accelerate, COUNT[1]],
+        ),
+        each_player(
+            "status",
+            "All",
+            "All",
+            &["Global.g >= 1"],
+            &[status, status, COUNT[1]],
+        ),
+    ]);
+    untouched(&src, "no-churn");
 }
 
 #[test]

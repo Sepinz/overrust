@@ -219,6 +219,34 @@ fn o9_on_workshop_input() {
     );
 }
 
+/// `Count Of` of a built-in list written directly becomes the matching
+/// `Number Of` value, including on-objective, which the promotion audit
+/// checked in game (verify/promo-o9.ovr: Control and Escort, 0 differences
+/// with players on the objective, and in the tick of Kill, Resurrect,
+/// Create, Destroy and a forced hero).
+#[test]
+fn o9_counts_of_lists_written_directly() {
+    let ow = "variables { global: 0: a 1: b }\nrule(\"r\") { event { Ongoing - Global; } actions { Wait(0.1, Ignore Condition); Global.a = Count Of(All Players On Objective(Team 1)); Global.b = Count Of(All Living Players(All Teams)); Small Message(All Players(All Teams), Custom String(\"{0} {1}\", Global.a, Global.b)); Loop; } }\n";
+    let got = text_ow(ow, with("living-players"));
+    assert!(
+        got.contains("Number of Players On Objective(Team 1)"),
+        "{got}"
+    );
+    assert!(got.contains("Number of Living Players(All Teams)"), "{got}");
+    assert!(!got.contains("Count Of"), "{got}");
+    same_behaviour(
+        &text_ow(
+            ow,
+            Options {
+                optimize: false,
+                ..Options::default()
+            },
+        ),
+        &got,
+        "O9 counts",
+    );
+}
+
 /// The simulator's model behind the on-objective rewrites: the four
 /// values agree on who is on the objective, and it changes over time.
 #[test]

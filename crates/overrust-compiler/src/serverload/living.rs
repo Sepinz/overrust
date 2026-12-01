@@ -144,7 +144,9 @@ fn rewrite(b: &mut Builder, ids: &Ids, e: ExprId) -> Option<ExprId> {
     if v == ids.count_of && args.len() == 1 {
         // The argument is already rewritten (bottom-up): a list this pass
         // made, or one written directly, which the fold has already
-        // counted the same way where it knows how (A12).
+        // counted the same way where it knows how (A12). Every pair,
+        // on-objective included, was compared in game in Control, Escort
+        // and Deathmatch by the promotion audit (verify/promo-o9.ovr).
         let Expr::Value(w, wargs) = b.get(args[0]).clone() else {
             return None;
         };

@@ -1,14 +1,14 @@
-//! Actions that set a state the game keeps (a player's scale, a status,
-//! a forced throttle): issued again at once with the same arguments, they
+//! Actions that set a state the game keeps (a player's scale, a forced
+//! throttle): issued again at once with the same arguments, they
 //! set the state it already has.
 //!
 //! The simulator records every action on the game as an effect. For these
 //! it records an action that repeats the effect just before it (the same
 //! action, the same arguments, the same tick, nothing else done to the
 //! game in between) only once: the second sets what the first set, in the
-//! same tick, so nothing a player could see differs. For `Set Status` with
-//! a duration the two start the same duration in the same tick. That is
-//! the assumption check A24 measures in game, in the narrow form the
+//! same tick, so nothing a player could see differs. That is the
+//! assumption check A24 and the promotion audit (verify/promo-o7.ovr,
+//! every listed action one by one) measure in game, in the narrow form the
 //! `no-churn` optimisation (O7) relies on: the same action again later,
 //! or after anything else, is recorded as usual.
 
@@ -17,11 +17,17 @@ use overrust_catalog::{ActionId, catalog};
 use std::sync::OnceLock;
 
 /// The actions whose immediate repetition changes nothing.
+///
+/// Not `Start Accelerating` or `Set Status`: the promotion audit of
+/// 2026-12-01 (verify/promo-o7.ovr) found that `Start Accelerating` issued
+/// twice in one tick stacks (the host rose 3.85 m instead of 1.33 m in
+/// 0.5 s, four trials alike) and one `Stop Accelerating` does not end it,
+/// and that `Set Status` twice with a long duration then one `Clear
+/// Status` left a different set of statuses than once in one sitting of
+/// two. The simulator therefore records both repeats.
 pub const ACTIONS: &[&str] = &[
-    "set_status",
     "start_scaling_player",
     "start_scaling_barriers",
-    "start_accelerating",
     "start_facing",
     "start_forcing_throttle",
     "start_forcing_player_outlines",

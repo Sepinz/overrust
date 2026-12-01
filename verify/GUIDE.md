@@ -140,7 +140,15 @@ Overwatch 2.25.1.0.155284, pastes from `feat/v0.7` 9748558.
   passes against 13); `event-filter` rewrites only rules that cannot be
   running then, and the simulator now models it. A24c passed (the host
   lifted once and every tick, 4.59 and 4.49 m/s). A26c was not exercised
-  (no objective in Skirmish).
+  (no objective in Skirmish); the promotion audit did it.
+* `promo-*.ow` (v0.9 promotion audit, 2026-12-01): O6 6 of 6 and the raw
+  rows in Skirmish. O9: 0 differences in Control, Escort and Deathmatch,
+  396 samples with players on the objective. O7: **`Start Accelerating`
+  twice in a tick stacks** (3.85 m against 1.33 m in 0.5 s; one stop left
+  the host rising), and a long `Set Status` twice then one `Clear Status`
+  differed in one run of two. Both are out of `no-churn` now; the other
+  eight actions matched. See `docs/qualification/v0.9.0.md`, "Promotion
+  audit".
 * `hud-std.ow` (started on Interact): G1 and G2's countdown, clock and
   players line passed. **F1**: a `For` with step 0 loops for ever, as
   W0107 says; the simulator now agrees.
