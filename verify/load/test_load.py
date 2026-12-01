@@ -30,7 +30,7 @@ from harness import Options, plan, program  # noqa: E402
 
 PATTERN = "ABBAABBA"
 LOOPS = ["P:action", "P:value", "P:custom_string", "P:call_subroutine", "P:start_rule", "P:raycast",
-         "P:array_element", "P:nearest_walkable", "P:entity_pair", "P:condition_value", "A18", "A19s", "A19n", "S12"]
+         "P:array_element", "P:entity_pair", "P:condition_value", "A18", "A19s", "A19n", "S12"]
 BOTS = ["X:team", "P:condition_check", "S13", "S14"]
 
 

@@ -59,49 +59,50 @@ variables
 		33: hid
 		34: tid
 		35: baseid
-		36: mxp
-		37: mxa
-		38: sup
-		39: base
-		40: nbase
-		41: sa
-		42: na
-		43: sb
-		44: nb
-		45: lg
-		46: lt
-		47: x
-		48: a
-		49: b
-		50: zero
-		51: arr
-		52: p0
-		53: p1
-		54: p2
-		55: i
-		56: bots
-		57: bwant
-		58: bt
-		59: bh
-		60: bj
-		61: g12
-		62: g18
-		63: w18
-		64: c18
-		65: lo20
-		66: hi20
-		67: m20
-		68: hold20
-		69: h20
-		70: s20
-		71: t20
-		72: q20
-		73: p20
-		74: u20
-		75: r20
-		76: cnt6
-		77: j6
-		78: ar10
+		36: bpos
+		37: mxp
+		38: mxa
+		39: sup
+		40: base
+		41: nbase
+		42: sa
+		43: na
+		44: sb
+		45: nb
+		46: lg
+		47: lt
+		48: x
+		49: a
+		50: b
+		51: zero
+		52: arr
+		53: p0
+		54: p1
+		55: p2
+		56: i
+		57: bots
+		58: bwant
+		59: bt
+		60: bh
+		61: bj
+		62: g12
+		63: g18
+		64: w18
+		65: c18
+		66: lo20
+		67: hi20
+		68: m20
+		69: hold20
+		70: h20
+		71: s20
+		72: t20
+		73: q20
+		74: p20
+		75: u20
+		76: r20
+		77: cnt6
+		78: j6
+		79: ar10
 }
 
 subroutines
@@ -183,6 +184,11 @@ rule("OverRust load harness v2: calibration")
 		Global.p0 = Position Of(Host Player) + Vector(0, 1.5, 0);
 		Global.p1 = Global.p0 + Vector(0, -4, 0);
 		Global.p2 = Global.p0 + Vector(1, 3, 1);
+		Global.bpos = Empty Array;
+		For Global Variable(bj, 0, 5, 1);
+			Global.bpos[Global.bj] = Nearest Walkable Position(Position Of(Host Player) + Vector(Global.bj * 2 - 4, 0, 5));
+			Wait(0.5, Ignore Condition);
+		End;
 		Global.tb = 10;
 		Global.phase = 1;
 		For Global Variable(dk, -1, 1, 1);
@@ -251,7 +257,7 @@ rule("OverRust load harness v2: calibration")
 						Wait(0.5, Ignore Condition);
 						For Global Variable(bj, 0, 5, 1);
 							If(Count Of(Global.bots) < Global.bwant && Players In Slot(Global.bj, Global.bt) == Null);
-								Create Dummy Bot(Global.bh, Global.bt, Global.bj, Nearest Walkable Position(Position Of(Host Player) + Vector(Global.bj * 2 - 4, 0, 5)), Vector(0, 0, 1));
+								Create Dummy Bot(Global.bh, Global.bt, Global.bj, Global.bpos[Global.bj], Vector(0, 0, 1));
 								Modify Global Variable(bots, Append To Array, Last Created Entity);
 							End;
 						End;

@@ -52,7 +52,7 @@ SAMPLE = 2  # seconds between samples (the window of Server Load Average)
 
 HARNESS_VARS = ["gk", "exp", "kind", "fk", "fb", "bf", "hk", "hb", "hj", "dk", "view", "halt", "guard", "last", "peak", "sum",
                 "cnt", "mn", "mx", "mean", "left", "tb", "nbl", "phase", "names", "isr", "pat", "kn", "bm", "bs",
-                "nv", "dd", "hl", "hid", "tid", "baseid", "mxp", "mxa", "sup", "base", "nbase", "sa", "na", "sb", "nb", "lg", "lt"]
+                "nv", "dd", "hl", "hid", "tid", "baseid", "bpos", "mxp", "mxa", "sup", "base", "nbase", "sa", "na", "sb", "nb", "lg", "lt"]
 SUBROUTINES = ["se", "sr", "apply", "begin", "bstart", "bend", "endx", "draw", "top"]
 
 
@@ -154,8 +154,7 @@ BOT_SNIPPET = [
     "Wait(0.5, Ignore Condition);",
     "For Global Variable(bj, 0, 5, 1);",
     "If(Count Of(Global.bots) < Global.bwant && Players In Slot(Global.bj, Global.bt) == Null);",
-    "Create Dummy Bot(Global.bh, Global.bt, Global.bj, Nearest Walkable Position(Position Of(Host Player) "
-    "+ Vector(Global.bj * 2 - 4, 0, 5)), Vector(0, 0, 1));",
+    "Create Dummy Bot(Global.bh, Global.bt, Global.bj, Global.bpos[Global.bj], Vector(0, 0, 1));",
     "Modify Global Variable(bots, Append To Array, Last Created Entity);",
     "End;",
     "End;",
@@ -241,6 +240,13 @@ def main_rule(planned: list[Planned], opts: Options) -> str:
           "Global.p0 = Position Of(Host Player) + Vector(0, 1.5, 0);",
           "Global.p1 = Global.p0 + Vector(0, -4, 0);",
           "Global.p2 = Global.p0 + Vector(1, 3, 1);",
+          # Where bots stand, found once and spread out: one Nearest Walkable
+          # Position saturates its tick (peak 255), and a burst of 8 closed
+          # the server (probe.py walkable, 2026-12-01).
+          "Global.bpos = Empty Array;",
+          "For Global Variable(bj, 0, 5, 1);",
+          "Global.bpos[Global.bj] = Nearest Walkable Position(Position Of(Host Player) + Vector(Global.bj * 2 - 4, 0, 5));",
+          "Wait(0.5, Ignore Condition);", "End;",
           f"Global.tb = {total_blocks};", "Global.phase = 1;",
           f"For Global Variable(dk, -1, {n}, 1);", "Call Subroutine(draw);", "End;",
           *baseline_block(opts, 0),

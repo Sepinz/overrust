@@ -110,7 +110,9 @@ def spike_probe(k: int, period: float) -> tuple[str, list[str]]:
 
 def walkable_probe(k: int, period: float) -> tuple[str, list[str]]:
     body = [rule("probe: walkable", GLOBAL, [], [
-        "Wait Until(Global.t0 > 0, 99999);", "Wait(10, Ignore Condition);",
+        # Loop restarts the action list: the start delay is a condition on
+        # the time, so it delays only the first pass.
+        "Wait Until(Global.t0 > 0 && Total Time Elapsed > Global.t0 + 10, 99999);",
         f"For Global Variable(i, 0, {k}, 1);",
         "Global.j = Nearest Walkable Position(Position Of(Host Player) + Vector(0, 3, 0));", "End;",
         f"Wait({period:g}, Ignore Condition);", "Loop;"])]

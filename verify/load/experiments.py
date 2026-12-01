@@ -224,11 +224,9 @@ PRICES = [
         ab_loop("P:array_element", ["Global.x = Global.arr;"],
                 ["Global.x = Filtered Array(Global.arr, Current Array Element > 10);"]), unit=20, prior=0.2, lo=8,
         extra=(("value", 81 / 20),)),
-    Exp("P:nearest_walkable", "calibration", "B: x = Nearest Walkable Position(p2)   A: x = p2",
-        ab_loop("P:nearest_walkable", ["Global.x = Global.p2;"], ["Global.x = Nearest Walkable Position(Global.p2);"]),
-        # Fixed at 4 a tick: 8 or 16 a tick took the load to 255 at once and
-        # the game closed the server (probe.py walkable, 2026-12-01).
-        prior=2.0, lo=4, hi=4, extra=(("value", 1),)),
+    # No P:nearest_walkable: one Nearest Walkable Position takes about a
+    # whole tick (1 a second: average load 143; 4 a second: 255), and the
+    # game closed the server at 4 a tick (probe.py walkable, 2026-12-01).
     Exp("P:entity_pair", "calibration", "B: Create HUD Text (seen by nobody) and Destroy HUD Text   A: nothing",
         ab_loop("P:entity_pair", [], _entity_pair()), prior=3.0, lo=8, hi=100,
         extra=(("action", 2), ("value", 19), ("custom_string", 1))),

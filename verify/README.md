@@ -143,7 +143,7 @@ each difference is about ten times the noise of the first run.
 
 | Id | Measures |
 |---|---|
-| `P:action`, `P:value`, `P:custom_string`, `P:call_subroutine`, `P:start_rule`, `P:raycast`, `P:array_element`, `P:nearest_walkable` | the construct, repeated `n` times a tick |
+| `P:action`, `P:value`, `P:custom_string`, `P:call_subroutine`, `P:start_rule`, `P:raycast`, `P:array_element` | the construct, repeated `n` times a tick |
 | `P:entity_pair` | creating and destroying a HUD text (the pair) |
 | `P:condition_check` | a rule instance checking one condition that reads `Total Time Elapsed`, for bots moved into team 1 |
 | `X:team` | the same bots moved between teams with nothing else: subtracted from `P:condition_check` |
