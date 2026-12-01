@@ -13,9 +13,11 @@ know anything about the Workshop.
 | `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
+| `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Run on 2026-12-01 with an Interact start: 12 rows passed, and the simulator or the row changed for the other four (T3, T5, T9, T14); see [Event checks](#event-checks-eventsow). |
+| `events-observed.txt` | What the game showed for `events.ow`. |
 
-A test keeps both `.ow` files in sync with the source, so they are always
-current.
+A test keeps the `.ow` files in sync with their sources, so they are
+always current.
 
 ## Everything in one sitting (about 15 minutes)
 
@@ -28,13 +30,49 @@ order. Each is explained below; only the first needs you to play.
 | 2 | `lone-else.ow` | start, wait 3 s | PASS / FAIL line, or the paste error |
 | 3 | `calibration/cal0.ow` … `cal5.ow` | paste only, read the editor's count | six numbers |
 | 4 | `runtime/runtime.ow` | start, stand still about 2 minutes | a screenshot |
+| 5 | `events.ow` | start, step out of spawn, press Interact, wait 30 s | a screenshot |
 
-All four steps were done on 2026-11-29 (results in `observed.txt` and
+Steps 1 to 4 were done on 2026-11-29 (results in `observed.txt` and
 `docs/STATUS.md`). The calibration matched the cost model exactly; the
 server-load run was too noisy to read most constructs. To paste
 `lone-else.ow` or a calibration file through Settings (rather than the
 Workshop editor), put the `settings { ... }` block of `verify.ow` in front
 of it: the import button appears only for text with settings.
+
+## Event checks (`events.ow`)
+
+Paste and start it as `verify.ow` (steps below), step out of the spawn
+room, press Interact and stand still for about 30 seconds. It runs in
+Team Deathmatch: Skirmish ignores the score actions (T14), and its spawn
+room does not count as one for Is In Spawn Room. An Ana bot of the other team
+appears next to you; the mode damages, heals, kills and resurrects it,
+presses its buttons, forces it to Mercy, sets its score and finally
+removes it. The top line shows `N passed  N failed`, a report code and
+the stage; stage 99 means it finished. Send a screenshot of every row.
+
+Each row states what the simulator's test world predicts. A FAIL row
+means the simulator is wrong there and `overrust test` must change before
+it relies on it; its grey detail line shows what the game did.
+
+| Row | The simulator predicts |
+|---|---|
+| T1 | `Damage(bot, you, 30)` fires Took Damage for the bot: Event Damage 30, Attacker you, Victim the bot |
+| T2 | the same Damage fires Dealt Damage for you, with the bot as Victim |
+| T3 | `Heal(bot, you, 20)` fires both healing events with you as Healer; Event Healing is what was healed (at most what the bot was missing) |
+| T4 | `Kill(bot, you)` fires Died with you as Attacker, and Final Blow and Elimination for you |
+| T5 | `Kill(bot, null)` fires Died with the bot as Attacker and credits nobody (the game showed an Attacker that is not null) |
+| T6 | lethal `Damage` fires Died with the damager as Attacker, and credits the damager |
+| T7 | creating a bot fires Player Joined Match for it |
+| T8 | destroying it fires Player Left Match, and Number Of Players drops by one |
+| T9 | `Press Button(bot, Interact)` does not start a rule whose condition is Is Button Held |
+| T10 | Is Button Held is true while holding a button and false after Stop Holding |
+| T11 | after Start Forcing Player To Be Hero, Hero Of is that hero |
+| T12 | (INFO) how long a damage event takes to reach the rules: the simulator says one tick |
+| T13 | two damages in one tick start a rule that is busy with a `Wait` only once |
+| T14 | the score actions set Score Of and Team Score |
+| T15 | damage beyond the health left reports the health left as Event Damage |
+| T16 | healing a player at full health fires no healing event |
+| T17 | the same two damages run a rule with no `Wait` twice |
 
 ## Alpha checks (`alpha.ow`)
 

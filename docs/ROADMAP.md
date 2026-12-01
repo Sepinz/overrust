@@ -35,6 +35,20 @@ simulator already runs whole modes headless. Source maps make test
 failures and the profiler point at lines, and `explain` makes the
 optimiser's choices checkable instead of trusted.
 
+Progress (2026-11-30, unreleased): source maps are done and used by
+`cost`, `simulate`, `explain`, `test` and the language server (element
+hints per line).
+`test` runs `#[test]` functions in a world where only the program's
+actions cause events: damage, healing, deaths with their credit, bots
+joining and leaving, buttons, heroes and scores, with per-test players,
+seeds and time limits, failure traces mapped to source lines, and JSON
+and JUnit reports. Tests check variables and the values the world models
+(health, positions, scores); HUD text and messages are checked through
+the variables behind them. `verify/events.ow` checks the event semantics
+in game and awaits a run. `explain` compares the optimised and
+unoptimised builds by pass, by rule and by source line, and
+`--no-opt=<name>` turns one pass off.
+
 ## v0.3: the language people asked for
 
 | | Feature | What it gives |

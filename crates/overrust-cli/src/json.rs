@@ -12,9 +12,10 @@
 //! has `"file":null` and no line or column fields.
 
 use overrust_syntax::{Diagnostic, Severity, SourceMap};
+use overrust_workshop::{Origin, Src};
 use std::fmt::Write;
 
-fn string(out: &mut String, s: &str) {
+pub(crate) fn string(out: &mut String, s: &str) {
     out.push('"');
     for c in s.chars() {
         match c {
@@ -53,6 +54,83 @@ fn position(sm: &SourceMap, pos: u32) -> Option<(String, usize, usize)> {
         .get(..byte)
         .map_or(byte, |s| s.chars().count());
     Some((f.name.clone(), line + 1, col + 1))
+}
+
+/// `compile --source-map`: where each line of the Workshop output came
+/// from, as one JSON object (the format is in `docs/source-maps.md`).
+///
+/// ```json
+/// {"version":1,"file":"out.ow","sources":["main.ovr"],
+///  "origins":[[0,9,5,-1],[0,2,5,0]],"lines":[[12,0],[13,1]]}
+/// ```
+///
+/// Only the origins some line uses, and their parents, are written,
+/// renumbered in the order the compiler made them (a parent comes before
+/// the statements inlined into it).
+pub fn source_map(lines: &[(u32, Src)], origins: &[Origin], sm: &SourceMap, file: &str) -> String {
+    // The origins used, with their parents.
+    let mut used = vec![false; origins.len()];
+    for &(_, src) in lines {
+        let mut at = src.index();
+        while let Some(i) = at.filter(|&i| i < used.len() && !used[i]) {
+            used[i] = true;
+            at = origins[i].parent.index();
+        }
+    }
+    let mut renum = vec![usize::MAX; origins.len()];
+    let mut sources: Vec<String> = Vec::new();
+    let mut frames = String::new();
+    let mut n = 0;
+    for (i, o) in origins.iter().enumerate() {
+        if !used[i] {
+            continue;
+        }
+        let Some((name, l, c)) = position(sm, o.span.lo) else {
+            continue;
+        };
+        let k = match sources.iter().position(|s| *s == name) {
+            Some(k) => k,
+            None => {
+                sources.push(name);
+                sources.len() - 1
+            }
+        };
+        let parent = o
+            .parent
+            .index()
+            .map(|p| renum.get(p).copied().unwrap_or(usize::MAX))
+            .filter(|&p| p != usize::MAX)
+            .map_or(-1, |p| p as i64);
+        if n > 0 {
+            frames.push(',');
+        }
+        let _ = write!(frames, "[{k},{l},{c},{parent}]");
+        renum[i] = n;
+        n += 1;
+    }
+    let mut out = String::from("{\"version\":1,\"file\":");
+    string(&mut out, file);
+    out.push_str(",\"sources\":");
+    list(&mut out, &sources);
+    out.push_str(",\"origins\":[");
+    out.push_str(&frames);
+    out.push_str("],\"lines\":[");
+    let mut first = true;
+    for &(line, src) in lines {
+        let Some(&k) = src.index().and_then(|i| renum.get(i)) else {
+            continue;
+        };
+        if k == usize::MAX {
+            continue;
+        }
+        if !first {
+            out.push(',');
+        }
+        first = false;
+        let _ = write!(out, "[{},{k}]", line + 1);
+    }
+    out.push_str("]}\n");
+    out
 }
 
 /// The diagnostic as one line of JSON.
@@ -108,6 +186,27 @@ mod tests {
             "{\"severity\":\"warning\",\"code\":\"W0108\",\"message\":\"unused \\\"x\\\"\",\
              \"file\":\"a.ovr\",\"line\":2,\"column\":6,\"end_line\":2,\"end_column\":8,\
              \"label\":\"\",\"notes\":[],\"help\":[\"a\\nb\"]}"
+        );
+    }
+
+    #[test]
+    fn source_map_writes_used_origins_and_their_parents() {
+        use overrust_workshop::Program;
+        let mut sm = SourceMap::new();
+        let a = sm.add("a.ovr", "x;\n  y;\n");
+        let b = sm.add("b\"c.ovr", "z;\n");
+        let (a, b) = (sm.file(a).base, sm.file(b).base);
+        let mut p = Program::default();
+        let unused = p.origin(Span::new(a, a + 1), Src::NONE);
+        let call = p.origin(Span::new(a + 5, a + 7), Src::NONE);
+        let body = p.origin(Span::new(b, b + 2), call);
+        let top = p.origin(Span::new(a, a + 2), Src::NONE);
+        assert!(unused.index().is_some());
+        let lines = [(4, body), (5, top), (6, Src::NONE)];
+        assert_eq!(
+            source_map(&lines, &p.origins, &sm, "out.ow"),
+            "{\"version\":1,\"file\":\"out.ow\",\"sources\":[\"a.ovr\",\"b\\\"c.ovr\"],\
+             \"origins\":[[0,2,3,-1],[1,1,1,0],[0,1,1,-1]],\"lines\":[[5,1],[6,2]]}\n"
         );
     }
 }

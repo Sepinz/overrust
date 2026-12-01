@@ -59,6 +59,11 @@ function startClient(context) {
         ...(config().get('overpy') ? [{ language: 'overpy' }] : []),
       ],
       outputChannel: output,
+      middleware: {
+        // Element costs at the end of each line, unless turned off.
+        provideInlayHints: (document, range, token, next) =>
+          config().get('elementHints') ? next(document, range, token) : [],
+      },
     }
   );
   return client.start().catch((e) => {
@@ -108,8 +113,14 @@ async function copyWorkshop() {
   );
 }
 
-async function report(cmd) {
-  const r = await runOnActive([cmd, '--color', 'never', '--seconds', String(config().get('simulateSeconds'))]);
+/**
+ * Runs a report command on the active file and shows its output.
+ * @param {string} cmd
+ * @param {boolean} timed whether the command takes `--seconds`
+ */
+async function report(cmd, timed = true) {
+  const seconds = timed ? ['--seconds', String(config().get('simulateSeconds'))] : [];
+  const r = await runOnActive([cmd, '--color', 'never', ...seconds]);
   if (!r) return;
   output.clear();
   output.append(r.stdout);
@@ -125,6 +136,8 @@ function activate(context) {
     vscode.commands.registerCommand('overrust.copyWorkshop', copyWorkshop),
     vscode.commands.registerCommand('overrust.cost', () => report('cost')),
     vscode.commands.registerCommand('overrust.simulate', () => report('simulate')),
+    vscode.commands.registerCommand('overrust.test', () => report('test', false)),
+    vscode.commands.registerCommand('overrust.explain', () => report('explain', false)),
     vscode.commands.registerCommand('overrust.restart', async () => {
       if (client) await client.stop();
       await startClient(context);

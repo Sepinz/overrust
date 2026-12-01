@@ -102,6 +102,16 @@ fn verification_mode_is_up_to_date() {
     );
     check(&dir.join("omit-end.ow"), &out);
 
+    let src = std::fs::read_to_string(dir.join("events.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let (c, _) = compile_str("events.ovr", &src, Options::default());
+    assert!(c.diags.list.is_empty(), "events.ovr has diagnostics");
+    check(
+        &dir.join("events.ow"),
+        &c.output.expect("events.ovr compiles"),
+    );
+
     // Check A14 is hand-written (OverRust never writes a lone `Else`): it
     // must read with one W0705 per lone `Else` and nothing else.
     let src = std::fs::read_to_string(dir.join("lone-else.ow"))

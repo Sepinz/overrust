@@ -2,9 +2,11 @@
 
 mod args;
 mod cost;
+mod explain;
 mod help;
 mod json;
 mod simulate;
+mod testing;
 
 use args::{Args, Command, Parsed, parse_args};
 use overrust_compiler::experimental::{FLAGS, LIMITS};
@@ -153,9 +155,35 @@ fn compile_file(path: &std::path::Path, opts: Options) -> Result<(Compilation, S
     Ok((c, sm))
 }
 
+/// The index of the test named `name` among the program's tests, found by
+/// compiling it without tests.
+fn test_index(args: &Args, name: &str) -> Result<usize, String> {
+    let (c, _) = compile_file(&args.input, args.opts)?;
+    c.tests.iter().position(|t| t.name == name).ok_or_else(|| {
+        let names: Vec<&str> = c.tests.iter().map(|t| t.name.as_str()).collect();
+        match names.as_slice() {
+            [] => format!("the program has no test `{name}` (it has no tests)"),
+            n => format!(
+                "the program has no test `{name}` (its tests: {})",
+                n.join(", ")
+            ),
+        }
+    })
+}
+
 fn run(args: &Args) -> ExitCode {
     let start = Instant::now();
-    let (c, sm) = match compile_file(&args.input, args.opts) {
+    let mut opts = args.opts;
+    if let Some(name) = &args.test {
+        match test_index(args, name) {
+            Ok(i) => opts.test = Some(i),
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let (c, sm) = match compile_file(&args.input, opts) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("error: {e}");
@@ -182,11 +210,23 @@ fn run(args: &Args) -> ExitCode {
                 eprintln!("error: cannot write output: {e}");
                 return ExitCode::from(2);
             }
+            if let Some(p) = &args.source_map {
+                let file = args
+                    .output
+                    .as_ref()
+                    .map_or("-".into(), |o| o.to_string_lossy().into_owned());
+                let map = json::source_map(&c.lines, &c.origins, &sm, &file);
+                if let Err(e) = std::fs::write(p, map) {
+                    eprintln!("error: cannot write `{}`: {e}", p.display());
+                    return ExitCode::from(2);
+                }
+            }
         }
         Command::Stats => print_stats(&c, start.elapsed()),
         Command::Cost => match cost::report(
             out,
             &rule_sources(&c, &sm),
+            &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
             args.seconds,
             &args.opts.goal.name(),
             args.opts.scenarios,
@@ -197,7 +237,75 @@ fn run(args: &Args) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
-        Command::Simulate => match simulate::report(out, args.seconds) {
+        Command::Explain => {
+            if args.input.as_os_str() == "-" {
+                // The program is compiled once per pass: it must be a file.
+                eprintln!("error: `explain` needs a file, not standard input");
+                return ExitCode::from(2);
+            }
+            let plain = Options {
+                optimize: false,
+                ..args.opts
+            };
+            let r = compile_file(&args.input, plain).and_then(|(p, psm)| {
+                let off = explain_without(&args.input, args.opts)?;
+                let without: Vec<explain::Without<'_>> = off
+                    .iter()
+                    .map(|(pass, what, (c, sm))| explain::Without {
+                        pass,
+                        what,
+                        build: (c, sm),
+                    })
+                    .collect();
+                explain::report((&p, &psm), (&c, &sm), &without, &args.opts.goal.name())
+            });
+            match r {
+                Ok(r) => print!("{r}"),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        Command::Test => {
+            if args.input.as_os_str() == "-" {
+                // Each test compiles the program again: it must be a file.
+                eprintln!("error: `test` needs a file, not standard input");
+                return ExitCode::from(2);
+            }
+            let o = testing::RunOptions {
+                filter: args.filter.as_deref(),
+                seconds: args.seconds,
+                seed: args.seed,
+                ignored: args.ignored,
+            };
+            let ran = testing::run_all(&c.tests, &o, args.opts, &|o| compile_file(&args.input, o));
+            if let Some(f) = o.filter.filter(|_| ran.is_empty()) {
+                // A misspelt filter must not pass a CI job.
+                eprintln!("error: no test name contains `{f}`");
+                return ExitCode::from(2);
+            }
+            if args.json {
+                print!("{}", testing::json_lines(&ran, c.tests.len()));
+            } else {
+                print!("{}", testing::human(&ran, c.tests.len()));
+            }
+            if let Some(path) = &args.junit {
+                let suite = args.input.display().to_string();
+                if let Err(e) = std::fs::write(path, testing::junit(&ran, &suite)) {
+                    eprintln!("error: cannot write {}: {e}", path.display());
+                    return ExitCode::from(2);
+                }
+            }
+            if !testing::all_passed(&ran) {
+                return ExitCode::FAILURE;
+            }
+        }
+        Command::Simulate => match simulate::report(
+            out,
+            &overrust_compiler::srcmap::SourceLines::new(&c, &sm),
+            args.seconds,
+        ) {
             Ok(r) => print!("{r}"),
             Err(e) => {
                 eprintln!("error: {e}");
@@ -322,6 +430,9 @@ fn from_ir(
             heaviest: Vec::new(),
             experimental: Vec::new(),
             rules: Vec::new(),
+            lines: Vec::new(),
+            origins: Vec::new(),
+            tests: Vec::new(),
         };
     }
     let mut c = overrust_compiler::compile_program(prog, opts);
@@ -590,6 +701,40 @@ fn rule_sources(c: &overrust_compiler::Compilation, sm: &SourceMap) -> Vec<(Stri
         .collect()
 }
 
+/// For `explain`: the program compiled with each pass that ran turned off,
+/// default passes first, then the experimental ones enabled.
+#[allow(clippy::type_complexity)]
+fn explain_without(
+    input: &std::path::Path,
+    opts: Options,
+) -> Result<Vec<(&'static str, &'static str, (Compilation, SourceMap))>, String> {
+    if !opts.optimize {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for p in overrust_compiler::passes::PASSES {
+        if opts.passes.is_on(p.name) {
+            let o = Options {
+                passes: opts.passes.without(p.name),
+                ..opts
+            };
+            out.push((p.name, p.what, compile_file(input, o)?));
+        }
+    }
+    for (name, _, what) in overrust_compiler::experimental::FLAGS {
+        if opts.experimental.enabled().contains(name) {
+            let mut x = opts.experimental;
+            x.disable(name);
+            let o = Options {
+                experimental: x,
+                ..opts
+            };
+            out.push((*name, *what, compile_file(input, o)?));
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -719,12 +864,48 @@ mod tests {
             .0
             .output
             .unwrap();
-        let r = simulate::report(&out, 1.0).unwrap();
+        let none = overrust_compiler::srcmap::SourceLines::default();
+        let r = simulate::report(&out, &none, 1.0).unwrap();
         assert!(
-            r.contains("Small Message({Player 0, Player 1, Player 2, Player 3}, hello)"),
+            r.contains("Small Message({Player 0, Player 1, Player 2, Player 3}, hello)\n"),
             "{r}"
         );
         assert!(r.contains("work: "), "{r}");
+    }
+
+    #[test]
+    fn simulate_names_source_lines_and_where_it_stopped() {
+        let src = "global n: Number = 0;\n\
+                   rule \"hi\" {\n    small_message(all_players(), \"hello\");\n}\n\
+                   rule \"spin\" {\n    while true {\n        n += 1;\n    }\n}\n";
+        let (c, sm) = overrust_compiler::compile_str("a.ovr", src, Options::default());
+        let out = c.output.clone().unwrap();
+        let lines = overrust_compiler::srcmap::SourceLines::new(&c, &sm);
+        let r = simulate::report(&out, &lines, 1.0).unwrap();
+        assert!(r.contains("hello)   [a.ovr:3]"), "{r}");
+        assert!(r.contains("stopped at 0.000s, in a.ovr:"), "{r}");
+    }
+
+    #[test]
+    fn cost_names_the_source_line_of_each_action() {
+        let src = "global n: Number = 0;\n\
+                   fn bump() {\n    n += 1;\n}\n\
+                   rule \"tick\" {\n    bump();\n    wait(0.016);\n    r#loop();\n}\n";
+        let (c, sm) = overrust_compiler::compile_str("a.ovr", src, Options::default());
+        let out = c.output.as_deref().unwrap();
+        let lines = overrust_compiler::srcmap::SourceLines::new(&c, &sm);
+        let r = cost::report(
+            out,
+            &rule_sources(&c, &sm),
+            &lines,
+            1.0,
+            "balanced",
+            Default::default(),
+        )
+        .unwrap();
+        // The inlined body names its line and the call; the wait its own.
+        assert!(r.contains("a.ovr:3 via a.ovr:6]"), "{r}");
+        assert!(r.contains("a.ovr:7]"), "{r}");
     }
 
     #[test]

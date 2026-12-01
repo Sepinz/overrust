@@ -5,9 +5,17 @@ use crate::text::{Encoding, normal, offset, path_of_uri, position, uri_of_path};
 use overrust_compiler::{Analysis, FileLoader, Options, analyze, compile, overpy};
 use overrust_syntax::diag::Severity;
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, SourceMap, Span};
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+/// Elements by `(file, 1-based line)` (see `srcmap::line_costs`).
+pub struct Costs {
+    pub optimised: BTreeMap<(String, u32), u32>,
+    pub plain: BTreeMap<(String, u32), u32>,
+}
 
 /// Largest message accepted (bytes).
 const MAX_MESSAGE: usize = 64 << 20;
@@ -28,6 +36,10 @@ pub struct Server<W: Write> {
     /// Files each project last published diagnostics for, by root.
     published: HashMap<String, Vec<String>>,
     shutdown: bool,
+    /// Counts document changes: cached results are valid while it stays.
+    edits: u64,
+    /// The last element costs computed: `(edits, root, costs)`.
+    costs: RefCell<Option<(u64, String, Rc<Costs>)>>,
 }
 
 /// A program as the compiler sees it: its files and their analysis.
@@ -203,6 +215,8 @@ impl<W: Write> Server<W> {
             enc: Encoding::Utf16,
             published: HashMap::new(),
             shutdown: false,
+            edits: 0,
+            costs: RefCell::new(None),
         }
     }
 
@@ -241,6 +255,16 @@ impl<W: Write> Server<W> {
 
     pub fn handle(&mut self, msg: &Json) -> io::Result<()> {
         let method = msg.get("method").as_str().unwrap_or("");
+        if matches!(
+            method,
+            "textDocument/didOpen"
+                | "textDocument/didChange"
+                | "textDocument/didClose"
+                | "textDocument/didSave"
+                | "workspace/didChangeWatchedFiles"
+        ) {
+            self.edits += 1;
+        }
         let id = msg.get("id");
         let p = msg.get("params");
         let is_request = !id.is_null();
@@ -402,6 +426,7 @@ impl<W: Write> Server<W> {
                     ),
                     ("documentFormattingProvider", true.into()),
                     ("documentSymbolProvider", true.into()),
+                    ("inlayHintProvider", true.into()),
                     (
                         "codeActionProvider",
                         obj([("codeActionKinds", triggers(&["quickfix"]))]),
@@ -491,6 +516,38 @@ impl<W: Write> Server<W> {
         let root = sm.add(root_name, text);
         let analysis = analyze(&mut sm, root, &Overlay { docs: &self.docs });
         Some(Project { sm, root, analysis })
+    }
+
+    /// The elements each source line costs in the program a document
+    /// belongs to, optimised and unoptimised. Cached until a document
+    /// changes; `None` while the program does not compile.
+    pub fn costs(&self, name: &str) -> Option<Rc<Costs>> {
+        if is_overpy(name) {
+            return None;
+        }
+        let root_name = self.root_of(name);
+        if let Some((at, root, c)) = &*self.costs.borrow()
+            && *at == self.edits
+            && *root == root_name
+        {
+            return Some(c.clone());
+        }
+        let text = self.text_of(&root_name)?;
+        let overlay = Overlay { docs: &self.docs };
+        let build = |o: Options| {
+            let mut sm = SourceMap::new();
+            let root = sm.add(root_name.clone(), text.clone());
+            let c = compile(&mut sm, root, &overlay, o);
+            overrust_compiler::srcmap::line_costs(&c, &sm)
+        };
+        let optimised = build(Options::default())?;
+        let plain = build(Options {
+            optimize: false,
+            ..Options::default()
+        })?;
+        let c = Rc::new(Costs { optimised, plain });
+        *self.costs.borrow_mut() = Some((self.edits, root_name, c.clone()));
+        Some(c)
     }
 
     /// Compiles the program a document belongs to and publishes the

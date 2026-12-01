@@ -1,0 +1,270 @@
+//! `#[test]` functions: their settings, the rule a test is compiled into,
+//! and the checking of every test in ordinary builds.
+//!
+//! A test is lowered as the body of one more `Ongoing - Global` rule, the
+//! test function inlined into it, followed by a log of [`TEST_PASSED`].
+//! In a build for one test (`Options::test`) that rule is kept, last. In
+//! every other build each test is lowered the same way and the rule is
+//! dropped: its diagnostics (and, for the language server, its name
+//! resolutions) are what remains, so `check` and the editor see errors in
+//! tests where `test` would.
+
+use super::*;
+
+/// Text every failed `assert` logs to the Inspector, before its message.
+pub const TEST_FAILED: &str = "[test] failed: ";
+/// Text a test logs to the Inspector when it reaches its end.
+pub const TEST_PASSED: &str = "[test] passed";
+/// Prefix of the name of the rule a test is compiled into.
+pub const TEST_RULE: &str = "test: ";
+
+/// A `#[test]` function and the world it asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TestInfo {
+    pub name: String,
+    /// The function item.
+    pub span: Span,
+    /// `#[ignore]`: listed, not run (unless asked for by name).
+    pub ignore: bool,
+    /// `seed:`: random values and the random world.
+    pub seed: Option<u64>,
+    /// `seconds:`: the longest the test may run.
+    pub seconds: Option<f64>,
+    /// `players:`: players in the match at the start, alternating teams.
+    pub players: Option<u8>,
+    /// `events:`: random player events, about every that many ticks per
+    /// player (none by default).
+    pub events: Option<u32>,
+}
+
+/// Most players a test's match may start with.
+pub const MAX_TEST_PLAYERS: u8 = 24;
+
+/// The settings `#[test(...)]` takes.
+const SETTINGS: &[&str] = &["seed", "seconds", "players", "events"];
+
+/// Reads a test item's attributes; `err` is told each malformed setting.
+fn test_info(
+    ast: &Ast,
+    int: &Interner,
+    item: &Item,
+    name: String,
+    err: &mut dyn FnMut(&'static str, String, Span),
+) -> TestInfo {
+    let mut t = TestInfo {
+        name,
+        span: item.span,
+        ignore: false,
+        seed: None,
+        seconds: None,
+        players: None,
+        events: None,
+    };
+    for a in &item.attrs {
+        match int.resolve(a.name.sym) {
+            "ignore" => {
+                t.ignore = true;
+                if !a.args.is_empty() {
+                    err("E0478", "`#[ignore]` takes no arguments".into(), a.span);
+                }
+            }
+            "test" => {
+                let mut seen: Vec<&str> = Vec::new();
+                for arg in &a.args {
+                    let span = ast.expr(arg.value).span;
+                    let Some(key) = arg.name else {
+                        err(
+                            "E0478",
+                            "test settings are named: `#[test(seed: 7, players: 2)]`".into(),
+                            span,
+                        );
+                        continue;
+                    };
+                    let k = int.resolve(key.sym);
+                    if SETTINGS.contains(&k) {
+                        if seen.contains(&k) {
+                            err("E0478", format!("`{k}` is set twice"), key.span);
+                            continue;
+                        }
+                        seen.push(k);
+                    }
+                    let n = match ast.expr(arg.value).kind {
+                        ExprKind::Num(n) if n >= 0.0 && n.is_finite() => n,
+                        _ => {
+                            err("E0478", format!("`{k}` takes a number, 0 or more"), span);
+                            continue;
+                        }
+                    };
+                    let whole = n.fract() == 0.0;
+                    match k {
+                        "seed" if whole && n < 2f64.powi(53) => t.seed = Some(n as u64),
+                        "seconds" if n > 0.0 => t.seconds = Some(n),
+                        "players" if whole && n <= f64::from(MAX_TEST_PLAYERS) => {
+                            t.players = Some(n as u8)
+                        }
+                        "events" if whole && n <= f64::from(u32::MAX) => t.events = Some(n as u32),
+                        "seed" | "events" => {
+                            err("E0478", format!("`{k}` takes a whole number"), span)
+                        }
+                        "seconds" => err("E0478", "`seconds` must be more than 0".into(), span),
+                        "players" => err(
+                            "E0478",
+                            format!("`players` takes a whole number up to {MAX_TEST_PLAYERS}"),
+                            span,
+                        ),
+                        _ => {
+                            let list: Vec<String> =
+                                SETTINGS.iter().map(|s| format!("`{s}`")).collect();
+                            err(
+                                "E0478",
+                                format!(
+                                    "unknown test setting `{k}` (the settings are {})",
+                                    list.join(", ")
+                                ),
+                                key.span,
+                            );
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    t
+}
+
+/// The program's `#[test]` functions, in source order.
+pub fn tests(ast: &Ast, int: &mut Interner) -> Vec<TestInfo> {
+    let test = int.intern("test");
+    let mut out = Vec::new();
+    for item in &ast.items {
+        if let ItemKind::Fn(f) = &item.kind
+            && item.attr(test).is_some()
+        {
+            let name = int.resolve(f.name.sym).to_string();
+            out.push(test_info(ast, int, item, name, &mut |_, _, _| {}));
+        }
+    }
+    out
+}
+
+impl<'a> Lowerer<'a> {
+    fn test_items(&self) -> Vec<&'a Item> {
+        let ast = self.ast;
+        ast.items
+            .iter()
+            .filter(|item| {
+                matches!(item.kind, ItemKind::Fn(_)) && item.attr(self.sym.test).is_some()
+            })
+            .collect()
+    }
+
+    /// The tests: in a build for one test, its rule, last; otherwise each
+    /// test is lowered for its diagnostics only.
+    pub(super) fn lower_tests(&mut self) {
+        let items = self.test_items();
+        // `#[ignore]` belongs to tests only.
+        let ast = self.ast;
+        for item in &ast.items {
+            if let Some(a) = item.attr(self.sym.ignore)
+                && item.attr(self.sym.test).is_none()
+            {
+                self.err("E0478", "`#[ignore]` is for `#[test]` functions", a.span);
+            }
+        }
+        let Some(want) = self.test else {
+            for item in items {
+                let ItemKind::Fn(f) = &item.kind else {
+                    continue;
+                };
+                let name = self.name(f.name.sym).to_string();
+                let int: &Interner = self.int;
+                let mut found = Vec::new();
+                test_info(ast, int, item, name, &mut |c, m, s| found.push((c, m, s)));
+                for (c, m, s) in found {
+                    self.err(c, m, s);
+                }
+                let locals = self.locals.len();
+                let rules = self.rules.len();
+                self.lower_test(item);
+                // Checked, not kept.
+                self.rules.truncate(rules);
+                self.locals.truncate(locals);
+            }
+            return;
+        };
+        match items.get(want) {
+            Some(item) => self.lower_test(item),
+            None => {
+                self.err(
+                    "E0476",
+                    format!("the program has no test {want}"),
+                    Span::DUMMY,
+                );
+            }
+        }
+    }
+
+    /// The test `item` as the last rule: `Ongoing - Global`, named
+    /// `test: name`, its body inlined and followed by a log of
+    /// [`TEST_PASSED`].
+    fn lower_test(&mut self, item: &Item) {
+        let ItemKind::Fn(f) = &item.kind else {
+            return;
+        };
+        let name = self.name(f.name.sym).to_string();
+        if (TEST_RULE.len() + name.chars().count()) > MAX_RULE_NAME_LEN {
+            self.err(
+                "E0326",
+                format!(
+                    "test name is too long for its rule name (`{TEST_RULE}` and at most {} \
+                     characters)",
+                    MAX_RULE_NAME_LEN - TEST_RULE.len()
+                ),
+                f.name.span,
+            );
+            return;
+        }
+        if item.attr(self.sym.subroutine).is_some() || !f.params.is_empty() || f.ret.is_some() {
+            self.err(
+                "E0477",
+                "a `#[test]` function takes no parameters, returns nothing and is not a subroutine",
+                f.name.span,
+            );
+            return;
+        }
+        let Some(ItemRef::Fn(fi)) = self.items.get(&f.name.sym).copied() else {
+            return;
+        };
+        let Some(global) = self.cat.event_by_ident("ongoing_global") else {
+            return;
+        };
+        self.begin_body(Context::Global);
+        self.in_subroutine = false;
+        self.in_test = true;
+        self.rule_event = Some(global);
+        self.cur_src = Src::NONE;
+        self.frame = Src::NONE;
+        self.user_call(fi as usize, None, &[], f.name.span, true);
+        // The pass log comes from the test's closing brace.
+        self.cur_src = self.b.prog.origin(
+            Span::new(item.span.hi.saturating_sub(1), item.span.hi),
+            Src::NONE,
+        );
+        if let Some(log) = self.cat.action_by_ident("log_to_inspector") {
+            let text = self.string_literal(TEST_PASSED, item.span);
+            self.emit(action(log, &[text]));
+        }
+        self.cur_src = Src::NONE;
+        self.in_test = false;
+        let actions = self.end_body();
+        self.rules.push(Rule {
+            name: format!("{TEST_RULE}{name}"),
+            event: EventHeader::Global(global),
+            conditions: Vec::new(),
+            actions,
+            disabled: false,
+            origin: Some(item.span),
+        });
+    }
+}

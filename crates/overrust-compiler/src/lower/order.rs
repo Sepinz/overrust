@@ -20,7 +20,7 @@
 use super::{Lowerer, VIRTUAL_BASE};
 use crate::types::Type;
 use overrust_catalog::{Tags, catalog};
-use overrust_workshop::{Expr, ExprId, Stmt, VarIdx, VarScope};
+use overrust_workshop::{Expr, ExprId, Src, Stmt, VarIdx, VarScope};
 
 /// Where the current block stood before an operand was lowered.
 #[derive(Clone, Copy)]
@@ -260,6 +260,7 @@ impl Lowerer<'_> {
             then,
             elifs: arms.collect(),
             els: Some(els),
+            src: Src::NONE,
         });
         self.read_local(l)
     }

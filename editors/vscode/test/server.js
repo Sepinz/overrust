@@ -60,6 +60,22 @@ function check(cond, what) {
     context: { diagnostics: d },
   });
   check(fixes.length === 1 && fixes[0].title === 'Change to `score`', 'offers the suggested fix');
+  // With the fix applied, each line shows its elements at its end.
+  const fixed = text.replace('scor = 1', 'score = 1');
+  conn.sendNotification('textDocument/didChange', {
+    textDocument: { uri, version: 2 },
+    contentChanges: [{ text: fixed }],
+  });
+  const hints = await conn.sendRequest('textDocument/inlayHint', {
+    textDocument: { uri },
+    range: { start: { line: 0, character: 0 }, end: { line: 2, character: 0 } },
+  });
+  const line1 = fixed.split('\n')[1];
+  check(
+    hints.length === 1 && hints[0].position.line === 1 && hints[0].position.character === line1.length &&
+      /^\d+ elements/.test(hints[0].label),
+    `shows the rule line's elements at its end (got ${JSON.stringify(hints)})`
+  );
   await conn.sendRequest('shutdown');
   const code = new Promise((resolve) => child.on('exit', resolve));
   conn.sendNotification('exit');

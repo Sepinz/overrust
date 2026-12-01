@@ -10,25 +10,37 @@
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::parse_workshop;
-use overrust_workshop::sim::{Config, Value, simulate};
+use overrust_workshop::sim::{Config, SimPlayer, Value, simulate};
 use std::path::Path;
 
 /// `(status, label, detail)` rows the simulated mode put on screen.
 fn simulated_rows() -> Vec<(String, String, String)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
-    let src = std::fs::read_to_string(root.join("verify.ovr")).unwrap();
-    let text = compile_str("verify.ovr", &src, Options::default())
-        .0
-        .output
-        .expect("verify.ovr compiles");
-    let mut d = Diagnostics::new();
-    let p = parse_workshop(&text, 0, &mut d);
-    assert!(!d.has_errors());
     let cfg = Config {
         ticks: 2500,
         ..Config::default()
     };
-    let o = simulate(&p, &cfg);
+    rows_of("verify.ovr", &cfg)
+}
+
+/// `(status, label, detail)` rows `verify/<file>` put on screen when
+/// simulated in `cfg`.
+const START_PRESS: &str = "is_button_held(host_player(), Button::Interact)";
+
+fn rows_of(file: &str, cfg: &Config) -> Vec<(String, String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
+    // The host pressing Interact starts a mode in the game; nobody in the
+    // test world presses it, so the start is taken as pressed.
+    let src = std::fs::read_to_string(root.join(file))
+        .unwrap()
+        .replace(START_PRESS, "true");
+    let text = compile_str(file, &src, Options::default())
+        .0
+        .output
+        .unwrap_or_else(|| panic!("{file} compiles"));
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&text, 0, &mut d);
+    assert!(!d.has_errors());
+    let o = simulate(&p, cfg);
     o.effects
         .iter()
         .filter_map(|e| {
@@ -147,4 +159,54 @@ fn simulator_agrees_with_the_game_on_the_alpha_checks() {
         "Q5 lower-case names: q5 = 3 (3)",
     ];
     assert_eq!(shown, game);
+}
+
+/// The event verification mode (`verify/events.ovr`) states, row by row,
+/// what the test world of `overrust test` predicts: run in that world,
+/// with one player as in a custom game alone, every row must pass. The
+/// game's answers are recorded in `verify/events-observed.txt`.
+#[test]
+fn test_world_passes_its_own_event_verification_mode() {
+    let cfg = Config {
+        ticks: 63 * 40,
+        players: vec![SimPlayer {
+            slot: 0,
+            team: 1,
+            hero: 0,
+            alive: true,
+            health: 200.0,
+            max_health: 200.0,
+            position: [0.0; 3],
+        }],
+        event_period: 0,
+        rare_event_period: 0,
+        death_period: 0,
+        scripted: true,
+        ..Config::default()
+    };
+    let rows = rows_of("events.ovr", &cfg);
+    let checks: Vec<_> = rows.iter().filter(|r| r.0 != "INFO").collect();
+    assert_eq!(checks.len(), 16, "{rows:#?}");
+    let wrong: Vec<_> = checks.iter().filter(|r| r.0 != "PASS").collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let delay = rows
+        .iter()
+        .find(|r| r.1.starts_with("T12"))
+        .expect("T12 shown");
+    assert!(delay.2.starts_with("0.02 s"), "{delay:?}");
+
+    // The game's answers, once recorded, must be the simulator's too.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
+    let observed = std::fs::read_to_string(root.join("events-observed.txt")).unwrap();
+    for line in observed.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let parts: Vec<&str> = line.splitn(3, '|').map(str::trim).collect();
+        let [status, label, _] = parts[..] else {
+            panic!("malformed line in events-observed.txt: {line}");
+        };
+        let shown = rows.iter().find(|r| r.1 == label);
+        assert_eq!(shown.map(|r| r.0.as_str()), Some(status), "{label}");
+    }
 }

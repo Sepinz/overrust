@@ -34,6 +34,7 @@ use overrust_catalog::catalog;
 use overrust_syntax::FxHashMap;
 use overrust_syntax::intern::FxHasher;
 use overrust_workshop::count::Counter;
+use overrust_workshop::ir::Src;
 use overrust_workshop::ir::{EventHeader, Expr, Program, Rule, Stmt, SubIdx};
 use overrust_workshop::sim::Profile;
 use std::hash::{Hash, Hasher};
@@ -76,6 +77,7 @@ pub fn outline(p: &mut Program, profile: Option<&Profile>, rate: f64) -> usize {
             args: Box::new([call_arg]),
             disabled: false,
             comment: None,
+            src: Src::NONE,
         };
         let mut sub_w = None;
         for (r, w) in p.rules.iter_mut().zip(weights.iter_mut()) {
@@ -301,7 +303,12 @@ fn replace_in(
         let mut i = 0;
         while i < block.len() {
             if i + n <= block.len() && block[i..i + n] == *seq {
-                out.push(call.clone());
+                // The call stands where the first replaced statement was.
+                let mut c = call.clone();
+                if let Stmt::Action { src, .. } = &mut c {
+                    *src = block[i].src();
+                }
+                out.push(c);
                 wout.push(W {
                     runs: w[i].runs,
                     kids: Vec::new(),
@@ -341,6 +348,7 @@ fn hash_stmt(s: &Stmt, h: &mut impl Hasher) {
             args,
             disabled,
             comment,
+            ..
         } => {
             id.hash(h);
             args.hash(h);
@@ -352,6 +360,7 @@ fn hash_stmt(s: &Stmt, h: &mut impl Hasher) {
             then,
             elifs,
             els,
+            ..
         } => {
             cond.hash(h);
             hash_block(then, h);
@@ -363,7 +372,7 @@ fn hash_stmt(s: &Stmt, h: &mut impl Hasher) {
                 hash_block(b, h);
             }
         }
-        Stmt::While { cond, body } => {
+        Stmt::While { cond, body, .. } => {
             cond.hash(h);
             hash_block(body, h);
         }
@@ -374,6 +383,7 @@ fn hash_stmt(s: &Stmt, h: &mut impl Hasher) {
             stop,
             step,
             body,
+            ..
         } => {
             player.hash(h);
             var.hash(h);
@@ -437,12 +447,14 @@ mod tests {
                         then: block(r, p, k, depth + 1, in_loop),
                         elifs: Vec::new(),
                         els: (r.below(2) == 0).then(|| block(r, p, k, depth + 1, in_loop)),
+                        src: Src::NONE,
                     }
                 } else if depth < 3 && roll == 1 {
                     let cond = p.globals[0];
                     Stmt::While {
                         cond,
                         body: block(r, p, k, depth + 1, true),
+                        src: Src::NONE,
                     }
                 } else if roll == 2 && in_loop {
                     Stmt::Action {
@@ -450,6 +462,7 @@ mod tests {
                         args: Box::new([]),
                         disabled: false,
                         comment: None,
+                        src: Src::NONE,
                     }
                 } else {
                     let id = plain[[0, 0, 0, 0, 0, 0, 1, 1, 2, 3][r.below(10) as usize]];
@@ -459,6 +472,7 @@ mod tests {
                         args: Box::new([a]),
                         disabled: false,
                         comment: None,
+                        src: Src::NONE,
                     }
                 }
             })
@@ -487,6 +501,7 @@ mod tests {
                     then,
                     elifs,
                     els,
+                    ..
                 } => out.push(Stmt::If {
                     cond: *cond,
                     then: inline(then, p, subs, k),
@@ -495,10 +510,12 @@ mod tests {
                         .map(|(c, b)| (*c, inline(b, p, subs, k)))
                         .collect(),
                     els: els.as_ref().map(|b| inline(b, p, subs, k)),
+                    src: Src::NONE,
                 }),
-                Stmt::While { cond, body } => out.push(Stmt::While {
+                Stmt::While { cond, body, src } => out.push(Stmt::While {
                     cond: *cond,
                     body: inline(body, p, subs, k),
+                    src: *src,
                 }),
                 Stmt::For { .. } => unreachable!(),
             }

@@ -1,0 +1,340 @@
+//! OverRust event verification mode.
+//!
+//! Checks, inside the real game, how the player events behave that the
+//! test world of `overrust test` simulates (crates/overrust-workshop/src/
+//! sim/script.rs). Every row states what the simulator predicts: PASS
+//! means the game agrees, FAIL means the simulator is wrong there. The
+//! mode is also run in the simulator's test world, where every row must
+//! pass (crates/overrust-compiler/tests/conformance.rs). See
+//! verify/README.md.
+//!
+//! Each row's id is `T*`. Values are kept in variables so nothing is
+//! folded away.
+
+settings {
+    main {
+        Description: "OverRust event verification. Step out of the spawn room, press Interact, then wait about 20 seconds for the report."
+    }
+    modes {
+        Team Deathmatch {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+
+global host = null;
+global bot = null;
+global bot_team = null;
+
+// Probes written by the event rules, for the bot (`b_`) and the host
+// (`h_`). A count, then the event values of the last event.
+global b_took: Number = 0;
+global b_took_amount: Number = 0;
+global b_took_attacker = null;
+global b_took_victim_ok: Number = 0;
+global h_dealt: Number = 0;
+global h_dealt_amount: Number = 0;
+global h_dealt_victim = null;
+global b_healed: Number = 0;
+global b_healed_amount: Number = 0;
+global b_healed_by = null;
+global h_healing: Number = 0;
+global h_healing_amount: Number = 0;
+global b_died: Number = 0;
+global b_died_attacker = null;
+global h_blows: Number = 0;
+global h_blow_victim = null;
+global h_elims: Number = 0;
+global b_joined: Number = 0;
+global b_left: Number = 0;
+global b_presses: Number = 0;
+global b_busy: Number = 0;
+global took_at: Number = 0;
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// An informational row: a measured value, no pass/fail.
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Right,
+        sort_order: row,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+    );
+}
+
+// ------------------------------------------------------------ probe rules
+
+rule "probe: took damage" on took_damage(team: All, player: All) when event_player() == bot {
+    b_took += 1;
+    b_took_amount = event_damage();
+    b_took_attacker = attacker();
+    if victim() == event_player() {
+        b_took_victim_ok = 1;
+    }
+    took_at = total_time_elapsed();
+}
+
+rule "probe: dealt damage" on dealt_damage(team: All, player: All) when event_player() == host {
+    h_dealt += 1;
+    h_dealt_amount = event_damage();
+    h_dealt_victim = victim();
+}
+
+rule "probe: received healing" on received_healing(team: All, player: All) when event_player() == bot {
+    b_healed += 1;
+    b_healed_amount = event_healing();
+    b_healed_by = healer();
+}
+
+rule "probe: dealt healing" on dealt_healing(team: All, player: All) when event_player() == host {
+    h_healing += 1;
+    h_healing_amount = event_healing();
+}
+
+rule "probe: died" on died(team: All, player: All) when event_player() == bot {
+    b_died += 1;
+    b_died_attacker = attacker();
+}
+
+rule "probe: final blow" on final_blow(team: All, player: All) when event_player() == host {
+    h_blows += 1;
+    h_blow_victim = victim();
+}
+
+rule "probe: elimination" on elimination(team: All, player: All) when event_player() == host {
+    h_elims += 1;
+}
+
+rule "probe: joined" on joined(team: All, player: All) when is_dummy_bot(event_player()) {
+    b_joined += 1;
+}
+
+// Only the bot leaves, and a player who has left is no bot any more, so
+// the rule has no condition.
+rule "probe: left" on left(team: All, player: All) {
+    b_left += 1;
+}
+
+rule "probe: interact" on each_player(team: All, player: All) when is_dummy_bot(event_player()) && is_button_held(event_player(), Button::Interact) {
+    b_presses += 1;
+}
+
+// T13: a rule busy with a `wait` when the second of two damages arrives.
+rule "probe: busy" on took_damage(team: All, player: All) when event_player() == bot {
+    b_busy += 1;
+    wait(1);
+}
+
+// ------------------------------------------------------------ main rule
+
+/// Creates the bot in the other team from the host, next to the host.
+fn make_bot(slot: Number) {
+    create_dummy_bot(Hero::Ana, bot_team, slot, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    wait(1);
+    bot = players_in_slot(slot, bot_team);
+}
+
+rule "OverRust event verification" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: "OverRust event verification: step out of the spawn room and press Interact to start",
+        location: HudLocation::Top,
+        header_color: Color::Yellow,
+    );
+    wait(1);
+    // Interact starts it: Is In Spawn Room is already false in hero
+    // select, and false inside a Skirmish spawn room (2026-12-01).
+    wait_until(!is_in_spawn_room(host_player()) && is_button_held(host_player(), Button::Interact), 9999);
+    destroy_all_hud_text();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust event verification   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+
+    stage = 1;
+    // T7: creating a bot fires Player Joined Match for it.
+    make_bot(4);
+    report(7, 64, "T7  a new bot joins the match", b_joined == 1, format!("joined events: {}", b_joined));
+
+    stage = 2;
+    // T1, T2: Damage with a source fires both damage events with its
+    // values. T12: the event reaches the rules in the next tick.
+    let hp0 = health(bot);
+    let sent_at = total_time_elapsed();
+    damage(bot, host, 30);
+    wait(0.5);
+    report(1, 1, "T1  Damage fires Took Damage with its values",
+        b_took == 1 && b_took_amount == 30 && b_took_attacker == host && b_took_victim_ok == 1,
+        format!("events {}   amount {}   attacker is host {}   health {} -> {}", b_took, b_took_amount, b_took_attacker == host, hp0, health(bot)));
+    report(2, 2, "T2  Damage fires Dealt Damage for the damager",
+        h_dealt == 1 && h_dealt_amount == 30 && h_dealt_victim == bot,
+        format!("events {}   amount {}   victim is bot {}", h_dealt, h_dealt_amount, h_dealt_victim == bot));
+    info(12, "T12 delay of the damage event", format!("{} s (one tick is 0.016)", took_at - sent_at));
+
+    stage = 3;
+    // T3: Heal with a source fires both healing events; Event Healing is
+    // what was healed, not what was asked (the game's bot had healed part
+    // of the damage itself by now, 2026-12-01).
+    let missing = max_health(bot) - health(bot);
+    let healed = min(20, missing);
+    heal(bot, host, 20);
+    wait(0.5);
+    report(3, 4, "T3  Heal fires both healing events with its values",
+        b_healed == 1 && b_healed_amount == healed && b_healed_by == host && h_healing == 1 && h_healing_amount == healed,
+        format!("received {} ({})   dealt {} ({})   healer is host {}   missing {}", b_healed, b_healed_amount, h_healing, h_healing_amount, b_healed_by == host, missing));
+
+    stage = 4;
+    // T16: healing a player at full health fires no event (the simulator
+    // fires healing events only for health actually healed).
+    heal(bot, host, 100);
+    wait(0.5);
+    let full_events = b_healed;
+    heal(bot, host, 50);
+    wait(0.5);
+    report(16, 32768, "T16 healing at full health fires no event", b_healed == full_events,
+        format!("events before {}   after {}   amount {}", full_events, b_healed, b_healed_amount));
+
+    stage = 5;
+    // T13: two damages in the same tick start a busy rule once. T17: a
+    // rule that does not wait runs for both.
+    b_busy = 0;
+    let took_before = b_took;
+    damage(bot, host, 1);
+    damage(bot, host, 1);
+    wait(1.5);
+    report(13, 4096, "T13 two damages in one tick start a busy rule once", b_busy == 1,
+        format!("busy rule started {} times", b_busy));
+    report(17, 65536, "T17 two damages in one tick run a rule with no wait twice", b_took - took_before == 2,
+        format!("counting rule ran {} times", b_took - took_before));
+
+    stage = 6;
+    // T15, T6: lethal Damage: Event Damage is the health that was left,
+    // and the death credits the damager.
+    heal(bot, host, 500);
+    wait(0.5);
+    let left = health(bot);
+    damage(bot, host, 9999);
+    wait(0.5);
+    report(15, 16384, "T15 overkill damage reports the health left", b_took_amount == left,
+        format!("event damage {}   health left was {}", b_took_amount, left));
+    report(6, 32, "T6  lethal Damage: Died with the damager",
+        b_died == 1 && b_died_attacker == host && h_blows == 1 && h_elims == 1,
+        format!("died {}   attacker is host {}   final blows {}   eliminations {}", b_died, b_died_attacker == host, h_blows, h_elims));
+
+    stage = 7;
+    // T4: Kill with a killer: Died, Final Blow and Elimination.
+    wait(4);
+    resurrect(bot);
+    wait(1);
+    kill(bot, host);
+    wait(0.5);
+    report(4, 8, "T4  Kill with a killer credits the killer",
+        b_died == 2 && b_died_attacker == host && h_blows == 2 && h_elims == 2 && h_blow_victim == bot,
+        format!("died {}   attacker is host {}   final blows {}   eliminations {}", b_died, b_died_attacker == host, h_blows, h_elims));
+
+    stage = 8;
+    // T5: Kill with no killer: Died, no credit. The game gives an
+    // Attacker (2026-12-01); the simulator takes the victim.
+    resurrect(bot);
+    wait(1);
+    kill(bot, null);
+    wait(0.5);
+    report(5, 16, "T5  Kill with no killer: Died by itself, no credit",
+        b_died == 3 && b_died_attacker == bot && h_blows == 2,
+        format!("died {}   attacker is null {}   attacker is bot {}   final blows {}", b_died, b_died_attacker == null, b_died_attacker == bot, h_blows));
+
+    stage = 9;
+    // T9: Press Button does not hold the button for the rules'
+    // conditions (2026-12-01).
+    resurrect(bot);
+    wait(1);
+    press_button(bot, Button::Interact);
+    wait(0.5);
+    report(9, 256, "T9  Press Button starts no Is Button Held rule", b_presses == 0,
+        format!("rule started {} times   held now {}", b_presses, is_button_held(bot, Button::Interact)));
+
+    stage = 10;
+    // T10: Start / Stop Holding Button.
+    start_holding_button(bot, Button::Jump);
+    wait(0.5);
+    let held = is_button_held(bot, Button::Jump);
+    stop_holding_button(bot, Button::Jump);
+    wait(0.5);
+    report(10, 512, "T10 holding a button, then releasing it", held && !is_button_held(bot, Button::Jump),
+        format!("held while holding {}   held after release {}", held, is_button_held(bot, Button::Jump)));
+
+    stage = 11;
+    // T11: forcing a hero changes Hero Of.
+    start_forcing_player_to_be_hero(bot, Hero::Mercy);
+    wait(1);
+    report(11, 1024, "T11 a forced hero is the bot's hero", hero_of(bot) == Hero::Mercy,
+        format!("hero is Mercy {}", hero_of(bot) == Hero::Mercy));
+
+    stage = 12;
+    // T14: score actions set Score Of and Team Score.
+    set_player_score(bot, 5);
+    modify_player_score(bot, 2);
+    let team0 = team_score(bot_team);
+    modify_team_score(bot_team, 3);
+    wait(0.5);
+    report(14, 8192, "T14 score actions", score_of(bot) == 7 && team_score(bot_team) == team0 + 3,
+        format!("score {}   team score {} -> {}", score_of(bot), team0, team_score(bot_team)));
+
+    stage = 13;
+    // T8: destroying the bot fires Player Left Match.
+    let players_before = number_of_players();
+    destroy_dummy_bot(bot_team, 4);
+    wait(1);
+    report(8, 128, "T8  a destroyed bot leaves the match", b_left == 1 && number_of_players() == players_before - 1,
+        format!("left events {}   players {} -> {}", b_left, players_before, number_of_players()));
+
+    stage = 99;
+}

@@ -1,6 +1,7 @@
 //! Calls: catalog actions/values, user functions (inlined), subroutines,
 //! methods and array closures.
 
+use super::strings::Piece;
 use super::*;
 use crate::defaults::lower_default;
 use overrust_catalog::{BaseTy, Func, Tags, ValueId};
@@ -40,6 +41,9 @@ const METHOD_ALIASES: &[(&str, &str)] = &[
     ("cross", "cross_product"),
     ("abs", "abs"),
 ];
+
+/// Characters of an `assert` message kept in the Inspector log.
+const MAX_ASSERT_MESSAGE: usize = 80;
 
 /// Values whose second argument is evaluated per array element.
 fn is_lambda_value(sp: &Special, v: ValueId) -> bool {
@@ -93,6 +97,10 @@ impl<'a> Lowerer<'a> {
             return None;
         }
         let n = self.name(name.sym).to_string();
+        if matches!(n.as_str(), "assert" | "assert_eq") {
+            self.assert_call(&n, args, span, stmt);
+            return Some((self.b.null(), Type::VOID));
+        }
         let callee = self.resolve_catalog(&n, stmt);
         match callee {
             Some(c) => {
@@ -104,6 +112,106 @@ impl<'a> Lowerer<'a> {
                 None
             }
         }
+    }
+
+    /// `assert(cond)`, `assert(cond, "message")`, `assert_eq(a, b)` and
+    /// `assert_eq(a, b, "message")`, in a test: when the check fails, the
+    /// test logs [`super::TEST_FAILED`] and the message to the Inspector
+    /// and ends. The message defaults to the check's source text;
+    /// `assert_eq` adds both values.
+    fn assert_call(&mut self, n: &str, args: &[Arg], span: Span, stmt: bool) {
+        let eq = n == "assert_eq";
+        let want = if eq { 2 } else { 1 };
+        if !self.in_test {
+            self.err(
+                "E0474",
+                format!("`{n}` can only be used in a `#[test]` function"),
+                span,
+            )
+            .with_help("tests are `#[test] fn name() { ... }`, run by `overrust test`");
+        }
+        if !stmt || self.in_condition {
+            self.err(
+                "E0475",
+                format!("`{n}` is a statement and produces no value"),
+                span,
+            );
+            return;
+        }
+        if args.len() < want || args.len() > want + 1 || args.iter().any(|a| a.name.is_some()) {
+            let usage = if eq {
+                "assert_eq(a, b)` or `assert_eq(a, b, \"message\")"
+            } else {
+                "assert(condition)` or `assert(condition, \"message\")"
+            };
+            self.err("E0448", format!("use `{usage}`"), span);
+            return;
+        }
+        let message = match args.get(want) {
+            Some(a) => match self.ast.expr(a.value).kind {
+                ExprKind::Str(s) => self.name(s).to_string(),
+                _ => {
+                    self.err(
+                        "E0431",
+                        format!("the message of `{n}` must be a string literal"),
+                        self.span_of(a.value),
+                    );
+                    return;
+                }
+            },
+            None => {
+                let text = |l: &Self, a: &Arg| {
+                    let s = l.sm.snippet(l.span_of(a.value));
+                    s.split_whitespace().collect::<Vec<_>>().join(" ")
+                };
+                if eq {
+                    format!("{} == {}", text(self, &args[0]), text(self, &args[1]))
+                } else {
+                    text(self, &args[0])
+                }
+            }
+        };
+        // Custom strings give `{`, `}` meaning; keep the message plain.
+        let message: String = message
+            .chars()
+            .map(|c| match c {
+                '{' => '(',
+                '}' => ')',
+                c => c,
+            })
+            .take(MAX_ASSERT_MESSAGE)
+            .collect();
+        let mut pieces = vec![Piece::Text(format!("{}{message}", super::TEST_FAILED))];
+        let failed = if eq {
+            let (a, at) = self.expr(args[0].value, None);
+            let (b, _) = self.expr(args[1].value, Some(at));
+            pieces.push(Piece::Text(" (".into()));
+            pieces.push(Piece::Arg(a));
+            pieces.push(Piece::Text(" != ".into()));
+            pieces.push(Piece::Arg(b));
+            pieces.push(Piece::Text(")".into()));
+            self.b.compare(a, "Ne", b)
+        } else {
+            let (c, ct) = self.expr(args[0].value, Some(Type::BOOL));
+            self.expect_bool(ct, self.span_of(args[0].value));
+            self.b.value(self.sp.not, &[c])
+        };
+        let text = self.build_string(pieces);
+        let Some(log) = self.cat.action_by_ident("log_to_inspector") else {
+            return;
+        };
+        let mut then = vec![action(log, &[text]), action(self.sp.abort, &[])];
+        // The log and the abort are the assert's own: they map to its line.
+        for s in &mut then {
+            s.stamp(self.cur_src);
+        }
+        self.emit(Stmt::If {
+            cond: failed,
+            then,
+            elifs: Vec::new(),
+            els: None,
+            src: Src::NONE,
+        });
     }
 
     fn resolve_catalog(&self, n: &str, stmt: bool) -> Option<Callee> {
@@ -883,6 +991,8 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.inline_stack.push(fi);
+        // The body's statements are inlined into the current statement.
+        let saved_frame = std::mem::replace(&mut self.frame, self.cur_src);
         let ret_ty = f.ret.as_ref().map(|t| self.resolve_type(t));
         let mut result = (self.b.null(), Type::VOID);
         let stmts = &f.body.stmts;
@@ -897,6 +1007,10 @@ impl<'a> Lowerer<'a> {
         } else {
             for (i, s) in stmts.iter().enumerate() {
                 let last = i + 1 == stmts.len();
+                // A tail value is lowered here, not by `stmt`: it comes
+                // from this statement too.
+                let at = self.b.prog.origin(s.span, self.frame);
+                let outer = std::mem::replace(&mut self.cur_src, at);
                 match &s.kind {
                     overrust_syntax::ast::StmtKind::Expr(e) if last && ret_ty.is_some() => {
                         result = self.expr(*e, ret_ty);
@@ -913,6 +1027,7 @@ impl<'a> Lowerer<'a> {
                     overrust_syntax::ast::StmtKind::Return(None) => {}
                     _ => self.stmt(s),
                 }
+                self.cur_src = outer;
             }
         }
         self.fn_exit = saved_exit;
@@ -931,6 +1046,7 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.inline_stack.pop();
+        self.frame = saved_frame;
         // Close the callee scope (ends parameter live ranges).
         self.pop_scope();
         self.scopes = saved_scopes;
@@ -956,6 +1072,8 @@ impl<'a> Lowerer<'a> {
         let mut ends_with_value = false;
         for (i, s) in stmts.iter().enumerate() {
             let last = i + 1 == stmts.len();
+            let at = self.b.prog.origin(s.span, self.frame);
+            let outer = std::mem::replace(&mut self.cur_src, at);
             let tail = match (&s.kind, ret) {
                 (StmtKind::Expr(e), Some(_)) if last => Some(self.expr(*e, ret_ty)),
                 (StmtKind::If { .. }, Some(_)) if last && is_value_if(s) => {
@@ -976,6 +1094,7 @@ impl<'a> Lowerer<'a> {
                     self.stmt(s);
                 }
             }
+            self.cur_src = outer;
         }
         let ends_in_break = matches!(
             self.blocks.last().and_then(|b| b.last()),
@@ -986,7 +1105,11 @@ impl<'a> Lowerer<'a> {
         }
         let body = self.blocks.pop().unwrap_or_default();
         let cond = self.b.bool(true);
-        self.emit(Stmt::While { cond, body });
+        self.emit(Stmt::While {
+            cond,
+            body,
+            src: Src::NONE,
+        });
         match ret {
             Some((l, rt)) if ends_with_value => (self.read_local(l), rt),
             _ => (self.b.null(), Type::VOID),

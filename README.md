@@ -45,8 +45,12 @@ game, in the same infix form the game itself exports.
   game's editor on every calibration paste and every golden test output.
 * **Tools in the same binary.** `simulate` runs a mode headless and
   prints what it does; `cost` shows which rules, conditions and actions
-  cost the most; `compare` reports the first difference in behaviour
-  between two programs, in any of the input languages.
+  cost the most; `explain` shows what optimisation saved or spent on each
+  source line; `test` runs a mode's `#[test]` functions in the simulator
+  and names the line of each failed assert; `compare` reports the first difference in behaviour
+  between two programs, in any of the input languages. Every report
+  names the source line of each action, through inlined functions, and
+  `compile --source-map` writes the same map for other tools.
 * **Bring your code.** `decompile` turns Workshop text copied from the
   game into OverRust; `compile main.opy` builds an OverPy project
   directly, and `migrate` translates it.
@@ -68,7 +72,9 @@ overrust compile main.ovr -o main.ow   # Workshop text (stdout without -o)
 overrust check main.ovr                # diagnostics only
 overrust stats main.ovr                # elements, variables, heaviest rules, timings
 overrust cost main.ovr                 # profiler: costliest rules, conditions, actions
+overrust explain main.ovr              # what optimisation and each pass did, by rule and source line
 overrust simulate main.ovr             # run it headless: actions on the game, work per tick
+overrust test main.ovr                 # run the #[test] functions in the simulator
 overrust decompile game.ow -o game.ovr # Workshop text to OverRust
 overrust migrate main.opy -o main.ovr  # an OverPy project to OverRust
 overrust fmt src/*.ovr                 # format in place (--check: list unformatted files)
@@ -109,12 +115,15 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/language.md](docs/language.md) | Language guide |
 | [docs/reference/](docs/reference/) | Every action, value, constant and event, generated from the catalog |
 | [docs/diagnostics.md](docs/diagnostics.md) | Error and warning codes |
+| [docs/source-maps.md](docs/source-maps.md) | Source maps: from Workshop text back to the source line |
+| [docs/testing.md](docs/testing.md) | Testing a mode with `overrust test` in the simulator |
 | [docs/overpy.md](docs/overpy.md) | Coming from OverPy |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler design and decisions |
 | [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What comes after v0.1.0 |
 | [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md) | What v0.1.1 fixes and how it was checked |
 | [docs/qualification/v0.1.0.md](docs/qualification/v0.1.0.md) | How v0.1.0 was qualified: checks, benchmarks, limitations |
+| [docs/qualification/v0.2.0.md](docs/qualification/v0.2.0.md) | How v0.2.0 was qualified, and what still needs the game |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes |
 | [docs/alpha.md](docs/alpha.md) | How the alpha was planned (history) |
 | [verify/README.md](verify/README.md) | In-game verification mode (PASS/FAIL report) |

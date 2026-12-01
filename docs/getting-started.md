@@ -97,6 +97,8 @@ error[E0410]: cannot find `death` in this scope
 | `overrust stats main.ovr` | Elements used, variables, the heaviest rules. |
 | `overrust simulate main.ovr` | Run the program headless: every action it takes on the game. |
 | `overrust cost main.ovr` | Profile: which rules, conditions and actions cost the most work, with suggestions. |
+| `overrust explain main.ovr` | What optimisation saved or spent, by pass, by rule and by source line. |
+| `overrust test main.ovr` | Run the `#[test]` functions in the simulator ([testing.md](testing.md)). |
 | `overrust decompile game.ow` | Turn Workshop code copied from the game into OverRust. |
 
 `simulate` runs the program in one simulated world of four players.

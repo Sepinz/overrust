@@ -346,6 +346,21 @@ impl<'a> Parser<'a> {
         self.bump(); // `(`
         while !matches!(self.peek(), Tok::RParen | Tok::Eof) {
             let is_word = self.is_word();
+            // `name: value`, as in `#[test(seed: 7)]`.
+            if is_word && self.peek_at(1) == Tok::Colon {
+                let t = self.bump();
+                let sym = self.intern(self.ident_text(t.span));
+                self.bump(); // `:`
+                let value = self.parse_expr();
+                args.push(Arg {
+                    name: Some(Ident { sym, span: t.span }),
+                    value,
+                });
+                if !self.eat(Tok::Comma) {
+                    break;
+                }
+                continue;
+            }
             let value = if is_word && matches!(self.peek_at(1), Tok::Comma | Tok::RParen) {
                 let t = self.bump();
                 let sym = self.intern(self.ident_text(t.span));

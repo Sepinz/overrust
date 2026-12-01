@@ -64,7 +64,7 @@ fn players(v: &Value) -> Vec<usize> {
 }
 
 /// Max health before any `Set Max Health`.
-const BASE_MAX_HEALTH: f64 = 200.0;
+pub(crate) const BASE_MAX_HEALTH: f64 = 200.0;
 
 impl Sim<'_> {
     /// Applies an action's effect on the world, given its evaluated
@@ -74,11 +74,21 @@ impl Sim<'_> {
             return;
         };
         let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        // The player the action credits (damager, healer, killer).
+        let by = if self.script.on {
+            self.source(&arg(1))
+        } else {
+            None
+        };
         for p in players(&arg(0)) {
+            if self.is_gone(p) {
+                continue;
+            }
             let Some(pl) = self.world.get_mut(p) else {
                 continue;
             };
             let was_alive = pl.alive;
+            let before = pl.health;
             match act {
                 Act::Damage if pl.alive => {
                     pl.health = (pl.health - arg(2).to_num().max(0.0)).max(0.0);
@@ -114,6 +124,18 @@ impl Sim<'_> {
                     pl.health = pl.health.min(pl.max_health);
                 }
                 Act::Damage | Act::Heal => {}
+            }
+            if self.script.on {
+                let pl = &self.world[p];
+                let (after, alive) = (pl.health, pl.alive);
+                match act {
+                    Act::Damage if was_alive => self.damaged(p, by, before - after),
+                    Act::Heal if was_alive => self.healed(p, by, after - before),
+                    _ => {}
+                }
+                if was_alive && !alive && matches!(act, Act::Damage | Act::Kill) {
+                    self.died(p, by);
+                }
             }
         }
     }

@@ -1,0 +1,442 @@
+//! `overrust test`: runs the program's `#[test]` functions.
+//!
+//! Each test is compiled on its own, with the whole program, into one more
+//! rule (`test: name`, `Ongoing - Global`, last), through the same pipeline
+//! and options as `compile`: the Workshop text a test runs is the text a
+//! paste of that build would hold. The text is read back and run in the
+//! simulator's test world (`sim/script.rs`), where nothing happens unless
+//! an action makes it happen, until the test's rule ends.
+//!
+//! A failed `assert` logs `[test] failed: ...` to the Inspector and ends
+//! the test; a test that reaches its end logs `[test] passed`. Reading the
+//! result from the Inspector log, rather than from the simulator's state,
+//! keeps the same build checkable in the game itself: paste it and read
+//! the Inspector.
+
+use crate::json;
+use overrust_compiler::lower::{TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo};
+use overrust_compiler::srcmap::{LineIndex, SourceLines};
+use overrust_compiler::{Compilation, Options};
+use overrust_syntax::{Diagnostics, SourceMap};
+use overrust_workshop::ir::Src;
+use overrust_workshop::sim::{Config, Outcome, SimPlayer, Stop, TICK, simulate_until};
+use std::fmt::Write;
+
+/// Players in a test's match unless it says otherwise: two in each team.
+const DEFAULT_PLAYERS: u8 = 4;
+/// Seed of a test that names none.
+const DEFAULT_SEED: u64 = 0x5eed;
+/// Actions on the game shown before a failure.
+const TRACE: usize = 8;
+
+/// Where something happened in the source.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Place {
+    /// `main.ovr:12 via main.ovr:30`.
+    pub describe: String,
+    /// The innermost file and line (1-based).
+    pub file: String,
+    pub line: u32,
+}
+
+/// The result of one test.
+#[derive(Debug, PartialEq)]
+pub enum Verdict {
+    /// Reached its end after this many seconds.
+    Passed(f64),
+    /// What failed, where, and the last actions on the game before it.
+    Failed {
+        why: String,
+        at: Option<Place>,
+        trace: Vec<String>,
+    },
+    /// `#[ignore]`.
+    Ignored,
+}
+
+/// What the command line asks of every test.
+#[derive(Clone, Copy, Debug)]
+pub struct RunOptions<'a> {
+    /// Run the tests whose names contain this.
+    pub filter: Option<&'a str>,
+    /// The time limit of a test that sets none.
+    pub seconds: f64,
+    /// The seed of every test, over its own.
+    pub seed: Option<u64>,
+    /// Run `#[ignore]` tests too.
+    pub ignored: bool,
+}
+
+/// The world a test runs in: its players, seed and time limit, and no
+/// events but those the program's actions cause (unless it asks for
+/// random ones).
+pub fn world(t: &TestInfo, o: &RunOptions) -> Config {
+    let n = t.players.unwrap_or(DEFAULT_PLAYERS);
+    // Alternate teams: Team 1 slot 0, Team 2 slot 0, Team 1 slot 1, ...
+    let players = (0..n)
+        .map(|k| {
+            let (team, slot) = (1 + k % 2, k / 2);
+            SimPlayer {
+                slot,
+                team,
+                hero: u16::from(k),
+                alive: true,
+                health: 200.0,
+                max_health: 200.0,
+                position: [
+                    10.0 * f64::from(team) + 3.0 * f64::from(slot),
+                    0.0,
+                    5.0 * f64::from(slot) - 7.0,
+                ],
+            }
+        })
+        .collect();
+    let seconds = t.seconds.unwrap_or(o.seconds);
+    let events = t.events.unwrap_or(0);
+    Config {
+        ticks: (seconds / TICK).round().clamp(1.0, 1e7) as u32,
+        players,
+        seed: o.seed.or(t.seed).unwrap_or(DEFAULT_SEED),
+        event_period: events,
+        rare_event_period: events,
+        death_period: 0,
+        scripted: true,
+        ..Config::default()
+    }
+}
+
+/// Runs one compiled test (`c`, compiled with `Options::test`).
+pub fn run_one(c: &Compilation, sm: &SourceMap, t: &TestInfo, o: &RunOptions) -> Verdict {
+    let fail = |why: String| Verdict::Failed {
+        why,
+        at: None,
+        trace: Vec::new(),
+    };
+    let Some(text) = c.output.as_deref() else {
+        return fail("does not compile".into());
+    };
+    let mut d = Diagnostics::new();
+    let p = overrust_workshop::parse_workshop(text, 0, &mut d);
+    if d.has_errors() {
+        return fail("the compiled program could not be read back".into());
+    }
+    let rule_name = format!("{TEST_RULE}{}", t.name);
+    let Some(rule) = p.rules.iter().rposition(|r| r.name == rule_name) else {
+        return fail("the test's rule is missing from the output".into());
+    };
+    let cfg = world(t, o);
+    let (out, ended) = simulate_until(&p, &cfg, rule);
+    let lines = SourceLines::new(c, sm);
+    let index = LineIndex::new(text);
+    let at = |src: Src| -> Option<Place> {
+        let line = index.line(p.origin_of(src)?.span.lo);
+        let chain = lines.chain(line);
+        let inner = chain.first()?;
+        Some(Place {
+            describe: lines.describe(line),
+            file: inner.file.clone(),
+            line: inner.line,
+        })
+    };
+    verdict(&out, ended, f64::from(cfg.ticks) * TICK, &at)
+}
+
+/// The Inspector logs of the test's own markers, and its other actions.
+fn is_marker(e: &overrust_workshop::sim::Effect, log: Option<overrust_catalog::ActionId>) -> bool {
+    Some(e.action) == log
+        && e.args
+            .first()
+            .is_some_and(|a| a.to_string().starts_with("[test] "))
+}
+
+/// The verdict on a run: its first failed assert, or how it ended.
+fn verdict(
+    o: &Outcome,
+    ended: Option<u32>,
+    seconds: f64,
+    at: &dyn Fn(Src) -> Option<Place>,
+) -> Verdict {
+    let log = overrust_catalog::catalog().action_by_ident("log_to_inspector");
+    let marker = |prefix: &str| {
+        o.effects
+            .iter()
+            .position(|e| is_marker(e, log) && e.args[0].to_string().starts_with(prefix))
+    };
+    // The last actions on the game before index `end`, with their lines.
+    let trace = |end: usize| -> Vec<String> {
+        let shown: Vec<_> = o.effects[..end]
+            .iter()
+            .filter(|e| !is_marker(e, log))
+            .collect();
+        shown[shown.len().saturating_sub(TRACE)..]
+            .iter()
+            .map(|e| {
+                let place = at(e.at)
+                    .map(|p| format!("  [{}]", p.describe))
+                    .unwrap_or_default();
+                format!(
+                    "{:7.2} s  {}{place}",
+                    f64::from(e.tick) * TICK,
+                    e.describe()
+                )
+            })
+            .collect()
+    };
+    if let Some(i) = marker(TEST_FAILED) {
+        let e = &o.effects[i];
+        return Verdict::Failed {
+            why: e.args[0].to_string()[TEST_FAILED.len()..].to_string(),
+            at: at(e.at),
+            trace: trace(i),
+        };
+    }
+    if let Some(stop) = o.stop {
+        let why = match stop {
+            Stop::ActionLimit { .. } => {
+                "the server would crash: too many actions in one tick (a loop that never waits?)"
+            }
+            Stop::CallDepth { .. } => "subroutine calls nested too deeply",
+            Stop::ResourceLimit { .. } => "the simulator's memory bound was reached",
+        };
+        return Verdict::Failed {
+            why: why.into(),
+            at: at(o.stopped_at),
+            trace: trace(o.effects.len()),
+        };
+    }
+    match ended {
+        Some(tick) if marker(TEST_PASSED).is_some() => Verdict::Passed(f64::from(tick + 1) * TICK),
+        Some(_) => Verdict::Failed {
+            why: "ended before its last line (an `abort`?)".into(),
+            at: None,
+            trace: trace(o.effects.len()),
+        },
+        None => Verdict::Failed {
+            why: format!("did not end within {seconds} s (`#[test(seconds: N)]` or `--seconds`)"),
+            at: None,
+            trace: trace(o.effects.len()),
+        },
+    }
+}
+
+/// The tests to run, by index into `tests`: those whose names contain the
+/// filter. An `#[ignore]` test runs only with `--ignored`, or when the
+/// filter is its exact name.
+fn chosen<'t>(tests: &'t [TestInfo], o: &RunOptions) -> Vec<(usize, &'t TestInfo, bool)> {
+    tests
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| o.filter.is_none_or(|f| t.name.contains(f)))
+        .map(|(i, t)| {
+            let run = !t.ignore || o.ignored || o.filter == Some(t.name.as_str());
+            (i, t, run)
+        })
+        .collect()
+}
+
+/// One test's name and verdict.
+pub struct Ran<'t> {
+    pub test: &'t TestInfo,
+    pub verdict: Verdict,
+}
+
+/// Runs the chosen tests, each compiled with `opts` and `compile`.
+pub fn run_all<'t>(
+    tests: &'t [TestInfo],
+    o: &RunOptions,
+    opts: Options,
+    compile: &dyn Fn(Options) -> Result<(Compilation, SourceMap), String>,
+) -> Vec<Ran<'t>> {
+    chosen(tests, o)
+        .into_iter()
+        .map(|(i, t, run)| {
+            let verdict = if !run {
+                Verdict::Ignored
+            } else {
+                let opts = Options {
+                    test: Some(i),
+                    ..opts
+                };
+                match compile(opts) {
+                    Ok((c, sm)) => run_one(&c, &sm, t, o),
+                    Err(e) => Verdict::Failed {
+                        why: e,
+                        at: None,
+                        trace: Vec::new(),
+                    },
+                }
+            };
+            Ran { test: t, verdict }
+        })
+        .collect()
+}
+
+/// Counts of passed, failed and ignored tests.
+fn counts(ran: &[Ran]) -> (usize, usize, usize) {
+    let n = |f: fn(&Verdict) -> bool| ran.iter().filter(|r| f(&r.verdict)).count();
+    (
+        n(|v| matches!(v, Verdict::Passed(_))),
+        n(|v| matches!(v, Verdict::Failed { .. })),
+        n(|v| matches!(v, Verdict::Ignored)),
+    )
+}
+
+/// Whether every test that ran passed.
+pub fn all_passed(ran: &[Ran]) -> bool {
+    counts(ran).1 == 0
+}
+
+/// The report for a person.
+pub fn human(ran: &[Ran], total: usize) -> String {
+    let mut s = String::new();
+    let plural = |n: usize| if n == 1 { "" } else { "s" };
+    let _ = writeln!(s, "running {} test{}", ran.len(), plural(ran.len()));
+    for r in ran {
+        let name = &r.test.name;
+        match &r.verdict {
+            Verdict::Passed(t) => {
+                let _ = writeln!(s, "test {name} ... ok ({t:.2} s)");
+            }
+            Verdict::Ignored => {
+                let _ = writeln!(s, "test {name} ... ignored");
+            }
+            Verdict::Failed { why, at, trace } => {
+                let _ = writeln!(s, "test {name} ... FAILED");
+                let _ = match at {
+                    Some(p) => writeln!(s, "    {}: {why}", p.describe),
+                    None => writeln!(s, "    {why}"),
+                };
+                if !trace.is_empty() {
+                    let _ = writeln!(s, "    last actions on the game:");
+                    for line in trace {
+                        let _ = writeln!(s, "    {line}");
+                    }
+                }
+            }
+        }
+    }
+    let (passed, failed, ignored) = counts(ran);
+    let _ = writeln!(
+        s,
+        "\ntest result: {}. {passed} passed; {failed} failed{}{}",
+        if failed == 0 { "ok" } else { "FAILED" },
+        match ignored {
+            0 => String::new(),
+            n => format!("; {n} ignored"),
+        },
+        match total - ran.len() {
+            0 => String::new(),
+            n => format!("; {n} filtered out"),
+        }
+    );
+    s
+}
+
+/// One JSON object per line: each test, then the totals
+/// (`docs/testing.md` lists the fields).
+pub fn json_lines(ran: &[Ran], total: usize) -> String {
+    let mut s = String::new();
+    for r in ran {
+        s.push_str("{\"type\":\"test\",\"name\":");
+        json::string(&mut s, &r.test.name);
+        match &r.verdict {
+            Verdict::Passed(t) => {
+                let _ = write!(s, ",\"result\":\"passed\",\"seconds\":{t:.3}");
+            }
+            Verdict::Ignored => s.push_str(",\"result\":\"ignored\""),
+            Verdict::Failed { why, at, trace } => {
+                s.push_str(",\"result\":\"failed\",\"message\":");
+                json::string(&mut s, why);
+                if let Some(p) = at {
+                    s.push_str(",\"file\":");
+                    json::string(&mut s, &p.file);
+                    let _ = write!(s, ",\"line\":{},\"location\":", p.line);
+                    json::string(&mut s, &p.describe);
+                }
+                s.push_str(",\"trace\":[");
+                for (k, line) in trace.iter().enumerate() {
+                    if k > 0 {
+                        s.push(',');
+                    }
+                    json::string(&mut s, line.trim());
+                }
+                s.push(']');
+            }
+        }
+        s.push_str("}\n");
+    }
+    let (passed, failed, ignored) = counts(ran);
+    let _ = writeln!(
+        s,
+        "{{\"type\":\"summary\",\"passed\":{passed},\"failed\":{failed},\"ignored\":{ignored},\"filtered\":{}}}",
+        total - ran.len()
+    );
+    s
+}
+
+/// `text` with the five XML special characters escaped.
+fn xml(text: &str) -> String {
+    let mut s = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => s.push_str("&amp;"),
+            '<' => s.push_str("&lt;"),
+            '>' => s.push_str("&gt;"),
+            '"' => s.push_str("&quot;"),
+            '\'' => s.push_str("&apos;"),
+            c if (c as u32) < 0x20 && !matches!(c, '\n' | '\t') => {}
+            c => s.push(c),
+        }
+    }
+    s
+}
+
+/// A JUnit XML report, the format CI systems read test results in.
+pub fn junit(ran: &[Ran], suite: &str) -> String {
+    let (_, failed, ignored) = counts(ran);
+    let time: f64 = ran
+        .iter()
+        .map(|r| match r.verdict {
+            Verdict::Passed(t) => t,
+            _ => 0.0,
+        })
+        .sum();
+    let mut s = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    let _ = writeln!(
+        s,
+        "<testsuites><testsuite name=\"{}\" tests=\"{}\" failures=\"{failed}\" errors=\"0\" skipped=\"{ignored}\" time=\"{time:.3}\">",
+        xml(suite),
+        ran.len()
+    );
+    for r in ran {
+        let name = xml(&r.test.name);
+        let (t, body) = match &r.verdict {
+            Verdict::Passed(t) => (*t, String::new()),
+            Verdict::Ignored => (0.0, "<skipped/>".to_string()),
+            Verdict::Failed { why, at, trace } => {
+                let message = match at {
+                    Some(p) => format!("{}: {why}", p.describe),
+                    None => why.clone(),
+                };
+                (
+                    0.0,
+                    format!(
+                        "<failure message=\"{}\">{}</failure>",
+                        xml(&message),
+                        xml(&trace.join("\n"))
+                    ),
+                )
+            }
+        };
+        let _ = writeln!(
+            s,
+            "  <testcase name=\"{name}\" classname=\"{}\" time=\"{t:.3}\">{body}</testcase>",
+            xml(suite)
+        );
+    }
+    s.push_str("</testsuite></testsuites>\n");
+    s
+}
+
+#[cfg(test)]
+mod tests;
