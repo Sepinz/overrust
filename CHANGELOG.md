@@ -7,6 +7,34 @@ version may change the language.
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - Unreleased
+
+The first release since 0.1.0 and the candidate for 1.0. Versions 0.1.1
+to 0.9.0 were developed and qualified one at a time but never released
+on their own: everything in their sections below is in this release.
+The work is integrated on `main` with each version's history kept.
+
+* **0.1.1**: correctness fixes found in game (the Workshop's own rounding
+  and comparison rules, the element counter, safer optimisation).
+* **0.2.0**: source maps, `#[test]` gameplay tests in the simulator, and
+  optimisation reports (`overrust explain`).
+* **0.3.0**: subroutine parameters and return values, and structs.
+* **0.4.0**: static analysis and server stability checks
+  (`overrust analyze`), checked against the game's limits.
+* **0.5.0**: a source-level debugger (Debug Adapter Protocol) and an MCP
+  server for AI agents.
+* **0.6.0**: OverPy compatibility, conformance tests and benchmarks.
+* **0.7.0**: packages, namespaces and a standard library.
+* **0.9.0**: server-load measurement, server-load passes (two on by
+  default, the rest behind `--experimental`) and stability lints.
+* The website, playground and installers, below.
+* The production-readiness audit before 1.0
+  ([docs/qualification/v1.0-audit.md](docs/qualification/v1.0-audit.md)),
+  and the in-game results of 2026-12-01 applied to every version.
+
+How this release was checked is in
+[docs/qualification/v1.0.0-rc.1.md](docs/qualification/v1.0.0-rc.1.md).
+
 ### Website and playground
 
 * A website (`site/`, published to GitHub Pages from `main`): a landing
@@ -29,7 +57,7 @@ version may change the language.
   with "nested too deeply for the browser" instead of an empty error.
   The command-line tool compiles such programs.
 
-## [0.9.0] - Unreleased
+## [0.9.0] - not released on its own (in 1.0.0-rc.1)
 
 Server load: measuring what the game spends, and passes that may spend
 less. Two passes are on by default after an in-game promotion audit,
@@ -170,7 +198,7 @@ checked against a generator of server-load patterns
 * W0654 (`analyze --simulate`): more than 20 entity or bot creations and
   destructions in one tick by one rule.
 
-## [0.7.0] - Unreleased
+## [0.7.0] - not released on its own (in 1.0.0-rc.1)
 
 Packages, a standard library and reusable gameplay code.
 
@@ -228,7 +256,7 @@ Packages, a standard library and reusable gameplay code.
   reevaluated HUDs).
 * The simulator evaluates `Opposite Team Of`.
 
-## [0.6.0] - Unreleased
+## [0.6.0] - not released on its own (in 1.0.0-rc.1)
 
 ### OverPy compatibility
 
@@ -328,7 +356,7 @@ Packages, a standard library and reusable gameplay code.
   **lone CR** line end compiled into a different program; the mark is
   skipped and a lone CR ends a line, as in Python.
 
-## [0.5.0] - Unreleased
+## [0.5.0] - not released on its own (in 1.0.0-rc.1)
 
 Debug programs in source terms, and let AI agents drive the compiler.
 Programs compile to the same Workshop text as with 0.4.0: debug info is
@@ -397,7 +425,7 @@ in the test corpus, optimised and not, tests included).
   one dropped, and a line that is too long or not UTF-8 is answered with
   an error while the session goes on.
 
-## [0.4.0] - 2026-11-30
+## [0.4.0] - not released on its own (in 1.0.0-rc.1)
 
 Find problems before players do: a static analysis of the program the
 game runs, with simulated checks on request. Programs compile to the same
@@ -466,7 +494,7 @@ Workshop text as with 0.3.0.
   the same work, and pricing it as server load waits for the heavier
   in-game calibration.
 
-## [0.3.0] - 2026-11-30
+## [0.3.0] - not released on its own (in 1.0.0-rc.1)
 
 Subroutines that take and return values, and structs. Programs that use
 neither compile to the same Workshop text as with 0.2.0.
@@ -587,7 +615,7 @@ neither compile to the same Workshop text as with 0.2.0.
   side is now the value it had before the right side ran, as for
   numbers. Found by the same tests, in every compile mode alike.
 
-## [0.2.0] - 2026-11-30
+## [0.2.0] - not released on its own (in 1.0.0-rc.1)
 
 Know what your mode does: source maps, gameplay tests and optimisation
 reports.
@@ -663,7 +691,7 @@ It includes every fix of 0.1.1, listed under 0.1.1 below.
   score actions, T14); T3 expects what was healed, not what was asked.
   Twelve rows passed and are recorded in `verify/events-observed.txt`.
 
-## [0.1.1] - not yet released
+## [0.1.1] - not released on its own (in 1.0.0-rc.1)
 
 A correctness release: programs that ran differently from Rust now run
 as Rust does. Programs without the constructs below compile exactly as

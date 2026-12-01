@@ -389,21 +389,30 @@ both compilers on every program both compile: the time to compile it (a
 new process each run, as a user waits for it), the peak memory, the
 elements of each output, and the simulated work each output does per
 second in a 12-player game (`overrust cost --scenario full`). The
-experimental optimisations are measured apart, and are off by default.
-On 2026-11-30, 92 programs, OverPy 9.7.21 on Node 24:
+default optimisations include the two server-load passes on by default
+(`living-players` and the conservative `loop-builtins`); the
+`--experimental` ones are measured apart. On 2026-12-01, 92 programs,
+OverPy 9.7.21 on Node 24.19.0, best of 3 runs, with the element counter
+checked against the game (one element per second hero constant in an
+action):
 
 | Measure | OverPy | OverRust | OverRust / OverPy |
 |---|---:|---:|---:|
-| Compile time, all programs | 27.6 s | 5.04 s | 0.18 |
-| Peak memory, the highest of any program | 297 MB | 46 MB | 0.16 |
-| Elements, all programs | 1,001,130 | 989,127 | 0.988 |
-| Elements, with `--experimental all` | | 950,378 | 0.949 |
-| Simulated actions per second | 1,643,774 | 1,651,314 | 1.005 |
-| Values evaluated per second, in actions | 4,368,669 | 4,347,943 | 0.995 |
-| Values evaluated per second, in conditions | 19,688,941 | 19,805,702 | 1.006 |
+| Compile time, all programs | 28.1 s | 5.33 s | 0.190 |
+| Compile time per program (geometric mean of ratios) | | | 0.167 |
+| Peak memory, the highest of any program | 298 MB | 48 MB | 0.162 |
+| Peak memory per program (geometric mean of ratios) | | | 0.059 |
+| Elements, all programs | 1,002,868 | 990,856 | 0.988 |
+| Elements, with `--experimental all` | | 952,422 | 0.950 |
+| Simulated actions per second | 1,649,876 | 1,657,301 | 1.005 |
+| Values evaluated per second, in actions | 4,371,094 | 4,347,885 | 0.995 |
+| Values evaluated per second, in conditions | 19,654,693 | 19,771,611 | 1.006 |
 
-The qualification report for v0.6
-([qualification/v0.6.0.md](qualification/v0.6.0.md)) has the details.
+The simulated work is the simulator's, not the game's load. The details
+are in the v0.9 qualification report
+([qualification/v0.9.0.md](qualification/v0.9.0.md), "OverPy comparison,
+regenerated"); v0.6's run ([qualification/v0.6.0.md](qualification/v0.6.0.md))
+gave the same ratios within 6%.
 
 ## Migrating
 

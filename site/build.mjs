@@ -576,7 +576,7 @@ rule "Award points" on final_blow {
 <section class="hero">
   <div class="hero-inner">
     <div>
-      <p class="eyebrow"><b>Alpha</b> OverRust ${escapeHtml(VERSION)}${PREVIEW ? ` preview · latest release v${escapeHtml(RELEASED)}` : ''}</p>
+      <p class="eyebrow"><b>${VERSION.includes('-rc') ? 'Release candidate' : 'Release'}</b> OverRust ${escapeHtml(VERSION)}${PREVIEW ? ` preview · latest release v${escapeHtml(RELEASED)}` : ''}</p>
       <h1>Workshop modes, written in a <em>real language</em>.</h1>
       <p class="lede">OverRust is a typed, Rust-inspired language for the Overwatch Workshop. One small compiler checks your code, makes it smaller, tests it in a simulator and turns it into Workshop text you paste into the game.</p>
       <div class="hero-actions">

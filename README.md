@@ -19,9 +19,9 @@ rule "Announce kills" on final_blow(team: All, player: All) {
 `overrust compile main.ovr` turns that into Workshop text you paste into the
 game, in the same infix form the game itself exports.
 
-> **Alpha.** The language, compiler and tools are complete enough to build
-> real game modes, and the output is checked in game (see
-> [Status](#status)). Expect rough edges; report them.
+> **Release candidate (1.0.0-rc.1).** The language, compiler and tools
+> build real game modes, and the output is checked in game (see
+> [Status](#status)). Report anything that does not work.
 
 ## Why OverRust
 
@@ -137,7 +137,7 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler design and decisions |
 | [docs/design/website.md](docs/design/website.md) | The website, the WebAssembly playground and the installers |
 | [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | What comes after v0.1.0 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What was planned, and what comes after 1.0 |
 | [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md) | What v0.1.1 fixes and how it was checked |
 | [docs/qualification/v0.1.0.md](docs/qualification/v0.1.0.md) | How v0.1.0 was qualified: checks, benchmarks, limitations |
 | [docs/qualification/v0.2.0.md](docs/qualification/v0.2.0.md) | How v0.2.0 was qualified, and what still needs the game |
@@ -146,7 +146,11 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/qualification/v0.5.0.md](docs/qualification/v0.5.0.md) | How v0.5.0 was qualified |
 | [docs/qualification/v0.6.0.md](docs/qualification/v0.6.0.md) | How v0.6.0 was qualified, with OverPy benchmarks |
 | [docs/qualification/v0.7.0.md](docs/qualification/v0.7.0.md) | How v0.7.0 was qualified |
+| [docs/qualification/v0.9.0.md](docs/qualification/v0.9.0.md) | How v0.9.0 was qualified, with the in-game load measurements |
 | [docs/qualification/v1.0-audit.md](docs/qualification/v1.0-audit.md) | The production-readiness audit before v1.0: what was found and fixed |
+| [docs/qualification/v1.0.0-rc.1.md](docs/qualification/v1.0.0-rc.1.md) | How the release candidate was integrated and qualified |
+| [docs/optimisation.md](docs/optimisation.md) | Every optimisation, what it assumes and how it was checked |
+| [docs/releasing.md](docs/releasing.md) | How a release is built and published |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes |
 | [docs/alpha.md](docs/alpha.md) | How the alpha was planned (history) |
 | [verify/README.md](verify/README.md) | In-game verification mode (PASS/FAIL report) |
@@ -159,7 +163,7 @@ the editor's element count on all six calibration pastes and all 15
 golden outputs, and the simulator is checked against the results the game
 showed. Optimisations whose game behaviour is not yet confirmed stay
 behind `--experimental` (`overrust --experimental help` lists them and
-why). OverRust is an alpha: known limitations are in
+why). This is a release candidate: known limitations are in
 [docs/STATUS.md](docs/STATUS.md), and what comes next is in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 

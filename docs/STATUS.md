@@ -1,8 +1,9 @@
 # Status
 
-_Last updated: 2026-11-30, for v0.7.0. Built on `feat/v0.7` (on top of
-the unreleased v0.6.0) and not released: see "Needs in-game verification" in the
-[v0.7.0 qualification report](qualification/v0.7.0.md)._
+_Last updated: 2026-12-01, for 1.0.0-rc.1: versions 0.1.1 to 0.9.0
+integrated on `main`, not yet released. How it was checked:
+[qualification/v1.0.0-rc.1.md](qualification/v1.0.0-rc.1.md); what each
+version added: the reports in [qualification/](qualification/)._
 
 ## Working
 

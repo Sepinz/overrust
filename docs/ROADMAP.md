@@ -80,14 +80,14 @@ they ship.
 |---|---|---|
 | 10 | **Packages** | `overrust.toml` and `overrust.lock`; Git and folder dependencies; minimal version selection; content-hashed, read-only cache; namespaces with `use` and `pub`; a dependency costs only what the mode reaches ([packages.md](packages.md)). Done. |
 | 11 | **Standard library** | `std` built into the compiler: math, vectors, players, timers, zones, rounds and HUDs, with no variables or rules of its own ([std.md](std.md)). Done. |
-| 12 | **Packages in the playground** | Several files and `std` in the browser. `std` works there already; several files wait for the playground (held with the website). |
+| 12 | **Packages in the playground** | Several files and `std` in the browser. `std` works there already; several files in the browser are not in 1.0. |
 
 ## v0.9: server load
 
 | | Feature | What it gives |
 |---|---|---|
-| 13 | **Load harness v2** | In-game A/B measurement on the game's own `Server Load Average`: paired ABBA blocks, baselines, 95% intervals, a prices file for the cost model ([verify/README.md](../verify/README.md#server-load-sitting)). Built; awaits its first sitting. |
-| 14 | **Server-load passes** | Eight experimental passes (O2 to O10, [optimisation.md](optimisation.md)). Built and simulator-checked; each waits on its behaviour check and a measured saving. |
+| 13 | **Load harness v2** | In-game A/B measurement on the game's own `Server Load Average`: paired ABBA blocks, baselines, 95% intervals, a prices file for the cost model ([verify/README.md](../verify/README.md#server-load-sitting)). Built, and run in game twice (2026-12-01); the O6 and O9 promotions rest on it ([qualification/v0.9.0.md](qualification/v0.9.0.md)). |
+| 14 | **Server-load passes** | Eight passes (O2 to O10, [optimisation.md](optimisation.md)). `living-players` (O9) and a conservative `loop-builtins` (O6) are on by default after their in-game checks; their saving was measured on synthetic workloads only. The other six stay `--experimental`, each waiting on its behaviour check and a measured saving. |
 | 15 | **Stability lints** | W0612 (rated), W0615, W0616, W0654. Done. |
 | 16 | **Sample and spread attributes** (O5, O12) | `#[sample]`: one rule computes a value several conditions share (a tick older); `#[spread]`: a heavy loop waits every N iterations. Both change when things happen, so the author opts in. Deferred until measured prices show which are worth it. |
 
