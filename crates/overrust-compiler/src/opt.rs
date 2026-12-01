@@ -435,6 +435,14 @@ fn simplify(b: &mut Builder, e: ExprId, _x: Experimental) -> Option<ExprId> {
     if v == sp.compare {
         let op = op_ident(b, a(1))?;
         if let (Some(x), Some(y)) = (num(b, a(0)), num(b, a(2))) {
+            // The game compares numbers with a tolerance of unmeasured
+            // size: `1 + 0.00001 == 1` is true (check A16, 2026-12-01).
+            // Two numbers are folded only when equal, which any tolerance
+            // keeps, or far apart: at least 1, and 1% of the larger.
+            let far = (x - y).abs() >= 1f64.max(0.01 * x.abs().max(y.abs()));
+            if x != y && !far {
+                return None;
+            }
             fn cmp<T: PartialOrd>(op: &str, x: T, y: T) -> Option<bool> {
                 Some(match op {
                     "Eq" => x == y,
@@ -888,9 +896,24 @@ mod tests {
         let div = b.value(sp.divide, &[one, third]);
         let r = fold_expr(&mut b, div);
         assert_eq!(show(&b, r), "1 / 3", "1/3 rounds differently in f32");
-        // Comparisons fold when both precisions agree.
+        // Comparisons fold when both precisions agree, and the numbers are
+        // equal or far apart: the game's `==` has a tolerance (check A16).
         let lt = b.compare(a, "Lt", c);
         let r = fold_expr(&mut b, lt);
+        assert_eq!(show(&b, r), "0.1 < 0.2", "within a possible tolerance");
+        let near = b.num(1.00001);
+        let eq = b.compare(one, "Eq", near);
+        let r = fold_expr(&mut b, eq);
+        assert_eq!(show(&b, r), "1 == 1.00001", "the game says True");
+        let eq = b.compare(one, "Eq", one);
+        let r = fold_expr(&mut b, eq);
+        assert_eq!(show(&b, r), "True");
+        let two = b.num(2.0);
+        let lt = b.compare(one, "Lt", two);
+        let r = fold_expr(&mut b, lt);
+        assert_eq!(show(&b, r), "True");
+        let ne = b.compare(one, "Ne", two);
+        let r = fold_expr(&mut b, ne);
         assert_eq!(show(&b, r), "True");
     }
 

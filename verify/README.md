@@ -10,7 +10,7 @@ know anything about the Workshop.
 | `verify.ow` | The mode to paste into Overwatch (game settings and rules). |
 | `verify-rules-only.ow` | The same rules without game settings. A fallback, see step 3. |
 | `verify.ovr` | The OverRust source the two files are compiled from. |
-| `audit.ow` | Audit checks X1 to X8, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on). Start it and read the eight rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
+| `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
 | `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Run on 2026-12-01 with an Interact start: 12 rows passed, and the simulator or the row changed for the other four (T3, T5, T9, T14); see [Event checks](#event-checks-eventsow). |
@@ -26,7 +26,7 @@ order. Each is explained below; only the first needs you to play.
 
 | # | Paste | What you do | What to record |
 |---|---|---|---|
-| 1 | `verify.ow` | start, step out of spawn, wait 15 s | a screenshot |
+| 1 | `verify.ow` | start, step out of spawn, press Interact, wait 15 s | a screenshot |
 | 2 | `lone-else.ow` | start, wait 3 s | PASS / FAIL line, or the paste error |
 | 3 | `calibration/cal0.ow` … `cal5.ow` | paste only, read the editor's count | six numbers |
 | 4 | `runtime/runtime.ow` | start, stand still about 2 minutes | a screenshot |
@@ -108,9 +108,10 @@ show exactly the game's rows.
 4. **Start.** Leave the settings screens and press **Start** in the lobby.
    Pick any hero when asked.
 
-5. **Step out of the spawn room.** A yellow line at the top asks you to.
-   The checks start as soon as you are outside (the spawn room protects
-   players from damage, which would spoil two checks).
+5. **Step out of the spawn room and press Interact.** A yellow line at the
+   top asks you to. The checks start when you press Interact outside the
+   spawn room (the spawn room protects players from damage, which would
+   spoil two checks).
 
 6. **Wait about 15 seconds.** Two Ana bots appear next to you, get damaged,
    healed and killed. That is the test running. Do not move far away.

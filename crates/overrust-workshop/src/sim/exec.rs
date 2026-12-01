@@ -49,6 +49,9 @@ pub(crate) enum Ins<'p> {
     /// `Break` / `Continue`, with the innermost enclosing loop.
     Break(Option<usize>),
     Continue(Option<usize>),
+    /// A disabled action: it does nothing, but a `Skip` counts it (check
+    /// P1, 2026-12-01).
+    Disabled,
 }
 
 pub(crate) fn flatten<'p>(
@@ -90,7 +93,7 @@ pub(crate) fn flatten<'p>(
         }
         fn stmt_at(&mut self, s: &'p Stmt) {
             match s {
-                Stmt::Action { disabled: true, .. } => {}
+                Stmt::Action { disabled: true, .. } => self.push(Ins::Disabled),
                 Stmt::Action { id, args, .. } => {
                     let ins = if *id == self.brk {
                         Ins::Break(self.loops.last().copied())
@@ -287,6 +290,14 @@ impl<'p> Sim<'p> {
                 t.frames.pop();
                 continue;
             };
+            // A disabled action is passed over: it takes a place a `Skip`
+            // counts, but no work.
+            if matches!(ins, Ins::Disabled) {
+                if let Some(f) = t.frames.last_mut() {
+                    f.1 = pc + 1;
+                }
+                continue;
+            }
             // Work in a subroutine counts towards the rule that runs it.
             self.current = t.rule.unwrap_or(self.code_rule[t.frames[0].0]);
             self.entry = (code, pc);
@@ -395,7 +406,7 @@ impl<'p> Sim<'p> {
                 Ins::For { end, .. } => Next::Go(end),
                 _ => Next::Go(head),
             },
-            Ins::Break(None) | Ins::Continue(None) => Next::Go(pc + 1),
+            Ins::Break(None) | Ins::Continue(None) | Ins::Disabled => Next::Go(pc + 1),
             Ins::Act { id, args } => self.action(t, id, args, pc),
         }
     }
@@ -451,13 +462,9 @@ impl<'p> Sim<'p> {
         let v = self.for_var(player, var).to_num();
         let stop = self.eval(stop, ev).to_num();
         let step = self.eval(step, ev).to_num();
-        let go = if step > 0.0 {
-            v < stop
-        } else if step < 0.0 {
-            v > stop
-        } else {
-            false
-        };
+        // A step of 0 counts up: `For(i, 0, 3, 0)` runs for ever (check F1,
+        // 2026-12-01), as W0107 warns.
+        let go = if step >= 0.0 { v < stop } else { v > stop };
         if go { head + 1 } else { end + 1 }
     }
 
