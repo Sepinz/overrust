@@ -347,15 +347,18 @@ fn tree(dir: &Path, flags: Flags) -> Result<String, String> {
     }
     let mut seen = Vec::new();
     for (i, d) in p.resolution.root_deps.iter().enumerate() {
+        let tree = Tree {
+            root: dir,
+            res: &p.resolution,
+            cost: &cost,
+        };
         branch(
             &mut out,
-            dir,
-            &p.resolution,
+            &tree,
             d,
             "",
             i + 1 == p.resolution.root_deps.len(),
             &mut seen,
-            &cost,
         );
     }
     let std: Vec<&str> = c
@@ -370,16 +373,22 @@ fn tree(dir: &Path, flags: Flags) -> Result<String, String> {
     Ok(out)
 }
 
+/// What every line of the dependency tree is drawn from.
+struct Tree<'a> {
+    root: &'a Path,
+    res: &'a overrust_pkg::resolve::Resolution,
+    cost: &'a dyn Fn(&str) -> String,
+}
+
 fn branch(
     out: &mut String,
-    root: &Path,
-    res: &overrust_pkg::resolve::Resolution,
+    tree: &Tree,
     name: &str,
     indent: &str,
     last: bool,
     seen: &mut Vec<String>,
-    cost: &dyn Fn(&str) -> String,
 ) {
+    let (root, res, cost) = (tree.root, tree.res, tree.cost);
     let Some(r) = res.packages.iter().find(|p| p.name == name) else {
         return;
     };
@@ -408,7 +417,7 @@ fn branch(
     seen.push(name.to_string());
     let next = format!("{indent}{}", if last { "    " } else { "|   " });
     for (i, d) in r.deps.iter().enumerate() {
-        branch(out, root, res, d, &next, i + 1 == r.deps.len(), seen, cost);
+        branch(out, tree, d, &next, i + 1 == r.deps.len(), seen);
     }
 }
 

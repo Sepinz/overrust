@@ -570,7 +570,7 @@ mod tests {
         assert!(seconds_arg("0").is_err());
         assert!(seconds_arg("nan").is_err());
         assert!(seconds_arg("1e300").unwrap_err().contains("at most 160000"));
-        assert!(MAX_SECONDS / overrust_workshop::sim::TICK <= 1e7 + 1.0);
+        const { assert!(MAX_SECONDS / overrust_workshop::sim::TICK <= 1e7 + 1.0) };
     }
 
     #[test]
