@@ -392,6 +392,42 @@ fn projects_span_modules() {
     assert_eq!(loc.get("uri").as_str(), Some(uu.as_str()));
 }
 
+/// Analysis findings carry their confidence; a proven one is a warning and
+/// a heuristic one a hint.
+#[test]
+fn analysis_findings_carry_their_confidence() {
+    let d = scratch("analysis");
+    let u = uri(&d, "a.ovr");
+    let mut s = Session::new(false);
+    s.open(
+        &u,
+        "global x: Number = 0;\n\
+         rule \"spin\" { loop { x += 1; } }\n\
+         rule \"count\" { while x < 10 { x += 1; } }\n",
+    );
+    let (msgs, clean) = s.finish();
+    assert!(clean);
+    let got: Vec<(Option<&str>, Option<f64>, Option<&str>)> = diagnostics_for(&msgs, &u)
+        .iter()
+        .filter(|d| d.get("code").as_str() == Some("W0601"))
+        .map(|d| {
+            (
+                d.at(&["data", "confidence"]).as_str(),
+                d.get("severity").as_f64(),
+                d.get("code").as_str(),
+            )
+        })
+        .collect();
+    assert!(
+        got.contains(&(Some("proven"), Some(2.0), Some("W0601"))),
+        "{got:?}"
+    );
+    assert!(
+        got.contains(&(Some("heuristic"), Some(4.0), Some("W0601"))),
+        "{got:?}"
+    );
+}
+
 #[test]
 fn edits_republish_and_errors_are_reported() {
     let d = scratch("edit");

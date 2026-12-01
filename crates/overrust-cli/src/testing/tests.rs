@@ -413,3 +413,30 @@ fn a_documented_statement_keeps_its_line() {
         "{r}"
     );
 }
+
+#[test]
+fn tests_count_the_entities_alive() {
+    passes(
+        "global hud: Any = null;\n\
+         fn show() { create_hud_text(all_players(), \"hi\"); hud = last_text_id(); }\n\
+         #[test]\nfn texts_are_counted_and_destroyed() {\n\
+             assert_eq(text_count(), 0);\n\
+             show();\n    show();\n\
+             assert_eq(text_count(), 2);\n\
+             destroy_hud_text(hud);\n\
+             assert_eq(text_count(), 1);\n\
+             destroy_all_hud_text();\n\
+             assert_eq(text_count(), 0);\n\
+         }\n\
+         #[test]\nfn effects_and_icons_are_entities() {\n\
+             create_effect(all_players(), Effect::Sphere, Color::Red, vector(0, 0, 0), 1);\n\
+             create_icon(all_players(), vector(0, 0, 0), Icon::Flag, IconReevaluation::None, Color::Red, true);\n\
+             assert_eq(entity_count(), 2);\n\
+             assert_eq(text_count(), 0);\n\
+             destroy_icon(last_created_entity());\n\
+             assert_eq(entity_count(), 1);\n\
+             destroy_all_effects();\n\
+             assert_eq(entity_count(), 0);\n\
+         }\n",
+    );
+}

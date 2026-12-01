@@ -1,0 +1,12 @@
+# What the game showed for limits.ow (v0.4 limit checks L1 to L6), one
+# row per line: STATUS | label | detail.
+#
+# Run of 2026-12-01 (Overwatch 2.25.1.0.155284, Europe): 4 passed 0 failed,
+# stage 99. L1 (information): 128 texts existed after creating 200, with
+# 128 new ids: a creation over the cap makes nothing and keeps Last Text
+# ID. L4 (information): an array kept 1000 of 1100 elements. The simulator
+# now keeps the same (it kept all 200 and all 1100 before).
+PASS | L2  Text Count counts HUD, in-world and progress bar texts | *
+PASS | L3  Entity Count counts effects, beams and icons, not texts | *
+PASS | L5  a looping rule stops when its bot leaves | loop ticks at leaving 14, one second later 14
+PASS | L6  a text only a leaving bot saw stays | texts before 1   after 1

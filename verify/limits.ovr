@@ -1,0 +1,233 @@
+//! OverRust limits verification mode (v0.4).
+//!
+//! Measures, inside the real game, the limits and counts the static
+//! analysis and `overrust test` rely on (W0605-W0607, W0651, W0652,
+//! `text_count()`, `entity_count()`). Every row states what the simulator
+//! predicts: PASS means the game agrees. The INFO rows measure a number
+//! the analysis takes from community reports. See verify/README.md.
+//!
+//! Each row's id is `L*`. It measures differences, not absolute counts:
+//! the mode's own report rows are texts too.
+
+settings {
+    main {
+        Description: "OverRust limits verification. Wait about 20 seconds for the report; you need not move."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+global host = null;
+global bot = null;
+global bot_team = null;
+
+// L1
+global made: Number = 0;
+global fresh: Number = 0;
+global last_id = null;
+global texts_after_200: Number = 0;
+// L2, L3
+global t0: Number = 0;
+global t_hud: Number = 0;
+global t_world: Number = 0;
+global t_bar: Number = 0;
+global t_bar_world: Number = 0;
+global e0: Number = 0;
+global e_effect: Number = 0;
+global e_beam: Number = 0;
+global e_icon: Number = 0;
+global e_text: Number = 0;
+// L4
+global arr: Array<Number> = [];
+global kept: Number = 0;
+// L5, L6
+global bot_ticks: Number = 0;
+global ticks_at_leave: Number = 0;
+global t_bot_before: Number = 0;
+global t_bot_after: Number = 0;
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+/// An informational row: a measured value, no pass/fail.
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Right,
+        sort_order: row,
+        header_color: Color::SkyBlue,
+        subheader_color: Color::Gray,
+    );
+}
+
+// L5: a rule busy in a loop with waits, for the bot.
+rule "probe: bot loop" on each_player(team: All, player: All) when is_dummy_bot(event_player()) {
+    while true {
+        bot_ticks += 1;
+        wait(0.1);
+    }
+}
+
+// L1 creates 200 texts at once on purpose: W0606 warns of exactly this.
+#[allow(W0606)]
+rule "limits" {
+    disable_built_in_game_mode_completion();
+    wait(2);
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+
+    stage = 1;
+    // L1: create 200 HUD texts, one a tick in tens; count the creations
+    // that gave a new id, and the texts that exist afterwards.
+    t0 = text_count();
+    last_id = null;
+    for i in 0..200 {
+        create_hud_text(visible_to: null, header: "", location: HudLocation::Right, sort_order: 50);
+        if last_text_id() != last_id {
+            fresh += 1;
+        }
+        last_id = last_text_id();
+        made += 1;
+        if made % 10 == 0 {
+            wait(0.016);
+        }
+    }
+    wait(0.5);
+    texts_after_200 = text_count() - t0;
+    destroy_all_hud_text();
+    wait(0.5);
+
+    stage = 2;
+    // L2: Text Count counts each kind of text.
+    t0 = text_count();
+    create_hud_text(visible_to: null, header: "", location: HudLocation::Right);
+    wait(0.1);
+    t_hud = text_count() - t0;
+    create_in_world_text(visible_to: null, header: "", position: vector(0, 0, 0));
+    wait(0.1);
+    t_world = text_count() - t0;
+    create_progress_bar_hud_text(visible_to: null, value: 50, text: "");
+    wait(0.1);
+    t_bar = text_count() - t0;
+    create_progress_bar_in_world_text(visible_to: null, value: 50, text: "", position: vector(0, 0, 0));
+    wait(0.1);
+    t_bar_world = text_count() - t0;
+    destroy_all_hud_text();
+    destroy_all_in_world_text();
+    destroy_all_progress_bar_hud_text();
+    destroy_all_progress_bar_in_world_text();
+    wait(0.5);
+
+    stage = 3;
+    // L3: Entity Count counts effects, beam effects and icons, not texts.
+    e0 = entity_count();
+    create_effect(visible_to: null, type: Effect::Sphere, color: Color::Red, position: vector(0, 0, 0), radius: 1);
+    wait(0.1);
+    e_effect = entity_count() - e0;
+    create_beam_effect(visible_to: null, start_position: vector(0, 0, 0), end_position: vector(1, 0, 0), color: Color::Red);
+    wait(0.1);
+    e_beam = entity_count() - e0;
+    create_icon(visible_to: null, position: vector(0, 0, 0), icon: Icon::Flag, icon_color: Color::Red);
+    wait(0.1);
+    e_icon = entity_count() - e0;
+    create_hud_text(visible_to: null, header: "", location: HudLocation::Right);
+    wait(0.1);
+    e_text = entity_count() - e0;
+    destroy_all_effects();
+    destroy_all_icons();
+    destroy_all_hud_text();
+    wait(0.5);
+
+    stage = 4;
+    // L4: append 1100 elements, in steps of 100 a tick.
+    arr = [];
+    for i in 0..1100 {
+        arr.push(i);
+        if i % 100 == 99 {
+            wait(0.016);
+        }
+    }
+    wait(0.1);
+    kept = arr.len();
+    arr = [];
+
+    stage = 5;
+    // L5, L6: a bot with a looping rule and a text only it sees leaves.
+    create_dummy_bot(Hero::Ana, bot_team, 4, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    wait(1);
+    bot = players_in_slot(4, bot_team);
+    t0 = text_count();
+    create_hud_text(visible_to: bot, header: "bot only", location: HudLocation::Right);
+    wait(0.5);
+    t_bot_before = text_count() - t0;
+    destroy_dummy_bot(bot_team, 4);
+    wait(0.2);
+    ticks_at_leave = bot_ticks;
+    wait(1);
+    t_bot_after = text_count() - t0;
+
+    stage = 6;
+    destroy_all_hud_text();
+    wait(0.5);
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust limits verification   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    info(1, format!("L1  texts that exist after creating 200: {}", texts_after_200),
+        format!("new ids {} of {}   (the game kept 128 on 2026-12-01; the simulator keeps 128)", fresh, made));
+    report(2, 2, "L2  Text Count counts HUD, in-world and progress bar texts",
+        t_hud == 1 && t_world == 2 && t_bar == 3 && t_bar_world == 4,
+        format!("after each kind: {}, {}, {}, {}   (simulator: 1, 2, 3, 4)", t_hud, t_world, t_bar, t_bar_world));
+    report(3, 4, "L3  Entity Count counts effects, beams and icons, not texts",
+        e_effect == 1 && e_beam == 2 && e_icon == 3 && e_text == 3,
+        format!("after effect, beam, icon, text: {}, {}, {}, {}   (simulator: 1, 2, 3, 3)", e_effect, e_beam, e_icon, e_text));
+    info(4, format!("L4  elements an array kept of 1100: {}", kept),
+        "the game kept 1000 on 2026-12-01; the simulator keeps 1000");
+    report(5, 16, "L5  a looping rule stops when its bot leaves", bot_ticks == ticks_at_leave && ticks_at_leave > 0,
+        format!("loop ticks at leaving {}   one second later {}", ticks_at_leave, bot_ticks));
+    report(6, 32, "L6  a text only a leaving bot saw stays", t_bot_before == 1 && t_bot_after == 1,
+        format!("texts before {}   after {}   (simulator: 1, 1)", t_bot_before, t_bot_after));
+    stage = 99;
+}

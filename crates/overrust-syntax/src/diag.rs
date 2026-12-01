@@ -28,6 +28,9 @@ pub struct Diagnostic {
     pub secondary: Vec<Label>,
     pub notes: Vec<String>,
     pub help: Vec<String>,
+    /// How sure a static-analysis finding is (`proven`, `possible`,
+    /// `heuristic`); `None` for every other diagnostic.
+    pub confidence: Option<&'static str>,
 }
 
 impl Diagnostic {
@@ -41,6 +44,7 @@ impl Diagnostic {
             secondary: Vec::new(),
             notes: Vec::new(),
             help: Vec::new(),
+            confidence: None,
         }
     }
     pub fn error(code: &'static str, msg: impl Into<String>, span: Span) -> Self {
@@ -66,6 +70,10 @@ impl Diagnostic {
     }
     pub fn with_help(mut self, h: impl Into<String>) -> Self {
         self.help.push(h.into());
+        self
+    }
+    pub fn with_confidence(mut self, c: &'static str) -> Self {
+        self.confidence = Some(c);
         self
     }
 }
@@ -196,7 +204,10 @@ pub fn render(d: &Diagnostic, sm: &SourceMap, opts: RenderOptions) -> String {
         format!("{sev}[{}]", d.code)
     };
     st.wrap(sev_color, &head, &mut out);
-    st.wrap("1", &format!(": {}", d.message), &mut out);
+    match d.confidence {
+        Some(c) => st.wrap("1", &format!(" {c}: {}", d.message), &mut out),
+        None => st.wrap("1", &format!(": {}", d.message), &mut out),
+    }
     out.push('\n');
 
     let mut spans: Vec<(Span, &str, bool)> = vec![(d.span, d.label.as_str(), true)];

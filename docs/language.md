@@ -25,6 +25,13 @@ Items take only the attributes shown: `#[index(n)]` on variables,
 `#[disabled]` on rules. Any other attribute is an error (E0114), so a misspelt one is not
 silently dropped.
 
+`#[allow(W0605, W0608)]` on a rule or function silences those
+static-analysis findings inside it, for code that does what the warning
+describes on purpose (a mode that creates 200 texts to test the limit).
+It takes only analysis codes, `W06xx` (E0117 otherwise). See
+[the diagnostics](diagnostics.md#static-analysis) for what each code
+means and how sure it is.
+
 `settings { ... }` is copied to the game as written, in the Workshop's own
 format. Its section, game mode, map, hero and extension names are
 checked before pasting (W0510), and a variant that needs a Workshop
@@ -97,7 +104,8 @@ return;                    // ends the rule (Abort); in a `fn` or `#[subroutine]
 wait(1);                   // and every other Workshop action
 ```
 
-The compiler warns (W0101) about loops whose body never waits.
+The compiler warns (W0601) about a loop that can run forever without
+waiting; a loop with a known number of iterations is fine.
 
 The bounds and `step` of a `for` range are read again before each
 iteration, as the Workshop's `For` does: `for i in 0..count` sees a

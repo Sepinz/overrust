@@ -173,6 +173,8 @@ pub struct Lowerer<'a> {
     pub enums: Vec<UserEnum>,
     pub fns: Vec<FnInfo>,
     pub subroutine_names: Vec<Option<String>>,
+    /// Codes `#[allow(...)]` silences, over the item it is on.
+    pub allows: Vec<(Span, &'static str)>,
     pub structs: Vec<StructDef>,
     pub struct_vars: Vec<StructVar>,
     /// The leaves of struct-valued bindings (see [`Binding::Agg`]).
@@ -300,6 +302,8 @@ pub struct Lowered {
     pub players: Vec<VarInfo>,
     pub locals: Vec<Local>,
     pub subroutine_names: Vec<Option<String>>,
+    /// Codes `#[allow(...)]` silences, over the item it is on.
+    pub allows: Vec<(Span, &'static str)>,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -365,6 +369,7 @@ fn lower_impl(
         enums: Vec::new(),
         fns: Vec::new(),
         subroutine_names: Vec::new(),
+        allows: Vec::new(),
         structs: Vec::new(),
         struct_vars: Vec::new(),
         agg_binds: Vec::new(),
@@ -447,6 +452,7 @@ fn lower_impl(
             players: l.players,
             locals: l.locals,
             subroutine_names: l.subroutine_names,
+            allows: l.allows,
         },
         index,
     )
@@ -1074,17 +1080,24 @@ impl<'a> Lowerer<'a> {
         for (item, method) in all {
             let (what, takes): (&str, &[&str]) = match &item.kind {
                 ItemKind::Global(_) | ItemKind::Player(_) => ("a variable", &["index"]),
-                ItemKind::Fn(_) if method => ("a method", &["subroutine", "disabled"]),
-                ItemKind::Fn(_) => ("a function", &["subroutine", "disabled", "test", "ignore"]),
+                ItemKind::Fn(_) if method => ("a method", &["subroutine", "disabled", "allow"]),
+                ItemKind::Fn(_) => (
+                    "a function",
+                    &["subroutine", "disabled", "test", "ignore", "allow"],
+                ),
                 ItemKind::Struct { .. } => ("a struct", &[]),
                 ItemKind::Impl { .. } => ("an `impl` block", &[]),
-                ItemKind::Rule(_) => ("a rule", &["disabled"]),
+                ItemKind::Rule(_) => ("a rule", &["disabled", "allow"]),
                 ItemKind::Const { .. } => ("a constant", &[]),
                 ItemKind::Enum { .. } => ("an enum", &[]),
                 _ => ("this item", &[]),
             };
             for a in &item.attrs {
                 let n = self.name(a.name.sym).to_string();
+                if n == "allow" && takes.contains(&"allow") {
+                    self.allow(item.span, a);
+                    continue;
+                }
                 if takes.contains(&n.as_str()) {
                     continue;
                 }
@@ -1104,6 +1117,39 @@ impl<'a> Lowerer<'a> {
                     a.span,
                 )
                 .with_help(help);
+            }
+        }
+    }
+
+    /// `#[allow(W0605, ...)]`: the static analysis does not report these
+    /// codes inside the item.
+    fn allow(&mut self, span: Span, a: &overrust_syntax::ast::Attr) {
+        if a.args.is_empty() {
+            self.err("E0117", "`#[allow]` needs the codes it silences", a.span)
+                .with_help("e.g. `#[allow(W0605)]`");
+        }
+        for arg in &a.args {
+            let code = match &self.ast.expr(arg.value).kind {
+                ExprKind::Name(id) => {
+                    let n = self.name(id.sym).to_string();
+                    overrust_workshop::analysis::CODES
+                        .iter()
+                        .find(|c| c.eq_ignore_ascii_case(&n))
+                        .copied()
+                }
+                _ => None,
+            };
+            match code {
+                Some(c) => self.allows.push((span, c)),
+                None => {
+                    let list = overrust_workshop::analysis::CODES.join(", ");
+                    self.err(
+                        "E0117",
+                        "`#[allow]` takes the codes of the static analysis",
+                        self.ast.expr(arg.value).span,
+                    )
+                    .with_help(format!("one of {list}"));
+                }
             }
         }
     }

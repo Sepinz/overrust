@@ -45,7 +45,7 @@ fn list(out: &mut String, items: &[String]) {
 }
 
 /// 1-based line and character column of a global offset.
-fn position(sm: &SourceMap, pos: u32) -> Option<(String, usize, usize)> {
+pub(crate) fn position(sm: &SourceMap, pos: u32) -> Option<(String, usize, usize)> {
     let id = sm.lookup(pos)?;
     let f = sm.file(id);
     let (line, byte) = f.line_col(pos - f.base);
@@ -140,7 +140,8 @@ pub fn diagnostic(d: &Diagnostic, sm: &SourceMap) -> String {
         &mut out,
         match d.severity {
             Severity::Error => "error",
-            _ => "warning",
+            Severity::Warning => "warning",
+            Severity::Note => "note",
         },
     );
     out.push_str(",\"code\":");
@@ -158,6 +159,10 @@ pub fn diagnostic(d: &Diagnostic, sm: &SourceMap) -> String {
             );
         }
         _ => out.push_str(",\"file\":null"),
+    }
+    if let Some(k) = d.confidence {
+        out.push_str(",\"confidence\":");
+        string(&mut out, k);
     }
     out.push_str(",\"label\":");
     string(&mut out, &d.label);

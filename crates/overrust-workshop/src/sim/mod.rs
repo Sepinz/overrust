@@ -23,8 +23,9 @@
 
 mod chase;
 pub mod compare;
-mod eval;
-mod exec;
+pub(crate) mod entities;
+pub(crate) mod eval;
+pub(crate) mod exec;
 pub mod scenario;
 mod script;
 mod strings;
@@ -357,20 +358,6 @@ struct Instance {
     thread: Option<Thread>,
 }
 
-/// The kind of `eval::CREATIONS` each action creates, by action id.
-fn creation_kinds(c: &'static Catalog) -> &'static [Option<u8>] {
-    static T: std::sync::OnceLock<Vec<Option<u8>>> = std::sync::OnceLock::new();
-    T.get_or_init(|| {
-        let mut t = vec![None; c.actions.len()];
-        for (k, (_, acts)) in eval::CREATIONS.iter().enumerate() {
-            for a in *acts {
-                t[c.must_action(a).0 as usize] = Some(k as u8);
-            }
-        }
-        t
-    })
-}
-
 /// Ticks a dead player waits before respawning (2 s; the game's time
 /// depends on the mode and settings and is not modelled further).
 pub const RESPAWN_TICKS: u32 = 125;
@@ -390,10 +377,8 @@ pub(crate) struct Sim<'p> {
     death_pending: Vec<bool>,
     /// Variables being chased.
     chases: Vec<chase::Chase>,
-    /// Objects created so far, per kind of `eval::CREATIONS`.
-    created: Vec<u32>,
-    /// The kind each action creates, by action id.
-    creates: &'static [Option<u8>],
+    /// Objects created so far, and the entities alive.
+    live: entities::Live,
     seed: u64,
     rng: u64,
     tick: u32,
@@ -642,12 +627,93 @@ impl Sim<'_> {
 /// is tested against.
 pub fn eval_expr(prog: &Program, e: crate::ir::ExprId) -> Value {
     let cfg = Config::default();
-    let mut sim = Sim::new(prog, &cfg);
+    let mut sim = Sim::bare(prog, &cfg);
     sim.eval(e, None)
+}
+
+/// The values of expressions with some variables set (the rest have
+/// their initial value), evaluated at tick 0 with player 0 as the event
+/// player: how the static analysis decides what a condition can be, with
+/// the simulator's own comparisons.
+pub fn eval_with(
+    prog: &Program,
+    exprs: &[crate::ir::ExprId],
+    vars: &[(crate::ir::VarScope, u16, Value)],
+) -> Vec<Value> {
+    let cfg = Config::default();
+    let mut sim = Sim::bare(prog, &cfg);
+    let me = Value::Player(0);
+    for (scope, i, v) in vars {
+        match scope {
+            crate::ir::VarScope::Global => sim.set_global(*i, v.clone()),
+            crate::ir::VarScope::Player => sim.set_player_var(&me, *i, v.clone()),
+        }
+    }
+    exprs.iter().map(|&e| sim.eval(e, Some(0))).collect()
+}
+
+/// [`eval_with`] and [`eval_expr`] for many evaluations of one program:
+/// one simulator, its variables put back after each evaluation. Setting
+/// up a simulator costs time in proportion to the program, so the static
+/// analysis evaluates through one of these.
+pub(crate) struct Evaluator<'p> {
+    sim: Sim<'p>,
+}
+
+impl<'p> Evaluator<'p> {
+    pub(crate) fn new(prog: &'p Program) -> Evaluator<'p> {
+        Evaluator {
+            sim: Sim::bare(prog, &Config::default()),
+        }
+    }
+
+    /// As [`eval_expr`].
+    pub(crate) fn expr(&mut self, e: crate::ir::ExprId) -> Value {
+        self.sim.eval(e, None)
+    }
+
+    /// As [`eval_with`].
+    pub(crate) fn with(
+        &mut self,
+        exprs: &[crate::ir::ExprId],
+        vars: &[(crate::ir::VarScope, u16, Value)],
+    ) -> Vec<Value> {
+        let me = Value::Player(0);
+        let mut saved = Vec::with_capacity(vars.len());
+        for (scope, i, v) in vars {
+            let old = match scope {
+                crate::ir::VarScope::Global => self.sim.global(*i),
+                crate::ir::VarScope::Player => self.sim.player_var(&me, *i),
+            };
+            saved.push((*scope, *i, old));
+            self.set(*scope, *i, v.clone());
+        }
+        let out = exprs.iter().map(|&e| self.sim.eval(e, Some(0))).collect();
+        for (scope, i, old) in saved.into_iter().rev() {
+            self.set(scope, i, old);
+        }
+        out
+    }
+
+    fn set(&mut self, scope: crate::ir::VarScope, i: u16, v: Value) {
+        match scope {
+            crate::ir::VarScope::Global => self.sim.set_global(i, v),
+            crate::ir::VarScope::Player => self.sim.set_player_var(&Value::Player(0), i, v),
+        }
+    }
 }
 
 impl<'p> Sim<'p> {
     fn new(prog: &'p Program, cfg: &Config) -> Sim<'p> {
+        let mut s = Sim::bare(prog, cfg);
+        s.load_rules();
+        s
+    }
+
+    /// A simulator without the rules' code: enough to evaluate values,
+    /// which never run a rule, at a cost that does not grow with the
+    /// program.
+    fn bare(prog: &'p Program, cfg: &Config) -> Sim<'p> {
         let sp = Special::get();
         let cat = catalog();
         let mut s = Sim {
@@ -658,9 +724,8 @@ impl<'p> Sim<'p> {
             acts: Acts::load(sp, cat),
             world: cfg.players.iter().copied().take(255).collect(),
             respawn_at: vec![None; cfg.players.len().min(255)],
-            created: vec![0; eval::CREATIONS.len()],
+            live: entities::Live::capped(),
             chases: Vec::new(),
-            creates: creation_kinds(cat),
             died_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],
             seed: cfg.seed,
@@ -700,6 +765,12 @@ impl<'p> Sim<'p> {
         if cfg.scripted {
             s.script_init();
         }
+        s
+    }
+
+    fn load_rules(&mut self) {
+        let s = self;
+        let (prog, sp) = (s.prog, s.sp);
         for (ri, r) in prog.rules.iter().enumerate() {
             if r.disabled {
                 s.rule_code.push(None);
@@ -719,7 +790,6 @@ impl<'p> Sim<'p> {
                 s.subs[i].get_or_insert(at);
             }
         }
-        s
     }
 
     /// One instance per global rule, and per matching player for an

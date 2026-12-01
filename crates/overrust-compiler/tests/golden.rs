@@ -124,6 +124,17 @@ fn verification_mode_is_up_to_date() {
         &c.output.expect("calls.ovr compiles"),
     );
 
+    // The limits checks create 200 texts on purpose (`#[allow(W0606)]`).
+    let src = std::fs::read_to_string(dir.join("limits.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let (c, _) = compile_str("limits.ovr", &src, Options::default());
+    assert!(c.diags.list.is_empty(), "limits.ovr: {:?}", c.diags.list);
+    check(
+        &dir.join("limits.ow"),
+        &c.output.expect("limits.ovr compiles"),
+    );
+
     // Check A14 is hand-written (OverRust never writes a lone `Else`): it
     // must read with one W0705 per lone `Else` and nothing else.
     let src = std::fs::read_to_string(dir.join("lone-else.ow"))

@@ -4,7 +4,7 @@ error[E0114]: unknown attribute `#[priority]` on a rule
 1 | #[priority(3)]
   | ^^^^^^^^^^^^^^
   |
-  = help: a rule takes `#[disabled]`
+  = help: a rule takes `#[disabled]` or `#[allow]`
 
 error[E0114]: unknown attribute `#[inline]` on a constant
  --> attrs.err.ovr:6:1
@@ -20,5 +20,5 @@ error[E0114]: unknown attribute `#[pure]` on a function
 10 | #[pure]
    | ^^^^^^^
    |
-   = help: a function takes `#[subroutine]`, `#[disabled]`, `#[test]` or `#[ignore]`
+   = help: a function takes `#[subroutine]`, `#[disabled]`, `#[test]`, `#[ignore]` or `#[allow]`
 
