@@ -1,0 +1,8 @@
+# The browser build may grow its memory to 512 MiB and no further. A
+# program that would need more (an inlining blow-up) ends with an error
+# instead of taking the browser tab with it. Its stack is 16 MiB, not the
+# default 1 MiB: 600 nested inlined calls overflowed that. (The native tool
+# runs on a 512 MiB stack; WASI has no threads to give it one.) The native
+# build is unchanged.
+[target.wasm32-wasip1]
+rustflags = ["-C", "link-arg=--max-memory=536870912", "-C", "link-arg=-zstack-size=16777216"]

@@ -1,0 +1,68 @@
+name: Website
+
+# Builds site/ for GitHub Pages on every change to main, and checks it.
+# It publishes only when run by hand (Actions, Run workflow), so a merge
+# into main never deploys the site by itself: deploying is a release
+# decision. Pages must be set to "GitHub Actions" in the repository's
+# settings.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo build --profile web --target wasm32-wasip1 -p overrust-cli
+      - run: cargo build -p overrust-cli
+      # What CI's website job checks, again: nothing is published that
+      # fails it.
+      # The newest published release: while main is ahead of it, every
+      # page says the installers give that release, not what main describes.
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "tag=$(gh release list --repo '${{ github.repository }}' --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')" >> "$GITHUB_OUTPUT"
+      - working-directory: site
+        env:
+          OVERRUST_WASM: ../target/wasm32-wasip1/web/overrust.wasm
+          OVERRUST_BIN: ../target/debug/overrust
+          OVERRUST_RELEASED: ${{ steps.release.outputs.tag }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+
+  deploy:
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

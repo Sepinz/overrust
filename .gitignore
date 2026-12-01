@@ -12,3 +12,5 @@
 /editors/vscode/node_modules
 *.vsix
 /editors/vscode/bin
+site/node_modules/
+site/dist/

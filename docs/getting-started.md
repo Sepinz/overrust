@@ -15,7 +15,27 @@ inside; nothing else to install. You get errors as you type, hover,
 completion, go to definition, rename and formatting, plus a command that
 compiles and copies the result for the game.
 
-**For the command line**: download the archive for your system from the
+**For the command line**, one command installs the newest release into
+`~/.overrust/bin`, checks it against the release's `SHA256SUMS.txt` and
+puts it on your `PATH`. On Linux and macOS:
+
+```sh
+curl -fsSL https://sepinz.github.io/overrust/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://sepinz.github.io/overrust/install.ps1 | iex
+```
+
+`OVERRUST_VERSION=v0.1.0` picks a release, `OVERRUST_HOME` another
+folder, and `OVERRUST_NO_MODIFY_PATH=1` leaves your `PATH` alone. Give
+them to the shell that runs the script (`curl … | OVERRUST_VERSION=v0.1.0
+sh`), or in PowerShell set them first (`$env:OVERRUST_VERSION =
+'v0.1.0'`). A copy installed this way is not quarantined on macOS.
+
+**By hand**: download the archive for your system from the
 same page (`overrust-<version>-<target>.zip` on Windows, `.tar.gz`
 elsewhere). It unpacks into a folder of the same name that holds
 `overrust` (`overrust.exe` on Windows), the licenses and the changelog.

@@ -35,3 +35,10 @@ strip = true
 inherits = "release"
 strip = false
 debug = 1
+
+# The browser playground's compiler (`site/`): the command line built for
+# wasm32-wasip1. Optimised for size, which is also faster to load and, on
+# the programs measured, to run (docs/design/website.md).
+[profile.web]
+inherits = "release"
+opt-level = "s"
