@@ -1,10 +1,10 @@
 settings
 {
     main {
-        Description: "OverRust event verification. Step out of the spawn room, then wait about 20 seconds for the report."
+        Description: "OverRust event verification. Step out of the spawn room, press Interact, then wait about 20 seconds for the report."
     }
     modes {
-        Skirmish {
+        Team Deathmatch {
         }
         General {
             Game Mode Start: Immediately
@@ -61,8 +61,8 @@ variables
 		43: detail_15
 		44: detail_16
 		45: detail_17
-		46: hp0_full_events_left
-		47: sent_at
+		46: hp0_missing_full_events
+		47: sent_at_healed
 		48: _hoist48
 		49: _hoist49
 		50: _hoist50
@@ -330,9 +330,9 @@ rule("OverRust event verification")
 	actions
 	{
 		Disable Built-In Game Mode Completion;
-		Create HUD Text(All Players(All Teams), Custom String("OverRust event verification: step out of the spawn room to start"), Null, Null, Top, 0, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("OverRust event verification: step out of the spawn room and press Interact to start"), Null, Null, Top, 0, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
 		Wait(1, Ignore Condition);
-		Wait Until(!Is In Spawn Room(Host Player), 9999);
+		Wait Until((!Is In Spawn Room(Host Player)) && Is Button Held(Host Player, Button(Interact)), 9999);
 		Destroy All HUD Text;
 		Create HUD Text(All Players(All Teams), Custom String("OverRust event verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global.host = Host Player;
@@ -351,12 +351,12 @@ rule("OverRust event verification")
 			Global.fail_mask += 64;
 		End;
 		Global.stage = 2;
-		Global.hp0_full_events_left = Health(Global.bot);
-		Global.sent_at = Total Time Elapsed;
+		Global.hp0_missing_full_events = Health(Global.bot);
+		Global.sent_at_healed = Total Time Elapsed;
 		Damage(Global.bot, Global.host, 30);
 		Wait(0.5, Ignore Condition);
 		Global._hoist48 = Global.b_took_attacker == Global.host;
-		Global.detail_2 = Custom String("events {0}   amount {1}   attacker is host {2}", Global.b_took, Global.b_took_amount, Custom String("{0}   health {1} -> {2}", Global._hoist48, Global.hp0_full_events_left, Health(Global.bot)));
+		Global.detail_2 = Custom String("events {0}   amount {1}   attacker is host {2}", Global.b_took, Global.b_took_amount, Custom String("{0}   health {1} -> {2}", Global._hoist48, Global.hp0_missing_full_events, Health(Global.bot)));
 		If((((Global.b_took == 1) && (Global.b_took_amount == 30)) && Global._hoist48) && (Global.b_took_victim_ok == 1));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T1  Damage fires Took Damage with its values"), Global.detail_2, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
@@ -375,14 +375,16 @@ rule("OverRust event verification")
 			Global.failed += 1;
 			Global.fail_mask += 2;
 		End;
-		Global.detail_4 = Custom String("{0} s (one tick is 0.016)", Global.took_at - Global.sent_at);
+		Global.detail_4 = Custom String("{0} s (one tick is 0.016)", Global.took_at - Global.sent_at_healed);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   T12 delay of the damage event"), Global.detail_4, Null, Right, 12, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.stage = 3;
+		Global.hp0_missing_full_events = Max Health(Global.bot) - Health(Global.bot);
+		Global.sent_at_healed = Min(20, Global.hp0_missing_full_events);
 		Heal(Global.bot, Global.host, 20);
 		Wait(0.5, Ignore Condition);
 		Global._hoist50 = Global.b_healed_by == Global.host;
-		Global.detail_5 = Custom String("received {0} ({1})   dealt {2}", Global.b_healed, Global.b_healed_amount, Custom String("{0} ({1})   healer is host {2}", Global.h_healing, Global.h_healing_amount, Global._hoist50));
-		If(((((Global.b_healed == 1) && (Global.b_healed_amount == 20)) && Global._hoist50) && (Global.h_healing == 1)) && (Global.h_healing_amount == 20));
+		Global.detail_5 = Custom String("received {0} ({1})   dealt {2}", Global.b_healed, Global.b_healed_amount, Custom String("{0} ({1})   healer is host {2}", Global.h_healing, Global.h_healing_amount, Custom String("{0}   missing {1}", Global._hoist50, Global.hp0_missing_full_events)));
+		If(((((Global.b_healed == 1) && (Global.b_healed_amount == Global.sent_at_healed)) && Global._hoist50) && (Global.h_healing == 1)) && (Global.h_healing_amount == Global.sent_at_healed));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T3  Heal fires both healing events with its values"), Global.detail_5, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -393,11 +395,11 @@ rule("OverRust event verification")
 		Global.stage = 4;
 		Heal(Global.bot, Global.host, 100);
 		Wait(0.5, Ignore Condition);
-		Global.hp0_full_events_left = Global.b_healed;
+		Global.hp0_missing_full_events = Global.b_healed;
 		Heal(Global.bot, Global.host, 50);
 		Wait(0.5, Ignore Condition);
-		Global.detail_6 = Custom String("events before {0}   after {1}   amount {2}", Global.hp0_full_events_left, Global.b_healed, Global.b_healed_amount);
-		If(Global.b_healed == Global.hp0_full_events_left);
+		Global.detail_6 = Custom String("events before {0}   after {1}   amount {2}", Global.hp0_missing_full_events, Global.b_healed, Global.b_healed_amount);
+		If(Global.b_healed == Global.hp0_missing_full_events);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T16 healing at full health fires no event"), Global.detail_6, Null, Left, 16, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -407,7 +409,7 @@ rule("OverRust event verification")
 		End;
 		Global.stage = 5;
 		Global.b_busy = 0;
-		Global.hp0_full_events_left = Global.b_took;
+		Global.hp0_missing_full_events = Global.b_took;
 		Damage(Global.bot, Global.host, 1);
 		Damage(Global.bot, Global.host, 1);
 		Wait(1.5, Ignore Condition);
@@ -420,9 +422,9 @@ rule("OverRust event verification")
 			Global.failed += 1;
 			Global.fail_mask += 4096;
 		End;
-		Global._hoist51 = Global.b_took - Global.hp0_full_events_left;
-		Global.detail_8 = Custom String("counting rule ran {0} times", Global._hoist51);
-		If(Global._hoist51 == 2);
+		Global._hoist52 = Global.b_took - Global.hp0_missing_full_events;
+		Global.detail_8 = Custom String("counting rule ran {0} times", Global._hoist52);
+		If(Global._hoist52 == 2);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T17 two damages in one tick run a rule with no wait twice"), Global.detail_8, Null, Left, 17, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -433,11 +435,11 @@ rule("OverRust event verification")
 		Global.stage = 6;
 		Heal(Global.bot, Global.host, 500);
 		Wait(0.5, Ignore Condition);
-		Global.hp0_full_events_left = Health(Global.bot);
+		Global.hp0_missing_full_events = Health(Global.bot);
 		Damage(Global.bot, Global.host, 9999);
 		Wait(0.5, Ignore Condition);
-		Global.detail_9 = Custom String("event damage {0}   health left was {1}", Global.b_took_amount, Global.hp0_full_events_left);
-		If(Global.b_took_amount == Global.hp0_full_events_left);
+		Global.detail_9 = Custom String("event damage {0}   health left was {1}", Global.b_took_amount, Global.hp0_missing_full_events);
+		If(Global.b_took_amount == Global.hp0_missing_full_events);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T15 overkill damage reports the health left"), Global.detail_9, Null, Left, 15, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -474,13 +476,13 @@ rule("OverRust event verification")
 		Wait(1, Ignore Condition);
 		Kill(Global.bot, Null);
 		Wait(0.5, Ignore Condition);
-		Global._hoist52 = Global.b_died_attacker == Null;
-		Global.detail_12 = Custom String("died {0}   attacker is null {1}   final blows {2}", Global.b_died, Global._hoist52, Global.h_blows);
-		If(((Global.b_died == 3) && Global._hoist52) && (Global.h_blows == 2));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   T5  Kill with no killer: Died, no credit"), Global.detail_12, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global._hoist51 = Global.b_died_attacker == Global.bot;
+		Global.detail_12 = Custom String("died {0}   attacker is null {1}   attacker is bot {2}", Global.b_died, Global.b_died_attacker == Null, Custom String("{0}   final blows {1}", Global._hoist51, Global.h_blows));
+		If(((Global.b_died == 3) && Global._hoist51) && (Global.h_blows == 2));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   T5  Kill with no killer: Died by itself, no credit"), Global.detail_12, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   T5  Kill with no killer: Died, no credit"), Global.detail_12, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   T5  Kill with no killer: Died by itself, no credit"), Global.detail_12, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 16;
 		End;
@@ -490,22 +492,22 @@ rule("OverRust event verification")
 		Press Button(Global.bot, Button(Interact));
 		Wait(0.5, Ignore Condition);
 		Global.detail_13 = Custom String("rule started {0} times   held now {1}", Global.b_presses, Is Button Held(Global.bot, Button(Interact)));
-		If(Global.b_presses == 1);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   T9  Press Button starts an Is Button Held rule"), Global.detail_13, Null, Left, 9, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		If(Global.b_presses == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   T9  Press Button starts no Is Button Held rule"), Global.detail_13, Null, Left, 9, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   T9  Press Button starts an Is Button Held rule"), Global.detail_13, Null, Left, 9, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   T9  Press Button starts no Is Button Held rule"), Global.detail_13, Null, Left, 9, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 256;
 		End;
 		Global.stage = 10;
 		Start Holding Button(Global.bot, Button(Jump));
 		Wait(0.5, Ignore Condition);
-		Global.hp0_full_events_left = Is Button Held(Global.bot, Button(Jump));
+		Global.hp0_missing_full_events = Is Button Held(Global.bot, Button(Jump));
 		Stop Holding Button(Global.bot, Button(Jump));
 		Wait(0.5, Ignore Condition);
-		Global.detail_14 = Custom String("held while holding {0}   held after release {1}", Global.hp0_full_events_left, Is Button Held(Global.bot, Button(Jump)));
-		If(Global.hp0_full_events_left && (!Is Button Held(Global.bot, Button(Jump))));
+		Global.detail_14 = Custom String("held while holding {0}   held after release {1}", Global.hp0_missing_full_events, Is Button Held(Global.bot, Button(Jump)));
+		If(Global.hp0_missing_full_events && (!Is Button Held(Global.bot, Button(Jump))));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T10 holding a button, then releasing it"), Global.detail_14, Null, Left, 10, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -528,11 +530,11 @@ rule("OverRust event verification")
 		Global.stage = 12;
 		Set Player Score(Global.bot, 5);
 		Modify Player Score(Global.bot, 2);
-		Global.hp0_full_events_left = Team Score(Global.bot_team);
+		Global.hp0_missing_full_events = Team Score(Global.bot_team);
 		Modify Team Score(Global.bot_team, 3);
 		Wait(0.5, Ignore Condition);
-		Global.detail_16 = Custom String("score {0}   team score {1} -> {2}", Score Of(Global.bot), Global.hp0_full_events_left, Team Score(Global.bot_team));
-		If((Score Of(Global.bot) == 7) && (Team Score(Global.bot_team) == (Global.hp0_full_events_left + 3)));
+		Global.detail_16 = Custom String("score {0}   team score {1} -> {2}", Score Of(Global.bot), Global.hp0_missing_full_events, Team Score(Global.bot_team));
+		If((Score Of(Global.bot) == 7) && (Team Score(Global.bot_team) == (Global.hp0_missing_full_events + 3)));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T14 score actions"), Global.detail_16, Null, Left, 14, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -541,11 +543,11 @@ rule("OverRust event verification")
 			Global.fail_mask += 8192;
 		End;
 		Global.stage = 13;
-		Global.hp0_full_events_left = Number of Players(All Teams);
+		Global.hp0_missing_full_events = Number of Players(All Teams);
 		Destroy Dummy Bot(Global.bot_team, 4);
 		Wait(1, Ignore Condition);
-		Global.detail_17 = Custom String("left events {0}   players {1} -> {2}", Global.b_left, Global.hp0_full_events_left, Number of Players(All Teams));
-		If((Global.b_left == 1) && (Number of Players(All Teams) == (Global.hp0_full_events_left - 1)));
+		Global.detail_17 = Custom String("left events {0}   players {1} -> {2}", Global.b_left, Global.hp0_missing_full_events, Number of Players(All Teams));
+		If((Global.b_left == 1) && (Number of Players(All Teams) == (Global.hp0_missing_full_events - 1)));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T8  a destroyed bot leaves the match"), Global.detail_17, Null, Left, 8, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

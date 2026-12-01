@@ -524,7 +524,8 @@ fn entry_positions(stmts: &[Stmt], id: overrust_catalog::ActionId) -> Vec<usize>
     fn go(stmts: &[Stmt], id: overrust_catalog::ActionId, at: &mut usize, out: &mut Vec<usize>) {
         for s in stmts {
             match s {
-                Stmt::Action { disabled: true, .. } => {}
+                // A disabled action has its place in the profile.
+                Stmt::Action { disabled: true, .. } => *at += 1,
                 Stmt::Action { id: a, .. } => {
                     if *a == id {
                         out.push(*at);
@@ -585,7 +586,12 @@ fn entry_labels(p: &Program, stmts: &[Stmt]) -> Vec<(String, Src)> {
         let c = catalog();
         for s in stmts {
             match s {
-                Stmt::Action { disabled: true, .. } => {}
+                Stmt::Action {
+                    disabled: true,
+                    id,
+                    src,
+                    ..
+                } => out.push((format!("disabled {}", c.action(*id).wname), *src)),
                 Stmt::Action { id, args, src, .. } => {
                     let a: Vec<String> = args.iter().map(|&x| text(p, x)).collect();
                     out.push((format!("{}({})", c.action(*id).wname, a.join(", ")), *src));

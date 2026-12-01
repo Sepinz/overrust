@@ -15,10 +15,13 @@
 //! * `Create Dummy Bot` and `Destroy Dummy Bot` add and remove players and
 //!   fire `Player Joined Match` and `Player Left Match`; every player of
 //!   the world joins at the start;
-//! * `Press Button`, `Start Holding Button` and `Stop Holding Button` are
-//!   what `Is Button Held` reads; `Start Forcing Player To Be Hero` sets
-//!   `Hero Of`, `Move Player To Team` sets `Team Of` and `Slot Of`; the
-//!   score actions set `Score Of` and `Team Score`.
+//! * `Start Holding Button` and `Stop Holding Button` are what `Is Button
+//!   Held` reads; `Press Button` is not (the game showed on 2026-12-01 that
+//!   a press does not start an `Is Button Held` rule, check T9); `Kill`
+//!   with no killer has the victim as `Attacker` (check T5); `Start
+//!   Forcing Player To Be Hero` sets `Hero Of`, `Move Player To Team` sets
+//!   `Team Of` and `Slot Of`; the score actions set `Score Of` and `Team
+//!   Score`.
 //!
 //! An event an action causes reaches the rules in the next tick (check A1
 //! verified in game that it does not interrupt the acting rule). Which of
@@ -60,10 +63,8 @@ pub(crate) struct Script {
     /// Per player: has left the match (a destroyed bot).
     pub gone: Vec<bool>,
     pub bot: Vec<bool>,
-    /// Per player: buttons held (bit = variant of the Button enum), and
-    /// buttons pressed with the last tick they read as held.
+    /// Per player: buttons held (bit = variant of the Button enum).
     pub held: Vec<u64>,
-    pub pressed: Vec<(u64, u32)>,
     pub score: Vec<f64>,
     /// By team (0 unused, 1, 2).
     pub team_score: [f64; 3],
@@ -192,7 +193,6 @@ where
             gone: vec![false; n],
             bot: vec![false; n],
             held: vec![0; n],
-            pressed: vec![(0, 0); n],
             score: vec![0.0; n],
             ..Script::default()
         };
@@ -252,8 +252,11 @@ where
         self.fire("player_dealt_healing", h, Some(healee), healed);
     }
 
+    /// With no killer, `Attacker` is the victim: the game's `Kill(p, Null)`
+    /// gives a `Player Died` whose `Attacker` is not null (check T5,
+    /// 2026-12-01).
     pub(crate) fn died(&mut self, victim: usize, by: Option<usize>) {
-        self.fire("player_died", victim, by, 0.0);
+        self.fire("player_died", victim, by.or(Some(victim)), 0.0);
         if let Some(a) = by.filter(|&a| a != victim) {
             self.fire("player_dealt_final_blow", a, Some(victim), 0.0);
             self.fire("player_earned_elimination", a, Some(victim), 0.0);
@@ -312,21 +315,17 @@ where
                     }
                 }
             }
-            Act::Press | Act::Hold | Act::Release => {
+            // A press is not a hold for `Is Button Held` (check T9).
+            Act::Press => {}
+            Act::Hold | Act::Release => {
                 let Some(bit) = variant(&arg(1)).filter(|&b| b < 64).map(|b| 1u64 << b) else {
                     return;
                 };
                 for k in present(self, players(&arg(0))) {
-                    match act {
-                        Act::Press => {
-                            // Held for the conditions of this tick and the
-                            // next, which run after the acting rule.
-                            let (mask, until) = self.script.pressed[k];
-                            let live = if self.tick <= until { mask } else { 0 };
-                            self.script.pressed[k] = (live | bit, self.tick + 1);
-                        }
-                        Act::Hold => self.script.held[k] |= bit,
-                        _ => self.script.held[k] &= !bit,
+                    if act == Act::Hold {
+                        self.script.held[k] |= bit;
+                    } else {
+                        self.script.held[k] &= !bit;
                     }
                 }
             }
@@ -446,7 +445,6 @@ where
         s.gone.push(false);
         s.bot.push(true);
         s.held.push(0);
-        s.pressed.push((0, 0));
         s.score.push(0.0);
         s.joined.push(k as u8);
         self.fire("player_joined_match", k, None, 0.0);
@@ -517,9 +515,7 @@ where
                     return Value::Bool(false);
                 };
                 let bit = if b < 64 { 1u64 << b } else { 0 };
-                let (pressed, until) = self.script.pressed[k];
-                let pressed = if self.tick <= until { pressed } else { 0 };
-                Value::Bool((self.script.held[k] | pressed) & bit != 0)
+                Value::Bool(self.script.held[k] & bit != 0)
             }
             Query::ScoreOf => who(0).map_or(Value::ZERO, |k| Value::num(self.script.score[k])),
             Query::TeamScore => {

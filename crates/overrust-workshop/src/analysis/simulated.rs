@@ -164,7 +164,7 @@ fn entities(cx: &Ctx<'_>, sc: &Scenario, o: &Outcome, ticks: u32, out: &mut Vec<
                     seconds(tick)
                 ),
             )
-            .note("the game shows at most 128 HUD and in-world texts at once (community figure, check L1); new ones do not appear")
+            .note("the game shows at most 128 HUD and in-world texts at once (check L1, 2026-12-01); new ones do not appear")
             .help("destroy texts that are no longer needed, or show one text to all players"),
         );
     }
@@ -214,7 +214,9 @@ fn plural(what: &str) -> String {
 }
 
 fn arrays(cx: &Ctx<'_>, sc: &Scenario, o: &Outcome, ticks: u32, out: &mut Vec<Finding>) {
-    let long = |v: &Value| matches!(v, Value::Array(a) if a.len() > ARRAY_LIMIT as usize);
+    // The simulator keeps at most ARRAY_LIMIT elements, as the game does
+    // (check L4, 2026-12-01), so an array at the limit has been cut.
+    let long = |v: &Value| matches!(v, Value::Array(a) if a.len() >= ARRAY_LIMIT as usize);
     let mut report = |var: Var, len: usize, whose: &str| {
         let (rule, at) = writer(cx, var);
         out.push(
@@ -224,14 +226,14 @@ fn arrays(cx: &Ctx<'_>, sc: &Scenario, o: &Outcome, ticks: u32, out: &mut Vec<Fi
                 rule,
                 at,
                 format!(
-                    "in a simulated {} game, `{}`{whose} held {len} elements after {:.0} s",
+                    "in a simulated {} game, `{}`{whose} reached {len} elements after {:.0} s",
                     sc.name,
                     cx.var_name(var),
                     seconds(ticks)
                 ),
             )
             .note(format!(
-                "an array holds at most {ARRAY_LIMIT} elements in the game (community figure, check L4)"
+                "an array holds at most {ARRAY_LIMIT} elements in the game (check L4); what is added beyond them is lost"
             ))
             .help("remove elements that are done with, or reset the array"),
         );

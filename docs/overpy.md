@@ -192,7 +192,8 @@ error, with the reason.
   lacks is written as given, as OverPy writes one it does not know,
   with warning W0912. A value OverRust cannot work out is an error
   (E0974). "Blizzard" gets a soft hyphen after its first letter in
-  settings text, as in OverPy's output. On the corpus, every settings
+  settings text, as in OverPy's output: the game refuses the mode name
+  `Blizzard Arena` typed without it (2026-12-01). On the corpus, every settings
   block OverRust compiles is the one OverPy writes, line for line
   (`bench/opy_settings_diff.py`: 57 of 57).
 * OverPy's lenient indentation:
