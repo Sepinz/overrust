@@ -29,6 +29,106 @@ version may change the language.
   with "nested too deeply for the browser" instead of an empty error.
   The command-line tool compiles such programs.
 
+## [0.6.0] - Unreleased
+
+### OverPy compatibility
+
+* A compatibility matrix, `docs/overpy-matrix.md`: every feature of
+  OverPy's documentation with its status, how many corpus projects use it
+  (`bench/opy_usage.py`) and its conformance snippets. The snippets
+  (`bench/opy_snippets.txt`, 144, our own text) now cover every
+  documented feature, and `tests/overpy_snippets.rs` checks them without
+  OverPy.
+* Newly compatible, each checked against OverPy's output: joined string
+  literals take the first one's prefixes (a later prefix is E0975);
+  `c"..."` strings; `\&name;` string entities (the published names);
+  well-formed `<fg>`/`<tx>` tags only, and short texture ids written in
+  full; `len(Enum)`, `Enum.toArray()` and extending built-in enums;
+  `#!allowMacroRedeclaration` (a redeclared `#!define` or `enum` is E0976
+  without it, a redeclared `macro` always); `splitDictArray` and
+  `tabular`; HUD keyword arguments and `HudPosition.ACTUALLY_LEFT`;
+  `compress`/`decompressNumbers`/`decompressVectors` (plain arrays,
+  W0906).
+* `spacesForString`, `spacesForLength`, `strVisualLength` and
+  `createCasedProgressBarIwt` are refused with E0977, which says why.
+* The OverPy corpus has a provenance manifest, `bench/opy_corpus.tsv`:
+  each project's repository, pinned commit, licence and licence-file hash.
+  Only licensed projects (or ones whose authors allow compatibility
+  testing) are included; `bench/opy_corpus.py --verify` checks the clones.
+* Lobby settings: `settings {...}` and `settings "file.json"` are
+  translated to the Workshop's settings block, with `#!extension`s in
+  it, instead of being dropped (W0902). Values may use defines, macros,
+  `enum` members, arithmetic, strings and math functions, worked out
+  when compiling as OverPy does. On the corpus, each settings block is
+  the one OverPy writes (57 of 57). New: E0974, W0912.
+* `a not b`, an operator missing before `not`, compiles as OverPy
+  compiles it (`not b`), with warning W0913, instead of being an error.
+* A HUD text written `""` is null, and a HUD with no text is left out
+  (warning W0914), as OverPy writes them. On the corpus, OverRust's
+  build of 91 of 100 programs behaves as OverPy's does in a 5 s
+  comparison (86 before), and 89 migrated programs (84 before).
+* `bench/opy_diff.py` compares each program for 60 simulated seconds, not
+  5: owware's two copies run an empty endless loop after 20 s, which
+  OverPy deletes and OverRust keeps (W0601). At 60 s, 89 of 100 programs
+  behave as OverPy's build does.
+* `bench/opy_fuzz.py` generates random OverPy programs and compares both
+  compilers' builds. Of 2,000 (seed 4), 1,892 behave the same and none is
+  refused by OverRust only; the 7 that differ come from OverPy's folding
+  of inexact arithmetic and of a vector times 0, and powers of negative
+  numbers are check A17 (`verify/strings-numbers.ow`: the game gives 0
+  for every one, 2026-12-01).
+* `bench/opy_bench.py`: compile time, peak memory, elements and simulated
+  work of both compilers on the corpus (the v0.6 qualification report
+  quotes it).
+* `x = x op y` is one Modify action, as OverPy writes it (for `+ - * / %
+  **`, `min`, `max` and `.concat`, with `x` first and no random index).
+  The corpus loses 837 elements, and OverRust's build is smaller than
+  OverPy's on 54 programs (53 before).
+* Defines that grow exponentially (each level using the one below it
+  twice) stop with error E0910 after 2,000,000 expansions instead of
+  running for ever.
+
+### Optimisation
+
+* `--experimental long-strings` fills custom strings to the documented 128
+  characters (125 by default), as OverPy does. In-game check A15
+  (`verify/strings-numbers.ow`) decides whether it becomes a default; it
+  passed on 2026-12-01 (both strings kept 128 characters). On the
+  OverPy corpus it saves 3,310 elements, and makes the bots example
+  smaller than OverPy's build (7,151 against 7,158; 8,291 without it).
+* `--experimental f32-fold` folds number arithmetic whose result is exact
+  in 32-bit precision, the game's (check I2): `0.5 / 0.7` becomes
+  `0.71428573`. Check A16 decides whether it becomes a default: on
+  2026-12-01 the game's `==` called `1 + 0.00001` equal to `1`, so it has
+  a tolerance, the fold's premise is false, and it stays experimental. On the
+  OverPy corpus it saves 2,144 elements; with `long-strings`, 5,454, and
+  OverRust's build is smaller than OverPy's on 62 of 100 programs (54
+  without them).
+
+### Fixed after qualification (pre-1.0 audit)
+
+* **`--experimental long-strings` turned a literal `{0}` into a
+  placeholder.** v0.1.1 writes the `{` of such text as an argument;
+  merging that argument back into its string spelled `{0}` again, so
+  `"a{0}b"` showed `a0b`. A merge is now kept only if its text reads
+  back as the same pieces. Found by the audit mode (`verify/audit.ovr`,
+  X4) running in every compile mode.
+* **`pass` in a rule that skips** emitted nothing, so a `Skip` counted
+  over it skipped the following action instead. In a rule that uses
+  `Skip`, `pass` is now a disabled placeholder action, so every count
+  lands where the source says (in-game check P1 confirms disabled
+  actions count).
+* **Input that crashed or ran away:** `#!mainFile` with a multibyte quote
+  and a `\x` or `\u` escape before a multibyte character panicked; a
+  self-referencing `#!define` produced millions of errors (now one, with
+  a budget on what expansion copies).
+* **Missing required arguments** (`max([1, 5, 2])`, `vect(1, 2)`) were
+  filled with the Workshop's defaults; they are now E0955, as OverPy
+  refuses them.
+* **A byte order mark** at the start of a `.opy` file was refused, and a
+  **lone CR** line end compiled into a different program; the mark is
+  skipped and a lone CR ends a line, as in Python.
+
 ## [0.5.0] - Unreleased
 
 Debug programs in source terms, and let AI agents drive the compiler.
@@ -543,6 +643,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.6.0]: https://github.com/Sepinz/overrust/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Sepinz/overrust/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Sepinz/overrust/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Sepinz/overrust/releases/tag/v0.3.0

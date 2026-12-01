@@ -111,39 +111,108 @@ impl Lower<'_> {
                 continue;
             };
             let mut rest = t.as_str();
-            while let Some(k) = tag_start(rest) {
+            while let Some((k, tag)) = next_tag(rest) {
                 if k > 0 {
                     out.push(Piece::Text(rest[..k].to_string()));
                 }
                 out.push(Piece::Arg(lt));
-                rest = &rest[k + 1..];
+                out.push(Piece::Text(tag.text));
+                rest = &rest[k + 1 + tag.len..];
             }
             if !rest.is_empty() {
                 out.push(Piece::Text(rest.to_string()));
             }
+            // A tag's text and the text after it are one piece.
+            let mut merged: Vec<Piece> = Vec::with_capacity(out.len());
+            for p in out.drain(..) {
+                match (merged.last_mut(), p) {
+                    (Some(Piece::Text(a)), Piece::Text(b)) => a.push_str(&b),
+                    (_, p) => merged.push(p),
+                }
+            }
+            out = merged;
         }
         out
     }
 }
 
-/// The byte index of the next `<` that opens a tag (`<fg`, `</fg`, `<tx`).
-fn tag_start(s: &str) -> Option<usize> {
-    s.match_indices('<').map(|(k, _)| k).find(|&k| {
-        ["fg", "/fg", "tx"]
-            .iter()
-            .any(|t| s[k + 1..].starts_with(t))
-    })
+/// A text tag after its `<`: how many bytes it spans and what is written
+/// for them.
+struct Tag {
+    len: usize,
+    text: String,
+}
+
+/// The next `<` that opens a tag and the tag after it. As in OverPy 9.7
+/// (observed), a tag is `<fgHEX>`, `</fg>` or `<txHEX>` (any case), or
+/// `<fg`/`<tx` and hex digits up to the end of the text, where a format
+/// field follows. A texture id of fewer than 14 digits is written in full,
+/// `C` and the id padded with zeros (`<tx2DD21>` is `<txC0000000002DD21>`).
+fn next_tag(s: &str) -> Option<(usize, Tag)> {
+    s.match_indices('<')
+        .find_map(|(k, _)| tag_at(&s[k + 1..]).map(|t| (k, t)))
+}
+
+fn tag_at(after: &str) -> Option<Tag> {
+    let b = after.as_bytes();
+    let keep = |len: usize| Tag {
+        len,
+        text: after[..len].to_string(),
+    };
+    if b.len() >= 4 && after[..4].eq_ignore_ascii_case("/fg>") {
+        return Some(keep(3));
+    }
+    if b.len() < 2 {
+        return None;
+    }
+    let kind = &after[..2];
+    let tx = kind.eq_ignore_ascii_case("tx");
+    if !tx && !kind.eq_ignore_ascii_case("fg") {
+        return None;
+    }
+    let hex = b[2..].iter().take_while(|c| c.is_ascii_hexdigit()).count();
+    let end = 2 + hex;
+    if end == b.len() {
+        // A format field follows: the tag is completed at run time.
+        return Some(keep(end));
+    }
+    if b[end] != b'>' || hex == 0 {
+        return None;
+    }
+    if tx && hex < 14 {
+        let id = &after[2..end];
+        return Some(Tag {
+            len: end,
+            text: format!("txC{id:0>14}"),
+        });
+    }
+    Some(keep(end))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::tag_start;
+    use super::next_tag;
+
+    fn tag(s: &str) -> Option<(usize, String)> {
+        next_tag(s).map(|(k, t)| (k, t.text))
+    }
 
     #[test]
-    fn finds_only_tag_openings() {
-        assert_eq!(tag_start("a < b <fgFF>"), Some(6));
-        assert_eq!(tag_start("</fg>"), Some(0));
-        assert_eq!(tag_start("<tx0C>"), Some(0));
-        assert_eq!(tag_start("1 < 2"), None);
+    fn finds_only_tags_as_overpy_does() {
+        assert_eq!(tag("a < b <fgFF>"), Some((6, "fgFF".into())));
+        assert_eq!(tag("</fg>"), Some((0, "/fg".into())));
+        assert_eq!(tag("1 < 2"), None);
+        assert_eq!(tag("<fg> <fgZZ> </fgX> <tx> <tx12 > <txG1>"), None);
+        assert_eq!(tag("<FG00FF00FF>"), Some((0, "FG00FF00FF".into())));
+        assert_eq!(tag("x<tx"), Some((1, "tx".into())));
+    }
+
+    #[test]
+    fn short_texture_ids_are_written_in_full() {
+        assert_eq!(tag("<tx2DD21>").unwrap().1, "txC0000000002DD21");
+        assert_eq!(tag("<TX12>").unwrap().1, "txC00000000000012");
+        assert_eq!(tag("<tx0>").unwrap().1, "txC00000000000000");
+        assert_eq!(tag("<txC0000000002DD21>").unwrap().1, "txC0000000002DD21");
+        assert_eq!(tag("<tx12345678901234>").unwrap().1, "tx12345678901234");
     }
 }

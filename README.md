@@ -126,6 +126,7 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/language.md](docs/language.md) | Language guide |
 | [docs/reference/](docs/reference/) | Every action, value, constant and event, generated from the catalog |
 | [docs/diagnostics.md](docs/diagnostics.md) | Error and warning codes |
+| [docs/overpy-matrix.md](docs/overpy-matrix.md) | OverPy compatibility matrix: every documented feature and its status |
 | [docs/debugging.md](docs/debugging.md) | Debugging and tracing a mode in the simulator |
 | [docs/source-maps.md](docs/source-maps.md) | Source maps: from Workshop text back to the source line |
 | [docs/testing.md](docs/testing.md) | Testing a mode with `overrust test` in the simulator |
@@ -140,6 +141,7 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/qualification/v0.3.0.md](docs/qualification/v0.3.0.md) | How v0.3.0 was qualified |
 | [docs/qualification/v0.4.0.md](docs/qualification/v0.4.0.md) | How v0.4.0 was qualified |
 | [docs/qualification/v0.5.0.md](docs/qualification/v0.5.0.md) | How v0.5.0 was qualified |
+| [docs/qualification/v0.6.0.md](docs/qualification/v0.6.0.md) | How v0.6.0 was qualified, with OverPy benchmarks |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes |
 | [docs/alpha.md](docs/alpha.md) | How the alpha was planned (history) |
 | [verify/README.md](verify/README.md) | In-game verification mode (PASS/FAIL report) |

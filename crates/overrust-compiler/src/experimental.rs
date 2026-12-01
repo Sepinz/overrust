@@ -24,6 +24,12 @@ pub struct Experimental {
     /// false. Behaviour is unchanged; the saving assumes the game stops at
     /// the first false condition.
     pub condition_order: bool,
+    /// Write custom strings up to the documented 128 characters instead of
+    /// 125, merging nested strings back into their parent (A15).
+    pub long_strings: bool,
+    /// Fold number arithmetic whose result is exact in 32-bit precision
+    /// only (A16).
+    pub f32_fold: bool,
 }
 
 /// `(flag name, verification check id, description)`.
@@ -37,6 +43,16 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "condition-order",
         "S12",
         "order rule conditions cheapest-and-most-often-false first",
+    ),
+    (
+        "long-strings",
+        "A15",
+        "fill custom strings to 128 characters, as OverPy does",
+    ),
+    (
+        "f32-fold",
+        "A16",
+        "fold number arithmetic that is exact in 32-bit precision",
     ),
 ];
 
@@ -57,6 +73,19 @@ pub const LIMITS: &[(&str, &str)] = &[
          at the first false one, which the first server-load run (S12, \
          2026-11-29) could not distinguish from noise.",
     ),
+    (
+        "long-strings",
+        "The Workshop is documented to take 128 characters in a custom \
+         string, and OverPy writes 128, but OverRust has not yet seen the \
+         game accept one (A15). Without it, strings stop at 125 characters.",
+    ),
+    (
+        "f32-fold",
+        "Check I2 shows the game computes in 32-bit precision, but from \
+         displayed text. A16 compares a folded 0.5 / 0.7 with the game's own \
+         result. Without it, OverRust folds only results that are the same \
+         in 32- and 64-bit precision.",
+    ),
 ];
 
 impl Experimental {
@@ -64,6 +93,8 @@ impl Experimental {
         Experimental {
             outline: true,
             condition_order: true,
+            long_strings: true,
+            f32_fold: true,
         }
     }
 
@@ -74,6 +105,8 @@ impl Experimental {
             "all" => *self = Self::all(),
             "outline" => self.outline = true,
             "condition-order" => self.condition_order = true,
+            "long-strings" => self.long_strings = true,
+            "f32-fold" => self.f32_fold = true,
             _ => return false,
         }
         true
@@ -84,6 +117,8 @@ impl Experimental {
         match name {
             "outline" => self.outline = false,
             "condition-order" => self.condition_order = false,
+            "long-strings" => self.long_strings = false,
+            "f32-fold" => self.f32_fold = false,
             _ => return false,
         }
         true
@@ -91,7 +126,12 @@ impl Experimental {
 
     /// Names of the enabled flags.
     pub fn enabled(&self) -> Vec<&'static str> {
-        let on = [self.outline, self.condition_order];
+        let on = [
+            self.outline,
+            self.condition_order,
+            self.long_strings,
+            self.f32_fold,
+        ];
         FLAGS
             .iter()
             .zip(on)

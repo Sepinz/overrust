@@ -144,6 +144,35 @@ fn verification_mode_is_up_to_date() {
     let _ = overrust_workshop::parse::parse_workshop(&src, 0, &mut d);
     let codes: Vec<_> = d.list.iter().map(|x| x.code).collect();
     assert_eq!(codes, ["W0705", "W0705"], "lone-else.ow");
+
+    // Check A15 is hand-written too: it reads without a finding, and its
+    // two strings are 128 characters, `{0}` counted as 3.
+    let src = std::fs::read_to_string(dir.join("strings-numbers.ow"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = overrust_workshop::parse::parse_workshop(&src, 0, &mut d);
+    assert!(d.list.is_empty(), "strings-numbers.ow: {:?}", d.list);
+    // Check P1: a Skip counts a disabled action, in the game (2026-12-01)
+    // and in the simulator.
+    let shown: Vec<String> = overrust_workshop::sim::simulate(&p, &Default::default())
+        .effects
+        .iter()
+        .flat_map(|e| e.args.iter().map(|a| a.to_string()))
+        .filter(|s| s.contains("P1"))
+        .collect();
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].contains("action: 1 "), "{shown:?}");
+    let lens: Vec<usize> = src
+        .lines()
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix("Global.")
+                .and_then(|l| l.split_once("Custom String(\""))
+        })
+        .map(|(_, rest)| rest.split('"').next().unwrap().chars().count())
+        .collect();
+    assert_eq!(lens, [128, 128], "strings-numbers.ow");
 }
 
 /// `f(n - 1)` inside `f` writes the parameter slot with one Modify, as the
