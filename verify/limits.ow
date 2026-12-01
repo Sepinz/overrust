@@ -189,7 +189,7 @@ rule("limits")
 		Wait(0.5, Ignore Condition);
 		Create HUD Text(All Players(All Teams), Custom String("OverRust limits verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global.label = Custom String("L1  texts that exist after creating 200: {0}", Global.texts_after_200);
-		Global.detail = Custom String("new ids {0} of {1}   (community figure: 128; the simulator keeps all 200)", Global.fresh, Global.made);
+		Global.detail = Custom String("new ids {0} of {1}   (the game kept 128 on 2026-12-01; the simulator keeps 128)", Global.fresh, Global.made);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label), Global.detail, Null, Right, 1, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.detail_2 = Custom String("after each kind: {0}, {1}, {2}", Global.t_hud, Global.t_world, Custom String("{0}, {1}   (simulator: 1, 2, 3, 4)", Global.t_bar, Global.t_bar_world));
 		If((((Global.t_hud == 1) && (Global.t_world == 2)) && (Global.t_bar == 3)) && (Global.t_bar_world == 4));
@@ -210,7 +210,7 @@ rule("limits")
 			Global.fail_mask += 4;
 		End;
 		Global.label_2 = Custom String("L4  elements an array kept of 1100: {0}", Global.kept);
-		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_2), Custom String("community figure: 1000; the simulator keeps all 1100"), Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   {0}", Global.label_2), Custom String("the game kept 1000 on 2026-12-01; the simulator keeps 1000"), Null, Right, 4, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.detail_4 = Custom String("loop ticks at leaving {0}   one second later {1}", Global.ticks_at_leave, Global.bot_ticks);
 		If((Global.bot_ticks == Global.ticks_at_leave) && (Global.ticks_at_leave > 0));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   L5  a looping rule stops when its bot leaves"), Global.detail_4, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);

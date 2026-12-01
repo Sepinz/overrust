@@ -201,7 +201,8 @@ rule "OverRust call verification" {
 
     // C6 (INFO): the game's own depth limit. The row shows, live, how
     // deep 1000 levels got; if the game stops the rule at its limit, the
-    // number stops there. The simulator stops the whole program at 64.
+    // number stops there. The game reached all 1001 (2026-12-01); the
+    // simulator stops a program at 10,000.
     depth = 0;
     deepest = 0;
     create_hud_text(

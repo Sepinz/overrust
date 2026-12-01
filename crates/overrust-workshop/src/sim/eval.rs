@@ -372,6 +372,10 @@ fn arith(op: Arith, a: f64, b: f64) -> f64 {
         Arith::Div => a / b,
         Arith::Mod if b == 0.0 => 0.0,
         Arith::Mod => a % b,
+        // A negative base gives 0 whatever the exponent ((-2)^2, (-2)^0 and
+        // (-2)^1 included), and so does 0 to a negative power (check A17,
+        // 2026-12-01).
+        Arith::Pow if a < 0.0 || (a == 0.0 && b < 0.0) => 0.0,
         Arith::Pow => a.powf(b),
         Arith::Min => a.min(b),
         Arith::Max => a.max(b),

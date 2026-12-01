@@ -211,7 +211,9 @@ the unreleased v0.6.0) and not released: see "Needs in-game verification" in the
   keeps to 128 characters and 3 fields, as OverPy writes them. The
   behaviour is the same on every corpus program; the OverPy corpus loses
   3,310 elements in all (989,964 → 986,654), and the bots example
-  8,291 → 7,151 (OverPy's own build: 7,158).
+  8,291 → 7,151 (OverPy's own build: 7,158). A15 passed in game
+  (2026-12-01): the game keeps 128 characters. Making it a default waits
+  for the release after the v1.0 feature freeze.
 * Experimental `f32-fold` (check A16, same file): number arithmetic on
   literals is folded when the result is exact in 32-bit precision, the
   precision check I2 measured, instead of only when 32- and 64-bit agree
@@ -219,7 +221,9 @@ the unreleased v0.6.0) and not released: see "Needs in-game verification" in the
   result). The OverPy corpus loses 2,144 elements; with `long-strings` as
   well, 5,454 (989,127 → 983,673), and OverRust's build is smaller than
   OverPy's on 62 of 100 programs instead of 54. The behaviour is the same
-  on every corpus program.
+  on every corpus program. A16 failed in game (2026-12-01): `1 + 0.00001
+  == 1` is True, so the game's `==` has a tolerance and the fold's premise
+  (comparisons are exact) does not hold. It stays experimental.
 * Experimental `condition-order` (runtime check S12): rule conditions are
   reordered when the profiles show another order is cheaper in total and
   no more expensive in any scenario (exhaustive up to 6 conditions,
@@ -480,6 +484,24 @@ to):
   `outline` stay experimental and the outlining price stays 0.25 elements
   per call per second. The next run needs heavier or longer workloads.
 
+Sitting of 2026-12-01 (Overwatch 2.25.1.0.155284):
+* verify.ow 26/26 again; audit.ow X1 to X8 pass (X8: halves round away
+  from zero, as the simulator does).
+* I5 settled: the game counts one more element for every second hero
+  constant in an action (`hero-count.ow` 53, as OverPy counts; OverRust
+  said 43). With that in the counter, the pasted `verify.ow` counts
+  2,701, as the editor showed.
+* The game's `==` has a tolerance: `1 + 0.00001 == 1` is True (A16). The
+  optimiser folds a comparison of two different constants only when they
+  are at least 1 (or 1 %) apart; the size of the tolerance is X9 in
+  `audit.ow`. The simulator still compares exactly.
+* Every power of a negative base is 0 (A17, even `(-2) ** 2`), `Skip`
+  counts disabled actions (P1), a `For` with step 0 loops forever (F1),
+  and an array keeps 1,000 elements (L4). The simulator now does all
+  four; the compiler folds powers only of a non-negative base.
+* `Is In Spawn Room` is false in hero select and inside a Skirmish spawn
+  room, so `verify.ow` starts when the host presses Interact.
+
 Not in a paste yet: `\r` in Workshop text is a carriage
 return, and the game reads names regardless of case. `string("...")`
 accepts any literal, so a string the game does not have is caught only
@@ -512,8 +534,8 @@ on either.
 * Subroutine parameters are variables of the subroutine, not of each
   call: recursion that needs a value after its own call is an error
   (E0464), and two rules running a subroutine that waits share its
-  parameters (W0109). The game's call depth limit is not known yet
-  (check C6); the simulator stops a program at 64 nested calls.
+  parameters (W0109). The game nests at least 1,001 calls (check
+  C6, 2026-12-01); the simulator stops a program at 10,000.
 * Structs are one Workshop variable per field, so their fields count
   towards the 128-variable limits. Arrays of structs support `push`,
   `remove_at`, `len`, indexing and `for`; other array methods are errors
@@ -540,7 +562,8 @@ on either.
   write it (recompiled), not the pasted text as it is: a trailing `End`
   the paste has is not counted, for example.
 * The simulator is a model, not the game. Choices it makes where the game
-  is unmeasured: a wait lasts at least one tick; `For` re-evaluates its
+  is unmeasured: `==` compares exactly (the game's has a tolerance of
+  unknown size, X9); a wait lasts at least one tick; `For` re-evaluates its
   stop and step every iteration; appending to a variable holding 0 gives
   a one-element array; `And`/`Or` evaluate both operands; a rule's
   conditions are checked every tick and stop at the first false one

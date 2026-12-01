@@ -216,7 +216,7 @@ rule "limits" {
         subheader_color: Color::Yellow,
     );
     info(1, format!("L1  texts that exist after creating 200: {}", texts_after_200),
-        format!("new ids {} of {}   (community figure: 128; the simulator keeps all 200)", fresh, made));
+        format!("new ids {} of {}   (the game kept 128 on 2026-12-01; the simulator keeps 128)", fresh, made));
     report(2, 2, "L2  Text Count counts HUD, in-world and progress bar texts",
         t_hud == 1 && t_world == 2 && t_bar == 3 && t_bar_world == 4,
         format!("after each kind: {}, {}, {}, {}   (simulator: 1, 2, 3, 4)", t_hud, t_world, t_bar, t_bar_world));
@@ -224,7 +224,7 @@ rule "limits" {
         e_effect == 1 && e_beam == 2 && e_icon == 3 && e_text == 3,
         format!("after effect, beam, icon, text: {}, {}, {}, {}   (simulator: 1, 2, 3, 3)", e_effect, e_beam, e_icon, e_text));
     info(4, format!("L4  elements an array kept of 1100: {}", kept),
-        "community figure: 1000; the simulator keeps all 1100");
+        "the game kept 1000 on 2026-12-01; the simulator keeps 1000");
     report(5, 16, "L5  a looping rule stops when its bot leaves", bot_ticks == ticks_at_leave && ticks_at_leave > 0,
         format!("loop ticks at leaving {}   one second later {}", ticks_at_leave, bot_ticks));
     report(6, 32, "L6  a text only a leaving bot saw stays", t_bot_before == 1 && t_bot_after == 1,

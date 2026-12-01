@@ -94,7 +94,7 @@ the simulator's test world until the test ends. In that world nothing
 happens unless an action makes it happen: `damage`, `heal` and `kill`
 fire the damage, healing, death, final blow and elimination events;
 `create_dummy_bot` and `destroy_dummy_bot` make players join and leave;
-`press_button` and `start_holding_button` press buttons. `assert(cond)`,
+`start_holding_button` holds a button (`press_button` is not a hold). `assert(cond)`,
 `assert(cond, \"message\")` and `assert_eq(a, b)` end a test that fails,
 naming the source line and listing the last actions on the game. Exits
 with status 1 if a test fails.

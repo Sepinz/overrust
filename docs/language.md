@@ -215,8 +215,8 @@ Use one for code that is long or called from many places.
   overwrites `n`. Keep a stack in an array variable, or use a loop. The
   check follows control flow: `if n > 5 { f(n - 1); return; } out.push(n);`
   and a read in another arm of the `if` or `match` compile. Inside a
-  loop, any read in the loop counts, since the loop comes round again. How
-  deep the game lets calls nest is not verified yet (check C6).
+  loop, any read in the loop counts, since the loop comes round again. The
+  game nests at least 1,001 calls (check C6, 2026-12-01).
 * **Waits.** A subroutine that waits holds up its caller. Its parameters
   are not per call: if another rule calls it during the wait, a
   parameter read after the wait has the second caller's value (W0109).

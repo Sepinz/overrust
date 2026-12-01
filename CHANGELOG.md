@@ -111,7 +111,8 @@ Packages, a standard library and reusable gameplay code.
   compilers' builds. Of 2,000 (seed 4), 1,892 behave the same and none is
   refused by OverRust only; the 7 that differ come from OverPy's folding
   of inexact arithmetic and of a vector times 0, and powers of negative
-  numbers are check A17 (`verify/strings-numbers.ow`).
+  numbers are check A17 (`verify/strings-numbers.ow`: the game gives 0
+  for every one, 2026-12-01).
 * `bench/opy_bench.py`: compile time, peak memory, elements and simulated
   work of both compilers on the corpus (the v0.6 qualification report
   quotes it).
@@ -127,12 +128,15 @@ Packages, a standard library and reusable gameplay code.
 
 * `--experimental long-strings` fills custom strings to the documented 128
   characters (125 by default), as OverPy does. In-game check A15
-  (`verify/strings-numbers.ow`) decides whether it becomes a default. On the
+  (`verify/strings-numbers.ow`) decides whether it becomes a default; it
+  passed on 2026-12-01 (both strings kept 128 characters). On the
   OverPy corpus it saves 3,310 elements, and makes the bots example
   smaller than OverPy's build (7,151 against 7,158; 8,291 without it).
 * `--experimental f32-fold` folds number arithmetic whose result is exact
   in 32-bit precision, the game's (check I2): `0.5 / 0.7` becomes
-  `0.71428573`. Check A16 decides whether it becomes a default. On the
+  `0.71428573`. Check A16 decides whether it becomes a default: on
+  2026-12-01 the game's `==` called `1 + 0.00001` equal to `1`, so it has
+  a tolerance, the fold's premise is false, and it stays experimental. On the
   OverPy corpus it saves 2,144 elements; with `long-strings`, 5,454, and
   OverRust's build is smaller than OverPy's on 62 of 100 programs (54
   without them).
@@ -287,12 +291,14 @@ Workshop text as with 0.3.0.
 ### Fixes
 
 * Includes every fix of 0.1.1 and of 0.3.0, listed under those versions.
+* `verify/limits.ow` ran on 2026-12-01 and confirmed both limits: the game
+  keeps 128 texts (a creation over them makes nothing and leaves Last
+  Text ID as it was) and 1,000 elements of an array. The simulator now
+  keeps the same, so W0652 reports an array that reached 1,000.
 
 ### Known limitations
 
-* The 128-text and 1,000-element limits are community figures until
-  `verify/limits.ow` has run. W0602's budget is in simulated work units,
-  not server load.
+* W0602's budget is in simulated work units, not server load.
 * `overrust load` from the roadmap was not built: `overrust cost` reports
   the same work, and pricing it as server load waits for the heavier
   in-game calibration.
@@ -377,6 +383,10 @@ neither compile to the same Workshop text as with 0.2.0.
   followed by a read of `n` now compiles.
 
 ### Fixed after qualification
+
+* **The simulator stopped a program at 64 nested calls.** The game ran
+  1,001 (check C6, 2026-12-01; C1 to C5 passed); the simulator now stops
+  runaway recursion at 10,000.
 
 * **A `#[disabled] return` counted as a return for E0464.** The game
   skips a disabled action, so the reads after it run after the recursive
@@ -480,6 +490,15 @@ It includes every fix of 0.1.1, listed under 0.1.1 below.
   an empty program; it now asks for a file, as `test` does.
 * `simulate`'s message for the simulator's memory bound had a run of
   spaces in the middle.
+* After the in-game run of `verify/events.ow` (2026-12-01): in the test
+  world, `press_button` no longer makes `is_button_held` true (the game's
+  press does not start an `is_button_held` rule, T9), and `kill(p, null)`
+  gives `Player Died` the victim as `Attacker` (the game's is not null,
+  T5). `events.ow` starts when the host presses Interact outside the
+  spawn room (Is In Spawn Room is false in hero select and inside a
+  Skirmish spawn room) and runs in Team Deathmatch (Skirmish ignores
+  score actions, T14); T3 expects what was healed, not what was asked.
+  Twelve rows passed and are recorded in `verify/events-observed.txt`.
 
 ## [0.1.1] - not yet released
 
@@ -488,6 +507,24 @@ as Rust does. Programs without the constructs below compile exactly as
 with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
 
 ### Fixed
+
+* **What the game showed on 2026-12-01** (in-game sitting):
+  * The element count matches the editor again: the game counts one more
+    element for every second hero constant in an action (twenty
+    `Hero(Ana)` in one array are 53 elements, not 43), so the
+    `verify/verify.ow` that was pasted counts 2,701, as the editor showed.
+  * A comparison of two different constants is folded only when they are
+    far apart (at least 1, or 1 %): the game's `==` has a tolerance
+    (`1 + 0.00001 == 1` is True in game), so `0.1 < 0.2` and
+    `1 == 1.00001` are left for the game to decide.
+  * The simulator (`overrust test`, `overrust run`) now follows the game:
+    every power of a negative base is 0, and `0 ** -1` is 0; a `For` with
+    step 0 loops forever (W0107 was right); `Skip` counts disabled
+    actions; an array keeps at most 1,000 elements.
+  * `verify/verify.ow` starts when the host presses Interact outside the
+    spawn room: Is In Spawn Room is already false in hero select and is
+    false inside a Skirmish spawn room. `verify/audit.ow` adds X9, an
+    information row on how near two numbers must be for `==`.
 
 * **Pathological input no longer crashes or runs away** (pre-1.0 audit).
   The tool runs on a 512 MiB stack, so deep input (a 400 KB string, a
