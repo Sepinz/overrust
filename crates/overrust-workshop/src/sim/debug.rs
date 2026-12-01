@@ -289,6 +289,7 @@ impl<'p> Paused<'_, 'p> {
             Ins::For { .. } => "For",
             Ins::Break(_) => "Break",
             Ins::Continue(_) => "Continue",
+            Ins::Disabled => "disabled action",
         }
     }
 
@@ -357,6 +358,10 @@ impl<'p> Paused<'_, 'p> {
             },
             Ins::Continue(_) => Current {
                 name: "Continue".into(),
+                args: Vec::new(),
+            },
+            Ins::Disabled => Current {
+                name: "disabled action".into(),
                 args: Vec::new(),
             },
         }
@@ -453,7 +458,9 @@ pub fn layout(prog: &Program) -> Vec<ActionList> {
                 | Ins::Else { .. }
                 | Ins::End { .. }
                 | Ins::Break(_)
-                | Ins::Continue(_) => EntryKind::Jump,
+                | Ins::Continue(_)
+                // A disabled action is passed over without a stop.
+                | Ins::Disabled => EntryKind::Jump,
             })
             .collect();
         out.push(ActionList {
