@@ -1,4 +1,5 @@
 /target
+/target-*
 *.profraw
 /bench/out
 /bench/gen
