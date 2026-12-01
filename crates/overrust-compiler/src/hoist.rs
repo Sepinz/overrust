@@ -313,7 +313,11 @@ fn runs_stmt(s: &Stmt, counts: &[u64], at: &mut usize) -> Runs {
     let c = |i: usize| counts.get(i).copied().unwrap_or(0);
     let head = *at;
     match s {
-        Stmt::Action { disabled: true, .. } => Runs::default(),
+        // A disabled action has its place in the profile, never entered.
+        Stmt::Action { disabled: true, .. } => {
+            *at += 1;
+            Runs::default()
+        }
         Stmt::Action { .. } => {
             *at += 1;
             Runs {

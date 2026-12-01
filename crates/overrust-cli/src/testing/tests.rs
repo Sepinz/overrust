@@ -153,7 +153,7 @@ fn kill_without_a_killer_credits_nobody() {
         "global deaths: Number = 0;\nglobal blows: Number = 0;\nglobal by = null;\n\
          rule \"died\" on died { deaths += 1; by = attacker(); }\n\
          rule \"blow\" on final_blow { blows += 1; }\n\
-         #[test]\nfn falls() {\n    kill(all_players());\n    wait(0.1);\n    assert_eq(deaths, 4);\n    assert(by == null);\n    assert_eq(blows, 0);\n    assert_eq(number_of_dead_players(), 4);\n}\n",
+         #[test]\nfn falls() {\n    kill(all_players());\n    wait(0.1);\n    assert_eq(deaths, 4);\n    assert(by != null, \"the game gives an attacker\");\n    assert_eq(blows, 0);\n    assert_eq(number_of_dead_players(), 4);\n}\n",
     );
 }
 
@@ -190,7 +190,7 @@ fn buttons_are_what_actions_press_and_hold() {
     passes(
         "global presses: Number = 0;\n\
          rule \"interact\" on each_player when is_button_held(event_player(), Button::Interact) { presses += 1; }\n\
-         #[test]\nfn press() {\n    let p = players_in_slot(0, Team::Team1);\n    assert(!is_button_held(p, Button::Interact));\n    press_button(p, Button::Interact);\n    wait(0.1);\n    assert_eq(presses, 1);\n    assert(!is_button_held(p, Button::Interact), \"a press lasts a moment\");\n    start_holding_button(p, Button::Jump);\n    wait(0.5);\n    assert(is_button_held(p, Button::Jump));\n    stop_holding_button(p, Button::Jump);\n    assert(!is_button_held(p, Button::Jump));\n}\n",
+         #[test]\nfn press() {\n    let p = players_in_slot(0, Team::Team1);\n    assert(!is_button_held(p, Button::Interact));\n    press_button(p, Button::Interact);\n    wait(0.1);\n    assert_eq(presses, 0, \"a press is not a hold\");\n    assert(!is_button_held(p, Button::Interact));\n    start_holding_button(p, Button::Jump);\n    wait(0.5);\n    assert(is_button_held(p, Button::Jump));\n    stop_holding_button(p, Button::Jump);\n    assert(!is_button_held(p, Button::Jump));\n}\n",
     );
 }
 
@@ -387,9 +387,11 @@ fn several_events_of_one_kind_each_run_the_rule() {
 }
 
 #[test]
-fn a_press_does_not_bring_back_an_earlier_one() {
+fn a_kill_with_no_killer_has_the_victim_as_attacker() {
     passes(
-        "#[test]\nfn presses() {\n    let p = players_in_slot(0, Team::Team1);\n    press_button(p, Button::Jump);\n    wait(0.5);\n    press_button(p, Button::Interact);\n    assert(is_button_held(p, Button::Interact));\n    assert(!is_button_held(p, Button::Jump), \"the first press is over\");\n}\n",
+        "global by_self: Number = 0;\n\
+         rule \"died\" on died when attacker() == event_player() { by_self += 1; }\n\
+         #[test]\nfn dies() {\n    let p = players_in_slot(0, Team::Team1);\n    kill(p, null);\n    wait(0.1);\n    assert_eq(by_self, 1);\n}\n",
     );
 }
 

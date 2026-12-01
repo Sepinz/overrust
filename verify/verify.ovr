@@ -16,7 +16,7 @@
 // starts at once. If the game ignores this block, see verify/README.md.
 settings {
     main {
-        Description: "OverRust verification mode. Step out of the spawn room, then wait about 15 seconds for the report."
+        Description: "OverRust verification mode. Step out of the spawn room, press Interact, then wait about 15 seconds for the report."
     }
     modes {
         Skirmish {
@@ -230,12 +230,14 @@ rule "OverRust verification" {
     // Damage and Heal checks, so the bots must be created outside.
     create_hud_text(
         visible_to: all_players(),
-        header: "OverRust verification: step out of the spawn room to start",
+        header: "OverRust verification: step out of the spawn room and press Interact to start",
         location: HudLocation::Top,
         header_color: Color::Yellow,
     );
     wait(1);
-    wait_until(!is_in_spawn_room(host_player()), 9999);
+    // Interact, not leaving the spawn room alone, starts it: some modes
+    // have no spawn room to leave (in-game sitting, 2026-12-01).
+    wait_until(!is_in_spawn_room(host_player()) && is_button_held(host_player(), Button::Interact), 9999);
     destroy_all_hud_text();
     create_hud_text(
         visible_to: all_players(),
