@@ -19,7 +19,14 @@ pub struct Parser<'a> {
     diags: &'a mut Diagnostics,
     /// The span of the last error, to report one error per position.
     last_err: u32,
+    /// Expressions being parsed inside one another (see `nested`).
+    depth: u32,
 }
+
+/// Expressions nested deeper than this are refused (E0104), as in
+/// OverRust: the parser recurses, and pathological input such as 500,000
+/// parentheses must not overflow the stack.
+const MAX_DEPTH: u32 = 256;
 
 type R<T> = Result<T, ()>;
 /// A switch case: its value (`None` for `default`), body and span.
@@ -31,6 +38,7 @@ pub fn parse(tokens: &[Tok], diags: &mut Diagnostics) -> Vec<Item> {
         i: 0,
         diags,
         last_err: u32::MAX,
+        depth: 0,
     };
     p.items()
 }
@@ -42,6 +50,7 @@ pub fn parse_expr(tokens: &[Tok], diags: &mut Diagnostics) -> Option<Expr> {
         i: 0,
         diags,
         last_err: u32::MAX,
+        depth: 0,
     };
     p.expr().ok()
 }
@@ -834,7 +843,30 @@ impl Parser<'_> {
 
     // ----- expressions -----
 
+    /// `f`, one level deeper, or E0104 past `MAX_DEPTH`.
+    fn nested<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        if self.depth >= MAX_DEPTH {
+            let sp = self.span();
+            if sp.lo != self.last_err {
+                self.last_err = sp.lo;
+                self.diags.push(
+                    Diagnostic::error("E0104", "nesting too deep", sp)
+                        .with_note(format!("the limit is {MAX_DEPTH}")),
+                );
+            }
+            return Err(());
+        }
+        self.depth += 1;
+        let r = f(self);
+        self.depth -= 1;
+        r
+    }
+
     fn expr(&mut self) -> R<Expr> {
+        self.nested(Self::expr_inner)
+    }
+
+    fn expr_inner(&mut self) -> R<Expr> {
         if self.is_name("lambda") {
             let lo = self.span();
             self.bump();
@@ -905,7 +937,7 @@ impl Parser<'_> {
         if self.is_name("not") {
             let lo = self.span();
             self.bump();
-            let e = self.not()?;
+            let e = self.nested(Self::not)?;
             let span = lo.to(e.span);
             return Ok(Expr {
                 k: E::Unary("not", Box::new(e)),
@@ -990,7 +1022,7 @@ impl Parser<'_> {
             let o = *o;
             let lo = self.span();
             self.bump();
-            let e = self.unary()?;
+            let e = self.nested(Self::unary)?;
             let span = lo.to(e.span);
             return Ok(Expr {
                 k: E::Unary(o, Box::new(e)),
@@ -1003,7 +1035,7 @@ impl Parser<'_> {
     fn power(&mut self) -> R<Expr> {
         let l = self.postfix()?;
         if self.eat_op("**") {
-            let r = self.unary()?;
+            let r = self.nested(Self::unary)?;
             return Ok(Self::bin(l, "**", r));
         }
         Ok(l)

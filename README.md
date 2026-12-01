@@ -113,6 +113,7 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler design and decisions |
 | [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What comes after v0.1.0 |
+| [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md) | What v0.1.1 fixes and how it was checked |
 | [docs/qualification/v0.1.0.md](docs/qualification/v0.1.0.md) | How v0.1.0 was qualified: checks, benchmarks, limitations |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes |
 | [docs/alpha.md](docs/alpha.md) | How the alpha was planned (history) |

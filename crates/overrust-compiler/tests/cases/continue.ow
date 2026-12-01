@@ -78,10 +78,10 @@ rule("nested if and later continue")
 			If(Global.n > Global.a);
 				If(Global.n != Global.b);
 					Global.a += 1;
-				End;
-				If(Global.a != 3);
-					Global.b += 1;
-					Wait(0.1, Ignore Condition);
+					If(Global.a != 3);
+						Global.b += 1;
+						Wait(0.1, Ignore Condition);
+					End;
 				End;
 			Else;
 				If(Global.a != 3);

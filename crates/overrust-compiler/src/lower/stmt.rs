@@ -13,6 +13,24 @@ pub enum PlaceBase {
     Local(u32),
 }
 
+/// A nested array element `a[i]..[j]`, lowered but not yet copied.
+#[derive(Clone, Debug)]
+pub struct Nested {
+    /// The variable, without an index.
+    base: Place,
+    /// The indices, outermost first.
+    idx: Vec<ExprId>,
+    /// The type at each level: the variable's, then each element's.
+    tys: Vec<Type>,
+}
+
+impl Nested {
+    /// The type of the innermost element named (the array a method changes).
+    pub(crate) fn last_ty(&self) -> Type {
+        self.tys.last().copied().unwrap_or(Type::ANY)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Place {
     pub base: PlaceBase,
@@ -59,6 +77,14 @@ impl<'a> Lowerer<'a> {
     }
 
     pub fn stmt(&mut self, s: &overrust_syntax::ast::Stmt) {
+        // A statement inside a live argument (an inlined body) runs once,
+        // in Rust order: settling applies again.
+        let live = std::mem::take(&mut self.live_args);
+        self.stmt_in_order(s);
+        self.live_args = live;
+    }
+
+    fn stmt_in_order(&mut self, s: &overrust_syntax::ast::Stmt) {
         if s.doc.is_none() && !s.disabled {
             return self.stmt_kind(s);
         }
@@ -229,6 +255,25 @@ impl<'a> Lowerer<'a> {
         self.in_condition = saved;
         self.expect_bool(t, self.span_of(cond));
         c
+    }
+
+    /// The exclusive stop of `..=stop`: one past it in the direction the
+    /// loop counts (`stop + 1` counting up, `stop - 1` counting down).
+    fn inclusive_stop(&mut self, stop: ExprId, step: ExprId) -> ExprId {
+        let one = self.b.num(1.0);
+        let folded = crate::opt::fold_expr(&mut self.b, step);
+        let delta = match self.b.get(folded) {
+            Expr::Num(n) if *n < 0.0 => self.b.num(-1.0),
+            Expr::Num(_) => one,
+            _ => {
+                let zero = self.b.num(0.0);
+                let neg = self.b.num(-1.0);
+                let down = self.b.compare(step, "Lt", zero);
+                self.b.value(self.sp.if_then_else, &[down, neg, one])
+            }
+        };
+        let e = self.b.value(self.sp.add, &[stop, delta]);
+        crate::opt::fold_expr(&mut self.b, e)
     }
 
     /// A range loop's step (1 if none); a constant 0 never ends the loop.
@@ -531,28 +576,78 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// `target op= value`. As in Rust, the value is evaluated first and
+    /// the place (its indices and player) after it, also for compound
+    /// assignment; the place's parts are then kept from what the value's
+    /// statements did.
     fn assign(&mut self, op: AssignOp, target: AstExpr, value: AstExpr, span: Span) {
         if self.in_condition {
             self.err("E0474", "assignment is not allowed here", span);
             return;
         }
-        if let Some((inner, index)) = self.nested_index(target) {
-            let Some(place) = self.nested_place(inner, index) else {
-                self.expr(value, None);
-                return;
-            };
-            let (v, vt) = self.expr(value, Some(place.ty));
-            self.assign_place(op, &place, v, vt, self.span_of(value), span);
-            self.write_back(inner, &place);
-            return;
-        }
-        let Some(place) = self.place(target) else {
-            // Still check the value for errors.
-            self.expr(value, None);
+        let Some(expected) = self.place_type(target) else {
+            // Not a place: report it, and still check the value for errors.
+            match self.place(target) {
+                Some(place) => {
+                    let (v, vt) = self.expr(value, Some(place.ty));
+                    self.assign_place(op, &place, v, vt, self.span_of(value), span);
+                }
+                None => {
+                    self.expr(value, None);
+                }
+            }
             return;
         };
-        let (v, vt) = self.expr(value, Some(place.ty));
-        self.assign_place(op, &place, v, vt, self.span_of(value), span);
+        let (v, vt) = self.expr(value, Some(expected));
+        let value_span = self.span_of(value);
+        if let Some((inner, index)) = self.nested_index(target) {
+            let mut held = [(v, vt)];
+            let Some(n) = self.nested_target(inner, index, &mut held) else {
+                return;
+            };
+            let (place, rows) = self.nested_open(&n);
+            self.assign_place(op, &place, held[0].0, vt, value_span, span);
+            self.nested_close(rows);
+            return;
+        }
+        let mut m = self.mark();
+        let Some(place) = self.place(target) else {
+            return;
+        };
+        let v = self.settle(&mut m, v, vt);
+        self.assign_place(op, &place, v, vt, value_span, span);
+    }
+
+    /// The type of the place `e` names, found without lowering anything;
+    /// `None` when `e` is not a place.
+    fn place_type(&self, e: AstExpr) -> Option<Type> {
+        match &self.ast.expr(e).kind {
+            ExprKind::Paren(x) => self.place_type(*x),
+            ExprKind::Name(id) => match self.lookup_decl(id.sym) {
+                Some((Binding::Local(l), _)) => Some(self.locals[l as usize].ty),
+                Some(_) => None,
+                None => match self.items.get(&id.sym) {
+                    Some(ItemRef::Global(g)) => Some(self.globals[*g as usize].ty),
+                    Some(ItemRef::Player(p)) if self.ctx == Context::Player => {
+                        Some(self.players[*p as usize].ty)
+                    }
+                    _ => None,
+                },
+            },
+            ExprKind::Field { field, .. } => match self.items.get(&field.sym) {
+                Some(ItemRef::Player(p)) => Some(self.players[*p as usize].ty),
+                _ => None,
+            },
+            ExprKind::Index { base, .. } => {
+                let t = self.place_type(*base)?;
+                Some(if t.is_array_like() {
+                    t.elem()
+                } else {
+                    Type::ERROR
+                })
+            }
+            _ => None,
+        }
     }
 
     /// `a[i][j]` (any depth) as `(a[i], j)`, the parentheses dropped.
@@ -570,61 +665,135 @@ impl<'a> Lowerer<'a> {
         matches!(self.ast.expr(inner).kind, ExprKind::Index { .. }).then_some((inner, *index))
     }
 
-    /// The Workshop sets one level of an array element only, so `a[i][j]`
-    /// is set through a copy: `t = a[i]`, then `t[j]` is assigned, then
-    /// `a[i] = t` (`write_back`). Returns the place `t[j]`.
-    pub(crate) fn nested_place(&mut self, inner: AstExpr, index: AstExpr) -> Option<Place> {
-        let (cur, ct) = self.expr(inner, None);
-        if !ct.is_array_like() && !ct.is_error() {
-            let s = self.ty_str(ct);
-            self.err(
-                "E0401",
-                format!("cannot index into a value of type `{s}`"),
-                self.span_of(inner),
-            );
-            return None;
+    /// The parts of `a[i]..[j]` (`inner` is `a[i]..`, `index` is `j`),
+    /// lowered in Rust's order: the variable, then each index from the
+    /// outside in. Each part, and the values in `held` lowered before it,
+    /// is kept from what the parts after it do. Nothing is copied yet:
+    /// [`Self::nested_open`] does that.
+    pub(crate) fn nested_target(
+        &mut self,
+        inner: AstExpr,
+        index: AstExpr,
+        held: &mut [(ExprId, Type)],
+    ) -> Option<Nested> {
+        let mut indices = vec![index];
+        let mut b = inner;
+        loop {
+            while let ExprKind::Paren(x) = &self.ast.expr(b).kind {
+                b = *x;
+            }
+            match &self.ast.expr(b).kind {
+                ExprKind::Index { base, index } => {
+                    indices.push(*index);
+                    b = *base;
+                }
+                _ => break,
+            }
         }
-        let sym = self.int.intern("_row");
-        let t = self.new_local(sym, ct);
-        let whole = Place {
-            base: PlaceBase::Local(t),
-            index: None,
-            ty: ct,
+        indices.reverse();
+        let mut items: Vec<(ExprId, Type)> = held.to_vec();
+        let mut m = self.mark();
+        let base = self.place(b)?;
+        self.settle_all(&mut m, &mut items);
+        let player = match base.base {
+            PlaceBase::Player(pl, _) => {
+                items.push((pl, Type::PLAYER));
+                true
+            }
+            _ => false,
         };
-        self.set_place(&whole, cur);
-        let (i, it) = self.expr(index, Some(Type::NUMBER));
-        if !Type::NUMBER.accepts(it) {
-            self.err(
-                "E0402",
-                "array index must be a `Number`",
-                self.span_of(index),
-            );
+        let mut tys = vec![base.ty];
+        for &ix in &indices {
+            let t = *tys.last().expect("the base type");
+            if !t.is_array_like() && !t.is_error() {
+                let s = self.ty_str(t);
+                self.err(
+                    "E0401",
+                    format!("cannot index into a value of type `{s}`"),
+                    self.span_of(b),
+                );
+                return None;
+            }
+            tys.push(t.elem());
+            let mut m = self.mark();
+            let (i, it) = self.expr(ix, Some(Type::NUMBER));
+            if !Type::NUMBER.accepts(it) {
+                self.err("E0402", "array index must be a `Number`", self.span_of(ix));
+            }
+            self.settle_all(&mut m, &mut items);
+            items.push((i, Type::NUMBER));
         }
-        Some(Place {
-            index: Some(i),
-            ty: ct.elem(),
-            ..whole
+        let n = held.len();
+        held.copy_from_slice(&items[..n]);
+        let mut base = base;
+        if player && let PlaceBase::Player(_, v) = base.base {
+            base.base = PlaceBase::Player(items[n].0, v);
+        }
+        let first = n + usize::from(player);
+        Some(Nested {
+            base,
+            idx: items[first..].iter().map(|x| x.0).collect(),
+            tys,
         })
     }
 
-    /// Stores the copy made by `nested_place` back into `target`.
-    pub(crate) fn write_back(&mut self, target: AstExpr, copy: &Place) {
-        let PlaceBase::Local(t) = copy.base else {
-            unreachable!("nested_place copies to a local")
-        };
-        let ty = self.locals[t as usize].ty;
-        let v = self.read_local(t);
-        let span = self.span_of(target);
-        if let Some((inner, index)) = self.nested_index(target) {
-            if let Some(place) = self.nested_place(inner, index) {
-                self.set_place(&place, v);
-                self.write_back(inner, &place);
-            }
-            return;
+    /// Keeps the parts of `n` from the statements emitted since `m`.
+    pub(crate) fn settle_nested(&mut self, m: &mut super::order::Mark, n: &mut Nested) {
+        if let PlaceBase::Player(pl, v) = n.base.base {
+            n.base.base = PlaceBase::Player(self.settle(m, pl, Type::PLAYER), v);
         }
-        if let Some(place) = self.place(target) {
-            self.check_assign(place.ty, ty, span);
-            self.set_place(&place, v);
+        for i in n.idx.iter_mut() {
+            *i = self.settle(m, *i, Type::NUMBER);
+        }
+    }
+
+    /// The Workshop sets one level of an array element only, so `a[i][j]`
+    /// is set through copies: `t = a[i]`, then `t[j]` is set, then
+    /// [`Self::nested_close`] stores `a[i] = t`. Returns the place `t[j]`
+    /// and the copies to store back, outermost first.
+    pub(crate) fn nested_open(&mut self, n: &Nested) -> (Place, Vec<(Place, u32)>) {
+        let mut rows = Vec::new();
+        let mut src = Place {
+            base: n.base.base,
+            index: Some(n.idx[0]),
+            ty: n.tys[1],
+        };
+        for k in 1..n.idx.len() {
+            let sym = self.int.intern("_row");
+            let t = self.new_local(sym, src.ty);
+            let cur = self.read_place(&src);
+            let whole = Place {
+                base: PlaceBase::Local(t),
+                index: None,
+                ty: src.ty,
+            };
+            self.set_place(&whole, cur);
+            rows.push((src, t));
+            src = Place {
+                base: PlaceBase::Local(t),
+                index: Some(n.idx[k]),
+                ty: n.tys[k + 1],
+            };
+        }
+        (src, rows)
+    }
+
+    /// Stores the copies [`Self::nested_open`] made back, innermost first.
+    pub(crate) fn nested_close(&mut self, rows: Vec<(Place, u32)>) {
+        for (src, t) in rows.into_iter().rev() {
+            let v = self.read_local(t);
+            self.set_place(&src, v);
+        }
+    }
+
+    /// Keeps a place's index and player from the statements emitted since
+    /// `m`.
+    pub(crate) fn settle_place(&mut self, m: &mut super::order::Mark, p: &mut Place) {
+        if let PlaceBase::Player(pl, v) = p.base {
+            p.base = PlaceBase::Player(self.settle(m, pl, Type::PLAYER), v);
+        }
+        if let Some(i) = p.index {
+            p.index = Some(self.settle(m, i, Type::NUMBER));
         }
     }
 
@@ -650,7 +819,12 @@ impl<'a> Lowerer<'a> {
             }
             return;
         }
-        if op == AssignOp::Add && (place.ty == Type::STRING || vt == Type::STRING) {
+        // `s += x` appends to a string. A string added to a place of
+        // another type is a type error (below), as `n = n + "x"` is: it
+        // would store a string in a number.
+        if op == AssignOp::Add
+            && (place.ty == Type::STRING || (place.ty.is_any() && vt == Type::STRING))
+        {
             let cur = self.read_place(&place);
             let joined = self.concat(cur, v);
             self.set_place(&place, joined);
@@ -830,17 +1004,16 @@ impl<'a> Lowerer<'a> {
         match &iter_e.kind {
             ExprKind::Range { lo, hi, inclusive } => {
                 let (start, st) = self.expr(*lo, Some(Type::NUMBER));
+                let mut m = self.mark();
                 let (mut stop, et) = self.expr(*hi, Some(Type::NUMBER));
+                let start = self.settle(&mut m, start, st);
                 if !st.is_numeric() || !et.is_numeric() {
                     self.err("E0480", "range bounds must be numbers", iter_e.span);
                 }
-                if *inclusive {
-                    let one = self.b.num(1.0);
-                    let add = self.sp.add;
-                    stop = self.b.value(add, &[stop, one]);
-                    stop = crate::opt::fold_expr(&mut self.b, stop);
-                }
                 let step = self.for_step(step);
+                if *inclusive {
+                    stop = self.inclusive_stop(stop, step);
+                }
                 let l = self.new_local(var.sym, Type::NUMBER);
                 self.bind_at(var, Binding::Local(l), false);
                 // A counting loop need not read its index: no W0108.
@@ -870,8 +1043,17 @@ impl<'a> Lowerer<'a> {
                         iter_e.span,
                     );
                 }
-                // Evaluate the array once unless it is a plain variable read.
-                let arr = if crate::opt::is_stable_read(&self.b, arr) {
+                // Evaluate the array once unless it is a plain variable read
+                // that the body cannot change: arrays are values, so the
+                // loop runs over the array as it was when it started.
+                // A global or player variable can also be changed by other
+                // rules while the body waits.
+                let written = self.root_sym(iter).is_some_and(|sym| {
+                    self.block_may_write(body, sym)
+                        || (!matches!(self.lookup(sym), Some(Binding::Local(_)))
+                            && self.block_may_wait(body))
+                });
+                let arr = if crate::opt::is_stable_read(&self.b, arr) && !written {
                     arr
                 } else {
                     let tmp_name = self.int.intern("__iter");
@@ -979,13 +1161,10 @@ impl<'a> Lowerer<'a> {
         if !st.is_numeric() || !et.is_numeric() {
             self.err("E0480", "range bounds must be numbers", iter_e.span);
         }
-        if inclusive {
-            let one = self.b.num(1.0);
-            let add = self.sp.add;
-            stop = self.b.value(add, &[stop, one]);
-            stop = crate::opt::fold_expr(&mut self.b, stop);
-        }
         let step = self.for_step(step);
+        if inclusive {
+            stop = self.inclusive_stop(stop, step);
+        }
         let body = self.loop_body(body);
         if let Some((player, v)) = target {
             self.emit(Stmt::For {

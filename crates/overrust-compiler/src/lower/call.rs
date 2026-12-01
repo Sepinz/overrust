@@ -190,7 +190,12 @@ impl<'a> Lowerer<'a> {
                 let expected = Type::from_catalog(f.params[0].ty);
                 self.note_callee(method.span, callee);
                 let r = self.expr(recv, Some(expected));
-                return self.catalog_call(callee, Some(r), args, span, method.span, stmt);
+                let arr_ty = r.1;
+                let out = self.catalog_call(callee, Some(r), args, span, method.span, stmt);
+                if matches!(m.as_str(), "with" | "without") {
+                    return out.map(|(e, t)| (self.one_element_arg(e, arr_ty), t));
+                }
+                return out;
             }
         }
         let (_, rt) = self.expr(recv, None);
@@ -264,6 +269,12 @@ impl<'a> Lowerer<'a> {
             next = 1;
         }
         let mut arr_ty = recv.map(|r| r.1);
+        // The game keeps evaluating these arguments: nothing in them is
+        // copied to a temporary (see `live_args`).
+        let live = is_action && reevaluates(f);
+        if live {
+            self.live_args += 1;
+        }
         for a in args {
             let idx = match a.name {
                 Some(nm) => {
@@ -300,7 +311,11 @@ impl<'a> Lowerer<'a> {
                     if next >= n {
                         if variadic {
                             let elem_expected = arr_ty.map(Type::elem);
+                            let mut m = self.mark();
                             let v = self.expr(a.value, elem_expected);
+                            if !reevaluates(f) {
+                                self.settle_slots(&mut m, &mut slots, &mut extra);
+                            }
                             extra.push(v);
                         } else {
                             let sig = format!("signature: {}", self.signature(f));
@@ -332,6 +347,7 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             let p = &f.params[idx];
+            let mut m = self.mark();
             let lowered = if lambda && idx == 1 {
                 self.lambda_arg(a.value, arr_ty.unwrap_or(Type::ANY.array()))
             } else if p.ty.base == BaseTy::Var {
@@ -345,7 +361,15 @@ impl<'a> Lowerer<'a> {
             if idx == 0 {
                 arr_ty = Some(lowered.1);
             }
+            // Arguments are evaluated left to right, except where the game
+            // keeps evaluating them: there they stay live reads.
+            if !reevaluates(f) {
+                self.settle_slots(&mut m, &mut slots, &mut extra);
+            }
             slots[idx] = Some(lowered);
+        }
+        if live {
+            self.live_args -= 1;
         }
         let mut out: Vec<ExprId> = Vec::with_capacity(n + extra.len());
         let mut tys: Vec<Type> = Vec::with_capacity(n);
@@ -701,6 +725,22 @@ impl<'a> Lowerer<'a> {
             self.emit(action(self.sp.call_subroutine, &[r]));
             return Some((self.b.null(), Type::VOID));
         }
+        self.inlined += 1;
+        if self.inlined > super::MAX_INLINED {
+            if self.inlined == super::MAX_INLINED + 1 {
+                self.err(
+                    "E0501",
+                    format!(
+                        "the program inlines over {} function calls, too many to fit the \
+                         Workshop's element limit",
+                        super::MAX_INLINED
+                    ),
+                    span,
+                )
+                .with_help("make a function that is called from many places a `#[subroutine]`");
+            }
+            return None;
+        }
         if self.inline_stack.contains(&fi) {
             let n = self.name(f.name.sym).to_string();
             self.err("E0459", format!("recursive call to `{n}`"), span)
@@ -747,9 +787,14 @@ impl<'a> Lowerer<'a> {
                 }
             };
             let expected = f.params[idx].ty.as_ref().map(|t| self.resolve_type(t));
+            let mut m = self.mark();
             let (e, t) = self.expr(a.value, expected);
             if let Some(et) = expected {
                 self.check_assign(et, t, self.span_of(a.value));
+            }
+            // Arguments are evaluated left to right.
+            for v in vals.iter_mut().flatten() {
+                v.0 = self.settle(&mut m, v.0, v.1);
             }
             vals[idx] = Some((e, t, self.span_of(a.value)));
         }
@@ -769,30 +814,67 @@ impl<'a> Lowerer<'a> {
             .with_help("only single-expression functions can be used here");
             return None;
         }
+        // An expression function's parameters are read where they are
+        // used. That is right only when nothing runs between the call and
+        // the read: not when the body calls a function with statements
+        // (they run first), and not when the argument reads a closure's
+        // element and the body has a closure of its own (the element would
+        // be that closure's).
+        let body_emits = expr_fn && self.fn_emits(fi);
+        let body_closure = expr_fn && self.lambda_depth > 0 && self.fn_has_closure(fi);
         // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
         let saved_scopes = std::mem::take(&mut self.scopes);
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
         self.push_scope();
         for (i, p) in f.params.iter().enumerate() {
             let declared = p.ty.as_ref().map(|t| self.resolve_type(t));
-            let (e, t) = match vals[i] {
-                Some((e, t, _)) => (e, t),
+            let (e, t, arg_span) = match vals[i] {
+                Some(v) => v,
                 None => match p.default {
                     Some(d) => {
                         // Defaults are evaluated without caller locals.
                         let r = self.expr(d, declared);
-                        (r.0, r.1)
+                        (r.0, r.1, span)
                     }
                     None => {
                         let pn = self.name(p.name.sym).to_string();
                         let n = self.name(f.name.sym).to_string();
                         self.err("E0450", format!("missing argument `{pn}` for `{n}`"), span);
-                        (self.b.null(), Type::ERROR)
+                        (self.b.null(), Type::ERROR, span)
                     }
                 },
             };
             let ty = declared.unwrap_or(t);
-            if expr_fn || crate::opt::is_constant(&self.b, e) {
+            // An expression function reads its parameters where they are
+            // used; a random argument read twice would be two draws. Outside
+            // conditions and closures it is drawn once into a local.
+            let twice = expr_fn
+                && crate::opt::nondeterministic(&self.b, e)
+                && super::order::reads_in_block(self.ast, &f.body, p.name.sym) > 1;
+            let no_locals = self.in_condition || self.lambda_depth > 0;
+            if twice && no_locals {
+                let pn = self.name(p.name.sym).to_string();
+                let n = self.name(f.name.sym).to_string();
+                self.err(
+                    "E0460",
+                    format!("`{n}` reads `{pn}` more than once, so a random argument would be drawn each time"),
+                    span,
+                )
+                .with_help("draw the value once into a variable, outside the condition or closure");
+            }
+            if body_closure && self.reads_closure_element(e) {
+                let pn = self.name(p.name.sym).to_string();
+                let n = self.name(f.name.sym).to_string();
+                self.err(
+                    "E0406",
+                    format!("the argument for `{pn}` would read the element of the closure inside `{n}`, not this closure's"),
+                    arg_span,
+                )
+                .with_help("loop over the array with `for` and call the function there");
+            }
+            let late = body_emits && !no_locals;
+            let by_value = if twice || late { no_locals } else { expr_fn };
+            if by_value || crate::opt::is_constant(&self.b, e) {
                 self.bind_value(p.name, e, t, ty, true);
             } else {
                 let l = self.new_local(p.name.sym, ty);
@@ -951,36 +1033,101 @@ impl<'a> Lowerer<'a> {
             );
             return;
         }
-        let nested = self.nested_index(recv);
-        let place = match nested {
-            Some((inner, index)) => self.nested_place(inner, index),
-            None => self.place(recv),
-        };
-        let Some(place) = place else {
-            return;
-        };
-        let (v, _) = self.expr(args[0].value, None);
         let opid = self.sp.operation;
         let Some(vi) = self.cat.enum_(opid).variant(op) else {
             return;
         };
+        // The receiver is evaluated first, then the argument; the change
+        // applies to the array as it is after the argument ran.
+        if let Some((inner, index)) = self.nested_index(recv) {
+            let Some(mut n) = self.nested_target(inner, index, &mut []) else {
+                return;
+            };
+            let mut m = self.mark();
+            let (v, vt) = self.expr(args[0].value, None);
+            self.settle_nested(&mut m, &mut n);
+            let target_ty = n.last_ty();
+            self.check_element(op, target_ty, vt, self.span_of(args[0].value));
+            let (place, rows) = self.nested_open(&n);
+            let lit = self.b.literal(opid, vi);
+            let v = self.one_element(op, target_ty, v);
+            self.modify_place(&place, lit, v);
+            self.nested_close(rows);
+            return;
+        }
+        let Some(mut place) = self.place(recv) else {
+            return;
+        };
+        let mut m = self.mark();
+        let (v, vt) = self.expr(args[0].value, None);
+        self.settle_place(&mut m, &mut place);
+        self.check_element(op, place.ty, vt, self.span_of(args[0].value));
         let lit = self.b.literal(opid, vi);
+        let v = self.one_element(op, place.ty, v);
         self.modify_place(&place, lit, v);
-        if let Some((inner, _)) = nested {
-            self.write_back(inner, &place);
+    }
+
+    /// `Append To Array` and `Remove From Array By Value` take an array
+    /// argument as its elements: an array pushed onto an array of arrays
+    /// is wrapped, so it is one element, as `Vec::push` adds one.
+    /// `push` and `remove` take one element of the array's type, as
+    /// `Vec::push` does: `nums.push("ten")` on an `Array<Number>` is E0313.
+    fn check_element(&mut self, op: &str, arr_ty: Type, vt: Type, span: Span) {
+        if op != "RemoveFromArrayByIndex" && arr_ty.depth >= 1 {
+            self.check_assign(arr_ty.elem(), vt, span);
+        }
+    }
+
+    /// `a.with(row)` / `a.without(row)` on an array of arrays: the row is
+    /// one element (as `one_element` makes it for `push` and `remove`).
+    fn one_element_arg(&mut self, e: ExprId, arr_ty: Type) -> ExprId {
+        if arr_ty.depth < 2 {
+            return e;
+        }
+        let Expr::Value(f, args) = self.b.get(e).clone() else {
+            return e;
+        };
+        let [a, v] = args[..] else {
+            return e;
+        };
+        let wrapped = self.b.value(self.sp.array, &[v]);
+        self.b.value(f, &[a, wrapped])
+    }
+
+    pub(crate) fn one_element(&mut self, op: &str, arr_ty: Type, v: ExprId) -> ExprId {
+        if op != "RemoveFromArrayByIndex" && arr_ty.depth >= 2 {
+            self.b.value(self.sp.array, &[v])
+        } else {
+            v
         }
     }
 }
 
+impl Lowerer<'_> {
+    /// [`Self::settle`] for every argument lowered so far.
+    fn settle_slots(
+        &mut self,
+        m: &mut super::order::Mark,
+        slots: &mut [Option<(ExprId, Type)>],
+        extra: &mut [(ExprId, Type)],
+    ) {
+        for v in slots.iter_mut().flatten() {
+            v.0 = self.settle(m, v.0, v.1);
+        }
+        self.settle_all(m, extra);
+    }
+}
+
 /// True for actions whose arguments the game may re-evaluate after the
-/// action ran (HUDs, in-world text, effects, beams, chase/start actions).
+/// action ran (HUDs, in-world text, effects, beams, chase/start actions),
+/// and `wait_until`, whose condition it evaluates until it holds.
 fn reevaluates(f: &overrust_catalog::Func) -> bool {
-    f.reevaluates()
+    f.reevaluates() || f.ident == "wait_until"
 }
 
 /// True if `s` is an `if` whose every branch is a single expression and
 /// which has a final `else`, so it can be used as a value.
-fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
+pub(crate) fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
     use overrust_syntax::ast::{Else, StmtKind};
     let single = |b: &overrust_syntax::ast::Block| matches!(b.stmts.as_slice(), [x] if matches!(x.kind, StmtKind::Expr(_)));
     match &s.kind {

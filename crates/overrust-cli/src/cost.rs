@@ -67,7 +67,7 @@ pub fn report(
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
     if d.has_errors() {
-        return Err("the compiled program could not be read back".into());
+        return Err(crate::unreadable(&d));
     }
     let fits = sources.len() == p.rules.len()
         && sources.iter().zip(&p.rules).all(|((n, _), r)| *n == r.name);
@@ -403,7 +403,8 @@ fn entry_positions(stmts: &[Stmt], id: overrust_catalog::ActionId) -> Vec<usize>
     fn go(stmts: &[Stmt], id: overrust_catalog::ActionId, at: &mut usize, out: &mut Vec<usize>) {
         for s in stmts {
             match s {
-                Stmt::Action { disabled: true, .. } => {}
+                // A disabled action has its place in the profile.
+                Stmt::Action { disabled: true, .. } => *at += 1,
                 Stmt::Action { id: a, .. } => {
                     if *a == id {
                         out.push(*at);
@@ -464,7 +465,9 @@ fn entry_labels(p: &Program, stmts: &[Stmt]) -> Vec<String> {
         let c = catalog();
         for s in stmts {
             match s {
-                Stmt::Action { disabled: true, .. } => {}
+                Stmt::Action {
+                    disabled: true, id, ..
+                } => out.push(format!("disabled {}", c.action(*id).wname)),
                 Stmt::Action { id, args, .. } => {
                     let a: Vec<String> = args.iter().map(|&x| text(p, x)).collect();
                     out.push(format!("{}({})", c.action(*id).wname, a.join(", ")));

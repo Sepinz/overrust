@@ -1,0 +1,343 @@
+//! Evaluation order across inlined calls.
+//!
+//! An expression becomes one Workshop value, evaluated when the action that
+//! holds it runs. An inlined function with statements puts them before that
+//! action, so without care they run before every operand of the
+//! expression, and on every branch of `&&`, `||`, `if` and `match`. OverRust
+//! evaluates as Rust does: left to right, and a branch only when it is
+//! taken. Two tools keep it so:
+//!
+//! * [`Lowerer::settle`]: after a later operand emitted statements, an
+//!   earlier operand they could change is computed into a local *before*
+//!   them, where Rust would have evaluated it.
+//! * [`Lowerer::branch_value`]: a conditional value whose branches emitted
+//!   statements becomes an `If` statement that computes it into a local, so
+//!   each branch's statements run only when the branch is taken.
+//!
+//! Neither changes an expression whose operands emit no statements, which
+//! is almost every expression: the output stays as it was.
+
+use super::{Lowerer, VIRTUAL_BASE};
+use crate::types::Type;
+use overrust_catalog::{Tags, catalog};
+use overrust_workshop::{Expr, ExprId, Stmt, VarIdx, VarScope};
+
+/// Where the current block stood before an operand was lowered.
+#[derive(Clone, Copy)]
+pub(crate) struct Mark {
+    len: usize,
+    pos: u32,
+}
+
+/// What a run of statements may change.
+#[derive(Default)]
+struct Effects {
+    /// Variables written (a player variable for any player).
+    vars: Vec<(VarScope, VarIdx)>,
+    /// Game state may change: any action that writes no variable.
+    world: bool,
+    /// Anything may change: other rules run during a wait, and a
+    /// subroutine may write any variable.
+    all: bool,
+}
+
+impl Effects {
+    fn of(
+        sp: &overrust_workshop::Special,
+        b: &overrust_workshop::build::Builder,
+        stmts: &[Stmt],
+    ) -> Effects {
+        let mut fx = Effects::default();
+        fx.scan(sp, b, stmts);
+        fx
+    }
+
+    fn scan(
+        &mut self,
+        sp: &overrust_workshop::Special,
+        b: &overrust_workshop::build::Builder,
+        stmts: &[Stmt],
+    ) {
+        let wait_until = catalog().action_by_ident("wait_until");
+        for s in stmts {
+            match s {
+                Stmt::Action { id, args, .. } => {
+                    if *id == sp.wait
+                        || Some(*id) == wait_until
+                        || *id == sp.call_subroutine
+                        || *id == sp.start_rule
+                    {
+                        self.all = true;
+                    }
+                    // An inlined body's own loops: they cannot leave it.
+                    if *id == sp.r#break || *id == sp.r#continue {
+                        continue;
+                    }
+                    let mut wrote = false;
+                    for &a in args.iter() {
+                        if let Expr::VarRef(scope, v) = b.get(a) {
+                            self.vars.push((*scope, *v));
+                            wrote = true;
+                        }
+                    }
+                    if !wrote {
+                        self.world = true;
+                    }
+                }
+                Stmt::If {
+                    then, elifs, els, ..
+                } => {
+                    self.scan(sp, b, then);
+                    for (_, body) in elifs {
+                        self.scan(sp, b, body);
+                    }
+                    if let Some(body) = els {
+                        self.scan(sp, b, body);
+                    }
+                }
+                Stmt::While { body, .. } => self.scan(sp, b, body),
+                Stmt::For {
+                    player, var, body, ..
+                } => {
+                    let scope = if player.is_some() {
+                        VarScope::Player
+                    } else {
+                        VarScope::Global
+                    };
+                    self.vars.push((scope, *var));
+                    self.scan(sp, b, body);
+                }
+            }
+        }
+    }
+
+    /// Only locals are written: nothing outside the statements can tell
+    /// whether they ran.
+    fn local_only(&self) -> bool {
+        !self.world && !self.all && self.vars.iter().all(|(_, v)| v.0 >= VIRTUAL_BASE)
+    }
+
+    fn var(&self, scope: VarScope, v: VarIdx) -> bool {
+        // A local is written only where it is named; nothing else can
+        // reach it.
+        (v.0 < VIRTUAL_BASE && self.all) || self.vars.contains(&(scope, v))
+    }
+}
+
+impl Lowerer<'_> {
+    /// Marks the current block before a later operand is lowered.
+    pub(crate) fn mark(&self) -> Mark {
+        Mark {
+            len: self.blocks.last().map_or(0, Vec::len),
+            pos: self.pos,
+        }
+    }
+
+    /// The statements emitted into the current block since `m`.
+    fn since(&self, m: &Mark) -> &[Stmt] {
+        self.blocks.last().map_or(&[], |b| &b[m.len.min(b.len())..])
+    }
+
+    /// `e` as it was at `m`: if the statements emitted since could change
+    /// it, it is computed into a local just before them.
+    pub(crate) fn settle(&mut self, m: &mut Mark, e: ExprId, ty: Type) -> ExprId {
+        if self.live_args > 0 || self.since(m).is_empty() {
+            return e;
+        }
+        let fx = Effects::of(self.sp, &self.b, self.since(m));
+        if !self.changed_by(e, &fx) {
+            return e;
+        }
+        let n = self.int.intern("_t");
+        let l = self.new_local(n, ty);
+        // Live from where the value is taken, over the statements after it.
+        self.locals[l as usize].start = m.pos;
+        self.write_local(l, e);
+        if let Some(block) = self.blocks.last_mut()
+            && let Some(w) = block.pop()
+        {
+            block.insert(m.len, w);
+        }
+        m.len += 1;
+        self.read_local(l)
+    }
+
+    /// [`Self::settle`] for each value.
+    pub(crate) fn settle_all(&mut self, m: &mut Mark, vals: &mut [(ExprId, Type)]) {
+        for v in vals.iter_mut() {
+            v.0 = self.settle(m, v.0, v.1);
+        }
+    }
+
+    /// Could running statements with effects `fx` change the value of `e`?
+    fn changed_by(&self, e: ExprId, fx: &Effects) -> bool {
+        match self.b.get(e) {
+            Expr::Num(_)
+            | Expr::Literal(..)
+            | Expr::Text(_)
+            | Expr::VarRef(..)
+            | Expr::SubRef(_) => false,
+            Expr::Global(v) => fx.var(VarScope::Global, *v),
+            Expr::Player(p, v) => fx.var(VarScope::Player, *v) || self.changed_by(*p, fx),
+            Expr::Value(v, args) => {
+                let f = catalog().value(*v);
+                // Values of arguments only, and the event player, which
+                // stays the same for the whole run of the rule.
+                let pure = (f.tags.has(Tags::CONST) && !f.tags.has(Tags::CTX))
+                    || *v == self.sp.event_player;
+                (!pure && (fx.world || fx.all)) || args.iter().any(|&a| self.changed_by(a, fx))
+            }
+        }
+    }
+
+    /// True if running `stmts` changes nothing but locals of their own, so
+    /// that running them when Rust would not is unobservable.
+    pub(crate) fn local_only(&self, stmts: &[Stmt]) -> bool {
+        Effects::of(self.sp, &self.b, stmts).local_only()
+    }
+
+    /// Puts statements taken by [`Self::take_since`] back, unchanged.
+    pub(crate) fn restore(&mut self, stmts: Vec<Stmt>) {
+        if let Some(b) = self.blocks.last_mut() {
+            b.extend(stmts);
+        }
+    }
+
+    /// Takes the statements emitted since `m` out of the current block.
+    pub(crate) fn take_since(&mut self, m: &Mark) -> Vec<Stmt> {
+        match self.blocks.last_mut() {
+            Some(b) if m.len < b.len() => b.split_off(m.len),
+            _ => Vec::new(),
+        }
+    }
+
+    /// A conditional value: `branches` are (condition, statements, value)
+    /// tried in order, `default` the value when none holds. When no branch
+    /// has statements this is the `If-Then-Else` value the Workshop
+    /// evaluates; otherwise an `If` statement, emitted at `m`, computes the
+    /// value into a local, so each branch's statements run only when it is
+    /// taken.
+    pub(crate) fn branch_value(
+        &mut self,
+        m: Mark,
+        branches: Vec<(ExprId, Vec<Stmt>, ExprId)>,
+        default: (Vec<Stmt>, ExprId),
+        ty: Type,
+    ) -> ExprId {
+        // Statements that change only their own locals can all run, as
+        // they did before this was ordered: the value is the same, and so
+        // is the output for programs it does not concern.
+        let plain = branches.iter().all(|b| self.local_only(&b.1)) && self.local_only(&default.0);
+        if plain {
+            let (rest, last) = default;
+            let mut vals = Vec::with_capacity(branches.len());
+            for (c, stmts, v) in branches {
+                self.restore(stmts);
+                vals.push((c, v));
+            }
+            self.restore(rest);
+            let ite = self.sp.if_then_else;
+            let mut acc = last;
+            for (c, v) in vals.into_iter().rev() {
+                acc = self.b.value(ite, &[c, v, acc]);
+            }
+            return acc;
+        }
+        let n = self.int.intern("_t");
+        let l = self.new_local(n, ty);
+        self.locals[l as usize].start = m.pos;
+        let mut arms = Vec::with_capacity(branches.len());
+        for (c, mut body, v) in branches {
+            body.push(self.store(l, v));
+            arms.push((c, body));
+        }
+        let (mut els, v) = default;
+        els.push(self.store(l, v));
+        let mut arms = arms.into_iter();
+        let (cond, then) = arms.next().expect("a conditional value has a branch");
+        self.emit(Stmt::If {
+            cond,
+            then,
+            elifs: arms.collect(),
+            els: Some(els),
+        });
+        self.read_local(l)
+    }
+
+    /// The statement writing `v` to local `l`, not emitted.
+    fn store(&mut self, l: u32, v: ExprId) -> Stmt {
+        self.write_local(l, v);
+        self.blocks
+            .last_mut()
+            .and_then(Vec::pop)
+            .expect("write_local emits into the current block")
+    }
+}
+
+/// How many times evaluating `e` may read the name `sym`: each mention
+/// once, and a mention inside a closure, which runs once per element, as
+/// many (2). Shadowing is not considered, so this may count too many.
+pub(crate) fn reads_of(
+    ast: &overrust_syntax::ast::Ast,
+    e: overrust_syntax::ast::ExprId,
+    sym: overrust_syntax::Sym,
+) -> usize {
+    use overrust_syntax::ast::ExprKind as K;
+    let r = |x| reads_of(ast, x, sym);
+    let args = |a: &[overrust_syntax::ast::Arg]| a.iter().map(|a| r(a.value)).sum::<usize>();
+    match &ast.expr(e).kind {
+        K::Name(i) => usize::from(i.sym == sym),
+        K::Path(segs) => usize::from(segs.first().is_some_and(|i| i.sym == sym)),
+        K::Num(_) | K::Str(_) | K::Bool(_) | K::Null | K::Error => 0,
+        K::Call { callee, args: a } => r(*callee) + args(a),
+        K::MethodCall { recv, args: a, .. } => r(*recv) + args(a),
+        K::Macro { args: a, .. } => args(a),
+        K::Field { base, .. } => r(*base),
+        K::Index { base, index } => r(*base) + r(*index),
+        K::Unary { expr, .. } | K::Paren(expr) | K::Cast { expr, .. } => r(*expr),
+        K::Binary { lhs, rhs, .. } => r(*lhs) + r(*rhs),
+        K::Range { lo, hi, .. } => r(*lo) + r(*hi),
+        K::Array(xs) => xs.iter().map(|&x| r(x)).sum(),
+        K::If { cond, then, els } => r(*cond) + r(*then) + r(*els),
+        K::Match { scrutinee, arms } => {
+            r(*scrutinee)
+                + arms
+                    .iter()
+                    .map(|a| a.patterns.iter().map(|&p| r(p)).sum::<usize>() + r(a.value))
+                    .sum::<usize>()
+        }
+        K::Lambda { body, .. } => 2 * r(*body),
+    }
+}
+
+/// [`reads_of`] for a function body: its statements' expressions.
+pub(crate) fn reads_in_block(
+    ast: &overrust_syntax::ast::Ast,
+    b: &overrust_syntax::ast::Block,
+    sym: overrust_syntax::Sym,
+) -> usize {
+    b.stmts.iter().map(|s| reads_in_stmt(ast, s, sym)).sum()
+}
+
+fn reads_in_stmt(
+    ast: &overrust_syntax::ast::Ast,
+    s: &overrust_syntax::ast::Stmt,
+    sym: overrust_syntax::Sym,
+) -> usize {
+    use overrust_syntax::ast::{Else, StmtKind};
+    match &s.kind {
+        StmtKind::Expr(e) | StmtKind::Return(Some(e)) => reads_of(ast, *e, sym),
+        StmtKind::If { cond, then, els } => {
+            reads_of(ast, *cond, sym)
+                + reads_in_block(ast, then, sym)
+                + match els {
+                    Some(Else::Block(b)) => reads_in_block(ast, b, sym),
+                    Some(Else::If(s)) => reads_in_stmt(ast, s, sym),
+                    None => 0,
+                }
+        }
+        // Expression functions hold no other statements; count them as
+        // many reads so that a caller stays cautious.
+        _ => 2,
+    }
+}

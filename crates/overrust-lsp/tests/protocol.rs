@@ -707,6 +707,41 @@ fn an_oversized_message_is_skipped() {
     assert_eq!(msgs[0].at(&["error", "code"]).as_f64(), Some(-32700.0));
 }
 
+/// A header line without end, or not UTF-8, costs no memory and does not
+/// end the session: it is a header the server does not know.
+#[test]
+fn odd_header_lines_are_ignored() {
+    let ping = obj([
+        ("jsonrpc", "2.0".into()),
+        ("id", 7u32.into()),
+        ("method", "shutdown".into()),
+    ]);
+    let mut input = b"X-Odd: \xff\xfe\r\n".to_vec();
+    input.extend_from_slice(b"X-Long: ");
+    input.resize(input.len() + (8 << 20), b'x');
+    input.extend_from_slice(b"\r\n");
+    input.extend_from_slice(frame(&ping).as_bytes());
+    let mut out = Vec::new();
+    overrust_lsp::run(input.as_slice(), &mut out).unwrap();
+    let msgs = messages(&out);
+    assert_eq!(msgs.len(), 1, "{msgs:?}");
+    assert_eq!(msgs[0].get("id").as_f64(), Some(7.0));
+}
+
+#[test]
+fn a_long_line_is_read_whole_but_kept_short() {
+    use overrust_lsp::server::read_line_capped;
+    let mut r = std::io::BufReader::with_capacity(16, &b"abcdefghijklmnopqrstuvwxyz\nrest"[..]);
+    let mut buf = Vec::new();
+    assert_eq!(read_line_capped(&mut r, &mut buf, 5).unwrap(), 27);
+    assert_eq!(buf, b"abcde");
+    buf.clear();
+    assert_eq!(read_line_capped(&mut r, &mut buf, 5).unwrap(), 4);
+    assert_eq!(buf, b"rest");
+    buf.clear();
+    assert_eq!(read_line_capped(&mut r, &mut buf, 5).unwrap(), 0);
+}
+
 /// The text a range covers, for UTF-16 positions.
 fn covered<'a>(text: &'a str, range: &Json) -> &'a str {
     let at = |p: &Json| {

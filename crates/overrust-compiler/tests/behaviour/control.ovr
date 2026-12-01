@@ -1,0 +1,112 @@
+//! `continue` and `break` nested in branches, run in the simulator in every
+//! optimisation mode (tests/simulate.rs). OverRust never emits a Workshop
+//! `Continue`: the statements after a branch that continues move into the
+//! paths that fall through (lower/cont.rs). Each check is what Rust
+//! computes, worked out by hand.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global g: Number = 0;
+global n: Number = 0;
+global c: Number = 0;
+
+const EXPECTED: Number = 5;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+rule "Control flow" {
+    wait(0.016);
+
+    // c = 0: g = 1, then the tail: 101. c = 1 continues. c = 2: 111, 211.
+    g = 0;
+    c = 0;
+    while c < 3 {
+        match c {
+            0 => {
+                g += 1;
+            }
+            _ => {
+                if c == 1 {
+                    c += 1;
+                    continue;
+                }
+                g += 10;
+            }
+        }
+        g += 100;
+        c += 1;
+    }
+    check(g == 211, "continue in an if in a match arm");
+
+    // i = 0: 10. i = 1 and 3 continue. i = 2: 11, 21.
+    n = 0;
+    for i in 0..4 {
+        if i > 0 {
+            if i == 1 || i == 3 {
+                continue;
+            }
+            n += 1;
+        }
+        n += 10;
+    }
+    check(n == 21, "continue in an if in an if");
+
+    // i = 0 and 1 count; i = 2 continues three ifs deep.
+    n = 0;
+    for i in 0..3 {
+        if i < 5 {
+            if i != 1 {
+                if i == 2 {
+                    continue;
+                }
+            }
+        }
+        n += 1;
+    }
+    check(n == 2, "continue three ifs deep");
+
+    // The else branch continues on one path and falls through on the other.
+    n = 0;
+    for i in 0..4 {
+        if i == 0 {
+            n += 1;
+        } else {
+            if i == 2 {
+                continue;
+            }
+            n += 2;
+        }
+        n += 100;
+    }
+    check(n == 305, "continue in an if in an else");
+
+    c = 0;
+    loop {
+        match c {
+            3 => {
+                if c > 0 {
+                    break;
+                }
+            }
+            _ => {}
+        }
+        c += 1;
+    }
+    check(c == 3, "break in an if in a match arm");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

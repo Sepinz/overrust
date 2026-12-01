@@ -10,7 +10,7 @@ pub fn report(text: &str, seconds: f64) -> Result<String, String> {
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
     if d.has_errors() {
-        return Err("the compiled program could not be read back".into());
+        return Err(crate::unreadable(&d));
     }
     let cfg = Config {
         ticks: (seconds / TICK).round().clamp(1.0, 1e7) as u32,

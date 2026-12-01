@@ -1,0 +1,41 @@
+global g: Number = 0;
+
+fn zero(x: Number) -> Number {
+    x - x
+}
+
+fn once(x: Number) -> Number {
+    x + 1
+}
+
+fn bump() -> Number {
+    g += 1;
+    g
+}
+
+rule "Random read twice in a condition" when zero(random_real(0, 10)) == 0 {
+    g = 1;
+}
+
+rule "Random read once in a condition is fine" when once(random_real(0, 10)) > 0 {
+    g = 2;
+}
+
+rule "Statements in a condition" when bump() > 0 {
+    g = 3;
+}
+
+global arr: Array<Number> = [];
+global other: Array<Number> = [];
+
+fn has(a: Array<Number>, x: Number) -> Bool {
+    a.any(|y| y == x)
+}
+
+rule "A closure's element passed to a function with its own closure" {
+    g = arr.filter(|x| has(other, x)).len();
+}
+
+rule "A closure's element in a function without one is fine" {
+    g = arr.filter(|x| once(x) > 2).len();
+}

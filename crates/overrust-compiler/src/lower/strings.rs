@@ -56,12 +56,18 @@ impl<'a> Lowerer<'a> {
         };
         let fmt: Vec<char> = self.name(s).chars().collect();
         let at = SpansIn::new(self.sm.snippet(fmt_span), &fmt, fmt_span);
-        let mut lowered: Vec<Option<ExprId>> = Vec::new();
+        let mut done: Vec<(ExprId, Type)> = Vec::new();
         for a in &args[1..] {
-            let (e, _) = self.expr(a.value, None);
-            lowered.push(Some(e));
+            let mut m = self.mark();
+            let e = self.expr(a.value, None);
+            self.settle_all(&mut m, &mut done);
+            done.push(e);
         }
+        let tys: Vec<Type> = done.iter().map(|d| d.1).collect();
+        let lowered: Vec<Option<ExprId>> = done.into_iter().map(|d| Some(d.0)).collect();
         let mut used = vec![false; lowered.len()];
+        // Which argument each `Piece::Arg` shows, to evaluate it once.
+        let mut shows: Vec<(usize, usize)> = Vec::new();
         let mut pieces = Vec::new();
         let mut buf = String::new();
         let mut next = 0usize;
@@ -120,6 +126,7 @@ impl<'a> Lowerer<'a> {
                         match lowered.get(i).copied().flatten() {
                             Some(e) => {
                                 used[i] = true;
+                                shows.push((pieces.len(), i));
                                 pieces.push(Piece::Arg(e));
                             }
                             // An argument that failed to lower was reported.
@@ -163,6 +170,23 @@ impl<'a> Lowerer<'a> {
             if !u {
                 let sp = self.span_of(args[i + 1].value);
                 self.err("E0435", "argument never used in format string", sp);
+            }
+        }
+        // An argument shown twice (`{0} {0}`) is one evaluation: a random
+        // one is drawn once, into a temporary, as Rust evaluates it once.
+        for i in 0..lowered.len() {
+            let at: Vec<usize> = shows.iter().filter(|s| s.1 == i).map(|s| s.0).collect();
+            if at.len() > 1
+                && let Some(e) = lowered[i]
+                && crate::opt::nondeterministic(&self.b, e)
+            {
+                let n = self.int.intern("_arg");
+                let l = self.new_local(n, tys[i]);
+                self.write_local(l, e);
+                let t = self.read_local(l);
+                for k in at {
+                    pieces[k] = Piece::Arg(t);
+                }
             }
         }
         let mut flat = Vec::new();
@@ -228,7 +252,47 @@ pub fn build_string(b: &mut Builder, pieces: Vec<Piece>) -> ExprId {
             (_, p) => merged.push(p),
         }
     }
+    let merged = escape_placeholders(b, merged);
     build_chunk(b, merged)
+}
+
+/// Text that reads `{0}`, `{1}` or `{2}` would be a placeholder of the
+/// Custom String it lands in (check Q4: `[{0}]` shows `[0]`). Its `{`
+/// becomes an argument holding `Custom String("{")`, which is text.
+fn escape_placeholders(b: &mut Builder, pieces: Vec<Piece>) -> Vec<Piece> {
+    let is_placeholder = |c: &[char], i: usize| {
+        c[i] == '{' && matches!(c.get(i + 1), Some('0'..='2')) && c.get(i + 2) == Some(&'}')
+    };
+    let mut out = Vec::with_capacity(pieces.len());
+    for p in pieces {
+        let Piece::Text(t) = p else {
+            out.push(p);
+            continue;
+        };
+        let c: Vec<char> = t.chars().collect();
+        if !(0..c.len()).any(|i| is_placeholder(&c, i)) {
+            out.push(Piece::Text(t));
+            continue;
+        }
+        let mut buf = String::new();
+        for i in 0..c.len() {
+            if is_placeholder(&c, i) {
+                if !buf.is_empty() {
+                    out.push(Piece::Text(std::mem::take(&mut buf)));
+                }
+                let brace = b.text("{");
+                let null = b.null();
+                let cs = b.sp.custom_string;
+                out.push(Piece::Arg(b.value(cs, &[brace, null, null, null])));
+            } else {
+                buf.push(c[i]);
+            }
+        }
+        if !buf.is_empty() {
+            out.push(Piece::Text(buf));
+        }
+    }
+    out
 }
 
 fn build_chunk(b: &mut Builder, pieces: Vec<Piece>) -> ExprId {

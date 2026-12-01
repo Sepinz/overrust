@@ -19,6 +19,14 @@ use crate::source::Span;
 const MAX_DEPTH: u32 = 256;
 /// Syntax errors reported per file before the rest are suppressed.
 const MAX_ERRORS: u32 = 50;
+/// Input limits (E0118). Each is far past what a mode can use, since the
+/// Workshop holds 32,768 elements; they keep pathological input from taking
+/// minutes or gigabytes. What is over a limit is dropped after the error.
+const MAX_STRING_CHARS: usize = 65_536;
+/// Elements of one array literal, and arguments of one call.
+const MAX_LIST: usize = 10_000;
+/// Bytes of one name.
+const MAX_NAME: u32 = 1_024;
 
 pub struct Parser<'a> {
     src: &'a str,
@@ -101,7 +109,23 @@ impl<'a> Parser<'a> {
         if t.kind != Tok::Eof {
             self.pos += 1;
         }
+        if t.kind == Tok::Ident && t.span.hi - t.span.lo > MAX_NAME {
+            let n = t.span.hi - t.span.lo;
+            self.diags.push(Diagnostic::error(
+                "E0118",
+                format!("this name is {n} bytes long, over the limit of {MAX_NAME}"),
+                t.span,
+            ));
+        }
         t
+    }
+
+    /// E0118 at `span`: `what` is over an input limit.
+    fn too_large(&mut self, what: String, span: Span) {
+        self.diags
+            .push(Diagnostic::error("E0118", what, span).with_note(
+                "the Workshop holds at most 32768 elements, so no mode needs this much",
+            ));
     }
     #[inline]
     fn eat(&mut self, k: Tok) -> bool {
@@ -1139,8 +1163,14 @@ impl<'a> Parser<'a> {
             } else {
                 None
             };
+            let at = self.span();
             let value = self.parse_expr();
-            args.push(Arg { name, value });
+            if args.len() == MAX_LIST {
+                self.too_large(format!("this call has more than {MAX_LIST} arguments"), at);
+            }
+            if args.len() <= MAX_LIST {
+                args.push(Arg { name, value });
+            }
             if !self.eat(Tok::Comma) {
                 break;
             }
@@ -1176,7 +1206,18 @@ impl<'a> Parser<'a> {
                         .with_help("valid escapes are \\n \\t \\r \\\\ \\\" \\0 \\u{XXXX}"),
                     );
                 }
-                let sym = self.intern(&s);
+                let n = s.chars().count();
+                let sym = if n > MAX_STRING_CHARS {
+                    self.too_large(
+                        format!(
+                            "this string has {n} characters, over the limit of {MAX_STRING_CHARS}"
+                        ),
+                        t.span,
+                    );
+                    self.intern("")
+                } else {
+                    self.intern(&s)
+                };
                 self.alloc(ExprKind::Str(sym), t.span)
             }
             Tok::KwTrue | Tok::KwFalse => {
@@ -1223,7 +1264,14 @@ impl<'a> Parser<'a> {
                 self.bump();
                 let mut elems = Vec::new();
                 while !matches!(self.peek(), Tok::RBracket | Tok::Eof) {
-                    elems.push(self.parse_expr());
+                    let at = self.span();
+                    let e = self.parse_expr();
+                    if elems.len() < MAX_LIST {
+                        elems.push(e);
+                    } else if elems.len() == MAX_LIST {
+                        self.too_large(format!("this array has more than {MAX_LIST} elements"), at);
+                        elems.push(e);
+                    }
                     if !self.eat(Tok::Comma) {
                         break;
                     }
@@ -1481,6 +1529,24 @@ mod tests {
         let src = format!("const X = {}1{};", "(".repeat(100_000), ")".repeat(100_000));
         let (_, _, d) = parse(&src);
         assert!(d.list.iter().any(|d| d.code == "E0104"));
+    }
+
+    #[test]
+    fn input_limits_are_errors_not_hangs() {
+        let codes = |src: &str| -> Vec<&'static str> {
+            let (_, _, d) = parse(src);
+            d.list.iter().map(|x| x.code).collect()
+        };
+        let long = format!("const S = \"{}\";", "x".repeat(MAX_STRING_CHARS + 1));
+        assert_eq!(codes(&long), ["E0118"]);
+        let fits = format!("const S = \"{}\";", "x".repeat(MAX_STRING_CHARS));
+        assert!(codes(&fits).is_empty());
+        let arr = format!("const A = [{}];", vec!["1"; MAX_LIST + 5].join(", "));
+        assert_eq!(codes(&arr), ["E0118"]);
+        let call = format!("const A = f({});", vec!["1"; MAX_LIST + 5].join(", "));
+        assert_eq!(codes(&call), ["E0118"]);
+        let name = format!("const {} = 1;", "n".repeat(MAX_NAME as usize + 1));
+        assert_eq!(codes(&name), ["E0118"]);
     }
 
     #[test]
