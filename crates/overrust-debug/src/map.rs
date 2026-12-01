@@ -1,0 +1,348 @@
+//! Where each action the simulator runs comes from in the source.
+//!
+//! The simulator runs the compiled Workshop text, read back. Each of its
+//! actions has an origin in that text; the origin's output line has a
+//! chain of source frames (the statement, then each call it was inlined
+//! into) in the compilation's source map. [`DebugMap`] resolves every
+//! action of every action list once, interning the chains, and indexes
+//! them by source line for breakpoints.
+
+use overrust_compiler::Compilation;
+use overrust_compiler::debuginfo::DebugInfo;
+use overrust_compiler::srcmap::{LineIndex, SourceLines};
+use overrust_syntax::SourceMap;
+use overrust_workshop::Program;
+use overrust_workshop::sim::debug::{ActionList, EntryKind, layout};
+use std::collections::{HashMap, HashSet};
+
+/// An action on a line: its list, its entry, and the index of the line's
+/// frame in the action's chain, counted from the outermost.
+pub type LineAction = (u32, u32, u32);
+
+/// A source position of an action: one frame of its inline chain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Loc {
+    /// Index into [`DebugMap::files`].
+    pub file: u32,
+    /// 1-based line and column.
+    pub line: u32,
+    pub column: u32,
+    /// The compiled program's origin (index into `Compilation::origins`),
+    /// `u32::MAX` when there is none (a Workshop file debugged as it is).
+    pub origin: u32,
+    /// The function or rule it is in (index into [`DebugMap::names`]).
+    pub item: u32,
+}
+
+/// No chain: an action with no source (a generated rule's).
+pub const NO_CHAIN: u32 = u32::MAX;
+
+/// The source of every action of a simulated program.
+pub struct DebugMap {
+    /// Source files, as the compiler opened them.
+    pub files: Vec<String>,
+    /// The text of each file (for listings).
+    pub texts: Vec<String>,
+    /// Names of functions and rules, for frames.
+    pub names: Vec<String>,
+    /// Interned chains of frames, innermost first.
+    chains: Vec<Vec<Loc>>,
+    /// Chain of each action: `at[list][entry]`.
+    at: Vec<Vec<u32>>,
+    /// The simulator's action lists.
+    pub lists: Vec<ActionList>,
+    /// Actions on each (file, line): (list, entry, the frame's index in
+    /// its chain counted from the outermost).
+    by_line: HashMap<(u32, u32), Vec<LineAction>>,
+    /// Name of each rule of the simulated program.
+    pub rules: Vec<String>,
+    /// The compiler's debug information, when the source is OverRust.
+    pub debug: Option<DebugInfo>,
+    /// (file, line) of each `continue`. The compiler emits no action for
+    /// one: it moves what follows the `if` into the branches that go on.
+    continues: HashSet<(u32, u32)>,
+}
+
+impl DebugMap {
+    /// The map of a compiled program. `prog` is its output read back, as
+    /// the simulator runs it.
+    pub fn new(c: &Compilation, sm: &SourceMap, prog: &Program) -> DebugMap {
+        let text = c.output.as_deref().unwrap_or("");
+        let lines = SourceLines::new(c, sm);
+        let index = LineIndex::new(text);
+        let mut b = Builder::default();
+        for (_, f) in sm.files() {
+            b.file(&f.name, &f.text);
+        }
+        let debug = c.debug.clone();
+        let lists = layout(prog);
+        let mut at = Vec::with_capacity(lists.len());
+        for list in &lists {
+            let mut row = Vec::with_capacity(list.srcs.len());
+            for &src in &list.srcs {
+                let Some(o) = prog.origin_of(src) else {
+                    row.push(NO_CHAIN);
+                    continue;
+                };
+                let chain: Vec<Loc> = lines
+                    .chain_origins(index.line(o.span.lo))
+                    .into_iter()
+                    .map(|(f, origin)| {
+                        let item = c
+                            .origins
+                            .get(origin)
+                            .and_then(|o| debug.as_ref()?.item_at(o.span.lo))
+                            .unwrap_or_else(|| rule_name(prog, list.rule));
+                        Loc {
+                            file: b.file_id(&f.file),
+                            line: f.line,
+                            column: f.column,
+                            origin: origin as u32,
+                            item: b.name(item),
+                        }
+                    })
+                    .collect();
+                row.push(b.chain(chain));
+            }
+            at.push(row);
+        }
+        let continues = debug
+            .iter()
+            .flat_map(|d| &d.continues)
+            .filter_map(|span| {
+                let f = sm.file(sm.lookup(span.lo)?);
+                let (line, _) = f.line_col(span.lo - f.base);
+                Some((b.file_id(&f.name), line as u32 + 1))
+            })
+            .collect();
+        DebugMap {
+            continues,
+            ..b.finish(lists, at, prog, debug)
+        }
+    }
+
+    /// The map of a Workshop program debugged as it is: each action's
+    /// source is its own line of `text`.
+    pub fn workshop(path: &str, text: &str, prog: &Program) -> DebugMap {
+        let index = LineIndex::new(text);
+        let starts: Vec<usize> = std::iter::once(0)
+            .chain(text.match_indices('\n').map(|(i, _)| i + 1))
+            .collect();
+        let mut b = Builder::default();
+        b.file(path, text);
+        let lists = layout(prog);
+        let mut at = Vec::with_capacity(lists.len());
+        for list in &lists {
+            let name = b.name(rule_name(prog, list.rule));
+            let row = list
+                .srcs
+                .iter()
+                .map(|&src| {
+                    let Some(o) = prog.origin_of(src) else {
+                        return NO_CHAIN;
+                    };
+                    let line = index.line(o.span.lo);
+                    let start = starts.get(line as usize).copied().unwrap_or(0);
+                    let column = text
+                        .get(start..o.span.lo as usize)
+                        .map_or(1, |s| s.chars().count() + 1);
+                    b.chain(vec![Loc {
+                        file: 0,
+                        line: line + 1,
+                        column: column as u32,
+                        origin: u32::MAX,
+                        item: name,
+                    }])
+                })
+                .collect();
+            at.push(row);
+        }
+        b.finish(lists, at, prog, None)
+    }
+
+    /// The chain of an action, innermost first (empty: no source).
+    pub fn chain(&self, list: usize, entry: usize) -> &[Loc] {
+        match self.at.get(list).and_then(|r| r.get(entry)) {
+            Some(&c) if c != NO_CHAIN => &self.chains[c as usize],
+            _ => &[],
+        }
+    }
+
+    /// The interned chain id of an action ([`NO_CHAIN`] for none).
+    pub fn chain_id(&self, list: usize, entry: usize) -> u32 {
+        self.at
+            .get(list)
+            .and_then(|r| r.get(entry))
+            .copied()
+            .unwrap_or(NO_CHAIN)
+    }
+
+    pub fn chain_of(&self, id: u32) -> &[Loc] {
+        self.chains.get(id as usize).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn kind(&self, list: usize, entry: usize) -> Option<EntryKind> {
+        self.lists.get(list)?.kinds.get(entry).copied()
+    }
+
+    /// The file index of a path, comparing paths loosely (slashes, case
+    /// on Windows, a relative path against an absolute one).
+    pub fn file_index(&self, path: &str) -> Option<u32> {
+        let want = normal(path);
+        let exact = self.files.iter().position(|f| normal(f) == want);
+        exact
+            .or_else(|| {
+                self.files
+                    .iter()
+                    .position(|f| want.ends_with(&normal(f)) || normal(f).ends_with(&want))
+            })
+            .map(|i| i as u32)
+    }
+
+    /// The actions a breakpoint on `line` binds to, and the line it binds
+    /// on: `line` itself, or the next line with actions (a rule's `when`,
+    /// a comment, a declaration with no action of its own). At most 20
+    /// lines further.
+    pub fn bind(&self, file: u32, line: u32) -> Option<(u32, &[LineAction])> {
+        (line..line.saturating_add(20))
+            .find_map(|l| self.by_line.get(&(file, l)).map(|v| (l, v.as_slice())))
+    }
+
+    /// Whether a line holds a `continue` and no action: a breakpoint there
+    /// has nothing to stop on.
+    pub fn only_continue(&self, file: u32, line: u32) -> bool {
+        self.continues.contains(&(file, line)) && !self.by_line.contains_key(&(file, line))
+    }
+
+    /// Lines of a file that have actions (where a breakpoint binds).
+    pub fn lines_with_actions(&self, file: u32) -> Vec<u32> {
+        let mut v: Vec<u32> = self
+            .by_line
+            .keys()
+            .filter(|(f, _)| *f == file)
+            .map(|&(_, l)| l)
+            .collect();
+        v.sort_unstable();
+        v
+    }
+
+    /// `main.ovr:12`.
+    pub fn describe(&self, l: &Loc) -> String {
+        let f = &self.files[l.file as usize];
+        let base = f.rsplit(['/', '\\']).next().unwrap_or(f);
+        format!("{base}:{}", l.line)
+    }
+
+    /// The text of a source line (1-based), without its line break.
+    pub fn line_text(&self, file: u32, line: u32) -> &str {
+        self.texts
+            .get(file as usize)
+            .and_then(|t| t.lines().nth(line.saturating_sub(1) as usize))
+            .unwrap_or("")
+    }
+
+    /// Actions with a source, and all actions: how much of the program the
+    /// map covers.
+    pub fn coverage(&self) -> (usize, usize) {
+        let all = self.at.iter().map(Vec::len).sum();
+        let mapped = self.at.iter().flatten().filter(|&&c| c != NO_CHAIN).count();
+        (mapped, all)
+    }
+}
+
+fn rule_name(prog: &Program, rule: usize) -> &str {
+    prog.rules.get(rule).map_or("rule", |r| r.name.as_str())
+}
+
+fn normal(p: &str) -> String {
+    let s = p.replace('\\', "/");
+    let s = s.strip_prefix("./").unwrap_or(&s).to_string();
+    if cfg!(windows) { s.to_lowercase() } else { s }
+}
+
+#[derive(Default)]
+struct Builder {
+    files: Vec<String>,
+    texts: Vec<String>,
+    names: Vec<String>,
+    name_ids: HashMap<String, u32>,
+    chains: Vec<Vec<Loc>>,
+    chain_ids: HashMap<Vec<Loc>, u32>,
+}
+
+impl Builder {
+    fn file(&mut self, name: &str, text: &str) {
+        self.files.push(name.to_string());
+        self.texts.push(text.to_string());
+    }
+
+    fn file_id(&mut self, name: &str) -> u32 {
+        match self.files.iter().position(|f| f == name) {
+            Some(i) => i as u32,
+            None => {
+                self.file(name, "");
+                self.files.len() as u32 - 1
+            }
+        }
+    }
+
+    fn name(&mut self, n: &str) -> u32 {
+        if let Some(&i) = self.name_ids.get(n) {
+            return i;
+        }
+        self.names.push(n.to_string());
+        let i = self.names.len() as u32 - 1;
+        self.name_ids.insert(n.to_string(), i);
+        i
+    }
+
+    fn chain(&mut self, c: Vec<Loc>) -> u32 {
+        if c.is_empty() {
+            return NO_CHAIN;
+        }
+        if let Some(&i) = self.chain_ids.get(&c) {
+            return i;
+        }
+        self.chains.push(c.clone());
+        let i = self.chains.len() as u32 - 1;
+        self.chain_ids.insert(c, i);
+        i
+    }
+
+    fn finish(
+        self,
+        lists: Vec<ActionList>,
+        at: Vec<Vec<u32>>,
+        prog: &Program,
+        debug: Option<DebugInfo>,
+    ) -> DebugMap {
+        let mut by_line: HashMap<(u32, u32), Vec<LineAction>> = HashMap::new();
+        for (li, row) in at.iter().enumerate() {
+            for (e, &c) in row.iter().enumerate() {
+                if c == NO_CHAIN {
+                    continue;
+                }
+                let chain = &self.chains[c as usize];
+                for (k, loc) in chain.iter().rev().enumerate() {
+                    let v = by_line.entry((loc.file, loc.line)).or_default();
+                    let item = (li as u32, e as u32, k as u32);
+                    if !v.contains(&item) {
+                        v.push(item);
+                    }
+                }
+            }
+        }
+        DebugMap {
+            files: self.files,
+            texts: self.texts,
+            names: self.names,
+            chains: self.chains,
+            at,
+            lists,
+            by_line,
+            rules: prog.rules.iter().map(|r| r.name.clone()).collect(),
+            debug,
+            continues: HashSet::new(),
+        }
+    }
+}

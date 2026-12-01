@@ -114,7 +114,7 @@ impl<'a> Lowerer<'a> {
 
     /// Lowers one statement; what it emits is stamped with its position.
     pub fn stmt(&mut self, s: &overrust_syntax::ast::Stmt) {
-        let at = self.b.prog.origin(s.span, self.frame);
+        let at = self.origin_at(s.span);
         let outer = std::mem::replace(&mut self.cur_src, at);
         // A statement inside a live argument (an inlined body) runs once,
         // in Rust order: settling applies again.

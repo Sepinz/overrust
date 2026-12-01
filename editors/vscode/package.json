@@ -1,8 +1,8 @@
 {
   "name": "overrust",
   "displayName": "OverRust",
-  "description": "OverRust for the Overwatch Workshop: diagnostics, navigation, completion, formatting and one-command export to the game",
-  "version": "0.4.0",
+  "description": "OverRust for the Overwatch Workshop: diagnostics, navigation, completion, formatting, a source-level debugger and one-command export to the game",
+  "version": "0.5.0",
   "publisher": "sepinz",
   "license": "MIT OR Apache-2.0",
   "repository": {
@@ -15,12 +15,15 @@
   "categories": [
     "Programming Languages",
     "Formatters",
-    "Snippets"
+    "Snippets",
+    "Debuggers"
   ],
   "main": "./extension.js",
   "activationEvents": [
     "onLanguage:overrust",
-    "onLanguage:overpy"
+    "onLanguage:overpy",
+    "onDebugResolve:overrust",
+    "onDebugDynamicConfigurations:overrust"
   ],
   "contributes": {
     "languages": [
@@ -86,6 +89,10 @@
       {
         "command": "overrust.restart",
         "title": "OverRust: Restart Language Server"
+      },
+      {
+        "command": "overrust.debugTest",
+        "title": "OverRust: Debug Test..."
       }
     ],
     "menus": {
@@ -149,7 +156,89 @@
       "[overrust]": {
         "editor.formatOnSave": true
       }
-    }
+    },
+    "breakpoints": [
+      {
+        "language": "overrust"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "overrust",
+        "label": "OverRust (simulator)",
+        "languages": [
+          "overrust"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The .ovr (or Workshop .ow) file to debug.",
+                "default": "${file}"
+              },
+              "test": {
+                "type": "string",
+                "description": "Debug this #[test] function, in the test world, instead of the whole game."
+              },
+              "seconds": {
+                "type": "number",
+                "description": "How many game seconds the run lasts.",
+                "default": 60
+              },
+              "seed": {
+                "type": "number",
+                "description": "The random seed (the run is deterministic for a seed)."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop before the first action.",
+                "default": false
+              },
+              "optimize": {
+                "type": "boolean",
+                "description": "Debug the optimised build, as it is pasted into the game. Off, every line keeps its own actions.",
+                "default": true
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "overrust",
+            "request": "launch",
+            "name": "Debug the current file",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "OverRust: Debug a file",
+            "description": "Run a program in the simulator, stopping at breakpoints.",
+            "body": {
+              "type": "overrust",
+              "request": "launch",
+              "name": "Debug ${1:game}",
+              "program": "^\"\\${workspaceFolder}/${2:main.ovr}\""
+            }
+          },
+          {
+            "label": "OverRust: Debug a test",
+            "description": "Run one #[test] function in the simulator.",
+            "body": {
+              "type": "overrust",
+              "request": "launch",
+              "name": "Debug test ${1:name}",
+              "program": "^\"\\${file}\"",
+              "test": "${1:name}"
+            }
+          }
+        ]
+      }
+    ]
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
@@ -161,6 +250,7 @@
   },
   "scripts": {
     "test:grammar": "node test/grammar.js syntaxes/overrust.tmLanguage.json ../../crates/overrust-compiler/tests/cases/tour.ovr ../../verify/verify.ovr ../../verify/calls.ovr ../../crates/overrust-compiler/tests/behaviour/structs.ovr ../../crates/overrust-compiler/tests/behaviour/subroutines.ovr",
-    "test:server": "node test/server.js"
+    "test:server": "node test/server.js",
+    "test:debug": "node test/debug.js"
   }
 }

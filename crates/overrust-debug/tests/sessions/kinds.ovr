@@ -1,0 +1,46 @@
+// Every statement kind, stepped through one `step` at a time
+// (tests/sessions.rs). twice(0) is 0 and twice(2) is 4: total ends 5.
+global log: Array<Number> = [];
+global total: Number = 0;
+
+fn first_even(a: Number, b: Number) -> Number {
+    if a % 2 == 0 {
+        return a;
+    }
+    b
+}
+
+fn twice(x: Number) -> Number {
+    let y = first_even(x, x + 1);
+    y * 2
+}
+
+#[subroutine(global)]
+fn record(v: Number) {
+    log.push(v);
+    wait(0.05);
+    total += v;
+}
+
+#[test]
+fn kinds() {
+    let mut n = 0;
+    while n < 3 {
+        n += 1;
+    }
+    for i in 0..4 {
+        if i == 1 {
+            continue;
+        }
+        if i == 3 {
+            break;
+        }
+        record(twice(i));
+    }
+    if n == 3 {
+        total += 1;
+    } else {
+        total -= 1;
+    }
+    assert_eq(total, 5);
+}

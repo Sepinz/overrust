@@ -13,8 +13,8 @@ mod effects;
 mod expr;
 mod order;
 mod scan;
-mod stmt;
-mod structs;
+pub(crate) mod stmt;
+pub(crate) mod structs;
 mod subcall;
 mod testing;
 
@@ -98,6 +98,13 @@ pub struct FnInfo {
     pub mixed: bool,
 }
 
+/// Scopes taken by [`Lowerer::take_scopes`].
+pub(crate) struct SavedScopes {
+    scopes: Vec<Vec<(Sym, Binding, Option<Span>)>>,
+    vis_top: Option<u32>,
+    vis_saved: Vec<Option<u32>>,
+}
+
 /// A local variable (lowered to a virtual variable).
 #[derive(Clone, Debug)]
 pub struct Local {
@@ -118,6 +125,9 @@ pub struct Local {
     pub pinned: bool,
     /// Substituted into its only read (`substitute.rs`): needs no slot.
     pub removed: bool,
+    /// For a removed local whose value was a variable's reading: that
+    /// variable, which holds the local's value wherever the local is read.
+    pub alias: Option<crate::debuginfo::Alias>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -210,6 +220,16 @@ pub struct Lowerer<'a> {
     /// its result's leaves.
     pub(crate) fn_exit_agg: Option<(Type, Vec<u32>)>,
 
+    /// Names in scope at each statement, for the debugger: every binding
+    /// made, linked to the one made before it in scope (a persistent
+    /// list), and for each statement origin the binding on top.
+    pub(crate) vis: Vec<VisNode>,
+    /// Names and scopes are recorded only for debug information.
+    debug_info: bool,
+    vis_top: Option<u32>,
+    vis_saved: Vec<Option<u32>>,
+    pub(crate) vis_at: Vec<(Src, Option<u32>, u32)>,
+
     // ---- per-body state
     pub locals: Vec<Local>,
     /// Names in scope, with where each was declared (`None` for names the
@@ -295,6 +315,46 @@ pub struct Syms {
     pub ignore: Sym,
 }
 
+/// A name bound in a scope (see `Lowerer::vis`).
+#[derive(Clone, Copy, Debug)]
+pub struct VisNode {
+    pub name: Sym,
+    pub binding: Binding,
+    /// Where the source declares it (`None` for names the compiler makes).
+    pub decl: Option<Span>,
+    /// The binding made before it that is still in scope.
+    pub parent: Option<u32>,
+}
+
+/// What lowering leaves for the debugger: every binding, and the top
+/// binding in scope at each statement origin.
+#[derive(Default)]
+pub struct Visibility {
+    pub nodes: Vec<VisNode>,
+    /// Per statement origin: the top binding in scope, and the position
+    /// (in its body's numbering of locals' live ranges) of its first
+    /// statement.
+    pub at: Vec<(Src, Option<u32>, u32)>,
+    pub agg_binds: Vec<AggBind>,
+    /// Per node: its type's name, its enum, and for a struct its leaves'
+    /// names (`centre`, `pos.x`) and types.
+    pub type_names: Vec<String>,
+    pub type_enums: Vec<Option<u16>>,
+    pub leaf_names: Vec<Vec<(String, crate::debuginfo::DebugTy)>>,
+    /// Global and player variables of struct type (or arrays of one): one
+    /// Workshop variable per leaf field.
+    pub struct_vars: Vec<crate::debuginfo::DebugStructVar>,
+    /// The program's enums: name, variants and their values.
+    pub enums: Vec<(String, Vec<(String, f64)>)>,
+    /// Per node: the number a value binding stands for, and the number
+    /// each leaf of a struct stands for (while the expressions exist).
+    pub consts: Vec<Option<String>>,
+    pub leaf_consts: Vec<Vec<Option<String>>>,
+    /// Per node: the variable a value binding reads, when it is one (an
+    /// inlined function's parameter given a variable).
+    pub aliases: Vec<Option<crate::debuginfo::Alias>>,
+}
+
 pub struct Lowered {
     pub rules: Vec<Rule>,
     pub b: Builder,
@@ -304,22 +364,28 @@ pub struct Lowered {
     pub subroutine_names: Vec<Option<String>>,
     /// Codes `#[allow(...)]` silences, over the item it is on.
     pub allows: Vec<(Span, &'static str)>,
+    /// Names in scope at each statement (for the debugger).
+    pub vis: Visibility,
+    /// The Workshop variable each local was given (`alloc.rs`), by local.
+    pub local_slots: Vec<Option<u16>>,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
-    lower_impl(ast, int, sm, diags, false, None).0
+    lower_impl(ast, int, sm, diags, false, None, false).0
 }
 
 /// Lowers the program with its `test`-th `#[test]` function (in
-/// [`tests`] order) compiled into a final `Ongoing - Global` rule.
+/// [`tests`] order) compiled into a final `Ongoing - Global` rule; with
+/// `debug_info`, also what the debugger needs ([`Lowered::vis`]).
 pub fn lower_with_test(
     ast: &Ast,
     int: &mut Interner,
     sm: &SourceMap,
     diags: &mut Diagnostics,
     test: Option<usize>,
+    debug_info: bool,
 ) -> Lowered {
-    lower_impl(ast, int, sm, diags, false, test).0
+    lower_impl(ast, int, sm, diags, false, test, debug_info).0
 }
 
 /// Lowers and records every name resolution in an index.
@@ -329,7 +395,7 @@ pub fn lower_indexed(
     sm: &SourceMap,
     diags: &mut Diagnostics,
 ) -> (Lowered, crate::index::Index) {
-    let (l, ix) = lower_impl(ast, int, sm, diags, true, None);
+    let (l, ix) = lower_impl(ast, int, sm, diags, true, None, false);
     (l, ix.unwrap_or_default())
 }
 
@@ -340,6 +406,7 @@ fn lower_impl(
     diags: &mut Diagnostics,
     indexed: bool,
     test: Option<usize>,
+    debug_info: bool,
 ) -> (Lowered, Option<crate::index::Index>) {
     let sym = Syms {
         subroutine: int.intern("subroutine"),
@@ -386,6 +453,11 @@ fn lower_impl(
         fn_exit_agg: None,
         locals: Vec::new(),
         scopes: Vec::new(),
+        vis: Vec::new(),
+        debug_info,
+        vis_top: None,
+        vis_saved: Vec::new(),
+        vis_at: Vec::new(),
         index: None,
         blocks: Vec::new(),
         ctx: Context::Global,
@@ -444,6 +516,11 @@ fn lower_impl(
     if let Some(ix) = index.as_mut() {
         ix.finish();
     }
+    let vis = if debug_info {
+        l.visibility()
+    } else {
+        Visibility::default()
+    };
     (
         Lowered {
             rules: l.rules,
@@ -453,6 +530,8 @@ fn lower_impl(
             locals: l.locals,
             subroutine_names: l.subroutine_names,
             allows: l.allows,
+            vis,
+            local_slots: Vec::new(),
         },
         index,
     )
@@ -709,6 +788,188 @@ impl<'a> Lowerer<'a> {
 
     pub fn push_scope(&mut self) {
         self.scopes.push(Vec::new());
+        self.vis_saved.push(self.vis_top);
+    }
+
+    /// What the debugger needs of the bindings recorded (see
+    /// [`Visibility`]).
+    fn visibility(&mut self) -> Visibility {
+        let enum_of = |t: Type| match t.base {
+            Base::Enum(i) => Some(i),
+            _ => None,
+        };
+        let debug_ty = |l: &Self, t: Type| crate::debuginfo::DebugTy {
+            name: l.ty_str(t),
+            enum_of: enum_of(t),
+        };
+        let mut type_names = Vec::with_capacity(self.vis.len());
+        let mut type_enums = Vec::with_capacity(self.vis.len());
+        let mut leaf_names = Vec::with_capacity(self.vis.len());
+        // The values names stand for, evaluated by the simulator (all in
+        // one go: one simulator for the whole program).
+        let mut wanted: Vec<ExprId> = Vec::new();
+        let mut want = |l: &Self, e: ExprId| -> Option<usize> {
+            let ok = matches!(l.b.prog.expr(e), Expr::Num(_)) || crate::opt::is_constant(&l.b, e);
+            ok.then(|| {
+                wanted.push(e);
+                wanted.len() - 1
+            })
+        };
+        let aliases: Vec<Option<crate::debuginfo::Alias>> = self
+            .vis
+            .iter()
+            .map(|n| match n.binding {
+                Binding::Value(e, _) => {
+                    crate::debuginfo::alias_of(&self.b.prog, self.sp.event_player, e)
+                }
+                _ => None,
+            })
+            .collect();
+        let mut const_ix = Vec::with_capacity(self.vis.len());
+        let mut leaf_ix = Vec::with_capacity(self.vis.len());
+        for n in &self.vis {
+            const_ix.push(match n.binding {
+                Binding::Value(e, _) => want(self, e),
+                _ => None,
+            });
+            leaf_ix.push(match n.binding {
+                Binding::Agg(a) => self.agg_binds.get(a as usize).map_or_else(Vec::new, |agg| {
+                    agg.leaves
+                        .iter()
+                        .map(|leaf| match leaf {
+                            structs::Leaf::V(e, _) => want(self, *e),
+                            structs::Leaf::P(_) => None,
+                        })
+                        .collect()
+                }),
+                _ => Vec::new(),
+            });
+        }
+        let values = if wanted.is_empty() {
+            Vec::new()
+        } else {
+            overrust_workshop::sim::eval_with(&self.b.prog, &wanted, &[])
+        };
+        let text = |i: Option<usize>| i.and_then(|i| values.get(i)).map(ToString::to_string);
+        let consts: Vec<Option<String>> = const_ix.into_iter().map(text).collect();
+        let leaf_consts: Vec<Vec<Option<String>>> = leaf_ix
+            .into_iter()
+            .map(|v| v.into_iter().map(text).collect())
+            .collect();
+        for n in &self.vis {
+            let t = self.binding_type(n.binding);
+            type_names.push(self.ty_str(t));
+            type_enums.push(enum_of(t));
+            let leaves = match (n.binding, t.base) {
+                (Binding::Agg(_), Base::Struct(s)) => self.structs[s as usize]
+                    .leaves
+                    .iter()
+                    .map(|leaf| {
+                        let path: Vec<&str> =
+                            leaf.path.iter().map(|&p| self.int.resolve(p)).collect();
+                        (path.join("."), debug_ty(self, leaf.ty))
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            leaf_names.push(leaves);
+        }
+        let struct_vars = self
+            .struct_vars
+            .iter()
+            .map(|sv| crate::debuginfo::DebugStructVar {
+                name: self.int.resolve(sv.name).to_string(),
+                scope: if sv.global {
+                    VarScope::Global
+                } else {
+                    VarScope::Player
+                },
+                ty: debug_ty(self, sv.ty),
+                // The same leaves, in the same order, as the variables
+                // were made from (`collect_struct_vars`).
+                fields: self
+                    .leaf_paths(sv.ty)
+                    .into_iter()
+                    .zip(&sv.leaves)
+                    .map(|((path, lt), v)| {
+                        let path: Vec<&str> = path.iter().map(|&p| self.int.resolve(p)).collect();
+                        (path.join("."), debug_ty(self, lt), v.0)
+                    })
+                    .collect(),
+            })
+            .collect();
+        let enums = self
+            .enums
+            .iter()
+            .map(|e| {
+                let vs = e
+                    .variants
+                    .iter()
+                    .map(|&(s, v)| (self.int.resolve(s).to_string(), v))
+                    .collect();
+                (self.int.resolve(e.name).to_string(), vs)
+            })
+            .collect();
+        Visibility {
+            nodes: std::mem::take(&mut self.vis),
+            at: std::mem::take(&mut self.vis_at),
+            agg_binds: std::mem::take(&mut self.agg_binds),
+            type_names,
+            type_enums,
+            leaf_names,
+            struct_vars,
+            enums,
+            consts,
+            leaf_consts,
+            aliases,
+        }
+    }
+
+    /// Drops the innermost scope without finalising its locals (a
+    /// closure's scope, which holds none).
+    pub(crate) fn drop_scope(&mut self) {
+        self.scopes.pop();
+        self.vis_top = self.vis_saved.pop().flatten();
+    }
+
+    /// Takes every scope away (a fresh lexical context: an inlined body, a
+    /// constant), to be given back with [`Self::put_scopes`].
+    pub(crate) fn take_scopes(&mut self) -> SavedScopes {
+        SavedScopes {
+            scopes: std::mem::take(&mut self.scopes),
+            vis_top: self.vis_top.take(),
+            vis_saved: std::mem::take(&mut self.vis_saved),
+        }
+    }
+
+    pub(crate) fn put_scopes(&mut self, s: SavedScopes) {
+        self.scopes = s.scopes;
+        self.vis_top = s.vis_top;
+        self.vis_saved = s.vis_saved;
+    }
+
+    /// The origin of a statement of the source, noting the names in scope
+    /// there.
+    pub(crate) fn origin_at(&mut self, span: Span) -> Src {
+        let at = self.b.prog.origin(span, self.frame);
+        // The statement's first action is emitted at the next position.
+        if self.debug_info {
+            self.vis_at.push((at, self.vis_top, self.pos + 1));
+        }
+        at
+    }
+
+    fn note_visible(&mut self, name: Sym, binding: Binding, decl: Option<Span>) {
+        if !self.debug_info || matches!(binding, Binding::Lambda { .. }) {
+            return;
+        }
+        self.vis.push(VisNode {
+            name,
+            binding,
+            decl,
+            parent: self.vis_top,
+        });
+        self.vis_top = Some(self.vis.len() as u32 - 1);
     }
     /// Pops a scope, finalising the live ranges of its locals.
     ///
@@ -716,6 +977,7 @@ impl<'a> Lowerer<'a> {
     /// use (extended over enclosing loops by [`Self::end_loop`]). It is
     /// ephemeral if no yield point falls inside that range.
     pub fn pop_scope(&mut self) {
+        self.vis_top = self.vis_saved.pop().flatten();
         if let Some(scope) = self.scopes.pop() {
             for (sym, b, span) in scope {
                 if let Some(span) = span
@@ -807,6 +1069,7 @@ impl<'a> Lowerer<'a> {
     pub fn bind(&mut self, name: Sym, b: Binding) {
         if let Some(s) = self.scopes.last_mut() {
             s.push((name, b, None));
+            self.note_visible(name, b, None);
         }
     }
 
@@ -815,6 +1078,7 @@ impl<'a> Lowerer<'a> {
     pub fn bind_at(&mut self, name: Ident, b: Binding, param: bool) {
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.sym, b, Some(name.span)));
+            self.note_visible(name.sym, b, Some(name.span));
         }
         if self.index.is_some() {
             let ty = self.binding_type(b);
@@ -953,6 +1217,7 @@ impl<'a> Lowerer<'a> {
             ephemeral: false,
             pinned: false,
             removed: false,
+            alias: None,
         });
         id
     }
@@ -1006,6 +1271,8 @@ impl<'a> Lowerer<'a> {
         self.lambda_depth = 0;
         self.loop_depth = 0;
         self.scopes.clear();
+        self.vis_top = None;
+        self.vis_saved.clear();
         self.flow_frames = vec![Vec::new()];
         self.push_scope();
         self.blocks.push(Vec::new());
@@ -1389,9 +1656,9 @@ impl<'a> Lowerer<'a> {
         let declared = ty.as_ref().map(|t| self.resolve_type(t));
         // Constants are lowered in an isolated, statement-free context.
         let saved_cond = std::mem::replace(&mut self.in_condition, true);
-        let saved_scopes = std::mem::take(&mut self.scopes);
+        let saved_scopes = self.take_scopes();
         let (e, t) = self.expr(*value, declared);
-        self.scopes = saved_scopes;
+        self.put_scopes(saved_scopes);
         self.in_condition = saved_cond;
         let e = crate::opt::fold_expr(&mut self.b, e);
         if !crate::opt::is_constant(&self.b, e) {

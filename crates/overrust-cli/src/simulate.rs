@@ -87,6 +87,7 @@ fn render(o: &Outcome, cfg: &Config, at: &At<'_>) -> String {
                     .to_string(),
                 tick,
             ),
+            Stop::Halted { tick } => ("stopped by the debugger".to_string(), tick),
         };
         let place = match at.of(o.stopped_at) {
             w if w.is_empty() => String::new(),

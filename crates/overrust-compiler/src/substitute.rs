@@ -388,6 +388,14 @@ impl Pass<'_> {
                 Some(true) => {
                     substitute_into(b, s, &read, value);
                     self.locals[l].removed = true;
+                    // The value's variables do not change before the read
+                    // (`transparent`), so one that is the whole value holds
+                    // the local's value for the debugger.
+                    self.locals[l].alias = crate::debuginfo::alias_of(
+                        &b.prog,
+                        overrust_workshop::special::Special::get().event_player,
+                        value,
+                    );
                     // The value's own locals are now read where `l` was:
                     // they must stay live, and keep their slots, until
                     // then. Otherwise a local that starts in between may

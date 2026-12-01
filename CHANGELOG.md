@@ -7,6 +7,75 @@ version may change the language.
 
 ## [Unreleased]
 
+## [0.5.0] - Unreleased
+
+Debug programs in source terms, and let AI agents drive the compiler.
+Programs compile to the same Workshop text as with 0.4.0: debug info is
+built beside the output and changes none of it (checked on every program
+in the test corpus, optimised and not, tests included).
+
+### Debugger
+
+* `overrust debug FILE` debugs a program, or one `#[test]` (`--test`),
+  in the simulator: breakpoints on source lines (with conditions, hit
+  counts and logpoints), stepping over, into and out of functions
+  (inlined functions are frames of their own), and the stack, locals,
+  globals, player variables, the event's values and the action about
+  to run. `print` evaluates expressions of the program's names; `set`
+  changes a variable.
+* Step back and reverse continue: the simulator is deterministic, so the
+  debugger replays the run to an earlier action. `goto N` jumps to an
+  action count; `restart` starts again. Values set by hand are replayed
+  at the same point.
+* Watchpoints stop after a variable changes, saying which line changed
+  it. The run also stops on a server crash (too many actions in a tick),
+  a too-deep call chain or a failed `assert`, and optionally on any
+  Inspector log.
+* `overrust dap` is a Debug Adapter Protocol server, and the VS Code
+  extension contributes an `overrust` debugger: F5 on a `.ovr` file,
+  breakpoints in the gutter, data breakpoints on variables, step back,
+  and `OverRust: Debug Test...`.
+* `overrust trace FILE` prints what a run did, action by action with its
+  source line and thread, plus each variable change; `--summary` counts
+  the work per line, per thread and per variable. Filters: `--rule`,
+  `--line`, `--var`, `--from`; `--message-format json`.
+* Commands can come from a file or standard input (`--commands`), so a
+  debugging session can be scripted.
+* A local shows a value only where its Workshop variable holds it: the
+  compiler shares variables between locals whose lifetimes do not
+  overlap, so before its first assignment, or once another local has
+  taken its variable, it shows `<not live here>` rather than another
+  local's value. A local the compiler did away with shows as inlined.
+* Replays (step back, reverse continue, goto, restart) count breakpoint
+  hits from the start as the run did, so hit conditions mean the same in
+  them, and they repeat no logpoint or condition output.
+* Struct globals and player variables show under their own name with
+  their fields, not as one Workshop variable per field. An array of
+  structs lists its elements, each with its fields, and `print
+  zones[1].radius` reads one element's field.
+* Breakpoints the debugger cannot honour are refused with a reason rather
+  than accepted or moved: line 0, a line past the end of the file, and a
+  `continue`, which compiles to no action (moving it to the next line
+  with code would stop in the other branch).
+
+### MCP
+
+* `overrust mcp` serves the compiler to AI agents over the Model Context
+  Protocol (stdio): checking, compiling, element counts, static and
+  simulated analysis, tests, simulation, profiling, optimisation
+  reports, tracing, formatting, decompiling, behaviour comparison and
+  debugging sessions (up to 8 at once), plus the documentation as
+  resources. Tools take a file or the source text itself.
+* Limits keep an agent's session usable and its machine safe: each call
+  has a time limit (a debugging call's commands too), output is capped
+  (at 16 MB read, 60 kB returned), tools read only `.ovr`, `.ow`, `.opy`
+  and `.txt` files (by absolute path, so a path is never read as an
+  option), source text is capped at 4 MB and written to a private folder
+  the call cleans up, and an internal error ends the call, not the
+  server. A message line is read up to 64 MiB and the rest of a longer
+  one dropped, and a line that is too long or not UTF-8 is answered with
+  an error while the session goes on.
+
 ## [0.4.0] - 2026-11-30
 
 Find problems before players do: a static analysis of the program the
@@ -452,6 +521,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.5.0]: https://github.com/Sepinz/overrust/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Sepinz/overrust/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Sepinz/overrust/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Sepinz/overrust/releases/tag/v0.2.0

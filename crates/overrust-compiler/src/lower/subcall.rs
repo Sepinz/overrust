@@ -298,6 +298,7 @@ impl<'a> Lowerer<'a> {
             ephemeral: false,
             pinned: true,
             removed: false,
+            alias: None,
         });
         self.locals.len() as u32 - 1
     }
@@ -491,10 +492,10 @@ impl<'a> Lowerer<'a> {
                 Some((v, _)) => v.clone(),
                 None => match p.default {
                     Some(d) => {
-                        let saved = std::mem::take(&mut self.scopes);
+                        let saved = self.take_scopes();
                         self.push_scope();
                         let v = self.val(d, Some(param.ty));
-                        self.scopes = saved;
+                        self.put_scopes(saved);
                         v
                     }
                     None => {
@@ -677,7 +678,7 @@ impl<'a> Lowerer<'a> {
         let mut ends_with_value = false;
         for (i, s) in stmts.iter().enumerate() {
             let last = i + 1 == stmts.len();
-            let at = self.b.prog.origin(s.span, self.frame);
+            let at = self.origin_at(s.span);
             let outer = std::mem::replace(&mut self.cur_src, at);
             match (&s.kind, &ret) {
                 (StmtKind::Expr(e), Some((rt, _))) if last => {

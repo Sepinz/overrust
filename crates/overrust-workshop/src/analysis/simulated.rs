@@ -109,6 +109,8 @@ fn stops(cx: &Ctx<'_>, sc: &Scenario, o: &Outcome, out: &mut Vec<Finding>) {
         )
         .note("an array passed 65536 elements, or the program acted on the game more than a million times")
         .help("bound what grows: remove elements, or reset the array"),
+        // Only an observer halts a run, and the analysis has none.
+        Stop::Halted { .. } => return,
     };
     out.push(f);
 }

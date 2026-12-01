@@ -1802,6 +1802,116 @@ fn random_programs_run_as_rust_does() {
     );
 }
 
+/// Watches a run as closely as the debugger does: every action's
+/// arguments evaluated, every write and park recorded.
+#[derive(Default)]
+struct Recorder {
+    actions: u64,
+    writes: HashMap<overrust_workshop::sim::debug::VarRef, overrust_workshop::sim::Value>,
+    parks: u64,
+    ticks: u32,
+}
+
+impl overrust_workshop::sim::debug::Observer for Recorder {
+    fn action(
+        &mut self,
+        p: &mut overrust_workshop::sim::debug::Paused<'_, '_>,
+    ) -> overrust_workshop::sim::debug::Control {
+        self.actions += 1;
+        let _ = p.current();
+        let _ = (p.thread(), p.text_count(), p.event_values());
+        overrust_workshop::sim::debug::Control::Go
+    }
+    fn wrote(
+        &mut self,
+        var: overrust_workshop::sim::debug::VarRef,
+        old: &overrust_workshop::sim::Value,
+        new: &overrust_workshop::sim::Value,
+    ) {
+        assert!(!overrust_workshop::sim::debug::identical(old, new));
+        self.writes.insert(var, new.clone());
+    }
+    fn parked(
+        &mut self,
+        _: &overrust_workshop::sim::debug::ThreadView<'_>,
+        _: overrust_workshop::sim::debug::Parked,
+    ) {
+        self.parks += 1;
+    }
+    fn tick(&mut self, tick: u32) {
+        assert_eq!(tick, self.ticks);
+        self.ticks += 1;
+    }
+}
+
+/// A run watched by an observer that evaluates every action's arguments
+/// is the run unwatched: same effects, variables, work and stop. The
+/// observer sees every action the run counts, and the last write it sees
+/// to each named variable is that variable's final value.
+#[test]
+fn watching_a_run_changes_nothing() {
+    use overrust_workshop::sim::debug::{VarRef, observe};
+    let programs: u64 = std::env::var("DIFFERENTIAL_PROGRAMS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(16);
+    let mut texts: Vec<String> = (1..=programs).map(program).collect();
+    for f in ["checks", "eval_order", "places", "structs", "subroutines"] {
+        let path = format!("{}/tests/behaviour/{f}.ovr", env!("CARGO_MANIFEST_DIR"));
+        texts.push(std::fs::read_to_string(path).unwrap());
+    }
+    for (k, text) in texts.iter().enumerate() {
+        let (c, _) = compile_str("watched.ovr", text, Options::default());
+        let ow = c
+            .output
+            .unwrap_or_else(|| panic!("program {k} does not compile"));
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(&ow, 0, &mut d);
+        for cfg in [
+            Config::default(),
+            Config {
+                scripted: true,
+                ..Config::default()
+            },
+        ] {
+            let plain = simulate(&p, &cfg);
+            let mut rec = Recorder::default();
+            let (seen, _) = observe(&p, &cfg, None, &mut rec);
+            assert_eq!(plain.effects.len(), seen.effects.len(), "program {k}");
+            for (a, b) in plain.effects.iter().zip(&seen.effects) {
+                assert!(
+                    a.tick == b.tick && a.describe() == b.describe(),
+                    "program {k}"
+                );
+            }
+            assert_eq!(
+                format!("{:?}", plain.globals),
+                format!("{:?}", seen.globals)
+            );
+            assert_eq!(
+                format!("{:?}", plain.players),
+                format!("{:?}", seen.players)
+            );
+            assert_eq!(plain.cost, seen.cost, "program {k}");
+            assert_eq!(plain.stop, seen.stop, "program {k}");
+            assert_eq!(rec.actions, plain.cost.actions, "program {k}");
+            assert_eq!(rec.ticks, cfg.ticks);
+            assert!(rec.parks > 0);
+            for (i, name) in p.global_names.iter().enumerate() {
+                let (Some(name), Some(v)) = (name, rec.writes.get(&VarRef::Global(i as u16)))
+                else {
+                    continue;
+                };
+                let fin = &plain.globals.iter().find(|(n, _)| n == name).unwrap().1;
+                assert!(
+                    overrust_workshop::sim::debug::identical(fin, v),
+                    "program {k}: {name} ended as {fin}, last written {v}"
+                );
+            }
+        }
+    }
+}
+
 /// How many generated programs each default pass changes. A pass the
 /// generator never exercises is not tested by the differential run, so
 /// this keeps the generator honest: each pass must change a share of the

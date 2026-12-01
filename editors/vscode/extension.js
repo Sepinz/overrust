@@ -148,6 +148,11 @@ function activate(context) {
       output.append(r.stdout);
       output.show(true);
     }),
+    vscode.commands.registerCommand('overrust.debugTest', debugTest),
+    vscode.debug.registerDebugAdapterDescriptorFactory('overrust', {
+      createDebugAdapterDescriptor: () => new vscode.DebugAdapterExecutable(command(), ['dap']),
+    }),
+    vscode.debug.registerDebugConfigurationProvider('overrust', { resolveDebugConfiguration }),
     vscode.commands.registerCommand('overrust.restart', async () => {
       if (client) await client.stop();
       await startClient(context);
@@ -160,6 +165,54 @@ function activate(context) {
     })
   );
   return startClient(context);
+}
+
+/**
+ * F5 with no launch.json, or a configuration missing its program: debug
+ * the active OverRust file.
+ */
+function resolveDebugConfiguration(_folder, config) {
+  const editor = vscode.window.activeTextEditor;
+  const active = editor && editor.document.languageId === 'overrust' ? editor.document : undefined;
+  if (!config.type && !config.request && !config.name) {
+    if (!active) return undefined;
+    config = { type: 'overrust', request: 'launch', name: 'Debug the current file' };
+  }
+  if (!config.program) {
+    if (!active) {
+      vscode.window.showErrorMessage('OverRust: open a .ovr file to debug, or set "program".');
+      return undefined;
+    }
+    config.program = active.uri.fsPath;
+  }
+  return config;
+}
+
+/** Asks which #[test] of the active file to debug, then starts it. */
+async function debugTest() {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'overrust') {
+    vscode.window.showErrorMessage('OverRust: open a .ovr file with #[test] functions.');
+    return;
+  }
+  await editor.document.save();
+  const names = [];
+  const re = /#\[test\][\s\S]*?\bfn\s+([A-Za-z_][A-Za-z0-9_]*)/g;
+  for (let m; (m = re.exec(editor.document.getText())); ) names.push(m[1]);
+  if (names.length === 0) {
+    vscode.window.showInformationMessage('OverRust: this file has no #[test] functions.');
+    return;
+  }
+  const test = names.length === 1 ? names[0] : await vscode.window.showQuickPick(names, { placeHolder: 'Test to debug' });
+  if (!test) return;
+  const folder = vscode.workspace.getWorkspaceFolder(editor.document.uri);
+  await vscode.debug.startDebugging(folder, {
+    type: 'overrust',
+    request: 'launch',
+    name: `Debug test ${test}`,
+    program: editor.document.uri.fsPath,
+    test,
+  });
 }
 
 function deactivate() {

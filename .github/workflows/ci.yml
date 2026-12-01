@@ -52,3 +52,4 @@ jobs:
           npm ci
           npm run test:grammar
           npm run test:server -- ../../target/debug/overrust
+          npm run test:debug -- ../../target/debug/overrust
