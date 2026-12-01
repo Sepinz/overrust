@@ -1,0 +1,53 @@
+//! Arithmetic the Workshop has no single value for. Every function is
+//! inlined, and folds to a number when its arguments are constants.
+
+/// `x` kept between `lo` and `hi`.
+pub fn clamp(x: Number, lo: Number, hi: Number) -> Number {
+    min(max(x, lo), hi)
+}
+
+/// The value `t` of the way from `a` to `b` (`t` = 0 is `a`, 1 is `b`).
+pub fn lerp(a: Number, b: Number, t: Number) -> Number {
+    a + (b - a) * t
+}
+
+/// How far `x` is from `a` towards `b`: 0 at `a`, 1 at `b`.
+pub fn inverse_lerp(a: Number, b: Number, x: Number) -> Number {
+    (x - a) / (b - a)
+}
+
+/// `x` moved from the range `a`..`b` to the range `c`..`d`.
+pub fn remap(x: Number, a: Number, b: Number, c: Number, d: Number) -> Number {
+    c + (x - a) * (d - c) / (b - a)
+}
+
+/// `x` moved towards `target` by at most `amount`, never past it.
+pub fn approach(x: Number, target: Number, amount: Number) -> Number {
+    if x < target { min(x + amount, target) } else { max(x - amount, target) }
+}
+
+/// `x` wrapped into `0`..`n`, also when it is negative (the Workshop's
+/// `Modulo` keeps the sign of `x`).
+pub fn wrap(x: Number, n: Number) -> Number {
+    ((x % n) + n) % n
+}
+
+/// -1, 0 or 1, as `x` is negative, zero or positive.
+pub fn sign(x: Number) -> Number {
+    if x > 0 { 1 } else if x < 0 { -1 } else { 0 }
+}
+
+/// `x` rounded to the nearest multiple of `amount`.
+pub fn snap(x: Number, amount: Number) -> Number {
+    round_to_integer(x / amount, Rounding::ToNearest) * amount
+}
+
+/// `part` as a whole-number percentage of `whole` (0 when `whole` is 0).
+pub fn percent(part: Number, whole: Number) -> Number {
+    if whole == 0 { 0 } else { round_to_integer(part * 100 / whole, Rounding::ToNearest) }
+}
+
+/// Whether `x` lies between `lo` and `hi`, both included.
+pub fn between(x: Number, lo: Number, hi: Number) -> Bool {
+    x >= lo && x <= hi
+}

@@ -135,6 +135,55 @@ fn verification_mode_is_up_to_date() {
         &c.output.expect("limits.ovr compiles"),
     );
 
+    // The std HUD checks (G1, G2) and F1, whose `For` has a step of 0 on
+    // purpose: one W0107 and nothing else.
+    let src = std::fs::read_to_string(dir.join("hud-std.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let (c, _) = compile_str("hud-std.ovr", &src, Options::default());
+    let codes: Vec<_> = c.diags.list.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["W0107"], "hud-std.ovr diagnostics");
+    check(
+        &dir.join("hud-std.ow"),
+        &c.output.expect("hud-std.ovr compiles"),
+    );
+
+    // The settings paste is OverPy's settings.opy as `overrust compile`
+    // writes it.
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/overpy/settings.opy");
+    let src = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("\r\n", "\n");
+    let mut sm = overrust_syntax::SourceMap::new();
+    let file = sm.add("settings.opy", src);
+    let mut d = overrust_syntax::Diagnostics::new();
+    let mut load = |_: &Path| Err::<String, String>("settings.opy includes nothing".into());
+    let prog = overrust_compiler::overpy::compile(&mut sm, file, &path, &mut load, &mut d);
+    assert!(!d.has_errors(), "settings.opy: {:?}", d.list);
+    let c = overrust_compiler::compile_program(prog, Options::default());
+    check(
+        &dir.join("overpy-settings.ow"),
+        &c.output.expect("settings.opy compiles"),
+    );
+
+    // The v0.9 behaviour checks (A22, A24, A26).
+    let src = std::fs::read_to_string(dir.join("v09.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    // Built without O6 and O9, which became defaults after it ran in
+    // game: A26 and A27 compare filters and loops with the built-ins, which
+    // those passes would rewrite into what they are compared with. The
+    // paste stays the one that ran.
+    let opts = Options {
+        passes: overrust_compiler::passes::Passes::default()
+            .without("living-players")
+            .without("loop-builtins"),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("v09.ovr", &src, opts);
+    assert!(c.diags.list.is_empty(), "v09.ovr: {:?}", c.diags.list);
+    check(&dir.join("v09.ow"), &c.output.expect("v09.ovr compiles"));
+
     // Check A14 is hand-written (OverRust never writes a lone `Else`): it
     // must read with one W0705 per lone `Else` and nothing else.
     let src = std::fs::read_to_string(dir.join("lone-else.ow"))
@@ -144,6 +193,35 @@ fn verification_mode_is_up_to_date() {
     let _ = overrust_workshop::parse::parse_workshop(&src, 0, &mut d);
     let codes: Vec<_> = d.list.iter().map(|x| x.code).collect();
     assert_eq!(codes, ["W0705", "W0705"], "lone-else.ow");
+
+    // Check A15 is hand-written too: it reads without a finding, and its
+    // two strings are 128 characters, `{0}` counted as 3.
+    let src = std::fs::read_to_string(dir.join("strings-numbers.ow"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = overrust_workshop::parse::parse_workshop(&src, 0, &mut d);
+    assert!(d.list.is_empty(), "strings-numbers.ow: {:?}", d.list);
+    // Check P1: a Skip counts a disabled action, in the game (2026-12-01)
+    // and in the simulator.
+    let shown: Vec<String> = overrust_workshop::sim::simulate(&p, &Default::default())
+        .effects
+        .iter()
+        .flat_map(|e| e.args.iter().map(|a| a.to_string()))
+        .filter(|s| s.contains("P1"))
+        .collect();
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(shown[0].contains("action: 1 "), "{shown:?}");
+    let lens: Vec<usize> = src
+        .lines()
+        .filter_map(|l| {
+            l.trim()
+                .strip_prefix("Global.")
+                .and_then(|l| l.split_once("Custom String(\""))
+        })
+        .map(|(_, rest)| rest.split('"').next().unwrap().chars().count())
+        .collect();
+    assert_eq!(lens, [128, 128], "strings-numbers.ow");
 }
 
 /// `f(n - 1)` inside `f` writes the parameter slot with one Modify, as the

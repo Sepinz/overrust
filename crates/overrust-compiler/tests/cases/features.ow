@@ -64,7 +64,7 @@ rule("Round start")
 
 	actions
 	{
-		Global.players_alive = Filtered Array(All Players(All Teams), Is Alive(Current Array Element));
+		Global.players_alive = All Living Players(All Teams);
 		Global.best = First Of(Sorted Array(Global.players_alive, Score Of(Current Array Element)));
 		For Global Variable(_tmp0, 0, Count Of(Global.players_alive), 1);
 			Small Message(Global.players_alive[Global._tmp0], Custom String("Go!"));

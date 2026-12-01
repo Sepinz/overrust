@@ -1,0 +1,32 @@
+settings
+{
+    main {
+        Description: "OverRust check E1. Nothing to run: open the Workshop and read the element count (43 or 53)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: a
+}
+
+rule("E1 element count of hero constants: OverRust predicts 43, OverPy 53")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = Array(Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana), Hero(Ana));
+	}
+}

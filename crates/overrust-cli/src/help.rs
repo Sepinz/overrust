@@ -5,7 +5,7 @@ pub const USAGE: &str = "\
 overrust - a Rust-inspired language for the Overwatch Workshop
 
 USAGE:
-    overrust <COMMAND> <FILE> [OPTIONS]
+    overrust <COMMAND> [FILE] [OPTIONS]
     overrust help <COMMAND>
 
 COMMANDS:
@@ -28,9 +28,16 @@ COMMANDS:
     lsp       Run the language server (editors start this)
     dap       Run the debug adapter (editors start this)
     mcp       Serve OverRust's tools to AI agents (Model Context Protocol)
+    new       Create a package: a mode, or a library with --lib
+    add       Add a dependency from Git or a folder
+    remove    Remove a dependency
+    update    Raise dependencies to their newest compatible version
+    fetch     Resolve, lock and download every dependency
+    tree      Show the dependencies and what each costs
 
 FILE is OverRust (.ovr), Workshop text (.ow, .txt, .workshop) or OverPy
-(.opy). `-` reads standard input (OverRust or Workshop text).
+(.opy). `-` reads standard input (OverRust or Workshop text). Without
+FILE, the package around the current folder (its overrust.toml) is used.
 
 Run `overrust help <COMMAND>` for the options of a command.
 
@@ -41,7 +48,8 @@ GLOBAL OPTIONS:
 
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --no-opt=<LIST>       Turn off only these passes: fold, inline-locals,
-                          hoist (comma-separated; `--no-opt=help` lists them)
+                          living-players, loop-builtins, hoist
+                          (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements), balanced (default),
                           speed (least work), or a number: elements one
@@ -52,12 +60,13 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --verbose-syntax      Emit function-call syntax instead of infix
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
-    --no-analysis         Skip the static analysis (W06xx findings) for
-                          `compile` and `check`
+    --no-analysis         Skip the static analysis (W06xx findings)
     --experimental <LIST> Enable optimisations that rely on game behaviour
                           not yet verified in game (comma-separated, or
                           `all`; see `overrust --experimental help`)
-    --color <WHEN>        auto | always | never (default: auto)
+    --locked              Fail instead of changing overrust.lock (for CI)
+    --offline             Fail instead of fetching packages
+    --color <WHEN>        auto | always | never (default: auto; NO_COLOR turns auto off)
     --message-format <F>  human (default) or json: one JSON object per
                           diagnostic and line on stderr
     -q, --quiet           Suppress warnings
@@ -123,6 +132,68 @@ FILE must be a file, not standard input.
 OPTIONS:
 ";
 
+const NEW: &str = "overrust new <NAME> [--lib]
+
+Creates the folder NAME with an overrust.toml and a main.ovr (or, with
+--lib, a lib.ovr) that has a test. NAME is lower case letters, digits
+and _, at most 16 characters.
+
+OPTIONS:
+    --lib                 A library other packages use
+";
+
+const ADD: &str = "overrust add <URL | PATH> [--version R | --tag T | --rev C] [--name N]
+
+Adds a dependency to overrust.toml, resolves it and writes overrust.lock.
+URL is https://, ssh:// or git@host:path. Without --version, --tag or
+--rev, the newest vX.Y.Z tag becomes the minimum version. PATH is a
+folder with an overrust.toml, used as it is. The name defaults to the
+repository's (ow-kit becomes ow_kit) or the package's own.
+
+OPTIONS:
+    --version <R>         A minimum version: 1.2 means 1.2.0 up to 2.0.0
+    --tag <T>             Exactly this tag
+    --rev <C>             Exactly this commit (7 to 40 hex digits)
+    --name <N>            The name the program uses for it
+    --offline             Fail instead of reaching the network
+";
+
+const REMOVE: &str = "overrust remove <NAME>
+
+Removes a dependency from overrust.toml and updates overrust.lock.
+
+OPTIONS:
+";
+
+const UPDATE: &str = "overrust update [NAME]
+
+Raises each Git dependency's version requirement (or NAME's) to its
+newest tag of the same major version, and updates overrust.lock. The only
+way versions move: a new release changes nothing until you run this.
+
+OPTIONS:
+";
+
+const FETCH: &str = "overrust fetch [--locked] [--offline]
+
+Resolves the dependencies, writes overrust.lock and downloads every
+package into the cache (~/.overrust/cache, or $OVERRUST_HOME/cache), so
+later builds work offline.
+
+OPTIONS:
+    --locked              Fail instead of changing overrust.lock
+    --offline             Fail instead of fetching
+";
+
+const TREE: &str = "overrust tree [--locked] [--offline]
+
+Prints the dependency graph, and what each package costs the program in
+the Workshop: elements, rules, and global and player variables. A
+package's functions count in the rules that call them.
+
+OPTIONS:
+";
+
 const CHECK: &str = "\
 overrust check <FILE> [OPTIONS]
 
@@ -138,8 +209,10 @@ Compiles FILE and reports what the static analysis finds in the program
 the game would run: loops that never wait (W0601), heavy ticks (W0602),
 recursion (W0603), event feedback (W0604), entities never removed
 (W0605), too many texts (W0606), arrays that only grow (W0607), values
-another rule changes during a wait (W0608), rules that never run (W0609)
-and more (see docs/diagnostics.md). Each finding says how sure it is:
+another rule changes during a wait (W0608), rules that never run (W0609),
+the `Start Rule` restart crash (W0612), ray casts in conditions (W0615),
+texts and effects remade every few ticks (W0616) and more (see
+docs/diagnostics.md). Each finding says how sure it is:
 
     proven     happens whenever that code runs
     simulated  happened in a simulated game (only with --simulate)
@@ -149,7 +222,8 @@ and more (see docs/diagnostics.md). Each finding says how sure it is:
 With --simulate it also plays the program in the simulator's scenarios
 and reports what happened there: a tick that never ended (W0650), texts
 past the game's limit or entities that kept growing (W0651), arrays past
-1000 elements (W0652) and calls nested too deep (W0653).
+1000 elements (W0652), calls nested too deep (W0653) and more than 20
+heavy actions in one tick of one rule (W0654).
 
 Then it lists the heaviest stretches of work between waits. `check` and
 `compile` report the proven and possible findings too.
@@ -197,8 +271,40 @@ Profiles FILE: its elements, the simulated work in each scenario and the
 server load, kept apart; the costliest rules, conditions and actions; and
 suggested changes.
 
+Work is counted by class, per second and in the busiest tick: action,
+value (in actions), condition_check, condition_value; and, counted again
+inside those, custom_string, call_subroutine, start_rule, raycast (Ray
+Cast Hit Position, Normal, Player), array_element (elements that Filtered,
+Mapped and Sorted Array, Is True For Any/All, Array Contains, Index Of
+Array Value and Remove From Array visit), nearest_walkable, entity_create
+and entity_destroy (HUD and in-world texts, progress bars, effects, beams,
+icons).
+
+Rule conditions are counted under two models. every tick: what the
+simulator assumes. on change: what a Blizzard developer described,
+unverified until checks A18-A20: a check counts when a variable a
+condition reads was written, a volatile value it reads (positions, time,
+random, raycasts, anything not known to be event-driven) may have moved,
+or an event changed an input (deaths, heroes, teams, players joining or
+leaving). on-change-strict counts a write only if it changed the value.
+The simulator itself always checks every tick.
+
+The server load is estimated only from prices measured in game.
+
 OPTIONS:
     --seconds <N>         How long each scenario runs (default 10)
+    --conditions <MODEL>  The condition model the rankings and suggestions
+                          use: every-tick (default), on-change or
+                          on-change-strict; the summary shows all three
+    --prices <FILE>       Prices of the classes measured in game (written
+                          by verify/load/decode.py): estimates the Server
+                          Load added per scenario and per rule, with its
+                          95% interval, and names the classes without a
+                          price
+    --json                The report as one JSON object: per scenario, the
+                          work by class per second under each condition
+                          model, the busiest tick and the load; per rule,
+                          its work by class per second
 ";
 
 const FMT: &str = "\
@@ -340,10 +446,24 @@ pub fn command(cmd: &str) -> Option<String> {
         "trace" => (TRACE, false),
         "dap" => (DAP, false),
         "mcp" => (MCP, false),
+        "new" => (NEW, false),
+        "add" => (ADD, false),
+        "remove" => (REMOVE, false),
+        "update" => (UPDATE, false),
+        "fetch" => (FETCH, false),
+        "tree" => (TREE, false),
         _ => return None,
     };
     let mut s = String::from(text);
-    if build {
+    if build && text == ANALYZE {
+        // `analyze` is the analysis: it has no `--no-analysis`.
+        s.extend(
+            BUILD_OPTIONS
+                .lines()
+                .filter(|l| !l.trim_start().starts_with("--no-analysis"))
+                .map(|l| format!("{l}\n")),
+        );
+    } else if build {
         s.push_str(BUILD_OPTIONS);
     }
     s.push_str("    -h, --help            Show this help\n");
@@ -372,7 +492,7 @@ mod tests {
                 assert!(h.starts_with(&format!("overrust {name}")), "{name}");
             }
         }
-        assert_eq!(n, 17);
+        assert_eq!(n, 23);
         assert!(command("nope").is_none());
     }
 }

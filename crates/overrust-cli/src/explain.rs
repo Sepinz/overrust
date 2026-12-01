@@ -55,7 +55,7 @@ fn count(c: &Compilation, sm: &SourceMap) -> Result<Counted, String> {
     let mut d = Diagnostics::new();
     let p = overrust_workshop::parse_workshop(text, 0, &mut d);
     if d.has_errors() {
-        return Err("the compiled program could not be read back".into());
+        return Err(crate::unreadable(&d));
     }
     let lines = SourceLines::new(c, sm);
     let index = LineIndex::new(text);

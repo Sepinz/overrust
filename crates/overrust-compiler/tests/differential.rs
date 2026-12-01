@@ -31,7 +31,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
-use overrust_compiler::experimental::Experimental;
+use overrust_compiler::experimental::{Experimental, FLAGS};
 use overrust_compiler::passes::{PASSES, Passes};
 
 mod common;
@@ -1933,22 +1933,8 @@ fn every_pass_is_exercised() {
             }
         }
     }
-    for (flag, exp) in [
-        (
-            "outline",
-            Experimental {
-                outline: true,
-                ..Experimental::default()
-            },
-        ),
-        (
-            "condition-order",
-            Experimental {
-                condition_order: true,
-                ..Experimental::default()
-            },
-        ),
-    ] {
+    for (flag, _, _) in FLAGS {
+        let exp = Experimental::only(flag);
         let n = (1..=programs)
             .filter(|&seed| {
                 let text = program(seed);

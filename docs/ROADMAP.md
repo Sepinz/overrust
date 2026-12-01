@@ -27,7 +27,7 @@ game itself.
 | | Feature | What it gives |
 |---|---|---|
 | 1 | **Source maps** | Every emitted condition and action carries the source span it came from. `compile --source-map` writes them next to the output. Every report (simulator traces, test failures, `explain`, the language server) points at `file:line` for each action, not only each rule, as `cost` does today. |
-| 2 | **Automated gamemode tests** (`overrust test`) | `#[test]` functions script a match in the simulator: players join, pick heroes, press buttons, take damage, die; time advances; `assert!` checks variables, HUD text, messages and positions. Deterministic seeds, readable failure traces mapped to source lines, `--message-format json` for CI. A mode can be tested on every commit without opening the game. |
+| 2 | **Automated gamemode tests** (`overrust test`) | `#[test]` functions script a match in the simulator: players join, pick heroes, press buttons, take damage, die; time advances; `assert(...)` checks variables, HUD text, messages and positions. Deterministic seeds, readable failure traces mapped to source lines, `--message-format json` for CI. A mode can be tested on every commit without opening the game. |
 | 3 | **Optimisation transparency** (`overrust explain`) | For each rule: every transformation applied (folded, hoisted, pooled, dropped, outlined), the source span it touched, and its effect in elements and simulated work. `--no-opt=<name>` turns one pass off to compare. The editor shows the same as hints. |
 
 Why first: tests are the largest gap in every Workshop tool, and the
@@ -74,6 +74,23 @@ they ship.
 | 8 | **Source-level debugging** | A Debug Adapter Protocol server over the simulator: breakpoints on source lines, stepping through rules, watches on variables, the event that triggered each rule. In game, a `--debug` build adds an inspector HUD (current rule, chosen variables) keyed by the same source map, so a paste can be traced without editing the program. |
 | 9 | **MCP server** (`overrust mcp`) | The compiler's commands (`check`, `compile`, `simulate`, `test`, `cost`, `explain`) and the catalog reference as Model Context Protocol tools and resources, with the same JSON diagnostics. Built last because it exposes the features above rather than adding new ones. |
 
+## v0.7: packages and a standard library
+
+| | Feature | What it gives |
+|---|---|---|
+| 10 | **Packages** | `overrust.toml` and `overrust.lock`; Git and folder dependencies; minimal version selection; content-hashed, read-only cache; namespaces with `use` and `pub`; a dependency costs only what the mode reaches ([packages.md](packages.md)). Done. |
+| 11 | **Standard library** | `std` built into the compiler: math, vectors, players, timers, zones, rounds and HUDs, with no variables or rules of its own ([std.md](std.md)). Done. |
+| 12 | **Packages in the playground** | Several files and `std` in the browser. `std` works there already; several files wait for the playground (held with the website). |
+
+## v0.9: server load
+
+| | Feature | What it gives |
+|---|---|---|
+| 13 | **Load harness v2** | In-game A/B measurement on the game's own `Server Load Average`: paired ABBA blocks, baselines, 95% intervals, a prices file for the cost model ([verify/README.md](../verify/README.md#server-load-sitting)). Built; awaits its first sitting. |
+| 14 | **Server-load passes** | Eight experimental passes (O2 to O10, [optimisation.md](optimisation.md)). Built and simulator-checked; each waits on its behaviour check and a measured saving. |
+| 15 | **Stability lints** | W0612 (rated), W0615, W0616, W0654. Done. |
+| 16 | **Sample and spread attributes** (O5, O12) | `#[sample]`: one rule computes a value several conditions share (a tick older); `#[spread]`: a heavy loop waits every N iterations. Both change when things happen, so the author opts in. Deferred until measured prices show which are worth it. |
+
 ## Carried over from the alpha
 
 These do not wait for a release; they land when their input arrives.
@@ -85,14 +102,15 @@ These do not wait for a release; they land when their input arrives.
   pasting.
 * **Setting keys and values** for the `settings` block, read from the
   game's lobby menus.
-* **Heavier server-load calibration** (bigger workloads or longer stages
-  than `verify/runtime/runtime.ow`), which decides `condition-order`,
-  prices outlining, and feeds the stability analysis (7).
+* **Heavier server-load calibration**: built as the v0.9 load harness
+  (13); its first sitting decides `condition-order`, prices outlining
+  and feeds the stability analysis (7).
 * **Localisation**: output in other game languages and reading exports
   from non-English clients.
 
 ## Not planned
 
-* A package registry. `mod` files cover sharing until there is demand.
+* A central package registry. Packages are Git repositories and folders;
+  a registry would add a service to run and trust for little gain.
 * Closures as runtime values and recursion with a stack. The Workshop
   has no cheap way to do either; inlining covers the common cases.

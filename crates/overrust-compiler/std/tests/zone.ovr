@@ -1,0 +1,30 @@
+//! std::zone, with players in the simulator. Players are
+//! placed with `teleport`, which the simulator models.
+use std::zone::{Circle, Box};
+use std::players::team_wiped;
+
+global point: Circle = Circle::at(vector(0, 0, 0), 5);
+global area: Box = Box::between(vector(10, 10, 10), vector(-10, -10, -10));
+
+#[test(players: 2)]
+fn players_inside_a_zone_are_counted() {
+    let a = players_in_slot(0, Team::Team1);
+    let b = players_in_slot(0, Team::Team2);
+    teleport(a, vector(1, 0, 1));
+    teleport(b, vector(50, 0, 0));
+    wait(0.1);
+    assert(point.contains(a));
+    assert(!point.contains(b));
+    assert(area.contains(a));
+    assert(!area.contains(b));
+    assert_eq(point.holders(Team::Team1), 1);
+    assert_eq(point.holders(Team::Team2), 0);
+    assert(point.held_by_one());
+    teleport(b, vector(0, 0, 2));
+    wait(0.1);
+    assert(!point.held_by_one());
+    kill(b, a);
+    wait(0.1);
+    assert(point.held_by_one());
+    assert(team_wiped(Team::Team2));
+}

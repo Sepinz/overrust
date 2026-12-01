@@ -1,0 +1,48 @@
+//! std::timer: deadlines, read against the match clock.
+use std::timer::{Countdown, Cooldown, Stopwatch};
+
+global clock: Countdown = Countdown::done();
+global dash: Cooldown = Cooldown::ready();
+global sw: Stopwatch = Stopwatch::started();
+
+#[test]
+fn a_countdown_runs_out() {
+    assert(clock.is_done());
+    clock.start(1);
+    assert(clock.is_running());
+    assert_eq(clock.seconds_left(), 1);
+    wait(0.5);
+    assert(clock.remaining() > 0.4 && clock.remaining() <= 0.5);
+    // Ends at 2 s now: 0.5 s gone, 1.5 s left.
+    clock.extend(1);
+    wait(1.6);
+    assert(clock.is_done());
+    assert_eq(clock.remaining(), 0);
+}
+
+#[test]
+fn a_countdown_can_stop() {
+    clock.start(5);
+    clock.stop();
+    assert(clock.is_done());
+}
+
+#[test]
+fn a_cooldown_is_ready_again_after_its_time() {
+    assert(dash.is_ready());
+    dash.start(1);
+    assert(!dash.is_ready());
+    assert(dash.fraction(1) > 0.9);
+    wait(1.05);
+    assert(dash.is_ready());
+    dash.start(10);
+    dash.reset();
+    assert(dash.is_ready());
+}
+
+#[test]
+fn a_stopwatch_counts_up() {
+    sw.restart();
+    wait(1);
+    assert(sw.elapsed() >= 0.95 && sw.elapsed() <= 1.1);
+}

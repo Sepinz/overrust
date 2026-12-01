@@ -1,0 +1,23 @@
+//! std::vec: ground distances and shapes.
+use std::vec::*;
+
+#[test]
+fn flat_distance_ignores_height() {
+    assert_eq(flat_distance(vector(0, 10, 0), vector(3, 0, 4)), 5);
+    assert_eq(midpoint(vector(0, 0, 0), vector(2, 4, 6)), vector(1, 2, 3));
+}
+
+#[test]
+fn boxes_and_circles() {
+    assert(in_box(vector(1, 1, 1), vector(0, 0, 0), vector(2, 2, 2)));
+    assert(!in_box(vector(3, 1, 1), vector(0, 0, 0), vector(2, 2, 2)));
+    assert(within(vector(3, 0, 4), vector(0, 0, 0), 5));
+    let p = on_circle(vector(0, 0, 0), 2, 90);
+    assert(distance_between(p, vector(0, 0, 2)) < 0.001);
+}
+
+#[test]
+fn rotate_y_turns_around_the_vertical() {
+    let r = rotate_y(vector(1, 0, 0), 90);
+    assert(distance_between(r, vector(0, 0, -1)) < 0.001);
+}

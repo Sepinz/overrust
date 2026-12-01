@@ -53,6 +53,9 @@ pub struct Options {
     /// Directives that change only OverPy's own output and that the
     /// OverRust pipeline replaces (`#!optimizeForSize`, ...).
     pub ignored: Vec<(String, Span)>,
+    /// `#!define`s given a second time: OverPy refuses them unless the
+    /// program has `#!allowMacroRedeclaration` (observed).
+    pub redefined: Vec<(Box<str>, Span)>,
 }
 
 pub struct Output {
@@ -61,6 +64,12 @@ pub struct Output {
 }
 
 const MAX_DEPTH: u32 = 48;
+/// How many defines one program may expand. The largest corpus programs
+/// expand far fewer; past this, a program is growing exponentially.
+const MAX_EXPANSIONS: u32 = 2_000_000;
+/// How many tokens the expanded defines may copy in all: a define whose
+/// argument is used twice doubles its text at each level of nesting.
+const MAX_COPIED: usize = 20_000_000;
 
 /// Directives that change only how OverPy writes its output (its
 /// optimiser, element count, rule and variable naming, warnings, where
@@ -129,6 +138,11 @@ struct Pre<'a, 'l> {
     /// The `#!rulePrefix` in force (its text after the directive): a prefix
     /// set in an included file ends with that file (observed).
     prefix: Box<str>,
+    /// Defines expanded so far: a define that doubles at each level
+    /// grows exponentially, and this stops it.
+    expansions: u32,
+    /// Tokens copied by expansions so far (see [`MAX_COPIED`]).
+    copied: usize,
 }
 
 /// `a/./b/../c` as `a/c`, so that one file has one name.
@@ -183,6 +197,8 @@ pub fn preprocess(
         stack: vec![path.to_path_buf()],
         seen: vec![normal(path)],
         prefix: "".into(),
+        expansions: 0,
+        copied: 0,
     };
     let toks = lex(text, base, Mode::File, p.diags);
     p.file(toks);
@@ -296,12 +312,30 @@ impl Pre<'_, '_> {
             self.out.push(t.clone());
             return i + 1;
         };
+        if self.expansions >= MAX_EXPANSIONS {
+            // Already reported: expand nothing more.
+            return i + 1;
+        }
         if depth >= MAX_DEPTH {
             self.error(
                 "E0910",
                 format!("`{n}` expands into itself (too deeply nested defines)"),
                 t.span,
             );
+            // One report, then no more expansion: a define that uses itself
+            // twice would otherwise report millions of times.
+            self.expansions = MAX_EXPANSIONS;
+            return i + 1;
+        }
+        self.expansions += 1;
+        if self.expansions == MAX_EXPANSIONS {
+            self.error(
+                "E0910",
+                format!("`{n}`: the defines expand into too much text (does each level use the one below more than once?)"),
+                t.span,
+            );
+        }
+        if self.expansions >= MAX_EXPANSIONS {
             return i + 1;
         }
         let mut next = i + 1;
@@ -345,6 +379,16 @@ impl Pre<'_, '_> {
                 substitute(&def.body, params, &args, self.diags)
             }
         };
+        self.copied += body.len();
+        if self.copied > MAX_COPIED {
+            self.error(
+                "E0910",
+                format!("`{n}`: the defines expand into too much text (does each level use the one below more than once?)"),
+                t.span,
+            );
+            self.expansions = MAX_EXPANSIONS;
+            return next;
+        }
         // Expand the body again (it may use other defines).
         let mut j = 0;
         while j < body.len() {
@@ -577,6 +621,9 @@ impl Pre<'_, '_> {
         } else {
             &mut self.defines
         };
+        if table.contains_key(&name) {
+            self.options.redefined.push((name.clone(), span));
+        }
         table.insert(name, Define { params, body: toks });
     }
 }

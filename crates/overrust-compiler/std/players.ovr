@@ -1,0 +1,47 @@
+//! Questions about players a mode asks often. Each is one Workshop value,
+//! inlined where it is asked.
+
+/// The living players of the team `p` is not on.
+pub fn living_enemies(p: Player) -> Array<Player> {
+    all_living_players(opposite_team_of(team_of(p)))
+}
+
+/// The living players on `p`'s team, `p` left out.
+pub fn living_allies(p: Player) -> Array<Player> {
+    remove_from_array(all_living_players(team_of(p)), p)
+}
+
+/// The living enemy nearest to `p`, or `null` when there is none.
+pub fn nearest_enemy(p: Player) -> Player {
+    closest_player_to(position_of(p), opposite_team_of(team_of(p)))
+}
+
+/// Living enemies of `p` within `radius` of it.
+pub fn enemies_near(p: Player, radius: Number) -> Array<Player> {
+    all_living_players(opposite_team_of(team_of(p))).filter(|q| distance_between(position_of(q), position_of(p)) <= radius)
+}
+
+/// Living allies of `p` within `radius` of it, `p` left out.
+pub fn allies_near(p: Player, radius: Number) -> Array<Player> {
+    remove_from_array(all_living_players(team_of(p)), p).filter(|q| distance_between(position_of(q), position_of(p)) <= radius)
+}
+
+/// Whether `p` is the only living player of its team.
+pub fn last_alive(p: Player) -> Bool {
+    is_alive(p) && number_of_living_players(team_of(p)) == 1
+}
+
+/// Whether every player of `team` is dead (and the team has players).
+pub fn team_wiped(team: Team) -> Bool {
+    number_of_players(team) > 0 && number_of_living_players(team) == 0
+}
+
+/// A random living player of `team`, or `null`.
+pub fn random_living(team: Team) -> Player {
+    random_value_in_array(all_living_players(team))
+}
+
+/// `p`'s health as a whole-number percentage of its maximum.
+pub fn health_percent(p: Player) -> Number {
+    round_to_integer(normalized_health(p) * 100, Rounding::ToNearest)
+}

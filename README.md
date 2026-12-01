@@ -25,7 +25,7 @@ game, in the same infix form the game itself exports.
 
 ## Why OverRust
 
-* **Fast and light.** One native binary of about 2 MB (compiler,
+* **Fast and light.** One native binary of about 4 MB (compiler,
   simulator, profiler, decompiler, formatter and language server), no
   runtime. A 1,000-rule program builds in 24 ms from the command line,
   against 142 ms for WrightKit, 388 ms for OverPy and 1,072 ms for OSTW,
@@ -126,6 +126,10 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/language.md](docs/language.md) | Language guide |
 | [docs/reference/](docs/reference/) | Every action, value, constant and event, generated from the catalog |
 | [docs/diagnostics.md](docs/diagnostics.md) | Error and warning codes |
+| [docs/packages.md](docs/packages.md) | Packages: manifests, lockfiles, Git and folder dependencies |
+| [docs/std.md](docs/std.md) | The standard library |
+| [docs/releasing.md](docs/releasing.md) | How the stacked releases reach `main`, and how a fix reaches each |
+| [docs/overpy-matrix.md](docs/overpy-matrix.md) | OverPy compatibility matrix: every documented feature and its status |
 | [docs/debugging.md](docs/debugging.md) | Debugging and tracing a mode in the simulator |
 | [docs/source-maps.md](docs/source-maps.md) | Source maps: from Workshop text back to the source line |
 | [docs/testing.md](docs/testing.md) | Testing a mode with `overrust test` in the simulator |
@@ -140,6 +144,9 @@ Requires Rust 1.88+ (edition 2024).
 | [docs/qualification/v0.3.0.md](docs/qualification/v0.3.0.md) | How v0.3.0 was qualified |
 | [docs/qualification/v0.4.0.md](docs/qualification/v0.4.0.md) | How v0.4.0 was qualified |
 | [docs/qualification/v0.5.0.md](docs/qualification/v0.5.0.md) | How v0.5.0 was qualified |
+| [docs/qualification/v0.6.0.md](docs/qualification/v0.6.0.md) | How v0.6.0 was qualified, with OverPy benchmarks |
+| [docs/qualification/v0.7.0.md](docs/qualification/v0.7.0.md) | How v0.7.0 was qualified |
+| [docs/qualification/v1.0-audit.md](docs/qualification/v1.0-audit.md) | The production-readiness audit before v1.0: what was found and fixed |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes |
 | [docs/alpha.md](docs/alpha.md) | How the alpha was planned (history) |
 | [verify/README.md](verify/README.md) | In-game verification mode (PASS/FAIL report) |
@@ -152,7 +159,7 @@ the editor's element count on all six calibration pastes and all 15
 golden outputs, and the simulator is checked against the results the game
 showed. Optimisations whose game behaviour is not yet confirmed stay
 behind `--experimental` (`overrust --experimental help` lists them and
-why). v0.1.0 is an alpha: known limitations are in
+why). OverRust is an alpha: known limitations are in
 [docs/STATUS.md](docs/STATUS.md), and what comes next is in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 

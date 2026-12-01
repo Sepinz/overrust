@@ -12,6 +12,19 @@
 
 use overrust_syntax::{Diagnostic, Diagnostics, Span};
 
+/// The string entities (`\&name;`) OverRust knows, and their characters
+/// as OverPy 9.7 writes them (observed: `zero_width_space` is the soft
+/// hyphen, as `\z` is).
+const ENTITIES: [(&str, char); 3] = [
+    ("black_square", '\u{25a0}'),
+    ("fullwidth_space", '\u{3000}'),
+    ("zero_width_space", '\u{ad}'),
+];
+
+fn string_entity(name: &str) -> Option<char> {
+    ENTITIES.iter().find(|(n, _)| *n == name).map(|&(_, c)| c)
+}
+
 /// The `{...}` fields of an f-string's raw text, as byte ranges of their
 /// contents (`{{` and `}}` are escapes, not fields).
 pub fn fstring_fields(raw: &str) -> Vec<(usize, usize)> {
@@ -117,10 +130,31 @@ pub struct Lexer<'a> {
 }
 
 pub fn lex(src: &str, base: u32, mode: Mode, diags: &mut Diagnostics) -> Vec<Tok> {
+    // A lone `\r` (classic Mac line ends) ends a line, as in Python: it
+    // becomes `\n`, one byte for one, so every span stays where it was.
+    let owned;
+    let src = if has_lone_cr(src.as_bytes()) {
+        let mut b = src.as_bytes().to_vec();
+        for i in 0..b.len() {
+            if b[i] == b'\r' && b.get(i + 1) != Some(&b'\n') {
+                b[i] = b'\n';
+            }
+        }
+        owned = String::from_utf8(b).expect("ASCII replaced by ASCII");
+        owned.as_str()
+    } else {
+        src
+    };
+    // A byte order mark starting a file is not text.
+    let start = if mode == Mode::File && src.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
     let mut lx = Lexer {
         src,
         b: src.as_bytes(),
-        pos: 0,
+        pos: start,
         base,
         mode,
         depth: 0,
@@ -132,6 +166,12 @@ pub fn lex(src: &str, base: u32, mode: Mode, diags: &mut Diagnostics) -> Vec<Tok
     };
     lx.run();
     lx.out
+}
+
+fn has_lone_cr(b: &[u8]) -> bool {
+    b.iter()
+        .enumerate()
+        .any(|(i, &c)| c == b'\r' && b.get(i + 1) != Some(&b'\n'))
 }
 
 impl Lexer<'_> {
@@ -514,6 +554,33 @@ impl Lexer<'_> {
             self.pos += 2;
             return;
         }
+        if next == b'&' {
+            // `\&name;`: a named character. OverPy's own list is not
+            // published; these are the names its documentation and public
+            // programs use, each checked against its output.
+            let rest = &self.src[self.pos + 2..];
+            let end = rest
+                .find(|c: char| !(c == '_' || c.is_ascii_alphanumeric()))
+                .unwrap_or(rest.len());
+            if rest[end..].starts_with(';') {
+                let name = &rest[..end];
+                let lo = self.pos;
+                self.pos += 2 + end + 1;
+                match string_entity(name) {
+                    Some(c) => text.push(c),
+                    None => self.error(
+                        lo,
+                        self.pos,
+                        format!(
+                            "unknown string entity `\\&{name};` (known: {}); \
+                             write the character itself or `\\uHHHH`",
+                            ENTITIES.map(|(n, _)| n).join(", ")
+                        ),
+                    ),
+                }
+                return;
+            }
+        }
         if next == b'\n' {
             // A backslash-newline inside a string continues it.
             self.pos += 2;
@@ -525,8 +592,8 @@ impl Lexer<'_> {
             _ => 0,
         };
         if len > 0 && self.pos + 2 + len <= self.b.len() {
-            let digits = &self.src[self.pos + 2..self.pos + 2 + len];
-            if let Some(c) = hex(digits) {
+            let digits = self.src.get(self.pos + 2..self.pos + 2 + len);
+            if let Some(c) = digits.and_then(hex) {
                 text.push(c);
                 self.pos += 2 + len;
                 return;

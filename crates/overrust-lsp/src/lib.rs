@@ -11,4 +11,4 @@ pub mod json;
 pub mod server;
 pub mod text;
 
-pub use server::run;
+pub use server::{run, run_with};

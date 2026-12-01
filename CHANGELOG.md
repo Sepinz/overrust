@@ -29,6 +29,305 @@ version may change the language.
   with "nested too deeply for the browser" instead of an empty error.
   The command-line tool compiles such programs.
 
+## [0.9.0] - Unreleased
+
+Server load: measuring what the game spends, and passes that may spend
+less. Two passes are on by default after an in-game promotion audit,
+`living-players` (O9) and a conservative `loop-builtins` (O6); the other
+six stay `--experimental` flags. The load saving of the two defaults was
+measured in game on synthetic workloads only (O6: -3.8 and -4.3 load
+units at 8 loops of 20 elements a tick; O9: -17.4 and -18.2 at 320
+lists a tick, two sessions each). What they save in a real mode is not
+measured: on the corpus the estimate is below what the harness detects.
+
+### Changed
+
+* `living-players` (O9) is a default pass: `Filtered Array(All
+  Players(t), Is Alive / Is Dead / Is On Objective / Not Is On Objective
+  / Hero Of == h)` becomes the built-in list, and `Count Of` such a list
+  the `Number Of` value.
+* `loop-builtins` (O6) is a default pass in a conservative form: `For`
+  loops that filter, map, count or search an array of known type become
+  array values. It does not rely on the first rule running before every
+  other rule in the first tick (not verified in game for `Each Player`
+  rules), so a loop over a global known to be an array only from its
+  initialiser stays a loop. `--experimental loop-builtins` adds those.
+* Both run only when optimising: `--no-opt` turns them off with every
+  other pass, and `--no-opt=living-players` or `--no-opt=loop-builtins`
+  turns one off alone, for diagnostics and bisecting a regression.
+  `overrust explain` lists them. `--experimental living-players` only
+  turns the pass back on after `--no-opt=living-players`.
+* `no-churn` (O7) stays experimental. `Start Accelerating` and `Set
+  Status` are permanently excluded from it (`sim::churn::EXCLUDED`,
+  pinned by a test).
+
+### Measurement
+
+* Load harness v2 (`verify/load/`): one paste per experiment,
+  `calibration/<id>.ow` (18) and `optimisations/<id>.ow` (9), about four
+  minutes each, written by `gen.py`. Each runs a baseline block, the
+  experiment's A and B as ABBAABBA blocks of 20 s, and a second baseline,
+  and samples `Server Load Average` every 2 s. The mode manages its own
+  bots, shows progress, results and the highest load seen in the left
+  column (clear of the game's banners), and stops an experiment that
+  passes a load of 180. No paste has more than 200 rules: on 2026-12-01
+  the game closed the two big pastes, and a server's start-up load grows
+  with its rule count (300 idle rules ran, 600 did not). `--only`,
+  `--block` and `--noise` cover a combined paste, a rerun and a shorter
+  one.
+* `verify/load/probe.py` writes small diagnostic pastes (rule count,
+  steady load, load spikes, HUD and bot churn, `Nearest Walkable Position`), each showing the highest
+  load seen, to find what makes the game close a server.
+* The harness fixed after the game closed its servers on 2026-12-01: five
+  short HUD lines; a fast guard that stops a gradual overload (it cannot
+  stop work that saturates a tick, which the experiments keep small
+  instead); bot positions computed once, outside measured blocks;
+  `P:nearest_walkable` dropped (one call takes about a tick, a burst in
+  one tick closes the server); O7 runs 8 re-issues every 4 ticks (8 every
+  tick was closed).
+* Measured in game, 2026-12-01: O6, O7 and O9 save load in two sessions,
+  each on a synthetic workload of its own pattern; O2, O3, O8 and O10
+  show no saving. The derived prices do not fit the cost model, so no
+  prices file is published.
+* Promotion audit of O6, O7 and O9 (`verify/promo-o6.ovr`, `promo-o7.ovr`,
+  `promo-o9.ovr`, built by `verify/gen-promo.py`). Every transformation was
+  checked in game: O9 in Control, Escort, Deathmatch and Skirmish,
+  including the objective and same-tick changes; O7 action by action; O6
+  shape by shape, with `tests/loop_builtins_typed.rs` generating 2000
+  typed programs. Recommendation: `living-players` and `loop-builtins` as
+  defaults, `no-churn` experimental; the user approved it (see Changed).
+* `verify/load/decode.py` turns the transcribed lines into a report
+  (B - A with a t-interval per experiment, Holm-adjusted verdicts, the noise) and a
+  prices file. `verify/load/wrap.py` adds the same sampler to any mode for
+  an A/B of a real program.
+* `verify/v09.ow`: behaviour checks A22 (event filters), A24 (re-issued
+  status, scaling, acceleration), A26 (built-in player lists, members and
+  order) and A27 (appending Null).
+* The simulator counts work by class: actions, values, condition checks
+  and values, and on top of them custom strings, subroutine calls, rule
+  starts, ray casts, array elements, nearest walkable positions, entity
+  creations and destructions; overall, per rule and in each class's
+  busiest tick. Counting changes nothing a program does
+  (`tests/accounting_neutral.rs`).
+* An opt-in on-change condition model, next to every-tick: a rule's
+  conditions count only when something they read can have changed.
+* `overrust cost` gains `--conditions every-tick|on-change|strict`,
+  `--prices FILE` (an estimate with its interval, only from a measured
+  prices file) and `--json`.
+* `bench/load_estimate.py` ranks programs by estimated load (with prices)
+  or simulated work (without); `bench/load_corpus.py FLAG` checks a flag
+  on a corpus: how many programs it changes, and that each behaves the
+  same in the simulator. `--base ARGS` sets the first build's arguments
+  (`default --base=--no-opt=living-players,loop-builtins` checks the
+  v0.9 defaults).
+* `bench/opy_diff.py` and `bench/opy_bench.py` read `OVERRUST_EXE`,
+  `OVERRUST_BENCH_HOME` and `OVERRUST_BENCH_OUT`, so a worktree can
+  compare against another checkout's OverPy install and corpus without
+  writing over its results.
+
+### Passes
+
+`living-players` and `loop-builtins` are defaults (above); their flags
+stay accepted. The rest are experimental.
+
+| Flag | Pass | Waits on |
+|---|---|---|
+| `operand-order` | orders pure `And`/`Or` operands cheapest first | A21, load O2 |
+| `event-filter` | moves hero, team and slot conditions of `Each Player` rules into the event filter | A22, load O3 |
+| `global-rules` | documented no-op: no case was proved safe | A23, load O4 |
+| `loop-builtins` | default in a conservative form; the flag adds loops over a global known to be an array only from the first rule | first-tick rule order for `Each Player` rules |
+| `no-churn` | drops exact repeats of scaling, facing and forcing actions in one tick | A24, promotion audit, load O7 |
+| `reevaluation` | narrows re-evaluation of HUD, effect and text creation to arguments that can change | A25, load O8 |
+| `living-players` | default; the flag turns it back on after `--no-opt=living-players` | (promoted) |
+| `inspector-off` | disables Inspector recording in modes that never use it | load O10 |
+
+Each pass has rewrite and near-miss tests (`tests/serverload_passes.rs`,
+`tests/serverload_rewrites.rs`), runs in the differential tests, and is
+checked against a generator of server-load patterns
+(`tests/serverload_patterns.rs`, 2000 programs) and the corpus. See
+`docs/optimisation.md`.
+
+### Fixed
+
+* The language server's analysis could panic on a struct assignment in
+  source with syntax errors (more values than places). Found by the
+  fuzzer at 200,000 inputs; older than v0.9's passes.
+* `no-churn` dropped a second `Start Accelerating` in the same tick, but
+  the game stacks the two: the player accelerated faster, and one `Stop
+  Accelerating` did not stop it. A repeated long `Set Status` followed by
+  one `Clear Status` also differed in one in-game run of two. Neither
+  action is rewritten any more, and the simulator records both repeats.
+
+### Diagnostics
+
+* W0612 (a `Start Rule` restart loop that can crash the server) now
+  rates its confidence from the loop: proven, possible or heuristic, with
+  the restart rate when the waits are known.
+* W0615: a ray cast or `Nearest Walkable Position` in a condition of an
+  ongoing rule.
+* W0616: a text, effect or icon destroyed and created again within
+  0.1 s in a loop.
+* W0654 (`analyze --simulate`): more than 20 entity or bot creations and
+  destructions in one tick by one rule.
+
+## [0.7.0] - Unreleased
+
+Packages, a standard library and reusable gameplay code.
+
+### Packages
+
+* A package is a folder with `overrust.toml`. Dependencies come from Git
+  (`https`, `ssh`) by `version`, `tag` or `rev`, or from a `path`. See
+  `docs/packages.md`.
+* Minimal version selection: a requirement is a minimum and the smallest
+  version that meets every requirement is chosen, so versions move only
+  when a manifest changes. One copy of each package; a requirement across
+  major versions, two pins or a cycle is an error naming the requirers.
+* `overrust.lock` records each Git package's commit and a SHA-256 hash of
+  its files, read from Git objects. Sorted, no timestamps: the same
+  manifests write the same bytes. Files that do not match are refused,
+  from the network and from the cache. A moved tag cannot change a locked
+  build. Each entry records the requirement it was resolved for, so a
+  changed requirement resolves again. A locked build reads the cache
+  without running Git (15 ms, as a single file).
+* New commands: `new`, `add`, `remove`, `update`, `fetch`, `tree`. Every
+  build command takes `--locked` (CI) and `--offline`, and works without
+  a file in a package folder.
+* Git runs with only https and ssh enabled and no prompts; packages with
+  symbolic links, submodules, escaping paths or over 16 MiB are refused.
+  There are no build scripts.
+* The package manager is a new crate, `overrust-pkg`, with no
+  dependencies: its own TOML subset, semver, SHA-256 (NIST vectors) and
+  resolver.
+
+### Language
+
+* `use kit::{a, b as c};`, `use kit::*;` and paths `kit::item` reach a
+  package's `pub` items. Each package has its own namespace; locals still
+  hide items. New errors E0510 to E0518.
+* A dependency costs only what the program reaches: unused variables,
+  subroutines and rules of dependencies are dropped. A package's rules
+  run once the program names the package. Its variables and subroutines
+  get its prefix in the Workshop (`kit_state`), its rules its name
+  (`kit: Tick`). `overrust tree` shows each package's elements, rules and
+  variables.
+* A library may not set lobby settings (E0516) or pin slots (E0517).
+
+### Standard library
+
+* `std::math`, `vec`, `players`, `timer`, `zone`, `round` and `hud`,
+  built into the compiler and loaded when named. std declares no
+  variables and no rules. Timers (`Countdown`, `Cooldown`, `Stopwatch`)
+  store a deadline, so no rule counts them down. Each module has tests
+  run in the simulator. Reference: `docs/std.md`.
+
+### Compiler
+
+* An inlined method no longer copies the event player into a variable to
+  keep its receiver (it saved one player variable per such call in
+  reevaluated HUDs).
+* The simulator evaluates `Opposite Team Of`.
+
+## [0.6.0] - Unreleased
+
+### OverPy compatibility
+
+* A compatibility matrix, `docs/overpy-matrix.md`: every feature of
+  OverPy's documentation with its status, how many corpus projects use it
+  (`bench/opy_usage.py`) and its conformance snippets. The snippets
+  (`bench/opy_snippets.txt`, 144, our own text) now cover every
+  documented feature, and `tests/overpy_snippets.rs` checks them without
+  OverPy.
+* Newly compatible, each checked against OverPy's output: joined string
+  literals take the first one's prefixes (a later prefix is E0975);
+  `c"..."` strings; `\&name;` string entities (the published names);
+  well-formed `<fg>`/`<tx>` tags only, and short texture ids written in
+  full; `len(Enum)`, `Enum.toArray()` and extending built-in enums;
+  `#!allowMacroRedeclaration` (a redeclared `#!define` or `enum` is E0976
+  without it, a redeclared `macro` always); `splitDictArray` and
+  `tabular`; HUD keyword arguments and `HudPosition.ACTUALLY_LEFT`;
+  `compress`/`decompressNumbers`/`decompressVectors` (plain arrays,
+  W0906).
+* `spacesForString`, `spacesForLength`, `strVisualLength` and
+  `createCasedProgressBarIwt` are refused with E0977, which says why.
+* The OverPy corpus has a provenance manifest, `bench/opy_corpus.tsv`:
+  each project's repository, pinned commit, licence and licence-file hash.
+  Only licensed projects (or ones whose authors allow compatibility
+  testing) are included; `bench/opy_corpus.py --verify` checks the clones.
+* Lobby settings: `settings {...}` and `settings "file.json"` are
+  translated to the Workshop's settings block, with `#!extension`s in
+  it, instead of being dropped (W0902). Values may use defines, macros,
+  `enum` members, arithmetic, strings and math functions, worked out
+  when compiling as OverPy does. On the corpus, each settings block is
+  the one OverPy writes (57 of 57). New: E0974, W0912.
+* `a not b`, an operator missing before `not`, compiles as OverPy
+  compiles it (`not b`), with warning W0913, instead of being an error.
+* A HUD text written `""` is null, and a HUD with no text is left out
+  (warning W0914), as OverPy writes them. On the corpus, OverRust's
+  build of 91 of 100 programs behaves as OverPy's does in a 5 s
+  comparison (86 before), and 89 migrated programs (84 before).
+* `bench/opy_diff.py` compares each program for 60 simulated seconds, not
+  5: owware's two copies run an empty endless loop after 20 s, which
+  OverPy deletes and OverRust keeps (W0601). At 60 s, 89 of 100 programs
+  behave as OverPy's build does.
+* `bench/opy_fuzz.py` generates random OverPy programs and compares both
+  compilers' builds. Of 2,000 (seed 4), 1,892 behave the same and none is
+  refused by OverRust only; the 7 that differ come from OverPy's folding
+  of inexact arithmetic and of a vector times 0, and powers of negative
+  numbers are check A17 (`verify/strings-numbers.ow`: the game gives 0
+  for every one, 2026-12-01).
+* `bench/opy_bench.py`: compile time, peak memory, elements and simulated
+  work of both compilers on the corpus (the v0.6 qualification report
+  quotes it).
+* `x = x op y` is one Modify action, as OverPy writes it (for `+ - * / %
+  **`, `min`, `max` and `.concat`, with `x` first and no random index).
+  The corpus loses 837 elements, and OverRust's build is smaller than
+  OverPy's on 54 programs (53 before).
+* Defines that grow exponentially (each level using the one below it
+  twice) stop with error E0910 after 2,000,000 expansions instead of
+  running for ever.
+
+### Optimisation
+
+* `--experimental long-strings` fills custom strings to the documented 128
+  characters (125 by default), as OverPy does. In-game check A15
+  (`verify/strings-numbers.ow`) decides whether it becomes a default; it
+  passed on 2026-12-01 (both strings kept 128 characters). On the
+  OverPy corpus it saves 3,310 elements, and makes the bots example
+  smaller than OverPy's build (7,151 against 7,158; 8,291 without it).
+* `--experimental f32-fold` folds number arithmetic whose result is exact
+  in 32-bit precision, the game's (check I2): `0.5 / 0.7` becomes
+  `0.71428573`. Check A16 decides whether it becomes a default: on
+  2026-12-01 the game's `==` called `1 + 0.00001` equal to `1`, so it has
+  a tolerance, the fold's premise is false, and it stays experimental. On the
+  OverPy corpus it saves 2,144 elements; with `long-strings`, 5,454, and
+  OverRust's build is smaller than OverPy's on 62 of 100 programs (54
+  without them).
+
+### Fixed after qualification (pre-1.0 audit)
+
+* **`--experimental long-strings` turned a literal `{0}` into a
+  placeholder.** v0.1.1 writes the `{` of such text as an argument;
+  merging that argument back into its string spelled `{0}` again, so
+  `"a{0}b"` showed `a0b`. A merge is now kept only if its text reads
+  back as the same pieces. Found by the audit mode (`verify/audit.ovr`,
+  X4) running in every compile mode.
+* **`pass` in a rule that skips** emitted nothing, so a `Skip` counted
+  over it skipped the following action instead. In a rule that uses
+  `Skip`, `pass` is now a disabled placeholder action, so every count
+  lands where the source says (in-game check P1 confirms disabled
+  actions count).
+* **Input that crashed or ran away:** `#!mainFile` with a multibyte quote
+  and a `\x` or `\u` escape before a multibyte character panicked; a
+  self-referencing `#!define` produced millions of errors (now one, with
+  a budget on what expansion copies).
+* **Missing required arguments** (`max([1, 5, 2])`, `vect(1, 2)`) were
+  filled with the Workshop's defaults; they are now E0955, as OverPy
+  refuses them.
+* **A byte order mark** at the start of a `.opy` file was refused, and a
+  **lone CR** line end compiled into a different program; the mark is
+  skipped and a lone CR ends a line, as in Python.
+
 ## [0.5.0] - Unreleased
 
 Debug programs in source terms, and let AI agents drive the compiler.
@@ -543,6 +842,8 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[0.7.0]: https://github.com/Sepinz/overrust/releases/tag/v0.7.0
+[0.6.0]: https://github.com/Sepinz/overrust/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Sepinz/overrust/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Sepinz/overrust/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Sepinz/overrust/releases/tag/v0.3.0

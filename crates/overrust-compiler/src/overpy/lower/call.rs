@@ -386,13 +386,13 @@ impl Lower<'_> {
                 if let Some(f) = self.action_named(n) {
                     let xs = self.apply(&f, None, args, span);
                     if let Elem::Action(a) = f.elem {
-                        out.push(self.action(a, xs));
+                        self.push_action(a, xs, span, out);
                     }
                     return;
                 }
                 if let Some(id) = internal(n, true) {
                     let xs = self.positional(id, args);
-                    out.push(self.action(ActionId(id.0), xs));
+                    self.push_action(ActionId(id.0), xs, span, out);
                     return;
                 }
                 if self.n.free.contains_key(&**n) {
@@ -424,7 +424,7 @@ impl Lower<'_> {
                 if let Some(f) = self.member_named(name, true) {
                     let xs = self.apply(&f, Some(obj), args, span);
                     if let Elem::Action(a) = f.elem {
-                        out.push(self.action(a, xs));
+                        self.push_action(a, xs, span, out);
                     }
                     return;
                 }
@@ -433,7 +433,7 @@ impl Lower<'_> {
                 {
                     let xs = self.apply(&f, None, args, span);
                     if let Elem::Action(a) = f.elem {
-                        out.push(self.action(a, xs));
+                        self.push_action(a, xs, span, out);
                     }
                     return;
                 }
@@ -522,6 +522,14 @@ impl Lower<'_> {
                 out.push(self.action(sr, vec![r, behaviour]));
                 true
             }
+            "splitDictArray" if args.len() == 2 => {
+                self.split_dict_array(&args[0].value, &args[1].value, span, out);
+                true
+            }
+            "tabular" if (2..=3).contains(&args.len()) => {
+                self.tabular(args, span, out);
+                true
+            }
             "__assignTo__" if args.len() == 2 => {
                 let v = self.expr(&args[1].value, Ty::ANY);
                 self.write(&args[0].value, None, v, span, out);
@@ -529,6 +537,102 @@ impl Lower<'_> {
             }
             _ => false,
         }
+    }
+
+    /// `splitDictArray({key: var, ...}, [{key: value, ...}, ...])`: each
+    /// `var` gets the array of its key's values, null where a dictionary
+    /// lacks the key.
+    fn split_dict_array(
+        &mut self,
+        targets: &ast::Expr,
+        rows: &ast::Expr,
+        span: Span,
+        out: &mut Vec<Stmt>,
+    ) {
+        let (E::Dict(targets), E::List(rows)) = (&targets.k, &rows.k) else {
+            self.err(
+                "E0955",
+                "`splitDictArray` takes a dictionary of variables and a list of dictionaries",
+                span,
+            );
+            return;
+        };
+        let key = |k: &Option<ast::Expr>| match k.as_ref().map(|k| &k.k) {
+            Some(E::Name(n)) => Some(n.clone()),
+            _ => None,
+        };
+        for (k, target) in targets {
+            let Some(name) = key(k) else {
+                self.err("E0955", "`splitDictArray` keys are names", span);
+                return;
+            };
+            let mut xs = Vec::with_capacity(rows.len());
+            for row in rows {
+                let E::Dict(entries) = &row.k else {
+                    self.err("E0955", "`splitDictArray` rows are dictionaries", row.span);
+                    return;
+                };
+                let x = match entries.iter().find(|(k, _)| key(k).as_ref() == Some(&name)) {
+                    Some((_, v)) => self.expr(v, Ty::ANY),
+                    None => self.b.null(),
+                };
+                xs.push(x);
+            }
+            let arr = self.array_of(xs);
+            self.write(target, None, arr, span, out);
+        }
+    }
+
+    /// `tabular([a, b], [a0, b0, a1, b1, ...])`: the flat list read as rows,
+    /// each variable getting its column.
+    fn tabular(&mut self, args: &[ast::Arg], span: Span, out: &mut Vec<Stmt>) {
+        let (E::List(targets), E::List(cells)) = (&args[0].value.k, &args[1].value.k) else {
+            self.err(
+                "E0955",
+                "`tabular` takes a list of variables and a list of values",
+                span,
+            );
+            return;
+        };
+        if targets.is_empty() || cells.len() % targets.len() != 0 {
+            self.err(
+                "E0955",
+                format!(
+                    "`tabular`: {} values do not make rows of {}",
+                    cells.len(),
+                    targets.len()
+                ),
+                span,
+            );
+            return;
+        }
+        if args.len() == 3 && !matches!(&args[2].value.k, E::Name(n) if &**n == "false") {
+            self.warn(
+                "W0906",
+                "`tabular` compression is not supported yet: the columns are written as plain arrays (same values, more elements)",
+                span,
+            );
+        }
+        let n = targets.len();
+        for (col, target) in targets.iter().enumerate() {
+            let xs: Vec<ExprId> = cells
+                .iter()
+                .skip(col)
+                .step_by(n)
+                .map(|c| self.expr(c, Ty::ANY))
+                .collect();
+            let arr = self.array_of(xs);
+            self.write(target, None, arr, span, out);
+        }
+    }
+
+    fn array_of(&mut self, xs: Vec<ExprId>) -> ExprId {
+        if xs.is_empty() {
+            let v = self.sp.empty_array;
+            return self.b.value0(v);
+        }
+        let v = self.sp.array;
+        self.b.value(v, &xs)
     }
 
     fn hud(&mut self, n: &str, args: &[ast::Arg], span: Span, out: &mut Vec<Stmt>) {
@@ -542,13 +646,57 @@ impl Lower<'_> {
             _ => 3,
         };
         let targets = [0usize, slot, 4, 5, 5 + slot, 9, 10];
-        if args.len() > targets.len() || args.len() < 2 {
-            self.err("E0955", format!("`{n}` takes 2 to 7 arguments"), span);
+        // OverPy's names for them, as keyword arguments (observed).
+        const NAMES: [&str; 7] = [
+            "visibleTo",
+            "text",
+            "location",
+            "sortOrder",
+            "color",
+            "reevaluation",
+            "specVisibility",
+        ];
+        if args.len() > targets.len() {
+            self.err("E0955", format!("`{n}` takes at most 7 arguments"), span);
             return;
         }
         let mut xs: Vec<Option<ExprId>> = vec![None; params.len()];
-        for (a, &k) in args.iter().zip(&targets) {
+        let mut positional = 0;
+        for a in args {
+            let at = match &a.name {
+                None => {
+                    positional += 1;
+                    positional - 1
+                }
+                Some(name) => match NAMES.iter().position(|k| *k == &**name) {
+                    Some(at) => at,
+                    None => {
+                        self.err(
+                            "E0955",
+                            format!(
+                                "`{n}` has no argument `{name}` (it has {})",
+                                NAMES.join(", ")
+                            ),
+                            a.value.span,
+                        );
+                        return;
+                    }
+                },
+            };
+            let k = targets[at];
+            if xs[k].is_some() {
+                self.err(
+                    "E0955",
+                    format!("`{}` of `{n}` is given twice", NAMES[at]),
+                    a.value.span,
+                );
+                return;
+            }
             xs[k] = Some(self.expr(&a.value, params[k].ty));
+        }
+        if xs[slot].is_none() {
+            self.err("E0955", format!("`{n}` needs its text"), span);
+            return;
         }
         let null = self.b.null();
         // OverPy's own defaults (those of `hudText`), not the editor's.
@@ -582,7 +730,72 @@ impl Lower<'_> {
                 });
             }
         }
-        out.push(self.action(id, xs.into_iter().map(|x| x.unwrap_or(null)).collect()));
+        let xs = xs.into_iter().map(|x| x.unwrap_or(null)).collect();
+        self.push_action(id, xs, span, out);
+    }
+
+    /// Pushes an action, writing `Create HUD Text` as OverPy writes it
+    /// (observed): a text that is `""` becomes null, and a HUD left with no
+    /// text is not written at all.
+    pub(super) fn push_action(
+        &mut self,
+        id: ActionId,
+        mut xs: Vec<ExprId>,
+        span: Span,
+        out: &mut Vec<Stmt>,
+    ) {
+        if id == self.act("create_hud_text") && xs.len() > 3 {
+            let null = self.b.null();
+            for x in &mut xs[1..=3] {
+                if self.empty_text(*x) {
+                    *x = null;
+                }
+            }
+            if std::mem::take(&mut self.actually_left) {
+                xs[3] = self.left_padding(xs[3]);
+            }
+            if xs[1..=3].iter().all(|&x| self.is_null(x)) {
+                self.warn(
+                    "W0914",
+                    "this HUD has no text, so it is left out, as OverPy leaves it out",
+                    span,
+                );
+                return;
+            }
+        }
+        out.push(self.action(id, xs));
+    }
+
+    /// The subtext of a HUD at `HudPosition.ACTUALLY_LEFT`: the text and
+    /// 170 em spaces after it, as OverPy 9.7 writes them (observed).
+    fn left_padding(&mut self, sub: ExprId) -> ExprId {
+        let em = |k: usize| "\u{2003}".repeat(k);
+        let cs = self.sp.custom_string;
+        let null = self.b.null();
+        let inner_t = self.b.text(&em(45));
+        let inner = self.b.value(cs, &[inner_t, null, null, null]);
+        let outer_t = self.b.text(&format!("{}{{0}}", em(125)));
+        let pad = self.b.value(cs, &[outer_t, inner, null, null]);
+        if self.is_null(sub) {
+            return pad;
+        }
+        let t = self.b.text("{0}{1}");
+        self.b.value(cs, &[t, sub, pad, null])
+    }
+
+    fn is_null(&self, x: ExprId) -> bool {
+        matches!(self.b.get(x), Expr::Value(v, _) if *v == self.sp.null)
+    }
+
+    /// `Custom String("")` with no arguments.
+    fn empty_text(&self, x: ExprId) -> bool {
+        match self.b.get(x) {
+            Expr::Value(v, args) if *v == self.sp.custom_string => {
+                matches!(args.first().map(|&t| self.b.get(t)), Some(Expr::Text(t)) if t.is_empty())
+                    && args[1..].iter().all(|&a| self.is_null(a))
+            }
+            _ => false,
+        }
     }
 
     fn chase(&mut self, n: &str, args: &[ast::Arg], span: Span, out: &mut Vec<Stmt>) {
@@ -678,6 +891,15 @@ impl Lower<'_> {
                 }
             }
         };
+        // `len(E)` of a user enum: how many members it has.
+        if n == "len"
+            && let [a] = args
+            && let E::Name(en) = &a.value.k
+            && let Some(members) = self.enums.get(en)
+        {
+            let k = members.len() as f64;
+            return self.b.num(k);
+        }
         match n {
             "round" | "floor" | "ceil" if args.len() == 1 => {
                 let x = arg(self, 0, Ty::NUMBER);
@@ -709,6 +931,34 @@ impl Lower<'_> {
                     span,
                 );
                 return self.expr(&args[0].value, Ty::ANY);
+            }
+            // `compress` gives the array as it is (W0906), so decompressing
+            // it gives it back unchanged: the two always come as a pair.
+            "compress" if args.len() == 1 => {
+                self.warn(
+                    "W0906",
+                    "`compress(...)` is written as the plain array (same values, more elements); \
+                     `decompressNumbers`/`decompressVectors` then give it back as it is",
+                    span,
+                );
+                return self.expr(&args[0].value, Ty::ANY);
+            }
+            "decompressNumbers" | "decompressVectors" if args.len() == 1 => {
+                return self.expr(&args[0].value, Ty::ANY);
+            }
+            "spacesForString"
+            | "spacesForLength"
+            | "strVisualLength"
+            | "createCasedProgressBarIwt" => {
+                let d = Diagnostic::error(
+                    "E0977",
+                    format!("`{n}` is not supported"),
+                    span,
+                )
+                .with_note("it works from the width of every character in the game's Blizzard Global font, a table OverPy has and OverRust does not")
+                .with_help("write the padding or the text out as it should appear");
+                self.diags.push(d);
+                return self.b.null();
             }
             "__script__" => {
                 self.err(
@@ -765,6 +1015,26 @@ impl Lower<'_> {
         args: &[ast::Arg],
         span: Span,
     ) -> ExprId {
+        // `E.toArray()` of a user enum: its members' values, in order.
+        if name == "toArray"
+            && args.is_empty()
+            && let E::Name(en) = &obj.k
+            && let Some(members) = self.enums.get(en).cloned()
+        {
+            if members.is_empty() {
+                let v = self.sp.empty_array;
+                return self.b.value0(v);
+            }
+            let xs: Vec<ExprId> = members
+                .iter()
+                .map(|(m, _)| {
+                    self.enum_member(en, m, span)
+                        .unwrap_or_else(|| self.b.null())
+                })
+                .collect();
+            let v = self.sp.array;
+            return self.b.value(v, &xs);
+        }
         // `"...".format(...)`
         if name == "format"
             && let E::Str {
@@ -1002,6 +1272,24 @@ impl Lower<'_> {
             Elem::Value(v) => c.value(v),
         };
         let params = &func.params;
+        // OverPy refuses a call without its required arguments
+        // (`max([1, 5])`): filling in the Workshop's default would give
+        // another value silently.
+        if let Some(req) = f.required
+            && args.len() < req
+        {
+            self.err(
+                "E0955",
+                format!(
+                    "`{}` needs {req} argument{}, but {} {} given",
+                    func.ident,
+                    if req == 1 { "" } else { "s" },
+                    args.len(),
+                    if args.len() == 1 { "was" } else { "were" }
+                ),
+                span,
+            );
+        }
         let mut xs: Vec<Option<ExprId>> = vec![None; params.len()];
         if let (Some(k), Some(r)) = (f.recv, recv) {
             let k = k as usize;

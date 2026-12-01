@@ -1,0 +1,20 @@
+//! std::round: phases and round numbers.
+use std::round::Round;
+
+global round: Round = Round::new();
+
+#[test]
+fn a_round_goes_through_its_phases() {
+    assert(round.in_setup());
+    assert_eq(round.number(), 1);
+    round.begin();
+    assert(round.is_playing());
+    wait(0.5);
+    assert(round.phase_time() >= 0.45);
+    round.end();
+    assert(round.is_over());
+    assert(round.phase_time() < 0.1);
+    round.next();
+    assert(round.in_setup());
+    assert_eq(round.number(), 2);
+}

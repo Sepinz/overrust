@@ -17,9 +17,13 @@ pub mod lower;
 pub mod opt;
 mod outline;
 pub mod overpy;
+pub mod packages;
 pub mod passes;
+pub mod serverload;
 pub mod settings;
 pub mod srcmap;
+pub mod stdlib;
+pub mod strmerge;
 mod substitute;
 pub mod types;
 
@@ -58,7 +62,7 @@ pub struct Options {
     /// The work a rule may do between two waits before W0602.
     pub tick_budget: f64,
     /// Also run the program in simulated games for the analysis
-    /// (`analyze --simulate`: W0650-W0653).
+    /// (`analyze --simulate`: W0650-W0654).
     pub simulate: Option<overrust_workshop::analysis::Simulate>,
     /// Measure each rule's heaviest stretch of work between waits
     /// (`Compilation::analysis`), as `analyze` lists them.
@@ -70,6 +74,12 @@ pub struct Options {
     /// same either way, which checks the live ranges slot sharing relies
     /// on. It can run out of variables where sharing would not.
     pub isolate_locals: bool,
+    /// Prices of the work classes measured in game (`cost --prices`;
+    /// `sim::prices`). Profile-guided decisions (`hoist`, `outline`,
+    /// `condition-order`) keep their fixed weights (`VALUE_WEIGHT`) for
+    /// now: nothing reads this yet, so the default output is unchanged. A
+    /// later change can price their decisions with it.
+    pub prices: Option<&'static overrust_workshop::sim::prices::Prices>,
 }
 
 impl Default for Options {
@@ -89,20 +99,71 @@ impl Default for Options {
             stretches: false,
             debug_info: false,
             isolate_locals: false,
+            prices: None,
         }
     }
 }
 
-/// Loads module files (`mod foo;` → `foo.ovr` next to the parent file).
+/// Loads module files (`mod foo;` → `foo.ovr` next to the parent file),
+/// and says which packages the program depends on.
 pub trait FileLoader {
     fn load(&self, path: &Path) -> std::io::Result<String>;
+
+    /// The program's dependencies, resolved: none unless the program has a
+    /// manifest. The standard library is not listed; it is built in.
+    fn packages(&self) -> Vec<PackageInfo> {
+        Vec::new()
+    }
+
+    /// The names of the packages the program's own code may use.
+    fn root_deps(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
+
+/// A resolved dependency: its name in the program, the file its items
+/// start from, and the names of the packages it may use itself.
+#[derive(Clone, Debug)]
+pub struct PackageInfo {
+    pub name: String,
+    pub entry: PathBuf,
+    pub deps: Vec<String>,
+}
+
+/// Finds the dependencies of the program whose root file is the given path:
+/// its packages and the names its own code may use. The command-line tool
+/// supplies it to the editor and debugger servers, which do not resolve
+/// packages themselves.
+pub type PackageSource =
+    std::sync::Arc<dyn Fn(&Path) -> Result<(Vec<PackageInfo>, Vec<String>), String> + Send + Sync>;
 
 /// The stack size for threads that compile or simulate. The parser, the
 /// lowering and the simulator recurse over expressions, so a pathological
 /// program (a chain of 10,000 `||`) needs far more than the 1 MiB main
 /// thread of Windows. The memory is reserved, not used, until it is needed.
 pub const STACK_SIZE: usize = 512 << 20;
+
+/// The name of the file on disk that `path` reaches only by ignoring case
+/// (`helper.ovr` for `Helper.ovr`), if there is one and no exact match.
+fn case_mismatch(path: &Path) -> Option<String> {
+    let want = path.file_name()?.to_str()?;
+    let dir = match path.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
+    let mut other = None;
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let name = e.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name == want {
+            return None;
+        }
+        if name.eq_ignore_ascii_case(want) {
+            other = Some(name.to_string());
+        }
+    }
+    other
+}
 
 pub struct FsLoader;
 
@@ -112,10 +173,14 @@ impl FileLoader for FsLoader {
     }
 }
 
-/// In-memory loader for tests and the language server.
+/// In-memory loader for tests, the language server and the browser.
 #[derive(Default)]
 pub struct MemLoader {
     pub files: Vec<(PathBuf, String)>,
+    /// Dependencies, as [`FileLoader::packages`] gives them.
+    pub packages: Vec<PackageInfo>,
+    /// The packages the program's own code may use.
+    pub root_deps: Vec<String>,
 }
 
 impl FileLoader for MemLoader {
@@ -125,6 +190,14 @@ impl FileLoader for MemLoader {
             .find(|(p, _)| p == path)
             .map(|(_, s)| s.clone())
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "not found"))
+    }
+
+    fn packages(&self) -> Vec<PackageInfo> {
+        self.packages.clone()
+    }
+
+    fn root_deps(&self) -> Vec<String> {
+        self.root_deps.clone()
     }
 }
 
@@ -164,6 +237,63 @@ pub struct Compilation {
     /// Names in scope and where their values are, with
     /// [`Options::debug_info`].
     pub debug: Option<debuginfo::DebugInfo>,
+    /// What each package costs, the program first; empty for a program
+    /// without dependencies.
+    pub packages: Vec<PackageCost>,
+}
+
+/// What one package of a program costs in the Workshop: the rules it
+/// declares and their elements, and the variables it declares. Functions
+/// are inlined, so their elements count in the rules that call them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PackageCost {
+    /// `""` for the program itself, else the package's name (`kit`,
+    /// `std::timer`).
+    pub name: String,
+    pub rules: u32,
+    pub elements: u32,
+    pub globals: u32,
+    pub players: u32,
+}
+
+/// The cost of each package, from the emitted rules (by the item each
+/// came from) and the declared variables (by where each is declared).
+/// Generated rules count for the program.
+fn package_costs(
+    prog: &overrust_workshop::Program,
+    lowered: &lower::Lowered,
+    ast: &Ast,
+) -> Vec<PackageCost> {
+    let pk = &ast.packages;
+    if !pk.any() {
+        return Vec::new();
+    }
+    let mut out: Vec<PackageCost> = pk
+        .names
+        .iter()
+        .map(|n| PackageCost {
+            name: n.clone(),
+            ..Default::default()
+        })
+        .collect();
+    let counter = Counter::new(prog);
+    for r in &prog.rules {
+        let p = r.origin.map_or(0, |s| usize::from(pk.of(s)));
+        out[p].rules += 1;
+        out[p].elements += counter.rule(r).elements;
+    }
+    let mut seen = std::collections::HashSet::new();
+    for g in &lowered.globals {
+        if seen.insert((0, g.idx.0)) {
+            out[usize::from(pk.of(g.span))].globals += 1;
+        }
+    }
+    for v in &lowered.players {
+        if seen.insert((1, v.idx.0)) {
+            out[usize::from(pk.of(v.span))].players += 1;
+        }
+    }
+    out
 }
 
 const HEAVIEST: usize = 10;
@@ -260,6 +390,7 @@ pub fn compile(
             tests: Vec::new(),
             analysis: analysis::Summary::default(),
             debug: None,
+            packages: Vec::new(),
         }
     };
     if diags.has_errors() {
@@ -350,6 +481,7 @@ pub fn compile(
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
+    let packages = package_costs(&prog, &lowered, &ast);
     let rules = prog
         .rules
         .iter()
@@ -370,6 +502,7 @@ pub fn compile(
         tests,
         analysis: summary,
         debug,
+        packages,
     }
 }
 
@@ -419,6 +552,9 @@ fn settings_text(ast: &Ast, sm: &SourceMap, diags: &mut Diagnostics) -> Option<S
     found.map(|(s, _)| s)
 }
 
+/// Parses the program: its root file, the files its `mod`s name, its
+/// dependencies' files, and the standard library modules any of them
+/// mention. Then resolves names across packages ([`packages::isolate`]).
 fn parse_all(
     sm: &mut SourceMap,
     root: FileId,
@@ -427,13 +563,67 @@ fn parse_all(
     int: &mut Interner,
     diags: &mut Diagnostics,
 ) {
-    let mut queue = vec![root];
+    let deps = loader.packages();
+    let mut names = vec![String::new()];
+    names.extend(deps.iter().map(|d| d.name.clone()));
+    let mut visible = vec![loader.root_deps()];
+    visible.extend(deps.iter().map(|d| d.deps.clone()));
+    let mut files: Vec<(u32, u32, u16)> = Vec::new();
+    let mut queue = vec![(root, 0u16)];
     let mut loaded: Vec<PathBuf> = vec![PathBuf::from(&sm.file(root).name)];
-    while let Some(fid) = queue.pop() {
+    let mut next_dep = 0;
+    let mut next_std = 0;
+    loop {
+        let Some((fid, pkg)) = queue.pop() else {
+            // Files of the next dependency, then the standard modules
+            // mentioned so far, until nothing new is mentioned.
+            if let Some(d) = deps.get(next_dep) {
+                next_dep += 1;
+                match loader.load(&d.entry) {
+                    Ok(src) => {
+                        loaded.push(d.entry.clone());
+                        let id = sm.add(d.entry.to_string_lossy().into_owned(), src);
+                        queue.push((id, next_dep as u16));
+                    }
+                    Err(e) => diags.push(
+                        Diagnostic::error(
+                            "E0518",
+                            format!("cannot load package `{}`: {e}", d.name),
+                            Span::DUMMY,
+                        )
+                        .with_note(format!("looked for `{}`", d.entry.display())),
+                    ),
+                }
+                continue;
+            }
+            let wanted = stdlib::mentioned(ast, int, next_std);
+            next_std = ast.items.len();
+            let mut any = false;
+            for m in wanted {
+                let full = format!("std::{m}");
+                if names.contains(&full) {
+                    continue;
+                }
+                let Some(src) = stdlib::source(&m) else {
+                    continue;
+                };
+                names.push(full);
+                // A standard module may use any other.
+                visible.push(Vec::new());
+                let id = sm.add(format!("<std>/{m}.ovr"), src);
+                queue.push((id, (names.len() - 1) as u16));
+                any = true;
+            }
+            if !any {
+                break;
+            }
+            continue;
+        };
         let (text, base, name) = {
             let f = sm.file(fid);
             (f.text.clone(), f.base, f.name.clone())
         };
+        files.push((base, base + text.len() as u32 + 1, pkg));
         let before = ast.items.len();
         parser::parse_file(&text, base, ast, int, diags);
         let dir = Path::new(&name)
@@ -452,11 +642,27 @@ fn parse_all(
             if loaded.contains(&path) {
                 continue;
             }
-            match loader.load(&path) {
+            let src = if name.starts_with("<std>/") {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "a standard module has no `mod` files",
+                ))
+            } else if let Some(actual) = case_mismatch(&path) {
+                // Windows and macOS find `helper.ovr` for `mod Helper;`;
+                // Linux does not. Refuse it everywhere so a program builds
+                // the same on every system.
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("the file is named `{actual}`; the name must match its case"),
+                ))
+            } else {
+                loader.load(&path)
+            };
+            match src {
                 Ok(src) => {
                     loaded.push(path.clone());
                     let id = sm.add(path.to_string_lossy().into_owned(), src);
-                    queue.push(id);
+                    queue.push((id, pkg));
                 }
                 Err(e) => diags.push(
                     Diagnostic::error("E0503", format!("cannot load module `{m}`: {e}"), span)
@@ -465,6 +671,32 @@ fn parse_all(
             }
         }
     }
+    if names.len() <= 1 {
+        return;
+    }
+    files.sort_unstable();
+    ast.packages.files = files;
+    let std_names: Vec<(String, u16)> = names
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.starts_with("std::"))
+        .map(|(i, n)| (n.clone(), i as u16))
+        .collect();
+    let deps = visible
+        .iter()
+        .map(|v| {
+            v.iter()
+                .filter_map(|d| {
+                    names
+                        .iter()
+                        .position(|n| n == d)
+                        .map(|i| (d.clone(), i as u16))
+                })
+                .chain(std_names.iter().cloned())
+                .collect()
+        })
+        .collect();
+    packages::isolate(ast, int, &names, &packages::Visible { deps }, diags);
 }
 
 /// Compiles a program that is already Workshop IR (read from Workshop text
@@ -536,6 +768,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         tests: Vec::new(),
         analysis: summary,
         debug: None,
+        packages: Vec::new(),
     }
 }
 
@@ -621,8 +854,16 @@ fn profile_all(
 fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     let worlds = opts.scenarios.list();
     let run = |p: &overrust_workshop::Program| profile_all(p, &worlds, true);
+    // A test or debug build keeps the Inspector recording (O10).
+    let mut x = opts.experimental;
+    x.inspector_off &= opts.test.is_none();
+    serverload::rewrite(prog, &x, &opts.passes);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
+    // O2 orders by a static estimate and needs no profile.
+    if opts.experimental.operand_order {
+        serverload::operands::run(prog);
+    }
     if opts.experimental.condition_order {
         let ps = run(prog);
         condorder::order_conditions(prog, &ps);

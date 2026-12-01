@@ -47,6 +47,12 @@ pub(crate) struct Args {
     pub(crate) seconds: f64,
     /// `--message-format json`.
     pub(crate) json: bool,
+    /// `cost --conditions MODEL`: the condition model of the rankings.
+    pub(crate) conditions: overrust_workshop::sim::ConditionModel,
+    /// `cost --prices FILE`: prices measured in game.
+    pub(crate) prices: Option<PathBuf>,
+    /// `cost --json`: the report as JSON.
+    pub(crate) cost_json: bool,
     /// `--filter TEXT`: run the tests whose names contain it.
     pub(crate) filter: Option<String>,
     /// `--test NAME`: build with that test compiled in.
@@ -59,12 +65,14 @@ pub(crate) struct Args {
     pub(crate) junit: Option<PathBuf>,
     /// `--deny LEVEL`: `analyze` fails on a finding this sure or surer.
     pub(crate) deny: Option<overrust_workshop::analysis::Confidence>,
+    /// `--locked` and `--offline`, for a program in a project.
+    pub(crate) flags: crate::project::Flags,
 }
 
 #[derive(Debug)]
 pub(crate) enum Parsed {
     Lsp,
-    Run(Args),
+    Run(Box<Args>),
     /// Help text to print.
     Help(String),
     Version,
@@ -100,6 +108,8 @@ pub(crate) enum Parsed {
     Trace(Box<crate::debugging::TraceArgs>),
     /// `overrust mcp`: tools for AI agents.
     Mcp,
+    /// `new`, `add`, `remove`, `update`, `fetch` or `tree`.
+    Pkg(crate::pkgcmd::PkgCmd, crate::project::Flags),
 }
 
 /// The help of a command the parser knows.
@@ -146,11 +156,7 @@ fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {
             "-h" | "--help" => return Ok(cmd_help("compare")),
             "--seconds" => {
                 let s = it.next().ok_or("`--seconds` needs a number")?;
-                seconds = s
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|n| n.is_finite() && *n > 0.0)
-                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{s}`"))?;
+                seconds = seconds_arg(&s)?;
             }
             "--scenario" => {
                 let s = it.next().ok_or("`--scenario` needs a list of names")?;
@@ -226,6 +232,23 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         let migrate = it.next().is_some_and(|a| a == "migrate");
         return parse_decompile(it, migrate);
     }
+    if let Some(c) = it
+        .peek()
+        .filter(|a| {
+            matches!(
+                a.as_str(),
+                "new" | "add" | "remove" | "update" | "fetch" | "tree"
+            )
+        })
+        .cloned()
+    {
+        it.next();
+        if it.peek().is_some_and(|a| a == "-h" || a == "--help") {
+            return Ok(cmd_help(&c));
+        }
+        let (cmd, flags) = crate::pkgcmd::parse(&c, it)?;
+        return Ok(Parsed::Pkg(cmd, flags));
+    }
     if it.peek().is_some_and(|a| a == "compare") {
         it.next();
         return parse_compare(it);
@@ -255,12 +278,16 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut quiet = false;
     let mut seconds = 10.0;
     let mut json = false;
+    let mut conditions = overrust_workshop::sim::ConditionModel::default();
+    let mut prices = None;
+    let mut cost_json = false;
     let mut filter = None;
     let mut test = None;
     let mut seed = None;
     let mut ignored = false;
     let mut junit = None;
     let mut deny = None;
+    let mut flags = crate::project::Flags::default();
     let mut simulate = false;
     let mut seconds_set = false;
     let mut help = false;
@@ -270,6 +297,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         match a.as_str() {
             "-h" | "--help" => help = true,
             "-V" | "--version" => return Ok(Parsed::Version),
+            "--locked" => flags.locked = true,
+            "--offline" => flags.offline = true,
             "-o" | "--output" => {
                 let o = it.next().ok_or("`-o` needs a file name")?;
                 // `-o -` is standard output, as without `-o`.
@@ -318,11 +347,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             }
             "--seconds" => {
                 let v = it.next().ok_or("`--seconds` needs a number")?;
-                seconds = v
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|s| *s > 0.0 && s.is_finite())
-                    .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
+                seconds = seconds_arg(&v)?;
                 seconds_set = true;
                 only.push((
                     "--seconds",
@@ -347,6 +372,27 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                         Command::Explain,
                     ],
                 ));
+            }
+            "--conditions" => {
+                let v = it
+                    .next()
+                    .ok_or("`--conditions` needs every-tick, on-change or on-change-strict")?;
+                conditions = overrust_workshop::sim::ConditionModel::parse(&v).ok_or_else(|| {
+                    format!(
+                        "`--conditions` takes every-tick, on-change or on-change-strict, not `{v}`"
+                    )
+                })?;
+                only.push(("--conditions", &[Command::Cost]));
+            }
+            "--prices" => {
+                prices = Some(PathBuf::from(
+                    it.next().ok_or("`--prices` needs a prices file")?,
+                ));
+                only.push(("--prices", &[Command::Cost]));
+            }
+            "--json" => {
+                cost_json = true;
+                only.push(("--json", &[Command::Cost]));
             }
             "--filter" => {
                 filter = Some(it.next().ok_or("`--filter` needs a test name")?);
@@ -374,7 +420,19 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             }
             "--no-analysis" => {
                 opts.analysis = overrust_compiler::analysis::Level::Off;
-                only.push(("--no-analysis", &[Command::Compile, Command::Check]));
+                // `analyze` is the analysis: only it refuses the option.
+                only.push((
+                    "--no-analysis",
+                    &[
+                        Command::Compile,
+                        Command::Check,
+                        Command::Stats,
+                        Command::Simulate,
+                        Command::Cost,
+                        Command::Explain,
+                        Command::Test,
+                    ],
+                ));
             }
             "--all" => {
                 opts.analysis = overrust_compiler::analysis::Level::All;
@@ -462,7 +520,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             cmd.name()
         ));
     }
-    let input = input.ok_or_else(|| format!("`{}` needs a file (or `-` for stdin)", cmd.name()))?;
+    // Without a file: the project around the current folder.
+    let input = input.unwrap_or_else(|| PathBuf::from("."));
     if cmd == Command::Analyze {
         opts.stretches = true;
         if !seconds_set {
@@ -476,7 +535,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             });
         }
     }
-    Ok(Parsed::Run(Args {
+    Ok(Parsed::Run(Box::new(Args {
         cmd,
         input,
         output,
@@ -486,26 +545,53 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         quiet,
         seconds,
         json,
+        conditions,
+        prices,
+        cost_json,
         filter,
         test,
         seed,
         ignored,
         junit,
         deny,
-    }))
+        flags,
+    })))
 }
 
 /// `--no-opt=help`: the passes `--no-opt=NAME` turns off.
 fn passes_help() -> String {
     let mut s = String::from("Optimisation passes (on unless `--no-opt` or `--no-opt=NAME`):\n\n");
     for p in overrust_compiler::passes::PASSES {
-        s.push_str(&format!("    {:<15} {}\n", p.name, p.what));
+        s.push_str(&format!("    {:<16} {}\n", p.name, p.what));
     }
     s.push_str(
         "\nTurn passes off with e.g. `--no-opt=hoist` or `--no-opt=fold,hoist`; \
-         `overrust explain` shows what each one saves.\n",
+         `overrust explain` shows what each one saves.\n\
+         \nliving-players (O9) and loop-builtins (O6) became defaults in v0.9 after an \
+         in-game audit. Their saving is measured on synthetic workloads only; \
+         what they save in a real mode is not measured. The default loop-builtins \
+         leaves loops over a global known to be an array only from its \
+         initialiser; `--experimental loop-builtins` also takes those.\n",
     );
     s
+}
+
+/// The longest simulation `--seconds` asks for: ten million ticks.
+pub(crate) const MAX_SECONDS: f64 = 160_000.0;
+
+/// A `--seconds` value: a positive number of at most [`MAX_SECONDS`].
+fn seconds_arg(v: &str) -> Result<f64, String> {
+    let n = v
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite() && *n > 0.0)
+        .ok_or_else(|| format!("`--seconds` needs a positive number, not `{v}`"))?;
+    if n > MAX_SECONDS {
+        return Err(format!(
+            "`--seconds` may be at most {MAX_SECONDS}, not `{v}`"
+        ));
+    }
+    Ok(n)
 }
 
 #[cfg(test)]
@@ -514,6 +600,15 @@ mod tests {
 
     fn run(a: &[&str]) -> Result<Parsed, String> {
         parse_args(a.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn seconds_must_be_positive_and_bounded() {
+        assert_eq!(seconds_arg("2.5"), Ok(2.5));
+        assert!(seconds_arg("0").is_err());
+        assert!(seconds_arg("nan").is_err());
+        assert!(seconds_arg("1e300").unwrap_err().contains("at most 160000"));
+        const { assert!(MAX_SECONDS / overrust_workshop::sim::TICK <= 1e7 + 1.0) };
     }
 
     #[test]

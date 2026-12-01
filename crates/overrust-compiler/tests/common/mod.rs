@@ -2,7 +2,7 @@
 //! program must behave the same in.
 
 use overrust_compiler::Options;
-use overrust_compiler::experimental::Experimental;
+use overrust_compiler::experimental::{Experimental, FLAGS};
 use overrust_compiler::goal::Goal;
 use overrust_compiler::passes::{PASSES, Passes};
 
@@ -46,29 +46,19 @@ pub fn modes() -> Vec<(String, Options)> {
                 ..Options::default()
             },
         ),
-        (
-            "--experimental outline",
-            Options {
-                experimental: Experimental {
-                    outline: true,
-                    ..Experimental::default()
-                },
-                ..Options::default()
-            },
-        ),
-        (
-            "--experimental condition-order",
-            Options {
-                experimental: Experimental {
-                    condition_order: true,
-                    ..Experimental::default()
-                },
-                ..Options::default()
-            },
-        ),
     ];
     let mut out: Vec<(String, Options)> =
         modes.drain(..).map(|(l, o)| (l.to_string(), o)).collect();
+    // Each experimental flag on its own.
+    for (name, _, _) in FLAGS {
+        out.push((
+            format!("--experimental {name}"),
+            Options {
+                experimental: Experimental::only(name),
+                ..Options::default()
+            },
+        ));
+    }
     // Every other combination of the default passes: a pass may rely on
     // another having run (or not run) first, and each subset is a program
     // a user can ask for with `--no-opt`.

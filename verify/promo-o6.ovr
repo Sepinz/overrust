@@ -1,0 +1,303 @@
+//! OverRust v0.9 promotion audit: O6 (`loop-builtins`) against the game.
+//!
+//! O6 turns `For` loops that filter, map, count or test an array into
+//! `Filtered Array`, `Mapped Array`, `Count Of(Filtered Array)`, `Is True
+//! For Any` and `Is True For All`, and sets the loop variable to `Count
+//! Of(A)` afterwards when something reads it. Each row runs the loop
+//! (what the source says; the paste is built without the flag) and the
+//! built-in on the same data and compares them element by element:
+//! duplicates and order, empty arrays, vectors and Booleans as mapped
+//! values, players that died or left, and live player lists.
+//!
+//! The rule "O6 raw" (appended by gen-promo.py as Workshop text, since the
+//! typed language has no way to write it) checks two things O6 assumes of
+//! Workshop input: that `If` and `Filtered Array` take the same truth from
+//! a non-Boolean value (0, 0.5, -1, Null, vectors), and that a `For`
+//! variable ends at its stop value, `Count Of(A)`, also for an empty A.
+
+settings {
+    main {
+        Description: "OverRust v0.9 promotion audit O6. Step out of the spawn room, press Interact, stand still about 20 seconds."
+    }
+    modes {
+        Skirmish {
+            enabled maps {
+                Workshop Expanse
+            }
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+global host = null;
+global bot_team = null;
+global nums: Array<Number> = [];
+global loop_out: Array<Number> = [];
+global builtin_out: Array<Number> = [];
+global vecs: Array<Vector> = [];
+global loop_vecs: Array<Vector> = [];
+global builtin_vecs: Array<Vector> = [];
+global loop_bools: Array<Bool> = [];
+global builtin_bools: Array<Bool> = [];
+global empty: Array<Number> = [];
+global any_loop: Bool = false;
+global all_loop: Bool = true;
+global any_empty: Bool = false;
+global all_empty: Bool = true;
+global wrong: Number = 0;
+global n_loop: Number = 0;
+global people: Array<Player> = [];
+global loop_people: Array<Player> = [];
+global loop_health: Array<Number> = [];
+global builtin_health: Array<Number> = [];
+// E9: what other rules see of an initialised global in the first tick.
+global e9: Array<Number> = [4, 5, 6];
+global e9_global: Number = -1;
+global e9_player: Number = -1;
+global e9_player_t: Number = -1;
+// Used only by the appended rule "O6 raw".
+global o6_go: Number = 0;
+global o6_src = null;
+global o6_t = null;
+global o6_fi = null;
+global o6_i: Number = 0;
+global o6_end: Number = 0;
+global o6_end0: Number = 0;
+global o6_e = null;
+global o6_ok = null;
+
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+fn differ_n(x: Array<Number>, y: Array<Number>) -> Number {
+    let out = 0;
+    if x.len() != y.len() {
+        out = 1;
+    } else {
+        for k in 0..x.len() {
+            if x[k] != y[k] {
+                out = 1;
+            }
+        }
+    }
+    return out;
+}
+
+fn differ_p(x: Array<Player>, y: Array<Player>) -> Number {
+    let out = 0;
+    if x.len() != y.len() {
+        out = 1;
+    } else {
+        for k in 0..x.len() {
+            if x[k] != y[k] {
+                out = 1;
+            }
+        }
+    }
+    return out;
+}
+
+// E9: O6 treats a global as an array from the start when the first rule
+// (the one that sets initialised globals) sets it. These two rules read
+// it in the first tick they run, a global rule and a player rule.
+rule "E9 global reader" {
+    e9_global = e9.len();
+}
+
+rule "E9 player reader" on each_player(team: All, player: All) when e9_player == -1 {
+    e9_player = e9.len();
+    e9_player_t = total_time_elapsed();
+}
+
+rule "OverRust v0.9 promotion audit O6" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: "O6 audit: step out of the spawn room, then press Interact",
+        location: HudLocation::Left,
+        sort_order: 0,
+        header_color: Color::Yellow,
+    );
+    wait(1);
+    wait_until(is_button_held(host_player(), Button::Interact), 9999);
+    destroy_all_hud_text();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("O6 audit   {} passed   {} failed   code {}   stage {}", passed, failed, fail_mask, stage),
+        location: HudLocation::Left,
+        sort_order: 0,
+        header_color: Color::White,
+    );
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+    stage = 1;
+
+    // 1. Filter: duplicates and order kept.
+    nums = [3, 1, 3, 2, 0, 5, 3];
+    loop_out = [];
+    for x in nums {
+        if x > 1 {
+            loop_out.push(x);
+        }
+    }
+    builtin_out = nums.filter(|x| x > 1);
+    report(1, 1, "Filtered Array == the filtering loop (duplicates, order)", differ_n(loop_out, builtin_out) == 0,
+        format!("loop {}   built-in {}", loop_out.len(), builtin_out.len()));
+
+    // 2. Count.
+    n_loop = 0;
+    for x in nums {
+        if x == 3 {
+            n_loop += 1;
+        }
+    }
+    report(2, 2, "Count Of(Filtered Array) == the counting loop", n_loop == nums.filter(|x| x == 3).len() && n_loop == 3,
+        format!("loop {}   built-in {}", n_loop, nums.filter(|x| x == 3).len()));
+
+    // 3. Map to vectors and to Booleans.
+    nums = [1, -2, 0, 4];
+    loop_vecs = [];
+    for x in nums {
+        loop_vecs.push(vector(x, x * 2, 1));
+    }
+    builtin_vecs = nums.map(|x| vector(x, x * 2, 1));
+    wrong = 0;
+    if loop_vecs.len() != builtin_vecs.len() {
+        wrong += 1;
+    } else {
+        for k in 0..loop_vecs.len() {
+            if distance_between(loop_vecs[k], builtin_vecs[k]) > 0.001 {
+                wrong += 1;
+            }
+        }
+    }
+    loop_bools = [];
+    for x in nums {
+        loop_bools.push(x > 0);
+    }
+    builtin_bools = nums.map(|x| x > 0);
+    if loop_bools.len() != builtin_bools.len() {
+        wrong += 1;
+    } else {
+        for k in 0..loop_bools.len() {
+            if loop_bools[k] != builtin_bools[k] {
+                wrong += 1;
+            }
+        }
+    }
+    report(3, 4, "Mapped Array == the mapping loop (vectors, Booleans)", wrong == 0,
+        format!("differences {}   lengths {} {}", wrong, loop_vecs.len(), builtin_vecs.len()));
+
+    // 4. Any and All, on data and on an empty array.
+    nums = [1, 7, 2];
+    any_loop = false;
+    for x in nums {
+        if x > 5 {
+            any_loop = true;
+            break;
+        }
+    }
+    all_loop = true;
+    for x in nums {
+        if x > 5 {
+            all_loop = false;
+            break;
+        }
+    }
+    empty = [];
+    any_empty = false;
+    for x in empty {
+        if x > 5 {
+            any_empty = true;
+        }
+    }
+    all_empty = true;
+    for x in empty {
+        if x > 5 {
+            all_empty = false;
+        }
+    }
+    report(4, 8, "Is True For Any / All == the testing loops, also on an empty array",
+        any_loop == nums.any(|x| x > 5) && all_loop == nums.all(|x| x <= 5)
+            && any_empty == empty.any(|x| x > 5) && all_empty == empty.all(|x| x <= 5)
+            && any_loop && !all_loop && !any_empty && all_empty,
+        format!("any {} {}   {}", any_loop, nums.any(|x| x > 5), format!("all {} {}   {}", all_loop, nums.all(|x| x <= 5), format!("empty: {} {}", empty.any(|x| x > 5), empty.all(|x| x <= 5)))));
+
+    // 5. Players: a live list, one bot dead and one bot gone from a stored
+    // array; filtered by Is Alive and mapped to Health.
+    stage = 2;
+    for slot in 1..4 {
+        create_dummy_bot(Hero::Zenyatta, bot_team, slot, nearest_walkable_position(position_of(host) + vector(2 * slot - 4, 0, 6)), vector(0, 0, -1));
+        wait(0.2);
+    }
+    wait(1);
+    people = all_players(Team::AllTeams);
+    kill(players_in_slot(1, bot_team), null);
+    destroy_dummy_bot(bot_team, 2);
+    wait(1);
+    loop_people = [];
+    for p in people {
+        if is_alive(p) {
+            loop_people.push(p);
+        }
+    }
+    loop_health = [];
+    for p in people {
+        loop_health.push(health(p));
+    }
+    builtin_health = people.map(|p| health(p));
+    report(5, 16, "Filtered / Mapped Array == the loops over players (dead, left)",
+        differ_p(loop_people, people.filter(|p| is_alive(p))) == 0 && differ_n(loop_health, builtin_health) == 0,
+        format!("stored {}   alive by loop {}   by built-in {}", people.len(), loop_people.len(), people.filter(|p| is_alive(p)).len()));
+    destroy_all_dummy_bots();
+
+    // E9, read by the two rules above in their first tick.
+    report(6, 32, "First tick: other rules see the initialised global array",
+        e9_global == 3 && e9_player == 3,
+        format!("global rule saw {}   player rule saw {} at {} s (expect 3 and 3)", e9_global, e9_player, e9_player_t));
+    e9 = [];
+
+    // 7. The appended Workshop rule.
+    stage = 3;
+    o6_src = null;
+    o6_t = null;
+    o6_fi = null;
+    o6_e = null;
+    o6_ok = null;
+    o6_i = 0;
+    o6_end = 0;
+    o6_end0 = 0;
+    o6_go = 1;
+    wait(1);
+    stage = 99;
+}

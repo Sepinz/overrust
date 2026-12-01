@@ -29,7 +29,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0119 | too many errors; stopped reporting after 1000 |
 | E0111 | expected a loop variable: `i`, `global i` or `player.i` |
 | E0112 | an attribute a statement cannot take: a statement takes only `#[disabled]` |
-| E0115 | expected `fn` in `impl`, found …: an `impl` block holds only functions |
+| E0115 | expected `fn` in `impl`, found …: an `impl` block holds only functions; or `self` not the first parameter of a method |
 | E0116 | parameter `…` is declared twice |
 
 ## Declarations and rules
@@ -55,7 +55,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0323 | unknown event filter `…` |
 | E0324 | invalid team filter |
 | E0325 | invalid player filter |
-| E0326 | rule name is longer than … characters |
+| E0326 | rule name is longer than … characters; or a test name too long for its `test: …` rule |
 | E0327 | expected `Bool`, found `…` |
 | E0330 | cannot find struct `…` (in a struct literal or an `impl`) |
 | E0331 | missing field `…` in `…`: a struct literal gives every field, or takes the rest from `..base` |
@@ -130,11 +130,11 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0471 | `let` requires an initial value |
 | E0472 | `…` outside of a loop |
 | E0473 | a `return` with a value in a rule, a subroutine, or a function without a return type |
-| E0474 | `let` is not allowed here |
-| E0475 | cannot assign to `…` |
-| E0476 | cannot assign to constant `…` |
-| E0477 | `…` is not a player variable |
-| E0478 | nested index assignment the compiler cannot write. `a[i][j] = v` and `a[i][j] += v` are written through a copy of the row and are not errors. |
+| E0474 | `let` or an assignment is not allowed here; or `assert`/`assert_eq` outside a `#[test]` function |
+| E0475 | cannot assign to `…` (also `&self`, loop elements and parameters bound to constants, which are read-only); or `assert`/`assert_eq` used as a value |
+| E0476 | cannot assign to constant `…`; or `--test NAME` names a test the program does not have |
+| E0477 | `…` is not a player variable; or a `#[test]` function that takes parameters, returns a value or is a `#[subroutine]` |
+| E0478 | nested index assignment the compiler cannot write. `a[i][j] = v` and `a[i][j] += v` are written through a copy of the row and are not errors. Also a wrong `#[test(...)]` setting (unknown, given twice, negative or fractional, `seconds: 0`, more than 24 `players`) or a misplaced `#[ignore]` |
 | E0479 | cannot apply compound assignment to `…` with `…` |
 | E0480 | range bounds must be numbers |
 | E0481 | `step` is only valid with ranges |
@@ -156,13 +156,23 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | W0502 | the chosen `--goal` went over the element limit, so the program was optimised for size instead |
 | E0502 | only one `settings` block is allowed |
 | E0503 | cannot load module `…`: … |
-| E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`, a function `#[subroutine]` and `#[disabled]`, a rule `#[disabled]`. |
+| E0510 | no package named `…`: a path or `use` names a package the package's manifest does not list. The note names the packages that do depend on it. |
+| E0511 | the standard library has no module `…`; the help suggests the nearest or lists them. |
+| E0512 | `…` is private to `…`: only `pub` items can be used from outside their package. |
+| E0513 | `…` has no item `…`; the help suggests the nearest `pub` item. |
+| E0514 | `…` is imported twice, or imported and also defined in this package: an import never hides a package's own item. Import it under another name with `as`. |
+| E0515 | a package has no modules inside it (`use kit::sub::x;`), or a `use` path names only the package. In an expression, `kit::sub::x` is E0513. |
+| E0516 | `settings` in a dependency: lobby settings belong to the mode. |
+| E0517 | `#[index]` in a dependency: a library may not pin variable slots. |
+| E0518 | cannot load package `…`: its entry file is missing or unreadable. |
+| E0519 | the project's packages are not ready (editor only): the language server reads `overrust.lock` and the package cache and never fetches; run `overrust fetch`. |
+| E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`; a function `#[subroutine]`, `#[disabled]`, `#[test]`, `#[ignore]` and `#[allow]` (a method only the first two and `#[allow]`); a rule `#[disabled]` and `#[allow]`. |
 | E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`): `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |
 | E0504 | `…` is not allowed in a global rule: a value of a player event (`event_player`, `victim`, `event_damage`, ...) in an `Ongoing - Global` rule. The game refuses to paste it (seen for `Event Player`). Reported at the value. |
 | W0510 | an unknown name in `settings`: a section, game mode, map, hero or extension the game does not know. Names are compared without case; the help suggests the nearest. Setting keys and values are not checked. |
 | W0511 | an effect, sound or other variant that needs a Workshop extension the `settings` block does not enable (`settings { extensions { Beam Effects } }`). Once per extension. |
-| W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on ongoing`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |
+| W0508 | `…` has no value in an `on …` rule: an event value used in a player event that does not set it (`attacker` in `on each_player`, `healer` in `on died`). It reads as 0, false or null; the note names the events where it has a value. |
 
 ## Workshop text (parser and decompiler)
 
@@ -184,9 +194,9 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 
 | Code | Message |
 |---|---|
-| E0900 | OverPy text that cannot be read (bad character, escape or indentation) |
+| E0900 | OverPy text that cannot be read (bad character, escape, unknown `\&name;` string entity, or indentation) |
 | E0901 | OverPy syntax error (the message says what was expected) |
-| E0910 | a define expands into itself |
+| E0910 | a define expands into itself, or the defines expand into too much text (more than 2,000,000 expansions: a define that uses the one below it more than once grows exponentially) |
 | E0911 | a define given the wrong number of arguments |
 | E0912 | `#!include` without a quoted file name |
 | E0913 | a define with parameters used without arguments (OverPy drops the statement) |
@@ -231,17 +241,24 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0971 | an OverPy debugging helper (`print`, `debug`, `arrayToString`, `buttonToString`) that OverRust does not provide; the message says what to write instead |
 | E0972 | a workshop setting's default is not a literal (OverPy refuses it too) |
 | E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` (runs JavaScript on the output), `#!translations`, `#!translateWithPlayerVar`, translated strings (`_("...")`, `t"..."`) |
-| W0901 | extensions are not written to the output |
-| W0902 | lobby settings are not translated |
+| E0974 | a lobby settings value OverRust cannot work out when compiling, a value of the wrong kind, a second `settings` block, or a settings file that cannot be read |
+| E0975 | a string prefix on a later string of joined literals (`"a" w"b"`): prefixes go on the first one and apply to all, as in OverPy |
+| E0976 | a `#!define` or `enum` declared twice without `#!allowMacroRedeclaration`, or a `macro` declared twice (OverPy refuses both) |
+| E0977 | `spacesForString`, `spacesForLength`, `strVisualLength` or `createCasedProgressBarIwt`: they need the widths of the game font's characters, which OverRust does not have |
+| W0901 | extensions without a `settings` block: they are not written (OverPy leaves them out too) |
+| W0902 | no longer reported (lobby settings are translated since 0.6) |
 | W0903 | unknown or misplaced annotation |
 | W0904 | `else if` (OverPy drops the condition), or unreachable code after `break` |
 | W0905 | an empty block or a `switch` without cases |
-| W0906 | a feature written in a simpler form (`compressed`, string prefixes) |
+| W0906 | a feature written in a simpler form (`compressed`, `compress`, `tabular` compression) |
 | W0907 | a file included again: it is not included twice |
 | W0908 | `elif` / `else` without an `if` before it: the block never runs |
 | W0909 | a `break` nested in an `if` inside a `switch`: OverPy writes `Else`, which leaves only that `if` |
 | W0910 | a value of another event (`attacker`, `eventDamage`, ...) in an Ongoing, Joined or Left rule: it has no value there (OverPy refuses it) |
 | W0911 | an unknown directive (OverPy refuses it): ignored |
+| W0912 | a lobby setting, value, map, hero or extension OverRust's table of OverPy settings lacks: written as given |
+| W0913 | a value before `not` with no operator between them: ignored, as OverPy ignores it |
+| W0914 | a HUD with no text (each text null or `""`): left out, as OverPy leaves it out |
 
 ## Warnings
 
@@ -290,18 +307,39 @@ finding is possible or surer, for CI.
 | W0609 | a rule whose conditions can never all hold | proven |
 | W0610 | an event value naming the other player (`attacker()` in a damage or death rule, `healer()`, `victim()`, `healee()`) read after a wait: that player may have left | heuristic |
 | W0611 | a wait in a damage or healing event rule: events arriving meanwhile are dropped | possible |
-| W0612 | `Start Rule` restarting a subroutine that waits, from a place that repeats | heuristic |
+| W0612 | `Start Rule(…, Restart Rule)` on a subroutine that waits, from a place that repeats: the server has been reported to crash after about 465 such restarts | proven when it runs on every pass of a loop that never ends; possible in a loop that can end, or on some passes of one; heuristic when only the rule's own conditions or events repeat it, a condition the loop changes guards it (`if !started { ...; started = true; }`), or the loop is a retry that changes what decides whether it goes round again (`x = 1; Loop If Condition Is True` with `x == 0` among the conditions). A subroutine with no wait, and `Do Nothing`, are not reported |
 | W0613 | more than 400 rule conditions checked from the first tick | heuristic |
 | W0614 | a `For` loop whose variable a chase action names: the game does not run it | possible |
+| W0615 | `Ray Cast Hit Position`, `Ray Cast Hit Normal`, `Ray Cast Hit Player` or `Nearest Walkable Position` in a condition of an `Ongoing - Global` or `Ongoing - Each Player` rule, which the game evaluates again as its inputs change | possible when the value's arguments read positions or other values of the world (they change every few ticks while players move); heuristic when they read only constants and variables. Event rules (whose conditions are checked when their event comes) and the same values in actions are not reported |
+| W0616 | a HUD text, in-world text, progress bar, effect, beam or icon destroyed and created again within 0.1 s (6 ticks), in a loop | proven when a loop that never ends does both on every pass and remakes it at least once a second; possible when it does so on some passes; heuristic when the loop can end (a `Loop If Condition Is True` retry), a condition the loop changes guards it, or it remakes it less often than once a second (or after a wait of unknown length) |
 | W0650 | a simulated tick hit the action limit (a loop that does not wait) | simulated |
 | W0651 | more than 128 texts at once, or entities that kept growing, in a simulated game | simulated |
 | W0652 | an array past 1,000 elements in a simulated game | simulated |
 | W0653 | calls nested deeper than the simulator allows | simulated |
+| W0654 | more than 20 heavy actions in one tick by one run of one rule (its subroutine calls included), in a simulated game | simulated |
 
 The limits behind W0606, W0651 and W0652 (128 texts, 1,000 array
 elements) are community figures; `verify/limits.ow` measures them in
 game. W0602's budget is not a measured server limit: it marks a stretch
 worth a look, and `overrust cost` shows where the work goes.
+
+The v0.9 server-stability lints (W0612's proven and possible levels,
+W0615, W0616, W0654) report crash causes that load readings do not show,
+from community reports: the restart crash (OverPy's
+`w_start_rule_crash`), ray casts that Dan Reed (Blizzard) calls "very
+expensive", and the workshop.codes crash guide's "more than about 20
+heavy actions in one rule within one tick". W0654 counts as heavy the
+actions that make the server create or remove something it keeps and
+sends to every player: creating and destroying HUD, in-world and
+progress bar texts, effects, beam effects and icons (`Destroy All ...`
+too), and creating and destroying dummy bots, which Dan Reed calls "very
+costly". Damage, healing, teleports, statuses and variable writes are
+not counted: a round reset routinely does dozens of them in one tick
+without a reported crash. W0654 counts per run of a rule (each player's
+run of a player rule separately), so the help (a `wait(0.016)` every 20
+or so) applies to the rule it names. The language server shows W0612,
+W0615 and W0616 like every analysis code; W0654 needs simulated games
+(`overrust analyze --simulate`).
 
 ## Notes on selected codes
 

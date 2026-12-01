@@ -1,0 +1,72 @@
+settings
+{
+    main {
+        Description: "OverRust checks A15 to A17. Start it and read the lines after 2 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: a
+		1: b
+		2: c
+		3: d
+		4: e
+		5: f
+		6: g
+		7: h
+		8: i
+		9: j
+}
+
+rule("A15 strings of 128 characters, A16 32-bit numbers, A17 powers of negative numbers, P1 Skip over a disabled action, W0914 a HUD of Null texts")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Global.a = Custom String("01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567");
+		Global.b = Custom String("abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcde{0}", Custom String("xyz"));
+		Global.c = 0.5;
+		Global.d = 0.7;
+		Global.e = 16777216;
+		Global.f = 1;
+		Global.g = 0.00001;
+		If(String Length(Global.a) == 128 && String Length(Global.b) == 128);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A15  custom strings of 128 characters keep every character"), Null, Null, Top, 0, Color(Green), Color(White), Color(White), Visible To and String, Default Visibility);
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A15  lengths {0} and {1} (both should be 128)", String Length(Global.a), String Length(Global.b)), Null, Null, Top, 0, Color(Red), Color(White), Color(White), Visible To and String, Default Visibility);
+		End;
+		If(Global.c / Global.d == 0.71428573 && Global.e + Global.f == Global.e && Global.f + Global.g != Global.f);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   A16  0.5 / 0.7 equals 0.71428573, numbers are 32-bit and compared exactly"), Null, Null, Top, 1, Color(Green), Color(White), Color(White), Visible To and String, Default Visibility);
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   A16  should be True True False: {0} {1} {2}", Global.c / Global.d == 0.71428573, Global.e + Global.f == Global.e, Global.f + Global.g == Global.f), Null, Null, Top, 1, Color(Red), Color(White), Color(White), Visible To and String, Default Visibility);
+		End;
+		Create HUD Text(All Players(All Teams), Custom String("{0}", Global.a), Null, Null, Top, 2, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("{0}", Global.b), Null, Null, Top, 3, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Global.h = -2;
+		Global.i = 0.5;
+		Create HUD Text(All Players(All Teams), Custom String("INFO   A17  (-2)^2 = {0}, (-2)^3 = {1}, (-2)^0.5 = {2}", Raise To Power(Global.h, 2), Raise To Power(Global.h, 3), Raise To Power(Global.h, Global.i)), Null, Null, Top, 4, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   A17  (-2)^1 = {0}, (-2)^0 = {1}, 0^(-1) = {2}", Raise To Power(Global.h, 1), Raise To Power(Global.h, 0), Raise To Power(0, Global.h + 1)), Null, Null, Top, 5, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Global.j = 0;
+		Skip(1);
+		disabled Abort;
+		Global.j = 1;
+		Create HUD Text(All Players(All Teams), Custom String("INFO   P1  Skip(1) counted the disabled action: {0} (1 yes, 0 no)", Global.j), Null, Null, Top, 6, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   W0914  is there an empty line between this line and the next one?"), Null, Null, Top, 7, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Null, Null, Null, Top, 8, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("INFO   W0914  next line: no gap means a HUD of Null texts shows nothing"), Null, Null, Top, 9, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}

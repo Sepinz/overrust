@@ -1,0 +1,411 @@
+settings
+{
+    main {
+        Description: "OverRust v0.9 promotion audit O6. Step out of the spawn room, press Interact, stand still about 20 seconds."
+    }
+    modes {
+        Skirmish {
+            enabled maps {
+                Workshop Expanse
+            }
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: host
+		5: bot_team
+		6: nums
+		7: loop_out
+		8: builtin_out
+		9: vecs
+		10: loop_vecs
+		11: builtin_vecs
+		12: loop_bools
+		13: builtin_bools
+		14: empty
+		15: any_loop
+		16: all_loop
+		17: any_empty
+		18: all_empty
+		19: wrong
+		20: n_loop
+		21: people
+		22: loop_people
+		23: loop_health
+		24: builtin_health
+		25: e9
+		26: e9_global
+		27: e9_player
+		28: e9_player_t
+		29: o6_go
+		30: o6_src
+		31: o6_t
+		32: o6_fi
+		33: o6_i
+		34: o6_end
+		35: o6_end0
+		36: o6_e
+		37: o6_ok
+		38: _tmp0
+		39: _tmp1
+		40: _tmp2
+		41: _tmp3
+		42: _tmp4
+		43: detail
+		44: detail_2
+		45: detail_3
+		46: detail_4
+		47: detail_5
+		48: detail_6
+		49: slot
+		50: _hoist50
+		51: _hoist51
+		52: _hoist52
+		53: _hoist53
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.host = Null;
+		Global.bot_team = Null;
+		Global.nums = Empty Array;
+		Global.loop_out = Empty Array;
+		Global.builtin_out = Empty Array;
+		Global.vecs = Empty Array;
+		Global.loop_vecs = Empty Array;
+		Global.builtin_vecs = Empty Array;
+		Global.loop_bools = Empty Array;
+		Global.builtin_bools = Empty Array;
+		Global.empty = Empty Array;
+		Global.any_loop = False;
+		Global.all_loop = True;
+		Global.any_empty = False;
+		Global.all_empty = True;
+		Global.people = Empty Array;
+		Global.loop_people = Empty Array;
+		Global.loop_health = Empty Array;
+		Global.builtin_health = Empty Array;
+		Global.e9 = Array(4, 5, 6);
+		Global.e9_global = -1;
+		Global.e9_player = -1;
+		Global.e9_player_t = -1;
+		Global.o6_src = Null;
+		Global.o6_t = Null;
+		Global.o6_fi = Null;
+		Global.o6_e = Null;
+		Global.o6_ok = Null;
+	}
+}
+
+rule("E9 global reader")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.e9_global = Count Of(Global.e9);
+	}
+}
+
+rule("E9 player reader")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.e9_player == (-1);
+	}
+
+	actions
+	{
+		Global.e9_player = Count Of(Global.e9);
+		Global.e9_player_t = Total Time Elapsed;
+	}
+}
+
+rule("OverRust v0.9 promotion audit O6")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("O6 audit: step out of the spawn room, then press Interact"), Null, Null, Left, 0, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Wait Until(Is Button Held(Host Player, Button(Interact)), 9999);
+		Destroy All HUD Text;
+		Create HUD Text(All Players(All Teams), Custom String("O6 audit   {0} passed   {1} failed   code {2}", Global.passed, Global.failed, Custom String("{0}   stage {1}", Global.fail_mask, Global.stage)), Null, Null, Left, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Global.host = Host Player;
+		Global.bot_team = Opposite Team Of(Team Of(Global.host));
+		Global.stage = 1;
+		Global.nums = Array(3, 1, 3, 2, 0, 5, 3);
+		Global.loop_out = Empty Array;
+		For Global Variable(_tmp0, 0, Count Of(Global.nums), 1);
+			Global._hoist53 = Global.nums[Global._tmp0];
+			If(Global._hoist53 > 1);
+				Modify Global Variable(loop_out, Append To Array, Global._hoist53);
+			End;
+		End;
+		Global.builtin_out = Filtered Array(Global.nums, Current Array Element > 1);
+		Global._tmp0 = Global.loop_out;
+		Global._tmp1 = Global.builtin_out;
+		Global._tmp2 = 0;
+		If(Count Of(Global._tmp0) != Count Of(Global._tmp1));
+			Global._tmp2 = 1;
+		Else;
+			For Global Variable(_tmp3, 0, Count Of(Global._tmp0), 1);
+				If(Global._tmp0[Global._tmp3] != Global._tmp1[Global._tmp3]);
+					Global._tmp2 = 1;
+				End;
+			End;
+		End;
+		Global.detail = Custom String("loop {0}   built-in {1}", Count Of(Global.loop_out), Count Of(Global.builtin_out));
+		If(Global._tmp2 == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Filtered Array == the filtering loop (duplicates, order)"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Filtered Array == the filtering loop (duplicates, order)"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.n_loop = 0;
+		For Global Variable(_tmp0, 0, Count Of(Global.nums), 1);
+			If(Global.nums[Global._tmp0] == 3);
+				Global.n_loop += 1;
+			End;
+		End;
+		Global.detail_2 = Custom String("loop {0}   built-in {1}", Global.n_loop, Count Of(Filtered Array(Global.nums, Current Array Element == 3)));
+		If((Global.n_loop == Count Of(Filtered Array(Global.nums, Current Array Element == 3))) && (Global.n_loop == 3));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Count Of(Filtered Array) == the counting loop"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Count Of(Filtered Array) == the counting loop"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.nums = Array(1, -2, 0, 4);
+		Global.loop_vecs = Empty Array;
+		For Global Variable(_tmp0, 0, Count Of(Global.nums), 1);
+			Global._hoist53 = Global.nums[Global._tmp0];
+			Modify Global Variable(loop_vecs, Append To Array, Vector(Global._hoist53, Global._hoist53 * 2, 1));
+		End;
+		Global.builtin_vecs = Mapped Array(Global.nums, Vector(Current Array Element, Current Array Element * 2, 1));
+		Global.wrong = 0;
+		Global._hoist52 = Count Of(Global.loop_vecs);
+		If(Global._hoist52 != Count Of(Global.builtin_vecs));
+			Global.wrong += 1;
+		Else;
+			For Global Variable(_tmp0, 0, Global._hoist52, 1);
+				If(Distance Between(Global.loop_vecs[Global._tmp0], Global.builtin_vecs[Global._tmp0]) > 0.001);
+					Global.wrong += 1;
+				End;
+			End;
+		End;
+		Global.loop_bools = Empty Array;
+		For Global Variable(_tmp0, 0, Count Of(Global.nums), 1);
+			Modify Global Variable(loop_bools, Append To Array, Global.nums[Global._tmp0] > 0);
+		End;
+		Global.builtin_bools = Mapped Array(Global.nums, Current Array Element > 0);
+		If(Count Of(Global.loop_bools) != Count Of(Global.builtin_bools));
+			Global.wrong += 1;
+		Else;
+			For Global Variable(_tmp0, 0, Count Of(Global.loop_bools), 1);
+				If(Global.loop_bools[Global._tmp0] != Global.builtin_bools[Global._tmp0]);
+					Global.wrong += 1;
+				End;
+			End;
+		End;
+		Global.detail_3 = Custom String("differences {0}   lengths {1} {2}", Global.wrong, Global._hoist52, Count Of(Global.builtin_vecs));
+		If(Global.wrong == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Mapped Array == the mapping loop (vectors, Booleans)"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Mapped Array == the mapping loop (vectors, Booleans)"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.nums = Array(1, 7, 2);
+		Global.any_loop = False;
+		For Global Variable(_tmp0, 0, Count Of(Global.nums), 1);
+			If(Global.nums[Global._tmp0] > 5);
+				Global.any_loop = True;
+				Break;
+			End;
+		End;
+		Global.all_loop = True;
+		For Global Variable(_tmp0, 0, Count Of(Global.nums), 1);
+			If(Global.nums[Global._tmp0] > 5);
+				Global.all_loop = False;
+				Break;
+			End;
+		End;
+		Global.empty = Empty Array;
+		Global.any_empty = False;
+		For Global Variable(_tmp0, 0, Count Of(Global.empty), 1);
+			If(Global.empty[Global._tmp0] > 5);
+				Global.any_empty = True;
+			End;
+		End;
+		Global.all_empty = True;
+		For Global Variable(_tmp0, 0, Count Of(Global.empty), 1);
+			If(Global.empty[Global._tmp0] > 5);
+				Global.all_empty = False;
+			End;
+		End;
+		Global.detail_4 = Custom String("any {0} {1}   all {2}", Global.any_loop, Is True For Any(Global.nums, Current Array Element > 5), Custom String("{0} {1}   empty: {2}", Global.all_loop, Is True For All(Global.nums, Current Array Element <= 5), Custom String("{0} {1}", Is True For Any(Global.empty, Current Array Element > 5), Is True For All(Global.empty, Current Array Element <= 5))));
+		If((((((((Global.any_loop == Is True For Any(Global.nums, Current Array Element > 5)) && (Global.all_loop == Is True For All(Global.nums, Current Array Element <= 5))) && (Global.any_empty == Is True For Any(Global.empty, Current Array Element > 5))) && (Global.all_empty == Is True For All(Global.empty, Current Array Element <= 5))) && Global.any_loop) && (!Global.all_loop)) && (!Global.any_empty)) && Global.all_empty);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Is True For Any / All == the testing loops, also on an empty array"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Is True For Any / All == the testing loops, also on an empty array"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.stage = 2;
+		For Global Variable(slot, 1, 4, 1);
+			Create Dummy Bot(Hero(Zenyatta), Global.bot_team, Global.slot, Nearest Walkable Position(Position Of(Global.host) + Vector((2 * Global.slot) - 4, 0, 6)), Backward);
+			Wait(0.2, Ignore Condition);
+		End;
+		Wait(1, Ignore Condition);
+		Global.people = All Players(All Teams);
+		Kill(Players In Slot(1, Global.bot_team), Null);
+		Destroy Dummy Bot(Global.bot_team, 2);
+		Wait(1, Ignore Condition);
+		Global.loop_people = Empty Array;
+		Global._hoist51 = Count Of(Global.people);
+		For Global Variable(_tmp0, 0, Global._hoist51, 1);
+			Global._hoist53 = Global.people[Global._tmp0];
+			If(Is Alive(Global._hoist53));
+				Modify Global Variable(loop_people, Append To Array, Global._hoist53);
+			End;
+		End;
+		Global.loop_health = Empty Array;
+		For Global Variable(_tmp0, 0, Global._hoist51, 1);
+			Modify Global Variable(loop_health, Append To Array, Health(Global.people[Global._tmp0]));
+		End;
+		Global.builtin_health = Mapped Array(Global.people, Health(Current Array Element));
+		Global._tmp0 = Global.loop_people;
+		Global._hoist50 = Filtered Array(Global.people, Is Alive(Current Array Element));
+		Global._tmp1 = Global._hoist50;
+		Global._tmp2 = 0;
+		If(Count Of(Global._tmp0) != Count Of(Global._tmp1));
+			Global._tmp2 = 1;
+		Else;
+			For Global Variable(_tmp3, 0, Count Of(Global._tmp0), 1);
+				If(Global._tmp0[Global._tmp3] != Global._tmp1[Global._tmp3]);
+					Global._tmp2 = 1;
+				End;
+			End;
+		End;
+		Global._tmp3 = Global.loop_health;
+		Global._tmp0 = Global.builtin_health;
+		Global._tmp1 = 0;
+		If(Count Of(Global._tmp3) != Count Of(Global._tmp0));
+			Global._tmp1 = 1;
+		Else;
+			For Global Variable(_tmp4, 0, Count Of(Global._tmp3), 1);
+				If(Global._tmp3[Global._tmp4] != Global._tmp0[Global._tmp4]);
+					Global._tmp1 = 1;
+				End;
+			End;
+		End;
+		Global.detail_5 = Custom String("stored {0}   alive by loop {1}   by built-in {2}", Global._hoist51, Count Of(Global.loop_people), Count Of(Global._hoist50));
+		If((Global._tmp2 == 0) && (Global._tmp1 == 0));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Filtered / Mapped Array == the loops over players (dead, left)"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Filtered / Mapped Array == the loops over players (dead, left)"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		Destroy All Dummy Bots;
+		Global.detail_6 = Custom String("global rule saw {0}   player rule saw {1} at {2} s (expect 3 and 3)", Global.e9_global, Global.e9_player, Global.e9_player_t);
+		If((Global.e9_global == 3) && (Global.e9_player == 3));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   First tick: other rules see the initialised global array"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   First tick: other rules see the initialised global array"), Global.detail_6, Null, Left, 6, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32;
+		End;
+		Global.e9 = Empty Array;
+		Global.stage = 3;
+		Global.o6_src = Null;
+		Global.o6_t = Null;
+		Global.o6_fi = Null;
+		Global.o6_e = Null;
+		Global.o6_ok = Null;
+		Global.o6_i = 0;
+		Global.o6_end = 0;
+		Global.o6_end0 = 0;
+		Global.o6_go = 1;
+		Wait(1, Ignore Condition);
+		Global.stage = 99;
+	}
+}
+
+rule("O6 raw: truthiness of non-Boolean conditions, For variable at the end")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.o6_go == 1;
+	}
+
+	actions
+	{
+		Global.o6_src = Array(0, 0.5, -1, 2, Null, True, False, Vector(0, 0, 0), Vector(1, 0, 0), 0.0001);
+		Global.o6_t = Empty Array;
+		For Global Variable(o6_i, 0, Count Of(Global.o6_src), 1);
+			If(Global.o6_src[Global.o6_i]);
+				Modify Global Variable(o6_t, Append To Array, Global.o6_i);
+			End;
+		End;
+		Global.o6_end = Global.o6_i;
+		Global.o6_fi = Filtered Array(Array(0, 1, 2, 3, 4, 5, 6, 7, 8, 9), Global.o6_src[Current Array Element]);
+		Global.o6_e = Empty Array;
+		For Global Variable(o6_i, 0, Count Of(Global.o6_e), 1);
+		End;
+		Global.o6_end0 = Global.o6_i;
+		Global.o6_ok = Count Of(Global.o6_t) == Count Of(Global.o6_fi);
+		For Global Variable(o6_i, 0, Count Of(Global.o6_t), 1);
+			If(Global.o6_t[Global.o6_i] != Global.o6_fi[Global.o6_i]);
+				Global.o6_ok = False;
+			End;
+		End;
+		Create HUD Text(All Players(All Teams), Custom String("RAW   If and Filtered Array agree on truth: {0}   (kept {1} and {2} of 10)", Global.o6_ok, Count Of(Global.o6_t), Count Of(Global.o6_fi)), Custom String("kept by If: {0} {1} {2}", Global.o6_t[0], Global.o6_t[1], Custom String("{0} {1} {2}", Global.o6_t[2], Global.o6_t[3], Global.o6_t[4])), Null, Left, 6, Color(Yellow), Color(Gray), Color(White), String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("RAW   For variable after the loop: {0} (expect 10)   empty array: {1} (expect 0)", Global.o6_end, Global.o6_end0), Null, Null, Left, 7, Color(Yellow), Color(White), Color(White), String, Default Visibility);
+	}
+}

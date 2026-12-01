@@ -1,11 +1,27 @@
 # Status
 
-_Last updated: 2026-11-30, for v0.5.0. Built on `feat/v0.5` (on top of
-the unreleased v0.4.0) and not released: the in-game event, call and
-limit checks are pending, see "Needs in-game verification"._
+_Last updated: 2026-11-30, for v0.7.0. Built on `feat/v0.7` (on top of
+the unreleased v0.6.0) and not released: see "Needs in-game verification" in the
+[v0.7.0 qualification report](qualification/v0.7.0.md)._
 
 ## Working
 
+* New in v0.7 (details in the [qualification report](qualification/v0.7.0.md)):
+  * **Packages** ([packages.md](packages.md)): `overrust new`, `add`,
+    `remove`, `update`, `fetch` and `tree`; Git (https and ssh) and folder
+    dependencies; minimal version selection, one copy of each package;
+    `overrust.lock` pins commits and SHA-256 content hashes, so a moved
+    tag or a changed cache cannot change a locked build; `--locked` and
+    `--offline`.
+  * **Namespaces**: `use`, `pub`, `pkg::item`; a package may use only what
+    its manifest lists (E0510-E0518).
+  * **Budgets**: a dependency costs only what the mode reaches; its
+    variables carry its prefix; libraries may not pin slots or set lobby
+    settings; `overrust tree` shows each package's elements, rules and
+    variables.
+  * **`std`**: math, vec, players, timer, zone, round and hud, built into
+    the compiler with no variables or rules of its own, each with tests
+    run in the simulator ([std.md](std.md)).
 * New in v0.5 (details in the [qualification report](qualification/v0.5.0.md)):
   * **A source-level debugger** on the simulator (`overrust debug`, and
     the VS Code extension's `overrust` debugger through `overrust dap`):
@@ -183,12 +199,37 @@ limit checks are pending, see "Needs in-game verification"._
 * `overrust cost FILE` is a profiler. It reports elements, and simulated
   work per second in each scenario (actions, values in actions, rule
   condition checks, values in conditions, busiest tick); server load is
-  not estimated until the runtime calibration has run. It ranks the
+  not estimated until the runtime calibration has run. Since v0.9 it
+  counts work by class (custom strings, subroutine calls, raycasts, array
+  elements visited, entities created and destroyed, ...), counts rule
+  conditions under a second, unverified "on change" model beside every
+  tick (`--conditions` picks the one the rankings use), estimates the
+  Server Load with its interval from a prices file measured in game
+  (`--prices`; none ships), and writes JSON (`--json`). It ranks the
   busiest rules, the costliest rule conditions and the costliest actions,
   each in its heaviest scenario, and suggests changes with their predicted
   saving: a better condition order; an each-player rule whose conditions
   do not depend on the event player (checked once per player); a loop that
   waits every tick.
+* Experimental `long-strings` (check A15, `verify/strings-numbers.ow`):
+  custom strings are filled to the documented 128 characters instead of
+  125, by merging a nested string back into its parent where the result
+  keeps to 128 characters and 3 fields, as OverPy writes them. The
+  behaviour is the same on every corpus program; the OverPy corpus loses
+  3,310 elements in all (989,964 → 986,654), and the bots example
+  8,291 → 7,151 (OverPy's own build: 7,158). A15 passed in game
+  (2026-12-01): the game keeps 128 characters. Making it a default waits
+  for the release after the v1.0 feature freeze.
+* Experimental `f32-fold` (check A16, same file): number arithmetic on
+  literals is folded when the result is exact in 32-bit precision, the
+  precision check I2 measured, instead of only when 32- and 64-bit agree
+  (`0.5 / 0.7` → `0.71428573`, which the game reads as its own 32-bit
+  result). The OverPy corpus loses 2,144 elements; with `long-strings` as
+  well, 5,454 (989,127 → 983,673), and OverRust's build is smaller than
+  OverPy's on 62 of 100 programs instead of 54. The behaviour is the same
+  on every corpus program. A16 failed in game (2026-12-01): `1 + 0.00001
+  == 1` is True, so the game's `==` has a tolerance and the fold's premise
+  (comparisons are exact) does not hold. It stays experimental.
 * Experimental `condition-order` (runtime check S12): rule conditions are
   reordered when the profiles show another order is cheaper in total and
   no more expensive in any scenario (exhaustive up to 6 conditions,
@@ -202,7 +243,26 @@ limit checks are pending, see "Needs in-game verification"._
   game: `!is_alive(p)` → `Is Dead(p)` (and back), and `len(all_players(t))`
   with its living, dead and hero forms → `Number Of Players(t)` and the
   other `Number Of` values (one element instead of two).
+* Promoted to defaults in v0.9, after the promotion audit of 2026-12-01
+  and the user's approval: `living-players` (O9: the filters of `All
+  Players` on being alive, dead, on or off the objective or on a hero
+  become the built-in lists and `Number Of` values) and `loop-builtins`
+  (O6) in a conservative form that does not assume the first rule runs
+  first in the first tick. `--no-opt` turns both off;
+  `--no-opt=living-players` or `--no-opt=loop-builtins` one alone. Their
+  saving is measured on synthetic workloads only (O6 -3.8 / -4.3, O9
+  -17.4 / -18.2 load units); in real modes it is not measured.
 * Experimental optimisations (`--experimental`):
+  * v0.9's server-load passes, each alone with `--experimental NAME`:
+    `operand-order` (O2), `event-filter` (O3), `global-rules` (O4, a
+    documented no-op), `no-churn` (O7, never `Start Accelerating` or
+    `Set Status`), `reevaluation` (O8) and `inspector-off` (O10);
+    `loop-builtins` adds the first-rule case to the default O6. What
+    each rewrites, what it assumes and which check decides it:
+    [optimisation.md](optimisation.md). The simulator finds every one
+    behaviour-neutral (rewrite and near-miss tests, the differential
+    tests, 2000 generated server-load programs, the corpus); what any of
+    them saves on the game's own load reading is not yet known.
   * `outline` (check A10): action sequences that repeat move into generated
     subroutines when that saves elements (`src/outline/`). Each run of an
     outlined sequence adds a `Call Subroutine`, so the compiler profiles
@@ -235,7 +295,7 @@ limit checks are pending, see "Needs in-game verification"._
   written from OverPy's documentation and observed output, not from its
   source; see [overpy.md](overpy.md) for what is supported. On a corpus of
   100 public OverPy programs, OverRust's build behaves as OverPy's own on
-  86, the migrated source on 84, and OverRust's build is smaller on 56
+  89, the migrated source on 89, and OverRust's build is smaller on 54
   (the table in overpy.md).
   The language server and the VS Code extension check `.opy` files too.
 * `overrust decompile` turns Workshop text (from OverRust, OverPy, OSTW,
@@ -342,9 +402,32 @@ Release build, Windows, one run each (not yet a rigorous benchmark):
 | `features.ovr` | 50 | ~1 ms | 143 elements |
 | `bench/gen/big.ovr` (generated) | 16,500 | ~18 ms | 1,502 rules, 87,605 elements; 2 pooled slots for 1,500 locals |
 
-Binary size: about 2.1 MB on Windows (`lto = "fat"`, `strip`), of which the language server is 183 KB.
+Binary size: about 4.2 MB on Windows for v0.7.0 (`x86_64-pc-windows-msvc`, `lto = "fat"`, `strip`).
 
 ## Needs in-game verification (human)
+
+New in 0.9: the load harness v2 (`verify/load/`, one paste per
+experiment, about 4 minutes each) and the behaviour checks
+`verify/v09.ow` (A22, A24, A26, A27). Both ran on 2026-12-01; see
+`docs/qualification/v0.9.0.md`, "In game". The harness first had to be
+fixed: the game closes a server on work inside single ticks (a burst of
+`Nearest Walkable Position`, O7's re-issues every tick), not on the
+average readout. Results: O6 (`loop-builtins`), O7 (`no-churn`, measured
+every 4 ticks) and O9 (`living-players`) save load in two sessions; O2,
+O3, O8 and O10 show no saving; O4 shows that a global rule is cheaper,
+but `global-rules` proves no case safe. The derived prices do not fit
+the cost model (some come out negative), so `overrust cost --prices`
+has no usable prices file yet. Still to do in game: prices that fit,
+O7 at every tick, and an A/B of a real mode for the two defaults.
+
+The promotion audit of O6, O7 and O9 (`verify/promo-*.ow`, 2026-12-01)
+checked every transformation in game. O9 held in Control, Escort,
+Deathmatch and Skirmish, including players on the objective. O6 held
+in game and in 2000 generated typed programs. O7 lost `Start
+Accelerating`, which the game stacks, and `Set Status`, which did not
+reproduce. The user approved `living-players` and `loop-builtins` as
+defaults; they are (O6 conservatively, see above). `no-churn` stays
+experimental.
 
 New in 0.4: the limit verification mode, `verify/limits.ow`
 (instructions in `verify/README.md`). L1 measures how many HUD texts
@@ -603,8 +686,12 @@ Order chosen by dependency: each step builds on the one before it.
    Next: semantic tokens, inlay hints for argument names and types,
    workspace symbols, an index cache if large programs need one.
 7. ~~OverPy import~~: compiling and migrating `.opy` done (2026-11-29).
-   Next: the remaining differences on the corpus (see overpy.md), lobby
-   settings and extensions in the output, the full list of the game's
+   Lobby settings and extensions in the output: done (2026-11-30), each
+   settings block the one OverPy writes on the corpus.
+   Next (v0.6, by how many corpus programs each blocks): translations
+   (`#!translations`, `_("...")`), OverPy's debugging helpers
+   (`debug()`), `__script__`, `Texture`, `compressed`; the remaining
+   differences on the corpus (see overpy.md), the full list of the game's
    own strings (`string("...")` accepts any literal for now), `x = x op
    c` as one Modify where OverPy's types allow it, and `migrate` writing
    OverPy's `switch` (a `Skip` into a table of `Else`-separated cases) as
