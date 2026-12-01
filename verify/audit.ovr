@@ -167,5 +167,20 @@ rule "OverRust audit verification" {
         r1 == 3 && r2 == -3 && r3 == 1 && r4 == -1 && r5 == 2,
         format!("2.5 {} (3)   -2.5 {} (-3)   0.5 {} (1)   -0.5 {} (-1)   1.5 {} (2)", r1, r2, r3, r4, r5));
 
+    stage = 9;
+    // X9: how close two numbers must be for the game's `==` to call them
+    // equal. An information row: it always passes, and the detail line is
+    // what to record. The simulator compares exactly, so it shows all False.
+    let e1 = one == one + 0.0001 * one;
+    let e2 = one == one + 0.001 * one;
+    let e3 = one == one + 0.01 * one;
+    let e4 = one == one + 0.1 * one;
+    let e5 = 1000 * one == 1000 * one + 0.01 * one;
+    let e6 = 1000 * one == 1000 * one + 0.1 * one;
+    let l1 = one < one + 0.0001 * one;
+    report(9, 256, "X9  equality tolerance (information)", true,
+        format!("1+.0001 {}   1+.001 {}   1+.01 {}   1+.1 {}   1000+.01 {}   1000+.1 {}   1<1+.0001 {}",
+            e1, e2, e3, e4, e5, e6, l1));
+
     stage = 99;
 }

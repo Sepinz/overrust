@@ -212,6 +212,19 @@ pub enum Stop {
 /// limit is not measured; this only bounds the simulator's memory.
 pub const MAX_ARRAY_LEN: usize = 1 << 16;
 
+/// The most elements an array variable keeps: 1,000 of 1,100 appended
+/// (check L4, 2026-12-01). Which ones the game keeps past that is not
+/// measured; the simulator keeps the first.
+pub const ARRAY_LIMIT: usize = 1000;
+
+/// `v` as a variable keeps it.
+fn kept(v: Value) -> Value {
+    match v {
+        Value::Array(a) if a.len() > ARRAY_LIMIT => Value::array(a[..ARRAY_LIMIT].to_vec()),
+        v => v,
+    }
+}
+
 /// Most actions on the game one run records.
 pub const MAX_EFFECTS: usize = 1 << 20;
 
@@ -548,13 +561,13 @@ pub fn envelope(ps: &[Profile]) -> Profile {
 }
 
 /// Entries a statement takes in the Workshop action list: one per action,
-/// plus `If`, `Else If`, `Else`, loop heads and `End`s. Disabled actions
-/// take none.
+/// plus `If`, `Else If`, `Else`, loop heads and `End`s. A disabled action
+/// takes one too: a `Skip` counts it (check P1, 2026-12-01).
 pub fn flat_size(s: &crate::ir::Stmt) -> usize {
     use crate::ir::Stmt;
     let block = |b: &[Stmt]| b.iter().map(flat_size).sum::<usize>();
     match s {
-        Stmt::Action { disabled, .. } => usize::from(!disabled),
+        Stmt::Action { .. } => 1,
         Stmt::If {
             then, elifs, els, ..
         } => {
@@ -730,7 +743,7 @@ where
             acts: Acts::load(sp, cat),
             world: cfg.players.iter().copied().take(255).collect(),
             respawn_at: vec![None; cfg.players.len().min(255)],
-            live: entities::Live::default(),
+            live: entities::Live::capped(),
             chases: Vec::new(),
             died_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],
@@ -1256,6 +1269,7 @@ where
         if self.too_long(&v) {
             return;
         }
+        let v = kept(v);
         let i = usize::from(i);
         if self.globals.len() <= i {
             self.globals.resize(i + 1, Value::ZERO);
@@ -1287,6 +1301,7 @@ where
         if self.too_long(&v) {
             return;
         }
+        let v = kept(v);
         let observed = self.observed_run();
         let Some(vars) = self.pvars.get_mut(usize::from(*p)) else {
             return;

@@ -92,3 +92,13 @@ INFO | I9  slice and char rounding | bc ab c   (round: bc ab c)
 # rules, conditions and actions count in full (probes: a disabled rule 13,
 # not 3; disabled conditions 12, not 6), and a game String(..) costs one
 # more. With both in the cost model all 15 match.
+#
+# Sitting of 2026-12-01 (Overwatch 2.25.1.0.155284, Europe; pastes from
+# feat/v0.7 9748558): verify.ow 26 passed 0 failed, stage 13. Every row as
+# before; A1 Kill still inconclusive (the death event did not fire). I5:
+# OverRust predicted 2700, the editor showed 2701. The game counts one more
+# element for every second hero constant in an action (hero-count.ow: 53,
+# not 43); the counter now does, and counts that paste as 2701 (the new
+# verify.ow, with its Interact start, predicts 2706). The start now waits for
+# the host to press Interact outside the spawn room: Is In Spawn Room is
+# already false in hero select, and false inside a Skirmish spawn room.
