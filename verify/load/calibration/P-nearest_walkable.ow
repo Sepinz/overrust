@@ -2,7 +2,7 @@ settings
 {
 	main
 	{
-		Description: "OverRust load harness v2, calibration session, about 4 minutes. Step out of the spawn room and stand still until the top line says done."
+		Description: "OverRust load harness v2, calibration session, about 4 minutes. Step out of the spawn room and stand still until the first line says done."
 	}
 	modes
 	{
@@ -35,72 +35,73 @@ variables
 		9: dk
 		10: view
 		11: halt
-		12: last
-		13: peak
-		14: sum
-		15: cnt
-		16: mn
-		17: mx
-		18: mean
-		19: left
-		20: tb
-		21: nbl
-		22: phase
-		23: names
-		24: isr
-		25: pat
-		26: kn
-		27: bm
-		28: bs
-		29: nv
-		30: dd
-		31: hl
-		32: hid
-		33: tid
-		34: baseid
-		35: mxp
-		36: mxa
-		37: sup
-		38: base
-		39: nbase
-		40: sa
-		41: na
-		42: sb
-		43: nb
-		44: lg
-		45: lt
-		46: x
-		47: a
-		48: b
-		49: zero
-		50: arr
-		51: p0
-		52: p1
-		53: p2
-		54: i
-		55: bots
-		56: bwant
-		57: bt
-		58: bh
-		59: bj
-		60: g12
-		61: g18
-		62: w18
-		63: c18
-		64: lo20
-		65: hi20
-		66: m20
-		67: hold20
-		68: h20
-		69: s20
-		70: t20
-		71: q20
-		72: p20
-		73: u20
-		74: r20
-		75: cnt6
-		76: j6
-		77: ar10
+		12: guard
+		13: last
+		14: peak
+		15: sum
+		16: cnt
+		17: mn
+		18: mx
+		19: mean
+		20: left
+		21: tb
+		22: nbl
+		23: phase
+		24: names
+		25: isr
+		26: pat
+		27: kn
+		28: bm
+		29: bs
+		30: nv
+		31: dd
+		32: hl
+		33: hid
+		34: tid
+		35: baseid
+		36: mxp
+		37: mxa
+		38: sup
+		39: base
+		40: nbase
+		41: sa
+		42: na
+		43: sb
+		44: nb
+		45: lg
+		46: lt
+		47: x
+		48: a
+		49: b
+		50: zero
+		51: arr
+		52: p0
+		53: p1
+		54: p2
+		55: i
+		56: bots
+		57: bwant
+		58: bt
+		59: bh
+		60: bj
+		61: g12
+		62: g18
+		63: w18
+		64: c18
+		65: lo20
+		66: hi20
+		67: m20
+		68: hold20
+		69: h20
+		70: s20
+		71: t20
+		72: q20
+		73: p20
+		74: u20
+		75: r20
+		76: cnt6
+		77: j6
+		78: ar10
 }
 
 subroutines
@@ -153,7 +154,7 @@ rule("OverRust load harness v2: calibration")
 		Global.bots = Empty Array;
 		Global.lg = Empty Array;
 		Global.lt = Empty Array;
-		Global.tid = Array(-1, -1, -1, -1);
+		Global.tid = Array(-1, -1, -1, -1, -1);
 		Global.baseid = -1;
 		Global.names = Empty Array;
 		Global.isr = Empty Array;
@@ -162,7 +163,7 @@ rule("OverRust load harness v2: calibration")
 		Modify Global Variable(kn, Append To Array, Custom String("A"));
 		Modify Global Variable(kn, Append To Array, Custom String("B"));
 		Modify Global Variable(kn, Append To Array, Custom String("run"));
-		Modify Global Variable(names, Append To Array, Custom String("P:nearest_walkable n=160"));
+		Modify Global Variable(names, Append To Array, Custom String("P:nearest_walkable n=4"));
 		Modify Global Variable(isr, Append To Array, 0);
 		For Global Variable(dk, 0, 1, 1);
 			Global.hid[Global.dk] = -1;
@@ -213,7 +214,7 @@ rule("OverRust load harness v2: calibration")
 				Global.mx = Max(Global.mx, Global.last);
 			End;
 			Global.left = 20 - 2 * (Global.hj + 1);
-			If(Global.kind != 0 && Global.last > 180);
+			If(Global.kind != 0 && (Global.last > 180 || Global.guard == 1));
 				Global.halt = 1;
 				Global.hl[Global.hk] = 1;
 				Global.gk = -1;
@@ -234,6 +235,7 @@ rule("OverRust load harness v2: calibration")
 		For Global Variable(hk, 0, 1, 1);
 			Global.exp = Global.hk;
 			Global.halt = 0;
+			Global.guard = 0;
 			Global.sa = 0;
 			Global.na = 0;
 			Global.sb = 0;
@@ -278,7 +280,7 @@ rule("OverRust load harness v2: calibration")
 							Global.mx = Max(Global.mx, Global.last);
 						End;
 						Global.left = 20 - 2 * (Global.hj + 1);
-						If(Global.kind != 0 && Global.last > 180);
+						If(Global.kind != 0 && (Global.last > 180 || Global.guard == 1));
 							Global.halt = 1;
 							Global.hl[Global.hk] = 1;
 							Global.gk = -1;
@@ -343,7 +345,7 @@ rule("OverRust load harness v2: calibration")
 				Global.mx = Max(Global.mx, Global.last);
 			End;
 			Global.left = 20 - 2 * (Global.hj + 1);
-			If(Global.kind != 0 && Global.last > 180);
+			If(Global.kind != 0 && (Global.last > 180 || Global.guard == 1));
 				Global.halt = 1;
 				Global.hl[Global.hk] = 1;
 				Global.gk = -1;
@@ -412,6 +414,10 @@ rule("harness: highest load")
 		Else If(Global.phase == 1);
 			Global.mxp = Max(Global.mxp, Server Load Peak);
 			Global.mxa = Max(Global.mxa, Server Load Average);
+			If(Global.kind != 0 && Server Load Average > 180);
+				Global.gk = -1;
+				Global.guard = 1;
+			End;
 		End;
 		Loop;
 	}
@@ -431,13 +437,13 @@ rule("harness: draw")
 			If(Global.baseid != -1);
 				Destroy HUD Text(Global.baseid);
 			End;
-			Create HUD Text(All Players(All Teams), Null, Null, Custom String("baseline | {0} | {1}   ({2})", If-Then-Else(Global.nbase > 0, Round To Integer((If-Then-Else(Global.view == 0, Global.base[0], Global.base[2])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nbase > 1, Round To Integer((If-Then-Else(Global.view == 0, Global.base[1], Global.base[3])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.view == 0, Custom String("means"), Custom String("spread: max - min"))), Left, 4, Color(White), Color(White), Color(Yellow), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Null, Null, Custom String("baseline | {0} | {1}   ({2})", If-Then-Else(Global.nbase > 0, Round To Integer((If-Then-Else(Global.view == 0, Global.base[0], Global.base[2])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nbase > 1, Round To Integer((If-Then-Else(Global.view == 0, Global.base[1], Global.base[3])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.view == 0, Custom String("means"), Custom String("spread: max - min"))), Left, 5, Color(White), Color(White), Color(Yellow), None, Default Visibility);
 			Global.baseid = Last Text ID;
 		Else;
 			If(Global.hid[Global.dk] != -1);
 				Destroy HUD Text(Global.hid[Global.dk]);
 			End;
-			Create HUD Text(All Players(All Teams), Null, Null, Custom String("{0} {1} {2}", Global.names[Global.dk], Custom String("| {0} {1} {2}", If-Then-Else(Global.nv[Global.dk] > 0, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 0], Global.bs[Global.dk * 8 + 0])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 1, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 1], Global.bs[Global.dk * 8 + 1])) * 10, To Nearest) / 10, Custom String("-")), Custom String("{0} {1}", If-Then-Else(Global.nv[Global.dk] > 2, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 2], Global.bs[Global.dk * 8 + 2])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 3, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 3], Global.bs[Global.dk * 8 + 3])) * 10, To Nearest) / 10, Custom String("-")))), Custom String("| {0} {1} {2}", If-Then-Else(Global.nv[Global.dk] > 4, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 4], Global.bs[Global.dk * 8 + 4])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 5, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 5], Global.bs[Global.dk * 8 + 5])) * 10, To Nearest) / 10, Custom String("-")), Custom String("{0} {1} | d {2}", If-Then-Else(Global.nv[Global.dk] > 6, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 6], Global.bs[Global.dk * 8 + 6])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 7, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 7], Global.bs[Global.dk * 8 + 7])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.hl[Global.dk] == 1, Custom String("STOPPED"), Round To Integer((Global.dd[Global.dk]) * 10, To Nearest) / 10)))), Left, Global.dk + 5, Color(White), Color(White), If-Then-Else(Global.hl[Global.dk] == 1, Color(Red), Color(White)), None, Default Visibility);
+			Create HUD Text(All Players(All Teams), Null, Null, Custom String("{0} {1} {2}", Global.names[Global.dk], Custom String("| {0} {1} {2}", If-Then-Else(Global.nv[Global.dk] > 0, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 0], Global.bs[Global.dk * 8 + 0])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 1, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 1], Global.bs[Global.dk * 8 + 1])) * 10, To Nearest) / 10, Custom String("-")), Custom String("{0} {1}", If-Then-Else(Global.nv[Global.dk] > 2, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 2], Global.bs[Global.dk * 8 + 2])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 3, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 3], Global.bs[Global.dk * 8 + 3])) * 10, To Nearest) / 10, Custom String("-")))), Custom String("| {0} {1} {2}", If-Then-Else(Global.nv[Global.dk] > 4, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 4], Global.bs[Global.dk * 8 + 4])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 5, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 5], Global.bs[Global.dk * 8 + 5])) * 10, To Nearest) / 10, Custom String("-")), Custom String("{0} {1} | d {2}", If-Then-Else(Global.nv[Global.dk] > 6, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 6], Global.bs[Global.dk * 8 + 6])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.nv[Global.dk] > 7, Round To Integer((If-Then-Else(Global.view == 0, Global.bm[Global.dk * 8 + 7], Global.bs[Global.dk * 8 + 7])) * 10, To Nearest) / 10, Custom String("-")), If-Then-Else(Global.hl[Global.dk] == 1, Custom String("STOPPED"), Round To Integer((Global.dd[Global.dk]) * 10, To Nearest) / 10)))), Left, Global.dk + 6, Color(White), Color(White), If-Then-Else(Global.hl[Global.dk] == 1, Color(Red), Color(White)), None, Default Visibility);
 			Global.hid[Global.dk] = Last Text ID;
 		End;
 	}
@@ -456,23 +462,28 @@ rule("harness: top")
 		If(Global.tid[0] != -1);
 			Destroy HUD Text(Global.tid[0]);
 		End;
-		Create HUD Text(All Players(All Teams), Null, Null, If-Then-Else(Global.phase == 0, Custom String("OverRust load v2: calibration   step out of the spawn room, then stand still"), If-Then-Else(Global.phase == 1, Custom String("{0}   {1}   {2}", Custom String("OverRust load v2: calibration"), Custom String("{0} ({1} of {2})", If-Then-Else(Global.exp < 0, Custom String("baseline"), Global.names[Global.exp]), Global.exp + 1, 1), Custom String("block {0} of {1}: {2}", Global.hb + 1, Global.nbl, Global.kn[Global.kind])), Custom String("OverRust load v2: calibration   done: take a screenshot, press Interact, take another"))), Left, 0, Color(White), Color(White), Color(Yellow), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Null, Null, If-Then-Else(Global.phase == 0, Custom String("OverRust load v2: calibration"), If-Then-Else(Global.phase == 1, Custom String("{0} ({1} of {2})", If-Then-Else(Global.exp < 0, Custom String("baseline"), Global.names[Global.exp]), Global.exp + 1, 1), Custom String("done: screenshot, press Interact, screenshot"))), Left, 0, Color(White), Color(White), Color(Yellow), None, Default Visibility);
 		Global.tid[0] = Last Text ID;
 		If(Global.tid[1] != -1);
 			Destroy HUD Text(Global.tid[1]);
 		End;
-		Create HUD Text(All Players(All Teams), Null, Null, If-Then-Else(Global.phase == 0, If-Then-Else(Global.left < 0, Custom String("waiting"), Custom String("starting in {0} s", Global.left)), If-Then-Else(Global.phase == 1, Custom String("{0} s left in this block   about {1} min left   {2}", Global.left, Round To Integer((Global.tb * 20 + Global.left) / 60, Up), Custom String("load {0}   peak {1}", Round To Integer((Global.last) * 10, To Nearest) / 10, Round To Integer((Global.peak) * 10, To Nearest) / 10)), Custom String("one screenshot per view; send both"))), Left, 1, Color(White), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Null, Null, If-Then-Else(Global.phase == 0, Custom String("step out of the spawn room, stand still"), If-Then-Else(Global.phase == 1, Custom String("{0}: {1}   {2}", Custom String("block {0} of {1}", Global.hb + 1, Global.nbl), Global.kn[Global.kind], Custom String("{0} s left", Global.left)), Custom String("one screenshot per view; send both"))), Left, 1, Color(White), Color(White), Color(White), None, Default Visibility);
 		Global.tid[1] = Last Text ID;
 		If(Global.tid[2] != -1);
 			Destroy HUD Text(Global.tid[2]);
 		End;
-		Create HUD Text(All Players(All Teams), Null, Null, Custom String("bots {0}   press Interact to show {1}", Count Of(Filtered Array(All Players(All Teams), Is Dummy Bot(Current Array Element))), If-Then-Else(Global.view == 0, Custom String("the spread"), Custom String("the means"))), Left, 2, Color(White), Color(White), Color(Sky Blue), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Null, Null, If-Then-Else(Global.phase == 0, If-Then-Else(Global.left < 0, Custom String("waiting"), Custom String("starting in {0} s", Global.left)), If-Then-Else(Global.phase == 1, Custom String("about {0} min left   {1}", Round To Integer((Global.tb * 20 + Global.left) / 60, Up), Custom String("load {0}   peak {1}", Round To Integer((Global.last) * 10, To Nearest) / 10, Round To Integer((Global.peak) * 10, To Nearest) / 10)), Custom String("OverRust load v2: calibration"))), Left, 2, Color(White), Color(White), Color(White), None, Default Visibility);
 		Global.tid[2] = Last Text ID;
 		If(Global.tid[3] != -1);
 			Destroy HUD Text(Global.tid[3]);
 		End;
-		Create HUD Text(All Players(All Teams), Null, Null, Custom String("highest load: peak {0}   average {1}   {2}", Round To Integer((Global.mxp) * 10, To Nearest) / 10, Round To Integer((Global.mxa) * 10, To Nearest) / 10, Custom String("(start-up peak {0})", Round To Integer((Global.sup) * 10, To Nearest) / 10)), Left, 3, Color(White), Color(White), Color(White), None, Default Visibility);
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("bots {0}   press Interact to show {1}", Count Of(Filtered Array(All Players(All Teams), Is Dummy Bot(Current Array Element))), If-Then-Else(Global.view == 0, Custom String("the spread"), Custom String("the means"))), Left, 3, Color(White), Color(White), Color(Sky Blue), None, Default Visibility);
 		Global.tid[3] = Last Text ID;
+		If(Global.tid[4] != -1);
+			Destroy HUD Text(Global.tid[4]);
+		End;
+		Create HUD Text(All Players(All Teams), Null, Null, Custom String("highest load: peak {0}   average {1}   {2}", Round To Integer((Global.mxp) * 10, To Nearest) / 10, Round To Integer((Global.mxa) * 10, To Nearest) / 10, Custom String("(start-up peak {0})", Round To Integer((Global.sup) * 10, To Nearest) / 10)), Left, 4, Color(White), Color(White), Color(White), None, Default Visibility);
+		Global.tid[4] = Last Text ID;
 	}
 }
 
@@ -535,14 +546,7 @@ rule("P:nearest_walkable A")
 
 	actions
 	{
-		For Global Variable(i, 0, 20, 1);
-			Global.x = Global.p2;
-			Global.x = Global.p2;
-			Global.x = Global.p2;
-			Global.x = Global.p2;
-			Global.x = Global.p2;
-			Global.x = Global.p2;
-			Global.x = Global.p2;
+		For Global Variable(i, 0, 4, 1);
 			Global.x = Global.p2;
 		End;
 		Wait(0.016, Ignore Condition);
@@ -564,14 +568,7 @@ rule("P:nearest_walkable B")
 
 	actions
 	{
-		For Global Variable(i, 0, 20, 1);
-			Global.x = Nearest Walkable Position(Global.p2);
-			Global.x = Nearest Walkable Position(Global.p2);
-			Global.x = Nearest Walkable Position(Global.p2);
-			Global.x = Nearest Walkable Position(Global.p2);
-			Global.x = Nearest Walkable Position(Global.p2);
-			Global.x = Nearest Walkable Position(Global.p2);
-			Global.x = Nearest Walkable Position(Global.p2);
+		For Global Variable(i, 0, 4, 1);
 			Global.x = Nearest Walkable Position(Global.p2);
 		End;
 		Wait(0.016, Ignore Condition);

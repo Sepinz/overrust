@@ -11,6 +11,8 @@ one matters:
   spike      a burst of K actions once every P seconds (transient peaks)
   churn      HUD texts or bots destroyed and created again every P seconds
              (resources that might accumulate)
+  walkable   K Nearest Walkable Position calls every P seconds (the
+             construct whose loop closed the server on 2026-12-01)
 
 Every probe shows, in the left column (small text, nothing at the top of
 the screen), the seconds since the host spawned, the load now, its peak
@@ -24,6 +26,7 @@ Usage:
   python verify/load/probe.py spike 4000 --period 20 -o p.ow
   python verify/load/probe.py churn hud --period 2 -o p.ow
   python verify/load/probe.py churn bots --period 20 -o p.ow
+  python verify/load/probe.py walkable 1 --period 1 -o p.ow
 """
 
 from __future__ import annotations
@@ -105,6 +108,15 @@ def spike_probe(k: int, period: float) -> tuple[str, list[str]]:
     return f"spike {k} actions every {period:g} s", body
 
 
+def walkable_probe(k: int, period: float) -> tuple[str, list[str]]:
+    body = [rule("probe: walkable", GLOBAL, [], [
+        "Wait Until(Global.t0 > 0, 99999);", "Wait(10, Ignore Condition);",
+        f"For Global Variable(i, 0, {k}, 1);",
+        "Global.j = Nearest Walkable Position(Position Of(Host Player) + Vector(0, 3, 0));", "End;",
+        f"Wait({period:g}, Ignore Condition);", "Loop;"])]
+    return f"walkable {k} every {period:g} s from 10 s", body
+
+
 def churn_probe(what: str, period: float) -> tuple[str, list[str]]:
     if what == "hud":
         actions = ["For Global Variable(i, 0, 20, 1);",
@@ -128,6 +140,8 @@ def build(args: argparse.Namespace) -> str:
         title, body = rules_probe(int(args.size), args.cond, args.event)
     elif args.kind == "load":
         title, body = load_probe(int(args.size))
+    elif args.kind == "walkable":
+        title, body = walkable_probe(int(args.size), args.period)
     elif args.kind == "spike":
         title, body = spike_probe(int(args.size), args.period)
     else:
@@ -137,8 +151,8 @@ def build(args: argparse.Namespace) -> str:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("kind", choices=("rules", "load", "spike", "churn"))
-    ap.add_argument("size", help="a count (rules, load, spike) or hud / bots (churn)")
+    ap.add_argument("kind", choices=("rules", "load", "spike", "churn", "walkable"))
+    ap.add_argument("size", help="a count (rules, load, spike, walkable) or hud / bots (churn)")
     ap.add_argument("--cond", choices=tuple(CONDITIONS), default="gate")
     ap.add_argument("--event", choices=("global", "player"), default="global")
     ap.add_argument("--period", type=float, default=20.0)

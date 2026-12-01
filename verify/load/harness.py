@@ -50,7 +50,7 @@ RUN_BLOCKS = 2  # blocks of a behaviour experiment
 SLOTS = 8  # numbers per experiment line
 SAMPLE = 2  # seconds between samples (the window of Server Load Average)
 
-HARNESS_VARS = ["gk", "exp", "kind", "fk", "fb", "bf", "hk", "hb", "hj", "dk", "view", "halt", "last", "peak", "sum",
+HARNESS_VARS = ["gk", "exp", "kind", "fk", "fb", "bf", "hk", "hb", "hj", "dk", "view", "halt", "guard", "last", "peak", "sum",
                 "cnt", "mn", "mx", "mean", "left", "tb", "nbl", "phase", "names", "isr", "pat", "kn", "bm", "bs",
                 "nv", "dd", "hl", "hid", "tid", "baseid", "mxp", "mxa", "sup", "base", "nbase", "sa", "na", "sb", "nb", "lg", "lt"]
 SUBROUTINES = ["se", "sr", "apply", "begin", "bstart", "bend", "endx", "draw", "top"]
@@ -136,7 +136,7 @@ def sample_block(opts: Options, nblocks: str) -> list[str]:
         "Global.mn = Min(Global.mn, Global.last);", "Global.mx = Max(Global.mx, Global.last);",
         "End;",
         f"Global.left = {opts.block} - {SAMPLE} * (Global.hj + 1);",
-        f"If(Global.kind != 0 && Global.last > {opts.cap:g});",
+        f"If(Global.kind != 0 && (Global.last > {opts.cap:g} || Global.guard == 1));",
         "Global.halt = 1;", "Global.hl[Global.hk] = 1;", "Global.gk = -1;", "Global.kind = 0;",
         "Call Subroutine(endx);",
         f"Global.tb -= {nblocks} - Global.hb - 1;",
@@ -178,7 +178,7 @@ def experiment_loop(opts: Options, n: int) -> list[str]:
     nblocks = f"If-Then-Else(Global.isr[Global.hk], {RUN_BLOCKS}, {len(PATTERN)})"
     return [
         f"For Global Variable(hk, 0, {n}, 1);",
-        "Global.exp = Global.hk;", "Global.halt = 0;",
+        "Global.exp = Global.hk;", "Global.halt = 0;", "Global.guard = 0;",
         "Global.sa = 0;", "Global.na = 0;", "Global.sb = 0;", "Global.nb = 0;",
         f"Global.nbl = {nblocks};",
         "Call Subroutine(begin);",
@@ -221,7 +221,7 @@ def main_rule(planned: list[Planned], opts: Options) -> str:
           "Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);",
           f"Global.pat = Array({', '.join(map(str, PATTERN))});",
           "Global.bots = Empty Array;", "Global.lg = Empty Array;", "Global.lt = Empty Array;",
-          "Global.tid = Array(-1, -1, -1, -1);", "Global.baseid = -1;",
+          "Global.tid = Array(-1, -1, -1, -1, -1);", "Global.baseid = -1;",
           "Global.names = Empty Array;", "Global.isr = Empty Array;", "Global.kn = Empty Array;"]
     for name in ("baseline", "A", "B", "run"):
         a.append(f"Modify Global Variable(kn, Append To Array, {cstr(name)});")
@@ -288,7 +288,7 @@ def hud(text: str, where: str, sort: str, color: str = "Color(White)") -> str:
             f"Color(White), {color}, None, Default Visibility);")
 
 
-TOP_LINES = 4  # status lines above the baseline line
+TOP_LINES = 5  # status lines above the baseline line
 
 
 def draw_sub(n: int) -> str:
@@ -308,19 +308,20 @@ def draw_sub(n: int) -> str:
 
 
 def top_sub(n: int, opts: Options) -> str:
+    """The status lines. The first two sit level with the game clock at
+    the top centre, so they stay short (about 45 characters at most)."""
     title = f"OverRust load v2: {opts.session}"
     name = f"If-Then-Else(Global.exp < 0, {cstr('baseline')}, Global.names[Global.exp])"
     where = cstr("{0} ({1} of {2})", name, "Global.exp + 1", str(n))
-    block = cstr("block {0} of {1}: {2}", "Global.hb + 1", "Global.nbl", "Global.kn[Global.kind]")
+    block = cstr("{0}: {1}   {2}", cstr("block {0} of {1}", "Global.hb + 1", "Global.nbl"), "Global.kn[Global.kind]",
+                 cstr("{0} s left", "Global.left"))
     mins = f"Round To Integer((Global.tb * {opts.block} + Global.left) / 60, Up)"
     loads = cstr("load {0}   peak {1}", one_decimal("Global.last"), one_decimal("Global.peak"))
-    status = cstr("{0} s left in this block   about {1} min left   {2}", "Global.left", mins, loads)
+    status = cstr("about {0} min left   {1}", mins, loads)
     bots = "Count Of(Filtered Array(All Players(All Teams), Is Dummy Bot(Current Array Element)))"
     view = f"If-Then-Else(Global.view == 0, {cstr('the spread')}, {cstr('the means')})"
     hint = cstr("bots {0}   press Interact to show {1}", bots, view)
-    wait_text = cstr(f"{title}   step out of the spawn room, then stand still")
     countdown = f"If-Then-Else(Global.left < 0, {cstr('waiting')}, {cstr('starting in {0} s', 'Global.left')})"
-    done = cstr(f"{title}   done: take a screenshot, press Interact, take another")
     highest = cstr("highest load: peak {0}   average {1}   {2}", one_decimal("Global.mxp"), one_decimal("Global.mxa"),
                    cstr("(start-up peak {0})", one_decimal("Global.sup")))
 
@@ -332,22 +333,33 @@ def top_sub(n: int, opts: Options) -> str:
                 f"Color(White), {color}, None, Default Visibility);",
                 f"Global.tid[{k}] = Last Text ID;"]
 
-    first = (f"If-Then-Else(Global.phase == 0, {wait_text}, If-Then-Else(Global.phase == 1, "
-             f"{cstr('{0}   {1}   {2}', cstr(title), where, block)}, {done}))")
-    second = (f"If-Then-Else(Global.phase == 0, {countdown}, If-Then-Else(Global.phase == 1, {status}, "
-              f"{cstr('one screenshot per view; send both')}))")
+    def by_phase(waiting: str, running: str, done: str) -> str:
+        return f"If-Then-Else(Global.phase == 0, {waiting}, If-Then-Else(Global.phase == 1, {running}, {done}))"
+
     return subroutine("top", [
-        *line(0, first, "Color(Yellow)"),
-        *line(1, second),
-        *line(2, hint, "Color(Sky Blue)"),
-        *line(3, highest),
+        *line(0, by_phase(cstr(title), where, cstr("done: screenshot, press Interact, screenshot")),
+              "Color(Yellow)"),
+        *line(1, by_phase(cstr("step out of the spawn room, stand still"), block,
+                          cstr("one screenshot per view; send both"))),
+        *line(2, by_phase(countdown, status, cstr(title))),
+        *line(3, hint, "Color(Sky Blue)"),
+        *line(4, highest),
     ])
 
 
-def maxima_rule() -> str:
+def maxima_rule(opts: Options) -> str:
     """The highest load seen: before the measurement (`sup`, the start-up)
     and since it started (`mxp`, `mxa`). Shown by `top`; never drawn
-    here, so its cost is the same in every block."""
+    here, so its cost is the same in every block.
+
+    Also the fast guard: four times a second, an experiment block whose
+    average load passes the cap is stopped at once (`gk = -1` ends its
+    loops; the average, as bot changes spike the peak), and `guard` tells
+    the sampler to give the experiment up. The sampler alone looks every
+    2 s. The guard cannot save a construct that saturates the server at
+    once: that starves every rule, this one included (Nearest Walkable
+    Position at 16 a tick, 2026-12-01). Such constructs are capped below
+    their cliff in experiments.py instead."""
     return rule("harness: highest load", GLOBAL, [], [
         "Wait(0.25, Ignore Condition);",
         "If(Global.phase == 0);",
@@ -355,6 +367,9 @@ def maxima_rule() -> str:
         "Else If(Global.phase == 1);",
         "Global.mxp = Max(Global.mxp, Server Load Peak);",
         "Global.mxa = Max(Global.mxa, Server Load Average);",
+        f"If(Global.kind != 0 && Server Load Average > {opts.cap:g});",
+        "Global.gk = -1;", "Global.guard = 1;",
+        "End;",
         "End;",
         "Loop;",
     ])
@@ -402,7 +417,7 @@ def hooks(planned: list[Planned], opts: Options) -> list[str]:
 
 def description(opts: Options, minutes: float) -> str:
     return (f"OverRust load harness v2, {opts.session} session, about {minutes:.0f} minutes. "
-            "Step out of the spawn room and stand still until the top line says done.")
+            "Step out of the spawn room and stand still until the first line says done.")
 
 
 def program(planned: list[Planned], opts: Options) -> str:
@@ -414,7 +429,7 @@ def program(planned: list[Planned], opts: Options) -> str:
     minutes = (seconds(planned, opts) + 15) / 60
     parts = [settings(description(opts, minutes)), variables(names, SUBROUTINES),
              subroutine("se", []), subroutine("sr", []),
-             main_rule(planned, opts), view_rule(n), maxima_rule(), draw_sub(n), top_sub(n, opts),
+             main_rule(planned, opts), view_rule(n), maxima_rule(opts), draw_sub(n), top_sub(n, opts),
              *hooks(planned, opts)]
     for s in shared:
         parts += SHARED[s]()
