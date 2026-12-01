@@ -11,7 +11,10 @@
 /// zero (A5), out-of-range indexing (A6), omitted `End`s (A7), numbers in
 /// format strings (A8), all on 2026-11-28; `Is Dead` for `!Is Alive` (A9)
 /// and counting player lists with the `Number Of` values (A12) on
-/// 2026-11-29. A new unverified optimisation gets a field here, an entry in
+/// 2026-11-29; `living-players` (O9) and the conservative
+/// `loop-builtins` (O6) after the v0.9 promotion audit on 2026-12-01
+/// (now default passes in `crate::passes`; their flags stay accepted).
+/// A new unverified optimisation gets a field here, an entry in
 /// [`FLAGS`] and a check in `verify/`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Experimental {
@@ -36,13 +39,18 @@ pub struct Experimental {
     pub event_filter: bool,
     /// Turn `Each Player` rules that use no player value into one global rule, where proved (v0.9).
     pub global_rules: bool,
-    /// Turn `For` loops that filter, map, count or search an array into the array values (v0.9).
+    /// The full `loop-builtins` (O6): also loops over a global known to be
+    /// an array only from the first rule. The conservative form is a
+    /// default pass (`crate::passes`) since the v0.9 promotion audit.
     pub loop_builtins: bool,
-    /// Drop repeated identical status, scaling and acceleration actions, where proved (v0.9).
+    /// Drop repeated identical scaling, facing and forcing actions, where
+    /// proved (v0.9). Never `Start Accelerating` or `Set Status`.
     pub no_churn: bool,
     /// Drop re-evaluation of HUD, effect and text arguments that are constant (v0.9).
     pub reevaluation: bool,
-    /// Write `Filtered Array(All Players(t), Is Alive(..))` as `All Living Players(t)` (v0.9).
+    /// `living-players` (O9), a default pass (`crate::passes`) since the
+    /// v0.9 promotion audit; the flag turns it on after
+    /// `--no-opt=living-players`.
     pub living_players: bool,
     /// Disable Inspector recording in modes that never enable it (v0.9).
     pub inspector_off: bool,
@@ -88,12 +96,12 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "loop-builtins",
         "A27, load O6",
-        "turn `For` loops that filter, map, count or search an array into the array values",
+        "default since v0.9 in a conservative form (`--no-opt=loop-builtins` turns it off); the flag adds loops over a global known to be an array only from the first rule",
     ),
     (
         "no-churn",
         "A24, load O7",
-        "drop repeated identical status, scaling and acceleration actions, where proved",
+        "drop same-tick repeats of identical scaling, facing and forcing actions, where proved (never `Start Accelerating` or `Set Status`)",
     ),
     (
         "reevaluation",
@@ -103,7 +111,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "living-players",
         "A26, load O9",
-        "write `Filtered Array(All Players(t), Is Alive(..))` as `All Living Players(t)`, and the dead, on-objective and hero forms",
+        "default since v0.9 (`--no-opt=living-players` turns it off); the flag only turns it back on",
     ),
     (
         "inspector-off",
@@ -156,7 +164,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "loop-builtins",
-        "Same behaviour, proved by the compiler and checked by the simulator, for the simple filter, map, count and any/all loops over an array of known type only. Values that can be Null (players, ids) are not appended, so the one game behaviour assumed, that appending Null adds an element as `Mapped Array` keeps one (A27), matters only for a Null read out of an array. The saving assumes the game's array values cost less per element than a loop's actions, which is not yet measured (load experiment O6).",
+        "The pass itself is a default since the v0.9 promotion audit (checked in game shape by shape; 2000 generated typed programs). What stays experimental is one case: a loop over a global that is known to hold an array only because the first rule sets it. That rests on the first rule running before any other rule in the first tick, which was not verified in game for `Each Player` rules; without this flag such loops stay loops. The load saving was measured on a synthetic loop (load experiment O6), not on real modes.",
     ),
     (
         "no-churn",
@@ -168,7 +176,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "living-players",
-        "Assumes the built-in lists (living, dead, on objective, not on objective, on a hero) give the same players in the same order as the filter (A26), and that the built-in value is cheaper (load experiment O9).",
+        "A default since the v0.9 promotion audit: the built-in lists and counts matched the filters in game in Skirmish, Control, Escort and Deathmatch (A26 and promo-o9). The flag only turns the pass back on after `--no-opt=living-players`. The load saving was measured on a synthetic loop (load experiment O9), not on real modes.",
     ),
     (
         "inspector-off",

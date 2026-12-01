@@ -146,9 +146,10 @@ Overwatch 2.25.1.0.155284, pastes from `feat/v0.7` 9748558.
   396 samples with players on the objective. O7: **`Start Accelerating`
   twice in a tick stacks** (3.85 m against 1.33 m in 0.5 s; one stop left
   the host rising), and a long `Set Status` twice then one `Clear Status`
-  differed in one run of two. Both are out of `no-churn` now; the other
-  eight actions matched. See `docs/qualification/v0.9.0.md`, "Promotion
-  audit".
+  differed in one run of two. Both are out of `no-churn` now, for good;
+  the other eight actions matched. See `docs/qualification/v0.9.0.md`,
+  "Promotion audit". Following it, `living-players` and a conservative
+  `loop-builtins` are defaults; `no-churn` stays experimental.
 * `hud-std.ow` (started on Interact): G1 and G2's countdown, clock and
   players line passed. **F1**: a `For` with step 0 loops for ever, as
   W0107 says; the simulator now agrees.

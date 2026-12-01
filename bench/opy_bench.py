@@ -25,10 +25,15 @@ compile (OverPy's W1 and OverRust's W3 exist). For each:
 
 Results: bench/out/opy_bench.json, and a summary printed as Markdown (the
 v0.6 qualification report quotes it). Windows only (job objects).
+
+Environment (optional): OVERRUST_EXE, the compiler to measure;
+OVERRUST_BENCH_HOME, the bench folder holding competitors/ (another
+checkout's); OVERRUST_BENCH_OUT, where results go instead of bench/out.
 """
 from __future__ import annotations
 
 import json
+import os
 import math
 import re
 import statistics
@@ -39,9 +44,11 @@ from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parent
-EXE = ROOT / "target" / "release" / ("overrust.exe" if sys.platform == "win32" else "overrust")
-OVERPY = BENCH / "competitors" / "overpy" / "node_modules" / "overpy"
-CORPUS = BENCH / "competitors" / "opy-corpus"
+EXE = Path(os.environ.get("OVERRUST_EXE", ROOT / "target" / "release" / ("overrust.exe" if sys.platform == "win32" else "overrust")))
+HOME = Path(os.environ.get("OVERRUST_BENCH_HOME", BENCH))
+OUTROOT = Path(os.environ.get("OVERRUST_BENCH_OUT", BENCH / "out"))
+OVERPY = HOME / "competitors" / "overpy" / "node_modules" / "overpy"
+CORPUS = HOME / "competitors" / "opy-corpus"
 
 sys.path.insert(0, str(BENCH))
 from run import run_with_memory  # noqa: E402  (Windows job objects)
@@ -93,7 +100,7 @@ def main() -> int:
     runs = int(argv[argv.index("--runs") + 1]) if "--runs" in argv else 3
     seconds = float(argv[argv.index("--seconds") + 1]) if "--seconds" in argv else 60
     only = argv[argv.index("--only") + 1] if "--only" in argv else None
-    diff = json.loads((BENCH / "out" / "opy_diff.json").read_text(encoding="utf-8"))
+    diff = json.loads((OUTROOT / "opy_diff.json").read_text(encoding="utf-8"))
     progs = [r for r in diff if r.get("opy_ok") and isinstance(r.get("w3"), int)
              and (not only or only in r["file"])]
     node = sh(["node", "--version"]).stdout.strip()
@@ -120,7 +127,7 @@ def main() -> int:
         row["opy_work"] = work(w1, seconds)
         row["our_work"] = work(w3, seconds)
         rows.append(row)
-    out = BENCH / "out" / "opy_bench.json"
+    out = OUTROOT / "opy_bench.json"
     out.write_text(json.dumps({"overpy": opy_ver, "node": node, "overrust": ours_ver,
                                "runs": runs, "seconds": seconds, "rows": rows}, indent=1),
                    encoding="utf-8")

@@ -19,6 +19,7 @@
 //! `SERVERLOAD_SEED=n` runs one and prints it.
 
 use overrust_compiler::experimental::{Experimental, FLAGS};
+use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::ir::Program;
@@ -381,19 +382,30 @@ fn worlds() -> Vec<(String, Config)> {
     w
 }
 
+/// The default build without the passes promoted in v0.9: what each
+/// flag changes is counted against this.
+fn before_v09_defaults() -> Options {
+    Options {
+        passes: Passes::default()
+            .without("living-players")
+            .without("loop-builtins"),
+        ..Options::default()
+    }
+}
+
 fn modes() -> Vec<(String, Options)> {
-    let mut v: Vec<(String, Options)> = FLAGS
-        .iter()
-        .map(|(name, _, _)| {
-            (
-                format!("--experimental {name}"),
-                Options {
-                    experimental: Experimental::only(name),
-                    ..Options::default()
-                },
-            )
-        })
-        .collect();
+    // The default build runs `living-players` and the conservative
+    // `loop-builtins` since v0.9.
+    let mut v: Vec<(String, Options)> = vec![("default".into(), Options::default())];
+    v.extend(FLAGS.iter().map(|(name, _, _)| {
+        (
+            format!("--experimental {name}"),
+            Options {
+                experimental: Experimental::only(name),
+                ..Options::default()
+            },
+        )
+    }));
     v.push((
         "--experimental all".into(),
         Options {
@@ -508,7 +520,14 @@ fn server_load_patterns_are_exercised() {
         let changed = (1..=n)
             .filter(|&seed| {
                 let text = program(seed);
-                let a = compile_str("p.ovr", &text, Options::default()).0.output;
+                // The default build against the build before v0.9's
+                // promotions; each flag against the default build.
+                let base = if label == "default" {
+                    before_v09_defaults()
+                } else {
+                    Options::default()
+                };
+                let a = compile_str("p.ovr", &text, base).0.output;
                 let b = compile_str("p.ovr", &text, opts).0.output;
                 a.is_some() && a != b
             })

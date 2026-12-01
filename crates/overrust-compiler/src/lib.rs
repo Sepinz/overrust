@@ -841,7 +841,7 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     // A test or debug build keeps the Inspector recording (O10).
     let mut x = opts.experimental;
     x.inspector_off &= opts.test.is_none();
-    serverload::rewrite(prog, &x);
+    serverload::rewrite(prog, &x, &opts.passes);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
     // O2 orders by a static estimate and needs no profile.

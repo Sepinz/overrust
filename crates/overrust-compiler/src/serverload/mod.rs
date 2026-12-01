@@ -17,16 +17,24 @@ pub mod operands;
 pub mod reeval;
 
 use crate::experimental::Experimental;
+use crate::passes::Passes;
 use overrust_workshop::ir::Program;
 
 /// The passes that need no profile, in the order they run: before
 /// profiling and hoisting, so that both see their result.
-pub fn rewrite(prog: &mut Program, x: &Experimental) {
-    if x.living_players {
+///
+/// `living-players` and `loop-builtins` are default passes (`passes`,
+/// turned off with `--no-opt=NAME`); their experimental flags still turn
+/// them on. `--experimental loop-builtins` also takes the loops whose
+/// array type rests on the first rule running first ([`loops::FirstTick`]).
+pub fn rewrite(prog: &mut Program, x: &Experimental, passes: &Passes) {
+    if x.living_players || passes.living_players() {
         living::run(prog);
     }
     if x.loop_builtins {
-        loops::run(prog);
+        loops::run(prog, loops::FirstTick::Assumed);
+    } else if passes.loop_builtins() {
+        loops::run(prog, loops::FirstTick::NotAssumed);
     }
     if x.event_filter {
         filters::run(prog);

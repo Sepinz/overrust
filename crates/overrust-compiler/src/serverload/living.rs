@@ -332,12 +332,14 @@ mod tests {
     use crate::experimental::Experimental;
     use crate::{Options, compile_str};
 
+    /// `on`: the pass runs (default); off: `--no-opt=living-players`.
     fn build(src: &str, on: bool) -> String {
         let opts = Options {
             experimental: Experimental {
                 living_players: on,
                 ..Default::default()
             },
+            passes: crate::passes::Passes::default().without("living-players"),
             ..Default::default()
         };
         compile_str("t.ovr", src, opts).0.output.expect("compiles")

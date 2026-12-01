@@ -214,7 +214,10 @@ prices are estimates with plain 95% intervals.
 **When a pass may go on by default.** A pass is considered for the
 default only when its saving is significant after the Holm adjustment
 *and* the saving is seen again in a second session (another day, the
-same paste). One session is never enough.
+same paste). One session is never enough. It also needs every
+transformation checked in game (the promotion audit below). O6 and O9
+passed both and are defaults since v0.9; their savings are those of
+the synthetic experiments, not of a real mode.
 
 Prices are given as the cost model counts them: a surcharge class
 (custom_string, raycast, ...) over the generic actions and values it
@@ -289,7 +292,10 @@ come from the game alone.
 ## Promotion audit (`promo-*.ow`)
 
 Built by `python verify/gen-promo.py --exe PATH` (`--check` fails if a
-paste is out of date). Each shows `N passed  N failed`, a code and the
+paste is out of date). Since `living-players` and `loop-builtins` are
+defaults, `gen-promo.py` compiles with
+`--no-opt=living-players,loop-builtins`, so each paste still compares
+the loop or filter with its built-in, as it did in game. Each shows `N passed  N failed`, a code and the
 stage; stage 99 means it finished. Send a screenshot of every row.
 
 | Paste | Mode | What to do | Checks |

@@ -32,6 +32,7 @@
 use std::collections::BTreeMap;
 
 use overrust_compiler::experimental::Experimental;
+use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::ir::Program;
@@ -1024,6 +1025,8 @@ fn loop_builtins() -> Options {
 
 fn modes() -> Vec<(&'static str, Options)> {
     vec![
+        // The default since v0.9: the conservative form only.
+        ("default", Options::default()),
         ("--experimental loop-builtins", loop_builtins()),
         (
             "--experimental all",
@@ -1033,6 +1036,15 @@ fn modes() -> Vec<(&'static str, Options)> {
             },
         ),
     ]
+}
+
+/// The default build without `loop-builtins`: what the pass changes is
+/// measured against this, since the pass is a default (v0.9).
+fn without_pass() -> Options {
+    Options {
+        passes: Passes::default().without("loop-builtins"),
+        ..Options::default()
+    }
 }
 
 fn reference() -> Options {
@@ -1188,6 +1200,7 @@ fn loop_builtins_typed_coverage() {
         error: Option<String>,
         limit: bool,
         changed: bool,
+        changed_default: bool,
         sites: Vec<Counted>,
     }
     let results = each_seed(&seeds, |seed| {
@@ -1197,6 +1210,7 @@ fn loop_builtins_typed_coverage() {
             error: None,
             limit: false,
             changed: false,
+            changed_default: false,
             sites: Vec::new(),
         };
         match build(&g.text, reference()) {
@@ -1210,13 +1224,15 @@ fn loop_builtins_typed_coverage() {
             }
             Ok(Some(_)) => {}
         }
-        let off = compile_str("p.ovr", &g.text, Options::default()).0.output;
+        let off = compile_str("p.ovr", &g.text, without_pass()).0.output;
+        let dflt = compile_str("p.ovr", &g.text, Options::default()).0.output;
         let on = compile_str("p.ovr", &g.text, loop_builtins()).0.output;
-        let (Some(off), Some(on)) = (off, on) else {
+        let (Some(off), Some(dflt), Some(on)) = (off, dflt, on) else {
             one.limit = true;
             return one;
         };
         one.changed = off != on;
+        one.changed_default = off != dflt;
         let before = loops_per_site(&off, g.sites.len());
         let after = loops_per_site(&on, g.sites.len());
         one.sites = g
@@ -1243,6 +1259,7 @@ fn loop_builtins_typed_coverage() {
     let limits = results.iter().filter(|o| o.limit).count();
     let compiled = results.len() - errors.len() - limits;
     let changed = results.iter().filter(|o| o.changed).count();
+    let changed_default = results.iter().filter(|o| o.changed_default).count();
 
     let mut by_kind: BTreeMap<String, Tally> = BTreeMap::new();
     let mut by_ty: BTreeMap<String, Tally> = BTreeMap::new();
@@ -1282,10 +1299,11 @@ fn loop_builtins_typed_coverage() {
         s
     };
     let mut report = format!(
-        "{} programs: {compiled} compiled, {} do not, {limits} over a limit; loop-builtins changed {changed} ({}%)\n",
+        "{} programs: {compiled} compiled, {} do not, {limits} over a limit; --experimental loop-builtins changed {changed} ({}%), the default form {changed_default} ({}%)\n",
         results.len(),
         errors.len(),
-        changed * 100 / compiled.max(1)
+        changed * 100 / compiled.max(1),
+        changed_default * 100 / compiled.max(1)
     );
     report.push_str(&table("by shape", &by_kind));
     report.push_str(&table("rewritable shapes by element type", &by_ty));

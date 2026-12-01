@@ -7,6 +7,21 @@ reading: until then, what each pass saves is not known, only what it
 does. `overrust --experimental help` lists the flags with what each still
 waits on. The plan is [design/v0.9-optimisation.md](design/v0.9-optimisation.md).
 
+**Defaults since the promotion audit (2026-12-01):** `living-players`
+(O9) and `loop-builtins` (O6), the latter in a conservative form (see its
+section). Both are ordinary default passes: `--no-opt` turns them off
+with the rest, `--no-opt=living-players` or `--no-opt=loop-builtins`
+turns one off alone (to diagnose or bisect a regression), and
+`overrust explain` lists them. The other six stay experimental.
+
+What the defaults save was measured in game on synthetic workloads
+built from each pass's own pattern: O6 -3.8 and -4.3 load units at 8
+loops of 20 elements a tick, O9 -17.4 and -18.2 at 320 lists a tick
+(two sessions each). What they save in a real mode is **not
+measured**. On the corpus O6 changes no program and O9 three, where the
+linear estimate is at most about 0.44 load units a tick, below what the
+harness detects (about 1.5). See `docs/qualification/v0.9.0.md`.
+
 Every pass runs on the final program, before profiling and hoisting, and
 leaves the simulated behaviour unchanged: the differential tests and the
 generated server-load programs (`tests/serverload_patterns.rs`) run each
@@ -112,6 +127,9 @@ non-idempotent ones, which must stay as they are.
 
 ## `loop-builtins` (O6)
 
+A default since v0.9 in the conservative form described below; turn it
+off with `--no-opt=loop-builtins`.
+
 A `For` loop from 0 to `Count Of(A)` by 1, whose body reads the array only
 as `A[i]`, becomes an array value. The variable it builds must be set just
 before the loop (with only assignments to other variables in between):
@@ -144,10 +162,12 @@ What the rewrite relies on, all checked by the compiler:
 * `A` is an array of non-array values (an array element would be
   appended as its elements, but kept whole by `Filtered Array`), and
   `f(A[i])` is not an array: known from the catalog's types, from the
-  statement that set `A` just before the loop, or for a global that every
-  write in the program keeps such an array and the first rule sets first
-  (that the first rule runs before any other in the first tick is
-  assumed, as for A23);
+  statement that set `A` just before the loop. The default pass stops
+  there. With `--experimental loop-builtins` it also counts a global
+  that every write in the program keeps such an array and that the
+  first rule sets; that assumes the first rule runs before any other rule
+  in the first tick, which was seen for global rules (E9) but not
+  verified for `Each Player` rules, so it stays experimental;
 * nothing appended can be Null: no player or id value (`Closest Player
   To`, `Last Created Entity`, ...) is appended or held in an `Array(..)`
   that `A` is set to. The loop's `Append To Array` with Null and `Mapped
@@ -161,7 +181,8 @@ What the rewrite relies on, all checked by the compiler:
 Left as loops: searches that keep an index (`Index Of Array Value` is
 not known to compare as `==` does), any other statement in the body,
 other bounds or steps, and arrays of unknown type (most variables of
-Workshop and OverPy input). The saving is load experiment O6.
+Workshop and OverPy input). The saving was measured on a synthetic
+loop (load experiment O6), not on a real mode.
 
 On the corpus this changed no program: real loops mostly run over
 variables whose type the compiler cannot prove (Workshop and OverPy
@@ -169,6 +190,9 @@ input has no declared types). Widening it needs type facts for array
 variables, not a looser rule.
 
 ## `no-churn` (O7)
+
+Experimental. `Start Accelerating` (the game stacks a repeat) and `Set
+Status` (a repeat did not reproduce in game) are permanently excluded.
 
 Drops an action that sets a state the game keeps when it repeats the
 action just before it with the same arguments.
@@ -248,6 +272,10 @@ option that can change, and compares two creations on those rather than
 on the option's literal value.
 
 ## `living-players` (O9)
+
+A default since v0.9 (checked in game in Skirmish, Control, Escort and
+Deathmatch, objectives and same-tick changes included); turn it off
+with `--no-opt=living-players`.
 
 A filter of `All Players` on one of these exact predicates becomes the
 built-in list; a `Count Of` around it becomes the `Number Of` value:

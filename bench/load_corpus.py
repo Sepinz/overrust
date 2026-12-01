@@ -20,7 +20,9 @@ Corpus inputs (read only, never committed):
 Usage:
   python bench/load_corpus.py FLAG [--dir DIR] [--seconds S] [--exe PATH]
                               [--json OUT] [--limit N]
-FLAG is an experimental flag name, or `all`.
+FLAG is an experimental flag name, `all`, or `default` (no flag).
+`--base ARGS` adds compile arguments to the first build only; for the
+v0.9 defaults: `default --base=--no-opt=living-players,loop-builtins`.
 """
 
 from __future__ import annotations
@@ -64,10 +66,10 @@ def key(p: Path):
     return (int(m.group(1)) if m else 0, p.name)
 
 
-def compile_to(o: str, src: Path, out: Path, flag: str | None) -> str | None:
+def compile_to(o: str, src: Path, out: Path, flag: str | None, extra: list[str] | None = None) -> str | None:
     """Compiles `src` to `out`; the error text, or None."""
-    args = [o, "compile", str(src), "-o", str(out)]
-    if flag:
+    args = [o, "compile", str(src), "-o", str(out)] + (extra or [])
+    if flag and flag != "default":
         args += ["--experimental", flag]
     r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
     return None if r.returncode == 0 else (r.stderr.strip().splitlines() or ["failed"])[-1]
@@ -99,6 +101,7 @@ def main() -> None:
     ap.add_argument("--exe")
     ap.add_argument("--json")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--base", default="", help="extra compile arguments for the first build")
     a = ap.parse_args()
     o = exe(a.exe)
     d = Path(a.dir) if a.dir else next((p for p in DEFAULT_DIRS if p.exists()), None)
@@ -111,7 +114,7 @@ def main() -> None:
         for f in files:
             row: dict = {"file": f.name}
             base, flagged = t / "a.ow", t / "b.ow"
-            err = compile_to(o, f, base, None) or compile_to(o, f, flagged, a.flag)
+            err = compile_to(o, f, base, None, a.base.split()) or compile_to(o, f, flagged, a.flag)
             if err:
                 row["error"] = err
                 rows.append(row)

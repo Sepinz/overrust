@@ -243,13 +243,23 @@ the unreleased v0.6.0) and not released: see "Needs in-game verification" in the
   game: `!is_alive(p)` → `Is Dead(p)` (and back), and `len(all_players(t))`
   with its living, dead and hero forms → `Number Of Players(t)` and the
   other `Number Of` values (one element instead of two).
+* Promoted to defaults in v0.9, after the promotion audit of 2026-12-01
+  and the user's approval: `living-players` (O9: the filters of `All
+  Players` on being alive, dead, on or off the objective or on a hero
+  become the built-in lists and `Number Of` values) and `loop-builtins`
+  (O6) in a conservative form that does not assume the first rule runs
+  first in the first tick. `--no-opt` turns both off;
+  `--no-opt=living-players` or `--no-opt=loop-builtins` one alone. Their
+  saving is measured on synthetic workloads only (O6 -3.8 / -4.3, O9
+  -17.4 / -18.2 load units); in real modes it is not measured.
 * Experimental optimisations (`--experimental`):
   * v0.9's server-load passes, each alone with `--experimental NAME`:
     `operand-order` (O2), `event-filter` (O3), `global-rules` (O4, a
-    documented no-op), `loop-builtins` (O6), `no-churn` (O7),
-    `reevaluation` (O8), `living-players` (O9) and `inspector-off`
-    (O10). What each rewrites, what it assumes and which check decides
-    it: [optimisation.md](optimisation.md). The simulator finds every one
+    documented no-op), `no-churn` (O7, never `Start Accelerating` or
+    `Set Status`), `reevaluation` (O8) and `inspector-off` (O10);
+    `loop-builtins` adds the first-rule case to the default O6. What
+    each rewrites, what it assumes and which check decides it:
+    [optimisation.md](optimisation.md). The simulator finds every one
     behaviour-neutral (rewrite and near-miss tests, the differential
     tests, 2000 generated server-load programs, the corpus); what any of
     them saves on the game's own load reading is not yet known.
@@ -407,17 +417,17 @@ every 4 ticks) and O9 (`living-players`) save load in two sessions; O2,
 O3, O8 and O10 show no saving; O4 shows that a global rule is cheaper,
 but `global-rules` proves no case safe. The derived prices do not fit
 the cost model (some come out negative), so `overrust cost --prices`
-has no usable prices file yet. Every v0.9 pass stays experimental;
-promoting one is the user's decision. Still to do in game: prices that
-fit, and O7 at every tick.
+has no usable prices file yet. Still to do in game: prices that fit,
+O7 at every tick, and an A/B of a real mode for the two defaults.
 
 The promotion audit of O6, O7 and O9 (`verify/promo-*.ow`, 2026-12-01)
 checked every transformation in game. O9 held in Control, Escort,
 Deathmatch and Skirmish, including players on the objective. O6 held
 in game and in 2000 generated typed programs. O7 lost `Start
 Accelerating`, which the game stacks, and `Set Status`, which did not
-reproduce. Recommended defaults: `living-players` and `loop-builtins`.
-Nothing is promoted until the user decides.
+reproduce. The user approved `living-players` and `loop-builtins` as
+defaults; they are (O6 conservatively, see above). `no-churn` stays
+experimental.
 
 New in 0.4: the limit verification mode, `verify/limits.ow`
 (instructions in `verify/README.md`). L1 measures how many HUD texts

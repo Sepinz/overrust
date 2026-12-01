@@ -4,6 +4,7 @@
 //! near misses it must leave alone (the same text as without the flag).
 
 use overrust_compiler::experimental::Experimental;
+use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_program, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::ir::Program;
@@ -19,10 +20,21 @@ fn parse(text: &str) -> Program {
     p
 }
 
+/// The default build without the two default server-load passes, so
+/// that a flag's build differs from it by that pass alone.
+fn base() -> Options {
+    Options {
+        passes: Passes::default()
+            .without("living-players")
+            .without("loop-builtins"),
+        ..Options::default()
+    }
+}
+
 fn with(flag: &str) -> Options {
     Options {
         experimental: Experimental::only(flag),
-        ..Options::default()
+        ..base()
     }
 }
 
@@ -104,7 +116,7 @@ fn rewritten(src: &str, flag: &str, want: &[&str], absent: &[&str]) {
 
 /// `src` under `flag` is exactly as without it.
 fn untouched(src: &str, flag: &str) {
-    let off = text(src, Options::default());
+    let off = text(src, base());
     let on = text(src, with(flag));
     assert_eq!(off, on, "{flag} changed\n{src}");
 }

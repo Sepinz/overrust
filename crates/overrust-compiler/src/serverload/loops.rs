@@ -1,5 +1,13 @@
 //! O6: `For` loops that filter, map, count or test an array become the
-//! array values (`--experimental loop-builtins`).
+//! array values (the default pass `loop-builtins`; `--no-opt=loop-builtins`
+//! turns it off).
+//!
+//! The default form does not use what the first rule sets
+//! ([`FirstTick::NotAssumed`]): that the first rule runs before any other
+//! in the first tick is not verified in game (E9 saw a later global rule
+//! read the value; whether an `Each Player` rule can run first was not
+//! exercised). `--experimental loop-builtins` adds it
+//! ([`FirstTick::Assumed`]).
 //!
 //! The loop is `For(v, 0, Count Of(A), 1)` (a global variable, or a
 //! variable of the event player) whose body reads the array only as
@@ -51,9 +59,9 @@
 //! of non-array elements (`All Players`, ...), for `Array(..)` of such
 //! elements and the array values that keep elements (`Filtered Array`,
 //! `Array Slice`, ...), for a variable set to one of these just before
-//! the loop, and for a global variable that every write anywhere keeps
-//! such an array and that the first rule sets before anything else runs
-//! ([`Kinds`]).
+//! the loop, and, with [`FirstTick::Assumed`] only, for a global variable
+//! that every write anywhere keeps such an array and that the first rule
+//! sets before anything else runs ([`Kinds`]).
 
 use crate::opt::contains_wait;
 use overrust_catalog::{BaseTy, ValueId, catalog};
@@ -64,9 +72,21 @@ use overrust_workshop::Special;
 use overrust_workshop::build::Builder;
 use overrust_workshop::ir::{EventHeader, Expr, ExprId, Program, Rule, Stmt, VarIdx, VarScope};
 
+/// Whether a global the first rule sets may be taken to hold that value
+/// from the first tick on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FirstTick {
+    /// No: a global is never known to hold an array (it holds 0 until
+    /// set). The default pass.
+    NotAssumed,
+    /// Yes: the first rule runs before any other (`--experimental
+    /// loop-builtins`).
+    Assumed,
+}
+
 /// Rewrites `prog`; returns how many loops changed.
-pub fn run(prog: &mut Program) -> usize {
-    let kinds = Kinds::of(prog);
+pub fn run(prog: &mut Program, first_tick: FirstTick) -> usize {
+    let kinds = Kinds::of(prog, first_tick);
     let live = live_after(prog);
     let mut b = Builder::from_program(std::mem::take(prog));
     let ids = Ids::get();
@@ -818,14 +838,19 @@ enum Write {
 }
 
 impl Kinds {
-    fn of(p: &Program) -> Kinds {
+    fn of(p: &Program, first_tick: FirstTick) -> Kinds {
         let b = p;
         let sp = Special::get();
         let mut writes: Vec<(u16, Write)> = Vec::new();
         for r in &p.rules {
             collect_writes(b, sp, &r.actions, &mut writes);
         }
-        let first = first_sets(b, sp, p);
+        // Without the first-tick assumption no global may start as an
+        // array: each holds 0 until a write, whichever rule runs first.
+        let first = match first_tick {
+            FirstTick::Assumed => first_sets(b, sp, p),
+            FirstTick::NotAssumed => FxHashSet::default(),
+        };
         let mut k = Kinds {
             globals: FxHashMap::default(),
         };
@@ -1041,12 +1066,15 @@ mod tests {
     use crate::experimental::Experimental;
     use crate::{Options, compile_str};
 
+    /// `on`: `--experimental loop-builtins` (the full form); off: no
+    /// `loop-builtins` at all.
     fn build(src: &str, on: bool) -> String {
         let opts = Options {
             experimental: Experimental {
                 loop_builtins: on,
                 ..Default::default()
             },
+            passes: crate::passes::Passes::default().without("loop-builtins"),
             ..Default::default()
         };
         compile_str("t.ovr", src, opts).0.output.expect("compiles")

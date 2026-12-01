@@ -80,8 +80,10 @@ rule("O6 raw: truthiness of non-Boolean conditions, For variable at the end")
 
 
 def compile_ovr(exe: Path, name: str) -> str:
-    out = subprocess.run([str(exe), "compile", str(HERE / f"{name}.ovr")], capture_output=True, text=True,
-                         encoding="utf-8", check=False)
+    # Without O6 and O9 (defaults since the audit): the pastes compare
+    # loops and filters with the built-ins those passes would put there.
+    out = subprocess.run([str(exe), "compile", str(HERE / f"{name}.ovr"), "--no-opt=living-players,loop-builtins"],
+                         capture_output=True, text=True, encoding="utf-8", check=False)
     if out.returncode != 0:
         sys.exit(f"{name}.ovr does not compile:\n{out.stderr}")
     return out.stdout

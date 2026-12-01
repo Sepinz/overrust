@@ -562,11 +562,16 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
 fn passes_help() -> String {
     let mut s = String::from("Optimisation passes (on unless `--no-opt` or `--no-opt=NAME`):\n\n");
     for p in overrust_compiler::passes::PASSES {
-        s.push_str(&format!("    {:<15} {}\n", p.name, p.what));
+        s.push_str(&format!("    {:<16} {}\n", p.name, p.what));
     }
     s.push_str(
         "\nTurn passes off with e.g. `--no-opt=hoist` or `--no-opt=fold,hoist`; \
-         `overrust explain` shows what each one saves.\n",
+         `overrust explain` shows what each one saves.\n\
+         \nliving-players (O9) and loop-builtins (O6) became defaults in v0.9 after an \
+         in-game audit. Their saving is measured on synthetic workloads only; \
+         what they save in a real mode is not measured. The default loop-builtins \
+         leaves loops over a global known to be an array only from its \
+         initialiser; `--experimental loop-builtins` also takes those.\n",
     );
     s
 }

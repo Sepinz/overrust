@@ -36,6 +36,12 @@ pub const ACTIONS: &[&str] = &[
     "start_forcing_spawn_room",
 ];
 
+/// Actions that are never in [`ACTIONS`], permanently (user decision after
+/// the v0.9 promotion audit): the game stacks two `Start Accelerating` in
+/// one tick, and a repeated `Set Status` did not reproduce. A test keeps
+/// them out.
+pub const EXCLUDED: &[&str] = &["start_accelerating", "set_status"];
+
 fn table() -> &'static [bool] {
     static T: OnceLock<Vec<bool>> = OnceLock::new();
     T.get_or_init(|| {
@@ -57,4 +63,21 @@ pub fn idempotent(id: ActionId) -> bool {
 /// Whether `e` repeats the last effect recorded: then it changes nothing.
 pub(crate) fn repeats(effects: &[Effect], e: &Effect) -> bool {
     idempotent(e.action) && effects.last().is_some_and(|last| last.same(e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn excluded_actions_are_never_idempotent() {
+        let c = catalog();
+        for a in EXCLUDED {
+            assert!(
+                !ACTIONS.contains(a),
+                "{a} is excluded from no-churn for good"
+            );
+            assert!(!idempotent(c.must_action(a)), "{a}");
+        }
+    }
 }

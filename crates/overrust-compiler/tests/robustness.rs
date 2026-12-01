@@ -469,6 +469,12 @@ fn pathological_inputs_do_not_crash() {
         ),
         ("unterminated string", "rule { let s = \"abc".into()),
         ("unterminated comment", "/* /* */".into()),
+        // Regression (FUZZ_ITERS=200000): the analysis lowered a struct
+        // assignment with more values than places and indexed past them.
+        (
+            "struct values past the places",
+            "struct Point}struct Zone s:r,r N\nglobal zone:Zone\nglobal last:Point\nfn mid)->t{zone}fn a P{last=mid(".into(),
+        ),
     ] {
         // Run on a big stack only for the generous chain case; the others must
         // be handled by the depth limits.
