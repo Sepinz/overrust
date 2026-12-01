@@ -10,15 +10,15 @@ know anything about the Workshop.
 | `verify.ow` | The mode to paste into Overwatch (game settings and rules). |
 | `verify-rules-only.ow` | The same rules without game settings. A fallback, see step 3. |
 | `verify.ovr` | The OverRust source the two files are compiled from. |
-| `audit.ow` | Audit checks X1 to X8, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on). Start it and read the eight rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
+| `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
-| `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Awaits its first run; see [Event checks](#event-checks-eventsow). |
-| `events-observed.txt` | What the game showed for `events.ow`. Empty until the first run. |
-| `calls.ow` | Call checks C1 to C6, from `calls.ovr` (v0.3): what subroutine parameters, results and recursion assume. Awaits its first run; see [Call checks](#call-checks-callsow). |
-| `calls-observed.txt` | What the game showed for `calls.ow`. Empty until the first run. |
-| `limits.ow` | Limit checks L1 to L6, from `limits.ovr` (v0.4): the text and array limits and the counts the static analysis and `overrust test` rely on. Awaits its first run; see [Limit checks](#limit-checks-limitsow). |
-| `limits-observed.txt` | What the game showed for `limits.ow`. Empty until the first run. |
+| `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Run on 2026-12-01 with an Interact start: 12 rows passed, and the simulator or the row changed for the other four (T3, T5, T9, T14); see [Event checks](#event-checks-eventsow). |
+| `events-observed.txt` | What the game showed for `events.ow`. |
+| `calls.ow` | Call checks C1 to C6, from `calls.ovr` (v0.3): what subroutine parameters, results and recursion assume. All passed on 2026-12-01, and C6 reached 1,001 levels; see [Call checks](#call-checks-callsow). |
+| `calls-observed.txt` | What the game showed for `calls.ow`. |
+| `limits.ow` | Limit checks L1 to L6, from `limits.ovr` (v0.4): the text and array limits and the counts the static analysis and `overrust test` rely on. Passed on 2026-12-01: the game keeps 128 texts and 1,000 array elements; see [Limit checks](#limit-checks-limitsow). |
+| `limits-observed.txt` | What the game showed for `limits.ow`. |
 
 A test keeps the `.ow` files in sync with their sources, so they are
 always current.
@@ -30,11 +30,11 @@ order. Each is explained below; only the first needs you to play.
 
 | # | Paste | What you do | What to record |
 |---|---|---|---|
-| 1 | `verify.ow` | start, step out of spawn, wait 15 s | a screenshot |
+| 1 | `verify.ow` | start, step out of spawn, press Interact, wait 15 s | a screenshot |
 | 2 | `lone-else.ow` | start, wait 3 s | PASS / FAIL line, or the paste error |
 | 3 | `calibration/cal0.ow` … `cal5.ow` | paste only, read the editor's count | six numbers |
 | 4 | `runtime/runtime.ow` | start, stand still about 2 minutes | a screenshot |
-| 5 | `events.ow` | start, step out of spawn, wait 30 s | a screenshot |
+| 5 | `events.ow` | start, step out of spawn, press Interact, wait 30 s | a screenshot |
 | 6 | `calls.ow` | start, wait 15 s (no need to move) | a screenshot |
 | 7 | `limits.ow` | start, wait 20 s (no need to move) | a screenshot |
 | 8 | `strings-numbers.ow` | start, wait 2 s | two PASS / FAIL lines, the INFO lines (A17, P1, W0914), or the paste error |
@@ -58,10 +58,10 @@ own texts do not count.
 
 | Row | The simulator predicts |
 |---|---|
-| L1 | (INFO) how many HUD texts exist after creating 200, and how many of the 200 creations got a new id. The analysis takes 128 from community reports (W0606, W0651); the simulator keeps all 200 |
+| L1 | (INFO) how many HUD texts exist after creating 200, and how many of the 200 creations got a new id. The game kept 128, with 128 new ids, on 2026-12-01; the analysis (W0606, W0651) and the simulator use 128 |
 | L2 | `Text Count` goes up by one for each of a HUD text, an in-world text, a progress bar HUD text and a progress bar in-world text: 1, 2, 3, 4 |
 | L3 | `Entity Count` goes up for an effect, a beam effect and an icon, not for a HUD text: 1, 2, 3, 3 |
-| L4 | (INFO) how many elements an array keeps of 1,100 appended. The analysis takes 1,000 from community reports (W0607, W0652); the simulator keeps all 1,100 |
+| L4 | (INFO) how many elements an array keeps of 1,100 appended. The game kept 1,000 on 2026-12-01; the analysis (W0607, W0652) and the simulator use 1,000 |
 | L5 | a looping rule of a dummy bot stops when the bot leaves: its counter stays the same afterwards |
 | L6 | a HUD text only a bot sees stays after the bot leaves: 1 before, 1 after |
 
@@ -88,7 +88,7 @@ screen.
 | C3 | a subroutine can call itself 10 levels deep |
 | C4 | and 50 levels deep |
 | C5 | a second rule calling a waiting subroutine overwrites the first call's parameter: both calls read 2 |
-| C6 | (INFO) how deep 1,000 nested calls got: the number on the right. The simulator stops a program at 64 |
+| C6 | (INFO) how deep 1,000 nested calls got: the number on the right. The game reached 1,001 (2026-12-01); the simulator stops a program at 10,000 |
 
 A FAIL in C1 to C4 means the calling convention is wrong in game for
 that case, and the matching feature must be turned off until it is
@@ -98,7 +98,9 @@ would make W0109 unnecessary.
 ## Event checks (`events.ow`)
 
 Paste and start it as `verify.ow` (steps below), step out of the spawn
-room and stand still for about 30 seconds. An Ana bot of the other team
+room, press Interact and stand still for about 30 seconds. It runs in
+Team Deathmatch: Skirmish ignores the score actions (T14), and its spawn
+room does not count as one for Is In Spawn Room. An Ana bot of the other team
 appears next to you; the mode damages, heals, kills and resurrects it,
 presses its buttons, forces it to Mercy, sets its score and finally
 removes it. The top line shows `N passed  N failed`, a report code and
@@ -112,13 +114,13 @@ it relies on it; its grey detail line shows what the game did.
 |---|---|
 | T1 | `Damage(bot, you, 30)` fires Took Damage for the bot: Event Damage 30, Attacker you, Victim the bot |
 | T2 | the same Damage fires Dealt Damage for you, with the bot as Victim |
-| T3 | `Heal(bot, you, 20)` fires both healing events with Event Healing 20 and you as Healer |
+| T3 | `Heal(bot, you, 20)` fires both healing events with you as Healer; Event Healing is what was healed (at most what the bot was missing) |
 | T4 | `Kill(bot, you)` fires Died with you as Attacker, and Final Blow and Elimination for you |
-| T5 | `Kill(bot, null)` fires Died with no Attacker and credits nobody |
+| T5 | `Kill(bot, null)` fires Died with the bot as Attacker and credits nobody (the game showed an Attacker that is not null) |
 | T6 | lethal `Damage` fires Died with the damager as Attacker, and credits the damager |
 | T7 | creating a bot fires Player Joined Match for it |
 | T8 | destroying it fires Player Left Match, and Number Of Players drops by one |
-| T9 | `Press Button(bot, Interact)` starts a rule whose condition is Is Button Held |
+| T9 | `Press Button(bot, Interact)` does not start a rule whose condition is Is Button Held |
 | T10 | Is Button Held is true while holding a button and false after Stop Holding |
 | T11 | after Start Forcing Player To Be Hero, Hero Of is that hero |
 | T12 | (INFO) how long a damage event takes to reach the rules: the simulator says one tick |
@@ -162,9 +164,10 @@ show exactly the game's rows.
 4. **Start.** Leave the settings screens and press **Start** in the lobby.
    Pick any hero when asked.
 
-5. **Step out of the spawn room.** A yellow line at the top asks you to.
-   The checks start as soon as you are outside (the spawn room protects
-   players from damage, which would spoil two checks).
+5. **Step out of the spawn room and press Interact.** A yellow line at the
+   top asks you to. The checks start when you press Interact outside the
+   spawn room (the spawn room protects players from damage, which would
+   spoil two checks).
 
 6. **Wait about 15 seconds.** Two Ana bots appear next to you, get damaged,
    healed and killed. That is the test running. Do not move far away.

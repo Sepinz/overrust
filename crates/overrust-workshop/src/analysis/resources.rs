@@ -421,7 +421,7 @@ fn entities(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
             .note(format!("{why}, so they pile up"));
             f = match k.limit {
                 Some(l) => f.note(format!(
-                    "the game shows at most {l} HUD and in-world texts at once (community figure, check L1); \
+                    "the game shows at most {l} HUD and in-world texts at once (check L1, 2026-12-01); \
                      after that, new ones do not appear"
                 )),
                 None => f.note("the game's limit on these is not known; each one also costs server work"),
@@ -517,7 +517,7 @@ fn texts_at_start(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
             "the rules that run at the start create {shown:.0} texts; the game shows at most {TEXT_LIMIT} at once"
         ),
     )
-    .note("HUD and in-world texts share the limit (community figure, check L1)");
+    .note("HUD and in-world texts share the limit (check L1, 2026-12-01)");
     if destroyed {
         f = f.note("unless the program destroys enough of them before it creates the rest");
     }
@@ -654,7 +654,7 @@ fn arrays(cx: &Ctx<'_>, places: &Places, out: &mut Vec<Finding>) {
                 ),
             )
             .note(format!(
-                "an array holds at most {ARRAY_LIMIT} elements (community figure, check L4); \
+                "an array holds at most {ARRAY_LIMIT} elements (check L4, 2026-12-01); \
                  a long array also makes every condition that reads it costlier"
             ))
             .help("remove elements that are done with, or reset the array when a round ends"),

@@ -163,11 +163,11 @@ pub const CODES: &[&str] = &[
 /// for how it was chosen).
 pub const DEFAULT_TICK_BUDGET: f64 = 2000.0;
 
-/// The game's limit on HUD and in-world texts at once (community figure,
-/// in-game check L1).
+/// The game's limit on HUD and in-world texts at once (check L1,
+/// 2026-12-01).
 pub use crate::sim::entities::TEXT_LIMIT;
 
-/// The game's limit on array length (community figure, check L4).
+/// The game's limit on array length (check L4, 2026-12-01).
 pub const ARRAY_LIMIT: u32 = 1000;
 
 pub struct Report {
