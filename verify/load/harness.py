@@ -21,11 +21,21 @@ kind they leave the same state.
 The session runs on one map (wtext.MAP) and, after the countdown, forces
 the host to Soldier: 76, so that sessions can be compared.
 
-The screen shows a progress line at the top and one line per experiment
-with its block means (or, after pressing Interact, the spread of each
-block's samples: max - min). HUD texts are created once per change and
-never re-evaluated, so the harness's own steady load is the same in every
-block.
+The screen shows everything in the left column, in small text, so that
+nothing sits under the game's own banners at the top: four status lines
+(what runs, the time left, the bots and the view, the highest load seen),
+the baseline line and one line per experiment with its block means (or,
+after pressing Interact, the spread of each block's samples: max - min).
+HUD texts are created once per change and never re-evaluated, so the
+harness's own steady load is the same in every block.
+
+The highest-load line is a diagnostic: the game closes a server whose
+Workshop load it judges excessive, and on 2026-12-01 it did so at
+readouts far below any steady level (start-up transients grow with the
+number of rules). It shows the highest `Server Load Peak` and `Server
+Load Average` since the measurement started, and the highest peak before
+it (the start-up), sampled every quarter second by a rule whose cost is
+the same in every block.
 """
 
 from __future__ import annotations
@@ -42,7 +52,7 @@ SAMPLE = 2  # seconds between samples (the window of Server Load Average)
 
 HARNESS_VARS = ["gk", "exp", "kind", "fk", "fb", "bf", "hk", "hb", "hj", "dk", "view", "halt", "last", "peak", "sum",
                 "cnt", "mn", "mx", "mean", "left", "tb", "nbl", "phase", "names", "isr", "pat", "kn", "bm", "bs",
-                "nv", "dd", "hl", "hid", "topid", "baseid", "base", "nbase", "sa", "na", "sb", "nb", "lg", "lt"]
+                "nv", "dd", "hl", "hid", "tid", "baseid", "mxp", "mxa", "sup", "base", "nbase", "sa", "na", "sb", "nb", "lg", "lt"]
 SUBROUTINES = ["se", "sr", "apply", "begin", "bstart", "bend", "endx", "draw", "top"]
 
 
@@ -211,7 +221,7 @@ def main_rule(planned: list[Planned], opts: Options) -> str:
           "Global.arr = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20);",
           f"Global.pat = Array({', '.join(map(str, PATTERN))});",
           "Global.bots = Empty Array;", "Global.lg = Empty Array;", "Global.lt = Empty Array;",
-          "Global.topid = -1;", "Global.baseid = -1;",
+          "Global.tid = Array(-1, -1, -1, -1);", "Global.baseid = -1;",
           "Global.names = Empty Array;", "Global.isr = Empty Array;", "Global.kn = Empty Array;"]
     for name in ("baseline", "A", "B", "run"):
         a.append(f"Modify Global Variable(kn, Append To Array, {cstr(name)});")
@@ -278,22 +288,20 @@ def hud(text: str, where: str, sort: str, color: str = "Color(White)") -> str:
             f"Color(White), {color}, None, Default Visibility);")
 
 
+TOP_LINES = 4  # status lines above the baseline line
+
+
 def draw_sub(n: int) -> str:
-    half = (n + 1) // 2
     color = "If-Then-Else(Global.hl[Global.dk] == 1, Color(Red), Color(White))"
     line = experiment_line()
     return subroutine("draw", [
         "If(Global.dk < 0);",
         "If(Global.baseid != -1);", "Destroy HUD Text(Global.baseid);", "End;",
-        hud(baseline_line(), "Left", "0", "Color(Yellow)"),
+        hud(baseline_line(), "Left", str(TOP_LINES), "Color(Yellow)"),
         "Global.baseid = Last Text ID;",
         "Else;",
         "If(Global.hid[Global.dk] != -1);", "Destroy HUD Text(Global.hid[Global.dk]);", "End;",
-        f"If(Global.dk < {half});",
-        hud(line, "Left", "Global.dk + 1", color),
-        "Else;",
-        hud(line, "Right", "Global.dk", color),
-        "End;",
+        hud(line, "Left", f"Global.dk + {TOP_LINES + 1}", color),
         "Global.hid[Global.dk] = Last Text ID;",
         "End;",
     ])
@@ -313,17 +321,42 @@ def top_sub(n: int, opts: Options) -> str:
     wait_text = cstr(f"{title}   step out of the spawn room, then stand still")
     countdown = f"If-Then-Else(Global.left < 0, {cstr('waiting')}, {cstr('starting in {0} s', 'Global.left')})"
     done = cstr(f"{title}   done: take a screenshot, press Interact, take another")
+    highest = cstr("highest load: peak {0}   average {1}   {2}", one_decimal("Global.mxp"), one_decimal("Global.mxa"),
+                   cstr("(start-up peak {0})", one_decimal("Global.sup")))
 
-    def top(header: str, sub: str, text: str) -> str:
-        return (f"Create HUD Text(All Players(All Teams), {header}, {sub}, {text}, Top, 0, Color(White), "
-                "Color(Yellow), Color(Sky Blue), None, Default Visibility);")
+    def line(k: int, text: str, color: str = "Color(White)") -> list[str]:
+        """Status line `k`: small text in the left column, above the
+        baseline line."""
+        return [f"If(Global.tid[{k}] != -1);", f"Destroy HUD Text(Global.tid[{k}]);", "End;",
+                f"Create HUD Text(All Players(All Teams), Null, Null, {text}, Left, {k}, Color(White), "
+                f"Color(White), {color}, None, Default Visibility);",
+                f"Global.tid[{k}] = Last Text ID;"]
 
+    first = (f"If-Then-Else(Global.phase == 0, {wait_text}, If-Then-Else(Global.phase == 1, "
+             f"{cstr('{0}   {1}   {2}', cstr(title), where, block)}, {done}))")
+    second = (f"If-Then-Else(Global.phase == 0, {countdown}, If-Then-Else(Global.phase == 1, {status}, "
+              f"{cstr('one screenshot per view; send both')}))")
     return subroutine("top", [
-        "If(Global.topid != -1);", "Destroy HUD Text(Global.topid);", "End;",
-        "If(Global.phase == 0);", top(wait_text, countdown, "Null"), "End;",
-        "If(Global.phase == 1);", top(cstr("{0}   {1}   {2}", cstr(title), where, block), status, hint), "End;",
-        "If(Global.phase == 2);", top(done, cstr("one screenshot per view; send both"), hint), "End;",
-        "Global.topid = Last Text ID;",
+        *line(0, first, "Color(Yellow)"),
+        *line(1, second),
+        *line(2, hint, "Color(Sky Blue)"),
+        *line(3, highest),
+    ])
+
+
+def maxima_rule() -> str:
+    """The highest load seen: before the measurement (`sup`, the start-up)
+    and since it started (`mxp`, `mxa`). Shown by `top`; never drawn
+    here, so its cost is the same in every block."""
+    return rule("harness: highest load", GLOBAL, [], [
+        "Wait(0.25, Ignore Condition);",
+        "If(Global.phase == 0);",
+        "Global.sup = Max(Global.sup, Server Load Peak);",
+        "Else If(Global.phase == 1);",
+        "Global.mxp = Max(Global.mxp, Server Load Peak);",
+        "Global.mxa = Max(Global.mxa, Server Load Average);",
+        "End;",
+        "Loop;",
     ])
 
 
@@ -381,7 +414,8 @@ def program(planned: list[Planned], opts: Options) -> str:
     minutes = (seconds(planned, opts) + 15) / 60
     parts = [settings(description(opts, minutes)), variables(names, SUBROUTINES),
              subroutine("se", []), subroutine("sr", []),
-             main_rule(planned, opts), view_rule(n), draw_sub(n), top_sub(n, opts), *hooks(planned, opts)]
+             main_rule(planned, opts), view_rule(n), maxima_rule(), draw_sub(n), top_sub(n, opts),
+             *hooks(planned, opts)]
     for s in shared:
         parts += SHARED[s]()
     for p in planned:

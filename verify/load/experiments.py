@@ -235,7 +235,7 @@ PRICES = [
         _condition_check, unit=BOTS, prior=0.6, lo=25, hi=150, extra=(("condition_value", 4),)),
     Exp("P:condition_value", "calibration",
         f"B: gate, then a sum of {TERMS} Total Time Elapsed < 0   A: gate, then Total Time Elapsed < 0",
-        _condition_value, unit=2 * TERMS - 2, prior=0.1, lo=25, hi=150),
+        _condition_value, unit=2 * TERMS - 2, prior=0.1, lo=25, hi=90),
 ]
 
 
@@ -382,7 +382,7 @@ OPTIMISATIONS = [
         ab_loop("O2", [f"Global.x = ({EXPENSIVE_AND}) && Global.zero;"],
                 [f"Global.x = Global.zero && ({EXPENSIVE_AND});"]), unit=1, prior=4.0, lo=8, hi=500),
     Exp("O3", "optimisations", "A: bots under Each Player rules with Hero Of(Event Player) == Hero(Ana)   "
-        "B: the same bots under rules filtered to Ana", _o3, unit=BOTS, prior=0.6, lo=25, hi=150),
+        "B: the same bots under rules filtered to Ana", _o3, unit=BOTS, prior=0.6, lo=25, hi=90),
     Exp("X:team", "optimisations", "B: 4 bots in team 1   A: the same bots in team 2 (control for O3)", _team),
     Exp("O4", "optimisations", "A: an Each Player rule (host and 4 bots) that uses no player value   B: one global rule",
         _o4, unit=BOTS, prior=0.6, lo=16, hi=500),

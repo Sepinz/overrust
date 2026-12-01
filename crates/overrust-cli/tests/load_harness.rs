@@ -23,8 +23,9 @@ fn verify() -> PathBuf {
 }
 
 fn pastes() -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(verify().join("load"))
-        .unwrap()
+    let mut v: Vec<PathBuf> = ["calibration", "optimisations"]
+        .iter()
+        .flat_map(|s| std::fs::read_dir(verify().join("load").join(s)).unwrap())
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e == "ow"))
@@ -99,7 +100,7 @@ fn numbers(v: &Value) -> Vec<f64> {
 #[test]
 fn pastes_read_back_and_fit() {
     let all = pastes();
-    assert!(all.len() >= 3, "{all:?}");
+    assert!(all.len() >= 20, "{all:?}");
     for p in &all {
         let mut d = Diagnostics::new();
         let prog = parse_workshop(&read(p), 0, &mut d);
@@ -207,38 +208,46 @@ fn schedule(o: &Outcome) -> Vec<(f64, f64)> {
     codes.into_iter().zip(times).collect()
 }
 
-/// A session starts with a baseline block, then runs the first
-/// experiment's blocks as A B B A A B B A, 20 s apart, then the second
-/// experiment's.
-fn first_experiment_runs(file: &str) {
-    let o = run(&verify().join("load").join(file), 200.0);
+/// A paste runs a baseline block, its experiment's blocks as
+/// A B B A A B B A, 20 s apart, then a second baseline block, and ends.
+fn experiment_runs(file: &str) {
+    let o = run(&verify().join("load").join(file), 240.0);
     let s = schedule(&o);
     let codes: Vec<f64> = s.iter().map(|b| b.0).collect();
     assert_eq!(
         codes,
-        [-1.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 2.0, 1.0, 5.0],
+        [-1.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 2.0, 1.0, -1.0],
         "{file}: {s:?}"
     );
     for w in s.windows(2) {
         let gap = w[1].1 - w[0].1;
         assert!((20.0..=21.0).contains(&gap), "{file}: blocks {s:?}");
     }
-    // Every block's mean is on record, and the line shows all eight.
-    assert_eq!(numbers(global(&o, "base")).len(), 3, "{file}");
+    // Both baselines and every block's mean are on record.
+    assert_eq!(numbers(global(&o, "base")).len(), 4, "{file}");
     assert_eq!(numbers(global(&o, "bm")).len(), 8, "{file}");
     // The settle diagnostic: one number per block.
     assert_eq!(numbers(global(&o, "bf")).len(), 8, "{file}");
     assert_eq!(numbers(global(&o, "nv"))[0], 8.0, "{file}");
+    assert!(
+        matches!(global(&o, "phase"), Value::Num(n) if *n == 2.0),
+        "{file}: not done"
+    );
 }
 
 #[test]
-fn calibration_session_runs_its_schedule() {
-    first_experiment_runs("calibration.ow");
+fn calibration_paste_runs_its_schedule() {
+    experiment_runs("calibration/P-raycast.ow");
 }
 
 #[test]
-fn optimisation_session_runs_its_schedule() {
-    first_experiment_runs("optimisations.ow");
+fn rule_heavy_paste_runs_its_schedule() {
+    experiment_runs("calibration/P-condition_value.ow");
+}
+
+#[test]
+fn optimisation_paste_runs_its_schedule() {
+    experiment_runs("optimisations/O6.ow");
 }
 
 /// `(status, label, detail)` rows a simulated check mode put on screen.

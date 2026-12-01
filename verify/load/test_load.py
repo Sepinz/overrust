@@ -22,6 +22,7 @@ sys.path.insert(0, str(HERE))
 
 import decode  # noqa: E402
 import gen  # noqa: E402
+import probe  # noqa: E402
 import stats  # noqa: E402
 import wrap  # noqa: E402
 from experiments import session  # noqa: E402
@@ -434,18 +435,56 @@ class Generator(unittest.TestCase):
         b = program(plan(exps, Options()), Options())
         self.assertEqual(a, b)
 
+    @staticmethod
+    def committed():
+        return sorted((HERE / "calibration").glob("*.ow")) + sorted((HERE / "optimisations").glob("*.ow"))
+
+    def test_one_paste_per_experiment(self):
+        names = {f"{p.parent.name}/{p.name}" for p in self.committed()}
+        want = {f"{s}/{gen.file_name(e.id)}" for s in ("calibration", "optimisations") for e in session(s)}
+        self.assertEqual(names, want)
+
+    def test_rule_budget(self):
+        for p in self.committed():
+            n = gen.rule_count(p.read_text(encoding="utf-8"))
+            self.assertLessEqual(n, gen.RULE_BUDGET, p.name)
+        # the largest experiments, at their caps, stay under the budget
+        for name in ("calibration", "optimisations"):
+            for e in session(name):
+                text = program(plan([e], Options(target=1e9)), Options(target=1e9))
+                self.assertLessEqual(gen.rule_count(text), gen.RULE_BUDGET, e.id)
+
+    def test_over_budget_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "big.ow"
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = gen.main(["--session", "calibration", "--only", "P:condition_value,P:condition_check", "-o", str(out)])
+            self.assertEqual(code, 1)
+            self.assertIn("over the budget", err.getvalue())
+            self.assertFalse(out.exists())
+
     def test_every_block_applies_its_kind(self):
-        text = (HERE / "calibration.ow").read_text(encoding="utf-8")
+        text = (HERE / "calibration" / "P-action.ow").read_text(encoding="utf-8")
         self.assertNotIn("pkind", text)
         self.assertRegex(text, r"Global\.gk = Global\.hk \* 4 \+ Global\.kind;\n\t+Call Subroutine\(apply\);")
 
     def test_map_hero_and_settle_diagnostic(self):
-        for name in ("calibration", "optimisations"):
-            text = (HERE / f"{name}.ow").read_text(encoding="utf-8")
+        for p in self.committed():
+            text = p.read_text(encoding="utf-8")
             self.assertIn("\t\tSkirmish\n\t\t{\n\t\t\tenabled maps\n\t\t\t{\n\t\t\t\tWorkshop Expanse\n", text)
             self.assertIn("Start Forcing Player To Be Hero(Host Player, Hero(Soldier: 76));", text)
             self.assertIn("Global.bf[Global.hk * 8 + Global.hb] = Global.fb;", text)
             self.assertIn("Global.bf = Global.bf;", text)
+
+    def test_hud_stays_in_the_left_column(self):
+        # Nothing at the top of the screen, where the game's banners are.
+        for p in self.committed():
+            text = p.read_text(encoding="utf-8")
+            places = re.findall(r"Create HUD Text\(All Players\(All Teams\), .*?, (Left|Top|Right), ", text)
+            self.assertTrue(places, p.name)
+            self.assertEqual(set(places), {"Left"}, p.name)
+            self.assertIn("harness: highest load", text)
 
     def test_subsets_and_resume(self):
         with tempfile.TemporaryDirectory() as d:
@@ -455,10 +494,10 @@ class Generator(unittest.TestCase):
             self.assertIn('Custom String("P:raycast n=', text)
             self.assertIn('Custom String("S12")', text)
             self.assertNotIn("P:action", text)
-            gen.main(["--session", "calibration", "--resume", "A18", "-o", str(out)])
+            gen.main(["--session", "calibration", "--resume", "S12", "-o", str(out)])
             text = out.read_text(encoding="utf-8")
             self.assertNotIn("P:action", text)
-            self.assertIn("A19n", text)
+            self.assertIn("S14", text)
 
     def test_noise_rescales(self):
         quiet = plan(session("calibration"), Options(target=10))
@@ -467,13 +506,33 @@ class Generator(unittest.TestCase):
         self.assertLess(ray[0], ray[1])
 
     def test_workshop_limits(self):
-        for name in ("calibration", "optimisations"):
-            text = (HERE / f"{name}.ow").read_text(encoding="utf-8")
+        for p in self.committed():
+            text = p.read_text(encoding="utf-8")
             for fmt in re.findall(r'Custom String\("([^"]*)"', text):
                 self.assertLessEqual(len(fmt), 128, fmt)
                 self.assertLessEqual(len(re.findall(r"\{\d\}", fmt)), 3, fmt)
             globals_ = re.search(r"global:\n(.*?)\n\}", text, re.DOTALL).group(1).splitlines()
             self.assertLessEqual(len(globals_), 128)
+
+
+class Probe(unittest.TestCase):
+    def build(self, *argv):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "p.ow"
+            self.assertEqual(probe.main([*argv, "-o", str(out)]), 0)
+            return out.read_text(encoding="utf-8")
+
+    def test_rules_probe_has_its_rules(self):
+        text = self.build("rules", "40", "--event", "player", "--cond", "gate+sum")
+        self.assertEqual(gen.rule_count(text), 40 + 2)
+        self.assertIn("Global.gate == 1;", text)
+
+    def test_every_kind_builds_and_reads_the_load(self):
+        for argv in (["load", "50"], ["spike", "500", "--period", "10"], ["churn", "hud"], ["churn", "bots"]):
+            text = self.build(*argv)
+            self.assertEqual(gen.rule_count(text), 3, argv)
+            self.assertIn("Global.mp = Max(Global.mp, Server Load Peak);", text)
+            self.assertNotIn(", Top, ", text)
 
 
 class Wrap(unittest.TestCase):

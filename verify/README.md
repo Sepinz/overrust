@@ -24,7 +24,7 @@ know anything about the Workshop.
 | `overpy-settings.ow` | Lobby settings translated from OverPy (`tests/overpy/settings.opy`), with the soft hyphen OverPy writes in "Blizzard" (v0.6). |
 | `hud-std.ow` | Checks G1 and G2 (v0.7: the `std::timer` and `std::hud` HUDs change on their own) and F1 (v0.4: how many times a `For` with a step of 0 runs), from `hud-std.ovr`. |
 | `GUIDE.md` | Every check still open, v0.1.1 to v0.7, in one sitting, with a results sheet. |
-| `load/` | Load harness v2 (v0.9): `calibration.ow` and `optimisations.ow`, written by `load/gen.py`. See [Server-load sitting](#server-load-sitting). |
+| `load/` | Load harness v2 (v0.9): one paste per experiment in `load/calibration/` and `load/optimisations/`, written by `load/gen.py`; `load/probe.py` writes the diagnostic pastes. See [Server-load sitting](#server-load-sitting). |
 | `v09.ow` | v0.9 behaviour checks A22, A24, A26 and A27, from `v09.ovr`. See [v0.9 checks](#v09-checks-v09ow). |
 
 A test keeps the `.ow` files in sync with their sources, so they are
@@ -53,16 +53,26 @@ too noisy run (`runtime/runtime.ow`, Server-load calibration below). You
 paste, start, stand still and take screenshots; the mode does the rest,
 including its bots.
 
-| # | Paste | Time | What to record |
+Every experiment is a paste of its own, about four minutes: a baseline
+block, the experiment's eight blocks, a second baseline block.
+
+| # | Pastes | Time | What to record |
 |---|---|---|---|
-| 1 | `load/calibration.ow` | about 50 minutes | two screenshots at the end |
-| 2 | `load/optimisations.ow` | about 25 minutes | two screenshots at the end |
+| 1 | `load/calibration/*.ow` (19) | about 4 minutes each | two screenshots at the end of each |
+| 2 | `load/optimisations/*.ow` (9) | about 4 minutes each | two screenshots at the end of each |
 | 3 | `v09.ow` | about 1 minute | one screenshot |
 
-The two load pastes can be two sittings. Do them on the same day and
-game build if you can. With 16 s blocks they take 40 and 20 minutes,
-with fewer samples per block: `python verify/load/gen.py --session
-calibration --block 16 -o cal16.ow`.
+Run them in any order, in as many sittings as suits you, on the same
+game build if you can. A paste the game closes costs four minutes, not a
+session: note it and go on with the next one. `python verify/load/gen.py
+--list` prints each paste with its rule count and length.
+
+Why one paste each: on 2026-12-01 the game closed both big pastes
+("excessive Workshop script load"). A server's start-up load grows with
+the number of rules, even rules that never fire: 300 rules ran (start-up
+peak 255), 600 and 900 were closed in hero select. `gen.py` refuses a
+paste of more than 200 rules, and the two experiments with two rules per
+repetition are capped at 90 repetitions.
 
 ### Steps
 
@@ -79,18 +89,21 @@ calibration --block 16 -o cal16.ow`.
    second count starts when you have spawned outside the spawn room (in
    Skirmish the game may count you as outside already, so walk out during
    the count; the count is not measured). Do not move, shoot or use
-   abilities until the top line says **done**. Looking around is fine.
+   abilities until the first line says **done**. Looking around is fine.
    Note the map, the hero and the server region with the results.
 4. Up to four bots appear about 5 m away, change team, hero or number
    between blocks, and leave. They cannot die and do nothing.
-5. The top line shows the experiment (`P:raycast (6 of 19)`), the block
-   (`block 3 of 8: B`), the seconds left in the block and the minutes
-   left in the session, and the current load.
-6. When the top line says **done**, take a screenshot. Press
+5. Everything is in the left column, in small text, below the game's
+   own banners. The first line shows the experiment (`P:raycast (1 of
+   1)`) and the block (`block 3 of 8: B`); the second the seconds left
+   in the block and the minutes left, and the current load; the fourth
+   the highest load seen (peak and average, and the start-up peak before
+   the count). The baseline and experiment lines follow.
+6. When the first line says **done**, take a screenshot. Press
    **Interact** once (the lines switch to the spread view: max - min of
    each block's samples) and take a second screenshot.
 
-Each experiment has one line, left and right of the screen:
+The experiment has one line:
 
 ```
 P:raycast n=160 | 23.4 30.2 31 25.1 | 24 29.9 30.5 24.7 | d 6
@@ -106,7 +119,7 @@ below).
 A block is **disturbed** when, during it, you moved, jumped, shot or used
 an ability; you opened a menu, the scoreboard or the chat; a message,
 notification or another window took focus; or the game froze or
-stuttered visibly. Note the experiment and the block number from the top
+stuttered visibly. Note the experiment and the block number from the first
 line (`block 3 of 8`) when it happens, before you see the numbers, and
 write that block as `x` in the results: its pair is left out. Nothing
 else is a reason to leave a block out: a block that only looks unusual
@@ -114,16 +127,17 @@ afterwards stays in. A line in red that says
 **STOPPED** means the load passed 180 and the harness stopped that
 experiment before the server could; the rest of the session goes on.
 
-If the game closes the server anyway, note the experiment on the top
-line and send what you have. `python verify/load/gen.py --session
-calibration --resume ID -o rest.ow` writes a paste that starts at that
-experiment; `--only ID,ID` writes a few. Transcribe each paste's
-screenshots into a file of its own and give `decode.py` all of them (see
-below).
+If the game closes the server anyway, keep the last screenshot (the
+highest-load line says how far the load went), note the paste and go on
+with the next one. Run a closed paste again later; a paste closed twice
+is reported as not measured. Transcribe each paste's screenshots into a
+file of its own and give `decode.py` all of them (see below).
+`--session calibration --only ID,ID -o part.ow` still writes one paste
+of a few experiments, within the rule budget.
 
 ### What is measured
 
-Calibration (`calibration.ow`): each `P:` line prices one construct, B
+Calibration (`calibration/`): each `P:` line prices one construct, B
 with it and A without it, in the same loop. Workloads are sized so that
 each difference is about ten times the noise of the first run.
 
@@ -139,7 +153,7 @@ each difference is about ten times the noise of the first run.
 | `A20` | a bot jumps 3 m left and right; true rises, then the rises seen by a condition on `Position Of`, on `Update Every Frame(Position Of)` and on a raycast |
 | `S12`, `S13`, `S14` | the first run's stages again as pairs: a condition gate, four bots, 200 Ana rule instances |
 
-Optimisations (`optimisations.ow`): each `O` line is the exact before (A)
+Optimisations (`optimisations/`): each `O` line is the exact before (A)
 and after (B) form of a v0.9 pass, so a negative `d` is a saving: O2
 `And` order, O3 hero condition into the event filter (corrected by
 `X:team`), O4 `Each Player` rule into one global rule, O6 a `For` loop

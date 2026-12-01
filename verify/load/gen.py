@@ -1,17 +1,23 @@
 """Generates the pastes of load harness v2 (verify/load/).
 
-Each session is one paste: `calibration.ow` (prices of constructs and how
-the game evaluates conditions) and `optimisations.ow` (before and after
-forms of the v0.9 passes). See experiments.py for what each experiment
-compares and harness.py for how a session runs. verify/README.md
-("Server-load sitting") says what to do in game.
+Every experiment is a paste of its own, `calibration/<id>.ow` (prices of
+constructs and how the game evaluates conditions) and
+`optimisations/<id>.ow` (before and after forms of the v0.9 passes), with
+":" in an id written "-". A paste runs a baseline block, the experiment and
+a second baseline block: about four minutes. See experiments.py for what
+each experiment compares and harness.py for how a paste runs.
+verify/README.md ("Server-load sitting") says what to do in game.
+
+Small pastes because the game closed both big ones of 2026-12-01: it closes
+a server whose start-up load is too high, and that load grows with the
+number of rules, even rules that never fire (300 rules ran, 600 did not).
+No paste may have more than RULE_BUDGET rules.
 
 Usage:
-  python verify/load/gen.py                      write both sessions
-  python verify/load/gen.py --list               experiments, sizes, lengths
+  python verify/load/gen.py                      write every paste
+  python verify/load/gen.py --list               experiments, sizes, rules
   python verify/load/gen.py --check              fail if a written paste is out of date
   python verify/load/gen.py --session calibration --only P:raycast,S12 -o part.ow
-  python verify/load/gen.py --session calibration --resume A18 -o rest.ow
   python verify/load/gen.py --prices prices.toml  rescale from a previous session
 
 Options:
@@ -39,6 +45,7 @@ from experiments import SESSIONS, session  # noqa: E402
 from harness import Options, plan, program, seconds  # noqa: E402
 
 DEFAULT_NOISE = 2.0
+RULE_BUDGET = 200  # rules in one paste; the game closed 600 and 900, ran 300
 TARGET_TIMES_NOISE = 10
 
 
@@ -86,6 +93,14 @@ def options(args: argparse.Namespace, name: str) -> Options:
                    inspector=args.inspector == "on", prices=prices)
 
 
+def file_name(exp_id: str) -> str:
+    return exp_id.replace(":", "-") + ".ow"
+
+
+def rule_count(text: str) -> int:
+    return text.count("\nrule(") + text.startswith("rule(")
+
+
 def select(name: str, only: str | None, resume: str | None) -> list:
     exps = session(name)
     ids = [e.id for e in exps]
@@ -102,21 +117,36 @@ def select(name: str, only: str | None, resume: str | None) -> list:
     return exps
 
 
-def render(name: str, args: argparse.Namespace) -> tuple[str, list, Options]:
+def render(name: str, args: argparse.Namespace, exps: list | None = None) -> tuple[str, list, Options]:
     opts = options(args, name)
-    planned = plan(select(name, args.only, args.resume), opts)
+    planned = plan(exps if exps is not None else select(name, args.only, args.resume), opts)
     return program(planned, opts), planned, opts
+
+
+def pastes(names: list[str], args: argparse.Namespace) -> list[tuple[Path, str, list, Options]]:
+    """(path, text, planned, options) of every paste to write: one per
+    experiment, or one of the selected experiments with -o."""
+    if args.output:
+        text, planned, opts = render(names[0], args)
+        return [(Path(args.output), text, planned, opts)]
+    out = []
+    for name in names:
+        for exp in select(name, args.only, args.resume):
+            text, planned, opts = render(name, args, [exp])
+            out.append((HERE / name / file_name(exp.id), text, planned, opts))
+    return out
 
 
 def listing(args: argparse.Namespace) -> None:
     for name in SESSIONS:
-        _, planned, opts = render(name, args)
-        print(f"{name}: {len(planned)} experiments, about {seconds(planned, opts) / 60:.0f} min "
-              f"(blocks of {opts.block} s, target {opts.target:g} load units)")
-        for p in planned:
+        print(f"{name}:")
+        for exp in session(name):
+            text, planned, opts = render(name, args, [exp])
+            p = planned[0]
             expected = p.exp.prior * p.exp.per_tick(p.reps) * 62.5 / 1000
             size = f"n={p.exp.per_tick(p.reps):g}/tick, expect {expected:.1f}" if p.exp.prior else "fixed"
-            print(f"  {p.exp.id:20} {size:28} {p.exp.what}")
+            print(f"  {file_name(p.exp.id):24} {rule_count(text):3} rules  {seconds(planned, opts) / 60:3.1f} min  "
+                  f"{size:28} {p.exp.what}")
 
 
 def main(argv: list[str]) -> int:
@@ -141,17 +171,27 @@ def main(argv: list[str]) -> int:
     names = [args.session] if args.session else list(SESSIONS)
     if (args.only or args.resume or args.output) and len(names) != 1:
         ap.error("--only, --resume and -o need --session")
-    stale = []
-    for name in names:
-        text, planned, opts = render(name, args)
-        out = Path(args.output) if args.output else HERE / f"{name}.ow"
+    stale, over = [], []
+    for out, text, planned, opts in pastes(names, args):
+        if rule_count(text) > RULE_BUDGET:
+            over.append(f"{out.name} ({rule_count(text)} rules)")
+            continue
         if args.check:
             have = out.read_text(encoding="utf-8").replace("\r\n", "\n") if out.exists() else ""
             if have != text:
-                stale.append(out.name)
+                stale.append(f"{out.parent.name}/{out.name}")
             continue
+        out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text, encoding="utf-8", newline="\n")
-        print(f"wrote {out.name}: {len(planned)} experiments, about {seconds(planned, opts) / 60:.0f} min")
+        print(f"wrote {out.parent.name}/{out.name}: {rule_count(text)} rules, "
+              f"about {seconds(planned, opts) / 60:.1f} min")
+    if over:
+        print(f"over the budget of {RULE_BUDGET} rules: {', '.join(over)}", file=sys.stderr)
+        return 1
+    if args.check:
+        names_now = {f"{n}/{file_name(e.id)}" for n in names for e in session(n)}
+        on_disk = {f"{n}/{f.name}" for n in names for f in (HERE / n).glob("*.ow")}
+        stale += sorted(on_disk - names_now) if not (args.only or args.resume or args.output) else []
     if stale:
         print(f"out of date: {', '.join(stale)} (run python verify/load/gen.py)", file=sys.stderr)
         return 1

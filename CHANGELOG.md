@@ -16,14 +16,21 @@ simulator says only that behaviour is unchanged and where a pass acts.
 
 ### Measurement
 
-* Load harness v2 (`verify/load/`): two pastes, `calibration.ow` (19
-  experiments, about 50 minutes) and `optimisations.ow` (9, about 25
-  minutes), written by `gen.py`. Each experiment runs A and B in one
-  paste as ABBAABBA blocks of 20 s, with baselines at both ends, and
-  samples `Server Load Average` every 2 s. The mode manages its own
-  bots, shows progress and results on the HUD, and stops an experiment
-  that passes a load of 180. `--resume`, `--only`, `--block` and
-  `--noise` cover a cut session, a rerun and a shorter one.
+* Load harness v2 (`verify/load/`): one paste per experiment,
+  `calibration/<id>.ow` (19) and `optimisations/<id>.ow` (9), about four
+  minutes each, written by `gen.py`. Each runs a baseline block, the
+  experiment's A and B as ABBAABBA blocks of 20 s, and a second baseline,
+  and samples `Server Load Average` every 2 s. The mode manages its own
+  bots, shows progress, results and the highest load seen in the left
+  column (clear of the game's banners), and stops an experiment that
+  passes a load of 180. No paste has more than 200 rules: on 2026-12-01
+  the game closed the two big pastes, and a server's start-up load grows
+  with its rule count (300 idle rules ran, 600 did not). `--only`,
+  `--block` and `--noise` cover a combined paste, a rerun and a shorter
+  one.
+* `verify/load/probe.py` writes small diagnostic pastes (rule count,
+  steady load, load spikes, HUD and bot churn), each showing the highest
+  load seen, to find what makes the game close a server.
 * `verify/load/decode.py` turns the transcribed lines into a report
   (B - A with a t-interval per experiment, Holm-adjusted verdicts, the noise) and a
   prices file. `verify/load/wrap.py` adds the same sampler to any mode for
