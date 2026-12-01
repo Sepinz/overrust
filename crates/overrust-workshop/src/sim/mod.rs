@@ -711,7 +711,7 @@ impl<'p> Sim<'p> {
             acts: Acts::load(sp, cat),
             world: cfg.players.iter().copied().take(255).collect(),
             respawn_at: vec![None; cfg.players.len().min(255)],
-            live: entities::Live::default(),
+            live: entities::Live::capped(),
             chases: Vec::new(),
             died_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],

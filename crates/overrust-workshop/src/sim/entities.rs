@@ -6,7 +6,10 @@
 //! What the game counts is partly unmeasured: `Text Count` is taken to
 //! count HUD, in-world and progress bar texts (check L2), and `Entity
 //! Count` effects, beam effects and icons (check L3). Players leaving do
-//! not remove what was made for them here (check L6).
+//! not remove what was made for them here (check L6). The game keeps at
+//! most 128 texts: a creation beyond that makes nothing and leaves `Last
+//! Text ID` as it was (check L1, 2026-12-01). The simulator does the same;
+//! the analysis replays without the cap, to see how many were asked for.
 
 use super::eval::{CREATIONS, handle};
 use super::value::Value;
@@ -38,8 +41,8 @@ pub(crate) struct Kind {
     pub counts: Counts,
 }
 
-/// The game's limit on HUD and in-world texts at once (community figure,
-/// in-game check L1).
+/// The game's limit on HUD and in-world texts at once (check L1: 128 of
+/// 200 created, 2026-12-01).
 pub const TEXT_LIMIT: u32 = 128;
 
 pub(crate) const KINDS: &[Kind] = &[
@@ -209,6 +212,8 @@ pub struct Live {
     /// Objects created so far, per kind of `CREATIONS` (the `n` of the
     /// handle the last one got).
     made: Vec<u32>,
+    /// Refuse creations over a kind's limit, as the game does.
+    capped: bool,
 }
 
 impl Default for Live {
@@ -216,11 +221,21 @@ impl Default for Live {
         Live {
             sets: vec![HashMap::new(); KINDS.len()],
             made: vec![0; CREATIONS.len()],
+            capped: false,
         }
     }
 }
 
 impl Live {
+    /// Entities as the game keeps them: a creation over a kind's limit
+    /// makes nothing.
+    pub(crate) fn capped() -> Live {
+        Live {
+            capped: true,
+            ..Live::default()
+        }
+    }
+
     /// Applies action `id` with its evaluated arguments, made at `at`.
     /// Returns the `KINDS` kind it created, if any.
     pub(crate) fn apply(&mut self, id: ActionId, args: &[Value], at: Src) -> Option<usize> {
@@ -228,6 +243,14 @@ impl Live {
             Does::Nothing => None,
             Does::Create { handle: h, kind } => {
                 let h = usize::from(h);
+                if self.capped
+                    && let Some(k) = kind.map(usize::from)
+                    && KINDS[k]
+                        .limit
+                        .is_some_and(|l| self.count(KINDS[k].counts) >= l as usize)
+                {
+                    return None;
+                }
                 self.made[h] += 1;
                 let k = usize::from(kind?);
                 self.sets[k].insert(handle(h, self.made[h]), at);

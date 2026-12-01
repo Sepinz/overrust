@@ -64,12 +64,14 @@ Workshop text as with 0.3.0.
 ### Fixes
 
 * Includes every fix of 0.1.1 and of 0.3.0, listed under those versions.
+* `verify/limits.ow` ran on 2026-12-01 and confirmed both limits: the game
+  keeps 128 texts (a creation over them makes nothing and leaves Last
+  Text ID as it was) and 1,000 elements of an array. The simulator now
+  keeps the same, so W0652 reports an array that reached 1,000.
 
 ### Known limitations
 
-* The 128-text and 1,000-element limits are community figures until
-  `verify/limits.ow` has run. W0602's budget is in simulated work units,
-  not server load.
+* W0602's budget is in simulated work units, not server load.
 * `overrust load` from the roadmap was not built: `overrust cost` reports
   the same work, and pricing it as server load waits for the heavier
   in-game calibration.
