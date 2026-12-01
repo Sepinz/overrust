@@ -73,7 +73,21 @@ impl<'a> Counter<'a> {
     }
 
     fn action(&self, args: &[ExprId]) -> u32 {
-        1 + args.iter().map(|&a| self.top(a)).sum::<u32>()
+        let heroes: u32 = args.iter().map(|&a| self.heroes(a)).sum();
+        1 + args.iter().map(|&a| self.top(a)).sum::<u32>() + heroes / 2
+    }
+
+    /// `Hero(..)` values in `id`. The game counts one more element for
+    /// every second hero constant in an action: twenty `Hero(Ana)` in one
+    /// `Array` are 53 elements, not 43 (check E1, 2026-12-01).
+    fn heroes(&self, id: ExprId) -> u32 {
+        match self.p.expr(id) {
+            Expr::Value(v, args) => {
+                u32::from(*v == self.sp.hero) + args.iter().map(|&a| self.heroes(a)).sum::<u32>()
+            }
+            Expr::Player(p, _) => self.heroes(*p),
+            _ => 0,
+        }
     }
 
     pub fn condition(&self, id: ExprId) -> u32 {

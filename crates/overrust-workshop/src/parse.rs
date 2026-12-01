@@ -1594,6 +1594,26 @@ mod tests {
         (p, d)
     }
 
+    /// Check E1 (2026-12-01): the game's editor counts 53 elements for an
+    /// action holding twenty `Hero(Ana)`, one more for every second hero
+    /// constant than for any other two-element value.
+    #[test]
+    fn hero_constants_count_as_the_editor_does() {
+        let heroes = vec!["Hero(Ana)"; 20].join(", ");
+        let src = format!(
+            "variables {{ global: 0: a }}\nrule(\"E1\") {{ event {{ Ongoing - Global; }} actions {{ Global.a = Array({heroes}); }} }}\n"
+        );
+        let (p, d) = parse(&src);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert_eq!(crate::count::count(&p).elements, 53);
+        // Three in one action: one more; one per action: none.
+        let src = "variables { global: 0: a }\nrule(\"r\") { event { Ongoing - Global; } actions { Global.a = Array(Hero(Ana), Hero(Mercy), Hero(Ana)); Global.a = Hero(Ana); } }\n";
+        let (p, _) = parse(src);
+        // The rule; `Set Global Variable` 1, its top-level `Array` of three
+        // heroes 7, one for the second hero; then 1 and a top-level hero 1.
+        assert_eq!(crate::count::count(&p).elements, 1 + (1 + 7 + 1) + (1 + 1));
+    }
+
     #[track_caller]
     fn round_trip(src: &str) {
         let (p, d) = parse(src);
