@@ -83,7 +83,10 @@ def work(ow: Path, seconds: float) -> dict | None:
     for key, label in [("actions", "actions"), ("action_values", "values in actions"),
                        ("checks", "rule condition checks"),
                        ("condition_values", "values in conditions")]:
-        m = re.search(rf"^\s*{re.escape(label)}\s+([\d.]+)", r.stdout, re.M)
+        # Since v0.9 the condition rows have one line per model below the
+        # label; "every tick" is the model this comparison uses.
+        m = re.search(rf"^\s*{re.escape(label)}[ \t]+([\d.]+)", r.stdout, re.M) or re.search(
+            rf"^\s*{re.escape(label)}[ \t]*\n\s*every tick \*?[ \t]+([\d.]+)", r.stdout, re.M)
         if not m:
             return None
         got[key] = float(m.group(1))
