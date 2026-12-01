@@ -56,10 +56,10 @@ own texts do not count.
 
 | Row | The simulator predicts |
 |---|---|
-| L1 | (INFO) how many HUD texts exist after creating 200, and how many of the 200 creations got a new id. The analysis takes 128 from community reports (W0606, W0651); the simulator keeps all 200 |
+| L1 | (INFO) how many HUD texts exist after creating 200, and how many of the 200 creations got a new id. The game kept 128, with 128 new ids, on 2026-12-01; the analysis (W0606, W0651) and the simulator use 128 |
 | L2 | `Text Count` goes up by one for each of a HUD text, an in-world text, a progress bar HUD text and a progress bar in-world text: 1, 2, 3, 4 |
 | L3 | `Entity Count` goes up for an effect, a beam effect and an icon, not for a HUD text: 1, 2, 3, 3 |
-| L4 | (INFO) how many elements an array keeps of 1,100 appended. The analysis takes 1,000 from community reports (W0607, W0652); the simulator keeps all 1,100 |
+| L4 | (INFO) how many elements an array keeps of 1,100 appended. The game kept 1,000 on 2026-12-01; the analysis (W0607, W0652) and the simulator use 1,000 |
 | L5 | a looping rule of a dummy bot stops when the bot leaves: its counter stays the same afterwards |
 | L6 | a HUD text only a bot sees stays after the bot leaves: 1 before, 1 after |
 
