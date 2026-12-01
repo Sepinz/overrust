@@ -24,9 +24,15 @@ fn simulated_rows() -> Vec<(String, String, String)> {
 
 /// `(status, label, detail)` rows `verify/<file>` put on screen when
 /// simulated in `cfg`.
+const START_PRESS: &str = "is_button_held(host_player(), Button::Interact)";
+
 fn rows_of(file: &str, cfg: &Config) -> Vec<(String, String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
-    let src = std::fs::read_to_string(root.join(file)).unwrap();
+    // The host pressing Interact starts a mode in the game; nobody in the
+    // test world presses it, so the start is taken as pressed.
+    let src = std::fs::read_to_string(root.join(file))
+        .unwrap()
+        .replace(START_PRESS, "true");
     let text = compile_str(file, &src, Options::default())
         .0
         .output
