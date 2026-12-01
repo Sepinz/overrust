@@ -48,6 +48,12 @@ stage 99 (or the `/ 1` mark) means the mode has finished.
 
 ## v0.9: server load, a sitting of its own (about 75 minutes)
 
+**Do not run this yet.** On 2026-12-01 the game closed the server on
+both pastes ("The server closed due to excessive Workshop script load"):
+`calibration.ow` during hero select, three times out of three, and
+`optimisations.ow` after about 20 minutes. The harness needs fixing
+first; see `docs/qualification/v0.9.0.md`, "Load sitting".
+
 Run this on another day if you like, but on its own: no other mode in
 between, and nothing else running on the PC. You stand still; the modes
 add, move and remove their own bots. Both pastes pin the map to
