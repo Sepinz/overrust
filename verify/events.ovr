@@ -13,10 +13,10 @@
 
 settings {
     main {
-        Description: "OverRust event verification. Step out of the spawn room, then wait about 20 seconds for the report."
+        Description: "OverRust event verification. Step out of the spawn room, press Interact, then wait about 20 seconds for the report."
     }
     modes {
-        Skirmish {
+        Team Deathmatch {
         }
         General {
             Game Mode Start: Immediately
@@ -178,12 +178,14 @@ rule "OverRust event verification" {
     disable_built_in_game_mode_completion();
     create_hud_text(
         visible_to: all_players(),
-        header: "OverRust event verification: step out of the spawn room to start",
+        header: "OverRust event verification: step out of the spawn room and press Interact to start",
         location: HudLocation::Top,
         header_color: Color::Yellow,
     );
     wait(1);
-    wait_until(!is_in_spawn_room(host_player()), 9999);
+    // Interact starts it: Is In Spawn Room is already false in hero
+    // select, and false inside a Skirmish spawn room (2026-12-01).
+    wait_until(!is_in_spawn_room(host_player()) && is_button_held(host_player(), Button::Interact), 9999);
     destroy_all_hud_text();
     create_hud_text(
         visible_to: all_players(),
@@ -219,12 +221,15 @@ rule "OverRust event verification" {
 
     stage = 3;
     // T3: Heal with a source fires both healing events; Event Healing is
-    // what was healed.
+    // what was healed, not what was asked (the game's bot had healed part
+    // of the damage itself by now, 2026-12-01).
+    let missing = max_health(bot) - health(bot);
+    let healed = min(20, missing);
     heal(bot, host, 20);
     wait(0.5);
     report(3, 4, "T3  Heal fires both healing events with its values",
-        b_healed == 1 && b_healed_amount == 20 && b_healed_by == host && h_healing == 1 && h_healing_amount == 20,
-        format!("received {} ({})   dealt {} ({})   healer is host {}", b_healed, b_healed_amount, h_healing, h_healing_amount, b_healed_by == host));
+        b_healed == 1 && b_healed_amount == healed && b_healed_by == host && h_healing == 1 && h_healing_amount == healed,
+        format!("received {} ({})   dealt {} ({})   healer is host {}   missing {}", b_healed, b_healed_amount, h_healing, h_healing_amount, b_healed_by == host, missing));
 
     stage = 4;
     // T16: healing a player at full health fires no event (the simulator
@@ -276,22 +281,24 @@ rule "OverRust event verification" {
         format!("died {}   attacker is host {}   final blows {}   eliminations {}", b_died, b_died_attacker == host, h_blows, h_elims));
 
     stage = 8;
-    // T5: Kill with no killer: Died, with no attacker, no credit.
+    // T5: Kill with no killer: Died, no credit. The game gives an
+    // Attacker (2026-12-01); the simulator takes the victim.
     resurrect(bot);
     wait(1);
     kill(bot, null);
     wait(0.5);
-    report(5, 16, "T5  Kill with no killer: Died, no credit",
-        b_died == 3 && b_died_attacker == null && h_blows == 2,
-        format!("died {}   attacker is null {}   final blows {}", b_died, b_died_attacker == null, h_blows));
+    report(5, 16, "T5  Kill with no killer: Died by itself, no credit",
+        b_died == 3 && b_died_attacker == bot && h_blows == 2,
+        format!("died {}   attacker is null {}   attacker is bot {}   final blows {}", b_died, b_died_attacker == null, b_died_attacker == bot, h_blows));
 
     stage = 9;
-    // T9: Press Button holds the button for the rules' conditions.
+    // T9: Press Button does not hold the button for the rules'
+    // conditions (2026-12-01).
     resurrect(bot);
     wait(1);
     press_button(bot, Button::Interact);
     wait(0.5);
-    report(9, 256, "T9  Press Button starts an Is Button Held rule", b_presses == 1,
+    report(9, 256, "T9  Press Button starts no Is Button Held rule", b_presses == 0,
         format!("rule started {} times   held now {}", b_presses, is_button_held(bot, Button::Interact)));
 
     stage = 10;

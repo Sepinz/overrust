@@ -194,6 +194,15 @@ It includes every fix of 0.1.1, listed under 0.1.1 below.
   an empty program; it now asks for a file, as `test` does.
 * `simulate`'s message for the simulator's memory bound had a run of
   spaces in the middle.
+* After the in-game run of `verify/events.ow` (2026-12-01): in the test
+  world, `press_button` no longer makes `is_button_held` true (the game's
+  press does not start an `is_button_held` rule, T9), and `kill(p, null)`
+  gives `Player Died` the victim as `Attacker` (the game's is not null,
+  T5). `events.ow` starts when the host presses Interact outside the
+  spawn room (Is In Spawn Room is false in hero select and inside a
+  Skirmish spawn room) and runs in Team Deathmatch (Skirmish ignores
+  score actions, T14); T3 expects what was healed, not what was asked.
+  Twelve rows passed and are recorded in `verify/events-observed.txt`.
 
 ## [0.1.1] - not yet released
 
@@ -202,6 +211,24 @@ as Rust does. Programs without the constructs below compile exactly as
 with 0.1.0. See [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md).
 
 ### Fixed
+
+* **What the game showed on 2026-12-01** (in-game sitting):
+  * The element count matches the editor again: the game counts one more
+    element for every second hero constant in an action (twenty
+    `Hero(Ana)` in one array are 53 elements, not 43), so the
+    `verify/verify.ow` that was pasted counts 2,701, as the editor showed.
+  * A comparison of two different constants is folded only when they are
+    far apart (at least 1, or 1 %): the game's `==` has a tolerance
+    (`1 + 0.00001 == 1` is True in game), so `0.1 < 0.2` and
+    `1 == 1.00001` are left for the game to decide.
+  * The simulator (`overrust test`, `overrust run`) now follows the game:
+    every power of a negative base is 0, and `0 ** -1` is 0; a `For` with
+    step 0 loops forever (W0107 was right); `Skip` counts disabled
+    actions; an array keeps at most 1,000 elements.
+  * `verify/verify.ow` starts when the host presses Interact outside the
+    spawn room: Is In Spawn Room is already false in hero select and is
+    false inside a Skirmish spawn room. `verify/audit.ow` adds X9, an
+    information row on how near two numbers must be for `==`.
 
 * **Pathological input no longer crashes or runs away** (pre-1.0 audit).
   The tool runs on a 512 MiB stack, so deep input (a 400 KB string, a
