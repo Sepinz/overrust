@@ -46,21 +46,20 @@ stage 99 (or the `/ 1` mark) means the mode has finished.
 | 4 | `strings-numbers.ow` | start, wait 2 s | between the line ending "and the next one?" and the line starting "next line:", **is there an empty line?** | v0.6, not blocking | W0914 drops a HUD whose texts are all Null, as OverPy does, assuming it shows nothing. No gap: the assumption holds. A gap: W0914 must keep such HUDs. (A15 to A17 and P1 on the same screen were answered on 2026-12-01.) |
 | 5 | `hud-std.ow` | start, wait until you have spawned, **press Interact**, then watch about 15 s | **G2 scores**: at 5 s after you pressed, the scores at the top change from `0 - 0` to `3 - 1` | v0.7 | it now runs in Team Deathmatch: Skirmish ignored the score actions, so G2's scores could not change. G1, the countdown, the clock and the players line passed on 2026-12-01 |
 
-## v0.9: server load, a sitting of its own (about 75 minutes)
+## v0.9: server load, a sitting of its own (about 4 minutes a paste)
 
-**Do not run this yet.** On 2026-12-01 the game closed the server on
-both pastes ("The server closed due to excessive Workshop script load"):
-`calibration.ow` during hero select, three times out of three, and
-`optimisations.ow` after about 20 minutes. The harness needs fixing
-first; see `docs/qualification/v0.9.0.md`, "Load sitting".
+The harness was fixed and run on 2026-12-01 (one paste per game; see
+`docs/qualification/v0.9.0.md`, "Load harness fixed, and measured").
+Repeat it only to add a session: each paste is its own small game, so a
+closure loses one experiment. Paste the files of `load/calibration/` and
+`load/optimisations/` one at a time, a new custom game for each.
 
 Run this on another day if you like, but on its own: no other mode in
 between, and nothing else running on the PC. You stand still; the modes
 add, move and remove their own bots. Both pastes pin the map to
 **Workshop Expanse** and force the host to **Soldier: 76** after the
-countdown, so every session runs on the same map and hero. The map
-setting is not yet verified in game: if a paste is refused or starts on
-another map, note it. Note the server region too (it changes the
+countdown, so every session runs on the same map and hero (the map
+setting worked in game on 2026-12-01). Note the server region too (it changes the
 server, and so the load).
 
 A block is **disturbed** if during it you moved, jumped, shot or used
@@ -72,8 +71,8 @@ out.
 
 | # | Paste | Time | What to note |
 |---|---|---|---|
-| 6 | `load/calibration.ow` | about 50 minutes | two screenshots when the top line says **done**: one as it is, one after pressing **Interact** once |
-| 7 | `load/optimisations.ow` | about 25 minutes | the same two screenshots |
+| 6 | `load/calibration/*.ow`, one per game | about 4 minutes each | two screenshots when the top line says **done**: one as it is, one after pressing **Interact** once |
+| 7 | `load/optimisations/*.ow`, one per game | about 4 minutes each | the same two screenshots |
 
 Step by step: [README.md](README.md#server-load-sitting). Paste 6
 prices each construct the cost model counts (P: lines) and answers

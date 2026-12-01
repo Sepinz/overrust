@@ -164,7 +164,7 @@ rule("OverRust load harness v2: optimisations")
 		Modify Global Variable(kn, Append To Array, Custom String("A"));
 		Modify Global Variable(kn, Append To Array, Custom String("B"));
 		Modify Global Variable(kn, Append To Array, Custom String("run"));
-		Modify Global Variable(names, Append To Array, Custom String("O7 n=136"));
+		Modify Global Variable(names, Append To Array, Custom String("O7 n=2"));
 		Modify Global Variable(isr, Append To Array, 0);
 		For Global Variable(dk, 0, 1, 1);
 			Global.hid[Global.dk] = -1;
@@ -579,25 +579,13 @@ rule("O7 A")
 
 	actions
 	{
-		For Global Variable(i, 0, 17, 1);
-			Start Scaling Player(Global.bots, 1, True);
-			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
-			Start Scaling Player(Global.bots, 1, True);
-			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
-			Start Scaling Player(Global.bots, 1, True);
-			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
-			Start Scaling Player(Global.bots, 1, True);
-			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
-			Start Scaling Player(Global.bots, 1, True);
-			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
-			Start Scaling Player(Global.bots, 1, True);
-			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
+		For Global Variable(i, 0, 4, 1);
 			Start Scaling Player(Global.bots, 1, True);
 			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
 			Start Scaling Player(Global.bots, 1, True);
 			Start Accelerating(Global.bots, Vector(0, 0, 0), 0, 0, To World, Direction Rate and Max Speed);
 		End;
-		Wait(0.016, Ignore Condition);
+		Wait(0.064, Ignore Condition);
 		Loop If Condition Is True;
 	}
 }
@@ -616,9 +604,9 @@ rule("O7 B")
 
 	actions
 	{
-		For Global Variable(i, 0, 17, 1);
+		For Global Variable(i, 0, 4, 1);
 		End;
-		Wait(0.016, Ignore Condition);
+		Wait(0.064, Ignore Condition);
 		Loop If Condition Is True;
 	}
 }

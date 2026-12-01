@@ -396,17 +396,20 @@ Binary size: about 4.2 MB on Windows for v0.7.0 (`x86_64-pc-windows-msvc`, `lto 
 
 ## Needs in-game verification (human)
 
-New in 0.9: the load harness v2 (`verify/load/`, a sitting of about 75
-minutes: `calibration.ow`, then `optimisations.ow`) and the behaviour
-checks `verify/v09.ow` (A22, A24, A26, A27; about 1 minute). Instructions:
-`verify/GUIDE.md`, steps 6 and 7. The harness prices the constructs the
-cost model counts, answers A18 to A20 (do conditions on unchanged values
-cost anything; how often a condition on a moving value is checked) and
-S12 to S14 again with paired blocks, and measures each v0.9 pass before
-and after. Until it has run, `overrust cost --prices` has no prices file
-to read, and every v0.9 pass stays experimental: a pass is considered
-for the default only when its behaviour check passes and its saving's
-95% interval excludes zero.
+New in 0.9: the load harness v2 (`verify/load/`, one paste per
+experiment, about 4 minutes each) and the behaviour checks
+`verify/v09.ow` (A22, A24, A26, A27). Both ran on 2026-12-01; see
+`docs/qualification/v0.9.0.md`, "In game". The harness first had to be
+fixed: the game closes a server on work inside single ticks (a burst of
+`Nearest Walkable Position`, O7's re-issues every tick), not on the
+average readout. Results: O6 (`loop-builtins`), O7 (`no-churn`, measured
+every 4 ticks) and O9 (`living-players`) save load in two sessions; O2,
+O3, O8 and O10 show no saving; O4 shows that a global rule is cheaper,
+but `global-rules` proves no case safe. The derived prices do not fit
+the cost model (some come out negative), so `overrust cost --prices`
+has no usable prices file yet. Every v0.9 pass stays experimental;
+promoting one is the user's decision. Still to do in game: prices that
+fit, O7 at every tick, and A26c on a mode with an objective.
 
 New in 0.4: the limit verification mode, `verify/limits.ow`
 (instructions in `verify/README.md`). L1 measures how many HUD texts

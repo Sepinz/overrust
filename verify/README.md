@@ -58,7 +58,7 @@ block, the experiment's eight blocks, a second baseline block.
 
 | # | Pastes | Time | What to record |
 |---|---|---|---|
-| 1 | `load/calibration/*.ow` (19) | about 4 minutes each | two screenshots at the end of each |
+| 1 | `load/calibration/*.ow` (18) | about 4 minutes each | two screenshots at the end of each |
 | 2 | `load/optimisations/*.ow` (9) | about 4 minutes each | two screenshots at the end of each |
 | 3 | `v09.ow` | about 1 minute | one screenshot |
 
@@ -126,6 +126,12 @@ else is a reason to leave a block out: a block that only looks unusual
 afterwards stays in. A line in red that says
 **STOPPED** means the load passed 180 and the harness stopped that
 experiment before the server could; the rest of the session goes on.
+The guard only catches a load that rises gradually: the game closes a
+server on work inside single ticks (a burst of `Nearest Walkable
+Position`, O7's re-issues every tick), which starves every rule, the
+guard included. Such constructs are kept small in `experiments.py`
+instead (see `docs/qualification/v0.9.0.md`, "Load harness fixed, and
+measured").
 
 If the game closes the server anyway, keep the last screenshot (the
 highest-load line says how far the load went), note the paste and go on

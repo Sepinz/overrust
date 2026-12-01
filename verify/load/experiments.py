@@ -144,22 +144,24 @@ def round_reps(reps: int) -> int:
 
 
 def loop_rule(name: str, code: int, body: list[str], reps: int,
-              post: list[str] | None = None, event: list[str] | None = None) -> str:
+              post: list[str] | None = None, event: list[str] | None = None, wait: float = 0.016) -> str:
     """A rule that, while `gk == code`, repeats `body` `reps` times every
-    tick."""
+    tick (every `wait` seconds)."""
     passes, copies = unrolled(reps)
     actions = [f"For Global Variable({LOOP_VAR}, 0, {passes}, 1);", *(body * copies), "End;",
-               *(post or []), "Wait(0.016, Ignore Condition);", "Loop If Condition Is True;"]
+               *(post or []), f"Wait({wait:g}, Ignore Condition);", "Loop If Condition Is True;"]
     return rule(name, event or GLOBAL, [f"Global.gk == {code};"], actions)
 
 
 def ab_loop(id_: str, a: list[str], b: list[str], post: list[str] | None = None,
-            event: list[str] | None = None, **hooks: list[str]) -> Callable[[Codes, int], Part]:
-    """An experiment whose A and B are per-tick loops of `a` and `b`."""
+            event: list[str] | None = None, wait: float = 0.016,
+            **hooks: list[str]) -> Callable[[Codes, int], Part]:
+    """An experiment whose A and B are loops of `a` and `b`, every tick or
+    every `wait` seconds."""
 
     def build(c: Codes, reps: int) -> Part:
-        rules = [loop_rule(f"{id_} A", c.a, a, reps, post, event),
-                 loop_rule(f"{id_} B", c.b, b, reps, post, event)]
+        rules = [loop_rule(f"{id_} A", c.a, a, reps, post, event, wait),
+                 loop_rule(f"{id_} B", c.b, b, reps, post, event, wait)]
         return Part(rules=rules, **hooks)
 
     return build
@@ -391,7 +393,11 @@ OPTIMISATIONS = [
         prior=40, lo=4, hi=200),
     Exp("O7", "optimisations",
         "A: Start Scaling Player and Start Accelerating re-issued on 4 bots   B: issued once, same loop",
-        ab_loop("O7", O7_ISSUE, [], on_b=O7_ISSUE, **WHOLE_EXPERIMENT_BOTS), prior=2.4, lo=8, hi=500),
+        # 8 re-issues every 4 ticks, fixed: the game closed the server at 8
+        # (and 136) every tick, at an average load of about 125, below the
+        # guard's cap; 8 every 4 ticks ran in two sessions (2026-12-01).
+        ab_loop("O7", O7_ISSUE, [], on_b=O7_ISSUE, wait=0.064, **WHOLE_EXPERIMENT_BOTS),
+        unit=0.25, prior=2.4, lo=8, hi=8),
     Exp("O8", "optimisations", "A: 60 in-world texts re-evaluating constant position and string   B: Visible To only",
         _o8, lo=60, hi=60),
     Exp("O9", "optimisations", "A: Filtered Array(All Players, Is Alive)   B: All Living Players (5 players)",

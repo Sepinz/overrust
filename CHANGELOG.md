@@ -17,7 +17,7 @@ simulator says only that behaviour is unchanged and where a pass acts.
 ### Measurement
 
 * Load harness v2 (`verify/load/`): one paste per experiment,
-  `calibration/<id>.ow` (19) and `optimisations/<id>.ow` (9), about four
+  `calibration/<id>.ow` (18) and `optimisations/<id>.ow` (9), about four
   minutes each, written by `gen.py`. Each runs a baseline block, the
   experiment's A and B as ABBAABBA blocks of 20 s, and a second baseline,
   and samples `Server Load Average` every 2 s. The mode manages its own
@@ -29,8 +29,18 @@ simulator says only that behaviour is unchanged and where a pass acts.
   `--block` and `--noise` cover a combined paste, a rerun and a shorter
   one.
 * `verify/load/probe.py` writes small diagnostic pastes (rule count,
-  steady load, load spikes, HUD and bot churn), each showing the highest
+  steady load, load spikes, HUD and bot churn, `Nearest Walkable Position`), each showing the highest
   load seen, to find what makes the game close a server.
+* The harness fixed after the game closed its servers on 2026-12-01: five
+  short HUD lines; a fast guard that stops a gradual overload (it cannot
+  stop work that saturates a tick, which the experiments keep small
+  instead); bot positions computed once, outside measured blocks;
+  `P:nearest_walkable` dropped (one call takes about a tick, a burst in
+  one tick closes the server); O7 runs 8 re-issues every 4 ticks (8 every
+  tick was closed).
+* Measured in game, 2026-12-01: O6, O7 and O9 save load in two sessions;
+  O2, O3, O8 and O10 show no saving. The derived prices do not fit the
+  cost model, so no prices file is published. No pass is on by default.
 * `verify/load/decode.py` turns the transcribed lines into a report
   (B - A with a t-interval per experiment, Holm-adjusted verdicts, the noise) and a
   prices file. `verify/load/wrap.py` adds the same sampler to any mode for
