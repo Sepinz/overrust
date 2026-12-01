@@ -9,7 +9,9 @@
 
 pub(crate) mod call;
 mod cont;
+mod effects;
 mod expr;
+mod order;
 mod stmt;
 pub(crate) mod strings;
 
@@ -163,6 +165,12 @@ pub struct Lowerer<'a> {
     pos: u32,
     /// Positions at which a yield (wait / subroutine call) was emitted.
     yields: Vec<u32>,
+    /// Above 0 while the arguments of an action the game keeps evaluating
+    /// are lowered (a HUD, an effect, `chase_*`, `wait_until`). Their reads
+    /// stay live, so [`Self::settle`] copies nothing into a temporary there.
+    /// Statements lowered meanwhile (an inlined body) run once, in order,
+    /// and set it back to 0 for themselves.
+    live_args: u32,
     lambda_depth: u32,
     /// Inside an inlined function that returns early: the local holding
     /// the result, if any. `return` stores into it and breaks out of the
@@ -177,6 +185,10 @@ pub struct Lowerer<'a> {
     loose: Vec<ExprId>,
     /// Inline-function call stack (recursion detection).
     inline_stack: Vec<usize>,
+    /// Function calls inlined so far (see [`MAX_INLINED`]).
+    inlined: u32,
+    /// [`Lowerer::fn_emits`] of each function asked about.
+    emits_memo: std::cell::RefCell<FxHashMap<usize, bool>>,
     /// Loop nesting depth (for `break`/`continue` validation).
     loop_depth: u32,
     /// Lowering a condition: statements cannot be emitted.
@@ -275,6 +287,7 @@ fn lower_impl(
         owner: 0,
         pos: 0,
         yields: Vec::new(),
+        live_args: 0,
         lambda_depth: 0,
         fn_exit: None,
         extensions_on: ast
@@ -288,6 +301,8 @@ fn lower_impl(
         extensions_warned: Vec::new(),
         loose: Vec::new(),
         inline_stack: Vec::new(),
+        inlined: 0,
+        emits_memo: Default::default(),
         loop_depth: 0,
         in_condition: false,
         in_subroutine: false,
@@ -1741,6 +1756,11 @@ impl<'a> Lowerer<'a> {
         false
     }
 }
+
+/// Inlined calls beyond which a program stops being lowered: functions
+/// that each call the next twice double the work per level, and so many
+/// inlined bodies could not fit in the Workshop's element limit anyway.
+pub const MAX_INLINED: u32 = 100_000;
 
 pub fn action(id: overrust_catalog::ActionId, args: &[ExprId]) -> Stmt {
     Stmt::Action {

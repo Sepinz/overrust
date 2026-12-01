@@ -353,6 +353,11 @@ OverPy's build in the simulator.
   its own check, and the formatted program must compile to the same text.
 * The fuzzer also parses each compiled output back (it must round-trip
   exactly) and feeds mutated Workshop text to the parser.
+* **Against a model of Rust** (`tests/differential.rs`): random programs
+  are run by an interpreter with Rust's evaluation order and value
+  semantics, and the simulator must agree in every optimisation mode
+  (16 programs by default; set `DIFFERENTIAL_PROGRAMS`, or
+  `DIFFERENTIAL_SEED` to print and run one).
 * **Workshop round trip** (`tests/workshop_roundtrip.rs`): every `.ovr` file
   in the repository, compiled with default, portable, function-form,
   experimental and unoptimised settings, parses back to identical text

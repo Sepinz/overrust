@@ -258,9 +258,9 @@ rule("OverRust verification")
 	actions
 	{
 		Disable Built-In Game Mode Completion;
-		Create HUD Text(All Players(All Teams), Custom String("OverRust verification: step out of the spawn room to start"), Null, Null, Top, 0, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("OverRust verification: step out of the spawn room and press Interact to start"), Null, Null, Top, 0, Color(Yellow), Color(White), Color(White), Visible To and String, Default Visibility);
 		Wait(1, Ignore Condition);
-		Wait Until(!Is In Spawn Room(Host Player), 9999);
+		Wait Until((!Is In Spawn Room(Host Player)) && Is Button Held(Host Player, Button(Interact)), 9999);
 		Destroy All HUD Text;
 		Create HUD Text(All Players(All Teams), Custom String("OverRust verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0} / {1}   stage {2}", Global.fail_mask, Global.done, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global.zero = 0;
@@ -618,12 +618,12 @@ rule("OverRust verification")
 			Global.failed += 1;
 			Global.fail_mask += 65536;
 		End;
-		Global._tmp0 = ((((Global.yes + Global.yes) == 2) && ((Global.no + Global.one) == 1)) && ((Global.nothing + Global.one) == 1)) && ((Global.yes * Global.seven) == 7);
+		Global._tmp3 = ((((Global.yes + Global.yes) == 2) && ((Global.no + Global.one) == 1)) && ((Global.nothing + Global.one) == 1)) && ((Global.yes * Global.seven) == 7);
 		Global.s = Global.one;
 		Global.s += Global.yes;
 		Global._hoist93 = Global.one == Global.yes;
-		Global.detail_20 = Custom String("arithmetic: {0}   1 == True: {1}   0 == False: {2}", Global._tmp0, Global._hoist93, Custom String("{0}   0 == Null: {1}   7 == True: {2}", Global.zero == Global.no, Global.zero == Global.nothing, Custom String("{0}   2 == True: {1}", Global.seven == Global.yes, Global.two == Global.yes)));
-		If((Global._tmp0 && ((((Global._hoist93 && (Global.zero == Global.no)) && (Global.zero == Global.nothing)) && (Global.seven == Global.yes)) && (Global.two == Global.yes))) && (Global.s == 2));
+		Global.detail_20 = Custom String("arithmetic: {0}   1 == True: {1}   0 == False: {2}", Global._tmp3, Global._hoist93, Custom String("{0}   0 == Null: {1}   7 == True: {2}", Global.zero == Global.no, Global.zero == Global.nothing, Custom String("{0}   2 == True: {1}", Global.seven == Global.yes, Global.two == Global.yes)));
+		If((Global._tmp3 && ((((Global._hoist93 && (Global.zero == Global.no)) && (Global.zero == Global.nothing)) && (Global.seven == Global.yes)) && (Global.two == Global.yes))) && (Global.s == 2));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   A11 True/False/Null in arithmetic and comparisons"), Global.detail_20, Null, Left, 32, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -645,8 +645,8 @@ rule("OverRust verification")
 			Global.failed += 1;
 			Global.fail_mask += 2097152;
 		End;
-		Global._tmp0 = Char In String(Global.word, 10 * Global.one);
-		Global._tmp1 = String Slice(Global.word, Global.one, Global.two);
+		Global._tmp1 = Char In String(Global.word, 10 * Global.one);
+		Global._tmp0 = String Slice(Global.word, Global.one, Global.two);
 		Global._tmp2 = String Slice(Global.word, Global.three, 10 * Global.one);
 		Global._tmp3 = String Slice(Global.word, 0 - Global.one, Global.two);
 		Global._hoist87 = Global.one + (0.5 * Global.one);
@@ -657,8 +657,8 @@ rule("OverRust verification")
 		Global._tmp7 = Count Of(String Split(Global.word, Global._hoist89));
 		Global._tmp8 = Count Of(String Split(Global.zeroword, Global.nothing));
 		Global._tmp9 = String Replace(Global.word, Global._hoist89, Custom String("x"));
-		Global.detail_22 = Custom String("[{0}] {1} {2}", Global._tmp0, Global._tmp1, Custom String("{0} {1} {2}", Global._tmp2, Global._tmp3, Custom String("{0}   index {1} {2}", Global._tmp4, Global._tmp5, Custom String("{0}   split {1} {2}", Global._tmp6, Global._tmp7, Custom String("{0}   [{1}]", Global._tmp8, Global._tmp9)))));
-		If((((((((((Global._tmp0 == Global._hoist89) && (Global._tmp1 == Custom String("bc"))) && (Global._tmp2 == Custom String("de"))) && (Global._tmp3 == Custom String("a"))) && (Global._tmp4 == Custom String("cd"))) && (Global._tmp5 == 2)) && (Global._tmp6 == (-1))) && (Global._tmp7 == 1)) && (Global._tmp8 == 2)) && (Global._tmp9 == Custom String("abcde")));
+		Global.detail_22 = Custom String("[{0}] {1} {2}", Global._tmp1, Global._tmp0, Custom String("{0} {1} {2}", Global._tmp2, Global._tmp3, Custom String("{0}   index {1} {2}", Global._tmp4, Global._tmp5, Custom String("{0}   split {1} {2}", Global._tmp6, Global._tmp7, Custom String("{0}   [{1}]", Global._tmp8, Global._tmp9)))));
+		If((((((((((Global._tmp1 == Global._hoist89) && (Global._tmp0 == Custom String("bc"))) && (Global._tmp2 == Custom String("de"))) && (Global._tmp3 == Custom String("a"))) && (Global._tmp4 == Custom String("cd"))) && (Global._tmp5 == 2)) && (Global._tmp6 == (-1))) && (Global._tmp7 == 1)) && (Global._tmp8 == 2)) && (Global._tmp9 == Custom String("abcde")));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   A13 string functions at their edges"), Global.detail_22, Null, Left, 34, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -675,7 +675,7 @@ rule("OverRust verification")
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I3  sqrt(-4)"), Global.detail_25, Null, Right, 42, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.detail_26 = Custom String("result: {0}", Global.tenth * Global.three);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I4  0.1 * 3"), Global.detail_26, Null, Right, 43, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
-		Global.detail_27 = Custom String("OverRust predicts {0} elements: compare with the Workshop editor", 2700);
+		Global.detail_27 = Custom String("OverRust predicts {0} elements: compare with the Workshop editor", 2706);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I5  element count"), Global.detail_27, Null, Right, 44, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.product = Global.no;
 		Global.product *= Global.one;

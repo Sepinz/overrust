@@ -1,0 +1,14 @@
+# What the game showed for audit.ow, one row per line:
+#   STATUS | label | detail
+# (status PASS or FAIL; label as shown, e.g. `X1  push adds an array as one row`).
+#
+# Run of 2026-12-01 (Overwatch 2.25.1.0.155284, Europe): 8 passed 0 failed,
+# report code 0, stage 99. X9 was added after this run.
+PASS | X1  push adds an array as one row | rows 2 (2)   last row second value 1 (1)
+PASS | X2  remove takes an array as one row | rows 1 (1)   first row second value 2 (2)
+PASS | X3  with and without take one row | with 2 (2)   without 1 (1)
+PASS | X4  a literal {0} in a string is text | length 5 (5)   shown a{0}b
+PASS | X5  a random value shown twice is drawn once | *
+PASS | X6  a loop over a global ignores changes during its waits | iterations 3 (3)   array now 5 long (5)
+PASS | X7  10..=0 counting down runs 11 times | iterations 11 (11)   last 0 (0)
+PASS | X8  halves round away from zero | 2.5 3 (3)   -2.5 -3 (-3)   0.5 1 (1)   -0.5 -1 (-1)   1.5 2 (2)

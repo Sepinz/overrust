@@ -46,7 +46,9 @@ impl<'a> Lowerer<'a> {
             ExprKind::Binary { op, lhs, rhs } => self.binary(*op, *lhs, *rhs, e.span),
             ExprKind::Index { base, index } => {
                 let (b, bt) = self.expr(*base, None);
+                let mut m = self.mark();
                 let (i, it) = self.expr(*index, Some(Type::NUMBER));
+                let b = self.settle(&mut m, b, bt);
                 if !bt.is_array_like() {
                     let s = self.ty_str(bt);
                     self.err(
@@ -69,11 +71,15 @@ impl<'a> Lowerer<'a> {
             ExprKind::If { cond, then, els } => {
                 let (c, ct) = self.expr(*cond, Some(Type::BOOL));
                 self.expect_bool(ct, self.span_of(*cond));
+                // Each branch's statements run only when it is taken.
+                let m = self.mark();
                 let (t, tt) = self.expr(*then, expected);
+                let then_stmts = self.take_since(&m);
                 let (f, ft) = self.expr(*els, expected.or(Some(tt)));
+                let else_stmts = self.take_since(&m);
                 let ty = self.unify(tt, ft, self.span_of(*els));
-                let v = self.sp.if_then_else;
-                (self.b.value(v, &[c, t, f]), ty)
+                let v = self.branch_value(m, vec![(c, then_stmts, t)], (else_stmts, f), ty);
+                (v, ty)
             }
             ExprKind::Match { scrutinee, arms } => {
                 self.match_value(*scrutinee, arms, expected, e.span)
@@ -389,10 +395,13 @@ impl<'a> Lowerer<'a> {
             return (self.b.value0(v), t);
         }
         let elem_expected = expected.filter(|t| t.depth > 0).map(Type::elem);
-        let mut args = Vec::with_capacity(elems.len());
         let mut ty: Option<Type> = None;
+        let mut done: Vec<(ExprId, Type)> = Vec::with_capacity(elems.len());
         for &e in elems {
+            let mut m = self.mark();
             let (x, t) = self.expr(e, elem_expected.or(ty));
+            self.settle_all(&mut m, &mut done);
+            done.push((x, t));
             ty = Some(match ty {
                 None => t,
                 Some(prev) if prev == t => prev,
@@ -400,8 +409,8 @@ impl<'a> Lowerer<'a> {
                 Some(prev) if t.accepts(prev) => t,
                 Some(_) => Type::ANY,
             });
-            args.push(x);
         }
+        let args: Vec<ExprId> = done.into_iter().map(|d| d.0).collect();
         if args.len() > 1000 {
             self.err(
                 "E0414",
@@ -445,17 +454,33 @@ impl<'a> Lowerer<'a> {
         match op {
             BinOp::And | BinOp::Or => {
                 let (a, at) = self.expr(l, Some(Type::BOOL));
+                let m = self.mark();
                 let (b, bt) = self.expr(r, Some(Type::BOOL));
                 self.expect_bool(at, self.span_of(l));
                 self.expect_bool(bt, self.span_of(r));
                 self.proven_bool(a, at);
                 self.proven_bool(b, bt);
-                let v = if op == BinOp::And { sp.and } else { sp.or };
-                (self.b.value(v, &[a, b]), Type::BOOL)
+                let rhs = self.take_since(&m);
+                if self.local_only(&rhs) {
+                    self.restore(rhs);
+                    let v = if op == BinOp::And { sp.and } else { sp.or };
+                    return (self.b.value(v, &[a, b]), Type::BOOL);
+                }
+                // The right side runs only when it decides the value.
+                let v = if op == BinOp::And {
+                    let f = self.b.bool(false);
+                    self.branch_value(m, vec![(a, rhs, b)], (Vec::new(), f), Type::BOOL)
+                } else {
+                    let t = self.b.bool(true);
+                    self.branch_value(m, vec![(a, Vec::new(), t)], (rhs, b), Type::BOOL)
+                };
+                (v, Type::BOOL)
             }
             BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
                 let (a, at) = self.expr(l, None);
+                let mut m = self.mark();
                 let (b, bt) = self.expr(r, Some(at));
+                let a = self.settle(&mut m, a, at);
                 if matches!(op, BinOp::Eq | BinOp::Ne) {
                     if !(at.accepts(bt) || bt.accepts(at)) {
                         let (sa, sb) = (self.ty_str(at), self.ty_str(bt));
@@ -484,7 +509,9 @@ impl<'a> Lowerer<'a> {
             }
             BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod | BinOp::Pow => {
                 let (a, at) = self.expr(l, None);
+                let mut m = self.mark();
                 let (b, bt) = self.expr(r, None);
+                let a = self.settle(&mut m, a, at);
                 if op == BinOp::Add && (at == Type::STRING || bt == Type::STRING) {
                     return (self.concat(a, b), Type::STRING);
                 }
@@ -671,8 +698,9 @@ impl Lowerer<'_> {
             }
             s
         };
-        let mut branches: Vec<(ExprId, ExprId)> = Vec::new();
+        let mut branches: Vec<(ExprId, Vec<Stmt>, ExprId)> = Vec::new();
         let mut default = None;
+        let m = self.mark();
         let mut ty: Option<Type> = None;
         for (ai, arm) in arms.iter().enumerate() {
             let saved = std::mem::replace(&mut self.in_condition, true);
@@ -698,6 +726,7 @@ impl Lowerer<'_> {
             }
             self.in_condition = saved;
             let (v, vt) = self.expr(arm.value, expected.or(ty));
+            let stmts = self.take_since(&m);
             ty = Some(match ty {
                 None => vt,
                 Some(t) => self.unify(t, vt, self.span_of(arm.value)),
@@ -706,26 +735,29 @@ impl Lowerer<'_> {
                 if ai + 1 != arms.len() {
                     self.warn("W0104", "unreachable match arms after `_`", arm.span);
                 }
-                default = Some(v);
+                default = Some((stmts, v));
                 break;
             }
             if let Some(c) = cond {
-                branches.push((c, v));
+                branches.push((c, stmts, v));
             }
         }
         if let Some(t) = temp {
             // The arm conditions reuse the temp's read.
             self.touch_local(t);
         }
-        let Some(mut acc) = default else {
+        let Some(default) = default else {
             self.err("E0489", "a `match` used as a value needs a `_` arm", span)
                 .with_help("add `_ => value` as the last arm");
             return (self.b.null(), Type::ERROR);
         };
-        let ite = self.sp.if_then_else;
-        for (c, v) in branches.into_iter().rev() {
-            acc = self.b.value(ite, &[c, v, acc]);
+        let ty = ty.unwrap_or(Type::ERROR);
+        if branches.is_empty() {
+            // Only `_`: its statements simply run.
+            let (stmts, v) = default;
+            self.restore(stmts);
+            return (v, ty);
         }
-        (acc, ty.unwrap_or(Type::ERROR))
+        (self.branch_value(m, branches, default, ty), ty)
     }
 }

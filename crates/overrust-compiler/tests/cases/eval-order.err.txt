@@ -1,0 +1,24 @@
+error[E0460]: `zero` reads `x` more than once, so a random argument would be drawn each time
+  --> eval-order.err.ovr:16:46
+   |
+16 | rule "Random read twice in a condition" when zero(random_real(0, 10)) == 0 {
+   |                                              ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: draw the value once into a variable, outside the condition or closure
+
+error[E0460]: `bump` contains statements and cannot be used in a condition or closure
+  --> eval-order.err.ovr:24:39
+   |
+24 | rule "Statements in a condition" when bump() > 0 {
+   |                                       ^^^^^^
+   |
+   = help: only single-expression functions can be used here
+
+error[E0406]: the argument for `x` would read the element of the closure inside `has`, not this closure's
+  --> eval-order.err.ovr:36:35
+   |
+36 |     g = arr.filter(|x| has(other, x)).len();
+   |                                   ^
+   |
+   = help: loop over the array with `for` and call the function there
+

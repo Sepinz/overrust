@@ -1,0 +1,15 @@
+// `+=` with a string appends only to a string (or an untyped place):
+// a number or vector place given a string is a type error, as it is for
+// `n = n + "x"`.
+global score: Number = 0;
+global pos: Vector = vector(0, 0, 0);
+global name: String = "";
+global anything: Any = 0;
+
+rule "compound strings" {
+    score += "ten";
+    pos += "x";
+    name += 1;
+    name += "!";
+    anything += "?";
+}

@@ -386,6 +386,19 @@ impl Pass<'_> {
                 Some(true) => {
                     substitute_into(b, s, &read, value);
                     self.locals[l].removed = true;
+                    // The value's own locals are now read where `l` was:
+                    // they must stay live, and keep their slots, until
+                    // then. Otherwise a local that starts in between may
+                    // share a slot with one and overwrite it.
+                    let (end, ephemeral) = (self.locals[l].end, self.locals[l].ephemeral);
+                    for &(_, idx) in &reads {
+                        if let Some(x) = local_of(idx)
+                            && let Some(x) = self.locals.get_mut(x)
+                        {
+                            x.end = x.end.max(end);
+                            x.ephemeral &= ephemeral;
+                        }
+                    }
                     return true;
                 }
                 Some(false) => return false,

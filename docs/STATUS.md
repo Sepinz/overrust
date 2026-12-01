@@ -192,6 +192,27 @@ _Last updated: 2026-11-30, for v0.1.0 (published 2026-11-30)._
 * The constant folder is checked against the simulator on random
   expressions; a self-checking program (`tests/behaviour/checks.ovr`, 61
   hand-computed checks) judges lowering, which every mode shares.
+* Against Rust's semantics: `tests/differential.rs` generates random
+  two-rule programs (assignments whose index and value call functions,
+  arrays copied and changed, `for` over arrays the body changes,
+  functions that change globals, waits between rules, `break` and
+  `continue` in nested branches, `loop`, subroutine calls, `match`
+  expressions, 2D arrays, closures, `*`/`min`/`max`/`abs`, and player
+  rules on player variables) and runs each the way Rust would in a model
+  interpreter; the simulator must show the same values in every
+  optimisation mode and with every local in a variable of its own.
+  40,000 programs pass; the build before the first fixes failed about
+  one program in seven, and the build before the nested `continue` fix
+  fails 8 of 2,000. A failing program is reduced automatically to a
+  small one that fails the same way.
+* Slot sharing is checked against `Options::isolate_locals` (every local
+  in a variable of its own): the corpus must behave the same in every
+  mode. A colouring that shares a live slot fails 139 of 200 random
+  programs and `checks.ovr`.
+* Arguments the game keeps evaluating (HUDs, effects, `chase_*`,
+  `wait_until`) are checked to stay live reads
+  (`tests/behaviour/live.ovr`), and nested `continue` and `break`
+  against hand-computed values (`tests/behaviour/control.ovr`).
 * `for global i in a..b` and `for p.i in a..b` count in a declared
   variable; `e as T` casts; `r#loop()` names keyword-named actions.
 * Tests: unit tests, golden tests (programs, experimental output, pinning,
@@ -294,6 +315,24 @@ to):
   `outline` stay experimental and the outlining price stays 0.25 elements
   per call per second. The next run needs heavier or longer workloads.
 
+Sitting of 2026-12-01 (Overwatch 2.25.1.0.155284):
+* verify.ow 26/26 again; audit.ow X1 to X8 pass (X8: halves round away
+  from zero, as the simulator does).
+* I5 settled: the game counts one more element for every second hero
+  constant in an action (`hero-count.ow` 53, as OverPy counts; OverRust
+  said 43). With that in the counter, the pasted `verify.ow` counts
+  2,701, as the editor showed.
+* The game's `==` has a tolerance: `1 + 0.00001 == 1` is True (A16). The
+  optimiser folds a comparison of two different constants only when they
+  are at least 1 (or 1 %) apart; the size of the tolerance is X9 in
+  `audit.ow`. The simulator still compares exactly.
+* Every power of a negative base is 0 (A17, even `(-2) ** 2`), `Skip`
+  counts disabled actions (P1), a `For` with step 0 loops forever (F1),
+  and an array keeps 1,000 elements (L4). The simulator now does all
+  four; the compiler folds powers only of a non-negative base.
+* `Is In Spawn Room` is false in hero select and inside a Skirmish spawn
+  room, so `verify.ow` starts when the host presses Interact.
+
 Not in a paste yet: `\r` in Workshop text is a carriage
 return, and the game reads names regardless of case. `string("...")`
 accepts any literal, so a string the game does not have is caught only
@@ -322,7 +361,8 @@ on either.
   write it (recompiled), not the pasted text as it is: a trailing `End`
   the paste has is not counted, for example.
 * The simulator is a model, not the game. Choices it makes where the game
-  is unmeasured: a wait lasts at least one tick; `For` re-evaluates its
+  is unmeasured: `==` compares exactly (the game's has a tolerance of
+  unknown size, X9); a wait lasts at least one tick; `For` re-evaluates its
   stop and step every iteration; appending to a variable holding 0 gives
   a one-element array; `And`/`Or` evaluate both operands; a rule's
   conditions are checked every tick and stop at the first false one
