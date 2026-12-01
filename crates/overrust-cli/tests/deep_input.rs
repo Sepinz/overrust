@@ -114,7 +114,7 @@ fn oversized_literals_are_input_limit_errors() {
 #[test]
 fn garbage_on_one_line_gives_a_short_report() {
     let src: String = (0..5_000_000u32)
-        .map(|i| char::from(33 + (i * 7919 % 90) as u8))
+        .map(|i| char::from(33 + ((i % 90) * 7919 % 90) as u8))
         .collect();
     let (code, err, _) = check("garbage.ovr", src.as_bytes());
     assert_eq!(code, Some(1), "{err}");
