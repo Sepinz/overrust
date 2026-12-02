@@ -6,6 +6,7 @@ const RUN: RunOptions = RunOptions {
     seconds: 10.0,
     seed: None,
     ignored: false,
+    strict: false,
 };
 
 fn results(src: &str, o: RunOptions) -> (String, String, bool) {
@@ -439,4 +440,49 @@ fn tests_count_the_entities_alive() {
              assert_eq(entity_count(), 0);\n\
          }\n",
     );
+}
+
+/// Passes only because the simulator's `==` has no tolerance (the game's
+/// has one, check A16).
+const NEAR: &str = "global x: Number = 1.0005;\n\
+    #[test]\nfn differs() {\n    assert(x != 1, \"x is not 1\");\n}\n\
+    #[test]\nfn plain() {\n    assert_eq(x * 2, 2.001);\n}\n";
+
+#[test]
+fn a_test_says_what_it_rests_on() {
+    let (h, j, ok) = results(NEAR, RUN);
+    assert!(ok, "{h}");
+    assert!(
+        h.contains(
+            "test differs ... ok (0.02 s)\n    rests on 1 contradicted (num.eq-tolerance)\n"
+        ),
+        "{h}"
+    );
+    assert!(!h.contains("test plain ... ok (0.02 s)\n    rests"), "{h}");
+    assert!(
+        h.contains("1 test relies on behaviour the simulator does not know"),
+        "{h}"
+    );
+    assert!(
+        j.contains("\"assumptions\":[{\"id\":\"num.eq-tolerance\",\"evidence\":\"contradicted\",\"count\":1,\"first_tick\":0,"),
+        "{j}"
+    );
+    assert_eq!(j.matches("\"assumptions\"").count(), 1, "{j}");
+}
+
+#[test]
+fn strict_fidelity_fails_a_test_that_rests_on_the_unknown() {
+    let (h, _, ok) = results(
+        NEAR,
+        RunOptions {
+            strict: true,
+            ..RUN
+        },
+    );
+    assert!(!ok, "{h}");
+    assert!(
+        h.contains("test differs ... FAILED\n    t.ovr:4: passes only by relying on behaviour the simulator does not know (num.eq-tolerance)"),
+        "{h}"
+    );
+    assert!(h.contains("test plain ... ok"), "{h}");
 }
