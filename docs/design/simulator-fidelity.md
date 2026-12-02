@@ -275,8 +275,13 @@ with honest intervals.
   over sessions, so the between-game spread (D5) is in the interval.
   Model comparison: generic-plus-surcharge, per-class, and per-class
   plus pressure, by held-out sessions.
-* **Refit first** from the 2026-12-01 data (`bench/out/load-2026-12-01`,
-  not committed), then design load sitting 2 for identifiability: a
+* **Refit first** from the 2026-12-01 figures, then design load sitting 2
+  for identifiability. The raw readings of that day were never committed
+  (`bench/out/load-2026-12-01`) and were lost with the drive that held
+  them on 2026-12-02: the refit can use only the figures recorded in
+  `docs/qualification/v0.9.0.md` and the sitting notes, with their
+  intervals as published, and says so. Sitting 2 is the first source of
+  raw data again, kept as sealed evidence outside the repository. It is a
   factorial design that varies the classes independently, at fixed
   bursts, with the array operations Phase II's data layout needs (indexed
   reads and writes at depth 1 and 2, append and remove on long arrays).
@@ -336,7 +341,7 @@ richer world to drive real modes.
 | S1 uncertainty | none | none |
 | S2 numerics | S1 | behaviour 1 |
 | S3 scheduling, conditions | S1 | behaviour 1 |
-| S7a load refit | S1 (classes) | none (existing data) |
+| S7a load refit | S1 (classes) | none (published figures only; raw data lost) |
 | S4 players, damage | S1, S2 | behaviour 1 (hero data), later |
 | S5 movement | S4 | later |
 | S6 events, reevaluation, entities | S3, S4 | behaviour 1 (G2, caps) |
