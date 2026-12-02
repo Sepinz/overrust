@@ -33,13 +33,14 @@ const wasmBytes = readFileSync(WASM);
 const module = new WebAssembly.Module(wasmBytes);
 const cli = (args, files = {}, stdin = '') => run(module, { args, files, stdin });
 const VERSION = cli(['--version']).stdout.trim().replace(/^overrust\s+/, '');
-// The newest release tag (`OVERRUST_RELEASED`, else the newest `v*` git tag).
+// The newest release tag (`OVERRUST_RELEASED`, else the newest `v*` git tag;
+// `versionsort.suffix=-` ranks v1.0.0 above v1.0.0-rc.1).
 // While the compiler built here is newer, every page says so: the installers
 // give the release, not this build.
 const RELEASED = (() => {
   if (process.env.OVERRUST_RELEASED) return process.env.OVERRUST_RELEASED.replace(/^v/, '');
   try {
-    const tags = execFileSync('git', ['tag', '--list', 'v*', '--sort=-v:refname'], { cwd: ROOT, encoding: 'utf8' });
+    const tags = execFileSync('git', ['-c', 'versionsort.suffix=-', 'tag', '--list', 'v*', '--sort=-v:refname'], { cwd: ROOT, encoding: 'utf8' });
     return tags.split('\n')[0].trim().replace(/^v/, '') || null;
   } catch {
     return null;
@@ -576,7 +577,7 @@ rule "Award points" on final_blow {
 <section class="hero">
   <div class="hero-inner">
     <div>
-      <p class="eyebrow"><b>Alpha</b> OverRust ${escapeHtml(VERSION)}${PREVIEW ? ` preview · latest release v${escapeHtml(RELEASED)}` : ''}</p>
+      <p class="eyebrow"><b>${VERSION.includes('-rc') ? 'Release candidate' : 'Release'}</b> OverRust ${escapeHtml(VERSION)}${PREVIEW ? ` preview · latest release v${escapeHtml(RELEASED)}` : ''}</p>
       <h1>Workshop modes, written in a <em>real language</em>.</h1>
       <p class="lede">OverRust is a typed, Rust-inspired language for the Overwatch Workshop. One small compiler checks your code, makes it smaller, tests it in a simulator and turns it into Workshop text you paste into the game.</p>
       <div class="hero-actions">

@@ -469,6 +469,8 @@ class RuleStats:
     conditions: int = 0
     actions: int = 0
     disabled_items: int = 0
+    disabled_conditions: int = 0
+    disabled_actions: int = 0
     expr_depth: int = 0
     block_depth: int = 0
 
@@ -482,6 +484,11 @@ class Stats:
     disabled_rules: int = 0
     conditions: int = 0
     actions: int = 0
+    # Every rule, condition and action, disabled ones included: the totals
+    # `overrust stats` reports (the game charges disabled items in full).
+    all_rules: int = 0
+    all_conditions: int = 0
+    all_actions: int = 0
     subroutines: int = 0
     global_vars_declared: int = 0
     player_vars_declared: int = 0
@@ -596,6 +603,7 @@ def parse_rule(pr: Parser, disabled: bool, stats: Stats, g: set[str], p: set[str
                 if dis or disabled:
                     # Disabled items count in full (measured in game).
                     rs.disabled_items += 1
+                    rs.disabled_conditions += 1
                     elements += c
                     continue
                 rs.conditions += 1
@@ -610,6 +618,7 @@ def parse_rule(pr: Parser, disabled: bool, stats: Stats, g: set[str], p: set[str
                 name, args, dis = st
                 if dis or disabled:
                     rs.disabled_items += 1
+                    rs.disabled_actions += 1
                     elements += action_cost(args)
                     continue
                 rs.actions += 1
@@ -670,6 +679,9 @@ def analyse(text: str, path: str = "<text>") -> Stats:
         else:
             raise SyntaxError(f"unexpected top-level {t.text!r} at {line_of(text, t.pos)}")
     for r in st.rule_list:
+        st.all_rules += 1
+        st.all_conditions += r.conditions + r.disabled_conditions
+        st.all_actions += r.actions + r.disabled_actions
         if r.disabled:
             st.disabled_rules += 1
             st.elements += r.elements

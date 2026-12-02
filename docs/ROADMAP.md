@@ -3,6 +3,30 @@
 _Written 2026-11-29, when v0.1.0 was qualified. Ordered by what helps the
 most people soonest, and by what each step needs from the one before._
 
+## Status: concluded (2026-12-02)
+
+This roadmap is done. Versions 0.2 to 0.9 below were built, qualified
+and released together as **1.0.0-rc.1** on 2026-12-02
+([qualification](qualification/v1.0.0-rc.1.md)). What is marked
+deferred, experimental or carried over below stays so; none of it is
+scheduled.
+
+No new features or development phases are planned for now. Until 1.0
+the priorities are:
+
+1. **Community adoption**: help mode authors try OverRust on real modes,
+   through the [playground](https://sepinz.github.io/overrust/play/),
+   the installers and OverPy compatibility.
+2. **External testing**: reports from people other than its authors,
+   on real modes and in game, through
+   [issues](https://github.com/Sepinz/overrust/issues).
+3. **A stable 1.0**, based on that feedback: fixes to what users find,
+   and the release checks still open
+   ([qualification](qualification/v1.0.0-rc.1.md#before-10)). Further
+   release candidates follow if fixes need them.
+
+What comes after 1.0 is decided from that feedback, not from this list.
+
 OverRust already compiles, checks, simulates and profiles Workshop modes.
 The next releases turn that into a toolchain that tells a mode author,
 before a match, **whether the mode works, why it costs what it costs, and
@@ -80,14 +104,14 @@ they ship.
 |---|---|---|
 | 10 | **Packages** | `overrust.toml` and `overrust.lock`; Git and folder dependencies; minimal version selection; content-hashed, read-only cache; namespaces with `use` and `pub`; a dependency costs only what the mode reaches ([packages.md](packages.md)). Done. |
 | 11 | **Standard library** | `std` built into the compiler: math, vectors, players, timers, zones, rounds and HUDs, with no variables or rules of its own ([std.md](std.md)). Done. |
-| 12 | **Packages in the playground** | Several files and `std` in the browser. `std` works there already; several files wait for the playground (held with the website). |
+| 12 | **Packages in the playground** | Several files and `std` in the browser. `std` works there already; several files in the browser are not in 1.0. |
 
 ## v0.9: server load
 
 | | Feature | What it gives |
 |---|---|---|
-| 13 | **Load harness v2** | In-game A/B measurement on the game's own `Server Load Average`: paired ABBA blocks, baselines, 95% intervals, a prices file for the cost model ([verify/README.md](../verify/README.md#server-load-sitting)). Built; awaits its first sitting. |
-| 14 | **Server-load passes** | Eight experimental passes (O2 to O10, [optimisation.md](optimisation.md)). Built and simulator-checked; each waits on its behaviour check and a measured saving. |
+| 13 | **Load harness v2** | In-game A/B measurement on the game's own `Server Load Average`: paired ABBA blocks, baselines, 95% intervals, a prices file for the cost model ([verify/README.md](../verify/README.md#server-load-sitting)). Built, and run in game twice (2026-12-01); the O6 and O9 promotions rest on it ([qualification/v0.9.0.md](qualification/v0.9.0.md)). |
+| 14 | **Server-load passes** | Eight passes (O2 to O10, [optimisation.md](optimisation.md)). `living-players` (O9) and a conservative `loop-builtins` (O6) are on by default after their in-game checks; their saving was measured on synthetic workloads only. The other six stay `--experimental`, each waiting on its behaviour check and a measured saving. |
 | 15 | **Stability lints** | W0612 (rated), W0615, W0616, W0654. Done. |
 | 16 | **Sample and spread attributes** (O5, O12) | `#[sample]`: one rule computes a value several conditions share (a tick older); `#[spread]`: a heavy loop waits every N iterations. Both change when things happen, so the author opts in. Deferred until measured prices show which are worth it. |
 

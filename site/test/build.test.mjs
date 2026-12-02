@@ -154,7 +154,7 @@ function buildWith(env) {
 
 test('every page says so while the site is ahead of the latest release, and none does once it is out', { skip }, () => {
   const ahead = buildWith({ OVERRUST_RELEASED: 'v0.0.1' });
-  const version = ahead.read('index.html').match(/OverRust (\d+\.\d+\.\d+) preview/)?.[1];
+  const version = ahead.read('index.html').match(/OverRust (\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?) preview/)?.[1];
   try {
     assert.ok(version, 'the home page names the preview');
     for (const p of ['index.html', 'play/index.html', 'install/index.html', 'docs/language/index.html', '404.html']) {

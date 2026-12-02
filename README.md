@@ -1,168 +1,332 @@
+<div align="center">
+
+<img src="assets/readme/mark.svg" width="88" height="88" alt="OverRust logo: an orange tile with a dark ring">
+
 # OverRust
 
-A Rust-inspired programming language and native compiler for the
-**Overwatch Workshop**.
+**A typed, Rust-inspired language for the Overwatch Workshop,<br>with a compiler, simulator, debugger and test runner in one native binary.**
+
+[![CI](https://github.com/Sepinz/overrust/actions/workflows/ci.yml/badge.svg)](https://github.com/Sepinz/overrust/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Sepinz/overrust?include_prereleases&label=release&color=d9600f)](https://github.com/Sepinz/overrust/releases)
+[![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-555)](#build-from-source)
+[![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-555)](#license)
+
+[**Playground**](https://sepinz.github.io/overrust/play/) ·
+[**Install**](#install) ·
+[**Getting started**](docs/getting-started.md) ·
+[**Language guide**](docs/language.md) ·
+[**VS Code**](editors/vscode/README.md)
+
+</div>
+
+---
+
+Write your game mode as ordinary source code, with types, functions and
+tests. OverRust turns it into Workshop text that you paste into the game.
 
 ```rust
-global round: Number = 1;
 player kills: Number = 0;
 
-rule "Announce kills" on final_blow(team: All, player: All) {
+rule "Announce kill streaks" on final_blow(team: All, player: All) {
     kills += 1;
-    small_message(event_player(), format!("{} kills this round", kills));
+    small_message(event_player(), format!("{} kills", kills));
     if kills >= 5 {
         big_message(all_players(), format!("{} is on a streak!", event_player()));
     }
 }
 ```
 
-`overrust compile main.ovr` turns that into Workshop text you paste into the
-game, in the same infix form the game itself exports.
+<details>
+<summary><b>What <code>overrust compile</code> writes for the game</b></summary>
 
-> **Alpha.** The language, compiler and tools are complete enough to build
-> real game modes, and the output is checked in game (see
-> [Status](#status)). Expect rough edges; report them.
+```text
+variables
+{
+	player:
+		0: kills
+}
+
+rule("Announce kill streaks")
+{
+	event
+	{
+		Player Dealt Final Blow;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.kills += 1;
+		Small Message(Event Player, Custom String("{0} kills", Event Player.kills));
+		If(Event Player.kills >= 5);
+			Big Message(All Players(All Teams), Custom String("{0} is on a streak!", Event Player));
+	}
+}
+```
+
+The game's own infix form, ready to paste: 24 elements and 1 player variable.
+
+</details>
+
+> [!NOTE]
+> **1.0.0-rc.1 is a release candidate.** The compiler builds real game
+> modes, and every assumption its default optimisations make has been
+> checked in game. It is still a first public release, with
+> [known limitations](#status-and-limitations). Please
+> [report anything that does not work](https://github.com/Sepinz/overrust/issues).
 
 ## Why OverRust
 
-* **Fast and light.** One native binary of about 4 MB (compiler,
-  simulator, profiler, decompiler, formatter and language server), no
-  runtime. A 1,000-rule program builds in 24 ms from the command line,
-  against 142 ms for WrightKit, 388 ms for OverPy and 1,072 ms for OSTW,
-  using 16 MB of memory against 72 to 167 MB
-  ([bench/results](bench/results/2026-11-29.md), with the method in
-  [bench/README.md](bench/README.md)).
-* **Typed, with real diagnostics.** Numbers, vectors, players, arrays,
-  enums and the Workshop's constant types are checked, so mistakes show
-  before the game sees them (OverPy is untyped; OSTW's types have an `Any`
-  escape hatch). Errors are rustc-style, with source
-  snippets, "did you mean" suggestions and stable codes
-  ([docs/diagnostics.md](docs/diagnostics.md)). The Workshop's limits
-  (128 variables, elements) are errors, not surprises at paste time.
-* **Small, checked output.** Constant folding, inlined functions,
-  dead-branch removal, and local variables that share a few pooled slots
-  instead of using up the variable limit. The element count matches the
-  game's editor on every calibration paste and every golden test output.
-* **Tools in the same binary.** `simulate` runs a mode headless and
-  prints what it does; `cost` shows which rules, conditions and actions
-  cost the most; `explain` shows what optimisation saved or spent on each
-  source line; `test` runs a mode's `#[test]` functions in the simulator
-  and names the line of each failed assert; `compare` reports the first difference in behaviour
-  between two programs, in any of the input languages. Every report
-  names the source line of each action, through inlined functions, and
-  `compile --source-map` writes the same map for other tools.
-* **Bring your code.** `decompile` turns Workshop text copied from the
-  game into OverRust; `compile main.opy` builds an OverPy project
-  directly, and `migrate` translates it.
+**Mistakes show up before you paste.** Numbers, vectors, players, arrays,
+structs, enums and the Workshop's own constant types are all checked.
+Errors look like `rustc`'s: they point at the code, suggest fixes and have
+stable codes. The Workshop's limits (128 variables, the element budget)
+are compile errors, not surprises in the game.
+
+```text
+error[E0451]: mismatched types for argument `move_speed_percent` of `set_move_speed`: expected `Number`, found `String`
+ --> main.ovr:6:36
+  |
+6 |     set_move_speed(event_player(), "fast");
+  |                                    ^^^^^^
+```
+
+**You can run your mode without the game.** A built-in simulator runs
+your mode headless, so you get unit tests, a step debugger and a
+profiler for code that otherwise only runs on a server you cannot
+inspect.
+
+**It is fast, and it is one file.** A native binary of about 5 MB, with
+no Node, .NET or Python runtime. On a generated 1,000-rule program,
+measured on 2026-12-02:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/bench-dark.svg">
+  <img src="assets/readme/bench-light.svg" width="760" alt="Compiling a 1,000-rule program, median of one command-line run: OverRust 30.5 ms, WrightKit 140.8 ms, OverPy 369.1 ms, OSTW 992.2 ms. Peak memory: OverRust 17.0 MB, WrightKit 65.9 MB, OverPy 172.1 MB, OSTW 161.2 MB.">
+</picture>
+
+The output is about the same size as OverPy's. Across 92 published
+OverPy projects compiled by both tools, OverRust took 5.33 s against
+28.1 s and produced 1.2% fewer elements. Full tables, method and caveats
+are in [bench/results/2026-12-02.md](bench/results/2026-12-02.md) and
+[docs/overpy.md](docs/overpy.md#speed-memory-size-and-work). Everything
+was run on one desktop machine, so treat small differences as noise.
+
+## What's included
+
+All of this is in the one `overrust` binary, and it all works from the
+command line and in VS Code.
+
+| | |
+|---|---|
+| **Compiler** | Constant folding, inlining, dead-code removal, and locals that share a few pooled variable slots. Element counts match the in-game editor. Optimisations not yet confirmed in game stay behind `--experimental`. [Optimisation notes](docs/optimisation.md) |
+| **Type system** | Static types (locals are inferred), structs, enums, functions and the Workshop's constant types. Every action and value is typed from a generated catalog. [Language guide](docs/language.md) · [Error codes](docs/diagnostics.md) |
+| **Simulator** | `simulate` runs a mode headless in scripted scenarios and shows what it does to the game, tick by tick. |
+| **Debugger** | Breakpoints (conditional, hit counts, logpoints), stepping into inlined functions, stepping *back*, and variables shown by source name. Available in VS Code or as `overrust debug`. [Debugging](docs/debugging.md) |
+| **Testing** | `#[test]` functions run in the simulator with `overrust test`, and failures name the line of the failed assert. [Testing](docs/testing.md) |
+| **Static analysis** | `analyze` finds loops that may never wait, leaks, races between rules and heavy stretches between waits, before they cost server load. `cost` and `explain` show where elements and work go, line by line. |
+| **Packages** | `overrust new`, `add`, `update` and `tree`, with Git and folder dependencies, a lockfile and version checks. [Packages](docs/packages.md) |
+| **OverPy compatibility** | Compiles `.opy` projects as they are, and `migrate` translates them to OverRust. 144 conformance snippets were checked against OverPy 9.7.21. [Coming from OverPy](docs/overpy.md) · [Compatibility matrix](docs/overpy-matrix.md) |
+| **Workshop import** | `decompile` turns text copied from the game into OverRust. |
+| **Editor support** | A language server (diagnostics as you type, quick fixes, completion, hover, rename, go to definition, formatting) and a debug adapter. The VS Code extension bundles both. Other editors can run `overrust lsp`. [VS Code extension](editors/vscode/README.md) |
 
 ## Install
 
-Try it first in the browser: the
-[playground](https://sepinz.github.io/overrust/play/) runs this compiler,
-built for WebAssembly, with diagnostics, optimisation reports, tests and
-the simulator, and nothing to install.
+**Try it without installing.** The [playground](https://sepinz.github.io/overrust/play/)
+runs this compiler in your browser (built for WebAssembly), with
+diagnostics, optimisation reports, tests and the simulator.
+
+**Linux and macOS**
 
 ```sh
-curl -fsSL https://sepinz.github.io/overrust/install.sh | sh   # Linux, macOS
-irm https://sepinz.github.io/overrust/install.ps1 | iex        # Windows PowerShell
+curl -fsSL https://sepinz.github.io/overrust/install.sh | sh
 ```
 
-The installers take the newest release, check it against its
-`SHA256SUMS.txt` and put `overrust` on your `PATH`. Or download the archive for your platform from the
-[releases page](https://github.com/Sepinz/overrust/releases), unpack it,
-and put `overrust` (`overrust.exe` on Windows) on your `PATH`. Each
-release also has the VS Code extension for each platform (`.vsix`, with
-the binary inside) and `SHA256SUMS.txt`. To build from source instead, see
-[Building](#building). [docs/getting-started.md](docs/getting-started.md)
-has the details.
+**Windows (PowerShell)**
 
-## Usage
+```powershell
+irm https://sepinz.github.io/overrust/install.ps1 | iex
+```
+
+The installers download the newest release, check it against the
+release's `SHA256SUMS.txt` and put `overrust` on your `PATH`. Read them
+first if you like:
+[install.sh](site/static/install.sh) · [install.ps1](site/static/install.ps1).
+
+<details>
+<summary><b>Manual download, VS Code extension, other platforms</b></summary>
+
+Every [release](https://github.com/Sepinz/overrust/releases) has:
+
+* an archive for Windows x64, Linux x64, macOS Apple silicon and macOS
+  Intel, each with the `overrust` binary;
+* the VS Code extension for each of those platforms (`.vsix`, with the
+  binary inside). Install it with **Extensions → … → Install from VSIX**;
+* `SHA256SUMS.txt`, to check what you downloaded.
+
+Unpack the archive and put `overrust` (`overrust.exe` on Windows) on
+your `PATH`.
+
+</details>
+
+<details id="build-from-source">
+<summary><b>Build from source</b></summary>
+
+Requires Rust 1.88 or newer (edition 2024).
+
+```sh
+cargo build --release      # target/release/overrust(.exe)
+cargo test --workspace
+```
+
+</details>
+
+## Quick start
+
+```sh
+overrust new koth          # a mode with a rule and a test
+cd koth
+overrust test              # run its tests in the simulator
+overrust compile -o koth.txt
+```
+
+`overrust new` writes a working mode, test included:
+
+```rust
+global eliminations: Number = 0;
+
+rule "Count eliminations" on elimination {
+    eliminations += 1;
+}
+
+#[test(players: 2)]
+fn an_elimination_is_counted() {
+    kill(players_in_slot(0, Team::Team2), players_in_slot(0, Team::Team1));
+    wait(0.1);
+    assert_eq(eliminations, 1);
+}
+```
+
+Copy `koth.txt`, open a custom game's **Workshop** and choose **Paste
+Rule Set**. In VS Code, **OverRust: Compile and Copy Workshop Code**
+(`Ctrl+Shift+B`) does both steps.
+[docs/getting-started.md](docs/getting-started.md) takes you from
+installing to a mode running in game, and [examples/](examples) has
+complete modes to start from.
+
+<details>
+<summary><b>All commands</b></summary>
 
 ```text
 overrust compile main.ovr -o main.ow   # Workshop text (stdout without -o)
 overrust check main.ovr                # diagnostics only
 overrust stats main.ovr                # elements, variables, heaviest rules, timings
+overrust test                          # run the #[test] functions in the simulator
+overrust simulate main.ovr             # run it headless: what it does to the game, work per tick
+overrust debug main.ovr                # breakpoints, stepping (forwards and back), watchpoints
+overrust trace main.ovr                # what a run did, line by line
+overrust analyze main.ovr              # infinite loops, leaks, races, server hazards
 overrust cost main.ovr                 # profiler: costliest rules, conditions, actions
-overrust explain main.ovr              # what optimisation and each pass did, by rule and source line
-overrust simulate main.ovr             # run it headless: actions on the game, work per tick
-overrust test main.ovr                 # run the #[test] functions in the simulator
+overrust explain main.ovr              # what optimisation did, by source line
+overrust compare a.ovr b.ovr           # the first difference in behaviour between two programs
 overrust decompile game.ow -o game.ovr # Workshop text to OverRust
 overrust migrate main.opy -o main.ovr  # an OverPy project to OverRust
-overrust fmt src/*.ovr                 # format in place (--check: list unformatted files)
-overrust lsp                           # language server (editors start it)
+overrust fmt                           # format (--check: list unformatted files)
+overrust new | add | remove | update | fetch | tree   # packages
+overrust lsp | dap | mcp               # language server, debug adapter, tools for AI agents
 overrust help <command>                # the options of a command
 ```
 
-`-` reads standard input. `--message-format json` prints diagnostics as
-JSON lines for editors and CI.
+Without a file, commands use the package around the current folder.
+`-` reads standard input, and `--message-format json` prints diagnostics
+for editors and CI.
 
-New to OverRust? [docs/getting-started.md](docs/getting-started.md) goes
-from installing to a program running in game, and [examples/](examples)
-has programs to start from.
+</details>
 
-## Editor
+## How it compares
 
-The [VS Code extension](editors/vscode/README.md) gives errors as you type,
-quick fixes, hover, completion, signature help, go to definition, rename,
-formatting and an outline, all answered by the compiler itself
-(`overrust lsp`), plus a command that compiles and copies the result for
-the game. Other editors can run `overrust lsp` as a standard language
-server.
+| | OverRust | OverPy | OSTW |
+|---|---|---|---|
+| Language | Rust-like | Python-like | C#-like |
+| Type checking | static; opting out (`Any`, `as`) is explicit | dynamic | static, with untyped `define` and `Any` |
+| Runs on | a native binary | Node.js | .NET |
+| 1,000-rule compile (above) | 30.5 ms | 369.1 ms | 992.2 ms |
+| Workshop output languages | English only | every in-game language | not checked |
 
-## Building
+What OverRust adds is a typed language with its tooling built in: tests,
+a debugger that steps backwards, static analysis and a profiler, all on
+one simulator. It also builds OverPy projects as they are, so you can try
+it on an existing mode without rewriting it.
 
-```text
-cargo build --release      # target/release/overrust(.exe)
-cargo test --workspace
-```
+Something else may suit you better if:
 
-Requires Rust 1.88+ (edition 2024).
+* **you need output in another language.** OverRust writes English
+  Workshop names only, while OverPy compiles to every in-game language;
+* **your team already knows OverPy or OSTW.** Their communities, examples
+  and years of use are worth a lot, and OverRust's community is only
+  starting;
+* **your mode is small.** The in-game editor needs nothing installed.
+
+## Status and limitations
+
+Every assumption the default optimisations rely on has passed in game
+through the [verification mode](verify/README.md). The element counter
+matched the editor on every calibration paste and golden output. The
+simulator has been checked against what the game showed. How 1.0.0-rc.1
+was integrated and tested, including an independent review, is in
+[its qualification report](docs/qualification/v1.0.0-rc.1.md).
+
+Things to know before you rely on it:
+
+* **The simulator is a model, not the game.** It runs your logic
+  faithfully, but its "work" counts are not server load, and some game
+  details (armour, the `==` tolerance, unmodelled values) are
+  approximated.
+* **Server-load passes** were measured in game on synthetic workloads,
+  not yet on real modes.
+* **Structs** use one Workshop variable per field, and arrays of structs
+  support a subset of methods.
+* **Output is English only**, and the decompiler reads English Workshop
+  text only.
+* **Recursion** that needs a value after its own call is refused,
+  because subroutine parameters are shared between calls.
+
+The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
+
+**What's next.** No new features are planned before 1.0. The focus is
+on people using OverRust on real modes, and on reaching a stable 1.0
+from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an
+[issue](https://github.com/Sepinz/overrust/issues) describing what
+worked and what didn't helps the most.
 
 ## Documentation
 
+| Learn | Reference | Project |
+|---|---|---|
+| [Getting started](docs/getting-started.md) | [Actions, values, events](docs/reference/) | [Changelog](CHANGELOG.md) |
+| [Language guide](docs/language.md) | [Error and warning codes](docs/diagnostics.md) | [Status and limitations](docs/STATUS.md) |
+| [Testing](docs/testing.md) | [Standard library](docs/std.md) | [Roadmap](docs/ROADMAP.md) |
+| [Debugging](docs/debugging.md) | [Packages](docs/packages.md) | [Architecture](docs/ARCHITECTURE.md) |
+| [Coming from OverPy](docs/overpy.md) | [OverPy compatibility matrix](docs/overpy-matrix.md) | [Benchmarks](bench/README.md) |
+| [Examples](examples) | [Source maps](docs/source-maps.md) | [Releasing](docs/releasing.md) |
+| | [Optimisations](docs/optimisation.md) | [In-game verification](verify/README.md) |
+
+<details>
+<summary><b>Qualification reports</b></summary>
+
 | | |
 |---|---|
-| [docs/getting-started.md](docs/getting-started.md) | Install, first program, the everyday commands |
-| [docs/language.md](docs/language.md) | Language guide |
-| [docs/reference/](docs/reference/) | Every action, value, constant and event, generated from the catalog |
-| [docs/diagnostics.md](docs/diagnostics.md) | Error and warning codes |
-| [docs/packages.md](docs/packages.md) | Packages: manifests, lockfiles, Git and folder dependencies |
-| [docs/std.md](docs/std.md) | The standard library |
-| [docs/releasing.md](docs/releasing.md) | How the stacked releases reach `main`, and how a fix reaches each |
-| [docs/overpy-matrix.md](docs/overpy-matrix.md) | OverPy compatibility matrix: every documented feature and its status |
-| [docs/debugging.md](docs/debugging.md) | Debugging and tracing a mode in the simulator |
-| [docs/source-maps.md](docs/source-maps.md) | Source maps: from Workshop text back to the source line |
-| [docs/testing.md](docs/testing.md) | Testing a mode with `overrust test` in the simulator |
-| [docs/overpy.md](docs/overpy.md) | Coming from OverPy |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler design and decisions |
-| [docs/design/website.md](docs/design/website.md) | The website, the WebAssembly playground and the installers |
-| [docs/STATUS.md](docs/STATUS.md) | Progress, known limitations |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | What comes after v0.1.0 |
-| [docs/qualification/v0.1.1.md](docs/qualification/v0.1.1.md) | What v0.1.1 fixes and how it was checked |
-| [docs/qualification/v0.1.0.md](docs/qualification/v0.1.0.md) | How v0.1.0 was qualified: checks, benchmarks, limitations |
-| [docs/qualification/v0.2.0.md](docs/qualification/v0.2.0.md) | How v0.2.0 was qualified, and what still needs the game |
-| [docs/qualification/v0.3.0.md](docs/qualification/v0.3.0.md) | How v0.3.0 was qualified |
-| [docs/qualification/v0.4.0.md](docs/qualification/v0.4.0.md) | How v0.4.0 was qualified |
-| [docs/qualification/v0.5.0.md](docs/qualification/v0.5.0.md) | How v0.5.0 was qualified |
-| [docs/qualification/v0.6.0.md](docs/qualification/v0.6.0.md) | How v0.6.0 was qualified, with OverPy benchmarks |
-| [docs/qualification/v0.7.0.md](docs/qualification/v0.7.0.md) | How v0.7.0 was qualified |
-| [docs/qualification/v1.0-audit.md](docs/qualification/v1.0-audit.md) | The production-readiness audit before v1.0: what was found and fixed |
-| [CHANGELOG.md](CHANGELOG.md) | Release notes |
-| [docs/alpha.md](docs/alpha.md) | How the alpha was planned (history) |
-| [verify/README.md](verify/README.md) | In-game verification mode (PASS/FAIL report) |
+| [1.0.0-rc.1](docs/qualification/v1.0.0-rc.1.md) | Integration of 0.1.1–0.9.0 and the website; the release checks |
+| [1.0 audit](docs/qualification/v1.0-audit.md) | The production-readiness audit: what was found and fixed |
+| [0.9.0](docs/qualification/v0.9.0.md) | With the in-game load measurements |
+| [0.7.0](docs/qualification/v0.7.0.md) · [0.6.0](docs/qualification/v0.6.0.md) · [0.5.0](docs/qualification/v0.5.0.md) · [0.4.0](docs/qualification/v0.4.0.md) | |
+| [0.3.0](docs/qualification/v0.3.0.md) · [0.2.0](docs/qualification/v0.2.0.md) · [0.1.1](docs/qualification/v0.1.1.md) · [0.1.0](docs/qualification/v0.1.0.md) | |
+| [Website design](docs/design/website.md) · [Alpha plan](docs/alpha.md) | History |
 
-## Status
-
-Every assumption the default optimisations rely on has passed in game
-through the [verification mode](verify/README.md). The cost model matched
-the editor's element count on all six calibration pastes and all 15
-golden outputs, and the simulator is checked against the results the game
-showed. Optimisations whose game behaviour is not yet confirmed stay
-behind `--experimental` (`overrust --experimental help` lists them and
-why). OverRust is an alpha: known limitations are in
-[docs/STATUS.md](docs/STATUS.md), and what comes next is in
-[docs/ROADMAP.md](docs/ROADMAP.md).
+</details>
 
 ## License
 
-MIT or Apache-2.0, at your option.
+OverRust is dual-licensed under [MIT](LICENSE-MIT) or
+[Apache-2.0](LICENSE-APACHE), at your option.

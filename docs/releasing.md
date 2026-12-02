@@ -1,55 +1,77 @@
 # Releasing
 
-How the stacked releases v0.1.1 to v0.7.0 reach `main`, and how a fix
-found during qualification reaches every release that needs it.
+How a release of OverRust is built and published, and how a fix found
+during qualification reaches it.
 
-## The stack
+## History: the stack
 
-Each branch contains the one below it:
+Versions 0.1.1 to 0.9.0 were developed as stacked branches, each on top
+of the one below, and qualified one at a time. None was released on its
+own. On 2026-12-01 they were merged into `main` in order, each with a
+merge commit so its history is kept, and the website branch last:
 
-| Release | Branch | PR | In-game checks ([verify/GUIDE.md](../verify/GUIDE.md)) |
-|---|---|---|---|
-| 0.1.1 | `release/v0.1.1` | #3 | steps 3 and 4, `verify.ow` and `audit.ow` |
-| 0.2.0 | `feat/source-maps` | #1 | step 5, `events.ow` |
-| 0.3.0 | `feat/v0.3` | #2 | step 6, `calls.ow` |
-| 0.4.0 | `feat/v0.4` | #4 | step 7, `limits.ow` (F1 is information only) |
-| 0.5.0 | `feat/v0.5` | #5 | none |
-| 0.6.0 | `feat/v0.6` | #7 | step 2, the settings paste (A15-A17, E1 and P1 in step 8 are information only) |
-| 0.7.0 | `feat/v0.7` | #8 | step 9, G1 and G2 |
-| site | `feat/web` | #6 | not a release; deployed after 0.5.0 is public |
+| Version | Branch | PR |
+|---|---|---|
+| 0.1.1 | `release/v0.1.1` | #3 |
+| 0.2.0 | `feat/source-maps` | #1 |
+| 0.3.0 | `feat/v0.3` | #2 |
+| 0.4.0 | `feat/v0.4` | #4 |
+| 0.5.0 | `feat/v0.5` | #5 |
+| 0.6.0 | `feat/v0.6` | #7 |
+| 0.7.0 | `feat/v0.7` | #8 |
+| 0.9.0 | `feat/v0.9` | #9 |
+| site | `feat/web` | #6 |
+
+Their first public release is 1.0.0-rc.1. The CHANGELOG keeps each
+version's section, marked as part of it.
 
 ## A fix found during qualification
 
-1. Find the oldest release the problem affects.
-2. Fix it on that release's branch, with a regression test.
-3. Merge that branch into the next one up, and so on to `feat/v0.7`, one
-   merge commit per step (and `feat/v0.5` into `feat/web` when v0.5 or
-   anything older changed). Resolve conflicts at the step where they
-   appear; never cherry-pick the fix separately onto a higher branch.
-4. Push every changed branch and wait for CI on each.
+1. Fix it on a branch from `main`, with a regression test.
+2. Open a PR into `main` and wait for CI on every platform.
+3. Merge it with **Create a merge commit**.
 
-No release is tagged while it, or anything it contains, has an open
-correctness problem.
+No release is tagged while it has an open correctness problem.
+
+## Versions
+
+One version names a release everywhere. `release.yml` refuses a tag
+unless the tag, the workspace `Cargo.toml` version and the VS Code
+extension's version agree:
+
+* `Cargo.toml`, `[workspace.package] version` (every crate inherits it);
+  then `cargo build` updates `Cargo.lock`, which is committed, since the
+  release builds with `--locked`.
+* `editors/vscode/package.json` and its `package-lock.json`
+  (`npm version X --no-git-tag-version` in `editors/vscode`).
+* CHANGELOG.md: a `## [X] - Unreleased` section, dated on release day.
+* The website takes its version from the binary (`overrust --version`),
+  and the installers install the newest release, pre-releases included.
+
+A release candidate is `X.Y.Z-rc.N`. Its tag is `vX.Y.Z-rc.N`, and the
+release workflow drafts every release as a pre-release.
+
+## Dry run
+
+The release workflow can run without a tag: Actions → Release → Run
+workflow (`gh workflow run release.yml --ref <branch>`). It runs the
+tests and builds every archive and VS Code extension, and uploads them
+as the run's artefacts with `SHA256SUMS.txt`. It skips the tag check and
+drafts no release. Compare the artefacts with a local release build
+before tagging.
 
 ## Release day
 
-Releases go out in order, one at a time. For each one:
-
-1. Its in-game checks pass (or the failure is fixed as above and checked
-   again).
-2. Set the release date: on the release's branch, change
-   `## [X.Y.Z] - Unreleased` (or `- not yet released`) in CHANGELOG.md to
-   the date, then merge it upward as in a fix. Only that one heading
-   changes, so the merges are clean.
-3. Point the PR at `main` (`gh pr edit <n> --base main`) unless it already
-   is, mark it ready, and merge it with **Create a merge commit**. Squash
-   or rebase would give the commits new ids and break every PR above it.
-4. Check that `main`'s `Cargo.toml` version is `X.Y.Z`, then tag the merge
-   commit: `git tag -a vX.Y.Z -m "OverRust X.Y.Z"` and push the tag.
-5. The tag runs `release.yml`. Its first job refuses the tag unless the
-   tag, the workspace `Cargo.toml` version and the VS Code extension's
-   version agree, and `cargo test --workspace --locked` passes. It then builds the binaries and
-   VS Code extensions for each platform and **drafts** a prerelease
-   with checksums. Look at the draft, then publish it by hand.
-
-Delete no branch until the whole stack is on `main`.
+1. The release's in-game checks pass ([verify/GUIDE.md](../verify/GUIDE.md)).
+2. On a branch from `main`, change `## [X] - Unreleased` in CHANGELOG.md
+   to the date; merge it into `main` with a merge commit.
+3. Check that `main`'s `Cargo.toml` and the VS Code extension both say
+   `X`, then tag the merge commit: `git tag -a vX -m "OverRust X"` and
+   push the tag.
+4. The tag runs `release.yml`: it checks the versions, runs
+   `cargo test --workspace --locked`, builds the binaries and VS Code
+   extensions for each platform and **drafts** a pre-release with
+   checksums. Look at the draft, then publish it by hand.
+5. Once the release is public, deploy the website: Actions → Website →
+   Run workflow on `main` (`gh workflow run pages.yml --ref main`). A
+   merge into `main` builds and checks the site but never publishes it.

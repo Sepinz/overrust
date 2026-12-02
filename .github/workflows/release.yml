@@ -5,6 +5,10 @@ name: Release
 # VS Code extension for each platform and drafts a GitHub release with
 # them. The draft is published by hand after a look.
 #
+# Run by hand (Actions, Run workflow) it is a dry run: the same tests and
+# builds, named after the Cargo.toml version, uploaded as the run's
+# artefacts with their checksums. It checks no tag and drafts nothing.
+#
 # Third-party actions are pinned to a commit (the tag they had is in the
 # comment), and @vscode/vsce to an exact version: a moved tag or a new
 # release cannot change what builds a release.
@@ -12,6 +16,7 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 # Only the job that drafts the release may write.
 permissions:
@@ -28,6 +33,7 @@ jobs:
         with:
           persist-credentials: false
       - name: The tag names the version being released
+        if: github.event_name == 'push'
         shell: bash
         run: |
           crate="v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
@@ -65,7 +71,12 @@ jobs:
       - name: Archive the binary
         shell: bash
         run: |
-          name=overrust-${GITHUB_REF_NAME}-${{ matrix.target }}
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version=$GITHUB_REF_NAME
+          else
+            version="v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          fi
+          name=overrust-${version}-${{ matrix.target }}
           mkdir -p dist/$name
           cp target/${{ matrix.target }}/release/${{ matrix.exe }} dist/$name/
           cp README.md LICENSE-MIT LICENSE-APACHE CHANGELOG.md dist/$name/
@@ -94,8 +105,25 @@ jobs:
             dist/*.tar.gz
             dist/*.vsix
 
+  # A dry run stops at the checksums, as an artefact.
+  checksums:
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: SHA256SUMS
+          path: dist/SHA256SUMS.txt
+
   release:
     needs: build
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
