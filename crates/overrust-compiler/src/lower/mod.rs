@@ -116,9 +116,20 @@ pub struct Local {
     /// Live range in statement positions within the owner.
     pub start: u32,
     pub end: u32,
-    /// True if the live range contains no yield point (wait / subroutine call),
-    /// so the slot may be shared with other rules.
+    /// True if the live range contains no yield point (a wait, or a call
+    /// of a subroutine that may wait), so the slot may be shared with
+    /// other rules.
     pub ephemeral: bool,
+    /// While lowering: not ephemeral only because a subroutine call falls
+    /// in the live range. Settled once every subroutine is lowered and it
+    /// is known which of them may wait ([`Lowerer::settle_calls`]).
+    pub call_yield: bool,
+    /// A subroutine's parameter or result slot. Pinned while lowering;
+    /// pooled with the subroutine's ephemeral locals if it never waits.
+    pub conv: bool,
+    /// Read by an action that keeps re-evaluating its arguments: stays
+    /// pinned.
+    pub reeval: bool,
     /// Read by an action that keeps re-evaluating its arguments (HUD text,
     /// effects, ...). Such a local gets a slot no other local ever uses, so
     /// the displayed value stays the local's value.
@@ -250,8 +261,23 @@ pub struct Lowerer<'a> {
     /// The call an inlined function body is being lowered for: the parent
     /// of the origins of its statements.
     pub(super) frame: Src,
-    /// Positions at which a yield (wait / subroutine call) was emitted.
+    /// Positions in the current body of the actions that may wait.
     yields: Vec<u32>,
+    /// Positions in the current body of subroutine calls.
+    call_pos: Vec<u32>,
+    /// Every action that may wait, as (owner, position).
+    pub(crate) all_yields: Vec<(u32, u32)>,
+    /// Calls of subroutines that never wait ([`Lowered::calls`]).
+    pub(crate) nonwaiting_calls: Vec<(u32, u32, u32, u32)>,
+    /// The positions each entry of `sub_calls` spans in its caller, from
+    /// the first argument written to one past the last result copied.
+    pub(crate) call_span: Vec<(u32, u32)>,
+    /// Subroutines whose wait checks (W0106, W0109) wait until it is known
+    /// which calls wait: (function, its first local, one past its last).
+    pub(crate) sub_checks: Vec<(usize, usize, usize)>,
+    /// Every wait, and call of a subroutine that may wait, as (owner,
+    /// position), sorted ([`Self::settle_calls`]).
+    pub(crate) wait_points: Vec<(u32, u32)>,
     /// Above 0 while the arguments of an action the game keeps evaluating
     /// are lowered (a HUD, an effect, `chase_*`, `wait_until`). Their reads
     /// stay live, so [`Self::settle`] copies nothing into a temporary there.
@@ -369,6 +395,13 @@ pub struct Lowered {
     pub vis: Visibility,
     /// The Workshop variable each local was given (`alloc.rs`), by local.
     pub local_slots: Vec<Option<u16>>,
+    /// Calls of subroutines that never wait, as (caller's owner, first
+    /// and one past the last position of the call, callee's owner). The
+    /// call runs from the first argument written to the last result
+    /// copied. The caller's ephemeral locals live during it keep their
+    /// slots, so the allocator gives the callee's ephemeral locals, and
+    /// its parameters and results, other ones.
+    pub calls: Vec<(u32, u32, u32, u32)>,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -443,6 +476,12 @@ fn lower_impl(
         agg_binds: Vec::new(),
         sub_sigs: Vec::new(),
         sub_calls: Vec::new(),
+        call_pos: Vec::new(),
+        all_yields: Vec::new(),
+        nonwaiting_calls: Vec::new(),
+        call_span: Vec::new(),
+        sub_checks: Vec::new(),
+        wait_points: Vec::new(),
         sub_flow: Vec::new(),
         flow_frames: Vec::new(),
         sub_reads: Vec::new(),
@@ -509,7 +548,8 @@ fn lower_impl(
     l.lower_rules();
     l.lower_subroutines();
     l.lower_tests();
-    l.check_recursion();
+    let reach = l.settle_calls();
+    l.check_recursion(&reach);
     if indexed {
         l.index_functions();
     }
@@ -533,6 +573,7 @@ fn lower_impl(
             allows: l.allows,
             vis,
             local_slots: Vec::new(),
+            calls: l.nonwaiting_calls,
         },
         index,
     )
@@ -777,14 +818,34 @@ impl<'a> Lowerer<'a> {
         }
         self.touch_local(id);
         let l = &self.locals[id as usize];
-        let (start, end) = (l.start, l.end);
-        if l.ephemeral && self.yields.iter().any(|&y| y >= start && y < end) {
-            self.locals[id as usize].ephemeral = false;
+        if l.ephemeral || l.call_yield {
+            let (wait, call) = self.crossings(l.start, l.end);
+            let l = &mut self.locals[id as usize];
+            l.ephemeral &= !wait && !call;
+            l.call_yield = !wait && call;
         }
     }
 
+    /// Whether a wait, and whether a subroutine call, of the current body
+    /// falls in `[start, end)`.
+    fn crossings(&self, start: u32, end: u32) -> (bool, bool) {
+        let within = |&y: &u32| y >= start && y < end;
+        (
+            self.yields.iter().any(within),
+            self.call_pos.iter().any(within),
+        )
+    }
+
+    /// A wait (or an action that may wait) at the current position.
     pub fn mark_yield(&mut self) {
         self.yields.push(self.pos);
+        self.all_yields.push((self.owner, self.pos));
+    }
+
+    /// A call of a subroutine at the current position: a wait if the
+    /// subroutine may wait, which is known once all are lowered.
+    pub fn mark_call(&mut self) {
+        self.call_pos.push(self.pos);
     }
 
     pub fn push_scope(&mut self) {
@@ -997,10 +1058,10 @@ impl<'a> Lowerer<'a> {
                 }
                 if let Binding::Local(id) = b {
                     let l = &self.locals[id as usize];
-                    let (start, end) = (l.start, l.end);
-                    let crosses = self.yields.iter().any(|&y| y >= start && y < end);
-                    let pinned = self.locals[id as usize].pinned;
-                    self.locals[id as usize].ephemeral = !crosses && !pinned;
+                    let (wait, call) = self.crossings(l.start, l.end);
+                    let l = &mut self.locals[id as usize];
+                    l.ephemeral = !wait && !call && !l.pinned;
+                    l.call_yield = !wait && call && !l.pinned;
                 }
             }
         }
@@ -1018,6 +1079,7 @@ impl<'a> Lowerer<'a> {
                     }
                     if let Some(l) = self.locals.get_mut(local) {
                         l.pinned = true;
+                        l.reeval = true;
                     }
                 }
                 Expr::Player(p, _) => stack.push(*p),
@@ -1216,6 +1278,9 @@ impl<'a> Lowerer<'a> {
             start: self.pos,
             end: self.pos + 1,
             ephemeral: false,
+            call_yield: false,
+            conv: false,
+            reeval: false,
             pinned: false,
             removed: false,
             alias: None,
@@ -1267,6 +1332,7 @@ impl<'a> Lowerer<'a> {
         self.ctx = ctx;
         self.pos = 0;
         self.yields.clear();
+        self.call_pos.clear();
         self.loop_starts.clear();
         self.owner_first_local = self.locals.len();
         self.lambda_depth = 0;
@@ -1283,6 +1349,18 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn end_body(&mut self) -> Vec<Stmt> {
         while !self.scopes.is_empty() {
             self.pop_scope();
+        }
+        // Temporaries bound to no name (a call's copied result, ...) are
+        // settled like the named locals `pop_scope` settles.
+        for id in self.owner_first_local..self.locals.len() {
+            let l = &self.locals[id];
+            if l.owner != self.owner || l.pinned || l.ephemeral || l.call_yield {
+                continue;
+            }
+            let (wait, call) = self.crossings(l.start, l.end);
+            let l = &mut self.locals[id];
+            l.ephemeral = !wait && !call;
+            l.call_yield = !wait && call;
         }
         self.blocks.pop().unwrap_or_default()
     }

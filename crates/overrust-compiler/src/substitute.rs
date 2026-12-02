@@ -327,6 +327,8 @@ fn substitute_into(b: &mut Builder, s: &mut Stmt, read: &Expr, with: ExprId) {
 struct Pass<'a> {
     uses: Vec<Uses>,
     locals: &'a mut [Local],
+    /// [`Lowered::calls`].
+    calls: &'a mut [(u32, u32, u32, u32)],
     done: u32,
 }
 
@@ -401,12 +403,24 @@ impl Pass<'_> {
                     // then. Otherwise a local that starts in between may
                     // share a slot with one and overwrite it.
                     let (end, ephemeral) = (self.locals[l].end, self.locals[l].ephemeral);
+                    let (owner, start) = (self.locals[l].owner, self.locals[l].start);
                     for &(_, idx) in &reads {
                         if let Some(x) = local_of(idx)
                             && let Some(x) = self.locals.get_mut(x)
                         {
                             x.end = x.end.max(end);
                             x.ephemeral &= ephemeral;
+                            // A pooled result slot (`lower::settle_calls`),
+                            // now read where `l` was: the call it is the
+                            // result of lasts until then.
+                            if x.conv && !x.pinned && x.owner != owner {
+                                let callee = x.owner;
+                                for c in self.calls.iter_mut() {
+                                    if c.0 == owner && c.3 == callee && c.1 <= start && start < c.2 {
+                                        c.2 = c.2.max(end);
+                                    }
+                                }
+                            }
                         }
                     }
                     return true;
@@ -432,6 +446,7 @@ pub fn substitute_single_use(l: &mut Lowered) -> u32 {
     let mut pass = Pass {
         uses,
         locals: &mut l.locals,
+        calls: &mut l.calls,
         done: 0,
     };
     for r in l.rules.iter_mut() {
