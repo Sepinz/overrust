@@ -6,9 +6,10 @@
   python bench/backup.py --check             # verify the store's manifests
 
 The store is a folder outside every checkout: $OVERRUST_SAFE, or
-`OverRust-safe` next to the main checkout. It holds:
+`OverRust-durable` beside the folder that holds the main checkout (for
+C:/Projects/OverRust, C:/OverRust-durable). It holds:
 
-* work/<date>/<worktree>/: for each worktree of this repository, a Git
+* wip/<date>/<worktree>/: for each worktree of this repository, a Git
   bundle of the commits no remote has (`unpushed.bundle`) and a patch of
   the uncommitted changes, tracked and untracked (`uncommitted.patch`).
 * evidence/<name>/: copies of result folders (benchmark output,
@@ -46,7 +47,8 @@ def store() -> Path:
     if env:
         return Path(env)
     common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
-    return common.parent.parent / "OverRust-safe"
+    # <dir>/OverRust/.git -> <dir>/../OverRust-durable
+    return common.parent.parent.parent / "OverRust-durable"
 
 
 def sha256(p: Path) -> str:
@@ -153,7 +155,7 @@ def main() -> None:
             print(f"  evidence/{name}: {'ok' if not files else f'{len(files)} files differ'}")
         sys.exit(1 if any(bad.values()) else 0)
     if not a.no_work:
-        save_work(st / "work" / datetime.datetime.now().strftime("%Y-%m-%d-%H%M"))
+        save_work(st / "wip" / datetime.datetime.now().strftime("%Y-%m-%d-%H%M"))
     save_evidence(st, a.evidence)
     target = os.environ.get("OVERRUST_BACKUP_TARGET")
     if target:

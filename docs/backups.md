@@ -32,19 +32,26 @@ These rules make sure it does not happen twice.
    store has no second copy.
 5. **No working state in temporary folders.** Assistant scratchpads,
    `%TEMP%` and `target/` are not backups.
+6. **No checkout on an external USB drive.** The drive that failed was
+   one. Checkouts and the store live on the internal disk; an external
+   drive is only ever a mirror target.
 
 ## Layout
 
-The store is `$OVERRUST_SAFE`, by default `OverRust-safe` next to the main
-checkout. It sits outside every checkout, so `git clean` and a deleted
-worktree leave it alone.
+There is one store per machine: `$OVERRUST_SAFE`, by default
+`OverRust-durable` beside the folder holding the main checkout. On the
+development PC the main checkout is `C:\Projects\OverRust` and the store
+is `C:\OverRust-durable`. It sits outside every checkout, so `git clean`
+and a deleted worktree leave it alone.
 
 ```text
-OverRust-safe/
-  work/<date>/<worktree>/   unpushed.bundle, uncommitted.patch, HEAD
+OverRust-durable/
+  wip/<date>/<worktree>/    unpushed.bundle, uncommitted.patch, HEAD
+  wip/session1, session2/   hand-made rescues of each session's work
   evidence/<name>/          result folders, each with a MANIFEST
-  notes/                    notes shared between sessions
-  patches/, bundles/        hand-made rescues
+  qual/                     qualification snapshots
+  session-notes/            notes shared between sessions
+  scratch-archive/          archived assistant scratchpads (2026-12-02)
 ```
 
 To restore a bundle, use `git fetch <bundle> HEAD:refs/heads/<branch>`.
