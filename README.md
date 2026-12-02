@@ -103,7 +103,7 @@ measured on 2026-12-02:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/bench-dark.svg">
-  <img src="assets/readme/bench-light.svg" width="860" alt="Compiling a 1,000-rule program, median of one command-line run: OverRust 30.5 ms, WrightKit 140.8 ms, OverPy 369.1 ms, OSTW 992.2 ms. Peak memory: OverRust 17.0 MB, WrightKit 65.9 MB, OverPy 172.1 MB, OSTW 161.2 MB.">
+  <img src="assets/readme/bench-light.svg" width="760" alt="Compiling a 1,000-rule program, median of one command-line run: OverRust 30.5 ms, WrightKit 140.8 ms, OverPy 369.1 ms, OSTW 992.2 ms. Peak memory: OverRust 17.0 MB, WrightKit 65.9 MB, OverPy 172.1 MB, OSTW 161.2 MB.">
 </picture>
 
 The output is about the same size as OverPy's. Across 92 published
