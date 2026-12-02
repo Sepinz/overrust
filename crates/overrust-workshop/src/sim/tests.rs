@@ -316,6 +316,56 @@ fn comparison_ignores_what_the_game_cannot_see() {
 }
 
 #[test]
+fn only_declared_state_is_compared_when_a_side_knows_it() {
+    use crate::ir::VarScope::{Global, Player};
+    let rule = |body: &str| {
+        prog(&format!(
+            r#"rule("r") {{ event {{ Ongoing - Global; }} actions {{ {body} }} }}"#
+        ))
+    };
+    // `b` is a slot the compiler reuses (a parameter, a pooled slot): the
+    // builds leave different values in it; `a` and `p` are declared.
+    let x = run(&rule("Global.a = 1; Global.b = 2;"));
+    let y = run(&rule("Global.a = 1; Global.b = 3;"));
+    let decl = [(Global, "a".to_string()), (Player, "p".to_string())];
+    let d = compare::difference_declared(&x, &y, [None, None]).unwrap();
+    assert!(d.contains("global `b`"), "{d}");
+    // One side's declarations are enough, and both sides' must agree.
+    for declared in [
+        [Some(&decl[..]), None],
+        [None, Some(&decl[..])],
+        [Some(&decl[..]); 2],
+    ] {
+        assert_eq!(compare::difference_declared(&x, &y, declared), None);
+    }
+    let both_b = [(Global, "b".to_string())];
+    assert_eq!(
+        compare::difference_declared(&x, &y, [Some(&decl[..]), Some(&both_b[..])]),
+        None
+    );
+    assert!(compare::difference_declared(&x, &y, [Some(&both_b[..]); 2]).is_some());
+    // A declared variable still differs, by scope as well as name.
+    let z = run(&rule("Global.a = 4; Global.b = 2;"));
+    let d = compare::difference_declared(&x, &z, [Some(&decl[..]), None]).unwrap();
+    assert!(d.contains("global `a` ends as 1 and 4"), "{d}");
+    let player_a = [(Player, "a".to_string())];
+    assert_eq!(
+        compare::difference_declared(&x, &z, [Some(&player_a[..]), None]),
+        None
+    );
+    // A compiler temporary is left out with or without declarations.
+    let t = |v: &str| run(&rule(&format!("Global.a = {v};")));
+    let vars = "variables { global: 0: _tmp0 }\n";
+    let tmp = |v: &str| {
+        run(&format!(
+            "{vars}rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ Global._tmp0 = {v}; }} }}"
+        ))
+    };
+    assert_eq!(compare::difference(&tmp("1"), &tmp("2")), None);
+    assert!(compare::difference(&t("1"), &t("2")).is_some());
+}
+
+#[test]
 fn runs_cut_off_in_the_same_tick_compare_up_to_it() {
     // Both loop forever in tick 0; one spends an extra action per turn.
     let a = r#"rule("r") { event { Ongoing - Global; } actions {
