@@ -642,6 +642,9 @@ where
         // model knows of it, and record it.
         let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
         self.apply_to_world(id, &vals);
+        if super::fidelity::ignores(id, self.script.on) {
+            self.rely(super::fidelity::Dep::Ignored(id));
+        }
         if self.script.on {
             self.script_action(id, &vals);
         }
@@ -747,12 +750,18 @@ where
                 (false, false) => get(&rest, 0),
                 (false, true) => self.modify(&old, &get(&rest, 0), &get(&rest, 1)),
                 (true, m) => {
-                    let i = get(&rest, 0).to_num().floor();
+                    let raw = get(&rest, 0).to_num();
+                    if raw.fract() != 0.0 {
+                        self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
+                    }
+                    let i = raw.floor();
                     if i < 0.0 {
+                        self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
                         continue;
                     }
                     let i = i as usize;
                     if i >= super::MAX_ARRAY_LEN {
+                        self.rely(super::fidelity::ARRAY_WRITE_CAP.dep());
                         self.stop = Some(Stop::ResourceLimit { tick: self.tick });
                         return true;
                     }
@@ -763,6 +772,9 @@ where
                     } else {
                         get(&rest, 1)
                     };
+                    if items.len() < i {
+                        self.rely(super::fidelity::ARRAY_SET_PAST_END.dep());
+                    }
                     if items.len() <= i {
                         items.resize(i + 1, Value::ZERO);
                     }

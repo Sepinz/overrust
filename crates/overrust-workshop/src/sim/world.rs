@@ -111,6 +111,9 @@ where
                     if was_alive && p < self.death_pending.len() {
                         self.death_pending[p] = true;
                     }
+                    if was_alive && p < self.killed.len() {
+                        self.killed[p] = true;
+                    }
                 }
                 Act::Restore => {
                     pl.alive = true;
@@ -137,7 +140,7 @@ where
                     _ => {}
                 }
                 if was_alive && !alive && matches!(act, Act::Damage | Act::Kill) {
-                    self.died(p, by);
+                    self.died(p, by, *act == Act::Kill);
                 }
             }
         }

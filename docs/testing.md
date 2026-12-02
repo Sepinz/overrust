@@ -162,6 +162,27 @@ Values the world does not model (line of sight, facing, ultimate charge,
 ...) answer the simulator's usual stand-in values; a test should not
 rely on them.
 
+### What a test rests on
+
+A run records each behaviour it relied on that is not measured in game:
+a value the world does not model, an action it ignores (such as
+`set_status`), an `==` between two numbers that differ by less than
+0.1% (the game's `==` has a tolerance, the simulator's does not), a
+player event on the world's random schedule, and so on. A passing or
+failing test lists them, most doubtful first:
+
+```text
+test frozen_players_cannot_score ... ok (2.10 s)
+    rests on 1 contradicted (ignored:set_status); 1 unknown (oracle:ultimate_charge_percent)
+```
+
+*Contradicted* means the game is known to behave otherwise, *unknown*
+that there is no basis for the simulator's choice, *assumed* a
+reasonable choice not checked in game. `docs/fidelity.md` lists every
+one. `--fidelity strict` fails a test that passes only by relying on
+something contradicted or unknown, so such a test cannot pass by
+accident in CI.
+
 ### What the game has confirmed
 
 The test world's choices come from the game where it has been checked.
@@ -233,6 +254,7 @@ a server.
 | `--seconds N` | Time limit of the tests that set none (default 10). |
 | `--seed N` | Run every test with random seed `N`, its own `seed:` included. |
 | `--ignored` | Run the `#[ignore]` tests too. |
+| `--fidelity strict` | Fail a passing test that relies on behaviour the simulator does not know (see *What a test rests on*); `--fidelity report`, the default, only lists it. |
 | `--junit FILE` | Also write a JUnit XML report to `FILE`. |
 | `--message-format json` | Print one JSON object per test, then a summary. |
 
@@ -253,6 +275,16 @@ The build options of `compile` apply to every test.
 and, when the failing check is known, its `file`, `line` and `location`;
 `trace` holds the last actions on the game. A failure with no location
 (the time limit, a crash) has only `message` and `trace`.
+
+A test that relied on behaviour not measured in game also has
+`assumptions`, most doubtful first:
+
+```json
+{"type":"test","name":"differs","result":"passed","seconds":0,"assumptions":[{"id":"num.eq-tolerance","evidence":"contradicted","count":1,"first_tick":0,"summary":"..."}]}
+```
+
+`evidence` is `contradicted`, `unknown` or `assumed`; `count` is how
+often the run relied on it and `first_tick` when it first did.
 
 `--junit report.xml` writes the same results in the JUnit XML format most
 CI systems read: one `testcase` per test, with `failure` or `skipped`.

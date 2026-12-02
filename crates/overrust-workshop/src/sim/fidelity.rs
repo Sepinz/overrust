@@ -1,0 +1,622 @@
+//! What the simulator knows of the game, and how: the fidelity ledger.
+//!
+//! Every behaviour the simulator has to choose has an entry in
+//! [`REGISTRY`] with its evidence: *measured* in game (an in-game check
+//! names it), *derived* from measured behaviour or game data, *assumed* (a
+//! choice applied the same way everywhere), *unknown* (no basis), or
+//! *contradicted* (the game is known to differ, and the simulator does not
+//! yet follow it). Values the simulator does not compute (the oracle, see
+//! `eval::oracle_typed`) are unknown by class, one entry per catalog value;
+//! so are actions that change state the simulator models but that it
+//! ignores, such as `Set Player Health`.
+//!
+//! A run records in its [`Ledger`] each non-measured behaviour it relied
+//! on: how often, the first tick and the first source location. The
+//! [`Outcome`](super::Outcome) carries the result as a [`Reliance`], so a
+//! test that passes only through unknown values, or a comparison that
+//! rests on an unmeasured rule order, says so. Recording never changes what
+//! the program does.
+//!
+//! The plan this is part of is `docs/design/simulator-fidelity.md`.
+
+use crate::ir::Src;
+use overrust_catalog::{ActionId, ValueId, catalog};
+use std::fmt;
+use std::sync::OnceLock;
+
+/// How the simulator knows a behaviour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Evidence {
+    /// The game is known to behave otherwise; the simulator has not
+    /// caught up.
+    Contradicted,
+    /// Nothing is known: the simulator invents a deterministic stand-in.
+    Unknown,
+    /// A choice the simulator applies consistently.
+    Assumed,
+    /// Follows from measured behaviour or from game data.
+    Derived,
+    /// Seen in game (the source names the check).
+    Measured,
+}
+
+impl Evidence {
+    pub fn name(self) -> &'static str {
+        match self {
+            Evidence::Contradicted => "contradicted",
+            Evidence::Unknown => "unknown",
+            Evidence::Assumed => "assumed",
+            Evidence::Derived => "derived",
+            Evidence::Measured => "measured",
+        }
+    }
+
+    /// Whether a result that relies on it is not established: what
+    /// `--fidelity strict` refuses.
+    pub fn is_doubtful(self) -> bool {
+        matches!(self, Evidence::Contradicted | Evidence::Unknown)
+    }
+}
+
+impl fmt::Display for Evidence {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// One behaviour of the registry.
+#[derive(Debug)]
+pub struct Behaviour {
+    /// Stable identifier (`num.eq-tolerance`).
+    pub id: &'static str,
+    pub evidence: Evidence,
+    /// The in-game check or document it rests on.
+    pub source: &'static str,
+    /// What the simulator does.
+    pub summary: &'static str,
+}
+
+/// A named behaviour, by index into [`REGISTRY`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rule(u16);
+
+macro_rules! registry {
+    ($($konst:ident = $id:literal, $ev:ident, $source:literal, $summary:literal;)*) => {
+        /// The named behaviours the simulator records. Oracle values and
+        /// ignored actions are entries by class, not listed here.
+        pub static REGISTRY: &[Behaviour] = &[
+            $(Behaviour { id: $id, evidence: Evidence::$ev, source: $source, summary: $summary },)*
+        ];
+        registry!(@consts 0u16; $($konst)*);
+    };
+    (@consts $n:expr; $konst:ident $($rest:ident)*) => {
+        pub const $konst: Rule = Rule($n);
+        registry!(@consts $n + 1u16; $($rest)*);
+    };
+    (@consts $n:expr;) => {};
+}
+
+registry! {
+    EQ_TOLERANCE = "num.eq-tolerance", Contradicted,
+        "check A16 (tolerance seen); size pending (X9)",
+        "`==` compared two numbers that differ by less than 0.1% as different; the game's `==` has a tolerance of unknown size";
+    ARRAY_SET_PAST_END = "array.set-past-end", Unknown,
+        "not checked in game",
+        "a write past an array's end filled the gap with 0";
+    ARRAY_NEGATIVE_INDEX = "array.negative-index", Unknown,
+        "not checked in game (reads out of range are 0: check A6)",
+        "a negative index read 0, or a write at a negative index did nothing";
+    ARRAY_FRACTIONAL_INDEX = "array.fractional-index", Unknown,
+        "not checked in game",
+        "a fractional index was rounded down";
+    ARRAY_WRITE_CAP = "array.write-cap", Assumed,
+        "appends keep 1,000 elements (check L4); what a write at a larger index does is not checked",
+        "a write at index 65,536 or more stopped the run (the simulator's limit, not the game's)";
+    ACTION_CAP = "sched.action-cap", Assumed,
+        "the game closes a server on work inside one tick, not on an action count (v0.9 load sittings)",
+        "a tick stopped after the simulator's action limit";
+    FIRST_TICK_ORDER = "sched.first-tick-order", Unknown,
+        "check A23 pending: when the first player is present relative to global rules",
+        "in the first tick, player rules ran after every global rule, in list order";
+    SYNTHETIC_EVENT = "event.synthetic", Assumed,
+        "stand-in world: events on a pseudo-random schedule, not caused by players",
+        "a player event fired on the default world's random schedule";
+    SYNTHETIC_DEATH = "event.synthetic-death", Assumed,
+        "stand-in world",
+        "a player died on the default world's random schedule";
+    KILL_DEATH = "event.kill-death", Unknown,
+        "check A1: the death event from `Kill` has not fired in three runs (F6)",
+        "`Kill` fired `Player Died`";
+    RESPAWN_TIME = "world.respawn-time", Assumed,
+        "the game's respawn time depends on mode and settings",
+        "a dead player respawned after 2 s";
+}
+
+/// Something a run relied on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dep {
+    /// A named behaviour, by registry index.
+    Rule(u16),
+    /// A value the simulator does not compute (the oracle).
+    Oracle(ValueId),
+    /// An action that changes state the simulator models, ignored.
+    Ignored(ActionId),
+}
+
+/// Uses of one dependency.
+#[derive(Clone, Copy, Debug)]
+struct Use {
+    count: u64,
+    first_tick: u32,
+    first_at: Src,
+}
+
+impl Default for Use {
+    fn default() -> Use {
+        Use {
+            count: 0,
+            first_tick: 0,
+            first_at: Src::NONE,
+        }
+    }
+}
+
+/// What a run relied on, kept in flat tables so that recording is a few
+/// instructions (the oracle runs often).
+#[derive(Clone, Debug, Default)]
+pub struct Ledger {
+    rules: Vec<Use>,
+    oracle: Vec<Use>,
+    ignored: Vec<Use>,
+}
+
+impl Ledger {
+    pub fn new() -> Ledger {
+        let c = catalog();
+        Ledger {
+            rules: vec![Use::default(); REGISTRY.len()],
+            oracle: vec![Use::default(); c.values.len()],
+            ignored: vec![Use::default(); c.actions.len()],
+        }
+    }
+
+    fn slot(&mut self, d: Dep) -> Option<&mut Use> {
+        match d {
+            Dep::Rule(k) => self.rules.get_mut(usize::from(k)),
+            Dep::Oracle(v) => self.oracle.get_mut(usize::from(v.0)),
+            Dep::Ignored(a) => self.ignored.get_mut(usize::from(a.0)),
+        }
+    }
+
+    /// Records one use.
+    #[inline]
+    pub fn record(&mut self, d: Dep, tick: u32, at: Src) {
+        if let Some(u) = self.slot(d) {
+            if u.count == 0 {
+                u.first_tick = tick;
+                u.first_at = at;
+            }
+            u.count += 1;
+        }
+    }
+
+    /// The uses, most doubtful first.
+    pub fn reliance(&self) -> Reliance {
+        let mut items = Vec::new();
+        let mut push = |dep: Dep, u: &Use| {
+            if u.count > 0 {
+                items.push(Relied {
+                    dep,
+                    count: u.count,
+                    first_tick: u.first_tick,
+                    first_at: u.first_at,
+                });
+            }
+        };
+        for (k, u) in self.rules.iter().enumerate() {
+            push(Dep::Rule(k as u16), u);
+        }
+        for (k, u) in self.oracle.iter().enumerate() {
+            push(Dep::Oracle(ValueId(k as u16)), u);
+        }
+        for (k, u) in self.ignored.iter().enumerate() {
+            push(Dep::Ignored(ActionId(k as u16)), u);
+        }
+        items.sort_by_key(|r| (r.evidence(), r.id()));
+        Reliance { items }
+    }
+}
+
+impl Rule {
+    pub fn dep(self) -> Dep {
+        Dep::Rule(self.0)
+    }
+
+    pub fn behaviour(self) -> &'static Behaviour {
+        &REGISTRY[usize::from(self.0)]
+    }
+}
+
+/// One dependency of a run, with its uses.
+#[derive(Clone, Debug)]
+pub struct Relied {
+    pub dep: Dep,
+    pub count: u64,
+    pub first_tick: u32,
+    /// Where it was first relied on (`Src::NONE` if outside any action).
+    pub first_at: Src,
+}
+
+impl Relied {
+    /// The identifier: the registry's, or `oracle:<value>` and
+    /// `ignored:<action>` by catalog identifier.
+    pub fn id(&self) -> String {
+        let c = catalog();
+        match self.dep {
+            Dep::Rule(k) => REGISTRY[usize::from(k)].id.to_string(),
+            Dep::Oracle(v) => format!("oracle:{}", c.value(v).ident),
+            Dep::Ignored(a) => format!("ignored:{}", c.action(a).ident),
+        }
+    }
+
+    pub fn evidence(&self) -> Evidence {
+        match self.dep {
+            Dep::Rule(k) => REGISTRY[usize::from(k)].evidence,
+            Dep::Oracle(_) => Evidence::Unknown,
+            Dep::Ignored(_) => Evidence::Contradicted,
+        }
+    }
+
+    /// What the simulator did, in a sentence.
+    pub fn summary(&self) -> String {
+        let c = catalog();
+        match self.dep {
+            Dep::Rule(k) => REGISTRY[usize::from(k)].summary.to_string(),
+            Dep::Oracle(v) => format!(
+                "`{}` is not modelled: its value was a deterministic stand-in",
+                c.value(v).wname
+            ),
+            Dep::Ignored(a) => format!(
+                "`{}` changes state the simulator models, and was not applied",
+                c.action(a).wname
+            ),
+        }
+    }
+
+    /// The evidence it rests on.
+    pub fn source(&self) -> &'static str {
+        match self.dep {
+            Dep::Rule(k) => REGISTRY[usize::from(k)].source,
+            Dep::Oracle(_) => "no model",
+            Dep::Ignored(_) => "no model of its effect",
+        }
+    }
+}
+
+/// Everything a run relied on that is not measured, most doubtful first.
+#[derive(Clone, Debug, Default)]
+pub struct Reliance {
+    pub items: Vec<Relied>,
+}
+
+impl Reliance {
+    /// Several runs' reliance as one (counts added, the earliest use kept),
+    /// most doubtful first.
+    pub fn merge<'a>(all: impl IntoIterator<Item = &'a Reliance>) -> Reliance {
+        let mut items: Vec<Relied> = Vec::new();
+        for x in all.into_iter().flat_map(|r| &r.items) {
+            match items.iter_mut().find(|y| y.dep == x.dep) {
+                Some(y) => {
+                    y.count += x.count;
+                    if x.first_tick < y.first_tick {
+                        (y.first_tick, y.first_at) = (x.first_tick, x.first_at);
+                    }
+                }
+                None => items.push(x.clone()),
+            }
+        }
+        items.sort_by_key(|r| (r.evidence(), r.id()));
+        Reliance { items }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// Whether anything relied on is unknown or contradicted.
+    pub fn is_doubtful(&self) -> bool {
+        self.items.iter().any(|r| r.evidence().is_doubtful())
+    }
+
+    /// Counts by evidence: contradicted, unknown, assumed.
+    pub fn counts(&self) -> (usize, usize, usize) {
+        let n = |e| self.items.iter().filter(|r| r.evidence() == e).count();
+        (
+            n(Evidence::Contradicted),
+            n(Evidence::Unknown),
+            n(Evidence::Assumed),
+        )
+    }
+
+    /// One line: `rests on 2 unknown (oracle:facing_direction_of, ...),
+    /// 1 assumed (...)`, or `None` when nothing is relied on.
+    pub fn line(&self, limit: usize) -> Option<String> {
+        if self.items.is_empty() {
+            return None;
+        }
+        let mut parts = Vec::new();
+        for e in [Evidence::Contradicted, Evidence::Unknown, Evidence::Assumed] {
+            let ids: Vec<String> = self
+                .items
+                .iter()
+                .filter(|r| r.evidence() == e)
+                .map(Relied::id)
+                .collect();
+            if ids.is_empty() {
+                continue;
+            }
+            let shown: Vec<&str> = ids.iter().take(limit).map(String::as_str).collect();
+            let more = match ids.len().saturating_sub(limit) {
+                0 => String::new(),
+                n => format!(", {n} more"),
+            };
+            parts.push(format!("{} {e} ({}{more})", ids.len(), shown.join(", ")));
+        }
+        Some(format!("rests on {}", parts.join("; ")))
+    }
+}
+
+/// Actions that change state the simulator models (health, life, team,
+/// position, respawn, damage taken) but that it does not apply. Reading
+/// that state after one of them is a guess.
+fn ignored_table() -> &'static [bool] {
+    static T: OnceLock<Vec<bool>> = OnceLock::new();
+    T.get_or_init(|| {
+        let c = catalog();
+        let mut t = vec![false; c.actions.len()];
+        for ident in IGNORED {
+            if let Some(id) = c.action_by_ident(ident) {
+                t[usize::from(id.0)] = true;
+            }
+        }
+        t
+    })
+}
+
+/// Catalog identifiers of [`ignored_table`]'s actions. The scripted
+/// world's own actions (`script.rs`) are added at run time when it is off.
+const IGNORED: &[&str] = &[
+    "set_player_health",
+    "add_health_pool_to_player",
+    "remove_health_pool_from_player",
+    "remove_all_health_pools_from_player",
+    "set_damage_dealt",
+    "set_damage_received",
+    "set_healing_dealt",
+    "set_healing_received",
+    "start_damage_modification",
+    "start_healing_modification",
+    "start_damage_over_time",
+    "start_heal_over_time",
+    "set_status",
+    "clear_status",
+    "apply_impulse",
+    "start_accelerating",
+    "set_move_speed",
+    "set_gravity",
+    "start_forcing_player_position",
+    "attach_players",
+    "start_throttle_in_direction",
+    "start_forcing_throttle",
+    "set_respawn_max_time",
+    "disable_built_in_game_mode_respawning",
+    "enable_built_in_game_mode_respawning",
+    "remove_player",
+];
+
+/// Actions the scripted world applies (`script.rs`), and the default
+/// world ignores.
+const SCRIPTED_ONLY: &[&str] = &[
+    "create_dummy_bot",
+    "destroy_dummy_bot",
+    "destroy_all_dummy_bots",
+    "start_forcing_player_to_be_hero",
+    "move_player_to_team",
+    "set_player_score",
+    "modify_player_score",
+    "set_team_score",
+    "modify_team_score",
+];
+
+/// Whether the simulator ignores `id`'s effect on state it models, in a
+/// world scripted or not.
+pub(crate) fn ignores(id: ActionId, scripted: bool) -> bool {
+    if ignored_table()
+        .get(usize::from(id.0))
+        .copied()
+        .unwrap_or(false)
+    {
+        return true;
+    }
+    !scripted
+        && scripted_only()
+            .get(usize::from(id.0))
+            .copied()
+            .unwrap_or(false)
+}
+
+fn scripted_only() -> &'static [bool] {
+    static T: OnceLock<Vec<bool>> = OnceLock::new();
+    T.get_or_init(|| {
+        let c = catalog();
+        let mut t = vec![false; c.actions.len()];
+        for ident in SCRIPTED_ONLY {
+            if let Some(id) = c.action_by_ident(ident) {
+                t[usize::from(id.0)] = true;
+            }
+        }
+        t
+    })
+}
+
+/// `docs/fidelity.md`: every entry of the registry, and the actions the
+/// simulator ignores, generated so that the page lists exactly what runs
+/// report.
+pub fn reference() -> String {
+    use std::fmt::Write;
+    const HEAD: &[&str] = &[
+        "# What the simulator knows of the game",
+        "",
+        "<!-- Generated from `crates/overrust-workshop/src/sim/fidelity.rs`:",
+        "`BLESS=1 cargo test -p overrust-workshop fidelity` rewrites it. -->",
+        "",
+        "`overrust simulate`, `test`, `cost` and `compare` run programs in a",
+        "simulator, not in the game. Where the simulator has to choose a",
+        "behaviour that is not measured in game, a run records it, and the",
+        "commands report what each run rested on:",
+        "",
+        "* *contradicted*: the game is known to behave otherwise;",
+        "* *unknown*: there is no basis for the choice;",
+        "* *assumed*: a choice applied the same way everywhere, reasonable",
+        "  but not checked.",
+        "",
+        "`overrust test --fidelity strict` fails a test that passes only by",
+        "relying on something contradicted or unknown. Measured and derived",
+        "behaviour is not reported.",
+        "",
+        "## Behaviours",
+        "",
+        "| Identifier | Evidence | What the simulator does | Basis |",
+        "|---|---|---|---|",
+    ];
+    const VALUES: &[&str] = &[
+        "",
+        "## Unmodelled values (`oracle:<value>`, unknown)",
+        "",
+        "A value the simulator does not compute, such as `Ultimate Charge",
+        "Percent`, gets a deterministic stand-in that changes every tick. The",
+        "identifier names the value as the catalog does",
+        "(`oracle:ultimate_charge_percent`).",
+        "",
+        "## Ignored actions (`ignored:<action>`, contradicted)",
+        "",
+        "These actions change state the simulator models, and it does not",
+        "apply them:",
+        "",
+    ];
+    const SCRIPTED: &[&str] = &[
+        "",
+        "The scripted world of OverRust's own conformance tests and load",
+        "harness (`sim/script.rs`) applies these; the world the commands use",
+        "ignores them:",
+        "",
+    ];
+    let c = catalog();
+    let mut s = String::new();
+    let lines = |s: &mut String, ls: &[&str]| {
+        for l in ls {
+            let _ = writeln!(s, "{l}");
+        }
+    };
+    lines(&mut s, HEAD);
+    for b in REGISTRY {
+        let _ = writeln!(
+            s,
+            "| `{}` | {} | {} | {} |",
+            b.id, b.evidence, b.summary, b.source
+        );
+    }
+    lines(&mut s, VALUES);
+    let names = |list: &[&str]| -> Vec<String> {
+        list.iter()
+            .filter_map(|i| c.action_by_ident(i))
+            .map(|id| format!("`{}`", c.action(id).wname))
+            .collect()
+    };
+    for n in names(IGNORED) {
+        let _ = writeln!(s, "* {n}");
+    }
+    lines(&mut s, SCRIPTED);
+    for n in names(SCRIPTED_ONLY) {
+        let _ = writeln!(s, "* {n}");
+    }
+    s
+}
+
+/// Whether two numbers that `==` judges different would plausibly be
+/// equal in game: within 0.1% of the larger (the game's tolerance is
+/// larger than 1e-5 relative, check A16; its size is pending, X9).
+pub(crate) fn near_equal(a: f64, b: f64) -> bool {
+    a != b && (a - b).abs() <= 1e-3 * a.abs().max(b.abs()).max(1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reference_page_is_current() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/fidelity.md");
+        let want = reference();
+        if std::env::var_os("BLESS").is_some() {
+            std::fs::write(&path, &want).unwrap();
+            return;
+        }
+        let have = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            have.replace("\r\n", "\n") == want,
+            "docs/fidelity.md is out of date: run `BLESS=1 cargo test -p overrust-workshop fidelity`"
+        );
+    }
+
+    #[test]
+    fn identifiers_are_unique_and_every_ignored_action_exists() {
+        let mut ids: Vec<&str> = REGISTRY.iter().map(|b| b.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), REGISTRY.len());
+        let c = catalog();
+        for ident in IGNORED.iter().chain(SCRIPTED_ONLY) {
+            assert!(c.action_by_ident(ident).is_some(), "{ident}");
+        }
+        assert_eq!(EQ_TOLERANCE.behaviour().id, "num.eq-tolerance");
+        assert_eq!(RESPAWN_TIME.behaviour().id, "world.respawn-time");
+    }
+
+    #[test]
+    fn a_ledger_reports_most_doubtful_first_with_the_first_use() {
+        let c = catalog();
+        let mut l = Ledger::new();
+        l.record(RESPAWN_TIME.dep(), 3, Src::NONE);
+        let facing = c.value_by_ident("facing_direction_of").unwrap();
+        l.record(Dep::Oracle(facing), 5, Src::NONE);
+        l.record(Dep::Oracle(facing), 9, Src::NONE);
+        l.record(EQ_TOLERANCE.dep(), 7, Src::NONE);
+        let r = l.reliance();
+        let ids: Vec<String> = r.items.iter().map(Relied::id).collect();
+        assert_eq!(
+            ids,
+            [
+                "num.eq-tolerance",
+                "oracle:facing_direction_of",
+                "world.respawn-time"
+            ]
+        );
+        assert_eq!((r.items[1].count, r.items[1].first_tick), (2, 5));
+        assert!(r.is_doubtful());
+        assert_eq!(r.counts(), (1, 1, 1));
+        assert_eq!(
+            r.line(4).unwrap(),
+            "rests on 1 contradicted (num.eq-tolerance); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
+        );
+    }
+
+    #[test]
+    fn near_equal_is_the_band_around_but_not_at_equality() {
+        assert!(near_equal(1.0, 1.00001));
+        assert!(near_equal(1000.0, 1000.5));
+        assert!(!near_equal(1.0, 1.0));
+        assert!(!near_equal(1.0, 1.01));
+        assert!(!near_equal(0.0, 0.01));
+    }
+}

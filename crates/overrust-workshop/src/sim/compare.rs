@@ -10,11 +10,17 @@
 //! temporaries or drop a variable nothing reads. The compiler's own
 //! temporaries (`_hoist3`, `_tmp0`, `_outline1`) are not compared either:
 //! two builds can give the same name to different temporaries.
+//!
+//! A side compiled from source can say which variables its source declares
+//! ([`Declared`]). Only those are its state: a parameter slot, a pooled
+//! slot or an inlined `let` keeps a readable name but holds whatever the
+//! compiler left there, so its end value is not behaviour.
 
+use super::fidelity::Reliance;
 use super::scenario::Scenario;
 use super::value::Value;
 use super::{Outcome, Stop, simulate};
-use crate::ir::Program;
+use crate::ir::{Program, VarScope};
 use std::fmt::Write;
 
 /// Two final values of a variable that nothing can tell apart: OverPy's
@@ -31,8 +37,28 @@ fn same_end(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// The global and player variables a program's source declares, by name
+/// (every struct leaf and field variable included). `None`: not known (a
+/// Workshop text), and only the compiler's temporaries are left out.
+pub type Declared<'a> = Option<&'a [(VarScope, String)]>;
+
+/// Is the variable state whose end value both sides must agree on? When a
+/// side knows its declarations, only what every such side declares is.
+fn is_state(declared: [Declared; 2], scope: VarScope, name: &str) -> bool {
+    let mut known = declared.iter().flatten().peekable();
+    if known.peek().is_none() {
+        return !temporary(name);
+    }
+    known.all(|d| d.iter().any(|(s, n)| *s == scope && n == name))
+}
+
 /// The first difference between two outcomes in a world, or `None`.
 pub fn difference(a: &Outcome, b: &Outcome) -> Option<String> {
+    difference_declared(a, b, [None, None])
+}
+
+/// [`difference`], comparing end values only of declared state.
+pub fn difference_declared(a: &Outcome, b: &Outcome, declared: [Declared; 2]) -> Option<String> {
     // Both runs cut off in the same tick (the game would stop the server
     // there): what each did in that tick depends on how many actions it
     // spends, not on what it means, so only the ticks before count.
@@ -100,7 +126,7 @@ pub fn difference(a: &Outcome, b: &Outcome) -> Option<String> {
     let mut s = String::new();
     for (name, va) in &a.globals {
         if let Some((_, vb)) = b.globals.iter().find(|(n, _)| n == name)
-            && !temporary(name)
+            && is_state(declared, VarScope::Global, name)
             && !same_end(va, vb)
         {
             let _ = write!(s, "global `{name}` ends as {va} and {vb}");
@@ -110,7 +136,7 @@ pub fn difference(a: &Outcome, b: &Outcome) -> Option<String> {
     for (p, (pa, pb)) in a.players.iter().zip(&b.players).enumerate() {
         for (name, va) in pa {
             if let Some((_, vb)) = pb.iter().find(|(n, _)| n == name)
-                && !temporary(name)
+                && is_state(declared, VarScope::Player, name)
                 && !same_end(va, vb)
             {
                 let _ = write!(s, "player {p}'s `{name}` ends as {va} and {vb}");
@@ -137,11 +163,46 @@ pub fn compare(
     worlds: &[&Scenario],
     ticks: u32,
 ) -> Option<(&'static str, String)> {
+    compare_relying(a, b, worlds, ticks).difference
+}
+
+/// A comparison, and what each side's runs relied on that is not measured
+/// in game (`fidelity.rs`): a verdict is only as sure as that.
+pub struct Compared {
+    /// The first world in which the two differ, and how.
+    pub difference: Option<(&'static str, String)>,
+    /// Over the worlds run (up to the first difference).
+    pub reliance: [Reliance; 2],
+}
+
+/// [`compare`], with what each side relied on.
+pub fn compare_relying(a: &Program, b: &Program, worlds: &[&Scenario], ticks: u32) -> Compared {
+    compare_declared(a, b, [None, None], worlds, ticks)
+}
+
+/// [`compare_relying`], comparing end values only of declared state.
+pub fn compare_declared(
+    a: &Program,
+    b: &Program,
+    declared: [Declared; 2],
+    worlds: &[&Scenario],
+    ticks: u32,
+) -> Compared {
+    let (mut ra, mut rb) = (Vec::new(), Vec::new());
+    let mut first = None;
     for w in worlds {
         let cfg = w.config(ticks);
-        if let Some(d) = difference(&simulate(a, &cfg), &simulate(b, &cfg)) {
-            return Some((w.name, d));
+        let (x, y) = (simulate(a, &cfg), simulate(b, &cfg));
+        let d = difference_declared(&x, &y, declared);
+        ra.push(x.reliance);
+        rb.push(y.reliance);
+        if let Some(d) = d {
+            first = Some((w.name, d));
+            break;
         }
     }
-    None
+    Compared {
+        difference: first,
+        reliance: [Reliance::merge(&ra), Reliance::merge(&rb)],
+    }
 }

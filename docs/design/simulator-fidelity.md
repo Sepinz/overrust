@@ -1,0 +1,364 @@
+# Simulator fidelity, server load and runtime: the Phase II roadmap
+
+Status: plan (2026-12-02), on branch `p2s/uncertainty` from main `a1e7b8b`
+(1.0.0-rc.1). Owner: the simulation and runtime line of Phase II. The
+compiler and language line is in [phase2.md](phase2.md) on `phase2/main`.
+
+The simulator is the judge of every optimisation, the engine of
+`overrust test`, `compare`, `cost`, `analyze --simulate` and the debugger,
+and the only server-load model OverRust has. This plan makes it
+substantially more faithful to the game, and makes it say so whenever it
+is not.
+
+The evidence is in [research/simulator/](../research/simulator/):
+`inventory-docs.md` (114 documented limitations, each with source and
+evidence status, and the in-game facts established so far) and
+`inventory-code.md` (how the simulator works, every fallback in its
+source, and value and action coverage: `values_cov.tsv`,
+`actions_class.tsv`).
+
+## Where it stands
+
+* **Values:** 152 of the 266 catalog values are computed. The other 114
+  come from an *oracle*: a hash of the value, its arguments, the event
+  player, the tick and the seed. An oracle value changes every tick, so
+  `Current Map` or a player's facing is a fresh random number each tick.
+  Some of them are pure functions the simulator could compute exactly
+  (angles, `Closest Player To`, `Players Within Radius`). Lists from the
+  oracle collapse to one opaque element.
+* **Actions:** 92 of 226 change simulated state. 132 are recorded as
+  observable effects and change nothing. These include every movement,
+  status, modifier and match-state action.
+* **World:** players have one 200-HP pool, whatever the hero, and no
+  armour, shields or statuses. They move only by `Teleport` to a vector.
+  Events in the default world fire on a pseudo-random schedule unrelated
+  to the program. Respawn is a fixed 2 s, and a pending respawn is not
+  cleared by `Resurrect` (a defect).
+* **Scheduling:**
+  * Rules run in list order, then player by player. That is measured for
+    global rules only.
+  * Conditions are checked every tick. The game re-checks a condition
+    when what it reads changes (A18/A19). The on-change model exists but
+    is off by default.
+  * A tick stops at 50,000 actions, a constant of the simulator's own.
+    The game closes a server on work inside one tick, a different
+    criterion.
+* **Numbers:** f64 arithmetic rounded to f32 after each operation, and
+  `==` is exact. The game's `==` has a tolerance (A16) of unknown size
+  (X9 pending).
+* **Load:** work is counted by class, but no prices file exists. The
+  2026-12-01 calibration gave negative prices, because the model is a
+  linear sum of generic work plus surcharges, and that does not fit.
+* **Uncertainty is not represented at all.** `Value` has no unknown or
+  approximate form. A run does not record that it read an oracle value,
+  executed an effect-only action, or relied on an unmeasured rule.
+  Uncertainty lives only in comments and in `docs/testing.md`.
+
+The last point decides the order. Fidelity work replaces guesses one at
+a time, and each replacement must be visible: which results depended on
+the old guess, and which still depend on guesses.
+
+## Principles
+
+1. **Every behaviour has an evidence status.** *Measured* (an in-game
+   check names it), *derived* (follows from measured behaviour or game
+   data), *assumed* (a choice, consistent across the simulator),
+   *unknown* (no basis; the oracle), or *contradicted* (the game is known
+   to differ; kept only until replaced). The status lives in one
+   registry in code, with the check ID or source.
+2. **A run records what it relied on.** Every result carries its
+   *assumption set*: which non-measured behaviours it exercised, how
+   often, and first where. A test that passes only through unknown values
+   says so.
+3. **Never silently invent.** Where the game is unknown, the simulator
+   keeps one deterministic rule (the differential tests need that), and
+   records the reliance. Where a range is known but not the value (`==`
+   tolerance, a sampled position), the simulator says that the outcome
+   depends on it.
+4. **Measured beats modelled.** Each package ends in an in-game paste
+   whose rows decide the open questions. They are batched into sittings,
+   so the user sits rarely.
+5. **No silent behaviour change for the optimiser.** A fidelity change
+   that alters simulated outcomes is run against the corpus and the
+   differential generators. Differences are explained in the package's
+   qualification report.
+
+## Packages
+
+Each package is a branch `p2s/<topic>` from `phase2/main`. It is
+qualified on its branch (workspace tests, clippy, fmt, MSRV, the
+generators at 2000, FUZZ 200k, corpus and snapshot comparison, and its
+own new checks), then merged into `phase2/main` with a merge commit.
+
+### S1. Explicit uncertainty (the fidelity ledger)
+
+The foundation for everything below.
+
+* `sim::fidelity`: a registry of behaviours, each with an ID (`num.eq`,
+  `sched.rule-order`, `world.respawn-time`, `array.set-past-end`, ...),
+  area, evidence status, the in-game check or source, and one line of
+  description. Oracle values and effect-only actions are covered by
+  class: every oracle value and every effect-only action is an unknown,
+  named by its catalog name.
+* `Ledger`: what a run relied on (ID, count, first tick, first source
+  location). `Outcome` carries it, and the debugger can show it.
+* Hooks at each decision point: the oracle, effect-only actions, `==`
+  and ordering comparisons on non-identical numbers, the action cap,
+  rule order within a tick, synthetic events, respawn, array index edge
+  cases, string edge cases outside the measured ones, and the coercions
+  in `value.rs` the game has not confirmed.
+* Surfaces:
+  * `overrust test`: per test, a "rests on" line. It lists unknowns
+    first, then assumptions, then contradicted behaviours, and is quiet
+    when everything was measured or derived.
+  * `--fidelity strict` fails a test that rests on an unknown or
+    contradicted behaviour.
+  * `compare` and `cost` report the assumption set of each side.
+  * JSON gains an optional `assumptions` field.
+  * New diagnostics W0800-W0899.
+* `overrust explain --fidelity` (or `overrust sim-status`) prints the
+  registry: what the simulator knows, and how.
+* The differential tests are unchanged in behaviour (both sides run the
+  same rules). They gain a report of which assumptions the generators
+  exercise, a coverage measure for the in-game pastes.
+* Fix the stale documents the inventory found (STATUS limits, S12-S14,
+  dummy bots, filtered rules, call depth).
+
+Qualification: no simulated outcome changes. Snapshots of every
+corpus, test case and generator run are compared with the
+pre-package outcome, byte for byte.
+
+### S2. Numerics and pure values
+
+* **`==` tolerance.** Model the game's tolerance once X9 measures it.
+  Until then, comparisons of numbers that differ by less than the
+  plausible band (relative 1e-4) are recorded as `num.eq-band`.
+  `--fidelity strict` fails them.
+* **f32 per operation.** Audit every operation for f64 intermediates.
+  The game computes in f32; double-rounding cases are flagged.
+* **Exact pure values.** Compute the oracle values that are pure functions
+  of known state: angle values, `Direction From Angles`, horizontal and
+  vertical angles, `Angle Between Vectors`, `Closest/Farthest Player To`,
+  `Players Within Radius`, `Number Of Slots`, the hero lists. Coverage
+  goes from 152 to about 170 values. Each is checked against a measured
+  row or derived from documentation, and marked as such.
+* **Stable oracle values.** An unknown value no longer changes every tick
+  unless it is time-varying by nature. Each oracle value gets a
+  volatility class: *static* (map, game mode, slot counts), *per-life*
+  (hero stats), *slow*, or *per-tick* (facing, velocity, ray casts). The
+  class is unknown-status data in the registry, so a test can no longer
+  pass by a lucky draw on `Current Map`.
+* **Oracle lists keep their length.** A list-valued oracle returns a list
+  of opaque elements, so `Count Of` and loops behave like lists.
+* Rows for behaviour sitting 1 (below): `==` band, f32 edge cases,
+  modulo and division signs, `Round To Integer` modes, `Ceiling`/`Floor`
+  of halves, array edge cases (set past the end, negative index, nested
+  writes, nested cap, `Value In Array` on arrays, slice bounds), string
+  edge cases still open.
+
+### S3. Rule scheduling and condition evaluation
+
+* **On-change conditions by default** (A18/A19 measured). A condition
+  is re-checked when a value it reads changes, plus a sampled re-check
+  for values the game samples (A20: `Position Of` caught 0.24 of rises,
+  ray casts 0.20, `Update Every Frame` 0.99). A sampled value makes the
+  outcome sampling-dependent. The simulator then records
+  `cond.sampled`, and in `--fidelity strict` runs both a "seen at once"
+  and a "seen late" schedule and reports whether they differ.
+* First false condition stops evaluation (S12, measured): keep, mark
+  measured.
+* **Rule order.** Global rules in list order are measured (E9). Each
+  Player rules relative to global rules, and the first player's arrival
+  (A23), are unknown. The simulator records `sched.order-mixed` when an
+  outcome depends on that order. A "permuted order" mode runs the
+  alternative orders and reports a difference (as the sampled schedule
+  above).
+* Events reach rules one tick later (T12), a waiting rule drops events
+  (T13, E18), a rule without a wait runs twice (T17): keep and mark
+  measured; check every event path follows them.
+* **Tick budget instead of an action count.** The stop criterion becomes
+  the per-tick work estimate of S7. The 50,000-action cap stays as a
+  safety net, recorded as `sched.action-cap`.
+* Restart-When-True waits in player-event rules (currently ignored).
+
+### S4. Players, bots, health and damage
+
+* **Hero data.** Per-hero health, armour and shields as a data table with
+  its source and game build, kept as data, not code. The values come
+  from the game: an in-game paste reads `Max Health`, `Health Of Type`
+  and `Max Health Of Type` per hero. Until measured, the table is
+  `derived` from public hero data, or the pool is `unknown`.
+* **Health model.** Health pools by type (health, armour, shields), with
+  the documented armour reduction marked derived until measured. Also
+  `Set Player Health`, `Set Max Health` on the hero's pool, damage and
+  healing modifiers (`Set Damage Dealt/Received`, `Set Healing ...`),
+  DoT and HoT over time with their stop actions, and statuses that change
+  outcomes (invincible, phased out, frozen, stunned, knocked down)
+  with their durations (A24a).
+* **Respawn.** Fix the pending respawn that `Resurrect` and `Respawn` do
+  not clear. Respawn time by game mode and `Set Respawn Max Time`,
+  disabled respawn, `Has Spawned`, spawn rooms, hero select.
+* **Dummy bots.** Created and destroyed bots are full players (event
+  T7/T8, L5/L6 measured). Bot movement is barely affected by
+  acceleration (0.16 m/s measured), so movement actions on bots are
+  modelled as such.
+* Teleport to a player's position (currently ignored).
+
+### S5. Movement and space
+
+A deliberately bounded model: enough for programs that read positions,
+not a physics engine.
+
+* Velocity and acceleration (`Start Accelerating`, stacking measured in
+  A24c; `Apply Impulse`, `Set Move Speed`, `Set Gravity`, throttle,
+  forced position, attach). Positions integrate per tick, and
+  `Velocity Of`, `Speed Of`, `Is On Ground`, `Is In Air` and
+  `Is Moving` follow from the integration.
+* No map geometry: line of sight, ray casts, `Nearest Walkable Position`
+  and `Is On Wall` stay unknown. They are stable within a tick and use
+  the volatility class of S2. An optional flat-world mode (ground plane
+  at y=0, no walls) is labelled as such in every report.
+* Player inputs come from the scenario (buttons, throttle): scripted
+  scenarios state them, and the default world draws them, recorded.
+
+### S6. Events, reevaluating actions and persistent entities
+
+* **Events caused by actions** (damage, healing, kills, joins and
+  leaves) follow the measured rows in every world, not only the scripted
+  one. Death from `Kill` stays unknown until A1 resolves (F6): the
+  simulator records `event.kill-death`.
+* **Reevaluation over time.** HUD texts, in-world texts, effects, icons,
+  beams and progress bars with re-evaluating arguments are live
+  entities. Their arguments are re-evaluated on the measured or assumed
+  schedule (every tick, or on change; G2 pending). The work is counted
+  in its own class, because the v0.9 passes target it and S7 must price
+  it.
+* **Entity limits.** Texts are capped at 128 (measured). Effects, beams
+  and icons have an unknown cap (F19); a sitting row measures it. Until
+  then, past 128 live entities the simulator records `entity.cap`.
+* `Chase` and `Wait Until` on the same footing: they re-evaluate, and
+  the work is counted.
+
+### S7. Server-load model v3
+
+The 2026-12-01 sittings showed:
+* the game closes a server on work inside single ticks, not on the
+  average readout;
+* single heavy calls cost a whole tick (`Nearest Walkable Position`);
+* state re-issues on bots are very expensive;
+* conditions cost when re-checked, not when they exist;
+* a linear generic-plus-surcharge fit gives negative prices.
+
+The model therefore becomes two quantities and a pressure term, fitted
+with honest intervals.
+
+* **Per-tick work vector** (from the simulator, per class, per tick, per
+  rule instance), including the classes S3 and S6 add (condition
+  re-checks, reevaluation, entity churn, bot state re-issues, extreme
+  calls).
+* **Tick cost** `c_t = sum_k p_k * w_kt`, with non-negative prices
+  `p_k`, and **extreme calls** priced in fractions of a tick (a
+  `Nearest Walkable Position` is about one tick).
+* **Sustained load:** the game's `Server Load Average` modelled as a
+  moving average of `c_t` plus a base. The base depends on map, players
+  and bots, and is measured per harness setup.
+* **Burst risk:** the probability that a tick exceeds the server's tick
+  budget, from the per-tick distribution of `c_t`. It is calibrated on
+  the observed closures (8 to 16 `Nearest Walkable Position` calls in
+  one tick, re-issues on 4 bots every tick) and on the observed
+  survivors.
+* **Resource pressure:** live entities, live reevaluating arguments,
+  rule instances (S14: +30.4 for 200 instances) and conditions at
+  start-up (E6: 600 rules closed in hero select), as separate terms
+  whose prices are fitted, not assumed.
+* **Fitting:** non-negative least squares with block bootstrap intervals
+  over sessions, so the between-game spread (D5) is in the interval.
+  Model comparison: generic-plus-surcharge, per-class, and per-class
+  plus pressure, by held-out sessions.
+* **Refit first** from the 2026-12-01 figures, then design load sitting 2
+  for identifiability. The raw readings of that day were never committed
+  (`bench/out/load-2026-12-01`) and were lost with the drive that held
+  them on 2026-12-02: the refit can use only the figures recorded in
+  `docs/qualification/v0.9.0.md` and the sitting notes, with their
+  intervals as published, and says so. Sitting 2 is the first source of
+  raw data again, kept as sealed evidence outside the repository. It is a
+  factorial design that varies the classes independently, at fixed
+  bursts, with the array operations Phase II's data layout needs (indexed
+  reads and writes at depth 1 and 2, append and remove on long arrays).
+* **Output:** `overrust load` (planned since v0.4) reports per-tick cost
+  with interval, the worst ticks and rules, sustained load, burst risk
+  and pressure. `cost --prices` reads the fitted file. W0602 and W0654
+  move from guessed budgets to the fitted model, and their status shows
+  which.
+
+### S8. Real-world benchmarks and runtime optimisation
+
+* **Benchmarks of real modes.** A benchmark set from the licensed corpus
+  (191 programs) and the OverPy test programs, with scripted scenarios
+  that drive them like games: players joining, fighting, objectives.
+  Measures: simulated work and its per-tick distribution, the S7 load
+  estimate, element count, compile time, simulator time. Tracked in
+  `bench/results/` and compared across commits.
+* **Simulator speed.** The simulator costs about 8 ns a value. Profile
+  and optimise the interpreter (value representation, `Rc` traffic,
+  dispatch), so long scenarios and strict-fidelity multi-schedule runs
+  stay fast. Every speedup must leave outcomes byte-identical.
+* **Runtime optimisation research.** Evidence for the server-load passes:
+  * O7 (no-churn) at every tick (F8);
+  * O4 (global rules), measured as cheaper (-9.6/-6.8) but still a
+    no-op;
+  * real-mode A/B of the two defaults (F9);
+  * new candidates from the fitted model (condition restructuring that
+    reduces re-checks, reevaluation-off where arguments are constant,
+    entity reuse instead of churn).
+  The passes themselves are compiler code (`serverload/*`, shared): the
+  evidence and promotion cases are this line's; changes to the pass code
+  are announced to the compiler line first.
+
+## In-game sittings
+
+* **Behaviour sitting 1** (shared with the compiler line's locale probe
+  and data-layout checks; one sitting for the user): `==` band (X9),
+  numeric and array and string edge cases, hero health table, kill death
+  event (A1/F6), T3/T5/T9/T14 re-run, effect/beam/icon cap, re-evaluated
+  HUD values (G2), rule order of Each Player against global rules (A23),
+  W0914. About 40 minutes.
+* **Load sitting 2** (optional second half of the same day, about an
+  hour): the S7 factorial design and the array operation costs.
+* Later sittings follow S4 to S6 (movement, statuses, reevaluation
+  schedule) as those packages need them.
+
+## Order and dependencies
+
+S1 first: everything else reports through it. Then S2 and S3, which
+together decide behaviour sitting 1's rows. S7's refit on existing data
+runs in parallel with S2/S3 (it needs only the evidence files). S4 to S6
+follow, then S7's second sitting and S8's benchmarks, which need the
+richer world to drive real modes.
+
+| Package | Depends on | Sitting |
+|---|---|---|
+| S1 uncertainty | none | none |
+| S2 numerics | S1 | behaviour 1 |
+| S3 scheduling, conditions | S1 | behaviour 1 |
+| S7a load refit | S1 (classes) | none (published figures only; raw data lost) |
+| S4 players, damage | S1, S2 | behaviour 1 (hero data), later |
+| S5 movement | S4 | later |
+| S6 events, reevaluation, entities | S3, S4 | behaviour 1 (G2, caps) |
+| S7b load model v3 | S3, S6, S7a | load 2 |
+| S8 benchmarks, runtime | S4-S7 | load 2 |
+
+## Coordination with the compiler line
+
+Agreed 2026-12-02. This line owns `sim/**`, the cost, compare and test
+simulator plumbing, the debugger runtime and DAP behaviour, `verify/load`,
+the in-game verification harness, runtime benchmarks and the evidence for
+server-load passes. The compiler line owns the front end, lowering, IR
+passes, emit, the language server, packages and the language docs.
+Shared, with notice before edits: the catalog, the workshop crate outside
+`sim/`, `serverload/*`, source maps, CHANGELOG and STATUS. Diagnostic
+codes W0800-W0899 and E0800-E0899 are this line's.
+
+The compiler line's data layout package (packed structs, spill stacks)
+relies on array behaviours not yet measured. Behaviour sitting 1 measures
+them, and until then S1 flags runs that rest on them.

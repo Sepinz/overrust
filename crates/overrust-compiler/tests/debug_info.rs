@@ -84,3 +84,86 @@ fn debug_info_changes_no_output() {
     }
     eprintln!("{} files, {builds} builds compared", files.len());
 }
+
+/// The variables of Workshop text, by scope (`global:` / `player:`).
+fn variables(text: &str) -> Vec<(bool, String)> {
+    let mut out = Vec::new();
+    let mut global = true;
+    let section = text.split("subroutines").next().unwrap_or(text);
+    for line in section.lines().map(str::trim) {
+        match line {
+            "global:" => global = true,
+            "player:" => global = false,
+            _ => {
+                if let Some((n, name)) = line.split_once(": ")
+                    && n.bytes().all(|b| b.is_ascii_digit())
+                {
+                    out.push((global, name.to_string()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `DebugInfo::state` lists what the source declares, struct leaves
+/// included, and none of the compiler's own variables (parameters,
+/// results, locals, temporaries): a comparison of two builds reads only it.
+#[test]
+fn declared_state_is_the_declared_variables() {
+    let src = r#"
+struct Point { x: Number, y: Number }
+struct Zone { center: Point, radius: Number }
+global total: Number = 0;
+global zone: Zone = Zone { center: Point { x: 0, y: 0 }, radius: 5 };
+global zones: Array<Zone> = [];
+player mine: Number = 0;
+
+#[subroutine(global)]
+fn helper(x: Number) -> Number {
+    let y = x * 2;
+    wait(0.1);
+    y + x
+}
+
+rule "r" {
+    let a = total + 1;
+    total = helper(a) + a;
+    zone.radius = helper(total);
+    zones.push(zone);
+}
+"#;
+    let opts = Options {
+        debug_info: true,
+        ..Options::default()
+    };
+    let (c, _) = compile_str("state.ovr", src, opts);
+    let text = c.output.expect("compiles");
+    let state = &c.debug.expect("debug info").state;
+    let has = |scope, name: &str| state.iter().any(|(s, n)| *s == scope && n == name);
+    use overrust_workshop::VarScope::{Global, Player};
+    assert!(has(Global, "total") && has(Player, "mine"), "{state:?}");
+    // zone: center.x, center.y, radius; zones: the same three.
+    let leaves = |p: &str| {
+        state
+            .iter()
+            .filter(|(s, n)| *s == Global && n.starts_with(p) && n != "total")
+            .count()
+    };
+    assert_eq!(leaves("zone"), 6, "{state:?}");
+    assert_eq!(state.len(), 8, "{state:?}");
+    let vars = variables(&text);
+    for (scope, name) in state {
+        assert!(
+            vars.contains(&(*scope == Global, name.clone())),
+            "`{name}` is not a variable of the output:\n{text}"
+        );
+    }
+    // The parameter, result and locals are variables, but not state.
+    assert!(vars.len() > state.len(), "{vars:?}");
+    assert!(
+        state
+            .iter()
+            .all(|(_, n)| !n.starts_with("helper") && !n.starts_with('_'))
+    );
+}
