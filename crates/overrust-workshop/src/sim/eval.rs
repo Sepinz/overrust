@@ -469,14 +469,14 @@ where
 
     fn num_arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> f64 {
         let v = self.arg(args, i, ev);
-        self.to_num_rely(&v)
+        self.num_rely(&v)
     }
 
     /// A value used as a number. Null, numbers and booleans are measured
     /// (checks A2, A11); a vector (its X component), an array (its first
     /// element), a player, a string or an unknown value is the simulator's
     /// choice (`fidelity::NUM_COERCION`).
-    pub(crate) fn to_num_rely(&mut self, v: &Value) -> f64 {
+    pub(crate) fn num_rely(&mut self, v: &Value) -> f64 {
         if matches!(
             v,
             Value::Vector(_)
@@ -536,12 +536,12 @@ where
         if is_vec(l) || is_vec(r) {
             let spread = |s: &mut Self, v: &Value| match v {
                 Value::Vector(_) | Value::Player(_) => s.as_vec(v),
-                v => [s.to_num_rely(v); 3],
+                v => [s.num_rely(v); 3],
             };
             let (a, b) = (spread(self, l), spread(self, r));
             return Value::vector([0, 1, 2].map(|k| self.arith_rely(op, a[k], b[k])));
         }
-        let (a, b) = (self.to_num_rely(l), self.to_num_rely(r));
+        let (a, b) = (self.num_rely(l), self.num_rely(r));
         Value::num(self.arith_rely(op, a, b))
     }
 
@@ -710,7 +710,7 @@ where
                 let o = self.arg(args, 1, ev);
                 let r = self.arg(args, 2, ev);
                 if matches!(o, Value::Enum(_, 2..=5)) {
-                    let (a, b) = (self.to_num_rely(&l), self.to_num_rely(&r));
+                    let (a, b) = (self.num_rely(&l), self.num_rely(&r));
                     // Exact: whether the game's tolerance applies to `<` is
                     // not measured (X9).
                     if super::fidelity::near_equal(a, b) {
