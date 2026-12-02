@@ -11,6 +11,7 @@
 //! temporaries (`_hoist3`, `_tmp0`, `_outline1`) are not compared either:
 //! two builds can give the same name to different temporaries.
 
+use super::fidelity::Reliance;
 use super::scenario::Scenario;
 use super::value::Value;
 use super::{Outcome, Stop, simulate};
@@ -137,11 +138,35 @@ pub fn compare(
     worlds: &[&Scenario],
     ticks: u32,
 ) -> Option<(&'static str, String)> {
+    compare_relying(a, b, worlds, ticks).difference
+}
+
+/// A comparison, and what each side's runs relied on that is not measured
+/// in game (`fidelity.rs`): a verdict is only as sure as that.
+pub struct Compared {
+    /// The first world in which the two differ, and how.
+    pub difference: Option<(&'static str, String)>,
+    /// Over the worlds run (up to the first difference).
+    pub reliance: [Reliance; 2],
+}
+
+/// [`compare`], with what each side relied on.
+pub fn compare_relying(a: &Program, b: &Program, worlds: &[&Scenario], ticks: u32) -> Compared {
+    let (mut ra, mut rb) = (Vec::new(), Vec::new());
+    let mut first = None;
     for w in worlds {
         let cfg = w.config(ticks);
-        if let Some(d) = difference(&simulate(a, &cfg), &simulate(b, &cfg)) {
-            return Some((w.name, d));
+        let (x, y) = (simulate(a, &cfg), simulate(b, &cfg));
+        let d = difference(&x, &y);
+        ra.push(x.reliance);
+        rb.push(y.reliance);
+        if let Some(d) = d {
+            first = Some((w.name, d));
+            break;
         }
     }
-    None
+    Compared {
+        difference: first,
+        reliance: [Reliance::merge(&ra), Reliance::merge(&rb)],
+    }
 }

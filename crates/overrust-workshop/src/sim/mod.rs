@@ -28,6 +28,7 @@ pub mod debug;
 pub(crate) mod entities;
 pub(crate) mod eval;
 pub(crate) mod exec;
+pub mod fidelity;
 mod filter;
 mod onchange;
 pub mod prices;
@@ -326,6 +327,9 @@ pub struct Outcome {
     pub cost: Cost,
     /// Work per rule, by rule index (subroutines are rules too).
     pub rules: Vec<RuleWork>,
+    /// What the run relied on that is not measured in game
+    /// (`fidelity.rs`).
+    pub reliance: fidelity::Reliance,
 }
 
 /// Action ids the interpreter dispatches on.
@@ -441,6 +445,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     respawn_at: Vec<Option<u32>>,
     /// Per player: did the world kill it this tick (`Player Died` fires)?
     died_now: Vec<bool>,
+    /// Per player: the pending death, and this tick's, came from `Kill`.
+    killed: Vec<bool>,
+    killed_now: Vec<bool>,
     /// Per player: killed by an action, so `Player Died` fires next tick.
     death_pending: Vec<bool>,
     /// Variables being chased.
@@ -475,6 +482,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     tick_start: (u64, u64, Work),
     /// Surcharge classes by rule.
     rule_classes: Vec<Work>,
+    /// What the run relied on (`fidelity.rs`).
+    ledger: fidelity::Ledger,
     /// Count the work classes and the on-change model (never changes
     /// what the program does: see `simulate_unaccounted`).
     account: bool,
@@ -701,6 +710,7 @@ where
         let sim = self;
         let mut instances = sim.instances();
         let mut started: Vec<(usize, Thread)> = Vec::new();
+        let has_global = instances.iter().any(|x| x.ev.is_none());
         for tick in 0..cfg.ticks {
             sim.tick = tick;
             if sim.observed_run() {
@@ -717,6 +727,10 @@ where
             sim.step_chases();
             for inst in &mut instances {
                 sim.schedule(inst);
+                // `latched`: the rule started this tick (it may have finished).
+                if tick == 0 && has_global && inst.ev.is_some() && inst.latched {
+                    sim.rely(fidelity::FIRST_TICK_ORDER.dep());
+                }
                 sim.start_threads(&mut started);
                 if sim.stop.is_some() {
                     break;
@@ -900,6 +914,8 @@ where
             live: entities::Live::capped(),
             chases: Vec::new(),
             died_now: vec![false; cfg.players.len().min(255)],
+            killed: vec![false; cfg.players.len().min(255)],
+            killed_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],
             seed: cfg.seed,
             rng: cfg.seed | 1,
@@ -924,6 +940,7 @@ where
             tick_start: (0, 0, Work::default()),
             rule_classes: vec![Work::default(); prog.rules.len()],
             account: true,
+            ledger: fidelity::Ledger::new(),
             action_classes: work::action_classes(),
             oracle_classes: work::oracle_classes(),
             watch: None,
@@ -1147,7 +1164,9 @@ where
         let period = self.death_period;
         for k in 0..self.world.len() {
             self.died_now[k] = std::mem::take(&mut self.death_pending[k]);
+            self.killed_now[k] = std::mem::take(&mut self.killed[k]);
             if self.respawn_at[k].is_some_and(|t| t <= self.tick) {
+                self.rely(fidelity::RESPAWN_TIME.dep());
                 self.respawn_at[k] = None;
                 let p = &mut self.world[k];
                 p.alive = true;
@@ -1160,6 +1179,7 @@ where
             let Some(died) = died else { continue };
             let spread = u64::from(died.0) * 7919 + k as u64 * 104_729;
             if period > 0 && self.event_fires(spread, period) {
+                self.rely(fidelity::SYNTHETIC_DEATH.dep());
                 let p = &mut self.world[k];
                 p.alive = false;
                 p.health = 0.0;
@@ -1182,13 +1202,24 @@ where
         let mut th = inst.thread.take();
         let data = inst.queued.and_then(|e| self.delivered(e, inst.ev));
         let fired = if data.is_some() {
+            if th.is_none() && data.is_some_and(|d| d.kill) {
+                self.rely(fidelity::KILL_DEATH.dep());
+            }
             true
         } else if inst.died {
-            inst.ev.is_some_and(|k| self.died_now[usize::from(k)])
+            let died = inst.ev.is_some_and(|k| self.died_now[usize::from(k)]);
+            if died && th.is_none() && inst.ev.is_some_and(|k| self.killed_now[usize::from(k)]) {
+                self.rely(fidelity::KILL_DEATH.dep());
+            }
+            died
         } else if inst.once {
             !std::mem::replace(&mut inst.spent, true)
         } else if inst.fires.is_some() {
-            self.event_fires(spread, inst.period)
+            let fires = self.event_fires(spread, inst.period);
+            if fires && th.is_none() {
+                self.rely(fidelity::SYNTHETIC_EVENT.dep());
+            }
+            fires
         } else {
             false
         };
@@ -1405,6 +1436,7 @@ where
             w.actions += 1;
         }
         if self.tick_actions > self.max_actions {
+            self.rely(fidelity::ACTION_CAP.dep());
             self.stop = Some(Stop::ActionLimit { tick: self.tick });
             return false;
         }
@@ -1591,7 +1623,14 @@ where
             stop: self.stop,
             cost: self.cost,
             rules: self.work,
+            reliance: self.ledger.reliance(),
         }
+    }
+
+    /// Records that the run relied on `d` here (`fidelity.rs`).
+    pub(crate) fn rely(&mut self, d: fidelity::Dep) {
+        let at = self.here();
+        self.ledger.record(d, self.tick, at);
     }
 
     /// The origin of the instruction running (or that ran last).

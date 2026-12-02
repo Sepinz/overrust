@@ -1,0 +1,226 @@
+Actions: control flow	wait	Wait	flow
+Actions: control flow	wait_until	Wait Until	flow
+Actions: control flow	abort	Abort	flow
+Actions: control flow	abort_if	Abort If	flow
+Actions: control flow	abort_if_condition_is_false	Abort If Condition Is False	flow
+Actions: control flow	abort_if_condition_is_true	Abort If Condition Is True	flow
+Actions: control flow	loop	Loop	flow
+Actions: control flow	loop_if	Loop If	flow
+Actions: control flow	loop_if_condition_is_false	Loop If Condition Is False	flow
+Actions: control flow	loop_if_condition_is_true	Loop If Condition Is True	flow
+Actions: control flow	skip	Skip	flow
+Actions: control flow	skip_if	Skip If	flow
+Actions: control flow	if	If	flow
+Actions: control flow	else_if	Else If	flow
+Actions: control flow	else	Else	flow
+Actions: control flow	end	End	flow
+Actions: control flow	while	While	flow
+Actions: control flow	for_global_var	For Global Variable	flow
+Actions: control flow	for_player_var	For Player Variable	flow
+Actions: control flow	break	Break	flow
+Actions: control flow	continue	Continue	flow
+Actions: control flow	call_subroutine	Call Subroutine	flow
+Actions: control flow	start_rule	Start Rule	flow
+Actions: variables	set_global_var	Set Global Variable	variables
+Actions: variables	set_global_var_at_index	Set Global Variable At Index	variables
+Actions: variables	modify_global_var	Modify Global Variable	variables
+Actions: variables	modify_global_var_at_index	Modify Global Variable At Index	variables
+Actions: variables	chase_global_var_at_rate	Chase Global Variable At Rate	variables
+Actions: variables	chase_global_var_over_time	Chase Global Variable Over Time	variables
+Actions: variables	stop_chasing_global_var	Stop Chasing Global Variable	variables
+Actions: variables	set_player_var	Set Player Variable	variables
+Actions: variables	set_player_var_at_index	Set Player Variable At Index	variables
+Actions: variables	modify_player_var	Modify Player Variable	variables
+Actions: variables	modify_player_var_at_index	Modify Player Variable At Index	variables
+Actions: variables	chase_player_var_at_rate	Chase Player Variable At Rate	variables
+Actions: variables	chase_player_var_over_time	Chase Player Variable Over Time	variables
+Actions: variables	stop_chasing_player_var	Stop Chasing Player Variable	variables
+Actions: HUD, text, messages	big_message	Big Message	effect-only
+Actions: HUD, text, messages	small_message	Small Message	effect-only
+Actions: HUD, text, messages	create_hud_text	Create HUD Text	entity-tracking
+Actions: HUD, text, messages	create_in_world_text	Create In-World Text	entity-tracking
+Actions: HUD, text, messages	create_progress_bar_hud_text	Create Progress Bar HUD Text	entity-tracking
+Actions: HUD, text, messages	create_progress_bar_in_world_text	Create Progress Bar In-World Text	entity-tracking
+Actions: HUD, text, messages	destroy_hud_text	Destroy HUD Text	entity-tracking
+Actions: HUD, text, messages	destroy_all_hud_text	Destroy All HUD Text	entity-tracking
+Actions: HUD, text, messages	destroy_in_world_text	Destroy In-World Text	entity-tracking
+Actions: HUD, text, messages	destroy_all_in_world_text	Destroy All In-World Text	entity-tracking
+Actions: HUD, text, messages	destroy_progress_bar_hud_text	Destroy Progress Bar HUD Text	entity-tracking
+Actions: HUD, text, messages	destroy_all_progress_bar_hud_text	Destroy All Progress Bar HUD Text	entity-tracking
+Actions: HUD, text, messages	destroy_progress_bar_in_world_text	Destroy Progress Bar In-World Text	entity-tracking
+Actions: HUD, text, messages	destroy_all_progress_bar_in_world_text	Destroy All Progress Bar In-World Text	entity-tracking
+Actions: HUD, text, messages	set_objective_description	Set Objective Description	effect-only
+Actions: HUD, text, messages	log_to_inspector	Log To Inspector	effect-only
+Actions: HUD, text, messages	enable_inspector_recording	Enable Inspector Recording	ignored
+Actions: HUD, text, messages	disable_inspector_recording	Disable Inspector Recording	ignored
+Actions: HUD, text, messages	communicate	Communicate	effect-only
+Actions: effects, icons, projectiles	create_effect	Create Effect	entity-tracking
+Actions: effects, icons, projectiles	create_beam_effect	Create Beam Effect	entity-tracking
+Actions: effects, icons, projectiles	play_effect	Play Effect	effect-only
+Actions: effects, icons, projectiles	create_icon	Create Icon	entity-tracking
+Actions: effects, icons, projectiles	destroy_effect	Destroy Effect	entity-tracking
+Actions: effects, icons, projectiles	destroy_all_effects	Destroy All Effects	entity-tracking
+Actions: effects, icons, projectiles	destroy_icon	Destroy Icon	entity-tracking
+Actions: effects, icons, projectiles	destroy_all_icons	Destroy All Icons	entity-tracking
+Actions: effects, icons, projectiles	create_projectile	Create Projectile	entity-tracking
+Actions: effects, icons, projectiles	create_homing_projectile	Create Homing Projectile	entity-tracking
+Actions: effects, icons, projectiles	create_projectile_effect	Create Projectile Effect	entity-tracking
+Actions: health, damage, healing, status	damage	Damage	world
+Actions: health, damage, healing, status	heal	Heal	world
+Actions: health, damage, healing, status	kill	Kill	world
+Actions: health, damage, healing, status	resurrect	Resurrect	world
+Actions: health, damage, healing, status	respawn	Respawn	world
+Actions: health, damage, healing, status	set_player_health	Set Player Health	effect-only
+Actions: health, damage, healing, status	set_max_health	Set Max Health	world
+Actions: health, damage, healing, status	add_health_pool_to_player	Add Health Pool To Player	entity-tracking
+Actions: health, damage, healing, status	remove_health_pool_from_player	Remove Health Pool From Player	entity-tracking
+Actions: health, damage, healing, status	remove_all_health_pools_from_player	Remove All Health Pools From Player	entity-tracking
+Actions: health, damage, healing, status	set_status	Set Status	effect-only
+Actions: health, damage, healing, status	clear_status	Clear Status	effect-only
+Actions: health, damage, healing, status	start_damage_over_time	Start Damage Over Time	entity-tracking
+Actions: health, damage, healing, status	stop_damage_over_time	Stop Damage Over Time	entity-tracking
+Actions: health, damage, healing, status	stop_all_damage_over_time	Stop All Damage Over Time	entity-tracking
+Actions: health, damage, healing, status	start_heal_over_time	Start Heal Over Time	entity-tracking
+Actions: health, damage, healing, status	stop_heal_over_time	Stop Heal Over Time	entity-tracking
+Actions: health, damage, healing, status	stop_all_heal_over_time	Stop All Heal Over Time	entity-tracking
+Actions: health, damage, healing, status	start_damage_modification	Start Damage Modification	entity-tracking
+Actions: health, damage, healing, status	stop_damage_modification	Stop Damage Modification	entity-tracking
+Actions: health, damage, healing, status	stop_all_damage_modifications	Stop All Damage Modifications	entity-tracking
+Actions: health, damage, healing, status	start_healing_modification	Start Healing Modification	entity-tracking
+Actions: health, damage, healing, status	stop_healing_modification	Stop Healing Modification	entity-tracking
+Actions: health, damage, healing, status	stop_all_healing_modifications	Stop All Healing Modifications	entity-tracking
+Actions: health, damage, healing, status	start_assist	Start Assist	entity-tracking
+Actions: health, damage, healing, status	stop_assist	Stop Assist	entity-tracking
+Actions: health, damage, healing, status	stop_all_assists	Stop All Assists	entity-tracking
+Actions: health, damage, healing, status	set_environment_credit_player	Set Environment Credit Player	effect-only
+Actions: health, damage, healing, status	set_damage_dealt	Set Damage Dealt	effect-only
+Actions: health, damage, healing, status	set_damage_received	Set Damage Received	effect-only
+Actions: health, damage, healing, status	set_healing_dealt	Set Healing Dealt	effect-only
+Actions: health, damage, healing, status	set_healing_received	Set Healing Received	effect-only
+Actions: health, damage, healing, status	set_knockback_dealt	Set Knockback Dealt	effect-only
+Actions: health, damage, healing, status	set_knockback_received	Set Knockback Received	effect-only
+Actions: health, damage, healing, status	set_invisible	Set Invisible	effect-only
+Actions: movement, position, facing, camera	teleport	Teleport	world
+Actions: movement, position, facing, camera	apply_impulse	Apply Impulse	effect-only
+Actions: movement, position, facing, camera	set_move_speed	Set Move Speed	effect-only
+Actions: movement, position, facing, camera	set_gravity	Set Gravity	effect-only
+Actions: movement, position, facing, camera	set_jump_vertical_speed	Set Jump Vertical Speed	effect-only
+Actions: movement, position, facing, camera	set_aim_speed	Set Aim Speed	effect-only
+Actions: movement, position, facing, camera	set_projectile_speed	Set Projectile Speed	effect-only
+Actions: movement, position, facing, camera	set_projectile_gravity	Set Projectile Gravity	effect-only
+Actions: movement, position, facing, camera	set_facing	Set Facing	effect-only
+Actions: movement, position, facing, camera	start_facing	Start Facing	effect+no-churn
+Actions: movement, position, facing, camera	stop_facing	Stop Facing	effect-only
+Actions: movement, position, facing, camera	start_accelerating	Start Accelerating	effect-only
+Actions: movement, position, facing, camera	stop_accelerating	Stop Accelerating	effect-only
+Actions: movement, position, facing, camera	start_forcing_player_position	Start Forcing Player Position	effect+no-churn
+Actions: movement, position, facing, camera	stop_forcing_player_position	Stop Forcing Player Position	effect-only
+Actions: movement, position, facing, camera	start_throttle_in_direction	Start Throttle In Direction	effect-only
+Actions: movement, position, facing, camera	stop_throttle_in_direction	Stop Throttle In Direction	effect-only
+Actions: movement, position, facing, camera	start_forcing_throttle	Start Forcing Throttle	effect+no-churn
+Actions: movement, position, facing, camera	stop_forcing_throttle	Stop Forcing Throttle	effect-only
+Actions: movement, position, facing, camera	start_transforming_throttle	Start Transforming Throttle	effect-only
+Actions: movement, position, facing, camera	stop_transforming_throttle	Stop Transforming Throttle	effect-only
+Actions: movement, position, facing, camera	start_camera	Start Camera	effect-only
+Actions: movement, position, facing, camera	stop_camera	Stop Camera	effect-only
+Actions: movement, position, facing, camera	attach_players	Attach Players	effect-only
+Actions: movement, position, facing, camera	detach_players	Detach Players	effect-only
+Actions: movement, position, facing, camera	start_scaling_player	Start Scaling Player	effect+no-churn
+Actions: movement, position, facing, camera	stop_scaling_player	Stop Scaling Player	effect-only
+Actions: movement, position, facing, camera	start_scaling_barriers	Start Scaling Barriers	effect+no-churn
+Actions: movement, position, facing, camera	stop_scaling_barriers	Stop Scaling Barriers	effect-only
+Actions: movement, position, facing, camera	set_slow_motion	Set Slow Motion	effect-only
+Actions: movement, position, facing, camera	disable_movement_collision_with_environment	Disable Movement Collision With Environment	effect-only
+Actions: movement, position, facing, camera	enable_movement_collision_with_environment	Enable Movement Collision With Environment	effect-only
+Actions: movement, position, facing, camera	disable_movement_collision_with_players	Disable Movement Collision With Players	effect-only
+Actions: movement, position, facing, camera	enable_movement_collision_with_players	Enable Movement Collision With Players	effect-only
+Actions: buttons, abilities, weapons	allow_button	Allow Button	effect-only
+Actions: buttons, abilities, weapons	disallow_button	Disallow Button	effect-only
+Actions: buttons, abilities, weapons	press_button	Press Button	script-only
+Actions: buttons, abilities, weapons	start_holding_button	Start Holding Button	script-only
+Actions: buttons, abilities, weapons	stop_holding_button	Stop Holding Button	script-only
+Actions: buttons, abilities, weapons	cancel_primary_action	Cancel Primary Action	effect-only
+Actions: buttons, abilities, weapons	set_ability_cooldown	Set Ability Cooldown	effect-only
+Actions: buttons, abilities, weapons	set_ability_charge	Set Ability Charge	effect-only
+Actions: buttons, abilities, weapons	set_ability_resource	Set Ability Resource	effect-only
+Actions: buttons, abilities, weapons	set_ability_1_enabled	Set Ability 1 Enabled	effect-only
+Actions: buttons, abilities, weapons	set_ability_2_enabled	Set Ability 2 Enabled	effect-only
+Actions: buttons, abilities, weapons	set_primary_fire_enabled	Set Primary Fire Enabled	effect-only
+Actions: buttons, abilities, weapons	set_secondary_fire_enabled	Set Secondary Fire Enabled	effect-only
+Actions: buttons, abilities, weapons	set_ultimate_ability_enabled	Set Ultimate Ability Enabled	effect-only
+Actions: buttons, abilities, weapons	set_melee_enabled	Set Melee Enabled	effect-only
+Actions: buttons, abilities, weapons	set_jump_enabled	Set Jump Enabled	effect-only
+Actions: buttons, abilities, weapons	set_crouch_enabled	Set Crouch Enabled	effect-only
+Actions: buttons, abilities, weapons	set_reload_enabled	Set Reload Enabled	effect-only
+Actions: buttons, abilities, weapons	set_ultimate_charge	Set Ultimate Charge	effect-only
+Actions: buttons, abilities, weapons	set_ammo	Set Ammo	effect-only
+Actions: buttons, abilities, weapons	set_max_ammo	Set Max Ammo	effect-only
+Actions: buttons, abilities, weapons	set_weapon	Set Weapon	effect-only
+Actions: heroes, players, bots, teams	create_dummy_bot	Create Dummy Bot	script-only
+Actions: heroes, players, bots, teams	destroy_dummy_bot	Destroy Dummy Bot	script-only
+Actions: heroes, players, bots, teams	destroy_all_dummy_bots	Destroy All Dummy Bots	script-only
+Actions: heroes, players, bots, teams	start_forcing_dummy_bot_name	Start Forcing Dummy Bot Name	effect+no-churn
+Actions: heroes, players, bots, teams	stop_forcing_dummy_bot_name	Stop Forcing Dummy Bot Name	effect-only
+Actions: heroes, players, bots, teams	preload_hero	Preload Hero	effect-only
+Actions: heroes, players, bots, teams	start_forcing_player_to_be_hero	Start Forcing Player To Be Hero	script-only
+Actions: heroes, players, bots, teams	stop_forcing_player_to_be_hero	Stop Forcing Player To Be Hero	effect-only
+Actions: heroes, players, bots, teams	set_player_allowed_heroes	Set Player Allowed Heroes	effect-only
+Actions: heroes, players, bots, teams	reset_player_hero_availability	Reset Player Hero Availability	effect-only
+Actions: heroes, players, bots, teams	move_player_to_team	Move Player To Team	script-only
+Actions: heroes, players, bots, teams	remove_player	Remove Player	effect-only
+Actions: heroes, players, bots, teams	set_respawn_max_time	Set Respawn Max Time	effect-only
+Actions: heroes, players, bots, teams	start_forcing_spawn_room	Start Forcing Spawn Room	effect+no-churn
+Actions: heroes, players, bots, teams	stop_forcing_spawn_room	Stop Forcing Spawn Room	effect-only
+Actions: heroes, players, bots, teams	start_forcing_player_outlines	Start Forcing Player Outlines	effect+no-churn
+Actions: heroes, players, bots, teams	stop_forcing_player_outlines	Stop Forcing Player Outlines	effect-only
+Actions: heroes, players, bots, teams	start_modifying_hero_voice_lines	Start Modifying Hero Voice Lines	effect-only
+Actions: heroes, players, bots, teams	stop_modifying_hero_voice_lines	Stop Modifying Hero Voice Lines	effect-only
+Actions: heroes, players, bots, teams	stop_modifying_voice_lines	Stop Modifying Voice Lines	effect-only
+Actions: heroes, players, bots, teams	disable_nameplates	Disable Nameplates	effect-only
+Actions: heroes, players, bots, teams	enable_nameplates	Enable Nameplates	effect-only
+Actions: per-player UI / chat toggles	disable_death_spectate_all_players	Disable Death Spectate All Players	effect-only
+Actions: per-player UI / chat toggles	enable_death_spectate_all_players	Enable Death Spectate All Players	effect-only
+Actions: per-player UI / chat toggles	disable_death_spectate_target_hud	Disable Death Spectate Target HUD	effect-only
+Actions: per-player UI / chat toggles	enable_death_spectate_target_hud	Enable Death Spectate Target HUD	effect-only
+Actions: per-player UI / chat toggles	disable_game_mode_hud	Disable Game Mode HUD	effect-only
+Actions: per-player UI / chat toggles	enable_game_mode_hud	Enable Game Mode HUD	effect-only
+Actions: per-player UI / chat toggles	disable_game_mode_in_world_ui	Disable Game Mode In-World UI	effect-only
+Actions: per-player UI / chat toggles	enable_game_mode_in_world_ui	Enable Game Mode In-World UI	effect-only
+Actions: per-player UI / chat toggles	disable_hero_hud	Disable Hero HUD	effect-only
+Actions: per-player UI / chat toggles	enable_hero_hud	Enable Hero HUD	effect-only
+Actions: per-player UI / chat toggles	disable_kill_feed	Disable Kill Feed	effect-only
+Actions: per-player UI / chat toggles	enable_kill_feed	Enable Kill Feed	effect-only
+Actions: per-player UI / chat toggles	disable_messages	Disable Messages	effect-only
+Actions: per-player UI / chat toggles	enable_messages	Enable Messages	effect-only
+Actions: per-player UI / chat toggles	disable_scoreboard	Disable Scoreboard	effect-only
+Actions: per-player UI / chat toggles	enable_scoreboard	Enable Scoreboard	effect-only
+Actions: per-player UI / chat toggles	disable_text_chat	Disable Text Chat	effect-only
+Actions: per-player UI / chat toggles	enable_text_chat	Enable Text Chat	effect-only
+Actions: per-player UI / chat toggles	disable_voice_chat	Disable Voice Chat	effect-only
+Actions: per-player UI / chat toggles	enable_voice_chat	Enable Voice Chat	effect-only
+Actions: game mode, match, scoring	disable_built_in_game_mode_announcer	Disable Built-In Game Mode Announcer	effect-only
+Actions: game mode, match, scoring	enable_built_in_game_mode_announcer	Enable Built-In Game Mode Announcer	effect-only
+Actions: game mode, match, scoring	disable_built_in_game_mode_completion	Disable Built-In Game Mode Completion	effect-only
+Actions: game mode, match, scoring	enable_built_in_game_mode_completion	Enable Built-In Game Mode Completion	effect-only
+Actions: game mode, match, scoring	disable_built_in_game_mode_music	Disable Built-In Game Mode Music	effect-only
+Actions: game mode, match, scoring	enable_built_in_game_mode_music	Enable Built-In Game Mode Music	effect-only
+Actions: game mode, match, scoring	disable_built_in_game_mode_respawning	Disable Built-In Game Mode Respawning	effect-only
+Actions: game mode, match, scoring	enable_built_in_game_mode_respawning	Enable Built-In Game Mode Respawning	effect-only
+Actions: game mode, match, scoring	disable_built_in_game_mode_scoring	Disable Built-In Game Mode Scoring	effect-only
+Actions: game mode, match, scoring	enable_built_in_game_mode_scoring	Enable Built-In Game Mode Scoring	effect-only
+Actions: game mode, match, scoring	declare_match_draw	Declare Match Draw	effect-only
+Actions: game mode, match, scoring	declare_player_victory	Declare Player Victory	effect-only
+Actions: game mode, match, scoring	declare_round_draw	Declare Round Draw	effect-only
+Actions: game mode, match, scoring	declare_round_victory	Declare Round Victory	effect-only
+Actions: game mode, match, scoring	declare_team_victory	Declare Team Victory	effect-only
+Actions: game mode, match, scoring	go_to_assemble_heroes	Go To Assemble Heroes	effect-only
+Actions: game mode, match, scoring	start_game_mode	Start Game Mode	effect-only
+Actions: game mode, match, scoring	restart_match	Restart Match	effect-only
+Actions: game mode, match, scoring	return_to_lobby	Return To Lobby	effect-only
+Actions: game mode, match, scoring	pause_match_time	Pause Match Time	effect-only
+Actions: game mode, match, scoring	unpause_match_time	Unpause Match Time	effect-only
+Actions: game mode, match, scoring	set_match_time	Set Match Time	effect-only
+Actions: game mode, match, scoring	modify_player_score	Modify Player Score	script-only
+Actions: game mode, match, scoring	set_player_score	Set Player Score	script-only
+Actions: game mode, match, scoring	modify_team_score	Modify Team Score	script-only
+Actions: game mode, match, scoring	set_team_score	Set Team Score	script-only

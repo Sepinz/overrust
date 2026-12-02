@@ -383,6 +383,7 @@ fn run(args: &Args) -> ExitCode {
                 seconds: args.seconds,
                 seed: args.seed,
                 ignored: args.ignored,
+                strict: args.strict,
             };
             let ran = testing::run_all(&c.tests, &o, args.opts, &|o| {
                 compile_file(&args.input, o, args.flags)
@@ -463,7 +464,8 @@ fn compare(
         .round()
         .clamp(1.0, 1e7) as u32;
     let worlds = scenarios.list();
-    match overrust_workshop::sim::compare::compare(&pa, &pb, &worlds, ticks) {
+    let c = overrust_workshop::sim::compare::compare_relying(&pa, &pb, &worlds, ticks);
+    let code = match &c.difference {
         None => {
             let names: Vec<&str> = worlds.iter().map(|w| w.name).collect();
             println!("same behaviour in {} ({seconds} s each)", names.join(", "));
@@ -473,7 +475,14 @@ fn compare(
             println!("different in `{world}`: {why}");
             ExitCode::FAILURE
         }
+    };
+    // A verdict is only as sure as what the simulator relied on.
+    for (path, r) in [a, b].iter().zip(&c.reliance) {
+        if let Some(line) = r.line(4) {
+            println!("`{}` {line}", path.display());
+        }
     }
+    code
 }
 
 /// What a source file is written in, by its extension.

@@ -1,0 +1,266 @@
+Math	number	Number	const	Y
+Math	abs	Absolute Value	const	Y
+Math	add	Add	const	Y
+Math	subtract	Subtract	const	Y
+Math	multiply	Multiply	const	Y
+Math	divide	Divide	const	Y
+Math	modulo	Modulo	const	Y
+Math	raise_to_power	Raise To Power	const	Y
+Math	sqrt	Square Root	const	Y
+Math	min	Min	const	Y
+Math	max	Max	const	Y
+Math	round_to_integer	Round To Integer	const	Y
+Math	sin_deg	Sine From Degrees	const	Y
+Math	sin_rad	Sine From Radians	const	Y
+Math	cos_deg	Cosine From Degrees	const	Y
+Math	cos_rad	Cosine From Radians	const	Y
+Math	tan_deg	Tangent From Degrees	const	Y
+Math	tan_rad	Tangent From Radians	const	Y
+Math	asin_deg	Arcsine In Degrees	const	Y
+Math	asin_rad	Arcsine In Radians	const	Y
+Math	acos_deg	Arccosine In Degrees	const	Y
+Math	acos_rad	Arccosine In Radians	const	Y
+Math	atan_deg	Arctangent In Degrees	const	Y
+Math	atan_rad	Arctangent In Radians	const	Y
+Math	random_integer	Random Integer		Y
+Math	random_real	Random Real		Y
+Math	random_value_in_array	Random Value In Array		Y
+Math	randomized_array	Randomized Array		Y
+Logic and literals	true	True	const	Y
+Logic and literals	false	False	const	Y
+Logic and literals	null	Null	const	Y
+Logic and literals	and	And	const	Y
+Logic and literals	or	Or	const	Y
+Logic and literals	not	Not	const	Y
+Logic and literals	compare	Compare	const	Y
+Logic and literals	if_then_else	If-Then-Else	const	Y
+Logic and literals	evaluate_once	Evaluate Once		Y
+Logic and literals	update_every_frame	Update Every Frame		Y
+Arrays	array	Array	const, variadic	Y
+Arrays	empty_array	Empty Array	const	Y
+Arrays	append_to_array	Append To Array	const	Y
+Arrays	remove_from_array	Remove From Array	const	Y
+Arrays	array_contains	Array Contains	const	Y
+Arrays	array_slice	Array Slice	const	Y
+Arrays	count_of	Count Of	const	Y
+Arrays	first_of	First Of	const	Y
+Arrays	last_of	Last Of	const	Y
+Arrays	index_of_array_value	Index Of Array Value	const	Y
+Arrays	value_in_array	Value In Array	const	Y
+Arrays	filtered_array	Filtered Array		Y
+Arrays	mapped_array	Mapped Array		Y
+Arrays	sorted_array	Sorted Array		Y
+Arrays	is_true_for_all	Is True For All		Y
+Arrays	is_true_for_any	Is True For Any		Y
+Arrays	current_array_element	Current Array Element	ctx	Y
+Arrays	current_array_index	Current Array Index	ctx	Y
+Vectors and geometry	vector	Vector	const	Y
+Vectors and geometry	up	Up	const	Y
+Vectors and geometry	down	Down	const	Y
+Vectors and geometry	left	Left	const	Y
+Vectors and geometry	right	Right	const	Y
+Vectors and geometry	forward	Forward	const	Y
+Vectors and geometry	backward	Backward	const	Y
+Vectors and geometry	x_component_of	X Component Of	const	Y
+Vectors and geometry	y_component_of	Y Component Of	const	Y
+Vectors and geometry	z_component_of	Z Component Of	const	Y
+Vectors and geometry	vector_towards	Vector Towards	const	Y
+Vectors and geometry	direction_towards	Direction Towards	const	Y
+Vectors and geometry	direction_from_angles	Direction From Angles	const	N
+Vectors and geometry	distance_between	Distance Between	const	Y
+Vectors and geometry	dot_product	Dot Product	const	Y
+Vectors and geometry	cross_product	Cross Product	const	Y
+Vectors and geometry	normalize	Normalize	const	Y
+Vectors and geometry	magnitude_of	Magnitude Of	const	Y
+Vectors and geometry	angle_between_vectors	Angle Between Vectors	const	N
+Vectors and geometry	angle_difference	Angle Difference	const	N
+Vectors and geometry	horizontal_angle_from_direction	Horizontal Angle From Direction	const	N
+Vectors and geometry	vertical_angle_from_direction	Vertical Angle From Direction	const	N
+Vectors and geometry	horizontal_angle_towards	Horizontal Angle Towards		N
+Vectors and geometry	vertical_angle_towards	Vertical Angle Towards		N
+Vectors and geometry	world_vector_of	World Vector Of		N
+Vectors and geometry	local_vector_of	Local Vector Of		N
+Vectors and geometry	nearest_walkable_position	Nearest Walkable Position		N
+Vectors and geometry	ray_cast_hit_position	Ray Cast Hit Position		N
+Vectors and geometry	ray_cast_hit_normal	Ray Cast Hit Normal		N
+Vectors and geometry	ray_cast_hit_player	Ray Cast Hit Player		N
+Vectors and geometry	is_in_line_of_sight	Is In Line of Sight		N
+Vectors and geometry	closest_player_to	Closest Player To		N
+Vectors and geometry	farthest_player_from	Farthest Player From		N
+Vectors and geometry	players_within_radius	Players Within Radius		N
+Vectors and geometry	players_in_view_angle	Players in View Angle		N
+Vectors and geometry	is_in_view_angle	Is In View Angle		N
+Vectors and geometry	player_closest_to_reticle	Player Closest To Reticle		N
+Player position / motion	position_of	Position Of		Y
+Player position / motion	eye_position	Eye Position		N
+Player position / motion	facing_direction_of	Facing Direction Of		N
+Player position / motion	horizontal_facing_angle_of	Horizontal Facing Angle Of		N
+Player position / motion	vertical_facing_angle_of	Vertical Facing Angle Of		N
+Player position / motion	throttle_of	Throttle Of		N
+Player position / motion	velocity_of	Velocity Of		N
+Player position / motion	speed_of	Speed Of		N
+Player position / motion	speed_of_in_direction	Speed Of In Direction		N
+Player position / motion	horizontal_speed_of	Horizontal Speed Of		N
+Player position / motion	vertical_speed_of	Vertical Speed Of		N
+Player position / motion	altitude_of	Altitude Of		N
+Players: selection	event_player	Event Player	ctx	Y
+Players: selection	attacker	Attacker	ctx	Y
+Players: selection	victim	Victim	ctx	Y
+Players: selection	healer	Healer	ctx	Y
+Players: selection	healee	Healee	ctx	Y
+Players: selection	host_player	Host Player		Y
+Players: selection	local_player	Local Player		N
+Players: selection	all_players	All Players		Y
+Players: selection	all_living_players	All Living Players		Y
+Players: selection	all_dead_players	All Dead Players		Y
+Players: selection	all_players_on_objective	All Players On Objective		Y
+Players: selection	all_players_not_on_objective	All Players Not On Objective		Y
+Players: selection	players_on_hero	Players On Hero		Y
+Players: selection	players_in_slot	Players In Slot		Y
+Players: selection	player_carrying_flag	Player Carrying Flag		N
+Players: selection	number_of_players	Number of Players		Y
+Players: selection	number_of_living_players	Number of Living Players		Y
+Players: selection	number_of_dead_players	Number of Dead Players		Y
+Players: selection	number_of_players_on_objective	Number of Players On Objective		Y
+Players: selection	number_of_slots	Number of Slots		N
+Players: selection	number_of_heroes	Number of Heroes		Y
+Players: state	is_alive	Is Alive		Y
+Players: state	is_dead	Is Dead		Y
+Players: state	has_spawned	Has Spawned		Y
+Players: state	is_on_ground	Is On Ground		N
+Players: state	is_in_air	Is In Air		N
+Players: state	is_on_wall	Is On Wall		N
+Players: state	is_standing	Is Standing		N
+Players: state	is_crouching	Is Crouching		N
+Players: state	is_jumping	Is Jumping		N
+Players: state	is_moving	Is Moving		N
+Players: state	is_meleeing	Is Meleeing		N
+Players: state	is_reloading	Is Reloading		N
+Players: state	is_firing_primary	Is Firing Primary		N
+Players: state	is_firing_secondary	Is Firing Secondary		N
+Players: state	is_using_ability_1	Is Using Ability 1		N
+Players: state	is_using_ability_2	Is Using Ability 2		N
+Players: state	is_using_ultimate	Is Using Ultimate		N
+Players: state	is_in_alternate_form	Is In Alternate Form		N
+Players: state	is_button_held	Is Button Held		Y
+Players: state	is_communicating	Is Communicating		N
+Players: state	is_communicating_any	Is Communicating Any		N
+Players: state	is_communicating_any_emote	Is Communicating Any Emote		N
+Players: state	is_communicating_any_spray	Is Communicating Any Spray		N
+Players: state	is_communicating_any_voice_line	Is Communicating Any Voice line		N
+Players: state	is_hero_being_played	Is Hero Being Played		N
+Players: state	is_dummy_bot	Is Dummy Bot		Y
+Players: state	is_duplicating	Is Duplicating		N
+Players: state	hero_being_duplicated	Hero Being Duplicated		N
+Players: state	is_portrait_on_fire	Is Portrait On Fire		N
+Players: state	is_on_objective	Is On Objective		Y
+Players: state	is_in_spawn_room	Is In Spawn Room		Y
+Players: state	has_status	Has Status		N
+Players: state	health	Health		Y
+Players: state	max_health	Max Health		Y
+Players: state	normalized_health	Normalized Health		Y
+Players: state	health_of_type	Health Of Type		N
+Players: state	max_health_of_type	Max Health of Type		N
+Players: state	ultimate_charge_percent	Ultimate Charge Percent		N
+Players: state	ability_cooldown	Ability Cooldown		N
+Players: state	ability_charge	Ability Charge		N
+Players: state	ability_resource	Ability Resource		N
+Players: state	ammo	Ammo		N
+Players: state	max_ammo	Max Ammo		N
+Players: state	weapon	Weapon		N
+Players: state	hero_of	Hero Of		Y
+Players: state	team_of	Team Of		Y
+Players: state	slot_of	Slot Of		Y
+Players: state	score_of	Score Of		Y
+Players: state	allowed_heroes	Allowed Heroes		N
+Players: state	number_of_deaths	Number of Deaths		N
+Players: state	number_of_eliminations	Number of Eliminations		N
+Players: state	number_of_final_blows	Number of Final Blows		N
+Players: state	player_stat	Player Stat		N
+Players: state	player_hero_stat	Player Hero Stat		N
+Event context	event_damage	Event Damage	ctx	Y
+Event context	event_healing	Event Healing	ctx	Y
+Event context	event_was_critical_hit	Event Was Critical Hit	ctx	Y
+Event context	event_was_health_pack	Event Was Health Pack	ctx	Y
+Event context	event_was_environment	Event Was Environment	ctx	Y
+Event context	event_ability	Event Ability	ctx	Y
+Event context	event_direction	Event Direction	ctx	Y
+Created-object handles and counts	last_created_entity	Last Created Entity		Y
+Created-object handles and counts	last_text_id	Last Text ID		Y
+Created-object handles and counts	last_damage_modification_id	Last Damage Modification ID		Y
+Created-object handles and counts	last_healing_modification_id	Last Healing Modification ID		Y
+Created-object handles and counts	last_heal_over_time_id	Last Heal Over Time ID		Y
+Created-object handles and counts	last_damage_over_time_id	Last Damage Over Time ID		Y
+Created-object handles and counts	last_created_health_pool	Last Created Health Pool		Y
+Created-object handles and counts	last_assist_id	Last Assist ID		Y
+Created-object handles and counts	entity_exists	Entity Exists		N
+Created-object handles and counts	entity_count	Entity Count		Y
+Created-object handles and counts	text_count	Text Count		Y
+Created-object handles and counts	damage_modification_count	Damage Modification Count		Y
+Created-object handles and counts	healing_modification_count	Healing Modification Count		Y
+Created-object handles and counts	damage_over_time_count	Damage Over Time Count		N
+Created-object handles and counts	heal_over_time_count	Heal Over Time Count		N
+Created-object handles and counts	assist_count	Assist Count		N
+Variables	global_var	Global Variable		Y
+Variables	player_var	Player Variable		Y
+Strings	custom_string	Custom String	const	Y
+Strings	string	String		Y
+Strings	string_contains	String Contains	const	Y
+Strings	string_length	String Length	const	Y
+Strings	string_slice	String Slice	const	Y
+Strings	string_replace	String Replace	const	Y
+Strings	string_split	String Split	const	Y
+Strings	char_in_string	Char In String	const	Y
+Strings	index_of_string_char	Index Of String Char	const	Y
+Strings	input_binding_string	Input Binding String		N
+Strings	hero_icon_string	Hero Icon String		N
+Strings	ability_icon_string	Ability Icon String		N
+Strings	icon_string	Icon String		N
+Constant wrappers	hero	Hero	const	Y
+Constant wrappers	button	Button	const	Y
+Constant wrappers	map	Map	const	Y
+Constant wrappers	game_mode	Game Mode	const	Y
+Constant wrappers	color	Color	const	Y
+Constant wrappers	team	Team	const	Y
+Constant wrappers	custom_color	Custom Color	const	Y
+Constant wrappers	all_heroes	All Heroes		N
+Constant wrappers	all_tank_heroes	All Tank Heroes		N
+Constant wrappers	all_damage_heroes	All Damage Heroes		N
+Constant wrappers	all_support_heroes	All Support Heroes		N
+Match / game state	current_map	Current Map		N
+Match / game state	current_game_mode	Current Game Mode		N
+Match / game state	is_game_in_progress	Is Game In Progress		Y
+Match / game state	is_in_setup	Is In Setup		N
+Match / game state	is_assembling_heroes	Is Assembling Heroes		N
+Match / game state	is_waiting_for_players	Is Waiting For Players		N
+Match / game state	is_match_complete	Is Match Complete		N
+Match / game state	is_between_rounds	Is Between Rounds		N
+Match / game state	match_round	Match Round		N
+Match / game state	match_time	Match Time		N
+Match / game state	total_time_elapsed	Total Time Elapsed		Y
+Match / game state	server_load	Server Load		N
+Match / game state	server_load_average	Server Load Average		N
+Match / game state	server_load_peak	Server Load Peak		N
+Match / game state	is_team_on_offense	Is Team On Offense		N
+Match / game state	is_team_on_defense	Is Team On Defense		N
+Match / game state	opposite_team_of	Opposite Team Of	const	Y
+Match / game state	team_score	Team Score		Y
+Match / game state	spawn_points	Spawn Points		N
+Objectives	is_control_mode_point_locked	Is Control Mode Point Locked		N
+Objectives	control_mode_scoring_team	Control Mode Scoring Team		N
+Objectives	control_mode_scoring_percentage	Control Mode Scoring Percentage		N
+Objectives	objective_index	Objective Index		N
+Objectives	objective_position	Objective Position		N
+Objectives	is_objective_complete	Is Objective Complete		N
+Objectives	payload_position	Payload Position		N
+Objectives	payload_progress_percentage	Payload Progress Percentage		N
+Objectives	point_capture_percentage	Point Capture Percentage		N
+Objectives	flag_position	Flag Position		N
+Objectives	is_flag_at_base	Is Flag At Base		N
+Objectives	is_flag_being_carried	Is Flag Being Carried		N
+Objectives	is_ctf_mode_in_sudden_death	Is CTF Mode In Sudden Death		N
+Workshop settings (Category / Name must be constant Custom String literals)	workshop_setting_integer	Workshop Setting Integer	literal	Y
+Workshop settings (Category / Name must be constant Custom String literals)	workshop_setting_real	Workshop Setting Real	literal	Y
+Workshop settings (Category / Name must be constant Custom String literals)	workshop_setting_toggle	Workshop Setting Toggle	literal	Y
+Workshop settings (Category / Name must be constant Custom String literals)	workshop_setting_combo	Workshop Setting Combo	literal	Y
+Workshop settings (Category / Name must be constant Custom String literals)	workshop_setting_hero	Workshop Setting Hero	literal	Y

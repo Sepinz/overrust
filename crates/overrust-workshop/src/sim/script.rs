@@ -40,6 +40,8 @@ pub(crate) struct EventData {
     pub other: Option<u8>,
     /// `Event Damage` or `Event Healing`.
     pub amount: f64,
+    /// A death that `Kill` caused (unconfirmed in game, check A1).
+    pub kill: bool,
 }
 
 /// An event an action caused, for the rules of the next tick.
@@ -218,6 +220,7 @@ where
             data: EventData {
                 other: other.and_then(|o| u8::try_from(o).ok()),
                 amount,
+                kill: false,
             },
         });
     }
@@ -255,8 +258,11 @@ where
     /// With no killer, `Attacker` is the victim: the game's `Kill(p, Null)`
     /// gives a `Player Died` whose `Attacker` is not null (check T5,
     /// 2026-12-01).
-    pub(crate) fn died(&mut self, victim: usize, by: Option<usize>) {
+    pub(crate) fn died(&mut self, victim: usize, by: Option<usize>, kill: bool) {
         self.fire("player_died", victim, by.or(Some(victim)), 0.0);
+        if let Some(f) = self.script.queue.last_mut() {
+            f.data.kill = kill;
+        }
         if let Some(a) = by.filter(|&a| a != victim) {
             self.fire("player_dealt_final_blow", a, Some(victim), 0.0);
             self.fire("player_earned_elimination", a, Some(victim), 0.0);
@@ -439,6 +445,8 @@ where
         });
         self.respawn_at.push(None);
         self.died_now.push(false);
+        self.killed.push(false);
+        self.killed_now.push(false);
         self.death_pending.push(false);
         self.pvars.push(Vec::new());
         let s = &mut self.script;
