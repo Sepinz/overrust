@@ -666,20 +666,24 @@ where
                 let o = self.arg(args, 1, ev);
                 let r = self.arg(args, 2, ev);
                 let (a, b) = (l.to_num(), r.to_num());
-                if matches!(o, Value::Enum(_, 0 | 1))
-                    && l.is_numeric()
-                    && r.is_numeric()
-                    && super::fidelity::near_equal(a, b)
-                {
-                    self.rely(super::fidelity::EQ_TOLERANCE.dep());
+                if matches!(o, Value::Enum(_, 2..=5)) {
+                    // Exact: whether the game's tolerance applies to `<` is
+                    // not measured (X9).
+                    if super::fidelity::near_equal(a, b) {
+                        self.rely(super::fidelity::ORDER_TOLERANCE.dep());
+                    }
+                    return Value::Bool(match o {
+                        Value::Enum(_, 2) => a < b,
+                        Value::Enum(_, 3) => a <= b,
+                        Value::Enum(_, 4) => a > b,
+                        _ => a >= b,
+                    });
                 }
-                Value::Bool(match o {
-                    Value::Enum(_, 1) => !l.loose_eq(&r),
-                    Value::Enum(_, 2) => a < b,
-                    Value::Enum(_, 3) => a <= b,
-                    Value::Enum(_, 4) => a > b,
-                    Value::Enum(_, 5) => a >= b,
-                    _ => l.loose_eq(&r),
+                let eq = self.eq_rely(&l, &r);
+                Value::Bool(if matches!(o, Value::Enum(_, 1)) {
+                    !eq
+                } else {
+                    eq
                 })
             }
             Op::IfThenElse => {
@@ -706,12 +710,16 @@ where
                 let a = self.arg(args, 0, ev);
                 let b = self.arg(args, 1, ev);
                 self.count_class(Class::ArrayElement, a.items().len() as u64);
-                remove(&a, &b)
+                let (out, banded) = remove(&a, &b);
+                if banded {
+                    self.rely(super::fidelity::EQ_TOLERANCE.dep());
+                }
+                out
             }
             Op::Contains => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
-                let found = a.iter().position(|x| x.loose_eq(&v));
+                let found = a.iter().position(|x| self.eq_rely(x, &v));
                 self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
                 Value::Bool(found.is_some())
             }
@@ -740,7 +748,7 @@ where
             Op::IndexOf => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
-                let found = a.iter().position(|x| x.loose_eq(&v));
+                let found = a.iter().position(|x| self.eq_rely(x, &v));
                 self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
                 Value::num(found.map_or(-1.0, |i| i as f64))
             }
@@ -1100,19 +1108,27 @@ pub(crate) fn append(a: &Value, b: &Value) -> Value {
 }
 
 /// `Remove From Array`: removes every element equal to the value, or to
-/// any element of an array value.
-pub(crate) fn remove(a: &Value, b: &Value) -> Value {
+/// any element of an array value; and whether a verdict rested on the
+/// `==` band.
+pub(crate) fn remove(a: &Value, b: &Value) -> (Value, bool) {
     let drop = match b {
         Value::Array(x) => x.as_ref().clone(),
         x => vec![x.clone()],
     };
+    let mut banded = false;
     let out = a
         .items()
         .iter()
-        .filter(|x| !drop.iter().any(|d| d.loose_eq(x)))
+        .filter(|x| {
+            !drop.iter().any(|d| {
+                let (eq, b) = d.eq_banded(x);
+                banded |= b;
+                eq
+            })
+        })
         .cloned()
         .collect();
-    Value::array(out)
+    (Value::array(out), banded)
 }
 
 #[cfg(test)]
@@ -1140,7 +1156,7 @@ mod tests {
     #[test]
     fn array_helpers() {
         let a = Value::array(vec![Value::Num(1.0), Value::Num(2.0), Value::Num(1.0)]);
-        assert_eq!(remove(&a, &Value::Num(1.0)).to_string(), "{2}");
+        assert_eq!(remove(&a, &Value::Num(1.0)).0.to_string(), "{2}");
         assert_eq!(
             append(&a, &Value::array(vec![Value::Num(4.0)])).to_string(),
             "{1, 2, 1, 4}"

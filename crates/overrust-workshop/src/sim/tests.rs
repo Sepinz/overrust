@@ -433,6 +433,56 @@ fn near_equal_numbers_rely_on_the_tolerance() {
 }
 
 #[test]
+fn equality_holds_check_a16() {
+    // Measured in game 2026-12-01 (check A16), from variables so nothing
+    // folds: `1 + 0.00001 == 1` is True, though the two are different
+    // 32-bit numbers. The others are equal 32-bit numbers.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.c = 0.00001;
+            Global.a = Array(0.5 / 0.7 == 0.71428573, 16777216 + 1 == 16777216, 1 + Global.c == 1);
+            Global.b = Array(1 + Global.c != 1, 1 == 1.0005);
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{True, True, True}");
+    assert_eq!(global(&o, "b"), "{False, False}");
+    // The band is an assumption until X9 measures it: each comparison in
+    // it is reported.
+    assert_eq!(relied(&o), ["num.eq-tolerance"]);
+    assert_eq!(o.reliance.items[0].count, 3);
+}
+
+#[test]
+fn array_searches_and_vectors_use_the_same_equality() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.c = 0.00001;
+            Global.a = Array(Array Contains(Array(3, 1), 1 + Global.c), Index Of Array Value(Array(3, 1), 1 + Global.c));
+            Global.b = Array(Vector(1, 0, 0) == Vector(1 + Global.c, 0, 0), Remove From Array(Array(1, 2), 1 + Global.c));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{True, 1}");
+    assert_eq!(global(&o, "b"), "{True, {2}}");
+    assert_eq!(relied(&o), ["num.eq-tolerance"]);
+    assert_eq!(o.reliance.items[0].count, 4);
+}
+
+#[test]
+fn ordered_comparisons_in_the_band_are_reported() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.c = 0.00001;
+            Global.a = Array(1 < 1 + Global.c, 1 + Global.c <= 1, 1 < 2);
+        } }"#,
+    ));
+    // Exact, as the simulator does not know whether the game's tolerance
+    // applies to `<` (X9 asks).
+    assert_eq!(global(&o, "a"), "{True, False, True}");
+    assert_eq!(relied(&o), ["num.order-tolerance"]);
+    assert_eq!(o.reliance.items[0].count, 2);
+}
+
+#[test]
 fn unchecked_array_indices_are_reported() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {

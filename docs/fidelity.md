@@ -21,7 +21,8 @@ behaviour is not reported.
 
 | Identifier | Evidence | What the simulator does | Basis |
 |---|---|---|---|
-| `num.eq-tolerance` | contradicted | `==` compared two numbers that differ by less than 0.1% as different; the game's `==` has a tolerance of unknown size | check A16 (tolerance seen); size pending (X9) |
+| `num.eq-tolerance` | unknown | `==` compared two numbers less than 0.1% apart, judged equal within 1/65536 of the larger (at least 1): the smallest band that holds check A16 | check A16: `1 + 0.00001 == 1` holds in game; the band's size and form are pending (X9) |
+| `num.order-tolerance` | unknown | `<`, `<=`, `>` or `>=` compared two numbers less than 0.1% apart exactly, without the `==` band | not checked in game (X9 asks `1 < 1 + 0.0001`) |
 | `array.set-past-end` | unknown | a write past an array's end filled the gap with 0 | not checked in game |
 | `array.negative-index` | unknown | a negative index read 0, or a write at a negative index did nothing | not checked in game (reads out of range are 0: check A6) |
 | `array.fractional-index` | unknown | a fractional index was rounded down | not checked in game |

@@ -44,7 +44,7 @@ source, and value and action coverage: `values_cov.tsv`,
     The game closes a server on work inside one tick, a different
     criterion.
 * **Numbers:** f64 arithmetic rounded to f32 after each operation, and
-  `==` is exact. The game's `==` has a tolerance (A16) of unknown size
+  `==` was exact. The game's `==` has a tolerance (A16) of unknown size
   (X9 pending).
 * **Load:** work is counted by class, but no prices file exists. The
   2026-12-01 calibration gave negative prices, because the model is a
@@ -131,9 +131,13 @@ pre-package outcome, byte for byte.
 ### S2. Numerics and pure values
 
 * **`==` tolerance.** Model the game's tolerance once X9 measures it.
-  Until then, comparisons of numbers that differ by less than the
-  plausible band (relative 1e-4) are recorded as `num.eq-band`.
-  `--fidelity strict` fails them.
+  Until then (done 2026-12-03), `==` holds numbers within 1/65536 of the
+  larger (at least 1) equal, the smallest power-of-two band that agrees
+  with A16, everywhere the game compares by `==` (Compare, vectors,
+  `Array Contains`, `Index Of Array Value`, `Remove From Array`).
+  Comparisons of numbers less than 0.1% apart are recorded as
+  `num.eq-tolerance` (unknown), and `<`, `<=`, `>`, `>=` in that band as
+  `num.order-tolerance`. `--fidelity strict` fails them.
 * **f32 per operation.** Audit every operation for f64 intermediates.
   The game computes in f32; double-rounding cases are flagged.
 * **Exact pure values.** Compute the oracle values that are pure functions

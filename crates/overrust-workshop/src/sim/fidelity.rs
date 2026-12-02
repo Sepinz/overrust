@@ -97,9 +97,12 @@ macro_rules! registry {
 }
 
 registry! {
-    EQ_TOLERANCE = "num.eq-tolerance", Contradicted,
-        "check A16 (tolerance seen); size pending (X9)",
-        "`==` compared two numbers that differ by less than 0.1% as different; the game's `==` has a tolerance of unknown size";
+    EQ_TOLERANCE = "num.eq-tolerance", Unknown,
+        "check A16: `1 + 0.00001 == 1` holds in game; the band's size and form are pending (X9)",
+        "`==` compared two numbers less than 0.1% apart, judged equal within 1/65536 of the larger (at least 1): the smallest band that holds check A16";
+    ORDER_TOLERANCE = "num.order-tolerance", Unknown,
+        "not checked in game (X9 asks `1 < 1 + 0.0001`)",
+        "`<`, `<=`, `>` or `>=` compared two numbers less than 0.1% apart exactly, without the `==` band";
     ARRAY_SET_PAST_END = "array.set-past-end", Unknown,
         "not checked in game",
         "a write past an array's end filled the gap with 0";
@@ -591,13 +594,14 @@ mod tests {
         let facing = c.value_by_ident("facing_direction_of").unwrap();
         l.record(Dep::Oracle(facing), 5, Src::NONE);
         l.record(Dep::Oracle(facing), 9, Src::NONE);
-        l.record(EQ_TOLERANCE.dep(), 7, Src::NONE);
+        let health = c.action_by_ident("set_player_health").unwrap();
+        l.record(Dep::Ignored(health), 7, Src::NONE);
         let r = l.reliance();
         let ids: Vec<String> = r.items.iter().map(Relied::id).collect();
         assert_eq!(
             ids,
             [
-                "num.eq-tolerance",
+                "ignored:set_player_health",
                 "oracle:facing_direction_of",
                 "world.respawn-time"
             ]
@@ -607,7 +611,7 @@ mod tests {
         assert_eq!(r.counts(), (1, 1, 1));
         assert_eq!(
             r.line(4).unwrap(),
-            "rests on 1 contradicted (num.eq-tolerance); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
+            "rests on 1 contradicted (ignored:set_player_health); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
         );
     }
 

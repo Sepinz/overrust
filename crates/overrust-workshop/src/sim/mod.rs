@@ -1633,6 +1633,16 @@ where
         self.ledger.record(d, self.tick, at);
     }
 
+    /// The game's `==` on two values, recording a verdict that rested on
+    /// the unmeasured band (`fidelity::EQ_TOLERANCE`).
+    pub(crate) fn eq_rely(&mut self, a: &Value, b: &Value) -> bool {
+        let (eq, banded) = a.eq_banded(b);
+        if banded {
+            self.rely(fidelity::EQ_TOLERANCE.dep());
+        }
+        eq
+    }
+
     /// The origin of the instruction running (or that ran last).
     pub(crate) fn here(&self) -> Src {
         self.srcs
