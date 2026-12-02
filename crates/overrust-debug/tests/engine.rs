@@ -808,3 +808,78 @@ fn a_local_array_of_structs_lists_its_elements() {
     let first = d.children(&elems[0]);
     assert_eq!(named(&first, "radius").value, "5");
 }
+
+const POOLED: &str = "\
+global out: Number = 0;
+
+#[subroutine(global)]
+fn inner(y: Number) {
+    out += y;
+}
+
+#[subroutine(global)]
+fn outer(x: Number) {
+    out += x;
+    inner(out + 100);
+}
+
+#[test]
+fn pooled() {
+    outer(1);
+    outer(2);
+    assert_eq(out, 308);
+}
+";
+
+/// The locals of frame `index` (0 is the innermost) as `name = value`.
+fn frame_locals(d: &Driver, thread: u32, index: usize) -> Vec<(String, String)> {
+    let Reply::Stack(frames) = d.s.query(Query::Stack { thread }) else {
+        panic!()
+    };
+    let Reply::Scopes(scopes) = d.s.query(Query::Scopes {
+        frame: frames[index].id,
+    }) else {
+        panic!()
+    };
+    let sc = scopes.iter().find(|s| s.name == "Locals").expect("Locals");
+    match d.s.query(Query::Variables {
+        reference: sc.reference,
+    }) {
+        Reply::Variables(v) => v.into_iter().map(|v| (v.name, v.value)).collect(),
+        r => panic!("{r:?}"),
+    }
+}
+
+#[test]
+fn a_callers_parameter_never_shows_a_pooled_callees_value() {
+    // Neither subroutine waits, so their parameter slots are pooled:
+    // `x` is dead before the call, and `inner`'s `y` reuses its slot. Paused in `inner`, `outer`'s frame must show `x` as it
+    // was, or as not live, never `y`'s value.
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("pooled")
+        };
+        let mut d = start(POOLED, target, &[5]);
+        for (x, y) in [(1, 101), (2, 204)] {
+            let s = d.stop().unwrap_or_else(|| panic!("a stop for x = {x}"));
+            let stack = d.stack(s.thread);
+            assert_eq!(stack[0].0, "inner", "{stack:?}");
+            assert_eq!(stack[1].0, "outer", "{stack:?}");
+            let inner = frame_locals(&d, s.thread, 0);
+            assert!(
+                inner.contains(&("y".to_string(), y.to_string())),
+                "{inner:?}"
+            );
+            let outer = frame_locals(&d, s.thread, 1);
+            let shown = outer.iter().find(|(n, _)| n == "x").map(|(_, v)| v.clone());
+            assert!(
+                shown
+                    .as_deref()
+                    .is_none_or(|v| v == x.to_string() || v.contains("not live")),
+                "optimize {optimize}: `x` shows {shown:?} (y = {y}): {outer:?}"
+            );
+            d.s.resume(Resume::Continue);
+        }
+    }
+}

@@ -322,7 +322,9 @@ with honest intervals.
   numeric and array and string edge cases, hero health table, kill death
   event (A1/F6), T3/T5/T9/T14 re-run, effect/beam/icon cap, re-evaluated
   HUD values (G2), rule order of Each Player against global rules (A23),
-  W0914. About 40 minutes.
+  W0914, and a re-run of `verify/calls.ow` and `verify/audit.ow`, which
+  A1 regenerated (calls to subroutines that never wait are no longer
+  yields; their parameter slots are pooled). About 45 minutes.
 * **Load sitting 2** (optional second half of the same day, about an
   hour): the S7 factorial design and the array operation costs.
 * Later sittings follow S4 to S6 (movement, statuses, reevaluation
