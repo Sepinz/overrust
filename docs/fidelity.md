@@ -23,6 +23,11 @@ behaviour is not reported.
 |---|---|---|---|
 | `num.eq-tolerance` | unknown | `==` compared two numbers less than 0.1% apart, judged equal within 1/65536 of the larger (at least 1): the smallest band that holds check A16 | check A16: `1 + 0.00001 == 1` holds in game; the band's size and form are pending (X9) |
 | `num.order-tolerance` | unknown | `<`, `<=`, `>` or `>=` compared two numbers less than 0.1% apart exactly, without the `==` band | not checked in game (X9 asks `1 < 1 + 0.0001`) |
+| `num.modulo-negative-divisor` | unknown | a modulo by a negative number took the sign of the dividend (truncated) | check I1 measured `-7 % 3` (-1, truncated); a negative divisor is not checked |
+| `num.zero-to-zero` | unknown | `Raise To Power(0, 0)` gave 1 | not checked in game (check A17 covered negative bases and 0 to a negative power) |
+| `num.overflow` | unknown | a result beyond the 32-bit range (about 3.4e38) became 0 | not checked in game |
+| `num.trig-domain` | unknown | an arcsine or arccosine of a number outside [-1, 1] was taken of -1 or 1 | not checked in game |
+| `num.coercion` | unknown | a vector, array, player, string or unknown value was used as a number (a vector's X, an array's first element, a player's slot + 1, a string 0) | null, numbers and booleans as numbers are measured (checks A2, A11); other types are not |
 | `array.set-past-end` | unknown | a write past an array's end filled the gap with 0 | not checked in game |
 | `array.negative-index` | unknown | a negative index read 0, or a write at a negative index did nothing | not checked in game (reads out of range are 0: check A6) |
 | `array.fractional-index` | unknown | a fractional index was rounded down | not checked in game |

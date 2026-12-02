@@ -103,6 +103,21 @@ registry! {
     ORDER_TOLERANCE = "num.order-tolerance", Unknown,
         "not checked in game (X9 asks `1 < 1 + 0.0001`)",
         "`<`, `<=`, `>` or `>=` compared two numbers less than 0.1% apart exactly, without the `==` band";
+    MOD_NEGATIVE_DIVISOR = "num.modulo-negative-divisor", Unknown,
+        "check I1 measured `-7 % 3` (-1, truncated); a negative divisor is not checked",
+        "a modulo by a negative number took the sign of the dividend (truncated)";
+    ZERO_TO_ZERO = "num.zero-to-zero", Unknown,
+        "not checked in game (check A17 covered negative bases and 0 to a negative power)",
+        "`Raise To Power(0, 0)` gave 1";
+    OVERFLOW = "num.overflow", Unknown,
+        "not checked in game",
+        "a result beyond the 32-bit range (about 3.4e38) became 0";
+    TRIG_DOMAIN = "num.trig-domain", Unknown,
+        "not checked in game",
+        "an arcsine or arccosine of a number outside [-1, 1] was taken of -1 or 1";
+    NUM_COERCION = "num.coercion", Unknown,
+        "null, numbers and booleans as numbers are measured (checks A2, A11); other types are not",
+        "a vector, array, player, string or unknown value was used as a number (a vector's X, an array's first element, a player's slot + 1, a string 0)";
     ARRAY_SET_PAST_END = "array.set-past-end", Unknown,
         "not checked in game",
         "a write past an array's end filled the gap with 0";
