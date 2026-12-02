@@ -5,7 +5,7 @@
 
 Compiles every crates/overrust-compiler/tests/cases/*.ovr that compiles, every generated
 workload in bench/gen and bench/modes/koth/koth.ovr, then compares the element / rule /
-condition / action totals. Exits 1 on any mismatch.
+condition / action totals (disabled items included, as `overrust stats` counts them). Exits 1 on any mismatch.
 """
 from __future__ import annotations
 
@@ -46,8 +46,10 @@ def main() -> int:
             theirs = {k: int(re.search(rf"^{k}\s+(\d+)", s, re.M).group(1))
                       for k in ("elements", "rules", "conditions", "actions")}
             st = wsstats.analyse_file(out)
-            ours = {"elements": st.elements, "rules": st.rules, "conditions": st.conditions,
-                    "actions": st.actions}
+            # `overrust stats` counts disabled rules, conditions and actions in
+            # its totals; wsstats keeps them apart, so compare its all_* totals.
+            ours = {"elements": st.elements, "rules": st.all_rules,
+                    "conditions": st.all_conditions, "actions": st.all_actions}
             ok = ours == theirs
             bad += not ok
             print(f"{'ok ' if ok else 'BAD'}   {f.relative_to(ROOT)}  stats={theirs}  wsstats={ours}")
