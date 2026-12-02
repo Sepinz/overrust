@@ -41,14 +41,33 @@ use overrust_workshop::sim::compare::difference;
 use overrust_workshop::sim::scenario::ScenarioSet;
 use overrust_workshop::sim::{Config, Outcome, simulate};
 
-/// The outcome without the compiler's own locals (`__i`, `__iter`, ...).
-fn run(p: &Program, cfg: &Config) -> Outcome {
+/// The outcome with only the variables the program declares: the
+/// compiler's own (`__i`, a pooled subroutine result such as `f_ret`) are
+/// scratch shared with other values, and differ between builds.
+fn run(p: &Program, cfg: &Config, declared: &[String]) -> Outcome {
     let mut o = simulate(p, cfg);
-    o.globals.retain(|(n, _)| !n.starts_with("__"));
+    o.globals.retain(|(n, _)| declared.contains(n));
     for vars in &mut o.players {
-        vars.retain(|(n, _)| !n.starts_with("__"));
+        vars.retain(|(n, _)| declared.contains(n));
     }
     o
+}
+
+/// The names of the `global` and `player` variables `text` declares.
+fn declared(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| {
+            let rest = l
+                .trim_start()
+                .strip_prefix("global ")
+                .or_else(|| l.trim_start().strip_prefix("player "))?;
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect();
+            (!name.is_empty()).then_some(name)
+        })
+        .collect()
 }
 
 struct Rng(u64);
@@ -1064,7 +1083,8 @@ fn differs(text: &str) -> Option<String> {
         Err(e) => return Some(format!("the reference does not compile: {e}")),
     };
     let worlds = worlds();
-    let expected: Vec<_> = worlds.iter().map(|(_, c)| run(&want, c)).collect();
+    let names = declared(text);
+    let expected: Vec<_> = worlds.iter().map(|(_, c)| run(&want, c, &names)).collect();
     if let Some(((name, _), _)) = worlds
         .iter()
         .zip(&expected)
@@ -1079,7 +1099,7 @@ fn differs(text: &str) -> Option<String> {
             Err(e) => return Some(format!("{label}: does not compile: {e}")),
         };
         for ((name, cfg), exp) in worlds.iter().zip(&expected) {
-            if let Some(d) = difference(exp, &run(&got, cfg)) {
+            if let Some(d) = difference(exp, &run(&got, cfg, &names)) {
                 return Some(format!("{label}, world {name}: {d}"));
             }
         }

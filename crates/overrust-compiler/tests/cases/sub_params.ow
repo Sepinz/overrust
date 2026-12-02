@@ -2,12 +2,13 @@ variables
 {
 	global:
 		0: total
-		1: s__scaled
-		2: plus_a
-		3: plus_b
-		4: plus_ret
-		5: scaled_x
-		6: scaled_ret
+		1: _tmp0
+		2: scaled_x
+		3: scaled_ret
+		4: s
+		5: plus_a
+		6: plus_b
+		7: plus_ret
 
 	player:
 		0: score
@@ -34,20 +35,20 @@ rule("Calls")
 		Global.plus_a = 1;
 		Global.plus_b = 2;
 		Call Subroutine(plus);
-		Global.s__scaled = Global.plus_ret;
+		Global.s = Global.plus_ret;
 		Global.plus_a = 3;
 		Global.plus_b = 4;
 		Call Subroutine(plus);
-		Global.plus_a = Global.s__scaled;
+		Global.plus_a = Global.s;
 		Global.plus_b = Global.plus_ret;
 		Call Subroutine(plus);
 		Global.total = Global.plus_ret;
 		Global.scaled_x = Global.total;
 		Call Subroutine(scaled);
-		Global.s__scaled = Global.scaled_ret;
+		Global._tmp0 = Global.scaled_ret;
 		Global.scaled_x = 2;
 		Call Subroutine(scaled);
-		Global.total += Global.s__scaled + Global.scaled_ret;
+		Global.total += Global._tmp0 + Global.scaled_ret;
 		Call Subroutine(ignore);
 	}
 }
