@@ -359,7 +359,9 @@ impl Pass<'_> {
     /// `callee`. Each callee's slots are kept clear of its caller's locals,
     /// not of another callee's: in `pair(x, f())`, `pair`'s parameters may
     /// share a slot with `f`'s result, so the result must not be read
-    /// after one of them is written.
+    /// after one of them is written. Checked only for the statements
+    /// passed over, not the one receiving the read: an action evaluates
+    /// its arguments before it writes.
     fn writes_other_param(&self, b: &Builder, s: &Stmt, callee: u32) -> bool {
         let Some(x) = assigned_local(b, s).and_then(|x| self.locals.get(x)) else {
             return false;
@@ -421,7 +423,10 @@ impl Pass<'_> {
         }
         let pooled = self.pooled_result(l, &reads);
         for s in &mut stmts[i + 1..] {
-            if pooled.is_some_and(|c| self.writes_other_param(b, s, c)) {
+            // The receiving statement reads its arguments before it writes,
+            // so only the statements passed over can clobber the result.
+            let receiving = receives(b, s, &read).is_some();
+            if !receiving && pooled.is_some_and(|c| self.writes_other_param(b, s, c)) {
                 return false;
             }
             match receives(b, s, &read) {

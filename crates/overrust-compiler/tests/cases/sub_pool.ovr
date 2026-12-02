@@ -1,0 +1,75 @@
+//! Helper subroutines that never wait (A1): a call to one is not a yield,
+//! so each rule's locals stay ephemeral across it, and the helpers'
+//! parameters and results share the temporary pool instead of holding a
+//! variable each. rc.1 used 45 global variables here; A1 uses 12.
+global seed: Number = 0;
+global out: Array<Number> = [];
+
+#[subroutine(global)]
+fn mix(x: Number) -> Number { x * 31 + 3 }
+#[subroutine(global)]
+fn clamp01(x: Number) -> Number { min(max(x, 0), 1) }
+#[subroutine(global)]
+fn lerp(a: Number, b: Number, t: Number) -> Number { a + (b - a) * t }
+#[subroutine(global)]
+fn dist2(ax: Number, ay: Number, bx: Number, by: Number) -> Number { (ax - bx) * (ax - bx) + (ay - by) * (ay - by) }
+
+rule "worker 0" {
+    let a = seed + 0;
+    let b = mix(a);
+    let c = clamp01(b / 1000);
+    let d = lerp(a, b, c);
+    let e = dist2(a, b, c, d);
+    let f = mix(e) + a + b;
+    out.push(a + b + c + d + e + f);
+}
+
+rule "worker 1" {
+    let a = seed + 1;
+    let b = mix(a);
+    let c = clamp01(b / 1000);
+    let d = lerp(a, b, c);
+    let e = dist2(a, b, c, d);
+    let f = mix(e) + a + b;
+    out.push(a + b + c + d + e + f);
+}
+
+rule "worker 2" {
+    let a = seed + 2;
+    let b = mix(a);
+    let c = clamp01(b / 1000);
+    let d = lerp(a, b, c);
+    let e = dist2(a, b, c, d);
+    let f = mix(e) + a + b;
+    out.push(a + b + c + d + e + f);
+}
+
+rule "worker 3" {
+    let a = seed + 3;
+    let b = mix(a);
+    let c = clamp01(b / 1000);
+    let d = lerp(a, b, c);
+    let e = dist2(a, b, c, d);
+    let f = mix(e) + a + b;
+    out.push(a + b + c + d + e + f);
+}
+
+rule "worker 4" {
+    let a = seed + 4;
+    let b = mix(a);
+    let c = clamp01(b / 1000);
+    let d = lerp(a, b, c);
+    let e = dist2(a, b, c, d);
+    let f = mix(e) + a + b;
+    out.push(a + b + c + d + e + f);
+}
+
+rule "worker 5" {
+    let a = seed + 5;
+    let b = mix(a);
+    let c = clamp01(b / 1000);
+    let d = lerp(a, b, c);
+    let e = dist2(a, b, c, d);
+    let f = mix(e) + a + b;
+    out.push(a + b + c + d + e + f);
+}

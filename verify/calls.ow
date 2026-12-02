@@ -28,20 +28,19 @@ variables
 		10: after_inner
 		11: _tmp0
 		12: outer_ret
-		13: _tmp2
-		14: inner_x
-		15: inner_ret
-		16: detail
-		17: detail_2
-		18: detail_3
-		19: detail_4
-		20: detail_5
-		21: t0
-		22: slow_sum_a
-		23: slow_sum_ret
-		24: descend_n
-		25: hold_x
-		26: hold_ret
+		13: inner_x
+		14: inner_ret
+		15: detail
+		16: detail_2
+		17: detail_3
+		18: detail_4
+		19: detail_5
+		20: t0
+		21: slow_sum_a
+		22: slow_sum_ret
+		23: descend_n
+		24: hold_x
+		25: hold_ret
 }
 
 subroutines
@@ -206,9 +205,8 @@ rule("outer")
 	{
 		Global.inner_x = 4;
 		Call Subroutine(inner);
-		Global._tmp2 = Global.inner_ret;
 		Global.after_inner += 1;
-		Global.outer_ret = Global._tmp2 * 10;
+		Global.outer_ret = Global.inner_ret * 10;
 	}
 }
 
