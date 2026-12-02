@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="270" viewBox="0 0 860 270" role="img" aria-labelledby="t d">
+<title id="t">Compiling a 1,000-rule program</title>
+<desc id="d">Median wall time of one command-line compile: OverRust 30.5 ms, WrightKit 140.8 ms, OverPy 369.1 ms, OSTW 992.2 ms. Peak memory: OverRust 17.0 MB, WrightKit 65.9 MB, OverPy 172.1 MB, OSTW 161.2 MB.</desc>
+<rect width="860" height="270" rx="12" fill="#ffffff"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+<text x="28" y="44" font-size="15" font-weight="600" fill="#1f2328">Time to compile</text>
+<text x="28" y="63" font-size="12.5" fill="#59636e">one command-line run, median ms · lower is better</text>
+<line x1="112" y1="70" x2="112" y2="222" stroke="#d1d9e0" stroke-width="1"/>
+<path d="M112 78h3.7a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-3.7z" fill="#d9600f"/>
+<text x="102" y="93.5" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">OverRust</text>
+<text x="127.7" y="93.5" font-size="13" font-weight="600" fill="#1f2328">30.5 ms</text>
+<path d="M112 116h31.5a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-31.5z" fill="#8b8f98"/>
+<text x="102" y="131.5" font-size="13" text-anchor="end" font-weight="400" fill="#1f2328">WrightKit</text>
+<text x="155.5" y="131.5" font-size="13" font-weight="400" fill="#59636e">140.8 ms</text>
+<path d="M112 154h89.0a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-89.0z" fill="#8b8f98"/>
+<text x="102" y="169.5" font-size="13" text-anchor="end" font-weight="400" fill="#1f2328">OverPy</text>
+<text x="213.0" y="169.5" font-size="13" font-weight="400" fill="#59636e">369.1 ms</text>
+<path d="M112 192h246.0a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-246.0z" fill="#8b8f98"/>
+<text x="102" y="207.5" font-size="13" text-anchor="end" font-weight="400" fill="#1f2328">OSTW</text>
+<text x="370.0" y="207.5" font-size="13" font-weight="400" fill="#59636e">992.2 ms</text>
+<text x="452" y="44" font-size="15" font-weight="600" fill="#1f2328">Peak memory</text>
+<text x="452" y="63" font-size="12.5" fill="#59636e">working set, MB · lower is better</text>
+<line x1="536" y1="70" x2="536" y2="222" stroke="#d1d9e0" stroke-width="1"/>
+<path d="M536 78h20.7a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-20.7z" fill="#d9600f"/>
+<text x="526" y="93.5" font-size="13" text-anchor="end" font-weight="600" fill="#1f2328">OverRust</text>
+<text x="568.7" y="93.5" font-size="13" font-weight="600" fill="#1f2328">17.0 MB</text>
+<path d="M536 116h91.7a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-91.7z" fill="#8b8f98"/>
+<text x="526" y="131.5" font-size="13" text-anchor="end" font-weight="400" fill="#1f2328">WrightKit</text>
+<text x="639.7" y="131.5" font-size="13" font-weight="400" fill="#59636e">65.9 MB</text>
+<path d="M536 154h246.0a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-246.0z" fill="#8b8f98"/>
+<text x="526" y="169.5" font-size="13" text-anchor="end" font-weight="400" fill="#1f2328">OverPy</text>
+<text x="794.0" y="169.5" font-size="13" font-weight="400" fill="#59636e">172.1 MB</text>
+<path d="M536 192h230.2a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-230.2z" fill="#8b8f98"/>
+<text x="526" y="207.5" font-size="13" text-anchor="end" font-weight="400" fill="#1f2328">OSTW</text>
+<text x="778.2" y="207.5" font-size="13" font-weight="400" fill="#59636e">161.2 MB</text>
+<text x="28" y="248" font-size="11.5" fill="#59636e">1,000-rule generated workload · Windows 11, i5-13600KF · OverRust 1.0.0-rc.1, OverPy 9.7.21, WrightKit 0.50.0, OSTW 3.5.0 · 2026-12-02</text>
+</g>
+</svg>
