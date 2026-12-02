@@ -433,12 +433,17 @@ fn compare(
     scenarios: overrust_workshop::sim::scenario::ScenarioSet,
     no_opt: bool,
 ) -> ExitCode {
-    let read = |p: &std::path::Path| -> Result<overrust_workshop::Program, String> {
+    type Declared = Option<Vec<(overrust_workshop::VarScope, String)>>;
+    let read = |p: &std::path::Path| -> Result<(overrust_workshop::Program, Declared), String> {
         // Workshop text is run as it is: optimising it first would hide
         // the optimiser's own mistakes from the comparison. Source files
-        // run as they would ship (optimised) unless `--no-opt`.
+        // run as they would ship (optimised) unless `--no-opt`. OverRust
+        // source says which variables it declares: only those are state
+        // (a parameter or pooled slot ends as whatever the build left).
+        let lang = Language::of(p);
         let opts = Options {
-            optimize: !no_opt && Language::of(p) != Language::Workshop,
+            optimize: !no_opt && lang != Language::Workshop,
+            debug_info: lang == Language::OverRust,
             ..Options::default()
         };
         let (c, sm) = compile_file(p, opts, project::Flags::default())?;
@@ -451,9 +456,13 @@ fn compare(
             return Err(format!("`{}` does not compile", p.display()));
         };
         let mut d = overrust_syntax::Diagnostics::new();
-        Ok(overrust_workshop::parse_workshop(&out, 0, &mut d))
+        let declared = c
+            .debug
+            .filter(|_| lang == Language::OverRust)
+            .map(|i| i.state);
+        Ok((overrust_workshop::parse_workshop(&out, 0, &mut d), declared))
     };
-    let (pa, pb) = match (read(a), read(b)) {
+    let ((pa, da), (pb, db)) = match (read(a), read(b)) {
         (Ok(x), Ok(y)) => (x, y),
         (Err(e), _) | (_, Err(e)) => {
             eprintln!("error: {e}");
@@ -464,7 +473,8 @@ fn compare(
         .round()
         .clamp(1.0, 1e7) as u32;
     let worlds = scenarios.list();
-    let c = overrust_workshop::sim::compare::compare_relying(&pa, &pb, &worlds, ticks);
+    let declared = [da.as_deref(), db.as_deref()];
+    let c = overrust_workshop::sim::compare::compare_declared(&pa, &pb, declared, &worlds, ticks);
     let code = match &c.difference {
         None => {
             let names: Vec<&str> = worlds.iter().map(|w| w.name).collect();

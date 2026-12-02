@@ -344,7 +344,9 @@ overrust compare <FILE> <FILE> [OPTIONS]
 
 Runs two programs (in any of the input languages) in the simulator and
 reports the first difference in what they do. Workshop text runs as it
-is; source files are optimised unless `--no-opt`.
+is; source files are optimised unless `--no-opt`. At the end, the
+variables of an OverRust source are compared only if it declares them:
+a parameter or other compiler slot is not behaviour.
 
 OPTIONS:
     --seconds <N>         How long each scenario runs (default 10)
