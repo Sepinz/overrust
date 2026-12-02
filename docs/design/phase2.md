@@ -92,6 +92,15 @@ lowering of places, calls and slots.
    assigned before any read starts a new range, and a loop extends a
    range only when the local is read before it is written in the loop.
    E0500 names the locals and rules that hold the variables.
+
+   _Status (2026-12-03):_ E0500 now names the bodies and locals
+   (`docs/qualification/phase2-A2.md`). The other two parts are deferred
+   until a measurement shows they pay. Hoisting takes only globals that
+   are free anyway: on 1,068 programs it uses 2,267 temporaries, but
+   folding them into the pool could save at most 60 (the sum of
+   `min(hoist temporaries, pooled temporaries)`). The liveness
+   refinements act on OverRust locals, and the corpus is OverPy, which
+   has none. They wait for a corpus of native OverRust programs.
 3. **Re-entrant calls.** E0464 becomes a spill: before a re-entering
    call, the caller pushes its live values onto a stack array (per
    player for player subroutines), and pops them after the call. Only

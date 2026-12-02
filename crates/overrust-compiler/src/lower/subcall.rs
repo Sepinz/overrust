@@ -594,6 +594,9 @@ impl<'a> Lowerer<'a> {
             let ctx = self.fns[fi].ctx;
             self.begin_body(ctx);
             self.owner = SUB_OWNER_BASE + fi as u32;
+            let fname = self.name(f.name.sym).to_string();
+            self.owners
+                .insert(self.owner, (format!("fn {fname}"), item.span));
             self.in_subroutine = true;
             self.cur_sub = Some(fi);
             self.cur_impl = self.fns[fi].of_struct;

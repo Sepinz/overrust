@@ -220,13 +220,13 @@ pub fn allocate(
             } else {
                 "player"
             };
-            let d = Diagnostic::error(
-                "E0500",
-                format!("out of {what} variables: locals need {total} slots but only {} of {MAX_VARS} are free", free.len()),
-                Span::DUMMY,
-            )
-            .with_help("reduce locals that are live across `wait()` calls, or declare fewer variables");
-            diags.push(d);
+            let used = Usage {
+                what,
+                total,
+                free: free.len(),
+                pool,
+            };
+            diags.push(out_of_variables(l, int, &used, &pers_owner));
             return stats;
         }
         let mut slot_name: Vec<Option<String>> = vec![None; total as usize];
@@ -343,6 +343,108 @@ pub fn allocate(
     l.b.prog.global_names = global_names;
     l.b.prog.player_names = player_names;
     stats
+}
+
+/// What one scope's locals need, for [`out_of_variables`].
+struct Usage {
+    what: &'static str,
+    /// Slots the locals need: the pool and every persistent slot.
+    total: u32,
+    /// Workshop variables the declarations leave free.
+    free: usize,
+    /// Slots of the pool shared by locals that live across no wait.
+    pool: u32,
+}
+
+/// E0500, naming where the variables go: what the declarations take, the
+/// shared pool, and the bodies whose locals live across a wait (or are
+/// shown by an action that keeps re-evaluating), most slots first. The
+/// error points at the body that holds the most.
+fn out_of_variables(
+    l: &Lowered,
+    int: &Interner,
+    u: &Usage,
+    pers_owner: &FxHashMap<u32, Vec<usize>>,
+) -> Diagnostic {
+    let mut holders: Vec<(u32, u32, &Vec<usize>)> = pers_owner
+        .iter()
+        .map(|(&o, list)| {
+            let iv: Vec<(u32, u32)> = list
+                .iter()
+                .map(|&i| {
+                    let x = &l.locals[i];
+                    if x.pinned {
+                        (0, u32::MAX)
+                    } else {
+                        (x.start, x.end)
+                    }
+                })
+                .collect();
+            (colour(&iv).1, o, list)
+        })
+        .collect();
+    holders.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let span = holders
+        .first()
+        .and_then(|h| l.owners.get(&h.1))
+        .map_or(Span::DUMMY, |o| o.1);
+    let what = u.what;
+    let mut d = Diagnostic::error(
+        "E0500",
+        format!(
+            "out of {what} variables: locals need {} slots but only {} of {MAX_VARS} are free",
+            u.total, u.free
+        ),
+        span,
+    )
+    .with_note(format!(
+        "declared {what} variables take {}; locals that live across no wait share {} slots",
+        MAX_VARS - u.free,
+        u.pool
+    ));
+    for &(n, o, list) in holders.iter().take(3) {
+        let body = l
+            .owners
+            .get(&o)
+            .map_or_else(|| "generated code".to_string(), |o| o.0.clone());
+        let mut names: Vec<String> = Vec::new();
+        let mut temps = 0;
+        for &i in list {
+            let x = &l.locals[i];
+            let nm = int.resolve(x.name).to_string();
+            if nm.starts_with('_') {
+                temps += 1;
+                continue;
+            }
+            let nm = if x.reeval {
+                format!("{nm} (shown)")
+            } else {
+                nm
+            };
+            if !names.contains(&nm) {
+                names.push(nm);
+            }
+        }
+        let more = names.len().saturating_sub(8);
+        names.truncate(8);
+        let mut tail = if more > 0 {
+            format!(" and {more} more")
+        } else {
+            String::new()
+        };
+        if temps > 0 {
+            let s = if temps == 1 { "y" } else { "ies" };
+            tail.push_str(&format!(", and {temps} compiler temporar{s}"));
+        }
+        d = d.with_note(format!(
+            "{body} keeps {n} slots of its own: {}{tail}",
+            names.join(", ")
+        ));
+    }
+    d.with_help(
+        "end locals before a `wait()`, read values again after it, or declare fewer variables; \
+         a local marked (shown) is read by an action that keeps re-evaluating, such as HUD text",
+    )
 }
 
 #[cfg(test)]
