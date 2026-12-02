@@ -489,6 +489,7 @@ fn unmeasured_arithmetic_is_reported() {
         r#"rule("r") { event { Ongoing - Global; } actions {
             Global.a = Array(Modulo(7, -3), Raise To Power(0, 0), Arcsine In Degrees(2), Raise To Power(10, 39));
             Global.b = Array(Add(Array(5), 1), Absolute Value(Vector(-3, 0, 0)));
+            Global.c = Raise To Power(10, -40);
         } }"#,
     ));
     // The simulator's choices: truncated modulo, 0^0 = 1, the argument
@@ -504,6 +505,7 @@ fn unmeasured_arithmetic_is_reported() {
             "num.coercion",
             "num.modulo-negative-divisor",
             "num.overflow",
+            "num.subnormal",
             "num.trig-domain",
             "num.zero-to-zero"
         ]

@@ -112,6 +112,9 @@ registry! {
     OVERFLOW = "num.overflow", Unknown,
         "not checked in game",
         "a result beyond the 32-bit range (about 3.4e38) became 0";
+    SUBNORMAL = "num.subnormal", Unknown,
+        "not checked in game (engines often flush these to 0)",
+        "a result smaller than the least normal 32-bit number (about 1.2e-38) was kept, not flushed to 0";
     TRIG_DOMAIN = "num.trig-domain", Unknown,
         "not checked in game",
         "an arcsine or arccosine of a number outside [-1, 1] was taken of -1 or 1";
