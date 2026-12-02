@@ -523,8 +523,12 @@ fn simplify(b: &mut Builder, e: ExprId, x: Experimental) -> Option<ExprId> {
             if i >= 0.0 && (i as usize) < elems.len() {
                 return Some(elems[i as usize]);
             }
-            // Verified in game (check A6).
-            return Some(b.num(0.0));
+            // Past the end reads 0: verified in game (check A6). A
+            // negative index is unmeasured (array.negative-index), so it
+            // is left to the game.
+            if i >= 0.0 {
+                return Some(b.num(0.0));
+            }
         }
         // `x[0]` -> `First Of(x)` (saves the index literal).
         if idx == Some(0.0) {
@@ -893,6 +897,27 @@ mod tests {
                 "a negative divisor is not folded"
             )
         }
+    }
+
+    #[test]
+    fn folds_reads_past_the_end_but_not_negative_indices() {
+        let mut b = Builder::new();
+        let sp = b.sp;
+        let (x, y) = (b.num(4.0), b.num(5.0));
+        let arr = b.value(sp.array, &[x, y]);
+        let (one, seven, minus) = (b.num(1.0), b.num(7.0), b.num(-1.0));
+        let inside = b.value(sp.value_in_array, &[arr, one]);
+        let r = fold_expr(&mut b, inside);
+        assert_eq!(show(&b, r), "5");
+        // Check A6: past the end reads 0.
+        let past = b.value(sp.value_in_array, &[arr, seven]);
+        let r = fold_expr(&mut b, past);
+        assert_eq!(show(&b, r), "0");
+        // Unmeasured (array.negative-index): left to the game.
+        let neg = b.value(sp.value_in_array, &[arr, minus]);
+        let r = fold_expr(&mut b, neg);
+        assert_ne!(show(&b, r), "0");
+        assert!(show(&b, r).contains("-1"), "{}", show(&b, r));
     }
 
     #[test]
