@@ -315,6 +315,8 @@ pub struct Lowerer<'a> {
     pub(crate) read_decls: std::collections::HashSet<Span>,
     pub rules: Vec<Rule>,
     owner_counter: u32,
+    /// [`Lowered::owners`].
+    owners: FxHashMap<u32, (String, Span)>,
     /// Start positions of the loops currently being lowered.
     loop_starts: Vec<u32>,
     /// Index of the first local of the current owner.
@@ -402,6 +404,9 @@ pub struct Lowered {
     /// slots, so the allocator gives the callee's ephemeral locals, and
     /// its parameters and results, other ones.
     pub calls: Vec<(u32, u32, u32, u32)>,
+    /// What each owner of locals is in the source (`rule "x"`, `fn f`)
+    /// and where, for diagnostics that name the locals of a body.
+    pub owners: FxHashMap<u32, (String, Span)>,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -529,6 +534,7 @@ fn lower_impl(
         read_decls: Default::default(),
         rules: Vec::new(),
         owner_counter: 0,
+        owners: FxHashMap::default(),
         loop_starts: Vec::new(),
         owner_first_local: 0,
         test,
@@ -574,6 +580,7 @@ fn lower_impl(
             vis,
             local_slots: Vec::new(),
             calls: l.nonwaiting_calls,
+            owners: l.owners,
         },
         index,
     )
@@ -2187,6 +2194,8 @@ impl<'a> Lowerer<'a> {
                 p => format!("{}: {name}", self.ast.packages.names[usize::from(p)]),
             };
             self.begin_body(ctx);
+            self.owners
+                .insert(self.owner, (format!("rule \"{name}\""), item.span));
             self.in_subroutine = false;
             self.rule_event = match &header {
                 EventHeader::Player { event, .. } => Some(*event),

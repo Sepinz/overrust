@@ -366,7 +366,13 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   warnings are reported; an error is never hidden by warnings. A line
   longer than 160 characters is shown as a window around the problem.
 * **E0500**: locals that stay live across `wait()` need their own Workshop
-  variable. Shorten their lifetimes or move them into fewer rules.
+  variable. Shorten their lifetimes or move them into fewer rules. The
+  error points at the rule or subroutine that holds the most, and its
+  notes say how many variables the declarations take, how many the
+  shared pool takes, and, for the three bodies that hold the most, which
+  locals they keep. A local marked `(shown)` is read by an action that
+  keeps re-evaluating (HUD text, effects), so it keeps its variable for
+  the whole rule.
 * **E0501**: the element count uses the cost model in
   `crates/overrust-workshop/src/count.rs`, which matched the editor's count on every calibration paste.
   `overrust stats` lists the heaviest rules.
