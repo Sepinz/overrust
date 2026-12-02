@@ -61,6 +61,9 @@ pub(crate) struct Args {
     pub(crate) seed: Option<u64>,
     /// `--ignored`: run the `#[ignore]` tests too.
     pub(crate) ignored: bool,
+    /// `--fidelity strict`: fail a test that relies on behaviour the
+    /// simulator does not know.
+    pub(crate) strict: bool,
     /// `--junit FILE`: also write a JUnit XML report.
     pub(crate) junit: Option<PathBuf>,
     /// `--deny LEVEL`: `analyze` fails on a finding this sure or surer.
@@ -285,6 +288,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut test = None;
     let mut seed = None;
     let mut ignored = false;
+    let mut strict = false;
     let mut junit = None;
     let mut deny = None;
     let mut flags = crate::project::Flags::default();
@@ -408,6 +412,19 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             "--ignored" => {
                 ignored = true;
                 only.push(("--ignored", &[Command::Test]));
+            }
+            "--fidelity" => {
+                let v = it.next().ok_or("`--fidelity` needs `strict` or `report`")?;
+                strict = match v.as_str() {
+                    "strict" => true,
+                    "report" => false,
+                    _ => {
+                        return Err(format!(
+                            "`--fidelity` takes `strict` or `report`, not `{v}`"
+                        ));
+                    }
+                };
+                only.push(("--fidelity", &[Command::Test]));
             }
             "--junit" => {
                 let o = it.next().ok_or("`--junit` needs a file name")?;
@@ -552,6 +569,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         test,
         seed,
         ignored,
+        strict,
         junit,
         deny,
         flags,

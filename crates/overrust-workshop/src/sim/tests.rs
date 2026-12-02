@@ -341,3 +341,146 @@ fn abort_in_a_subroutine_returns_to_the_caller() {
     ));
     assert_eq!(global(&o, "a"), "11");
 }
+
+/// The identifiers of what a run relied on, most doubtful first.
+fn relied(o: &Outcome) -> Vec<String> {
+    o.reliance.items.iter().map(fidelity::Relied::id).collect()
+}
+
+fn relies_on(o: &Outcome, id: &str) -> bool {
+    relied(o).iter().any(|r| r == id)
+}
+
+#[test]
+fn a_modelled_program_relies_on_nothing() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array(3, 1, 2);
+            Global.a[1] = 1 == 2;
+            Global.b = Value In Array(Global.a, 2) + 1;
+            Wait(0.5, Ignore Condition);
+            Global.c = Global.b == 3;
+        } }"#,
+    ));
+    assert_eq!(relied(&o), Vec::<String>::new());
+    assert!(!o.reliance.is_doubtful());
+    assert_eq!(o.reliance.line(4), None);
+}
+
+#[test]
+fn near_equal_numbers_rely_on_the_tolerance() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = 1 == 1.0005;
+            Global.b = 1 != 1.0005;
+            Global.c = 1 == 1.5;
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "False");
+    assert_eq!(relied(&o), ["num.eq-tolerance"]);
+    assert_eq!(o.reliance.items[0].count, 2);
+    assert!(o.reliance.is_doubtful());
+}
+
+#[test]
+fn unchecked_array_indices_are_reported() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array(1);
+            Global.a[3] = 2;
+            Global.b = Value In Array(Global.a, -1);
+            Global.c = Value In Array(Global.a, 0.5);
+            Global.a[-2] = 5;
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{1, 0, 0, 2}");
+    let mut ids = relied(&o);
+    ids.sort();
+    assert_eq!(
+        ids,
+        [
+            "array.fractional-index",
+            "array.negative-index",
+            "array.set-past-end"
+        ]
+    );
+    let neg = o
+        .reliance
+        .items
+        .iter()
+        .find(|r| r.id() == "array.negative-index")
+        .unwrap();
+    assert_eq!(neg.count, 2);
+}
+
+#[test]
+fn a_write_past_the_cap_and_a_runaway_loop_are_assumptions() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions { Global.a[65536] = 1; } }"#,
+    ));
+    assert!(relies_on(&o, "array.write-cap"), "{:?}", relied(&o));
+    let o = run(&prog(
+        r#"rule("spin") { event { Ongoing - Global; } actions {
+            While(True);
+                Global.a += 1;
+            End;
+        } }"#,
+    ));
+    assert_eq!(relied(&o), ["sched.action-cap"]);
+    // Assumed only: a strict test run accepts it.
+    assert!(!o.reliance.is_doubtful());
+}
+
+#[test]
+fn unmodelled_values_and_ignored_actions_are_reported() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Ultimate Charge Percent(Value In Array(All Players(All Teams), 0));
+            Set Status(All Players(All Teams), Null, Frozen, 1);
+        } }"#,
+    ));
+    let ids = relied(&o);
+    assert_eq!(ids.len(), 2, "{ids:?}");
+    // Ignored actions (contradicted) sort before unmodelled values (unknown).
+    assert!(ids[0].starts_with("ignored:"), "{ids:?}");
+    assert!(ids[1].starts_with("oracle:"), "{ids:?}");
+    let line = o.reliance.line(4).unwrap();
+    assert!(line.starts_with("rests on 1 contradicted"), "{line}");
+}
+
+#[test]
+fn a_kill_relies_on_player_died_only_when_a_rule_listens() {
+    let kill = r#"rule("k") { event { Ongoing - Global; } actions {
+            Wait(0.1, Ignore Condition);
+            Kill(Value In Array(All Players(All Teams), 1), Null);
+        } }"#;
+    let o = run(&prog(kill));
+    assert!(!relies_on(&o, "event.kill-death"), "{:?}", relied(&o));
+    let o = run(&prog(&format!(
+        r#"{kill}
+        rule("d") {{ event {{ Player Died; All; All; }} actions {{
+            Modify Global Variable(a, Append To Array, Event Player);
+        }} }}"#
+    )));
+    assert_eq!(global(&o, "a"), "{Player 1}");
+    assert!(relies_on(&o, "event.kill-death"), "{:?}", relied(&o));
+    // The dead player came back after the assumed respawn time.
+    assert!(relies_on(&o, "world.respawn-time"), "{:?}", relied(&o));
+}
+
+#[test]
+fn the_first_tick_order_and_synthetic_events_are_reported() {
+    let o = run(&prog(
+        r#"rule("g") { event { Ongoing - Global; } actions { Global.a = 1; } }
+        rule("p") { event { Ongoing - Each Player; All; All; } actions { Global.b = Global.a; } }"#,
+    ));
+    assert_eq!(relied(&o), ["sched.first-tick-order"]);
+    let o = run(&prog(
+        r#"rule("p") { event { Ongoing - Each Player; All; All; } actions { Global.b = 1; } }"#,
+    ));
+    assert_eq!(relied(&o), Vec::<String>::new());
+    let o = run(&prog(
+        r#"rule("hit") { event { Player Dealt Damage; All; All; } actions { Global.a += 1; } }"#,
+    ));
+    assert_eq!(relied(&o), ["event.synthetic"]);
+}

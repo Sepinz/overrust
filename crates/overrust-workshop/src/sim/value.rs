@@ -89,7 +89,7 @@ impl Value {
         }
     }
 
-    fn is_numeric(&self) -> bool {
+    pub(crate) fn is_numeric(&self) -> bool {
         matches!(self, Value::Null | Value::Num(_) | Value::Bool(_))
     }
 

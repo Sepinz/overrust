@@ -1,0 +1,87 @@
+# What the simulator knows of the game
+
+<!-- Generated from `crates/overrust-workshop/src/sim/fidelity.rs`:
+`BLESS=1 cargo test -p overrust-workshop fidelity` rewrites it. -->
+
+`overrust simulate`, `test`, `cost` and `compare` run programs in a
+simulator, not in the game. Where the simulator has to choose a
+behaviour that is not measured in game, a run records it, and the
+commands report what each run rested on:
+
+* *contradicted*: the game is known to behave otherwise;
+* *unknown*: there is no basis for the choice;
+* *assumed*: a choice applied the same way everywhere, reasonable
+  but not checked.
+
+`overrust test --fidelity strict` fails a test that passes only by
+relying on something contradicted or unknown. Measured and derived
+behaviour is not reported.
+
+## Behaviours
+
+| Identifier | Evidence | What the simulator does | Basis |
+|---|---|---|---|
+| `num.eq-tolerance` | contradicted | `==` compared two numbers that differ by less than 0.1% as different; the game's `==` has a tolerance of unknown size | check A16 (tolerance seen); size pending (X9) |
+| `array.set-past-end` | unknown | a write past an array's end filled the gap with 0 | not checked in game |
+| `array.negative-index` | unknown | a negative index read 0, or a write at a negative index did nothing | not checked in game (reads out of range are 0: check A6) |
+| `array.fractional-index` | unknown | a fractional index was rounded down | not checked in game |
+| `array.write-cap` | assumed | a write at index 65,536 or more stopped the run (the simulator's limit, not the game's) | appends keep 1,000 elements (check L4); what a write at a larger index does is not checked |
+| `sched.action-cap` | assumed | a tick stopped after the simulator's action limit | the game closes a server on work inside one tick, not on an action count (v0.9 load sittings) |
+| `sched.first-tick-order` | unknown | in the first tick, player rules ran after every global rule, in list order | check A23 pending: when the first player is present relative to global rules |
+| `event.synthetic` | assumed | a player event fired on the default world's random schedule | stand-in world: events on a pseudo-random schedule, not caused by players |
+| `event.synthetic-death` | assumed | a player died on the default world's random schedule | stand-in world |
+| `event.kill-death` | unknown | `Kill` fired `Player Died` | check A1: the death event from `Kill` has not fired in three runs (F6) |
+| `world.respawn-time` | assumed | a dead player respawned after 2 s | the game's respawn time depends on mode and settings |
+
+## Unmodelled values (`oracle:<value>`, unknown)
+
+A value the simulator does not compute, such as `Ultimate Charge
+Percent`, gets a deterministic stand-in that changes every tick. The
+identifier names the value as the catalog does
+(`oracle:ultimate_charge_percent`).
+
+## Ignored actions (`ignored:<action>`, contradicted)
+
+These actions change state the simulator models, and it does not
+apply them:
+
+* `Set Player Health`
+* `Add Health Pool To Player`
+* `Remove Health Pool From Player`
+* `Remove All Health Pools From Player`
+* `Set Damage Dealt`
+* `Set Damage Received`
+* `Set Healing Dealt`
+* `Set Healing Received`
+* `Start Damage Modification`
+* `Start Healing Modification`
+* `Start Damage Over Time`
+* `Start Heal Over Time`
+* `Set Status`
+* `Clear Status`
+* `Apply Impulse`
+* `Start Accelerating`
+* `Set Move Speed`
+* `Set Gravity`
+* `Start Forcing Player Position`
+* `Attach Players`
+* `Start Throttle In Direction`
+* `Start Forcing Throttle`
+* `Set Respawn Max Time`
+* `Disable Built-In Game Mode Respawning`
+* `Enable Built-In Game Mode Respawning`
+* `Remove Player`
+
+The scripted world of OverRust's own conformance tests and load
+harness (`sim/script.rs`) applies these; the world the commands use
+ignores them:
+
+* `Create Dummy Bot`
+* `Destroy Dummy Bot`
+* `Destroy All Dummy Bots`
+* `Start Forcing Player To Be Hero`
+* `Move Player To Team`
+* `Set Player Score`
+* `Modify Player Score`
+* `Set Team Score`
+* `Modify Team Score`

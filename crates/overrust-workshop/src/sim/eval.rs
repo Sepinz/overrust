@@ -544,6 +544,7 @@ where
                 let d = self.cur_data.unwrap_or(super::script::EventData {
                     other: None,
                     amount: 0.0,
+                    kill: false,
                 });
                 let ident = self.cat.value(v).ident;
                 match ident {
@@ -665,6 +666,13 @@ where
                 let o = self.arg(args, 1, ev);
                 let r = self.arg(args, 2, ev);
                 let (a, b) = (l.to_num(), r.to_num());
+                if matches!(o, Value::Enum(_, 0 | 1))
+                    && l.is_numeric()
+                    && r.is_numeric()
+                    && super::fidelity::near_equal(a, b)
+                {
+                    self.rely(super::fidelity::EQ_TOLERANCE.dep());
+                }
                 Value::Bool(match o {
                     Value::Enum(_, 1) => !l.loose_eq(&r),
                     Value::Enum(_, 2) => a < b,
@@ -739,8 +747,13 @@ where
             Op::ValueIn => {
                 let a = self.arg(args, 0, ev).items();
                 // Out of range gives 0 (verified in game, check A6).
-                let i = self.num_arg(args, 1, ev).floor();
+                let raw = self.num_arg(args, 1, ev);
+                if raw.fract() != 0.0 {
+                    self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
+                }
+                let i = raw.floor();
                 if i < 0.0 {
+                    self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
                     return Value::ZERO;
                 }
                 a.get(i as usize).cloned().unwrap_or(Value::ZERO)
@@ -1010,6 +1023,7 @@ where
 
     /// The value of an unmodelled function, shaped by its return type.
     pub(crate) fn oracle_typed(&mut self, v: ValueId, args: &[Value], ev: Option<u8>) -> Value {
+        self.rely(super::fidelity::Dep::Oracle(v));
         let mut h = 0xcbf2_9ce4_8422_2325 ^ self.seed;
         Value::Num(f64::from(v.0)).hash_into(&mut h);
         args.iter().for_each(|a| a.hash_into(&mut h));
