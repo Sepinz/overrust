@@ -1,7 +1,9 @@
 # Status
 
-_Last updated: 2026-12-01, for 1.0.0-rc.1: versions 0.1.1 to 0.9.0
-integrated on `main`, not yet released. How it was checked:
+_Last updated: 2026-12-02, for 1.0.0-rc.1, released that day as a
+pre-release: versions 0.1.1 to 0.9.0 and the website. The initial
+roadmap is concluded; what comes next is in [ROADMAP.md](ROADMAP.md).
+How it was checked:
 [qualification/v1.0.0-rc.1.md](qualification/v1.0.0-rc.1.md); what each
 version added: the reports in [qualification/](qualification/)._
 
@@ -647,6 +649,9 @@ on either.
   128 to 171, beyond the Workshop's 128. The parser reports them.
 
 ## Roadmap (in priority order)
+
+The initial development roadmap is concluded with 1.0.0-rc.1; see
+[ROADMAP.md](ROADMAP.md) for the priorities until 1.0.
 
 The plan after v0.1.0 (testing, optimisation reports, subroutine
 parameters, structs, static analysis, server stability, debugging, MCP)

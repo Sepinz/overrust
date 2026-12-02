@@ -7,7 +7,7 @@ version may change the language.
 
 ## [Unreleased]
 
-## [1.0.0-rc.1] - Unreleased
+## [1.0.0-rc.1] - 2026-12-02
 
 The first release since 0.1.0 and the candidate for 1.0. Versions 0.1.1
 to 0.9.0 were developed and qualified one at a time but never released

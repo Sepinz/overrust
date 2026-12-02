@@ -3,6 +3,30 @@
 _Written 2026-11-29, when v0.1.0 was qualified. Ordered by what helps the
 most people soonest, and by what each step needs from the one before._
 
+## Status: concluded (2026-12-02)
+
+This roadmap is done. Versions 0.2 to 0.9 below were built, qualified
+and released together as **1.0.0-rc.1** on 2026-12-02
+([qualification](qualification/v1.0.0-rc.1.md)). What is marked
+deferred, experimental or carried over below stays so; none of it is
+scheduled.
+
+No new features or development phases are planned for now. Until 1.0
+the priorities are:
+
+1. **Community adoption**: help mode authors try OverRust on real modes,
+   through the [playground](https://sepinz.github.io/overrust/play/),
+   the installers and OverPy compatibility.
+2. **External testing**: reports from people other than its authors,
+   on real modes and in game, through
+   [issues](https://github.com/Sepinz/overrust/issues).
+3. **A stable 1.0**, based on that feedback: fixes to what users find,
+   and the release checks still open
+   ([qualification](qualification/v1.0.0-rc.1.md#before-10)). Further
+   release candidates follow if fixes need them.
+
+What comes after 1.0 is decided from that feedback, not from this list.
+
 OverRust already compiles, checks, simulates and profiles Workshop modes.
 The next releases turn that into a toolchain that tells a mode author,
 before a match, **whether the mode works, why it costs what it costs, and

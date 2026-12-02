@@ -1,9 +1,10 @@
 # The website, the playground and the installers
 
-Status: on `main` since 1.0.0-rc.1, not yet published.
-`.github/workflows/pages.yml` builds and checks `site/` on every change
-to `main`, and publishes it to GitHub Pages only when run by hand, once
-Pages is set to "GitHub Actions" in the repository's settings. Read with
+Status: published at <https://sepinz.github.io/overrust/> since
+1.0.0-rc.1 (2026-12-02). `.github/workflows/pages.yml` builds and checks
+`site/` on every change to `main`, and publishes it to GitHub Pages only
+when run by hand on `main` (Pages' source is "GitHub Actions", and its
+`github-pages` environment deploys from `main` only). Read with
 [ARCHITECTURE.md](../ARCHITECTURE.md) (D1: no external crates).
 
 The goal is to make OverRust easy to reach for Workshop creators who have

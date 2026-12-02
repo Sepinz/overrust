@@ -292,8 +292,13 @@ Things to know before you rely on it:
 * **Recursion** that needs a value after its own call is refused,
   because subroutine parameters are shared between calls.
 
-The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations),
-and what comes after 1.0 is in [docs/ROADMAP.md](docs/ROADMAP.md).
+The full list is in [docs/STATUS.md](docs/STATUS.md#known-limitations).
+
+**What's next.** No new features are planned before 1.0. The focus is
+on people using OverRust on real modes, and on reaching a stable 1.0
+from what they find ([roadmap](docs/ROADMAP.md)). If you try it, an
+[issue](https://github.com/Sepinz/overrust/issues) describing what
+worked and what didn't helps the most.
 
 ## Documentation
 
