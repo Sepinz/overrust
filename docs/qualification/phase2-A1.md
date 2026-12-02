@@ -51,8 +51,9 @@ recursion check (E0464).
 Four new checks in `tests/behaviour/subroutines.ovr` cover locals across
 a non-waiting call, nested calls, two calls in one expression, and a
 local across a waiting call. They pass in every optimisation mode. The
-loop-builtins differential now compares declared variables only,
-because pooled slots are scratch space.
+loop-builtins differential now compares only the variables the source
+declares (`DebugInfo::state` through `difference_declared`), because
+pooled slots are scratch space.
 
 The raw logs are in the evidence store (`C:\OverRust-durable\wip\session1`):
 `baseline-tests-phase2main.txt`, `a1-tests.txt`, `a1-measure.txt` and
@@ -94,11 +95,13 @@ same under both builds.
   rc.1. Its helper `plus` is called from a subroutine that waits, so
   the caller's local stays persistent, and the copied result can no
   longer share its slot. This is accepted.
-* `overrust compare` checks the end values of pooled parameter slots,
-  because they have readable names. Builds of the same program can
-  therefore look different when they are not. This was reported to
-  Session 2, which owns `compare.rs`. The proposed fix is to mark
-  pooled slots in the debug info so that compare skips them.
+* `overrust compare` used to check the end values of pooled parameter
+  slots, because they have readable names. Builds of the same program
+  could therefore look different when they were not. This is fixed on
+  phase2/main: `DebugInfo::state` (`p2/declared-state`, `387d1b7`) lists
+  the declared variables, and Session 2's compare checks only those for
+  OverRust sources (`0b90dfa`). With that fix, `sub_pool` compares the
+  same under rc.1 and A1.
 * `verify/calls.ow` and `verify/audit.ow` were regenerated. Both are
   in-game pastes, so they go into the next in-game sitting for
   re-verification.
