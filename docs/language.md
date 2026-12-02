@@ -278,9 +278,25 @@ players, arrays, other structs, and any other type.
   struct, and a function without a receiver is called as `Zone::new(...)`.
   A `#[subroutine]` method takes `self` or `&self` only (E0337).
 * **Arrays of structs**: `push`, `remove_at`, `len`, indexing,
-  `zones[i].radius = 3`, `zones[i] = z`, and `for z in zones`. Other
-  array methods (`filter`, `sorted`, `contains`, ...) are errors (E0335):
-  loop over the array instead.
+  `zones[i].radius = 3`, `zones[i] = z`, and `for z in zones`, and these
+  methods:
+  * `filter(|z| ..)`, `sort_by(|z| ..)`, `shuffled()` and
+    `slice(start, count)` give an array of structs;
+  * `first()`, `last()` and `random()` give one element;
+  * `any(|z| ..)`, `all(|z| ..)`, `contains(z)`, `index_of(z)` (-1 if
+    absent) and `map(|z| ..)` to a value that is not a struct.
+
+  A closure may take the index as a second parameter (`|z, i|`). Its
+  element cannot be read inside a nested closure (E0406), as for plain
+  arrays. `random()` and `shuffled()` are refused in a rule condition or
+  a closure (E0335): store the result in a `let` first. `sorted()`
+  without a key, comparing arrays of structs, and `map` to a struct are
+  errors (E0335).
+
+  Each method runs over the array of indices, so a closure reads a
+  field as `Value In Array(field, Current Array Element)`. A method of a
+  selection (`zones.filter(..).sort_by(..)`) works on the selection's
+  indices and does not rebuild it.
 * A struct is never one Workshop value, so it cannot be passed to an
   action, shown in a message, or used as an `Any` (E0333): use its
   fields. A struct cannot contain itself (E0334), and `#[index]` cannot

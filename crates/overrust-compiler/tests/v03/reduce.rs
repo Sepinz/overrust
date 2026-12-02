@@ -12,7 +12,7 @@ fn walk_e(e: &mut E, f: &mut dyn FnMut(&mut E) -> bool) -> bool {
         return true;
     }
     match e {
-        E::Const(_) | E::Len(_) => false,
+        E::Const(_) | E::Len(_) | E::Query(..) => false,
         E::Read(p) => walk_base(&mut p.base, f),
         E::Bin(_, a, b) => walk_e(a, f) || walk_e(b, f),
         E::Scale(a, _) => walk_e(a, f),

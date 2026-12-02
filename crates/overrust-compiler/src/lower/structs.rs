@@ -87,6 +87,10 @@ pub struct AggBind {
     pub leaves: Vec<Leaf>,
     /// `&self`, a `for` element: not assignable.
     pub readonly: bool,
+    /// The closure depth of an array-of-structs closure's element (its
+    /// fields read `Current Array Element`), or 0: a nested closure cannot
+    /// read it (E0406).
+    pub lambda: u32,
 }
 
 /// A lowered value: a single value or a struct's leaves.
@@ -539,11 +543,17 @@ impl<'a> Lowerer<'a> {
                 _ => None,
             },
             ExprKind::MethodCall { recv, method, .. } => {
-                if let Some(rt) = self.peek_struct(*recv)
-                    && rt.depth == 0
-                {
-                    let fi = self.method_of(rt, method.sym)?;
-                    return self.fn_ret_type(fi);
+                if let Some(rt) = self.peek_struct(*recv) {
+                    if rt.depth == 0 {
+                        let fi = self.method_of(rt, method.sym)?;
+                        return self.fn_ret_type(fi);
+                    }
+                    // Array-of-structs methods that give structs.
+                    return match self.name(method.sym) {
+                        "filter" | "sort_by" | "shuffled" | "slice" => Some(rt),
+                        "first" | "last" | "random" => Some(rt.elem()),
+                        _ => None,
+                    };
                 }
                 match self.item(method) {
                     Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
@@ -899,6 +909,18 @@ impl<'a> Lowerer<'a> {
             self.read_decls.extend(decl);
             self.note_binding(id, b, decl);
             if let Binding::Agg(a) = b {
+                let ab = &self.agg_binds[a as usize];
+                if ab.lambda != 0 && ab.lambda != self.lambda_depth {
+                    let n = self.name(id.sym).to_string();
+                    self.err(
+                        "E0406",
+                        format!("`{n}` belongs to an outer closure and cannot be used here"),
+                        id.span,
+                    )
+                    .with_note("the Workshop's `Current Array Element` always refers to the innermost array operation")
+                    .with_help("store the outer value in a `let` before the inner closure");
+                    return None;
+                }
                 let ab = &self.agg_binds[a as usize];
                 return Some((ab.ty, ab.leaves.clone()));
             }
@@ -1530,6 +1552,7 @@ impl<'a> Lowerer<'a> {
             ty,
             leaves,
             readonly,
+            lambda: 0,
         });
         self.agg_binds.len() as u32 - 1
     }
@@ -1589,7 +1612,8 @@ impl<'a> Lowerer<'a> {
 
     // ------------------------------------------------------ struct arrays
 
-    /// Methods of an array of structs: `push`, `remove_at`, `len`.
+    /// Methods of an array of structs: `push`, `remove_at`, `len`, and
+    /// those of [`super::struct_arrays::METHODS`].
     pub(crate) fn struct_array_method(
         &mut self,
         recv: AstExpr,
@@ -1665,11 +1689,14 @@ impl<'a> Lowerer<'a> {
                 };
                 Some(Val::S(n, Type::NUMBER))
             }
+            m if super::struct_arrays::METHODS.contains(&m) => {
+                self.struct_array_closure_method(recv, m, args, span)
+            }
             _ => {
                 let s = self.ty_str(at);
                 self.err("E0335", format!("`.{m}()` is not supported on `{s}`"), span)
                     .with_note("an array of structs is one array per field")
-                    .with_help("arrays of structs support `push`, `remove_at`, `len`, indexing and `for` loops");
+                    .with_help("arrays of structs support `push`, `remove_at`, `len`, `filter`, `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `any`, `all`, `contains`, `index_of`, `map`, indexing and `for` loops");
                 None
             }
         }

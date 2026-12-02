@@ -14,6 +14,7 @@ mod expr;
 mod order;
 mod scan;
 pub(crate) mod stmt;
+mod struct_arrays;
 pub(crate) mod structs;
 mod subcall;
 mod testing;

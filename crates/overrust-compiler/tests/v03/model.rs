@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use super::{Arg, B, Base, E, Func, Op, Place, Prog, Rule, S, SE, T, Ty};
+use super::{Arg, B, Base, E, Func, Op, Place, Prog, Q, Rule, S, SE, T, Ty};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum V {
@@ -263,6 +263,13 @@ impl<'a> Model<'a> {
             }
             E::Len(a) => match self.lookup(a) {
                 Some(V::A(xs)) => xs.len() as i64,
+                _ => {
+                    self.fail();
+                    0
+                }
+            },
+            E::Query(a, _, q) => match self.lookup(a) {
+                Some(V::A(xs)) => query(xs, q),
                 _ => {
                     self.fail();
                     0
@@ -550,5 +557,40 @@ impl<'a> Model<'a> {
         self.block(body);
         let f = self.frames.pop().unwrap();
         f.get("self").cloned().unwrap_or(V::N(0))
+    }
+}
+
+/// [`E::Query`] on the elements `xs`. A missing element reads 0 in every
+/// field, as the Workshop reads past the end of an array.
+fn query(xs: &[V], q: &Q) -> i64 {
+    let below = |x: &V, p: &[usize], k: i64| x.at(p).num() < k;
+    match q {
+        Q::CountBelow(p, k) => xs.iter().filter(|x| below(x, p, *k)).count() as i64,
+        Q::MapAt(p, i) => xs.get(*i).map_or(0, |x| x.at(p).num()),
+        Q::PickBelow(p, k, last, g) => {
+            let mut hits = xs.iter().filter(|x| below(x, p, *k));
+            let x = if *last { hits.last() } else { hits.next() };
+            x.map_or(0, |x| x.at(g).num())
+        }
+        Q::AnyBelow(p, k) => i64::from(xs.iter().any(|x| below(x, p, *k))),
+        Q::IndexOfAt(i) => {
+            let want: Vec<i64> = match xs.get(*i) {
+                Some(x) => leaves(x),
+                None => xs
+                    .first()
+                    .map_or_else(Vec::new, |x| vec![0; leaves(x).len()]),
+            };
+            xs.iter()
+                .position(|x| leaves(x) == want)
+                .map_or(-1, |j| j as i64)
+        }
+    }
+}
+
+/// Every number in `v`, in field order.
+fn leaves(v: &V) -> Vec<i64> {
+    match v {
+        V::N(n) => vec![*n],
+        V::S(fs) | V::A(fs) => fs.iter().flat_map(leaves).collect(),
     }
 }
