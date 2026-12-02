@@ -141,6 +141,11 @@ fn exact(
     let (x32, y32) = (as_f32(x)?, as_f32(y)?);
     let r64 = sane(op64(x, y))?;
     let r32 = op32(x32, y32);
+    // 32-bit subnormal results, and results that underflow to 0, are not
+    // measured in game: refuse them until they are.
+    if only32 && (r32.is_subnormal() || (r32 == 0.0 && r64 != 0.0)) {
+        return None;
+    }
     let text = literal(r64);
     if digits(&text) <= 15 && text.parse::<f64>().ok()? == r64 && text.parse::<f32>().ok()? == r32 {
         return Some(r64);
@@ -957,6 +962,16 @@ mod tests {
         let r = fold_expr_with(&mut b, d, x32);
         assert_eq!(show(&b, r), "0.71428573");
         assert_eq!("0.71428573".parse::<f32>(), Ok(0.5f32 / 0.7f32));
+        // f32-fold refuses 32-bit subnormal results and underflow to 0:
+        // the game gives 1.4e-45 for this, unmeasured.
+        let (big, m3) = (b.num(1e15), b.num(-3.0));
+        let tiny = b.value(sp.raise_to_power, &[big, m3]);
+        let r = fold_expr_with(&mut b, tiny, x32);
+        assert_eq!(show(&b, r), "1000000000000000 ^ (-3)");
+        let (ten, m40) = (b.num(10.0), b.num(-40.0));
+        let sub = b.value(sp.raise_to_power, &[ten, m40]);
+        let r = fold_expr_with(&mut b, sub, x32);
+        assert_eq!(show(&b, r), "10 ^ (-40)", "1e-40 is subnormal in f32");
         // Comparisons fold when both precisions agree, and the numbers are
         // equal or far apart: the game's `==` has a tolerance (check A16).
         let lt = b.compare(a, "Lt", c);
