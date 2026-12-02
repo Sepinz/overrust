@@ -16,7 +16,7 @@ global log: Array<Number> = [];
 global total: Number = 0;
 player mine: Number = 0;
 
-const EXPECTED: Number = 25;
+const EXPECTED: Number = 29;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -118,6 +118,23 @@ fn add_twice(x: Number) -> Number {
     plus(x, x) * 2
 }
 
+/// Never waits, and keeps two locals of its own: they must not take the
+/// slots of the caller's locals that live across the call.
+#[subroutine(global)]
+fn mix(x: Number) -> Number {
+    let p = x * ten + one;
+    let q = p * two + x;
+    p + q
+}
+
+/// Never waits either, and holds a local across its own call of `mix`.
+#[subroutine(global)]
+fn mix_twice(x: Number) -> Number {
+    let k = x + three;
+    let r = mix(x);
+    k * 1000 + r + k
+}
+
 /// A per-player subroutine: its slots are player variables.
 #[subroutine(player)]
 fn mine_plus(k: Number) -> Number {
@@ -184,6 +201,19 @@ rule "Optimiser interactions" {
     let third = plus(first, second);
     check(first == 2 && second == 20 && third == 22, "results across later calls");
     check(add_twice(three) + add_twice(one) == 16, "inlined functions calling a subroutine");
+    // Locals live across calls of subroutines that never wait (not a
+    // yield): mix(x) = 31x + 3, so mix(1) = 34, mix(2) = 65, mix(3) = 96.
+    let u = one + ten;
+    let v = two * ten;
+    let m = mix(two);
+    check(u == 11 && v == 20 && m == 65 && u + v == 31, "locals across a call that never waits");
+    let s = mix_twice(three) + u;
+    check(s == 6000 + 96 + 6 + 11 && v == 20, "locals across nested calls that never wait");
+    let t = mix(one) + mix(two);
+    check(t == 34 + 65 && u * v == 220, "two calls in one expression");
+    let before = u + v;
+    let after = slow_twice(ten);
+    check(before == 31 && after == 20 && u == 11, "locals across a call that waits");
     let w = plus(one, two);
     wait(0.05);
     let z = plus(three, three);

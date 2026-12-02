@@ -1,0 +1,295 @@
+variables
+{
+	global:
+		0: seed
+		1: out
+		2: _tmp0
+		3: _tmp1
+		4: _tmp2
+		5: clamp01_x
+		6: clamp01_ret_lerp_a
+		7: mix_x_lerp_b_dist2_ax
+		8: mix_ret_lerp_t_dist2_ay
+		9: lerp_ret_dist2_bx
+		10: dist2_by
+		11: dist2_ret
+		12: _hoist12
+		13: _hoist13
+}
+
+subroutines
+{
+	0: mix
+	1: clamp01
+	2: lerp
+	3: dist2
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.out = Empty Array;
+	}
+}
+
+rule("worker 0")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.seed + 0;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Call Subroutine(mix);
+		Global._tmp1 = Global.mix_ret_lerp_t_dist2_ay;
+		Global.clamp01_x = Global._tmp1 / 1000;
+		Call Subroutine(clamp01);
+		Global._tmp2 = Global.clamp01_ret_lerp_a;
+		Global.clamp01_ret_lerp_a = Global._tmp0;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp1;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp2;
+		Call Subroutine(lerp);
+		Global.clamp01_x = Global.lerp_ret_dist2_bx;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp1;
+		Global.lerp_ret_dist2_bx = Global._tmp2;
+		Global.dist2_by = Global.clamp01_x;
+		Call Subroutine(dist2);
+		Global.clamp01_ret_lerp_a = Global.dist2_ret;
+		Global.mix_x_lerp_b_dist2_ax = Global.clamp01_ret_lerp_a;
+		Call Subroutine(mix);
+		Modify Global Variable(out, Append To Array, ((((Global._tmp0 + Global._tmp1) + Global._tmp2) + Global.clamp01_x) + Global.clamp01_ret_lerp_a) + ((Global.mix_ret_lerp_t_dist2_ay + Global._tmp0) + Global._tmp1));
+	}
+}
+
+rule("worker 1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.seed + 1;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Call Subroutine(mix);
+		Global._tmp1 = Global.mix_ret_lerp_t_dist2_ay;
+		Global.clamp01_x = Global._tmp1 / 1000;
+		Call Subroutine(clamp01);
+		Global._tmp2 = Global.clamp01_ret_lerp_a;
+		Global.clamp01_ret_lerp_a = Global._tmp0;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp1;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp2;
+		Call Subroutine(lerp);
+		Global.clamp01_x = Global.lerp_ret_dist2_bx;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp1;
+		Global.lerp_ret_dist2_bx = Global._tmp2;
+		Global.dist2_by = Global.clamp01_x;
+		Call Subroutine(dist2);
+		Global.clamp01_ret_lerp_a = Global.dist2_ret;
+		Global.mix_x_lerp_b_dist2_ax = Global.clamp01_ret_lerp_a;
+		Call Subroutine(mix);
+		Modify Global Variable(out, Append To Array, ((((Global._tmp0 + Global._tmp1) + Global._tmp2) + Global.clamp01_x) + Global.clamp01_ret_lerp_a) + ((Global.mix_ret_lerp_t_dist2_ay + Global._tmp0) + Global._tmp1));
+	}
+}
+
+rule("worker 2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.seed + 2;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Call Subroutine(mix);
+		Global._tmp1 = Global.mix_ret_lerp_t_dist2_ay;
+		Global.clamp01_x = Global._tmp1 / 1000;
+		Call Subroutine(clamp01);
+		Global._tmp2 = Global.clamp01_ret_lerp_a;
+		Global.clamp01_ret_lerp_a = Global._tmp0;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp1;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp2;
+		Call Subroutine(lerp);
+		Global.clamp01_x = Global.lerp_ret_dist2_bx;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp1;
+		Global.lerp_ret_dist2_bx = Global._tmp2;
+		Global.dist2_by = Global.clamp01_x;
+		Call Subroutine(dist2);
+		Global.clamp01_ret_lerp_a = Global.dist2_ret;
+		Global.mix_x_lerp_b_dist2_ax = Global.clamp01_ret_lerp_a;
+		Call Subroutine(mix);
+		Modify Global Variable(out, Append To Array, ((((Global._tmp0 + Global._tmp1) + Global._tmp2) + Global.clamp01_x) + Global.clamp01_ret_lerp_a) + ((Global.mix_ret_lerp_t_dist2_ay + Global._tmp0) + Global._tmp1));
+	}
+}
+
+rule("worker 3")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.seed + 3;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Call Subroutine(mix);
+		Global._tmp1 = Global.mix_ret_lerp_t_dist2_ay;
+		Global.clamp01_x = Global._tmp1 / 1000;
+		Call Subroutine(clamp01);
+		Global._tmp2 = Global.clamp01_ret_lerp_a;
+		Global.clamp01_ret_lerp_a = Global._tmp0;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp1;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp2;
+		Call Subroutine(lerp);
+		Global.clamp01_x = Global.lerp_ret_dist2_bx;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp1;
+		Global.lerp_ret_dist2_bx = Global._tmp2;
+		Global.dist2_by = Global.clamp01_x;
+		Call Subroutine(dist2);
+		Global.clamp01_ret_lerp_a = Global.dist2_ret;
+		Global.mix_x_lerp_b_dist2_ax = Global.clamp01_ret_lerp_a;
+		Call Subroutine(mix);
+		Modify Global Variable(out, Append To Array, ((((Global._tmp0 + Global._tmp1) + Global._tmp2) + Global.clamp01_x) + Global.clamp01_ret_lerp_a) + ((Global.mix_ret_lerp_t_dist2_ay + Global._tmp0) + Global._tmp1));
+	}
+}
+
+rule("worker 4")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.seed + 4;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Call Subroutine(mix);
+		Global._tmp1 = Global.mix_ret_lerp_t_dist2_ay;
+		Global.clamp01_x = Global._tmp1 / 1000;
+		Call Subroutine(clamp01);
+		Global._tmp2 = Global.clamp01_ret_lerp_a;
+		Global.clamp01_ret_lerp_a = Global._tmp0;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp1;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp2;
+		Call Subroutine(lerp);
+		Global.clamp01_x = Global.lerp_ret_dist2_bx;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp1;
+		Global.lerp_ret_dist2_bx = Global._tmp2;
+		Global.dist2_by = Global.clamp01_x;
+		Call Subroutine(dist2);
+		Global.clamp01_ret_lerp_a = Global.dist2_ret;
+		Global.mix_x_lerp_b_dist2_ax = Global.clamp01_ret_lerp_a;
+		Call Subroutine(mix);
+		Modify Global Variable(out, Append To Array, ((((Global._tmp0 + Global._tmp1) + Global._tmp2) + Global.clamp01_x) + Global.clamp01_ret_lerp_a) + ((Global.mix_ret_lerp_t_dist2_ay + Global._tmp0) + Global._tmp1));
+	}
+}
+
+rule("worker 5")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = Global.seed + 5;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Call Subroutine(mix);
+		Global._tmp1 = Global.mix_ret_lerp_t_dist2_ay;
+		Global.clamp01_x = Global._tmp1 / 1000;
+		Call Subroutine(clamp01);
+		Global._tmp2 = Global.clamp01_ret_lerp_a;
+		Global.clamp01_ret_lerp_a = Global._tmp0;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp1;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp2;
+		Call Subroutine(lerp);
+		Global.clamp01_x = Global.lerp_ret_dist2_bx;
+		Global.mix_x_lerp_b_dist2_ax = Global._tmp0;
+		Global.mix_ret_lerp_t_dist2_ay = Global._tmp1;
+		Global.lerp_ret_dist2_bx = Global._tmp2;
+		Global.dist2_by = Global.clamp01_x;
+		Call Subroutine(dist2);
+		Global.clamp01_ret_lerp_a = Global.dist2_ret;
+		Global.mix_x_lerp_b_dist2_ax = Global.clamp01_ret_lerp_a;
+		Call Subroutine(mix);
+		Modify Global Variable(out, Append To Array, ((((Global._tmp0 + Global._tmp1) + Global._tmp2) + Global.clamp01_x) + Global.clamp01_ret_lerp_a) + ((Global.mix_ret_lerp_t_dist2_ay + Global._tmp0) + Global._tmp1));
+	}
+}
+
+rule("mix")
+{
+	event
+	{
+		Subroutine;
+		mix;
+	}
+
+	actions
+	{
+		Global.mix_ret_lerp_t_dist2_ay = (Global.mix_x_lerp_b_dist2_ax * 31) + 3;
+	}
+}
+
+rule("clamp01")
+{
+	event
+	{
+		Subroutine;
+		clamp01;
+	}
+
+	actions
+	{
+		Global.clamp01_ret_lerp_a = Min(Max(Global.clamp01_x, 0), 1);
+	}
+}
+
+rule("lerp")
+{
+	event
+	{
+		Subroutine;
+		lerp;
+	}
+
+	actions
+	{
+		Global.lerp_ret_dist2_bx = Global.clamp01_ret_lerp_a + ((Global.mix_x_lerp_b_dist2_ax - Global.clamp01_ret_lerp_a) * Global.mix_ret_lerp_t_dist2_ay);
+	}
+}
+
+rule("dist2")
+{
+	event
+	{
+		Subroutine;
+		dist2;
+	}
+
+	actions
+	{
+		Global._hoist12 = Global.mix_x_lerp_b_dist2_ax - Global.lerp_ret_dist2_bx;
+		Global._hoist13 = Global.mix_ret_lerp_t_dist2_ay - Global.dist2_by;
+		Global.dist2_ret = (Global._hoist12 * Global._hoist12) + (Global._hoist13 * Global._hoist13);
+	}
+}

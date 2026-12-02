@@ -272,6 +272,18 @@ fn single_set(b: &Builder, s: &Stmt) -> Option<(usize, ExprId, Expr)> {
 
 /// A statement that cannot change the value of an expression reading
 /// `reads`: an assignment to some other variable.
+/// The local an assignment statement writes, if it writes one.
+fn assigned_local(b: &Builder, s: &Stmt) -> Option<usize> {
+    let Stmt::Action { id, args, .. } = s else {
+        return None;
+    };
+    let k = ids().assigns.iter().position(|a| a == id)?;
+    match b.get(*args.get(k % 2)?) {
+        Expr::VarRef(_, v) => local_of(v.0),
+        _ => None,
+    }
+}
+
 fn transparent(b: &Builder, s: &Stmt, reads: &[(VarScope, u16)]) -> bool {
     let Stmt::Action { id, args, .. } = s else {
         return false;
@@ -327,10 +339,36 @@ fn substitute_into(b: &mut Builder, s: &mut Stmt, read: &Expr, with: ExprId) {
 struct Pass<'a> {
     uses: Vec<Uses>,
     locals: &'a mut [Local],
+    /// [`Lowered::calls`].
+    calls: &'a mut [(u32, u32, u32, u32)],
     done: u32,
 }
 
 impl Pass<'_> {
+    /// The callee whose pooled result slot (`lower::settle_calls`)
+    /// `reads` contains, if any.
+    fn pooled_result(&self, l: usize, reads: &[(VarScope, u16)]) -> Option<u32> {
+        let owner = self.locals[l].owner;
+        reads.iter().find_map(|&(_, idx)| {
+            let x = local_of(idx).and_then(|x| self.locals.get(x))?;
+            (x.conv && !x.pinned && x.owner != owner).then_some(x.owner)
+        })
+    }
+
+    /// Whether `s` writes a pooled parameter of a subroutine other than
+    /// `callee`. Each callee's slots are kept clear of its caller's locals,
+    /// not of another callee's: in `pair(x, f())`, `pair`'s parameters may
+    /// share a slot with `f`'s result, so the result must not be read
+    /// after one of them is written. Checked only for the statements
+    /// passed over, not the one receiving the read: an action evaluates
+    /// its arguments before it writes.
+    fn writes_other_param(&self, b: &Builder, s: &Stmt, callee: u32) -> bool {
+        let Some(x) = assigned_local(b, s).and_then(|x| self.locals.get(x)) else {
+            return false;
+        };
+        x.conv && !x.pinned && x.owner != callee
+    }
+
     fn block(&mut self, b: &mut Builder, stmts: &mut Vec<Stmt>) {
         let mut i = 0;
         while i < stmts.len() {
@@ -383,7 +421,14 @@ impl Pass<'_> {
         if reads_of(b, value, &mut reads) {
             return false;
         }
+        let pooled = self.pooled_result(l, &reads);
         for s in &mut stmts[i + 1..] {
+            // The receiving statement reads its arguments before it writes,
+            // so only the statements passed over can clobber the result.
+            let receiving = receives(b, s, &read).is_some();
+            if !receiving && pooled.is_some_and(|c| self.writes_other_param(b, s, c)) {
+                return false;
+            }
             match receives(b, s, &read) {
                 Some(true) => {
                     substitute_into(b, s, &read, value);
@@ -401,12 +446,25 @@ impl Pass<'_> {
                     // then. Otherwise a local that starts in between may
                     // share a slot with one and overwrite it.
                     let (end, ephemeral) = (self.locals[l].end, self.locals[l].ephemeral);
+                    let (owner, start) = (self.locals[l].owner, self.locals[l].start);
                     for &(_, idx) in &reads {
                         if let Some(x) = local_of(idx)
                             && let Some(x) = self.locals.get_mut(x)
                         {
                             x.end = x.end.max(end);
                             x.ephemeral &= ephemeral;
+                            // A pooled result slot (`lower::settle_calls`),
+                            // now read where `l` was: the call it is the
+                            // result of lasts until then.
+                            if x.conv && !x.pinned && x.owner != owner {
+                                let callee = x.owner;
+                                for c in self.calls.iter_mut() {
+                                    if c.0 == owner && c.3 == callee && c.1 <= start && start < c.2
+                                    {
+                                        c.2 = c.2.max(end);
+                                    }
+                                }
+                            }
                         }
                     }
                     return true;
@@ -432,6 +490,7 @@ pub fn substitute_single_use(l: &mut Lowered) -> u32 {
     let mut pass = Pass {
         uses,
         locals: &mut l.locals,
+        calls: &mut l.calls,
         done: 0,
     };
     for r in l.rules.iter_mut() {

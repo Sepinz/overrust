@@ -35,20 +35,27 @@ use overrust_compiler::experimental::Experimental;
 use overrust_compiler::passes::Passes;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
+use overrust_workshop::VarScope;
 use overrust_workshop::ir::Program;
 use overrust_workshop::parse_workshop;
-use overrust_workshop::sim::compare::difference;
+use overrust_workshop::sim::compare::difference_declared;
 use overrust_workshop::sim::scenario::ScenarioSet;
-use overrust_workshop::sim::{Config, Outcome, simulate};
+use overrust_workshop::sim::{Config, simulate};
 
-/// The outcome without the compiler's own locals (`__i`, `__iter`, ...).
-fn run(p: &Program, cfg: &Config) -> Outcome {
-    let mut o = simulate(p, cfg);
-    o.globals.retain(|(n, _)| !n.starts_with("__"));
-    for vars in &mut o.players {
-        vars.retain(|(n, _)| !n.starts_with("__"));
-    }
-    o
+/// The variables that hold what `text` declares (`DebugInfo::state`):
+/// only these are compared. The compiler's own (`__i`, a pooled subroutine
+/// result such as `f_ret`) are scratch shared with other values, and
+/// differ between builds. Every build declares the same ones.
+fn state(text: &str) -> Vec<(VarScope, String)> {
+    let opts = Options {
+        debug_info: true,
+        ..reference()
+    };
+    compile_str("t.ovr", text, opts)
+        .0
+        .debug
+        .map(|d| d.state)
+        .unwrap_or_default()
 }
 
 struct Rng(u64);
@@ -1064,7 +1071,12 @@ fn differs(text: &str) -> Option<String> {
         Err(e) => return Some(format!("the reference does not compile: {e}")),
     };
     let worlds = worlds();
-    let expected: Vec<_> = worlds.iter().map(|(_, c)| run(&want, c)).collect();
+    let state = state(text);
+    if state.is_empty() {
+        return Some("no declared state to compare (debug info missing)".into());
+    }
+    let declared = [Some(state.as_slice()), Some(state.as_slice())];
+    let expected: Vec<_> = worlds.iter().map(|(_, c)| simulate(&want, c)).collect();
     if let Some(((name, _), _)) = worlds
         .iter()
         .zip(&expected)
@@ -1079,7 +1091,7 @@ fn differs(text: &str) -> Option<String> {
             Err(e) => return Some(format!("{label}: does not compile: {e}")),
         };
         for ((name, cfg), exp) in worlds.iter().zip(&expected) {
-            if let Some(d) = difference(exp, &run(&got, cfg)) {
+            if let Some(d) = difference_declared(exp, &simulate(&got, cfg), declared) {
                 return Some(format!("{label}, world {name}: {d}"));
             }
         }

@@ -7,12 +7,17 @@
 //!    share a slot (interval colouring).
 //! 2. Actions between two waits run atomically (no other rule interleaves),
 //!    so a local whose live range contains no yield point (`wait`,
-//!    `wait_until`, subroutine call) is *ephemeral*: its slot may be shared
-//!    with ephemeral locals of every other rule. All ephemeral locals of a
-//!    scope draw from one small shared pool.
+//!    `wait_until`, a call of a subroutine that may wait) is *ephemeral*:
+//!    its slot may be shared with ephemeral locals of every other rule. All
+//!    ephemeral locals of a scope draw from one small shared pool.
 //!
 //! Locals that are live across a yield are *persistent* and get slots that
 //! no other rule touches.
+//!
+//! A subroutine that never waits runs inside its caller's atomic stretch,
+//! so the caller's ephemeral locals live during the call must keep their
+//! slots: the callee's ephemeral locals, parameters and results are
+//! coloured from an offset in the pool above them ([`call_offsets`]).
 
 use crate::lower::{Local, Lowered, MAX_VARS, VIRTUAL_BASE};
 use overrust_syntax::{Diagnostic, Diagnostics, FxHashMap, Interner, Span};
@@ -58,6 +63,47 @@ fn sanitize(name: &str) -> String {
     }
     s.truncate(24);
     s
+}
+
+/// The pool offset of each owner's ephemeral colours: 0 for rules and
+/// for subroutines that may wait; for one that never waits, above every
+/// colour live across a call of it, transitively. `calls` holds no cycle
+/// (a recursive subroutine counts as waiting), so the longest path is
+/// found by relaxing the edges at most once per owner.
+fn call_offsets(
+    calls: &[(u32, u32, u32, u32)],
+    locals: &[Local],
+    by_owner: &FxHashMap<u32, Vec<usize>>,
+    eph_colour: &FxHashMap<usize, u32>,
+) -> FxHashMap<u32, u32> {
+    // (caller, callee, colours the caller holds during the call).
+    let edges: Vec<(u32, u32, u32)> = calls
+        .iter()
+        .map(|&(caller, lo, hi, callee)| {
+            let held = (by_owner.get(&caller).into_iter().flatten())
+                .filter(|&&i| locals[i].start < hi && lo < locals[i].end)
+                .map(|i| eph_colour[i] + 1)
+                .max()
+                .unwrap_or(0);
+            (caller, callee, held)
+        })
+        .collect();
+    let mut off: FxHashMap<u32, u32> = FxHashMap::default();
+    for _ in 0..=edges.len() {
+        let mut changed = false;
+        for &(caller, callee, held) in &edges {
+            let want = off.get(&caller).copied().unwrap_or(0) + held;
+            let cur = off.entry(callee).or_insert(0);
+            if want > *cur {
+                *cur = want;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    off
 }
 
 /// Assigns Workshop variables to locals. Ephemeral locals (not live across
@@ -108,19 +154,32 @@ pub fn allocate(
                 pers_owner.entry(loc.owner).or_default().push(i);
             }
         }
-        let mut pool = 0u32;
         let mut eph_colour: FxHashMap<usize, u32> = FxHashMap::default();
-        for list in by_owner.values() {
+        let mut counts: FxHashMap<u32, u32> = FxHashMap::default();
+        for (&o, list) in &by_owner {
             let iv: Vec<(u32, u32)> = list
                 .iter()
                 .map(|&i| (l.locals[i].start, l.locals[i].end))
                 .collect();
             let (c, n) = colour(&iv);
-            pool = pool.max(n);
+            counts.insert(o, n);
             for (k, &i) in list.iter().enumerate() {
                 eph_colour.insert(i, c[k]);
             }
         }
+        // Callees of non-waiting calls above what their callers hold.
+        let off = call_offsets(&l.calls, &l.locals, &by_owner, &eph_colour);
+        for (&o, list) in &by_owner {
+            if let Some(&d) = off.get(&o).filter(|&&d| d > 0) {
+                for i in list {
+                    *eph_colour.get_mut(i).unwrap() += d;
+                }
+            }
+        }
+        let pool = (counts.iter())
+            .map(|(o, n)| off.get(o).copied().unwrap_or(0) + n)
+            .max()
+            .unwrap_or(0);
         // Persistent: per-owner colouring, exclusive slots.
         let mut pers_slot: FxHashMap<usize, u32> = FxHashMap::default();
         let mut next_pers = pool;
@@ -176,18 +235,22 @@ pub fn allocate(
                 Some(&c) => (c, true),
                 None => (pers_slot[&i], false),
             };
-            let nm = if eph {
-                format!("_tmp{slot}")
-            } else {
+            // A pooled parameter or result keeps its name (`f_x`): it is
+            // what a reader of the output looks for at a call.
+            let named = !eph || loc.conv;
+            let nm = if named {
                 sanitize(int.resolve(loc.name))
+            } else {
+                format!("_tmp{slot}")
             };
             // A slot shared by several locals is named after all of them
             // (`i_p`), as far as the Workshop's name length allows.
             match &mut slot_name[slot as usize] {
                 None => slot_name[slot as usize] = Some(nm.clone()),
+                Some(existing) if named && existing.starts_with("_tmp") => *existing = nm.clone(),
                 Some(existing) => {
                     let joined = format!("{existing}_{nm}");
-                    if !eph && !existing.split('_').any(|part| part == nm) && joined.len() <= 24 {
+                    if named && !existing.split('_').any(|part| part == nm) && joined.len() <= 24 {
                         *existing = joined;
                     }
                 }
