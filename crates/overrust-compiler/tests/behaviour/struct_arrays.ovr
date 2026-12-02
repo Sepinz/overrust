@@ -23,7 +23,7 @@ struct Zone {
 global zones: Array<Zone> = [];
 global picked: Array<Zone> = [];
 
-const EXPECTED: Number = 29;
+const EXPECTED: Number = 33;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -108,6 +108,15 @@ rule "Chains" {
     check(mine.contains(zones[2]) && !mine.contains(zones[1]), "contains in a selection");
     let r = mine.random();
     check(r.owner == 1, "random of a selection");
+    // An empty selection's elements read 0, not the array's first.
+    let none = zones.filter(|z| z.owner == 9).first();
+    check(none.center.x == 0 && none.radius == 0, "first of an empty selection");
+    let none_last = zones.filter(|z| z.owner == 9).last();
+    check(none_last.center.x == 0 && none_last.owner == 0, "last of an empty selection");
+    let nothing = zones.filter(|z| z.owner == 9);
+    let none_random = nothing.filter(|z| z.radius > 0).random();
+    check(none_random.center.x == 0 && none_random.radius == 0, "random of an empty selection");
+    check(picked.filter(|z| z.owner == 9).last().radius == 0, "last of an empty array of structs");
 }
 
 rule "Report" {

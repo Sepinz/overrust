@@ -96,26 +96,34 @@ impl Lowerer<'_> {
                 let sel = self.b.value(f, &[idx, start, count]);
                 Some(self.selection(&c, sel))
             }
-            "first" => {
-                let k = match c.base {
-                    Some(b) => self.b.value(self.sp.first_of, &[b]),
-                    None => self.b.num(0.0),
+            "first" | "last" => {
+                let of = if m == "first" {
+                    self.sp.first_of
+                } else {
+                    self.sp.last_of
                 };
-                Some(self.element(&c, k))
-            }
-            "last" => {
-                let k = match c.base {
-                    Some(b) => self.b.value(self.sp.last_of, &[b]),
-                    None => {
-                        let n = self.b.value(self.sp.count_of, &[c.cols[0].0]);
-                        let one = self.b.num(1.0);
-                        self.b.value(self.sp.subtract, &[n, one])
+                Some(match c.base {
+                    Some(b) => {
+                        let k = self.b.value(of, &[b]);
+                        let k = self.or_past_end(&c, b, k);
+                        self.element(&c, k)
                     }
-                };
-                Some(self.element(&c, k))
+                    // `First Of`/`Last Of` each field: 0 when empty.
+                    None => {
+                        let leaves = c
+                            .cols
+                            .iter()
+                            .map(|&(col, t)| Leaf::V(self.b.value(of, &[col]), t.elem()))
+                            .collect();
+                        Val::A(c.at.elem(), leaves)
+                    }
+                })
             }
             "random" => {
-                let k = self.b.value(self.sp.random_value_in_array, &[idx]);
+                let mut k = self.b.value(self.sp.random_value_in_array, &[idx]);
+                if let Some(b) = c.base {
+                    k = self.or_past_end(&c, b, k);
+                }
                 let k = self.drawn_once(k, m, span)?;
                 Some(self.element(&c, k))
             }
@@ -247,6 +255,18 @@ impl Lowerer<'_> {
             })
             .collect();
         Val::A(c.at, leaves)
+    }
+
+    /// `k`, an index into the columns taken from the selection `base`, or
+    /// one past their end when `base` is empty: the element read there is
+    /// 0 in every field, as an empty array's is. (A read past the end gives
+    /// 0, check A6. A negative index is unmeasured.)
+    fn or_past_end(&mut self, c: &Columns, base: ExprId, k: ExprId) -> ExprId {
+        let n = self.b.value(self.sp.count_of, &[base]);
+        let zero = self.b.num(0.0);
+        let some = self.b.compare(n, "Gt", zero);
+        let end = self.b.value(self.sp.count_of, &[c.cols[0].0]);
+        self.b.value(self.sp.if_then_else, &[some, k, end])
     }
 
     /// The element at index `k` of the columns.
