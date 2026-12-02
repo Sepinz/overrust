@@ -44,6 +44,12 @@ pub struct DebugInfo {
     /// (it folds the statements after an `if` that continues into the
     /// branches that fall through), so these lines have no action.
     pub continues: Vec<Span>,
+    /// The Workshop variables that hold state the source declares: every
+    /// `global` and `player` variable, and each leaf field variable of one
+    /// of struct type or an array of structs. Everything else (locals,
+    /// parameters, results, hoisted and inlined temporaries) is the
+    /// compiler's choice, so a comparison of two builds compares only these.
+    pub state: Vec<(VarScope, String)>,
 }
 
 /// A global or player variable of struct type (`zone: Zone`) or an array of
@@ -154,7 +160,20 @@ pub(crate) fn build(l: &Lowered, ast: &Ast, int: &Interner, origins: usize) -> D
         items: items(ast, int),
         struct_vars: vis.struct_vars.clone(),
         continues: continues(ast),
+        state: declared_state(l, int),
     }
+}
+
+/// [`DebugInfo::state`]: the declared variables, struct leaves included
+/// (`lower` gives each leaf a variable of its own in the same lists).
+fn declared_state(l: &Lowered, int: &Interner) -> Vec<(VarScope, String)> {
+    let named =
+        |scope: VarScope| move |v: &crate::lower::VarInfo| (scope, int.resolve(v.name).to_string());
+    l.globals
+        .iter()
+        .map(named(VarScope::Global))
+        .chain(l.players.iter().map(named(VarScope::Player)))
+        .collect()
 }
 
 /// The spans of every `continue` statement of the source.

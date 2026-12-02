@@ -155,3 +155,7 @@ The model has been checked against the game's own editor: all six calibration pa
 all 15 golden outputs counted exactly what it predicts (`verify/observed.txt`). The benchmark
 workloads contain no disabled code. Comparisons between tools are meaningful because the
 same model is applied to all of them.
+
+Result folders under `bench/out/` are not backed up by Git. Copy any a report
+cites into the evidence store on the day: `python bench/backup.py --evidence DIR`
+(see [docs/backups.md](../docs/backups.md)).
