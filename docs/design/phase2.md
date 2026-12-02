@@ -1,0 +1,235 @@
+# Phase II: compiler and language
+
+_Started 2026-12-02, after 1.0.0-rc.1. Owner: compiler and language
+(Session 1). Simulation, runtime fidelity and the load model are planned
+separately (Session 2, `docs/design/simulator-fidelity.md`)._
+
+The original roadmap ([ROADMAP.md](../ROADMAP.md)) made OverRust a
+competitive alternative to OverPy. Phase II aims to make it the tool a
+Workshop developer prefers: the language says more, the output costs
+less, every client language works, OverPy projects keep working, and the
+editor helps at every step.
+
+## Principles
+
+* **Independent implementation.** No competitor code or data tables.
+  Game data comes from the game, through probe pastes in `verify/`.
+* **Correct first.** Every new lowering is checked by the differential
+  generators and the simulator, and every Workshop behaviour it relies on
+  by an in-game check before it is on by default.
+* **Cheap to run.** Compile time and memory stay where they are (the
+  1,000-rule benchmark: about 30 ms and 17 MB). A feature that costs
+  more is opt-in or made cheap first.
+* **Efficient output.** A new representation is on by default only where
+  it does not cost elements or server load. Where only the game can say,
+  it waits for a measured price.
+* **Packages, not increments.** Each package below is one branch
+  (`p2/<topic>` from `phase2/main`), qualified as a whole and merged into
+  `phase2/main` with a merge commit. Nothing reaches `main` without
+  approval.
+
+## What the inventory found
+
+The three sources are [STATUS.md](../STATUS.md#known-limitations), the
+OverPy matrix, and a read of the code (2026-12-02):
+
+* **Structs** are scalar-replaced, one variable per field, so a mode with
+  a few structs runs out of the 128 variables. Arrays of structs are
+  struct-of-arrays with `push`, `remove_at`, `len` and `for` only (E0335
+  for the rest), because a closure binds one `Current Array Element` and
+  no single array holds a whole element.
+* **Calls** use pinned slots per parameter and result. Recursion that
+  reads a value after its own call is refused (E0464). Concurrent waiting
+  subroutines share parameters (W0109), and the subroutine's own locals
+  that live across a wait are shared without a warning. **Any** call
+  counts as a yield, so every caller local live across a call becomes
+  persistent even when the callee never waits.
+* **Allocation** is interval colouring on lexical live ranges, optimal
+  for that model. It loses on loops (a local's range is extended to the
+  loop's end), on locals assigned again before they are read, on
+  non-waiting calls (above), and on the hoisting pool, which is separate
+  and can duplicate up to 8 variables. E0500 names no locals.
+* **Types**: no `Option`, `null` is `Any`, four of six handle types
+  cannot be written, enums have no payloads, `match` has no
+  exhaustiveness, closures exist only as array-method arguments, there
+  are no generics or traits, and `const` tables are pasted at every use.
+* **Localisation**: none. One English name per catalog entry, English
+  keywords in the emitter and parser, ASCII-only case folding. OverPy
+  writes every client language and has translated mode strings.
+* **OverPy**: 92 of the 100 corpus programs OverPy compiles also compile
+  with OverRust (89 identical, 3 different by design). The 8 refusals
+  are `#!postCompileHook` (2), translations (2), `Texture` (2),
+  `__script__` (1) and a constant removed from the game (1, cannot be
+  fixed). Partial or missing beyond the corpus: `debug()` and its
+  stringifiers, `compressed`, string-width functions, three directives,
+  `@NewPage`, more string entities, game-string validation.
+* **Editor**: the language server recompiles everything on every request
+  and keystroke, ignores cancellation, and dies on a panic (release
+  builds abort). There are no semantic tokens, workspace symbols, type
+  hints or test lenses, and quick fixes are parsed out of message text.
+* **Speed**: a rule of 32,000 `let`s takes 7.8 s (quadratic); hoisting
+  rescans each block after every move; analysis is 7% of a compile
+  against a 3% target.
+
+## Packages
+
+Ordered by dependency and by what the user named first. Each one lists
+what it needs from the game (in-game checks the user runs, batched into
+one sitting with Session 2's) and from Session 2.
+
+### A. Data layout and calls (`p2/layout`)
+
+The four representation items the user put first, which share the
+lowering of places, calls and slots.
+
+1. **Non-waiting calls are not yields.** A call to a subroutine that
+   cannot wait (transitively) keeps the caller's locals ephemeral. Its
+   own ephemeral locals are coloured against what is live across the
+   call, using a per-subroutine summary of the slots it uses. Parameter
+   and result slots of such subroutines are pooled, not pinned.
+2. **Allocation.** The hoisting pool joins the allocator's ephemeral
+   pool. Liveness is refined where the lexical model is loose: a local
+   assigned before any read starts a new range, and a loop extends a
+   range only when the local is read before it is written in the loop.
+   E0500 names the locals and rules that hold the variables.
+3. **Re-entrant calls.** E0464 becomes a spill: before a re-entering
+   call, the caller pushes its live values onto a stack array (per
+   player for player subroutines), and pops them after the call. Only
+   recursive edges pay. Frame depth times size is checked against the
+   1,000-element limit. W0109 also covers a subroutine's own locals
+   live across a wait. Concurrent waiting calls of one global subroutine
+   stay a warning: per-invocation storage costs a `Value In Array` on
+   every read.
+4. **Arrays of structs, every method.** Closures over a struct element
+   bind it as an aggregate read through an index array: `filter`,
+   `sorted`, `sort_by`, `shuffled`, `slice`, `any`, `all`, `contains`,
+   `index_of`, `first`, `last`, `random`, `map` to a scalar, and the new
+   `find`, `min_by`, `max_by` and `sum` (also for plain arrays).
+5. **Packed structs (opt-in).** `#[packed]` on a struct, and
+   `--experimental packed-structs` for every struct: the fields of a
+   global, player or local struct live in one array variable. Copy and
+   `==` get cheaper, field reads dearer (+3 elements, and a
+   `Value In Array` the load sitting has priced at +12.6 per value).
+   Arrays of structs stay struct-of-arrays (packing them would need
+   nested-index writes, which the Workshop lacks). The default follows
+   Session 2's per-tick prices of indexed reads and writes.
+
+Needs from the game: array edge cases the frame stack and packed fields
+use (writing past the end, negative indices, nested rows, aliasing),
+through Session 2's array paste. Needs from Session 2: per-op prices of
+indexed reads and writes, and the debugger's view of packed fields and
+spilled frames (the format is proposed before it is built).
+
+### B. Types (`p2/types`)
+
+1. **Typed handles**: every handle type can be written (`DamageModId`,
+   `HealModId`, `DotId`, `HotId`, a health-pool id), and handles are not
+   interchangeable.
+2. **`Option<T>`**, lowered to the value or `null`: `if let Some(x) =`,
+   `let Some(x) = .. else { .. }`, `?` in rules (`Abort If`) and inline
+   functions, and an error when a possibly-null value is read as a
+   struct or player.
+3. **Exhaustive `match`** over enums (no `_` needed when every variant is
+   covered), and **enums with payloads** stored like structs (a tag and
+   the union of fields), so state machines carry their data.
+4. **Closure parameters on `fn`**, inline only: a function can take
+   `|p| ...` and the call substitutes it, so std and users can write
+   `count_where`, `max_by` and friends. Runtime closures stay refused.
+5. **Compile-time expansion**: `#[each(team: Team1 | Team2)]` on rules
+   and items, so paired rules and counters are written once.
+6. **Constant tables**: a `const` array used more than once lives in one
+   global, set at start, when that costs fewer elements.
+
+### C. Localisation (`p2/locale`)
+
+1. **Probe pastes** (`verify/locale/`): one paste per catalog class that
+   uses every action, value, enum variant, event, filter and keyword in
+   a known order. The user pastes each in an English client, switches
+   the text language, and copies it back out, for each of the 15
+   languages. A generator aligns the result with the catalog and writes
+   `catalog/locales/<lang>.tsv`, our own data. The same sitting reads
+   the game-string list, `Texture` names, settings keys and how each
+   language writes numbers.
+2. **Writing**: `--workshop-language <lang>` on `compile`, the language
+   server and the playground, with every keyword, name and setting from
+   the tables, and the infix forms where a language's names clash
+   (Japanese Add and Append).
+3. **Reading**: the parser and decompiler accept text from any client,
+   detecting the language from its keywords, with Unicode case folding
+   and separators.
+4. **Translated strings**: `tr!("key")` with one table per language (in
+   the package, gettext `.po` files), the viewer's language detected at
+   run time from a localised string the client evaluates, and OverPy's
+   `_()`, `t"..."` and `#!translations` lowered onto it.
+
+Needs from the game: the probe sitting (about 15 copy-and-paste rounds),
+and checks of the language detection.
+
+### D. OverPy parity (`p2/overpy`)
+
+1. `Texture` names, the game-string list and string entities from the
+   locale probes, with game strings validated in both languages.
+2. `debug()`, `arrayToString`, `buttonToString`, designed afresh.
+3. `#!postCompileHook`: hooks that only reformat are accepted with a
+   warning, and others run only with `--allow-hooks`, as an external
+   command the user names (no JavaScript engine in the binary).
+   `__script__` likewise runs only with `--allow-scripts`, through a
+   `node` the user has. Without the flag, both are refused as now.
+4. `compressed` with our own encoding; string-width functions from a
+   width table measured in game.
+5. `#!rulePrefixTemplate`, `#!debugElementCount`, `@NewPage`; `migrate`
+   writes OverPy's `switch` as a `match`.
+6. The corpus is re-run, with the goal of no refusals other than the
+   removed constant.
+
+### E. Developer experience (`p2/dx`)
+
+1. **Language server**: an incremental project cache (parse and analysis
+   per file, recompiled on change with a debounce, cancellation), and an
+   unwinding build so a panic fails one request instead of the server.
+2. **Features**: semantic tokens, workspace symbols, type and
+   parameter-name inlay hints, folding, call hierarchy, a "Run test" lens
+   and VS Code Test Explorer, and structured fixes on diagnostics
+   (`fixes` on `Diagnostic`, used by quick fixes and `--fix`).
+3. **Diagnostics**: `overrust --explain CODE`; analysis findings name the
+   rules an inlined function belongs to; expression functions take a
+   temporary for an expensive argument instead of duplicating it.
+4. **Speed**: the quadratic `let` case, hoisting without rescans, and
+   analysis back under 3% of a compile.
+
+### F. Generics and traits (`p2/generics`)
+
+Monomorphised at inlining, which the design already does for untyped
+parameters: generic functions and structs (`Pool<T>`, `Ring<T>`), traits
+with methods resolved at compile time, and `impl` on built-in types
+(`impl Player { .. }`). The largest change to `types.rs`, so it comes
+after B has settled `Option` and payload enums.
+
+## Order and dependencies
+
+```text
+A (layout, calls) ──┬──────────────▶ B (types) ──▶ F (generics)
+                    │                    ▲
+probe pastes (C1) ──┼─▶ in-game sitting ─┴─▶ C (locale) ──▶ D (OverPy)
+                    │      (with Session 2's array and load checks)
+E (dx) ─────────────┴── runs alongside, merged when each part is done
+```
+
+* A first: it is what the user named first, and B's payload enums and
+  `Option` reuse its places and storage.
+* The probe pastes are built while A is under way, so one in-game
+  sitting serves C, D and Session 2's array checks.
+* C before D, since `Texture`, game strings and OverPy's translations
+  come from the same data.
+* E is independent and goes in pieces.
+
+## Qualification of each package
+
+* `cargo test --workspace`, debug and release; clippy, fmt, MSRV.
+* The differential generators at 2,000 programs each, extended to the
+  new constructs; fuzzing at 200,000.
+* Output byte-identical to `phase2/main` on the corpus, Workshop and
+  OverPy inputs where the package should change nothing, and a measured
+  element and variable change where it should.
+* The benchmarks: compile time and memory within noise of rc.1.
+* A qualification note in `docs/qualification/`.
