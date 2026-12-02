@@ -1,0 +1,4 @@
+# What the game showed for numerics.ow, one row per line:
+#   STATUS | label | detail
+# (status PASS or FAIL; label as shown, e.g. `N1  modulo by a negative number is truncated`).
+# Empty until the first run (behaviour sitting 1).

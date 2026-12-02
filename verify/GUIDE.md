@@ -42,6 +42,7 @@ stage 99 (or the `/ 1` mark) means the mode has finished.
 |---|---|---|---|---|---|
 | 1 | `verify.ow` | start, walk out of the spawn room, **press Interact**, stand still about 15 s; then open **Workshop** → gauge icon (Script Diagnostics) | the screenshot, and the element count: OverRust predicts **2706** (row I5) | v0.1.1 | that the new start still passes every row (26 of 26 last time), and that the element counter now counts hero constants as the game does (it was one short, 2700 against 2701) |
 | 2 | `audit.ow` | start, wait about 10 s (no need to move) | the screenshot; the X9 line in full | v0.1.1, not blocking | X1 to X8 passed on 2026-12-01; nothing about them changed. **X9** (information) shows how near two numbers must be for the game's `==` to call them equal: `1` against `1` plus 0.0001, 0.001, 0.01 and 0.1, `1000` against `1000` plus 0.01 and 0.1, and one `<`. The optimiser folds a comparison of two different constants only when they are at least 1 (or 1 %) apart; X9 says whether that margin is wide enough |
+| 2b | `numerics.ow` | start, wait about 10 s (no need to move) | the screenshot | Phase II (S2), not blocking | N1 to N13: the numeric behaviours the simulator models but nobody has measured (modulo by a negative number, `0 ^ 0`, arcsine of 2, overflow, tiny numbers, `!=` and vectors and array searches near equality, `<` near equality, a vector used as a number, rounding, `-7 / 0`, odd array indices). A FAIL changes the simulator to what the row shows; see the table in README.md |
 | 3 | `events.ow` | start, walk out of the spawn room, **press Interact**, stand still about 30 s | the screenshot | v0.2 | it now runs in Team Deathmatch. Twelve rows passed last time; the other four changed: **T3** expects what was healed, **T5** expects the bot itself as Attacker of `Kill(bot, null)`, **T9** expects Press Button **not** to start an Is Button Held rule, and **T14** checks the score actions in a mode that keeps scores. A FAIL means the simulator changes again |
 | 4 | `strings-numbers.ow` | start, wait 2 s | between the line ending "and the next one?" and the line starting "next line:", **is there an empty line?** | v0.6, not blocking | W0914 drops a HUD whose texts are all Null, as OverPy does, assuming it shows nothing. No gap: the assumption holds. A gap: W0914 must keep such HUDs. (A15 to A17 and P1 on the same screen were answered on 2026-12-01.) |
 | 5 | `hud-std.ow` | start, wait until you have spawned, **press Interact**, then watch about 15 s | **G2 scores**: at 5 s after you pressed, the scores at the top change from `0 - 0` to `3 - 1` | v0.7 | it now runs in Team Deathmatch: Skirmish ignored the score actions, so G2's scores could not change. G1, the countdown, the clock and the players line passed on 2026-12-01 |
@@ -162,6 +163,7 @@ Copy this, fill it in and send it back (with the screenshots):
 1  verify.ow            passed ___ failed ___   element count: ____ (2706 predicted)
 2  audit.ow             passed ___ failed ___
    X9 shows   1+.0001 ___  1+.001 ___  1+.01 ___  1+.1 ___  1000+.01 ___  1000+.1 ___  1<1+.0001 ___
+2b numerics.ow          passed ___ failed ___ (screenshot)
 3  events.ow            passed ___ failed ___ (screenshot)
 4  strings-numbers.ow   empty line between the two W0914 lines? yes / no
 5  hud-std.ow           scores 3 - 1 at 5 s? ____
@@ -171,6 +173,6 @@ Copy this, fill it in and send it back (with the screenshots):
 game version: ____   date: ____
 ```
 
-The answers go into `observed.txt`, `audit-observed.txt` and
-`events-observed.txt`, where `conformance.rs` holds the simulator to
+The answers go into `observed.txt`, `audit-observed.txt`,
+`numerics-observed.txt` and `events-observed.txt`, where `conformance.rs` holds the simulator to
 them.

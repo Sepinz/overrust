@@ -154,11 +154,14 @@ pre-package outcome, byte for byte.
   pass by a lucky draw on `Current Map`.
 * **Oracle lists keep their length.** A list-valued oracle returns a list
   of opaque elements, so `Count Of` and loops behave like lists.
-* Rows for behaviour sitting 1 (below): `==` band, f32 edge cases,
-  modulo and division signs, `Round To Integer` modes, `Ceiling`/`Floor`
-  of halves, array edge cases (set past the end, negative index, nested
-  writes, nested cap, `Value In Array` on arrays, slice bounds), string
-  edge cases still open.
+* Rows for behaviour sitting 1 (below): `verify/numerics.ow` (N1 to
+  N13, one row per numeric ledger entry still Unknown: modulo by a
+  negative number, `0 ^ 0`, trig domain, overflow, subnormals, `!=`,
+  vectors and array searches against the band, `<` near equality,
+  coercion, rounding modes, `-7 / 0`, negative, fractional and
+  past-the-end indices), with X9 for the band's size. Still to write:
+  nested writes, nested cap, `Value In Array` on arrays, slice bounds,
+  string edge cases.
 
 ### S3. Rule scheduling and condition evaluation
 
@@ -323,7 +326,7 @@ with honest intervals.
 
 * **Behaviour sitting 1** (shared with the compiler line's locale probe
   and data-layout checks; one sitting for the user): `==` band (X9),
-  numeric and array and string edge cases, hero health table, kill death
+  numeric and array edge cases (`verify/numerics.ow`), string edge cases, hero health table, kill death
   event (A1/F6), T3/T5/T9/T14 re-run, effect/beam/icon cap, re-evaluated
   HUD values (G2), rule order of Each Player against global rules (A23),
   W0914, and a re-run of `verify/calls.ow` and `verify/audit.ow`, which
