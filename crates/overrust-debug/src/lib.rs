@@ -18,4 +18,5 @@ pub mod map;
 pub mod prepare;
 pub mod repl;
 pub mod session;
+pub mod spill;
 pub mod trace;

@@ -1969,12 +1969,73 @@ impl Engine {
             return Vec::new();
         }
         let origin = loc.origin as usize;
+        let placed = self.placed(p, thread, &frames, frame);
         debug
             .in_scope(origin)
             .into_iter()
             .filter(|b| b.decl.is_some())
-            .map(|b| (b.name.clone(), b.ty.clone(), debug.at(origin, &b.value)))
+            .map(|b| {
+                let v = debug.at(origin, &b.value);
+                let v = match placed {
+                    Some(pl) => {
+                        let i = debug.bindings.iter().position(|x| std::ptr::eq(x, b));
+                        saved(v, i, pl)
+                    }
+                    None => v,
+                };
+                (b.name.clone(), b.ty.clone(), v)
+            })
             .collect()
+    }
+
+    /// The values logical frame `frame` has on a re-entering call's stack,
+    /// if any: its physical frame is suspended at such a call, or is the
+    /// innermost and between that call's push and pop.
+    fn placed<'d>(
+        &'d self,
+        p: &Paused<'_, '_>,
+        thread: ThreadKey,
+        frames: &[(usize, usize)],
+        frame: usize,
+    ) -> Option<crate::spill::Placed<'d>> {
+        let map = &self.launch.map;
+        let debug = map.debug.as_ref()?;
+        let k = self.physical(frames, frame)?;
+        let len = |(scope, slot): (VarScope, u16)| {
+            let var = match scope {
+                VarScope::Global => VarRef::Global(slot),
+                VarScope::Player => match thread.2 {
+                    Some(pl) => VarRef::Player(pl, slot),
+                    None => return 0,
+                },
+            };
+            match p.var(var) {
+                Value::Array(a) => a.len(),
+                _ => 0,
+            }
+        };
+        crate::spill::place(map, debug, frames, len)
+            .get(k)
+            .copied()
+            .flatten()
+    }
+
+    /// The physical frame (index into the simulator's frames) a logical
+    /// frame belongs to: [`Engine::logical`] in reverse.
+    fn physical(&self, frames: &[(usize, usize)], logical: usize) -> Option<usize> {
+        let map = &self.launch.map;
+        let n = frames.len();
+        let mut end = 0;
+        for (k, &(list, pc)) in frames.iter().enumerate() {
+            let len = map.lists.get(list).map_or(0, |l| l.srcs.len());
+            let entry = if k + 1 < n { pc.saturating_sub(1) } else { pc };
+            let entry = entry.min(len.saturating_sub(1));
+            end += map.chain(list, entry).len().max(1);
+            if logical < end {
+                return Some(k);
+            }
+        }
+        None
     }
 
     fn binding_out(
@@ -2044,6 +2105,25 @@ impl Engine {
                     evaluate: Some(path),
                     var: None,
                 }
+            }
+            DebugValue::Element(scope, slot, index) => {
+                let var = match scope {
+                    VarScope::Global => Some(VarRef::Global(*slot)),
+                    VarScope::Player => player.map(|k| VarRef::Player(k, *slot)),
+                };
+                let Some(var) = var else {
+                    return VarOut {
+                        name: name.to_string(),
+                        value: "<no event player>".into(),
+                        ty: ty.name.clone(),
+                        reference: 0,
+                        evaluate: None,
+                        var: None,
+                    };
+                };
+                let value = expr::index(&p.var(var), f64::from(*index));
+                // Saved on the stack: shown, but not a variable to set.
+                self.var_out(p, name.to_string(), &value, Some(ty), Some(path))
             }
             DebugValue::Const(c) => VarOut {
                 name: name.to_string(),
@@ -2405,8 +2485,19 @@ impl Names<'_, '_, '_> {
             v = fv;
             used = u;
         }
+        if let DebugValue::Element(_, _, i) = v {
+            element = Some(f64::from(i));
+        }
         let r = match v {
-            DebugValue::Var(VarScope::Global, s) => Ok(VarRef::Global(s)),
+            DebugValue::Var(VarScope::Global, s) | DebugValue::Element(VarScope::Global, s, _) => {
+                Ok(VarRef::Global(s))
+            }
+            DebugValue::Element(VarScope::Player, s, _) => match self.player {
+                Some(k) => Ok(VarRef::Player(k, s)),
+                None => Err(format!(
+                    "`{first}` is a player variable and there is no event player"
+                )),
+            },
             DebugValue::Var(VarScope::Player, s) => match self.player {
                 Some(k) => Ok(VarRef::Player(k, s)),
                 None => Err(format!(
@@ -2677,5 +2768,39 @@ impl Observer for Engine {
     fn tick(&mut self, tick: u32) {
         self.last_tick = tick;
         self.poll();
+    }
+}
+
+/// A binding's value in a frame whose values are on a re-entering call's
+/// stack: each value the call saved is its element of the stack; anything
+/// else held in a variable is not live there (the callee reuses the
+/// variables). `binding` is the binding's index in `DebugInfo::bindings`.
+fn saved(v: DebugValue, binding: Option<usize>, pl: crate::spill::Placed<'_>) -> DebugValue {
+    let (scope, slot) = pl.spill.stack;
+    let at = |path: &str| {
+        pl.spill
+            .values
+            .iter()
+            .position(|s| s.binding.is_some_and(|b| Some(b as usize) == binding) && s.path == path)
+    };
+    let element = |k: usize| DebugValue::Element(scope, slot, (pl.base + k) as u32);
+    let gone = |v: DebugValue| match v {
+        DebugValue::Var(..) | DebugValue::Local(..) => DebugValue::NotLive,
+        v => v,
+    };
+    if let Some(k) = at("") {
+        return element(k);
+    }
+    match v {
+        DebugValue::Struct(fields) => DebugValue::Struct(
+            fields
+                .into_iter()
+                .map(|(n, t, f)| {
+                    let f = at(&n).map_or_else(|| gone(f), element);
+                    (n, t, f)
+                })
+                .collect(),
+        ),
+        v => gone(v),
     }
 }

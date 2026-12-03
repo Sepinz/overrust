@@ -883,3 +883,234 @@ fn a_callers_parameter_never_shows_a_pooled_callees_value() {
         }
     }
 }
+
+const SPILL: &str = "\
+global one: Number = 0;
+global out: Number = 0;
+
+#[subroutine(global)]
+fn fact(n: Number) -> Number {
+    if n <= one {
+        return one;
+    }
+    let r = fact(n - one);
+    n * r
+}
+
+#[test]
+fn spill() {
+    one = 1;
+    out = fact(3);
+    assert_eq(out, 6);
+}
+";
+
+/// The value of local `name` in frame `index` of the stop's thread.
+fn local_of(d: &Driver, thread: u32, index: usize, name: &str) -> Option<String> {
+    let locals = frame_locals(d, thread, index);
+    locals.into_iter().find(|(n, _)| n == name).map(|(_, v)| v)
+}
+
+#[test]
+fn outer_recursive_frames_show_the_values_their_call_saved() {
+    // `fact`'s `n` is live across the call back into `fact`, so each call
+    // saves it on the stack (A3) and the callee's `n` overwrites the
+    // variable. Paused at the base case, frame k out shows `n = k + 1`.
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("spill")
+        };
+        let mut d = start(SPILL, target, &[7]);
+        let s = d.stop().expect("a stop at the base case");
+        let stack = d.stack(s.thread);
+        let names: Vec<&str> = stack.iter().map(|f| f.0.as_str()).collect();
+        assert_eq!(names, ["fact", "fact", "fact", "spill"], "{stack:?}");
+        for (k, n) in [(0, "1"), (1, "2"), (2, "3")] {
+            assert_eq!(
+                local_of(&d, s.thread, k, "n").as_deref(),
+                Some(n),
+                "optimize {optimize}: frame {k}: {:?}",
+                frame_locals(&d, s.thread, k)
+            );
+        }
+        // Evaluated in an outer frame, `n` is the saved value too.
+        let Reply::Stack(frames) = d.s.query(Query::Stack { thread: s.thread }) else {
+            panic!()
+        };
+        match d.s.query(Query::Evaluate {
+            text: "n * 10".into(),
+            frame: Some(frames[2].id),
+        }) {
+            Reply::Value(v) => assert_eq!(v.value, "30", "optimize {optimize}"),
+            r => panic!("optimize {optimize}: {r:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_frame_restoring_its_values_reads_them_from_the_stack() {
+    // Stepping out of the base case returns into `fact(2)` before it has
+    // popped its saved `n`: the variable still holds the callee's 1, and
+    // the frame must show 2. Its caller, `fact(3)`, shows 3.
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("spill")
+        };
+        let mut d = start(SPILL, target, &[7]);
+        let _ = d.stop().expect("a stop at the base case");
+        let s = d.go(Resume::StepOut).expect("a stop in the caller");
+        assert_eq!(Driver::line(&Some(s.clone())), 9, "optimize {optimize}");
+        let stack = d.stack(s.thread);
+        assert_eq!(stack.len(), 3, "{stack:?}");
+        assert_eq!(
+            local_of(&d, s.thread, 0, "n").as_deref(),
+            Some("2"),
+            "optimize {optimize}: {:?}",
+            frame_locals(&d, s.thread, 0)
+        );
+        assert_eq!(local_of(&d, s.thread, 1, "n").as_deref(), Some("3"));
+    }
+}
+
+/// As [`SPILL`], but `n` is read before the call: the compiler saves that
+/// read, a temporary, and `n` itself is dead across the call.
+const SPILL_TEMP: &str = "global one: Number = 0;
+global out: Number = 0;
+
+#[subroutine(global)]
+fn fact(n: Number) -> Number {
+    if n <= one {
+        return one;
+    }
+    n * fact(n - one)
+}
+
+#[test]
+fn spill() {
+    one = 1;
+    out = fact(3);
+    assert_eq(out, 6);
+}
+";
+
+#[test]
+fn a_local_dead_across_a_recursive_call_is_not_shown_as_the_callees() {
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("spill")
+        };
+        let mut d = start(SPILL_TEMP, target, &[7]);
+        let s = d.stop().expect("a stop at the base case");
+        assert_eq!(local_of(&d, s.thread, 0, "n").as_deref(), Some("1"));
+        for k in [1, 2] {
+            let n = local_of(&d, s.thread, k, "n");
+            assert!(
+                n.as_deref().is_some_and(|v| v.contains("not live")),
+                "optimize {optimize}: frame {k} shows n = {n:?}"
+            );
+        }
+    }
+}
+
+const SPILL_MORE: &str = "\
+global zero: Number = 0;
+global one: Number = 0;
+global walked: Number = 0;
+player mine: Number = 0;
+player summed: Number = 0;
+
+struct P {
+    x: Number,
+    y: Number,
+}
+
+#[subroutine(global)]
+fn walk(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let p = P { x: n, y: n * 2 };
+    let r = walk(n - one);
+    r + p.x * 10 + p.y
+}
+
+#[subroutine(player)]
+fn psum(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let k = n * mine;
+    let r = psum(n - one);
+    k + r
+}
+
+rule \"Setup\" {
+    zero = 0;
+    one = 1;
+}
+
+rule \"Walk\" {
+    wait(0.1);
+    walked = walk(2);
+}
+
+rule \"Players\" on each_player(team: All, player: All) {
+    wait(0.2);
+    mine = slot_of(event_player()) + one;
+    summed = psum(2);
+}
+";
+
+#[test]
+fn saved_struct_fields_and_player_stacks_show_in_outer_frames() {
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            seconds: Some(1.0),
+            ..Default::default()
+        };
+        // Both base cases: `return zero;` of walk (line 15) and of psum
+        // (line 25).
+        let mut d = start(SPILL_MORE, target, &[15, 25]);
+        // walk(0): frame 1 is walk(1), frame 2 walk(2); `p` saved field by
+        // field.
+        let s = d.stop().expect("walk's base case");
+        assert_eq!(d.stack(s.thread)[0].0, "walk");
+        let Reply::Stack(frames) = d.s.query(Query::Stack { thread: s.thread }) else {
+            panic!()
+        };
+        for (k, x, y) in [(1, "1", "2"), (2, "2", "4")] {
+            for (e, want) in [("p.x", x), ("p.y", y)] {
+                match d.s.query(Query::Evaluate {
+                    text: e.into(),
+                    frame: Some(frames[k].id),
+                }) {
+                    Reply::Value(v) => {
+                        assert_eq!(v.value, want, "optimize {optimize}: frame {k} {e}")
+                    }
+                    r => panic!("optimize {optimize}: frame {k} {e}: {r:?}"),
+                }
+            }
+        }
+        d.s.resume(Resume::Continue);
+        // psum(0) of some player: frame 1 is psum(1) with k = mine, frame
+        // 2 psum(2) with k = 2 * mine, read from that player's stack.
+        let s = d.stop().expect("psum's base case");
+        assert_eq!(d.stack(s.thread)[0].0, "psum");
+        let k1: f64 = local_of(&d, s.thread, 1, "k")
+            .expect("k")
+            .parse()
+            .expect("a number");
+        let k2: f64 = local_of(&d, s.thread, 2, "k")
+            .expect("k")
+            .parse()
+            .expect("a number");
+        assert!(
+            k1 >= 1.0 && k2 == 2.0 * k1,
+            "optimize {optimize}: k {k1}, {k2}"
+        );
+    }
+}
