@@ -32,7 +32,7 @@ use overrust_syntax::{Diagnostic, Diagnostics, FileId, Interner, SourceMap, Span
 use overrust_workshop::count::{Counter, Counts, ELEMENT_LIMIT, count};
 use overrust_workshop::emit::emit_mapped;
 use overrust_workshop::sim::scenario::ScenarioSet;
-use overrust_workshop::sim::{Profile, envelope};
+use overrust_workshop::sim::{ConditionModel, Profile, envelope};
 use overrust_workshop::{EmitOptions, Origin, Src};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -828,13 +828,22 @@ fn optimize_within_limit(
 /// `threads`, each runs on a thread of its own, and one that cannot get a
 /// thread (WebAssembly has none) runs here instead. The simulator is
 /// deterministic, so the profiles are the same either way.
+///
+/// With a `model`, the condition statistics and patterns count only the
+/// checks that model makes; the counts and values are the same either way
+/// (`a_condition_model_changes_only_the_condition_statistics`).
 fn profile_all(
     p: &overrust_workshop::Program,
     worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
     threads: bool,
+    model: Option<ConditionModel>,
 ) -> Vec<Profile> {
     let one = |s: &overrust_workshop::sim::scenario::Scenario| {
-        overrust_workshop::sim::profile(p, &s.config(PROFILE_TICKS)).1
+        let cfg = s.config(PROFILE_TICKS);
+        match model {
+            Some(m) => overrust_workshop::sim::profile_model(p, &cfg, m).1,
+            None => overrust_workshop::sim::profile(p, &cfg).1,
+        }
     };
     if !threads {
         return worlds.iter().map(|s| one(s)).collect();
@@ -860,7 +869,7 @@ fn profile_all(
 
 fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     let worlds = opts.scenarios.list();
-    let run = |p: &overrust_workshop::Program| profile_all(p, &worlds, true);
+    let run = |p: &overrust_workshop::Program| profile_all(p, &worlds, true, None);
     // A test or debug build keeps the Inspector recording (O10).
     let mut x = opts.experimental;
     x.inspector_off &= opts.test.is_none();
@@ -872,7 +881,10 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
         serverload::operands::run(prog);
     }
     if opts.experimental.condition_order {
-        let ps = run(prog);
+        // Only the checks the game makes cost anything: under the strict
+        // on-change model (the simulator's default, check A19s), a rule
+        // whose inputs keep their values is not checked again.
+        let ps = profile_all(prog, &worlds, true, Some(ConditionModel::OnChangeStrict));
         condorder::order_conditions(prog, &ps);
         profiles = Some(ps);
     }
@@ -917,9 +929,46 @@ mod tests {
         let mut d = Diagnostics::new();
         let p = overrust_workshop::parse_workshop(&c.output.unwrap(), 0, &mut d);
         let worlds = ScenarioSet::default().list();
-        let a = profile_all(&p, &worlds, true);
-        let b = profile_all(&p, &worlds, false);
+        let a = profile_all(&p, &worlds, true, None);
+        let b = profile_all(&p, &worlds, false, None);
         assert_eq!(format!("{a:?}"), format!("{b:?}"));
         assert!(a.iter().all(|x| !x.counts.is_empty()));
+    }
+
+    /// condition-order takes its profiles under the strict on-change model
+    /// and hands them on to hoist and outline, which read only the counts
+    /// and values: those must be the ones a plain profile gives.
+    #[test]
+    fn a_condition_model_changes_only_the_condition_statistics() {
+        let mut fewer = Vec::new();
+        for (name, src) in [
+            ("streaks.ovr", include_str!("../../../examples/streaks.ovr")),
+            ("v09.ovr", include_str!("../../../verify/v09.ovr")),
+            (
+                "koth.ovr",
+                include_str!("../../../bench/modes/koth/koth.ovr"),
+            ),
+        ] {
+            let c = compile_str(name, src, Options::default()).0;
+            let mut d = Diagnostics::new();
+            let p = overrust_workshop::parse_workshop(&c.output.unwrap(), 0, &mut d);
+            let worlds = ScenarioSet::default().list();
+            let plain = profile_all(&p, &worlds, false, None);
+            let strict = profile_all(&p, &worlds, false, Some(ConditionModel::OnChangeStrict));
+            for (a, b) in plain.iter().zip(&strict) {
+                assert_eq!(a.counts, b.counts, "{name}");
+                assert_eq!(a.low, b.low, "{name}");
+                assert_eq!(a.values, b.values, "{name}");
+                assert_eq!(a.seconds, b.seconds, "{name}");
+                let checks =
+                    |x: &Profile| -> u64 { x.conditions.iter().flatten().map(|c| c.checks).sum() };
+                assert!(checks(b) <= checks(a), "{name}");
+                if checks(b) < checks(a) {
+                    fewer.push(name);
+                }
+            }
+        }
+        // The test would pass vacuously if the model changed nothing.
+        assert!(!fewer.is_empty(), "the strict model skipped no check");
     }
 }
