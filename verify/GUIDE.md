@@ -46,6 +46,7 @@ stage 99 (or the `/ 1` mark) means the mode has finished.
 | 2c | `arrays.ow` | start, wait about 15 s (no need to move) | the screenshot | Phase II (S2, A3), not blocking | R1 to R7: whether A3's spill stack of 990 numbers survives push and pop, whether the 1,000-element limit counts the numbers inside rows (decides whether A3 may save arrays), `Index Of` on rows, `Array Slice` bounds, and what indexing or writing at an index of a plain number does (decides whether packed structs, A5, may skip their first write). See README.md |
 | 2d | `recursion-spill.ow`, then `struct-arrays.ow` | start each, wait about 3 s | the message: `DONE ok`, or what it says instead | Phase II (A3, A4), not blocking | recursion that saves values on a stack (per player, and waiting) and methods on arrays of structs work in game as in the simulator |
 | 2e | `schedule.ow` | start, wait about 5 s (no need to move) | the screenshot | Phase II (S3), not blocking | Q1 to Q3: in which order global and Each Player rules run in the first tick and later (A23, which O4 and O6 wait on), and whether `Restart When True` restarts a waiting player-event rule. See README.md |
+| 2f | `packed.ow` | start, wait about 5 s (no need to move) | the screenshot | Phase II (A5), not blocking | P1 to P7: whether `#[packed]` structs (each struct variable one array variable) read, write, copy and compare as the simulator says, for globals, locals across a wait and the host's player variables. See README.md |
 | 3 | `events.ow` | start, walk out of the spawn room, **press Interact**, stand still about 30 s | the screenshot | v0.2 | it now runs in Team Deathmatch. Twelve rows passed last time; the other four changed: **T3** expects what was healed, **T5** expects the bot itself as Attacker of `Kill(bot, null)`, **T9** expects Press Button **not** to start an Is Button Held rule, and **T14** checks the score actions in a mode that keeps scores. A FAIL means the simulator changes again |
 | 4 | `strings-numbers.ow` | start, wait 2 s | between the line ending "and the next one?" and the line starting "next line:", **is there an empty line?** | v0.6, not blocking | W0914 drops a HUD whose texts are all Null, as OverPy does, assuming it shows nothing. No gap: the assumption holds. A gap: W0914 must keep such HUDs. (A15 to A17 and P1 on the same screen were answered on 2026-12-01.) |
 | 5 | `hud-std.ow` | start, wait until you have spawned, **press Interact**, then watch about 15 s | **G2 scores**: at 5 s after you pressed, the scores at the top change from `0 - 0` to `3 - 1` | v0.7 | it now runs in Team Deathmatch: Skirmish ignored the score actions, so G2's scores could not change. G1, the countdown, the clock and the players line passed on 2026-12-01 |
@@ -170,6 +171,7 @@ Copy this, fill it in and send it back (with the screenshots):
 2c arrays.ow            passed ___ failed ___ (screenshot)
 2d recursion-spill.ow   message: ________   struct-arrays.ow message: ________
 2e schedule.ow          passed ___ failed ___ (screenshot)
+2f packed.ow            passed ___ failed ___ (screenshot)
 3  events.ow            passed ___ failed ___ (screenshot)
 4  strings-numbers.ow   empty line between the two W0914 lines? yes / no
 5  hud-std.ow           scores 3 - 1 at 5 s? ____
@@ -180,5 +182,6 @@ game version: ____   date: ____
 ```
 
 The answers go into `observed.txt`, `audit-observed.txt`,
-`numerics-observed.txt`, `arrays-observed.txt` and `events-observed.txt`, where `conformance.rs` holds the simulator to
-them.
+`numerics-observed.txt`, `arrays-observed.txt`, `schedule-observed.txt`,
+`packed-observed.txt` and `events-observed.txt`, where the tests hold
+the simulator to them.

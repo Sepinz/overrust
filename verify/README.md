@@ -14,6 +14,7 @@ know anything about the Workshop.
 | `numerics.ow` | Numeric checks N1 to N13, from `numerics.ovr` (Phase II, S2): the numeric behaviours the simulator models but the game has not shown, one row per entry of the fidelity ledger still Unknown (modulo by a negative number, `0 ^ 0`, arcsine outside [-1, 1], overflow, numbers below 1.2e-38, `!=`, vectors and array searches against the `==` tolerance, `<` near equality, a vector used as a number, rounding up and down, `-7 / 0`, odd array indices). Start it and read the 13 rows after about 5 seconds; see [Numeric checks](#numeric-checks-numericsow). `numerics-observed.txt` holds what the game showed; empty until the first run. |
 | `arrays.ow` | Array checks R1 to R7, from `arrays.ovr` (Phase II, S2, A3 and A5): a spill stack of 990 numbers pushed and popped as re-entrant calls do it, 400 rows of 3 numbers against the limit of 1,000, a row popped whole, `Index Of` and `Contains` finding a row, `Array Slice` at its bounds, and indexing and writing at an index of a number. Start it and read the seven rows after about 10 seconds; see [Array checks](#array-checks-arraysow). `arrays-observed.txt` holds what the game showed; empty until the first run. |
 | `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed; empty until the first run. |
+| `packed.ow` | Packed struct checks P1 to P7, from `packed.ovr` (Phase II, A5): the code `#[packed]` structs compile to, with each struct variable one array variable: a global's initialiser, an unwritten global as zeros, whole copies, `==` field by field, a local across a wait, nested and vector fields, and the host's player variables. Start it and read the seven rows after about 5 seconds; see [Packed struct checks](#packed-struct-checks-packedow). `packed-observed.txt` holds what the game showed; empty until the first run. |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
@@ -407,6 +408,27 @@ simulator then runs rules in that order, and `loop-builtins` (O6) and
 moves its entry to Measured, or the simulator stops restarting event
 rules.
 
+## Packed struct checks (`packed.ow`)
+
+Paste and start it as `audit.ow` and wait about 5 seconds; you need not
+move. Each row states what the simulator predicts. Send a screenshot
+with every row. P7 reads the host's player variables, so the host must
+be in the game.
+
+| Row | What it checks |
+|---|---|
+| P1 | a packed global reads its initialiser field by field |
+| P2 | a packed global with no initialiser reads as zeros; then one field is written |
+| P3 | a whole copy copies the value, not a reference |
+| P4 | a literal assigned whole; `==` and `!=` compare field by field |
+| P5 | a packed local keeps its fields across `wait(0.1)`, then is assigned whole |
+| P6 | a struct field and a Vector field of a packed struct (elements 0 to 4); P6's detail shows the vector as the game prints it, `(1.00, 2.00, 3.00)` |
+| P7 | the host's packed player variables, written whole by a player rule, a field changed, one copied to the other and the copy changed |
+
+A FAIL in any row means packing (A5) must change before it is used.
+Read P1 to P7 with R6 and R7 of `arrays.ow`, which decide whether a
+packed variable may go unwritten until its first field write.
+
 ## Call checks (`calls.ow`)
 
 Paste and start it as `verify.ow` (steps below) and wait about 15
@@ -721,6 +743,7 @@ overrust compile verify/verify.ovr -o verify/verify.ow
 overrust compile verify/numerics.ovr -o verify/numerics.ow  # tests/numerics_mode.rs checks it
 overrust compile verify/arrays.ovr -o verify/arrays.ow      # tests/arrays_mode.rs checks it
 overrust compile verify/schedule.ovr -o verify/schedule.ow  # tests/schedule_mode.rs checks it
+overrust compile verify/packed.ovr -o verify/packed.ow      # tests/packed_mode.rs checks it
 overrust compile crates/overrust-compiler/tests/behaviour/recursion_spill.ovr -o verify/recursion-spill.ow
 overrust compile crates/overrust-compiler/tests/behaviour/struct_arrays.ovr -o verify/struct-arrays.ow
                                                             # tests/behaviour_pastes.rs checks both
