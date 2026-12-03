@@ -7,6 +7,22 @@ version may change the language.
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-03
+
+A fix release for 1.0.0-rc.1.
+
+### Fixed
+
+* A `for` loop in a subroutine whose body makes a recursive call lost
+  its counter: the loop reads the counter after the body, but the check
+  for values live across a recursive call (E0464) did not count that
+  read, so the program compiled and the inner run overwrote the counter.
+  The loop then ran the wrong number of times (in the test case, 4 calls
+  instead of 7). This is now E0464, naming the counter. Without a call
+  stack, a loop around a recursive call has to save its counter itself:
+  push it onto an array variable before the call and take it back after.
+  ([details](docs/qualification/v1.0.0-rc.2.md))
+
 ## [1.0.0-rc.1] - 2026-12-02
 
 The first release since 0.1.0 and the candidate for 1.0. Versions 0.1.1
@@ -871,6 +887,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[1.0.0-rc.2]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.1
 [0.9.0]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.1
 [0.7.0]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.1

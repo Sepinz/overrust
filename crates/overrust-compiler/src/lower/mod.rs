@@ -721,6 +721,19 @@ impl<'a> Lowerer<'a> {
         for e in es {
             self.note_sub_reads(e);
         }
+        // A `For` reads its counter on every iteration, after the body: a
+        // recursive call in the body overwrites it (E0464).
+        if let Stmt::For { var, .. } = s
+            && var.0 >= VIRTUAL_BASE
+            && var.0 != u16::MAX
+        {
+            let l = u32::from(var.0 - VIRTUAL_BASE);
+            if (l as usize) < self.locals.len()
+                && self.locals[l as usize].owner >= subcall::SUB_OWNER_BASE
+            {
+                self.sub_reads.push((l, self.pos));
+            }
+        }
     }
 
     /// In a subroutine, records the reads of an `If` or `else if` condition
