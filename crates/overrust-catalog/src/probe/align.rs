@@ -427,13 +427,20 @@ fn blocks(nodes: &[Node]) -> Vec<(&'static str, Option<String>)> {
 
 /// The keywords the `k:syntax` rule shows: its own keyword, its sections,
 /// `Global` in `Global.p0`, the number 12345.678, and `disabled` before an
-/// action (the statement after `Global.out /= 4` is that action disabled).
+/// action (the statement after `Global.out /= 4` is that action disabled)
+/// and before a condition (the last condition is the one before it,
+/// disabled).
 fn syntax_keywords(r: &Rule) -> Vec<(&'static str, Option<String>)> {
     let section = |i: usize| r.sections.get(i).map(|s| s.0.to_string());
     let conditions = r.sections.get(1).map_or(&[][..], |s| &s.1[..]);
     let prefix = conditions
         .first()
         .and_then(|c| c.find(".p0").map(|i| c[..i].trim().to_string()));
+    let disabled_condition = conditions.windows(2).find_map(|w| {
+        w[1].strip_suffix(w[0].as_str())
+            .map(|d| d.trim().to_string())
+            .filter(|d| !d.is_empty())
+    });
     let actions: Vec<String> = r.actions().iter().map(|s| uncommented(s).1).collect();
     let number = actions.first().and_then(|s| assigned(s));
     let disabled = actions
@@ -452,6 +459,7 @@ fn syntax_keywords(r: &Rule) -> Vec<(&'static str, Option<String>)> {
         ("k:global_prefix", prefix),
         ("k:number", number),
         ("k:disabled_action", disabled),
+        ("k:disabled_condition", disabled_condition),
     ]
 }
 

@@ -73,7 +73,11 @@ fn real_main() -> ExitCode {
     match parse_args(std::env::args().skip(1)) {
         Ok(Parsed::Run(a)) => run(&a),
         Ok(Parsed::Fmt { files, check }) => fmt(&files, check),
-        Ok(Parsed::Decompile { input, output }) => decompile(&input, output.as_deref()),
+        Ok(Parsed::Decompile {
+            input,
+            output,
+            languages,
+        }) => decompile(&input, output.as_deref(), &languages),
         Ok(Parsed::Migrate { input, output }) => migrate(&input, output.as_deref()),
         Ok(Parsed::Compare {
             a,
@@ -611,7 +615,11 @@ fn migrate(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCod
 }
 
 /// `overrust decompile`: Workshop text to OverRust source.
-fn decompile(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCode {
+fn decompile(
+    input: &std::path::Path,
+    output: Option<&std::path::Path>,
+    languages: &[&overrust_catalog::locale::Lang],
+) -> ExitCode {
     let stdin = input.as_os_str() == "-";
     let text = if stdin {
         let mut s = String::new();
@@ -626,7 +634,14 @@ fn decompile(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitC
             return ExitCode::from(2);
         }
     };
-    let d = overrust_compiler::decompile::decompile_workshop(&text);
+    // English is always read; a table of English adds nothing.
+    let readers: Vec<overrust_workshop::Reader> = languages
+        .iter()
+        .filter(|l| !l.is_english())
+        .map(|l| overrust_workshop::Reader::new((*l).clone()))
+        .collect();
+    let refs: Vec<&overrust_workshop::Reader> = readers.iter().collect();
+    let d = overrust_compiler::decompile::decompile_workshop_in(&text, &refs);
     let mut sm = SourceMap::new();
     sm.add(input.to_string_lossy().into_owned(), text);
     let color = auto_color();
@@ -1115,7 +1130,7 @@ mod tests {
         assert!(check);
         assert_eq!(files, vec![PathBuf::from("a.ovr"), PathBuf::from("b.ovr")]);
         assert!(args("fmt").is_err());
-        let Ok(Parsed::Decompile { input, output }) = args("decompile a.ow -o b.ovr") else {
+        let Ok(Parsed::Decompile { input, output, .. }) = args("decompile a.ow -o b.ovr") else {
             panic!()
         };
         assert_eq!(input, PathBuf::from("a.ow"));

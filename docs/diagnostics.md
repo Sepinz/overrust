@@ -188,6 +188,9 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | W0706 | an `End` with no block open, which the game writes into its own exports: dropped, assumed to do nothing (in-game check) |
 | W0707 | a constant without its value (`White`, `Interact`), as older exports wrote it: read as `Color(White)`, `Button(Interact)` |
 | W0705 | an `Else` or `Else If` with no `If` open (OverPy writes one for a stray `elif`): assumed to jump to its `End`, so nothing up to that `End` is kept (in-game check) |
+| W0708 | Workshop text in another text language: its `settings` block is kept as written (settings names are not in the language tables) |
+| W0709 | Workshop text in another text language: an event filter, or a game string in `String("…")`, the language table does not have, kept as written |
+| W0710 | Workshop text that fits two of the text languages offered equally (the same keywords and event names): read as the first |
 
 ## OverPy front end
 

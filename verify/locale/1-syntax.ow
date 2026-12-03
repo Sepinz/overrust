@@ -53,6 +53,7 @@ rule("k:syntax")
 		Global.p4 > 1000000;
 		Global.p5 >= 0.001;
 		Event Player.p6 == Null;
+		disabled Event Player.p6 == Null;
 	}
 
 	actions

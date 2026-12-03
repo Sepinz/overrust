@@ -771,8 +771,37 @@ impl<'a> Emitter<'a> {
             }
         }
         self.out.push('(');
-        self.args(&args[..n]);
+        if v == sp.string && n > 0 && self.game_string(args[0]) {
+            if n > 1 {
+                self.out.push_str(", ");
+                self.args(&args[1..n]);
+            }
+        } else {
+            self.args(&args[..n]);
+        }
         self.out.push(')');
+    }
+
+    /// The text of `String("...")` read from Workshop text, in another
+    /// language: the game's string under that language's text. Whether it
+    /// was written (`false`: left to the caller).
+    fn game_string(&mut self, arg: ExprId) -> bool {
+        let Some(l) = self.opts.lang.filter(|l| !l.is_english()) else {
+            return false;
+        };
+        let Expr::Text(t) = self.p.expr(arg) else {
+            return false;
+        };
+        let e = self.sp.localized_string;
+        match self.cat.enum_(e).variant_by_wname(t) {
+            Some(k) => write_text(&mut self.out, l.variant(e, k)),
+            None => {
+                self.problems
+                    .push(format!("the game string {t:?}: not in the language table"));
+                write_text(&mut self.out, t);
+            }
+        }
+        true
     }
 }
 

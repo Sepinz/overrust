@@ -329,13 +329,18 @@ OPTIONS:
 ";
 
 const DECOMPILE: &str = "\
-overrust decompile <FILE> [-o FILE]
+overrust decompile <FILE> [-o FILE] [--workshop-language <L>]...
 
 Turns Workshop text, as the game copies it, into OverRust source. `-`
 reads standard input.
 
 OPTIONS:
     -o, --output <FILE>   Write the source to FILE (default: stdout)
+    --workshop-language <L>
+                          The text may also be written in this game text
+                          language (a language table, .tsv); repeat for
+                          several. English is always read, and the
+                          language is told from the text's keywords
 ";
 
 const MIGRATE: &str = "\
