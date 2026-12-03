@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 
 use super::model::{Model, V};
-use super::{Arg, B, Base, E, Func, Kind, Meth, Op, Place, Prog, Rule, S, SE, T, Ty};
+use super::{Arg, B, Base, E, Func, Kind, Meth, Op, Place, Prog, Q, Rule, S, SE, T, Ty};
 
 fn ty(t: Ty) -> &'static str {
     match t {
@@ -136,6 +136,29 @@ impl W {
                 }
             }
             E::Len(a) => write!(self.out, "{a}.len()").unwrap(),
+            E::Query(a, t, q) => {
+                let f = |p: &[usize]| field_path(*t, p);
+                match q {
+                    Q::CountBelow(p, k) => {
+                        write!(self.out, "{a}.filter(|zq| zq{} < ", f(p)).unwrap();
+                        int(*k, &mut self.out);
+                        self.out.push_str(").len()");
+                    }
+                    Q::MapAt(p, i) => write!(self.out, "{a}.map(|zq| zq{})[{i}]", f(p)).unwrap(),
+                    Q::PickBelow(p, k, last, g) => {
+                        write!(self.out, "{a}.filter(|zq| zq{} < ", f(p)).unwrap();
+                        int(*k, &mut self.out);
+                        let m = if *last { "last" } else { "first" };
+                        write!(self.out, ").{m}(){}", f(g)).unwrap();
+                    }
+                    Q::AnyBelow(p, k) => {
+                        write!(self.out, "(if {a}.any(|zq| zq{} < ", f(p)).unwrap();
+                        int(*k, &mut self.out);
+                        self.out.push_str(") { 1 } else { 0 })");
+                    }
+                    Q::IndexOfAt(i) => write!(self.out, "{a}.index_of({a}[{i}])").unwrap(),
+                }
+            }
         }
     }
 
@@ -610,4 +633,18 @@ fn render_rule(
     } else {
         n
     }
+}
+
+/// `.f.g` for the field path `p` of a `t`.
+fn field_path(mut t: T, p: &[usize]) -> String {
+    let mut s = String::new();
+    for &i in p {
+        let (name, fty) = t.fields()[i];
+        s.push('.');
+        s.push_str(name);
+        if let Ty::S(x) = fty {
+            t = x;
+        }
+    }
+    s
 }

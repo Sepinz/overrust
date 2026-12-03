@@ -1,0 +1,33 @@
+struct P {
+    x: Number,
+    y: Number,
+}
+
+global ps: Array<P> = [];
+global qs: Array<Number> = [];
+global hit: Bool = false;
+
+rule "Outer closure" {
+    // The struct element of the outer closure is not the inner one's.
+    hit = ps.any(|p| qs.any(|q| q == p.x));
+}
+
+rule "Random in a closure" {
+    hit = qs.any(|q| ps.random().x == q);
+}
+
+rule "Map to a struct" {
+    let back = ps.map(|p| P { x: p.y, y: p.x });
+}
+
+rule "Not a closure" {
+    hit = ps.any(hit);
+}
+
+rule "Unsupported" {
+    let s = ps.sorted();
+}
+
+rule "Random in a condition" when ps.random().x > 0 {
+    hit = true;
+}

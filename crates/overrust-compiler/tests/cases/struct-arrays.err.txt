@@ -1,0 +1,66 @@
+error[E0406]: `p` belongs to an outer closure and cannot be used here
+  --> struct-arrays.err.ovr:12:38
+   |
+12 |     hit = ps.any(|p| qs.any(|q| q == p.x));
+   |                                      ^
+   |
+   = note: the Workshop's `Current Array Element` always refers to the innermost array operation
+   = help: store the outer value in a `let` before the inner closure
+
+error[E0335]: `.random()` on an array of structs cannot be used here
+  --> struct-arrays.err.ovr:16:22
+   |
+16 |     hit = qs.any(|q| ps.random().x == q);
+   |                      ^^^^^^^^^^^
+   |
+   = note: its random choice must be made once and read for every field, which needs a statement before this one
+   = help: store the result in a `let` first (`let x = arr.random();`)
+
+error[E0335]: `.map()` on an array of structs must give a value that is not a struct
+  --> struct-arrays.err.ovr:20:23
+   |
+20 |     let back = ps.map(|p| P { x: p.y, y: p.x });
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: map to one field (`|z| z.radius`), or build the new array in a `for` loop
+
+warning[W0108]: unused variable `back`
+  --> struct-arrays.err.ovr:20:9
+   |
+20 |     let back = ps.map(|p| P { x: p.y, y: p.x });
+   |         ^^^^
+   |
+   = help: it is never read; remove it, or name it `_back` if that is deliberate
+
+error[E0335]: a method of an array of structs takes a closure (`|z| ...`)
+  --> struct-arrays.err.ovr:24:18
+   |
+24 |     hit = ps.any(hit);
+   |                  ^^^
+
+error[E0335]: `.sorted()` is not supported on `[P]`
+  --> struct-arrays.err.ovr:28:13
+   |
+28 |     let s = ps.sorted();
+   |             ^^^^^^^^^^^
+   |
+   = note: an array of structs is one array per field
+   = help: arrays of structs support `push`, `remove_at`, `len`, `filter`, `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `any`, `all`, `contains`, `index_of`, `map`, indexing and `for` loops
+
+warning[W0108]: unused variable `s`
+  --> struct-arrays.err.ovr:28:9
+   |
+28 |     let s = ps.sorted();
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_s` if that is deliberate
+
+error[E0335]: `.random()` on an array of structs cannot be used here
+  --> struct-arrays.err.ovr:31:35
+   |
+31 | rule "Random in a condition" when ps.random().x > 0 {
+   |                                   ^^^^^^^^^^^
+   |
+   = note: its random choice must be made once and read for every field, which needs a statement before this one
+   = help: store the result in a `let` first (`let x = arr.random();`)
+

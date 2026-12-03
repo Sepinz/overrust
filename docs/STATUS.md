@@ -589,8 +589,10 @@ on either.
   C6, 2026-12-01); the simulator stops a program at 10,000.
 * Structs are one Workshop variable per field, so their fields count
   towards the 128-variable limits. Arrays of structs support `push`,
-  `remove_at`, `len`, indexing and `for`; other array methods are errors
-  (E0335). A packed representation is not implemented.
+  `remove_at`, `len`, indexing, `for`, and the array methods `filter`,
+  `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `any`,
+  `all`, `contains`, `index_of` and `map` to a value (Phase II A4, not
+  yet released). A packed representation is not implemented.
 * E0464 is cautious in two places. Inside a loop, a read anywhere in
   the loop counts as after a call in it, even in an arm that cannot run
   in the same iteration. And a local assigned again after the call,

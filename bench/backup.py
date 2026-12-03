@@ -140,6 +140,74 @@ def mirror(st: Path, target: Path) -> None:
     print(f"  mirror {target}: {copied} copied, {same} unchanged")
 
 
+# What goes off the machine to the private GitHub repository: never the
+# licensed corpus (bench/competitors is for testing only), nor anything
+# compiled or translated from it, nor clones and build output.
+SKIP_DIRS = {".git", "target", "clean", "fresh", "fresh-main", "fresh-v02",
+             "clone", "corpus", "competitors", "node_modules"}
+DERIVED = {".ow", ".opy", ".ostw", ".del", ".ovr"}  # compiled or translated programs
+SCRATCH_TEXT = {".md", ".txt", ".log", ".json", ".tsv", ".csv", ".patch",
+                ".py", ".sh", ".rs", ".toml"}
+MAX_BYTES = 50 << 20  # GitHub warns above 50 MB
+MAX_SCRATCH_BYTES = 5 << 20
+
+
+def licensed_hashes() -> set[str]:
+    """SHA-256 of every file of the licensed corpus and competitor tools."""
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    comp = common.parent / "bench" / "competitors"
+    if not comp.is_dir():
+        raise SystemExit(f"{comp} is missing: cannot rule out licensed files, nothing mirrored")
+    return {sha256(p) for p in comp.rglob("*") if p.is_file()}
+
+
+def offsite(rel: Path, p: Path, banned: set[str]) -> bool:
+    """Whether a store file may be pushed to the GitHub mirror."""
+    if SKIP_DIRS & set(rel.parts[:-1]) or p.stat().st_size > MAX_BYTES:
+        return False
+    top, ext = rel.parts[0], p.suffix.lower()
+    if top in ("scratch-archive", "qual") and ext in DERIVED:
+        return False
+    if top == "scratch-archive" and (ext not in SCRATCH_TEXT or p.stat().st_size > MAX_SCRATCH_BYTES):
+        return False
+    return sha256(p) not in banned
+
+
+def github_mirror(st: Path, repo: Path) -> None:
+    """Copy the off-site part of the store into a clone of the private
+    repository, commit and push. Files are added or updated, never removed:
+    the store only grows."""
+    if not (repo / ".git").exists():
+        raise SystemExit(f"{repo} is not a clone of the backup repository")
+    # Byte for byte: no line-ending conversion, so hashes match the store.
+    attrs = repo / ".gitattributes"
+    if not attrs.is_file() or attrs.read_text(encoding="utf-8") != "* -text\n":
+        attrs.write_text("* -text\n", encoding="utf-8", newline="\n")
+    banned = licensed_hashes()
+    copied = same = skipped = 0
+    for p in sorted(st.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(st)
+        if not offsite(rel, p, banned):
+            skipped += 1
+            continue
+        q = repo / rel
+        if q.is_file() and q.stat().st_size == p.stat().st_size and sha256(q) == sha256(p):
+            same += 1
+            continue
+        q.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, q)
+        copied += 1
+    git("add", "-A", cwd=repo)
+    if git("status", "--porcelain", cwd=repo).strip():
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        git("-c", "user.name=Sepinz", "-c", "user.email=46268570+Sepinz@users.noreply.github.com",
+            "commit", "-q", "-m", f"backup {stamp}", cwd=repo)
+    git("push", "-q", "origin", "HEAD", cwd=repo)
+    print(f"  github mirror {repo}: {copied} copied, {same} unchanged, {skipped} kept local only")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--evidence", nargs="*", default=[], metavar="DIR")
@@ -160,8 +228,11 @@ def main() -> None:
     target = os.environ.get("OVERRUST_BACKUP_TARGET")
     if target:
         mirror(st, Path(target))
-    else:
-        print("  no OVERRUST_BACKUP_TARGET: the store has no second copy")
+    repo = os.environ.get("OVERRUST_BACKUP_REPO")
+    if repo:
+        github_mirror(st, Path(repo))
+    if not target and not repo:
+        print("  no OVERRUST_BACKUP_TARGET or OVERRUST_BACKUP_REPO: the store has no second copy")
 
 
 if __name__ == "__main__":
