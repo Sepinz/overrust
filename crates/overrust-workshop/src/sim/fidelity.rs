@@ -130,6 +130,9 @@ registry! {
     ARRAY_FRACTIONAL_INDEX = "array.fractional-index", Unknown,
         "not checked in game",
         "a fractional index was rounded down";
+    ARRAY_INDEX_NON_ARRAY = "array.index-non-array", Unknown,
+        "the launch article: a single value where an array is expected is an array of one; that 0 is the empty array is assumed (A7); indexing either is not checked in game (behaviour sitting 1, arrays.ow R6, R7)",
+        "Value In Array, or a write at an index, of a value that is not an array: 0 and null were the empty array, any other value an array of itself";
     ARRAY_SLICE_BOUNDS = "array.slice-bounds", Unknown,
         "not checked in game (check A13 measured String Slice, not Array Slice)",
         "an Array Slice started before 0 or at a fraction, or ran past the end: the start was rounded down and clamped to 0 with the length kept, the end clamped";

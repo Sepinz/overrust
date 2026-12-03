@@ -37,6 +37,8 @@ global rows: Array<Array<Number>> = [];
 global arr: Array<Number> = [];
 global part: Array<Number> = [];
 global intact: Number = 0;
+global zero: Number = 0;
+global bare: Array<Number> = [];
 global frames: Number = 0;
 
 /// One result row. `row` orders the rows on screen; `bit` is the row's bit
@@ -171,6 +173,32 @@ rule "OverRust array verification" {
     report(5, 16, "R5  Array Slice at its bounds", a == 2 && b == 2 && c == 20,
         format!("slice(-1, 2) length {} (2)   slice(2, 10) length {} (2)   slice(1.5, 1) first {} (20)",
             a, b, c));
+
+    stage = 6;
+    // R6 (array.index-non-array): Value In Array of values that are not
+    // arrays, as reading a packed struct (A5) before anything wrote it
+    // does. The index is a variable, so the compiler keeps Value In Array.
+    // The simulator: 0 is the empty array, 7 the array {7}.
+    zero = 0 * one;
+    bare = (0 * one) as Array<Number>;
+    let z0 = bare[zero];
+    let z1 = bare[one];
+    bare = (7 * one) as Array<Number>;
+    let s0 = bare[zero];
+    let s1 = bare[one];
+    report(6, 32, "R6  indexing a number reads it as an array",
+        z0 == 0 && z1 == 0 && s0 == 7 && s1 == 0,
+        format!("0[0] {} (0)   0[1] {} (0)   7[0] {} (7)   7[1] {} (0)", z0, z1, s0, s1));
+
+    stage = 7;
+    // R7 (array.index-non-array, array.set-past-end): a write at index 2
+    // of a variable holding the number 0 makes it an array of 3.
+    bare = (0 * one) as Array<Number>;
+    bare[2 * one] = 5;
+    report(7, 64, "R7  a write at an index of 0 makes an array",
+        bare.len() == 3 && bare[zero] == 0 && bare[one] == 0 && bare[2 * one] == 5,
+        format!("length {} (3)   elements {}, {}, {} (0, 0, 5)",
+            bare.len(), bare[zero], bare[one], bare[2 * one]));
 
     stage = 99;
 }

@@ -849,3 +849,28 @@ fn late_sampling_misses_a_rise_shorter_than_its_period() {
     // Each instance is re-checked at its own phase: one in four sees it.
     assert_eq!(saw(&run_cfg(&src, &late)), 1);
 }
+
+#[test]
+fn indexing_a_value_that_is_not_an_array_is_reported() {
+    // 0 is the empty array; any other value an array of itself (the launch
+    // article's one-element rule). Neither is checked in game for indexing.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array(Value In Array(0, 1), Value In Array(7, 0), Value In Array(7, 1));
+            Global.b = 0;
+            Global.b[2] = 5;
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{0, 7, 0}");
+    assert_eq!(global(&o, "b"), "{0, 0, 5}");
+    assert!(relies_on(&o, "array.index-non-array"), "{:?}", relied(&o));
+    // An array, indexed in range: nothing to report.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.b = Array(1, 2);
+            Global.a = Value In Array(Global.b, 1);
+            Global.b[0] = 5;
+        } }"#,
+    ));
+    assert_eq!(relied(&o), Vec::<String>::new());
+}
