@@ -56,10 +56,7 @@ fn every_row_passes_in_the_simulator() {
 
 #[test]
 fn the_game_agrees_once_observed() {
-    // Until the first sitting records the game's answers there is no file.
-    let Ok(observed) = std::fs::read_to_string(root().join("packed-observed.txt")) else {
-        return;
-    };
+    let observed = std::fs::read_to_string(root().join("packed-observed.txt")).unwrap();
     let rows = rows();
     for line in observed.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {

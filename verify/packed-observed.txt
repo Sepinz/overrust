@@ -1,0 +1,4 @@
+# What the game showed for packed.ow, one row per line:
+#   STATUS | label | detail
+# (status PASS or FAIL; label as shown, e.g. `P1  a packed global reads its initialiser`).
+# Empty until the first run (behaviour sitting 1).
