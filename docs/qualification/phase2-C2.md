@@ -44,17 +44,39 @@ _2026-12-03, branch `p2/locale-write` from `phase2/main` `d782f98`._
   decimal comma and an unknown key are refused.
 * From the command line (`cli.txt`): `en-US`, and the table aligned from
   the English pastes, write `examples/hello.ovr` byte for byte as the
-  default does; the marked table translates it; a table missing
-  `a:wait`, the code `de-DE` and `verify/arrays.ovr` (settings) are
-  refused.
+  default does (and so does `verify/arrays.ovr`, which has settings);
+  the marked table translates it; a table missing `a:wait`, the code
+  `de-DE`, and settings written with the marked table, even saved as
+  `en-US.tsv`, are refused.
 * **Against `d782f98`, 420 inputs** (`compare.txt`), in the default,
   `--goal speed`, `--verbose-syntax` and `--portable` modes: compiled
   output, exit codes and W06xx findings are identical.
 * `cargo fmt --check` and `cargo clippy --workspace --all-targets
   --locked -- -D warnings` are clean (`clippy.log`). `cargo test
-  --release --workspace --locked`: 79 suites, 775 passed, 0 failed,
+  --release --workspace --locked`: 79 suites, 776 passed, 0 failed,
   2 ignored (`workspace.log`). `cargo +1.88 check --workspace
   --all-targets --locked` is clean (`msrv.log`).
+
+## Review
+
+An independent review of `5c62871` found nothing critical or high and
+eight medium and low points; these were fixed in the second commit and
+everything above was run again on it:
+
+* a table text may not be empty (but for the game string `Empty`), and
+  only actions and values may be an operator form;
+* whether a table is English is decided by its names, not its code, so
+  a table saved as `en-US.tsv` cannot skip the settings check;
+* a byte-order mark at the start of a table is ignored;
+* the aligner takes the variables block's labels only when it has both
+  (`global` and `player` are told apart by order), and the subroutines
+  block only when every line is `<index>: <name>`;
+* in English, event filters are written as they are, so English never
+  raises E0520 for a filter the tables do not list.
+
+Left as it is: `If`, `End` and the like are looked up by name once per
+statement when a language is set (negligible, and nothing changes
+without one).
 
 ## Open
 

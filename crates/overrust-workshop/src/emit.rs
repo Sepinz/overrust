@@ -213,7 +213,7 @@ impl<'a> Emitter<'a> {
     /// A team, or a slot or hero, in a player event, stored as English
     /// text: the first of `enums` that has it.
     fn filter_text(&mut self, enums: &[&str], text: &str) {
-        let Some(l) = self.opts.lang else {
+        let Some(l) = self.opts.lang.filter(|l| !l.is_english()) else {
             self.out.push_str(text);
             return;
         };

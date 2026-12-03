@@ -191,7 +191,7 @@ fn assignments_written_infix_still_read() {
 fn a_copy_in_another_language_reads_by_rule_name() {
     // Every keyword translated (made-up words): only the rule names and
     // the structure are relied on.
-    let copy = "variablen\n{\n\tglobal:\n\t\t0: p0\n}\n\n\
+    let copy = "variablen\n{\n\tglobal:\n\t\t0: p0\n\n\tspieler:\n\t\t0: p0\n}\n\n\
         regel(\"ev:ongoing_global\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tWarten(1, Bedingung ignorieren);\n\t}\n}\n\n\
         regel(\"v:event_player\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tGlobal.out = Ereignisspieler;\n\t}\n}\n\n\
         regel(\"v:add\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tGlobal.out = Global.p0 + Global.p1;\n\t}\n}\n\n\
@@ -208,6 +208,7 @@ fn a_copy_in_another_language_reads_by_rule_name() {
         ("a:else", "Sonst"),
         ("k:variables", "variablen"),
         ("k:global", "global"),
+        ("k:player", "spieler"),
     ];
     for (k, v) in want {
         assert_eq!(got.get(k).map(String::as_str), Some(v), "{k}");

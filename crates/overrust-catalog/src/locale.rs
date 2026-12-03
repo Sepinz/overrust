@@ -66,6 +66,9 @@ pub struct Lang {
     events: Vec<Box<str>>,
     variants: Vec<Vec<Box<str>>>,
     keywords: Vec<Box<str>>,
+    /// Every name is the catalog's English (the settings block, which
+    /// the tables do not cover, is then written as it is).
+    english: bool,
 }
 
 impl Lang {
@@ -83,6 +86,7 @@ impl Lang {
                 .map(|e| e.variants.iter().map(|v| v.wname.into()).collect())
                 .collect(),
             keywords: KEYWORDS.iter().map(|k| k.2.into()).collect(),
+            english: true,
         }
     }
 
@@ -100,6 +104,7 @@ impl Lang {
     pub fn from_table(code: &str, text: &str) -> Result<Lang, Vec<String>> {
         let mut problems = Vec::new();
         let mut map: HashMap<&str, &str> = HashMap::new();
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         for (n, line) in text.lines().enumerate() {
             let line = line.strip_suffix('\r').unwrap_or(line);
             if line.is_empty() || line.starts_with('#') {
@@ -116,14 +121,23 @@ impl Lang {
                 problems.push(format!("{key}: given twice"));
             }
         }
-        let mut take = |key: String| -> Option<&str> {
-            match map.remove(key.as_str()) {
-                Some(v) => Some(v),
-                None => {
-                    problems.push(format!("{key}: missing"));
-                    None
-                }
+        // A text must be a name: not empty (but for the game string
+        // `Empty`) and not an operator form (but for values and actions,
+        // whose operator form leaves the name unknown).
+        let mut take = |key: String, operator_ok: bool| -> Option<&str> {
+            let Some(v) = map.remove(key.as_str()) else {
+                problems.push(format!("{key}: missing"));
+                return None;
+            };
+            if v.trim().is_empty() && key != "c:LocalizedString:Empty" {
+                problems.push(format!("{key}: empty"));
+                return None;
             }
+            if v.starts_with(INFIX) && !operator_ok {
+                problems.push(format!("{key}: an operator form where a name is needed"));
+                return None;
+            }
+            Some(v)
         };
         let name = |v: Option<&str>| match v {
             Some(t) if t.starts_with(INFIX) => None,
@@ -134,17 +148,21 @@ impl Lang {
         let actions = c
             .actions
             .iter()
-            .map(|f| name(take(format!("a:{}", f.ident))))
+            .map(|f| name(take(format!("a:{}", f.ident), true)))
             .collect();
         let values = c
             .values
             .iter()
-            .map(|f| name(take(format!("v:{}", f.ident))))
+            .map(|f| name(take(format!("v:{}", f.ident), true)))
             .collect();
         let events = c
             .events
             .iter()
-            .map(|e| take(format!("ev:{}", e.ident)).unwrap_or_default().into())
+            .map(|e| {
+                take(format!("ev:{}", e.ident), false)
+                    .unwrap_or_default()
+                    .into()
+            })
             .collect();
         let variants = c
             .enums
@@ -153,7 +171,7 @@ impl Lang {
                 e.variants
                     .iter()
                     .map(|v| {
-                        take(format!("c:{}:{}", e.name, v.ident))
+                        take(format!("c:{}:{}", e.name, v.ident), false)
                             .unwrap_or_default()
                             .into()
                     })
@@ -162,9 +180,9 @@ impl Lang {
             .collect();
         let keywords = KEYWORDS
             .iter()
-            .map(|k| take(k.1.to_string()).unwrap_or_default().into())
+            .map(|k| take(k.1.to_string(), false).unwrap_or_default().into())
             .collect();
-        let number = take(NUMBER_KEY.to_string());
+        let number = take(NUMBER_KEY.to_string(), false);
         if number.is_some_and(|n| n != NUMBER) {
             problems.push(format!(
                 "{NUMBER_KEY}: the language writes {NUMBER} as {:?}, which is not supported",
@@ -177,14 +195,24 @@ impl Lang {
         if !problems.is_empty() {
             return Err(problems);
         }
-        Ok(Lang {
+        let mut lang = Lang {
             code: code.to_string(),
             actions,
             values,
             events,
             variants,
             keywords,
-        })
+            english: false,
+        };
+        // English by what it holds, not by its file name.
+        let en = Lang::english();
+        lang.english = lang.events == en.events
+            && lang.variants == en.variants
+            && lang.keywords == en.keywords
+            && [(&lang.actions, &en.actions), (&lang.values, &en.values)]
+                .iter()
+                .all(|(a, b)| a.iter().zip(b.iter()).all(|(x, y)| x.is_none() || x == y));
+        Ok(lang)
     }
 
     /// The table this language reads from, in catalog order.
@@ -221,7 +249,7 @@ impl Lang {
     /// Whether this is English, the language the source's `settings`
     /// block is written in.
     pub fn is_english(&self) -> bool {
-        self.code == "en-US"
+        self.english
     }
 
     pub fn kw(&self, k: Kw) -> &str {
@@ -264,6 +292,20 @@ mod tests {
         let table = Lang::english().to_table().replace("a:wait\tWait\n", "");
         let err = Lang::from_table("xx", &table).unwrap_err();
         assert_eq!(err, vec!["a:wait: missing".to_string()]);
+        for (line, want) in [
+            ("k:actions\tactions", "k:actions\t "),
+            (
+                "ev:ongoing_global\tOngoing - Global",
+                "ev:ongoing_global\tinfix: x",
+            ),
+        ] {
+            let table = Lang::english().to_table().replace(line, want);
+            assert_eq!(
+                Lang::from_table("xx", &table).unwrap_err().len(),
+                1,
+                "{want}"
+            );
+        }
         let table = Lang::english()
             .to_table()
             .replace("k:number\t12345.678", "k:number\t12345,678");
@@ -274,5 +316,20 @@ mod tests {
             Lang::from_table("xx", &table).unwrap_err(),
             vec!["x:y: not a key".to_string()]
         );
+    }
+}
+
+#[cfg(test)]
+mod english {
+    use super::*;
+
+    #[test]
+    fn english_is_known_by_its_names_not_its_code() {
+        let en = Lang::english().to_table();
+        assert!(Lang::from_table("de-DE", &en).unwrap().is_english());
+        let other = en.replace("k:rule\trule", "k:rule\tregel");
+        assert!(!Lang::from_table("en-US", &other).unwrap().is_english());
+        let bom = format!("\u{feff}{en}");
+        assert!(Lang::from_table("en-US", &bom).is_ok());
     }
 }

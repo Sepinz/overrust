@@ -400,14 +400,19 @@ fn blocks(nodes: &[Node]) -> Vec<(&'static str, Option<String>)> {
             continue;
         }
         let h = Some(header.clone());
+        let numbered = |c: &Node| {
+            matches!(c, Node::Stmt(s) if s.split_once(": ")
+                .is_some_and(|(i, _)| i.chars().all(|d| d.is_ascii_digit())))
+        };
         if children.iter().any(|c| matches!(c, Node::Block { .. })) {
             settings = settings.or(h);
         } else if !labels(children).is_empty() {
-            if variables.is_none() {
+            // Both labels, or the order cannot say which is which.
+            if variables.is_none() && labels(children).len() == 2 {
                 label = labels(children);
                 variables = h;
             }
-        } else {
+        } else if !children.is_empty() && children.iter().all(numbered) {
             subroutines = subroutines.or(h);
         }
     }
