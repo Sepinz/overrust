@@ -219,7 +219,7 @@ fn test_world_passes_its_own_event_verification_mode() {
     };
     let rows = rows_of("events.ovr", &cfg);
     let checks: Vec<_> = rows.iter().filter(|r| r.0 != "INFO").collect();
-    assert_eq!(checks.len(), 16, "{rows:#?}");
+    assert_eq!(checks.len(), 17, "{rows:#?}");
     let wrong: Vec<_> = checks.iter().filter(|r| r.0 != "PASS").collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
     let delay = rows
