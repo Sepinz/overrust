@@ -772,8 +772,17 @@ where
             }
             Op::Slice => {
                 let a = self.arg(args, 0, ev).items();
-                let start = self.num_arg(args, 1, ev).floor().max(0.0) as usize;
-                let count = self.num_arg(args, 2, ev).floor().max(0.0) as usize;
+                let (raw_start, raw_count) = (self.num_arg(args, 1, ev), self.num_arg(args, 2, ev));
+                if raw_start < 0.0
+                    || raw_start.fract() != 0.0
+                    || raw_count < 0.0
+                    || raw_count.fract() != 0.0
+                    || raw_start + raw_count > a.len() as f64
+                {
+                    self.rely(super::fidelity::ARRAY_SLICE_BOUNDS.dep());
+                }
+                let start = raw_start.floor().max(0.0) as usize;
+                let count = raw_count.floor().max(0.0) as usize;
                 let s = start.min(a.len());
                 let e = s.saturating_add(count).min(a.len());
                 Value::array(a[s..e].to_vec())

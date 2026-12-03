@@ -528,6 +528,58 @@ fn ordered_comparisons_in_the_band_are_reported() {
 }
 
 #[test]
+fn unmeasured_array_operations_are_reported() {
+    // A slice past its bounds, a search comparing arrays, and an array of
+    // arrays holding more than 1,000 numbers in fewer than 1,000 rows.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array Slice(Array(10, 20, 30, 40), -1, 2);
+            Global.b = Index Of Array Value(Array(Array(1, 2), Array(5, 6)), Array(5, 6));
+            Global.c = Mapped Array(Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20),
+                Array(Current Array Element, Current Array Element, Current Array Element, Current Array Element, Current Array Element,
+                      Current Array Element, Current Array Element, Current Array Element, Current Array Element, Current Array Element,
+                      Current Array Element, Current Array Element, Current Array Element, Current Array Element, Current Array Element,
+                      Current Array Element, Current Array Element, Current Array Element, Current Array Element, Current Array Element,
+                      Current Array Element, Current Array Element, Current Array Element, Current Array Element, Current Array Element,
+                      Current Array Element, Current Array Element, Current Array Element, Current Array Element, Current Array Element,
+                      Current Array Element, Current Array Element, Current Array Element, Current Array Element, Current Array Element,
+                      Current Array Element, Current Array Element, Current Array Element, Current Array Element, Current Array Element,
+                      Current Array Element, Current Array Element, Current Array Element, Current Array Element, Current Array Element,
+                      Current Array Element, Current Array Element, Current Array Element, Current Array Element, Current Array Element,
+                      Current Array Element));
+        } }"#,
+    ));
+    // The simulator's choices: the start clamped to 0 with the length
+    // kept, arrays compared element by element, and only rows counted
+    // against the limit (20 rows of 51 numbers, 1,020 in all, kept).
+    assert_eq!(global(&o, "a"), "{10, 20}");
+    assert_eq!(global(&o, "b"), "1");
+    let mut ids = relied(&o);
+    ids.sort();
+    assert_eq!(
+        ids,
+        [
+            "array.compare-arrays",
+            "array.nested-cap",
+            "array.slice-bounds"
+        ]
+    );
+}
+
+#[test]
+fn measured_array_operations_rely_on_nothing() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array Slice(Array(10, 20, 30, 40), 1, 2);
+            Global.b = Index Of Array Value(Array(4, 5, 6), 5);
+            Global.c = Array(Array(1, 2), Array(3));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{20, 30}");
+    assert!(relied(&o).is_empty(), "{:?}", relied(&o));
+}
+
+#[test]
 fn unchecked_array_indices_are_reported() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
