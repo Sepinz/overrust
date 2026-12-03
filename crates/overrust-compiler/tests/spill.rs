@@ -307,3 +307,100 @@ rule "go" { rep(); }
         );
     }
 }
+
+/// The saved values of the only spill of `src`, as (binding name or path,
+/// path, copy_of name) for the debugger.
+fn saved(src: &str) -> Vec<(Option<String>, String, Option<String>)> {
+    let c = compile(
+        src,
+        Options {
+            debug_info: true,
+            ..Options::default()
+        },
+    );
+    let d = c.debug.expect("debug info");
+    assert_eq!(d.spills.len(), 1, "{:?}", d.spills);
+    let name = |b: Option<u32>| b.map(|b| d.bindings[b as usize].name.clone());
+    (d.spills[0].values.iter())
+        .map(|v| {
+            assert!(v.binding.is_none() || v.copy_of.is_none(), "{v:?}");
+            (name(v.binding), v.path.clone(), name(v.copy_of))
+        })
+        .collect()
+}
+
+#[test]
+fn a_temporary_copy_shows_as_its_binding() {
+    // `fact` saves `_t = n`, copied before the argument write `n -= 1`.
+    assert_eq!(saved(FACT), [(None, String::new(), Some("n".to_string()))]);
+}
+
+#[test]
+fn a_computed_temporary_is_not_a_copy() {
+    let src = r#"
+global out: Number = 0;
+#[subroutine(global)]
+fn f(n: Number) -> Number {
+    if n <= 1 {
+        return 1;
+    }
+    (n * 2) * f(n - 1)
+}
+rule "go" { out = f(4); }
+"#;
+    let v = saved(src);
+    assert_eq!(v.len(), 1, "{v:?}");
+    assert_eq!(
+        (v[0].0.as_deref(), v[0].2.as_deref()),
+        (None, None),
+        "{v:?}"
+    );
+}
+
+#[test]
+fn a_value_saved_itself_has_no_copy() {
+    let src = r#"
+global out: Number = 0;
+#[subroutine(global)]
+fn f(n: Number) -> Number {
+    if n <= 1 {
+        return 1;
+    }
+    let r = f(n - 1);
+    n * r
+}
+rule "go" { out = f(4); }
+"#;
+    let v = saved(src);
+    assert!(
+        v.iter()
+            .any(|(b, p, c)| b.as_deref() == Some("n") && p.is_empty() && c.is_none()),
+        "{v:?}"
+    );
+    assert!(v.iter().all(|(_, _, c)| c.is_none()), "{v:?}");
+}
+
+#[test]
+fn a_copied_struct_field_names_its_leaf() {
+    let src = r#"
+global out: Number = 0;
+struct P {
+    x: Number,
+    y: Number,
+}
+#[subroutine(global)]
+fn f(p: P) -> Number {
+    if p.x <= 1 {
+        return 1;
+    }
+    p.x * f(P { x: p.x - 1, y: p.y })
+}
+rule "go" { out = f(P { x: 4, y: 1 }); }
+"#;
+    // The argument writes overwrite `p.x`, so it is copied first.
+    let v = saved(src);
+    assert!(
+        v.contains(&(None, "x".to_string(), Some("p".to_string()))),
+        "{v:?}"
+    );
+}
