@@ -311,9 +311,7 @@ Done so far:
 * Where bots exist (the bot world and `overrust test`'s), `Last Created
   Entity` after `Create Dummy Bot` is the new bot, as the corpus's
   programs assume (`world.bot-entity`, unknown). In the standard worlds
-  it stays a handle, so a program that stores its bot this way runs
-  without one there (57.m.ovr: 910k work units a second in skirmish
-  against 16k in the bot world).
+  it stays a handle.
 
 ### S5. Movement and space
 
