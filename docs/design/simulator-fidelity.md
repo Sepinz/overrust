@@ -307,7 +307,13 @@ Done so far:
 * In the standard worlds `Is Dummy Bot` is false for every player: they
   ignore `Create Dummy Bot`, so no player in them is a bot. It was an
   oracle stand-in, which made programs that test for bots run as if
-  some players were (57.m.ovr: 909k work units a second against 16k).
+  some players were.
+* Where bots exist (the bot world and `overrust test`'s), `Last Created
+  Entity` after `Create Dummy Bot` is the new bot, as the corpus's
+  programs assume (`world.bot-entity`, unknown). In the standard worlds
+  it stays a handle, so a program that stores its bot this way runs
+  without one there (57.m.ovr: 910k work units a second in skirmish
+  against 16k in the bot world).
 
 ### S5. Movement and space
 

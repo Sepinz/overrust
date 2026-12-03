@@ -640,6 +640,13 @@ where
                 if n == 0 {
                     return Value::ZERO;
                 }
+                if k == 0
+                    && let Some((m, p)) = self.script.last_bot
+                    && m == n
+                {
+                    self.rely(super::fidelity::BOT_ENTITY.dep());
+                    return Value::Player(p);
+                }
                 Value::Opaque(handle(usize::from(k), n))
             }
             Op::Unary(f) => Value::num(f(self.num_arg(args, 0, ev))),

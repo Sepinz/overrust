@@ -1150,3 +1150,23 @@ fn with_no_bots_in_the_world_no_player_is_a_dummy_bot() {
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(!ids.iter().any(|i| i == "oracle:is_dummy_bot"), "{ids:?}");
 }
+
+#[test]
+fn in_the_bot_world_last_created_entity_is_the_new_bot() {
+    let o = run_cfg(
+        &prog(
+            r#"rule("r") { event { Ongoing - Global; } actions {
+            Create Dummy Bot(Hero(Ana), Team 1, -1, Vector(0, 0, 0), Vector(0, 0, 1));
+            Global.a = Last Created Entity;
+            Global.b = Is Dummy Bot(Global.a);
+            Create Effect(All Players(All Teams), Sphere, Color(White), Vector(0, 0, 0), 1, Visible To Position and Radius);
+            Global.c = Is Dummy Bot(Last Created Entity);
+        } }"#,
+        ),
+        &bot_world(),
+    );
+    assert_eq!(global(&o, "b"), "True");
+    assert_eq!(global(&o, "c"), "False");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(ids.iter().any(|i| i == "world.bot-entity"), "{ids:?}");
+}
