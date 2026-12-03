@@ -2772,16 +2772,21 @@ impl Observer for Engine {
 }
 
 /// A binding's value in a frame whose values are on a re-entering call's
-/// stack: each value the call saved is its element of the stack; anything
+/// stack: each value the call saved, itself or through a copy, is its
+/// element of the stack; anything
 /// else held in a variable is not live there (the callee reuses the
 /// variables). `binding` is the binding's index in `DebugInfo::bindings`.
 fn saved(v: DebugValue, binding: Option<usize>, pl: crate::spill::Placed<'_>) -> DebugValue {
     let (scope, slot) = pl.spill.stack;
+    // The binding's own value, or else an exact copy of it the call saved
+    // in its place (`DebugSpilled::copy_of`): its own wins.
     let at = |path: &str| {
-        pl.spill
-            .values
+        let is = |b: Option<u32>| b.is_some_and(|b| Some(b as usize) == binding);
+        let values = &pl.spill.values;
+        values
             .iter()
-            .position(|s| s.binding.is_some_and(|b| Some(b as usize) == binding) && s.path == path)
+            .position(|s| is(s.binding) && s.path == path)
+            .or_else(|| values.iter().position(|s| is(s.copy_of) && s.path == path))
     };
     let element = |k: usize| DebugValue::Element(scope, slot, (pl.base + k) as u32);
     let gone = |v: DebugValue| match v {

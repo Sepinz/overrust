@@ -125,8 +125,11 @@ In recursion, a subroutine that calls back into itself (or into a
 function that calls it) saves the values it still needs on a stack
 before the call, and restores them after it. The callee reuses the
 caller's variables. So each caller's frame shows its saved values from
-the stack, read from the top down, one frame at a time. Its other
-locals show as `<not live here>`. A saved value can be read and used
+the stack, read from the top down, one frame at a time. In
+`n * fact(n - 1)` the call saves a copy of `n` the expression made, and
+the frame shows it as `n`. Its other locals, and values the call saved
+only as part of a larger expression (`(n * 2) * fact(n - 1)`), show as
+`<not live here>`. A saved value can be read and used
 in expressions, but not set. A frame stopped while saving or
 restoring (on the call's line, between the save and the end of the
 restore) also reads its values from the stack.

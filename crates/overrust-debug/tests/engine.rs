@@ -996,13 +996,55 @@ fn spill() {
 ";
 
 #[test]
-fn a_local_dead_across_a_recursive_call_is_not_shown_as_the_callees() {
+fn a_value_saved_through_a_copy_shows_in_outer_frames() {
+    // `n * fact(n - one)` saves the compiler's copy of `n`, not `n`
+    // (`DebugSpilled::copy_of`): the outer frames show it as `n`.
     for optimize in [false, true] {
         let target = Target {
             optimize,
             ..test("spill")
         };
         let mut d = start(SPILL_TEMP, target, &[7]);
+        let s = d.stop().expect("a stop at the base case");
+        let ns: Vec<_> = (0..3).map(|k| local_of(&d, s.thread, k, "n")).collect();
+        assert_eq!(
+            ns,
+            [Some("1".into()), Some("2".into()), Some("3".into())],
+            "optimize {optimize}"
+        );
+    }
+}
+
+/// The saved value is computed from `n`, not a copy of it.
+const SPILL_COMPUTED: &str = "global one: Number = 0;
+global two: Number = 0;
+global out: Number = 0;
+
+#[subroutine(global)]
+fn fact2(n: Number) -> Number {
+    if n <= one {
+        return one;
+    }
+    (n * two) * fact2(n - one)
+}
+
+#[test]
+fn spill() {
+    one = 1;
+    two = 2;
+    out = fact2(3);
+    assert_eq(out, 24);
+}
+";
+
+#[test]
+fn a_local_dead_across_a_recursive_call_is_not_shown_as_the_callees() {
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("spill")
+        };
+        let mut d = start(SPILL_COMPUTED, target, &[8]);
         let s = d.stop().expect("a stop at the base case");
         assert_eq!(local_of(&d, s.thread, 0, "n").as_deref(), Some("1"));
         for k in [1, 2] {
