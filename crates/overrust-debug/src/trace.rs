@@ -481,6 +481,10 @@ impl Trace {
                 "the server would crash at {:.2} s: too many actions in one tick",
                 seconds(tick)
             ),
+            Some(Stop::WorkLimit { tick }) => format!(
+                "the server would crash at {:.2} s: too much work in one tick",
+                seconds(tick)
+            ),
             Some(Stop::CallDepth { tick }) => {
                 format!(
                     "subroutine calls nested too deeply at {:.2} s",

@@ -40,7 +40,7 @@ pub(super) fn check(cx: &Ctx<'_>, s: Simulate, out: &mut Vec<Finding>) {
         // A tick that hit the action limit is W0650's: its count of heavy
         // actions only says how long the loop ran.
         let spun = match o.stop {
-            Some(Stop::ActionLimit { tick }) => Some(tick),
+            Some(Stop::ActionLimit { tick } | Stop::WorkLimit { tick }) => Some(tick),
             _ => None,
         };
         heavy_ticks(sc, &heavy, spun, &mut here);
@@ -97,6 +97,19 @@ fn stops(cx: &Ctx<'_>, sc: &Scenario, o: &Outcome, out: &mut Vec<Finding>) {
         )
         .note("the simulator stops a tick after 50000 actions; the game stops the server well before")
         .help("wait inside the loop, or end it sooner"),
+        Stop::WorkLimit { tick } => Finding::new(
+            "W0650",
+            Confidence::Simulated,
+            rule,
+            o.stopped_at,
+            format!(
+                "in a simulated {} game, one tick did more work than the simulator's budget at {:.2} s",
+                sc.name,
+                seconds(tick)
+            ),
+        )
+        .note("the game can close a server whose ticks do too much work; the simulator's budget of 100,000 units (an action 1, a value 0.25) is provisional, not fitted")
+        .help("wait inside the loop, or spread the work over ticks"),
         Stop::CallDepth { tick } => Finding::new(
             "W0653",
             Confidence::Simulated,

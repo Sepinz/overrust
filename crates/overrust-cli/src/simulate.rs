@@ -82,6 +82,13 @@ fn render(o: &Outcome, cfg: &Config, at: &At<'_>) -> String {
                 ),
                 tick,
             ),
+            Stop::WorkLimit { tick } => (
+                format!(
+                    "more work in one tick than the provisional budget of {} units (an action 1, a value 0.25)",
+                    cfg.tick_budget.unwrap_or(f64::INFINITY)
+                ),
+                tick,
+            ),
             Stop::CallDepth { tick } => ("subroutine calls nested too deeply".to_string(), tick),
             Stop::ResourceLimit { tick } => (
                 "the simulator's memory bound was reached (an array of more than 65536 elements, or over a million actions on the game)"

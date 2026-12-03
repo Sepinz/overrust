@@ -1150,7 +1150,7 @@ mod tests {
         let Ok(Parsed::Run(d)) = args("cost a.ovr") else {
             panic!()
         };
-        assert_eq!(d.conditions, ConditionModel::EveryTick);
+        assert_eq!(d.conditions, ConditionModel::OnChangeStrict);
         assert!(args("cost a.ovr --conditions sometimes").is_err());
         for other in [
             "compile a.ovr --json",

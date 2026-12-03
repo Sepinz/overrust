@@ -691,6 +691,10 @@ impl Engine {
                 "the server would crash at {:.2} s: too many actions in one tick",
                 f64::from(tick) * TICK
             )),
+            Stop::WorkLimit { tick } => Some(format!(
+                "the server would crash at {:.2} s: too much work in one tick",
+                f64::from(tick) * TICK
+            )),
             Stop::CallDepth { tick } => Some(format!(
                 "subroutine calls nested too deeply at {:.2} s",
                 f64::from(tick) * TICK
@@ -1051,6 +1055,16 @@ impl Engine {
                 format!(
                     "this action would be number {} of the tick: the server stops a mode that runs this many without waiting",
                     n + 1
+                ),
+            ));
+        }
+        // The action itself costs a unit, before its arguments' values.
+        let (work, budget) = p.tick_work();
+        if on(Exception::ActionLimit) && work + 1.0 > budget {
+            return Some(Reason::Exception(
+                Exception::ActionLimit,
+                format!(
+                    "this action would take the tick past {budget} units of work (provisional: an action 1, a value 0.25): the server stops a mode that does this much without waiting"
                 ),
             ));
         }

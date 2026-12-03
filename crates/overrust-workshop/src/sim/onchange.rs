@@ -392,7 +392,7 @@ impl Watch {
         world: (&[SimPlayer], &[bool], &[bool]),
         when: (u32, u64),
         values: u64,
-    ) {
+    ) -> (bool, bool) {
         let (due, strict) = self.due(rule, ev, world, when);
         if let Some(c) = self.counts.get_mut(rule) {
             if due {
@@ -404,6 +404,7 @@ impl Watch {
                 c[3] += values;
             }
         }
+        (due, strict)
     }
 
     fn due(

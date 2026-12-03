@@ -63,7 +63,10 @@ pub fn difference_declared(a: &Outcome, b: &Outcome, declared: [Declared; 2]) ->
     // there): what each did in that tick depends on how many actions it
     // spends, not on what it means, so only the ticks before count.
     let cut = match (a.stop, b.stop) {
-        (Some(Stop::ActionLimit { tick: x }), Some(Stop::ActionLimit { tick: y }))
+        (
+            Some(Stop::ActionLimit { tick: x } | Stop::WorkLimit { tick: x }),
+            Some(Stop::ActionLimit { tick: y } | Stop::WorkLimit { tick: y }),
+        )
         | (Some(Stop::CallDepth { tick: x }), Some(Stop::CallDepth { tick: y }))
             if x == y =>
         {

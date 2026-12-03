@@ -253,6 +253,9 @@ fn verdict(
             Stop::ActionLimit { .. } => {
                 "the server would crash: too many actions in one tick (a loop that never waits?)"
             }
+            Stop::WorkLimit { .. } => {
+                "the server would crash: more work in one tick than the simulator's provisional budget (a loop that never waits?)"
+            }
             Stop::CallDepth { .. } => "subroutine calls nested too deeply",
             Stop::ResourceLimit { .. } => "the simulator's memory bound was reached",
             Stop::Halted { .. } => "stopped by the debugger",

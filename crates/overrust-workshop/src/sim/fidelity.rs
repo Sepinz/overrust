@@ -145,6 +145,9 @@ registry! {
     ARRAY_WRITE_CAP = "array.write-cap", Assumed,
         "appends keep 1,000 elements (check L4); what a write at a larger index does is not checked",
         "a write at index 65,536 or more stopped the run (the simulator's limit, not the game's)";
+    TICK_BUDGET = "sched.tick-budget", Assumed,
+        "the game closes a server on work inside one tick (v0.9 load sittings); the prices (an action 1 unit, a value 0.25) and the budget (100,000 units) are provisional, not fitted: S7 fits them from load sitting 2",
+        "a tick stopped when its work passed the simulator's provisional budget";
     ACTION_CAP = "sched.action-cap", Assumed,
         "the game closes a server on work inside one tick, not on an action count (v0.9 load sittings)",
         "a tick stopped after the simulator's action limit";
