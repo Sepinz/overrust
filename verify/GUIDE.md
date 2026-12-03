@@ -48,6 +48,7 @@ stage 99 (or the `/ 1` mark) means the mode has finished.
 | 2e | `schedule.ow` | start, wait about 5 s (no need to move) | the screenshot | Phase II (S3), not blocking | Q1 to Q3: in which order global and Each Player rules run in the first tick and later (A23, which O4 and O6 wait on), and whether `Restart When True` restarts a waiting player-event rule. See README.md |
 | 2f | `packed.ow` | start, wait about 5 s (no need to move) | the screenshot | Phase II (A5), not blocking | P1 to P7: whether `#[packed]` structs (each struct variable one array variable) read, write, copy and compare as the simulator says, for globals, locals across a wait and the host's player variables. See README.md |
 | 2g | `heroes.ow` | start, walk out of the spawn room and stay out; wait until the top line's count stops rising (about 1.5 s per hero, a little over a minute) | screenshots of every line (three columns), and the game version | Phase II (S4), not blocking | per-hero health: for each hero, `Max Health` and the health, armour and shield pools. The simulator now assumes one 200-point pool for every hero (`world.hero-health`); these readings become its hero data. Nothing passes or fails. See README.md |
+| 2h | `locale/1-syntax.ow` to `locale/7-extension-constants.ow`, all into **one** mode, in order | in an **English** client, paste each file (a refused one: note it and go on); copy the whole mode back out and save it as `locale/observed/en-US.txt`; then for each other text language, switch the game's text language, open the same custom game and save a copy as `locale/observed/<language>.txt` | which files were refused; the saved copies | Phase II (C1), not blocking | how the game writes every catalog element in each text language (it builds `catalog/locales/<language>.tsv` for `--workshop-language`); whether event values work in `Ongoing - Global` (`5-event-values.ow`); whether a `settings { extensions { … } }` block is accepted (`7-extension-constants.ow`); how the game writes a copy back. See `locale/README.md` |
 | 3 | `events.ow` | start, walk out of the spawn room, **press Interact**, stand still about 30 s | the screenshot | v0.2 | it now runs in Team Deathmatch. Twelve rows passed last time; the other four changed: **T3** expects what was healed, **T5** expects the bot itself as Attacker of `Kill(bot, null)`, **T9** expects Press Button **not** to start an Is Button Held rule, and **T14** checks the score actions in a mode that keeps scores. New row **T18**: Last Created Entity after Create Dummy Bot is the bot (`world.bot-entity`). A FAIL means the simulator changes again |
 | 4 | `strings-numbers.ow` | start, wait 2 s | between the line ending "and the next one?" and the line starting "next line:", **is there an empty line?** | v0.6, not blocking | W0914 drops a HUD whose texts are all Null, as OverPy does, assuming it shows nothing. No gap: the assumption holds. A gap: W0914 must keep such HUDs. (A15 to A17 and P1 on the same screen were answered on 2026-12-01.) |
 | 5 | `hud-std.ow` | start, wait until you have spawned, **press Interact**, then watch about 15 s | **G2 scores**: at 5 s after you pressed, the scores at the top change from `0 - 0` to `3 - 1` | v0.7 | it now runs in Team Deathmatch: Skirmish ignored the score actions, so G2's scores could not change. G1, the countdown, the clock and the players line passed on 2026-12-01 |
@@ -174,6 +175,7 @@ Copy this, fill it in and send it back (with the screenshots):
 2e schedule.ow          passed ___ failed ___ (screenshot)
 2f packed.ow            passed ___ failed ___ (screenshot)
 2g heroes.ow            all heroes read? ____ (screenshots of every line)
+2h locale/1-7          refused: ____   copies saved: en-US ___ other languages: ____
 3  events.ow            passed ___ failed ___ (screenshot)
 4  strings-numbers.ow   empty line between the two W0914 lines? yes / no
 5  hud-std.ow           scores 3 - 1 at 5 s? ____
@@ -187,4 +189,6 @@ The answers go into `observed.txt`, `audit-observed.txt`,
 `numerics-observed.txt`, `arrays-observed.txt`, `schedule-observed.txt`,
 `packed-observed.txt` and `events-observed.txt`, where the tests hold
 the simulator to them. The hero lines go into `heroes-observed.txt`, one
-line per hero (`hero | max health | health | armour | shields`).
+line per hero (`hero | max health | health | armour | shields`). The
+locale copies are the evidence themselves: save them under
+`locale/observed/` as they are.
