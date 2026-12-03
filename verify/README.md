@@ -13,6 +13,7 @@ know anything about the Workshop.
 | `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
 | `numerics.ow` | Numeric checks N1 to N13, from `numerics.ovr` (Phase II, S2): the numeric behaviours the simulator models but the game has not shown, one row per entry of the fidelity ledger still Unknown (modulo by a negative number, `0 ^ 0`, arcsine outside [-1, 1], overflow, numbers below 1.2e-38, `!=`, vectors and array searches against the `==` tolerance, `<` near equality, a vector used as a number, rounding up and down, `-7 / 0`, odd array indices). Start it and read the 13 rows after about 5 seconds; see [Numeric checks](#numeric-checks-numericsow). `numerics-observed.txt` holds what the game showed; empty until the first run. |
 | `arrays.ow` | Array checks R1 to R5, from `arrays.ovr` (Phase II, S2 and A3): a spill stack of 990 numbers pushed and popped as re-entrant calls do it, 400 rows of 3 numbers against the limit of 1,000, a row popped whole, `Index Of` and `Contains` finding a row, and `Array Slice` at its bounds. Start it and read the five rows after about 10 seconds; see [Array checks](#array-checks-arraysow). `arrays-observed.txt` holds what the game showed; empty until the first run. |
+| `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed; empty until the first run. |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
@@ -381,6 +382,26 @@ must be refused (E0464) until it is fixed. R2 and R3 decide whether A3
 may save array values (it refuses them until both pass). R4 and R5 move
 their ledger entries to Measured, or change the simulator.
 
+## Scheduling checks (`schedule.ow`)
+
+Paste and start it as `audit.ow` and wait about 5 seconds; you need not
+move. Each row states what the simulator predicts; the detail line shows
+the game's order or counts with the prediction in brackets. Send a
+screenshot with every row. The rows count the players, so a solo game
+does.
+
+| Row | Ledger entry | The simulator predicts |
+|---|---|---|
+| Q1 | `sched.first-tick-order` | in the very first tick, three rules with no condition listed global, Each Player, global run in that order: `1`, then `100` once per player, then `2` |
+| Q2 | `sched.order-mixed` | the same three rules, started together later by one write their conditions read, run in the same order |
+| Q3 | `sched.restart-event-rule` | a `Player Joined Match` rule waiting with `Restart When True`, whose condition goes false and true again during the wait, starts its actions over: two starts and one finish per player |
+
+A FAIL in Q1 or Q2 shows the game's order in the detail line: the
+simulator then runs rules in that order, and `loop-builtins` (O6) and
+`global-rules` (O4) learn whether their first-tick assumption holds. Q3
+moves its entry to Measured, or the simulator stops restarting event
+rules.
+
 ## Call checks (`calls.ow`)
 
 Paste and start it as `verify.ow` (steps below) and wait about 15
@@ -694,6 +715,7 @@ the workloads will be made heavier.
 overrust compile verify/verify.ovr -o verify/verify.ow
 overrust compile verify/numerics.ovr -o verify/numerics.ow  # tests/numerics_mode.rs checks it
 overrust compile verify/arrays.ovr -o verify/arrays.ow      # tests/arrays_mode.rs checks it
+overrust compile verify/schedule.ovr -o verify/schedule.ow  # tests/schedule_mode.rs checks it
 overrust compile crates/overrust-compiler/tests/behaviour/recursion_spill.ovr -o verify/recursion-spill.ow
 overrust compile crates/overrust-compiler/tests/behaviour/struct_arrays.ovr -o verify/struct-arrays.ow
                                                             # tests/behaviour_pastes.rs checks both
