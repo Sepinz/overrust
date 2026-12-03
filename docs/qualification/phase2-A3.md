@@ -167,9 +167,12 @@ and M6 is caught. M4 is the rc.1 bug above.
 
 ## Workspace
 
-`cargo test --release --workspace`: 68 suites, 689 passed, 0 failed,
-1 ignored (`qual/a3-reentry-2026-12-03/workspace.log`). `cargo clippy
---workspace --all-targets -- -D warnings` is clean.
+After merging phase2/main (a5b172e, with Session 2's numerics) into
+the branch: `cargo fmt --check` and `cargo clippy --workspace
+--all-targets -- -D warnings` are clean, and `cargo test --release
+--workspace` runs 70 suites: 698 passed, 0 failed, 1 ignored
+(`qual/a3-reentry-2026-12-03/merged-bb931c8.log`; before the merge,
+`workspace.log`: 68 suites, 689 passed).
 
 ## Open
 
