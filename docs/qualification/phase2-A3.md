@@ -87,6 +87,20 @@ outwards and reads each caller's values from the top of the stack.
 Between the push and the call (the argument writes) the innermost frame's
 own values are already on the stack; Session 2 handles that window.
 
+`DebugSpilled.copy_of` (added 2026-12-03, agreed with Session 2): a
+compiler temporary that is an exact copy of a binding at the call
+(`fact`'s `_t = n`) names that binding, with `path` naming its leaf
+(`""` for a scalar), so the debugger shows the saved value as `n`. Exact
+means the temporary's last write before the push, in the same block, is
+a plain read of the binding's variable, and the actions between it and
+the push are plain actions. None of them is a call or control flow, and
+none writes the binding. Otherwise `copy_of` is `None`. It is set only
+when `binding` is `None`; a direct spill of the same binding wins in the
+debugger. Debug info only: compiled output is unchanged. Tests in
+`tests/spill.rs`: `fact` (copy of `n`), a computed temporary (none), a
+value saved itself (none), and a struct parameter's field `p.x` (copy of
+`p`, path `x`).
+
 ## A bug in 1.0.0-rc.1
 
 A `for` loop's counter is read by the loop itself, after the body. The
@@ -122,7 +136,8 @@ store. A fix release for rc.1 needs approval.
 * `tests/behaviour/recursion_reads_after.ovr` (15 checks): every program
   of the old E0464 cases that control flow could not save, with results
   worked out by hand.
-* `tests/spill.rs` (9 tests): the push is before the argument writes and
+* `tests/spill.rs` (13 tests; the four `copy_of` tests are under Debug
+  info above): the push is before the argument writes and
   the pop right after the call; only values read after the call are
   saved; calls that do not re-enter cost nothing; a live array keeps
   E0464; W0110 and its absence with one rule; no W0109 for recursion that

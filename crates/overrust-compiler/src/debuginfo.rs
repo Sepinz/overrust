@@ -92,10 +92,17 @@ pub struct DebugSpill {
 /// One saved value: the binding it is (an index into
 /// [`DebugInfo::bindings`]) and, for a struct, the leaf (`center.x`);
 /// `None` for a compiler temporary, named by `path`.
+///
+/// A temporary that is an exact copy of a binding's value at the call
+/// (`fact`'s `_t = n` before `n * fact(n - 1)`) has `copy_of`: that
+/// binding, with `path` naming its leaf (`""` for a scalar), so the
+/// debugger can show the saved value as the binding's in the caller's
+/// frame. `copy_of` is `Some` only when `binding` is `None`.
 #[derive(Clone, Debug)]
 pub struct DebugSpilled {
     pub binding: Option<u32>,
     pub path: String,
+    pub copy_of: Option<u32>,
 }
 
 /// A global or player variable of struct type (`zone: Zone`) or an array of
@@ -227,6 +234,7 @@ fn spills(l: &Lowered, int: &Interner) -> Vec<DebugSpill> {
                     return DebugSpilled {
                         binding: Some(i as u32),
                         path: String::new(),
+                        copy_of: None,
                     };
                 }
                 Binding::Agg(a) => {
@@ -244,6 +252,7 @@ fn spills(l: &Lowered, int: &Interner) -> Vec<DebugSpill> {
                             return DebugSpilled {
                                 binding: Some(i as u32),
                                 path,
+                                copy_of: None,
                             };
                         }
                     }
@@ -254,6 +263,26 @@ fn spills(l: &Lowered, int: &Interner) -> Vec<DebugSpill> {
         DebugSpilled {
             binding: None,
             path: int.resolve(l.locals[id as usize].name).to_string(),
+            copy_of: None,
+        }
+    };
+    // A temporary that copies a shown binding is shown as that binding.
+    let saved = |id: u32, copy: Option<u32>| -> DebugSpilled {
+        let own = shown(id);
+        if own.binding.is_some() {
+            return own;
+        }
+        match copy.map(&shown) {
+            Some(DebugSpilled {
+                binding: Some(b),
+                path,
+                ..
+            }) => DebugSpilled {
+                binding: None,
+                path,
+                copy_of: Some(b),
+            },
+            _ => own,
         }
     };
     let owner = |o: u32| (l.owners.get(&o)).map_or_else(String::new, |(n, _)| n.clone());
@@ -266,7 +295,10 @@ fn spills(l: &Lowered, int: &Interner) -> Vec<DebugSpill> {
                 body: owner(s.owner),
                 callee: owner(crate::lower::SUB_OWNER_BASE + s.callee as u32),
                 stack: (l.locals[s.stack as usize].scope, stack),
-                values: s.locals.iter().map(|&id| shown(id)).collect(),
+                values: (s.locals.iter())
+                    .enumerate()
+                    .map(|(k, &id)| saved(id, s.copies.get(k).copied().flatten()))
+                    .collect(),
             })
         })
         .collect()
