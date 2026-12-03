@@ -123,7 +123,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0461 | `return` inside a loop of an inlined function: the Workshop's `Break` leaves only the innermost loop. An early `return` elsewhere in a function is supported. |
 | E0462 | `…` must end with a value of type `…` |
 | E0463 | `.…()` takes exactly one argument |
-| E0464 | `…` is live across a call that re-enters its subroutine (recursion, direct or through others) and would be overwritten: subroutine variables are not a call stack |
+| E0464 | the array `…` is live across a call that re-enters its subroutine (recursion, direct or through others) and would be overwritten: array values are not saved on the stack |
 | E0465 | `start_rule` or `call_subroutine` on a subroutine that takes arguments or returns a value |
 | E0466 | a subroutine call in a part of an expression the Workshop evaluates only sometimes: the right side of `&&`/`\|\|`, an arm of an `if` or `match` expression |
 | E0470 | invalid assignment target |
@@ -273,6 +273,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0107 | a `for` range with a step of 0 never ends |
 | W0108 | unused variable: a `let` that is never read. Name it `_x` to silence it. |
 | W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
+| W0110 | a recursive subroutine that waits and saves values on the stack is called from more than one rule: their saved values interleave |
 | W0119 | too many warnings; stopped reporting after 1000 |
 
 ## Static analysis
@@ -346,10 +347,10 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
 * **E0104**: expressions, blocks and operator chains nest at most 256 deep.
 * **E0110**: after 50 syntax errors in a file the rest are suppressed;
   fix the first ones and recompile.
-* **E0464**: recursion is allowed when nothing of the subroutine is used
-  after the call that re-enters it (tail calls, or work finished before
-  the call). `n * fact(n - 1)` needs `n` after the inner call has set it
-  to `n - 1`. Outside loops the check follows control flow: a read after
+* **E0464**: a call that re-enters its own subroutine saves the scalar
+  values read after it on a stack (Phase II A3), so `n * fact(n - 1)`
+  compiles. Arrays are not saved: an array local or parameter read after
+  such a call is this error. Outside loops the check follows control flow: a read after
   a `return` that always follows the call (or an `if` with an `else`, or
   a `match` with a `_` arm, that returns in every arm), or in another
   arm of the `if`/`match` the call is in, does not count. A
@@ -358,7 +359,12 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
 * **W0109**: a subroutine's parameters are variables of the subroutine,
   one set (per player, for `#[subroutine(player)]`). Two rules running it
   at once share them across its waits. The game check C5
-  (`verify/calls.ow`) shows it.
+  (`verify/calls.ow`) shows it. Recursion that never waits is not a wait
+  here.
+* **W0110**: a recursive subroutine saves values on one stack per scope
+  (one global stack, or one per player). If it waits and two rules run it
+  at once, their pushes and pops interleave and each restores the
+  other's values. Call it from one rule, or make the calls take turns.
 * **E0118**: the limits are far past what a mode can use (the Workshop
   holds 32,768 elements). They keep pathological input from taking
   minutes or gigabytes.

@@ -569,7 +569,7 @@ fn query(xs: &[V], q: &Q) -> i64 {
         Q::MapAt(p, i) => xs.get(*i).map_or(0, |x| x.at(p).num()),
         Q::PickBelow(p, k, last, g) => {
             let mut hits = xs.iter().filter(|x| below(x, p, *k));
-            let x = if *last { hits.last() } else { hits.next() };
+            let x = if *last { hits.next_back() } else { hits.next() };
             x.map_or(0, |x| x.at(g).num())
         }
         Q::AnyBelow(p, k) => i64::from(xs.iter().any(|x| below(x, p, *k))),
