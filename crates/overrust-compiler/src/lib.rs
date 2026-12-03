@@ -399,8 +399,15 @@ pub fn compile(
 
     let t = Instant::now();
     let tests = lower::tests(&ast, &mut int);
-    let mut lowered =
-        lower::lower_with_test(&ast, &mut int, sm, &mut diags, opts.test, opts.debug_info);
+    let mut lowered = lower::lower_with_test(
+        &ast,
+        &mut int,
+        sm,
+        &mut diags,
+        opts.test,
+        opts.debug_info,
+        opts.experimental.packed_structs,
+    );
     timings.lower = t.elapsed();
     if diags.has_errors() {
         return fail(diags, timings);

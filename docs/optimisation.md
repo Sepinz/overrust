@@ -301,6 +301,24 @@ sides from the same player state, `Is On Objective` included (a
 pseudo-random choice per player and tick that all four on-objective
 values share).
 
+## `packed-structs` (A5)
+
+Keeps every struct-typed `global` and `player` variable in one array
+variable, as `#[packed]` does for one struct ([language.md](language.md#structs)).
+Locals keep one variable per field (they share variables anyway).
+
+```
+before: Global.z_x = 1; Global.z_r = 3;        Global.w_x = Global.z_x; ...
+after:  Global.z = Array(1, 0, 3);             Global.w = Global.z;
+```
+
+It is a trade, not a saving: fewer variables, more elements, and an
+indexed read or write per field access whose server cost is not
+measured (load sitting 2). It rests on reading `Value In Array` of a
+variable not yet written (arrays R6) and on the simulator's model of
+in-range indexed writes; every packed variable is written whole first,
+so no write goes past an array's end.
+
 ## `inspector-off` (O10)
 
 `Disable Inspector Recording` runs first: as the first action of the

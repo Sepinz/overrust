@@ -240,6 +240,9 @@ pub struct Lowerer<'a> {
     pub(crate) vis: Vec<VisNode>,
     /// Names and scopes are recorded only for debug information.
     debug_info: bool,
+    /// `--experimental packed-structs`: every struct-typed global and
+    /// player variable is packed (A5).
+    pub(crate) packed_all: bool,
     vis_top: Option<u32>,
     vis_saved: Vec<Option<u32>>,
     pub(crate) vis_at: Vec<(Src, Option<u32>, u32)>,
@@ -326,6 +329,8 @@ pub struct Lowerer<'a> {
     owners: FxHashMap<u32, (String, Span)>,
     /// The spill stack of each scope (global, player), once one is needed.
     stacks: [Option<u32>; 2],
+    /// Locals that hold a packed struct (A5), with their number of leaves.
+    pub(crate) packed_locals: FxHashMap<u32, usize>,
     spills: Vec<spill::Spill>,
     /// Start positions of the loops currently being lowered.
     loop_starts: Vec<u32>,
@@ -343,6 +348,7 @@ pub struct Lowerer<'a> {
 pub struct Syms {
     pub subroutine: Sym,
     pub index: Sym,
+    pub packed: Sym,
     pub disabled: Sym,
     pub team: Sym,
     pub player: Sym,
@@ -389,6 +395,9 @@ pub struct Visibility {
     /// each leaf of a struct stands for (while the expressions exist).
     pub consts: Vec<Option<String>>,
     pub leaf_consts: Vec<Vec<Option<String>>>,
+    /// Per node: for each leaf of a struct stored at a constant index of a
+    /// local (a packed struct local, A5), that index.
+    pub leaf_index: Vec<Vec<Option<u32>>>,
     /// Per node: the variable a value binding reads, when it is one (an
     /// inlined function's parameter given a variable).
     pub aliases: Vec<Option<crate::debuginfo::Alias>>,
@@ -422,12 +431,13 @@ pub struct Lowered {
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
-    lower_impl(ast, int, sm, diags, false, None, false).0
+    lower_impl(ast, int, sm, diags, Mode::default()).0
 }
 
 /// Lowers the program with its `test`-th `#[test]` function (in
 /// [`tests`] order) compiled into a final `Ongoing - Global` rule; with
-/// `debug_info`, also what the debugger needs ([`Lowered::vis`]).
+/// `debug_info`, also what the debugger needs ([`Lowered::vis`]); with
+/// `packed_all`, every struct packed (`--experimental packed-structs`).
 pub fn lower_with_test(
     ast: &Ast,
     int: &mut Interner,
@@ -435,8 +445,15 @@ pub fn lower_with_test(
     diags: &mut Diagnostics,
     test: Option<usize>,
     debug_info: bool,
+    packed_all: bool,
 ) -> Lowered {
-    lower_impl(ast, int, sm, diags, false, test, debug_info).0
+    let mode = Mode {
+        test,
+        debug_info,
+        packed_all,
+        ..Mode::default()
+    };
+    lower_impl(ast, int, sm, diags, mode).0
 }
 
 /// Lowers and records every name resolution in an index.
@@ -446,8 +463,22 @@ pub fn lower_indexed(
     sm: &SourceMap,
     diags: &mut Diagnostics,
 ) -> (Lowered, crate::index::Index) {
-    let (l, ix) = lower_impl(ast, int, sm, diags, true, None, false);
+    let mode = Mode {
+        indexed: true,
+        ..Mode::default()
+    };
+    let (l, ix) = lower_impl(ast, int, sm, diags, mode);
     (l, ix.unwrap_or_default())
+}
+
+/// How [`lower_impl`] lowers: recording an index, with a test, with
+/// debug information, packing every struct variable.
+#[derive(Clone, Copy, Default)]
+struct Mode {
+    indexed: bool,
+    test: Option<usize>,
+    debug_info: bool,
+    packed_all: bool,
 }
 
 fn lower_impl(
@@ -455,13 +486,18 @@ fn lower_impl(
     int: &mut Interner,
     sm: &SourceMap,
     diags: &mut Diagnostics,
-    indexed: bool,
-    test: Option<usize>,
-    debug_info: bool,
+    mode: Mode,
 ) -> (Lowered, Option<crate::index::Index>) {
+    let Mode {
+        indexed,
+        test,
+        debug_info,
+        packed_all,
+    } = mode;
     let sym = Syms {
         subroutine: int.intern("subroutine"),
         index: int.intern("index"),
+        packed: int.intern("packed"),
         disabled: int.intern("disabled"),
         team: int.intern("team"),
         player: int.intern("player"),
@@ -514,6 +550,7 @@ fn lower_impl(
         scopes: Vec::new(),
         vis: Vec::new(),
         debug_info,
+        packed_all,
         vis_top: None,
         vis_saved: Vec::new(),
         vis_at: Vec::new(),
@@ -550,6 +587,7 @@ fn lower_impl(
         owner_counter: 0,
         owners: FxHashMap::default(),
         stacks: [None; 2],
+        packed_locals: FxHashMap::default(),
         spills: Vec::new(),
         loop_starts: Vec::new(),
         owner_first_local: 0,
@@ -927,7 +965,26 @@ impl<'a> Lowerer<'a> {
             .collect();
         let mut const_ix = Vec::with_capacity(self.vis.len());
         let mut leaf_ix = Vec::with_capacity(self.vis.len());
+        let mut leaf_index: Vec<Vec<Option<u32>>> = Vec::with_capacity(self.vis.len());
         for n in &self.vis {
+            leaf_index.push(match n.binding {
+                Binding::Agg(a) => self.agg_binds.get(a as usize).map_or_else(Vec::new, |agg| {
+                    (agg.leaves.iter())
+                        .map(|leaf| match leaf {
+                            structs::Leaf::P(stmt::Place {
+                                base: stmt::PlaceBase::Local(_),
+                                index: Some(i),
+                                ..
+                            }) => match self.b.get(*i) {
+                                Expr::Num(k) if *k >= 0.0 && k.fract() == 0.0 => Some(*k as u32),
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .collect()
+                }),
+                _ => Vec::new(),
+            });
             const_ix.push(match n.binding {
                 Binding::Value(e, _) => want(self, e),
                 _ => None,
@@ -990,12 +1047,14 @@ impl<'a> Lowerer<'a> {
                 fields: self
                     .leaf_paths(sv.ty)
                     .into_iter()
-                    .zip(&sv.leaves)
-                    .map(|((path, lt), v)| {
+                    .enumerate()
+                    .map(|(k, (path, lt))| {
                         let path: Vec<&str> = path.iter().map(|&p| self.int.resolve(p)).collect();
-                        (path.join("."), debug_ty(self, lt), v.0)
+                        let at = if sv.packed { k as u16 } else { sv.leaves[k].0 };
+                        (path.join("."), debug_ty(self, lt), at)
                     })
                     .collect(),
+                packed: sv.packed.then(|| sv.leaves[0].0),
             })
             .collect();
         let enums = self
@@ -1021,6 +1080,7 @@ impl<'a> Lowerer<'a> {
             enums,
             consts,
             leaf_consts,
+            leaf_index,
             aliases,
         }
     }
@@ -1507,7 +1567,7 @@ impl<'a> Lowerer<'a> {
                     "a function",
                     &["subroutine", "disabled", "test", "ignore", "allow"],
                 ),
-                ItemKind::Struct { .. } => ("a struct", &[]),
+                ItemKind::Struct { .. } => ("a struct", &["packed"]),
                 ItemKind::Impl { .. } => ("an `impl` block", &[]),
                 ItemKind::Rule(_) => ("a rule", &["disabled", "allow"]),
                 ItemKind::Const { .. } => ("a constant", &[]),
@@ -2345,7 +2405,13 @@ impl<'a> Lowerer<'a> {
                     (ItemKind::Global(d), true) | (ItemKind::Player(d), false) => d,
                     _ => continue,
                 };
-                let Some(init) = d.init else { continue };
+                let Some(init) = d.init else {
+                    // A packed struct variable is an array from the start.
+                    if let Some(ItemRef::StructVar(k)) = self.item(&d.name).copied() {
+                        any |= self.init_packed_zero(k);
+                    }
+                    continue;
+                };
                 let Some(r) = self.item(&d.name).copied() else {
                     continue;
                 };

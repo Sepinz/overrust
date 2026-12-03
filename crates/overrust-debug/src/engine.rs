@@ -2106,7 +2106,8 @@ impl Engine {
                     var: None,
                 }
             }
-            DebugValue::Element(scope, slot, index) => {
+            DebugValue::Element(scope, slot, index)
+            | DebugValue::LocalElement(scope, slot, index, ..) => {
                 let var = match scope {
                     VarScope::Global => Some(VarRef::Global(*slot)),
                     VarScope::Player => player.map(|k| VarRef::Player(k, *slot)),
