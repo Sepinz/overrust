@@ -7,7 +7,7 @@ version may change the language.
 
 ## [Unreleased]
 
-## [1.0.0-rc.2] - Unreleased
+## [1.0.0-rc.2] - 2026-12-03
 
 A fix release for 1.0.0-rc.1.
 
