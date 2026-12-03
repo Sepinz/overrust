@@ -134,6 +134,16 @@ lowering of places, calls and slots.
    nested-index writes, which the Workshop lacks). The default follows
    Session 2's per-tick prices of indexed reads and writes.
 
+   _Status (2026-12-03):_ done as opt-in
+   (`docs/qualification/phase2-A5.md`). Every packed variable is written
+   whole first, so field writes stay in range. A whole copy is one
+   action, and `==` stays field by field (comparing arrays is not
+   measured). The flag packs `global` and `player` variables, not
+   locals. Default output is byte for byte unchanged. On the behaviour
+   programs it saves a variable per struct variable at 1–60% more
+   elements. The default stays off until arrays R6/R7 pass and load
+   sitting 2 prices indexed reads and writes.
+
 Needs from the game: array edge cases the frame stack and packed fields
 use (writing past the end, negative indices, nested rows, aliasing),
 through Session 2's array paste. Needs from Session 2: per-op prices of

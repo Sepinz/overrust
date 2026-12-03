@@ -214,3 +214,41 @@ fn struct_programs_run_as_rust_does() {
         bad.join("\n")
     );
 }
+
+/// Packed structs (Phase II A5): the same model-checked programs with every
+/// struct `#[packed]`, locals included, pass every check in every mode. A
+/// packed local live across a recursive call is an array, which A3 does
+/// not save: such programs are refused (E0464) and skipped.
+/// `PACKED_PROGRAMS` sets how many run (default 100).
+#[test]
+fn packed_struct_programs_run_as_rust_does() {
+    let programs: u64 = std::env::var("PACKED_PROGRAMS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(100);
+    let (mut bad, mut ran, mut refused) = (Vec::new(), 0, 0);
+    for seed in 1..=programs {
+        let text = program(seed).1;
+        if !text.contains("\nstruct ") {
+            continue;
+        }
+        let packed = text.replace("\nstruct ", "\n#[packed]\nstruct ");
+        let lines = judge(seed, &packed);
+        // Refused in every mode for E0464 only: an array live across
+        // recursion (E0500/E0501 are skipped by `judge` itself).
+        if !lines.is_empty() && lines.iter().all(|l| l.contains("rejected: E0464 ")) {
+            refused += 1;
+            continue;
+        }
+        ran += 1;
+        bad.extend(lines);
+    }
+    println!("packed: {ran} programs judged, {refused} refused (E0464)");
+    assert!(ran > 0, "no program with structs");
+    assert!(
+        bad.is_empty(),
+        "{} failures:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}

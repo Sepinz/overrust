@@ -115,8 +115,12 @@ pub struct DebugStructVar {
     /// `Zone`, or `[Zone]` for an array.
     pub ty: DebugTy,
     /// Leaf field path (`center`, `pos.x`), its type (of one element), and
-    /// its Workshop variable.
+    /// its Workshop variable; for a packed variable, its index in
+    /// [`Self::packed`].
     pub fields: Vec<(String, DebugTy, u16)>,
+    /// `#[packed]` (Phase II A5): the one Workshop variable that holds
+    /// every field, field `k` at index `k`.
+    pub packed: Option<u16>,
 }
 
 #[derive(Clone, Debug)]
@@ -176,6 +180,11 @@ pub enum DebugValue {
     /// emits it; the debugger puts it in place of the binding's own value
     /// in a frame whose values are on the stack.
     Element(VarScope, u16, u32),
+    /// Element `index` of a variable shared with other locals: a field of
+    /// a packed struct local (A5). Like [`Self::Local`], only at the
+    /// positions `(start, until]`; [`DebugInfo::at`] makes it an `Element`
+    /// there and `NotLive` elsewhere.
+    LocalElement(VarScope, u16, u32, u32, u32),
 }
 
 pub(crate) fn build(l: &Lowered, ast: &Ast, int: &Interner, origins: usize) -> DebugInfo {
@@ -442,7 +451,25 @@ fn value_of(l: &Lowered, until: &[u32], b: Binding, node: usize) -> DebugValue {
                                 PlaceBase::Global(v) => DebugValue::Var(VarScope::Global, v.0),
                                 PlaceBase::Player(_, v) => DebugValue::Var(VarScope::Player, v.0),
                             },
-                            Leaf::P(_) => DebugValue::Inlined,
+                            // A field of a packed struct local (A5).
+                            Leaf::P(p) => match (
+                                p.base,
+                                l.vis
+                                    .leaf_index
+                                    .get(node)
+                                    .and_then(|v| v.get(k))
+                                    .copied()
+                                    .flatten(),
+                            ) {
+                                (PlaceBase::Local(id), Some(k)) => match local(l, until, id) {
+                                    DebugValue::Var(sc, slot) => DebugValue::Element(sc, slot, k),
+                                    DebugValue::Local(sc, slot, start, to) => {
+                                        DebugValue::LocalElement(sc, slot, k, start, to)
+                                    }
+                                    _ => DebugValue::Inlined,
+                                },
+                                _ => DebugValue::Inlined,
+                            },
                             Leaf::V(..) => {
                                 constant(l.vis.leaf_consts.get(node).and_then(|c| c.get(k)))
                             }
@@ -572,6 +599,14 @@ impl DebugInfo {
                 let (lo, hi) = self.pos.get(origin).copied().unwrap_or((0, 0));
                 if lo == 0 || (*start < lo && hi <= *end) {
                     DebugValue::Var(*scope, *slot)
+                } else {
+                    DebugValue::NotLive
+                }
+            }
+            DebugValue::LocalElement(scope, slot, k, start, end) => {
+                let (lo, hi) = self.pos.get(origin).copied().unwrap_or((0, 0));
+                if lo == 0 || (*start < lo && hi <= *end) {
+                    DebugValue::Element(*scope, *slot, *k)
                 } else {
                     DebugValue::NotLive
                 }

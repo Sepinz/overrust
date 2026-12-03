@@ -54,6 +54,10 @@ pub struct Experimental {
     pub living_players: bool,
     /// Disable Inspector recording in modes that never enable it (v0.9).
     pub inspector_off: bool,
+    /// Keep the fields of every struct-typed global and player variable in
+    /// one array variable, as `#[packed]` does (Phase II A5); locals stay
+    /// one variable per field.
+    pub packed_structs: bool,
 }
 
 /// `(flag name, verification check id, description)`.
@@ -117,6 +121,11 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
         "inspector-off",
         "load O10",
         "disable Inspector recording in modes that never enable it",
+    ),
+    (
+        "packed-structs",
+        "arrays R6, R7",
+        "keep the fields of every struct-typed global and player variable in one array variable, as `#[packed]` does",
     ),
 ];
 
@@ -182,6 +191,10 @@ pub const LIMITS: &[(&str, &str)] = &[
         "inspector-off",
         "Changes nothing the players see; left out of programs that log to the Inspector or switch its recording, and of test builds. The in-game help says it reduces load, which is not yet seen on the game's own reading (load experiment O10).",
     ),
+    (
+        "packed-structs",
+        "A language choice more than an optimisation: one array variable per struct variable instead of one per field (fewer variables), with every field read a `Value In Array` and every field write a `Set Variable At Index` (more elements). Whole copies are one action; `==` stays field by field (comparing arrays is not measured). Every packed variable is written whole before use, so writes stay in range; reading one before its first write (a rule running before the initialisation) rests on arrays R6. The server cost of indexed reads and writes is not measured (load sitting 2, S7b). Locals are not packed by the flag (they share variables anyway, and a packed local live across a recursive call is an array, which A3 does not save: E0464); `#[packed]` packs them too.",
+    ),
 ];
 
 impl Experimental {
@@ -208,6 +221,7 @@ impl Experimental {
             "reevaluation" => &mut self.reevaluation,
             "living-players" => &mut self.living_players,
             "inspector-off" => &mut self.inspector_off,
+            "packed-structs" => &mut self.packed_structs,
             _ => return None,
         })
     }
@@ -259,6 +273,7 @@ impl Experimental {
             self.reevaluation,
             self.living_players,
             self.inspector_off,
+            self.packed_structs,
         ];
         FLAGS
             .iter()
