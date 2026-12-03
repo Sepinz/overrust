@@ -1005,3 +1005,148 @@ fn set_player_health_sets_health_within_the_pool() {
     assert!(ids.iter().any(|i| i == "world.set-health"), "{ids:?}");
     assert!(ids.iter().any(|i| i == "world.hero-health"), "{ids:?}");
 }
+
+#[test]
+fn a_respawn_max_time_shortens_the_respawn() {
+    // Killed at 0.16 s with a 0.5 s maximum: alive again by 0.8 s, where
+    // the assumed 2 s would leave the player dead.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Set Respawn Max Time(Value In Array(All Players(All Teams), 1), 0.5);
+            Wait(0.16, Ignore Condition);
+            Kill(Value In Array(All Players(All Teams), 1), Null);
+            Wait(0.64, Ignore Condition);
+            Global.a = Is Alive(Value In Array(All Players(All Teams), 1));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "True");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(ids.iter().any(|i| i == "world.respawn-settings"), "{ids:?}");
+}
+
+#[test]
+fn disabled_respawning_keeps_a_player_dead_until_enabled() {
+    let o = run_cfg(
+        &prog(
+            r#"rule("r") { event { Ongoing - Global; } actions {
+            Disable Built-In Game Mode Respawning(Value In Array(All Players(All Teams), 1));
+            Kill(Value In Array(All Players(All Teams), 1), Null);
+            Wait(3, Ignore Condition);
+            Global.a = Is Alive(Value In Array(All Players(All Teams), 1));
+            Enable Built-In Game Mode Respawning(Value In Array(All Players(All Teams), 1));
+            Wait(2.2, Ignore Condition);
+            Global.b = Is Alive(Value In Array(All Players(All Teams), 1));
+        } }"#,
+        ),
+        &Config {
+            ticks: 400,
+            ..Config::default()
+        },
+    );
+    assert_eq!(global(&o, "a"), "False");
+    assert_eq!(global(&o, "b"), "True");
+}
+
+#[test]
+fn damage_and_healing_follow_the_modifiers() {
+    // Player 2 deals 50% damage, player 1 receives 200%: 30 damage from
+    // player 2 takes 30 health. Healing received at 50% halves a heal.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Set Damage Dealt(Value In Array(All Players(All Teams), 2), 50);
+            Set Damage Received(Value In Array(All Players(All Teams), 1), 200);
+            Damage(Value In Array(All Players(All Teams), 1), Value In Array(All Players(All Teams), 2), 30);
+            Global.a = Health(Value In Array(All Players(All Teams), 1));
+            Set Healing Received(Value In Array(All Players(All Teams), 1), 50);
+            Heal(Value In Array(All Players(All Teams), 1), Null, 40);
+            Global.b = Health(Value In Array(All Players(All Teams), 1));
+            Damage(Value In Array(All Players(All Teams), 0), Null, 30);
+            Global.c = Health(Value In Array(All Players(All Teams), 0));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "170");
+    assert_eq!(global(&o, "b"), "190");
+    assert_eq!(global(&o, "c"), "170");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(ids.iter().any(|i| i == "world.damage-modifiers"), "{ids:?}");
+}
+
+#[test]
+fn a_cut_by_the_cap_and_by_the_budget_in_one_tick_is_no_difference() {
+    // Two programs whose tick work splits differently between actions
+    // and values can be cut in the same tick by different limits.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions { Global.a = 1; } }"#,
+    ));
+    let with = |stop| Outcome {
+        stop: Some(stop),
+        ..o.clone()
+    };
+    let (cap, budget) = (
+        with(Stop::ActionLimit { tick: 5 }),
+        with(Stop::WorkLimit { tick: 5 }),
+    );
+    assert_eq!(compare::difference(&cap, &budget), None);
+    let later = with(Stop::WorkLimit { tick: 6 });
+    assert!(compare::difference(&cap, &later).is_some());
+}
+
+fn bot_world() -> Config {
+    Config {
+        ticks: 200,
+        bots: true,
+        ..Config::default()
+    }
+}
+
+const BOTS: &str = r#"rule("make") { event { Ongoing - Global; } actions {
+        Create Dummy Bot(Hero(Ana), Team 1, -1, Vector(0, 0, 0), Vector(0, 0, 1));
+        Wait(0.16, Ignore Condition);
+        Global.a = Count Of(All Players(All Teams));
+        Destroy All Dummy Bots;
+        Wait(0.16, Ignore Condition);
+        Global.c = Count Of(All Players(All Teams));
+    } }
+    rule("bot rule") { event { Ongoing - Each Player; All; All; }
+        conditions { Is Dummy Bot(Event Player) == True; }
+        actions { Global.b = 1; } }"#;
+
+#[test]
+fn in_the_bot_world_a_dummy_bot_joins_runs_its_rules_and_leaves() {
+    let o = run_cfg(&prog(BOTS), &bot_world());
+    assert_eq!(global(&o, "a"), "5");
+    assert_eq!(global(&o, "b"), "1");
+    assert_eq!(global(&o, "c"), "4");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(ids.iter().any(|i| i == "world.bot-behaviour"), "{ids:?}");
+    assert!(
+        !ids.iter().any(|i| i == "ignored:create_dummy_bot"),
+        "{ids:?}"
+    );
+}
+
+#[test]
+fn outside_the_bot_world_dummy_bots_stay_ignored() {
+    let o = run(&prog(BOTS));
+    assert_eq!(global(&o, "a"), "4");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(
+        ids.iter().any(|i| i == "ignored:create_dummy_bot"),
+        "{ids:?}"
+    );
+}
+
+#[test]
+fn with_no_bots_in_the_world_no_player_is_a_dummy_bot() {
+    // The standard worlds ignore Create Dummy Bot, so no player is one.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Is True For Any(All Players(All Teams), Is Dummy Bot(Current Array Element));
+            Global.b = Is Dummy Bot(Null);
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "False");
+    assert_eq!(global(&o, "b"), "False");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(!ids.iter().any(|i| i == "oracle:is_dummy_bot"), "{ids:?}");
+}

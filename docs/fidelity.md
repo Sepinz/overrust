@@ -53,6 +53,9 @@ longer fails it if the verdict holds.
 | `event.synthetic-death` | assumed | a player died on the default world's random schedule | stand-in world |
 | `event.kill-death` | unknown | `Kill` fired `Player Died` | check A1: the death event from `Kill` has not fired in three runs (F6) |
 | `world.respawn-time` | assumed | a dead player respawned after 2 s | the game's respawn time depends on mode and settings |
+| `world.bot-behaviour` | assumed | a dummy bot joined as a player that stands still, takes part in the synthetic events, and runs its player rules | the bot world (`--scenario bots`): T7/T8 measured a bot's join and leave events and L5 that its player rule runs and stops when it leaves; what a bot does by itself (moving, fighting) is not modelled |
+| `world.damage-modifiers` | unknown | a `Damage` or `Heal` amount was multiplied by the dealer's dealt and the target's received modifier (negative percentages as 0) | not checked in game: whether Damage and Heal actions follow the damage and healing modifiers, and how they combine |
+| `world.respawn-settings` | unknown | a respawn followed `Set Respawn Max Time` (the shorter of it and 2 s) or `Disable Built-In Game Mode Respawning` (no respawn until enabled, then the full delay) | not checked in game: how Set Respawn Max Time combines with the mode's respawn time, and whether disabling respawning cancels one already pending |
 | `world.set-health` | unknown | `Set Player Health` set a living player's health, held within 0 and the maximum; at 0 the player stayed alive | not checked in game: whether Set Player Health is bounded by the health pools, acts on a dead player, or kills at 0 |
 | `world.hero-health` | unknown | a player's health came from one 200-point pool, whatever the hero | per-hero health pools unmeasured (behaviour sitting 1 asks Max Health per hero) |
 
@@ -71,10 +74,6 @@ apply them:
 * `Add Health Pool To Player`
 * `Remove Health Pool From Player`
 * `Remove All Health Pools From Player`
-* `Set Damage Dealt`
-* `Set Damage Received`
-* `Set Healing Dealt`
-* `Set Healing Received`
 * `Start Damage Modification`
 * `Start Healing Modification`
 * `Start Damage Over Time`
@@ -89,9 +88,6 @@ apply them:
 * `Attach Players`
 * `Start Throttle In Direction`
 * `Start Forcing Throttle`
-* `Set Respawn Max Time`
-* `Disable Built-In Game Mode Respawning`
-* `Enable Built-In Game Mode Respawning`
 * `Remove Player`
 
 The scripted world of OverRust's own conformance tests and load

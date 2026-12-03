@@ -56,6 +56,9 @@ pub(crate) struct Fired {
 #[derive(Default)]
 pub(crate) struct Script {
     pub on: bool,
+    /// The bot world (`Config::bots`): only the bot actions and
+    /// `Is Dummy Bot` are applied, in a world not scripted.
+    pub bots: bool,
     /// Events fired this tick, delivered in the next.
     pub queue: Vec<Fired>,
     /// Events being delivered this tick.
@@ -201,6 +204,20 @@ where
         for k in 0..n {
             self.fire("player_joined_match", k, None, 0.0);
         }
+    }
+
+    /// Sets up the bot world: the configured players are present and
+    /// none is a bot. Nothing fires: the world's events stay synthetic.
+    pub(crate) fn bots_init(&mut self) {
+        let n = self.world.len();
+        self.script = Script {
+            bots: true,
+            gone: vec![false; n],
+            bot: vec![false; n],
+            held: vec![0; n],
+            score: vec![0.0; n],
+            ..Script::default()
+        };
     }
 
     pub(crate) fn is_gone(&self, k: usize) -> bool {
@@ -444,6 +461,8 @@ where
             position: pos,
         });
         self.respawn_at.push(None);
+        self.respawning.push(super::world::Respawning::default());
+        self.modifiers.push(super::world::Modifiers::default());
         self.died_now.push(false);
         self.killed.push(false);
         self.killed_now.push(false);
@@ -455,14 +474,20 @@ where
         s.held.push(0);
         s.score.push(0.0);
         s.joined.push(k as u8);
-        self.fire("player_joined_match", k, None, 0.0);
+        if self.script.on {
+            self.fire("player_joined_match", k, None, 0.0);
+        } else {
+            self.rely(super::fidelity::BOT_BEHAVIOUR.dep());
+        }
     }
 
     /// Player `k` leaves the match: `Player Left Match` fires for it, and
     /// its other rules stop.
     fn leave(&mut self, k: usize) {
         self.script.gone[k] = true;
-        self.fire("player_left_match", k, None, 0.0);
+        if self.script.on {
+            self.fire("player_left_match", k, None, 0.0);
+        }
     }
 
     /// The rule instances of a player who joined after the start, in rule

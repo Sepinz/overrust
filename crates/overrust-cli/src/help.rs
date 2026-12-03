@@ -56,7 +56,9 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           simulated action per second is worth
     --scenario <LIST>     Simulated games profile-guided decisions use:
                           duel, skirmish, full, brawl or all
-                          (comma-separated; default skirmish,full,brawl)
+                          (comma-separated; default skirmish,full,brawl),
+                          or bots: the skirmish in which dummy bots join
+                          as players (named only, not in all)
     --verbose-syntax      Emit function-call syntax instead of infix
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
@@ -351,7 +353,9 @@ a parameter or other compiler slot is not behaviour.
 
 OPTIONS:
     --seconds <N>         How long each scenario runs (default 10)
-    --scenario <LIST>     duel, skirmish, full, brawl or all (default all)
+    --scenario <LIST>     duel, skirmish, full, brawl or all (default all);
+                          bots, the skirmish in which dummy bots join as
+                          players, only when named
     --no-opt              Compile source files without optimising
 ";
 

@@ -285,6 +285,29 @@ Done so far:
   unchecked; at 0 the player stays alive). Health reads record
   `world.hero-health` (unknown): one 200-point pool whatever the hero,
   until hero data is measured.
+* `Set Respawn Max Time` shortens the respawn to the shorter of it and
+  the assumed 2 s; `Disable Built-In Game Mode Respawning` keeps a dead
+  player dead (a pending respawn is dropped) until respawning is enabled
+  again, which starts a full delay (`world.respawn-settings`, unknown).
+  `verify/heroes.ow` (sitting row 2g) reads every hero's pools for the
+  hero data.
+* `Set Damage Dealt`, `Set Damage Received`, `Set Healing Dealt` and
+  `Set Healing Received` scale the `Damage` and `Heal` actions: the
+  amount times the dealer's dealt and the target's received percentage,
+  a negative one as 0 (`world.damage-modifiers`, unknown, since nothing
+  has checked that the actions follow them). Pools by type, armour,
+  over-time effects and statuses wait for the hero data.
+* The bot world, `--scenario bots`: the default skirmish in which
+  `Create Dummy Bot` adds a player (slot, team, its player rules) and
+  the destroy actions remove it (`world.bot-behaviour`, assumed: a bot
+  stands still and takes part only in the synthetic events). Named
+  only: not in `all` nor in the default profiling set, so no default
+  output moves. Whether it joins the profiling set is the compiler
+  line's decision once what bots do in game is measured.
+* In the standard worlds `Is Dummy Bot` is false for every player: they
+  ignore `Create Dummy Bot`, so no player in them is a bot. It was an
+  oracle stand-in, which made programs that test for bots run as if
+  some players were (57.m.ovr: 909k work units a second against 16k).
 
 ### S5. Movement and space
 

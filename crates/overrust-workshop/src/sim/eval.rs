@@ -561,8 +561,12 @@ where
             }
             Op::Script(q) => {
                 let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
-                if self.script.on {
+                if self.script.on || (self.script.bots && matches!(q, Query::IsBot)) {
                     self.query(q, &vals, ev)
+                } else if matches!(q, Query::IsBot) {
+                    // The standard worlds ignore Create Dummy Bot: nobody
+                    // in them is one.
+                    Value::Bool(false)
                 } else {
                     self.oracle_typed(v, &vals, ev)
                 }

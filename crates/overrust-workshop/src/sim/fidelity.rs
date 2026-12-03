@@ -8,7 +8,7 @@
 //! yet follow it). Values the simulator does not compute (the oracle, see
 //! `eval::oracle_typed`) are unknown by class, one entry per catalog value;
 //! so are actions that change state the simulator models but that it
-//! ignores, such as `Set Damage Dealt`.
+//! ignores, such as `Set Status`.
 //!
 //! A run records in its [`Ledger`] each non-measured behaviour it relied
 //! on: how often, the first tick and the first source location. The
@@ -178,6 +178,15 @@ registry! {
     RESPAWN_TIME = "world.respawn-time", Assumed,
         "the game's respawn time depends on mode and settings",
         "a dead player respawned after 2 s";
+    BOT_BEHAVIOUR = "world.bot-behaviour", Assumed,
+        "the bot world (`--scenario bots`): T7/T8 measured a bot's join and leave events and L5 that its player rule runs and stops when it leaves; what a bot does by itself (moving, fighting) is not modelled",
+        "a dummy bot joined as a player that stands still, takes part in the synthetic events, and runs its player rules";
+    DAMAGE_MODIFIERS = "world.damage-modifiers", Unknown,
+        "not checked in game: whether Damage and Heal actions follow the damage and healing modifiers, and how they combine",
+        "a `Damage` or `Heal` amount was multiplied by the dealer's dealt and the target's received modifier (negative percentages as 0)";
+    RESPAWN_SETTINGS = "world.respawn-settings", Unknown,
+        "not checked in game: how Set Respawn Max Time combines with the mode's respawn time, and whether disabling respawning cancels one already pending",
+        "a respawn followed `Set Respawn Max Time` (the shorter of it and 2 s) or `Disable Built-In Game Mode Respawning` (no respawn until enabled, then the full delay)";
     SET_HEALTH = "world.set-health", Unknown,
         "not checked in game: whether Set Player Health is bounded by the health pools, acts on a dead player, or kills at 0",
         "`Set Player Health` set a living player's health, held within 0 and the maximum; at 0 the player stayed alive";
@@ -443,10 +452,6 @@ const IGNORED: &[&str] = &[
     "add_health_pool_to_player",
     "remove_health_pool_from_player",
     "remove_all_health_pools_from_player",
-    "set_damage_dealt",
-    "set_damage_received",
-    "set_healing_dealt",
-    "set_healing_received",
     "start_damage_modification",
     "start_healing_modification",
     "start_damage_over_time",
@@ -461,9 +466,6 @@ const IGNORED: &[&str] = &[
     "attach_players",
     "start_throttle_in_direction",
     "start_forcing_throttle",
-    "set_respawn_max_time",
-    "disable_built_in_game_mode_respawning",
-    "enable_built_in_game_mode_respawning",
     "remove_player",
 ];
 
@@ -496,6 +498,28 @@ pub(crate) fn ignores(id: ActionId, scripted: bool) -> bool {
             .get(usize::from(id.0))
             .copied()
             .unwrap_or(false)
+}
+
+/// Is `id` one of the actions the bot world applies?
+pub(crate) fn is_bot_action(id: ActionId) -> bool {
+    static T: OnceLock<Vec<bool>> = OnceLock::new();
+    T.get_or_init(|| {
+        let c = catalog();
+        let mut t = vec![false; c.actions.len()];
+        for ident in [
+            "create_dummy_bot",
+            "destroy_dummy_bot",
+            "destroy_all_dummy_bots",
+        ] {
+            if let Some(id) = c.action_by_ident(ident) {
+                t[usize::from(id.0)] = true;
+            }
+        }
+        t
+    })
+    .get(usize::from(id.0))
+    .copied()
+    .unwrap_or(false)
 }
 
 fn scripted_only() -> &'static [bool] {
@@ -649,14 +673,14 @@ mod tests {
         let facing = c.value_by_ident("facing_direction_of").unwrap();
         l.record(Dep::Oracle(facing), 5, Src::NONE);
         l.record(Dep::Oracle(facing), 9, Src::NONE);
-        let health = c.action_by_ident("set_damage_dealt").unwrap();
+        let health = c.action_by_ident("set_status").unwrap();
         l.record(Dep::Ignored(health), 7, Src::NONE);
         let r = l.reliance();
         let ids: Vec<String> = r.items.iter().map(Relied::id).collect();
         assert_eq!(
             ids,
             [
-                "ignored:set_damage_dealt",
+                "ignored:set_status",
                 "oracle:facing_direction_of",
                 "world.respawn-time"
             ]
@@ -666,7 +690,7 @@ mod tests {
         assert_eq!(r.counts(), (1, 1, 1));
         assert_eq!(
             r.line(4).unwrap(),
-            "rests on 1 contradicted (ignored:set_damage_dealt); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
+            "rests on 1 contradicted (ignored:set_status); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
         );
     }
 

@@ -98,6 +98,11 @@ pub struct Config {
     /// in the game (damage, healing, deaths, bots joining and leaving),
     /// and buttons, heroes and scores are what actions set.
     pub scripted: bool,
+    /// The bot world: in a world not scripted, `Create Dummy Bot` and the
+    /// actions that destroy bots add and remove players, whose rules run
+    /// (`world.bot-behaviour`). Off by default and in every standard
+    /// scenario; the `bots` scenario turns it on.
+    pub bots: bool,
     /// Where the game's schedule is not known: the simulator's choice by
     /// default, an alternative to compare with (`--fidelity strict`).
     pub schedule: Schedule,
@@ -150,6 +155,7 @@ impl Default for Config {
             rare_event_period: 0,
             death_period: 0,
             scripted: false,
+            bots: false,
             schedule: Schedule::default(),
         }
     }
@@ -480,7 +486,8 @@ struct Instance {
 }
 
 /// Ticks a dead player waits before respawning (2 s; the game's time
-/// depends on the mode and settings and is not modelled further).
+/// depends on the mode and settings and is not modelled further). A
+/// `Set Respawn Max Time` can only shorten it (`world::Respawning`).
 pub const RESPAWN_TICKS: u32 = 125;
 
 pub(crate) struct Sim<'p, const OBS: bool = false> {
@@ -492,6 +499,11 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     world: Vec<SimPlayer>,
     /// Per player: the tick it respawns, while dead.
     respawn_at: Vec<Option<u32>>,
+    /// Per player: how it respawns (`Set Respawn Max Time`, built-in
+    /// respawning disabled).
+    respawning: Vec<world::Respawning>,
+    /// Per player: damage and healing dealt and received, as fractions.
+    modifiers: Vec<world::Modifiers>,
     /// Per player: did the world kill it this tick (`Player Died` fires)?
     died_now: Vec<bool>,
     /// Per player: the pending death, and this tick's, came from `Kill`.
@@ -998,6 +1010,8 @@ where
             acts: Acts::load(sp, cat),
             world: cfg.players.iter().copied().take(255).collect(),
             respawn_at: vec![None; cfg.players.len().min(255)],
+            respawning: vec![world::Respawning::default(); cfg.players.len().min(255)],
+            modifiers: vec![world::Modifiers::default(); cfg.players.len().min(255)],
             live: entities::Live::capped(),
             chases: Vec::new(),
             died_now: vec![false; cfg.players.len().min(255)],
@@ -1055,6 +1069,8 @@ where
         };
         if cfg.scripted {
             s.script_init();
+        } else if cfg.bots {
+            s.bots_init();
         }
         s
     }
@@ -1306,15 +1322,27 @@ where
         for k in 0..self.world.len() {
             self.died_now[k] = std::mem::take(&mut self.death_pending[k]);
             self.killed_now[k] = std::mem::take(&mut self.killed[k]);
-            if self.respawn_at[k].is_some_and(|t| t <= self.tick) {
-                self.rely(fidelity::RESPAWN_TIME.dep());
+            let how = self.respawning[k];
+            if how.off {
+                // Disabled: no respawn is pending; enabling schedules one.
+                self.respawn_at[k] = None;
+            } else if self.respawn_at[k].is_some_and(|t| t <= self.tick) {
+                self.rely(if how.set {
+                    fidelity::RESPAWN_SETTINGS.dep()
+                } else {
+                    fidelity::RESPAWN_TIME.dep()
+                });
                 self.respawn_at[k] = None;
                 let p = &mut self.world[k];
                 p.alive = true;
                 p.health = p.max_health;
             }
             if !self.world[k].alive {
-                self.respawn_at[k].get_or_insert(self.tick + RESPAWN_TICKS);
+                if how.off {
+                    self.rely(fidelity::RESPAWN_SETTINGS.dep());
+                } else {
+                    self.respawn_at[k].get_or_insert(self.tick + how.delay);
+                }
                 continue;
             }
             let Some(died) = died else { continue };
@@ -1324,7 +1352,7 @@ where
                 let p = &mut self.world[k];
                 p.alive = false;
                 p.health = 0.0;
-                self.respawn_at[k] = Some(self.tick + RESPAWN_TICKS);
+                self.respawn_at[k] = (!how.off).then_some(self.tick + how.delay);
                 self.died_now[k] = true;
             }
         }

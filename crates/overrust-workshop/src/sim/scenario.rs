@@ -30,6 +30,8 @@ pub struct Scenario {
     /// Ticks between two deaths of one player, on average (0: none).
     pub death_period: u32,
     pub seed: u64,
+    /// The bot world (`Config::bots`): dummy bots join as players.
+    pub bots: bool,
 }
 
 /// Every scenario, the default first.
@@ -42,6 +44,7 @@ pub const SCENARIOS: &[Scenario] = &[
         rare_event_period: 0,
         death_period: 625,
         seed: 0x5eed,
+        bots: false,
     },
     Scenario {
         name: "duel",
@@ -51,6 +54,7 @@ pub const SCENARIOS: &[Scenario] = &[
         rare_event_period: 750,
         death_period: 750,
         seed: 0xd0e1,
+        bots: false,
     },
     Scenario {
         name: "full",
@@ -60,6 +64,7 @@ pub const SCENARIOS: &[Scenario] = &[
         rare_event_period: 940,
         death_period: 940,
         seed: 0xf011,
+        bots: false,
     },
     Scenario {
         name: "brawl",
@@ -69,8 +74,30 @@ pub const SCENARIOS: &[Scenario] = &[
         rare_event_period: 313,
         death_period: 313,
         seed: 0xb7a1,
+        bots: false,
     },
 ];
+
+/// Worlds that are only used when named: not in `all`, not in the
+/// default set. `bots` is the default skirmish in which `Create Dummy
+/// Bot` adds players (`world.bot-behaviour`, assumed): kept apart until
+/// what bots do in game is measured and the compiler line has reviewed
+/// its effect on profiles.
+pub const OPTIONAL: &[Scenario] = &[Scenario {
+    name: "bots",
+    about: "the default skirmish, in which dummy bots join as players",
+    teams: (2, 2),
+    event_period: 47,
+    rare_event_period: 0,
+    death_period: 625,
+    seed: 0x5eed,
+    bots: true,
+}];
+
+/// Every scenario, standard then optional, in `ScenarioSet` bit order.
+fn every() -> impl Iterator<Item = &'static Scenario> {
+    SCENARIOS.iter().chain(OPTIONAL)
+}
 
 /// The scenarios profile-guided decisions must pay in, unless a program
 /// names its own.
@@ -78,7 +105,7 @@ pub const DEFAULT_SET: &[&str] = &["skirmish", "full", "brawl"];
 
 /// A scenario by name.
 pub fn by_name(name: &str) -> Option<&'static Scenario> {
-    SCENARIOS.iter().find(|s| s.name.eq_ignore_ascii_case(name))
+    every().find(|s| s.name.eq_ignore_ascii_case(name))
 }
 
 /// A set of scenarios, the default set when empty.
@@ -94,11 +121,10 @@ impl ScenarioSet {
                 bits |= (1 << SCENARIOS.len()) - 1;
                 continue;
             }
-            let i = SCENARIOS
-                .iter()
+            let i = every()
                 .position(|s| s.name.eq_ignore_ascii_case(name))
                 .ok_or_else(|| {
-                    let known: Vec<&str> = SCENARIOS.iter().map(|s| s.name).collect();
+                    let known: Vec<&str> = every().map(|s| s.name).collect();
                     format!("unknown scenario `{name}` (known: {})", known.join(", "))
                 })?;
             bits |= 1 << i;
@@ -111,8 +137,7 @@ impl ScenarioSet {
         if self.0 == 0 {
             return DEFAULT_SET.iter().filter_map(|n| by_name(n)).collect();
         }
-        SCENARIOS
-            .iter()
+        every()
             .enumerate()
             .filter(|(i, _)| self.0 & (1 << i) != 0)
             .map(|(_, s)| s)
@@ -152,6 +177,7 @@ impl Scenario {
             event_period: self.event_period,
             rare_event_period: self.rare_event_period,
             death_period: self.death_period,
+            bots: self.bots,
             ..Config::default()
         }
     }
@@ -160,6 +186,21 @@ impl Scenario {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bot_world_is_named_only() {
+        let all: Vec<&str> = ScenarioSet::parse("all")
+            .unwrap()
+            .list()
+            .iter()
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(all, ["skirmish", "duel", "full", "brawl"]);
+        let bots = ScenarioSet::parse("skirmish,bots").unwrap().list();
+        assert_eq!(bots.len(), 2);
+        assert!(bots[1].config(10).bots && !bots[0].config(10).bots);
+        assert!(!DEFAULT_SET.contains(&"bots"));
+    }
 
     #[test]
     fn the_default_scenario_is_the_default_world() {
