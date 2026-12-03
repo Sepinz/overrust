@@ -23,7 +23,7 @@ use overrust_syntax::print::{Printer, Source};
 use overrust_syntax::{Diagnostic, Diagnostics, Interner, Span, Sym};
 use overrust_workshop::emit::{EmitOptions, emit_expr};
 use overrust_workshop::ir::*;
-use overrust_workshop::{Special, parse_workshop};
+use overrust_workshop::{Reader, Special, parse_workshop_in};
 use std::collections::HashSet;
 
 mod switch;
@@ -36,8 +36,15 @@ pub struct Decompiled {
 
 /// Parses Workshop text and decompiles it.
 pub fn decompile_workshop(text: &str) -> Decompiled {
+    decompile_workshop_in(text, &[])
+}
+
+/// Parses Workshop text written in English or in one of `readers`'
+/// languages (whichever it shows) and decompiles it. The source is the
+/// same whatever the language the text was written in.
+pub fn decompile_workshop_in(text: &str, readers: &[&Reader]) -> Decompiled {
     let mut diags = Diagnostics::new();
-    let prog = parse_workshop(text, 0, &mut diags);
+    let (prog, _) = parse_workshop_in(text, 0, readers, &mut diags);
     if diags.has_errors() {
         return Decompiled {
             source: String::new(),

@@ -26,6 +26,9 @@ pub enum Kw {
     Actions,
     /// `Global` in `Global.x`.
     GlobalPrefix,
+    /// `disabled` before a condition. The emitter never writes it (a
+    /// disabled condition is dropped on reading); the reader needs it.
+    DisabledCondition,
 }
 
 /// Every keyword: its key and its English text, in [`Kw`] order.
@@ -42,6 +45,7 @@ pub const KEYWORDS: &[(Kw, &str, &str)] = &[
     (Kw::Conditions, "k:conditions", "conditions"),
     (Kw::Actions, "k:actions", "actions"),
     (Kw::GlobalPrefix, "k:global_prefix", "Global"),
+    (Kw::DisabledCondition, "k:disabled_condition", "disabled"),
 ];
 
 /// The probe writes this number; a language that writes it otherwise
