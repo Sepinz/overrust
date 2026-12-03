@@ -60,7 +60,7 @@ _2026-12-03, branch `p2/locale-write` from `phase2/main` `d782f98`._
 ## Review
 
 An independent review of `5c62871` found nothing critical or high and
-eight medium and low points; these were fixed in the second commit and
+eight medium and low points. Six were fixed in the second commit, and
 everything above was run again on it:
 
 * a table text may not be empty (but for the game string `Empty`), and
@@ -74,9 +74,10 @@ everything above was run again on it:
 * in English, event filters are written as they are, so English never
   raises E0520 for a filter the tables do not list.
 
-Left as it is: `If`, `End` and the like are looked up by name once per
-statement when a language is set (negligible, and nothing changes
-without one).
+Left as they are: the E0520 that a table with operator forms gives
+under `--verbose-syntax` (correct; see Open), and the lookup of `If`,
+`End` and the like by name once per statement when a language is set
+(negligible, and nothing changes without one).
 
 ## Open
 
