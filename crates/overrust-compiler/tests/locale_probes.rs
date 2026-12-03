@@ -1,0 +1,215 @@
+//! The locale probe pastes (`verify/locale/`, Phase II C1): Workshop text
+//! with every element of the catalog, one per rule, for the user to paste
+//! in an English client and copy back out in each text language. These
+//! tests keep the pastes what the generator writes, valid Workshop text,
+//! complete, and small enough for one mode.
+
+use overrust_catalog::catalog;
+use overrust_catalog::probe::locale_probes;
+use overrust_syntax::Diagnostics;
+use overrust_workshop::count::{ELEMENT_LIMIT, count};
+use overrust_workshop::parse_workshop;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+fn dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify/locale")
+}
+
+#[test]
+fn the_pastes_are_what_the_generator_writes() {
+    for p in locale_probes() {
+        let on_disk = std::fs::read_to_string(dir().join(p.file))
+            .unwrap_or_else(|e| panic!("{}: {e}", p.file));
+        assert_eq!(
+            on_disk.replace("\r\n", "\n"),
+            p.text,
+            "regenerate with `cargo run -p overrust-catalog --example locale_probe -- verify/locale`"
+        );
+    }
+    let files: Vec<String> = std::fs::read_dir(dir())
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|f| f.ends_with(".ow"))
+        .collect();
+    assert_eq!(
+        files.len(),
+        locale_probes().len(),
+        "a stray paste: {files:?}"
+    );
+}
+
+/// The rule names of each paste, by kind (`a`, `v`, `c`, `ev`, `k`).
+fn rule_names(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|l| l.trim_start_matches("disabled ").strip_prefix("rule(\""))
+        .map(|l| l.trim_end_matches("\")").to_string())
+        .collect()
+}
+
+#[test]
+fn every_paste_parses_and_all_fit_in_one_mode() {
+    let mut total = 0;
+    for p in locale_probes() {
+        let mut d = Diagnostics::new();
+        let prog = parse_workshop(&p.text, 0, &mut d);
+        assert!(!d.has_errors(), "{}: {:?}", p.file, d.list);
+        assert_eq!(prog.rules.len(), rule_names(&p.text).len(), "{}", p.file);
+        total += count(&prog).elements;
+    }
+    // Pasted together, one copy per language takes them all.
+    assert!(total < ELEMENT_LIMIT, "{total} elements");
+}
+
+#[test]
+fn every_element_of_the_catalog_has_one_rule() {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    for p in locale_probes() {
+        for n in rule_names(&p.text) {
+            *seen.entry(n).or_default() += 1;
+        }
+    }
+    let twice: Vec<_> = seen.iter().filter(|(_, n)| **n > 1).collect();
+    assert!(twice.is_empty(), "named twice: {twice:?}");
+    let c = catalog();
+    let mut want: Vec<String> = Vec::new();
+    want.extend(c.actions.iter().map(|f| format!("a:{}", f.ident)));
+    want.extend(c.values.iter().map(|f| format!("v:{}", f.ident)));
+    want.extend(c.events.iter().map(|e| format!("ev:{}", e.ident)));
+    for e in &c.enums {
+        want.extend(
+            e.variants
+                .iter()
+                .map(|v| format!("c:{}:{}", e.name, v.ident)),
+        );
+    }
+    let missing: Vec<&String> = want.iter().filter(|w| !seen.contains_key(*w)).collect();
+    assert!(
+        missing.is_empty(),
+        "no rule for {} elements: {missing:?}",
+        missing.len()
+    );
+}
+
+// ------------------------------------------------------------ reading back
+
+use overrust_catalog::probe::align;
+
+/// All the pastes as one copy, as the game would hand them back together.
+fn english() -> String {
+    locale_probes().into_iter().map(|p| p.text).collect()
+}
+
+/// What `align` finds, by key.
+fn aligned(src: &str) -> (BTreeMap<String, String>, Vec<String>) {
+    let (found, problems) = align(src);
+    (
+        found.into_iter().map(|a| (a.key, a.text)).collect(),
+        problems,
+    )
+}
+
+#[test]
+fn reading_the_english_pastes_back_gives_the_catalog_names() {
+    let (got, problems) = aligned(&english());
+    assert!(problems.is_empty(), "{problems:?}");
+    let c = catalog();
+    let mut wrong = Vec::new();
+    let mut check = |key: String, want: &str| {
+        if got.get(&key).map(String::as_str) != Some(want) {
+            wrong.push(format!("{key}: {:?}, want {want:?}", got.get(&key)));
+        }
+    };
+    for f in &c.actions {
+        check(format!("a:{}", f.ident), f.wname);
+    }
+    for f in &c.values {
+        check(format!("v:{}", f.ident), f.wname);
+    }
+    for e in &c.events {
+        check(format!("ev:{}", e.ident), e.wname);
+    }
+    for e in &c.enums {
+        for v in &e.variants {
+            check(format!("c:{}:{}", e.name, v.ident), v.wname);
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    assert_eq!(got.get("k:rule").map(String::as_str), Some("rule"));
+    assert_eq!(
+        got.get("k:disabled").map(String::as_str),
+        Some("disabled rule")
+    );
+    assert_eq!(
+        got.get("k:comment:2:0").map(String::as_str),
+        Some("k:comment")
+    );
+    assert_eq!(
+        got.get("k:syntax:2:0").map(String::as_str),
+        Some("Global.out = 12345.678")
+    );
+}
+
+#[test]
+fn assignments_written_infix_still_read() {
+    // The game may write `Set Global Variable(out, x)` as `Global.out = x`.
+    let infix: String = english()
+        .lines()
+        .map(|l| {
+            let t = l.trim_start();
+            match t
+                .strip_prefix("Set Global Variable(out, ")
+                .and_then(|x| x.strip_suffix(");"))
+            {
+                Some(x) => format!(
+                    "		Global.out = {x};
+"
+                ),
+                None => format!(
+                    "{l}
+"
+                ),
+            }
+        })
+        .collect();
+    assert!(!infix.contains("Set Global Variable(out"));
+    let (got, problems) = aligned(&infix);
+    assert!(problems.is_empty(), "{problems:?}");
+    let c = catalog();
+    for f in &c.values {
+        let key = format!("v:{}", f.ident);
+        assert_eq!(got.get(&key).map(String::as_str), Some(f.wname), "{key}");
+    }
+    assert_eq!(got.get("c:Hero:Ana").map(String::as_str), Some("Ana"));
+}
+
+#[test]
+fn a_copy_in_another_language_reads_by_rule_name() {
+    // Every keyword translated (made-up words): only the rule names and
+    // the structure are relied on.
+    let copy = "variablen\n{\n\tglobal:\n\t\t0: p0\n}\n\n\
+        regel(\"ev:ongoing_global\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tWarten(1, Bedingung ignorieren);\n\t}\n}\n\n\
+        regel(\"v:event_player\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tGlobal.out = Ereignisspieler;\n\t}\n}\n\n\
+        regel(\"v:add\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tGlobal.out = Global.p0 + Global.p1;\n\t}\n}\n\n\
+        regel(\"c:Hero:Ana\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tGlobal.out = Held(Ana);\n\t}\n}\n\n\
+        regel(\"c:EventTeam:Team1\")\n{\n\tereignis\n\t{\n\t\tLaufend - Jeder Spieler;\n\t\tTeam 1;\n\t\tAlle;\n\t}\n\n\taktionen\n\t{\n\t\tWarten(1, Bedingung ignorieren);\n\t}\n}\n\n\
+        regel(\"a:else\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tWenn(Global.p0);\n\t\tSonst;\n\t\tEnde;\n\t}\n}\n";
+    let (got, _) = aligned(copy);
+    let want = [
+        ("ev:ongoing_global", "Laufend - Global"),
+        ("v:event_player", "Ereignisspieler"),
+        ("v:add", "infix: Global.p0 + Global.p1"),
+        ("c:Hero:Ana", "Ana"),
+        ("c:EventTeam:Team1", "Team 1"),
+        ("a:else", "Sonst"),
+        ("k:block:0", "variablen"),
+    ];
+    for (k, v) in want {
+        assert_eq!(got.get(k).map(String::as_str), Some(v), "{k}");
+    }
+}

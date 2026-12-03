@@ -1,0 +1,371 @@
+//! Reads a copy of the probe pastes back out of a client, in any text
+//! language, and finds what that language calls each element: the
+//! alignment half of Phase II C1.
+//!
+//! Nothing here assumes the language's keywords. A rule is a block whose
+//! header ends in `("<name>")`; its sections are found by order (the event
+//! first, the actions last, the conditions between when there are three);
+//! a statement ends at `;` and a comment is a quoted line before one. The
+//! rule name says which element the rule holds and where.
+
+use super::{action_line, host_of};
+use crate::catalog;
+
+/// What one language writes for one probe key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Aligned {
+    /// The probe key: `a:wait`, `v:event_player`, `c:Hero:Ana`,
+    /// `ev:ongoing_global`, `k:rule`, ...
+    pub key: String,
+    /// The text, or `infix: <statement>` where the game wrote the element
+    /// as an operator or an assignment rather than by name.
+    pub text: String,
+}
+
+enum Node {
+    Block { header: String, children: Vec<Node> },
+    Stmt(String),
+}
+
+/// The copy as a tree of blocks and statements.
+fn tree(src: &str) -> Vec<Node> {
+    let src = src.strip_prefix('\u{feff}').unwrap_or(src);
+    let mut stack: Vec<(String, Vec<Node>)> = vec![(String::new(), Vec::new())];
+    let mut cur = String::new();
+    let mut in_str = false;
+    let mut esc = false;
+    for ch in src.chars() {
+        if in_str {
+            cur.push(ch);
+            if esc {
+                esc = false;
+            } else if ch == '\\' {
+                esc = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => {
+                in_str = true;
+                cur.push(ch);
+            }
+            '{' => {
+                stack.push((cur.trim().to_string(), Vec::new()));
+                cur.clear();
+            }
+            '}' => {
+                let rest = cur.trim();
+                if stack.len() > 1 {
+                    let (header, mut children) = stack.pop().unwrap_or_default();
+                    // Lines with no `;` (variable names, extensions).
+                    children.extend(
+                        rest.lines()
+                            .map(str::trim)
+                            .filter(|l| !l.is_empty())
+                            .map(|l| Node::Stmt(l.to_string())),
+                    );
+                    if let Some(top) = stack.last_mut() {
+                        top.1.push(Node::Block { header, children });
+                    }
+                }
+                cur.clear();
+            }
+            ';' => {
+                if let Some(top) = stack.last_mut() {
+                    top.1.push(Node::Stmt(cur.trim().to_string()));
+                }
+                cur.clear();
+            }
+            _ => cur.push(ch),
+        }
+    }
+    stack.into_iter().next().map(|t| t.1).unwrap_or_default()
+}
+
+/// A statement without the comment the game may write before it.
+fn uncommented(s: &str) -> (Option<String>, String) {
+    let t = s.trim();
+    if !t.starts_with('"') {
+        return (None, t.to_string());
+    }
+    let mut esc = false;
+    for (i, ch) in t.char_indices().skip(1) {
+        if esc {
+            esc = false;
+        } else if ch == '\\' {
+            esc = true;
+        } else if ch == '"' {
+            let rest = t[i + 1..].trim();
+            if rest.is_empty() {
+                return (None, t.to_string());
+            }
+            return (Some(t[1..i].to_string()), rest.to_string());
+        }
+    }
+    (None, t.to_string())
+}
+
+/// Splits `s` at the top-level occurrences of `sep` (outside brackets and
+/// strings).
+fn split_top(s: &str, sep: char) -> Vec<String> {
+    let mut parts = Vec::new();
+    let (mut depth, mut in_str, mut esc) = (0i32, false, false);
+    let mut cur = String::new();
+    for ch in s.chars() {
+        if in_str {
+            cur.push(ch);
+            if esc {
+                esc = false;
+            } else if ch == '\\' {
+                esc = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_str = true,
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            c if c == sep && depth == 0 => {
+                parts.push(cur.trim().to_string());
+                cur.clear();
+                continue;
+            }
+            _ => {}
+        }
+        cur.push(ch);
+    }
+    parts.push(cur.trim().to_string());
+    parts
+}
+
+/// The text of `s` outside brackets and strings, for finding operators.
+fn top_level(s: &str) -> String {
+    let (mut depth, mut in_str, mut esc) = (0i32, false, false);
+    let mut out = String::new();
+    for ch in s.chars() {
+        if in_str {
+            if esc {
+                esc = false;
+            } else if ch == '\\' {
+                esc = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_str = true,
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            c if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+const ASSIGN: &[&str] = &[
+    " = ", " += ", " -= ", " *= ", " /= ", " %= ", " ^= ", " min= ", " max= ",
+];
+const OPERATORS: &[&str] = &[
+    " + ", " - ", " * ", " / ", " % ", " ^ ", " == ", " != ", " <= ", " >= ", " < ", " > ", " && ",
+    " || ", " ? ", "[",
+];
+
+/// The right-hand side of a top-level assignment, if `s` is one.
+fn assigned(s: &str) -> Option<String> {
+    let top = top_level(s);
+    let op = ASSIGN.iter().find(|op| top.contains(*op))?;
+    s.find(op).map(|i| s[i + op.len()..].trim().to_string())
+}
+
+/// Whether `s` is an operator expression rather than a named element.
+fn is_operator(s: &str) -> bool {
+    let top = top_level(s);
+    top.starts_with('!') || top.starts_with('-') || OPERATORS.iter().any(|op| top.contains(op))
+}
+
+/// The element's name: the text before its arguments.
+fn head(s: &str) -> String {
+    s.find('(').map_or(s, |i| &s[..i]).trim().to_string()
+}
+
+/// The arguments of a call, at the top level.
+fn call_args(s: &str) -> Vec<String> {
+    let Some(open) = s.find('(') else {
+        return Vec::new();
+    };
+    let Some(close) = s.rfind(')') else {
+        return Vec::new();
+    };
+    if close <= open {
+        return Vec::new();
+    }
+    split_top(&s[open + 1..close], ',')
+}
+
+fn named(s: &str) -> String {
+    if is_operator(s) {
+        format!("infix: {s}")
+    } else {
+        head(s)
+    }
+}
+
+/// A constant as written: the game's strings without their quotes.
+fn constant_text(s: &str) -> String {
+    s.trim().trim_matches('"').to_string()
+}
+
+struct Rule<'a> {
+    name: String,
+    keyword: String,
+    sections: Vec<(&'a str, Vec<String>)>,
+}
+
+impl Rule<'_> {
+    fn event(&self) -> &[String] {
+        self.sections.first().map_or(&[], |s| &s.1)
+    }
+    fn actions(&self) -> &[String] {
+        self.sections.last().map_or(&[], |s| &s.1)
+    }
+}
+
+fn rules(nodes: &[Node]) -> Vec<Rule<'_>> {
+    let mut out = Vec::new();
+    for n in nodes {
+        let Node::Block { header, children } = n else {
+            continue;
+        };
+        let (Some(open), true) = (header.find("(\""), header.ends_with("\")")) else {
+            continue;
+        };
+        let name = header[open + 2..header.len() - 2].to_string();
+        let keyword = header[..open].trim().to_string();
+        let sections = children
+            .iter()
+            .filter_map(|c| match c {
+                Node::Block { header, children } => Some((
+                    header.as_str(),
+                    children
+                        .iter()
+                        .filter_map(|s| match s {
+                            Node::Stmt(t) => Some(t.clone()),
+                            Node::Block { .. } => None,
+                        })
+                        .collect(),
+                )),
+                Node::Stmt(_) => None,
+            })
+            .collect();
+        out.push(Rule {
+            name,
+            keyword,
+            sections,
+        });
+    }
+    out
+}
+
+/// The value a `v:` or value-hosted `c:` rule sets: the second argument of
+/// `Set Global Variable(out, ...)`, or the right-hand side of `out = ...`.
+fn set_value(stmt: &str) -> Option<String> {
+    let (_, s) = uncommented(stmt);
+    assigned(&s).or_else(|| call_args(&s).get(1).cloned())
+}
+
+/// What the copy `src` writes for each probe key, and the keys it does not
+/// hold or that could not be read.
+pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
+    let c = catalog();
+    let nodes = tree(src);
+    let rules = rules(&nodes);
+    let mut out = Vec::new();
+    let mut problems = Vec::new();
+    let mut push = |key: String, text: Option<String>, problems: &mut Vec<String>| match text {
+        // A constant can be the empty text (the game string `Empty`).
+        Some(t) => out.push(Aligned { key, text: t }),
+        None => problems.push(format!("{key}: not found")),
+    };
+    for (i, n) in nodes.iter().enumerate() {
+        if let Node::Block { header, .. } = n
+            && !header.ends_with("\")")
+        {
+            push(format!("k:block:{i}"), Some(header.clone()), &mut problems);
+        }
+    }
+    let by_name: std::collections::HashMap<&str, &Rule> =
+        rules.iter().map(|r| (r.name.as_str(), r)).collect();
+    for r in &rules {
+        let key = r.name.as_str();
+        if let Some(ident) = key.strip_prefix("a:") {
+            let at = action_line(ident);
+            let stmt = r.actions().get(at).map(|s| uncommented(s).1);
+            let text = stmt.map(|s| match assigned(&s) {
+                Some(_) => format!("infix: {s}"),
+                None => head(&s),
+            });
+            push(key.to_string(), text, &mut problems);
+        } else if key.starts_with("v:") {
+            let text = r
+                .actions()
+                .first()
+                .and_then(|s| set_value(s))
+                .map(|v| named(&v));
+            push(key.to_string(), text, &mut problems);
+        } else if key.starts_with("ev:") {
+            push(key.to_string(), r.event().first().cloned(), &mut problems);
+        } else if let Some(rest) = key.strip_prefix("c:") {
+            let Some((en, _)) = rest.split_once(':') else {
+                problems.push(format!("{key}: not a constant key"));
+                continue;
+            };
+            let text = match (c.enum_by_name(en).and_then(host_of), en) {
+                (Some((_, true, k)), _) => r
+                    .actions()
+                    .first()
+                    .and_then(|s| set_value(s))
+                    .and_then(|v| call_args(&v).get(k).cloned()),
+                (Some((f, false, k)), _) => r
+                    .actions()
+                    .get(action_line(f.ident))
+                    .and_then(|s| call_args(&uncommented(s).1).get(k).cloned()),
+                (None, "EventTeam") => r.event().get(1).cloned(),
+                (None, "PlayerSlot") => r.event().get(2).cloned(),
+                (None, _) => None,
+            };
+            push(
+                key.to_string(),
+                text.map(|t| constant_text(&t)),
+                &mut problems,
+            );
+        }
+    }
+    // The keywords, from the rules that show them.
+    if let Some(r) = by_name.get("k:syntax") {
+        push("k:rule".into(), Some(r.keyword.clone()), &mut problems);
+        for (i, (h, stmts)) in r.sections.iter().enumerate() {
+            push(format!("k:section:{i}"), Some(h.to_string()), &mut problems);
+            for (j, s) in stmts.iter().enumerate() {
+                let (comment, s) = uncommented(s);
+                if let Some(cm) = comment {
+                    push(format!("k:comment:{i}:{j}"), Some(cm), &mut problems);
+                }
+                push(format!("k:syntax:{i}:{j}"), Some(s), &mut problems);
+            }
+        }
+    } else {
+        problems.push("k:syntax: not found".into());
+    }
+    if let Some(r) = by_name.get("k:disabled") {
+        push("k:disabled".into(), Some(r.keyword.clone()), &mut problems);
+    } else {
+        problems.push("k:disabled: not found".into());
+    }
+    (out, problems)
+}

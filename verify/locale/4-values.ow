@@ -1,0 +1,3313 @@
+variables
+{
+	global:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+		12: out
+
+	player:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+}
+
+subroutines
+{
+	0: p0
+}
+
+rule("v:number")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Number(Global.p0));
+	}
+}
+
+rule("v:abs")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Absolute Value(Global.p0));
+	}
+}
+
+rule("v:add")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Add(Global.p0, Global.p1));
+	}
+}
+
+rule("v:subtract")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Subtract(Global.p0, Global.p1));
+	}
+}
+
+rule("v:multiply")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Multiply(Global.p0, Global.p1));
+	}
+}
+
+rule("v:divide")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Divide(Global.p0, Global.p1));
+	}
+}
+
+rule("v:modulo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Modulo(Global.p0, Global.p1));
+	}
+}
+
+rule("v:raise_to_power")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Raise To Power(Global.p0, Global.p1));
+	}
+}
+
+rule("v:sqrt")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Square Root(Global.p0));
+	}
+}
+
+rule("v:min")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Min(Global.p0, Global.p1));
+	}
+}
+
+rule("v:max")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Max(Global.p0, Global.p1));
+	}
+}
+
+rule("v:round_to_integer")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Round To Integer(Global.p0, Up));
+	}
+}
+
+rule("v:sin_deg")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Sine From Degrees(Global.p0));
+	}
+}
+
+rule("v:sin_rad")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Sine From Radians(Global.p0));
+	}
+}
+
+rule("v:cos_deg")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Cosine From Degrees(Global.p0));
+	}
+}
+
+rule("v:cos_rad")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Cosine From Radians(Global.p0));
+	}
+}
+
+rule("v:tan_deg")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Tangent From Degrees(Global.p0));
+	}
+}
+
+rule("v:tan_rad")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Tangent From Radians(Global.p0));
+	}
+}
+
+rule("v:asin_deg")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Arcsine In Degrees(Global.p0));
+	}
+}
+
+rule("v:asin_rad")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Arcsine In Radians(Global.p0));
+	}
+}
+
+rule("v:acos_deg")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Arccosine In Degrees(Global.p0));
+	}
+}
+
+rule("v:acos_rad")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Arccosine In Radians(Global.p0));
+	}
+}
+
+rule("v:atan_deg")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Arctangent In Degrees(Global.p0, Global.p1));
+	}
+}
+
+rule("v:atan_rad")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Arctangent In Radians(Global.p0, Global.p1));
+	}
+}
+
+rule("v:random_integer")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Random Integer(Global.p0, Global.p1));
+	}
+}
+
+rule("v:random_real")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Random Real(Global.p0, Global.p1));
+	}
+}
+
+rule("v:random_value_in_array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Random Value In Array(Global.p0));
+	}
+}
+
+rule("v:randomized_array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Randomized Array(Global.p0));
+	}
+}
+
+rule("v:true")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, True);
+	}
+}
+
+rule("v:false")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, False);
+	}
+}
+
+rule("v:null")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Null);
+	}
+}
+
+rule("v:and")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, And(Global.p0, Global.p1));
+	}
+}
+
+rule("v:or")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Or(Global.p0, Global.p1));
+	}
+}
+
+rule("v:not")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Not(Global.p0));
+	}
+}
+
+rule("v:compare")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Compare(Global.p0, ==, Global.p2));
+	}
+}
+
+rule("v:if_then_else")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, If-Then-Else(Global.p0, Global.p1, Global.p2));
+	}
+}
+
+rule("v:evaluate_once")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Evaluate Once(Global.p0));
+	}
+}
+
+rule("v:update_every_frame")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Update Every Frame(Global.p0));
+	}
+}
+
+rule("v:array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Array(Global.p0));
+	}
+}
+
+rule("v:empty_array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Empty Array);
+	}
+}
+
+rule("v:append_to_array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Append To Array(Global.p0, Global.p1));
+	}
+}
+
+rule("v:remove_from_array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Remove From Array(Global.p0, Global.p1));
+	}
+}
+
+rule("v:array_contains")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Array Contains(Global.p0, Global.p1));
+	}
+}
+
+rule("v:array_slice")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Array Slice(Global.p0, Global.p1, Global.p2));
+	}
+}
+
+rule("v:count_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Count Of(Global.p0));
+	}
+}
+
+rule("v:first_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, First Of(Global.p0));
+	}
+}
+
+rule("v:last_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Last Of(Global.p0));
+	}
+}
+
+rule("v:index_of_array_value")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Index Of Array Value(Global.p0, Global.p1));
+	}
+}
+
+rule("v:value_in_array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Value In Array(Global.p0, Global.p1));
+	}
+}
+
+rule("v:filtered_array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Filtered Array(Global.p0, Global.p1));
+	}
+}
+
+rule("v:mapped_array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Mapped Array(Global.p0, Global.p1));
+	}
+}
+
+rule("v:sorted_array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Sorted Array(Global.p0, Global.p1));
+	}
+}
+
+rule("v:is_true_for_all")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is True For All(Global.p0, Global.p1));
+	}
+}
+
+rule("v:is_true_for_any")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is True For Any(Global.p0, Global.p1));
+	}
+}
+
+rule("v:vector")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Vector(Global.p0, Global.p1, Global.p2));
+	}
+}
+
+rule("v:up")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Up);
+	}
+}
+
+rule("v:down")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Down);
+	}
+}
+
+rule("v:left")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Left);
+	}
+}
+
+rule("v:right")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Right);
+	}
+}
+
+rule("v:forward")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Forward);
+	}
+}
+
+rule("v:backward")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Backward);
+	}
+}
+
+rule("v:x_component_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, X Component Of(Global.p0));
+	}
+}
+
+rule("v:y_component_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Y Component Of(Global.p0));
+	}
+}
+
+rule("v:z_component_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Z Component Of(Global.p0));
+	}
+}
+
+rule("v:vector_towards")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Vector Towards(Global.p0, Global.p1));
+	}
+}
+
+rule("v:direction_towards")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Direction Towards(Global.p0, Global.p1));
+	}
+}
+
+rule("v:direction_from_angles")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Direction From Angles(Global.p0, Global.p1));
+	}
+}
+
+rule("v:distance_between")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Distance Between(Global.p0, Global.p1));
+	}
+}
+
+rule("v:dot_product")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Dot Product(Global.p0, Global.p1));
+	}
+}
+
+rule("v:cross_product")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Cross Product(Global.p0, Global.p1));
+	}
+}
+
+rule("v:normalize")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Normalize(Global.p0));
+	}
+}
+
+rule("v:magnitude_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Magnitude Of(Global.p0));
+	}
+}
+
+rule("v:angle_between_vectors")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Angle Between Vectors(Global.p0, Global.p1));
+	}
+}
+
+rule("v:angle_difference")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Angle Difference(Global.p0, Global.p1));
+	}
+}
+
+rule("v:horizontal_angle_from_direction")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Horizontal Angle From Direction(Global.p0));
+	}
+}
+
+rule("v:vertical_angle_from_direction")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Vertical Angle From Direction(Global.p0));
+	}
+}
+
+rule("v:horizontal_angle_towards")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Horizontal Angle Towards(Global.p0, Global.p1));
+	}
+}
+
+rule("v:vertical_angle_towards")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Vertical Angle Towards(Global.p0, Global.p1));
+	}
+}
+
+rule("v:world_vector_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, World Vector Of(Global.p0, Global.p1, Rotation));
+	}
+}
+
+rule("v:local_vector_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Local Vector Of(Global.p0, Global.p1, Rotation));
+	}
+}
+
+rule("v:nearest_walkable_position")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Nearest Walkable Position(Global.p0));
+	}
+}
+
+rule("v:ray_cast_hit_position")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Ray Cast Hit Position(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4));
+	}
+}
+
+rule("v:ray_cast_hit_normal")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Ray Cast Hit Normal(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4));
+	}
+}
+
+rule("v:ray_cast_hit_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Ray Cast Hit Player(Global.p0, Global.p1, Global.p2, Global.p3, Global.p4));
+	}
+}
+
+rule("v:is_in_line_of_sight")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is In Line of Sight(Global.p0, Global.p1, Enemy Barriers Block LOS));
+	}
+}
+
+rule("v:closest_player_to")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Closest Player To(Global.p0, Global.p1));
+	}
+}
+
+rule("v:farthest_player_from")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Farthest Player From(Global.p0, Global.p1));
+	}
+}
+
+rule("v:players_within_radius")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Players Within Radius(Global.p0, Global.p1, Global.p2, Off));
+	}
+}
+
+rule("v:players_in_view_angle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Players in View Angle(Global.p0, Global.p1, Global.p2));
+	}
+}
+
+rule("v:is_in_view_angle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is In View Angle(Global.p0, Global.p1, Global.p2));
+	}
+}
+
+rule("v:player_closest_to_reticle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Closest To Reticle(Global.p0, Global.p1));
+	}
+}
+
+rule("v:position_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Position Of(Global.p0));
+	}
+}
+
+rule("v:eye_position")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Eye Position(Global.p0));
+	}
+}
+
+rule("v:facing_direction_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Facing Direction Of(Global.p0));
+	}
+}
+
+rule("v:horizontal_facing_angle_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Horizontal Facing Angle Of(Global.p0));
+	}
+}
+
+rule("v:vertical_facing_angle_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Vertical Facing Angle Of(Global.p0));
+	}
+}
+
+rule("v:throttle_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Throttle Of(Global.p0));
+	}
+}
+
+rule("v:velocity_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Velocity Of(Global.p0));
+	}
+}
+
+rule("v:speed_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Speed Of(Global.p0));
+	}
+}
+
+rule("v:speed_of_in_direction")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Speed Of In Direction(Global.p0, Global.p1));
+	}
+}
+
+rule("v:horizontal_speed_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Horizontal Speed Of(Global.p0));
+	}
+}
+
+rule("v:vertical_speed_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Vertical Speed Of(Global.p0));
+	}
+}
+
+rule("v:altitude_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Altitude Of(Global.p0));
+	}
+}
+
+rule("v:host_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Host Player);
+	}
+}
+
+rule("v:local_player")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Local Player);
+	}
+}
+
+rule("v:all_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, All Players(Global.p0));
+	}
+}
+
+rule("v:all_living_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, All Living Players(Global.p0));
+	}
+}
+
+rule("v:all_dead_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, All Dead Players(Global.p0));
+	}
+}
+
+rule("v:all_players_on_objective")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, All Players On Objective(Global.p0));
+	}
+}
+
+rule("v:all_players_not_on_objective")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, All Players Not On Objective(Global.p0));
+	}
+}
+
+rule("v:players_on_hero")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Players On Hero(Global.p0, Global.p1));
+	}
+}
+
+rule("v:players_in_slot")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Players In Slot(Global.p0, Global.p1));
+	}
+}
+
+rule("v:player_carrying_flag")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Carrying Flag(Global.p0));
+	}
+}
+
+rule("v:number_of_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Number of Players(Global.p0));
+	}
+}
+
+rule("v:number_of_living_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Number of Living Players(Global.p0));
+	}
+}
+
+rule("v:number_of_dead_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Number of Dead Players(Global.p0));
+	}
+}
+
+rule("v:number_of_players_on_objective")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Number of Players On Objective(Global.p0));
+	}
+}
+
+rule("v:number_of_slots")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Number of Slots(Global.p0));
+	}
+}
+
+rule("v:number_of_heroes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Number of Heroes(Global.p0, Global.p1));
+	}
+}
+
+rule("v:is_alive")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Alive(Global.p0));
+	}
+}
+
+rule("v:is_dead")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Dead(Global.p0));
+	}
+}
+
+rule("v:has_spawned")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Spawned(Global.p0));
+	}
+}
+
+rule("v:is_on_ground")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is On Ground(Global.p0));
+	}
+}
+
+rule("v:is_in_air")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is In Air(Global.p0));
+	}
+}
+
+rule("v:is_on_wall")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is On Wall(Global.p0));
+	}
+}
+
+rule("v:is_standing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Standing(Global.p0));
+	}
+}
+
+rule("v:is_crouching")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Crouching(Global.p0));
+	}
+}
+
+rule("v:is_jumping")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Jumping(Global.p0));
+	}
+}
+
+rule("v:is_moving")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Moving(Global.p0));
+	}
+}
+
+rule("v:is_meleeing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Meleeing(Global.p0));
+	}
+}
+
+rule("v:is_reloading")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Reloading(Global.p0));
+	}
+}
+
+rule("v:is_firing_primary")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Firing Primary(Global.p0));
+	}
+}
+
+rule("v:is_firing_secondary")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Firing Secondary(Global.p0));
+	}
+}
+
+rule("v:is_using_ability_1")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Using Ability 1(Global.p0));
+	}
+}
+
+rule("v:is_using_ability_2")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Using Ability 2(Global.p0));
+	}
+}
+
+rule("v:is_using_ultimate")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Using Ultimate(Global.p0));
+	}
+}
+
+rule("v:is_in_alternate_form")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is In Alternate Form(Global.p0));
+	}
+}
+
+rule("v:is_button_held")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Button Held(Global.p0, Global.p1));
+	}
+}
+
+rule("v:is_communicating")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating(Global.p0, Acknowledge));
+	}
+}
+
+rule("v:is_communicating_any")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating Any(Global.p0));
+	}
+}
+
+rule("v:is_communicating_any_emote")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating Any Emote(Global.p0));
+	}
+}
+
+rule("v:is_communicating_any_spray")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating Any Spray(Global.p0));
+	}
+}
+
+rule("v:is_communicating_any_voice_line")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Communicating Any Voice line(Global.p0));
+	}
+}
+
+rule("v:is_hero_being_played")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Hero Being Played(Global.p0, Global.p1));
+	}
+}
+
+rule("v:is_dummy_bot")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Dummy Bot(Global.p0));
+	}
+}
+
+rule("v:is_duplicating")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Duplicating(Global.p0));
+	}
+}
+
+rule("v:hero_being_duplicated")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero Being Duplicated(Global.p0));
+	}
+}
+
+rule("v:is_portrait_on_fire")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Portrait On Fire(Global.p0));
+	}
+}
+
+rule("v:is_on_objective")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is On Objective(Global.p0));
+	}
+}
+
+rule("v:is_in_spawn_room")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is In Spawn Room(Global.p0));
+	}
+}
+
+rule("v:has_status")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Has Status(Global.p0, Asleep));
+	}
+}
+
+rule("v:health")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Health(Global.p0));
+	}
+}
+
+rule("v:max_health")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Max Health(Global.p0));
+	}
+}
+
+rule("v:normalized_health")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Normalized Health(Global.p0));
+	}
+}
+
+rule("v:health_of_type")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Health Of Type(Global.p0, Health));
+	}
+}
+
+rule("v:max_health_of_type")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Max Health of Type(Global.p0, Health));
+	}
+}
+
+rule("v:ultimate_charge_percent")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Ultimate Charge Percent(Global.p0));
+	}
+}
+
+rule("v:ability_cooldown")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Ability Cooldown(Global.p0, Global.p1));
+	}
+}
+
+rule("v:ability_charge")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Ability Charge(Global.p0, Global.p1));
+	}
+}
+
+rule("v:ability_resource")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Ability Resource(Global.p0, Global.p1));
+	}
+}
+
+rule("v:ammo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Ammo(Global.p0, Global.p1));
+	}
+}
+
+rule("v:max_ammo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Max Ammo(Global.p0, Global.p1));
+	}
+}
+
+rule("v:weapon")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Weapon(Global.p0));
+	}
+}
+
+rule("v:hero_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero Of(Global.p0));
+	}
+}
+
+rule("v:team_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Team Of(Global.p0));
+	}
+}
+
+rule("v:slot_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Slot Of(Global.p0));
+	}
+}
+
+rule("v:score_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Score Of(Global.p0));
+	}
+}
+
+rule("v:allowed_heroes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Allowed Heroes(Global.p0));
+	}
+}
+
+rule("v:number_of_deaths")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Number of Deaths(Global.p0));
+	}
+}
+
+rule("v:number_of_eliminations")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Number of Eliminations(Global.p0));
+	}
+}
+
+rule("v:number_of_final_blows")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Number of Final Blows(Global.p0));
+	}
+}
+
+rule("v:player_stat")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Stat(Global.p0, All Damage Dealt));
+	}
+}
+
+rule("v:player_hero_stat")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, All Damage Dealt));
+	}
+}
+
+rule("v:last_created_entity")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Last Created Entity);
+	}
+}
+
+rule("v:last_text_id")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Last Text ID);
+	}
+}
+
+rule("v:last_damage_modification_id")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Last Damage Modification ID);
+	}
+}
+
+rule("v:last_healing_modification_id")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Last Healing Modification ID);
+	}
+}
+
+rule("v:last_heal_over_time_id")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Last Heal Over Time ID);
+	}
+}
+
+rule("v:last_damage_over_time_id")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Last Damage Over Time ID);
+	}
+}
+
+rule("v:last_created_health_pool")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Last Created Health Pool);
+	}
+}
+
+rule("v:last_assist_id")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Last Assist ID);
+	}
+}
+
+rule("v:entity_exists")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Entity Exists(Global.p0));
+	}
+}
+
+rule("v:entity_count")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Entity Count);
+	}
+}
+
+rule("v:text_count")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Text Count);
+	}
+}
+
+rule("v:damage_modification_count")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Damage Modification Count);
+	}
+}
+
+rule("v:healing_modification_count")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Healing Modification Count);
+	}
+}
+
+rule("v:damage_over_time_count")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Damage Over Time Count);
+	}
+}
+
+rule("v:heal_over_time_count")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Heal Over Time Count);
+	}
+}
+
+rule("v:assist_count")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Assist Count);
+	}
+}
+
+rule("v:global_var")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Global Variable(p0));
+	}
+}
+
+rule("v:player_var")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Variable(Global.p0, p1));
+	}
+}
+
+rule("v:custom_string")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Custom String("p0", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("v:string")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String("Hello", Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("v:string_contains")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String Contains(Global.p0, Global.p1));
+	}
+}
+
+rule("v:string_length")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String Length(Global.p0));
+	}
+}
+
+rule("v:string_slice")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String Slice(Global.p0, Global.p1, Global.p2));
+	}
+}
+
+rule("v:string_replace")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String Replace(Global.p0, Global.p1, Global.p2));
+	}
+}
+
+rule("v:string_split")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, String Split(Global.p0, Global.p1));
+	}
+}
+
+rule("v:char_in_string")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Char In String(Global.p0, Global.p1));
+	}
+}
+
+rule("v:index_of_string_char")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Index Of String Char(Global.p0, Global.p1));
+	}
+}
+
+rule("v:input_binding_string")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Input Binding String(Global.p0));
+	}
+}
+
+rule("v:hero_icon_string")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero Icon String(Global.p0));
+	}
+}
+
+rule("v:ability_icon_string")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Ability Icon String(Global.p0, Global.p1));
+	}
+}
+
+rule("v:icon_string")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Icon String(Arrow: Down));
+	}
+}
+
+rule("v:hero")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Ana));
+	}
+}
+
+rule("v:button")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Button(Primary Fire));
+	}
+}
+
+rule("v:map")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Map(Aatlis));
+	}
+}
+
+rule("v:game_mode")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Game Mode(Assault));
+	}
+}
+
+rule("v:color")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Color(White));
+	}
+}
+
+rule("v:team")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Team(All Teams));
+	}
+}
+
+rule("v:custom_color")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Custom Color(Global.p0, Global.p1, Global.p2, Global.p3));
+	}
+}
+
+rule("v:all_heroes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, All Heroes);
+	}
+}
+
+rule("v:all_tank_heroes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, All Tank Heroes);
+	}
+}
+
+rule("v:all_damage_heroes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, All Damage Heroes);
+	}
+}
+
+rule("v:all_support_heroes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, All Support Heroes);
+	}
+}
+
+rule("v:current_map")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Current Map);
+	}
+}
+
+rule("v:current_game_mode")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Current Game Mode);
+	}
+}
+
+rule("v:is_game_in_progress")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Game In Progress);
+	}
+}
+
+rule("v:is_in_setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is In Setup);
+	}
+}
+
+rule("v:is_assembling_heroes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Assembling Heroes);
+	}
+}
+
+rule("v:is_waiting_for_players")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Waiting For Players);
+	}
+}
+
+rule("v:is_match_complete")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Match Complete);
+	}
+}
+
+rule("v:is_between_rounds")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Between Rounds);
+	}
+}
+
+rule("v:match_round")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Match Round);
+	}
+}
+
+rule("v:match_time")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Match Time);
+	}
+}
+
+rule("v:total_time_elapsed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Total Time Elapsed);
+	}
+}
+
+rule("v:server_load")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Server Load);
+	}
+}
+
+rule("v:server_load_average")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Server Load Average);
+	}
+}
+
+rule("v:server_load_peak")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Server Load Peak);
+	}
+}
+
+rule("v:is_team_on_offense")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Team On Offense(Global.p0));
+	}
+}
+
+rule("v:is_team_on_defense")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Team On Defense(Global.p0));
+	}
+}
+
+rule("v:opposite_team_of")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Opposite Team Of(Global.p0));
+	}
+}
+
+rule("v:team_score")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Team Score(Global.p0));
+	}
+}
+
+rule("v:spawn_points")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Spawn Points(Global.p0));
+	}
+}
+
+rule("v:is_control_mode_point_locked")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Control Mode Point Locked);
+	}
+}
+
+rule("v:control_mode_scoring_team")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Control Mode Scoring Team);
+	}
+}
+
+rule("v:control_mode_scoring_percentage")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Control Mode Scoring Percentage(Global.p0));
+	}
+}
+
+rule("v:objective_index")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Objective Index);
+	}
+}
+
+rule("v:objective_position")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Objective Position(Global.p0));
+	}
+}
+
+rule("v:is_objective_complete")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Objective Complete(Global.p0));
+	}
+}
+
+rule("v:payload_position")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Payload Position);
+	}
+}
+
+rule("v:payload_progress_percentage")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Payload Progress Percentage);
+	}
+}
+
+rule("v:point_capture_percentage")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Point Capture Percentage);
+	}
+}
+
+rule("v:flag_position")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Flag Position(Global.p0));
+	}
+}
+
+rule("v:is_flag_at_base")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Flag At Base(Global.p0));
+	}
+}
+
+rule("v:is_flag_being_carried")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is Flag Being Carried(Global.p0));
+	}
+}
+
+rule("v:is_ctf_mode_in_sudden_death")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Is CTF Mode In Sudden Death);
+	}
+}
+
+rule("v:workshop_setting_integer")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Workshop Setting Integer(Custom String("p0"), Custom String("p1"), 0, 0, 100, 0));
+	}
+}
+
+rule("v:workshop_setting_real")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Workshop Setting Real(Custom String("p0"), Custom String("p1"), 0, 0, 100, 0));
+	}
+}
+
+rule("v:workshop_setting_toggle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Workshop Setting Toggle(Custom String("p0"), Custom String("p1"), True, 0));
+	}
+}
+
+rule("v:workshop_setting_combo")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Workshop Setting Combo(Custom String("p0"), Custom String("p1"), 0, Array(Custom String("a"), Custom String("b")), 0));
+	}
+}
+
+rule("v:workshop_setting_hero")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Workshop Setting Hero(Custom String("p0"), Custom String("p1"), Ana, 0));
+	}
+}
+
