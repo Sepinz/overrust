@@ -1170,3 +1170,40 @@ fn in_the_bot_world_last_created_entity_is_the_new_bot() {
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(ids.iter().any(|i| i == "world.bot-entity"), "{ids:?}");
 }
+
+#[test]
+fn in_the_standard_worlds_damage_with_a_source_fires_its_events() {
+    // No random events: only what the actions cause fires. Damage from
+    // player 2 fires Took Damage for player 1 and Dealt Damage for player
+    // 2 with its values (rows T1, T2); damage with no source fires none.
+    let cfg = Config {
+        ticks: 60,
+        event_period: 0,
+        rare_event_period: 0,
+        death_period: 0,
+        ..Config::default()
+    };
+    let o = run_cfg(
+        r#"rule("hit") { event { Ongoing - Global; } actions {
+            Wait(0.1, Ignore Condition);
+            Damage(Value In Array(All Players(All Teams), 1), Value In Array(All Players(All Teams), 2), 30);
+            Wait(0.1, Ignore Condition);
+            Damage(Value In Array(All Players(All Teams), 1), Null, 30);
+        } }
+        rule("took") { event { Player Took Damage; All; All; } actions {
+            Global.n += 1;
+            Global.amount = Event Damage;
+            Global.by_two = Attacker == Value In Array(All Players(All Teams), 2);
+        } }
+        rule("dealt") { event { Player Dealt Damage; All; All; } actions {
+            Global.dealt += 1;
+            Global.victim_one = Victim == Value In Array(All Players(All Teams), 1);
+        } }"#,
+        &cfg,
+    );
+    assert_eq!(global(&o, "n"), "1");
+    assert_eq!(global(&o, "amount"), "30");
+    assert_eq!(global(&o, "by_two"), "True");
+    assert_eq!(global(&o, "dealt"), "1");
+    assert_eq!(global(&o, "victim_one"), "True");
+}

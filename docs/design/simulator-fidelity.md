@@ -343,6 +343,17 @@ not a physics engine.
 
 ### S6. Events, reevaluating actions and persistent entities
 
+Done so far (p2s/action-events, 2026-12-03, for the compiler line's
+review):
+
+* `Damage`, `Heal` and `Kill` with a source fire their events (Took and
+  Dealt Damage, Received and Dealt Healing, Player Died with its
+  Attacker, Final Blow, Elimination) in every world, with the amounts
+  dealt, beside the synthetic events; with no source they fire none
+  but Player Died. Event Damage, Event Healing, Attacker, Victim and
+  Healer are then the action's, not oracles. The perf baseline's
+  verify program does about 5 more actions a second from it.
+
 * **Events caused by actions** (damage, healing, kills, joins and
   leaves) follow the measured rows in every world, not only the scripted
   one. Death from `Kill` stays unknown until A1 resolves (F6): the

@@ -571,7 +571,7 @@ where
                     self.oracle_typed(v, &vals, ev)
                 }
             }
-            Op::Role(events) if self.script.on && self.cur_data.is_some() => {
+            Op::Role(events) if self.cur_data.is_some() => {
                 // The event player in `events`; the event's other player
                 // in the other events the value belongs to.
                 if self.running_event_in(events) {
@@ -585,7 +585,7 @@ where
                     _ => Value::Null,
                 }
             }
-            Op::EventValue(events) if self.script.on && self.cur_data.is_some() => {
+            Op::EventValue(events) if self.cur_data.is_some() => {
                 let d = self.cur_data.unwrap_or(super::script::EventData {
                     other: None,
                     amount: 0.0,
