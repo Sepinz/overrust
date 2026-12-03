@@ -26,10 +26,27 @@ These rules make sure it does not happen twice.
    of a session: `python bench/backup.py` writes, for each worktree, a Git
    bundle of the commits no remote has and a patch of the uncommitted
    changes.
-4. **A second copy off the machine.** Point `OVERRUST_BACKUP_TARGET` at
-   another disk or a synced folder; every run then mirrors the store
-   there and checks each copy by hash. Without it, the tool says the
-   store has no second copy.
+4. **A second copy off the machine.** The off-site copy is a private
+   GitHub repository (`overrust-evidence`, created 2026-12-03). Set
+   `OVERRUST_BACKUP_REPO` to a clone of it (on the development PC,
+   `C:\OverRust-mirror`). Every run then copies the off-site part of the
+   store into the clone, commits it and pushes. Files are stored byte for
+   byte (`* -text`) and are never removed. `OVERRUST_BACKUP_TARGET` (another
+   disk or a synced folder) still mirrors the whole store. With neither
+   set, the tool says the store has no second copy.
+
+   What stays on the machine only:
+   * anything whose hash matches a file in `bench/competitors`, since the
+     corpus is licensed for testing only;
+   * compiled or translated programs (`.ow`, `.opy`, `.ostw`, `.del`,
+     `.ovr`) under `qual/` and `scratch-archive/`, which are built from that
+     corpus. Their `RESULT.md` and checksums are kept, and they can be
+     rebuilt byte for byte;
+   * clones, `target/` and other build output, files over 50 MB, and,
+     under `scratch-archive/`, anything but text up to 5 MB.
+
+   To check the off-site copy, clone the repository fresh and compare
+   each file's SHA-256 with the store.
 5. **No working state in temporary folders.** Assistant scratchpads,
    `%TEMP%` and `target/` are not backups.
 6. **No checkout on an external USB drive.** The drive that failed was
