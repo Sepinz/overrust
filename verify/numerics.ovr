@@ -1,0 +1,188 @@
+//! OverRust numerics verification mode (Phase II, S2).
+//!
+//! Checks, inside the real game, the numeric behaviours the simulator
+//! models but nobody has measured: each row is one entry of the fidelity
+//! ledger (docs/fidelity.md) still marked Unknown. Every row states what
+//! the simulator predicts: PASS means the game agrees, and the entry can
+//! become Measured; FAIL means the simulator must change. The detail line
+//! is what to record either way. The mode also runs in the simulator,
+//! where every row must pass (crates/overrust-compiler/tests/conformance.rs).
+//! See verify/README.md.
+//!
+//! Rows are `N*`. Inputs are multiplied by `one`, a global set at run
+//! time, so nothing folds away.
+
+settings {
+    main {
+        Description: "OverRust numerics verification. The report appears after about 5 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+
+global one: Number = 0;
+global tiny: Number = 0;
+global back: Number = 0;
+global arr: Array<Number> = [];
+global gone: Array<Number> = [];
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+// ------------------------------------------------------------ main rule
+
+rule "OverRust numerics verification" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust numerics verification   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+
+    stage = 1;
+    // N1 (num.modulo-negative-divisor): check I1 measured `-7 % 3` = -1
+    // (truncated: the sign of the dividend). The simulator keeps that rule
+    // for a negative divisor.
+    let m1 = (7 * one) % (0 - 3 * one);
+    let m2 = (0 - 7 * one) % (0 - 3 * one);
+    report(1, 1, "N1  modulo by a negative number is truncated", m1 == 1 && m2 == -1,
+        format!("7 % -3 = {} (1)   -7 % -3 = {} (-1)", m1, m2));
+
+    stage = 2;
+    // N2 (num.zero-to-zero): check A17 covered a negative base and 0 to a
+    // negative power, not 0 to the power 0.
+    let p = (0 * one) ** (0 * one);
+    report(2, 2, "N2  0 to the power 0 is 1", p == 1, format!("0 ^ 0 = {} (1)", p));
+
+    stage = 3;
+    // N3 (num.trig-domain): an arcsine or arccosine outside [-1, 1].
+    let s = asin_deg(2 * one);
+    let c = acos_deg(0 - 2 * one);
+    report(3, 4, "N3  arcsine and arccosine clamp to [-1, 1]", s == 90 && c == 180,
+        format!("asin(2) = {} (90)   acos(-2) = {} (180)", s, c));
+
+    stage = 4;
+    // N4 (num.overflow): a product beyond the largest 32-bit number.
+    let big = 3e38 * one * 10;
+    report(4, 8, "N4  a result past 3.4e38 becomes 0", big == 0,
+        format!("3e38 * 10 = {} (0)", big));
+
+    stage = 5;
+    // N5 (num.subnormal): 1e-40 is below the smallest normal 32-bit number
+    // (about 1.2e-38). Kept, it scales back to about 1; flushed, to 0.
+    tiny = 1e-20 * one * 1e-20;
+    let back_up = tiny * 1e30 * 1e10;
+    report(5, 16, "N5  numbers below 1.2e-38 are kept", back_up > 0.5 && back_up < 1.5,
+        format!("1e-40 * 1e40 = {} (about 1; 0 if flushed)", back_up));
+
+    stage = 6;
+    // N6 (num.eq-tolerance): check A16 saw `1 + 0.00001 == 1`. The
+    // simulator's band (1/65536 of the larger, at least 1) applies to `!=`
+    // too, and to vectors component by component.
+    let ne = one != one + 0.00001 * one;
+    let ve = vector(one, 0, 0) == vector(one + 0.00001 * one, 0, 0);
+    report(6, 32, "N6  != and vector == use the == tolerance", !ne && ve,
+        format!("1 != 1.00001 {} (False)   vector == {} (True)", ne, ve));
+
+    stage = 7;
+    // N7 (num.eq-tolerance): array searches compare as `==` does.
+    arr = [one + 0.00001 * one, 2 * one];
+    let has = arr.contains(one);
+    let at = arr.index_of(one);
+    gone = arr.without(one);
+    report(7, 64, "N7  Contains, Index Of and Remove use the == tolerance",
+        has && at == 0 && gone.len() == 1,
+        format!("contains {} (True)   index {} (0)   left {} (1)", has, at, gone.len()));
+
+    stage = 8;
+    // N8 (num.order-tolerance): whether `<` and `>=` have a tolerance. The
+    // simulator compares exactly.
+    let lt = one < one + 0.00001 * one;
+    let ge = one >= one + 0.00001 * one;
+    report(8, 128, "N8  < and >= compare exactly", lt && !ge,
+        format!("1 < 1.00001 {} (True)   1 >= 1.00001 {} (False)", lt, ge));
+
+    stage = 9;
+    // N9 (num.coercion): a vector used as a number is its X component
+    // (`as Number` changes only the type OverRust checks).
+    let ab = abs(vector(0 - 3 * one, 4, 0) as Number);
+    report(9, 256, "N9  Absolute Value of a vector is of its X", ab == 3,
+        format!("abs(vector(-3, 4, 0)) = {} (3)", ab));
+
+    stage = 10;
+    // N10: rounding up and down below zero, and a value just under a half.
+    let u = round_to_integer(0 - 2.5 * one, Rounding::Up);
+    let d = round_to_integer(0 - 2.5 * one, Rounding::Down);
+    let h = round_to_integer(2.4999 * one, Rounding::ToNearest);
+    report(10, 512, "N10 Round Up and Down of -2.5, and 2.4999", u == -2 && d == -3 && h == 2,
+        format!("up {} (-2)   down {} (-3)   nearest 2.4999 {} (2)", u, d, h));
+
+    stage = 11;
+    // N11: check A5 measured division by 0 as 0; a negative dividend too.
+    let q = (0 - 7 * one) / (0 * one);
+    report(11, 1024, "N11 -7 / 0 is 0", q == 0, format!("-7 / 0 = {} (0)", q));
+
+    stage = 12;
+    // N12 (array.negative-index, array.fractional-index): reading an array
+    // at -1 and at 1.5. The simulator reads null (0) before the start and
+    // drops the fraction.
+    arr = [10 * one, 20 * one, 30 * one];
+    let neg = arr[0 - one];
+    let frac = arr[1.5 * one];
+    report(12, 2048, "N12 indices -1 and 1.5", neg == 0 && frac == 20,
+        format!("arr[-1] = {} (0)   arr[1.5] = {} (20)", neg, frac));
+
+    stage = 13;
+    // N13 (array.set-past-end): writing past the end pads with 0.
+    arr = [one];
+    back = 3 * one;
+    arr[back] = 7;
+    report(13, 4096, "N13 writing past the end pads with 0", arr.len() == 4 && arr[1] == 0,
+        format!("length {} (4)   arr[1] = {} (0)", arr.len(), arr[1]));
+
+    stage = 99;
+}

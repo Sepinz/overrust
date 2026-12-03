@@ -95,25 +95,41 @@ impl Value {
 
     /// The game's `==`: a boolean against a number or null compares as a
     /// boolean (seen in game, check A11: `7 == True` and `2 == True`, `0 ==
-    /// False`); numbers and null compare by number; vectors by component;
-    /// arrays element by element; an array against a number by its number
-    /// (an empty array is 0).
+    /// False`); numbers and null compare by number, within the band of
+    /// [`num_eq`]; vectors by component; arrays element by element; an array
+    /// against a number by its number (an empty array is 0).
     pub fn loose_eq(&self, other: &Value) -> bool {
+        self.eq_banded(other).0
+    }
+
+    /// [`Value::loose_eq`], and whether the verdict rested on the band:
+    /// two numbers were compared that are close but not identical
+    /// (`fidelity::near_equal`), so the band's unmeasured size could change
+    /// it.
+    pub fn eq_banded(&self, other: &Value) -> (bool, bool) {
+        let all = |k: &mut dyn Iterator<Item = (bool, bool)>| {
+            k.fold((true, false), |(e, b), (x, y)| (e && x, b || y))
+        };
         match (self, other) {
-            (Value::Bool(b), x) | (x, Value::Bool(b)) if x.is_numeric() => *b == x.truthy(),
-            (a, b) if a.is_numeric() && b.is_numeric() => a.to_num() == b.to_num(),
+            (Value::Bool(b), x) | (x, Value::Bool(b)) if x.is_numeric() => {
+                (*b == x.truthy(), false)
+            }
+            (a, b) if a.is_numeric() && b.is_numeric() => num_eq(a.to_num(), b.to_num()),
             (Value::Array(a), b) | (b, Value::Array(a)) if b.is_numeric() => {
-                a.first().map_or(0.0, Value::to_num) == b.to_num()
+                num_eq(a.first().map_or(0.0, Value::to_num), b.to_num())
             }
-            (Value::Vector(a), Value::Vector(b)) => a == b,
-            (Value::Str(a), Value::Str(b)) => a == b,
-            (Value::Player(a), Value::Player(b)) => a == b,
-            (Value::Enum(e, a), Value::Enum(f, b)) => e == f && a == b,
+            (Value::Vector(a), Value::Vector(b)) => all(&mut (0..3).map(|i| num_eq(a[i], b[i]))),
+            (Value::Str(a), Value::Str(b)) => (a == b, false),
+            (Value::Player(a), Value::Player(b)) => (a == b, false),
+            (Value::Enum(e, a), Value::Enum(f, b)) => (e == f && a == b, false),
             (Value::Array(a), Value::Array(b)) => {
-                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.loose_eq(y))
+                if a.len() != b.len() {
+                    return (false, false);
+                }
+                all(&mut a.iter().zip(b.iter()).map(|(x, y)| x.eq_banded(y)))
             }
-            (Value::Opaque(a), Value::Opaque(b)) => a == b,
-            _ => false,
+            (Value::Opaque(a), Value::Opaque(b)) => (a == b, false),
+            _ => (false, false),
         }
     }
 
@@ -247,6 +263,20 @@ impl fmt::Display for Value {
         }
         f.write_str(&s)
     }
+}
+
+/// The relative band within which the game's `==` holds two numbers
+/// equal, as modelled: 1/65536 of the larger (at least 1). Check A16 saw
+/// `1 + 0.00001 == 1` hold, a difference of 1.0e-5; this is the smallest
+/// power-of-two band that agrees. Its true size and form are not measured
+/// (X9): `fidelity::EQ_TOLERANCE`.
+pub const EQ_BAND: f64 = 1.0 / 65536.0;
+
+/// The game's `==` on two numbers, and whether the verdict rested on the
+/// band (`fidelity::near_equal`).
+pub fn num_eq(a: f64, b: f64) -> (bool, bool) {
+    let eq = a == b || (a - b).abs() <= EQ_BAND * a.abs().max(b.abs()).max(1.0);
+    (eq, super::fidelity::near_equal(a, b))
 }
 
 #[cfg(test)]

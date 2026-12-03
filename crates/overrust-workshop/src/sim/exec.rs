@@ -810,7 +810,11 @@ where
             8 => append(old, v),
             9 => {
                 self.count_class(super::work::Class::ArrayElement, old.items().len() as u64);
-                remove(old, v)
+                let (out, banded) = remove(old, v);
+                if banded {
+                    self.rely(super::fidelity::EQ_TOLERANCE.dep());
+                }
+                out
             }
             10 => {
                 let i = v.to_num().floor();

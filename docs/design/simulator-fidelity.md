@@ -44,7 +44,7 @@ source, and value and action coverage: `values_cov.tsv`,
     The game closes a server on work inside one tick, a different
     criterion.
 * **Numbers:** f64 arithmetic rounded to f32 after each operation, and
-  `==` is exact. The game's `==` has a tolerance (A16) of unknown size
+  `==` was exact. The game's `==` has a tolerance (A16) of unknown size
   (X9 pending).
 * **Load:** work is counted by class, but no prices file exists. The
   2026-12-01 calibration gave negative prices, because the model is a
@@ -131,9 +131,13 @@ pre-package outcome, byte for byte.
 ### S2. Numerics and pure values
 
 * **`==` tolerance.** Model the game's tolerance once X9 measures it.
-  Until then, comparisons of numbers that differ by less than the
-  plausible band (relative 1e-4) are recorded as `num.eq-band`.
-  `--fidelity strict` fails them.
+  Until then (done 2026-12-03), `==` holds numbers within 1/65536 of the
+  larger (at least 1) equal, the smallest power-of-two band that agrees
+  with A16, everywhere the game compares by `==` (Compare, vectors,
+  `Array Contains`, `Index Of Array Value`, `Remove From Array`).
+  Comparisons of numbers less than 0.1% apart are recorded as
+  `num.eq-tolerance` (unknown), and `<`, `<=`, `>`, `>=` in that band as
+  `num.order-tolerance`. `--fidelity strict` fails them.
 * **f32 per operation.** Audit every operation for f64 intermediates.
   The game computes in f32; double-rounding cases are flagged.
 * **Exact pure values.** Compute the oracle values that are pure functions
@@ -150,11 +154,14 @@ pre-package outcome, byte for byte.
   pass by a lucky draw on `Current Map`.
 * **Oracle lists keep their length.** A list-valued oracle returns a list
   of opaque elements, so `Count Of` and loops behave like lists.
-* Rows for behaviour sitting 1 (below): `==` band, f32 edge cases,
-  modulo and division signs, `Round To Integer` modes, `Ceiling`/`Floor`
-  of halves, array edge cases (set past the end, negative index, nested
-  writes, nested cap, `Value In Array` on arrays, slice bounds), string
-  edge cases still open.
+* Rows for behaviour sitting 1 (below): `verify/numerics.ow` (N1 to
+  N13, one row per numeric ledger entry still Unknown: modulo by a
+  negative number, `0 ^ 0`, trig domain, overflow, subnormals, `!=`,
+  vectors and array searches against the band, `<` near equality,
+  coercion, rounding modes, `-7 / 0`, negative, fractional and
+  past-the-end indices), with X9 for the band's size. Still to write:
+  nested writes, nested cap, `Value In Array` on arrays, slice bounds,
+  string edge cases.
 
 ### S3. Rule scheduling and condition evaluation
 
@@ -319,7 +326,7 @@ with honest intervals.
 
 * **Behaviour sitting 1** (shared with the compiler line's locale probe
   and data-layout checks; one sitting for the user): `==` band (X9),
-  numeric and array and string edge cases, hero health table, kill death
+  numeric and array edge cases (`verify/numerics.ow`), string edge cases, hero health table, kill death
   event (A1/F6), T3/T5/T9/T14 re-run, effect/beam/icon cap, re-evaluated
   HUD values (G2), rule order of Each Player against global rules (A23),
   W0914, and a re-run of `verify/calls.ow` and `verify/audit.ow`, which

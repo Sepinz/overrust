@@ -73,6 +73,8 @@ pub(crate) enum Op {
     Oracle,
     Number,
     Unary(F1),
+    /// Arcsine or arccosine: an argument outside [-1, 1] is clamped.
+    Arc(F1),
     Binary(Arith),
     Round,
     Atan(bool),
@@ -213,14 +215,14 @@ pub(crate) fn ops() -> &'static [Op] {
             ("tan_rad", Op::Unary(f64::tan)),
             (
                 "asin_deg",
-                Op::Unary(|x| x.clamp(-1.0, 1.0).asin().to_degrees()),
+                Op::Arc(|x| x.clamp(-1.0, 1.0).asin().to_degrees()),
             ),
-            ("asin_rad", Op::Unary(|x| x.clamp(-1.0, 1.0).asin())),
+            ("asin_rad", Op::Arc(|x| x.clamp(-1.0, 1.0).asin())),
             (
                 "acos_deg",
-                Op::Unary(|x| x.clamp(-1.0, 1.0).acos().to_degrees()),
+                Op::Arc(|x| x.clamp(-1.0, 1.0).acos().to_degrees()),
             ),
-            ("acos_rad", Op::Unary(|x| x.clamp(-1.0, 1.0).acos())),
+            ("acos_rad", Op::Arc(|x| x.clamp(-1.0, 1.0).acos())),
             ("atan_deg", Op::Atan(true)),
             ("atan_rad", Op::Atan(false)),
             ("random_integer", Op::RandInt),
@@ -466,7 +468,44 @@ where
     }
 
     fn num_arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> f64 {
-        self.arg(args, i, ev).to_num()
+        let v = self.arg(args, i, ev);
+        self.num_rely(&v)
+    }
+
+    /// A value used as a number. Null, numbers and booleans are measured
+    /// (checks A2, A11); a vector (its X component), an array (its first
+    /// element), a player, a string or an unknown value is the simulator's
+    /// choice (`fidelity::NUM_COERCION`).
+    pub(crate) fn num_rely(&mut self, v: &Value) -> f64 {
+        if matches!(
+            v,
+            Value::Vector(_)
+                | Value::Array(_)
+                | Value::Str(_)
+                | Value::Player(_)
+                | Value::Opaque(_)
+        ) {
+            self.rely(super::fidelity::NUM_COERCION.dep());
+        }
+        v.to_num()
+    }
+
+    /// [`arith`], recording what of it is not measured in game.
+    fn arith_rely(&mut self, op: Arith, a: f64, b: f64) -> f64 {
+        use super::fidelity as f;
+        match op {
+            Arith::Mod if b < 0.0 => self.rely(f::MOD_NEGATIVE_DIVISOR.dep()),
+            Arith::Pow if a == 0.0 && b == 0.0 => self.rely(f::ZERO_TO_ZERO.dep()),
+            _ => {}
+        }
+        let r = arith(op, a, b);
+        if !r.is_finite() || r.abs() > f64::from(f32::MAX) {
+            self.rely(f::OVERFLOW.dep());
+        }
+        if r != 0.0 && r.abs() < f64::from(f32::MIN_POSITIVE) {
+            self.rely(f::SUBNORMAL.dep());
+        }
+        r
     }
 
     fn vec_arg(&mut self, args: &[ExprId], i: usize, ev: Option<u8>) -> [f64; 3] {
@@ -500,12 +539,13 @@ where
         if is_vec(l) || is_vec(r) {
             let spread = |s: &mut Self, v: &Value| match v {
                 Value::Vector(_) | Value::Player(_) => s.as_vec(v),
-                v => [v.to_num(); 3],
+                v => [s.num_rely(v); 3],
             };
             let (a, b) = (spread(self, l), spread(self, r));
-            return Value::vector([0, 1, 2].map(|k| arith(op, a[k], b[k])));
+            return Value::vector([0, 1, 2].map(|k| self.arith_rely(op, a[k], b[k])));
         }
-        Value::num(arith(op, l.to_num(), r.to_num()))
+        let (a, b) = (self.num_rely(l), self.num_rely(r));
+        Value::num(self.arith_rely(op, a, b))
     }
 
     fn call(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
@@ -598,6 +638,13 @@ where
                 Value::Opaque(handle(usize::from(k), n))
             }
             Op::Unary(f) => Value::num(f(self.num_arg(args, 0, ev))),
+            Op::Arc(f) => {
+                let x = self.num_arg(args, 0, ev);
+                if x.abs() > 1.0 {
+                    self.rely(super::fidelity::TRIG_DOMAIN.dep());
+                }
+                Value::num(f(x))
+            }
             Op::Binary(a) => {
                 let l = self.arg(args, 0, ev);
                 let r = self.arg(args, 1, ev);
@@ -665,21 +712,25 @@ where
                 let l = self.arg(args, 0, ev);
                 let o = self.arg(args, 1, ev);
                 let r = self.arg(args, 2, ev);
-                let (a, b) = (l.to_num(), r.to_num());
-                if matches!(o, Value::Enum(_, 0 | 1))
-                    && l.is_numeric()
-                    && r.is_numeric()
-                    && super::fidelity::near_equal(a, b)
-                {
-                    self.rely(super::fidelity::EQ_TOLERANCE.dep());
+                if matches!(o, Value::Enum(_, 2..=5)) {
+                    let (a, b) = (self.num_rely(&l), self.num_rely(&r));
+                    // Exact: whether the game's tolerance applies to `<` is
+                    // not measured (X9).
+                    if super::fidelity::near_equal(a, b) {
+                        self.rely(super::fidelity::ORDER_TOLERANCE.dep());
+                    }
+                    return Value::Bool(match o {
+                        Value::Enum(_, 2) => a < b,
+                        Value::Enum(_, 3) => a <= b,
+                        Value::Enum(_, 4) => a > b,
+                        _ => a >= b,
+                    });
                 }
-                Value::Bool(match o {
-                    Value::Enum(_, 1) => !l.loose_eq(&r),
-                    Value::Enum(_, 2) => a < b,
-                    Value::Enum(_, 3) => a <= b,
-                    Value::Enum(_, 4) => a > b,
-                    Value::Enum(_, 5) => a >= b,
-                    _ => l.loose_eq(&r),
+                let eq = self.eq_rely(&l, &r);
+                Value::Bool(if matches!(o, Value::Enum(_, 1)) {
+                    !eq
+                } else {
+                    eq
                 })
             }
             Op::IfThenElse => {
@@ -706,12 +757,16 @@ where
                 let a = self.arg(args, 0, ev);
                 let b = self.arg(args, 1, ev);
                 self.count_class(Class::ArrayElement, a.items().len() as u64);
-                remove(&a, &b)
+                let (out, banded) = remove(&a, &b);
+                if banded {
+                    self.rely(super::fidelity::EQ_TOLERANCE.dep());
+                }
+                out
             }
             Op::Contains => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
-                let found = a.iter().position(|x| x.loose_eq(&v));
+                let found = a.iter().position(|x| self.eq_rely(x, &v));
                 self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
                 Value::Bool(found.is_some())
             }
@@ -740,7 +795,7 @@ where
             Op::IndexOf => {
                 let a = self.arg(args, 0, ev).items();
                 let v = self.arg(args, 1, ev);
-                let found = a.iter().position(|x| x.loose_eq(&v));
+                let found = a.iter().position(|x| self.eq_rely(x, &v));
                 self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
                 Value::num(found.map_or(-1.0, |i| i as f64))
             }
@@ -1100,19 +1155,27 @@ pub(crate) fn append(a: &Value, b: &Value) -> Value {
 }
 
 /// `Remove From Array`: removes every element equal to the value, or to
-/// any element of an array value.
-pub(crate) fn remove(a: &Value, b: &Value) -> Value {
+/// any element of an array value; and whether a verdict rested on the
+/// `==` band.
+pub(crate) fn remove(a: &Value, b: &Value) -> (Value, bool) {
     let drop = match b {
         Value::Array(x) => x.as_ref().clone(),
         x => vec![x.clone()],
     };
+    let mut banded = false;
     let out = a
         .items()
         .iter()
-        .filter(|x| !drop.iter().any(|d| d.loose_eq(x)))
+        .filter(|x| {
+            !drop.iter().any(|d| {
+                let (eq, b) = d.eq_banded(x);
+                banded |= b;
+                eq
+            })
+        })
         .cloned()
         .collect();
-    Value::array(out)
+    (Value::array(out), banded)
 }
 
 #[cfg(test)]
@@ -1140,7 +1203,7 @@ mod tests {
     #[test]
     fn array_helpers() {
         let a = Value::array(vec![Value::Num(1.0), Value::Num(2.0), Value::Num(1.0)]);
-        assert_eq!(remove(&a, &Value::Num(1.0)).to_string(), "{2}");
+        assert_eq!(remove(&a, &Value::Num(1.0)).0.to_string(), "{2}");
         assert_eq!(
             append(&a, &Value::array(vec![Value::Num(4.0)])).to_string(),
             "{1, 2, 1, 4}"

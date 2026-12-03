@@ -166,8 +166,10 @@ rely on them.
 
 A run records each behaviour it relied on that is not measured in game:
 a value the world does not model, an action it ignores (such as
-`set_status`), an `==` between two numbers that differ by less than
-0.1% (the game's `==` has a tolerance, the simulator's does not), a
+`set_status`), an `==` or `<` between two numbers that differ by less
+than 0.1% (the game's `==` has a tolerance of unmeasured size; the
+simulator holds numbers within 1/65536 equal, the smallest band that
+agrees with check A16), a
 player event on the world's random schedule, and so on. A passing or
 failing test lists them, most doubtful first:
 
@@ -280,7 +282,7 @@ A test that relied on behaviour not measured in game also has
 `assumptions`, most doubtful first:
 
 ```json
-{"type":"test","name":"differs","result":"passed","seconds":0,"assumptions":[{"id":"num.eq-tolerance","evidence":"contradicted","count":1,"first_tick":0,"summary":"..."}]}
+{"type":"test","name":"differs","result":"passed","seconds":0,"assumptions":[{"id":"num.eq-tolerance","evidence":"unknown","count":1,"first_tick":0,"summary":"..."}]}
 ```
 
 `evidence` is `contradicted`, `unknown` or `assumed`; `count` is how

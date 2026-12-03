@@ -615,8 +615,9 @@ on either.
   write it (recompiled), not the pasted text as it is: a trailing `End`
   the paste has is not counted, for example.
 * The simulator is a model, not the game. Choices it makes where the game
-  is unmeasured: `==` compares exactly (the game's has a tolerance of
-  unknown size, X9); a wait lasts at least one tick; `For` re-evaluates its
+  is unmeasured: `==` holds two numbers within 1/65536 (relative, at
+  least 1) equal, the smallest band that agrees with A16 (its true size is
+  X9), and `<` compares exactly; a wait lasts at least one tick; `For` re-evaluates its
   stop and step every iteration; appending to a variable holding 0 gives
   a one-element array; `And`/`Or` evaluate both operands; a rule's
   conditions are checked every tick and stop at the first false one

@@ -433,6 +433,101 @@ fn near_equal_numbers_rely_on_the_tolerance() {
 }
 
 #[test]
+fn equality_holds_check_a16() {
+    // Measured in game 2026-12-01 (check A16), from variables so nothing
+    // folds: `1 + 0.00001 == 1` is True, though the two are different
+    // 32-bit numbers. The others are equal 32-bit numbers.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.c = 0.00001;
+            Global.a = Array(0.5 / 0.7 == 0.71428573, 16777216 + 1 == 16777216, 1 + Global.c == 1);
+            Global.b = Array(1 + Global.c != 1, 1 == 1.0005);
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{True, True, True}");
+    assert_eq!(global(&o, "b"), "{False, False}");
+    // The band is an assumption until X9 measures it: each comparison in
+    // it is reported.
+    assert_eq!(relied(&o), ["num.eq-tolerance"]);
+    assert_eq!(o.reliance.items[0].count, 3);
+}
+
+#[test]
+fn array_searches_and_vectors_use_the_same_equality() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.c = 0.00001;
+            Global.a = Array(Array Contains(Array(3, 1), 1 + Global.c), Index Of Array Value(Array(3, 1), 1 + Global.c));
+            Global.b = Array(Vector(1, 0, 0) == Vector(1 + Global.c, 0, 0), Remove From Array(Array(1, 2), 1 + Global.c));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{True, 1}");
+    assert_eq!(global(&o, "b"), "{True, {2}}");
+    assert_eq!(relied(&o), ["num.eq-tolerance"]);
+    assert_eq!(o.reliance.items[0].count, 4);
+}
+
+#[test]
+fn measured_arithmetic_relies_on_nothing() {
+    // Checks I1 (-7 % 3 is -1), A5 (by zero is 0), I3 (sqrt(-4) is 0), A17
+    // (a negative base gives 0), X8 (halves round away from zero), A11
+    // (True is 1 in arithmetic), I2 (32-bit sums).
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array(Modulo(-7, 3), Divide(7, 0), Modulo(7, 0), Square Root(-4), Raise To Power(-2, 2));
+            Global.b = Array(Round To Integer(-2.5, To Nearest), Add(True, 1), Add(16777216, 1));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{-1, 0, 0, 0, 0}");
+    assert_eq!(global(&o, "b"), "{-3, 2, 16777216}");
+    assert_eq!(relied(&o), Vec::<String>::new());
+}
+
+#[test]
+fn unmeasured_arithmetic_is_reported() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array(Modulo(7, -3), Raise To Power(0, 0), Arcsine In Degrees(2), Raise To Power(10, 39));
+            Global.b = Array(Add(Array(5), 1), Absolute Value(Vector(-3, 0, 0)));
+            Global.c = Raise To Power(10, -40);
+        } }"#,
+    ));
+    // The simulator's choices: truncated modulo, 0^0 = 1, the argument
+    // clamped to [-1, 1], an overflow becomes 0, an array is its first
+    // element and a vector its X component.
+    assert_eq!(global(&o, "a"), "{1, 1, 90, 0}");
+    assert_eq!(global(&o, "b"), "{6, 3}");
+    let mut ids = relied(&o);
+    ids.sort();
+    assert_eq!(
+        ids,
+        [
+            "num.coercion",
+            "num.modulo-negative-divisor",
+            "num.overflow",
+            "num.subnormal",
+            "num.trig-domain",
+            "num.zero-to-zero"
+        ]
+    );
+}
+
+#[test]
+fn ordered_comparisons_in_the_band_are_reported() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.c = 0.00001;
+            Global.a = Array(1 < 1 + Global.c, 1 + Global.c <= 1, 1 < 2);
+        } }"#,
+    ));
+    // Exact, as the simulator does not know whether the game's tolerance
+    // applies to `<` (X9 asks).
+    assert_eq!(global(&o, "a"), "{True, False, True}");
+    assert_eq!(relied(&o), ["num.order-tolerance"]);
+    assert_eq!(o.reliance.items[0].count, 2);
+}
+
+#[test]
 fn unchecked_array_indices_are_reported() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {

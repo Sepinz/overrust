@@ -11,6 +11,7 @@ know anything about the Workshop.
 | `verify-rules-only.ow` | The same rules without game settings. A fallback, see step 3. |
 | `verify.ovr` | The OverRust source the two files are compiled from. |
 | `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
+| `numerics.ow` | Numeric checks N1 to N13, from `numerics.ovr` (Phase II, S2): the numeric behaviours the simulator models but the game has not shown, one row per entry of the fidelity ledger still Unknown (modulo by a negative number, `0 ^ 0`, arcsine outside [-1, 1], overflow, numbers below 1.2e-38, `!=`, vectors and array searches against the `==` tolerance, `<` near equality, a vector used as a number, rounding up and down, `-7 / 0`, odd array indices). Start it and read the 13 rows after about 5 seconds; see [Numeric checks](#numeric-checks-numericsow). `numerics-observed.txt` holds what the game showed; empty until the first run. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
 | `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Run on 2026-12-01 with an Interact start: 12 rows passed, and the simulator or the row changed for the other four (T3, T5, T9, T14); see [Event checks](#event-checks-eventsow). |
@@ -329,6 +330,35 @@ kinds. A FAIL in L5 would mean a leaving player's rules go on, and W0610
 should report the event player too. A FAIL in L6 means the game removes
 such texts, which W0605 would then over-report for bots.
 
+## Numeric checks (`numerics.ow`)
+
+Paste and start it as `audit.ow` and wait about 5 seconds; you need not
+move. Each row states what the simulator predicts, and the detail line
+shows the game's numbers next to the prediction in brackets. A row that
+passes moves its fidelity-ledger entry (`docs/fidelity.md`) from Unknown
+to Measured; a row that fails means the simulator changes to what the
+detail line shows. Send a screenshot with every row.
+
+| Row | Ledger entry | The simulator predicts |
+|---|---|---|
+| N1 | `num.modulo-negative-divisor` | `7 % -3` is 1 and `-7 % -3` is -1: the sign of the dividend, as check I1 measured for `-7 % 3` |
+| N2 | `num.zero-to-zero` | `0 ^ 0` is 1 |
+| N3 | `num.trig-domain` | `Arcsine In Degrees(2)` is 90 and `Arccosine In Degrees(-2)` is 180: the argument is clamped to [-1, 1] |
+| N4 | `num.overflow` | `3e38 * 10`, past the largest 32-bit number, is 0 |
+| N5 | `num.subnormal` | `1e-20 * 1e-20` (1e-40, below the smallest normal 32-bit number) is kept: times 1e40 it is about 1, not 0 |
+| N6 | `num.eq-tolerance` | `1 != 1.00001` is False, and `Vector(1, 0, 0) == Vector(1.00001, 0, 0)` is True: the band check A16 found applies to `!=` and to each component |
+| N7 | `num.eq-tolerance` | `Array Contains`, `Index Of Array Value` and `Remove From Array` find 1 in `[1.00001, 2]` |
+| N8 | `num.order-tolerance` | `1 < 1.00001` is True and `1 >= 1.00001` False: ordered comparisons have no band |
+| N9 | `num.coercion` | `Absolute Value(Vector(-3, 4, 0))` is 3: a vector used as a number is its X |
+| N10 | (none) | `Round To Integer(-2.5, Up)` is -2, `Down` -3, and `To Nearest` of 2.4999 is 2 |
+| N11 | (none) | `-7 / 0` is 0, as check A5 measured for a positive dividend |
+| N12 | `array.negative-index`, `array.fractional-index` | element -1 of an array is 0 (null), and element 1.5 is element 1 |
+| N13 | `array.set-past-end` | setting element 3 of a 1-element array pads elements 1 and 2 with 0 |
+
+The inputs are multiplied by a global set at run time, so the compiler
+folds none of them: these are the game's run-time answers, which the
+compiler's constant folding must also give (`tests/fold_exact.rs`).
+
 ## Call checks (`calls.ow`)
 
 Paste and start it as `verify.ow` (steps below) and wait about 15
@@ -640,6 +670,7 @@ the workloads will be made heavier.
 
 ```
 overrust compile verify/verify.ovr -o verify/verify.ow
+overrust compile verify/numerics.ovr -o verify/numerics.ow  # tests/numerics_mode.rs checks it
 BLESS=1 cargo test -p overrust-compiler --test golden   # refreshes both .ow files
 python verify/load/gen.py                               # refreshes load/*.ow
 python -m unittest discover -s verify/load -p "test_*.py"
