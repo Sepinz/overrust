@@ -88,6 +88,76 @@ fn node_bits(
     (rd, wr)
 }
 
+/// A node's global reads and writes, as bitsets.
+type Rw = (u128, u128);
+
+/// The subroutine node `pc` calls, if it is a `Call Subroutine`.
+fn called(cx: &Ctx<'_>, b: &super::Body<'_>, pc: usize) -> Option<usize> {
+    match b.ins[pc] {
+        Ins::Act { id, args } if id == cx.a.call => cx.sub_of(args),
+        _ => None,
+    }
+}
+
+/// For each subroutine, the global variables (a bitset) it can read before
+/// giving them a value itself: of everything it reads, only these can be
+/// its caller's values. A read after the subroutine's own write on every
+/// path sees that write, and a wait between the two is the subroutine's
+/// own W0608, found in its body. A write on only some paths, or one inside
+/// a callee, does not count as given (a least fixed point over the calls).
+fn exposed_reads(
+    cx: &Ctx<'_>,
+    effects: &mut dyn FnMut(usize, &super::Body<'_>) -> Vec<Rw>,
+) -> Vec<u128> {
+    let n = cx.p.rules.len();
+    let subs: Vec<usize> = (0..n)
+        .filter(|&r| {
+            cx.bodies[r].is_some() && matches!(cx.p.rules[r].event, EventHeader::Subroutine(_))
+        })
+        .collect();
+    let mut exposed = vec![0u128; n];
+    for _ in 0..=n.min(256) {
+        let mut changed = false;
+        for &r in &subs {
+            let Some(b) = &cx.bodies[r] else { continue };
+            let fx = effects(r, b);
+            let len = b.ins.len();
+            // Variables given a value on every path to each node.
+            let mut given: Vec<Option<u128>> = vec![None; len + 1];
+            given[0] = Some(0);
+            let mut work = vec![0usize];
+            let mut e = 0u128;
+            while let Some(pc) = work.pop() {
+                let Some(mut g) = given[pc] else { continue };
+                if pc < len {
+                    let (rd, wr) = match called(cx, b, pc) {
+                        Some(t) => (exposed[t], 0),
+                        None => fx[pc],
+                    };
+                    e |= rd & !g;
+                    g |= wr;
+                }
+                for &t in &b.g.succ[pc] {
+                    let t = t as usize;
+                    let merged = given[t].map_or(g, |o| o & g);
+                    if given[t] != Some(merged) {
+                        given[t] = Some(merged);
+                        work.push(t);
+                    }
+                }
+            }
+            if e != exposed[r] {
+                exposed[r] = e;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    exposed
+}
+
 fn races(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
     let multi = multi_instance(cx);
     // Without heuristics only rules several instances run are checked.
@@ -107,6 +177,9 @@ fn races(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
             })
             .clone()
     };
+    // A call reads of its caller's values only what the subroutine can
+    // read before writing it.
+    let exposed = exposed_reads(cx, &mut bits_of);
     // (rule, variable, node): reads of a value written before a wait.
     let mut hazards: Vec<(usize, u16, usize)> = Vec::new();
     for (r, body) in cx.bodies.iter().enumerate() {
@@ -125,7 +198,10 @@ fn races(cx: &Ctx<'_>, out: &mut Vec<Finding>) {
         while let Some(pc) = work.pop() {
             let Some(mut s) = state[pc] else { continue };
             if pc < len {
-                let (rd, wr) = effects[pc];
+                let (mut rd, wr) = effects[pc];
+                if let Some(t) = called(cx, b, pc) {
+                    rd = exposed[t];
+                }
                 let hit = rd & s.carried & !flagged;
                 if hit != 0 {
                     for v in 0..128u16 {

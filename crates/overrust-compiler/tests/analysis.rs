@@ -273,6 +273,32 @@ fn a_global_kept_across_a_wait_by_every_player() {
 }
 
 #[test]
+fn a_subroutine_that_writes_before_it_reads_keeps_nothing_across_the_wait() {
+    // Each call gives `n` its value before reading it (as a hoisted
+    // temporary in a subroutine does): the second call does not read what
+    // the first left.
+    let own = prog(
+        "#[subroutine] fn load() { n = x + 1; small_message(all_players(), format!(\"{n}\")); }\nrule \"p\" on each_player(team: All, player: All) { load(); wait(1); load(); }",
+    );
+    quiet(&own, "W0608");
+    // A subroutine that reads the caller's value still does.
+    let shown = prog(
+        "#[subroutine] fn show() { small_message(all_players(), format!(\"{n}\")); }\nrule \"p\" on each_player(team: All, player: All) { n = 5; wait(1); show(); }",
+    );
+    assert!(has(&shown, "W0608", "possible"), "{:?}", findings(&shown));
+    // So does one that gives it a value only on some paths.
+    let partly = prog(
+        "#[subroutine] fn half() { if x > 1 { n = 2; } small_message(all_players(), format!(\"{n}\")); }\nrule \"p\" on each_player(team: All, player: All) { n = 5; wait(1); half(); }",
+    );
+    assert!(has(&partly, "W0608", "possible"), "{:?}", findings(&partly));
+    // And one whose own call reads first.
+    let nested = prog(
+        "#[subroutine] fn show() { small_message(all_players(), format!(\"{n}\")); }\n#[subroutine] fn outer() { show(); n = 1; }\nrule \"p\" on each_player(team: All, player: All) { n = 5; wait(1); outer(); }",
+    );
+    assert!(has(&nested, "W0608", "possible"), "{:?}", findings(&nested));
+}
+
+#[test]
 fn another_rule_writing_the_global_is_a_heuristic() {
     let p = prog(
         "rule \"g\" { n = 5; wait(1); small_message(all_players(), format!(\"{n}\")); }\nrule \"h\" on died(team: All, player: All) { n = 1; }",
