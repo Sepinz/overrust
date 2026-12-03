@@ -116,7 +116,9 @@ pub fn difference_declared(a: &Outcome, b: &Outcome, declared: [Declared; 2]) ->
         }
         return Some(s);
     }
-    if a.stop != b.stop {
+    // Cut in the same tick, by the action cap or the work budget alike:
+    // which limit a tick reaches first depends on how its work splits.
+    if cut.is_none() && a.stop != b.stop {
         return Some(format!(
             "they stop differently: {:?} and {:?}",
             a.stop, b.stop

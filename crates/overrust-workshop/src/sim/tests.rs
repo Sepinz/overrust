@@ -1070,3 +1070,23 @@ fn damage_and_healing_follow_the_modifiers() {
     let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
     assert!(ids.iter().any(|i| i == "world.damage-modifiers"), "{ids:?}");
 }
+
+#[test]
+fn a_cut_by_the_cap_and_by_the_budget_in_one_tick_is_no_difference() {
+    // Two programs whose tick work splits differently between actions
+    // and values can be cut in the same tick by different limits.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions { Global.a = 1; } }"#,
+    ));
+    let with = |stop| Outcome {
+        stop: Some(stop),
+        ..o.clone()
+    };
+    let (cap, budget) = (
+        with(Stop::ActionLimit { tick: 5 }),
+        with(Stop::WorkLimit { tick: 5 }),
+    );
+    assert_eq!(compare::difference(&cap, &budget), None);
+    let later = with(Stop::WorkLimit { tick: 6 });
+    assert!(compare::difference(&cap, &later).is_some());
+}
