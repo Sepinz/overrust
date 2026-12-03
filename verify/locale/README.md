@@ -9,7 +9,7 @@ whatever the game calls it there.
 
 | File | Rules | What it holds |
 |---|---|---|
-| `1-syntax.ow` | `k:*` | the blocks (`variables`, `subroutines`, `event`, `conditions`, `actions`), comparisons, `True`, `False`, `Null`, numbers such as 12345.678 and -0.25, `+=` and the other compound assignments, a comment, a `disabled` rule |
+| `1-syntax.ow` | `k:*` | the blocks (`variables`, `subroutines`, `event`, `conditions`, `actions`), comparisons, `True`, `False`, `Null`, numbers such as 12345.678 and -0.25, `+=` and the other compound assignments, a comment, a `disabled` rule and a `disabled` action |
 | `2-events.ow` | `ev:*` | every event |
 | `3-actions.ow` | `a:*` | every action; control flow inside the block it needs |
 | `4-values.ow` | `v:*` | every value that does not read the event |
@@ -34,7 +34,15 @@ Together the pastes are about 6,000 elements: one mode holds them all.
    `observed/<language>.txt` (`de-DE`, `fr-FR`, `ja-JP`, ...).
 
 The copies are the evidence. They are aligned with the catalog by rule
-name, which builds `catalog/locales/<language>.tsv`.
+name, which builds `catalog/locales/<language>.tsv`:
+
+```
+cargo run -p overrust-catalog --example locale_align --     verify/locale/observed/de-DE.txt catalog/locales/de-DE.tsv
+```
+
+It fails, naming each key, if the copy misses an element. A complete
+table is what `overrust compile --workshop-language <table.tsv>` writes
+in.
 
 ## Rebuilding
 

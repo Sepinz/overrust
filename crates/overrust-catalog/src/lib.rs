@@ -4,6 +4,7 @@
 //! first use (a few hundred microseconds; every string is a zero-copy slice of
 //! the embedded text). See `catalog/FORMAT.md` for the file format.
 
+pub mod locale;
 mod parse;
 pub mod probe;
 mod ty;

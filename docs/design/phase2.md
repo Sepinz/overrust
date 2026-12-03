@@ -190,6 +190,14 @@ spilled frames (the format is proposed before it is built).
    server and the playground, with every keyword, name and setting from
    the tables, and the infix forms where a language's names clash
    (Japanese Add and Append).
+
+   _Status (2026-12-03):_ `compile --workshop-language` is done for
+   English and for a table file (`overrust_catalog::locale`;
+   [qualification](../qualification/phase2-C2.md)). A table is taken
+   only whole, and what it cannot write is E0520, never English mixed
+   in. Still open: the settings block (its names are not in the tables),
+   the language server and the playground, and the built-in tables,
+   which wait for the sitting.
 3. **Reading**: the parser and decompiler accept text from any client,
    detecting the language from its keywords, with Unicode case folding
    and separators.
