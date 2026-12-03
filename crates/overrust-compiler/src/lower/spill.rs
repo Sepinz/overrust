@@ -57,6 +57,10 @@ pub struct Spill {
     /// The stack local, and the saved locals in push order.
     pub stack: u32,
     pub locals: Vec<u32>,
+    /// For each saved local, the local it is an exact copy of at the call
+    /// ([`copy_source`]), for the debugger: a compiler temporary that
+    /// holds `n` shows as `n`.
+    pub copies: Vec<Option<u32>>,
 }
 
 pub(crate) fn mark(s: &mut Stmt, ci: usize, flags: &str) {
@@ -144,7 +148,8 @@ impl Lowerer<'_> {
             let mut calls = FxHashMap::default();
             collect_calls(&r.actions, &mut calls);
             let mut nth: FxHashMap<Src, u32> = FxHashMap::default();
-            self.patch(&mut r.actions, &by_call, &calls, &mut nth);
+            let mut copies = FxHashMap::default();
+            self.patch(&mut r.actions, &by_call, &calls, &mut nth, &mut copies);
         }
         self.rules = rules;
     }
@@ -155,11 +160,12 @@ impl Lowerer<'_> {
         by_call: &FxHashMap<usize, Vec<u32>>,
         calls: &FxHashMap<usize, Src>,
         nth: &mut FxHashMap<Src, u32>,
+        copies: &mut FxHashMap<usize, Vec<Option<u32>>>,
     ) {
         let old = std::mem::take(stmts);
         for mut s in old {
             for b in children(&mut s) {
-                self.patch(b, by_call, calls, nth);
+                self.patch(b, by_call, calls, nth, copies);
             }
             let is_call = matches!(&s, Stmt::Action { id, .. } if *id == self.sp.call_subroutine);
             let k = if is_call {
@@ -182,6 +188,10 @@ impl Lowerer<'_> {
             let scope = self.locals[locals[0] as usize].scope;
             let stack = self.stack_local(scope);
             if flags.contains('p') {
+                let found = (locals.iter())
+                    .map(|&l| self.copy_source(stmts, l))
+                    .collect();
+                copies.insert(ci, found);
                 let mut push = self.push(stack, locals);
                 set_src(&mut push, at);
                 stmts.push(push);
@@ -200,9 +210,71 @@ impl Lowerer<'_> {
                     nth: k,
                     stack,
                     locals: locals.clone(),
+                    copies: (copies.remove(&ci)).unwrap_or_else(|| vec![None; locals.len()]),
                 });
             }
         }
+    }
+
+    /// The local that `t` is an exact copy of where the push goes (after
+    /// `before`, the statements already placed in its block): the last
+    /// write of `t` in the block is `t = b`, a plain read of local `b`, and
+    /// the statements after it are actions that neither call a subroutine
+    /// nor write `b`. Otherwise `None`. Only for the debugger, which then
+    /// shows the saved value as `b`'s in the caller's frame.
+    fn copy_source(&self, before: &[Stmt], t: u32) -> Option<u32> {
+        let scope = self.locals[t as usize].scope;
+        let tv = self.local_var(t);
+        let mut written: Vec<VarIdx> = Vec::new();
+        for s in before.iter().rev() {
+            let Stmt::Action { id, args, .. } = s else {
+                return None;
+            };
+            if *id == self.sp.call_subroutine {
+                return None;
+            }
+            let target = |e: ExprId| match self.b.get(e) {
+                Expr::VarRef(sc, v) if *sc == scope => Some(*v),
+                _ => None,
+            };
+            let set = match scope {
+                VarScope::Global => *id == self.sp.set_global_var,
+                VarScope::Player => *id == self.sp.set_player_var,
+            };
+            let k = (scope == VarScope::Player) as usize;
+            if set && args.len() == k + 2 && target(args[k]) == Some(tv) {
+                let b = match self.b.get(args[k + 1]) {
+                    Expr::Global(v) if scope == VarScope::Global => *v,
+                    Expr::Player(p, v)
+                        if scope == VarScope::Player
+                            && matches!(self.b.get(*p), Expr::Value(f, a)
+                                if *f == self.sp.event_player && a.is_empty()) =>
+                    {
+                        *v
+                    }
+                    _ => return None,
+                };
+                if b.0 < VIRTUAL_BASE || b.0 == u16::MAX || written.contains(&b) {
+                    return None;
+                }
+                let b = u32::from(b.0 - VIRTUAL_BASE);
+                let ok = (b as usize) < self.locals.len()
+                    && b != t
+                    && self.locals[b as usize].scope == scope
+                    && !self.locals[b as usize].removed;
+                return ok.then_some(b);
+            }
+            // Every variable this action may write.
+            for &a in args.iter() {
+                if let Some(v) = target(a) {
+                    if v == tv {
+                        return None;
+                    }
+                    written.push(v);
+                }
+            }
+        }
+        None
     }
 
     /// The stack of `scope`, made on first use.
