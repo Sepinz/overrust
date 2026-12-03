@@ -159,9 +159,11 @@ pre-package outcome, byte for byte.
   negative number, `0 ^ 0`, trig domain, overflow, subnormals, `!=`,
   vectors and array searches against the band, `<` near equality,
   coercion, rounding modes, `-7 / 0`, negative, fractional and
-  past-the-end indices), with X9 for the band's size. Still to write:
-  nested writes, nested cap, `Value In Array` on arrays, slice bounds,
-  string edge cases.
+  past-the-end indices), with X9 for the band's size; and
+  `verify/arrays.ow` (R1 to R5: A3's spill stack, the nested cap,
+  searches comparing arrays, slice bounds), with the self-checking
+  pastes `recursion-spill.ow` (A3) and `struct-arrays.ow` (A4). Still to
+  write: nested writes, string edge cases.
 
 ### S3. Rule scheduling and condition evaluation
 
@@ -326,7 +328,9 @@ with honest intervals.
 
 * **Behaviour sitting 1** (shared with the compiler line's locale probe
   and data-layout checks; one sitting for the user): `==` band (X9),
-  numeric and array edge cases (`verify/numerics.ow`), string edge cases, hero health table, kill death
+  numeric and array edge cases (`verify/numerics.ow`, `verify/arrays.ow`),
+  A3 and A4 in game (`recursion-spill.ow`, `struct-arrays.ow`), string
+  edge cases, hero health table, kill death
   event (A1/F6), T3/T5/T9/T14 re-run, effect/beam/icon cap, re-evaluated
   HUD values (G2), rule order of Each Player against global rules (A23),
   W0914, and a re-run of `verify/calls.ow` and `verify/audit.ow`, which

@@ -12,6 +12,8 @@ know anything about the Workshop.
 | `verify.ovr` | The OverRust source the two files are compiled from. |
 | `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
 | `numerics.ow` | Numeric checks N1 to N13, from `numerics.ovr` (Phase II, S2): the numeric behaviours the simulator models but the game has not shown, one row per entry of the fidelity ledger still Unknown (modulo by a negative number, `0 ^ 0`, arcsine outside [-1, 1], overflow, numbers below 1.2e-38, `!=`, vectors and array searches against the `==` tolerance, `<` near equality, a vector used as a number, rounding up and down, `-7 / 0`, odd array indices). Start it and read the 13 rows after about 5 seconds; see [Numeric checks](#numeric-checks-numericsow). `numerics-observed.txt` holds what the game showed; empty until the first run. |
+| `arrays.ow` | Array checks R1 to R5, from `arrays.ovr` (Phase II, S2 and A3): a spill stack of 990 numbers pushed and popped as re-entrant calls do it, 400 rows of 3 numbers against the limit of 1,000, a row popped whole, `Index Of` and `Contains` finding a row, and `Array Slice` at its bounds. Start it and read the five rows after about 10 seconds; see [Array checks](#array-checks-arraysow). `arrays-observed.txt` holds what the game showed; empty until the first run. |
+| `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
 | `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Run on 2026-12-01 with an Interact start: 12 rows passed, and the simulator or the row changed for the other four (T3, T5, T9, T14); see [Event checks](#event-checks-eventsow). |
@@ -359,6 +361,26 @@ The inputs are multiplied by a global set at run time, so the compiler
 folds none of them: these are the game's run-time answers, which the
 compiler's constant folding must also give (`tests/fold_exact.rs`).
 
+## Array checks (`arrays.ow`)
+
+Paste and start it as `audit.ow` and wait about 10 seconds; you need not
+move. Each row states what the simulator predicts; the detail line shows
+the game's numbers with the prediction in brackets. Send a screenshot
+with every row.
+
+| Row | Ledger entry or feature | The simulator predicts |
+|---|---|---|
+| R1 | A3 (re-entrant calls) | 330 frames of 3 numbers appended (990 elements), then each read back by index from the top and sliced off: all 330 intact, the stack empty |
+| R2 | `array.nested-cap` | 400 rows of 3 numbers (1,200 numbers) are all kept: the limit of 1,000 elements counts rows |
+| R3 | `array.nested-cap` | the last row, read by index and sliced off, comes back whole |
+| R4 | `array.compare-arrays` | `Index Of Array Value` and `Array Contains` find `[5, 6]` in `[[1, 2], [5, 6], [7]]` at index 1 |
+| R5 | `array.slice-bounds` | `Array Slice(a, -1, 2)` has 2 elements (start clamped to 0, length kept), `Array Slice(a, 2, 10)` 2, and `Array Slice(a, 1.5, 1)` starts at element 1 |
+
+A FAIL in R1 means A3's spill stack is wrong in game: re-entrant calls
+must be refused (E0464) until it is fixed. R2 and R3 decide whether A3
+may save array values (it refuses them until both pass). R4 and R5 move
+their ledger entries to Measured, or change the simulator.
+
 ## Call checks (`calls.ow`)
 
 Paste and start it as `verify.ow` (steps below) and wait about 15
@@ -671,6 +693,10 @@ the workloads will be made heavier.
 ```
 overrust compile verify/verify.ovr -o verify/verify.ow
 overrust compile verify/numerics.ovr -o verify/numerics.ow  # tests/numerics_mode.rs checks it
+overrust compile verify/arrays.ovr -o verify/arrays.ow      # tests/arrays_mode.rs checks it
+overrust compile crates/overrust-compiler/tests/behaviour/recursion_spill.ovr -o verify/recursion-spill.ow
+overrust compile crates/overrust-compiler/tests/behaviour/struct_arrays.ovr -o verify/struct-arrays.ow
+                                                            # tests/behaviour_pastes.rs checks both
 BLESS=1 cargo test -p overrust-compiler --test golden   # refreshes both .ow files
 python verify/load/gen.py                               # refreshes load/*.ow
 python -m unittest discover -s verify/load -p "test_*.py"

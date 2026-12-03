@@ -1,0 +1,641 @@
+variables
+{
+	global:
+		0: checks
+		1: failures
+		2: zero
+		3: one
+		4: two
+		5: three
+		6: five
+		7: ten
+		8: depth
+		9: calls
+		10: _tmp0
+		11: triple_x
+		12: triple_ret
+		13: e8_o5_a
+		14: fact_n
+		15: fact_ret
+		16: _t
+		17: fib_n
+		18: fib_ret
+		19: _fib
+		20: even_n
+		21: even_ret
+		22: k
+		23: odd_n
+		24: odd_ret
+		25: k_2
+		26: tree_depth
+		27: tree_ret
+		28: total
+		29: i
+		30: i_2
+		31: search_n
+		32: search_target
+		33: search_ret
+		34: mark
+		35: walk_n
+		36: walk_ret
+		37: p_x
+		38: p_y
+		39: nest_n
+		40: nest_ret
+		41: _t_2
+		42: tri_sum_n
+		43: tri_sum_ret
+		44: t
+		45: slow_sum_n
+		46: slow_sum_ret
+		47: k_3
+		48: _stack
+
+	player:
+		0: mine
+		1: summed
+		2: slowed
+		3: psum_n
+		4: psum_ret
+		5: k
+		6: pslow_n
+		7: pslow_ret
+		8: k_2
+		9: _stack
+}
+
+subroutines
+{
+	0: fact
+	1: fib
+	2: even
+	3: odd
+	4: tree
+	5: rep
+	6: search
+	7: walk
+	8: nest
+	9: triple
+	10: tri_sum
+	11: slow_sum
+	12: psum
+	13: pslow
+}
+
+rule("Setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.zero = 0;
+		Global.one = 1;
+		Global.two = 2;
+		Global.three = 3;
+		Global.five = 5;
+		Global.ten = 10;
+	}
+}
+
+rule("Recursion")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(0.1, Ignore Condition);
+		Global.fact_n = Global.five;
+		Call Subroutine(fact);
+		Global.checks += 1;
+		If(!(Global.fact_ret == 120));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL fact(5)"));
+		End;
+		Global.fib_n = Global.ten;
+		Call Subroutine(fib);
+		Global.checks += 1;
+		If(!(Global.fib_ret == 55));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL fib(10)"));
+		End;
+		Global.even_n = Global.ten - Global.two;
+		Call Subroutine(even);
+		Global.e8_o5_a = Global.even_ret;
+		Global.even_n = Global.five + Global.two;
+		Call Subroutine(even);
+		Global.checks += 1;
+		If(!(Global.e8_o5_a && (!Global.even_ret)));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL mutual recursion"));
+		End;
+		Global.odd_n = Global.five;
+		Call Subroutine(odd);
+		Global.e8_o5_a = Global.odd_ret;
+		Global.odd_n = Global.ten;
+		Call Subroutine(odd);
+		Global.checks += 1;
+		If(!(Global.e8_o5_a && (!Global.odd_ret)));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL mutual recursion (odd)"));
+		End;
+		Global.tree_depth = Global.three;
+		Call Subroutine(tree);
+		Global.checks += 1;
+		If(!(Global.tree_ret == 15));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL a loop around the call"));
+		End;
+		Global.search_n = Global.zero;
+		Global.search_target = Global.three;
+		Call Subroutine(search);
+		Global.checks += 1;
+		If(!(Global.search_ret == 3303));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL early returns after the call"));
+		End;
+		Global.walk_n = Global.three;
+		Call Subroutine(walk);
+		Global.checks += 1;
+		If(!(Global.walk_ret == 72));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL a struct across the call"));
+		End;
+		Global.nest_n = Global.three;
+		Call Subroutine(nest);
+		Global.checks += 1;
+		If(!(Global.nest_ret == 3));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL a call in an argument"));
+		End;
+		Global.tri_sum_n = Global.three;
+		Call Subroutine(tri_sum);
+		Global.checks += 1;
+		If(!(Global.tri_sum_ret == 27));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL a non-recursive call inside"));
+		End;
+		Global.calls = 0;
+		Call Subroutine(rep);
+		Global.checks += 1;
+		If(!(Global.calls == 7));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL a For counter across the call"));
+		End;
+		Global.fact_n = Global.three;
+		Call Subroutine(fact);
+		Global.e8_o5_a = Global.fact_ret;
+		Global.fact_n = Global.three;
+		Call Subroutine(fact);
+		Global.checks += 1;
+		If(!((Global.e8_o5_a + Global.fact_ret) == 12));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL the stack is balanced"));
+	}
+}
+
+rule("Waits")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(0.5, Ignore Condition);
+		Global.slow_sum_n = Global.five;
+		Call Subroutine(slow_sum);
+		Global.checks += 1;
+		If(!(Global.slow_sum_ret == 15));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL waits inside the recursion"));
+	}
+}
+
+rule("Players")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(0.1, Ignore Condition);
+		Event Player.mine = Slot Of(Event Player) + Global.one;
+		Event Player.psum_n = Global.three;
+		Call Subroutine(psum);
+		Event Player.summed = Event Player.psum_ret;
+		Event Player.pslow_n = Global.three;
+		Call Subroutine(pslow);
+		Event Player.slowed = Event Player.pslow_ret;
+	}
+}
+
+rule("Report")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1.5, Ignore Condition);
+		Global.checks += 1;
+		If(!(Count Of(Filtered Array(All Players(All Teams), Current Array Element.summed == (Current Array Element.mine * 6))) == Number of Players(All Teams)));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL per-player recursion"));
+		End;
+		Global.checks += 1;
+		If(!(Count Of(Filtered Array(All Players(All Teams), Current Array Element.summed > 0)) == Number of Players(All Teams)));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL every player ran it"));
+		End;
+		Global.checks += 1;
+		If(!(Count Of(Filtered Array(All Players(All Teams), Current Array Element.slowed == (Current Array Element.mine * 6))) == Number of Players(All Teams)));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL per-player recursion that waits"));
+		End;
+		Global.fib_n = Global.five;
+		Call Subroutine(fib);
+		Global.checks += 1;
+		If(!(Global.fib_ret == 5));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL after everything"));
+		End;
+		Global.walk_n = Global.one;
+		Call Subroutine(walk);
+		Global.checks += 1;
+		If(!(Global.walk_ret == 12));
+			Global.failures += 1;
+			Small Message(All Players(All Teams), Custom String("FAIL walk(1)"));
+		End;
+		If((Global.checks == 17) && (Global.failures == 0));
+			Small Message(All Players(All Teams), Custom String("DONE ok"));
+		Else;
+			Small Message(All Players(All Teams), Custom String("DONE bad: {0} checks, {1} failures", Global.checks, Global.failures));
+	}
+}
+
+rule("fact")
+{
+	event
+	{
+		Subroutine;
+		fact;
+	}
+
+	actions
+	{
+		If(Global.fact_n <= Global.one);
+			Global.fact_ret = Global.one;
+			Abort;
+		End;
+		Global._t = Global.fact_n;
+		Modify Global Variable(_stack, Append To Array, Global._t);
+		Global.fact_n -= Global.one;
+		Call Subroutine(fact);
+		Global._t = Global._stack[Count Of(Global._stack) - 1];
+		Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		Global.fact_ret = Global._t * Global.fact_ret;
+	}
+}
+
+rule("fib")
+{
+	event
+	{
+		Subroutine;
+		fib;
+	}
+
+	actions
+	{
+		If(Global.fib_n < Global.two);
+			Global.fib_ret = Global.fib_n;
+			Abort;
+		End;
+		Modify Global Variable(_stack, Append To Array, Global.fib_n);
+		Global.fib_n -= Global.one;
+		Call Subroutine(fib);
+		Global.fib_n = Global._stack[Count Of(Global._stack) - 1];
+		Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		Global._fib = Global.fib_ret;
+		Modify Global Variable(_stack, Append To Array, Global._fib);
+		Global.fib_n -= Global.two;
+		Call Subroutine(fib);
+		Global._fib = Global._stack[Count Of(Global._stack) - 1];
+		Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		Global.fib_ret = Global._fib + Global.fib_ret;
+	}
+}
+
+rule("even")
+{
+	event
+	{
+		Subroutine;
+		even;
+	}
+
+	actions
+	{
+		If(Global.even_n == Global.zero);
+			Global.even_ret = True;
+			Abort;
+		End;
+		Global.k = Global.even_n + Global.ten;
+		Modify Global Variable(_stack, Append To Array, Global.k);
+		Global.odd_n = Global.even_n - Global.one;
+		Call Subroutine(odd);
+		Global.k = Global._stack[Count Of(Global._stack) - 1];
+		Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		Global.even_ret = Global.odd_ret && (Global.k > Global.ten);
+	}
+}
+
+rule("odd")
+{
+	event
+	{
+		Subroutine;
+		odd;
+	}
+
+	actions
+	{
+		If(Global.odd_n == Global.zero);
+			Global.odd_ret = False;
+			Abort;
+		End;
+		Global.k_2 = Global.odd_n + Global.ten;
+		Modify Global Variable(_stack, Append To Array, Global.k_2);
+		Global.even_n = Global.odd_n - Global.one;
+		Call Subroutine(even);
+		Global.k_2 = Global._stack[Count Of(Global._stack) - 1];
+		Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		Global.odd_ret = Global.even_ret && (Global.k_2 > Global.ten);
+	}
+}
+
+rule("tree")
+{
+	event
+	{
+		Subroutine;
+		tree;
+	}
+
+	actions
+	{
+		If(Global.tree_depth == Global.zero);
+			Global.tree_ret = Global.one;
+			Abort;
+		End;
+		Global.total = Global.zero;
+		For Global Variable(i, 0, Global.two, 1);
+			Modify Global Variable(_stack, Append To Array, Array(Global.tree_depth, Global.total, Global.i));
+			Global.tree_depth -= Global.one;
+			Call Subroutine(tree);
+			Global.tree_depth = Global._stack[Count Of(Global._stack) - 3];
+			Global.total = Global._stack[Count Of(Global._stack) - 2];
+			Global.i = Global._stack[Count Of(Global._stack) - 1];
+			Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 3);
+			Global.total += Global.tree_ret + Global.i;
+		End;
+		Global.tree_ret = Global.total;
+	}
+}
+
+rule("rep")
+{
+	event
+	{
+		Subroutine;
+		rep;
+	}
+
+	actions
+	{
+		Global.calls += 1;
+		Abort If(Global.depth >= Global.two);
+		Global.depth += 1;
+		For Global Variable(i_2, 0, Global.two, 1);
+			Modify Global Variable(_stack, Append To Array, Global.i_2);
+			Call Subroutine(rep);
+			Global.i_2 = Global._stack[Count Of(Global._stack) - 1];
+			Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		End;
+		Global.depth -= 1;
+	}
+}
+
+rule("search")
+{
+	event
+	{
+		Subroutine;
+		search;
+	}
+
+	actions
+	{
+		If(Global.search_n == Global.search_target);
+			Global.search_ret = Global.search_n * 100;
+			Abort;
+		End;
+		Global.mark = Global.search_n + 1000;
+		Modify Global Variable(_stack, Append To Array, Global.mark);
+		Global.search_n += Global.one;
+		Global.search_target = Global.search_target;
+		Call Subroutine(search);
+		Global.mark = Global._stack[Count Of(Global._stack) - 1];
+		Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		Global._tmp0 = Global.search_ret;
+		If(Global._tmp0 > Global.zero);
+			If(Global.mark > Global.zero);
+				Global.search_ret = Global._tmp0 + Global.mark;
+				Abort;
+			End;
+		End;
+		Global.search_ret = Global._tmp0;
+	}
+}
+
+rule("walk")
+{
+	event
+	{
+		Subroutine;
+		walk;
+	}
+
+	actions
+	{
+		If(Global.walk_n == Global.zero);
+			Global.walk_ret = Global.zero;
+			Abort;
+		End;
+		Global.p_x = Global.walk_n;
+		Global.p_y = Global.walk_n * Global.two;
+		Modify Global Variable(_stack, Append To Array, Array(Global.p_x, Global.p_y));
+		Global.walk_n -= Global.one;
+		Call Subroutine(walk);
+		Global.p_x = Global._stack[Count Of(Global._stack) - 2];
+		Global.p_y = Global._stack[Count Of(Global._stack) - 1];
+		Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 2);
+		Global.walk_ret = (Global.walk_ret + (Global.p_x * Global.ten)) + Global.p_y;
+	}
+}
+
+rule("nest")
+{
+	event
+	{
+		Subroutine;
+		nest;
+	}
+
+	actions
+	{
+		If(Global.nest_n <= Global.zero);
+			Global.nest_ret = Global.one;
+			Abort;
+		End;
+		Global._t_2 = Global.nest_n;
+		Modify Global Variable(_stack, Append To Array, Global._t_2);
+		Global.nest_n -= Global.one;
+		Call Subroutine(nest);
+		Global._t_2 = Global._stack[Count Of(Global._stack) - 1];
+		Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		Global.nest_n = Global._t_2 - Global.nest_ret;
+		Call Subroutine(nest);
+		Global.nest_ret = Global.nest_ret + Global.one;
+	}
+}
+
+rule("triple")
+{
+	event
+	{
+		Subroutine;
+		triple;
+	}
+
+	actions
+	{
+		Global.triple_ret = Global.triple_x * Global.three;
+	}
+}
+
+rule("tri_sum")
+{
+	event
+	{
+		Subroutine;
+		tri_sum;
+	}
+
+	actions
+	{
+		If(Global.tri_sum_n == Global.zero);
+			Global.tri_sum_ret = Global.zero;
+			Abort;
+		End;
+		Global.triple_x = Global.tri_sum_n;
+		Call Subroutine(triple);
+		Global.t = Global.triple_ret;
+		Modify Global Variable(_stack, Append To Array, Global.t);
+		Global.tri_sum_n -= Global.one;
+		Call Subroutine(tri_sum);
+		Global.t = Global._stack[Count Of(Global._stack) - 1];
+		Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		Global._tmp0 = Global.t + Global.tri_sum_ret;
+		Global.triple_x = Global.one;
+		Call Subroutine(triple);
+		Global.tri_sum_ret = Global._tmp0 + Global.triple_ret;
+	}
+}
+
+rule("slow_sum")
+{
+	event
+	{
+		Subroutine;
+		slow_sum;
+	}
+
+	actions
+	{
+		If(Global.slow_sum_n == Global.zero);
+			Global.slow_sum_ret = Global.zero;
+			Abort;
+		End;
+		Global.k_3 = Global.slow_sum_n;
+		Wait(0.016, Ignore Condition);
+		Modify Global Variable(_stack, Append To Array, Global.k_3);
+		Global.slow_sum_n -= Global.one;
+		Call Subroutine(slow_sum);
+		Global.k_3 = Global._stack[Count Of(Global._stack) - 1];
+		Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		Global.slow_sum_ret = Global.k_3 + Global.slow_sum_ret;
+	}
+}
+
+rule("psum")
+{
+	event
+	{
+		Subroutine;
+		psum;
+	}
+
+	actions
+	{
+		If(Event Player.psum_n == Global.zero);
+			Event Player.psum_ret = Global.zero;
+			Abort;
+		End;
+		Event Player.k = Event Player.psum_n * Event Player.mine;
+		Modify Player Variable(Event Player, _stack, Append To Array, Event Player.k);
+		Event Player.psum_n -= Global.one;
+		Call Subroutine(psum);
+		Event Player.k = Event Player._stack[Count Of(Event Player._stack) - 1];
+		Event Player._stack = Array Slice(Event Player._stack, 0, Count Of(Event Player._stack) - 1);
+		Event Player.psum_ret = Event Player.k + Event Player.psum_ret;
+	}
+}
+
+rule("pslow")
+{
+	event
+	{
+		Subroutine;
+		pslow;
+	}
+
+	actions
+	{
+		If(Event Player.pslow_n == Global.zero);
+			Event Player.pslow_ret = Global.zero;
+			Abort;
+		End;
+		Event Player.k_2 = Event Player.pslow_n * Event Player.mine;
+		Wait(0.016, Ignore Condition);
+		Modify Player Variable(Event Player, _stack, Append To Array, Event Player.k_2);
+		Event Player.pslow_n -= Global.one;
+		Call Subroutine(pslow);
+		Event Player.k_2 = Event Player._stack[Count Of(Event Player._stack) - 1];
+		Event Player._stack = Array Slice(Event Player._stack, 0, Count Of(Event Player._stack) - 1);
+		Event Player.pslow_ret = Event Player.k_2 + Event Player.pslow_ret;
+	}
+}
