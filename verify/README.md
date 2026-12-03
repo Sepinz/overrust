@@ -19,7 +19,7 @@ know anything about the Workshop.
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
-| `events.ow` | Event checks T1 to T17, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Run on 2026-12-01 with an Interact start: 12 rows passed, and the simulator or the row changed for the other four (T3, T5, T9, T14); see [Event checks](#event-checks-eventsow). |
+| `events.ow` | Event checks T1 to T18, from `events.ovr`: what `overrust test`'s world assumes about damage, healing, death credit, bots joining and leaving, buttons, heroes and scores. Run on 2026-12-01 with an Interact start: 12 rows passed, and the simulator or the row changed for the other four (T3, T5, T9, T14); see [Event checks](#event-checks-eventsow). |
 | `events-observed.txt` | What the game showed for `events.ow`. |
 | `calls.ow` | Call checks C1 to C6, from `calls.ovr` (v0.3): what subroutine parameters, results and recursion assume. All passed on 2026-12-01, and C6 reached 1,001 levels; see [Call checks](#call-checks-callsow). |
 | `calls-observed.txt` | What the game showed for `calls.ow`. |
@@ -503,6 +503,7 @@ it relies on it; its grey detail line shows what the game did.
 | T15 | damage beyond the health left reports the health left as Event Damage |
 | T16 | healing a player at full health fires no healing event |
 | T17 | the same two damages run a rule with no `Wait` twice |
+| T18 | right after `Create Dummy Bot`, Last Created Entity is the new bot (`world.bot-entity`; a FAIL keeps bots out of the profiling set and turns the bot world's handle back into a stand-in) |
 
 ## Alpha checks (`alpha.ow`)
 

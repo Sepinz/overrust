@@ -65,6 +65,10 @@ pub(crate) struct Script {
     pub delivering: Vec<Fired>,
     /// Players added this tick, whose rule instances are still to be made.
     pub joined: Vec<u8>,
+    /// The bot the last `Create Dummy Bot` made, with the count of
+    /// `Last Created Entity` creations it is: while no other creation
+    /// follows, `Last Created Entity` is that bot (`world.bot-entity`).
+    pub last_bot: Option<(u32, u8)>,
     /// Per player: has left the match (a destroyed bot).
     pub gone: Vec<bool>,
     pub bot: Vec<bool>,
@@ -474,6 +478,8 @@ where
         s.held.push(0);
         s.score.push(0.0);
         s.joined.push(k as u8);
+        // The creation is counted after this action (`entities::Live`).
+        s.last_bot = Some((self.live.made(0) + 1, k as u8));
         if self.script.on {
             self.fire("player_joined_match", k, None, 0.0);
         } else {

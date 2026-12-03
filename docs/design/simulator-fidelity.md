@@ -302,12 +302,27 @@ Done so far:
   the destroy actions remove it (`world.bot-behaviour`, assumed: a bot
   stands still and takes part only in the synthetic events). Named
   only: not in `all` nor in the default profiling set, so no default
-  output moves. Whether it joins the profiling set is the compiler
-  line's decision once what bots do in game is measured.
+  output moves.
+* **Open: bots in the default profiling set.** Decided no on 2026-12-03
+  (compiler line). Measured with bots added to the set
+  (evidence/s4-bots2): default goal +3 elements on 6 of 420 inputs,
+  `--goal speed` +3 to +33 on 18, no W06xx change; run work differs in
+  28 of 92 programs (79.4% in total). That gain rests on profiles only
+  the bot world justifies, most of the work difference is an oracle
+  stand-in loop spinning differently (57.m.ovr's ray casts), and the
+  world rests on `world.bot-behaviour` (assumed) and
+  `world.bot-entity` (unknown). Bots stay opt-in (`--scenario bots`).
+  Revisit, with the same comparison, when S5 movement gives bots
+  something real to do or events.ow row T18 confirms Last Created
+  Entity after Create Dummy Bot.
 * In the standard worlds `Is Dummy Bot` is false for every player: they
   ignore `Create Dummy Bot`, so no player in them is a bot. It was an
   oracle stand-in, which made programs that test for bots run as if
-  some players were (57.m.ovr: 909k work units a second against 16k).
+  some players were.
+* Where bots exist (the bot world and `overrust test`'s), `Last Created
+  Entity` after `Create Dummy Bot` is the new bot, as the corpus's
+  programs assume (`world.bot-entity`, unknown; events.ow row T18
+  checks it). In the standard worlds it stays a handle.
 
 ### S5. Movement and space
 
