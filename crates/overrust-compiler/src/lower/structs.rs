@@ -51,6 +51,9 @@ pub struct StructDef {
     /// Functions of its `impl` blocks, by name.
     pub methods: Vec<(Sym, usize)>,
     layout: Layout,
+    /// `#[packed]`: a variable of this type keeps its leaves in one array
+    /// variable (Phase II A5).
+    pub packed: bool,
 }
 
 /// A `global` or `player` variable of a struct type.
@@ -59,8 +62,10 @@ pub struct StructVar {
     /// The struct type, or an array of it.
     pub ty: Type,
     pub global: bool,
-    /// One Workshop variable per leaf.
+    /// One Workshop variable per leaf; for a packed variable, the one
+    /// variable that holds every leaf, leaf `k` at index `k`.
     pub leaves: Vec<VarIdx>,
+    pub packed: bool,
     pub span: Span,
 }
 
@@ -140,6 +145,7 @@ impl<'a> Lowerer<'a> {
                 leaves: Vec::new(),
                 methods: Vec::new(),
                 layout: Layout::Pending,
+                packed: item.attr(self.sym.packed).is_some(),
             });
             self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
         }
@@ -338,8 +344,18 @@ impl<'a> Lowerer<'a> {
                     d.ty.as_ref().map_or(d.name.span, |t| t.span),
                 );
             }
+            // `--experimental packed-structs` packs every struct variable
+            // (not locals, which share variables anyway).
+            let packed = ty.depth == 0
+                && (self.packed_all || self.struct_of(ty).is_some_and(|sd| sd.packed));
+            // A packed variable: one Workshop variable for every leaf.
+            let paths = if packed {
+                vec![(Vec::new(), Type::ANY.array())]
+            } else {
+                self.leaf_paths(ty)
+            };
             let mut leaves = Vec::new();
-            for (k, (path, lt)) in self.leaf_paths(ty).into_iter().enumerate() {
+            for (k, (path, lt)) in paths.into_iter().enumerate() {
                 let (used, next) = if global {
                     (&mut *used_g, &mut next_g)
                 } else {
@@ -399,6 +415,7 @@ impl<'a> Lowerer<'a> {
                 ty,
                 global,
                 leaves,
+                packed,
                 span: d.name.span,
             });
             self.declare(
@@ -963,6 +980,24 @@ impl<'a> Lowerer<'a> {
         let ty = sv.ty;
         let idxs = sv.leaves.clone();
         let tys = self.leaf_types(ty);
+        if sv.packed {
+            // Leaf `k` is element `k` of the one variable.
+            let v = idxs[0];
+            let leaves = (tys.into_iter().enumerate())
+                .map(|(k, t)| {
+                    let i = self.b.num(k as f64);
+                    Leaf::P(Place {
+                        base: match p {
+                            None => PlaceBase::Global(v),
+                            Some(p) => PlaceBase::Player(p, v),
+                        },
+                        index: Some(i),
+                        ty: t,
+                    })
+                })
+                .collect();
+            return (ty, leaves);
+        }
         let leaves = idxs
             .iter()
             .zip(tys)
@@ -1465,7 +1500,68 @@ impl<'a> Lowerer<'a> {
         let mut held: Vec<Option<Leaf>> = leaves.into_iter().map(Some).collect();
         self.settle_leaves(&mut m, &mut held);
         let leaves: Vec<Leaf> = held.into_iter().flatten().collect();
+        // A whole packed variable: one write instead of one per leaf.
+        if let Some(to) = self.packed_whole(&places)
+            && leaves.len() == places.len()
+        {
+            let value = match self.packed_whole_leaves(&leaves) {
+                Some(from) => self.leaf_read(&Leaf::P(from)),
+                None => {
+                    let reads: Vec<ExprId> = leaves.iter().map(|l| self.leaf_read(l)).collect();
+                    self.b.value(self.sp.array, &reads)
+                }
+            };
+            let t = Type::ANY.array();
+            self.assign_place(AssignOp::Set, &to, value, t, span, span);
+            return;
+        }
         self.store_leaves(&places, &leaves, span);
+    }
+
+    /// When `places` are every leaf of one packed struct variable, in
+    /// order (leaf `k` at index `k`), that variable as a place.
+    fn packed_whole(&self, places: &[Place]) -> Option<Place> {
+        let first = places.first()?;
+        let n = match first.base {
+            PlaceBase::Global(v) | PlaceBase::Player(_, v) => {
+                let global = matches!(first.base, PlaceBase::Global(_));
+                let sv = (self.struct_vars.iter())
+                    .find(|sv| sv.packed && sv.global == global && sv.leaves[0] == v)?;
+                self.leaf_types(sv.ty).len()
+            }
+            PlaceBase::Local(id) => *self.packed_locals.get(&id)?,
+        };
+        if n != places.len() {
+            return None;
+        }
+        for (k, p) in places.iter().enumerate() {
+            let same = match (&p.base, &first.base) {
+                (PlaceBase::Global(a), PlaceBase::Global(b)) => a == b,
+                (PlaceBase::Player(pa, a), PlaceBase::Player(pb, b)) => a == b && pa == pb,
+                (PlaceBase::Local(a), PlaceBase::Local(b)) => a == b,
+                _ => false,
+            };
+            let at = p.index.map(|i| self.b.get(i));
+            if !same || !matches!(at, Some(Expr::Num(n)) if *n == k as f64) {
+                return None;
+            }
+        }
+        Some(Place {
+            base: first.base,
+            index: None,
+            ty: Type::ANY.array(),
+        })
+    }
+
+    /// [`Self::packed_whole`] for the leaves of a value.
+    fn packed_whole_leaves(&self, leaves: &[Leaf]) -> Option<Place> {
+        let places: Vec<Place> = (leaves.iter())
+            .map(|l| match l {
+                Leaf::P(p) => Some(*p),
+                Leaf::V(..) => None,
+            })
+            .collect::<Option<_>>()?;
+        self.packed_whole(&places)
     }
 
     /// `let name = value` for a struct value: a local per leaf, none for a
@@ -1481,6 +1577,10 @@ impl<'a> Lowerer<'a> {
             self.check_assign(d, t, self.span_of(init));
         }
         let ty = declared.unwrap_or(t);
+        if ty.depth == 0 && self.struct_of(ty).is_some_and(|sd| sd.packed) {
+            self.let_packed(name, ty, leaves);
+            return;
+        }
         let writes = self.struct_writes(name.sym);
         let paths = self.leaf_paths(ty);
         let mut out = Vec::with_capacity(leaves.len());
@@ -1519,6 +1619,28 @@ impl<'a> Lowerer<'a> {
         self.bind_at(name, Binding::Agg(a), false);
     }
 
+    /// `let name = value` for a packed struct (A5): one local holding every
+    /// leaf, written whole (`p = Array(...)`), leaf `k` at index `k`.
+    fn let_packed(&mut self, name: Ident, ty: Type, leaves: Vec<Leaf>) {
+        let reads: Vec<ExprId> = leaves.iter().map(|l| self.leaf_read(l)).collect();
+        let arr = self.b.value(self.sp.array, &reads);
+        let id = self.new_local(name.sym, Type::ANY.array());
+        self.write_local(id, arr);
+        self.packed_locals.insert(id, leaves.len());
+        let out = (self.leaf_types(ty).into_iter().enumerate())
+            .map(|(k, lt)| {
+                let i = self.b.num(k as f64);
+                Leaf::P(Place {
+                    base: PlaceBase::Local(id),
+                    index: Some(i),
+                    ty: lt,
+                })
+            })
+            .collect();
+        let a = self.new_agg(ty, out, false);
+        self.bind_at(name, Binding::Agg(a), false);
+    }
+
     /// The initialiser of a struct-typed `global`/`player` variable:
     /// stores its leaves, skipping zeros (variables start at 0). True if
     /// it stored any.
@@ -1535,6 +1657,10 @@ impl<'a> Lowerer<'a> {
             return false;
         }
         let exprs: Vec<ExprId> = vals.iter().map(|l| self.leaf_read(l)).collect();
+        if self.struct_vars[k as usize].packed {
+            self.write_packed_whole(k, p, exprs, span);
+            return true;
+        }
         let mut any = false;
         for ((pl, e), l) in places.iter().zip(exprs).zip(&vals) {
             if matches!(self.b.get(e), Expr::Num(n) if *n == 0.0) {
@@ -1545,6 +1671,45 @@ impl<'a> Lowerer<'a> {
             any = true;
         }
         any
+    }
+
+    /// Writes every leaf of packed struct variable `k` (of player `p`) in
+    /// one action: `v = Array(e0, ..., en)`. A packed variable is always
+    /// written whole first, so that later field writes are in range.
+    pub(crate) fn write_packed_whole(
+        &mut self,
+        k: u16,
+        p: Option<ExprId>,
+        exprs: Vec<ExprId>,
+        span: Span,
+    ) {
+        let v = self.struct_vars[k as usize].leaves[0];
+        let arr = self.b.value(self.sp.array, &exprs);
+        let place = Place {
+            base: match p {
+                None => PlaceBase::Global(v),
+                Some(p) => PlaceBase::Player(p, v),
+            },
+            index: None,
+            ty: Type::ANY.array(),
+        };
+        self.assign_place(AssignOp::Set, &place, arr, Type::ANY.array(), span, span);
+    }
+
+    /// The first write of a packed struct variable declared without an
+    /// initialiser: every leaf 0 (`v = Array(0, ..., 0)`), so that it is an
+    /// array of the right length before any field is read or written.
+    pub(crate) fn init_packed_zero(&mut self, k: u16) -> bool {
+        let sv = &self.struct_vars[k as usize];
+        if !sv.packed {
+            return false;
+        }
+        let (ty, global, span) = (sv.ty, sv.global, sv.span);
+        let p = (!global).then(|| self.b.value0(self.sp.event_player));
+        let n = self.leaf_types(ty).len();
+        let zeros: Vec<ExprId> = (0..n).map(|_| self.b.num(0.0)).collect();
+        self.write_packed_whole(k, p, zeros, span);
+        true
     }
 
     pub(crate) fn new_agg(&mut self, ty: Type, leaves: Vec<Leaf>, readonly: bool) -> u32 {

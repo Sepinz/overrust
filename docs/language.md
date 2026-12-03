@@ -307,6 +307,35 @@ players, arrays, other structs, and any other type.
   action, shown in a message, or used as an `Any` (E0333): use its
   fields. A struct cannot contain itself (E0334), and `#[index]` cannot
   place a struct variable (E0336).
+* **Packed structs (experimental).** `#[packed]` on a struct keeps each
+  `global`, `player` and `let` variable of that type in one array
+  variable instead of one variable per field:
+
+  ```
+  #[packed]
+  struct Zone { x: Number, y: Number, r: Number }
+  global z: Zone = Zone { x: 1, y: 0, r: 3 };
+  ```
+
+  compiles to `Global.z = Array(1, 0, 3)` at start. A field read is
+  `Global.z[2]` (a `Value In Array`) and a field write
+  `Global.z[2] = ...` (a `Set Variable At Index`). Assigning a whole
+  struct is one action (`Global.w = Global.z`). `==` still compares field
+  by field, because comparing two arrays is not checked in game.
+
+  Every packed variable is written whole before anything else, with
+  zeros for a variable declared without a value, so field writes are
+  always within the array. A rule that reads one before the
+  initialisation rule has run reads `Value In Array` of 0, which is
+  not yet checked in game (arrays R6).
+
+  It saves Workshop variables (one per struct variable) and costs
+  elements (each field access is an indexed read or write). The server
+  cost of indexed reads and writes is not measured yet. Arrays of
+  structs, parameters and results keep one variable per field. A packed
+  local is an array, so one live across a recursive call is refused
+  (E0464). `--experimental packed-structs` packs every struct `global`
+  and `player` variable (not locals), as if each struct were `#[packed]`.
 
 `#[test]` functions are tests: no build emits them, and `overrust test`
 runs them in the simulator. In them, `assert(condition)` and
