@@ -245,7 +245,10 @@ counter live across a recursive call in the loop is now E0464
   rule conditions per second, skirmish / full): King of the Hill 8,292 →
   7,789 / 17,829 → 17,324; the 1,000-rule workload 454,982 → 446,482 /
   1,168,521 → 1,160,021. Most hand-written rules already put a cheap
-  condition first; the gain is small but free.
+  condition first; the gain is small but free. Since Phase II S3 its
+  profiles count only the checks the game makes (the strict on-change
+  model, check A19s), which changes its decision for 127 of about 3,650
+  reordered rules ([qualification](qualification/phase2-condition-order-strict.md)).
 * Promoted to defaults on 2026-11-29, after checks A9 and A12 passed in
   game: `!is_alive(p)` → `Is Dead(p)` (and back), and `len(all_players(t))`
   with its living, dead and hero forms → `Number Of Players(t)` and the
