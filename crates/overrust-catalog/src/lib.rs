@@ -5,6 +5,7 @@
 //! the embedded text). See `catalog/FORMAT.md` for the file format.
 
 mod parse;
+pub mod probe;
 mod ty;
 
 pub use parse::{CatalogError, parse_catalog};

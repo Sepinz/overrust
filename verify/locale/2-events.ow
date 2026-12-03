@@ -1,0 +1,244 @@
+variables
+{
+	global:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+		12: out
+
+	player:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+}
+
+subroutines
+{
+	0: p0
+}
+
+rule("ev:ongoing_global")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:ongoing_each_player")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_earned_elimination")
+{
+	event
+	{
+		Player Earned Elimination;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_dealt_final_blow")
+{
+	event
+	{
+		Player Dealt Final Blow;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_dealt_damage")
+{
+	event
+	{
+		Player Dealt Damage;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_took_damage")
+{
+	event
+	{
+		Player Took Damage;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_died")
+{
+	event
+	{
+		Player Died;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_dealt_healing")
+{
+	event
+	{
+		Player Dealt Healing;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_received_healing")
+{
+	event
+	{
+		Player Received Healing;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_joined_match")
+{
+	event
+	{
+		Player Joined Match;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_left_match")
+{
+	event
+	{
+		Player Left Match;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_dealt_knockback")
+{
+	event
+	{
+		Player Dealt Knockback;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:player_received_knockback")
+{
+	event
+	{
+		Player Received Knockback;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+
+rule("ev:subroutine")
+{
+	event
+	{
+		Subroutine;
+		p0;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+	}
+}
+

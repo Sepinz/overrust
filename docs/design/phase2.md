@@ -180,6 +180,12 @@ spilled frames (the format is proposed before it is built).
    `catalog/locales/<lang>.tsv`, our own data. The same sitting reads
    the game-string list, `Texture` names, settings keys and how each
    language writes numbers.
+
+   _Status (2026-12-03):_ the pastes and the aligner are done
+   (`verify/locale/`, the `locale_probe` and `locale_align` examples;
+   [qualification](../qualification/phase2-C1.md)). The tables wait for
+   the sitting. Settings keys and `Texture` names are not in the pastes
+   yet: the catalog does not list them.
 2. **Writing**: `--workshop-language <lang>` on `compile`, the language
    server and the playground, with every keyword, name and setting from
    the tables, and the infix forms where a language's names clash

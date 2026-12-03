@@ -1,0 +1,2158 @@
+settings
+{
+	extensions
+	{
+		Beam Effects
+		Beam Sounds
+		Buff Status Effects
+		Buff and Debuff Sounds
+		Debuff Status Effects
+		Energy Explosion Effects
+		Explosion Sounds
+		Kinetic Explosion Effects
+	}
+}
+
+variables
+{
+	global:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+		12: out
+
+	player:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+}
+
+subroutines
+{
+	0: p0
+}
+
+rule("c:Effect:OrisaAmplifierSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Orisa Amplifier Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:OrisaHaltTendrilSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Orisa Halt Tendril Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:MercyBoostBeamSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Mercy Boost Beam Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:MercyHealBeamSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Mercy Heal Beam Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:JunkratTrapChainSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Junkrat Trap Chain Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:EchoFocusingBeamSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Echo Focusing Beam Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:MoiraGraspConnectedSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Moira Grasp Connected Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:MoiraOrbDamageSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Moira Orb Damage Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:MoiraOrbHealSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Moira Orb Heal Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:MoiraCoalescenceSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Moira Coalescence Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:ZaryaParticleBeamSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Zarya Particle Beam Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:OmnicSlicerBeamSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Omnic Slicer Beam Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WinstonTeslaCannonSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Winston Tesla Cannon Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:SymmetraProjectorSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Symmetra Projector Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:AnaNanoBoostedSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Ana Nano Boosted Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:BaptisteImmortalityFieldProtectedSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Baptiste Immortality Field Protected Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:EchoCloningSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Echo Cloning Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:LucioSoundBarrierProtectedSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Lúcio Sound Barrier Protected Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:MeiFrozenSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Mei Frozen Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:MercyDamageBoostedSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Mercy Damage Boosted Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:SigmaGraviticFluxTargetSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sigma Gravitic Flux Target Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:SombraHackingSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sombra Hacking Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:SombraHackedSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sombra Hacked Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:TorbjornOverloadingSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Torbjörn Overloading Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WidowmakerVenomMineTargetSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Widowmaker Venom Mine Target Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WinstonTeslaCannonTargetSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Winston Tesla Cannon Target Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WinstonPrimalRageSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Winston Primal Rage Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WreckingBallAdaptiveShieldTargetSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Wrecking Ball Adaptive Shield Target Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WreckingBallPiledriverFireSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Wrecking Ball Piledriver Fire Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:ZenyattaOrbOfDiscordTargetSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Zenyatta Orb Of Discord Target Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:HealTargetActiveEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Heal Target Active Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:HealTargetEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Heal Target Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:AnaBioticGrenadeIncreasedHealingEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Ana Biotic Grenade Increased Healing Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:AnaNanoBoostedEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Ana Nano Boosted Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:BaptisteImmortalityFieldProtectedEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Baptiste Immortality Field Protected Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:EchoCloningEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Echo Cloning Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:LucioSoundBarrierProtectedEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Lúcio Sound Barrier Protected Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:MercyDamageBoostedEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Mercy Damage Boosted Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:ReaperWraithFormEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Reaper Wraith Form Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:Soldier76SprintingEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Soldier: 76 Sprinting Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:TorbjornOverloadingEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Torbjörn Overloading Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WinstonPrimalRageEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Winston Primal Rage Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WreckingBallAdaptiveShieldTargetEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Wrecking Ball Adaptive Shield Target Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WreckingBallPiledriverFireEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Wrecking Ball Piledriver Fire Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:AnaBioticGrenadeNoHealingEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Ana Biotic Grenade No Healing Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:AnaSleepingEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Ana Sleeping Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:AsheDynamiteBurningParticleEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Ashe Dynamite Burning Particle Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:AsheDynamiteBurningMaterialEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Ashe Dynamite Burning Material Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:CassidyFlashbangStunnedEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Cassidy Flashbang Stunned Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:MeiFrozenEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Mei Frozen Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:SigmaGraviticFluxTargetEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sigma Gravitic Flux Target Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:SombraHackedLoopingEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Sombra Hacked Looping Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WidowmakerVenomMineTargetEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Widowmaker Venom Mine Target Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:WinstonTeslaCannonTargetEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Winston Tesla Cannon Target Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:Effect:ZenyattaOrbOfDiscordTargetEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Effect(Global.p0, Zenyatta Orb Of Discord Target Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:BrigitteFlailChainBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Brigitte Flail Chain Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:EchoFocusingBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Echo Focusing Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:JunkratTrapChainBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Junkrat Trap Chain Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:MercyHealBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Mercy Heal Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:MercyBoostBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Mercy Boost Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:MoiraOrbHealBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Moira Orb Heal Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:MoiraOrbDamageBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Moira Orb Damage Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:MoiraGraspConnectedBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Moira Grasp Connected Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:MoiraCoalescenceBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Moira Coalescence Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:OrisaHaltTendrilBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Orisa Halt Tendril Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:OrisaAmplifierBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Orisa Amplifier Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:SymmetraProjectorBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Symmetra Projector Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:SymmetraTurretBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Symmetra Turret Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:TorbjornTurretSightBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Torbjörn Turret Sight Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:WinstonTeslaCannonBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Winston Tesla Cannon Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:ZaryaParticleBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Zarya Particle Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:BeamEffect:OmnicSlicerBeam")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Beam Effect(Global.p0, Omnic Slicer Beam, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+	}
+}
+
+rule("c:PlayEffect:AnaBioticGrenadeIncreasedHealingSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Ana Biotic Grenade Increased Healing Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:AnaBioticGrenadeNoHealingSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Ana Biotic Grenade No Healing Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:AnaSleepingSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Ana Sleeping Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:ReaperWraithFormSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Reaper Wraith Form Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraTranslocatingSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra Translocating Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:Soldier76SprintStartSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Soldier: 76 Sprint Start Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:HealTargetActiveEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Heal Target Active Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraTranslocatingMaterialEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra Translocating Material Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:CassidyFlashbangStunnedEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Cassidy Flashbang Stunned Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraHackedStartingEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra Hacked Starting Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BrigitteRepairPackImpactEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Brigitte Repair Pack Impact Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BrigitteRepairPackArmorEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Brigitte Repair Pack Armor Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BrigitteWhipShotHealAreaEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Brigitte Whip Shot Heal Area Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DvaMicroMissilesExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, DVa Micro Missiles Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DvaSelfDestructExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, DVa Self Destruct Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:EchoStickyBombExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Echo Sticky Bomb Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:HanzoSonicArrowInitialPulseEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Hanzo Sonic Arrow Initial Pulse Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:LucioSoundBarrierCastEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Lúcio Sound Barrier Cast Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:MoiraFadeDisappearEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Moira Fade Disappear Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:MoiraFadeReappearEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Moira Fade Reappear Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:OrisaHaltImplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Orisa Halt Implosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SigmaHypersphereImplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sigma Hypersphere Implosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraLogoEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra Logo Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraTranslocatorDisappearEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra Translocator Disappear Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraTranslocatorReappearEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra Translocator Reappear Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraEmpExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra EMP Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SymmetraTeleporterReappearEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Symmetra Teleporter Reappear Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:TracerRecallDisappearEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Tracer Recall Disappear Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:TracerRecallReappearEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Tracer Recall Reappear Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:ZaryaParticleCannonExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Zarya Particle Cannon Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:AnaBioticGrenadeExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Ana Biotic Grenade Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:AsheDynamiteExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Ashe Dynamite Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BaptisteBioticLauncherExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Baptiste Biotic Launcher Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BastionTankCannonExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Bastion Tank Cannon Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BrigitteWhipShotHealAreaSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Brigitte Whip Shot Heal Area Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BrigitteRepairPackImpactSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Brigitte Repair Pack Impact Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BrigitteRepairPackArmorSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Brigitte Repair Pack Armor Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DvaMicroMissilesExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, DVa Micro Missiles Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DvaSelfDestructExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, DVa Self Destruct Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DoomfistRisingUppercutLeapSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Doomfist Rising Uppercut Leap Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DoomfistRisingUppercutImpactSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Doomfist Rising Uppercut Impact Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DoomfistMeteorStrikeImpactSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Doomfist Meteor Strike Impact Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:EchoStickyBombExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Echo Sticky Bomb Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:JunkratFragLauncherExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Junkrat Frag Launcher Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:JunkratConcussionMineExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Junkrat Concussion Mine Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:JunkratRipTireExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Junkrat RIP Tire Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:HanzoSonicArrowInitialPulseSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Hanzo Sonic Arrow Initial Pulse Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:LucioSoundBarrierCastSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Lúcio Sound Barrier Cast Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:CassidyFlashbangExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Cassidy Flashbang Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:MoiraFadeDisappearSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Moira Fade Disappear Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:MoiraFadeReappearSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Moira Fade Reappear Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:OrisaHaltImplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Orisa Halt Implosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:PharahRocketLauncherExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Pharah Rocket Launcher Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:PharahConcussiveBlastSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Pharah Concussive Blast Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:PharahBarrageExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Pharah Barrage Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:ReinhardtFireStrikeTargetImpactSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Reinhardt Fire Strike Target Impact Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SigmaHypersphereImplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sigma Hypersphere Implosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SigmaAccretionImpactSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sigma Accretion Impact Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraLogoSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra Logo Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraTranslocatorDisappearSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra Translocator Disappear Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraTranslocatorReappearSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra Translocator Reappear Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SombraEmpExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sombra EMP Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SymmetraTeleporterReappearSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Symmetra Teleporter Reappear Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:TracerRecallDisappearSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Tracer Recall Disappear Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:TracerRecallReappearSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Tracer Recall Reappear Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:WidowmakerVenomMineExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Widowmaker Venom Mine Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:WinstonJumpPackLandingSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Winston Jump Pack Landing Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:WreckingBallPiledriverImpactSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Wrecking Ball Piledriver Impact Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:WreckingBallMinefieldExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Wrecking Ball Minefield Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:ZaryaParticleCannonExplosionSound")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Zarya Particle Cannon Explosion Sound, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:AnaBioticGrenadeExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Ana Biotic Grenade Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:AsheDynamiteExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Ashe Dynamite Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BaptisteBioticLauncherExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Baptiste Biotic Launcher Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:BastionTankCannonExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Bastion Tank Cannon Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DoomfistRisingUppercutLeapEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Doomfist Rising Uppercut Leap Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DoomfistRisingUppercutImpactEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Doomfist Rising Uppercut Impact Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:DoomfistMeteorStrikeImpactEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Doomfist Meteor Strike Impact Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:JunkratFragLauncherExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Junkrat Frag Launcher Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:JunkratConcussionMineExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Junkrat Concussion Mine Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:JunkratRipTireExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Junkrat RIP Tire Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:CassidyFlashbangExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Cassidy Flashbang Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:PharahRocketLauncherExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Pharah Rocket Launcher Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:PharahConcussiveBlastEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Pharah Concussive Blast Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:PharahBarrageExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Pharah Barrage Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:ReinhardtFireStrikeTargetImpactEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Reinhardt Fire Strike Target Impact Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:SigmaAccretionImpactEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Sigma Accretion Impact Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:WidowmakerVenomMineExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Widowmaker Venom Mine Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:WinstonJumpPackLandingEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Winston Jump Pack Landing Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:WreckingBallPiledriverImpactEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Wrecking Ball Piledriver Impact Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:PlayEffect:WreckingBallMinefieldExplosionEffect")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Play Effect(Global.p0, Wrecking Ball Minefield Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+

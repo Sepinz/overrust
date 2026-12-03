@@ -1,0 +1,49 @@
+# Locale probes (Phase II C1)
+
+These pastes hold every element OverRust's catalog knows: each action,
+value, constant and event, one per rule. Pasted in an English client and
+copied back out in another text language, they show how that language
+writes each element. Rule names are the author's text and are never
+translated, so `rule("a:wait")` in the copy is still the action `wait`,
+whatever the game calls it there.
+
+| File | Rules | What it holds |
+|---|---|---|
+| `1-syntax.ow` | `k:*` | the blocks (`variables`, `subroutines`, `event`, `conditions`, `actions`), comparisons, `True`, `False`, `Null`, numbers such as 12345.678 and -0.25, `+=` and the other compound assignments, a comment, a `disabled` rule |
+| `2-events.ow` | `ev:*` | every event |
+| `3-actions.ow` | `a:*` | every action; control flow inside the block it needs |
+| `4-values.ow` | `v:*` | every value that does not read the event |
+| `5-event-values.ow` | `v:*` | `Event Player`, `Attacker`, `Event Damage` and the other values that read the event, in `Ongoing - Global` |
+| `6-constants.ow` | `c:*` | every constant (heroes, maps, modes, colors, buttons, game strings, effects, icons, ...) inside the first element that takes it; teams and slots in an event |
+| `7-extension-constants.ow` | `c:*` | the constants that need a Workshop Extension, with a `settings` block turning those extensions on |
+
+Every argument that can be a variable is a distinct one (`Global.p0`,
+`Global.p1`, ...), so only element names change between languages.
+Together the pastes are about 6,000 elements: one mode holds them all.
+
+## Steps
+
+1. In an **English** client, create a custom game, open the Workshop and
+   paste the files in order, `1-syntax.ow` first. If one is refused, note
+   which one and go on with the rest: each file stands alone.
+2. Copy the whole mode back out once, still in English, and save it as
+   `observed/en-US.txt`. This checks that the game kept every rule and
+   shows how it writes them back (assignments, numbers, spacing).
+3. For each other text language: change the game's text language, open
+   the same custom game, copy it out, and save it as
+   `observed/<language>.txt` (`de-DE`, `fr-FR`, `ja-JP`, ...).
+
+The copies are the evidence. They are aligned with the catalog by rule
+name, which builds `catalog/locales/<language>.tsv`.
+
+## Rebuilding
+
+The pastes come from the catalog:
+
+```
+cargo run -p overrust-catalog --example locale_probe -- verify/locale
+```
+
+`crates/overrust-compiler/tests/locale_probes.rs` checks that they are
+what this writes, that each parses, that all of them fit in one mode, and
+that every element of the catalog has exactly one rule.

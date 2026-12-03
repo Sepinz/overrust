@@ -1,0 +1,83 @@
+variables
+{
+	global:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+		12: out
+
+	player:
+		0: p0
+		1: p1
+		2: p2
+		3: p3
+		4: p4
+		5: p5
+		6: p6
+		7: p7
+		8: p8
+		9: p9
+		10: p10
+		11: p11
+}
+
+subroutines
+{
+	0: p0
+}
+
+rule("k:syntax")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Global.p0 == True;
+		Global.p1 != False;
+		Global.p2 < 1.5;
+		Global.p3 <= -0.25;
+		Global.p4 > 1000000;
+		Global.p5 >= 0.001;
+		Event Player.p6 == Null;
+	}
+
+	actions
+	{
+		"k:comment"
+		Global.out = 12345.678;
+		Global.out += 1;
+		Global.out -= 2;
+		Global.out *= 3;
+		Global.out /= 4;
+		Event Player.p7 = Vector(1.5, -2.25, 3);
+		Global.p8[2] = 0.5;
+	}
+}
+
+disabled rule("k:disabled")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.out = 1;
+	}
+}
+
