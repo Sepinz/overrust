@@ -2,7 +2,7 @@
   "name": "overrust",
   "displayName": "OverRust",
   "description": "OverRust for the Overwatch Workshop: diagnostics, navigation, completion, formatting, a source-level debugger and one-command export to the game",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "publisher": "sepinz",
   "license": "MIT OR Apache-2.0",
   "repository": {

@@ -7,6 +7,10 @@ How it was checked:
 [qualification/v1.0.0-rc.1.md](qualification/v1.0.0-rc.1.md); what each
 version added: the reports in [qualification/](qualification/)._
 
+1.0.0-rc.2 (2026-12-03) fixes one miscompile of rc.1: a `for`
+counter live across a recursive call in the loop is now E0464
+([qualification/v1.0.0-rc.2.md](qualification/v1.0.0-rc.2.md)).
+
 ## Working
 
 * New in v0.7 (details in the [qualification report](qualification/v0.7.0.md)):
