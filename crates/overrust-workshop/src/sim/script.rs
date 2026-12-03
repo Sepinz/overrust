@@ -501,6 +501,7 @@ where
                 once: false,
                 spent: false,
                 filter: refilter.then_some(f),
+                last_cond: None,
                 thread: None,
             });
         }

@@ -1,0 +1,4 @@
+# What the game showed for schedule.ow, one row per line:
+#   STATUS | label | detail
+# (status PASS or FAIL; label as shown, e.g. `Q1  first tick: global, player, global rules run as listed`).
+# Empty until the first run (behaviour sitting 1).

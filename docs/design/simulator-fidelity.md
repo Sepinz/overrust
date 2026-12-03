@@ -190,6 +190,40 @@ pre-package outcome, byte for byte.
   safety net, recorded as `sched.action-cap`.
 * Restart-When-True waits in player-event rules (currently ignored).
 
+Done so far (2026-12-03, `p2s/uncertainty`):
+
+* Restart When True in a waiting player-event rule restarts it, as in an
+  ongoing rule (`sched.restart-event-rule`, unknown: the Workshop's
+  description names no rule kind, and no rule was checked in game).
+* Rule order is recorded only where it can matter: when a global rule
+  and a player rule use one variable in one tick, one of them writing it
+  (`sched.first-tick-order` in the first tick, which no longer flags every
+  program with both kinds of rule; `sched.order-mixed` after). Reads
+  commute and are not recorded.
+* A rule that starts, ends or restarts on a change of what its conditions
+  read, seen at once, is recorded when the game may see it late:
+  `cond.sampled` (contradicted: `Position Of` and ray casts outside
+  `Update Every Frame`, A20) and `cond.volatile` (unknown: time, random
+  values and the other values that change without an event). A rule
+  true at its first check is not recorded.
+* `verify/schedule.ow` (Q1 to Q3) asks the game for the order of global
+  and Each Player rules in the first tick and later (A23), and for
+  Restart When True in an event rule.
+
+* `Config::schedule` holds the alternatives: player rules before global
+  rules, and conditions on sampled or unmeasured values re-checked every
+  4 ticks at each instance's own phase (about the quarter of rises A20
+  saw; the game's re-check on a variable written meanwhile is not
+  modelled, so this errs late). `--fidelity strict` re-runs a test that
+  relies on `sched.order-mixed`, `cond.sampled` or `cond.volatile` under
+  the matching alternative: a changed verdict fails it, an unchanged one
+  settles that reliance. `sched.first-tick-order` is not settled this
+  way, since when the first player arrives is also unknown.
+
+Still to do: on-change conditions as the default work model (with the
+compiler line, since `cost` and the W06xx budgets read it), and the tick
+budget in place of the action count.
+
 ### S4. Players, bots, health and damage
 
 * **Hero data.** Per-hero health, armour and shields as a data table with

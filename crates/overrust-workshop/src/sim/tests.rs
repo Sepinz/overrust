@@ -681,3 +681,171 @@ fn the_first_tick_order_and_synthetic_events_are_reported() {
     ));
     assert_eq!(relied(&o), ["event.synthetic"]);
 }
+
+#[test]
+fn restart_when_true_restarts_a_waiting_event_rule() {
+    // Player 1 dies at 0.1 s while `a` is 1; the death rule waits 1 s. Its
+    // condition goes false at 0.3 s and true again at 0.5 s: the wait is
+    // cut and the actions start over, so `b` counts two starts and `c`
+    // one finish.
+    let o = run(&prog(
+        r#"rule("k") { event { Ongoing - Global; } actions {
+            Global.a = 1;
+            Wait(0.1, Ignore Condition);
+            Kill(Value In Array(All Players(All Teams), 1), Null);
+            Wait(0.2, Ignore Condition);
+            Global.a = 0;
+            Wait(0.2, Ignore Condition);
+            Global.a = 1;
+        } }
+        rule("d") { event { Player Died; All; All; } conditions { Global.a == 1; } actions {
+            Modify Global Variable(b, Add, 1);
+            Wait(1, Restart When True);
+            Modify Global Variable(c, Add, 1);
+        } }"#,
+    ));
+    assert_eq!(global(&o, "b"), "2");
+    assert_eq!(global(&o, "c"), "1");
+    assert!(
+        relies_on(&o, "sched.restart-event-rule"),
+        "{:?}",
+        relied(&o)
+    );
+}
+
+#[test]
+fn rule_order_is_reported_only_where_global_and_player_rules_share_a_variable() {
+    // Disjoint variables from the first tick on: no order to report.
+    let o = run(&prog(
+        r#"rule("g") { event { Ongoing - Global; } actions { Global.a = 1; } }
+        rule("p") { event { Ongoing - Each Player; All; All; } actions { Global.b = 1; } }"#,
+    ));
+    assert_eq!(relied(&o), Vec::<String>::new());
+    // Both read the same variable: reading commutes.
+    let o = run(&prog(
+        r#"rule("g") { event { Ongoing - Global; } actions { Global.b = Global.c; } }
+        rule("p") { event { Ongoing - Each Player; All; All; } actions { Event Player.p = Global.c; } }"#,
+    ));
+    assert_eq!(relied(&o), Vec::<String>::new());
+    // Later: the global rule writes what a player rule's condition reads,
+    // in the same tick.
+    let o = run(&prog(
+        r#"rule("g") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.a = 1;
+        } }
+        rule("p") { event { Ongoing - Each Player; All; All; } conditions { Global.a == 1; } actions {
+            Event Player.p = 1;
+        } }"#,
+    ));
+    assert_eq!(relied(&o), ["sched.order-mixed"]);
+    // A player rule writes another player's variable a global rule reads.
+    let o = run(&prog(
+        r#"rule("g") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.b = Value In Array(All Players(All Teams), 0).p;
+        } }
+        rule("p") { event { Ongoing - Each Player; All; All; } actions {
+            Wait(0.5, Ignore Condition);
+            Value In Array(All Players(All Teams), 0).p = Slot Of(Event Player);
+        } }"#,
+    ));
+    assert_eq!(relied(&o), ["sched.order-mixed"]);
+}
+
+#[test]
+fn a_rule_started_by_a_rise_the_game_samples_is_reported() {
+    let teleport = r#"rule("g") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Teleport(Value In Array(All Players(All Teams), 0), Vector(100, 0, 0));
+        } }"#;
+    let watcher = |cond: &str| {
+        format!(
+            r#"{teleport}
+            rule("p") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ {cond}; }} actions {{
+                Event Player.p = 1;
+            }} }}"#
+        )
+    };
+    // Rises on Position Of: the game saw 0.24 of them (check A20).
+    let o = run(&prog(&watcher(
+        "X Component Of(Position Of(Event Player)) > 50",
+    )));
+    assert_eq!(o.players[0][0].1.to_string(), "1");
+    assert_eq!(relied(&o), ["cond.sampled"]);
+    // True at the first check: seen when the rule is first checked.
+    let o = run(&prog(&watcher(
+        "X Component Of(Position Of(Event Player)) > -50",
+    )));
+    assert_eq!(relied(&o), Vec::<String>::new());
+    // Update Every Frame: the game saw 0.99 of the rises.
+    let o = run(&prog(&watcher(
+        "X Component Of(Update Every Frame(Position Of(Event Player))) > 50",
+    )));
+    assert_eq!(relied(&o), Vec::<String>::new());
+    // Other values that change without an event: not measured.
+    let o = run(&prog(
+        r#"rule("t") { event { Ongoing - Global; } conditions { Total Time Elapsed > 1; } actions {
+            Global.a = 1;
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "1");
+    assert_eq!(relied(&o), ["cond.volatile"]);
+}
+
+#[test]
+fn the_alternative_rule_order_runs_player_rules_first() {
+    let src = prog(
+        r#"rule("g") { event { Ongoing - Global; } actions { Global.b = Global.a; } }
+        rule("p") { event { Ongoing - Each Player; All; All; } actions { Global.a = 5; } }"#,
+    );
+    let o = run(&src);
+    assert_eq!(global(&o, "b"), "0");
+    let o = run_cfg(
+        &src,
+        &Config {
+            ticks: 200,
+            schedule: Schedule {
+                players_first: true,
+                ..Schedule::default()
+            },
+            ..Config::default()
+        },
+    );
+    assert_eq!(global(&o, "b"), "5");
+}
+
+#[test]
+fn late_sampling_misses_a_rise_shorter_than_its_period() {
+    // Every player is at x > 50 for one tick only.
+    let src = prog(
+        r#"rule("g") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Teleport(All Players(All Teams), Vector(100, 0, 0));
+            Wait(0.016, Ignore Condition);
+            Teleport(All Players(All Teams), Vector(0, 0, 0));
+        } }
+        rule("p") { event { Ongoing - Each Player; All; All; } conditions {
+            X Component Of(Position Of(Event Player)) > 50;
+        } actions {
+            Event Player.p = 1;
+        } }"#,
+    );
+    let saw = |o: &Outcome| {
+        o.players
+            .iter()
+            .filter(|v| v[0].1.to_string() == "1")
+            .count()
+    };
+    assert_eq!(saw(&run(&src)), 4);
+    let late = Config {
+        ticks: 200,
+        schedule: Schedule {
+            sample_every: LATE_SAMPLING_TICKS,
+            ..Schedule::default()
+        },
+        ..Config::default()
+    };
+    // Each instance is re-checked at its own phase: one in four sees it.
+    assert_eq!(saw(&run_cfg(&src, &late)), 1);
+}

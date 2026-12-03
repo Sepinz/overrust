@@ -15,7 +15,12 @@ commands report what each run rested on:
 
 `overrust test --fidelity strict` fails a test that passes only by
 relying on something contradicted or unknown. Measured and derived
-behaviour is not reported.
+behaviour is not reported. A test that relies on the rule order
+(`sched.order-mixed`) or on when a condition sees a sampled value
+(`cond.sampled`, `cond.volatile`) is run again under the
+alternative (player rules first; such conditions re-checked every
+4 ticks): it fails if its verdict changes, and that reliance no
+longer fails it if the verdict holds.
 
 ## Behaviours
 
@@ -37,7 +42,11 @@ behaviour is not reported.
 | `array.nested-cap` | unknown | an array of arrays holding more than 1,000 numbers in all was kept whole: only its rows count against the limit | the limit of 1,000 elements is measured for flat arrays (check L4); for arrays of arrays it is not |
 | `array.write-cap` | assumed | a write at index 65,536 or more stopped the run (the simulator's limit, not the game's) | appends keep 1,000 elements (check L4); what a write at a larger index does is not checked |
 | `sched.action-cap` | assumed | a tick stopped after the simulator's action limit | the game closes a server on work inside one tick, not on an action count (v0.9 load sittings) |
-| `sched.first-tick-order` | unknown | in the first tick, player rules ran after every global rule, in list order | check A23 pending: when the first player is present relative to global rules |
+| `sched.first-tick-order` | unknown | in the first tick, a global rule and a player rule used one variable, one writing it: player rules ran after every global rule, in list order | check A23 pending: when the first player is present relative to global rules |
+| `sched.order-mixed` | unknown | a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player | global rules run in list order (check E9); where player rules fall among them is not checked (A23 pending) |
+| `cond.sampled` | contradicted | a rule started, ended or restarted on a change of `Position Of` or a ray cast its conditions read, seen in the tick it happened | check A20: a condition on `Position Of` saw 0.24 of 330 rises, on a ray cast 0.20, with `Update Every Frame` 0.99 |
+| `cond.volatile` | unknown | a rule started, ended or restarted on a change of a value that changes without an event (time, random values, facing, health ...), seen in the tick it happened | checks A18 and A19 show conditions re-checked when a variable changes; how the game samples other values that change without an event is not checked |
+| `sched.restart-event-rule` | unknown | a waiting player-event rule whose conditions rose started its actions over, with the same event's values | the Workshop's description of Restart When True names no rule kind; not checked in game for any rule (inventory A25); behaviour sitting 1 asks for an event rule |
 | `event.synthetic` | assumed | a player event fired on the default world's random schedule | stand-in world: events on a pseudo-random schedule, not caused by players |
 | `event.synthetic-death` | assumed | a player died on the default world's random schedule | stand-in world |
 | `event.kill-death` | unknown | `Kill` fired `Player Died` | check A1: the death event from `Kill` has not fired in three runs (F6) |

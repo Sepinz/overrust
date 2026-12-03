@@ -145,6 +145,57 @@ impl Deps {
     }
 }
 
+/// How the game notices a change in what a rule's conditions read, for
+/// values that change without an event (check A20).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Sampling {
+    /// Variables, events and constants only: re-checked on every change
+    /// (checks A18, A19), as the simulator does.
+    #[default]
+    OnChange,
+    /// A value that may change at any time and whose sampling is not
+    /// measured (time, random values, facing, health ...).
+    Unmeasured,
+    /// `Position Of` or a ray cast outside `Update Every Frame`: the game
+    /// saw only 0.24 and 0.20 of their rises (check A20).
+    Sampled,
+}
+
+impl Sampling {
+    /// The worst sampling among a rule's conditions.
+    pub(crate) fn of(prog: &Program, ops: &[Op], conds: &[ExprId]) -> Sampling {
+        conds
+            .iter()
+            .map(|&c| sampling(prog, ops, c))
+            .max()
+            .unwrap_or_default()
+    }
+}
+
+fn sampling(prog: &Program, ops: &[Op], e: ExprId) -> Sampling {
+    let (v, args) = match prog.expr(e) {
+        Expr::Player(p, _) => return sampling(prog, ops, *p),
+        Expr::Value(v, args) => (*v, args),
+        _ => return Sampling::OnChange,
+    };
+    let op = ops[usize::from(v.0)];
+    let here = match catalog().value(v).ident {
+        // Checked every frame: the game saw 0.99 of the rises (A20).
+        "update_every_frame" => return Sampling::OnChange,
+        "ray_cast_hit_position" | "ray_cast_hit_normal" | "ray_cast_hit_player" => {
+            Sampling::Sampled
+        }
+        _ if matches!(op, Op::PositionOf) => Sampling::Sampled,
+        _ if !matches!(op, Op::GlobalVar | Op::PlayerVar) && kind(op, v) == Kind::Volatile => {
+            Sampling::Unmeasured
+        }
+        _ => Sampling::OnChange,
+    };
+    args.iter()
+        .map(|&a| sampling(prog, ops, a))
+        .fold(here, Sampling::max)
+}
+
 /// Stamps of the last write and the last change of a variable.
 type Stamps = [u64; 2];
 
