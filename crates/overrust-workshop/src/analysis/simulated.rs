@@ -108,7 +108,7 @@ fn stops(cx: &Ctx<'_>, sc: &Scenario, o: &Outcome, out: &mut Vec<Finding>) {
                 seconds(tick)
             ),
         )
-        .note("the game closes a server on the work of one tick; the simulator's budget of 100,000 units (an action 1, a value 0.25) is provisional, not fitted")
+        .note("the game can close a server whose ticks do too much work; the simulator's budget of 100,000 units (an action 1, a value 0.25) is provisional, not fitted")
         .help("wait inside the loop, or spread the work over ticks"),
         Stop::CallDepth { tick } => Finding::new(
             "W0653",
