@@ -9,6 +9,9 @@
 //! resurrecting and respawning restore it (and cancel the pending
 //! respawn), teleporting moves the player to a position or to another
 //! player, `Set Player Health` sets health within the pool.
+//! In every world, `Damage`, `Heal` and `Kill` with a source fire the
+//! events the game showed (rows T1 to T6 of `verify/events.ovr`), with
+//! what they dealt, beside the world's synthetic events.
 //! What the game does beyond that (armour, damage modifiers, statuses,
 //! movement) is not modelled; values that depend on it stay oracles.
 
@@ -138,11 +141,7 @@ where
         };
         let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
         // The player the action credits (damager, healer, killer).
-        let by = if self.script.on {
-            self.source(&arg(1))
-        } else {
-            None
-        };
+        let by = self.source(&arg(1));
         if act == Act::SetHealth {
             self.rely(super::fidelity::SET_HEALTH.dep());
         }
@@ -240,7 +239,7 @@ where
                 | Act::HealingDealt
                 | Act::HealingReceived => {}
             }
-            if self.script.on {
+            {
                 let pl = &self.world[p];
                 let (after, alive) = (pl.health, pl.alive);
                 match act {

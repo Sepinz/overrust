@@ -812,9 +812,7 @@ where
             sim.tick_values = 0;
             let c = &sim.cost;
             sim.tick_start = (c.condition_checks, c.condition_values, c.work);
-            if sim.script.on {
-                sim.script.next_delivery();
-            }
+            sim.script.next_delivery();
             sim.world_deaths();
             sim.step_chases();
             // List order, or (the alternative) player rules first.
@@ -1125,6 +1123,18 @@ where
             "player_left_match",
         ]
         .map(|e| self.cat.event_by_ident(e));
+        // The events `Damage`, `Heal` and `Kill` fire (world.rs), in every
+        // world: they follow the measured rows T1 to T6 of `events.ovr`.
+        let by_action = [
+            "player_took_damage",
+            "player_dealt_damage",
+            "player_received_healing",
+            "player_dealt_healing",
+            "player_died",
+            "player_dealt_final_blow",
+            "player_earned_elimination",
+        ]
+        .map(|e| self.cat.event_by_ident(e));
         let mut out = Vec::new();
         for (i, r) in self.prog.rules.iter().enumerate() {
             if self.rule_code[i].is_none() {
@@ -1157,13 +1167,10 @@ where
                         continue;
                     }
                     let fires = (Some(*event) != each).then_some(u64::from(event.0) * 7919);
+                    let action_fired = by_action.contains(&Some(*event));
                     // With no events of its own, the world still has the
-                    // deaths actions cause.
-                    if fires.is_some()
-                        && self.event_period == 0
-                        && Some(*event) != rare[0]
-                        && !scripted
-                    {
+                    // events actions cause.
+                    if fires.is_some() && self.event_period == 0 && !action_fired && !scripted {
                         continue;
                     }
                     let f = self.filter(team, player);
@@ -1187,6 +1194,12 @@ where
                                 x.queued = Some(*event);
                                 x.died = false;
                                 x.once = false;
+                                if self.event_period == 0 || x.period == 0 {
+                                    x.fires = None;
+                                }
+                            } else if action_fired {
+                                // Actions fire it as well as the world.
+                                x.queued = Some(*event);
                                 if self.event_period == 0 || x.period == 0 {
                                     x.fires = None;
                                 }
