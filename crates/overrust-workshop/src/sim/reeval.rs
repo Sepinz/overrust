@@ -139,6 +139,23 @@ pub fn creation(id: ActionId) -> Option<Creation> {
     table().get(usize::from(id.0)).copied().flatten()
 }
 
+/// The parameters of creation action `id` that parts `bits` cover, in
+/// order, each once.
+pub(crate) fn params(id: ActionId, bits: u32) -> Vec<usize> {
+    let mut out: Vec<usize> = creation(id)
+        .map(|c| {
+            c.parts
+                .iter()
+                .filter(|(bit, _)| bits & bit != 0)
+                .flat_map(|(_, ps)| ps.iter().copied())
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
 /// The parts a re-evaluation option names, from its Workshop spelling
 /// (`Visible To Sort Order and String`); `None` for a spelling with a part
 /// not known here.

@@ -26,6 +26,7 @@ know anything about the Workshop.
 | `calls-observed.txt` | What the game showed for `calls.ow`. |
 | `limits.ow` | Limit checks L1 to L6, from `limits.ovr` (v0.4): the text and array limits and the counts the static analysis and `overrust test` rely on. Passed on 2026-12-01: the game keeps 128 texts and 1,000 array elements; see [Limit checks](#limit-checks-limitsow). |
 | `limits-observed.txt` | What the game showed for `limits.ow`. |
+| `entities.ow` | Entity checks N1 to N6, from `entities.ovr` (Phase II, S6): what the simulator assumes about texts the game keeps re-evaluating, and how many effects, icons and beam effects the game keeps. Not yet run; see [Entity checks](#entity-checks-entitiesow). |
 | `strings-numbers.ow` | Checks A15 to A17 (v0.6), written by hand; see [Checks A15 and A16](#checks-a15-and-a16-strings-of-128-characters-32-bit-numbers). |
 | `hero-count.ow` | Check E1 (v0.6): an element count to read in the editor; see [Check E1](#check-e1-how-many-elements-hero-constants-count). |
 | `overpy-settings.ow` | Lobby settings translated from OverPy (`tests/overpy/settings.opy`), with the soft hyphen OverPy writes in "Blizzard" (v0.6). |
@@ -335,6 +336,34 @@ or L3 means `text_count()` or `entity_count()` in tests counts the wrong
 kinds. A FAIL in L5 would mean a leaving player's rules go on, and W0610
 should report the event player too. A FAIL in L6 means the game removes
 such texts, which W0605 would then over-report for bots.
+
+## Entity checks (`entities.ow`)
+
+Paste and start it as `verify.ow` (steps below) and wait about 30
+seconds; you need not move. An Ana bot joins the other team, takes 30
+damage from you and leaves. Rows N1 to N3 are watched, not read by a
+rule: what a text the game keeps re-evaluating shows is not visible to
+the rules. Note what each shows while it runs, then send a screenshot
+with the INFO rows on the right; stage 99 means it finished.
+
+| Row | The simulator assumes (`entity.reevaluation`, `entity.cap`) |
+|---|---|
+| N1 | a text whose string is re-evaluated shows the current time on every tick; the same text with `None` keeps the time it was made with |
+| N2 | a text made by a player-event rule (the bot took damage) re-evaluates in that rule's context: it shows the bot's name; the event's values are not kept, so the damage reads 0 on later ticks |
+| N3 | a text made by the bot's own rule stays after the bot leaves (L6) and its re-evaluated time keeps counting |
+| N4 | (INFO) how many effects exist after creating 200, and how many of the 200 creations got a new `Last Created Entity`. The simulator keeps 200 |
+| N5 | (INFO) the same for icons |
+| N6 | (INFO) the same for beam effects |
+
+N1 fixes whether the `reevaluation` work class exists at all: a FAIL
+(both stay) would mean the game re-evaluates less often than every
+tick. N2's damage settles which context re-evaluation uses: if it shows
+30 after a second, the simulator must keep the event's values. N3 FAIL
+means a leaving player's entities stop. N4 to N6 give `entities.rs`
+its effect, icon and beam limits (`limit_check`): a number under 200 is
+the game's limit, and the simulator then refuses creations past it, as
+it does for texts. How much re-evaluation costs is the load harness's
+question (S7), not these rows'.
 
 ## Numeric checks (`numerics.ow`)
 

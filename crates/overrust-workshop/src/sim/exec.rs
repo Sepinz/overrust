@@ -650,7 +650,15 @@ where
             self.script_action(id, &vals);
         }
         let at = self.here();
-        self.live.apply(id, &vals, at);
+        let made = self.live.apply(id, &vals, at);
+        if made.is_some_and(|k| super::entities::KINDS[k].counts == super::entities::Counts::Entity)
+            && self.live.count(super::entities::Counts::Entity) > super::entities::ENTITY_FLAG
+        {
+            self.rely(super::fidelity::ENTITY_CAP.dep());
+        }
+        if super::recurring::ongoing(id, &vals) {
+            self.rely(super::fidelity::ONGOING_REEVAL.dep());
+        }
         if self.effects.len() >= super::MAX_EFFECTS {
             self.stop = Some(Stop::ResourceLimit { tick: self.tick });
             return Next::Abort;
@@ -659,6 +667,9 @@ where
             let option = vals.get(c.param)?;
             super::reeval::seen(self.prog, id, args, option)
         });
+        if let (Some(k), Some((_, bits))) = (made, seen) {
+            self.track_entity(id, k, args, bits, ev, at);
+        }
         let effect = Effect {
             tick: self.tick,
             action: id,

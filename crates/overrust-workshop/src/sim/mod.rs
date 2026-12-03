@@ -33,6 +33,7 @@ mod filter;
 mod onchange;
 mod order;
 pub mod prices;
+mod recurring;
 pub mod reeval;
 pub mod scenario;
 mod script;
@@ -515,6 +516,13 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     chases: Vec<chase::Chase>,
     /// Objects created so far, and the entities alive.
     live: entities::Live,
+    /// Living entities that re-evaluate something (`recurring.rs`).
+    recurring: Vec<recurring::Entity>,
+    /// Re-evaluating an entity: record no reliance and no variable use.
+    reevaluating: bool,
+    /// Evaluating a chase's re-evaluated arguments: their values are
+    /// counted apart (`Class::Reevaluation`), not as values.
+    apart: bool,
     seed: u64,
     rng: u64,
     tick: u32,
@@ -845,6 +853,9 @@ where
             }
             sim.cost.peak_actions = sim.cost.peak_actions.max(sim.tick_actions);
             sim.cost.peak_values = sim.cost.peak_values.max(sim.tick_values);
+            if sim.stop.is_none() {
+                sim.reevaluate_entities();
+            }
             sim.tick_peaks();
             if sim.stop.is_some() {
                 break;
@@ -1011,6 +1022,9 @@ where
             respawning: vec![world::Respawning::default(); cfg.players.len().min(255)],
             modifiers: vec![world::Modifiers::default(); cfg.players.len().min(255)],
             live: entities::Live::capped(),
+            recurring: Vec::new(),
+            reevaluating: false,
+            apart: false,
             chases: Vec::new(),
             died_now: vec![false; cfg.players.len().min(255)],
             killed: vec![false; cfg.players.len().min(255)],
@@ -1527,6 +1541,9 @@ where
     /// the order of global and player rules (`order.rs`).
     #[inline]
     fn used(&mut self, var: order::Var, write: bool) {
+        if self.reevaluating {
+            return;
+        }
         let tick = self.tick;
         if let Some(o) = self.order.as_deref_mut()
             && o.touch(var, write, tick)
@@ -1721,7 +1738,7 @@ where
 
     pub(crate) fn count_value(&mut self) {
         self.evaluated += 1;
-        if self.quiet {
+        if self.quiet || self.apart {
             return;
         }
         if !self.in_conditions
@@ -1924,6 +1941,9 @@ where
 
     /// Records that the run relied on `d` here (`fidelity.rs`).
     pub(crate) fn rely(&mut self, d: fidelity::Dep) {
+        if self.reevaluating {
+            return;
+        }
         let at = self.here();
         self.ledger.record(d, self.tick, at);
     }
@@ -1956,3 +1976,6 @@ mod tests;
 
 #[cfg(test)]
 mod work_tests;
+
+#[cfg(test)]
+mod recurring_tests;

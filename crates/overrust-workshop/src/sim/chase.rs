@@ -32,6 +32,8 @@ pub(crate) struct Chase {
     /// Over time: the value and tick the chase began with.
     pub from: Value,
     pub start: u32,
+    /// The rule that started it, whose re-evaluations these are.
+    pub rule: usize,
 }
 
 impl Chase {
@@ -56,6 +58,7 @@ impl Chase {
             fixed: None,
             from: Value::ZERO,
             start: 0,
+            rule: 0,
         }
     }
 
@@ -92,9 +95,16 @@ where
         self.chases.retain(|o| !o.same_target(&c));
         c.from = self.chased(&c);
         c.start = self.tick;
+        c.rule = self.current;
         if !c.reevaluate {
+            // The action evaluates its arguments once, after this, as its
+            // values: this copy is quiet and leaves the random state as it
+            // found it, so it neither counts twice nor draws twice.
+            let saved = (self.rng, self.quiet, self.evaluated);
+            self.quiet = true;
             let d = self.eval(c.dest, c.ev);
             let s = self.eval(c.speed, c.ev).to_num();
+            (self.rng, self.quiet, self.evaluated) = saved;
             c.fixed = Some((d, s));
         }
         self.chases.push(c);
@@ -125,8 +135,19 @@ where
             let (dest, speed) = match &c.fixed {
                 Some((d, s)) => (d.clone(), *s),
                 None => {
+                    // Evaluated for what the chase does, counted apart as
+                    // the starting rule's re-evaluation (`work.rs`).
+                    // Surcharges inside count in their own classes.
+                    let before = self.evaluated;
+                    let saved = self.current;
+                    self.current = c.rule;
+                    self.apart = true;
                     let d = self.eval(c.dest, c.ev);
-                    (d, self.eval(c.speed, c.ev).to_num())
+                    let s = self.eval(c.speed, c.ev).to_num();
+                    self.apart = false;
+                    self.count_class(super::work::Class::Reevaluation, self.evaluated - before);
+                    self.current = saved;
+                    (d, s)
                 }
             };
             let cur = self.chased(&c);

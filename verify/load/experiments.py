@@ -203,6 +203,28 @@ def _entity_pair() -> list[str]:
             "Color(White), None, Default Visibility);", "Destroy HUD Text(Last Text ID);"]
 
 
+# Texts that P:reevaluation keeps alive: below the 128-text limit, with
+# room for the harness's own report texts.
+REEVAL_TEXTS = 100
+# Terms of each of the three sums its re-evaluated string formats.
+REEVAL_TERMS = 11
+
+
+def _reevaluation(c: Codes, reps: int) -> Part:
+    # The same texts in A and B, made when the block starts; B's string is
+    # re-evaluated every tick, A's not. Below the map, seen by nobody's eye
+    # but visible to all, so the game cannot skip them as hidden.
+    term = sum_of("Total Time Elapsed", REEVAL_TERMS)
+
+    def texts(reevaluation: str) -> list[str]:
+        return ["Destroy All In-World Text;", f"For Global Variable(i9, 0, {reps}, 1);",
+                f'Create In-World Text(All Players(All Teams), Custom String("{{0}} {{1}} {{2}}", {term}, {term}, '
+                f"{term}), Vector(0, -500, 0), 1, Do Not Clip, {reevaluation}, Color(White), Default Visibility);",
+                "End;"]
+
+    return Part(on_a=texts("None"), on_b=texts("String"), end=["Destroy All In-World Text;"], vars=["i9"])
+
+
 PRICES = [
     Exp("P:action", "calibration", "B: Global.x = 1   A: nothing (same loop)",
         ab_loop("P:action", [], ["Global.x = 1;"]), prior=0.3, lo=64,
@@ -232,6 +254,16 @@ PRICES = [
     Exp("P:entity_pair", "calibration", "B: Create HUD Text (seen by nobody) and Destroy HUD Text   A: nothing",
         ab_loop("P:entity_pair", [], _entity_pair()), prior=3.0, lo=8, hi=100,
         extra=(("action", 2), ("value", 19), ("custom_string", 1))),
+    # S6: what a living entity keeps evaluating, priced per re-evaluated
+    # value (`reevaluation`, not a surcharge: no generic value besides). A
+    # unit is one text's string: a Custom String of three sums of 11
+    # terms, 64 values a tick by the simulator's count, with one
+    # custom_string surcharge (1/64 a unit).
+    Exp("P:reevaluation", "calibration",
+        f"B: {REEVAL_TEXTS} in-world texts re-evaluating a string of 3 sums of {REEVAL_TERMS} terms   "
+        "A: the same texts, not re-evaluated",
+        _reevaluation, unit=64, prior=0.1, lo=REEVAL_TEXTS, hi=REEVAL_TEXTS,
+        extra=(("custom_string", 1 / 64),)),
     Exp("P:condition_check", "calibration",
         "B: 4 bots in team 1, where Each Player rules check `Total Time Elapsed < 0`   A: the bots in team 2",
         _condition_check, unit=BOTS, prior=0.6, lo=25, hi=150, extra=(("condition_value", 4),)),

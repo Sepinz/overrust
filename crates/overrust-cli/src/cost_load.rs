@@ -97,7 +97,7 @@ pub(crate) fn class_table(s: &mut String, runs: &[Run]) {
     }
     let _ = writeln!(
         s,
-        "  (custom_string to entity_destroy are counted again within action or value: see `overrust help cost`)"
+        "  (custom_string to entity_destroy are counted again within action, value or reevaluation: see `overrust help cost`)"
     );
 }
 

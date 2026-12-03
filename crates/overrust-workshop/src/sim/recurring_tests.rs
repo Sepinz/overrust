@@ -1,0 +1,320 @@
+//! Tests of what living entities and chases keep evaluating
+//! (`recurring.rs`): when, how much, to whom it is counted, and that it
+//! changes nothing else.
+
+use super::work::Class;
+use super::*;
+use crate::parse_workshop;
+use overrust_syntax::Diagnostics;
+
+fn parse(src: &str) -> Program {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(src, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    p
+}
+
+fn cfg(ticks: u32) -> Config {
+    Config {
+        ticks,
+        event_period: 0,
+        rare_event_period: 0,
+        death_period: 0,
+        ..Config::default()
+    }
+}
+
+fn run(src: &str, ticks: u32) -> Outcome {
+    simulate(&parse(src), &cfg(ticks))
+}
+
+fn reeval(o: &Outcome) -> u64 {
+    o.cost.work.get(Class::Reevaluation)
+}
+
+fn globals(o: &Outcome) -> Vec<String> {
+    o.globals.iter().map(|(n, v)| format!("{n}={v}")).collect()
+}
+
+fn relied(o: &Outcome) -> Vec<String> {
+    o.reliance.items.iter().map(fidelity::Relied::id).collect()
+}
+
+const VARS: &str = "variables { global: 0: a 1: b 2: c 3: d }\n";
+
+/// A HUD text whose string changes, made at tick 0 by rule 0; `then` runs
+/// after it in the same rule.
+fn hud(option: &str, then: &str) -> String {
+    format!(
+        r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Create HUD Text(All Players(All Teams), Custom String("{{0}}", Global.a), Null, Null, Left, 0, Color(White), Color(White), Color(White), {option}, Default Visibility);
+    {then}
+}} }}
+rule("count") {{ event {{ Ongoing - Global; }} actions {{
+    Wait(0.016, Ignore Condition);
+    Global.a += 1;
+    Loop;
+}} }}
+"#
+    )
+}
+
+/// The tick of the first effect whose description starts with `what`.
+fn tick_of(o: &Outcome, what: &str) -> u32 {
+    o.effects
+        .iter()
+        .find(|e| e.describe().starts_with(what))
+        .unwrap_or_else(|| panic!("no {what}"))
+        .tick
+}
+
+#[test]
+fn an_entity_reevaluates_from_the_tick_after_its_creation_until_destroyed() {
+    let o = run(
+        &hud(
+            "Visible To and String",
+            "Wait(0.5, Ignore Condition); Destroy HUD Text(Last Text ID);",
+        ),
+        120,
+    );
+    let per_tick = o.cost.peak.get(Class::Reevaluation);
+    assert!(per_tick > 0, "{:?}", o.cost.work);
+    let made = tick_of(&o, "Create HUD Text");
+    let gone = tick_of(&o, "Destroy HUD Text");
+    assert!(gone > made + 1);
+    // Re-evaluated at the end of each tick after the creation's, up to
+    // the tick of the destroy, which runs in the rules, before that tick's
+    // pass: so not in that tick.
+    assert_eq!(reeval(&o), per_tick * u64::from(gone - made - 1));
+    // The string's Custom String is a surcharge each time: once when
+    // made, once a tick after.
+    assert_eq!(
+        o.rules[0].work.get(Class::CustomString),
+        1 + u64::from(gone - made - 1)
+    );
+    // Counted to the rule that made it, not the one running last.
+    assert_eq!(o.rules[0].work.get(Class::Reevaluation), reeval(&o));
+    assert_eq!(o.rules[1].work.get(Class::Reevaluation), 0);
+    assert!(relied(&o).contains(&"entity.reevaluation".to_string()));
+}
+
+#[test]
+fn an_entity_left_alive_reevaluates_every_tick_to_the_end() {
+    let o = run(&hud("Visible To and String", ""), 50);
+    let per_tick = o.cost.peak.get(Class::Reevaluation);
+    assert_eq!(reeval(&o), per_tick * 49);
+}
+
+#[test]
+fn created_and_destroyed_in_one_tick_never_reevaluates() {
+    let o = run(
+        &hud("Visible To and String", "Destroy HUD Text(Last Text ID);"),
+        30,
+    );
+    assert_eq!(reeval(&o), 0);
+    assert!(!relied(&o).contains(&"entity.reevaluation".to_string()));
+    let o = run(&hud("Visible To and String", "Destroy All HUD Text;"), 30);
+    assert_eq!(reeval(&o), 0);
+}
+
+#[test]
+fn destroy_all_ends_every_reevaluation() {
+    let src = format!(
+        r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    For Global Variable(b, 0, 3, 1);
+        Create In-World Text(All Players(All Teams), Global.a, Vector(0, 0, 0), 1, Clip Against Surfaces, Visible To Position and String, Color(White), Default Visibility);
+    End;
+    Wait(0.1, Ignore Condition);
+    Destroy All In-World Text;
+}} }}
+rule("count") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); Global.a += 1; Loop; }} }}
+"#
+    );
+    let short = run(&src, 40);
+    let long = run(&src, 120);
+    assert!(reeval(&short) > 0);
+    assert_eq!(reeval(&short), reeval(&long));
+}
+
+#[test]
+fn constant_parts_and_no_option_cost_nothing() {
+    // The string is constant and visibility is not re-evaluated.
+    let src = format!(
+        r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Create HUD Text(All Players(All Teams), Custom String("fixed"), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    Create HUD Text(All Players(All Teams), Custom String("{{0}}", Global.a), Null, Null, Left, 0, Color(White), Color(White), Color(White), None, Default Visibility);
+    Create Effect(All Players(All Teams), Sphere, Color(White), Vector(0, 0, 0), 1, None);
+}} }}
+"#
+    );
+    let o = run(&src, 60);
+    assert_eq!(reeval(&o), 0);
+}
+
+#[test]
+fn reevaluation_is_not_counted_as_values_and_changes_nothing() {
+    // The same program with and without re-evaluation, and the string
+    // re-evaluates random values: what the program does, its values, its
+    // actions and its tick budget's measure are the same.
+    let src = |option: &str| {
+        format!(
+            r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Create HUD Text(All Players(All Teams), Custom String("{{0}}", Random Integer(0, 1000)), Null, Null, Left, 0, Color(White), Color(White), Color(White), {option}, Default Visibility);
+}} }}
+rule("draw") {{ event {{ Ongoing - Global; }} actions {{
+    Wait(0.016, Ignore Condition);
+    Modify Global Variable(c, Append To Array, Random Integer(0, 1000));
+    Loop;
+}} }}
+"#
+        )
+    };
+    let on = run(&src("Visible To and String"), 60);
+    let off = run(&src("None"), 60);
+    assert!(reeval(&on) > 0);
+    assert_eq!(reeval(&off), 0);
+    assert_eq!(globals(&on), globals(&off));
+    assert_eq!(on.cost.values, off.cost.values);
+    assert_eq!(on.cost.actions, off.cost.actions);
+    assert_eq!(on.cost.peak_values, off.cost.peak_values);
+    assert_eq!(
+        on.cost.work.get(Class::Value),
+        off.cost.work.get(Class::Value)
+    );
+    // Without accounting it is not done at all.
+    let bare = simulate_unaccounted(&parse(&src("Visible To and String")), &cfg(60));
+    assert_eq!(reeval(&bare), 0);
+    assert_eq!(globals(&bare), globals(&on));
+}
+
+#[test]
+fn a_refused_creation_over_the_text_limit_reevaluates_nothing() {
+    let src = |n: u32| {
+        format!(
+            r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    For Global Variable(b, 0, {n}, 1);
+        Create HUD Text(All Players(All Teams), Custom String("{{0}}", Global.a), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    End;
+}} }}
+"#
+        )
+    };
+    let one = run(&src(1), 10);
+    let at_limit = run(&src(128), 10);
+    let over = run(&src(140), 10);
+    assert_eq!(reeval(&at_limit), 128 * reeval(&one));
+    assert_eq!(reeval(&over), reeval(&at_limit));
+}
+
+#[test]
+fn reevaluations_whose_count_varies_are_evaluated_every_tick() {
+    // `If-Then-Else` evaluates one branch or the other: the count follows
+    // the condition (debug builds check every memoised count too).
+    let src = format!(
+        r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Create HUD Text(All Players(All Teams), If-Then-Else(Global.a > 10, Custom String("{{0}} {{1}}", Global.a, Global.a * 2), 0), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+}} }}
+rule("count") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); Global.a += 1; Loop; }} }}
+"#
+    );
+    let o = run(&src, 40);
+    // Cheap until a passes 10, dearer after: more than the cheap count
+    // times the ticks, less than the dear one times them.
+    let peak = o.cost.peak.get(Class::Reevaluation);
+    assert!(reeval(&o) < peak * 39, "{} {}", reeval(&o), peak);
+    assert!(reeval(&o) > 0);
+}
+
+#[test]
+fn many_effects_alive_rely_on_the_unmeasured_limit() {
+    let src = |n: u32| {
+        format!(
+            r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    For Global Variable(b, 0, {n}, 1);
+        Create Effect(All Players(All Teams), Sphere, Color(White), Vector(0, 0, 0), 1, None);
+    End;
+    Global.d = Entity Count;
+}} }}
+"#
+        )
+    };
+    let few = run(&src(128), 5);
+    let many = run(&src(130), 5);
+    assert!(!relied(&few).contains(&"entity.cap".to_string()));
+    assert!(relied(&many).contains(&"entity.cap".to_string()));
+    assert!(many.reliance.is_doubtful());
+    // The simulator keeps them all.
+    assert!(
+        many.globals
+            .iter()
+            .any(|(n, v)| n == "d" && v.to_string() == "130")
+    );
+}
+
+#[test]
+fn unmodelled_ongoing_reevaluation_is_recorded() {
+    let src = |option: &str| {
+        format!(
+            r#"{VARS}
+rule("p") {{ event {{ Ongoing - Each Player; All; All; }} actions {{
+    Start Damage Modification(All Players(All Teams), Event Player, 50, {option});
+}} }}
+"#
+        )
+    };
+    let on = run(&src("Receivers Damagers and Damage Percent"), 5);
+    let off = run(&src("None"), 5);
+    assert!(relied(&on).contains(&"entity.ongoing-reevaluation".to_string()));
+    assert!(!relied(&off).contains(&"entity.ongoing-reevaluation".to_string()));
+    assert_eq!(reeval(&on), 0);
+}
+
+#[test]
+fn a_chase_counts_its_reevaluations_apart_for_the_rule_that_started_it() {
+    let src = |option: &str| {
+        format!(
+            r#"{VARS}
+rule("idle") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); Global.c += 1; Loop; }} }}
+rule("chase") {{ event {{ Ongoing - Global; }} actions {{
+    Chase Global Variable At Rate(a, Global.b + 100, 10, {option});
+}} }}
+"#
+        )
+    };
+    let on = run(&src("Destination and Rate"), 60);
+    let off = run(&src("None"), 60);
+    // Both evaluate the destination and rate once when the chase starts,
+    // as the action's values; only the re-evaluating chase goes on.
+    assert_eq!(on.cost.values, off.cost.values);
+    assert_eq!(reeval(&off), 0);
+    let per_tick = on.cost.peak.get(Class::Reevaluation);
+    assert!(per_tick > 0);
+    assert_eq!(on.rules[1].work.get(Class::Reevaluation), reeval(&on));
+    assert_eq!(on.rules[0].work.get(Class::Reevaluation), 0);
+    // The destination does not move: both reach the same value.
+    assert_eq!(globals(&on), globals(&off));
+}
+
+#[test]
+fn a_search_in_a_reevaluated_argument_counts_its_elements_every_tick() {
+    // Array Contains stops at a match: its elements depend on the data,
+    // so this entity is evaluated every tick, not reused.
+    let src = format!(
+        r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Global.c = Array(1, 2, 3, 4);
+    Create HUD Text(All Players(All Teams), Custom String("{{0}}", Array Contains(Global.c, 4)), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+}} }}
+"#
+    );
+    let o = run(&src, 11);
+    // 4 elements when made, and in each of the 10 ticks after.
+    assert_eq!(o.rules[0].work.get(Class::ArrayElement), 4 * 11);
+}
