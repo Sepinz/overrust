@@ -10,6 +10,7 @@
 
 use super::Sim;
 use super::entities::Counts;
+use super::fidelity;
 use super::script::Query;
 use super::strings::StrOp;
 use super::value::Value;
@@ -941,15 +942,24 @@ where
             }
             // `Is Dead` is `Not(Is Alive)` for every value, null included:
             // the assumption behind the experimental `is-dead` rewrite (A9).
-            Op::Health => player(self).map_or(Value::ZERO, |p| Value::num(p.health)),
-            Op::MaxHealth => player(self).map_or(Value::ZERO, |p| Value::num(p.max_health)),
-            Op::NormalizedHealth => player(self).map_or(Value::ZERO, |p| {
-                Value::num(if p.max_health > 0.0 {
-                    p.health / p.max_health
-                } else {
-                    0.0
+            Op::Health => {
+                self.rely(fidelity::HERO_HEALTH.dep());
+                player(self).map_or(Value::ZERO, |p| Value::num(p.health))
+            }
+            Op::MaxHealth => {
+                self.rely(fidelity::HERO_HEALTH.dep());
+                player(self).map_or(Value::ZERO, |p| Value::num(p.max_health))
+            }
+            Op::NormalizedHealth => {
+                self.rely(fidelity::HERO_HEALTH.dep());
+                player(self).map_or(Value::ZERO, |p| {
+                    Value::num(if p.max_health > 0.0 {
+                        p.health / p.max_health
+                    } else {
+                        0.0
+                    })
                 })
-            }),
+            }
             Op::IsAlive => Value::Bool(player(self).is_some_and(|p| p.alive)),
             Op::IsDead => Value::Bool(!player(self).is_some_and(|p| p.alive)),
             Op::OnObjective => match self.arg(args, 0, ev) {

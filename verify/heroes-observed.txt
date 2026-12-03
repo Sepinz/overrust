@@ -1,0 +1,5 @@
+# What verify/heroes.ow showed in game: one line per hero, as
+#   hero | max health | health | armour | shields
+# copied from the HUD (hero names as the game prints them). Record the
+# game build and date on the first line, e.g. `# build 2.xx, 2026-12-xx`.
+# Empty until the first run; the simulator's hero data is built from it.

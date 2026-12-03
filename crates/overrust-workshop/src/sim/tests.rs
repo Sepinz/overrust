@@ -950,3 +950,58 @@ fn a_tick_stops_on_work_before_the_action_cap_and_the_cap_stays_behind_it() {
         capped.stop
     );
 }
+
+#[test]
+fn resurrecting_clears_the_pending_respawn() {
+    // Killed at 0.16 s, resurrected at 0.32 s, killed again at 0.96 s: the
+    // respawn the first death scheduled (about 2.2 s) must not bring the
+    // player back; the second death's comes at about 3 s.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Wait(0.16, Ignore Condition);
+            Kill(Value In Array(All Players(All Teams), 1), Null);
+            Wait(0.16, Ignore Condition);
+            Resurrect(Value In Array(All Players(All Teams), 1));
+            Wait(0.64, Ignore Condition);
+            Kill(Value In Array(All Players(All Teams), 1), Null);
+            Wait(1.44, Ignore Condition);
+            Global.a = Is Alive(Value In Array(All Players(All Teams), 1));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "False");
+}
+
+#[test]
+fn teleporting_to_a_player_moves_to_their_position() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Teleport(Value In Array(All Players(All Teams), 2), Vector(7, 0, 1));
+            Teleport(Value In Array(All Players(All Teams), 1), Value In Array(All Players(All Teams), 2));
+            Global.a = Distance Between(Value In Array(All Players(All Teams), 1), Vector(7, 0, 1));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "0");
+    assert!(
+        o.reliance
+            .items
+            .iter()
+            .all(|r| r.id() != "world.teleport-player")
+    );
+}
+
+#[test]
+fn set_player_health_sets_health_within_the_pool() {
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Set Player Health(Value In Array(All Players(All Teams), 1), 50);
+            Global.a = Health(Value In Array(All Players(All Teams), 1));
+            Set Player Health(Value In Array(All Players(All Teams), 1), 900);
+            Global.b = Health(Value In Array(All Players(All Teams), 1));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "50");
+    assert_eq!(global(&o, "b"), "200");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(ids.iter().any(|i| i == "world.set-health"), "{ids:?}");
+    assert!(ids.iter().any(|i| i == "world.hero-health"), "{ids:?}");
+}

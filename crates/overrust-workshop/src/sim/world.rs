@@ -6,7 +6,9 @@
 //! compiler and the simulator would share. The model is small and keeps to
 //! what is plain from the actions' meaning: damage and healing move health
 //! between 0 and the maximum, health 0 kills, a kill sets it to 0,
-//! resurrecting and respawning restore it, teleporting moves the player.
+//! resurrecting and respawning restore it (and cancel the pending
+//! respawn), teleporting moves the player to a position or to another
+//! player, `Set Player Health` sets health within the pool.
 //! What the game does beyond that (armour, damage modifiers, statuses,
 //! movement) is not modelled; values that depend on it stay oracles.
 
@@ -22,6 +24,7 @@ enum Act {
     Restore,
     Teleport,
     SetMaxHealth,
+    SetHealth,
 }
 
 /// World action of each catalog action, if it has one.
@@ -38,6 +41,7 @@ fn table() -> &'static [Option<Act>] {
             ("respawn", Act::Restore),
             ("teleport", Act::Teleport),
             ("set_max_health", Act::SetMaxHealth),
+            ("set_player_health", Act::SetHealth),
         ] {
             if let Some(id) = c.action_by_ident(ident) {
                 t[usize::from(id.0)] = Some(act);
@@ -73,7 +77,7 @@ where
     /// Applies an action's effect on the world, given its evaluated
     /// arguments.
     pub(crate) fn apply_to_world(&mut self, id: ActionId, args: &[Value]) {
-        let Some(Some(act)) = table().get(usize::from(id.0)) else {
+        let Some(&Some(act)) = table().get(usize::from(id.0)) else {
             return;
         };
         let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
@@ -82,6 +86,17 @@ where
             self.source(&arg(1))
         } else {
             None
+        };
+        if act == Act::SetHealth {
+            self.rely(super::fidelity::SET_HEALTH.dep());
+        }
+        // Where a teleport goes: a position, or where a player stands.
+        let to = match arg(1) {
+            Value::Vector(v) if act == Act::Teleport => Some(v),
+            Value::Player(q) if act == Act::Teleport => {
+                self.world.get(usize::from(q)).map(|t| t.position)
+            }
+            _ => None,
         };
         for p in players(&arg(0)) {
             if self.is_gone(p) {
@@ -118,18 +133,26 @@ where
                 Act::Restore => {
                     pl.alive = true;
                     pl.health = pl.max_health;
+                    if let Some(r) = self.respawn_at.get_mut(p) {
+                        *r = None;
+                    }
                 }
                 Act::Teleport => {
-                    if let Value::Vector(v) = arg(1) {
+                    if let Some(v) = to {
                         pl.position = v;
                     }
+                }
+                // Within 0 and the pool; whether 0 kills is unknown
+                // (`world.set-health`), so the player stays alive.
+                Act::SetHealth if pl.alive => {
+                    pl.health = arg(1).to_num().clamp(0.0, pl.max_health);
                 }
                 Act::SetMaxHealth => {
                     let pct = arg(1).to_num().max(0.0);
                     pl.max_health = BASE_MAX_HEALTH * pct / 100.0;
                     pl.health = pl.health.min(pl.max_health);
                 }
-                Act::Damage | Act::Heal => {}
+                Act::Damage | Act::Heal | Act::SetHealth => {}
             }
             if self.script.on {
                 let pl = &self.world[p];
@@ -140,7 +163,7 @@ where
                     _ => {}
                 }
                 if was_alive && !alive && matches!(act, Act::Damage | Act::Kill) {
-                    self.died(p, by, *act == Act::Kill);
+                    self.died(p, by, act == Act::Kill);
                 }
             }
         }

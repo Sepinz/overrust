@@ -1,0 +1,74 @@
+settings
+{
+    main {
+        Description: "OverRust hero health readings. Lines appear as each hero is read (about 1.5 s per hero)."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: heroes
+		1: read
+		2: host
+		3: h
+		4: i
+		5: line
+		6: _hoist6
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.heroes = Empty Array;
+		Global.host = Null;
+	}
+}
+
+rule("OverRust hero health readings")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust hero health   {0} of {1} read", Global.read, Count Of(Global.heroes)), Custom String("hero: max health / health, armour, shields"), Null, Top, -1, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait Until((Host Player != Null) && Is Alive(Host Player), 9999);
+		Global.host = Host Player;
+		Global.heroes = All Heroes;
+		While(Global.read < Count Of(Global.heroes));
+			Global.h = Global.heroes[Global.read];
+			Start Forcing Player To Be Hero(Global.host, Global.h);
+			Wait Until((Hero Of(Global.host) == Global.h) && Is Alive(Global.host), 5);
+			Wait(1, Ignore Condition);
+			Global.i = Global.read;
+			Global.line = Custom String("{0}: {1} / {2}", Global.h, Max Health(Global.host), Custom String("{0}, {1}, {2}", Max Health of Type(Global.host, Health), Max Health of Type(Global.host, Armor), Max Health of Type(Global.host, Shields)));
+			Global._hoist6 = Global.i % 3;
+			If(Global._hoist6 == 0);
+				Create HUD Text(All Players(All Teams), Global.line, Null, Null, Left, Global.i, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+			Else If(Global._hoist6 == 1);
+				Create HUD Text(All Players(All Teams), Global.line, Null, Null, Top, Global.i, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+			Else;
+				Create HUD Text(All Players(All Teams), Global.line, Null, Null, Right, Global.i, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+			End;
+			Global.read += 1;
+		End;
+		Stop Forcing Player To Be Hero(Global.host);
+	}
+}
