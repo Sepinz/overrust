@@ -15,6 +15,7 @@ know anything about the Workshop.
 | `arrays.ow` | Array checks R1 to R7, from `arrays.ovr` (Phase II, S2, A3 and A5): a spill stack of 990 numbers pushed and popped as re-entrant calls do it, 400 rows of 3 numbers against the limit of 1,000, a row popped whole, `Index Of` and `Contains` finding a row, `Array Slice` at its bounds, and indexing and writing at an index of a number. Start it and read the seven rows after about 10 seconds; see [Array checks](#array-checks-arraysow). `arrays-observed.txt` holds what the game showed; empty until the first run. |
 | `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed; empty until the first run. |
 | `packed.ow` | Packed struct checks P1 to P7, from `packed.ovr` (Phase II, A5): the code `#[packed]` structs compile to, with each struct variable one array variable: a global's initialiser, an unwritten global as zeros, whole copies, `==` field by field, a local across a wait, nested and vector fields, and the host's player variables. Start it and read the seven rows after about 5 seconds; see [Packed struct checks](#packed-struct-checks-packedow). `packed-observed.txt` holds what the game showed; empty until the first run. |
+| `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
 | `alpha.ow` | Alpha checks Q1 to Q5, written by hand because the compiler never emits these forms: a stray `End`, a call to a subroutine with no rule, `Abort` inside a subroutine, what a never-set variable equals and shows, and names in lower case. Start it and read the seven rows after 3 seconds. |
@@ -429,6 +430,22 @@ A FAIL in any row means packing (A5) must change before it is used.
 Read P1 to P7 with R6 and R7 of `arrays.ow`, which decide whether a
 packed variable may go unwritten until its first field write.
 
+## Hero health readings (`heroes.ow`)
+
+Not a pass/fail mode. The paste forces the host to each hero in turn
+(`All Heroes`, about 1.5 s each) and shows one line per hero: the hero,
+`Max Health`, then `Max Health Of Type` for health, armour and shields,
+read at full health once the hero is in play. Copy the lines into
+`heroes-observed.txt` as `hero | max health | health | armour |
+shields`, with the game version on the first comment line.
+
+Until then the simulator gives every hero one 200-point pool and
+records `world.hero-health` (unknown) wherever a program reads health;
+the readings become its hero data (S4 in
+`docs/design/simulator-fidelity.md`). `tests/heroes_paste.rs` checks
+that the paste is the compiled source and that recorded lines are well
+formed.
+
 ## Call checks (`calls.ow`)
 
 Paste and start it as `verify.ow` (steps below) and wait about 15
@@ -744,6 +761,7 @@ overrust compile verify/numerics.ovr -o verify/numerics.ow  # tests/numerics_mod
 overrust compile verify/arrays.ovr -o verify/arrays.ow      # tests/arrays_mode.rs checks it
 overrust compile verify/schedule.ovr -o verify/schedule.ow  # tests/schedule_mode.rs checks it
 overrust compile verify/packed.ovr -o verify/packed.ow      # tests/packed_mode.rs checks it
+overrust compile verify/heroes.ovr -o verify/heroes.ow      # tests/heroes_paste.rs checks it
 overrust compile crates/overrust-compiler/tests/behaviour/recursion_spill.ovr -o verify/recursion-spill.ow
 overrust compile crates/overrust-compiler/tests/behaviour/struct_arrays.ovr -o verify/struct-arrays.ow
                                                             # tests/behaviour_pastes.rs checks both

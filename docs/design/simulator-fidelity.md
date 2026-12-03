@@ -272,7 +272,19 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   T7/T8, L5/L6 measured). Bot movement is barely affected by
   acceleration (0.16 m/s measured), so movement actions on bots are
   modelled as such.
-* Teleport to a player's position (currently ignored).
+* Teleport to a player's position.
+
+Done so far:
+
+* `Resurrect` and `Respawn` cancel the pending respawn, so a player
+  resurrected and killed again is not respawned by the first death's
+  timer.
+* `Teleport` to a player moves to where that player stands.
+* `Set Player Health` sets a living player's health within 0 and the
+  maximum (`world.set-health`, unknown: pools, dead players and 0 are
+  unchecked; at 0 the player stays alive). Health reads record
+  `world.hero-health` (unknown): one 200-point pool whatever the hero,
+  until hero data is measured.
 
 ### S5. Movement and space
 

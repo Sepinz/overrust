@@ -8,7 +8,7 @@
 //! yet follow it). Values the simulator does not compute (the oracle, see
 //! `eval::oracle_typed`) are unknown by class, one entry per catalog value;
 //! so are actions that change state the simulator models but that it
-//! ignores, such as `Set Player Health`.
+//! ignores, such as `Set Damage Dealt`.
 //!
 //! A run records in its [`Ledger`] each non-measured behaviour it relied
 //! on: how often, the first tick and the first source location. The
@@ -178,6 +178,12 @@ registry! {
     RESPAWN_TIME = "world.respawn-time", Assumed,
         "the game's respawn time depends on mode and settings",
         "a dead player respawned after 2 s";
+    SET_HEALTH = "world.set-health", Unknown,
+        "not checked in game: whether Set Player Health is bounded by the health pools, acts on a dead player, or kills at 0",
+        "`Set Player Health` set a living player's health, held within 0 and the maximum; at 0 the player stayed alive";
+    HERO_HEALTH = "world.hero-health", Unknown,
+        "per-hero health pools unmeasured (behaviour sitting 1 asks Max Health per hero)",
+        "a player's health came from one 200-point pool, whatever the hero";
 }
 
 /// Something a run relied on.
@@ -434,7 +440,6 @@ fn ignored_table() -> &'static [bool] {
 /// Catalog identifiers of [`ignored_table`]'s actions. The scripted
 /// world's own actions (`script.rs`) are added at run time when it is off.
 const IGNORED: &[&str] = &[
-    "set_player_health",
     "add_health_pool_to_player",
     "remove_health_pool_from_player",
     "remove_all_health_pools_from_player",
@@ -644,14 +649,14 @@ mod tests {
         let facing = c.value_by_ident("facing_direction_of").unwrap();
         l.record(Dep::Oracle(facing), 5, Src::NONE);
         l.record(Dep::Oracle(facing), 9, Src::NONE);
-        let health = c.action_by_ident("set_player_health").unwrap();
+        let health = c.action_by_ident("set_damage_dealt").unwrap();
         l.record(Dep::Ignored(health), 7, Src::NONE);
         let r = l.reliance();
         let ids: Vec<String> = r.items.iter().map(Relied::id).collect();
         assert_eq!(
             ids,
             [
-                "ignored:set_player_health",
+                "ignored:set_damage_dealt",
                 "oracle:facing_direction_of",
                 "world.respawn-time"
             ]
@@ -661,7 +666,7 @@ mod tests {
         assert_eq!(r.counts(), (1, 1, 1));
         assert_eq!(
             r.line(4).unwrap(),
-            "rests on 1 contradicted (ignored:set_player_health); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
+            "rests on 1 contradicted (ignored:set_damage_dealt); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
         );
     }
 
