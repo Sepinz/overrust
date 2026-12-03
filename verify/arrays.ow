@@ -25,19 +25,26 @@ variables
 		7: arr
 		8: part
 		9: intact
-		10: frames
-		11: _tmp0
-		12: _tmp1
-		13: _tmp2
-		14: detail
-		15: detail_2
-		16: detail_3
-		17: detail_4
-		18: detail_5
-		19: pushed
-		20: top
-		21: _hoist21
-		22: _hoist22
+		10: zero
+		11: bare
+		12: frames
+		13: _tmp0
+		14: _tmp1
+		15: _tmp2
+		16: _tmp3
+		17: detail
+		18: detail_2
+		19: detail_3
+		20: detail_4
+		21: detail_5
+		22: detail_6
+		23: detail_7
+		24: pushed
+		25: top
+		26: _hoist26
+		27: _hoist27
+		28: _hoist28
+		29: _hoist29
 }
 
 rule("OverRust: initialize globals")
@@ -53,6 +60,7 @@ rule("OverRust: initialize globals")
 		Global.rows = Empty Array;
 		Global.arr = Empty Array;
 		Global.part = Empty Array;
+		Global.bare = Empty Array;
 	}
 }
 
@@ -112,9 +120,9 @@ rule("OverRust array verification")
 			End;
 		End;
 		Global._tmp0 = Global.rows[399];
-		Global._hoist21 = Global._tmp0[2];
-		Global.detail_2 = Custom String("rows {0} (400)   last row length {1} (3)   last value {2} (1197)", Count Of(Global.rows), Count Of(Global._tmp0), Global._hoist21);
-		If(((Count Of(Global.rows) == 400) && (Count Of(Global._tmp0) == 3)) && (Global._hoist21 == 1197));
+		Global._hoist28 = Global._tmp0[2];
+		Global.detail_2 = Custom String("rows {0} (400)   last row length {1} (3)   last value {2} (1197)", Count Of(Global.rows), Count Of(Global._tmp0), Global._hoist28);
+		If(((Count Of(Global.rows) == 400) && (Count Of(Global._tmp0) == 3)) && (Global._hoist28 == 1197));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   R2  400 rows of 3 numbers: the 1,000 limit counts rows"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -124,9 +132,9 @@ rule("OverRust array verification")
 		End;
 		Global.stage = 3;
 		Global._tmp0 = Count Of(Global.rows);
-		Global._hoist22 = Global._tmp0 - 1;
-		Global._tmp1 = Global.rows[Global._hoist22];
-		Global.rows = Array Slice(Global.rows, 0, Global._hoist22);
+		Global._hoist29 = Global._tmp0 - 1;
+		Global._tmp1 = Global.rows[Global._hoist29];
+		Global.rows = Array Slice(Global.rows, 0, Global._hoist29);
 		Global.detail_3 = Custom String("row length {0} (3)   first value {1} (399)   rows left {2} (399)", Count Of(Global._tmp1), First Of(Global._tmp1), Count Of(Global.rows));
 		If(((Count Of(Global._tmp1) == 3) && (First Of(Global._tmp1) == 399)) && (Count Of(Global.rows) == 399));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   R3  popping a row returns it whole"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
@@ -154,7 +162,8 @@ rule("OverRust array verification")
 		Global.arr = Array(10 * Global.one, 20, 30, 40);
 		Global.part = Array Slice(Global.arr, 0 - Global.one, 2);
 		Global._tmp0 = Count Of(Global.part);
-		Global.part = Array Slice(Global.arr, 2 * Global.one, 10);
+		Global._hoist26 = 2 * Global.one;
+		Global.part = Array Slice(Global.arr, Global._hoist26, 10);
 		Global._tmp1 = Count Of(Global.part);
 		Global.part = Array Slice(Global.arr, 1.5 * Global.one, 1);
 		Global._tmp2 = First Of(Global.part);
@@ -166,6 +175,36 @@ rule("OverRust array verification")
 			Create HUD Text(All Players(All Teams), Custom String("FAIL   R5  Array Slice at its bounds"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 16;
+		End;
+		Global.stage = 6;
+		Global._hoist27 = 0 * Global.one;
+		Global.zero = Global._hoist27;
+		Global.bare = Global._hoist27;
+		Global._tmp0 = Global.bare[Global.zero];
+		Global._tmp1 = Global.bare[Global.one];
+		Global.bare = 7 * Global.one;
+		Global._tmp2 = Global.bare[Global.zero];
+		Global._tmp3 = Global.bare[Global.one];
+		Global.detail_6 = Custom String("0[0] {0} (0)   0[1] {1} (0)   7[0] {2}", Global._tmp0, Global._tmp1, Custom String("{0} (7)   7[1] {1} (0)", Global._tmp2, Global._tmp3));
+		If((((Global._tmp0 == 0) && (Global._tmp1 == 0)) && (Global._tmp2 == 7)) && (Global._tmp3 == 0));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   R6  indexing a number reads it as an array"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   R6  indexing a number reads it as an array"), Global.detail_6, Null, Left, 6, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32;
+		End;
+		Global.stage = 7;
+		Global.bare = Global._hoist27;
+		Global.bare[Global._hoist26] = 5;
+		Global.detail_7 = Custom String("length {0} (3)   elements {1}, {2}", Count Of(Global.bare), Global.bare[Global.zero], Custom String("{0}, {1} (0, 0, 5)", Global.bare[Global.one], Global.bare[Global._hoist26]));
+		If((((Count Of(Global.bare) == 3) && (Global.bare[Global.zero] == 0)) && (Global.bare[Global.one] == 0)) && (Global.bare[Global._hoist26] == 5));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   R7  a write at an index of 0 makes an array"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   R7  a write at an index of 0 makes an array"), Global.detail_7, Null, Left, 7, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 64;
 		End;
 		Global.stage = 99;
 	}

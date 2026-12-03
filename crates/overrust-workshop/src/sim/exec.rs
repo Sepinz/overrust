@@ -765,6 +765,9 @@ where
                         self.stop = Some(Stop::ResourceLimit { tick: self.tick });
                         return true;
                     }
+                    if !matches!(old, Value::Array(_)) {
+                        self.rely(super::fidelity::ARRAY_INDEX_NON_ARRAY.dep());
+                    }
                     let mut items = old.items().as_ref().clone();
                     let elem = items.get(i).cloned().unwrap_or(Value::ZERO);
                     let v = if m {

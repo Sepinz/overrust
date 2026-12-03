@@ -37,6 +37,7 @@ longer fails it if the verdict holds.
 | `array.set-past-end` | unknown | a write past an array's end filled the gap with 0 | not checked in game |
 | `array.negative-index` | unknown | a negative index read 0, or a write at a negative index did nothing | not checked in game (reads out of range are 0: check A6) |
 | `array.fractional-index` | unknown | a fractional index was rounded down | not checked in game |
+| `array.index-non-array` | unknown | Value In Array, or a write at an index, of a value that is not an array: 0 and null were the empty array, any other value an array of itself | the launch article: a single value where an array is expected is an array of one; that 0 is the empty array is assumed (A7); indexing either is not checked in game (behaviour sitting 1, arrays.ow R6, R7) |
 | `array.slice-bounds` | unknown | an Array Slice started before 0 or at a fraction, or ran past the end: the start was rounded down and clamped to 0 with the length kept, the end clamped | not checked in game (check A13 measured String Slice, not Array Slice) |
 | `array.compare-arrays` | unknown | `==`, Array Contains, Index Of Array Value or Remove From Array compared two arrays element by element | not checked in game (checks X1 to X3 cover adding and removing a row, not finding one) |
 | `array.nested-cap` | unknown | an array of arrays holding more than 1,000 numbers in all was kept whole: only its rows count against the limit | the limit of 1,000 elements is measured for flat arrays (check L4); for arrays of arrays it is not |

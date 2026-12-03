@@ -12,7 +12,7 @@ know anything about the Workshop.
 | `verify.ovr` | The OverRust source the two files are compiled from. |
 | `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
 | `numerics.ow` | Numeric checks N1 to N13, from `numerics.ovr` (Phase II, S2): the numeric behaviours the simulator models but the game has not shown, one row per entry of the fidelity ledger still Unknown (modulo by a negative number, `0 ^ 0`, arcsine outside [-1, 1], overflow, numbers below 1.2e-38, `!=`, vectors and array searches against the `==` tolerance, `<` near equality, a vector used as a number, rounding up and down, `-7 / 0`, odd array indices). Start it and read the 13 rows after about 5 seconds; see [Numeric checks](#numeric-checks-numericsow). `numerics-observed.txt` holds what the game showed; empty until the first run. |
-| `arrays.ow` | Array checks R1 to R5, from `arrays.ovr` (Phase II, S2 and A3): a spill stack of 990 numbers pushed and popped as re-entrant calls do it, 400 rows of 3 numbers against the limit of 1,000, a row popped whole, `Index Of` and `Contains` finding a row, and `Array Slice` at its bounds. Start it and read the five rows after about 10 seconds; see [Array checks](#array-checks-arraysow). `arrays-observed.txt` holds what the game showed; empty until the first run. |
+| `arrays.ow` | Array checks R1 to R7, from `arrays.ovr` (Phase II, S2, A3 and A5): a spill stack of 990 numbers pushed and popped as re-entrant calls do it, 400 rows of 3 numbers against the limit of 1,000, a row popped whole, `Index Of` and `Contains` finding a row, `Array Slice` at its bounds, and indexing and writing at an index of a number. Start it and read the seven rows after about 10 seconds; see [Array checks](#array-checks-arraysow). `arrays-observed.txt` holds what the game showed; empty until the first run. |
 | `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed; empty until the first run. |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
@@ -376,11 +376,16 @@ with every row.
 | R3 | `array.nested-cap` | the last row, read by index and sliced off, comes back whole |
 | R4 | `array.compare-arrays` | `Index Of Array Value` and `Array Contains` find `[5, 6]` in `[[1, 2], [5, 6], [7]]` at index 1 |
 | R5 | `array.slice-bounds` | `Array Slice(a, -1, 2)` has 2 elements (start clamped to 0, length kept), `Array Slice(a, 2, 10)` 2, and `Array Slice(a, 1.5, 1)` starts at element 1 |
+| R6 | `array.index-non-array` | `Value In Array` of the number 0 gives 0 at indices 0 and 1 (0 is the empty array); of 7 gives 7 at index 0 and 0 at index 1 (7 is the array `{7}`) |
+| R7 | `array.index-non-array`, `array.set-past-end` | a write of 5 at index 2 of a variable holding 0 leaves the array `{0, 0, 5}` |
 
 A FAIL in R1 means A3's spill stack is wrong in game: re-entrant calls
 must be refused (E0464) until it is fixed. R2 and R3 decide whether A3
 may save array values (it refuses them until both pass). R4 and R5 move
-their ledger entries to Measured, or change the simulator.
+their ledger entries to Measured, or change the simulator. R6 and R7
+decide whether packed structs (A5) may leave a variable unwritten until
+its first field write: until both pass, A5 writes every packed variable
+whole first.
 
 ## Scheduling checks (`schedule.ow`)
 

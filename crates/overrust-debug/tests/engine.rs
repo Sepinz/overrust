@@ -1156,3 +1156,135 @@ fn saved_struct_fields_and_player_stacks_show_in_outer_frames() {
         );
     }
 }
+
+/// Packed structs (A5): a global, a local, and a local dead across a
+/// recursive call (one live across it is refused: E0464), each one array
+/// variable.
+const PACKED: &str = "#[packed]
+struct P {
+    x: Number,
+    y: Number,
+}
+global g: P = P { x: 1, y: 2 };
+global zero: Number = 0;
+global one: Number = 0;
+global out: Number = 0;
+
+#[subroutine(global)]
+fn walk(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let p = P { x: n, y: n * 2 };
+    let t = p.x * 10 + p.y;
+    let r = walk(n - one);
+    r + t
+}
+
+#[test]
+fn packed() {
+    zero = 0;
+    one = 1;
+    let q = P { x: 5, y: 6 };
+    out = q.x + g.y;
+    out = out + q.y + walk(2);
+}
+";
+
+/// The children of the variable `name` in scope `scope` of the top frame,
+/// and that variable's own children reference.
+fn fields_of(d: &Driver, thread: u32, scope: &str, name: &str) -> (u32, Vec<VarOut>) {
+    let vars = d.scope(thread, scope);
+    let v = named(&vars, name);
+    (v.reference, d.children(v))
+}
+
+#[test]
+fn packed_fields_show_and_can_be_set_on_their_own() {
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("packed")
+        };
+        let mut d = start(PACKED, target, &[27, 28]);
+        let s = d.stop().expect("a stop on line 27");
+        for (scope, name, x, y) in [("Globals", "g", "1", "2"), ("Locals", "q", "5", "6")] {
+            let (r, fields) = fields_of(&d, s.thread, scope, name);
+            assert_eq!(named(&fields, "x").value, x, "optimize {optimize}: {name}");
+            assert_eq!(named(&fields, "y").value, y, "optimize {optimize}: {name}");
+            // A field is set on its own: its sibling keeps its value.
+            let set = d.s.query(Query::SetVariable {
+                reference: r,
+                name: "y".into(),
+                value: "40".into(),
+            });
+            assert!(
+                matches!(set, Reply::Value(_)),
+                "optimize {optimize}: {name}: {set:?}"
+            );
+            let (_, fields) = fields_of(&d, s.thread, scope, name);
+            assert_eq!(named(&fields, "x").value, x, "optimize {optimize}: {name}");
+            assert_eq!(
+                named(&fields, "y").value,
+                "40",
+                "optimize {optimize}: {name}"
+            );
+            // A watch is on a variable, and a field is not one.
+            let w = d.s.query(Query::WatchTarget {
+                reference: r,
+                name: "y".into(),
+            });
+            assert!(
+                matches!(w, Reply::Watch(None)),
+                "optimize {optimize}: {name}: {w:?}"
+            );
+        }
+        // The program sees the values set, and so does a replay.
+        let next = d.go(Resume::Next).expect("line 28");
+        assert_eq!(Driver::line(&Some(next)), 28);
+        assert_eq!(d.eval("out"), "45", "optimize {optimize}");
+        d.go(Resume::StepBack).expect("back to 27");
+        d.go(Resume::Next).expect("28 again");
+        assert_eq!(d.eval("out"), "45", "optimize {optimize}");
+        assert_eq!(d.eval("q.y"), "40", "optimize {optimize}");
+    }
+}
+
+#[test]
+fn a_packed_local_in_an_outer_recursive_frame_is_not_the_callees() {
+    for optimize in [false, true] {
+        let target = Target {
+            optimize,
+            ..test("packed")
+        };
+        let mut d = start(PACKED, target, &[14]);
+        let s = d.stop().expect("walk's base case");
+        // Frame k out is walk(k): its `p` is dead across the call, so not
+        // live there (the callee's `p` is in its variable), and `t` was
+        // saved: 10k + 2k.
+        for (k, t) in [(1, "12"), (2, "24")] {
+            assert_eq!(
+                local_of(&d, s.thread, k, "t").as_deref(),
+                Some(t),
+                "optimize {optimize}"
+            );
+            let Reply::Stack(frames) = d.s.query(Query::Stack { thread: s.thread }) else {
+                panic!()
+            };
+            for e in ["p.x", "p.y"] {
+                let got = match d.s.query(Query::Evaluate {
+                    text: e.into(),
+                    frame: Some(frames[k].id),
+                }) {
+                    Reply::Value(v) => v.value,
+                    Reply::Error(e) => e,
+                    r => panic!("{r:?}"),
+                };
+                assert!(
+                    got.contains("not live"),
+                    "optimize {optimize}: frame {k} {e} = {got}"
+                );
+            }
+        }
+    }
+}

@@ -809,7 +809,11 @@ where
                 Value::num(found.map_or(-1.0, |i| i as f64))
             }
             Op::ValueIn => {
-                let a = self.arg(args, 0, ev).items();
+                let a = self.arg(args, 0, ev);
+                if !matches!(a, Value::Array(_)) {
+                    self.rely(super::fidelity::ARRAY_INDEX_NON_ARRAY.dep());
+                }
+                let a = a.items();
                 // Out of range gives 0 (verified in game, check A6).
                 let raw = self.num_arg(args, 1, ev);
                 if raw.fract() != 0.0 {
