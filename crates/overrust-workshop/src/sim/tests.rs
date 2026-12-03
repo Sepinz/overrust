@@ -1090,3 +1090,48 @@ fn a_cut_by_the_cap_and_by_the_budget_in_one_tick_is_no_difference() {
     let later = with(Stop::WorkLimit { tick: 6 });
     assert!(compare::difference(&cap, &later).is_some());
 }
+
+fn bot_world() -> Config {
+    Config {
+        ticks: 200,
+        bots: true,
+        ..Config::default()
+    }
+}
+
+const BOTS: &str = r#"rule("make") { event { Ongoing - Global; } actions {
+        Create Dummy Bot(Hero(Ana), Team 1, -1, Vector(0, 0, 0), Vector(0, 0, 1));
+        Wait(0.16, Ignore Condition);
+        Global.a = Count Of(All Players(All Teams));
+        Destroy All Dummy Bots;
+        Wait(0.16, Ignore Condition);
+        Global.c = Count Of(All Players(All Teams));
+    } }
+    rule("bot rule") { event { Ongoing - Each Player; All; All; }
+        conditions { Is Dummy Bot(Event Player) == True; }
+        actions { Global.b = 1; } }"#;
+
+#[test]
+fn in_the_bot_world_a_dummy_bot_joins_runs_its_rules_and_leaves() {
+    let o = run_cfg(&prog(BOTS), &bot_world());
+    assert_eq!(global(&o, "a"), "5");
+    assert_eq!(global(&o, "b"), "1");
+    assert_eq!(global(&o, "c"), "4");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(ids.iter().any(|i| i == "world.bot-behaviour"), "{ids:?}");
+    assert!(
+        !ids.iter().any(|i| i == "ignored:create_dummy_bot"),
+        "{ids:?}"
+    );
+}
+
+#[test]
+fn outside_the_bot_world_dummy_bots_stay_ignored() {
+    let o = run(&prog(BOTS));
+    assert_eq!(global(&o, "a"), "4");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(
+        ids.iter().any(|i| i == "ignored:create_dummy_bot"),
+        "{ids:?}"
+    );
+}

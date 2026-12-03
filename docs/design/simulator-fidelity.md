@@ -297,6 +297,13 @@ Done so far:
   a negative one as 0 (`world.damage-modifiers`, unknown, since nothing
   has checked that the actions follow them). Pools by type, armour,
   over-time effects and statuses wait for the hero data.
+* The bot world, `--scenario bots`: the default skirmish in which
+  `Create Dummy Bot` adds a player (slot, team, its player rules) and
+  the destroy actions remove it (`world.bot-behaviour`, assumed: a bot
+  stands still and takes part only in the synthetic events). Named
+  only: not in `all` nor in the default profiling set, so no default
+  output moves. Whether it joins the profiling set is the compiler
+  line's decision once what bots do in game is measured.
 
 ### S5. Movement and space
 

@@ -98,6 +98,11 @@ pub struct Config {
     /// in the game (damage, healing, deaths, bots joining and leaving),
     /// and buttons, heroes and scores are what actions set.
     pub scripted: bool,
+    /// The bot world: in a world not scripted, `Create Dummy Bot` and the
+    /// actions that destroy bots add and remove players, whose rules run
+    /// (`world.bot-behaviour`). Off by default and in every standard
+    /// scenario; the `bots` scenario turns it on.
+    pub bots: bool,
     /// Where the game's schedule is not known: the simulator's choice by
     /// default, an alternative to compare with (`--fidelity strict`).
     pub schedule: Schedule,
@@ -150,6 +155,7 @@ impl Default for Config {
             rare_event_period: 0,
             death_period: 0,
             scripted: false,
+            bots: false,
             schedule: Schedule::default(),
         }
     }
@@ -1063,6 +1069,8 @@ where
         };
         if cfg.scripted {
             s.script_init();
+        } else if cfg.bots {
+            s.bots_init();
         }
         s
     }

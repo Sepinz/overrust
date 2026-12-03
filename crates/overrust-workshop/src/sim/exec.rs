@@ -642,10 +642,11 @@ where
         // model knows of it, and record it.
         let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
         self.apply_to_world(id, &vals);
-        if super::fidelity::ignores(id, self.script.on) {
+        let bot_action = self.script.bots && super::fidelity::is_bot_action(id);
+        if !bot_action && super::fidelity::ignores(id, self.script.on) {
             self.rely(super::fidelity::Dep::Ignored(id));
         }
-        if self.script.on {
+        if self.script.on || bot_action {
             self.script_action(id, &vals);
         }
         let at = self.here();

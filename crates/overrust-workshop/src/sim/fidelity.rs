@@ -178,6 +178,9 @@ registry! {
     RESPAWN_TIME = "world.respawn-time", Assumed,
         "the game's respawn time depends on mode and settings",
         "a dead player respawned after 2 s";
+    BOT_BEHAVIOUR = "world.bot-behaviour", Assumed,
+        "the bot world (`--scenario bots`): a bot does nothing by itself; checks T7/T8 and L5/L6 measured bots joining and leaving, not what they do",
+        "a dummy bot joined as a player that stands still, takes part in the synthetic events, and runs its player rules";
     DAMAGE_MODIFIERS = "world.damage-modifiers", Unknown,
         "not checked in game: whether Damage and Heal actions follow the damage and healing modifiers, and how they combine",
         "a `Damage` or `Heal` amount was multiplied by the dealer's dealt and the target's received modifier (negative percentages as 0)";
@@ -495,6 +498,28 @@ pub(crate) fn ignores(id: ActionId, scripted: bool) -> bool {
             .get(usize::from(id.0))
             .copied()
             .unwrap_or(false)
+}
+
+/// Is `id` one of the actions the bot world applies?
+pub(crate) fn is_bot_action(id: ActionId) -> bool {
+    static T: OnceLock<Vec<bool>> = OnceLock::new();
+    T.get_or_init(|| {
+        let c = catalog();
+        let mut t = vec![false; c.actions.len()];
+        for ident in [
+            "create_dummy_bot",
+            "destroy_dummy_bot",
+            "destroy_all_dummy_bots",
+        ] {
+            if let Some(id) = c.action_by_ident(ident) {
+                t[usize::from(id.0)] = true;
+            }
+        }
+        t
+    })
+    .get(usize::from(id.0))
+    .copied()
+    .unwrap_or(false)
 }
 
 fn scripted_only() -> &'static [bool] {
