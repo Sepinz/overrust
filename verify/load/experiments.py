@@ -257,13 +257,13 @@ PRICES = [
     # S6: what a living entity keeps evaluating, priced per re-evaluated
     # value (`reevaluation`, not a surcharge: no generic value besides). A
     # unit is one text's string: a Custom String of three sums of 11
-    # terms, 64 values a tick by the simulator's count, with one
-    # custom_string surcharge (1/64 a unit).
+    # terms, 65 values a tick by the simulator's count (`overrust cost`),
+    # with one custom_string surcharge (1/65 a unit).
     Exp("P:reevaluation", "calibration",
         f"B: {REEVAL_TEXTS} in-world texts re-evaluating a string of 3 sums of {REEVAL_TERMS} terms   "
         "A: the same texts, not re-evaluated",
-        _reevaluation, unit=64, prior=0.1, lo=REEVAL_TEXTS, hi=REEVAL_TEXTS,
-        extra=(("custom_string", 1 / 64),)),
+        _reevaluation, unit=65, prior=0.1, lo=REEVAL_TEXTS, hi=REEVAL_TEXTS,
+        extra=(("custom_string", 1 / 65),)),
     Exp("P:condition_check", "calibration",
         "B: 4 bots in team 1, where Each Player rules check `Total Time Elapsed < 0`   A: the bots in team 2",
         _condition_check, unit=BOTS, prior=0.6, lo=25, hi=150, extra=(("condition_value", 4),)),

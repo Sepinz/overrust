@@ -165,7 +165,7 @@ rule("OverRust load harness v2: calibration")
 		Modify Global Variable(kn, Append To Array, Custom String("A"));
 		Modify Global Variable(kn, Append To Array, Custom String("B"));
 		Modify Global Variable(kn, Append To Array, Custom String("run"));
-		Modify Global Variable(names, Append To Array, Custom String("P:reevaluation n=6400"));
+		Modify Global Variable(names, Append To Array, Custom String("P:reevaluation n=6500"));
 		Modify Global Variable(isr, Append To Array, 0);
 		For Global Variable(dk, 0, 1, 1);
 			Global.hid[Global.dk] = -1;
