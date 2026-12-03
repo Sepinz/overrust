@@ -1,0 +1,203 @@
+//! OverRust packed struct verification mode (Phase II A5).
+//!
+//! Checks, inside the real game, the code `#[packed]` structs compile to:
+//! each struct variable is one array variable, a field is an element of
+//! it (`Value In Array` to read, `Set ... At Index` to write), the
+//! variable is written whole before any field, and a whole copy is one
+//! action. Every row states what the simulator predicts: PASS means the
+//! game agrees; FAIL means packing must change before it is used. The
+//! detail line is what to record either way. The mode also runs in the
+//! simulator, where every row must pass
+//! (crates/overrust-compiler/tests/packed_mode.rs). See verify/README.md.
+//!
+//! Compiled with default options: no flag is needed, because every
+//! struct here is `#[packed]`, which packs `global`, `player` and `let`
+//! variables alike (`--experimental packed-structs` would pack only
+//! `global` and `player` variables).
+//!
+//! Rows are `P*`. Inputs are multiplied by `one`, a global set at run
+//! time, so nothing folds away.
+
+settings {
+    main {
+        Description: "OverRust packed struct verification. The report appears after about 5 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// ------------------------------------------------------------ the structs
+
+#[packed]
+struct Zone {
+    x: Number,
+    y: Number,
+    r: Number,
+}
+
+/// A packed struct with a struct field and a vector field: its leaves
+/// `c.x`, `c.y`, `c.r`, `at`, `n` are elements 0 to 4.
+#[packed]
+struct Ring {
+    c: Zone,
+    at: Vector,
+    n: Number,
+}
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+
+global one: Number = 0;
+
+global g: Zone = Zone { x: 3, y: 4, r: 5 };
+global w: Zone;
+global ring: Ring;
+
+player hp: Zone;
+player hq: Zone;
+player p_done: Number = 0;
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+// ------------------------------------------------------------ player rule
+
+// The host's packed player variables: `hp` written whole, then a field
+// changed; `hq` copied from it whole, then changed on its own.
+rule "OverRust packed player variables" on each_player(team: All, player: All) when event_player() == host_player() {
+    wait(0.5);
+    hp = Zone { x: 6 * one, y: 7, r: 8 };
+    hp.r += one;
+    hq = hp;
+    hq.x = 60 * one;
+    p_done = 1;
+}
+
+// ------------------------------------------------------------ main rule
+
+rule "OverRust packed struct verification" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust packed struct verification   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+
+    stage = 1;
+    // P1: a packed global's initialiser, written whole by the
+    // initialisation rule, read field by field.
+    report(1, 1, "P1  a packed global reads its initialiser",
+        g.x == 3 && g.y == 4 && g.r == 5,
+        format!("x {} (3)   y {} (4)   r {} (5)", g.x, g.y, g.r));
+
+    stage = 2;
+    // P2: a packed global with no initialiser is written as zeros, and a
+    // field written after it is read back with the others unchanged.
+    let zx = w.x;
+    let zr = w.r;
+    w.y = 11 * one;
+    report(2, 2, "P2  an uninitialised packed global is zeros; a field write",
+        zx == 0 && zr == 0 && w.x == 0 && w.y == 11 && w.r == 0,
+        format!("before x {} r {} (0 0)   after x {} y {} r {} (0 11 0)", zx, zr, w.x, w.y, w.r));
+
+    stage = 3;
+    // P3: a whole copy is one action and copies the value, not a
+    // reference: changing the copy leaves the original alone.
+    g.r = g.y * one + 2;
+    w = g;
+    let copied = w.x == 3 && w.y == 4 && w.r == 6;
+    w.x = 30 * one;
+    report(3, 4, "P3  a whole copy copies the value",
+        copied && w.x == 30 && g.x == 3 && w.r == 6,
+        format!("copy {} (True)   copy x {} (30)   original x {} (3)   copy r {} (6)",
+            copied, w.x, g.x, w.r));
+
+    stage = 4;
+    // P4: a struct literal assigned whole, and `==` field by field.
+    w = Zone { x: 7 * one, y: 8, r: 9 };
+    g = Zone { x: 7, y: 8 * one, r: 9 };
+    let same = w == g;
+    g.r = 10 * one;
+    let differ = w != g;
+    report(4, 8, "P4  a literal assigned whole; == and != field by field",
+        same && differ && w.x == 7 && w.r == 9,
+        format!("equal {} (True)   different after a change {} (True)   x {} r {} (7 9)",
+            same, differ, w.x, w.r));
+
+    stage = 5;
+    // P5: a packed local, written whole by its `let`, a field changed,
+    // live across a wait, then assigned whole again.
+    let z = Zone { x: 2 * one, y: 3, r: 4 };
+    z.y = z.x + z.r;
+    wait(0.1);
+    let mid = z.y;
+    z = Zone { x: 0, y: one, r: z.y };
+    report(5, 16, "P5  a packed local across a wait",
+        mid == 6 && z.x == 0 && z.y == 1 && z.r == 6,
+        format!("y after the wait {} (6)   reassigned x {} y {} r {} (0 1 6)", mid, z.x, z.y, z.r));
+
+    stage = 6;
+    // P6: a packed struct with a struct field and a vector field: nested
+    // fields are elements of the one variable too.
+    ring.c.r = 5 * one;
+    ring.at = vector(1 * one, 2, 3);
+    ring.n = ring.c.r + 1;
+    let inner = ring.c;
+    report(6, 32, "P6  nested and vector fields of a packed struct",
+        ring.c.x == 0 && ring.c.r == 5 && ring.at.y == 2 && ring.at.z == 3 && ring.n == 6 && inner.r == 5,
+        format!("c.x {} c.r {} (0 5)   at {} ((1.00, 2.00, 3.00))   n {} (6)   copied c.r {} (5)",
+            ring.c.x, ring.c.r, ring.at, ring.n, inner.r));
+
+    stage = 7;
+    // P7: the host's packed player variables, read from this rule.
+    wait(1);
+    let h = host_player();
+    report(7, 64, "P7  packed player variables, written and copied",
+        h.p_done == 1 && h.hp.x == 6 && h.hp.y == 7 && h.hp.r == 9
+            && h.hq.x == 60 && h.hq.y == 7 && h.hq.r == 9,
+        format!("ran {} (1)   hp {} {} {} (6 7 9)   hq {} {} {} (60 7 9)",
+            h.p_done, h.hp.x, h.hp.y, h.hp.r, h.hq.x, h.hq.y, h.hq.r));
+
+    stage = 99;
+}

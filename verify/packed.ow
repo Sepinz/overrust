@@ -1,0 +1,218 @@
+settings
+{
+    main {
+        Description: "OverRust packed struct verification. The report appears after about 5 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: one
+		5: g
+		6: w
+		7: ring
+		8: _tmp0
+		9: _tmp1
+		10: detail
+		11: detail_2
+		12: detail_3
+		13: detail_4
+		14: detail_5
+		15: detail_6
+		16: detail_7
+		17: z
+		18: _hoist18
+		19: _hoist19
+		20: _hoist20
+		21: _hoist21
+		22: _hoist22
+
+	player:
+		0: p_done
+		1: hp
+		2: hq
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.g = Array(3, 4, 5);
+		Global.w = Array(0, 0, 0);
+		Global.ring = Array(0, 0, 0, 0, 0);
+	}
+}
+
+rule("OverRust: initialize player variables")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Global._hoist18 = Array(0, 0, 0);
+		Event Player.hp = Global._hoist18;
+		Event Player.hq = Global._hoist18;
+	}
+}
+
+rule("OverRust packed player variables")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Host Player;
+	}
+
+	actions
+	{
+		Wait(0.5, Ignore Condition);
+		Event Player.hp = Array(6 * Global.one, 7, 8);
+		Event Player.hp[2] += Global.one;
+		Event Player.hq = Event Player.hp;
+		Event Player.hq[0] = 60 * Global.one;
+		Event Player.p_done = 1;
+	}
+}
+
+rule("OverRust packed struct verification")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust packed struct verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.stage = 1;
+		Global.detail = Custom String("x {0} (3)   y {1} (4)   r {2} (5)", First Of(Global.g), Global.g[1], Global.g[2]);
+		If(((First Of(Global.g) == 3) && (Global.g[1] == 4)) && (Global.g[2] == 5));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   P1  a packed global reads its initialiser"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   P1  a packed global reads its initialiser"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.stage = 2;
+		Global._tmp0 = First Of(Global.w);
+		Global._tmp1 = Global.w[2];
+		Global.w[1] = 11 * Global.one;
+		Global.detail_2 = Custom String("before x {0} r {1} (0 0)   after x {2}", Global._tmp0, Global._tmp1, Custom String("{0} y {1} r {2} (0 11 0)", First Of(Global.w), Global.w[1], Global.w[2]));
+		If(((((Global._tmp0 == 0) && (Global._tmp1 == 0)) && (First Of(Global.w) == 0)) && (Global.w[1] == 11)) && (Global.w[2] == 0));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   P2  an uninitialised packed global is zeros; a field write"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   P2  an uninitialised packed global is zeros; a field write"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.stage = 3;
+		Global.g[2] = (Global.g[1] * Global.one) + 2;
+		Global.w = Global.g;
+		Global._tmp0 = ((First Of(Global.w) == 3) && (Global.w[1] == 4)) && (Global.w[2] == 6);
+		Global.w[0] = 30 * Global.one;
+		Global.detail_3 = Custom String("copy {0} (True)   copy x {1} (30)   original x {2}", Global._tmp0, First Of(Global.w), Custom String("{0} (3)   copy r {1} (6)", First Of(Global.g), Global.w[2]));
+		If(((Global._tmp0 && (First Of(Global.w) == 30)) && (First Of(Global.g) == 3)) && (Global.w[2] == 6));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   P3  a whole copy copies the value"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   P3  a whole copy copies the value"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.stage = 4;
+		Global.w = Array(7 * Global.one, 8, 9);
+		Global.g = Array(7, 8 * Global.one, 9);
+		Global._tmp0 = ((First Of(Global.w) == First Of(Global.g)) && (Global.w[1] == Global.g[1])) && (Global.w[2] == Global.g[2]);
+		Global.g[2] = 10 * Global.one;
+		Global._tmp1 = ((First Of(Global.w) != First Of(Global.g)) || (Global.w[1] != Global.g[1])) || (Global.w[2] != Global.g[2]);
+		Global.detail_4 = Custom String("equal {0} (True)   different after a change {1} (True)   x {2}", Global._tmp0, Global._tmp1, Custom String("{0} r {1} (7 9)", First Of(Global.w), Global.w[2]));
+		If(((Global._tmp0 && Global._tmp1) && (First Of(Global.w) == 7)) && (Global.w[2] == 9));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   P4  a literal assigned whole; == and != field by field"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   P4  a literal assigned whole; == and != field by field"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.stage = 5;
+		Global.z = Array(2 * Global.one, 3, 4);
+		Global.z[1] = First Of(Global.z) + Global.z[2];
+		Wait(0.1, Ignore Condition);
+		Global._tmp0 = Global.z[1];
+		Global.z = Array(0, Global.one, Global.z[1]);
+		Global.detail_5 = Custom String("y after the wait {0} (6)   reassigned x {1} y {2}", Global._tmp0, First Of(Global.z), Custom String("{0} r {1} (0 1 6)", Global.z[1], Global.z[2]));
+		If((((Global._tmp0 == 6) && (First Of(Global.z) == 0)) && (Global.z[1] == 1)) && (Global.z[2] == 6));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   P5  a packed local across a wait"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   P5  a packed local across a wait"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		Global.stage = 6;
+		Global.ring[2] = 5 * Global.one;
+		Global.ring[3] = Vector(1 * Global.one, 2, 3);
+		Global.ring[4] = Global.ring[2] + 1;
+		Global._tmp0 = Array(First Of(Global.ring), Global.ring[1], Global.ring[2]);
+		Global._hoist20 = Global.ring[3];
+		Global._hoist21 = Global.ring[4];
+		Global._hoist22 = Global._tmp0[2];
+		Global.detail_6 = Custom String("c.x {0} c.r {1} (0 5)   at {2}", First Of(Global.ring), Global.ring[2], Custom String("{0} ((1.00, 2.00, 3.00))   n {1} (6)   copied c.r {2} (5)", Global._hoist20, Global._hoist21, Global._hoist22));
+		If((((((First Of(Global.ring) == 0) && (Global.ring[2] == 5)) && (Y Component Of(Global._hoist20) == 2)) && (Z Component Of(Global._hoist20) == 3)) && (Global._hoist21 == 6)) && (Global._hoist22 == 5));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   P6  nested and vector fields of a packed struct"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   P6  nested and vector fields of a packed struct"), Global.detail_6, Null, Left, 6, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32;
+		End;
+		Global.stage = 7;
+		Wait(1, Ignore Condition);
+		Global._tmp0 = Host Player;
+		Global._hoist18 = Global._tmp0.hp;
+		Global._hoist19 = Global._tmp0.hq;
+		Global.detail_7 = Custom String("ran {0} (1)   hp {1} {2}", Global._tmp0.p_done, First Of(Global._hoist18), Custom String("{0} {1} (6 7 9)   hq {2}", Global._hoist18[1], Global._hoist18[2], Custom String("{0} {1} {2} (60 7 9)", First Of(Global._hoist19), Global._hoist19[1], Global._hoist19[2])));
+		If(((((((Global._tmp0.p_done == 1) && (First Of(Global._hoist18) == 6)) && (Global._hoist18[1] == 7)) && (Global._hoist18[2] == 9)) && (First Of(Global._hoist19) == 60)) && (Global._hoist19[1] == 7)) && (Global._hoist19[2] == 9));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   P7  packed player variables, written and copied"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   P7  packed player variables, written and copied"), Global.detail_7, Null, Left, 7, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 64;
+		End;
+		Global.stage = 99;
+	}
+}
