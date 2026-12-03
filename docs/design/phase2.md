@@ -201,6 +201,16 @@ spilled frames (the format is proposed before it is built).
 3. **Reading**: the parser and decompiler accept text from any client,
    detecting the language from its keywords, with Unicode case folding
    and separators.
+
+   _Status (2026-12-04):_ done for the languages whose tables are given
+   (`parse_workshop_in`, `decompile --workshop-language`;
+   [qualification](../qualification/phase2-C3.md)). English reads exactly
+   as before. The language is told from the block keywords and event
+   names; names are matched per class, longest first, with Unicode case
+   folding; a name a language gives two elements is an error naming
+   both. Event filters and the game's strings come back under their
+   English names. A settings block in another language is kept as
+   written (W0708). The built-in tables still wait for the sitting.
 4. **Translated strings**: `tr!("key")` with one table per language (in
    the package, gettext `.po` files), the viewer's language detected at
    run time from a localised string the client evaluates, and OverPy's

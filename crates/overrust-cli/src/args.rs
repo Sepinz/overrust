@@ -87,6 +87,8 @@ pub(crate) enum Parsed {
     Decompile {
         input: PathBuf,
         output: Option<PathBuf>,
+        /// Text languages the input may be written in besides English.
+        languages: Vec<&'static overrust_catalog::locale::Lang>,
     },
     Migrate {
         input: PathBuf,
@@ -124,6 +126,7 @@ fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<
     let cmd = if migrate { "migrate" } else { "decompile" };
     let mut input = None;
     let mut output = None;
+    let mut languages = Vec::new();
     let mut it = argv;
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -132,6 +135,12 @@ fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<
                 let o = it.next().ok_or("`-o` needs a file name")?;
                 // `-o -` is standard output, as without `-o`.
                 output = (o != "-").then(|| PathBuf::from(o));
+            }
+            "--workshop-language" if !migrate => {
+                let v = it
+                    .next()
+                    .ok_or("`--workshop-language` needs a language code or a table file")?;
+                languages.push(workshop_language(&v)?);
             }
             s if s.starts_with('-') && s.len() > 1 => {
                 return Err(format!("unknown `{cmd}` option `{s}`"));
@@ -145,7 +154,11 @@ fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<
         return Ok(Parsed::Migrate { input, output });
     }
     let input = input.ok_or("`decompile` needs a file (or `-` for stdin)")?;
-    Ok(Parsed::Decompile { input, output })
+    Ok(Parsed::Decompile {
+        input,
+        output,
+        languages,
+    })
 }
 
 fn parse_compare(argv: impl Iterator<Item = String>) -> Result<Parsed, String> {

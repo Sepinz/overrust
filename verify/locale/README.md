@@ -9,7 +9,7 @@ whatever the game calls it there.
 
 | File | Rules | What it holds |
 |---|---|---|
-| `1-syntax.ow` | `k:*` | the blocks (`variables`, `subroutines`, `event`, `conditions`, `actions`), comparisons, `True`, `False`, `Null`, numbers such as 12345.678 and -0.25, `+=` and the other compound assignments, a comment, a `disabled` rule and a `disabled` action |
+| `1-syntax.ow` | `k:*` | the blocks (`variables`, `subroutines`, `event`, `conditions`, `actions`), comparisons, `True`, `False`, `Null`, numbers such as 12345.678 and -0.25, `+=` and the other compound assignments, a comment, a `disabled` rule, a `disabled` action and a `disabled` condition |
 | `2-events.ow` | `ev:*` | every event |
 | `3-actions.ow` | `a:*` | every action; control flow inside the block it needs |
 | `4-values.ow` | `v:*` | every value that does not read the event |
@@ -42,7 +42,8 @@ cargo run -p overrust-catalog --example locale_align --     verify/locale/observ
 
 It fails, naming each key, if the copy misses an element. A complete
 table is what `overrust compile --workshop-language <table.tsv>` writes
-in.
+in, and what `overrust decompile --workshop-language <table.tsv>` reads
+besides English.
 
 ## Rebuilding
 

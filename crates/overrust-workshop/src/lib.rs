@@ -7,11 +7,13 @@ pub mod count;
 pub mod emit;
 pub mod ir;
 pub mod parse;
+pub mod read;
 pub mod sim;
 pub mod special;
 
 pub use emit::{EmitOptions, emit};
 pub use ir::*;
-pub use parse::parse_workshop;
+pub use parse::{parse_workshop, parse_workshop_in};
+pub use read::Reader;
 pub use sim::simulate;
 pub use special::Special;

@@ -4,7 +4,7 @@
 //! written `«English»`, so a name that does not go through the table shows.
 
 use overrust_catalog::catalog;
-use overrust_catalog::locale::{KEYWORDS, Lang, NUMBER_KEY};
+use overrust_catalog::locale::{KEYWORDS, Kw, Lang, NUMBER_KEY};
 use overrust_catalog::probe::locale_probes;
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
@@ -150,7 +150,8 @@ fn every_element_and_keyword_is_written_from_the_table() {
         }
     }
     assert!(found.is_empty(), "written without the table: {found:?}");
-    for (_, _, english) in KEYWORDS {
+    // A disabled condition is dropped on reading, so never written.
+    for (_, _, english) in KEYWORDS.iter().filter(|k| k.0 != Kw::DisabledCondition) {
         assert!(
             all.contains(&format!("«{english}»")),
             "keyword {english:?} never written"

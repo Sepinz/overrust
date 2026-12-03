@@ -325,6 +325,8 @@ fn syntax() -> String {
         "Global.p4 > 1000000",
         "Global.p5 >= 0.001",
         "Event Player.p6 == Null",
+        // The same condition disabled: the difference is the keyword.
+        "disabled Event Player.p6 == Null",
     ]
     .iter()
     .map(|s| s.to_string())
