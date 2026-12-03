@@ -220,9 +220,36 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   settles that reliance. `sched.first-tick-order` is not settled this
   way, since when the first player arrives is also unknown.
 
-Still to do: on-change conditions as the default work model (with the
-compiler line, since `cost` and the W06xx budgets read it), and the tick
-budget in place of the action count.
+* Work is counted under the strict on-change model by default
+  (`ConditionModel::OnChangeStrict`): a condition check counts when a
+  value it reads changed, may have moved (volatile), or an event changed
+  an input. A18, A19s and A19n support it over the plain on-change model
+  (a rewrite with the same value showed no load). Behaviour never depends
+  on the model. Measured on 244 programs (the repository's and the
+  migrated corpus), four worlds, 10 s each
+  (`tests/onchange_impact.rs`; evidence in
+  `C:\OverRust-durable\evidence\s3-onchange`):
+  * condition checks fall to 53.3% of every-tick, condition values to
+    67.3%, and all work (an action or check 1, a value 0.25) to 80.6%;
+    conditions are 42% of the work instead of 53%;
+  * no warning changes: no W06xx check reads a condition model (W0602
+    and W0654 count actions and their values; W0650 to W0653 are what a
+    run did, and the model never changes a run);
+  * `condition-order` (experimental, the one profile-guided decision that
+    reads condition statistics) decides differently for 127 of about
+    3,650 rules it reorders, in 50 programs, when its profile weighs
+    only the checks the model makes (`sim::profile_model`). The compiler
+    line decides whether the pass takes that profile.
+* A provisional tick budget stops a tick on work, as the game closes a
+  server on work inside one tick: 100,000 units, an action 1 and a value
+  0.25 (`Config::tick_budget`, `sim::TICK_UNITS`). Runs it stops record
+  `sched.tick-budget` (assumed: neither the prices nor the budget are
+  fitted). The 50,000-action cap stays as the safety net behind it
+  (`sched.action-cap`). On the same 244 programs the budget stopped 18
+  runs, each in the tick the cap would have stopped it, a few actions
+  earlier; no run that ended before now stops. S7 replaces the prices
+  and the budget with fitted ones; until then the budget stays
+  provisional and is reported as such.
 
 ### S4. Players, bots, health and damage
 
@@ -394,6 +421,37 @@ richer world to drive real modes.
 | S6 events, reevaluation, entities | S3, S4 | behaviour 1 (G2, caps) |
 | S7b load model v3 | S3, S6, S7a | load 2 |
 | S8 benchmarks, runtime | S4-S7 | load 2 |
+
+## Known limitations to revisit
+
+Recorded so they are not lost; none blocks the current packages.
+
+Packed structs (A5) and the data layout:
+
+* A packed local live across a recursive call is refused (E0464): array
+  values are not saved on the spill stack until `arrays.ow` R2 and R3
+  pass in game.
+* Every packed variable is written whole before any field (globals and
+  player variables in the init rules, locals by their `let`) until
+  `arrays.ow` R6 and R7 pass.
+* `--experimental packed-structs` packs global and player variables
+  only; locals are packed only by `#[packed]`.
+* Indexed reads and writes are unpriced: load sitting 2 measures them
+  (S7). Until then the trade-off of packing is unmeasured.
+
+The debugger:
+
+* A watchpoint is on a whole variable, so a packed field has none of its
+  own; neither has a struct.
+* A packed field set in the debugger follows the simulator's Set At
+  Index (`array.index-non-array`, `array.set-past-end`: unknown in
+  game).
+* Evaluating an index of a value that is not an array gives null in the
+  debugger's expressions, where the simulator gives the value itself at
+  index 0 (`array.index-non-array`). Align when R6 settles it.
+* A packed local in an outer recursive frame shows as not live unless
+  its call saved it, and packed locals are never saved (above), so it is
+  always not live there.
 
 ## Coordination with the compiler line
 

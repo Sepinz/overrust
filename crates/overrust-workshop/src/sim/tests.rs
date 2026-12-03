@@ -874,3 +874,79 @@ fn indexing_a_value_that_is_not_an_array_is_reported() {
     ));
     assert_eq!(relied(&o), Vec::<String>::new());
 }
+
+#[test]
+fn a_profile_under_the_on_change_model_weighs_only_the_checks_made() {
+    // `watch` reads `a`, written once at 0.5 s: under the on-change model
+    // its conditions are checked at its first check and after that write,
+    // not every tick; every tick they are checked 60 times.
+    let src = prog(
+        r#"rule("set") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.a = 1;
+        } }
+        rule("watch") { event { Ongoing - Global; }
+            conditions { Global.a == 1; Global.b == 0; }
+            actions { Global.c += 1; } }"#,
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    let cfg = Config {
+        ticks: 60,
+        ..Config::default()
+    };
+    let (every, all) = profile(&p, &cfg);
+    let (on, changed) = profile_model(&p, &cfg, ConditionModel::OnChange);
+    assert_eq!(log(&every), log(&on));
+    assert_eq!(all.counts, changed.counts);
+    assert_eq!(all.conditions[1][0].checks, 60);
+    assert_eq!(changed.conditions[1][0].checks, 2);
+    // The patterns: once `a == 1` false, once both true.
+    let pats: Vec<(u32, u64)> = changed.patterns[1].iter().map(|(&k, &n)| (k, n)).collect();
+    assert_eq!(pats, [(0b10, 1), (0b11, 1)]);
+    assert_eq!(all.patterns[1].values().sum::<u64>(), 60);
+}
+
+#[test]
+fn a_tick_stops_on_work_before_the_action_cap_and_the_cap_stays_behind_it() {
+    // Each turn of the loop is one action with many values: the
+    // provisional budget stops the tick long before 50,000 actions.
+    let src = prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
+            While(True);
+                Global.b = Count Of(Filtered Array(Global.a, Current Array Element > 3));
+            End;
+        } }"#,
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    let o = simulate(&p, &Config::default());
+    assert!(
+        matches!(o.stop, Some(Stop::WorkLimit { tick: 0 })),
+        "{:?}",
+        o.stop
+    );
+    assert!(o.cost.actions < 50_000, "{}", o.cost.actions);
+    assert!(
+        o.reliance
+            .items
+            .iter()
+            .any(|r| r.id() == "sched.tick-budget"),
+        "{:?}",
+        o.reliance
+    );
+    // Without a budget, the cap stops it in the same tick.
+    let capped = simulate(
+        &p,
+        &Config {
+            tick_budget: None,
+            ..Config::default()
+        },
+    );
+    assert!(
+        matches!(capped.stop, Some(Stop::ActionLimit { tick: 0 })),
+        "{:?}",
+        capped.stop
+    );
+}

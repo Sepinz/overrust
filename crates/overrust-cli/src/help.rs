@@ -280,22 +280,23 @@ Array Value and Remove From Array visit), nearest_walkable, entity_create
 and entity_destroy (HUD and in-world texts, progress bars, effects, beams,
 icons).
 
-Rule conditions are counted under two models. every tick: what the
-simulator assumes. on change: what a Blizzard developer described,
-unverified until checks A18-A20: a check counts when a variable a
-condition reads was written, a volatile value it reads (positions, time,
-random, raycasts, anything not known to be event-driven) may have moved,
-or an event changed an input (deaths, heroes, teams, players joining or
-leaving). on-change-strict counts a write only if it changed the value.
-The simulator itself always checks every tick.
+Rule conditions are counted under three models. on-change-strict (the
+default): a check counts when a variable a condition reads changed, a
+volatile value it reads (positions, time, random, raycasts, anything not
+known to be event-driven) may have moved, or an event changed an input
+(deaths, heroes, teams, players joining or leaving); the v0.9 load
+sitting supports it (checks A18, A19). on-change also counts a write of
+the same value; every-tick counts every check. The simulator itself
+always checks every tick, so the model never changes what a program
+does.
 
 The server load is estimated only from prices measured in game.
 
 OPTIONS:
     --seconds <N>         How long each scenario runs (default 10)
     --conditions <MODEL>  The condition model the rankings and suggestions
-                          use: every-tick (default), on-change or
-                          on-change-strict; the summary shows all three
+                          use: on-change-strict (default), on-change or
+                          every-tick; the summary shows all three
     --prices <FILE>       Prices of the classes measured in game (written
                           by verify/load/decode.py): estimates the Server
                           Load added per scenario and per rule, with its

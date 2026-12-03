@@ -76,8 +76,15 @@ pub struct Config {
     /// Seed of random values and of the oracle.
     pub seed: u64,
     /// Actions one tick may execute before the run stops (a program that
-    /// loops without waiting would crash the server).
+    /// loops without waiting would crash the server). A safety net behind
+    /// [`Self::tick_budget`].
     pub max_actions_per_tick: u64,
+    /// Work units one tick may do before the run stops, as the game stops
+    /// a server on work inside one tick (an action 1, a value 0.25: the
+    /// provisional prices of [`TICK_UNITS`]); `None`: no budget, only
+    /// the action cap. Provisional until S7 fits prices and the budget
+    /// from load sittings (`sched.tick-budget`).
+    pub tick_budget: Option<f64>,
     /// On average, ticks between two firings of a player event for one
     /// player (0: player events never fire).
     pub event_period: u32,
@@ -138,6 +145,7 @@ impl Default for Config {
             players: vec![p(0, 1, 0), p(1, 1, 1), p(0, 2, 2), p(1, 2, 3)],
             seed: 0x5eed,
             max_actions_per_tick: 50_000,
+            tick_budget: Some(PROVISIONAL_TICK_BUDGET),
             event_period: 47,
             rare_event_period: 0,
             death_period: 0,
@@ -242,6 +250,8 @@ fn same_argument(a: &Value, b: &Value, ty: Option<overrust_catalog::Ty>) -> bool
 pub enum Stop {
     /// More than `max_actions_per_tick` actions in one tick.
     ActionLimit { tick: u32 },
+    /// More work in one tick than `Config::tick_budget`.
+    WorkLimit { tick: u32 },
     /// Subroutine calls nested too deeply.
     CallDepth { tick: u32 },
     /// A variable grew past `MAX_ARRAY_LEN` elements, or the program did
@@ -251,6 +261,17 @@ pub enum Stop {
     /// An observer ended the run ([`debug::Control::Halt`]).
     Halted { tick: u32 },
 }
+
+/// Provisional prices of the tick budget, in work units: an action, and a
+/// value (as `overrust cost` and W0602 rank work). Not fitted to the
+/// game; S7 replaces them with fitted prices.
+pub const TICK_UNITS: (f64, f64) = (1.0, 0.25);
+
+/// Provisional budget of one tick, in [`TICK_UNITS`]: twice the action
+/// cap at one unit an action, so that a tick of plain actions still meets
+/// the cap first and only value-heavy ticks (more than four values an
+/// action) meet the budget. Not fitted to the game (`sched.tick-budget`).
+pub const PROVISIONAL_TICK_BUDGET: f64 = 100_000.0;
 
 /// Most elements a stored array may have in the simulator. The game's own
 /// limit is not measured; this only bounds the simulator's memory.
@@ -500,6 +521,7 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     effects: Vec<Effect>,
     stop: Option<Stop>,
     max_actions: u64,
+    tick_budget: f64,
     event_period: u32,
     rare_event_period: u32,
     death_period: u32,
@@ -537,6 +559,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// after a false one quietly (not counted as work, random state
     /// restored), so that each condition's statistics are complete.
     cond_stats: Option<Vec<Vec<CondStat>>>,
+    /// Which checks [`Self::cond_stats`] and [`Self::patterns`] record
+    /// ([`profile_model`]).
+    weigh: ConditionModel,
     patterns: Vec<BTreeMap<u32, u64>>,
     quiet: bool,
     /// Values evaluated, counted or quiet.
@@ -645,11 +670,28 @@ pub fn profile_on_change(prog: &Program, cfg: &Config) -> (Outcome, Profile) {
     profile_with(prog, cfg, true)
 }
 
+/// [`profile_on_change`], with the condition statistics and patterns
+/// ([`Profile::conditions`], [`Profile::patterns`]) of only the checks
+/// `model` makes: under the on-change models, a check the game would not
+/// make costs nothing, so it does not weigh in a decision. Behaviour, and
+/// the counts of actions and values, are [`profile`]'s.
+pub fn profile_model(prog: &Program, cfg: &Config, model: ConditionModel) -> (Outcome, Profile) {
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.watch_conditions();
+    sim.weigh = model;
+    profile_run(sim, cfg)
+}
+
 fn profile_with(prog: &Program, cfg: &Config, on_change: bool) -> (Outcome, Profile) {
     let mut sim = Sim::<false>::new(prog, cfg);
     if on_change {
         sim.watch_conditions();
     }
+    profile_run(sim, cfg)
+}
+
+fn profile_run(mut sim: Sim<'_, false>, cfg: &Config) -> (Outcome, Profile) {
+    let prog = sim.prog;
     let zeros: Vec<Vec<u64>> = sim.code.iter().map(|c| vec![0; c.len()]).collect();
     sim.profile = Some(zeros.clone());
     sim.entry_values = Some(zeros);
@@ -976,6 +1018,7 @@ where
             effects: Vec::new(),
             stop: None,
             max_actions: cfg.max_actions_per_tick,
+            tick_budget: cfg.tick_budget.unwrap_or(f64::INFINITY),
             event_period: cfg.event_period,
             rare_event_period: cfg.rare_event_period,
             death_period: cfg.death_period,
@@ -996,6 +1039,7 @@ where
             entry_values: None,
             entry: (0, 0),
             cond_stats: None,
+            weigh: ConditionModel::EveryTick,
             patterns: Vec::new(),
             quiet: false,
             evaluated: 0,
@@ -1506,23 +1550,35 @@ where
         }
         let before = self.cost.condition_values;
         let conds = &prog.rules[rule].conditions;
-        let ok = if self.cond_stats.is_none() {
-            conds.iter().all(|&c| self.eval(c, ev).truthy())
+        let (ok, seen) = if self.cond_stats.is_none() {
+            (conds.iter().all(|&c| self.eval(c, ev).truthy()), None)
         } else {
-            self.observed_conditions(rule, conds, ev)
+            let (ok, seen) = self.observed_conditions(conds, ev);
+            (ok, Some(seen))
         };
-        if self.watch.as_deref().is_some_and(|w| !w.always(rule)) {
-            self.on_change_check(rule, ev, self.cost.condition_values - before);
+        let (due, strict) = if self.watch.as_deref().is_some_and(|w| !w.always(rule)) {
+            self.on_change_check(rule, ev, self.cost.condition_values - before)
+        } else {
+            (true, true)
+        };
+        let made = match self.weigh {
+            ConditionModel::EveryTick => true,
+            ConditionModel::OnChange => due,
+            ConditionModel::OnChangeStrict => strict,
+        };
+        if let Some(seen) = seen.filter(|_| made) {
+            self.record_conditions(rule, conds.len(), seen);
         }
         (self.current, self.in_conditions) = saved;
         self.running(running);
         ok
     }
 
-    /// Counts a check under the on-change models when they would make it.
-    fn on_change_check(&mut self, rule: usize, ev: Option<u8>, values: u64) {
+    /// Counts a check under the on-change models when they would make it;
+    /// whether each would.
+    fn on_change_check(&mut self, rule: usize, ev: Option<u8>, values: u64) -> (bool, bool) {
         let Some(w) = self.watch.as_deref_mut() else {
-            return;
+            return (true, true);
         };
         // The event state changes only at the start of a tick and in actions
         // on the world, which all record an effect.
@@ -1533,25 +1589,42 @@ where
             (&self.world, &self.script.gone, &self.script.bot),
             when,
             values,
-        );
+        )
     }
 
     /// Conditions when profiling: all evaluated, those after the first
-    /// false one quietly.
+    /// false one quietly. Gives the result and, per condition, the values
+    /// it took and whether it was true.
     fn observed_conditions(
         &mut self,
-        rule: usize,
         conds: &[crate::ir::ExprId],
         ev: Option<u8>,
-    ) -> bool {
+    ) -> (bool, Vec<(u64, bool)>) {
         let mut ok = true;
         let mut rng_at_false = None;
-        let mut mask = 0u32;
-        for (i, &c) in conds.iter().enumerate() {
+        let mut seen = Vec::with_capacity(conds.len());
+        for &c in conds {
             self.quiet = !ok;
             let before = self.evaluated;
             let t = self.eval(c, ev).truthy();
-            let values = self.evaluated - before;
+            seen.push((self.evaluated - before, t));
+            if ok && !t {
+                ok = false;
+                rng_at_false = Some(self.rng);
+            }
+        }
+        // Quiet evaluations must not change what follows.
+        if let Some(r) = rng_at_false {
+            self.rng = r;
+        }
+        self.quiet = false;
+        (ok, seen)
+    }
+
+    /// Adds one check's conditions to the profile's statistics.
+    fn record_conditions(&mut self, rule: usize, n: usize, seen: Vec<(u64, bool)>) {
+        let mut mask = 0u32;
+        for (i, (values, t)) in seen.into_iter().enumerate() {
             if let Some(st) = self
                 .cond_stats
                 .as_mut()
@@ -1565,22 +1638,12 @@ where
             if t && i < 32 {
                 mask |= 1 << i;
             }
-            if ok && !t {
-                ok = false;
-                rng_at_false = Some(self.rng);
-            }
         }
-        if conds.len() <= 32
+        if n <= 32
             && let Some(m) = self.patterns.get_mut(rule)
         {
             *m.entry(mask).or_insert(0) += 1;
         }
-        // Quiet evaluations must not change what follows.
-        if let Some(r) = rng_at_false {
-            self.rng = r;
-        }
-        self.quiet = false;
-        ok
     }
 
     /// Per-action-list counts by rule index.
@@ -1602,7 +1665,17 @@ where
             self.stop = Some(Stop::ActionLimit { tick: self.tick });
             return false;
         }
+        if self.tick_work() > self.tick_budget {
+            self.rely(fidelity::TICK_BUDGET.dep());
+            self.stop = Some(Stop::WorkLimit { tick: self.tick });
+            return false;
+        }
         true
+    }
+
+    /// The work of this tick so far, in [`TICK_UNITS`].
+    pub(crate) fn tick_work(&self) -> f64 {
+        TICK_UNITS.0 * self.tick_actions as f64 + TICK_UNITS.1 * self.tick_values as f64
     }
 
     pub(crate) fn count_value(&mut self) {

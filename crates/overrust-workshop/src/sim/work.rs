@@ -135,22 +135,25 @@ pub struct CondWork {
     pub values: u64,
 }
 
-/// How often the game evaluates rule conditions. The simulator always
-/// evaluates them every tick (behaviour never depends on the model); the
-/// other models only change what is counted. Which one is right is open
-/// until the in-game checks A18 to A20.
+/// How often the game evaluates rule conditions, for counting work. The
+/// simulator always evaluates them every tick (behaviour never depends on
+/// the model); the models only change what is counted. The default is
+/// `OnChangeStrict`, the model the v0.9 load sitting supports (A18: no
+/// load from a condition on a global never written; A19s: none from one
+/// rewritten with the same value; A19n: a new value every tick re-checks).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ConditionModel {
     /// Every rule instance's conditions every tick: what the simulator
-    /// does.
-    #[default]
+    /// does, and the counting before S3.
     EveryTick,
     /// An instance's conditions only when an input may have changed since
     /// its previous check: a variable it reads was written (even with the
     /// same value), it reads a volatile value, or an event-driven input
     /// changed. What a Blizzard developer described (unverified).
     OnChange,
-    /// As `OnChange`, but a write counts only when it changed the value.
+    /// As `OnChange`, but a write counts only when it changed the value:
+    /// the default.
+    #[default]
     OnChangeStrict,
 }
 
