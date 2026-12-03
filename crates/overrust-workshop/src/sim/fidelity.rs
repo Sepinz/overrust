@@ -8,7 +8,7 @@
 //! yet follow it). Values the simulator does not compute (the oracle, see
 //! `eval::oracle_typed`) are unknown by class, one entry per catalog value;
 //! so are actions that change state the simulator models but that it
-//! ignores, such as `Set Damage Dealt`.
+//! ignores, such as `Set Status`.
 //!
 //! A run records in its [`Ledger`] each non-measured behaviour it relied
 //! on: how often, the first tick and the first source location. The
@@ -178,6 +178,9 @@ registry! {
     RESPAWN_TIME = "world.respawn-time", Assumed,
         "the game's respawn time depends on mode and settings",
         "a dead player respawned after 2 s";
+    DAMAGE_MODIFIERS = "world.damage-modifiers", Unknown,
+        "not checked in game: whether Damage and Heal actions follow the damage and healing modifiers, and how they combine",
+        "a `Damage` or `Heal` amount was multiplied by the dealer's dealt and the target's received modifier (negative percentages as 0)";
     RESPAWN_SETTINGS = "world.respawn-settings", Unknown,
         "not checked in game: how Set Respawn Max Time combines with the mode's respawn time, and whether disabling respawning cancels one already pending",
         "a respawn followed `Set Respawn Max Time` (the shorter of it and 2 s) or `Disable Built-In Game Mode Respawning` (no respawn until enabled, then the full delay)";
@@ -446,10 +449,6 @@ const IGNORED: &[&str] = &[
     "add_health_pool_to_player",
     "remove_health_pool_from_player",
     "remove_all_health_pools_from_player",
-    "set_damage_dealt",
-    "set_damage_received",
-    "set_healing_dealt",
-    "set_healing_received",
     "start_damage_modification",
     "start_healing_modification",
     "start_damage_over_time",
@@ -649,14 +648,14 @@ mod tests {
         let facing = c.value_by_ident("facing_direction_of").unwrap();
         l.record(Dep::Oracle(facing), 5, Src::NONE);
         l.record(Dep::Oracle(facing), 9, Src::NONE);
-        let health = c.action_by_ident("set_damage_dealt").unwrap();
+        let health = c.action_by_ident("set_status").unwrap();
         l.record(Dep::Ignored(health), 7, Src::NONE);
         let r = l.reliance();
         let ids: Vec<String> = r.items.iter().map(Relied::id).collect();
         assert_eq!(
             ids,
             [
-                "ignored:set_damage_dealt",
+                "ignored:set_status",
                 "oracle:facing_direction_of",
                 "world.respawn-time"
             ]
@@ -666,7 +665,7 @@ mod tests {
         assert_eq!(r.counts(), (1, 1, 1));
         assert_eq!(
             r.line(4).unwrap(),
-            "rests on 1 contradicted (ignored:set_damage_dealt); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
+            "rests on 1 contradicted (ignored:set_status); 1 unknown (oracle:facing_direction_of); 1 assumed (world.respawn-time)"
         );
     }
 

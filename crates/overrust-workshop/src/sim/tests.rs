@@ -1046,3 +1046,27 @@ fn disabled_respawning_keeps_a_player_dead_until_enabled() {
     assert_eq!(global(&o, "a"), "False");
     assert_eq!(global(&o, "b"), "True");
 }
+
+#[test]
+fn damage_and_healing_follow_the_modifiers() {
+    // Player 2 deals 50% damage, player 1 receives 200%: 30 damage from
+    // player 2 takes 30 health. Healing received at 50% halves a heal.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Set Damage Dealt(Value In Array(All Players(All Teams), 2), 50);
+            Set Damage Received(Value In Array(All Players(All Teams), 1), 200);
+            Damage(Value In Array(All Players(All Teams), 1), Value In Array(All Players(All Teams), 2), 30);
+            Global.a = Health(Value In Array(All Players(All Teams), 1));
+            Set Healing Received(Value In Array(All Players(All Teams), 1), 50);
+            Heal(Value In Array(All Players(All Teams), 1), Null, 40);
+            Global.b = Health(Value In Array(All Players(All Teams), 1));
+            Damage(Value In Array(All Players(All Teams), 0), Null, 30);
+            Global.c = Health(Value In Array(All Players(All Teams), 0));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "170");
+    assert_eq!(global(&o, "b"), "190");
+    assert_eq!(global(&o, "c"), "170");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(ids.iter().any(|i| i == "world.damage-modifiers"), "{ids:?}");
+}

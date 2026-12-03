@@ -291,6 +291,12 @@ Done so far:
   again, which starts a full delay (`world.respawn-settings`, unknown).
   `verify/heroes.ow` (sitting row 2g) reads every hero's pools for the
   hero data.
+* `Set Damage Dealt`, `Set Damage Received`, `Set Healing Dealt` and
+  `Set Healing Received` scale the `Damage` and `Heal` actions: the
+  amount times the dealer's dealt and the target's received percentage,
+  a negative one as 0 (`world.damage-modifiers`, unknown, since nothing
+  has checked that the actions follow them). Pools by type, armour,
+  over-time effects and statuses wait for the hero data.
 
 ### S5. Movement and space
 

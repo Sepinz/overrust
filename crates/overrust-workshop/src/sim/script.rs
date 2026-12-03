@@ -445,6 +445,7 @@ where
         });
         self.respawn_at.push(None);
         self.respawning.push(super::world::Respawning::default());
+        self.modifiers.push(super::world::Modifiers::default());
         self.died_now.push(false);
         self.killed.push(false);
         self.killed_now.push(false);

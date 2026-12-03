@@ -496,6 +496,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// Per player: how it respawns (`Set Respawn Max Time`, built-in
     /// respawning disabled).
     respawning: Vec<world::Respawning>,
+    /// Per player: damage and healing dealt and received, as fractions.
+    modifiers: Vec<world::Modifiers>,
     /// Per player: did the world kill it this tick (`Player Died` fires)?
     died_now: Vec<bool>,
     /// Per player: the pending death, and this tick's, came from `Kill`.
@@ -1003,6 +1005,7 @@ where
             world: cfg.players.iter().copied().take(255).collect(),
             respawn_at: vec![None; cfg.players.len().min(255)],
             respawning: vec![world::Respawning::default(); cfg.players.len().min(255)],
+            modifiers: vec![world::Modifiers::default(); cfg.players.len().min(255)],
             live: entities::Live::capped(),
             chases: Vec::new(),
             died_now: vec![false; cfg.players.len().min(255)],

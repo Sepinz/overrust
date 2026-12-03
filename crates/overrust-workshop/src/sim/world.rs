@@ -28,6 +28,30 @@ enum Act {
     RespawnMaxTime,
     RespawningOff,
     RespawningOn,
+    DamageDealt,
+    DamageReceived,
+    HealingDealt,
+    HealingReceived,
+}
+
+/// A player's damage and healing modifiers, as fractions (100% is 1).
+#[derive(Clone, Copy)]
+pub(crate) struct Modifiers {
+    pub damage_dealt: f64,
+    pub damage_received: f64,
+    pub healing_dealt: f64,
+    pub healing_received: f64,
+}
+
+impl Default for Modifiers {
+    fn default() -> Self {
+        Self {
+            damage_dealt: 1.0,
+            damage_received: 1.0,
+            healing_dealt: 1.0,
+            healing_received: 1.0,
+        }
+    }
 }
 
 /// How a player respawns.
@@ -70,6 +94,10 @@ fn table() -> &'static [Option<Act>] {
             ("set_respawn_max_time", Act::RespawnMaxTime),
             ("disable_built_in_game_mode_respawning", Act::RespawningOff),
             ("enable_built_in_game_mode_respawning", Act::RespawningOn),
+            ("set_damage_dealt", Act::DamageDealt),
+            ("set_damage_received", Act::DamageReceived),
+            ("set_healing_dealt", Act::HealingDealt),
+            ("set_healing_received", Act::HealingReceived),
         ] {
             if let Some(id) = c.action_by_ident(ident) {
                 t[usize::from(id.0)] = Some(act);
@@ -133,10 +161,24 @@ where
             self.respawn_setting(act, &arg(0), arg(1).to_num());
             return;
         }
+        if matches!(
+            act,
+            Act::DamageDealt | Act::DamageReceived | Act::HealingDealt | Act::HealingReceived
+        ) {
+            self.modifier_setting(act, &arg(0), arg(1).to_num());
+            return;
+        }
+        // Who deals the damage or healing, for its modifier.
+        let dealer = self.source(&arg(1));
         for p in players(&arg(0)) {
             if self.is_gone(p) {
                 continue;
             }
+            let scale = match act {
+                Act::Damage => self.scale(dealer, p, false),
+                Act::Heal => self.scale(dealer, p, true),
+                _ => 1.0,
+            };
             let Some(pl) = self.world.get_mut(p) else {
                 continue;
             };
@@ -144,7 +186,7 @@ where
             let before = pl.health;
             match act {
                 Act::Damage if pl.alive => {
-                    pl.health = (pl.health - arg(2).to_num().max(0.0)).max(0.0);
+                    pl.health = (pl.health - arg(2).to_num().max(0.0) * scale).max(0.0);
                     if pl.health == 0.0 {
                         pl.alive = false;
                     }
@@ -153,7 +195,7 @@ where
                     }
                 }
                 Act::Heal if pl.alive => {
-                    pl.health = (pl.health + arg(2).to_num().max(0.0)).min(pl.max_health);
+                    pl.health = (pl.health + arg(2).to_num().max(0.0) * scale).min(pl.max_health);
                 }
                 Act::Kill => {
                     pl.alive = false;
@@ -192,7 +234,11 @@ where
                 | Act::SetHealth
                 | Act::RespawnMaxTime
                 | Act::RespawningOff
-                | Act::RespawningOn => {}
+                | Act::RespawningOn
+                | Act::DamageDealt
+                | Act::DamageReceived
+                | Act::HealingDealt
+                | Act::HealingReceived => {}
             }
             if self.script.on {
                 let pl = &self.world[p];
@@ -205,6 +251,46 @@ where
                 if was_alive && !alive && matches!(act, Act::Damage | Act::Kill) {
                     self.died(p, by, act == Act::Kill);
                 }
+            }
+        }
+    }
+
+    /// What an amount of damage (or healing) from `dealer` to `p` is
+    /// multiplied by: the dealer's dealt and the target's received
+    /// modifier.
+    fn scale(&mut self, dealer: Option<usize>, p: usize, healing: bool) -> f64 {
+        let pick = |m: &Modifiers, dealt: bool| match (healing, dealt) {
+            (false, true) => m.damage_dealt,
+            (false, false) => m.damage_received,
+            (true, true) => m.healing_dealt,
+            (true, false) => m.healing_received,
+        };
+        let d = dealer
+            .and_then(|k| self.modifiers.get(k))
+            .map_or(1.0, |m| pick(m, true));
+        let r = self.modifiers.get(p).map_or(1.0, |m| pick(m, false));
+        if d != 1.0 || r != 1.0 {
+            self.rely(super::fidelity::DAMAGE_MODIFIERS.dep());
+        }
+        d * r
+    }
+
+    /// `Set Damage Dealt` and its kin: a percentage, negative as 0.
+    fn modifier_setting(&mut self, act: Act, who: &Value, percent: f64) {
+        let f = percent.max(0.0) / 100.0;
+        for p in players(who) {
+            if self.is_gone(p) {
+                continue;
+            }
+            let Some(m) = self.modifiers.get_mut(p) else {
+                continue;
+            };
+            match act {
+                Act::DamageDealt => m.damage_dealt = f,
+                Act::DamageReceived => m.damage_received = f,
+                Act::HealingDealt => m.healing_dealt = f,
+                Act::HealingReceived => m.healing_received = f,
+                _ => {}
             }
         }
     }
