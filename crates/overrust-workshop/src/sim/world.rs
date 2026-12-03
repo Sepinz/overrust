@@ -25,6 +25,31 @@ enum Act {
     Teleport,
     SetMaxHealth,
     SetHealth,
+    RespawnMaxTime,
+    RespawningOff,
+    RespawningOn,
+}
+
+/// How a player respawns.
+#[derive(Clone, Copy)]
+pub(crate) struct Respawning {
+    /// Ticks from death to respawn: the assumed 2 s, or less under a
+    /// `Set Respawn Max Time`.
+    pub delay: u32,
+    /// Built-in respawning disabled: the player stays dead.
+    pub off: bool,
+    /// A respawn action changed it (`world.respawn-settings`).
+    pub set: bool,
+}
+
+impl Default for Respawning {
+    fn default() -> Self {
+        Self {
+            delay: super::RESPAWN_TICKS,
+            off: false,
+            set: false,
+        }
+    }
 }
 
 /// World action of each catalog action, if it has one.
@@ -42,6 +67,9 @@ fn table() -> &'static [Option<Act>] {
             ("teleport", Act::Teleport),
             ("set_max_health", Act::SetMaxHealth),
             ("set_player_health", Act::SetHealth),
+            ("set_respawn_max_time", Act::RespawnMaxTime),
+            ("disable_built_in_game_mode_respawning", Act::RespawningOff),
+            ("enable_built_in_game_mode_respawning", Act::RespawningOn),
         ] {
             if let Some(id) = c.action_by_ident(ident) {
                 t[usize::from(id.0)] = Some(act);
@@ -98,6 +126,13 @@ where
             }
             _ => None,
         };
+        if matches!(
+            act,
+            Act::RespawnMaxTime | Act::RespawningOff | Act::RespawningOn
+        ) {
+            self.respawn_setting(act, &arg(0), arg(1).to_num());
+            return;
+        }
         for p in players(&arg(0)) {
             if self.is_gone(p) {
                 continue;
@@ -152,7 +187,12 @@ where
                     pl.max_health = BASE_MAX_HEALTH * pct / 100.0;
                     pl.health = pl.health.min(pl.max_health);
                 }
-                Act::Damage | Act::Heal | Act::SetHealth => {}
+                Act::Damage
+                | Act::Heal
+                | Act::SetHealth
+                | Act::RespawnMaxTime
+                | Act::RespawningOff
+                | Act::RespawningOn => {}
             }
             if self.script.on {
                 let pl = &self.world[p];
@@ -165,6 +205,29 @@ where
                 if was_alive && !alive && matches!(act, Act::Damage | Act::Kill) {
                     self.died(p, by, act == Act::Kill);
                 }
+            }
+        }
+    }
+
+    /// `Set Respawn Max Time` (at most the assumed 2 s; the game's own
+    /// time is not modelled) and built-in respawning off or on.
+    fn respawn_setting(&mut self, act: Act, who: &Value, seconds: f64) {
+        for p in players(who) {
+            if self.is_gone(p) {
+                continue;
+            }
+            let Some(r) = self.respawning.get_mut(p) else {
+                continue;
+            };
+            r.set = true;
+            match act {
+                Act::RespawnMaxTime => {
+                    let ticks = (seconds.max(0.0) * 62.5).round();
+                    r.delay = super::RESPAWN_TICKS.min(ticks as u32);
+                }
+                Act::RespawningOff => r.off = true,
+                Act::RespawningOn => r.off = false,
+                _ => {}
             }
         }
     }

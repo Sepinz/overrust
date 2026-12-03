@@ -444,6 +444,7 @@ where
             position: pos,
         });
         self.respawn_at.push(None);
+        self.respawning.push(super::world::Respawning::default());
         self.died_now.push(false);
         self.killed.push(false);
         self.killed_now.push(false);

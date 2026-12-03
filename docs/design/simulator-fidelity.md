@@ -285,6 +285,12 @@ Done so far:
   unchecked; at 0 the player stays alive). Health reads record
   `world.hero-health` (unknown): one 200-point pool whatever the hero,
   until hero data is measured.
+* `Set Respawn Max Time` shortens the respawn to the shorter of it and
+  the assumed 2 s; `Disable Built-In Game Mode Respawning` keeps a dead
+  player dead (a pending respawn is dropped) until respawning is enabled
+  again, which starts a full delay (`world.respawn-settings`, unknown).
+  `verify/heroes.ow` (sitting row 2g) reads every hero's pools for the
+  hero data.
 
 ### S5. Movement and space
 

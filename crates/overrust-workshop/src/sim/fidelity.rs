@@ -178,6 +178,9 @@ registry! {
     RESPAWN_TIME = "world.respawn-time", Assumed,
         "the game's respawn time depends on mode and settings",
         "a dead player respawned after 2 s";
+    RESPAWN_SETTINGS = "world.respawn-settings", Unknown,
+        "not checked in game: how Set Respawn Max Time combines with the mode's respawn time, and whether disabling respawning cancels one already pending",
+        "a respawn followed `Set Respawn Max Time` (the shorter of it and 2 s) or `Disable Built-In Game Mode Respawning` (no respawn until enabled, then the full delay)";
     SET_HEALTH = "world.set-health", Unknown,
         "not checked in game: whether Set Player Health is bounded by the health pools, acts on a dead player, or kills at 0",
         "`Set Player Health` set a living player's health, held within 0 and the maximum; at 0 the player stayed alive";
@@ -461,9 +464,6 @@ const IGNORED: &[&str] = &[
     "attach_players",
     "start_throttle_in_direction",
     "start_forcing_throttle",
-    "set_respawn_max_time",
-    "disable_built_in_game_mode_respawning",
-    "enable_built_in_game_mode_respawning",
     "remove_player",
 ];
 

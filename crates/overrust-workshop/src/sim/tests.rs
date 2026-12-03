@@ -1005,3 +1005,44 @@ fn set_player_health_sets_health_within_the_pool() {
     assert!(ids.iter().any(|i| i == "world.set-health"), "{ids:?}");
     assert!(ids.iter().any(|i| i == "world.hero-health"), "{ids:?}");
 }
+
+#[test]
+fn a_respawn_max_time_shortens_the_respawn() {
+    // Killed at 0.16 s with a 0.5 s maximum: alive again by 0.8 s, where
+    // the assumed 2 s would leave the player dead.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Set Respawn Max Time(Value In Array(All Players(All Teams), 1), 0.5);
+            Wait(0.16, Ignore Condition);
+            Kill(Value In Array(All Players(All Teams), 1), Null);
+            Wait(0.64, Ignore Condition);
+            Global.a = Is Alive(Value In Array(All Players(All Teams), 1));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "True");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(ids.iter().any(|i| i == "world.respawn-settings"), "{ids:?}");
+}
+
+#[test]
+fn disabled_respawning_keeps_a_player_dead_until_enabled() {
+    let o = run_cfg(
+        &prog(
+            r#"rule("r") { event { Ongoing - Global; } actions {
+            Disable Built-In Game Mode Respawning(Value In Array(All Players(All Teams), 1));
+            Kill(Value In Array(All Players(All Teams), 1), Null);
+            Wait(3, Ignore Condition);
+            Global.a = Is Alive(Value In Array(All Players(All Teams), 1));
+            Enable Built-In Game Mode Respawning(Value In Array(All Players(All Teams), 1));
+            Wait(2.2, Ignore Condition);
+            Global.b = Is Alive(Value In Array(All Players(All Teams), 1));
+        } }"#,
+        ),
+        &Config {
+            ticks: 400,
+            ..Config::default()
+        },
+    );
+    assert_eq!(global(&o, "a"), "False");
+    assert_eq!(global(&o, "b"), "True");
+}
