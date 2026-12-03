@@ -44,7 +44,7 @@ There are four ways in:
   shows as not live where its variable may hold another local's fields.
 - **Watchpoints**: stop when a variable changes, showing its old and
   new value. A watchpoint is on a whole variable, so a packed struct's
-  field cannot have one of its own: watch the struct.
+  field cannot have one of its own.
 - **Exception stops**: before an action that would crash the server
   (too many actions in one tick), a call that would nest too deeply, a
   failed `assert` in a test, or (when switched on) any `Log To
