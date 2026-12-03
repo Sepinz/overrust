@@ -39,9 +39,12 @@ There are four ways in:
   element by element with their fields), the event player
   and the event's other values, the action about to run and its
   arguments, the globals, and each player's variables. The compiler's
-  own variables are grouped apart.
+  own variables are grouped apart. A `#[packed]` struct shows by field
+  like any other, and a field can be set on its own; a packed local
+  shows as not live where its variable may hold another local's fields.
 - **Watchpoints**: stop when a variable changes, showing its old and
-  new value.
+  new value. A watchpoint is on a whole variable, so a packed struct's
+  field cannot have one of its own: watch the struct.
 - **Exception stops**: before an action that would crash the server
   (too many actions in one tick), a call that would nest too deeply, a
   failed `assert` in a test, or (when switched on) any `Log To
