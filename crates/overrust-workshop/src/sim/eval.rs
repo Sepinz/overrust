@@ -449,10 +449,10 @@ where
             Expr::Num(n) => Value::num(*n),
             Expr::Text(t) => Value::Str(t.as_ref().into()),
             Expr::Literal(e, v) => Value::Enum(*e, *v),
-            Expr::Global(v) => self.global(v.0),
+            Expr::Global(v) => self.read_global(v.0),
             Expr::Player(p, v) => {
                 let p = self.eval(*p, ev);
-                self.player_var(&p, v.0)
+                self.read_player_var(&p, v.0)
             }
             Expr::VarRef(s, v) => Value::Str(self.var_name(*s, v.0).into()),
             Expr::SubRef(s) => Value::Str(self.sub_name(s.0).into()),
@@ -998,13 +998,13 @@ where
                 }
             }
             Op::GlobalVar => match args.first().map(|&a| self.prog.expr(a)) {
-                Some(Expr::VarRef(_, v)) => self.global(v.0),
+                Some(Expr::VarRef(_, v)) => self.read_global(v.0),
                 _ => Value::ZERO,
             },
             Op::PlayerVar => {
                 let p = self.arg(args, 0, ev);
                 match args.get(1).map(|&a| self.prog.expr(a)) {
-                    Some(Expr::VarRef(_, v)) => self.player_var(&p, v.0),
+                    Some(Expr::VarRef(_, v)) => self.read_player_var(&p, v.0),
                     _ => Value::ZERO,
                 }
             }

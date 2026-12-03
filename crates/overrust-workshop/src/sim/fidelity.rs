@@ -147,7 +147,19 @@ registry! {
         "a tick stopped after the simulator's action limit";
     FIRST_TICK_ORDER = "sched.first-tick-order", Unknown,
         "check A23 pending: when the first player is present relative to global rules",
-        "in the first tick, player rules ran after every global rule, in list order";
+        "in the first tick, a global rule and a player rule used one variable, one writing it: player rules ran after every global rule, in list order";
+    ORDER_MIXED = "sched.order-mixed", Unknown,
+        "global rules run in list order (check E9); where player rules fall among them is not checked (A23 pending)",
+        "a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player";
+    COND_SAMPLED = "cond.sampled", Contradicted,
+        "check A20: a condition on `Position Of` saw 0.24 of 330 rises, on a ray cast 0.20, with `Update Every Frame` 0.99",
+        "a rule started, ended or restarted on a change of `Position Of` or a ray cast its conditions read, seen in the tick it happened";
+    COND_VOLATILE = "cond.volatile", Unknown,
+        "checks A18 and A19 show conditions re-checked when a variable changes; how the game samples other values that change without an event is not checked",
+        "a rule started, ended or restarted on a change of a value that changes without an event (time, random values, facing, health ...), seen in the tick it happened";
+    RESTART_EVENT_RULE = "sched.restart-event-rule", Unknown,
+        "the Workshop's description of Restart When True names no rule kind; not checked in game for any rule (inventory A25); behaviour sitting 1 asks for an event rule",
+        "a waiting player-event rule whose conditions rose started its actions over, with the same event's values";
     SYNTHETIC_EVENT = "event.synthetic", Assumed,
         "stand-in world: events on a pseudo-random schedule, not caused by players",
         "a player event fired on the default world's random schedule";
@@ -512,7 +524,12 @@ pub fn reference() -> String {
         "",
         "`overrust test --fidelity strict` fails a test that passes only by",
         "relying on something contradicted or unknown. Measured and derived",
-        "behaviour is not reported.",
+        "behaviour is not reported. A test that relies on the rule order",
+        "(`sched.order-mixed`) or on when a condition sees a sampled value",
+        "(`cond.sampled`, `cond.volatile`) is run again under the",
+        "alternative (player rules first; such conditions re-checked every",
+        "4 ticks): it fails if its verdict changes, and that reliance no",
+        "longer fails it if the verdict holds.",
         "",
         "## Behaviours",
         "",

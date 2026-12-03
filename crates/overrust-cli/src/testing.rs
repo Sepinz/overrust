@@ -20,7 +20,9 @@ use overrust_compiler::{Compilation, Options};
 use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::ir::Src;
 use overrust_workshop::sim::fidelity::Reliance;
-use overrust_workshop::sim::{Config, Outcome, Stop, TICK, simulate_until};
+use overrust_workshop::sim::{
+    Config, LATE_SAMPLING_TICKS, Outcome, Schedule, Stop, TICK, simulate_until,
+};
 use std::fmt::Write;
 
 /// Actions on the game shown before a failure.
@@ -119,15 +121,40 @@ pub fn run_one(
             line: inner.line,
         })
     };
-    let v = verdict(&out, ended, f64::from(cfg.ticks) * TICK, &at);
+    let secs = f64::from(cfg.ticks) * TICK;
+    let v = verdict(&out, ended, secs, &at);
     let v = match v {
         Verdict::Passed(_) if o.strict && out.reliance.is_doubtful() => {
-            let first = out
-                .reliance
-                .items
-                .iter()
-                .find(|r| r.evidence().is_doubtful())
-                .expect("a doubtful item");
+            // An unknown schedule is settled when the alternative gives
+            // the same verdict.
+            let mut settled: Vec<&str> = Vec::new();
+            for (alt, ids, what) in alternatives(&out.reliance) {
+                let cfg = Config {
+                    schedule: alt,
+                    ..cfg.clone()
+                };
+                let (alt_out, alt_ended) = simulate_until(&p, &cfg, rule);
+                match verdict(&alt_out, alt_ended, secs, &at) {
+                    // A run is never ignored: that is the test's own mark.
+                    Verdict::Passed(_) | Verdict::Ignored => settled.extend_from_slice(ids),
+                    Verdict::Failed { why, at, trace } => {
+                        let v = Verdict::Failed {
+                            why: format!(
+                                "passes in the simulator's schedule, but fails {what}, which the game may do: {why}"
+                            ),
+                            at,
+                            trace,
+                        };
+                        return (v, out.reliance);
+                    }
+                }
+            }
+            let doubtful = |r: &&overrust_workshop::sim::fidelity::Relied| {
+                r.evidence().is_doubtful() && !settled.contains(&r.id().as_str())
+            };
+            let Some(first) = out.reliance.items.iter().find(doubtful) else {
+                return (v, out.reliance);
+            };
             Verdict::Failed {
                 why: format!(
                     "passes only by relying on behaviour the simulator does not know ({}): {}",
@@ -141,6 +168,35 @@ pub fn run_one(
         v => v,
     };
     (v, out.reliance)
+}
+
+/// The alternative schedules a run's reliance calls for: each with the
+/// ledger entries it settles when the verdict holds under it, and what it
+/// does, for the failure message.
+fn alternatives(r: &Reliance) -> Vec<(Schedule, &'static [&'static str], &'static str)> {
+    let relies = |id: &str| r.items.iter().any(|x| x.id() == id);
+    let mut out: Vec<(Schedule, &'static [&'static str], &'static str)> = Vec::new();
+    if relies("sched.order-mixed") {
+        out.push((
+            Schedule {
+                players_first: true,
+                ..Schedule::default()
+            },
+            &["sched.order-mixed"],
+            "when player rules run before global rules",
+        ));
+    }
+    if relies("cond.sampled") || relies("cond.volatile") {
+        out.push((
+            Schedule {
+                sample_every: LATE_SAMPLING_TICKS,
+                ..Schedule::default()
+            },
+            &["cond.sampled", "cond.volatile"],
+            "when conditions see sampled values late",
+        ));
+    }
+    out
 }
 
 /// The Inspector logs of the test's own markers, and its other actions.

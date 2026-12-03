@@ -31,6 +31,7 @@ pub(crate) mod exec;
 pub mod fidelity;
 mod filter;
 mod onchange;
+mod order;
 pub mod prices;
 pub mod reeval;
 pub mod scenario;
@@ -90,7 +91,31 @@ pub struct Config {
     /// in the game (damage, healing, deaths, bots joining and leaving),
     /// and buttons, heroes and scores are what actions set.
     pub scripted: bool,
+    /// Where the game's schedule is not known: the simulator's choice by
+    /// default, an alternative to compare with (`--fidelity strict`).
+    pub schedule: Schedule,
 }
+
+/// The schedule a run follows where the game's is not measured (S3 of
+/// `docs/design/simulator-fidelity.md`). The default is the simulator's
+/// own; the alternatives show whether an outcome depends on the choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Schedule {
+    /// Each tick, every player rule runs before every global rule (each
+    /// kind in list order), instead of all in list order
+    /// (`sched.order-mixed`, check A23).
+    pub players_first: bool,
+    /// Conditions reading a value the game samples, or one whose sampling
+    /// is not measured (`cond.sampled`, `cond.volatile`), are re-checked
+    /// only every this many ticks, each rule instance at its own phase,
+    /// and keep their last result between. 0 or 1: every tick.
+    pub sample_every: u32,
+}
+
+/// The sampling period of the late schedule: the game saw about a
+/// quarter of the rises of `Position Of` and ray casts (check A20: 0.24
+/// and 0.20).
+pub const LATE_SAMPLING_TICKS: u32 = 4;
 
 impl Default for Config {
     /// Ten seconds with two players in each team.
@@ -117,6 +142,7 @@ impl Default for Config {
             rare_event_period: 0,
             death_period: 0,
             scripted: false,
+            schedule: Schedule::default(),
         }
     }
 }
@@ -427,6 +453,8 @@ struct Instance {
     /// filter, checked before the conditions at every check, as a
     /// condition would be (`filter.rs`).
     filter: Option<filter::Filter>,
+    /// The conditions at the previous check (`None` before the first).
+    last_cond: Option<bool>,
     thread: Option<Thread>,
 }
 
@@ -492,6 +520,13 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     pub(crate) oracle_classes: &'static [Option<Class>],
     /// The on-change condition model's state (`onchange.rs`).
     watch: Option<Box<onchange::Watch>>,
+    /// By rule: how the game notices changes its conditions read.
+    sampling: Vec<onchange::Sampling>,
+    /// The schedule followed where the game's is not known.
+    sched: Schedule,
+    /// Uses of variables by global and player rules (`order.rs`), when
+    /// the program has both.
+    order: Option<Box<order::Order>>,
     /// Executions per action list entry, when profiling.
     profile: Option<Vec<Vec<u64>>>,
     /// Values evaluated per action list entry, when profiling, and the
@@ -711,6 +746,9 @@ where
         let mut instances = sim.instances();
         let mut started: Vec<(usize, Thread)> = Vec::new();
         let has_global = instances.iter().any(|x| x.ev.is_none());
+        if has_global && instances.iter().any(|x| x.ev.is_some()) {
+            sim.order = Some(Box::default());
+        }
         for tick in 0..cfg.ticks {
             sim.tick = tick;
             if sim.observed_run() {
@@ -725,15 +763,22 @@ where
             }
             sim.world_deaths();
             sim.step_chases();
-            for inst in &mut instances {
-                sim.schedule(inst);
-                // `latched`: the rule started this tick (it may have finished).
-                if tick == 0 && has_global && inst.ev.is_some() && inst.latched {
-                    sim.rely(fidelity::FIRST_TICK_ORDER.dep());
-                }
-                sim.start_threads(&mut started);
-                if sim.stop.is_some() {
-                    break;
+            // List order, or (the alternative) player rules first.
+            let passes: &[Option<bool>] = if sim.sched.players_first {
+                &[Some(true), Some(false)]
+            } else {
+                &[None]
+            };
+            'rules: for &pass in passes {
+                for inst in &mut instances {
+                    if pass.is_some_and(|player| inst.ev.is_some() != player) {
+                        continue;
+                    }
+                    sim.schedule(inst);
+                    sim.start_threads(&mut started);
+                    if sim.stop.is_some() {
+                        break 'rules;
+                    }
                 }
             }
             let mut i = 0;
@@ -934,6 +979,7 @@ where
             event_period: cfg.event_period,
             rare_event_period: cfg.rare_event_period,
             death_period: cfg.death_period,
+            sched: cfg.schedule,
             cost: Cost::default(),
             tick_actions: 0,
             tick_values: 0,
@@ -944,6 +990,8 @@ where
             action_classes: work::action_classes(),
             oracle_classes: work::oracle_classes(),
             watch: None,
+            order: None,
+            sampling: Vec::new(),
             profile: None,
             entry_values: None,
             entry: (0, 0),
@@ -970,6 +1018,11 @@ where
     fn load_rules(&mut self) {
         let s = self;
         let (prog, sp) = (s.prog, s.sp);
+        s.sampling = prog
+            .rules
+            .iter()
+            .map(|r| onchange::Sampling::of(prog, s.ops, &r.conditions))
+            .collect();
         for (ri, r) in prog.rules.iter().enumerate() {
             if r.disabled {
                 s.rule_code.push(None);
@@ -1028,6 +1081,7 @@ where
                 once: false,
                 spent: false,
                 filter: None,
+                last_cond: None,
                 thread: None,
             };
             match &r.event {
@@ -1107,7 +1161,15 @@ where
             (Some(f), Some(k)) => self.world.get(usize::from(k)).is_some_and(|p| f.passes(p)),
             _ => true,
         };
-        let cond = passes && self.conditions(inst.rule, inst.ev);
+        let cond = passes
+            && match self.held(inst) {
+                Some(c) => c,
+                None => self.conditions(inst.rule, inst.ev),
+            };
+        // A change of the conditions since the previous check, which the
+        // game may see late if they read a sampled value.
+        let changed = inst.last_cond.is_some_and(|c| c != cond) && passes;
+        inst.last_cond = Some(cond);
         let mut th = inst.thread.take();
         if !passes && th.is_some() {
             // A player who stops matching the filter ends the running
@@ -1118,9 +1180,13 @@ where
             Some(t) => {
                 match t.wait {
                     Wait::AbortWhenFalse if !cond => {
+                        self.sampled_change(inst.rule, changed);
                         self.end_thread(th.take());
                     }
-                    Wait::RestartWhenTrue if cond && !t.prev_cond => t.restart(self.tick),
+                    Wait::RestartWhenTrue if cond && !t.prev_cond => {
+                        self.sampled_change(inst.rule, changed);
+                        t.restart(self.tick);
+                    }
                     _ => {}
                 }
                 if let Some(t) = &mut th {
@@ -1128,6 +1194,7 @@ where
                 }
             }
             None if cond && !inst.latched => {
+                self.sampled_change(inst.rule, changed);
                 if let Some(root) = self.rule_code[inst.rule] {
                     th = Some(Thread::new(Some(inst.rule), inst.ev, root, self.tick));
                     inst.latched = true;
@@ -1144,6 +1211,36 @@ where
             th = None;
         }
         inst.thread = th;
+    }
+
+    /// Under late sampling, the conditions an instance keeps from its
+    /// previous check this tick, if it is not due.
+    fn held(&self, inst: &Instance) -> Option<bool> {
+        let every = self.sched.sample_every;
+        if every <= 1
+            || self
+                .sampling
+                .get(inst.rule)
+                .is_none_or(|s| *s == onchange::Sampling::OnChange)
+        {
+            return None;
+        }
+        let phase = inst.rule as u64 * 7 + inst.ev.map_or(0, |k| u64::from(k) + 1);
+        let due = (u64::from(self.tick) + phase).is_multiple_of(u64::from(every));
+        if due { None } else { inst.last_cond }
+    }
+
+    /// A rule started, ended or restarted on a change of its conditions
+    /// (`changed`): records it if the game may have seen the change late.
+    fn sampled_change(&mut self, rule: usize, changed: bool) {
+        if !changed {
+            return;
+        }
+        match self.sampling.get(rule) {
+            Some(onchange::Sampling::Sampled) => self.rely(fidelity::COND_SAMPLED.dep()),
+            Some(onchange::Sampling::Unmeasured) => self.rely(fidelity::COND_VOLATILE.dep()),
+            _ => {}
+        }
     }
 
     /// Does the event spread by `spread` fire this tick, once in `period`
@@ -1239,7 +1336,28 @@ where
         }
         if let Some(t) = &mut th {
             self.cur_data = t.data;
-            let aborted = t.wait == Wait::AbortWhenFalse && !self.conditions(inst.rule, inst.ev);
+            let aborted = match t.wait {
+                Wait::AbortWhenFalse => {
+                    let ended = !self.conditions(inst.rule, inst.ev);
+                    // The event's conditions held when it started.
+                    self.sampled_change(inst.rule, ended);
+                    ended
+                }
+                Wait::RestartWhenTrue => {
+                    // As in an ongoing rule: a rise of the conditions cuts
+                    // the wait and starts the actions over, for the same
+                    // event.
+                    let cond = self.conditions(inst.rule, inst.ev);
+                    if cond && !t.prev_cond {
+                        self.sampled_change(inst.rule, true);
+                        self.rely(fidelity::RESTART_EVENT_RULE.dep());
+                        t.restart(self.tick);
+                    }
+                    t.prev_cond = cond;
+                    false
+                }
+                _ => false,
+            };
             if aborted {
                 self.end_thread(th.take());
             } else if self.resume(t) == Turn::Done {
@@ -1304,9 +1422,51 @@ where
     /// Runs a thread if it is due, with its event's values.
     fn resume(&mut self, t: &mut Thread) -> Turn {
         let saved = std::mem::replace(&mut self.cur_data, t.data);
+        let running = self.running(Some(t.ev.is_some()));
         let turn = self.resume_due(t);
+        self.running(running);
         self.cur_data = saved;
         turn
+    }
+
+    /// Sets the kind of rule running for the order tracker; returns the
+    /// previous one.
+    fn running(&mut self, player: Option<bool>) -> Option<bool> {
+        match self.order.as_deref_mut() {
+            Some(o) => std::mem::replace(&mut o.running, player),
+            None => None,
+        }
+    }
+
+    /// A rule used a variable: records it when the outcome may depend on
+    /// the order of global and player rules (`order.rs`).
+    #[inline]
+    fn used(&mut self, var: order::Var, write: bool) {
+        let tick = self.tick;
+        if let Some(o) = self.order.as_deref_mut()
+            && o.touch(var, write, tick)
+        {
+            let r = if tick == 0 {
+                fidelity::FIRST_TICK_ORDER
+            } else {
+                fidelity::ORDER_MIXED
+            };
+            self.rely(r.dep());
+        }
+    }
+
+    /// A global variable read by a rule.
+    pub(crate) fn read_global(&mut self, i: u16) -> Value {
+        self.used(order::Var::Global(i), false);
+        self.global(i)
+    }
+
+    /// A player variable read by a rule.
+    pub(crate) fn read_player_var(&mut self, p: &Value, i: u16) -> Value {
+        if let Value::Player(k) = p {
+            self.used(order::Var::Player(*k, i), false);
+        }
+        self.player_var(p, i)
     }
 
     fn resume_due(&mut self, t: &mut Thread) -> Turn {
@@ -1339,6 +1499,7 @@ where
         let prog = self.prog;
         let saved = (self.current, self.in_conditions);
         (self.current, self.in_conditions) = (rule, true);
+        let running = self.running(Some(ev.is_some()));
         self.cost.condition_checks += 1;
         if let Some(w) = self.work.get_mut(rule) {
             w.condition_checks += 1;
@@ -1354,6 +1515,7 @@ where
             self.on_change_check(rule, ev, self.cost.condition_values - before);
         }
         (self.current, self.in_conditions) = saved;
+        self.running(running);
         ok
     }
 
@@ -1514,6 +1676,7 @@ where
         if self.too_long(&v) {
             return;
         }
+        self.used(order::Var::Global(i), true);
         let v = kept(v);
         let i = usize::from(i);
         if self.globals.len() <= i {
@@ -1551,6 +1714,7 @@ where
         if self.too_long(&v) {
             return;
         }
+        self.used(order::Var::Player(*p, i), true);
         let v = kept(v);
         let observed = self.observed_run();
         let Some(vars) = self.pvars.get_mut(usize::from(*p)) else {

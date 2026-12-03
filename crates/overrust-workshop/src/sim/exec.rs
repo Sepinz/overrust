@@ -508,8 +508,8 @@ where
 
     fn for_var(&mut self, player: Option<&Value>, var: VarIdx) -> Value {
         match player {
-            Some(p) => self.player_var(p, var.0),
-            None => self.global(var.0),
+            Some(p) => self.read_player_var(p, var.0),
+            None => self.read_global(var.0),
         }
     }
 
@@ -742,9 +742,9 @@ where
         let get = |rest: &[Value], i: usize| rest.get(i).cloned().unwrap_or(Value::Null);
         for target in targets {
             let old = if player {
-                self.player_var(&target, var)
+                self.read_player_var(&target, var)
             } else {
-                self.global(var)
+                self.read_global(var)
             };
             let new = match (indexed, modify) {
                 (false, false) => get(&rest, 0),

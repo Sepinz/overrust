@@ -183,7 +183,14 @@ that there is no basis for the simulator's choice, *assumed* a
 reasonable choice not checked in game. `docs/fidelity.md` lists every
 one. `--fidelity strict` fails a test that passes only by relying on
 something contradicted or unknown, so such a test cannot pass by
-accident in CI.
+accident in CI. Where the unknown is the schedule, strict mode runs the
+test again under the alternative: player rules before global rules when
+it relied on their order (`sched.order-mixed`), conditions that read
+sampled values re-checked only every 4 ticks when it relied on when
+they see a change (`cond.sampled`, `cond.volatile`; the game saw about a
+quarter of the rises of `Position Of`). A verdict that changes fails the
+test with the alternative named; a verdict that holds settles that
+reliance.
 
 ### What the game has confirmed
 

@@ -484,3 +484,46 @@ fn strict_fidelity_fails_a_test_that_rests_on_the_unknown() {
     );
     assert!(h.contains("test plain ... ok"), "{h}");
 }
+
+/// A global and a player rule started together by `go`: the global rule
+/// copies what the player rule writes in the same tick.
+const ORDER: &str = "global go: Number = 0;\nglobal a: Number = 0;\nglobal b: Number = 0;\n\
+    rule \"g\" when go == 1 { b = a; }\n\
+    rule \"p\" on each_player(team: All, player: All) when go == 1 { a = 5; }\n";
+
+fn strict(src: &str) -> (String, bool) {
+    let (h, _, ok) = results(
+        src,
+        RunOptions {
+            strict: true,
+            ..RUN
+        },
+    );
+    (h, ok)
+}
+
+#[test]
+fn strict_fails_a_test_whose_verdict_changes_with_the_rule_order() {
+    let src = format!(
+        "{ORDER}#[test]\nfn listed() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert_eq(b, 0);\n}}\n"
+    );
+    passes(&src);
+    let (r, ok) = strict(&src);
+    assert!(!ok, "{r}");
+    assert!(
+        r.contains("fails when player rules run before global rules"),
+        "{r}"
+    );
+}
+
+#[test]
+fn strict_passes_a_test_that_holds_in_either_rule_order() {
+    let src = format!(
+        "{ORDER}#[test]\nfn either() {{\n    wait(0.1);\n    go = 1;\n    wait(0.1);\n    assert(b == 0 || b == 5);\n}}\n"
+    );
+    let (r, ok) = strict(&src);
+    assert!(ok, "{r}");
+    // It still says what it relied on.
+    let (_, json, _) = results(&src, RUN);
+    assert!(json.contains("sched.order-mixed"), "{json}");
+}
