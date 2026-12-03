@@ -453,9 +453,7 @@ fn a_test_says_what_it_rests_on() {
     let (h, j, ok) = results(NEAR, RUN);
     assert!(ok, "{h}");
     assert!(
-        h.contains(
-            "test differs ... ok (0.02 s)\n    rests on 1 contradicted (num.eq-tolerance)\n"
-        ),
+        h.contains("test differs ... ok (0.02 s)\n    rests on 1 unknown (num.eq-tolerance)\n"),
         "{h}"
     );
     assert!(!h.contains("test plain ... ok (0.02 s)\n    rests"), "{h}");
@@ -464,7 +462,7 @@ fn a_test_says_what_it_rests_on() {
         "{h}"
     );
     assert!(
-        j.contains("\"assumptions\":[{\"id\":\"num.eq-tolerance\",\"evidence\":\"contradicted\",\"count\":1,\"first_tick\":0,"),
+        j.contains("\"assumptions\":[{\"id\":\"num.eq-tolerance\",\"evidence\":\"unknown\",\"count\":1,\"first_tick\":0,"),
         "{j}"
     );
     assert_eq!(j.matches("\"assumptions\"").count(), 1, "{j}");
