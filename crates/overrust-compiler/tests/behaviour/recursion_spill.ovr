@@ -1,0 +1,252 @@
+//! Recursion that keeps values live across the call back into its cycle
+//! (Phase II A3): the caller saves them on a stack and restores them
+//! after. Run in the simulator in every optimisation mode
+//! (tests/simulate.rs). Inputs are globals set at run time, so nothing
+//! folds away. The results are worked out by hand.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global zero: Number = 0;
+global one: Number = 0;
+global two: Number = 0;
+global three: Number = 0;
+global five: Number = 0;
+global ten: Number = 0;
+
+player mine: Number = 0;
+player summed: Number = 0;
+player slowed: Number = 0;
+
+struct P {
+    x: Number,
+    y: Number,
+}
+
+const EXPECTED: Number = 17;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// `n` is read after the call that sets it to `n - 1`.
+#[subroutine(global)]
+fn fact(n: Number) -> Number {
+    if n <= one {
+        return one;
+    }
+    n * fact(n - one)
+}
+
+/// The first result is kept across the second call.
+#[subroutine(global)]
+fn fib(n: Number) -> Number {
+    if n < two {
+        return n;
+    }
+    fib(n - one) + fib(n - two)
+}
+
+/// Mutual recursion, each keeping a local across the other's call.
+#[subroutine(global)]
+fn even(n: Number) -> Bool {
+    if n == zero {
+        return true;
+    }
+    let k = n + ten;
+    let r = odd(n - one);
+    r && k > ten
+}
+
+#[subroutine(global)]
+fn odd(n: Number) -> Bool {
+    if n == zero {
+        return false;
+    }
+    let k = n + ten;
+    let r = even(n - one);
+    r && k > ten
+}
+
+/// A loop around the call: its counter and total live across it.
+#[subroutine(global)]
+fn tree(depth: Number) -> Number {
+    if depth == zero {
+        return one;
+    }
+    let total = zero;
+    for i in 0..two {
+        total += tree(depth - one) + i;
+    }
+    total
+}
+
+global depth: Number = 0;
+global calls: Number = 0;
+
+/// Only the `For` counter is live across the call: the loop reads it
+/// itself. rc.1 accepted this and lost the counter (4 calls, not 7).
+#[subroutine(global)]
+fn rep() {
+    calls += 1;
+    if depth >= two {
+        return;
+    }
+    depth += 1;
+    for i in 0..two {
+        rep();
+    }
+    depth -= 1;
+}
+
+/// Returns early, from inside nested `if`s after the call.
+#[subroutine(global)]
+fn search(n: Number, target: Number) -> Number {
+    if n == target {
+        return n * 100;
+    }
+    let mark = n + 1000;
+    let r = search(n + one, target);
+    if r > zero {
+        if mark > zero {
+            return r + mark;
+        }
+    }
+    r
+}
+
+/// A struct local across the call: every field is saved.
+#[subroutine(global)]
+fn walk(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let p = P { x: n, y: n * two };
+    let r = walk(n - one);
+    r + p.x * ten + p.y
+}
+
+/// A recursive call in the argument of another.
+#[subroutine(global)]
+fn nest(n: Number) -> Number {
+    if n <= zero {
+        return one;
+    }
+    nest(n - nest(n - one)) + one
+}
+
+/// Not recursive: the fast convention, called inside the recursion.
+#[subroutine(global)]
+fn triple(x: Number) -> Number {
+    x * three
+}
+
+/// Holds a value across a call of `triple` and across its own call.
+#[subroutine(global)]
+fn tri_sum(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let t = triple(n);
+    let r = tri_sum(n - one);
+    t + r + triple(one)
+}
+
+/// Waits between calls: one rule runs it.
+#[subroutine(global)]
+fn slow_sum(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let k = n;
+    wait(0.016);
+    let r = slow_sum(n - one);
+    k + r
+}
+
+/// Per player: the stack and the slots are player variables.
+#[subroutine(player)]
+fn psum(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let k = n * mine;
+    let r = psum(n - one);
+    k + r
+}
+
+/// Per player and waiting: every player is inside it at once, so each
+/// needs a stack of its own.
+#[subroutine(player)]
+fn pslow(n: Number) -> Number {
+    if n == zero {
+        return zero;
+    }
+    let k = n * mine;
+    wait(0.016);
+    let r = pslow(n - one);
+    k + r
+}
+
+rule "Setup" {
+    zero = 0;
+    one = 1;
+    two = 2;
+    three = 3;
+    five = 5;
+    ten = 10;
+}
+
+rule "Recursion" {
+    wait(0.1);
+    check(fact(five) == 120, "fact(5)");
+    check(fib(ten) == 55, "fib(10)");
+    let e8 = even(ten - two);
+    let e7 = even(five + two);
+    check(e8 && !e7, "mutual recursion");
+    let o5 = odd(five);
+    let o10 = odd(ten);
+    check(o5 && !o10, "mutual recursion (odd)");
+    check(tree(three) == 15, "a loop around the call");
+    check(search(zero, three) == 3303, "early returns after the call");
+    check(walk(three) == 72, "a struct across the call");
+    check(nest(three) == 3, "a call in an argument");
+    check(tri_sum(three) == 27, "a non-recursive call inside");
+    // Twice in a row: the stack is back where it was.
+    calls = 0;
+    rep();
+    check(calls == 7, "a For counter across the call");
+    let a = fact(three);
+    let b = fact(three);
+    check(a + b == 12, "the stack is balanced");
+}
+
+rule "Waits" {
+    wait(0.5);
+    check(slow_sum(five) == 15, "waits inside the recursion");
+}
+
+rule "Players" on each_player(team: All, player: All) {
+    wait(0.1);
+    mine = slot_of(event_player()) + one;
+    summed = psum(three);
+    slowed = pslow(three);
+}
+
+rule "Report" {
+    wait(1.5);
+    check(all_players().filter(|p| p.summed == p.mine * 6).len() == all_players().len(), "per-player recursion");
+    check(all_players().filter(|p| p.summed > 0).len() == all_players().len(), "every player ran it");
+    check(all_players().filter(|p| p.slowed == p.mine * 6).len() == all_players().len(), "per-player recursion that waits");
+    check(fib(five) == 5, "after everything");
+    check(walk(one) == 12, "walk(1)");
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

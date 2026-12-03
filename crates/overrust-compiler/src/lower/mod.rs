@@ -13,6 +13,7 @@ mod effects;
 mod expr;
 mod order;
 mod scan;
+pub(crate) mod spill;
 pub(crate) mod stmt;
 mod struct_arrays;
 pub(crate) mod structs;
@@ -279,6 +280,11 @@ pub struct Lowerer<'a> {
     /// Every wait, and call of a subroutine that may wait, as (owner,
     /// position), sorted ([`Self::settle_calls`]).
     pub(crate) wait_points: Vec<(u32, u32)>,
+    /// Like `wait_points`, without the calls that only recurse: the waits
+    /// another rule can run in (for W0106, W0109 and W0110).
+    pub(crate) real_wait_points: Vec<(u32, u32)>,
+    /// By function: the subroutine waits, or calls one that does.
+    pub(crate) really_waits: Vec<bool>,
     /// Above 0 while the arguments of an action the game keeps evaluating
     /// are lowered (a HUD, an effect, `chase_*`, `wait_until`). Their reads
     /// stay live, so [`Self::settle`] copies nothing into a temporary there.
@@ -318,6 +324,9 @@ pub struct Lowerer<'a> {
     owner_counter: u32,
     /// [`Lowered::owners`].
     owners: FxHashMap<u32, (String, Span)>,
+    /// The spill stack of each scope (global, player), once one is needed.
+    stacks: [Option<u32>; 2],
+    spills: Vec<spill::Spill>,
     /// Start positions of the loops currently being lowered.
     loop_starts: Vec<u32>,
     /// Index of the first local of the current owner.
@@ -408,6 +417,8 @@ pub struct Lowered {
     /// What each owner of locals is in the source (`rule "x"`, `fn f`)
     /// and where, for diagnostics that name the locals of a body.
     pub owners: FxHashMap<u32, (String, Span)>,
+    /// Re-entering calls that save values on a stack (A3).
+    pub spills: Vec<spill::Spill>,
 }
 
 pub fn lower(ast: &Ast, int: &mut Interner, sm: &SourceMap, diags: &mut Diagnostics) -> Lowered {
@@ -488,6 +499,8 @@ fn lower_impl(
         call_span: Vec::new(),
         sub_checks: Vec::new(),
         wait_points: Vec::new(),
+        real_wait_points: Vec::new(),
+        really_waits: Vec::new(),
         sub_flow: Vec::new(),
         flow_frames: Vec::new(),
         sub_reads: Vec::new(),
@@ -536,6 +549,8 @@ fn lower_impl(
         rules: Vec::new(),
         owner_counter: 0,
         owners: FxHashMap::default(),
+        stacks: [None; 2],
+        spills: Vec::new(),
         loop_starts: Vec::new(),
         owner_first_local: 0,
         test,
@@ -556,7 +571,8 @@ fn lower_impl(
     l.lower_subroutines();
     l.lower_tests();
     let reach = l.settle_calls();
-    l.check_recursion(&reach);
+    let spills = l.check_recursion(&reach);
+    l.place_spills(spills);
     if indexed {
         l.index_functions();
     }
@@ -582,6 +598,7 @@ fn lower_impl(
             local_slots: Vec::new(),
             calls: l.nonwaiting_calls,
             owners: l.owners,
+            spills: l.spills,
         },
         index,
     )
@@ -769,6 +786,19 @@ impl<'a> Lowerer<'a> {
         };
         for e in es {
             self.note_sub_reads(e);
+        }
+        // A `For` reads its counter on every iteration, after the body: a
+        // call in the body must not lose it (A3 saves it; E0464 before).
+        if let Stmt::For { var, .. } = s
+            && var.0 >= VIRTUAL_BASE
+            && var.0 != u16::MAX
+        {
+            let l = u32::from(var.0 - VIRTUAL_BASE);
+            if (l as usize) < self.locals.len()
+                && self.locals[l as usize].owner >= subcall::SUB_OWNER_BASE
+            {
+                self.sub_reads.push((l, self.pos));
+            }
         }
     }
 

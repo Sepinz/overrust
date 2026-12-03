@@ -23,9 +23,10 @@
 //! * A parameter no call site needs costs nothing: one the body never
 //!   names has no slot, and one every call passes the same literal (that
 //!   the body never assigns) is that literal in the body.
-//! * Recursion is allowed when static slots are enough: no local, parameter
-//!   or result of a subroutine in the cycle may be live across a call back
-//!   into the cycle (E0464). There is no call stack.
+//! * A call back into the subroutine's own recursion cycle saves what is
+//!   live across it on a stack and restores it after (`spill.rs`, A3).
+//!   Every other call keeps static slots. A live array value cannot be
+//!   saved yet (E0464).
 
 use super::stmt::{Place, PlaceBase};
 use super::*;
@@ -536,8 +537,23 @@ impl<'a> Lowerer<'a> {
             }
         }
         let first = self.pos;
+        let before = self.blocks.last().map_or(0, Vec::len);
+        let any_writes = !writes.is_empty();
         for (s, e, t) in writes {
             self.write_slot(s, e, t);
+        }
+        // In a subroutine, the call may re-enter its own cycle (known once
+        // every body is lowered): mark where a spill would push (before
+        // the argument writes, which may write the caller's own
+        // parameters) and pop (after the call).
+        let in_sub = self.cur_sub.is_some();
+        let mut push_marked = false;
+        if in_sub
+            && any_writes
+            && let Some(s) = self.blocks.last_mut().and_then(|b| b.get_mut(before))
+        {
+            super::spill::mark(s, self.sub_calls.len(), "p");
+            push_marked = true;
         }
         let r = self.b.add(Expr::SubRef(sub));
         self.mark_call();
@@ -551,7 +567,11 @@ impl<'a> Lowerer<'a> {
         }
         self.sub_calls.push((self.owner, self.pos, fi, span, outer));
         self.sub_flow.push(CallFlow::default());
-        self.emit(action(self.sp.call_subroutine, &[r]));
+        let mut call = action(self.sp.call_subroutine, &[r]);
+        if in_sub {
+            super::spill::mark(&mut call, ci, if push_marked { "c" } else { "pc" });
+        }
+        self.emit(call);
         let Some((rt, slots)) = sig.ret else {
             return Some(Val::S(self.b.null(), Type::VOID));
         };
@@ -821,6 +841,22 @@ impl<'a> Lowerer<'a> {
                 waits[f] = true;
             }
         }
+        // Subroutines that really wait (a `wait`, or a call of one that
+        // does): what concurrent runs can interleave on. A recursion cycle
+        // with no wait runs atomically, as its spills assume (A3).
+        let really: Vec<bool> = (0..n)
+            .map(|f| waits[f] || (0..n).any(|g| reach[f][g] && waits[g]))
+            .collect();
+        let mut real: Vec<(u32, u32)> = self.all_yields.clone();
+        real.extend(
+            (self.sub_calls.iter())
+                .filter(|c| really[c.2])
+                .map(|c| (c.0, c.1)),
+        );
+        real.sort_unstable();
+        real.dedup();
+        self.real_wait_points = real;
+        self.really_waits = really;
         for (f, w) in waits.iter_mut().enumerate() {
             *w |= reach[f][f];
         }
@@ -892,6 +928,14 @@ impl<'a> Lowerer<'a> {
         (self.wait_points.get(i)).is_some_and(|&(o, y)| o == owner && y < end)
     }
 
+    /// Whether a real wait (not only a recursive call) of `owner` falls in
+    /// `[start, end)`: where another rule can run in between.
+    fn real_waits_within(&self, owner: u32, start: u32, end: u32) -> bool {
+        let w = &self.real_wait_points;
+        let i = w.partition_point(|&p| p < (owner, start));
+        (w.get(i)).is_some_and(|&(o, y)| o == owner && y < end)
+    }
+
     /// A subroutine called from player and global rules keeps its locals
     /// in global variables; one that lives across a wait is then shared by
     /// every player running the subroutine at the same time. Its parameter
@@ -907,7 +951,7 @@ impl<'a> Lowerer<'a> {
         for (p, sp) in f.params.iter().zip(&sig.params) {
             let crosses = sp.slots.iter().flatten().any(|&s| {
                 let l = &self.locals[s as usize];
-                self.waits_within(l.owner, l.start, l.end)
+                self.real_waits_within(l.owner, l.start, l.end)
             });
             if crosses {
                 out.push(format!("`{}`", self.name(p.name.sym)));
@@ -960,7 +1004,9 @@ impl<'a> Lowerer<'a> {
     fn warn_shared_locals(&mut self, locals: std::ops::Range<usize>, fi: usize, span: Span) {
         let mut shared: Vec<String> = self.locals[locals]
             .iter()
-            .filter(|l| !l.ephemeral && !l.removed)
+            .filter(|l| {
+                !l.ephemeral && !l.removed && self.real_waits_within(l.owner, l.start, l.end)
+            })
             .map(|l| format!("`{}`", self.name(l.name)))
             .collect();
         shared.extend(self.params_across_waits(fi));
@@ -1028,7 +1074,11 @@ impl<'a> Lowerer<'a> {
 
     /// `reach[a][b]`: subroutine `a` calls `b`, directly or not (from
     /// [`Self::settle_calls`]).
-    pub(crate) fn check_recursion(&mut self, reach: &[Vec<bool>]) {
+    /// Re-entering calls save what is live across them (A3, `spill.rs`);
+    /// E0464 remains for live array values, which a stack of single values
+    /// cannot hold yet. Returns the spills: call index and the locals it
+    /// saves, in push order.
+    pub(crate) fn check_recursion(&mut self, reach: &[Vec<bool>]) -> Vec<(usize, Vec<u32>)> {
         let n = self.fns.len();
         let sub_of = |o: u32| -> Option<usize> {
             (o >= SUB_OWNER_BASE)
@@ -1040,6 +1090,7 @@ impl<'a> Lowerer<'a> {
             .flat_map(|s| s.ret.iter().flat_map(|(_, v)| v.clone()))
             .collect();
         let mut done: Vec<u32> = Vec::new();
+        let mut spills = Vec::new();
         let calls = self.sub_calls.clone();
         let flows = self.sub_flow.clone();
         for (ci, (o, y, g, span, outer)) in calls.into_iter().enumerate() {
@@ -1052,13 +1103,24 @@ impl<'a> Lowerer<'a> {
                 .map(|(id, l)| (id as u32, l))
                 .filter(|&(id, l)| {
                     l.owner == o
+                        && !l.removed
                         && !ret_slots.contains(&id)
-                        && !done.contains(&id)
                         && y >= l.start
                         && self.read_after(id, y, outer, &flows[ci])
                 })
                 .map(|(id, _)| id)
                 .collect();
+            if live.is_empty() {
+                continue;
+            }
+            let arrays: Vec<u32> = (live.iter().copied())
+                .filter(|&id| self.locals[id as usize].ty.depth > 0)
+                .collect();
+            if arrays.is_empty() {
+                spills.push((ci, live));
+                continue;
+            }
+            let live: Vec<u32> = arrays.into_iter().filter(|id| !done.contains(id)).collect();
             if live.is_empty() {
                 continue;
             }
@@ -1091,14 +1153,76 @@ impl<'a> Lowerer<'a> {
             self.err(
                 "E0464",
                 format!(
-                    "{} {} live across {what} and would be overwritten",
+                    "{} {} live across {what} and would be overwritten: array values are not saved",
                     names.join(", "),
                     if names.len() == 1 { "is" } else { "are" },
                 ),
                 span,
             )
-            .with_note("a subroutine's parameters and locals are variables of its own, not a call stack: the inner run reuses them")
-            .with_help("use the value before the call, pass it on as an argument, or keep a stack in an array variable");
+            .with_note("values live across a re-entering call are saved on a stack, but an array value is not yet: the game's limit on arrays nested in an array is not measured")
+            .with_help("use the array before the call, pass it on as an argument, or keep it in a global or player variable");
+        }
+        self.warn_waiting_spills(&spills, reach);
+        spills
+    }
+
+    /// W0110: a recursion that saves values on the stack and waits while
+    /// they are saved, entered from more than one rule. Runs that overlap
+    /// push and pop in between each other's frames (one stack per scope;
+    /// per player for player subroutines).
+    fn warn_waiting_spills(&mut self, spills: &[(usize, Vec<u32>)], reach: &[Vec<bool>]) {
+        let n = self.fns.len();
+        let sub_of = |o: u32| {
+            (o >= SUB_OWNER_BASE)
+                .then(|| (o - SUB_OWNER_BASE) as usize)
+                .filter(|&f| f < n)
+        };
+        // Each waiting cycle that spills: a member, the stack's scope, and
+        // the callers that enter it from outside.
+        let mut cycles: Vec<(usize, VarScope, Vec<u32>)> = Vec::new();
+        for (ci, locals) in spills {
+            let (o, _, g, _, _) = self.sub_calls[*ci];
+            if !self.really_waits.get(g).copied().unwrap_or(false) {
+                continue;
+            }
+            let Some(f) = sub_of(o) else { continue };
+            let in_cycle = |h: usize| h == f || (reach[f][h] && reach[h][f]);
+            if cycles.iter().any(|c| in_cycle(c.0)) {
+                continue;
+            }
+            let mut entries: Vec<u32> = (self.sub_calls.iter())
+                .filter(|c| in_cycle(c.2) && sub_of(c.0).is_none_or(|h| !in_cycle(h)))
+                .map(|c| c.0)
+                .collect();
+            entries.sort_unstable();
+            entries.dedup();
+            let scope = self.locals[locals[0] as usize].scope;
+            cycles.push((f, scope, entries));
+        }
+        for (f, scope, _) in &cycles {
+            // Every rule that runs a waiting, spilling recursion on this
+            // stack.
+            let mut all: Vec<u32> = (cycles.iter())
+                .filter(|c| c.1 == *scope)
+                .flat_map(|c| c.2.iter().copied())
+                .collect();
+            all.sort_unstable();
+            all.dedup();
+            if all.len() < 2 {
+                continue;
+            }
+            let fd = self.fn_decl(*f);
+            let (name, span) = (self.name(fd.name.sym).to_string(), fd.name.span);
+            self.warn(
+                "W0110",
+                format!(
+                    "`{name}` saves values on the stack across a recursive call that waits, and {} callers start recursion that does: runs that overlap mix their saved values",
+                    all.len()
+                ),
+                span,
+            )
+            .with_note("recursive calls keep the caller's values on one stack (per player for `#[subroutine(player)]`)")
+            .with_help("make sure only one rule runs it at a time, or wait only outside the recursion");
         }
     }
 }

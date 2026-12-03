@@ -50,6 +50,52 @@ pub struct DebugInfo {
     /// parameters, results, hoisted and inlined temporaries) is the
     /// compiler's choice, so a comparison of two builds compares only these.
     pub state: Vec<(VarScope, String)>,
+    /// Re-entering calls that save the caller's values on a stack (A3).
+    /// An outer frame suspended at such a call keeps those values on the
+    /// stack, not in their variables.
+    pub spills: Vec<DebugSpill>,
+}
+
+/// A call back into its own recursion cycle that saves values (A3):
+///
+/// ```text
+/// Modify Variable(stack, Append To Array, Array(v1, ..., vn))  // before the argument writes
+/// ...argument writes...
+/// Call Subroutine(callee)
+/// v1 = Value In Array(stack, Count Of(stack) - n)               // exactly n + 1 actions
+/// ...                                                           // after the call
+/// stack = Array Slice(stack, 0, Count Of(stack) - n)
+/// ```
+///
+/// The push and pop map to the call's origin. Frames nest, so an outer
+/// frame's values are found from the top of the stack: walk the suspended
+/// frames from the innermost outwards; each owns the `n` elements below
+/// those of the frames inside it. A frame stopped after its push and
+/// before its pop has its own values on top too.
+#[derive(Clone, Debug)]
+pub struct DebugSpill {
+    /// The origin of the `Call Subroutine` action (index into
+    /// `Compilation::origins`), and which call of that origin in the body
+    /// it is, in emission order from 0 (an inlined function can make one
+    /// origin call twice).
+    pub origin: u32,
+    pub nth: u32,
+    /// The calling body (`fn fact`) and the subroutine called (`fn fact`).
+    pub body: String,
+    pub callee: String,
+    /// The stack variable (for `Player`, of the event player).
+    pub stack: (VarScope, u16),
+    /// The values saved, in push order.
+    pub values: Vec<DebugSpilled>,
+}
+
+/// One saved value: the binding it is (an index into
+/// [`DebugInfo::bindings`]) and, for a struct, the leaf (`center.x`);
+/// `None` for a compiler temporary, named by `path`.
+#[derive(Clone, Debug)]
+pub struct DebugSpilled {
+    pub binding: Option<u32>,
+    pub path: String,
 }
 
 /// A global or player variable of struct type (`zone: Zone`) or an array of
@@ -161,7 +207,64 @@ pub(crate) fn build(l: &Lowered, ast: &Ast, int: &Interner, origins: usize) -> D
         struct_vars: vis.struct_vars.clone(),
         continues: continues(ast),
         state: declared_state(l, int),
+        spills: spills(l, int),
     }
+}
+
+/// [`DebugInfo::spills`].
+fn spills(l: &Lowered, int: &Interner) -> Vec<DebugSpill> {
+    let vis = &l.vis;
+    // Where each local is shown: a binding of its own, or a struct leaf.
+    let shown = |id: u32| -> DebugSpilled {
+        for (i, n) in vis.nodes.iter().enumerate() {
+            match n.binding {
+                Binding::Local(x) if x == id => {
+                    return DebugSpilled {
+                        binding: Some(i as u32),
+                        path: String::new(),
+                    };
+                }
+                Binding::Agg(a) => {
+                    let Some(agg) = vis.agg_binds.get(a as usize) else {
+                        continue;
+                    };
+                    for (k, leaf) in agg.leaves.iter().enumerate() {
+                        if let Leaf::P(p) = leaf
+                            && p.index.is_none()
+                            && matches!(p.base, PlaceBase::Local(x) if x == id)
+                        {
+                            let path = (vis.leaf_names.get(i))
+                                .and_then(|v| v.get(k))
+                                .map_or_else(|| k.to_string(), |(n, _)| n.clone());
+                            return DebugSpilled {
+                                binding: Some(i as u32),
+                                path,
+                            };
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        DebugSpilled {
+            binding: None,
+            path: int.resolve(l.locals[id as usize].name).to_string(),
+        }
+    };
+    let owner = |o: u32| (l.owners.get(&o)).map_or_else(String::new, |(n, _)| n.clone());
+    (l.spills.iter())
+        .filter_map(|s| {
+            let stack = l.local_slots.get(s.stack as usize).copied().flatten()?;
+            Some(DebugSpill {
+                origin: s.src.index()? as u32,
+                nth: s.nth,
+                body: owner(s.owner),
+                callee: owner(crate::lower::SUB_OWNER_BASE + s.callee as u32),
+                stack: (l.locals[s.stack as usize].scope, stack),
+                values: s.locals.iter().map(|&id| shown(id)).collect(),
+            })
+        })
+        .collect()
 }
 
 /// [`DebugInfo::state`]: the declared variables, struct leaves included

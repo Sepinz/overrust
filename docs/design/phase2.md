@@ -109,6 +109,17 @@ lowering of places, calls and slots.
    live across a wait. Concurrent waiting calls of one global subroutine
    stay a warning: per-invocation storage costs a `Value In Array` on
    every read.
+
+   _Status (2026-12-03):_ done for scalar values
+   (`docs/qualification/phase2-A3.md`). The push goes before the
+   argument writes, the pop is the n+1 actions right after the call, and
+   the debug info names each saved value (`DebugInfo.spills`). A live
+   array keeps E0464 until the game shows how arrays nest in an array.
+   Calls that do not re-enter compile byte for byte as before. The depth
+   is not known at compile time, so the 1,000-element limit is checked in
+   simulated games (W0652), not by the compiler. Overlapping waiting
+   recursion warns (W0110). Fixing the read analysis found an rc.1
+   miscompile: a `for` counter live across a recursive call was lost.
 4. **Arrays of structs, every method.** Closures over a struct element
    bind it as an aggregate read through an index array: `filter`,
    `sorted`, `sort_by`, `shuffled`, `slice`, `any`, `all`, `contains`,

@@ -583,21 +583,29 @@ on either.
   reports the work per scenario, and pricing it as server load waits for
   the calibration.
 * Subroutine parameters are variables of the subroutine, not of each
-  call: recursion that needs a value after its own call is an error
-  (E0464), and two rules running a subroutine that waits share its
-  parameters (W0109). The game nests at least 1,001 calls (check
-  C6, 2026-12-01); the simulator stops a program at 10,000.
+  call. Recursion that needs a value after its own call saves it on a
+  stack (Phase II A3, not yet released); an array needed after the call
+  is still an error (E0464). Two rules running a subroutine that waits
+  share its parameters (W0109), and its stack if it recurses (W0110).
+  The stack holds 1,000 values; only simulated games check the depth
+  (W0652). The game nests at least 1,001 calls (check C6, 2026-12-01);
+  the simulator stops a program at 10,000.
+* 1.0.0-rc.1 miscompiles a `for` loop whose counter is live across a
+  recursive call in its body: the counter is overwritten by the inner
+  call, and the loop runs the wrong number of times. Phase II A3 fixes
+  it (the counter is saved).
 * Structs are one Workshop variable per field, so their fields count
   towards the 128-variable limits. Arrays of structs support `push`,
   `remove_at`, `len`, indexing, `for`, and the array methods `filter`,
   `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `any`,
   `all`, `contains`, `index_of` and `map` to a value (Phase II A4, not
   yet released). A packed representation is not implemented.
-* E0464 is cautious in two places. Inside a loop, a read anywhere in
-  the loop counts as after a call in it, even in an arm that cannot run
-  in the same iteration. And a local assigned again after the call,
-  before it is read, still counts as live. Both reject correct programs
-  only; move the work out of the loop, or into a new `let`. (A `return`
+* The recursion stack is cautious in two places. Inside a loop, a read
+  anywhere in the loop counts as after a call in it, even in an arm that
+  cannot run in the same iteration. And a local assigned again after the
+  call, before it is read, still counts as live. Both save a value that
+  is not needed (for an array, E0464 rejects a correct program); move
+  the work out of the loop, or into a new `let`. (A `return`
   in every arm of a later `if` with an `else`, or of a `match` with a
   `_` arm, counts as a `return`.)
 * The decompiler renames a subroutine whose name is also a catalog name

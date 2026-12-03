@@ -208,15 +208,21 @@ Use one for code that is long or called from many places.
   statement first: `let near = nearest_enemy(p, 20); if near != null && ...`.
   `start_rule` and `call_subroutine` take only subroutines without
   parameters or result (E0465).
-* **Recursion** works when nothing of the subroutine is needed after its
-  own call: tail calls (`count_down(n - 1)` as the last thing), mutual
-  recursion that finishes its work before each call. There is no call
-  stack, so `n * fact(n - 1)` is an error (E0464): the inner call
-  overwrites `n`. Keep a stack in an array variable, or use a loop. The
-  check follows control flow: `if n > 5 { f(n - 1); return; } out.push(n);`
-  and a read in another arm of the `if` or `match` compile. Inside a
-  loop, any read in the loop counts, since the loop comes round again. The
-  game nests at least 1,001 calls (check C6, 2026-12-01).
+* **Recursion** works, including `n * fact(n - 1)`. A call that can
+  re-enter its own subroutine saves the values the caller reads after
+  it (parameters, locals, `for` counters, struct fields) on a stack
+  variable, `_stack`, and restores them after the call. That costs one
+  action before the call and one per value plus one after it, and one
+  variable per scope that uses it. Calls that cannot re-enter, and
+  recursion with nothing needed after the call (a tail call), pay
+  nothing. An array live across such a call is an error (E0464): use it
+  before the call, pass it as an argument, or keep it in a global or
+  player variable. The stack holds 1,000 values: depth times values
+  saved per call. The check follows control flow, so a read after a
+  `return` that always follows the call does not count. A recursive
+  subroutine that waits and runs from two rules at once mixes their
+  saved values (W0110). The game nests at least 1,001 calls (check C6,
+  2026-12-01).
 * **Waits.** A subroutine that waits holds up its caller. Its parameters
   are not per call: if another rule calls it during the wait, a
   parameter read after the wait has the second caller's value (W0109).
