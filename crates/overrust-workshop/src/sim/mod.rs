@@ -1484,11 +1484,28 @@ where
             .unwrap_or(Value::ZERO)
     }
 
-    /// Stops the run (ResourceLimit) when `v` is an array too long to keep.
+    /// Stops the run (ResourceLimit) when `v` is an array too long to keep;
+    /// records an array of arrays whose numbers pass the limit of 1,000
+    /// when its rows do not.
     fn too_long(&mut self, v: &Value) -> bool {
-        if matches!(v, Value::Array(a) if a.len() > MAX_ARRAY_LEN) {
+        let Value::Array(a) = v else {
+            return false;
+        };
+        if a.len() > MAX_ARRAY_LEN {
             self.stop = Some(Stop::ResourceLimit { tick: self.tick });
             return true;
+        }
+        if a.len() <= ARRAY_LIMIT && a.first().is_some_and(|x| matches!(x, Value::Array(_))) {
+            let all: usize = a
+                .iter()
+                .map(|x| match x {
+                    Value::Array(r) => r.len().max(1),
+                    _ => 1,
+                })
+                .sum();
+            if all > ARRAY_LIMIT {
+                self.rely(fidelity::ARRAY_NESTED_CAP.dep());
+            }
         }
         false
     }
@@ -1636,6 +1653,9 @@ where
     /// The game's `==` on two values, recording a verdict that rested on
     /// the unmeasured band (`fidelity::EQ_TOLERANCE`).
     pub(crate) fn eq_rely(&mut self, a: &Value, b: &Value) -> bool {
+        if matches!((a, b), (Value::Array(_), Value::Array(_))) {
+            self.rely(fidelity::ARRAY_COMPARE_ARRAYS.dep());
+        }
         let (eq, banded) = a.eq_banded(b);
         if banded {
             self.rely(fidelity::EQ_TOLERANCE.dep());

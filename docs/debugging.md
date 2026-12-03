@@ -121,6 +121,16 @@ assignment until another local takes its variable (until its last use,
 for a variable that other rules share between their waits). Elsewhere it
 shows as `<not live here>`, never as the other local's value.
 
+In recursion, a subroutine that calls back into itself (or into a
+function that calls it) saves the values it still needs on a stack
+before the call, and restores them after it. The callee reuses the
+caller's variables. So each caller's frame shows its saved values from
+the stack, read from the top down, one frame at a time. Its other
+locals show as `<not live here>`. A saved value can be read and used
+in expressions, but not set. A frame stopped while saving or
+restoring (on the call's line, between the save and the end of the
+restore) also reads its values from the stack.
+
 ## VS Code
 
 The extension (editors/vscode) contributes the `overrust` debugger. Open

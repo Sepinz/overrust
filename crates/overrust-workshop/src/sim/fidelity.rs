@@ -130,6 +130,15 @@ registry! {
     ARRAY_FRACTIONAL_INDEX = "array.fractional-index", Unknown,
         "not checked in game",
         "a fractional index was rounded down";
+    ARRAY_SLICE_BOUNDS = "array.slice-bounds", Unknown,
+        "not checked in game (check A13 measured String Slice, not Array Slice)",
+        "an Array Slice started before 0 or at a fraction, or ran past the end: the start was rounded down and clamped to 0 with the length kept, the end clamped";
+    ARRAY_COMPARE_ARRAYS = "array.compare-arrays", Unknown,
+        "not checked in game (checks X1 to X3 cover adding and removing a row, not finding one)",
+        "`==`, Array Contains, Index Of Array Value or Remove From Array compared two arrays element by element";
+    ARRAY_NESTED_CAP = "array.nested-cap", Unknown,
+        "the limit of 1,000 elements is measured for flat arrays (check L4); for arrays of arrays it is not",
+        "an array of arrays holding more than 1,000 numbers in all was kept whole: only its rows count against the limit";
     ARRAY_WRITE_CAP = "array.write-cap", Assumed,
         "appends keep 1,000 elements (check L4); what a write at a larger index does is not checked",
         "a write at index 65,536 or more stopped the run (the simulator's limit, not the game's)";

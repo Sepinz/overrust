@@ -164,6 +164,11 @@ pub enum DebugValue {
     Const(String),
     /// Replaced by its value where it is used: there is no variable to read.
     Inlined,
+    /// Element `index` of a Workshop variable: a value a re-entering call
+    /// saved on its stack ([`DebugInfo::spills`]). The compiler never
+    /// emits it; the debugger puts it in place of the binding's own value
+    /// in a frame whose values are on the stack.
+    Element(VarScope, u16, u32),
 }
 
 pub(crate) fn build(l: &Lowered, ast: &Ast, int: &Interner, origins: usize) -> DebugInfo {

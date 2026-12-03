@@ -1,0 +1,176 @@
+//! OverRust array verification mode (Phase II, S2 and A3).
+//!
+//! Checks, inside the real game, the array behaviours that re-entrant
+//! calls (A3) and the simulator rely on but nobody has measured. Every row
+//! states what the simulator predicts: PASS means the game agrees; FAIL
+//! means the simulator, or the compiler feature named in the row, must
+//! change. The detail line is what to record either way. The mode also runs
+//! in the simulator, where every row must pass
+//! (crates/overrust-compiler/tests/arrays_mode.rs). See verify/README.md.
+//!
+//! Rows are `R*`. Inputs are multiplied by `one`, a global set at run
+//! time, so nothing folds away.
+
+settings {
+    main {
+        Description: "OverRust array verification. The report appears after about 10 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+
+global one: Number = 0;
+global stack: Array<Number> = [];
+global rows: Array<Array<Number>> = [];
+global arr: Array<Number> = [];
+global part: Array<Number> = [];
+global intact: Number = 0;
+global frames: Number = 0;
+
+/// One result row. `row` orders the rows on screen; `bit` is the row's bit
+/// in the report code.
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+// ------------------------------------------------------------ main rule
+
+rule "OverRust array verification" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust array verification   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+
+    stage = 1;
+    // R1 (A3's spill stack, scalars): 330 frames of three values pushed as
+    // re-entering calls push them (Append To Array of an array adds its
+    // elements), 990 elements in all; then popped as the calls pop them,
+    // reading the top three by index and slicing them off. Every frame
+    // must come back intact, and the stack must end empty.
+    stack = [];
+    frames = 0;
+    while frames < 330 * one {
+        stack = stack.with([frames, frames + 1000, frames + 2000]);
+        frames += 1;
+        if frames % 30 == 0 {
+            wait(0.016);
+        }
+    }
+    let pushed = stack.len();
+    intact = 0;
+    while frames > 0 {
+        frames -= 1;
+        let top = stack.len() - 3;
+        if stack[top] == frames && stack[top + 1] == frames + 1000 && stack[top + 2] == frames + 2000 {
+            intact += 1;
+        }
+        stack = stack.slice(0, top);
+        if frames % 30 == 0 {
+            wait(0.016);
+        }
+    }
+    report(1, 1, "R1  a spill stack of 990 numbers pushes and pops intact",
+        pushed == 990 && intact == 330 && stack.len() == 0,
+        format!("pushed {} (990)   frames intact {} (330)   left {} (0)", pushed, intact, stack.len()));
+
+    stage = 2;
+    // R2 (array.nested-cap): 400 rows of three numbers, each pushed as one
+    // element (check X1): 400 elements holding 1,200 numbers. Does the
+    // limit of 1,000 elements (check L4) count the inner numbers? The
+    // simulator counts only the outer elements: every row is kept.
+    rows = [];
+    frames = 0;
+    while frames < 400 * one {
+        rows.push([frames, frames * 2, frames * 3]);
+        frames += 1;
+        if frames % 40 == 0 {
+            wait(0.016);
+        }
+    }
+    let last = rows[399];
+    report(2, 2, "R2  400 rows of 3 numbers: the 1,000 limit counts rows",
+        rows.len() == 400 && last.len() == 3 && last[2] == 1197,
+        format!("rows {} (400)   last row length {} (3)   last value {} (1197)",
+            rows.len(), last.len(), last[2]));
+
+    stage = 3;
+    // R3 (array.nested-cap): a row read by index and sliced back, as a spill
+    // of an array value would pop it.
+    let before = rows.len();
+    let back = rows[before - 1];
+    rows = rows.slice(0, before - 1);
+    report(3, 4, "R3  popping a row returns it whole",
+        back.len() == 3 && back[0] == 399 && rows.len() == 399,
+        format!("row length {} (3)   first value {} (399)   rows left {} (399)",
+            back.len(), back[0], rows.len()));
+
+    stage = 4;
+    // R4 (array.compare-arrays): Index Of Array Value and Array Contains
+    // compare a row with each row, element by element.
+    arr = [5 * one, 6];
+    rows = [[1, 2], [5, 6], [7]];
+    let at = rows.index_of(arr);
+    let has = rows.contains(arr);
+    report(4, 8, "R4  Index Of and Contains find an equal row", at == 1 && has,
+        format!("index {} (1)   contains {} (True)", at, has));
+
+    stage = 5;
+    // R5 (array.slice-bounds): a start before 0, a length past the end,
+    // and a fractional start. The simulator rounds the start down and
+    // clamps it to 0, keeping the length, and clamps the end.
+    arr = [10 * one, 20, 30, 40];
+    part = arr.slice(0 - one, 2);
+    let a = part.len();
+    part = arr.slice(2 * one, 10);
+    let b = part.len();
+    part = arr.slice(1.5 * one, 1);
+    let c = part[0];
+    report(5, 16, "R5  Array Slice at its bounds", a == 2 && b == 2 && c == 20,
+        format!("slice(-1, 2) length {} (2)   slice(2, 10) length {} (2)   slice(1.5, 1) first {} (20)",
+            a, b, c));
+
+    stage = 99;
+}
