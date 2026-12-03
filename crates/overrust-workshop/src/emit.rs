@@ -6,7 +6,8 @@
 
 use crate::ir::*;
 use crate::special::Special;
-use overrust_catalog::{Catalog, catalog};
+use overrust_catalog::locale::{KEYWORDS, Kw, Lang};
+use overrust_catalog::{ActionId, Catalog, EnumId, EventId, ValueId, catalog};
 
 /// Emission options.
 #[derive(Clone, Copy, Debug)]
@@ -17,6 +18,8 @@ pub struct EmitOptions {
     /// Avoid forms the game reads but other Workshop tools may not (such
     /// as `^=`): `Raise To Power` modifications use the function form.
     pub portable: bool,
+    /// The text language to write in (Phase II C2); English when `None`.
+    pub lang: Option<&'static Lang>,
 }
 
 impl Default for EmitOptions {
@@ -24,6 +27,7 @@ impl Default for EmitOptions {
         EmitOptions {
             infix: true,
             portable: false,
+            lang: None,
         }
     }
 }
@@ -37,6 +41,15 @@ pub fn emit(p: &Program, opts: EmitOptions) -> String {
 /// output order. `If`, `Else If`, `Else` and `End` lines take the position
 /// of the statement they belong to.
 pub fn emit_mapped(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>) {
+    let (out, lines, _) = emit_checked(p, opts);
+    (out, lines)
+}
+
+/// [`emit_mapped`], and what could not be written in `opts.lang`: an
+/// element the language's table has no name for (it was written in
+/// English), or a part of the program the tables do not cover yet. Always
+/// empty for English.
+pub fn emit_checked(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>, Vec<String>) {
     let mut e = Emitter {
         p,
         cat: catalog(),
@@ -44,9 +57,17 @@ pub fn emit_mapped(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>) 
         out: String::with_capacity(p.exprs.len() * 16 + 4096),
         opts,
         marks: Vec::new(),
+        problems: Vec::new(),
     };
     e.program();
-    let Emitter { out, marks, .. } = e;
+    let Emitter {
+        out,
+        marks,
+        mut problems,
+        ..
+    } = e;
+    problems.sort();
+    problems.dedup();
     // Byte offsets to line numbers, in one pass: marks are in order.
     let mut lines = Vec::with_capacity(marks.len());
     let (mut line, mut at) = (0u32, 0usize);
@@ -58,7 +79,7 @@ pub fn emit_mapped(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>) 
         at = offset;
         lines.push((line, src));
     }
-    (out, lines)
+    (out, lines, problems)
 }
 
 /// Emits a single expression (used by tests, the decompiler and diagnostics).
@@ -70,6 +91,7 @@ pub fn emit_expr(p: &Program, id: ExprId, opts: EmitOptions) -> String {
         out: String::new(),
         opts,
         marks: Vec::new(),
+        problems: Vec::new(),
     };
     e.expr(id);
     e.out
@@ -83,6 +105,8 @@ struct Emitter<'a> {
     opts: EmitOptions,
     /// Output offsets where a line from a known source position starts.
     marks: Vec<(usize, Src)>,
+    /// What could not be written in `opts.lang`.
+    problems: Vec<String>,
 }
 
 /// Writes a number the way the Workshop accepts it.
@@ -115,6 +139,98 @@ pub fn write_text(out: &mut String, s: &str) {
 }
 
 impl<'a> Emitter<'a> {
+    fn kw(&self, k: Kw) -> &'static str {
+        match self.opts.lang {
+            Some(l) => l.kw(k),
+            None => KEYWORDS[k as usize].2,
+        }
+    }
+
+    fn missing(&mut self, key: String, english: &'static str) -> &'static str {
+        self.problems
+            .push(format!("{key}: no name in the language table"));
+        english
+    }
+
+    fn action_name(&mut self, id: ActionId) -> &'static str {
+        let f = self.cat.action(id);
+        match self.opts.lang {
+            None => f.wname,
+            Some(l) => match l.action(id) {
+                Some(n) => n,
+                None => self.missing(format!("a:{}", f.ident), f.wname),
+            },
+        }
+    }
+
+    fn value_name(&mut self, id: ValueId) -> &'static str {
+        let f = self.cat.value(id);
+        match self.opts.lang {
+            None => f.wname,
+            Some(l) => match l.value(id) {
+                Some(n) => n,
+                None => self.missing(format!("v:{}", f.ident), f.wname),
+            },
+        }
+    }
+
+    fn event_name(&self, id: EventId) -> &'static str {
+        match self.opts.lang {
+            None => self.cat.event(id).wname,
+            Some(l) => l.event(id),
+        }
+    }
+
+    fn variant_name(&self, e: EnumId, v: u16) -> &'static str {
+        match self.opts.lang {
+            None => self.cat.enum_(e).variants[v as usize].wname,
+            Some(l) => l.variant(e, v),
+        }
+    }
+
+    /// An action the emitter writes by itself (`If`, `End`, ...).
+    fn fixed_action(&mut self, ident: &str, english: &'static str) -> &'static str {
+        if self.opts.lang.is_none() {
+            return english;
+        }
+        match self.cat.action_by_ident(ident) {
+            Some(id) => self.action_name(id),
+            None => self.missing(format!("a:{ident}"), english),
+        }
+    }
+
+    /// A value the emitter writes by itself (`True`, `Compare`, ...).
+    fn fixed_value(&mut self, ident: &str, english: &'static str) -> &'static str {
+        if self.opts.lang.is_none() {
+            return english;
+        }
+        match self.cat.value_by_ident(ident) {
+            Some(id) => self.value_name(id),
+            None => self.missing(format!("v:{ident}"), english),
+        }
+    }
+
+    /// A team, or a slot or hero, in a player event, stored as English
+    /// text: the first of `enums` that has it.
+    fn filter_text(&mut self, enums: &[&str], text: &str) {
+        let Some(l) = self.opts.lang.filter(|l| !l.is_english()) else {
+            self.out.push_str(text);
+            return;
+        };
+        let found = enums.iter().find_map(|name| {
+            let e = self.cat.enum_by_name(name)?;
+            Some((e, self.cat.enum_(e).variant_by_wname(text)?))
+        });
+        match found {
+            Some((e, v)) => self.out.push_str(l.variant(e, v)),
+            None => {
+                self.problems
+                    .push(format!("event filter {text:?}: not in the language table"));
+                self.out.push_str(text);
+            }
+        }
+    }
+
     fn tabs(&mut self, n: usize) {
         for _ in 0..n {
             self.out.push('\t');
@@ -140,7 +256,15 @@ impl<'a> Emitter<'a> {
 
     fn program(&mut self) {
         if let Some(s) = &self.p.settings {
-            self.out.push_str("settings\n");
+            // Settings are written in English, as the source has them.
+            if self.opts.lang.is_some_and(|l| !l.is_english()) {
+                self.problems.push(
+                    "settings: written as in the source; the language tables do not hold settings names yet"
+                        .into(),
+                );
+            }
+            self.out.push_str(self.kw(Kw::Settings));
+            self.out.push('\n');
             // The settings text is copied from the source: a file saved
             // with Windows line endings must not put CR in the output.
             self.out
@@ -150,22 +274,28 @@ impl<'a> Emitter<'a> {
         let has_g = self.p.global_names.iter().any(Option::is_some);
         let has_p = self.p.player_names.iter().any(Option::is_some);
         if has_g || has_p {
-            self.out.push_str("variables\n{\n");
+            self.out.push_str(self.kw(Kw::Variables));
+            self.out.push_str("\n{\n");
             if has_g {
-                self.out.push_str("\tglobal:\n");
+                self.out.push('\t');
+                self.out.push_str(self.kw(Kw::Global));
+                self.out.push_str(":\n");
                 self.var_list(true);
             }
             if has_p {
                 if has_g {
                     self.out.push('\n');
                 }
-                self.out.push_str("\tplayer:\n");
+                self.out.push('\t');
+                self.out.push_str(self.kw(Kw::Player));
+                self.out.push_str(":\n");
                 self.var_list(false);
             }
             self.out.push_str("}\n\n");
         }
         if self.p.subroutine_names.iter().any(Option::is_some) {
-            self.out.push_str("subroutines\n{\n");
+            self.out.push_str(self.kw(Kw::Subroutines));
+            self.out.push_str("\n{\n");
             for (i, n) in self.p.subroutine_names.iter().enumerate() {
                 if let Some(n) = n {
                     self.out.push('\t');
@@ -203,16 +333,20 @@ impl<'a> Emitter<'a> {
     }
 
     fn rule(&mut self, r: &Rule) {
-        if r.disabled {
-            self.out.push_str("disabled ");
-        }
-        self.out.push_str("rule(");
+        self.out.push_str(self.kw(if r.disabled {
+            Kw::DisabledRule
+        } else {
+            Kw::Rule
+        }));
+        self.out.push('(');
         write_text(&mut self.out, &r.name);
-        self.out.push_str(")\n{\n\tevent\n\t{\n");
+        self.out.push_str(")\n{\n\t");
+        self.out.push_str(self.kw(Kw::Event));
+        self.out.push_str("\n\t{\n");
         match &r.event {
             EventHeader::Global(ev) => {
                 self.out.push_str("\t\t");
-                self.out.push_str(self.cat.event(*ev).wname);
+                self.out.push_str(self.event_name(*ev));
                 self.out.push_str(";\n");
             }
             EventHeader::Player {
@@ -221,22 +355,33 @@ impl<'a> Emitter<'a> {
                 player,
             } => {
                 self.out.push_str("\t\t");
-                self.out.push_str(self.cat.event(*event).wname);
+                self.out.push_str(self.event_name(*event));
                 self.out.push_str(";\n\t\t");
-                self.out.push_str(team);
+                self.filter_text(&["EventTeam"], team);
                 self.out.push_str(";\n\t\t");
-                self.out.push_str(player);
+                self.filter_text(&["PlayerSlot", "Hero"], player);
                 self.out.push_str(";\n");
             }
             EventHeader::Subroutine(s) => {
-                self.out.push_str("\t\tSubroutine;\n\t\t");
+                let name = match self.opts.lang {
+                    None => "Subroutine",
+                    Some(l) => match self.cat.event_by_ident("subroutine") {
+                        Some(id) => l.event(id),
+                        None => self.missing("ev:subroutine".into(), "Subroutine"),
+                    },
+                };
+                self.out.push_str("\t\t");
+                self.out.push_str(name);
+                self.out.push_str(";\n\t\t");
                 self.out.push_str(self.sub_name(*s));
                 self.out.push_str(";\n");
             }
         }
         self.out.push_str("\t}\n");
         if !r.conditions.is_empty() {
-            self.out.push_str("\n\tconditions\n\t{\n");
+            self.out.push_str("\n\t");
+            self.out.push_str(self.kw(Kw::Conditions));
+            self.out.push_str("\n\t{\n");
             for &c in &r.conditions {
                 self.out.push_str("\t\t");
                 self.condition(c);
@@ -245,7 +390,9 @@ impl<'a> Emitter<'a> {
             self.out.push_str("\t}\n");
         }
         if !r.actions.is_empty() {
-            self.out.push_str("\n\tactions\n\t{\n");
+            self.out.push_str("\n\t");
+            self.out.push_str(self.kw(Kw::Actions));
+            self.out.push_str("\n\t{\n");
             self.block(&r.actions, 2, self.p.omit_trailing_end);
             self.out.push_str("\t}\n");
         }
@@ -263,11 +410,18 @@ impl<'a> Emitter<'a> {
         }
         if self.opts.infix {
             self.operand(c);
-            self.out.push_str(" == True");
+            self.out.push_str(" == ");
+            let t = self.fixed_value("true", "True");
+            self.out.push_str(t);
         } else {
-            self.out.push_str("Compare(");
+            let compare = self.fixed_value("compare", "Compare");
+            self.out.push_str(compare);
+            self.out.push('(');
             self.expr(c);
-            self.out.push_str(", ==, True)");
+            self.out.push_str(", ==, ");
+            let t = self.fixed_value("true", "True");
+            self.out.push_str(t);
+            self.out.push(')');
         }
     }
 
@@ -289,7 +443,9 @@ impl<'a> Emitter<'a> {
         if !tail {
             self.mark(src);
             self.tabs(depth);
-            self.out.push_str("End;\n");
+            let end = self.fixed_action("end", "End");
+            self.out.push_str(end);
+            self.out.push_str(";\n");
         }
     }
 
@@ -319,11 +475,13 @@ impl<'a> Emitter<'a> {
                 self.mark(*src);
                 self.tabs(depth);
                 if *disabled {
-                    self.out.push_str("disabled ");
+                    self.out.push_str(self.kw(Kw::DisabledAction));
+                    self.out.push(' ');
                 }
                 if !(self.opts.infix && self.infix_action(*id, args)) {
                     let f = self.cat.action(*id);
-                    self.out.push_str(f.wname);
+                    let name = self.action_name(*id);
+                    self.out.push_str(name);
                     if !f.params.is_empty() {
                         self.out.push('(');
                         self.args(args);
@@ -340,22 +498,27 @@ impl<'a> Emitter<'a> {
                 src,
             } => {
                 let (n, has_else) = (elifs.len(), els.is_some());
-                self.simple_action("If", &[*cond], depth, *src);
+                let name = self.fixed_action("if", "If");
+                self.simple_action(name, &[*cond], depth, *src);
                 self.block(then, depth + 1, tail && n == 0 && !has_else);
                 for (k, (c, b)) in elifs.iter().enumerate() {
-                    self.simple_action("Else If", &[*c], depth, *src);
+                    let name = self.fixed_action("else_if", "Else If");
+                    self.simple_action(name, &[*c], depth, *src);
                     self.block(b, depth + 1, tail && k + 1 == n && !has_else);
                 }
                 if let Some(b) = els {
                     self.mark(*src);
                     self.tabs(depth);
-                    self.out.push_str("Else;\n");
+                    let name = self.fixed_action("else", "Else");
+                    self.out.push_str(name);
+                    self.out.push_str(";\n");
                     self.block(b, depth + 1, tail);
                 }
                 self.end(depth, tail, *src);
             }
             Stmt::While { cond, body, src } => {
-                self.simple_action("While", &[*cond], depth, *src);
+                let name = self.fixed_action("while", "While");
+                self.simple_action(name, &[*cond], depth, *src);
                 // A loop body is never the rule's tail: its end loops back.
                 self.block(body, depth + 1, false);
                 // A loop's `End` jumps back to its start: never omitted
@@ -375,13 +538,17 @@ impl<'a> Emitter<'a> {
                 self.tabs(depth);
                 match player {
                     Some(p) => {
-                        self.out.push_str("For Player Variable(");
+                        let name = self.fixed_action("for_player_var", "For Player Variable");
+                        self.out.push_str(name);
+                        self.out.push('(');
                         self.expr(*p);
                         self.out.push_str(", ");
                         self.out.push_str(self.player_name(*var));
                     }
                     None => {
-                        self.out.push_str("For Global Variable(");
+                        let name = self.fixed_action("for_global_var", "For Global Variable");
+                        self.out.push_str(name);
+                        self.out.push('(');
                         self.out.push_str(self.global_name(*var));
                     }
                 }
@@ -443,7 +610,10 @@ impl<'a> Emitter<'a> {
                 self.operand(p);
                 self.out.push('.');
             }
-            None => self.out.push_str("Global."),
+            None => {
+                self.out.push_str(self.kw(Kw::GlobalPrefix));
+                self.out.push('.');
+            }
         }
         self.var_name(var);
         if let Some(i) = index {
@@ -505,19 +675,20 @@ impl<'a> Emitter<'a> {
             Expr::Num(n) => write_num(&mut self.out, *n),
             Expr::Text(t) => write_text(&mut self.out, t),
             // The game's strings are written quoted: `String("Hello")`.
-            Expr::Literal(e, v) if *e == self.sp.localized_string => write_text(
-                &mut self.out,
-                self.cat.enum_(*e).variants[*v as usize].wname,
-            ),
-            Expr::Literal(e, v) => self
-                .out
-                .push_str(self.cat.enum_(*e).variants[*v as usize].wname),
+            Expr::Literal(e, v) if *e == self.sp.localized_string => {
+                let text = self.variant_name(*e, *v);
+                write_text(&mut self.out, text)
+            }
+            Expr::Literal(e, v) => self.out.push_str(self.variant_name(*e, *v)),
             Expr::Global(v) => {
                 if self.opts.infix {
-                    self.out.push_str("Global.");
+                    self.out.push_str(self.kw(Kw::GlobalPrefix));
+                    self.out.push('.');
                     self.out.push_str(self.global_name(*v));
                 } else {
-                    self.out.push_str("Global Variable(");
+                    let name = self.fixed_value("global_var", "Global Variable");
+                    self.out.push_str(name);
+                    self.out.push('(');
                     self.out.push_str(self.global_name(*v));
                     self.out.push(')');
                 }
@@ -528,7 +699,9 @@ impl<'a> Emitter<'a> {
                     self.out.push('.');
                     self.out.push_str(self.player_name(*v));
                 } else {
-                    self.out.push_str("Player Variable(");
+                    let name = self.fixed_value("player_var", "Player Variable");
+                    self.out.push_str(name);
+                    self.out.push('(');
                     self.expr(*pl);
                     self.out.push_str(", ");
                     self.out.push_str(self.player_name(*v));
@@ -585,7 +758,8 @@ impl<'a> Emitter<'a> {
             self.expr(args[0]);
             return;
         }
-        self.out.push_str(f.wname);
+        let name = self.value_name(v);
+        self.out.push_str(name);
         if f.params.is_empty() && !f.tags.has(overrust_catalog::Tags::VARIADIC) && args.is_empty() {
             return;
         }

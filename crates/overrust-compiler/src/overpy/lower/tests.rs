@@ -31,6 +31,7 @@ fn compile(files: &[(&str, &str)]) -> (String, Diagnostics) {
         EmitOptions {
             infix: false,
             portable: true,
+            lang: None,
         },
     );
     (text, d)

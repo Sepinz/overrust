@@ -491,6 +491,13 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 }
             }
             "--verbose-syntax" => opts.emit.infix = false,
+            "--workshop-language" => {
+                let v = it
+                    .next()
+                    .ok_or("`--workshop-language` needs a language code or a table file")?;
+                opts.emit.lang = Some(workshop_language(&v)?);
+                only.push(("--workshop-language", &[Command::Compile]));
+            }
             "--portable" => {
                 opts.portable = true;
                 opts.emit.portable = true;
@@ -610,6 +617,51 @@ fn seconds_arg(v: &str) -> Result<f64, String> {
         ));
     }
     Ok(n)
+}
+
+/// A language for `--workshop-language`: a built-in code (`en-US`) or a
+/// table file (`catalog/locales/<lang>.tsv`, from the `locale_align`
+/// example). Loaded once per run, so it is kept for the whole run.
+fn workshop_language(v: &str) -> Result<&'static overrust_catalog::locale::Lang, String> {
+    use overrust_catalog::locale::Lang;
+    let lang = match Lang::builtin(v) {
+        Some(l) => l,
+        None if v.ends_with(".tsv") => {
+            let text = std::fs::read_to_string(v).map_err(|e| format!("{v}: {e}"))?;
+            let code = std::path::Path::new(v)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(v);
+            Lang::from_table(code, &text).map_err(|problems| {
+                let shown: Vec<_> = problems.iter().take(10).map(|p| format!("  {p}")).collect();
+                let more = problems.len().saturating_sub(shown.len());
+                format!(
+                    "{v} is not a complete language table ({} problem{}):
+{}{}",
+                    problems.len(),
+                    if problems.len() == 1 { "" } else { "s" },
+                    shown.join(
+                        "
+"
+                    ),
+                    if more > 0 {
+                        format!(
+                            "
+  ... and {more} more"
+                        )
+                    } else {
+                        String::new()
+                    }
+                )
+            })?
+        }
+        None => {
+            return Err(format!(
+                "`--workshop-language` takes en-US or a table file (.tsv), not `{v}`; the other languages wait for the in-game locale sitting"
+            ));
+        }
+    };
+    Ok(Box::leak(Box::new(lang)))
 }
 
 #[cfg(test)]

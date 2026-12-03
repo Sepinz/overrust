@@ -166,6 +166,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0517 | `#[index]` in a dependency: a library may not pin variable slots. |
 | E0518 | cannot load package `…`: its entry file is missing or unreadable. |
 | E0519 | the project's packages are not ready (editor only): the language server reads `overrust.lock` and the package cache and never fetches; run `overrust fetch`. |
+| E0520 | cannot write this program in a text language (`--workshop-language`): the language table has no name for an element (the copy showed only its operator form), a team or slot is not in it, or the program has a `settings` block, whose names the tables do not hold yet. The output would mix languages and the game would refuse it. |
 | E0114 | an unknown attribute on an item. A variable takes `#[index(n)]`; a function `#[subroutine]`, `#[disabled]`, `#[test]`, `#[ignore]` and `#[allow]` (a method only the first two and `#[allow]`); a rule `#[disabled]` and `#[allow]`. |
 | E0117 | `#[allow]` without codes, or with a code that is not a static-analysis code (`W06xx`): `#[allow(W0605, W0608)]` |
 | E0113 | `#[disabled]` on a `let`, or on a statement that compiles to a block (`if`, loops): the Workshop disables single actions |

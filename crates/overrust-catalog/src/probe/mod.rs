@@ -22,7 +22,7 @@
 use crate::{BaseTy, Func, Tags, catalog};
 
 mod align;
-pub use align::{Aligned, align};
+pub use align::{Aligned, align, to_table};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -336,6 +336,8 @@ fn syntax() -> String {
         "Global.out -= 2",
         "Global.out *= 3",
         "Global.out /= 4",
+        // The same action disabled: the difference is the keyword.
+        "disabled Global.out /= 4",
         "Event Player.p7 = Vector(1.5, -2.25, 3)",
         "Global.p8[2] = 0.5",
     ]

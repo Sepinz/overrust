@@ -140,11 +140,10 @@ fn reading_the_english_pastes_back_gives_the_catalog_names() {
         wrong.len(),
         wrong.join("\n")
     );
-    assert_eq!(got.get("k:rule").map(String::as_str), Some("rule"));
-    assert_eq!(
-        got.get("k:disabled").map(String::as_str),
-        Some("disabled rule")
-    );
+    for (_, key, english) in overrust_catalog::locale::KEYWORDS {
+        assert_eq!(got.get(*key).map(String::as_str), Some(*english), "{key}");
+    }
+    assert_eq!(got.get("k:number").map(String::as_str), Some("12345.678"));
     assert_eq!(
         got.get("k:comment:2:0").map(String::as_str),
         Some("k:comment")
@@ -192,7 +191,7 @@ fn assignments_written_infix_still_read() {
 fn a_copy_in_another_language_reads_by_rule_name() {
     // Every keyword translated (made-up words): only the rule names and
     // the structure are relied on.
-    let copy = "variablen\n{\n\tglobal:\n\t\t0: p0\n}\n\n\
+    let copy = "variablen\n{\n\tglobal:\n\t\t0: p0\n\n\tspieler:\n\t\t0: p0\n}\n\n\
         regel(\"ev:ongoing_global\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tWarten(1, Bedingung ignorieren);\n\t}\n}\n\n\
         regel(\"v:event_player\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tGlobal.out = Ereignisspieler;\n\t}\n}\n\n\
         regel(\"v:add\")\n{\n\tereignis\n\t{\n\t\tLaufend - Global;\n\t}\n\n\taktionen\n\t{\n\t\tGlobal.out = Global.p0 + Global.p1;\n\t}\n}\n\n\
@@ -207,9 +206,42 @@ fn a_copy_in_another_language_reads_by_rule_name() {
         ("c:Hero:Ana", "Ana"),
         ("c:EventTeam:Team1", "Team 1"),
         ("a:else", "Sonst"),
-        ("k:block:0", "variablen"),
+        ("k:variables", "variablen"),
+        ("k:global", "global"),
+        ("k:player", "spieler"),
     ];
     for (k, v) in want {
         assert_eq!(got.get(k).map(String::as_str), Some(v), "{k}");
     }
+}
+
+#[test]
+fn the_english_copy_is_a_table_of_english() {
+    use overrust_catalog::locale::Lang;
+    use overrust_catalog::probe::to_table;
+    let (found, problems) = align(&english());
+    assert!(problems.is_empty(), "{problems:?}");
+    let (table, unwritable) = to_table("en-US", &found);
+    assert!(unwritable.is_empty(), "{unwritable:?}");
+    let lang = Lang::from_table("en-US", &table).unwrap_or_else(|e| panic!("{e:#?}"));
+    // Operators the game writes infix have no name in a copy; the rest
+    // is the catalog's English.
+    let en = Lang::english();
+    let c = catalog();
+    for (i, f) in c.values.iter().enumerate() {
+        let id = overrust_catalog::ValueId(i as u16);
+        if let Some(name) = lang.value(id) {
+            assert_eq!(Some(name), en.value(id), "v:{}", f.ident);
+        }
+    }
+    for (i, f) in c.actions.iter().enumerate() {
+        let id = overrust_catalog::ActionId(i as u16);
+        if let Some(name) = lang.action(id) {
+            assert_eq!(Some(name), en.action(id), "a:{}", f.ident);
+        }
+    }
+    assert_eq!(
+        lang.to_table().lines().count(),
+        en.to_table().lines().count()
+    );
 }

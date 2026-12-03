@@ -63,6 +63,7 @@ rule("k:syntax")
 		Global.out -= 2;
 		Global.out *= 3;
 		Global.out /= 4;
+		disabled Global.out /= 4;
 		Event Player.p7 = Vector(1.5, -2.25, 3);
 		Global.p8[2] = 0.5;
 	}

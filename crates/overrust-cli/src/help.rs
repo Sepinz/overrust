@@ -60,6 +60,9 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           or bots: the skirmish in which dummy bots join
                           as players (named only, not in all)
     --verbose-syntax      Emit function-call syntax instead of infix
+    --workshop-language <L>
+                          Write the Workshop text in a game text language:
+                          en-US (default) or a language table (.tsv)
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
     --no-analysis         Skip the static analysis (W06xx findings)

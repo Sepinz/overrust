@@ -30,7 +30,7 @@ pub mod types;
 use overrust_syntax::ast::{Ast, ItemKind};
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, Interner, SourceMap, Span, parser};
 use overrust_workshop::count::{Counter, Counts, ELEMENT_LIMIT, count};
-use overrust_workshop::emit::emit_mapped;
+use overrust_workshop::emit::emit_checked;
 use overrust_workshop::sim::scenario::ScenarioSet;
 use overrust_workshop::sim::{ConditionModel, Profile, envelope};
 use overrust_workshop::{EmitOptions, Origin, Src};
@@ -484,7 +484,7 @@ pub fn compile(
     let debug = opts
         .debug_info
         .then(|| debuginfo::build(&lowered, &ast, &int, prog.origins.len()));
-    let (output, lines) = emit_mapped(&prog, opts.emit);
+    let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
@@ -752,7 +752,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
             Span::DUMMY,
         ));
     }
-    let (output, lines) = emit_mapped(&prog, opts.emit);
+    let (output, lines) = emit_in_language(&prog, opts.emit, &mut diags);
     timings.emit = t.elapsed();
     let output = (!diags.has_errors()).then_some(output);
     let heaviest = heaviest_rules(&prog);
@@ -914,6 +914,26 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
         let ps = profiles.unwrap_or_else(|| run(prog));
         outline::outline(prog, Some(&envelope(&ps)), opts.goal.rate());
     }
+}
+
+/// Emits the program; in another text language, what the language table
+/// cannot write is an error (E0520): the game would refuse the paste.
+fn emit_in_language(
+    prog: &overrust_workshop::ir::Program,
+    opts: EmitOptions,
+    diags: &mut Diagnostics,
+) -> (String, Vec<(u32, Src)>) {
+    let (output, lines, problems) = emit_checked(prog, opts);
+    if let Some(lang) = opts.lang {
+        for p in problems {
+            diags.push(Diagnostic::error(
+                "E0520",
+                format!("cannot write this program in {}: {p}", lang.code),
+                Span::DUMMY,
+            ));
+        }
+    }
+    (output, lines)
 }
 
 #[cfg(test)]

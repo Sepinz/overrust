@@ -292,12 +292,8 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
         Some(t) => out.push(Aligned { key, text: t }),
         None => problems.push(format!("{key}: not found")),
     };
-    for (i, n) in nodes.iter().enumerate() {
-        if let Node::Block { header, .. } = n
-            && !header.ends_with("\")")
-        {
-            push(format!("k:block:{i}"), Some(header.clone()), &mut problems);
-        }
+    for (key, text) in blocks(&nodes) {
+        push(key.into(), text, &mut problems);
     }
     let by_name: std::collections::HashMap<&str, &Rule> =
         rules.iter().map(|r| (r.name.as_str(), r)).collect();
@@ -348,9 +344,10 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
     }
     // The keywords, from the rules that show them.
     if let Some(r) = by_name.get("k:syntax") {
-        push("k:rule".into(), Some(r.keyword.clone()), &mut problems);
-        for (i, (h, stmts)) in r.sections.iter().enumerate() {
-            push(format!("k:section:{i}"), Some(h.to_string()), &mut problems);
+        for (key, text) in syntax_keywords(r) {
+            push(key.into(), text, &mut problems);
+        }
+        for (i, (_, stmts)) in r.sections.iter().enumerate() {
             for (j, s) in stmts.iter().enumerate() {
                 let (comment, s) = uncommented(s);
                 if let Some(cm) = comment {
@@ -363,9 +360,116 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
         problems.push("k:syntax: not found".into());
     }
     if let Some(r) = by_name.get("k:disabled") {
-        push("k:disabled".into(), Some(r.keyword.clone()), &mut problems);
+        push(
+            "k:disabled_rule".into(),
+            Some(r.keyword.clone()),
+            &mut problems,
+        );
     } else {
         problems.push("k:disabled: not found".into());
+    }
+    (out, problems)
+}
+
+/// The labels of a `variables` block: lines that end in `:` and are not
+/// `<index>: <name>`.
+fn labels(children: &[Node]) -> Vec<String> {
+    children
+        .iter()
+        .filter_map(|c| match c {
+            Node::Stmt(s) if s.ends_with(':') && !s.contains(": ") => {
+                Some(s.trim_end_matches(':').trim().to_string())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The top-level blocks, told apart by what they hold: the settings
+/// block holds blocks, the variables block holds labels (`global:`,
+/// `player:`), the subroutines block only `<index>: <name>` lines. The
+/// first of each kind is used.
+fn blocks(nodes: &[Node]) -> Vec<(&'static str, Option<String>)> {
+    let (mut settings, mut variables, mut subroutines) = (None, None, None);
+    let mut label = Vec::new();
+    for n in nodes {
+        let Node::Block { header, children } = n else {
+            continue;
+        };
+        if header.ends_with("\")") {
+            continue;
+        }
+        let h = Some(header.clone());
+        let numbered = |c: &Node| {
+            matches!(c, Node::Stmt(s) if s.split_once(": ")
+                .is_some_and(|(i, _)| i.chars().all(|d| d.is_ascii_digit())))
+        };
+        if children.iter().any(|c| matches!(c, Node::Block { .. })) {
+            settings = settings.or(h);
+        } else if !labels(children).is_empty() {
+            // Both labels, or the order cannot say which is which.
+            if variables.is_none() && labels(children).len() == 2 {
+                label = labels(children);
+                variables = h;
+            }
+        } else if !children.is_empty() && children.iter().all(numbered) {
+            subroutines = subroutines.or(h);
+        }
+    }
+    vec![
+        ("k:settings", settings),
+        ("k:variables", variables),
+        ("k:global", label.first().cloned()),
+        ("k:player", label.get(1).cloned()),
+        ("k:subroutines", subroutines),
+    ]
+}
+
+/// The keywords the `k:syntax` rule shows: its own keyword, its sections,
+/// `Global` in `Global.p0`, the number 12345.678, and `disabled` before an
+/// action (the statement after `Global.out /= 4` is that action disabled).
+fn syntax_keywords(r: &Rule) -> Vec<(&'static str, Option<String>)> {
+    let section = |i: usize| r.sections.get(i).map(|s| s.0.to_string());
+    let conditions = r.sections.get(1).map_or(&[][..], |s| &s.1[..]);
+    let prefix = conditions
+        .first()
+        .and_then(|c| c.find(".p0").map(|i| c[..i].trim().to_string()));
+    let actions: Vec<String> = r.actions().iter().map(|s| uncommented(s).1).collect();
+    let number = actions.first().and_then(|s| assigned(s));
+    let disabled = actions
+        .iter()
+        .position(|s| s.ends_with("/= 4"))
+        .and_then(|i| {
+            let (plain, off) = (&actions[i], actions.get(i + 1)?);
+            off.strip_suffix(plain.as_str())
+                .map(|d| d.trim().to_string())
+        });
+    vec![
+        ("k:rule", Some(r.keyword.clone())),
+        ("k:event", section(0)),
+        ("k:conditions", section(1)),
+        ("k:actions", section(2)),
+        ("k:global_prefix", prefix),
+        ("k:number", number),
+        ("k:disabled_action", disabled),
+    ]
+}
+
+/// The aligned keys as a table for [`crate::locale::Lang::from_table`]:
+/// `key<TAB>text` lines. A text with a tab or a line break cannot be
+/// written and is returned as a problem instead.
+pub fn to_table(header: &str, found: &[Aligned]) -> (String, Vec<String>) {
+    let mut out = format!("# {header}\n");
+    let mut problems = Vec::new();
+    for f in found {
+        if f.key.contains(['\t', '\n', '\r']) || f.text.contains(['\t', '\n', '\r']) {
+            problems.push(format!("{}: a tab or line break in the text", f.key));
+            continue;
+        }
+        out.push_str(&f.key);
+        out.push('\t');
+        out.push_str(&f.text);
+        out.push('\n');
     }
     (out, problems)
 }
