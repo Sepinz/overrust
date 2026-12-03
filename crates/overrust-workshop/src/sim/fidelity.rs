@@ -179,7 +179,7 @@ registry! {
         "the game's respawn time depends on mode and settings",
         "a dead player respawned after 2 s";
     BOT_BEHAVIOUR = "world.bot-behaviour", Assumed,
-        "the bot world (`--scenario bots`): a bot does nothing by itself; checks T7/T8 and L5/L6 measured bots joining and leaving, not what they do",
+        "the bot world (`--scenario bots`): T7/T8 measured a bot's join and leave events and L5 that its player rule runs and stops when it leaves; what a bot does by itself (moving, fighting) is not modelled",
         "a dummy bot joined as a player that stands still, takes part in the synthetic events, and runs its player rules";
     DAMAGE_MODIFIERS = "world.damage-modifiers", Unknown,
         "not checked in game: whether Damage and Heal actions follow the damage and healing modifiers, and how they combine",
