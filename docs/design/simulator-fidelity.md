@@ -304,6 +304,10 @@ Done so far:
   only: not in `all` nor in the default profiling set, so no default
   output moves. Whether it joins the profiling set is the compiler
   line's decision once what bots do in game is measured.
+* In the standard worlds `Is Dummy Bot` is false for every player: they
+  ignore `Create Dummy Bot`, so no player in them is a bot. It was an
+  oracle stand-in, which made programs that test for bots run as if
+  some players were (57.m.ovr: 909k work units a second against 16k).
 
 ### S5. Movement and space
 

@@ -1135,3 +1135,18 @@ fn outside_the_bot_world_dummy_bots_stay_ignored() {
         "{ids:?}"
     );
 }
+
+#[test]
+fn with_no_bots_in_the_world_no_player_is_a_dummy_bot() {
+    // The standard worlds ignore Create Dummy Bot, so no player is one.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Is True For Any(All Players(All Teams), Is Dummy Bot(Current Array Element));
+            Global.b = Is Dummy Bot(Null);
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "False");
+    assert_eq!(global(&o, "b"), "False");
+    let ids: Vec<String> = o.reliance.items.iter().map(fidelity::Relied::id).collect();
+    assert!(!ids.iter().any(|i| i == "oracle:is_dummy_bot"), "{ids:?}");
+}
