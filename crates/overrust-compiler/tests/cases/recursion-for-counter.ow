@@ -1,0 +1,49 @@
+variables
+{
+	global:
+		0: depth
+		1: calls
+		2: i
+		3: _stack
+}
+
+subroutines
+{
+	0: rep
+}
+
+rule("go")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Call Subroutine(rep);
+	}
+}
+
+rule("rep")
+{
+	event
+	{
+		Subroutine;
+		rep;
+	}
+
+	actions
+	{
+		Global.calls += 1;
+		Abort If(Global.depth >= 2);
+		Global.depth += 1;
+		For Global Variable(i, 0, 2, 1);
+			Modify Global Variable(_stack, Append To Array, Global.i);
+			Call Subroutine(rep);
+			Global.i = Global._stack[Count Of(Global._stack) - 1];
+			Global._stack = Array Slice(Global._stack, 0, Count Of(Global._stack) - 1);
+		End;
+		Global.depth -= 1;
+	}
+}
