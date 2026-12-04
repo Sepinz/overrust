@@ -44,6 +44,7 @@ Run `overrust help <COMMAND>` for the options of a command.
 GLOBAL OPTIONS:
     -h, --help            Show help
     -V, --version         Show the version
+    --explain <CODE>      Explain a diagnostic code (`overrust --explain E0464`)
 ";
 
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations

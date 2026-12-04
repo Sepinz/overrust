@@ -2,6 +2,7 @@
 
 Every diagnostic has a stable code. Codes are never reused; a retired
 code stays listed as retired. `…` stands for a name or value filled in.
+`overrust --explain CODE` prints a code's entry and note from this page.
 
 ## Lexer
 

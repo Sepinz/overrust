@@ -9,6 +9,10 @@ version may change the language.
 
 ### Added
 
+* `overrust --explain CODE` prints a diagnostic's entry from
+  docs/diagnostics.md: its section, its message, the confidence of an
+  analysis finding and the longer note where there is one.
+
 * Every Workshop handle type can be written in source: `DamageModId`,
   `HealModId`, `DamageOverTimeId` (`DotId`), `HealOverTimeId` (`HotId`)
   and the new `HealthPoolId`, beside `EntityId` and `TextId`.
