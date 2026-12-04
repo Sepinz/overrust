@@ -283,20 +283,23 @@ oracle lists):
   hold 1 to 8 opaque elements.
 * **Measured on the corpus** (793 runs, 5 repetitions, evidence
   s2-stable-oracle): 572 runs in 72 of 100 programs end with another
-  fingerprint, 476 runs in 61 programs change what runs, 28 end
-  differently and none at another tick; simulated work is 1.6% higher.
-  The changed endings were traced (a scratch test printing where each
-  run stopped): programs 11 and 15 (the same program) loop on `Wait
+  fingerprint, 476 runs in 61 programs change what runs, 28 runs in 6
+  programs end differently or at another tick; simulated work is 1.6%
+  higher. The changed endings were traced (a scratch test printing where
+  each run stopped): programs 11 and 15 (the same program) loop on `Wait
   Until(Is Game In Progress)` and `Wait Until(Is Between Rounds)`, which
   spins when both hold; a held `Is Between Rounds` drawn true spins from
   tick 0 where the per-tick draw first did at tick 1 or 4 (and in the
   full and brawl worlds, by the draw, later than before). Programs 0 and
   1 overran their tick budget at tick 281 in brawl in a Doomfist rule
   whose condition and loops read `Max Health Of Type`, then a fresh draw
-  each tick; held per hero, they run to the end. In game the two match
-  values never hold together and a hero's maximum does not change by
-  itself; a stand-in knows neither, so these are outcomes of stand-ins,
-  not findings.
+  each tick; held per hero, they run to the end. Program 27 reaches,
+  sooner or (brawl) at all, a game-over branch that loops without a wait
+  on purpose; program 93 first meets a `Loop If Condition Is True`
+  without a wait on `Throttle Of` at another tick (which held value led
+  there was not traced). In game the two match values never hold
+  together and a hero's maximum does not change by itself; a stand-in
+  knows neither, so these are outcomes of stand-ins, not findings.
 
 ### S3. Rule scheduling and condition evaluation
 
