@@ -79,6 +79,7 @@ priced).
 | `wsstats.py` | independent Workshop-text analyser (element cost model, counts, variables, depth) |
 | `run.py` | runs everything, writes `results/<date>.md` and `out/results.json` |
 | `validate_wsstats.py` | compares wsstats with `overrust stats` on all OverRust outputs |
+| `simbench_report.py` | summarises a simulator benchmark TSV (the ignored test `crates/overrust-cli/tests/sim_bench.rs`: every corpus program in every standard scenario, timed, with an outcome fingerprint) as `results/sim-<date>.md`, optionally against a baseline TSV; exits 1 if any outcome differs |
 | `wright_check.py` | runs `wright check` on every test and benchmark program compiled with `--portable` |
 | `overpy_inproc.js` | OverPy JS-API timing loop |
 | `ostw-harness/` | C# driver for OSTW |

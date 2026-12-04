@@ -448,7 +448,10 @@ where
         let prog = self.prog;
         match prog.expr(id) {
             Expr::Num(n) => Value::num(*n),
-            Expr::Text(t) => Value::Str(t.as_ref().into()),
+            Expr::Text(t) => Value::Str(match self.texts.get(id.0 as usize) {
+                Some(Some(s)) => s.clone(),
+                _ => t.as_ref().into(),
+            }),
             Expr::Literal(e, v) => Value::Enum(*e, *v),
             Expr::Global(v) => self.read_global(v.0),
             Expr::Player(p, v) => {
@@ -710,6 +713,11 @@ where
             }
             Op::Bool(b) => Value::Bool(b),
             Op::Null => Value::Null,
+            // The hottest values of the corpus (S8 census), dispatched here
+            // rather than two matches down.
+            Op::EventPlayer => ev.map_or(Value::Null, Value::Player),
+            Op::CurElem => self.elems.last().map_or(Value::Null, |e| e.0.clone()),
+            Op::ValueIn => self.value_in(args, ev),
             Op::And | Op::Or => {
                 let l = self.arg(args, 0, ev).truthy();
                 let r = self.arg(args, 1, ev).truthy();
@@ -754,6 +762,26 @@ where
             }
             _ => self.call_more(op, args, ev),
         }
+    }
+
+    /// `Value In Array`.
+    fn value_in(&mut self, args: &[ExprId], ev: Option<u8>) -> Value {
+        let a = self.arg(args, 0, ev);
+        if !matches!(a, Value::Array(_)) {
+            self.rely(super::fidelity::ARRAY_INDEX_NON_ARRAY.dep());
+        }
+        let a = a.items();
+        // Out of range gives 0 (verified in game, check A6).
+        let raw = self.num_arg(args, 1, ev);
+        if raw.fract() != 0.0 {
+            self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
+        }
+        let i = raw.floor();
+        if i < 0.0 {
+            self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
+            return Value::ZERO;
+        }
+        a.get(i as usize).cloned().unwrap_or(Value::ZERO)
     }
 
     fn call_more(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
@@ -820,28 +848,9 @@ where
                 self.count_class(Class::ArrayElement, found.map_or(a.len(), |i| i + 1) as u64);
                 Value::num(found.map_or(-1.0, |i| i as f64))
             }
-            Op::ValueIn => {
-                let a = self.arg(args, 0, ev);
-                if !matches!(a, Value::Array(_)) {
-                    self.rely(super::fidelity::ARRAY_INDEX_NON_ARRAY.dep());
-                }
-                let a = a.items();
-                // Out of range gives 0 (verified in game, check A6).
-                let raw = self.num_arg(args, 1, ev);
-                if raw.fract() != 0.0 {
-                    self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
-                }
-                let i = raw.floor();
-                if i < 0.0 {
-                    self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
-                    return Value::ZERO;
-                }
-                a.get(i as usize).cloned().unwrap_or(Value::ZERO)
-            }
             Op::Filtered | Op::Mapped | Op::Sorted | Op::ForAll | Op::ForAny => {
                 self.array_fn(op, args, ev)
             }
-            Op::CurElem => self.elems.last().map_or(Value::Null, |e| e.0.clone()),
             Op::CurIdx => self
                 .elems
                 .last()
@@ -942,7 +951,6 @@ where
             _ => None,
         };
         match op {
-            Op::EventPlayer => ev.map_or(Value::Null, Value::Player),
             Op::Players(life) => {
                 let t = self.team_filter(args, 0, ev);
                 Value::array(self.players_where(t, life))

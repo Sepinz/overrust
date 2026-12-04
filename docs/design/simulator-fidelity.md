@@ -702,6 +702,51 @@ with honest intervals.
   evidence and promotion cases are this line's; changes to the pass code
   are announced to the compiler line first.
 
+Done so far (p2s/sim-bench, 2026-12-04; the parts that need no sitting):
+
+* **Benchmark.** `crates/overrust-cli/tests/sim_bench.rs`, an ignored
+  test run by hand, simulates every program of a corpus in the four
+  standard scenarios (skirmish, duel, full, brawl), under both condition
+  counts, and writes one TSV row per run: the work by kind
+  (re-evaluations and array elements included), the fastest wall time
+  and a fingerprint of the whole outcome. With
+  `OVERRUST_SIMBENCH_CHECK` it fails if any fingerprint differs from an
+  earlier file, which is how a speedup shows that it changes no
+  outcome. `bench/simbench_report.py` turns a TSV, and optionally a
+  baseline, into `bench/results/sim-<date>.md`. The corpus used is the
+  99 OverPy test programs in `bench/out/opy_diff` (one does not parse);
+  the licensed corpus of 191 programs is not reachable from this
+  machine and is not used. The scenarios are the simulator's standard
+  worlds, not scripted games: players joining, fighting and objectives
+  need the richer world of S4 and S5, so the "real modes" part waits.
+* **Measured speed.** About 20 ns a value on the corpus (actions and
+  values, condition values among them: 89% of the values), 12.5 ns an
+  evaluation when re-evaluations are counted; the 8 ns above was an
+  older, smaller measurement. Re-evaluations are 37% of all evaluations
+  (every-tick counting, 75 of 99 programs); a program that keeps many
+  entities alive shows a high time per value with an ordinary time per
+  evaluation (program 42: 577 ns a value, 14.6 ns an evaluation).
+* **Interpreter changes**, each kept only if it was faster with every
+  fingerprint unchanged:
+  * the corpus's hottest values (`Event Player`, `Current Array
+    Element`, `Value In Array`) are dispatched in the first match rather
+    than two levels down;
+  * `Custom String` texts are shared (`Rc<str>` made once per run, in
+    `Sim::new`) rather than copied on every evaluation; a bare
+    simulator, used by the static analysis, still makes them where they
+    are evaluated, so its set-up does not grow with the program.
+
+  Tried and dropped: evaluating oracle arguments into a stack array
+  instead of a vector (slower). Together the two changes measure -2.5%
+  (five alternating rounds against the base, -2.0% to -3.6%, every
+  outcome fingerprint identical); single runs per change suggested more
+  but were not paired. `bench/results/sim-2026-12-04.md` has the
+  figures; the evidence is in `C:\OverRust-durable\evidence\s8-simbench`.
+* **Not done here:** no profiler is installed, so the hot spots come
+  from a census of evaluations by kind (a temporary patch, not
+  committed) and A/B timing. No server-load pass is promoted: their
+  evidence needs load sitting 2.
+
 ## In-game sittings
 
 * **Behaviour sitting 1** (shared with the compiler line's locale probe

@@ -519,6 +519,11 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     sp: &'static Special,
     cat: &'static Catalog,
     ops: &'static [Op],
+    /// Per expression: a `Custom String` text, shared rather than copied
+    /// on every evaluation (S8). Filled for a run ([`Sim::new`]); empty
+    /// in a bare simulator, whose set-up does not grow with the program:
+    /// a text is then made where it is evaluated.
+    texts: Vec<Option<std::rc::Rc<str>>>,
     acts: Acts,
     world: Vec<SimPlayer>,
     /// Per player: the tick it respawns, while dead.
@@ -1004,6 +1009,14 @@ where
 {
     fn new(prog: &'p Program, cfg: &Config) -> Self {
         let mut s = Self::bare(prog, cfg);
+        s.texts = prog
+            .exprs
+            .iter()
+            .map(|e| match e {
+                crate::ir::Expr::Text(t) => Some(t.as_ref().into()),
+                _ => None,
+            })
+            .collect();
         s.load_rules();
         s
     }
@@ -1094,6 +1107,7 @@ where
             sp,
             cat,
             ops: eval::ops(),
+            texts: Vec::new(),
             acts: Acts::load(sp, cat),
             world: cfg.players.iter().copied().take(255).collect(),
             respawn_at: vec![None; cfg.players.len().min(255)],
