@@ -16,6 +16,7 @@ know anything about the Workshop.
 | `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed; empty until the first run. |
 | `packed.ow` | Packed struct checks P1 to P7, from `packed.ovr` (Phase II, A5): the code `#[packed]` structs compile to, with each struct variable one array variable: a global's initialiser, an unwritten global as zeros, whole copies, `==` field by field, a local across a wait, nested and vector fields, and the host's player variables. Start it and read the seven rows after about 5 seconds; see [Packed struct checks](#packed-struct-checks-packedow). `packed-observed.txt` holds what the game showed; empty until the first run. |
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
+| `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
 | `locale/` | Locale probes (Phase II C1): every catalog element, one per rule, in seven pastes for one mode, to copy back out in each text language. Steps in [`locale/README.md`](locale/README.md). |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`, and `find`, `min_by` and `max_by` on them and on plain arrays). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
@@ -477,6 +478,39 @@ the readings become its hero data (S4 in
 that the paste is the compiled source and that recorded lines are well
 formed.
 
+## Text rendering readings (`render.ow`)
+
+Not a pass/fail mode. OverPy's `debug()`, `arrayToString` and
+`buttonToString` compile to Workshop code that relies on how the game
+writes values into a Custom String, and on elements given values they
+were not made for; OverRust refuses the three (E0971) until that is
+known (D2 in `docs/design/phase2.md`). Start the paste and, after about
+2 seconds, 22 rows appear: V1 to V9 on the left, V10 to V16 on the right
+and V17 to V22, evaluated for the viewer, at the top. Each has a title
+saying what is computed and the game's result between `<` and `>`. Take
+screenshots that show every row; nothing passes or fails.
+
+| Rows | Show | Why |
+|---|---|---|
+| V1 to V5 | arrays (of 3 and 1 numbers, empty, nested), True, False, 3, 0.5 and Null as text | whether the game writes a whole array or only its first element (OverPy's output assumes the first and builds the list itself), and how other values read |
+| V6 | `Up` and `First Of(Up)` as text | OverPy splits text on `First Of(Up)`, expecting `(0.00, 1.00, 0.00)` |
+| V7, V10, V11 | `Count Of` and `First Of` of 7, of an empty array and of Null; `Value In Array` of `{1, 2, 3}` at 7 and at True, and of 7 at 0 | OverPy tests `Count Of` of a value to tell an array from a number, and reads past the end of an array inside a Custom String |
+| V8 | a number or Null against `Empty Array` | how OverPy tells an empty array from 0 |
+| V9 | `Or(3, 0)`, `Or(0, 5)`, `And(True, 5)`, `And(False, 5)` | OverPy uses their result as a value and as an index, not as True or False |
+| V12 | `If-Then-Else` on `Count Of` and on `First Of` of an empty array | OverPy's conditions are numbers |
+| V13, V14 | `String Split` on `First Of(Up)` (the count and the first two pieces), on `First Of(Null)` and on `Empty Array` | OverPy splits on all three |
+| V15 | `String Replace` by `Empty Array`; `String Slice` from a negative start, for a length of 0 or less, and past the end | OverPy's list joining replaces by `Empty Array` and slices by computed bounds |
+| V16 | six Custom Strings of three values nested | OverPy's lists nest six deep |
+| V17 to V21 | `Input Binding String` of four buttons, in the viewer's HUD; its `String Length`, and that of seven copies after a backslash; `Mapped Array` over it; splitting a text that starts with the private-use character U+EC47 on `First Of(Null)`, and where the binding is in the pieces; the binding written into `{0}(0.00, 1.00, 0.00)[{0}]` and split on `First Of(Up)` | what `buttonToString` builds on, in the shape it builds |
+| V22 | the viewer and the host as text | what `debug()` shows for a player |
+
+The simulator writes arrays as `{1, 2, 3}` and does not model `Input
+Binding String`, a `String Replace` by an array or a `String Split` on a
+vector (stand-ins); none of that is relied on. Not read here: the length
+limit of a Custom String (check A15 passed at 128 characters) and the
+layout `debug()` gives its text, which only looks different. `tests/render_paste.rs` checks that the paste is the
+compiled source.
+
 ## Call checks (`calls.ow`)
 
 Paste and start it as `verify.ow` (steps below) and wait about 15
@@ -795,6 +829,7 @@ overrust compile verify/arrays.ovr -o verify/arrays.ow      # tests/arrays_mode.
 overrust compile verify/schedule.ovr -o verify/schedule.ow  # tests/schedule_mode.rs checks it
 overrust compile verify/packed.ovr -o verify/packed.ow      # tests/packed_mode.rs checks it
 overrust compile verify/heroes.ovr -o verify/heroes.ow      # tests/heroes_paste.rs checks it
+overrust compile verify/render.ovr -o verify/render.ow      # tests/render_paste.rs checks it
 overrust compile crates/overrust-compiler/tests/behaviour/recursion_spill.ovr -o verify/recursion-spill.ow
 overrust compile crates/overrust-compiler/tests/behaviour/struct_arrays.ovr -o verify/struct-arrays.ow
                                                             # tests/behaviour_pastes.rs checks both
