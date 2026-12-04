@@ -156,8 +156,8 @@ pre-package outcome, byte for byte.
   (hero stats), *slow*, or *per-tick* (facing, velocity, ray casts). The
   class is unknown-status data in the registry, so a test can no longer
   pass by a lucky draw on `Current Map`. Nor should a stand-in change with
-  the last bits of its arguments (the f32 audit below). (Done 2026-12-04:
-  see "Done so far (p2s/stable-oracle)" below.)
+  the last bits of its arguments (the f32 audit below). (Done 2026-12-04,
+  third round: see "
 * **Oracle lists keep their length.** A list-valued oracle returns a list
   of opaque elements, so `Count Of` and loops behave like lists. (Done
   with stable oracle values.)
@@ -251,81 +251,118 @@ Done so far (p2s/f32-audit, 2026-12-04, the f32 audit):
   above: an oracle value should not change with its arguments' last
   bits.
 
+Done so far (p2s/stable-oracle)" below.)
+
 Done so far (p2s/stable-oracle, 2026-12-04, stable oracle values and
-oracle lists):
+oracle lists; qualification note
+[phase2-S2-stable-oracle.md](../qualification/phase2-S2-stable-oracle.md)):
 
 * **Each oracle value has a class** (`sim/oracle.rs`, listed in
   `docs/fidelity.md`). The class is the simulator's reading of what the
   value is, not a measurement:
   * *static* for the run (16: the map, the mode, slot counts, hero
     lists, icons, the angle values of a direction, `Nearest Walkable
-    Position`, `Spawn Points`; no action sets any of them);
+    Position`, `Spawn Points`); no action changes any of them;
   * *per player* (3: `Max Health Of Type`, `Max Ammo`, `Allowed
-    Heroes`), of each player argument (players within arrays too), the
-    hero it plays, and how often an action has set the value for it.
-    The setters are `Set Max Health`, `Set Max Ammo`, the three health
-    pool actions (`Remove Health Pool From Player` for every player: the
-    pool's player is not known) and the two hero availability actions.
-    The design said per life, but nothing in the simulator marks a life;
+    Heroes`), for each player and the hero it plays. The design said
+    per life, but nothing in the simulator marks a life;
   * *not while the game is in progress* (5: setup, assembling heroes,
     waiting for players, between rounds, match complete): false, since
     the simulator's `Is Game In Progress` is always true and the
-    documentation's phases exclude one another (not measured);
-  * *slow* (25: statistics, the round, objectives, flags, statuses,
-    `Weapon`, `Entity Exists`): drawn again every 312 ticks, about 5
-    seconds, each value at its own tick, the same tick for every player;
-  * *per tick* (60: where players are, look and move, what they press
-    and use, health, ammo, charge, time, load), as before.
+    documentation's phases exclude one another (not measured).
+    Declaring a result does not change them, and the run records the
+    action as ignored;
+  * *slow* (23: statistics, the round, objectives, sides, flags,
+    statuses, `Weapon`, `Entity Exists`): drawn again every 312 ticks,
+    about 5 seconds, each value at its own tick, unless the held state
+    below settles or derives it;
+  * *per tick* (60), as before.
 
-  A test checks that every oracle value has a class. The class is not a
-  ledger entry: the value stays `oracle:<value>`, unknown, and the
-  ledger does not say that a draw held, so a rule gated on a held
-  stand-in fires, or not, for the whole run, by the seed. A value given
-  a player (or players) where it expects a position is drawn per tick
-  whatever its class. For on-change conditions a static value with no
-  vector parameter is stable, the phases change with events (as `Is
-  Game In Progress`), and the rest are volatile, per-player values
-  included, since an action in any rule may set them.
-* **The hash** no longer takes the tick or the event player for static,
-  per-player and slow values. It takes whole numbers exactly, other
-  numbers to 15 bits of mantissa (32 bits less 8), and -0 as 0, so a
-  stand-in no longer changes with an argument's last bits; a coarser
-  hash still splits at its bucket edges.
+  `Is Hero Being Played` and `Assist Count` are computed from modelled
+  state instead.
+* **Held values follow the state they depend on** (`sim/held.rs`). Each
+  of the 26 per-player and slow values has a spec: kept for each player,
+  entity or the match, and for each variant (a status, a clip); its
+  numbers; whether it is kept per hero; and whether it is drawn,
+  derived from modelled state, or drawn together with the values it
+  must agree with. An audit lists every action that changes a held
+  value in game, with what the simulator does:
+  * *sets* the value the action gives, for the players and variant it
+    names, for as long as the action says (`Set Max Ammo` until the
+    hero changes, `Set Status` for its seconds);
+  * *draws it again* where the result is not known (`Set Weapon`, the
+    match values after a declare or restart action);
+  * *follows modelled state* (`Set Max Health`, forcing a hero, dummy
+    bots where bots exist);
+  * or *does not follow it*, and the run records the action as ignored
+    rather than invent a transition (health pools, `Stop Forcing Player
+    To Be Hero`, the phases).
+
+  The world's damage, healing and deaths reach only the statistics of
+  the players involved. Derived values: `Entity Exists` (tracked
+  entities until destroyed; one held draw for an untracked one);
+  `Max Health of Type` (the world's maximum, split); the counts
+  (drawn at the start plus the world's deaths, never down); `Player
+  Stat` (agrees with the counts, otherwise only grows). Drawn together:
+  the sides (never both, Team 2 opposite Team 1), a flag and its
+  carrier (of another team, stable when others join), Echo's
+  duplication. Tests apply every audited action and every other catalog
+  action and check that exactly the named values move, for the named
+  players only.
+* **The class is not a ledger entry.** The value stays `oracle:<value>`,
+  unknown, and the ledger does not say that a draw held: a rule gated
+  on a held stand-in fires, or not, for the whole run, by the seed. A
+  value given a player (or players) where it expects a position is
+  drawn per tick whatever its class. For on-change conditions:
+  * a static value with no vector parameter is stable;
+  * the phases change with events, as `Is Game In Progress` does;
+  * the rest are volatile.
+
+  Every counting mode applies the same actions and world events to the
+  held state, so the modes draw alike (tested with a watched
+  condition).
+* **The hash** no longer takes the tick or the event player for held
+  values. It takes whole numbers exactly, other numbers to 15 bits of
+  mantissa, and -0 as 0, so a stand-in no longer changes with an
+  argument's last bits; a coarser hash still splits at its bucket edges.
 * **Lists** keep a list's shape, by assumption, not as game facts:
-  * `All Heroes` holds every hero, and `Allowed Heroes` does too until an
-    action sets it for the player, then a drawn non-empty subset;
-  * the three role lists split every hero into three, fixed for the run
-    by the seed (which hero has which role is not known to the
-    simulator);
+  * `All Heroes` holds every hero, and `Allowed Heroes` too until an
+    action sets it;
+  * the three role lists split every hero into three by the seed;
   * a list of players is a subset of the players, as before;
   * other list values hold 1 to 8 opaque elements (8 is arbitrary).
+* **Limitations** (not established, listed in the qualification note):
+  a cleared status may come back at the next slow draw; `Match Round`
+  may go down after a declare action; kills and respawns clear nothing
+  held; team scores move no match value; some statistic modifiers,
+  environment credit, assists and team moves are outside the audit.
 * **Measured on the corpus** (793 runs, 5 repetitions, evidence
-  s2-stable-oracle; each world runs under two counting modes, and both
-  end alike):
-  * 572 runs in 72 of 100 programs end with another fingerprint, and
+  s2-stable-oracle-r3; each world runs under two counting modes, and
+  both end alike in every world):
+  * 588 runs in 74 of 100 programs end with another fingerprint, and
     486 runs in 61 programs change what runs;
-  * work is 1.1% higher: actions -31%, values +1.6%, array elements
-    +21%;
-  * 28 runs (14 worlds) in 6 programs end differently, each traced: a
-    scratch test printed where each run stopped.
+  * work is 4.1% higher: actions -30%, values +4.7%, array elements
+    +23%;
+  * 28 runs (14 worlds) in 6 programs end differently; a scratch test
+    printed where each run that now stops stops.
 
   The changed endings:
+  * Programs 0 and 1 (Doomfist "Decay best defense shields") overran
+    in brawl at tick 281 in the base, in a loop that sets health to
+    `Health` less a drawn `Max Health Of Type`. Now all four brawl runs
+    end: that value is derived from the world's maximum, and the rule's
+    own health pool actions no longer draw it again (in round 2 they
+    did, and the loop was reached at tick 64). How each run now leaves
+    the loop was not traced further.
   * Programs 11 and 15 (the same program) ran into an action limit at
-    tick 0 to 4 in a no-wait loop of `Wait Until(Is Game In Progress)`
-    and `Wait Until(Is Between Rounds)`, a state the game cannot reach;
-    with the phases false they run to the end.
-  * Programs 0 and 1 (Doomfist "Decay best defense shields") overran in
-    a loop that sets health to `Health` less a maximum drawn for `Max
-    Health Of Type`. When that draw makes the target negative, health
-    stays clamped at 0 and the loop cannot end. The base reached the
-    loop at tick 281 in brawl; now it is reached at tick 64 (0 full, 1
-    brawl), and 0 brawl runs to the end. The rule's own health pool
-    actions draw the value again.
-  * Program 27 reaches, sooner or (brawl) at all, a game-over branch
-    that loops without a wait on purpose.
+    tick 0 to 4 in a no-wait loop on the phases, a state the game
+    cannot reach; with the phases false they run to the end.
+  * Program 27 reaches, sooner (skirmish), never (duel) or now (brawl),
+    a game-over branch that loops without a wait on purpose
+    (`While(Global.toolate < 7)`, `< 9`).
   * Program 93 (full) first meets a `Loop If Condition Is True` without
-    a wait on `Throttle Of` at tick 611. Which held value led it there
-    was not traced.
+    a wait on `Throttle Of` at tick 611, as in round 2. Which held value
+    led it there was not traced.
 
   These are outcomes of stand-ins, not findings about the programs.
 
