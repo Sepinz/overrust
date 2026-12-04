@@ -98,17 +98,30 @@ Percent`, gets a deterministic stand-in drawn from the value, its
 arguments and the seed. The identifier names the value as the
 catalog does (`oracle:ultimate_charge_percent`). How long a draw
 holds is the simulator's reading of what the value is, not a
-measurement (`sim/oracle.rs`): *static* for the run, *per hero* (of
-the hero each player argument plays), *slow* (drawn again about
-every 5 seconds) or *per tick*. A value given a player where it
-expects a position is drawn per tick. A list stand-in holds heroes
-(every hero; the role lists split them in three), some of the
-players, or 1 to 8 opaque elements.
+measurement (`sim/oracle.rs`): *static* for the run (no action sets
+it); *per player* (of each player argument and the hero it plays,
+drawn again after an action sets it for that player, see below);
+*not while the game is in progress* (false: the simulator's game is
+always in progress, and the documentation's phases exclude one
+another); *slow* (drawn again about every 5 seconds, each value at
+its own tick, the same for every player); or *per tick*. A value
+given a player where it expects a position is drawn per tick. The
+ledger does not record that a draw held: a rule gated on a held
+stand-in fires, or not, for the whole run, by the seed.
 
-* Static: `Direction From Angles`, `Horizontal Angle From Direction`, `Vertical Angle From Direction`, `Nearest Walkable Position`, `Number of Slots`, `Allowed Heroes`, `Input Binding String`, `Hero Icon String`, `Ability Icon String`, `Icon String`, `All Heroes`, `All Tank Heroes`, `All Damage Heroes`, `All Support Heroes`, `Current Map`, `Current Game Mode`, `Spawn Points`.
-* Per hero: `Max Health of Type`, `Max Ammo`.
-* Slow: `Player Carrying Flag`, `Is Hero Being Played`, `Is Duplicating`, `Hero Being Duplicated`, `Is Portrait On Fire`, `Has Status`, `Weapon`, `Number of Deaths`, `Number of Eliminations`, `Number of Final Blows`, `Player Stat`, `Player Hero Stat`, `Entity Exists`, `Assist Count`, `Is In Setup`, `Is Assembling Heroes`, `Is Waiting For Players`, `Is Match Complete`, `Is Between Rounds`, `Match Round`, `Is Team On Offense`, `Is Team On Defense`, `Is Control Mode Point Locked`, `Control Mode Scoring Team`, `Objective Index`, `Objective Position`, `Is Objective Complete`, `Is Flag At Base`, `Is Flag Being Carried`, `Is CTF Mode In Sudden Death`.
+List stand-ins keep a list's shape, by assumption, not as game
+facts: `All Heroes` holds every hero, and `Allowed Heroes` too until
+an action sets it, then a drawn subset; the role lists split every
+hero in three by the seed; lists of players hold some of the
+players; other lists hold 1 to 8 opaque elements (8 is arbitrary).
+
+* Static: `Direction From Angles`, `Horizontal Angle From Direction`, `Vertical Angle From Direction`, `Nearest Walkable Position`, `Number of Slots`, `Input Binding String`, `Hero Icon String`, `Ability Icon String`, `Icon String`, `All Heroes`, `All Tank Heroes`, `All Damage Heroes`, `All Support Heroes`, `Current Map`, `Current Game Mode`, `Spawn Points`.
+* Per player: `Max Health of Type`, `Max Ammo`, `Allowed Heroes`.
+* Not while the game is in progress: `Is In Setup`, `Is Assembling Heroes`, `Is Waiting For Players`, `Is Match Complete`, `Is Between Rounds`.
+* Slow: `Player Carrying Flag`, `Is Hero Being Played`, `Is Duplicating`, `Hero Being Duplicated`, `Is Portrait On Fire`, `Has Status`, `Weapon`, `Number of Deaths`, `Number of Eliminations`, `Number of Final Blows`, `Player Stat`, `Player Hero Stat`, `Entity Exists`, `Assist Count`, `Match Round`, `Is Team On Offense`, `Is Team On Defense`, `Is Control Mode Point Locked`, `Control Mode Scoring Team`, `Objective Index`, `Objective Position`, `Is Objective Complete`, `Is Flag At Base`, `Is Flag Being Carried`, `Is CTF Mode In Sudden Death`.
 * Per tick: `Horizontal Angle Towards`, `Vertical Angle Towards`, `World Vector Of`, `Local Vector Of`, `Ray Cast Hit Position`, `Ray Cast Hit Normal`, `Ray Cast Hit Player`, `Is In Line of Sight`, `Players in View Angle`, `Is In View Angle`, `Player Closest To Reticle`, `Eye Position`, `Facing Direction Of`, `Horizontal Facing Angle Of`, `Vertical Facing Angle Of`, `Throttle Of`, `Velocity Of`, `Speed Of`, `Speed Of In Direction`, `Horizontal Speed Of`, `Vertical Speed Of`, `Altitude Of`, `Local Player`, `Is On Ground`, `Is In Air`, `Is On Wall`, `Is Standing`, `Is Crouching`, `Is Jumping`, `Is Moving`, `Is Meleeing`, `Is Reloading`, `Is Firing Primary`, `Is Firing Secondary`, `Is Using Ability 1`, `Is Using Ability 2`, `Is Using Ultimate`, `Is In Alternate Form`, `Is Communicating`, `Is Communicating Any`, `Is Communicating Any Emote`, `Is Communicating Any Spray`, `Is Communicating Any Voice line`, `Health Of Type`, `Ultimate Charge Percent`, `Ability Cooldown`, `Ability Charge`, `Ability Resource`, `Ammo`, `Damage Over Time Count`, `Heal Over Time Count`, `Match Time`, `Server Load`, `Server Load Average`, `Server Load Peak`, `Control Mode Scoring Percentage`, `Payload Position`, `Payload Progress Percentage`, `Point Capture Percentage`, `Flag Position`.
+
+Actions that set a per-player value (its stand-in is drawn again for the players they name; `Remove Health Pool From Player` for every player): `Set Max Health`, `Set Max Ammo`, `Add Health Pool To Player`, `Remove All Health Pools From Player`, `Remove Health Pool From Player`, `Set Player Allowed Heroes`, `Reset Player Hero Availability`.
 
 ## Ignored actions (`ignored:<action>`, contradicted)
 

@@ -610,12 +610,22 @@ pub fn reference() -> String {
         "arguments and the seed. The identifier names the value as the",
         "catalog does (`oracle:ultimate_charge_percent`). How long a draw",
         "holds is the simulator's reading of what the value is, not a",
-        "measurement (`sim/oracle.rs`): *static* for the run, *per hero* (of",
-        "the hero each player argument plays), *slow* (drawn again about",
-        "every 5 seconds) or *per tick*. A value given a player where it",
-        "expects a position is drawn per tick. A list stand-in holds heroes",
-        "(every hero; the role lists split them in three), some of the",
-        "players, or 1 to 8 opaque elements.",
+        "measurement (`sim/oracle.rs`): *static* for the run (no action sets",
+        "it); *per player* (of each player argument and the hero it plays,",
+        "drawn again after an action sets it for that player, see below);",
+        "*not while the game is in progress* (false: the simulator's game is",
+        "always in progress, and the documentation's phases exclude one",
+        "another); *slow* (drawn again about every 5 seconds, each value at",
+        "its own tick, the same for every player); or *per tick*. A value",
+        "given a player where it expects a position is drawn per tick. The",
+        "ledger does not record that a draw held: a rule gated on a held",
+        "stand-in fires, or not, for the whole run, by the seed.",
+        "",
+        "List stand-ins keep a list's shape, by assumption, not as game",
+        "facts: `All Heroes` holds every hero, and `Allowed Heroes` too until",
+        "an action sets it, then a drawn subset; the role lists split every",
+        "hero in three by the seed; lists of players hold some of the",
+        "players; other lists hold 1 to 8 opaque elements (8 is arbitrary).",
         "",
     ];
     const IGNORED_HEAD: &[&str] = &[
@@ -683,7 +693,11 @@ pub fn reference() -> String {
     lines(&mut s, VALUES);
     for (what, hold) in [
         ("Static", super::oracle::Hold::Static),
-        ("Per hero", super::oracle::Hold::PerHero),
+        ("Per player", super::oracle::Hold::PerPlayer),
+        (
+            "Not while the game is in progress",
+            super::oracle::Hold::Phase,
+        ),
         ("Slow", super::oracle::Hold::Slow),
         ("Per tick", super::oracle::Hold::PerTick),
     ] {
@@ -694,6 +708,17 @@ pub fn reference() -> String {
             .collect();
         let _ = writeln!(s, "* {what}: {}.", vs.join(", "));
     }
+    let setters: Vec<String> = super::oracle::SETTERS
+        .iter()
+        .filter_map(|&(i, _)| c.action_by_ident(i))
+        .map(|id| format!("`{}`", c.action(id).wname))
+        .collect();
+    let _ = writeln!(
+        s,
+        "
+Actions that set a per-player value (its stand-in is drawn again for the players they name; `Remove Health Pool From Player` for every player): {}.",
+        setters.join(", ")
+    );
     lines(&mut s, IGNORED_HEAD);
     let names = |list: &[&str]| -> Vec<String> {
         list.iter()

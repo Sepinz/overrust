@@ -1264,18 +1264,26 @@ where
             _ if oracle::reads_position(v, args) => Hold::PerTick,
             other => other,
         };
+        // An action set a per-player value for one of the players named.
+        let mut set = false;
         match hold {
             Hold::Static => {}
-            Hold::PerHero => args.iter().for_each(|a| {
-                if let Value::Player(i) = a {
-                    let hero = self.world.get(usize::from(*i)).map_or(u16::MAX, |p| p.hero);
+            // False while the game is in progress, which it always is.
+            Hold::Phase => return Value::Bool(false),
+            Hold::PerPlayer => {
+                let mut ps = Vec::new();
+                args.iter().for_each(|a| oracle::players_in(a, &mut ps));
+                for i in ps {
+                    let i = usize::from(i);
+                    let hero = self.world.get(i).map_or(u16::MAX, |p| p.hero);
+                    let sets = self.oracle_sets.get(i).copied().unwrap_or(0);
+                    set |= sets > 0;
                     Value::Num(f64::from(hero)).hash_into(&mut h);
+                    Value::Num(f64::from(sets)).hash_into(&mut h);
                 }
-            }),
+            }
             Hold::Slow => {
-                // Staggered, so that slow values do not all change at once.
-                let at = self.tick + u32::from(v.0) % oracle::SLOW_TICKS;
-                Value::Num(f64::from(at / oracle::SLOW_TICKS)).hash_into(&mut h);
+                Value::Num(f64::from(oracle::slow_epoch(v, self.tick))).hash_into(&mut h);
             }
             Hold::PerTick => {
                 Value::Num(f64::from(ev.map_or(255, u16::from))).hash_into(&mut h);
@@ -1298,7 +1306,7 @@ where
                 let ps = (0..n).filter(|i| h >> (i % 64) & 1 == 1);
                 return Value::array(ps.map(|i| Value::Player(i as u8)).collect());
             }
-            return oracle::list(v, h, self.seed, self.sp.hero_enum);
+            return oracle::list(v, h, self.seed, self.sp.hero_enum, set);
         }
         match ret.base {
             BaseTy::Number => Value::num((h % 2001) as f64 / 10.0 - 100.0),

@@ -10,33 +10,46 @@
 //!
 //! * [`Hold::Static`]: a function of its arguments and the match's
 //!   settings (map, mode, slots, hero lists, icons, angles of a direction);
-//! * [`Hold::PerHero`]: of the hero each player argument plays (a hero's
-//!   maximum health of a type, its maximum ammo);
-//! * [`Hold::Slow`]: changes now and then (statistics, the match's phase,
-//!   objectives, flags, statuses): drawn again every [`SLOW_TICKS`];
+//!   no action sets any of them;
+//! * [`Hold::PerPlayer`]: of each player argument, the hero it plays and
+//!   the actions that set the value for it (maximum health of a type,
+//!   maximum ammo, allowed heroes): drawn again after any of
+//!   [`SETTERS`] acts on that player;
+//! * [`Hold::Phase`]: the match's phases other than the game in progress
+//!   (setup, assembling heroes, waiting for players, between rounds,
+//!   match complete): false while `Is Game In Progress` is true, which in
+//!   the simulator is throughout (the documentation's phases exclude one
+//!   another; not measured);
+//! * [`Hold::Slow`]: changes now and then (statistics, the round, objectives,
+//!   flags, statuses): drawn again every [`SLOW_TICKS`], each value at its
+//!   own tick (the same tick for every player);
 //! * [`Hold::PerTick`]: may change every tick (where players are and look,
 //!   what they press and use, health and ammo, time, load), as before.
 //!
 //! The class is the simulator's reading of the value's nature, not a
-//! measurement; the value stays unknown (`oracle:<value>` in the ledger).
-//! A value that reads a player's position through an argument (a player
+//! measurement; the value stays unknown (`oracle:<value>` in the ledger),
+//! and the ledger does not say that a draw held: a rule gated on a held
+//! stand-in fires, or not, for the whole run, by the seed. A value that
+//! reads a player's position through an argument (a player, or players,
 //! where a vector is expected) is drawn per tick whatever its class: the
 //! hash sees the player, not where the player stands.
 //!
-//! Numbers are hashed to about 15 bits of mantissa, so a stand-in does not
-//! change with an argument's last bits (the f32 audit found that the old
-//! hash, to 1e-6, drew other stand-ins for differences in the last place).
-//! A coarser hash still splits at its bucket edges.
+//! Numbers are hashed as integers when they are whole, otherwise to about
+//! 15 bits of mantissa, so a stand-in does not change with an argument's
+//! last bits (the f32 audit found that the old hash, to 1e-6, drew other
+//! stand-ins for differences in the last place); -0 hashes as 0. A coarser
+//! hash still splits at its bucket edges.
 
 use super::value::Value;
-use overrust_catalog::{BaseTy, ValueId, catalog};
+use overrust_catalog::{ActionId, BaseTy, ValueId, catalog};
 use std::sync::OnceLock;
 
 /// How long a stand-in holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Hold {
     Static,
-    PerHero,
+    PerPlayer,
+    Phase,
     Slow,
     PerTick,
 }
@@ -44,10 +57,17 @@ pub(crate) enum Hold {
 /// Ticks a [`Hold::Slow`] stand-in holds: about 5 seconds.
 pub(crate) const SLOW_TICKS: u32 = 312;
 
+/// Which draw of a [`Hold::Slow`] value holds at `tick`: each value's
+/// draws change at its own ticks (so that slow values do not all change at
+/// once), the same ticks for every player.
+pub(crate) fn slow_epoch(v: ValueId, tick: u32) -> u32 {
+    (tick + u32::from(v.0) % SLOW_TICKS) / SLOW_TICKS
+}
+
 /// The class of each value the simulator leaves to the oracle. No
 /// wildcard: a test checks that every oracle value is listed.
 fn class(ident: &str) -> Option<Hold> {
-    use Hold::{PerHero, PerTick, Slow, Static};
+    use Hold::{PerPlayer, PerTick, Phase, Slow, Static};
     Some(match ident {
         // Functions of their arguments and of the match's settings.
         "direction_from_angles"
@@ -63,12 +83,17 @@ fn class(ident: &str) -> Option<Hold> {
         | "all_tank_heroes"
         | "all_damage_heroes"
         | "all_support_heroes"
-        | "allowed_heroes"
         | "current_map"
         | "current_game_mode"
         | "spawn_points" => Static,
-        // Of the hero played.
-        "max_health_of_type" | "max_ammo" => PerHero,
+        // Of the player and the hero played, until an action sets it.
+        "max_health_of_type" | "max_ammo" | "allowed_heroes" => PerPlayer,
+        // Not while the game is in progress.
+        "is_in_setup"
+        | "is_assembling_heroes"
+        | "is_waiting_for_players"
+        | "is_match_complete"
+        | "is_between_rounds" => Phase,
         // Now and then: statistics, the match, objectives, statuses.
         "player_carrying_flag"
         | "number_of_deaths"
@@ -84,11 +109,6 @@ fn class(ident: &str) -> Option<Hold> {
         | "is_portrait_on_fire"
         | "weapon"
         | "has_status"
-        | "is_in_setup"
-        | "is_assembling_heroes"
-        | "is_waiting_for_players"
-        | "is_match_complete"
-        | "is_between_rounds"
         | "match_round"
         | "is_team_on_offense"
         | "is_team_on_defense"
@@ -190,25 +210,85 @@ pub(crate) fn oracle_values() -> Vec<(ValueId, Hold)> {
         .collect()
 }
 
-/// Whether an argument reads a player's position: a player where the
-/// value expects a vector.
+/// The actions that set a [`Hold::PerPlayer`] value, and whether the
+/// player is their first argument ([`Sets::Players`]) or unknown to the
+/// simulator ([`Sets::Everyone`]: a health pool removed by its id).
+pub(crate) const SETTERS: &[(&str, Sets)] = &[
+    ("set_max_health", Sets::Players),
+    ("set_max_ammo", Sets::Players),
+    ("add_health_pool_to_player", Sets::Players),
+    ("remove_all_health_pools_from_player", Sets::Players),
+    ("remove_health_pool_from_player", Sets::Everyone),
+    ("set_player_allowed_heroes", Sets::Players),
+    ("reset_player_hero_availability", Sets::Players),
+];
+
+/// Whom a setter acts on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Sets {
+    Players,
+    Everyone,
+}
+
+/// Whether an action sets a [`Hold::PerPlayer`] value, and for whom.
+pub(crate) fn setter(id: ActionId) -> Option<Sets> {
+    static T: OnceLock<Vec<Option<Sets>>> = OnceLock::new();
+    T.get_or_init(|| {
+        let c = catalog();
+        let mut t = vec![None; c.actions.len()];
+        for &(ident, sets) in SETTERS {
+            if let Some(id) = c.action_by_ident(ident) {
+                t[usize::from(id.0)] = Some(sets);
+            }
+        }
+        t
+    })
+    .get(usize::from(id.0))
+    .copied()
+    .flatten()
+}
+
+/// The players a value holds: itself, or those within an array.
+pub(crate) fn players_in(v: &Value, out: &mut Vec<u8>) {
+    match v {
+        Value::Player(p) => out.push(*p),
+        Value::Array(a) => a.iter().for_each(|x| players_in(x, out)),
+        _ => {}
+    }
+}
+
+/// Whether an argument reads a player's position: a player, or players,
+/// where the value expects a vector.
 pub(crate) fn reads_position(v: ValueId, args: &[Value]) -> bool {
     let f = catalog().value(v);
-    f.params
-        .iter()
-        .zip(args)
-        .any(|(p, a)| p.ty.base == BaseTy::Vector && matches!(a, Value::Player(_)))
+    f.params.iter().zip(args).any(|(p, a)| {
+        let mut ps = Vec::new();
+        players_in(a, &mut ps);
+        p.ty.base == BaseTy::Vector && !ps.is_empty()
+    })
 }
 
 fn mix(h: &mut u64, x: u64) {
     *h = (*h ^ x).wrapping_mul(0x0100_0000_01b3).rotate_left(29);
 }
 
-/// Hashes an argument for the oracle: as [`Value::hash_into`], but
-/// numbers to about 15 bits of mantissa.
+/// Hashes an argument for the oracle: as [`Value::hash_into`], but whole
+/// numbers exactly and others to about 15 bits of mantissa; -0 as 0.
 pub(crate) fn key(v: &Value, h: &mut u64) {
     fn num(h: &mut u64, n: f64) {
-        mix(h, u64::from((n as f32).to_bits() >> 8));
+        // Values are 32-bit numbers with NaN and infinities made 0
+        // (`value.rs`); the guards keep the hash total regardless.
+        let n = if n == 0.0 || n.is_nan() { 0.0 } else { n };
+        if n.fract() == 0.0 && n.abs() < 9.0e15 {
+            mix(h, 1);
+            mix(h, n as i64 as u64);
+        } else if (n as f32).is_finite() {
+            mix(h, 2);
+            mix(h, u64::from((n as f32).to_bits() >> 8));
+        } else {
+            mix(h, 3);
+            mix(h, n.to_bits() >> 37);
+        }
     }
     match v {
         Value::Num(n) => num(h, *n),
@@ -235,12 +315,20 @@ pub(crate) fn finish(mut h: u64) -> u64 {
 }
 
 /// A list stand-in that keeps a list's shape, so `Count Of` and loops see
-/// elements. Hero lists hold heroes: every hero for `All Heroes` and
-/// `Allowed Heroes`, and for the role lists a split of every hero into
-/// three roles fixed for the run (by the seed; which hero has which role
-/// is not known to the simulator). Other lists hold 1 to 8 opaque
-/// elements.
-pub(crate) fn list(v: ValueId, h: u64, seed: u64, hero_enum: overrust_catalog::EnumId) -> Value {
+/// elements. Every shape is an assumption, not a game fact. Hero lists
+/// hold heroes: every hero for `All Heroes`, and for `Allowed Heroes`
+/// until an action sets it for the player (`set`), then a drawn non-empty
+/// subset; the role lists split every hero into three roles fixed for the
+/// run (by the seed; which hero has which role, and whether a hero has
+/// one, is not known to the simulator). Other lists hold 1 to 8 opaque
+/// elements (8 is arbitrary).
+pub(crate) fn list(
+    v: ValueId,
+    h: u64,
+    seed: u64,
+    hero_enum: overrust_catalog::EnumId,
+    set: bool,
+) -> Value {
     let f = catalog().value(v);
     if f.ret.base == BaseTy::Hero {
         let n = catalog().enum_(hero_enum).variants.len() as u16;
@@ -250,8 +338,11 @@ pub(crate) fn list(v: ValueId, h: u64, seed: u64, hero_enum: overrust_catalog::E
             "all_support_heroes" => Some(2),
             _ => None,
         };
+        let drawn = set && f.ident == "allowed_heroes";
+        let first = (h % u64::from(n.max(1))) as u16;
         let heroes = (0..n)
             .filter(|&k| role.is_none_or(|r| finish(seed ^ (u64::from(k) + 1)) % 3 == r))
+            .filter(|&k| !drawn || k == first || finish(h ^ (u64::from(k) + 1)) & 1 == 1)
             .map(|k| Value::Enum(hero_enum, k))
             .collect();
         return Value::array(heroes);
@@ -295,13 +386,65 @@ mod tests {
     }
 
     #[test]
+    fn a_slow_draw_holds_for_its_ticks_and_values_change_apart() {
+        let c = catalog();
+        let a = c.value_by_ident("match_round").unwrap();
+        let b = c.value_by_ident("number_of_deaths").unwrap();
+        let edge = |v: ValueId| {
+            (1..=SLOW_TICKS)
+                .find(|&t| slow_epoch(v, t) != slow_epoch(v, t - 1))
+                .unwrap()
+        };
+        let (ea, eb) = (edge(a), edge(b));
+        assert_ne!(ea, eb);
+        // One draw for SLOW_TICKS ticks from each edge.
+        for t in ea..ea + SLOW_TICKS {
+            assert_eq!(slow_epoch(a, t), slow_epoch(a, ea));
+        }
+        assert_ne!(slow_epoch(a, ea + SLOW_TICKS), slow_epoch(a, ea));
+    }
+
+    #[test]
+    fn every_setter_is_an_action() {
+        let c = catalog();
+        for &(ident, _) in SETTERS {
+            let id = c
+                .action_by_ident(ident)
+                .unwrap_or_else(|| panic!("{ident}"));
+            assert!(setter(id).is_some(), "{ident}");
+        }
+    }
+
+    #[test]
+    fn numbers_hash_whole_values_exactly_and_minus_zero_as_zero() {
+        let k = |n: f64| {
+            let mut h = 0;
+            key(&Value::Num(n), &mut h);
+            h
+        };
+        assert_eq!(k(0.0), k(-0.0));
+        assert_eq!(k(f64::NAN), k(0.0));
+        // Whole numbers past 2^16 stay apart (a bucket of 15 bits would
+        // join them).
+        assert_ne!(k(70000.0), k(70001.0));
+        assert_ne!(k(1.0e7), k(1.0e7 + 1.0));
+        // Fractions within a bucket hash alike; across its edge they do
+        // not: the bucket of 1000.25 spans 1000.25 to 1000.265625.
+        assert_eq!(k(1000.25), k(1000.26));
+        assert_ne!(k(1000.25), k(1000.2499));
+        // Beyond 32-bit range: total, and apart from the largest f32.
+        assert_ne!(k(1.0e39), k(2.0e39));
+        assert_eq!(k(f64::INFINITY), k(f64::INFINITY));
+    }
+
+    #[test]
     fn numbers_hash_alike_to_the_last_bits() {
         let k = |n: f64| {
             let mut h = 0;
             key(&Value::Num(n), &mut h);
             h
         };
-        assert_eq!(k(1000.0), k(1000.0 + 6e-5));
-        assert_ne!(k(1000.0), k(1001.0));
+        assert_eq!(k(1000.5), k(1000.5 + 6e-5));
+        assert_ne!(k(1000.5), k(1001.5));
     }
 }

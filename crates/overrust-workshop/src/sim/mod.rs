@@ -541,6 +541,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     killed_now: Vec<bool>,
     /// Per player: killed by an action, so `Player Died` fires next tick.
     death_pending: Vec<bool>,
+    /// Per player, how many times an action set a per-player oracle value
+    /// (`oracle::SETTERS`): its stand-in is drawn again after each.
+    pub(crate) oracle_sets: Vec<u32>,
     /// Variables being chased.
     chases: Vec<chase::Chase>,
     /// Objects created so far, and the entities alive.
@@ -1126,6 +1129,7 @@ where
             killed: vec![false; cfg.players.len().min(255)],
             killed_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],
+            oracle_sets: vec![0; cfg.players.len().min(255)],
             seed: cfg.seed,
             rng: cfg.seed | 1,
             tick: 0,
