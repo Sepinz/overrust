@@ -461,6 +461,18 @@ impl Pre<'_, '_, '_> {
             self.expansions = MAX_EXPANSIONS;
             return next;
         }
+        // Used inside brackets, a body continued over lines is one line
+        // (observed: OverPy joins `"a" \` and `"b"` into "ab" there).
+        // (Only a body with a line break is looked at: finding the open
+        // brackets scans back over the output's last line.)
+        let body: Vec<Tok> =
+            if body.iter().any(|t| matches!(t.k, K::Newline)) && self.open_brackets() > 0 {
+                body.into_iter()
+                    .filter(|t| !matches!(t.k, K::Newline))
+                    .collect()
+            } else {
+                body
+            };
         // Expand the body again (it may use other defines).
         let mut j = 0;
         while j < body.len() {
@@ -1087,6 +1099,19 @@ mod tests {
         )]);
         assert!(!d.has_errors(), "{:?}", d.list);
         assert_eq!(s, "x = [ 1 , 7 ] ; y = 7 ; $");
+    }
+
+    #[test]
+    fn a_continued_define_used_inside_brackets_is_one_line() {
+        // Observed: OverPy joins the strings (`"a" \` then `"b"` gives
+        // "ab") and reads `1 + \` then `2` as 3 inside brackets; used as
+        // statements, the lines stay statements.
+        let (s, d) = run(&[(
+            "main.opy",
+            "#!define S \"a\" \\\n    \"b\"\n#!define N 1 + \\\n    2\n#!define T g = 1 \\\n    g = 2\nx = f(S, N)\nT\n",
+        )]);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert_eq!(s, "x = f ( \"a\" \"b\" , 1 + 2 ) ; g = 1 ; g = 2 ; $");
     }
 
     #[test]

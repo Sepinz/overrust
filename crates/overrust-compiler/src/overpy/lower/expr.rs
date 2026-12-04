@@ -257,6 +257,22 @@ impl Lower<'_> {
                     return build_string(&mut self.b, vec![Piece::Text(t)]);
                 }
             }
+            // OverPy's colours the game has no name for (observed:
+            // written as these custom colours).
+            if &**en == "Color" {
+                let rgb = match name {
+                    "LIGHT_GRAY" => Some([168.0, 168.0, 168.0]),
+                    "LIGHT_RED" => Some([255.0, 112.0, 122.0]),
+                    "LIGHT_PURPLE" => Some([210.0, 127.0, 243.0]),
+                    "LIGHT_VIOLET" => Some([203.0, 135.0, 255.0]),
+                    _ => None,
+                };
+                if let Some([r, g, b]) = rgb {
+                    let args = [r, g, b, 255.0].map(|x| self.b.num(x));
+                    let f = self.val("custom_color");
+                    return self.b.value(f, &args);
+                }
+            }
             // `Vector.UP`: dotted built-in names.
             let dotted = format!("{en}.{name}");
             if let Some(fs) = self.n.free.get(dotted.as_str())
