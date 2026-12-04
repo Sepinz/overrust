@@ -52,6 +52,17 @@ Workshop, so zero initialisers for globals cost nothing.
 structs, and arrays `Array<T>` (written `[T]` in messages). `Any` opts
 out of checking.
 
+The handle types are `EntityId` (`last_created_entity()`), `TextId`
+(`last_text_id()`), `DamageModId`, `HealModId`, `DamageOverTimeId`
+(also written `DotId`), `HealOverTimeId` (`HotId`) and `HealthPoolId`
+(`last_created_health_pool()`). Each is its own type: a text id cannot
+be passed where an entity is destroyed, nor compared with one, and no
+handle is a number. `null` fits any of them. A global initialised to a
+number is a `Number` (`global pool = 0;`), so it cannot hold a handle:
+write `global pool: HealthPoolId;` (`null` until set). A cast is not
+checked: `x as Any` opts out, and `3 as EntityId` is accepted too.
+Messages name `DotId` and `HotId` by their long names.
+
 ## Rules
 
 ```rust

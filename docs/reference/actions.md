@@ -1443,7 +1443,7 @@ Defaults, as the game inserts them:
 ### `remove_health_pool_from_player`
 
 ```
-remove_health_pool_from_player(health_pool_id: Any)
+remove_health_pool_from_player(health_pool_id: HealthPoolId)
 ```
 
 Workshop: Remove Health Pool From Player

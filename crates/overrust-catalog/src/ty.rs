@@ -29,6 +29,7 @@ pub enum BaseTy {
     HealModId,
     HealOverTimeId,
     DamageOverTimeId,
+    HealthPoolId,
     /// A bare variable name in Workshop text (`A` in `Set Global Variable(A, 1)`).
     Var,
     /// A bare enum literal (`Ignore Condition`).
@@ -109,6 +110,7 @@ impl Ty {
             "HealModId" => BaseTy::HealModId,
             "HealOverTimeId" => BaseTy::HealOverTimeId,
             "DamageOverTimeId" => BaseTy::DamageOverTimeId,
+            "HealthPoolId" => BaseTy::HealthPoolId,
             "Var" => BaseTy::Var,
             _ => return None,
         };
@@ -142,6 +144,7 @@ impl fmt::Display for Ty {
             BaseTy::HealModId => "HealModId",
             BaseTy::HealOverTimeId => "HealOverTimeId",
             BaseTy::DamageOverTimeId => "DamageOverTimeId",
+            BaseTy::HealthPoolId => "HealthPoolId",
             BaseTy::Var => "variable",
             BaseTy::Literal(_) => "constant",
         };

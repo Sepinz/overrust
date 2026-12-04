@@ -1666,7 +1666,7 @@ Workshop: Last Created Entity
 ### `last_created_health_pool`
 
 ```
-last_created_health_pool() -> Any
+last_created_health_pool() -> HealthPoolId
 ```
 
 Workshop: Last Created Health Pool

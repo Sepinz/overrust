@@ -7,6 +7,20 @@ version may change the language.
 
 ## [Unreleased]
 
+### Added
+
+* Every Workshop handle type can be written in source: `DamageModId`,
+  `HealModId`, `DamageOverTimeId` (`DotId`), `HealOverTimeId` (`HotId`)
+  and the new `HealthPoolId`, beside `EntityId` and `TextId`.
+  `last_created_health_pool()` is now a `HealthPoolId` and
+  `remove_health_pool_from_player` takes one, where both were `Any`: an
+  entity, a text id or a number passed there is E0451. A program that
+  kept a health pool in a global initialised to a number (`global pool
+  = 0;`), or compared one with a number, no longer compiles (E0313,
+  E0416), as already for entity and text ids: declare the global
+  `global pool: HealthPoolId;` and compare with `null`.
+  ([details](docs/qualification/phase2-B1.md))
+
 ### Fixed
 
 * An argument the Workshop takes only as a constant (a HUD location, an

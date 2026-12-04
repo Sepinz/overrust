@@ -1,0 +1,53 @@
+variables
+{
+	global:
+		0: pool
+		1: pools
+		2: dmg
+		3: heal
+		4: dot
+		5: hot
+		6: long_dot
+		7: fx
+		8: untyped
+		9: _tmp0
+		10: gone
+}
+
+rule("r")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Add Health Pool To Player(Host Player, Armor, 100, True, True);
+		Global.pool = Last Created Health Pool;
+		Modify Global Variable(pools, Append To Array, Global.pool);
+		Remove Health Pool From Player(Global.pool);
+		Remove Health Pool From Player(Null);
+		Global.pool = Null;
+		Global.gone = Global.pool == Null;
+		Global.dot = Last Damage Over Time ID;
+		Global.long_dot = Global.dot;
+		Global.hot = Last Heal Over Time ID;
+		Global.dmg = Last Damage Modification ID;
+		Global.heal = Last Healing Modification ID;
+		Stop Damage Over Time(Global.dot);
+		Stop Heal Over Time(Global.hot);
+		Global._tmp0 = Global.hot;
+		Stop Damage Over Time(Global.long_dot);
+		Stop Heal Over Time(Global._tmp0);
+		Global.untyped = Last Created Health Pool;
+		Remove Health Pool From Player(Global.untyped);
+		Global.fx = Array(Last Created Entity);
+		Destroy Effect(First Of(Global.fx));
+		Stop Damage Modification(Global.dmg);
+		Stop Healing Modification(Global.heal);
+		Remove Health Pool From Player(Global.pool);
+		If(Global.gone);
+			Wait(1, Ignore Condition);
+	}
+}

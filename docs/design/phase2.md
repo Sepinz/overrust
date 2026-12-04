@@ -167,6 +167,10 @@ spilled frames (the format is proposed before it is built).
 1. **Typed handles**: every handle type can be written (`DamageModId`,
    `HealModId`, `DotId`, `HotId`, a health-pool id), and handles are not
    interchangeable.
+
+   _Status (2026-12-04):_ done ([qualification](../qualification/phase2-B1.md)).
+   Handles were already distinct types; four could not be named, and the
+   health pool was `Any`.
 2. **`Option<T>`**, lowered to the value or `null`: `if let Some(x) =`,
    `let Some(x) = .. else { .. }`, `?` in rules (`Abort If`) and inline
    functions, and an error when a possibly-null value is read as a

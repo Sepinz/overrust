@@ -1,0 +1,38 @@
+// Every Workshop handle type can be written, and handles are distinct.
+global pool: HealthPoolId;
+global pools: [HealthPoolId];
+global dmg: DamageModId;
+global heal: HealModId;
+global dot: DotId;
+global hot: HotId;
+global long_dot: DamageOverTimeId;
+global fx: [EntityId];
+fn drop_pool(p: HealthPoolId) { remove_health_pool_from_player(p); }
+fn stop_both(d: DotId, h: HotId) { stop_damage_over_time(d); stop_heal_over_time(h); }
+global untyped;
+rule "r" {
+    add_health_pool_to_player(host_player(), HealthType::Armor, 100, true, true);
+    pool = last_created_health_pool();
+    pools.push(pool);
+    drop_pool(pool);
+    drop_pool(null);
+    pool = null;
+    let gone = pool == null;
+    dot = last_damage_over_time_id();
+    long_dot = dot;
+    hot = last_heal_over_time_id();
+    dmg = last_damage_modification_id();
+    heal = last_healing_modification_id();
+    stop_damage_over_time(dot);
+    stop_heal_over_time(hot);
+    stop_both(long_dot, hot);
+    untyped = last_created_health_pool();
+    remove_health_pool_from_player(untyped);
+    fx = [last_created_entity()];
+    destroy_effect(fx[0]);
+    stop_damage_modification(dmg);
+    stop_healing_modification(heal);
+    let any = pool as Any;
+    remove_health_pool_from_player(any);
+    if gone { wait(1); }
+}

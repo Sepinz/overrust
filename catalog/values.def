@@ -453,7 +453,7 @@ value last_damage_modification_id "Last Damage Modification ID" -> DamageModId
 value last_healing_modification_id "Last Healing Modification ID" -> HealModId
 value last_heal_over_time_id "Last Heal Over Time ID" -> HealOverTimeId
 value last_damage_over_time_id "Last Damage Over Time ID" -> DamageOverTimeId
-value last_created_health_pool "Last Created Health Pool" -> Any
+value last_created_health_pool "Last Created Health Pool" -> HealthPoolId
 value last_assist_id "Last Assist ID" -> Any
 value entity_exists "Entity Exists" -> Bool (entity: Any = Last Created Entity)
 value entity_count "Entity Count" -> Number
