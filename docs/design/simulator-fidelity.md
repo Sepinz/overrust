@@ -140,7 +140,8 @@ pre-package outcome, byte for byte.
   `num.eq-tolerance` (unknown), and `<`, `<=`, `>`, `>=` in that band as
   `num.order-tolerance`. `--fidelity strict` fails them.
 * **f32 per operation.** Audit every operation for f64 intermediates.
-  The game computes in f32; double-rounding cases are flagged.
+  The game computes in f32; double-rounding cases are flagged. (Audited
+  2026-12-04: see "Done so far (p2s/f32-audit)" below.)
 * **Exact pure values.** Compute the oracle values that are pure functions
   of known state: angle values, `Direction From Angles`, horizontal and
   vertical angles, `Angle Between Vectors`, `Closest/Farthest Player To`,
@@ -153,7 +154,8 @@ pre-package outcome, byte for byte.
   volatility class: *static* (map, game mode, slot counts), *per-life*
   (hero stats), *slow*, or *per-tick* (facing, velocity, ray casts). The
   class is unknown-status data in the registry, so a test can no longer
-  pass by a lucky draw on `Current Map`.
+  pass by a lucky draw on `Current Map`. Nor should a stand-in change with
+  the last bits of its arguments (the f32 audit below).
 * **Oracle lists keep their length.** A list-valued oracle returns a list
   of opaque elements, so `Count Of` and loops behave like lists.
 * Rows for behaviour sitting 1 (below): `verify/numerics.ow` (N1 to
@@ -200,6 +202,51 @@ Done so far (p2s/pure-values, 2026-12-04, exact pure values, first part):
   Angles`: 90 is up; `Vertical Facing Angle Of`: increases looking
   down). They wait for a row that measures the convention, as do `Number
   Of Slots` (game settings) and the hero lists (their order).
+
+Done so far (p2s/f32-audit, 2026-12-04, the f32 audit):
+
+* **One operation is exact.** Every value is rounded to 32 bits after
+  each catalog operation. For one operation (`+`, `-`, `*`, `/`, modulo,
+  min, max, square root) that equals the 32-bit operation: f64 holds
+  more than twice f32's precision plus two bits, so rounding twice gives
+  the same number. `eval.rs`'s test
+  `single_operations_round_as_32_bit_arithmetic` checks over a million
+  pairs, normal, subnormal and large. Powers and trigonometry go through
+  the f64 library, whose results the game's own library need not match
+  to the last bit either way; nothing records them.
+* **Values made of several operations keep f64 inside:** `Distance
+  Between`, `Magnitude Of`, `Dot Product`, `Cross Product`, `Normalize`,
+  `Direction Towards`, the degree forms of the trigonometric and arc
+  values (the conversion is a second operation), `Arctangent`, `Angle
+  Between Vectors`. The game probably rounds between the steps, a
+  difference of a few units in the last place.
+* **Where that can change a run.** A comparison of two numbers that
+  close already lies in the `==` band or the 0.1% band and is recorded
+  (`num.eq-tolerance`, `num.order-tolerance`); a fractional index is
+  recorded whenever it occurs (`array.fractional-index`); halves round
+  as check X8 measured. What remains is a rounding, modulo or random
+  bound that lands within a few units of its edge; nothing records it,
+  because a value does not say how it was computed and recording every
+  such operation would mark nearly every run.
+* **Measured on the corpus** (evidence/s2-f32-audit): the same simulator
+  with those values computed in 32 bits throughout changes the
+  fingerprint of 294 of 793 runs (44 programs), mostly in numbers only;
+  in 38 runs of 5 programs (25, 31 to 34) it changes what runs (the
+  action and value counts), and no run ends differently or at another
+  tick. In each of the five, the first difference (`overrust trace`) is
+  an oracle stand-in (`Direction From Angles`, `Horizontal Angle From
+  Direction`, `Ray Cast Hit Position`) whose argument came from
+  `Direction Towards` or `Distance Between`: the oracle hashes its
+  arguments (numbers to 1e-6), so a last-place difference draws another
+  stand-in. With numbers hashed coarser (32 bits less 8 mantissa bits)
+  the 38 runs fall to 16, in the same programs. No traced difference
+  was a rounding, modulo or comparison edge. The 16 that remain with the
+  coarse hash were not traced (they are duel and brawl runs, and `overrust
+  trace` runs the default world); a coarser hash still splits at its
+  bucket edges. So the simulator keeps f64
+  inside these values, and the finding goes to **stable oracle values**
+  above: an oracle value should not change with its arguments' last
+  bits.
 
 ### S3. Rule scheduling and condition evaluation
 
