@@ -9,6 +9,11 @@ version may change the language.
 
 ### Added
 
+* A static-analysis finding in a function is shown once, with a label
+  at the call in each rule it was found in ("inlined into rule `spawn`
+  here"). Before, it was shown once, with nothing saying which rules run
+  it.
+
 * `overrust --explain CODE` prints a diagnostic's entry from
   docs/diagnostics.md: its section, its message, the confidence of an
   analysis finding and the longer note where there is one.

@@ -59,6 +59,9 @@ pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
         ..analysis::Options::default()
     };
     let report = analysis::analyze(p, &opts);
+    // One diagnostic per place: a finding in an inlined function is found
+    // once in each rule it is inlined into, and says which they are.
+    let mut kept: Vec<(Diagnostic, Vec<(usize, Span)>)> = Vec::new();
     for f in &report.findings {
         if f.confidence == Confidence::Heuristic && input.level != Level::All {
             continue;
@@ -70,9 +73,31 @@ pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
             let covers = |lo: u32| sp.lo <= lo && lo < sp.hi;
             code == f.code && (covers(d.span.lo) || rule.is_some_and(|o| covers(o.lo)))
         });
-        if !allowed {
-            diags.push(d);
+        if allowed {
+            continue;
         }
+        let call = inlined_at(p, f.at).map(|s| (f.rule, s));
+        let same = |k: &Diagnostic| {
+            k.code == d.code
+                && k.span == d.span
+                && k.message == d.message
+                && k.confidence == d.confidence
+        };
+        match kept.iter_mut().find(|(k, _)| same(k)) {
+            Some((_, calls)) => calls.extend(call),
+            None => kept.push((d, call.into_iter().collect())),
+        }
+    }
+    for (mut d, calls) in kept {
+        let mut seen = Vec::new();
+        for (rule, at) in calls {
+            if seen.contains(&(rule, at)) {
+                continue;
+            }
+            seen.push((rule, at));
+            d = d.with_secondary(at, format!("inlined into {} here", item_name(p, rule)));
+        }
+        diags.push(d);
     }
     Summary {
         rules: p.rules.iter().filter(|r| !r.disabled).count(),
@@ -87,6 +112,28 @@ pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
                 )
             })
             .collect(),
+    }
+}
+
+/// For a statement of an inlined function, the call it was inlined at in
+/// the rule's own body (the outermost call of a chain).
+fn inlined_at(p: &Program, at: overrust_workshop::Src) -> Option<Span> {
+    let mut o = p.origin_of(at)?;
+    if o.parent.is_none() {
+        return None;
+    }
+    while let Some(up) = p.origin_of(o.parent) {
+        o = up;
+    }
+    (o.span != Span::DUMMY).then_some(o.span)
+}
+
+/// `rule "name"` or `subroutine name`, as written in a message.
+fn item_name(p: &Program, rule: usize) -> String {
+    let r = &p.rules[rule];
+    match r.event {
+        overrust_workshop::ir::EventHeader::Subroutine(_) => format!("subroutine `{}`", r.name),
+        _ => format!("rule `{}`", r.name),
     }
 }
 

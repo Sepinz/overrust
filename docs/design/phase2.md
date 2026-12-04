@@ -309,8 +309,10 @@ and checks of the language detection.
    temporary for an expensive argument instead of duplicating it.
 
    _Status (2026-12-04):_ `overrust --explain CODE` is done
-   ([qualification](../qualification/phase2-E3-explain.md)); the other
-   two are not started.
+   ([qualification](../qualification/phase2-E3-explain.md)), and analysis
+   findings name the rules an inlined function was found in
+   ([qualification](../qualification/phase2-E3-inlined-rules.md)). The
+   temporary for an expensive argument is not started.
 4. **Speed**: the quadratic `let` case, hoisting without rescans, and
    analysis back under 3% of a compile.
 

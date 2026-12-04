@@ -131,6 +131,55 @@ fn a_rule_that_loops_without_waiting_is_found_in_workshop_text() {
     assert!(got.contains(&("W0601", Some("proven"))), "{got:?}");
 }
 
+/// A finding in a function is reported once, at the function's line, and
+/// names each rule it was found in at that rule's call (the outermost one
+/// of a chain); a rule that allows the code is not named.
+#[test]
+fn a_finding_in_an_inlined_function_names_its_rules() {
+    let src = "global n: Number = 0;
+fn spin() { while true { n += 1; } }
+fn outer() { spin(); }
+rule \"first\" { spin(); }
+rule \"second\" { outer(); }
+#[allow(W0601)]
+rule \"third\" { spin(); }
+";
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    let w: Vec<_> = c.diags.list.iter().filter(|d| d.code == "W0601").collect();
+    assert_eq!(w.len(), 1, "{w:#?}");
+    let at = |s: &str| src.find(s).expect(s) as u32;
+    assert_eq!(w[0].span.lo, at("while true"));
+    let labels: Vec<_> = w[0]
+        .secondary
+        .iter()
+        .map(|l| (l.span.lo, l.message.as_str()))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            (
+                at("spin(); }
+rule \"second"),
+                "inlined into rule `first` here"
+            ),
+            (at("outer(); }"), "inlined into rule `second` here"),
+        ]
+    );
+}
+
+/// A finding in a rule's own body names nothing more.
+#[test]
+fn a_finding_in_a_rule_body_has_no_inlined_label() {
+    let (c, _) = compile_str(
+        "t.ovr",
+        &prog("rule \"spin\" { loop { x += 1; } }"),
+        Options::default(),
+    );
+    let w: Vec<_> = c.diags.list.iter().filter(|d| d.code == "W0601").collect();
+    assert_eq!(w.len(), 1);
+    assert!(w[0].secondary.is_empty(), "{w:#?}");
+}
+
 #[test]
 fn allow_silences_a_code_in_its_rule() {
     let p = prog("#[allow(W0601)]\nrule \"spin\" { loop { x += 1; } }");
