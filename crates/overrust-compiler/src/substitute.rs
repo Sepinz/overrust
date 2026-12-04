@@ -159,8 +159,9 @@ fn count_block(b: &Builder, stmts: &[Stmt], uses: &mut [Uses]) {
     }
 }
 
-/// The variables an expression reads (sorted, each once), and whether it
-/// draws random numbers.
+/// The variables an expression reads, each once in the order a walk of it
+/// first meets them (the first pooled result it reads decides whose it is:
+/// see `pooled_result`), and whether it draws random numbers.
 type Reads = (Rc<[(VarScope, u16)]>, bool);
 
 /// [`Reads`] of `e`, kept in `memo` by node. Nodes are hash-consed and
@@ -195,8 +196,11 @@ fn reads_of(b: &Builder, e: ExprId, memo: &mut FxHashMap<ExprId, Reads>) -> Read
         }
         _ => {}
     }
-    out.sort_unstable();
-    out.dedup();
+    // Keep each variable's first occurrence, as the walk met it.
+    if out.len() > 1 {
+        let mut seen = FxHashMap::default();
+        out.retain(|v| seen.insert(*v, ()).is_none());
+    }
     let r: Reads = (out.into(), random);
     memo.insert(e, r.clone());
     r
@@ -547,6 +551,28 @@ mod tests {
         let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags));
         let start = out.find("actions").expect("actions");
         out[start..].to_string()
+    }
+
+    /// `pooled_result` takes the first pooled read, so the reads keep the
+    /// order a walk meets them (as before they were memoised), each once.
+    #[test]
+    fn reads_keep_first_occurrence_order() {
+        use overrust_workshop::build::Builder;
+        use overrust_workshop::{Expr, VarIdx, VarScope};
+        let mut b = Builder::new();
+        let add = overrust_catalog::catalog()
+            .value_by_wname("Add")
+            .expect("Add");
+        let g9 = b.add(Expr::Global(VarIdx(9)));
+        let g2 = b.add(Expr::Global(VarIdx(2)));
+        let inner = b.value(add, &[g9, g2]);
+        let e = b.value(add, &[inner, g9]);
+        let mut memo = Default::default();
+        let (reads, random) = super::reads_of(&b, e, &mut memo);
+        assert_eq!(&*reads, &[(VarScope::Global, 9), (VarScope::Global, 2)]);
+        assert!(!random);
+        // A memoised node gives the same answer.
+        assert_eq!(&*super::reads_of(&b, e, &mut memo).0, &*reads);
     }
 
     #[test]
