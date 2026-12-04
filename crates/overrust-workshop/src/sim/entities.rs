@@ -10,6 +10,16 @@
 //! most 128 texts: a creation beyond that makes nothing and leaves `Last
 //! Text ID` as it was (check L1, 2026-12-01). The simulator does the same;
 //! the analysis replays without the cap, to see how many were asked for.
+//! That is the one measured limit ([`Kind::limit_check`]). How many
+//! effects, beam effects and icons the game keeps is not measured (F19):
+//! the simulator keeps them all, and a run with more than
+//! [`ENTITY_FLAG`] alive at once records that it relied on that
+//! (`fidelity::ENTITY_CAP`).
+//!
+//! Kinds that end by themselves (damage and heal over time, after their
+//! duration) are not tracked: nothing counts them and none re-evaluates.
+//! A tracked entity lives until a destroy action removes it; what it
+//! keeps evaluating meanwhile is `recurring.rs`.
 
 use super::eval::{CREATIONS, handle};
 use super::value::Value;
@@ -36,6 +46,9 @@ pub(crate) struct Kind {
     pub destroys: &'static [&'static str],
     /// The game's limit, when known to OverRust.
     pub limit: Option<u32>,
+    /// The in-game check that measured `limit`; `None` where the game's
+    /// limit is not measured (the simulator then applies none).
+    pub limit_check: Option<&'static str>,
     /// The parameter holding a duration after which it ends by itself.
     pub duration: Option<usize>,
     pub counts: Counts,
@@ -45,12 +58,19 @@ pub(crate) struct Kind {
 /// 200 created, 2026-12-01).
 pub const TEXT_LIMIT: u32 = 128;
 
+/// Effects, beam effects and icons alive at once beyond which a run
+/// relies on the unmeasured limit (`fidelity::ENTITY_CAP`, F19). Not a
+/// limit: the texts' measured one, borrowed as the point where a limit
+/// the game may have could start to matter.
+pub const ENTITY_FLAG: usize = 128;
+
 pub(crate) const KINDS: &[Kind] = &[
     Kind {
         what: "HUD text",
         creates: &["create_hud_text"],
         destroys: &["destroy_hud_text", "destroy_all_hud_text"],
         limit: Some(TEXT_LIMIT),
+        limit_check: Some("L1, 2026-12-01"),
         duration: None,
         counts: Counts::Text,
     },
@@ -59,6 +79,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["create_in_world_text"],
         destroys: &["destroy_in_world_text", "destroy_all_in_world_text"],
         limit: Some(TEXT_LIMIT),
+        limit_check: Some("L1, 2026-12-01"),
         duration: None,
         counts: Counts::Text,
     },
@@ -70,6 +91,7 @@ pub(crate) const KINDS: &[Kind] = &[
             "destroy_all_progress_bar_hud_text",
         ],
         limit: Some(TEXT_LIMIT),
+        limit_check: Some("L1, 2026-12-01"),
         duration: None,
         counts: Counts::Text,
     },
@@ -81,6 +103,7 @@ pub(crate) const KINDS: &[Kind] = &[
             "destroy_all_progress_bar_in_world_text",
         ],
         limit: Some(TEXT_LIMIT),
+        limit_check: Some("L1, 2026-12-01"),
         duration: None,
         counts: Counts::Text,
     },
@@ -89,6 +112,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["create_effect", "create_beam_effect"],
         destroys: &["destroy_effect", "destroy_all_effects"],
         limit: None,
+        limit_check: None,
         duration: None,
         counts: Counts::Entity,
     },
@@ -97,6 +121,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["create_icon"],
         destroys: &["destroy_icon", "destroy_all_icons"],
         limit: None,
+        limit_check: None,
         duration: None,
         counts: Counts::Entity,
     },
@@ -105,6 +130,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["start_damage_modification"],
         destroys: &["stop_damage_modification", "stop_all_damage_modifications"],
         limit: None,
+        limit_check: None,
         duration: None,
         counts: Counts::DamageModification,
     },
@@ -116,6 +142,7 @@ pub(crate) const KINDS: &[Kind] = &[
             "stop_all_healing_modifications",
         ],
         limit: None,
+        limit_check: None,
         duration: None,
         counts: Counts::HealingModification,
     },
@@ -124,6 +151,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["start_damage_over_time"],
         destroys: &["stop_damage_over_time", "stop_all_damage_over_time"],
         limit: None,
+        limit_check: None,
         duration: Some(2),
         counts: Counts::Other,
     },
@@ -132,6 +160,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["start_heal_over_time"],
         destroys: &["stop_heal_over_time", "stop_all_heal_over_time"],
         limit: None,
+        limit_check: None,
         duration: Some(2),
         counts: Counts::Other,
     },
@@ -143,6 +172,7 @@ pub(crate) const KINDS: &[Kind] = &[
             "remove_all_health_pools_from_player",
         ],
         limit: None,
+        limit_check: None,
         duration: None,
         counts: Counts::Other,
     },
@@ -151,6 +181,7 @@ pub(crate) const KINDS: &[Kind] = &[
         creates: &["start_assist"],
         destroys: &["stop_assist", "stop_all_assists"],
         limit: None,
+        limit_check: None,
         duration: None,
         counts: Counts::Other,
     },
@@ -266,6 +297,27 @@ impl Live {
                 None
             }
         }
+    }
+
+    /// The handle of the object action `id` created last, if it creates
+    /// objects of a tracked kind: after [`Self::apply`] returned a kind,
+    /// the entity it made.
+    pub(crate) fn last_made(&self, id: ActionId) -> Option<u64> {
+        match table().get(id.0 as usize).copied()? {
+            Does::Create {
+                handle: h,
+                kind: Some(_),
+            } => {
+                let h = usize::from(h);
+                Some(handle(h, self.made[h]))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the entity `handle` of kind `k` is alive.
+    pub(crate) fn alive(&self, k: usize, handle: u64) -> bool {
+        self.sets[k].contains_key(&handle)
     }
 
     /// Objects of handle kind `h` created so far.

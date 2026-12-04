@@ -63,7 +63,8 @@ SPREAD_FLAG = 3.0
 MIN_OWN_PAIRS = 3
 FAMILY = ["A18", "A19s", "A19n", "S12", "S13", "S14", "O2", "O3", "O4", "O6", "O7", "O8", "O9", "O10"]
 PRICE_KEYS = ["action", "value", "condition_check", "condition_value", "custom_string", "call_subroutine",
-              "start_rule", "raycast", "array_element", "nearest_walkable", "entity_create", "entity_destroy"]
+              "start_rule", "raycast", "array_element", "nearest_walkable", "entity_create", "entity_destroy",
+              "reevaluation"]
 
 GROUP = {k: noise_group(e) for k, e in BY_ID.items()}
 # ------------------------------------------------------------ statistics

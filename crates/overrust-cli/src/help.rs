@@ -285,7 +285,11 @@ Cast Hit Position, Normal, Player), array_element (elements that Filtered,
 Mapped and Sorted Array, Is True For Any/All, Array Contains, Index Of
 Array Value and Remove From Array visit), nearest_walkable, entity_create
 and entity_destroy (HUD and in-world texts, progress bars, effects, beams,
-icons).
+icons). reevaluation is work of its own: the values a living text, effect
+or icon, or a chase, evaluates again on the ticks after the action that
+made it (only the parts its option re-evaluates that can change); the
+surcharges inside count in their classes too. The provisional tick
+budget leaves it out until it is priced.
 
 Rule conditions are counted under three models. on-change-strict (the
 default): a check counts when a variable a condition reads changed, a

@@ -354,6 +354,73 @@ review):
   Healer are then the action's, not oracles. The perf baseline's
   verify program does about 5 more actions a second from it.
 
+Done so far (p2s/entities, 2026-12-04, for the compiler line's review):
+
+* **Persistent entities re-evaluate** (`sim/recurring.rs`). A text,
+  effect or icon made with a re-evaluating option is kept while it
+  lives. From the tick after its creation until a destroy action
+  removes it, the parts its option names whose arguments can change are
+  re-evaluated once per tick, after the rules, in its creator's context
+  without the event's values. The simulator records
+  `entity.reevaluation` (assumed). Lifecycle: a creation the game
+  refuses (over the 128 texts) makes nothing and re-evaluates nothing;
+  one created and destroyed in the same tick never re-evaluates; a
+  destroy-all ends them all. A player leaving keeps its entities: L6
+  measured that the text stays; that they go on re-evaluating is
+  inferred (`entity.after-leave`, assumed). Damage and heal over time
+  end by themselves; they are not tracked and re-evaluate nothing.
+  Also assumed, in `entity.reevaluation`'s text: one evaluation for all
+  viewers (the game may evaluate per viewer, a `Local Player` string
+  most plausibly), and constant parts cost nothing (A25 measured that
+  they show, not their cost). A resource-limit stop inside a
+  re-evaluation ends the run, as in a rule.
+* **Recurring work is its own class**, `reevaluation`. It is not a
+  value and not a surcharge, so the tick budget does not see entity
+  re-evaluation until S7 prices it (how surcharges, defined as extra
+  over the generic value class, combine with a separately priced
+  `reevaluation` is to settle in S7). It is counted to the rule that
+  made the entity or started the chase.
+  Re-evaluating chases moved their per-tick destination and rate values
+  from `value` to this class; they were counted to whichever rule ran
+  last. A chase without re-evaluation no longer evaluates its arguments
+  twice when it starts (it counted them twice and drew random values
+  twice). These two chase changes move `value` counts, so profiles,
+  the tick budget's stops and the `--goal speed` inputs can move for
+  programs with chases (the corpus comparison found no output change).
+  Chases keep their own schedule, now ledgered (`chase.reevaluation`,
+  assumed): they step before the rules, from the tick after the start
+  (the game may reuse the start's evaluation for the first step), and
+  never end on arrival, so a re-evaluating chase is charged every tick
+  until stopped. `Wait Until` stays the waiting rule's own `value` work: the
+  condition is checked in that rule's thread.
+* **No work for what cannot change**: constant parts are skipped
+  (`reeval::seen`). A re-evaluation with no `If-Then-Else` or array
+  lambda evaluates the same number of values every tick, so it is
+  evaluated once and the count reused. One whose every choice (an
+  `If-Then-Else` condition, an array lambda's array and body, an array
+  search) depends only on constants, variables, its event player,
+  `Local Player` and the roster (who is in the match, their teams,
+  slots, heroes and lives) is reused until a variable its last
+  re-evaluation read changes value or the roster changes. Both are
+  exact relative to the simulator's own model (they count what
+  evaluating would), not a claim about the game; debug builds evaluate
+  everything anyway and check every reuse, and each S-package
+  qualification runs that build over the corpus (`assert_sweep.py`).
+  `Local Player` keeps the oracle's answer from the entity's creation
+  (part of `entity.reevaluation`): the game's is each viewer's own and
+  does not change.
+  Without accounting (`simulate_unaccounted`) nothing is re-evaluated.
+* **Measured and assumed limits** are told apart (`Kind::limit_check`,
+  the *Entity limits* table of `docs/fidelity.md`): the 128 texts are
+  measured (L1). No limit is applied to effects, beams and icons, and
+  past 128 alive the simulator records `entity.cap` (unknown, F19).
+  `Start ...` actions, health pools, `Set Objective Description` and
+  `Create Projectile Effect` with a re-evaluating option record
+  `entity.ongoing-reevaluation` (assumed): their parts are not modelled
+  and their recurring work is not counted.
+* `verify/entities.ow` (rows N1 to N6) asks the game for the schedule
+  (watched rows) and the effect, icon and beam limits (INFO rows).
+
 * **Events caused by actions** (damage, healing, kills, joins and
   leaves) follow the measured rows in every world, not only the scripted
   one. Death from `Kill` stays unknown until A1 resolves (F6): the

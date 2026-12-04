@@ -33,6 +33,7 @@ mod filter;
 mod onchange;
 mod order;
 pub mod prices;
+mod recurring;
 pub mod reeval;
 pub mod scenario;
 mod script;
@@ -515,6 +516,22 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     chases: Vec<chase::Chase>,
     /// Objects created so far, and the entities alive.
     live: entities::Live,
+    /// Living entities that re-evaluate something (`recurring.rs`).
+    recurring: Vec<recurring::Entity>,
+    /// When each variable was last written, for re-evaluations reused
+    /// while what they read has not changed.
+    writes: recurring::Writes,
+    /// Re-evaluating an entity: record no reliance and no variable use.
+    reevaluating: bool,
+    /// While re-evaluating: the tick the entity was made. `Local Player`,
+    /// each viewer's own, keeps the answer it had then.
+    viewer_tick: Option<u32>,
+    /// While re-evaluating an entity keyed by variables: the variables
+    /// read (`recurring::var_key`).
+    traced: Option<Vec<u32>>,
+    /// Evaluating a chase's re-evaluated arguments: their values are
+    /// counted apart (`Class::Reevaluation`), not as values.
+    apart: bool,
     seed: u64,
     rng: u64,
     tick: u32,
@@ -845,6 +862,9 @@ where
             }
             sim.cost.peak_actions = sim.cost.peak_actions.max(sim.tick_actions);
             sim.cost.peak_values = sim.cost.peak_values.max(sim.tick_values);
+            if sim.stop.is_none() {
+                sim.reevaluate_entities();
+            }
             sim.tick_peaks();
             if sim.stop.is_some() {
                 break;
@@ -1011,6 +1031,12 @@ where
             respawning: vec![world::Respawning::default(); cfg.players.len().min(255)],
             modifiers: vec![world::Modifiers::default(); cfg.players.len().min(255)],
             live: entities::Live::capped(),
+            recurring: Vec::new(),
+            writes: recurring::Writes::default(),
+            reevaluating: false,
+            viewer_tick: None,
+            traced: None,
+            apart: false,
             chases: Vec::new(),
             died_now: vec![false; cfg.players.len().min(255)],
             killed: vec![false; cfg.players.len().min(255)],
@@ -1527,6 +1553,9 @@ where
     /// the order of global and player rules (`order.rs`).
     #[inline]
     fn used(&mut self, var: order::Var, write: bool) {
+        if self.reevaluating {
+            return;
+        }
         let tick = self.tick;
         if let Some(o) = self.order.as_deref_mut()
             && o.touch(var, write, tick)
@@ -1542,6 +1571,9 @@ where
 
     /// A global variable read by a rule.
     pub(crate) fn read_global(&mut self, i: u16) -> Value {
+        if let Some(t) = self.traced.as_mut() {
+            t.push(recurring::var_key(None, i));
+        }
         self.used(order::Var::Global(i), false);
         self.global(i)
     }
@@ -1549,6 +1581,9 @@ where
     /// A player variable read by a rule.
     pub(crate) fn read_player_var(&mut self, p: &Value, i: u16) -> Value {
         if let Value::Player(k) = p {
+            if let Some(t) = self.traced.as_mut() {
+                t.push(recurring::var_key(Some(*k), i));
+            }
             self.used(order::Var::Player(*k, i), false);
         }
         self.player_var(p, i)
@@ -1721,7 +1756,7 @@ where
 
     pub(crate) fn count_value(&mut self) {
         self.evaluated += 1;
-        if self.quiet {
+        if self.quiet || self.apart {
             return;
         }
         if !self.in_conditions
@@ -1796,6 +1831,10 @@ where
         if self.globals.len() <= i {
             self.globals.resize(i + 1, Value::ZERO);
         }
+        // Only while entities re-evaluate: no reuse spans a time without.
+        if !self.recurring.is_empty() && !debug::identical(&self.globals[i], &v) {
+            self.writes.changed(recurring::var_key(None, i as u16));
+        }
         if let Some(w) = self.watch.as_deref_mut()
             && w.watches_global(i as u16)
         {
@@ -1837,6 +1876,9 @@ where
         let i = usize::from(i);
         if vars.len() <= i {
             vars.resize(i + 1, Value::ZERO);
+        }
+        if !self.recurring.is_empty() && !debug::identical(&vars[i], &v) {
+            self.writes.changed(recurring::var_key(Some(*p), i as u16));
         }
         if let Some(w) = self.watch.as_deref_mut()
             && w.watches_player(i as u16)
@@ -1924,6 +1966,9 @@ where
 
     /// Records that the run relied on `d` here (`fidelity.rs`).
     pub(crate) fn rely(&mut self, d: fidelity::Dep) {
+        if self.reevaluating {
+            return;
+        }
         let at = self.here();
         self.ledger.record(d, self.tick, at);
     }
@@ -1956,3 +2001,6 @@ mod tests;
 
 #[cfg(test)]
 mod work_tests;
+
+#[cfg(test)]
+mod recurring_tests;

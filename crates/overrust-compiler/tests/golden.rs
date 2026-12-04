@@ -135,6 +135,17 @@ fn verification_mode_is_up_to_date() {
         &c.output.expect("limits.ovr compiles"),
     );
 
+    // The entity checks (N1 to N6, S6).
+    let src = std::fs::read_to_string(dir.join("entities.ovr"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let (c, _) = compile_str("entities.ovr", &src, Options::default());
+    assert!(c.diags.list.is_empty(), "entities.ovr: {:?}", c.diags.list);
+    check(
+        &dir.join("entities.ow"),
+        &c.output.expect("entities.ovr compiles"),
+    );
+
     // The std HUD checks (G1, G2) and F1, whose `For` has a step of 0 on
     // purpose: one W0107 and nothing else.
     let src = std::fs::read_to_string(dir.join("hud-std.ovr"))

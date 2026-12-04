@@ -21,7 +21,7 @@
 //! Nothing here writes to the simulation's state.
 
 use super::SimPlayer;
-use super::eval::Op;
+use super::eval::{Life, Op};
 use crate::ir::{Expr, ExprId, Program};
 use overrust_catalog::{Tags, catalog};
 
@@ -64,7 +64,11 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::MaxHealth
         | Op::NormalizedHealth
         | Op::Last(_)
-        | Op::Count(_) => Kind::Volatile,
+        | Op::Count(_)
+        // Where players stand (`Sim::on_objective`).
+        | Op::OnObjective
+        | Op::Players(Life::OnObjective | Life::OffObjective)
+        | Op::CountPlayers(Life::OnObjective | Life::OffObjective) => Kind::Volatile,
         Op::Script(q) => match q {
             super::script::Query::IsBot | super::script::Query::Host => Kind::Event,
             _ => Kind::Volatile,
