@@ -108,6 +108,8 @@ error[E0410]: cannot find `death` in this scope
    = help: did you mean `deaths`?
 ```
 
+`overrust --explain E0410` says more about a code.
+
 ## 4. The everyday commands
 
 | | |

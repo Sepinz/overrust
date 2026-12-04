@@ -235,6 +235,22 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 .ok_or_else(|| format!("unknown command `{c}` (try `overrust --help`)")),
         };
     }
+    if it.peek().is_some_and(|a| a == "--explain") {
+        it.next();
+        let code = it
+            .next()
+            .ok_or("`--explain` needs a diagnostic code, such as `E0464`")?;
+        if let Some(extra) = it.next() {
+            return Err(format!(
+                "unexpected argument `{extra}` after `--explain {code}`"
+            ));
+        }
+        return crate::explain_code::explain(&code)
+            .map(Parsed::Help)
+            .ok_or_else(|| {
+                format!("no diagnostic `{code}` (every code is listed in docs/diagnostics.md)")
+            });
+    }
     if it.peek().is_some_and(|a| a == "fmt") {
         it.next();
         return parse_fmt(it);

@@ -307,6 +307,10 @@ and checks of the language detection.
 3. **Diagnostics**: `overrust --explain CODE`; analysis findings name the
    rules an inlined function belongs to; expression functions take a
    temporary for an expensive argument instead of duplicating it.
+
+   _Status (2026-12-04):_ `overrust --explain CODE` is done
+   ([qualification](../qualification/phase2-E3-explain.md)); the other
+   two are not started.
 4. **Speed**: the quadratic `let` case, hoisting without rescans, and
    analysis back under 3% of a compile.
 
