@@ -82,6 +82,7 @@ out.
 |---|---|---|---|
 | 6 | `load/calibration/*.ow`, one per game | about 4 minutes each | two screenshots when the top line says **done**: one as it is, one after pressing **Interact** once |
 | 7 | `load/optimisations/*.ow`, one per game | about 4 minutes each | the same two screenshots |
+| 8 | **Load sitting 2** (Phase II, S7b): `load/load2/*.ow` (16), then `calibration/P-reevaluation.ow`, `calibration/S12.ow`, `calibration/S13.ow` and `optimisations/O7.ow` again, one per game | about 4 minutes each, about 80 minutes in all | the same two screenshots |
 
 Step by step: [README.md](README.md#server-load-sitting). Paste 6
 prices each construct the cost model counts (P: lines) and answers
@@ -92,6 +93,29 @@ resumed from the experiment on the top line. Keep the screenshots of
 each paste apart (first paste, resumed paste): they are decoded together
 as one session, one file each, and the experiment it stopped in is kept
 from the resumed paste only.
+
+Row 8 is what the refit of 2026-12-01's figures (S7a,
+`docs/design/simulator-fidelity.md`) could not separate. It asks:
+
+* what an action costs apart from the value it carries
+  (`L2-action_value`);
+* what a rule check costs apart from its condition values
+  (`L2-checks_values`, with `X-team` as its control);
+* whether a condition's cost grows linearly with its values
+  (`L2-condition_value_5`, `_21`);
+* which of S12's condition forms the game re-checks while nothing it
+  reads changes (`L2-S12_sum`, `_vector`, `_distance`);
+* what re-issuing a bot's state costs, at two doses besides O7's
+  (`L2-reissue_2`, `_4`);
+* what bots cost by themselves (`L2-bots_2`, besides S13's four);
+* what indexed reads and writes cost at depth 1 and 2, as OverRust
+  writes them (`L2-index_*`);
+* whether appending to an array costs by its length (`L2-append_long`).
+
+The four re-runs give P:reevaluation its first figure and S12, S13 and
+O7 a second session. Nothing passes or fails here: the figures are read
+by `verify/load/refit.py` with the simulated work of the same pastes.
+Run the row on its own, like rows 6 and 7.
 
 Send the screenshots; `verify/load/decode.py` turns the lines into a
 report with 95% t-intervals, Holm-adjusted verdicts for the hypotheses

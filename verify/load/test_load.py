@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import math
 import random
 import re
 import sys
@@ -26,7 +27,7 @@ import probe  # noqa: E402
 import refit  # noqa: E402
 import stats  # noqa: E402
 import wrap  # noqa: E402
-from experiments import session  # noqa: E402
+from experiments import SESSIONS, session  # noqa: E402
 from harness import Options, plan, program  # noqa: E402
 
 PATTERN = "ABBAABBA"
@@ -438,11 +439,11 @@ class Generator(unittest.TestCase):
 
     @staticmethod
     def committed():
-        return sorted((HERE / "calibration").glob("*.ow")) + sorted((HERE / "optimisations").glob("*.ow"))
+        return [p for name in SESSIONS for p in sorted((HERE / name).glob("*.ow"))]
 
     def test_one_paste_per_experiment(self):
         names = {f"{p.parent.name}/{p.name}" for p in self.committed()}
-        want = {f"{s}/{gen.file_name(e.id)}" for s in ("calibration", "optimisations") for e in session(s)}
+        want = {f"{s}/{gen.file_name(e.id)}" for s in SESSIONS for e in session(s)}
         self.assertEqual(names, want)
 
     def test_rule_budget(self):
@@ -450,7 +451,7 @@ class Generator(unittest.TestCase):
             n = gen.rule_count(p.read_text(encoding="utf-8"))
             self.assertLessEqual(n, gen.RULE_BUDGET, p.name)
         # the largest experiments, at their caps, stay under the budget
-        for name in ("calibration", "optimisations"):
+        for name in SESSIONS:
             for e in session(name):
                 text = program(plan([e], Options(target=1e9)), Options(target=1e9))
                 self.assertLessEqual(gen.rule_count(text), gen.RULE_BUDGET, e.id)
@@ -675,6 +676,43 @@ class Refit(unittest.TestCase):
         self.assertEqual([o.exp for o in f.left], ["O7"])
         self.assertAlmostEqual(f.chi2, 0.0, places=9)
         self.assertAlmostEqual(f.chi2_all, (90.0 + 0.04) ** 2, places=6)
+
+    def test_inflation_says_which_classes_can_be_separated(self):
+        dws = {
+            "E1": self._dw(action=1000.0, value=1000.0),
+            "E2": self._dw(action=500.0, value=500.0, raycast=10.0),
+            "E3": self._dw(raycast=100.0),
+        }
+        got = refit.inflation(dws, ["action", "value", "raycast", "start_rule"], sorted(dws))
+        self.assertTrue(math.isinf(got["action"]))  # moves exactly as value does
+        self.assertTrue(math.isinf(got["value"]))
+        self.assertLess(got["raycast"], 1.1)
+        self.assertIsNone(got["start_rule"])
+        # One experiment that moves action without value separates them.
+        dws["E4"] = self._dw(action=1000.0, value=-1000.0)
+        got = refit.inflation(dws, ["action", "value"], sorted(dws))
+        self.assertLess(got["action"], 2.0)
+
+    def test_one_experiment_in_two_sessions_must_have_one_work(self):
+        cols = refit.CLASSES
+        head = ["tick", "kind", "gk"] + [c for c in cols if c != "entity_pair"] + [
+            "entity_create", "entity_destroy", "strict_check", "strict_value"]
+
+        def paste(path: Path, act: int) -> None:
+            rows = []
+            for t, kind, a in [(t, 1, 0) for t in range(300)] + [(t, 2, act) for t in range(300, 600)]:
+                r = {h: "0" for h in head}
+                r.update(tick=str(t), kind=str(kind), gk=str(kind), action=str(a))
+                rows.append("\t".join(r[h] for h in head))
+            path.write_text("\t".join(head) + "\n" + "\n".join(rows) + "\n")
+
+        with tempfile.TemporaryDirectory() as d:
+            paste(Path(d) / "calibration-X-team.tsv", 0)
+            paste(Path(d) / "optimisations-X-team.tsv", 0)
+            self.assertEqual(refit.differences(Path(d), "every-tick")["X-team"]["action"], 0.0)
+            paste(Path(d) / "optimisations-X-team.tsv", 5)
+            with self.assertRaises(ValueError):
+                refit.differences(Path(d), "every-tick")
 
     def test_creates_and_destroys_that_differ_are_reported(self):
         dws = {"E1": self._dw(entity_create=96.0, entity_destroy=96.0),

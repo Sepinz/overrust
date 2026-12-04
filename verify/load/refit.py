@@ -168,7 +168,12 @@ def differences(series: Path, model: str) -> dict[str, dict[str, float]]:
             continue
         dw = {c: sum(b[c] for b in m["2"]) / len(m["2"]) - sum(a[c] for a in m["1"]) / len(m["1"])
               for c in CLASSES + PAIR_PARTS}
-        out[exp] = {c: v if abs(v) >= FLOOR else 0.0 for c, v in dw.items()}
+        dw = {c: v if abs(v) >= FLOOR else 0.0 for c, v in dw.items()}
+        # One experiment in several sessions (X:team): the same paste, so
+        # the same work; a difference would mean two experiments, one name.
+        if exp in out and any(abs(out[exp][c] - dw[c]) >= FLOOR for c in dw):
+            raise ValueError(f"{exp}: pastes of different sessions differ ({path.name})")
+        out.setdefault(exp, dw)
     return out
 
 
@@ -504,13 +509,68 @@ def write_fit(w, f: Fit, dws: dict[str, dict[str, float]]) -> None:
     w("")
 
 
+def inflation(dws: dict[str, dict[str, float]], terms: list[str], exps: list[str]) -> dict[str, float | None]:
+    """For each term, how much the other terms' columns explain of its own
+    over these experiments: the variance inflation 1 / (1 - R^2), None if
+    no experiment moves it, inf if the others explain it entirely (it
+    cannot be separated from them)."""
+    x = [[dws[e][t] for t in terms] for e in exps]
+    out: dict[str, float | None] = {}
+    for j, t in enumerate(terms):
+        col = [r[j] for r in x]
+        total = sum(v * v for v in col)
+        if total == 0.0:
+            out[t] = None
+            continue
+        others = [k for k in range(len(terms)) if k != j and any(r[k] != 0.0 for r in x)]
+        beta = lstsq(x, col, others) if others else []
+        if beta is None:  # the others are collinear among themselves: drop the last until not
+            while others and beta is None:
+                others.pop()
+                beta = lstsq(x, col, others)
+        fit_ = [sum(r[k] * b for k, b in zip(others, beta or [])) for r in x]
+        resid = sum((v - f) ** 2 for v, f in zip(col, fit_))
+        share = resid / total
+        out[t] = math.inf if share < 1e-9 else 1.0 / share
+    return out
+
+
+def design(series: Path) -> str:
+    """Which classes the experiments in `series` can separate, with and
+    without load sitting 2's (experiments named L2-*), from simulated
+    work alone."""
+    out = ["# Design check: what the pastes can separate (simulated work only)", "",
+           "Variance inflation of each class's price over the experiments' B - A work:",
+           "1 alone, larger when other classes move with it, inf when they explain it",
+           "entirely (it cannot be priced apart from them). Classes the simulator does",
+           "not count (bot state re-issues, array length, bots) are not in it: their",
+           "L2 experiments test them through the residuals.", ""]
+    for cmodel in CONDITION_MODELS:
+        dws = differences(series, cmodel)
+        first = sorted(e for e in dws if not e.startswith("L2-"))
+        both = sorted(dws)
+        a, b = inflation(dws, CLASSES, first), inflation(dws, CLASSES, both)
+        out += [f"## Conditions counted {cmodel}", "",
+                f"| Class | calibration and optimisations ({len(first)}) | with load2 ({len(both)}) |", "|---|---|---|"]
+
+        def cell(v: float | None) -> str:
+            return "not moved" if v is None else ("inf" if math.isinf(v) else f"{v:.1f}")
+
+        for t in CLASSES:
+            out.append(f"| {t} | {cell(a[t])} | {cell(b[t])} |")
+        out.append("")
+    return "\n".join(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("series", type=Path)
     ap.add_argument("--draws", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--design", action="store_true",
+                    help="only say which classes the pastes can separate (no figures needed)")
     a = ap.parse_args(argv)
-    print(report(a.series, a.draws, a.seed))
+    print(design(a.series) if a.design else report(a.series, a.draws, a.seed))
     return 0
 
 
