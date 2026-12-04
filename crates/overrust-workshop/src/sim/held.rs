@@ -446,16 +446,12 @@ impl Held {
             players_in(a, &mut ps);
         }
         for r in rows {
-            let scope = spec_of(r.value).map_or(Scope::Match, |s| s.scope);
             match r.change {
                 Change::Sets { to, key, lasts } => {
                     not_followed |= self.set(r.value, &ps, args, cx, (to, key, lasts));
                 }
-                Change::Redraws if scope == Scope::Player => {
-                    for &p in &ps {
-                        self.bump(r.value.0, u32::from(p), WHOLE);
-                    }
-                }
+                // Every row that draws again is of a match value (tested:
+                // `values_drawn_again_are_of_the_match`).
                 Change::Redraws => self.bump(r.value.0, MATCH, WHOLE),
                 Change::Derived | Change::NotFollowed(_) => {}
             }
@@ -668,6 +664,22 @@ mod tests {
     use super::super::held_audit::NO_ACTION;
     use super::super::oracle::{Hold, hold};
     use super::*;
+
+    /// An action that draws a value again draws it for the match; a
+    /// per-player value drawn again would need the players named.
+    #[test]
+    fn values_drawn_again_are_of_the_match() {
+        for &(a, of, change) in CHANGES {
+            if change != Change::Redraws {
+                continue;
+            }
+            for v in reached(of) {
+                let id = catalog().must_value(v);
+                let scope = spec_of(id).map_or(Scope::Match, |s| s.scope);
+                assert_eq!(scope, Scope::Match, "{a} draws {v} again");
+            }
+        }
+    }
 
     #[test]
     fn every_held_value_has_one_spec() {

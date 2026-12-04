@@ -364,7 +364,8 @@ fn moved_as_allowed(
                     && d(2) == 1
                     && !first.contains(&pu)
                     && all.contains(&pu)
-                    && follows("number_of_eliminations"),
+                    && follows("number_of_eliminations")
+                    && follows("number_of_final_blows"),
                 "{what}: kill"
             );
         }
@@ -466,7 +467,13 @@ fn every_action_moves_only_what_the_audit_says_in_every_world() {
                             assert!(!moved, "{name}: another variant must not change");
                         }
                     }
-                    Some(Change::Redraws) if named_first => {}
+                    Some(Change::Redraws) if named_first => {
+                        // Drawn again exactly once, for the whole value.
+                        let at = if of_match { MATCH } else { scope };
+                        let was = state.redrawn.get(&(v.0, at, WHOLE)).copied();
+                        let now = sim.held.redrawn(*v, at, WHOLE);
+                        assert_eq!(now, was.unwrap_or(0) + 1, "{name}: drawn again");
+                    }
                     Some(Change::Derived) if named_any => followed |= moved,
                     _ => assert!(!moved, "{name}: must not change"),
                 }

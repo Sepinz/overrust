@@ -78,13 +78,17 @@ environment credit; assists; movement; buttons and abilities; bot
 names, preloading and respawning; what players see and hear; and the
 mode's scoring, the match time and scores. Three of the reasons say
 "not modelled": health and life, assists, and the mode's scoring and
-match time. These are not the audit's "not followed" class and are
-not recorded as `ignored:` in the ledger, because the world (or the
-scripted world, for the scores) runs these actions; recording them
-as ignored would say the simulator skipped state it keeps. What is not
-modelled is their effect on a held value: a held value read after one
-is still `oracle:<value>` in the ledger, and the match values hold
-until an action in the audit draws them again.
+match time. These are not the audit's "not followed" class. The
+health-and-life and assist actions are run by the world and not
+recorded as `ignored:`, since that would say the simulator skipped
+state it keeps. In the scoring group, the four score actions are run
+by the scripted world and recorded as ignored in the default and bot
+worlds (`SCRIPTED_ONLY` in the fidelity table, which the sweep
+checks); the match-time actions and the two scoring toggles are
+neither run nor recorded. What is not modelled in every case is the
+effect on a held value: a held value read after one is still
+`oracle:<value>` in the ledger, and the match values hold until an
+action in the audit draws them again.
 
 Derived, and drawn together (each an assumption where marked):
 
@@ -234,7 +238,7 @@ Review of ca98e36 (round 3):
 | Finding | Round 4 |
 |---|---|
 | H1: the audit tests called only the held state, so they checked the table against itself | every catalog action is classified, in the audit or in one reviewed group with its reason (a test fails on any other); the cross-invalidation test runs each action through `Sim::world_effects`, the path `exec` takes, in three worlds, and reads every held value of every player, each team and each player's existence before and after |
-| M2: `Move Player To Team` missing (a carrier moved to the flag's team kept the flag); scoring actions unlisted | `Move Player To Team` draws the flag again, and the carrier is of another team (tested over 48 seeds); the scoring, match time and score actions are a reviewed group (not modelled, not recorded as ignored: see round 5) |
+| M2: `Move Player To Team` missing (a carrier moved to the flag's team kept the flag); scoring actions unlisted | `Move Player To Team` draws the flag again, and the carrier is of another team (tested over 48 seeds); the scoring, match time and score actions are a reviewed group (not modelled; see round 5 for what is recorded as ignored) |
 | M3: match values changed every 312 ticks | a class of their own: held for the run until an action in the audit draws them again (tested) |
 | M4: `Clear Status` held only until the next slow draw; a lapsed `Set Status` was drawn again | `Clear Status` holds until set again; a status that ran its seconds is false (both tested past several slow draws) |
 | M5: trace every changed ending; "6 runs" in round 2 and "4 brawl runs" in round 3 | each ending is traced below, measured with a scratch observer (kept in the evidence). Round 2 counted three worlds of programs 0 and 1 (0 brawl, 1 brawl, 0 full; 6 runs); in round 3 program 0 full ended as in the base again, leaving two worlds (4 runs) |
@@ -252,12 +256,22 @@ Review of 6cfa5a3 (round 4):
 | 2: every player argument is player 1 | player arguments name players 1, 2 and 3 in turn; player 0 is never named, so it must be untouched, and a value set for one named player must not reach another |
 | 3: derived rows need only move something | each change of the held state must be allowed by a row and bounded: a death counts once, for the victim; an elimination and a final blow once each, for the killer; a hero change once, for the player named; a joined bot only for a player past the configured ones; counts never go down |
 | 4: `redrawn` read only at the whole value | every value is probed in two variants, and every draw count (per value, scope and variant) is compared: a draw again must be +1 for the whole value, never a variant |
-| 5: the "not modelled" groups are not recorded as ignored | reworded, not recorded: the world runs these actions (health and life, assists) or the scripted world keeps the scores, so `ignored:` would say the simulator skipped state it keeps; their reasons now say that a held value read after one is still `oracle:<value>` |
+| 5: the "not modelled" groups are not recorded as ignored | reworded, not recorded: the world runs the health-and-life and assist actions, so `ignored:` would say the simulator skipped state it keeps. Of the scoring group, the score actions are run by the scripted world and recorded as ignored in the other two (`SCRIPTED_ONLY`); the match-time actions and scoring toggles are neither run nor recorded (round 5's first wording said the scripted world kept them all; corrected after review). Each reason says that a held value read after one is still `oracle:<value>` |
 | 6: "at most 12 players" | wrong: the configuration allows 255 players; bots take slots only up to 12 per team. Corrected above |
 | 6: the planted-fault claim has no artifact | the faults are a script with its table in the evidence (below) |
 | 6: program 27's "random stream consumed by different paths" | read, not measured: a held read takes no random draw, so the divergence is control flow before the draw; the first differing branch was not traced. Reworded here and in the design section |
 | 7: `Max Health Of Type` with a fractional maximum can miss `==` | the sum may differ by a rounding step, far inside the band of `==`; tested for fractional maximums |
 | 7: the held keys grow with numeric variant arguments | recorded under limitations: one entry per value, player and variant, bounded by the action and work limits |
+
+Review of 6fc2da4 (round 5, first commit):
+
+| Finding | Round 5 |
+|---|---|
+| HIGH: the sweep no longer required a draw again (the old `redrawn == 1` was dropped; the snapshot rule only allowed one) | each probe of a value a row draws again must find it drawn again exactly once more, for the whole value; the planted fault "a redraw is skipped" fails it |
+| MEDIUM: the scoring group's reason was wrong for two worlds | the score actions are recorded as ignored in the default and bot worlds (`SCRIPTED_ONLY`); the match-time actions and scoring toggles are neither run nor recorded. The reason, `docs/fidelity.md` and this note say so |
+| LOW: no row reaches the per-player branch of a draw again | removed; a test requires every row that draws again to be of a match value. The planted fault on that branch (the one fault that passed) went with it |
+| LOW: final blows moved without a derived row | a kill must have derived rows for eliminations and final blows |
+| LOW: the order the fractional test adds the parts | the simulator never adds them; a program may in any order, so all six orders are checked |
 
 Planted faults (`plant/plant.py` in the evidence; `plant/faults.tsv` has
 each changed line in full). Each is one line changed in the simulator;
@@ -269,7 +283,7 @@ the held tests are run and the failing ones recorded:
 | set max ammo clobbers the next player | `held.rs` | `every_action_moves_only_what_the_audit_says_in_every_world`, `set_values_are_exact_for_the_player_and_variant` |
 | a death counted twice | `world.rs` | `a_bots_death_is_counted`, `counts_follow_the_worlds_deaths_and_stay_whole`, `every_action_moves_only_what_the_audit_says_in_every_world` |
 | a set draws another variant again | `held.rs` | `every_action_moves_only_what_the_audit_says_in_every_world` |
-| a redraw also draws a variant again | `held.rs` | none: no audit row draws a per-player value again (every `Redraws` row is of a match value), so no action reaches this line. Not caught; the same fault on the match branch, next row, is |
+| a redraw is skipped | `held.rs` | `a_team_move_draws_the_flags_again_and_carriers_stay_apart`, `every_action_moves_only_what_the_audit_says_in_every_world`, `the_match_holds_until_an_action_changes_it` |
 | a match redraw also draws a variant again | `held.rs` | `every_action_moves_only_what_the_audit_says_in_every_world` |
 | damage draws a third players statistics | `script.rs` | `damage_draws_statistics_and_nothing_else`, `every_action_moves_only_what_the_audit_says_in_every_world` |
 | a kill credits another player | `held.rs` | `a_dead_or_new_player_is_counted`, `a_death_counts_for_the_victim_and_the_killer_only`, `counts_follow_the_worlds_deaths_and_stay_whole`, `every_action_moves_only_what_the_audit_says_in_every_world` |
@@ -379,14 +393,19 @@ behave differently.
 
 ## Checks
 
-Round 5 changes tests, test-only helpers (`Held::snapshot`) and the
-reasons of three reviewed groups; no simulator path. On the round-5
-code (`qual5` in the evidence): `cargo fmt --check` and clippy clean;
-`cargo test --workspace --release` 87 suites ok (974 tests); the
-Python checks ok (73 and 5 tests, `gen.py --check`); `docs/fidelity.md`
-blessed (the three reasons change, nothing else); the planted faults as
-in the table above; corpus fingerprints against the round-4 head:
-identical in all 793 runs. With no simulator change there is no new speed A/B.
+Round 5 changes tests, test-only helpers (`Held::snapshot`), the
+reasons of three reviewed groups, and removes from `Held::action` a
+branch no audit row reaches (a per-player draw again); no other
+simulator path. On 6fc2da4 (`qual5` in the evidence) and on the final
+code (`qual5b`): `cargo fmt --check` and clippy clean; `cargo test
+--workspace --release` 87 suites ok (974 tests, then 975); the Python
+checks ok (73 and 5 tests, `gen.py --check`); `docs/fidelity.md`
+blessed (only the three reasons change); the planted faults as in the
+table above; corpus fingerprints against the round-4 head (`so-fix9`,
+`so-fix10` against `so-fix8`): identical in all 793 runs. The removed
+branch was never taken, so there is no new speed A/B (one corpus pass:
+20.66 s, 18.63 ns a value, against 20.75 s for 6fc2da4; single passes,
+not a comparison).
 
 Round 4: on f40783f (`qual-f40783f` in the evidence), on the speed fix and on
 the rebased head (`qual-rebased`):
@@ -425,10 +444,12 @@ held value; the hot-path code differs from round 3's only as above).
 ## Evidence
 
 Round 5: `C:\OverRust-durable\evidence\s2-held-sweep` (with
-`SHA256SUMS`): the planted-fault script and its tables (`plant/`;
-`faults1.tsv` is the first run, before the fault on the match branch
-was added; `faults.tsv` the run on the final code), the qualification
-logs (`qual5/`), the corpus table `so-fix9` and this note.
+`SHA256SUMS`): the planted-fault script and its tables (`plant/`:
+`faults1.tsv` and `faults2.tsv` are the runs on 6fc2da4, before and
+after the fault on the match branch was added, with `plant-r5a.py`,
+the script as it was; `faults.tsv` is the run on the final code), the
+qualification logs (`qual5/` for 6fc2da4, `qual5b/` for the final
+code), the corpus tables and this note.
 
 Round 4: `C:\OverRust-durable\evidence\s2-stable-oracle-r4` (with
 `SHA256SUMS`): the corpus tables (`so-base`, `so-fix5`, `so-fix6`,

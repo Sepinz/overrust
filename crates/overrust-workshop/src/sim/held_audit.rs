@@ -439,7 +439,7 @@ pub(crate) const REVIEWED: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "the mode's own scoring, the match time and scores: in game they change the match's state only through play (a capture, time running out, a score limit), which the simulator does not model; the match's state holds until an action changes the match (not modelled; not recorded as ignored, since the scripted world keeps the scores, and a match value read is still `oracle:<value>`)",
+        "the mode's own scoring, the match time and scores: in game they change the match's state only through play (a capture, time running out, a score limit), which the simulator does not model; the match's state holds until an action changes the match (not modelled. The score actions are run by the scripted world and recorded as ignored in the others (`SCRIPTED_ONLY`); the match-time and scoring toggles are neither run nor recorded. In every world a match value read afterwards is still `oracle:<value>`)",
         &[
             "disable_built_in_game_mode_scoring",
             "enable_built_in_game_mode_scoring",
