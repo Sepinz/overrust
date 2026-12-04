@@ -102,8 +102,8 @@ measurement (`sim/oracle.rs`): *static* for the run, *per hero* (of
 the hero each player argument plays), *slow* (drawn again about
 every 5 seconds) or *per tick*. A value given a player where it
 expects a position is drawn per tick. A list stand-in holds heroes
-(every hero; the role lists split them in three) or 1 to 8 opaque
-elements.
+(every hero; the role lists split them in three), some of the
+players, or 1 to 8 opaque elements.
 
 * Static: `Direction From Angles`, `Horizontal Angle From Direction`, `Vertical Angle From Direction`, `Nearest Walkable Position`, `Number of Slots`, `Allowed Heroes`, `Input Binding String`, `Hero Icon String`, `Ability Icon String`, `Icon String`, `All Heroes`, `All Tank Heroes`, `All Damage Heroes`, `All Support Heroes`, `Current Map`, `Current Game Mode`, `Spawn Points`.
 * Per hero: `Max Health of Type`, `Max Ammo`.

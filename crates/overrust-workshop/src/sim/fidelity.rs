@@ -614,8 +614,8 @@ pub fn reference() -> String {
         "the hero each player argument plays), *slow* (drawn again about",
         "every 5 seconds) or *per tick*. A value given a player where it",
         "expects a position is drawn per tick. A list stand-in holds heroes",
-        "(every hero; the role lists split them in three) or 1 to 8 opaque",
-        "elements.",
+        "(every hero; the role lists split them in three), some of the",
+        "players, or 1 to 8 opaque elements.",
         "",
     ];
     const IGNORED_HEAD: &[&str] = &[

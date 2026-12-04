@@ -26,7 +26,8 @@ source, and value and action coverage: `values_cov.tsv`,
   Some of them are pure functions the simulator could compute exactly
   (angles, `Closest Player To`, `Players Within Radius`). Lists from the
   oracle collapse to one opaque element. (Since then S2 computes five of
-  them: see its "Done so far".)
+  them, and the stand-ins hold and keep a list's shape: see its "Done so
+  far".)
 * **Actions:** 92 of 226 change simulated state. 132 are recorded as
   observable effects and change nothing. These include every movement,
   status, modifier and match-state action.
@@ -155,9 +156,11 @@ pre-package outcome, byte for byte.
   (hero stats), *slow*, or *per-tick* (facing, velocity, ray casts). The
   class is unknown-status data in the registry, so a test can no longer
   pass by a lucky draw on `Current Map`. Nor should a stand-in change with
-  the last bits of its arguments (the f32 audit below).
+  the last bits of its arguments (the f32 audit below). (Done 2026-12-04:
+  see "Done so far (p2s/stable-oracle)" below.)
 * **Oracle lists keep their length.** A list-valued oracle returns a list
-  of opaque elements, so `Count Of` and loops behave like lists.
+  of opaque elements, so `Count Of` and loops behave like lists. (Done
+  with stable oracle values.)
 * Rows for behaviour sitting 1 (below): `verify/numerics.ow` (N1 to
   N13, one row per numeric ledger entry still Unknown: modulo by a
   negative number, `0 ^ 0`, trig domain, overflow, subnormals, `!=`,
@@ -247,6 +250,53 @@ Done so far (p2s/f32-audit, 2026-12-04, the f32 audit):
   inside these values, and the finding goes to **stable oracle values**
   above: an oracle value should not change with its arguments' last
   bits.
+
+Done so far (p2s/stable-oracle, 2026-12-04, stable oracle values and
+oracle lists):
+
+* **Each oracle value has a class** (`sim/oracle.rs`, listed in
+  `docs/fidelity.md`), the simulator's reading of what the value is, not
+  a measurement: *static* for the run (17: the map, the mode, slot
+  counts, hero lists, icons, the angle values of a direction, `Nearest
+  Walkable Position`, `Spawn Points`), *per hero* (2: `Max Health Of
+  Type`, `Max Ammo`, of the hero each player argument plays; the design
+  said per life, but nothing in the simulator marks a life), *slow* (30:
+  statistics, the match's phase, objectives, flags, statuses, `Weapon`,
+  `Entity Exists`; drawn again every 312 ticks, about 5 seconds, each
+  value at its own phase) or *per tick* (60: where players are, look and
+  move, what they press and use, health, ammo, charge, time, load), as
+  before. A test checks that every oracle value has a class. The class
+  is not a ledger entry: the value stays `oracle:<value>`, unknown, as
+  before. A value given a player where it expects a position is drawn
+  per tick whatever its class (the hash sees the player, not where the
+  player stands). For on-change conditions a static value with no
+  position argument is stable, a per-hero one changes with events (a
+  hero change), the rest stay volatile.
+* **The hash** no longer takes the tick or the event player for static,
+  per-hero and slow values, and takes numbers to 15 bits of mantissa (32
+  bits less 8), so a stand-in no longer changes with an argument's last
+  bits; a coarser hash still splits at its bucket edges.
+* **Lists.** `All Heroes` and `Allowed Heroes` hold every hero; the
+  three role lists split every hero into three, fixed for the run by the
+  seed (which hero has which role is not known to the simulator); a list
+  of players is a subset of the players, as before; other list values
+  hold 1 to 8 opaque elements.
+* **Measured on the corpus** (793 runs, 5 repetitions, evidence
+  s2-stable-oracle): 572 runs in 72 of 100 programs end with another
+  fingerprint, 476 runs in 61 programs change what runs, 28 end
+  differently and none at another tick; simulated work is 1.6% higher.
+  The changed endings were traced (a scratch test printing where each
+  run stopped): programs 11 and 15 (the same program) loop on `Wait
+  Until(Is Game In Progress)` and `Wait Until(Is Between Rounds)`, which
+  spins when both hold; a held `Is Between Rounds` drawn true spins from
+  tick 0 where the per-tick draw first did at tick 1 or 4 (and in the
+  full and brawl worlds, by the draw, later than before). Programs 0 and
+  1 overran their tick budget at tick 281 in brawl in a Doomfist rule
+  whose condition and loops read `Max Health Of Type`, then a fresh draw
+  each tick; held per hero, they run to the end. In game the two match
+  values never hold together and a hero's maximum does not change by
+  itself; a stand-in knows neither, so these are outcomes of stand-ins,
+  not findings.
 
 ### S3. Rule scheduling and condition evaluation
 
