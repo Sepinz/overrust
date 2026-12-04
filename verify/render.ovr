@@ -39,7 +39,19 @@ fn row(order: Number, label: String, value: String) {
         visible_to: all_players(),
         header: label,
         subheader: value,
-        location: if order < 10 { HudLocation::Left } else { HudLocation::Right },
+        location: HudLocation::Left,
+        sort_order: order,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+}
+
+fn row_right(order: Number, label: String, value: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: label,
+        subheader: value,
+        location: HudLocation::Right,
         sort_order: order,
         header_color: Color::White,
         subheader_color: Color::Yellow,
@@ -68,14 +80,14 @@ rule "Values" {
     row(7, "V7 Count Of 7, of an empty array, of Null", format!("<{}> <{}> <{}>", count_of(seven as Any), count_of(empty), count_of(null as Any)));
     row(8, "V8 0, 7, Null == Empty Array; 0 != Null", format!("<{}> <{}> <{}> <{}>", (seven * 0) as Any == empty as Any, seven as Any == empty as Any, null as Any == empty as Any, (seven * 0) as Any != null as Any));
     row(9, "V9 Or(3, 0), Or(0, 5), And(True, 5), And(False, 5)", format!("<{}> <{}> <{}> <{}>", or(count_of(three) as Any, (0 * one) as Any) as Any, or(count_of(empty) as Any, (5 * one) as Any) as Any, and((seven > 1) as Any, (5 * one) as Any) as Any, and((seven < 1) as Any, (5 * one) as Any) as Any));
-    row(10, "V10 First Of an empty array, of 7, of Null", format!("<{}> <{}> <{}>", first_of(empty) as Any, first_of(seven as Any) as Any, first_of(null as Any) as Any));
-    row(11, "V11 {1, 2, 3}[7], 7[0], {1, 2, 3}[True]", format!("<{}> <{}> <{}>", value_in_array(three, 7 * one), value_in_array(seven as Any, 0 * one) as Any, value_in_array(three, (seven > 1) as Any)));
-    row(12, "V12 If-Then-Else on 3, on First Of {}", format!("<{}> <{}>", if_then_else(count_of(three) as Any as Bool, "yes", "no"), if_then_else(first_of(empty) as Any as Bool, "yes", "no")));
+    row_right(10, "V10 First Of an empty array, of 7, of Null", format!("<{}> <{}> <{}>", first_of(empty) as Any, first_of(seven as Any) as Any, first_of(null as Any) as Any));
+    row_right(11, "V11 {1, 2, 3}[7], 7[0], {1, 2, 3}[True]", format!("<{}> <{}> <{}>", value_in_array(three, 7 * one), value_in_array(seven as Any, 0 * one) as Any, value_in_array(three, (seven > 1) as Any)));
+    row_right(12, "V12 If-Then-Else on 3, on First Of {}", format!("<{}> <{}>", if_then_else(count_of(three) as Any as Bool, "yes", "no"), if_then_else(first_of(empty) as Any as Bool, "yes", "no")));
     // Strings.
-    row(13, "V13 Split a(0.00, 1.00, 0.00)b on First Of(Up): count, [0], [1]", format!("<{}> <{}> <{}>", count_of(string_split("a(0.00, 1.00, 0.00)b", first_of(up() as Any) as Any as String)), value_in_array(string_split("a(0.00, 1.00, 0.00)b", first_of(up() as Any) as Any as String), 0 * one), value_in_array(string_split("a(0.00, 1.00, 0.00)b", first_of(up() as Any) as Any as String), one)));
-    row(14, "V14 Split x0y0z on First Of(Null), on {}: counts", format!("<{}> <{}>", count_of(string_split("x0y0z", first_of(null as Any) as Any as String)), count_of(string_split("x0y0z", empty as Any as String))));
-    row(15, "V15 Replace in a, b, c; Slice abcdef (-2, 4) (2, 0) (2, -1) (9, 2)", format!("<{}> <{}> <{}> <{}> <{}>", string_replace("a, b, c", ", c", empty as Any as String), string_slice("abcdef", -2 * one, 4), string_slice("abcdef", 2 * one, 0), string_slice("abcdef", 2 * one, 0 - one), string_slice("abcdef", 9 * one, 2)));
-    row(16, "V16 Six nested Custom Strings", format!("<{}>", format!("{}, {}, {}", one, 2 * one, format!("{}, {}, {}", 3 * one, 4 * one, format!("{}, {}, {}", 5 * one, 6 * one, format!("{}, {}, {}", 7 * one, 8 * one, format!("{}, {}, {}", 9 * one, 10 * one, format!("{}, {}, {}", 11 * one, 12 * one, 13 * one))))))));
+    row_right(13, "V13 Split a(0.00, 1.00, 0.00)b on First Of(Up): count, [0], [1]", format!("<{}> <{}> <{}>", count_of(string_split("a(0.00, 1.00, 0.00)b", first_of(up() as Any) as Any as String)), value_in_array(string_split("a(0.00, 1.00, 0.00)b", first_of(up() as Any) as Any as String), 0 * one), value_in_array(string_split("a(0.00, 1.00, 0.00)b", first_of(up() as Any) as Any as String), one)));
+    row_right(14, "V14 Split x0y0z on First Of(Null), on {}: counts", format!("<{}> <{}>", count_of(string_split("x0y0z", first_of(null as Any) as Any as String)), count_of(string_split("x0y0z", empty as Any as String))));
+    row_right(15, "V15 Replace in a, b, c; Slice abcdef (-2, 4) (2, 0) (2, -1) (9, 2)", format!("<{}> <{}> <{}> <{}> <{}>", string_replace("a, b, c", ", c", empty as Any as String), string_slice("abcdef", -2 * one, 4), string_slice("abcdef", 2 * one, 0), string_slice("abcdef", 2 * one, 0 - one), string_slice("abcdef", 9 * one, 2)));
+    row_right(16, "V16 Six nested Custom Strings", format!("<{}>", format!("{}, {}, {}", one, 2 * one, format!("{}, {}, {}", 3 * one, 4 * one, format!("{}, {}, {}", 5 * one, 6 * one, format!("{}, {}, {}", 7 * one, 8 * one, format!("{}, {}, {}", 9 * one, 10 * one, format!("{}, {}, {}", 11 * one, 12 * one, 13 * one))))))));
 }
 
 rule "Bindings" on each_player(team: All, player: All) {
