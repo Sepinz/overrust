@@ -718,6 +718,7 @@ impl<'a> Lowerer<'a> {
         let n = self.name(name.sym).to_string();
         match n.as_str() {
             "format" => (self.format_macro(args, span), Type::STRING),
+            "tr" => (self.tr_macro(args, span), Type::STRING),
             "element_count" => {
                 if !args.is_empty() {
                     self.err("E0422", "`element_count!` takes no arguments", span);
@@ -731,7 +732,7 @@ impl<'a> Lowerer<'a> {
             }
             _ => {
                 self.err("E0421", format!("unknown macro `{n}!`"), name.span)
-                    .with_help("available macros: `format!`, `element_count!`");
+                    .with_help("available macros: `format!`, `tr!`, `element_count!`");
                 (self.b.null(), Type::ERROR)
             }
         }

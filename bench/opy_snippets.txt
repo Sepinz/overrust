@@ -919,7 +919,7 @@ createCasedProgressBarIwt(getAllPlayers(), "Hello", vect(0, 0, 0), 2)
 ## helper getOppositeTeam as a member @player
 x = getOppositeTeam(eventPlayer.getTeam())
 
-## translations !reject @raw
+## translations !differs @raw
 #!translations en fr
 rule "r":
     bigMessage(getAllPlayers(), t"Hello")

@@ -15,6 +15,7 @@ mod expr;
 mod jumps;
 mod settings;
 mod tags;
+mod translations;
 
 use super::ast::{self, Annotation, E, Item, MacroBody, S, SettingsBody};
 use super::names::{Names, names};
@@ -70,6 +71,10 @@ pub struct Lower<'a> {
     rule_conds: Vec<ast::Expr>,
     /// `#!setupTags` is on.
     setup_tags: bool,
+    /// `#!translations` was given: translated strings are accepted.
+    translating: bool,
+    /// The table they are written with, when its language is listed.
+    translation: Option<&'a crate::po::Translation>,
     /// `HudPosition.ACTUALLY_LEFT` was read in the current statement: a
     /// HUD it positions gets OverPy's padding (see `push_action`).
     actually_left: bool,
@@ -89,12 +94,17 @@ pub(crate) fn default_index(name: &str) -> Option<u16> {
 }
 
 /// Compiles the items of an OverPy program.
-pub fn lower(
+pub fn lower<'a>(
     items: &[Item],
     options: &PreOptions,
+    translation: Option<&'a crate::po::Translation>,
     sm: &SourceMap,
-    diags: &mut Diagnostics,
+    diags: &'a mut Diagnostics,
 ) -> Program {
+    let translation = options
+        .translations
+        .as_ref()
+        .and_then(|(langs, span)| translations::choose(langs, *span, translation, diags));
     let mut l = Lower {
         b: Builder::new(),
         diags,
@@ -115,6 +125,8 @@ pub fn lower(
         in_loop: 0,
         rule_conds: Vec::new(),
         setup_tags: options.setup_tags,
+        translating: options.translations.is_some(),
+        translation,
         actually_left: false,
     };
     let _ = sm;

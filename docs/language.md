@@ -144,6 +144,13 @@ counter, and it keeps its last value after the loop.
   Bare variant names work where a literal is expected.
 * Strings: `"text"`, `"a" + b + "c"`, `format!("{} has {kills} kills", p)`.
   Escapes: `\n \t \r \\ \" \0`, and `\u{2764}` for any Unicode character.
+* `tr!("Hello, {}!", p)` is `format!` with the text translated:
+  `--translation fr.po` writes the program with the translations of a
+  gettext file (`msgid` the text, `msgstr` its translation, which shows
+  the same arguments, in any order: `{1} … {0}`). Without a table, or
+  for a text the table lacks (W0436), the text is written as it is.
+  One build is in one language; showing each player their own waits for
+  an in-game probe.
 * `element_count!()` is the element count of the compiled program (a
   number), handy for on-screen diagnostics.
   Long strings and strings with more than 3 arguments are split into nested

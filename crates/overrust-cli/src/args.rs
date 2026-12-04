@@ -511,6 +511,12 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 opts.emit.lang = Some(workshop_language(&v)?);
                 only.push(("--workshop-language", &[Command::Compile]));
             }
+            "--translation" => {
+                let v = it
+                    .next()
+                    .ok_or("`--translation` needs a gettext file (.po)")?;
+                opts.translation = Some(translation(&v)?);
+            }
             "--portable" => {
                 opts.portable = true;
                 opts.emit.portable = true;
@@ -630,6 +636,19 @@ fn seconds_arg(v: &str) -> Result<f64, String> {
         ));
     }
     Ok(n)
+}
+
+/// The table of `--translation FILE.po`, kept for the whole run. Its
+/// language is the header's `Language:`, else the file's name.
+fn translation(v: &str) -> Result<&'static overrust_compiler::po::Translation, String> {
+    let text = std::fs::read_to_string(v).map_err(|e| format!("{v}: {e}"))?;
+    let stem = std::path::Path::new(v)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(v);
+    let t =
+        overrust_compiler::po::Translation::parse(&text, stem).map_err(|e| format!("{v}: {e}"))?;
+    Ok(Box::leak(Box::new(t)))
 }
 
 /// A language for `--workshop-language`: a built-in code (`en-US`) or a

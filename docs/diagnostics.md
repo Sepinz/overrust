@@ -93,8 +93,8 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0420 | no field `…` on type `…` |
 | E0421 | unknown macro `…!` |
 | E0422 | `element_count!` takes no arguments |
-| E0430 | `format!` requires a format string |
-| E0431 | the first argument of `format!` must be a string literal |
+| E0430 | `format!` (or `tr!`) requires a format string |
+| E0431 | the first argument of `format!` (or `tr!`) must be a string literal |
 | E0432 | unclosed `{` in format string |
 | E0433 | format string uses argument … (counting from 1), but only … given. Once per string |
 | E0434 | unmatched `}` in format string |
@@ -244,10 +244,11 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0970 | `__script__`: OverRust does not run scripts |
 | E0971 | an OverPy debugging helper (`print`, `debug`, `arrayToString`, `buttonToString`) that OverRust does not provide; the message says what to write instead |
 | E0972 | a workshop setting's default is not a literal (OverPy refuses it too) |
-| E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` (runs JavaScript on the output), `#!translations`, `#!translateWithPlayerVar`, translated strings (`_("...")`, `t"..."`) |
+| E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` (runs JavaScript on the output), `#!translateWithPlayerVar` (a language per player), a translated string (`_("...")`, `t"..."`) without `#!translations` (OverPy refuses it too), `_` of a value that is not a string literal or a macro that is one (translated at run time) |
 | E0974 | a lobby settings value OverRust cannot work out when compiling, a value of the wrong kind, a second `settings` block, or a settings file that cannot be read |
 | E0975 | a string prefix on a later string of joined literals (`"a" w"b"`): prefixes go on the first one and apply to all, as in OverPy |
 | E0976 | a `#!define` or `enum` declared twice without `#!allowMacroRedeclaration`, or a `macro` declared twice (OverPy refuses both) |
+| E0978 | `#!translations` lists no language |
 | E0977 | `spacesForString`, `spacesForLength`, `strVisualLength` or `createCasedProgressBarIwt`: they need the widths of the game font's characters, which OverRust does not have |
 | W0901 | extensions without a `settings` block: they are not written (OverPy leaves them out too) |
 | W0902 | no longer reported (lobby settings are translated since 0.6) |
@@ -263,6 +264,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0912 | a lobby setting, value, map, hero or extension OverRust's table of OverPy settings lacks: written as given |
 | W0913 | a value before `not` with no operator between them: ignored, as OverPy ignores it |
 | W0914 | a HUD with no text (each text null or `""`): left out, as OverPy leaves it out |
+| W0915 | `#!translations`: the translated strings are written in one language, the first listed or the `--translation` table's when `#!translations` lists it; OverPy shows each player their own language |
 
 ## Warnings
 
@@ -279,6 +281,8 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
 | W0110 | a recursive subroutine that waits and saves values on the stack is called from more than one rule: their saved values interleave |
 | W0119 | too many warnings; stopped reporting after 1000 |
+| W0436 | `--translation`: the table has no translation of a `tr!` text (or of an OverPy translated string): written untranslated |
+| W0437 | `--translation`: the table's translation of a text shows other arguments (`{}`, `{n}`, `{name}`) than the text: written untranslated |
 
 ## Static analysis
 

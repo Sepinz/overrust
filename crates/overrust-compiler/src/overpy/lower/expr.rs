@@ -19,7 +19,10 @@ impl Lower<'_> {
             } => self.string(prefix, text, fargs, e.span),
             E::Name(n) => self.name(n, e.span),
             E::Member(obj, name) => self.member(obj, name, e.span),
-            E::Call(callee, args) => self.call_value(callee, args, e.span),
+            E::Call(callee, args) => match self.underscore_string(e) {
+                Some(u) => self.string(&u.prefix, &u.text, &u.fargs, e.span),
+                None => self.call_value(callee, args, e.span),
+            },
             E::Index(a, i) => {
                 if let E::Dict(entries) = &a.k {
                     return self.dict_lookup(entries, i);
@@ -495,10 +498,16 @@ impl Lower<'_> {
     /// letter, `w` widens every character (in that order, as OverPy does);
     /// `p` and `f` leave the text as it is.
     pub(super) fn prefixed_text(&mut self, prefix: &str, text: &str, span: Span) -> String {
+        // `t` first: the other prefixes apply to the translation.
+        let translated;
+        let text = if prefix.contains('t') {
+            translated = self.translated(text, span);
+            translated.as_str()
+        } else {
+            text
+        };
         for p in prefix.chars() {
-            if p == 't' {
-                self.err("E0973", super::call::TRANSLATION, span);
-            } else if !matches!(p, 'f' | 'w' | 'b' | 'p' | 'c') {
+            if !matches!(p, 'f' | 'w' | 'b' | 'p' | 'c' | 't') {
                 self.warn(
                     "W0906",
                     format!(
