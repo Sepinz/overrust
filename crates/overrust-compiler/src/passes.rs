@@ -29,7 +29,7 @@ pub const PASSES: &[Pass] = &[
     },
     Pass {
         name: "long-strings",
-        what: "fills custom strings to the documented 128 characters (not 125), moving a nested string back into its parent where the result keeps to 128 characters and 3 fields, as OverPy writes them (A15)",
+        what: "fills custom strings to the documented 128 characters (not 125), moving a nested string back into its parent where the result keeps to 128 characters and 3 fields, as OverPy writes them (A15); it runs at the end of `fold`, so `--no-opt=fold` stops it too",
     },
     Pass {
         name: "inline-locals",
