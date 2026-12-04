@@ -715,7 +715,7 @@ action respawn "Respawn" (player: Players = Event Player)
 action set_player_health "Set Player Health" (player: Players = Event Player, amount: Number = 0)
 action set_max_health "Set Max Health" (player: Players = Event Player, health_percent: Number = 100)   # UNVERIFIED: percent default
 action add_health_pool_to_player "Add Health Pool To Player" (player: Players = Event Player, health_type: @HealthType = Armor, max_health: Number = 100, recoverable: Bool = True, reevaluation: Bool = True)
-action remove_health_pool_from_player "Remove Health Pool From Player" (health_pool_id: Any = Last Created Health Pool)
+action remove_health_pool_from_player "Remove Health Pool From Player" (health_pool_id: HealthPoolId = Last Created Health Pool)
 action remove_all_health_pools_from_player "Remove All Health Pools From Player" (player: Players = Event Player)
 action set_status "Set Status" (player: Players = Event Player, assister: Player = Null, status: @Status = Hacked, duration: Number = 0)
 action clear_status "Clear Status" (player: Players = Event Player, status: @Status = Hacked)

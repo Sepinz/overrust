@@ -225,6 +225,11 @@ pub fn builtin_type(name: &str) -> Option<Type> {
         "GameMode" => Base::GameMode,
         "EntityId" => Base::Handle(BaseTy::EntityId),
         "TextId" => Base::Handle(BaseTy::TextId),
+        "DamageModId" => Base::Handle(BaseTy::DamageModId),
+        "HealModId" => Base::Handle(BaseTy::HealModId),
+        "DamageOverTimeId" | "DotId" => Base::Handle(BaseTy::DamageOverTimeId),
+        "HealOverTimeId" | "HotId" => Base::Handle(BaseTy::HealOverTimeId),
+        "HealthPoolId" => Base::Handle(BaseTy::HealthPoolId),
         _ => return None,
     }))
 }

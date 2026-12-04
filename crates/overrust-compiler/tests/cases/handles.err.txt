@@ -1,0 +1,64 @@
+error[E0451]: mismatched types for argument `health_pool_id` of `remove_health_pool_from_player`: expected `HealthPoolId`, found `EntityId`
+ --> handles.err.ovr:6:36
+  |
+6 |     remove_health_pool_from_player(last_created_entity());
+  |                                    ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0451]: mismatched types for argument `health_pool_id` of `remove_health_pool_from_player`: expected `HealthPoolId`, found `Number`
+ --> handles.err.ovr:7:36
+  |
+7 |     remove_health_pool_from_player(3);
+  |                                    ^
+
+error[E0313]: mismatched types: expected `HealthPoolId`, found `TextId`
+ --> handles.err.ovr:8:12
+  |
+8 |     pool = last_text_id();
+  |            ^^^^^^^^^^^^^^
+
+error[E0451]: mismatched types for argument `damage_over_time_id` of `stop_damage_over_time`: expected `DamageOverTimeId`, found `HealOverTimeId`
+ --> handles.err.ovr:9:27
+  |
+9 |     stop_damage_over_time(last_heal_over_time_id());
+  |                           ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0313]: mismatched types: expected `DamageOverTimeId`, found `HealOverTimeId`
+  --> handles.err.ovr:10:11
+   |
+10 |     dot = hot;
+   |           ^^^
+
+error[E0416]: cannot compare `HealthPoolId` with `EntityId`
+  --> handles.err.ovr:11:16
+   |
+11 |     let same = pool == last_created_entity();
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0418]: cannot apply `+` to `HealthPoolId` and `Number`
+  --> handles.err.ovr:12:13
+   |
+12 |     let n = pool + 1;
+   |             ^^^^^^^^
+
+error[E0451]: mismatched types for argument `entity` of `destroy_effect`: expected `EntityId`, found `HealthPoolId`
+  --> handles.err.ovr:13:20
+   |
+13 |     destroy_effect(last_created_health_pool());
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning[W0108]: unused variable `same`
+  --> handles.err.ovr:11:9
+   |
+11 |     let same = pool == last_created_entity();
+   |         ^^^^
+   |
+   = help: it is never read; remove it, or name it `_same` if that is deliberate
+
+warning[W0108]: unused variable `n`
+  --> handles.err.ovr:12:9
+   |
+12 |     let n = pool + 1;
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_n` if that is deliberate
+

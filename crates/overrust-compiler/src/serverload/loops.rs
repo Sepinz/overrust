@@ -936,6 +936,7 @@ impl Kinds {
                                     | BaseTy::HealModId
                                     | BaseTy::HealOverTimeId
                                     | BaseTy::DamageOverTimeId
+                                    | BaseTy::HealthPoolId
                             )
                     }
                 }
