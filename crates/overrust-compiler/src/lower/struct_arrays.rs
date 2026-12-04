@@ -11,8 +11,13 @@
 //!   selection of indices, held in a temporary where the context allows
 //!   statements. Each column of the result is `Mapped Array(selection,
 //!   Value In Array(column, Current Array Element))`.
-//! * An element result (`first`, `last`, `random`) is one index `k`, with
-//!   each field read as `Value In Array(column, k)`.
+//! * An element result (`first`, `last`, `random`, `find`, `min_by`,
+//!   `max_by`) is one index `k`, with each field read as
+//!   `Value In Array(column, k)`. When there is none (an empty array, or
+//!   nothing matches), `k` is one past the end, where every field reads 0.
+//!   Of several elements with the least or greatest key, `min_by` and
+//!   `max_by` give the one the game's sort puts first or last; how it
+//!   orders ties is not checked.
 //! * `any`, `all`, `contains`, `index_of` and `map` (to a scalar) give
 //!   ordinary values.
 //!
@@ -31,7 +36,7 @@ use overrust_workshop::{Expr, ExprId};
 /// The methods [`Lowerer::struct_array_method`] hands to this module.
 pub(crate) const METHODS: &[&str] = &[
     "filter", "sort_by", "shuffled", "slice", "first", "last", "random", "any", "all", "contains",
-    "index_of", "map",
+    "index_of", "map", "find", "min_by", "max_by",
 ];
 
 /// The columns of an array of structs: one array value and its type per
@@ -118,6 +123,24 @@ impl Lowerer<'_> {
                         Val::A(c.at.elem(), leaves)
                     }
                 })
+            }
+            "find" | "min_by" | "max_by" => {
+                let sel = if m == "find" {
+                    let (p, _) = self.struct_closure(args[0].value, &c, Some(Type::BOOL));
+                    self.b.value(self.sp.filtered_array, &[idx, p])
+                } else {
+                    let (k, _) = self.struct_closure(args[0].value, &c, Some(Type::NUMBER));
+                    self.b.value(self.sp.sorted_array, &[idx, k])
+                };
+                let sel = self.snapshot(sel, Type::NUMBER.array());
+                let of = if m == "max_by" {
+                    self.sp.last_of
+                } else {
+                    self.sp.first_of
+                };
+                let k = self.b.value(of, &[sel]);
+                let k = self.or_past_end(&c, sel, k);
+                Some(self.element(&c, k))
             }
             "random" => {
                 let mut k = self.b.value(self.sp.random_value_in_array, &[idx]);

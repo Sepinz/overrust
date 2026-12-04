@@ -125,6 +125,18 @@ lowering of places, calls and slots.
    `sorted`, `sort_by`, `shuffled`, `slice`, `any`, `all`, `contains`,
    `index_of`, `first`, `last`, `random`, `map` to a scalar, and the new
    `find`, `min_by`, `max_by` and `sum` (also for plain arrays).
+
+   _Status (2026-12-04):_ done except `sum`
+   (`docs/qualification/phase2-A4.md` and
+   `docs/qualification/phase2-A4-picks.md`). `find`, `min_by` and
+   `max_by` give what `first()` gives when there is no element (0, every
+   field 0), not an `Option`: `first()` has no `Option` either, and
+   package B should change them together if it adds one. Which element of
+   several with the same least or greatest key `min_by` and `max_by` give
+   depends on how the game's sort orders ties, which is not checked.
+   `sum` has no Workshop element; it needs a loop or a fold over
+   `Mapped Array`, and is left for later. The in-game check is row 2d of
+   the sitting (`verify/struct-arrays.ow`).
 5. **Packed structs (opt-in).** `#[packed]` on a struct, and
    `--experimental packed-structs` for every struct: the fields of a
    global, player or local struct live in one array variable. Copy and

@@ -24,6 +24,13 @@ rule "Not a closure" {
     hit = ps.any(hit);
 }
 
+rule "Picks take one closure" {
+    let a = ps.find();
+    let b = ps.min_by(|p| p.x, 2);
+    let c = qs.max_by();
+    let d = qs.find(|q| q > 0, 1);
+}
+
 rule "Unsupported" {
     let s = ps.sorted();
 }

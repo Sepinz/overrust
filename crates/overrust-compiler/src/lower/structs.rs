@@ -568,7 +568,9 @@ impl<'a> Lowerer<'a> {
                     // Array-of-structs methods that give structs.
                     return match self.name(method.sym) {
                         "filter" | "sort_by" | "shuffled" | "slice" => Some(rt),
-                        "first" | "last" | "random" => Some(rt.elem()),
+                        "first" | "last" | "random" | "find" | "min_by" | "max_by" => {
+                            Some(rt.elem())
+                        }
                         _ => None,
                     };
                 }
@@ -1861,7 +1863,7 @@ impl<'a> Lowerer<'a> {
                 let s = self.ty_str(at);
                 self.err("E0335", format!("`.{m}()` is not supported on `{s}`"), span)
                     .with_note("an array of structs is one array per field")
-                    .with_help("arrays of structs support `push`, `remove_at`, `len`, `filter`, `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `any`, `all`, `contains`, `index_of`, `map`, indexing and `for` loops");
+                    .with_help("arrays of structs support `push`, `remove_at`, `len`, `filter`, `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `find`, `min_by`, `max_by`, `any`, `all`, `contains`, `index_of`, `map`, indexing and `for` loops");
                 None
             }
         }
