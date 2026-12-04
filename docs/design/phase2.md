@@ -216,6 +216,13 @@ spilled frames (the format is proposed before it is built).
    run time from a localised string the client evaluates, and OverPy's
    `_()`, `t"..."` and `#!translations` lowered onto it.
 
+   _Status (2026-12-04):_ the compile-time half is done (`tr!`,
+   `--translation FILE.po`, OverPy's `#!translations`, `_("...")`,
+   `_("context", "...")` and `t"..."`;
+   [qualification](../qualification/phase2-C4.md)): a build is written in
+   one language. Choosing one per player waits for the language probe in
+   the sitting.
+
 Needs from the game: the probe sitting (about 15 copy-and-paste rounds),
 and checks of the language detection.
 

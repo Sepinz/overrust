@@ -125,10 +125,11 @@ fn subst_stmt(s: &ast::Stmt, map: &[(Box<str>, ast::Expr)]) -> ast::Stmt {
 
 const MAX_MACRO_DEPTH: u32 = 32;
 
-/// A translated string (`_("...")`, `t"..."`): OverPy refuses one without
-/// `#!translations` (observed), and OverRust has no translation system.
-pub(super) const TRANSLATION: &str = "translated strings (`_(...)`, `t\"...\"`) are not \
-     supported: OverRust has no translation system yet; write the string in one language";
+/// A translated string (`_("...")`, `t"..."`) without `#!translations`:
+/// OverPy refuses it (observed); or `_` given something other than one
+/// string.
+pub(super) const TRANSLATION: &str = "a translated string (`_(\"...\")`, `t\"...\"`) needs \
+     `#!translations` listing the languages, and `_` takes one string literal";
 
 impl Lower<'_> {
     pub(super) fn find_macro(
@@ -240,6 +241,16 @@ impl Lower<'_> {
     /// E0954, E0971 for an OverPy helper OverRust refuses, or E0973 for a
     /// translated string.
     fn unknown_function(&mut self, n: &str, span: Span) {
+        if n == "_" && self.translating {
+            self.err(
+                "E0973",
+                "`_` of something other than a string literal (or a macro that is one) \
+                 translates a value at run time, which OverRust does not do: it translates \
+                 literal text when it compiles",
+                span,
+            );
+            return;
+        }
         if n == "_" {
             self.err("E0973", TRANSLATION, span);
             return;
@@ -1047,6 +1058,17 @@ impl Lower<'_> {
         {
             let xs: Vec<ExprId> = args.iter().map(|a| self.expr(&a.value, Ty::ANY)).collect();
             let t = self.prefixed_text(prefix, text, span);
+            return self.template(&t, &xs, span);
+        }
+        // `_("...").format(...)`: the translation, formatted.
+        if name == "format"
+            && self
+                .underscore_parts(obj)
+                .is_some_and(|(_, _, _, fargs)| fargs.is_empty())
+            && let Some(u) = self.underscore_string(obj)
+        {
+            let xs: Vec<ExprId> = args.iter().map(|a| self.expr(&a.value, Ty::ANY)).collect();
+            let t = self.prefixed_text(&u.prefix, &u.text, span);
             return self.template(&t, &xs, span);
         }
         // `l"{0}: {1}".format(a, b)`: the game's string with its arguments.

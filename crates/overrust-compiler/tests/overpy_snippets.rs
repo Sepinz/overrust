@@ -150,20 +150,31 @@ fn table_rows(path: &str) -> Vec<String> {
         .collect()
 }
 
-/// The qualification report carries the whole matrix (its Appendix A), and
-/// the two stay the same: a change to one is a change to the other.
+/// The feature and project columns of a row.
+fn feature_of(row: &str) -> String {
+    row.split('|').skip(1).take(2).collect::<Vec<_>>().join("|")
+}
+
+/// The qualification report carries the whole matrix (its Appendix A) as
+/// it was when v0.6.0 was qualified: the same features, in the same order.
+/// Their status and notes have moved on since (translations, Phase II
+/// C4); the report keeps the v0.6.0 ones.
 #[test]
 fn the_qualification_report_carries_the_whole_matrix() {
-    let matrix = table_rows("docs/overpy-matrix.md");
+    let matrix: Vec<String> = table_rows("docs/overpy-matrix.md")
+        .iter()
+        .map(|r| feature_of(r))
+        .collect();
     let report = std::fs::read_to_string(root().join("docs/qualification/v0.6.0.md")).unwrap();
     let appendix = &report[report.find("## Appendix A").expect("no Appendix A")..];
-    let in_appendix: Vec<&str> = appendix
+    let in_appendix: Vec<String> = appendix
         .lines()
         .filter(|l| l.starts_with("| ") && !l.starts_with("| Feature"))
+        .map(feature_of)
         .collect();
     assert_eq!(
         in_appendix, matrix,
-        "the report's Appendix A differs from docs/overpy-matrix.md"
+        "the report's Appendix A lists other features than docs/overpy-matrix.md"
     );
 }
 

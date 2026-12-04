@@ -41,20 +41,79 @@ impl<'a> Lowerer<'a> {
 
     /// `format!("Score: {} / {max}", score)`
     pub fn format_macro(&mut self, args: &[Arg], span: Span) -> ExprId {
-        let Some(first) = args.first() else {
-            self.err("E0430", "`format!` requires a format string", span);
+        match self.format_string(args, span, "format") {
+            Some((text, fmt_span)) => self.format_text(&text, fmt_span, args),
+            None => self.b.null(),
+        }
+    }
+
+    /// `tr!("text", args...)`: `format!` with the text translated by the
+    /// table given (`Options::translation`). Without a table, or where the
+    /// table has no translation of the text (W0436) or one that shows
+    /// other arguments (W0437), the text is written as it is.
+    pub fn tr_macro(&mut self, args: &[Arg], span: Span) -> ExprId {
+        let Some((source, fmt_span)) = self.format_string(args, span, "tr") else {
             return self.b.null();
+        };
+        let text = match self.translation {
+            None => source,
+            Some(t) => match t.get(&source) {
+                Some(e) if crate::po::same_placeholders(&e.text, &source) => e.text.clone(),
+                Some(e) => {
+                    let line = e.line;
+                    self.warn(
+                        "W0437",
+                        format!(
+                            "the `{}` translation of this text (line {line}) shows other \
+                             arguments than the text: written untranslated",
+                            t.language
+                        ),
+                        fmt_span,
+                    )
+                    .help
+                    .push("a translation shows each `{}`, `{n}` and `{name}` of its source".into());
+                    source
+                }
+                None => {
+                    self.warn(
+                        "W0436",
+                        format!(
+                            "no `{}` translation of this text: written untranslated",
+                            t.language
+                        ),
+                        fmt_span,
+                    );
+                    source
+                }
+            },
+        };
+        self.format_text(&text, fmt_span, args)
+    }
+
+    /// The literal text a `format!` or `tr!` starts with, and its span;
+    /// `None` after E0430 or E0431.
+    fn format_string(&mut self, args: &[Arg], span: Span, mac: &str) -> Option<(String, Span)> {
+        let Some(first) = args.first() else {
+            self.err("E0430", format!("`{mac}!` requires a format string"), span);
+            return None;
         };
         let fmt_span = self.span_of(first.value);
         let ExprKind::Str(s) = self.ast.expr(first.value).kind else {
             self.err(
                 "E0431",
-                "the first argument of `format!` must be a string literal",
+                format!("the first argument of `{mac}!` must be a string literal"),
                 fmt_span,
             );
-            return self.b.null();
+            return None;
         };
-        let fmt: Vec<char> = self.name(s).chars().collect();
+        Some((self.name(s).to_string(), fmt_span))
+    }
+
+    /// The string `text` shows with `args[1..]` in its placeholders.
+    /// `fmt_span` is the literal's: a text that is not the literal's
+    /// (a translation) is located at the whole literal.
+    fn format_text(&mut self, text: &str, fmt_span: Span, args: &[Arg]) -> ExprId {
+        let fmt: Vec<char> = text.chars().collect();
         let at = SpansIn::new(self.sm.snippet(fmt_span), &fmt, fmt_span);
         let mut done: Vec<(ExprId, Type)> = Vec::new();
         for a in &args[1..] {

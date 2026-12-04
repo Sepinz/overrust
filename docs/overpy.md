@@ -222,7 +222,7 @@ error, with the reason.
 |---|---|
 | `__script__("file.js")` | It runs JavaScript during compilation. OverRust does not run scripts (E0970). To work around it, generate the output once with OverPy and include it. |
 | Two `else:` blocks after one `if` | This form comes from decompiled code that jumps into the middle of a block. OverRust's IR has no such form. |
-| `#!translations`, `#!translateWithPlayerVar`, `_("...")`, `t"..."` | OverRust has no translation system yet (E0973). OverPy refuses translated strings without `#!translations` too. |
+| `#!translations`, `_("...")`, `_("context", "...")`, `t"..."` | Written in one language (W0915): the source's, or with `--translation FILE.po` (OverPy keeps them as `<main>.<lang>.po`) the table's, when `#!translations` lists it. OverPy shows each player their own language. `_` of a run-time value and `#!translateWithPlayerVar` are refused (E0973); so is a translated string without `#!translations`, as OverPy refuses it. |
 | `#!postCompileHook` | It runs JavaScript over OverPy's output (E0973). |
 | `Texture.NAME` | OverPy writes a `<TX...>` tag from its own table of ids, which OverRust does not have (E0949). Write the tag in a string with `#!setupTags`, e.g. `"<TXC00000000020AF8>"`. |
 | `Gamemode.__removed_from_ow2__` and the other `__removed_from_ow2__` constants | OverPy writes `Game Mode(  removed from ow2  )`, which is not a Workshop constant. |

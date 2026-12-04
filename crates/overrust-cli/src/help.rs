@@ -63,6 +63,8 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --workshop-language <L>
                           Write the Workshop text in a game text language:
                           en-US (default) or a language table (.tsv)
+    --translation <FILE>  Write `tr!` texts (and OverPy's translated
+                          strings) with a gettext table (.po)
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
     --no-analysis         Skip the static analysis (W06xx findings)

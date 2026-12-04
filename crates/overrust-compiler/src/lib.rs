@@ -19,6 +19,7 @@ mod outline;
 pub mod overpy;
 pub mod packages;
 pub mod passes;
+pub mod po;
 pub mod serverload;
 pub mod settings;
 pub mod srcmap;
@@ -80,6 +81,9 @@ pub struct Options {
     /// now: nothing reads this yet, so the default output is unchanged. A
     /// later change can price their decisions with it.
     pub prices: Option<&'static overrust_workshop::sim::prices::Prices>,
+    /// The table `tr!` translates with (`--translation FILE.po`); `None`:
+    /// every `tr!` writes its source text, as `format!` does.
+    pub translation: Option<&'static po::Translation>,
 }
 
 impl Default for Options {
@@ -100,6 +104,7 @@ impl Default for Options {
             debug_info: false,
             isolate_locals: false,
             prices: None,
+            translation: None,
         }
     }
 }
@@ -404,9 +409,12 @@ pub fn compile(
         &mut int,
         sm,
         &mut diags,
-        opts.test,
-        opts.debug_info,
-        opts.experimental.packed_structs,
+        lower::With {
+            test: opts.test,
+            debug_info: opts.debug_info,
+            packed_all: opts.experimental.packed_structs,
+            translation: opts.translation,
+        },
     );
     timings.lower = t.elapsed();
     if diags.has_errors() {
