@@ -249,6 +249,8 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0975 | a string prefix on a later string of joined literals (`"a" w"b"`): prefixes go on the first one and apply to all, as in OverPy |
 | E0976 | a `#!define` or `enum` declared twice without `#!allowMacroRedeclaration`, or a `macro` declared twice (OverPy refuses both) |
 | E0978 | `#!translations` lists no language |
+| E0979 | a second `#!rulePrefixTemplate` (OverPy refuses it too) |
+| E0980 | a `#!rulePrefixTemplate` that does not give a rule name: not one expression, a value that is not a constant string, or a `$name` that is not a template variable |
 | E0977 | `spacesForString`, `spacesForLength`, `strVisualLength` or `createCasedProgressBarIwt`: they need the widths of the game font's characters, which OverRust does not have |
 | W0901 | extensions without a `settings` block: they are not written (OverPy leaves them out too) |
 | W0902 | no longer reported (lobby settings are translated since 0.6) |

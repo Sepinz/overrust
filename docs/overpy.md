@@ -64,7 +64,22 @@ error, with the reason.
 * Rules and their annotations:
   * `@Event`, `@Team`, `@Slot`, `@Hero` (including `@Hero all`);
   * `@Condition`, `@Disabled`, `@Name`;
-  * `@SuppressWarnings`, `@Delimiter` (accepted).
+  * `@SuppressWarnings`, `@Delimiter` (accepted);
+  * `@NewPage`: empty disabled rules before the rule start it on a new
+    page (100 rules) of the editor's rule list, as OverPy writes them (a
+    whole page before a first rule, observed).
+* `#!rulePrefixTemplate`, evaluated for each rule when the program is
+  compiled, as OverPy evaluates it (observed): the variables `$rule`,
+  `$prefix`, `$file` and `$path` (from the main file's folder, without
+  `.opy`), each also as `…Upper`, `…Lower` and `…Title`, and
+  `$isDelimiter`; strings, f-strings, numbers, `x if c else y`,
+  `and`/`or`/`not`, `==`/`!=`, arithmetic and `"…".format(…)`. Anything
+  else, or a second template, is an error (E0980, E0979). With nothing
+  after it, a rule is `[{$pathTitle}] name`.
+* `#!debugElementCount`: the output starts with a comment giving the
+  program's elements and each rule's, largest first, and each rule,
+  condition and action is followed by a `// n elements` comment (the
+  game ignores comments). The counts are of OverRust's optimised output.
 * Subroutines: `def name():`, plus `subroutine` declarations.
 * `#!include "file.opy"`, and `#!include "folder/"`, which includes every
   `.opy` file directly in the folder in name order (observed). A
@@ -176,7 +191,8 @@ error, with the reason.
       expands bare;
   * `#!mainFile`;
   * `#!rulePrefix "p"`: the rules and subroutines after it are named
-    `[p] name`, until the next `#!rulePrefix`.
+    `[p] name`, until the next `#!rulePrefix`; a rule without a name and
+    a `@Delimiter` rule keep their name (observed).
 * A `def` without `@Name` is named `Subroutine name`, as OverPy names it.
 * `\` line continuations, including with spaces after the `\`.
 * Lobby settings, `settings {...}` and `settings "file.json"` (relative
@@ -210,9 +226,8 @@ error, with the reason.
 | `compressed([...])` | Written as the plain array: the same values, but more elements (warning W0906). |
 | `a not b` (an operator missing before `not`, often across a `\` line break) | OverPy drops `a` and reads `not b`. OverRust does the same, so the program behaves the same, and warns (W0913). |
 | A HUD with no text (`hudSubtext(p, "")`) | OverPy writes a `""` HUD text as null and leaves out a HUD with no text. OverRust does the same, so the program behaves the same, and warns (W0914). |
-| `#!optimizeForSize`, `#!optimizeStrict`, `#!disableOptimizations`, `#!suppressWarnings`, `#!debugElementCount`, `#!replace0By…`, `#!rulePrefixTemplate`, … | Ignored: they change only how OverPy writes its output, and the OverRust optimiser and `--goal` make those choices. A directive OverPy does not know is ignored with warning W0911 (OverPy refuses it). |
+| `#!optimizeForSize`, `#!optimizeStrict`, `#!disableOptimizations`, `#!suppressWarnings`, `#!replace0By…`, … | Ignored: they change only how OverPy writes its output, and the OverRust optimiser and `--goal` make those choices. A directive OverPy does not know is ignored with warning W0911 (OverPy refuses it). |
 | `compress(...)`, `decompressNumbers`, `decompressVectors` | `compress` gives the plain array (warning W0906), and the decompressions give it back, so a value goes through the pair unchanged. |
-| `#!rulePrefixTemplate`, `@NewPage` | Ignored: they change only rule names and the editor's page layout. |
 | `elif` / `else` with no `if` before it | OverPy writes a bare `Else If` / `Else` there. OverRust assumes the game jumps over it to its `End`, leaves the block out, and warns (W0908; W0705 when reading such Workshop text). The game does: check A14 (`verify/lone-else.ow`) passed. |
 | Element totals | Usually lower than OverPy's (see the table below). Some programs come out larger, mostly through extra string fields. |
 
@@ -428,7 +443,8 @@ translation keeps the Workshop's meaning:
 * the game's own strings stay game strings: `string("{0} - {1}", a, b)`;
 * a disabled subroutine stays `#[disabled]`;
 * a rule name longer than 128 characters is cut, and the full name is
-  kept in the rule's documentation (warning W0703).
+  kept in the rule's documentation (warning W0703);
+* a `switch` is a `match`, a switch in a case too.
 
 The remaining differences on the corpus are the same as W3's, below.
 
