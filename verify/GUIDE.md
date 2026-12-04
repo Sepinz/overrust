@@ -1,8 +1,9 @@
 # In-game testing guide: everything still open, v0.1.1 to v0.9
 
-One short sitting, about 20 minutes, in one custom game lobby, and for
-v0.9 a sitting of about 75 minutes of its own that measures server load
-(steps 6 and 7). This guide lists every check that only the game can
+One sitting: about 20 minutes of short checks in one custom game lobby,
+then load sitting 2 (step 8: 20 pastes, one per game, about 80 minutes),
+which measures server load. Steps 6 and 7 (about 75 minutes) ran on
+2026-12-01 and are repeated only to add a session. This guide lists every check that only the game can
 still answer, for every release from v0.1.1 to v0.9. Each check says which release waits on it
 and what its answer decides. What the sitting of 2026-12-01 settled is
 summarised at the end.
@@ -100,22 +101,37 @@ Row 8 is what the refit of 2026-12-01's figures (S7a,
 * what an action costs apart from the value it carries
   (`L2-action_value`);
 * what a rule check costs apart from its condition values
-  (`L2-checks_values`, with `X-team` as its control);
+  (`L2-checks_values`, with `X-team` as its control; by the simulator's
+  count it adds 315 checks a tick and takes 15 condition values off,
+  about 5%, so it is not quite pure);
 * whether a condition's cost grows linearly with its values
   (`L2-condition_value_5`, `_21`);
 * which of S12's condition forms the game re-checks while nothing it
-  reads changes (`L2-S12_sum`, `_vector`, `_distance`);
+  reads changes (`L2-S12_sum`, `_vector`, `_distance`): near 0 if it
+  re-checks on change only, near the cost of 1200, 500 and 300 condition
+  values a tick if it re-checks every tick;
 * what re-issuing a bot's state costs, at two doses besides O7's
   (`L2-reissue_2`, `_4`);
-* what bots cost by themselves (`L2-bots_2`, besides S13's four);
-* what indexed reads and writes cost at depth 1 and 2, as OverRust
-  writes them (`L2-index_*`);
+* what bots cost by themselves (`L2-bots_2`, besides S13's four). The
+  simulator counts neither: the re-issue pastes simulate exactly in
+  proportion to O7 and the bot pastes to zero, so both are read from
+  the dose ratio and the residuals, assuming the cost is linear in the
+  dose;
+* whether the simulator counts indexed reads and writes at depth 1
+  and 2, as OverRust writes them, at the right cost (`L2-index_*`: they
+  move value and action only, not array element);
 * whether appending to an array costs by its length (`L2-append_long`).
 
 The four re-runs give P:reevaluation its first figure and S12, S13 and
 O7 a second session. Nothing passes or fails here: the figures are read
 by `verify/load/refit.py` with the simulated work of the same pastes.
-Run the row on its own, like rows 6 and 7.
+Run it under the same conditions as rows 6 and 7 (nothing else running).
+Transcribe all 20 pastes of row 8, re-runs included, into one results
+file and decode them together, then refit with the series that include
+load2 (the session number goes on from 2026-12-01's 1 and 2):
+
+    python verify/load/decode.py results.txt --figures load2.tsv --figures-session 3
+    python verify/load/refit.py <series dir> --figures load2.tsv
 
 Send the screenshots; `verify/load/decode.py` turns the lines into a
 report with 95% t-intervals, Holm-adjusted verdicts for the hypotheses

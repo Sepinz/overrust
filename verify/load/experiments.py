@@ -536,6 +536,9 @@ LOAD2 = [
     Exp("L2:checks_values", "load2",
         f"B: 4 bots under {CHECKS_FEW * CONDITIONS_EACH} Each Player rules of 1 condition   A: under {CHECKS_FEW} "
         f"of {CONDITIONS_EACH} (the same condition values, five times the rule checks)", _checks_values),
+    # A third copy of X:team (calibration and optimisations have one each):
+    # the same experiment, so parse.BY_ID and SESSIONS_OF resolve it to the
+    # calibration one, and refit.differences checks that their work agrees.
     Exp("X:team", "load2", "B: 4 bots in team 1   A: the same bots in team 2 (control for L2:checks_values)", _team),
     Exp("L2:S12_sum", "load2", f"as S12, the second condition a sum of {TERMS} globals never written (A18's form)",
         _s12_form("L2:S12_sum", f"({sum_of('Global.c12', TERMS)}) == -1")),
@@ -569,6 +572,10 @@ LOAD2 = [
         # tick already touch 8,000 elements.
         _append_long, lo=16, hi=16),
 ]
+
+# Re-run in load sitting 2 (verify/GUIDE.md row 8) and decoded with it:
+# P:reevaluation's first figure, a second session of S12, S13 and O7.
+LOAD2_RERUNS = ("P:reevaluation", "S12", "S13", "O7")
 
 EXPERIMENTS: list[Exp] = PRICES + CHECKS + OPTIMISATIONS + LOAD2
 SESSIONS = ("calibration", "optimisations", "load2")

@@ -30,7 +30,9 @@ Several input files are one session cut short and resumed (gen.py
 --resume): each experiment must come from one file. A line that appears
 in two files with different numbers is refused (delete the incomplete
 one); the report says which file each experiment came from. Decode the
-calibration and the optimisations sessions separately.
+calibration and the optimisations sessions separately. Load sitting 2 is
+one session: its load2 lines are decoded together with the re-runs it
+includes (experiments.LOAD2_RERUNS), whichever session those come from.
 
 """
 
@@ -42,7 +44,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import stats
-from experiments import EXPERIMENTS
+from experiments import EXPERIMENTS, LOAD2_RERUNS
 
 PATTERN = "ABBAABBA"
 CHECK_TOLERANCE = 0.15  # rounding of 8 shown means and of d: 0.05 + 0.05 + 0.05
@@ -55,7 +57,7 @@ SESSIONS_OF: dict[str, set[str]] = {}
 for _e in EXPERIMENTS:
     SESSIONS_OF.setdefault(_e.id, set()).add(_e.session)
 
-ID_LIKE = re.compile(r"(?<![\w:])([PX]:[a-z_]+|[ASO]\d+[a-z]?)(?![\w:])", re.IGNORECASE)
+ID_LIKE = re.compile(r"(?<![\w:])([PX]:[a-z_]+|L2:[a-z0-9_]+|[ASO]\d+[a-z]?)(?![\w:])", re.IGNORECASE)
 NUMBER = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$")
 DISTURBED = {"x", "?"}
 NOT_RUN = {"-", "–", "—"}
@@ -293,14 +295,23 @@ def merge(sessions: list[Session]) -> Session:
                                   "incomplete line)")
                 else:
                     out.warnings.append(f"{id_}: the same line in {have.where} and {line.where}: read once")
-    only = {sess for id_ in out.lines for sess in SESSIONS_OF[id_] if len(SESSIONS_OF[id_]) == 1}
+    only = {sess for id_ in out.lines for sess in sessions_of(id_, out.lines) if len(sessions_of(id_, out.lines)) == 1}
     if len(only) > 1:
-        errors.append("lines of both sessions (calibration and optimisations): decode each session on its own")
+        errors.append(f"lines of several sessions ({', '.join(sorted(only))}): decode each session on its own "
+                      f"(load sitting 2 may include {', '.join(LOAD2_RERUNS)})")
     if errors:
         raise InputError(errors)
     return out
 
 
+
+
+def sessions_of(id_: str, lines: dict) -> set[str]:
+    """The sessions an experiment's line may belong to here: a re-run of
+    load sitting 2 counts as load2 when load2 lines are present."""
+    if id_ in LOAD2_RERUNS and any("load2" in SESSIONS_OF[k] for k in lines):
+        return {"load2"}
+    return SESSIONS_OF[id_]
 
 
 def read_inputs(paths: list[str]) -> Session:

@@ -27,7 +27,7 @@ import probe  # noqa: E402
 import refit  # noqa: E402
 import stats  # noqa: E402
 import wrap  # noqa: E402
-from experiments import SESSIONS, session  # noqa: E402
+from experiments import LOAD2, LOAD2_RERUNS, SESSIONS, session  # noqa: E402
 from harness import Options, plan, program  # noqa: E402
 
 PATTERN = "ABBAABBA"
@@ -718,6 +718,100 @@ class Refit(unittest.TestCase):
         dws = {"E1": self._dw(entity_create=96.0, entity_destroy=96.0),
                "E2": self._dw(entity_create=96.0, entity_destroy=0.0)}
         self.assertEqual(refit.unpaired(dws), ["E2"])
+
+
+class LoadSitting2(unittest.TestCase):
+    """Load sitting 2 (verify/GUIDE.md row 8): parsing its ids, decoding it
+    with its re-runs, and handing its figures to refit.py."""
+
+    def write(self, d: str, **files: str) -> list[str]:
+        out = []
+        for name, text in files.items():
+            p = Path(d) / f"{name}.txt"
+            p.write_text(text, encoding="utf-8")
+            out.append(str(p))
+        return out
+
+    def test_every_load2_id_parses(self):
+        rng = random.Random(8)
+        for e in LOAD2:
+            with self.subTest(id=e.id):
+                s = decode.parse(screen_line(e.id, synthetic_values(rng, 1.0, 0.1)))
+                self.assertIn(e.id, s.lines)
+                # as transcribed in lower case too
+                s = decode.parse(screen_line(e.id.lower(), synthetic_values(rng, 1.0, 0.1)))
+                self.assertIn(e.id, s.lines)
+
+    def test_row_8_decodes_with_its_reruns(self):
+        rng = random.Random(9)
+        ids = ["L2:action_value", "X:team", "L2:checks_values"] + list(LOAD2_RERUNS)
+        with tempfile.TemporaryDirectory() as d:
+            paths = self.write(d, one="\n".join(screen_line(i, synthetic_values(rng, 1.0, 0.1)) for i in ids[:4]),
+                               two="\n".join(screen_line(i, synthetic_values(rng, 1.0, 0.1)) for i in ids[4:]))
+            s = decode.read_inputs(paths)
+        self.assertEqual(set(s.lines), set(ids))
+
+    def test_reruns_without_load2_lines_are_still_two_sessions(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = self.write(d, cal="S12 | 1 2 3 4 | 5 6 7 8\n", opt="O7 | 1 2 3 4 | 5 6 7 8\n")
+            with self.assertRaises(decode.InputError) as cm:
+                decode.read_inputs(paths)
+        self.assertIn("calibration, optimisations", "\n".join(cm.exception.messages))
+
+    def test_checks_values_is_corrected_by_x_team(self):
+        rng = random.Random(10)
+        text = "\n".join([screen_line("L2:checks_values", synthetic_values(rng, 5.0, 0.01), None),
+                          screen_line("X:team", synthetic_values(rng, 3.0, 0.01), None)])
+        _, by_id, _ = run(text)
+        cv = by_id["L2:checks_values"]
+        self.assertAlmostEqual(cv.est.mean, 8.0, delta=0.1)  # its B has the bots in team 2
+        self.assertIn("X:team", cv.note)
+
+    def test_figures_reach_refit(self):
+        rng = random.Random(11)
+        text = "\n".join(screen_line(i, synthetic_values(rng, eff, 0.05), None)
+                         for i, eff in [("L2:action_value", 2.0), ("X:team", 1.0), ("L2:checks_values", 4.0)])
+        s = decode.parse(text)
+        results, _ = decode.decode(s)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "load2.tsv"
+            path.write_text(decode.figures_file(results, 3), encoding="utf-8")
+            rows = refit.read_figures(path)
+            dup = Path(d) / "dup.tsv"
+            dup.write_text(path.read_text(encoding="utf-8") + "L2-action_value\t3\t1\t0\t2\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                refit.observations({}, refit.read_figures(dup))
+        by_exp = {r[0]: r for r in rows}
+        self.assertEqual(set(by_exp), {"L2-action_value", "X-team", "L2-checks_values"})
+        self.assertTrue(all(r[1] == 3 for r in rows))
+        self.assertAlmostEqual(by_exp["L2-checks_values"][2], 5.0, delta=0.2)
+        for _, _, y, lo, hi in rows:
+            self.assertLessEqual(lo, y)
+            self.assertLessEqual(y, hi)
+
+    def test_figures_outside_their_interval_are_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "bad.tsv"
+            path.write_text("L2-action_value\t3\t5\t0\t2\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                refit.read_figures(path)
+
+    def test_depth_2_writes_as_overrust_writes_them(self):
+        text = (HERE / "load2" / "L2-index_write2.ow").read_text(encoding="utf-8")
+        for line in ["Global.t2 = Global.arr2[3];", "Global.t2[7] = Global.a;", "Global.arr2[3] = Global.t2;"]:
+            self.assertIn(line, text)
+        declared = re.findall(r"^\t\t\d+: (\w+)$", text, re.MULTILINE)
+        self.assertIn("arr2", declared)
+        self.assertIn("t2", declared)
+
+    def test_residual_share_does_not_depend_on_column_order(self):
+        u, v, w = [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]
+        # A repeated column first or last: the span is the same.
+        self.assertAlmostEqual(refit.residual_share(w, [u, [2.0, 0.0, 0.0], w]), 0.0)
+        self.assertAlmostEqual(refit.residual_share(w, [w, u, [2.0, 0.0, 0.0]]), 0.0)
+        self.assertAlmostEqual(refit.residual_share(v, [u, [2.0, 0.0, 0.0], w]), 1.0)
+        mixed = [1.0, 1.0, 0.0]
+        self.assertAlmostEqual(refit.residual_share(mixed, [u, u]), 0.5)
 
 
 if __name__ == "__main__":

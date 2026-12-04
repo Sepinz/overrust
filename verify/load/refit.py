@@ -101,16 +101,25 @@ PUBLISHED: list[tuple[str, int, float, float, float]] = [
     ("O10", 1, -0.2, -1.0, 0.6),
 ]
 
-# Figures the price fit leaves out, and why. They are still reported
-# against each model's prediction.
-EXCLUDED: dict[str, str] = {
-    "O7": "bot state re-issues have no class in the work vector "
-          "(simulated B - A is a few dozen actions and values)",
-    "S13": "4 bots against none: a base load, not work",
+# Figures the price fit leaves out: (why, whether the choice was made after
+# seeing the misfits). They are still reported against each model's
+# prediction. The load2 ones were left out before any figure: what they
+# measure has no class in the simulator, so they test it by their residuals.
+EXCLUDED: dict[str, tuple[str, bool]] = {
+    "O7": ("bot state re-issues have no class in the work vector "
+           "(simulated B - A is a few dozen actions and values)", True),
+    "S13": ("4 bots against none: a base load, not work", True),
+    "L2-reissue_2": ("bot state re-issues, as O7: no class; with O7 they give a dose ratio "
+                     "(the simulated work is exactly proportional)", False),
+    "L2-reissue_4": ("bot state re-issues, as O7: no class; with O7 they give a dose ratio "
+                     "(the simulated work is exactly proportional)", False),
+    "L2-bots_2": ("2 bots against none: a base load, not work, as S13", False),
+    "L2-append_long": ("array length has no class: the simulator counts the same work "
+                       "for both arrays", False),
 }
 
 # Bots present in B minus A, for the pressure model.
-BOTS: dict[str, float] = {"S13": 4.0}
+BOTS: dict[str, float] = {"S13": 4.0, "L2-bots_2": 2.0}
 
 # The work vector's classes, as the fit groups them. Conditions come from
 # the chosen condition model; an entity pair is the mean of the creates and
@@ -407,9 +416,34 @@ def quantile(xs: list[float], q: float) -> float:
 # ------------------------------------------------------------ the report
 
 
-def observations(dws: dict[str, dict[str, float]]) -> tuple[list[Obs], list[str]]:
+def read_figures(path: Path) -> list[tuple[str, int, float, float, float]]:
+    """Figures written by decode.py --figures: exp, session, diff, low,
+    high (tab-separated; more columns and `#` lines ignored)."""
+    rows = []
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        try:
+            exp, session = parts[0], int(parts[1])
+            y, lo, hi = (float(v) for v in parts[2:5])
+        except (IndexError, ValueError) as e:
+            raise ValueError(f"{path}:{n}: not exp, session, diff, low, high ({e})") from None
+        if not lo <= y <= hi:
+            raise ValueError(f"{path}:{n}: {exp}: {y} is not inside [{lo}, {hi}]")
+        rows.append((exp, session, y, lo, hi))
+    return rows
+
+
+def observations(dws: dict[str, dict[str, float]],
+                 figures: list[tuple[str, int, float, float, float]] | None = None
+                 ) -> tuple[list[Obs], list[str]]:
     used, notes = [], []
-    for exp, session, y, lo, hi in PUBLISHED:
+    seen = set()
+    for exp, session, y, lo, hi in PUBLISHED + (figures or []):
+        if (exp, session) in seen:
+            raise ValueError(f"{exp}, session {session}: two figures")
+        seen.add((exp, session))
         if exp not in dws:
             notes.append(f"{exp}: no series (not simulated)")
             continue
@@ -417,13 +451,17 @@ def observations(dws: dict[str, dict[str, float]]) -> tuple[list[Obs], list[str]
     return used, notes
 
 
-def report(series: Path, draws: int, seed: int) -> str:
+def report(series: Path, draws: int, seed: int,
+           figures: list[tuple[str, int, float, float, float]] | None = None) -> str:
     out: list[str] = []
     w = out.append
     w("# S7a refit from the published figures of 2026-12-01")
     w("")
     w("Provisional: refit from the B - A figures and intervals published in")
     w("docs/qualification/v0.9.0.md; the raw readings were lost. No prices file.")
+    if figures:
+        w(f"Also {len(figures)} figures from decode.py --figures (sessions "
+          f"{', '.join(str(s) for s in sorted({f[1] for f in figures}))}).")
     w(f"Series: {series.name}; kept window: each block after its first {DROP} ticks.")
     w(f"Bootstrap: {draws} parametric draws, seed {seed}, centred on the published figures.")
     w("Condition counting on-change-strict is the simulator's assumption, supported only")
@@ -433,7 +471,7 @@ def report(series: Path, draws: int, seed: int) -> str:
     rng = random.Random(seed)
     for cmodel in CONDITION_MODELS:
         dws = differences(series, cmodel)
-        all_obs, notes = observations(dws)
+        all_obs, notes = observations(dws, figures)
         w(f"## Conditions counted {cmodel}")
         w("")
         w("Simulated B - A work per tick (classes that move):")
@@ -447,9 +485,11 @@ def report(series: Path, draws: int, seed: int) -> str:
         w("")
         for n in notes:
             w(f"* {n}")
-        for exp, why in EXCLUDED.items():
-            w(f"* {exp} left out of the fit (chosen after seeing the misfits; a hypothesis, "
-              f"not tested): {why}")
+        for exp, (why, after) in EXCLUDED.items():
+            if exp not in {o.exp for o in all_obs}:
+                continue
+            when = "chosen after seeing the misfits" if after else "chosen before any figure"
+            w(f"* {exp} left out of the fit ({when}; a hypothesis, not tested): {why}")
         for exp in unpaired(dws):
             w(f"* {exp}: creates and destroys differ; the entity pair is their mean")
         w(f"* A B - A below {FLOOR} work per tick counts as 0 (the harness's own work).")
@@ -509,55 +549,69 @@ def write_fit(w, f: Fit, dws: dict[str, dict[str, float]]) -> None:
     w("")
 
 
+def residual_share(col: list[float], others: list[list[float]]) -> float:
+    """The share of `col`'s squared length that the span of `others` leaves
+    unexplained, by modified Gram-Schmidt: a column the earlier ones
+    already span adds no direction, whichever it is."""
+    basis: list[list[float]] = []
+    for v in others:
+        w = v[:]
+        for q in basis:
+            d = sum(a * b for a, b in zip(w, q))
+            w = [a - d * b for a, b in zip(w, q)]
+        norm = math.sqrt(sum(a * a for a in w))
+        if norm > 1e-9 * (1.0 + math.sqrt(sum(a * a for a in v))):
+            basis.append([a / norm for a in w])
+    r = col[:]
+    for q in basis:
+        d = sum(a * b for a, b in zip(r, q))
+        r = [a - d * b for a, b in zip(r, q)]
+    total = sum(a * a for a in col)
+    return sum(a * a for a in r) / total
+
+
 def inflation(dws: dict[str, dict[str, float]], terms: list[str], exps: list[str]) -> dict[str, float | None]:
     """For each term, how much the other terms' columns explain of its own
     over these experiments: the variance inflation 1 / (1 - R^2), None if
     no experiment moves it, inf if the others explain it entirely (it
     cannot be separated from them)."""
-    x = [[dws[e][t] for t in terms] for e in exps]
+    cols = {t: [dws[e][t] for e in exps] for t in terms}
     out: dict[str, float | None] = {}
-    for j, t in enumerate(terms):
-        col = [r[j] for r in x]
-        total = sum(v * v for v in col)
-        if total == 0.0:
+    for t in terms:
+        if not any(cols[t]):
             out[t] = None
             continue
-        others = [k for k in range(len(terms)) if k != j and any(r[k] != 0.0 for r in x)]
-        beta = lstsq(x, col, others) if others else []
-        if beta is None:  # the others are collinear among themselves: drop the last until not
-            while others and beta is None:
-                others.pop()
-                beta = lstsq(x, col, others)
-        fit_ = [sum(r[k] * b for k, b in zip(others, beta or [])) for r in x]
-        resid = sum((v - f) ** 2 for v, f in zip(col, fit_))
-        share = resid / total
+        share = residual_share(cols[t], [cols[k] for k in terms if k != t and any(cols[k])])
         out[t] = math.inf if share < 1e-9 else 1.0 / share
     return out
+
+
+def inflation_cell(v: float | None) -> str:
+    return "not moved" if v is None else ("inf" if math.isinf(v) else f"{v:.1f}")
+
+
+DESIGN_HEAD = ["# Design check: what the pastes can separate (simulated work only)", "",
+               "Variance inflation of each class's price over the experiments' B - A work:",
+               "1 alone, larger when other classes move with it, inf when they explain it",
+               "entirely (it cannot be priced apart from them). Classes the simulator does",
+               "not count (bot state re-issues, array length, bots) are not in it: their",
+               "L2 experiments test them through the residuals.", ""]
 
 
 def design(series: Path) -> str:
     """Which classes the experiments in `series` can separate, with and
     without load sitting 2's (experiments named L2-*), from simulated
     work alone."""
-    out = ["# Design check: what the pastes can separate (simulated work only)", "",
-           "Variance inflation of each class's price over the experiments' B - A work:",
-           "1 alone, larger when other classes move with it, inf when they explain it",
-           "entirely (it cannot be priced apart from them). Classes the simulator does",
-           "not count (bot state re-issues, array length, bots) are not in it: their",
-           "L2 experiments test them through the residuals.", ""]
+    out = DESIGN_HEAD[:]
     for cmodel in CONDITION_MODELS:
         dws = differences(series, cmodel)
         first = sorted(e for e in dws if not e.startswith("L2-"))
         both = sorted(dws)
         a, b = inflation(dws, CLASSES, first), inflation(dws, CLASSES, both)
         out += [f"## Conditions counted {cmodel}", "",
-                f"| Class | calibration and optimisations ({len(first)}) | with load2 ({len(both)}) |", "|---|---|---|"]
-
-        def cell(v: float | None) -> str:
-            return "not moved" if v is None else ("inf" if math.isinf(v) else f"{v:.1f}")
-
-        for t in CLASSES:
-            out.append(f"| {t} | {cell(a[t])} | {cell(b[t])} |")
+                f"| Class | calibration and optimisations ({len(first)}) | with load2 ({len(both)}) |",
+                "|---|---|---|"]
+        out += [f"| {t} | {inflation_cell(a[t])} | {inflation_cell(b[t])} |" for t in CLASSES]
         out.append("")
     return "\n".join(out)
 
@@ -569,8 +623,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--design", action="store_true",
                     help="only say which classes the pastes can separate (no figures needed)")
+    ap.add_argument("--figures", type=Path, action="append", default=[],
+                    help="figures written by decode.py --figures, besides the published ones (repeatable)")
     a = ap.parse_args(argv)
-    print(design(a.series) if a.design else report(a.series, a.draws, a.seed))
+    if a.design:
+        print(design(a.series))
+        return 0
+    try:
+        figures = [row for path in a.figures for row in read_figures(path)]
+    except (OSError, ValueError) as e:
+        print(f"refit.py: {e}", file=sys.stderr)
+        return 1
+    print(report(a.series, a.draws, a.seed, figures))
     return 0
 
 
