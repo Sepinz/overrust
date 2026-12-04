@@ -221,12 +221,18 @@ pub(crate) fn players_in(v: &Value, out: &mut Vec<u8>) {
 /// Whether an argument reads a player's position: a player, or players,
 /// where the value expects a vector.
 pub(crate) fn reads_position(v: ValueId, args: &[Value]) -> bool {
+    fn names_a_player(v: &Value) -> bool {
+        match v {
+            Value::Player(_) => true,
+            Value::Array(a) => a.iter().any(names_a_player),
+            _ => false,
+        }
+    }
     let f = catalog().value(v);
-    f.params.iter().zip(args).any(|(p, a)| {
-        let mut ps = Vec::new();
-        players_in(a, &mut ps);
-        p.ty.base == BaseTy::Vector && !ps.is_empty()
-    })
+    f.params
+        .iter()
+        .zip(args)
+        .any(|(p, a)| p.ty.base == BaseTy::Vector && names_a_player(a))
 }
 
 fn mix(h: &mut u64, x: u64) {
@@ -240,7 +246,8 @@ pub(crate) fn key(v: &Value, h: &mut u64) {
         // Values are 32-bit numbers with NaN and infinities made 0
         // (`value.rs`); the guards keep the hash total regardless.
         let n = if n == 0.0 || n.is_nan() { 0.0 } else { n };
-        if n.fract() == 0.0 && n.abs() < 9.0e15 {
+        // Whole: a round trip through an integer (no call to `trunc`).
+        if n.abs() < 9.0e15 && (n as i64) as f64 == n {
             mix(h, 1);
             mix(h, n as i64 as u64);
         } else if (n as f32).is_finite() {

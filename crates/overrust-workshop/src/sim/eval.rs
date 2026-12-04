@@ -1277,6 +1277,9 @@ where
         } else {
             super::held::spec_of(v)
         };
+        if spec.is_some_and(|s| s.scope == Scope::Entity) {
+            self.live.catch_up();
+        }
         // What modelled state or an action settles (`held.rs`): not a draw.
         if let Some(x) = spec.and_then(|s| self.held_settled(v, s, args)) {
             return x;
@@ -1289,8 +1292,9 @@ where
             return x;
         }
         args.iter().for_each(|a| oracle::key(a, &mut h));
+        // The players named: only a held value's draw needs them.
         let mut ps = Vec::new();
-        if hold != Hold::Static {
+        if !matches!(hold, Hold::Static | Hold::PerTick) {
             args.iter().for_each(|a| oracle::players_in(a, &mut ps));
         }
         if let Some(s) = spec {
