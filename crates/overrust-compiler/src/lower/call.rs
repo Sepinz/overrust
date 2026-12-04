@@ -751,11 +751,15 @@ impl<'a> Lowerer<'a> {
         span: Span,
     ) {
         // A constant-only slot takes the constant itself: `x as Any` must
-        // not smuggle in a value (`Hero(Ana)` where `Ana` is required).
+        // not smuggle in a value (`Hero(Ana)` where `Ana` is required),
+        // nor may an `if`, a `match` or a variable choose between
+        // constants: the game has no value of these types, so an
+        // `If-Then-Else` of them is not a valid argument (folding would
+        // hide that only when optimising).
         let constant = matches!(self.b.get(e), Expr::Literal(..) | Expr::Text(_));
         if let Base::Literal(_) = expected.base
             && expected.depth == 0
-            && actual.is_any()
+            && (actual.is_any() || actual == expected)
             && !actual.is_error()
             && !constant
         {

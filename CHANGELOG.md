@@ -7,6 +7,19 @@ version may change the language.
 
 ## [Unreleased]
 
+### Fixed
+
+* An argument the Workshop takes only as a constant (a HUD location, an
+  effect type, a wait behaviour and the like) could be chosen by an
+  `if`, a `match` or a `let` variable: `location: if n > 0 {
+  HudLocation::Left } else { HudLocation::Right }` compiled to an
+  `If-Then-Else`, and `let l = HudLocation::Left` to a variable holding
+  `Left`, which the game has no value for. A choice made at compile time
+  folded away when optimising, but not with `--no-opt`. These are now
+  E0451. `let l = HudLocation::Left;` that is never assigned again stays
+  allowed: `l` names the constant and is written as it wherever it is
+  used. ([details](docs/qualification/phase2-enum-constants.md))
+
 ### Changed
 
 * Custom strings are filled to the documented 128 characters instead of

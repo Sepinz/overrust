@@ -1,0 +1,41 @@
+// A constant-only argument (`HudLocation`, `PlayEffect`, ...) is written
+// as the constant: the game has no value of these types, so neither an
+// `if`, a `match` nor a variable may choose one.
+
+global n: Number = 0;
+
+rule "Chosen at run time" {
+    create_hud_text(visible_to: all_players(), header: "a", location: if n > 0 { HudLocation::Left } else { HudLocation::Right }, sort_order: 1);
+    create_hud_text(visible_to: all_players(), header: "b", location: match n { 0 => HudLocation::Left, _ => HudLocation::Top }, sort_order: 2);
+    play_effect(all_players(), if n > 0 { PlayEffect::GoodExplosion } else { PlayEffect::BadExplosion }, Color::White, vector(0, 0, 0), 1);
+}
+
+rule "Chosen at compile time" {
+    // Folding would make this one constant, but only when optimising.
+    create_hud_text(visible_to: all_players(), header: "c", location: if true { HudLocation::Left } else { HudLocation::Right }, sort_order: 3);
+}
+
+rule "Stored" {
+    let m = if n > 0 { HudLocation::Left } else { HudLocation::Top };
+    create_hud_text(visible_to: all_players(), header: "d", location: m, sort_order: 4);
+    let k = HudLocation::Right;
+    k = HudLocation::Top;
+    create_hud_text(visible_to: all_players(), header: "e", location: k, sort_order: 5);
+}
+
+fn place(side, order: Number) {
+    create_hud_text(visible_to: all_players(), header: "f", location: side, sort_order: order);
+}
+
+rule "Through a parameter or an array" {
+    // Refused where the parameter is used.
+    place(if n > 0 { HudLocation::Left } else { HudLocation::Right }, 6);
+    let sides = [HudLocation::Left, HudLocation::Right];
+    create_hud_text(visible_to: all_players(), header: "g", location: sides[0], sort_order: 7);
+}
+
+rule "Other constant-only slots" {
+    let w = WaitBehavior::AbortWhenFalse;
+    wait(1, w);
+    wait(1, if n > 0 { WaitBehavior::AbortWhenFalse } else { WaitBehavior::IgnoreCondition });
+}
