@@ -167,6 +167,44 @@ rule \"second"),
     );
 }
 
+/// Past five calls, the rest are counted in a note.
+#[test]
+fn many_calls_are_counted_past_five() {
+    let mut src = String::from("global n: Number = 0;\nfn spin() { while true { n += 1; } }\n");
+    for i in 0..7 {
+        src.push_str(&format!("rule \"r{i}\" {{ spin(); }}\n"));
+    }
+    let (c, _) = compile_str("t.ovr", &src, Options::default());
+    let w: Vec<_> = c.diags.list.iter().filter(|d| d.code == "W0601").collect();
+    assert_eq!(w.len(), 1, "{w:#?}");
+    assert_eq!(w[0].secondary.len(), 5);
+    assert_eq!(w[0].secondary[4].message, "inlined into rule `r4` here");
+    assert!(
+        w[0].notes
+            .contains(&"also inlined into 2 more calls".to_string()),
+        "{:?}",
+        w[0].notes
+    );
+}
+
+/// Findings with no position (Workshop text has none) are each their
+/// rule's: the same message in two rules is two diagnostics.
+#[test]
+fn findings_without_a_position_are_not_merged() {
+    let rule = |n: &str| {
+        format!(
+            "rule(\"{n}\") {{ event {{ Ongoing - Global; }} conditions {{ 0 == 1; }} actions {{ Wait(1, Ignore Condition); }} }}\n"
+        )
+    };
+    let text = format!("{}{}", rule("a"), rule("b"));
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    let c = compile_program(p, Options::default());
+    let w: Vec<_> = c.diags.list.iter().filter(|d| d.code == "W0609").collect();
+    assert_eq!(w.len(), 2, "{w:#?}");
+}
+
 /// A finding in a rule's own body names nothing more.
 #[test]
 fn a_finding_in_a_rule_body_has_no_inlined_label() {

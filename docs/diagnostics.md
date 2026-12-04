@@ -311,7 +311,10 @@ finding is possible or surer, for CI.
 
 A finding in a function is shown once, at the function's line. A label
 at each rule's call says which rules it was found in. When one function
-calls another, the label is on the call in the rule's own body.
+calls another, the label is on the call in the rule's own body. The first
+five calls are labelled and the rest counted. A call in another file is
+named in a note. In JSON the labels are the diagnostic's `"related"`
+places.
 
 | Code | Problem | Confidence |
 |---|---|---|

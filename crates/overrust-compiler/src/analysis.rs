@@ -77,25 +77,36 @@ pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
             continue;
         }
         let call = inlined_at(p, f.at).map(|s| (f.rule, s));
-        let same = |k: &Diagnostic| {
-            k.code == d.code
-                && k.span == d.span
-                && k.message == d.message
-                && k.confidence == d.confidence
+        // The key `Diagnostics::dedup` drops repeats by. A finding with no
+        // position is its rule's alone (its note names the rule).
+        let same = |k: &Diagnostic| k.code == d.code && k.span == d.span && k.message == d.message;
+        let found = if d.span == Span::DUMMY {
+            None
+        } else {
+            kept.iter_mut().find(|(k, _)| same(k))
         };
-        match kept.iter_mut().find(|(k, _)| same(k)) {
+        match found {
             Some((_, calls)) => calls.extend(call),
             None => kept.push((d, call.into_iter().collect())),
         }
     }
     for (mut d, calls) in kept {
-        let mut seen = Vec::new();
-        for (rule, at) in calls {
-            if seen.contains(&(rule, at)) {
-                continue;
+        let mut seen: Vec<(usize, Span)> = Vec::new();
+        for c in calls {
+            if !seen.contains(&c) {
+                seen.push(c);
             }
-            seen.push((rule, at));
+        }
+        for &(rule, at) in seen.iter().take(MAX_INLINED_LABELS) {
             d = d.with_secondary(at, format!("inlined into {} here", item_name(p, rule)));
+        }
+        if let Some(more) = seen
+            .len()
+            .checked_sub(MAX_INLINED_LABELS)
+            .filter(|&n| n > 0)
+        {
+            let s = if more == 1 { "" } else { "s" };
+            d = d.with_note(format!("also inlined into {more} more call{s}"));
         }
         diags.push(d);
     }
@@ -114,6 +125,9 @@ pub fn run(p: &Program, input: Input<'_>, diags: &mut Diagnostics) -> Summary {
             .collect(),
     }
 }
+
+/// Rules named under one finding; the rest are counted.
+const MAX_INLINED_LABELS: usize = 5;
 
 /// For a statement of an inlined function, the call it was inlined at in
 /// the rule's own body (the outermost call of a chain).
