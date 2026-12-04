@@ -24,8 +24,10 @@
 
 use crate::lower::{Local, Lowered, VIRTUAL_BASE};
 use overrust_catalog::{ActionId, ValueId, catalog};
+use overrust_syntax::FxHashMap;
 use overrust_workshop::build::Builder;
 use overrust_workshop::{Expr, ExprId, Stmt, VarScope};
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 /// Actions and values the pass needs to recognise.
@@ -157,29 +159,47 @@ fn count_block(b: &Builder, stmts: &[Stmt], uses: &mut [Uses]) {
     }
 }
 
-/// Variables `e` reads, and whether it draws random numbers.
-fn reads_of(b: &Builder, e: ExprId, out: &mut Vec<(VarScope, u16)>) -> bool {
+/// The variables an expression reads (sorted, each once), and whether it
+/// draws random numbers.
+type Reads = (Rc<[(VarScope, u16)]>, bool);
+
+/// [`Reads`] of `e`, kept in `memo` by node. Nodes are hash-consed and
+/// never change, so a value built from substituted ones (a chain of
+/// `let`s) is read once per node, not once per substitution.
+fn reads_of(b: &Builder, e: ExprId, memo: &mut FxHashMap<ExprId, Reads>) -> Reads {
+    if let Some(r) = memo.get(&e) {
+        return r.clone();
+    }
+    let mut out = Vec::new();
+    let mut random = false;
     match b.get(e) {
         Expr::Global(v) => out.push((VarScope::Global, v.0)),
         Expr::Player(p, v) => {
             out.push((VarScope::Player, v.0));
-            return reads_of(b, *p, out);
+            let (inner, r) = reads_of(b, *p, memo);
+            out.extend_from_slice(&inner);
+            random = r;
         }
         Expr::Value(v, args) => {
-            let mut random = ids().random.contains(v);
+            random = ids().random.contains(v);
             // `Global Variable(x)` and `Player Variable(p, x)` read `x`
             // through a reference.
             for &a in args.iter() {
                 if let Expr::VarRef(s, x) = b.get(a) {
                     out.push((*s, x.0));
                 }
-                random |= reads_of(b, a, out);
+                let (inner, r) = reads_of(b, a, memo);
+                out.extend_from_slice(&inner);
+                random |= r;
             }
-            return random;
         }
         _ => {}
     }
-    false
+    out.sort_unstable();
+    out.dedup();
+    let r: Reads = (out.into(), random);
+    memo.insert(e, r.clone());
+    r
 }
 
 /// Where a read of `target` sits in an expression.
@@ -342,6 +362,8 @@ struct Pass<'a> {
     /// [`Lowered::calls`].
     calls: &'a mut [(u32, u32, u32, u32)],
     done: u32,
+    /// [`reads_of`]'s results, by node.
+    reads: FxHashMap<ExprId, Reads>,
 }
 
 impl Pass<'_> {
@@ -370,10 +392,13 @@ impl Pass<'_> {
     }
 
     fn block(&mut self, b: &mut Builder, stmts: &mut Vec<Stmt>) {
-        let mut i = 0;
-        while i < stmts.len() {
+        // Substituted assignments are dropped together at the end: removing
+        // each in place shifted the rest of the block, quadratic in its
+        // length. `try_at` only looks forward, so they can wait.
+        let mut gone = vec![false; stmts.len()];
+        for i in 0..stmts.len() {
             if self.try_at(b, stmts, i) {
-                stmts.remove(i);
+                gone[i] = true;
                 self.done += 1;
                 continue;
             }
@@ -392,7 +417,13 @@ impl Pass<'_> {
                 }
                 Stmt::While { body, .. } | Stmt::For { body, .. } => self.block(b, body),
             }
-            i += 1;
+        }
+        if gone.contains(&true) {
+            let mut i = 0;
+            stmts.retain(|_| {
+                i += 1;
+                !gone[i - 1]
+            });
         }
     }
 
@@ -417,8 +448,8 @@ impl Pass<'_> {
         if u.reads != 1 {
             return false;
         }
-        let mut reads = Vec::new();
-        if reads_of(b, value, &mut reads) {
+        let (reads, random) = reads_of(b, value, &mut self.reads);
+        if random {
             return false;
         }
         let pooled = self.pooled_result(l, &reads);
@@ -447,7 +478,7 @@ impl Pass<'_> {
                     // share a slot with one and overwrite it.
                     let (end, ephemeral) = (self.locals[l].end, self.locals[l].ephemeral);
                     let (owner, start) = (self.locals[l].owner, self.locals[l].start);
-                    for &(_, idx) in &reads {
+                    for &(_, idx) in reads.iter() {
                         if let Some(x) = local_of(idx)
                             && let Some(x) = self.locals.get_mut(x)
                         {
@@ -492,6 +523,7 @@ pub fn substitute_single_use(l: &mut Lowered) -> u32 {
         locals: &mut l.locals,
         calls: &mut l.calls,
         done: 0,
+        reads: FxHashMap::default(),
     };
     for r in l.rules.iter_mut() {
         // Removing an assignment would move where a `Skip` lands.
