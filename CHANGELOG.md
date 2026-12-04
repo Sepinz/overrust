@@ -40,6 +40,11 @@ version may change the language.
 
 ### Changed
 
+* Long rules compile in linear time: a rule of 32,000 `let`s took 6.1 s
+  and now takes 0.15 s, and other rules of tens of thousands of
+  statements compile 3 to 45 times faster. Compiled output is unchanged.
+  ([details](docs/qualification/phase2-E4-speed.md))
+
 * Custom strings are filled to the documented 128 characters instead of
   125: the `long-strings` pass (check A15 passed in game on 2026-12-01)
   is now a default, so programs with long texts compile to fewer
