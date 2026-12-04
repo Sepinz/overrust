@@ -606,9 +606,19 @@ pub fn reference() -> String {
         "## Unmodelled values (`oracle:<value>`, unknown)",
         "",
         "A value the simulator does not compute, such as `Ultimate Charge",
-        "Percent`, gets a deterministic stand-in that changes every tick. The",
-        "identifier names the value as the catalog does",
-        "(`oracle:ultimate_charge_percent`).",
+        "Percent`, gets a deterministic stand-in drawn from the value, its",
+        "arguments and the seed. The identifier names the value as the",
+        "catalog does (`oracle:ultimate_charge_percent`). How long a draw",
+        "holds is the simulator's reading of what the value is, not a",
+        "measurement (`sim/oracle.rs`): *static* for the run, *per hero* (of",
+        "the hero each player argument plays), *slow* (drawn again about",
+        "every 5 seconds) or *per tick*. A value given a player where it",
+        "expects a position is drawn per tick. A list stand-in holds heroes",
+        "(every hero; the role lists split them in three) or 1 to 8 opaque",
+        "elements.",
+        "",
+    ];
+    const IGNORED_HEAD: &[&str] = &[
         "",
         "## Ignored actions (`ignored:<action>`, contradicted)",
         "",
@@ -671,6 +681,20 @@ pub fn reference() -> String {
         let _ = writeln!(s, "| {} | {limit} | {basis} |", k.what);
     }
     lines(&mut s, VALUES);
+    for (what, hold) in [
+        ("Static", super::oracle::Hold::Static),
+        ("Per hero", super::oracle::Hold::PerHero),
+        ("Slow", super::oracle::Hold::Slow),
+        ("Per tick", super::oracle::Hold::PerTick),
+    ] {
+        let vs: Vec<String> = super::oracle::oracle_values()
+            .into_iter()
+            .filter(|&(_, h)| h == hold)
+            .map(|(v, _)| format!("`{}`", c.value(v).wname))
+            .collect();
+        let _ = writeln!(s, "* {what}: {}.", vs.join(", "));
+    }
+    lines(&mut s, IGNORED_HEAD);
     let names = |list: &[&str]| -> Vec<String> {
         list.iter()
             .filter_map(|i| c.action_by_ident(i))

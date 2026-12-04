@@ -180,6 +180,16 @@ pub(crate) fn hold(v: ValueId) -> Hold {
     t.get(usize::from(v.0)).copied().unwrap_or(Hold::PerTick)
 }
 
+/// Every value the simulator leaves to the oracle, with its class, in
+/// catalog order.
+pub(crate) fn oracle_values() -> Vec<(ValueId, Hold)> {
+    let c = catalog();
+    (0..c.values.len())
+        .map(|i| ValueId(i as u16))
+        .filter_map(|v| class(c.value(v).ident).map(|h| (v, h)))
+        .collect()
+}
+
 /// Whether an argument reads a player's position: a player where the
 /// value expects a vector.
 pub(crate) fn reads_position(v: ValueId, args: &[Value]) -> bool {
