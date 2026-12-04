@@ -1292,10 +1292,12 @@ where
             return x;
         }
         args.iter().for_each(|a| oracle::key(a, &mut h));
-        // The players named: only a held value's draw needs them.
-        let mut ps = std::mem::take(&mut self.players_named);
-        ps.clear();
+        // The players named: only a held value's draw needs them, in a
+        // buffer the simulator keeps (other reads leave it alone).
+        let mut ps = Vec::new();
         if !matches!(hold, Hold::Static | Hold::Match | Hold::PerTick) {
+            ps = std::mem::take(&mut self.players_named);
+            ps.clear();
             args.iter().for_each(|a| oracle::players_in(a, &mut ps));
         }
         if let Some(s) = spec {
@@ -1352,7 +1354,9 @@ where
                 Value::Num(f64::from(tick)).hash_into(&mut h);
             }
         }
-        self.players_named = ps;
+        if ps.capacity() != 0 {
+            self.players_named = ps;
+        }
         let h = oracle::finish(h);
         let ret = self.cat.value(v).ret;
         let n = self.world.len() as u64;

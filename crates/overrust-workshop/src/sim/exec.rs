@@ -679,6 +679,7 @@ where
     /// What an action does to the world, the held state (`held.rs`) and
     /// the entities, given its arguments' values: every action that acts
     /// on the game takes this path. Returns the kind of entity it made.
+    #[inline(always)]
     pub(crate) fn world_effects(&mut self, id: ActionId, vals: &[Value], at: Src) -> Option<usize> {
         self.apply_to_world(id, vals);
         if super::proposed::state_action(id) {

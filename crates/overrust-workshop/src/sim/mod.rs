@@ -547,9 +547,6 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// What held oracle values depend on (`held.rs`): values actions
     /// set, values drawn again, the world's deaths.
     pub(crate) held: held::Held,
-    /// The players a held value names, kept to spare an allocation per
-    /// read (`Sim::oracle_typed`).
-    players_named: Vec<u8>,
     /// Variables being chased.
     chases: Vec<chase::Chase>,
     /// Objects created so far, and the entities alive.
@@ -657,6 +654,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     observed: bool,
     /// Watches the run (`debug.rs`); `None` except under [`debug::observe`].
     observer: Option<&'p mut dyn debug::Observer>,
+    /// The players a held value names, kept to spare an allocation per
+    /// read (`Sim::oracle_typed`).
+    players_named: Vec<u8>,
 }
 
 /// Runs a program and returns what it did.
