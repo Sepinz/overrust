@@ -257,6 +257,14 @@ and checks of the language detection.
 6. The corpus is re-run, with the goal of no refusals other than the
    removed constant.
 
+   _Status (2026-12-04):_ re-run ([qualification](../qualification/phase2-D6.md)).
+   OverPy's light colours and continued defines used inside brackets are
+   done. What OverRust still refuses that OverPy compiles waits on other
+   items: `Texture` (D1), `debug()` (D2), the choice of language per
+   player (C4), and `compressed` (D4), without which one program is over
+   the element limit. Filling strings to 128 characters as OverPy does
+   (`long-strings`, check A15 passed) is the next default.
+
 ### E. Developer experience (`p2/dx`)
 
 1. **Language server**: an incremental project cache (parse and analysis

@@ -141,6 +141,9 @@ struct Pre<'a, 'l, 's> {
     hooks: bool,
     /// `__script__` macros run so far.
     script_runs: u32,
+    /// How far [`Pre::open_brackets`] has read `out`, and the brackets
+    /// open on its last line there: each token is read once.
+    scan: (usize, i64),
     root_dir: PathBuf,
     defines: FxHashMap<Box<str>, Define>,
     members: FxHashMap<Box<str>, Define>,
@@ -222,6 +225,7 @@ pub fn preprocess_with(
         scripts: scripting.scripts,
         hooks: scripting.hooks,
         script_runs: 0,
+        scan: (0, 0),
         root_dir: root_dir.clone(),
         defines: FxHashMap::default(),
         members: FxHashMap::default(),
@@ -323,12 +327,16 @@ impl Pre<'_, '_, '_> {
         {
             let mut expanded = Vec::with_capacity(fields.len());
             for f in fields.iter() {
+                let saved_scan = std::mem::take(&mut self.scan);
                 let saved = std::mem::take(&mut self.out);
                 let mut j = 0;
                 while j < f.len() {
                     j = self.expand_at(f, j, depth + 1);
                 }
-                expanded.push(std::mem::replace(&mut self.out, saved));
+                let field = std::mem::replace(&mut self.out, saved);
+                self.scan = saved_scan;
+                self.one_line_field(&field, t.span);
+                expanded.push(field);
             }
             let mut t = t.clone();
             if let K::Str { fields: f, .. } = &mut t.k {
@@ -461,6 +469,16 @@ impl Pre<'_, '_, '_> {
             self.expansions = MAX_EXPANSIONS;
             return next;
         }
+        // Used inside brackets, a body continued over lines is one line
+        // (observed: OverPy joins `"a" \` and `"b"` into "ab" there).
+        let body: Vec<Tok> =
+            if body.iter().any(|t| matches!(t.k, K::Newline)) && self.open_brackets() > 0 {
+                body.into_iter()
+                    .filter(|t| !matches!(t.k, K::Newline))
+                    .collect()
+            } else {
+                body
+            };
         // Expand the body again (it may use other defines).
         let mut j = 0;
         while j < body.len() {
@@ -480,14 +498,36 @@ impl Pre<'_, '_, '_> {
                 Mode::Define,
                 self.diags,
             );
+            let saved_scan = std::mem::take(&mut self.scan);
             let saved = std::mem::take(&mut self.out);
             let mut j = 0;
             while j < toks.len() {
                 j = self.expand_at(&toks, j, depth);
             }
-            out.push(std::mem::replace(&mut self.out, saved));
+            let field = std::mem::replace(&mut self.out, saved);
+            self.scan = saved_scan;
+            self.one_line_field(
+                &field,
+                Span::new(raw_lo + start as u32, raw_lo + end as u32),
+            );
+            out.push(field);
         }
         out.into()
+    }
+
+    /// Observed: OverPy refuses a format string field a define makes
+    /// several lines ("should only have one line"), written in the program
+    /// or in a define's body; read on, the lines after the first would be
+    /// lost. Inside brackets the lines are already one (`f"{g(S)}"`), as
+    /// OverPy joins them.
+    fn one_line_field(&mut self, field: &[Tok], span: Span) {
+        if field.iter().any(|t| matches!(t.k, K::Newline)) {
+            self.error(
+                "E0947",
+                "this format string field is several lines (a define continued over lines?)",
+                span,
+            );
+        }
     }
 
     /// Runs the script `file` of the macro `name` (used at `use_span`,
@@ -585,26 +625,37 @@ impl Pre<'_, '_, '_> {
     /// nothing more: a value in an expression, nothing as a statement,
     /// `pass` as the statement of `if a: f()`.
     fn placeholder(&mut self, span: Span) {
-        let k = match self.out.last().map(|t| &t.k) {
+        let colon = match self.out.last().map(|t| &t.k) {
             None | Some(K::Newline | K::Indent | K::Dedent) => return,
-            Some(K::Op(":")) if self.open_brackets() == 0 => K::Name("pass".into()),
-            _ => K::Num(0.0),
+            Some(K::Op(":")) => true,
+            _ => false,
+        };
+        let k = if colon && self.open_brackets() == 0 {
+            K::Name("pass".into())
+        } else {
+            K::Num(0.0)
         };
         self.out.push(Tok { k, span });
     }
 
     /// How many brackets are open where the output ends: those since its
     /// last line end, as the lexer writes line ends only outside them.
-    fn open_brackets(&self) -> u32 {
-        let mut depth = 0i64;
-        for t in self.out.iter().rev() {
+    /// Reads only what was written since it last ran (`out` only grows,
+    /// and is put aside with `scan` where it is swapped).
+    fn open_brackets(&mut self) -> u32 {
+        let (mut from, mut depth) = self.scan;
+        if from > self.out.len() {
+            (from, depth) = (0, 0);
+        }
+        for t in &self.out[from..] {
             match &t.k {
-                K::Newline | K::Indent | K::Dedent => break,
+                K::Newline | K::Indent | K::Dedent => depth = 0,
                 K::Op("(" | "[" | "{") => depth += 1,
                 K::Op(")" | "]" | "}") => depth -= 1,
                 _ => {}
             }
         }
+        self.scan = (self.out.len(), depth);
         u32::try_from(depth.max(0)).unwrap_or(0)
     }
 
@@ -1087,6 +1138,84 @@ mod tests {
         )]);
         assert!(!d.has_errors(), "{:?}", d.list);
         assert_eq!(s, "x = [ 1 , 7 ] ; y = 7 ; $");
+    }
+
+    #[test]
+    fn a_continued_define_used_inside_brackets_is_one_line() {
+        // Observed: OverPy joins the strings (`"a" \` then `"b"` gives
+        // "ab") and reads `1 + \` then `2` as 3 inside brackets; used as
+        // statements, the lines stay statements.
+        let (s, d) = run(&[(
+            "main.opy",
+            "#!define S \"a\" \\\n    \"b\"\n#!define N 1 + \\\n    2\n#!define T g = 1 \\\n    g = 2\nx = f(S, N)\nT\n",
+        )]);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert_eq!(s, "x = f ( \"a\" \"b\" , 1 + 2 ) ; g = 1 ; g = 2 ; $");
+    }
+
+    #[test]
+    fn continued_defines_inside_brackets_nest_and_take_arguments() {
+        let (s, d) = run(&[(
+            "main.opy",
+            "#!define B \"b\" \\\n    \"c\"\n#!define A \"a\" \\\n    B\n#!define P(v) v + \\\n    1\nx = f(A, P(2))\n",
+        )]);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert_eq!(s, "x = f ( \"a\" \"b\" \"c\" , 2 + 1 ) ; $");
+    }
+
+    #[test]
+    fn a_continued_define_in_a_format_field_is_an_error() {
+        // Observed: OverPy refuses it ("should only have one line"); the
+        // second line was lost before.
+        let (_, d) = run(&[(
+            "main.opy",
+            "#!define S \"a\" \\\n    \"b\"\nx = f\"x{S}y\"\n",
+        )]);
+        assert_eq!(
+            d.list.iter().map(|x| x.code).collect::<Vec<_>>(),
+            ["E0947"],
+            "{:?}",
+            d.list
+        );
+    }
+
+    #[test]
+    fn a_continued_define_in_a_format_field_of_a_define_is_an_error() {
+        // Observed: OverPy refuses `#!define M f"x{S}y"` too.
+        let (_, d) = run(&[(
+            "main.opy",
+            "#!define S \"a\" \\\n    \"b\"\n#!define M f\"x{S}y\"\nx = M\n",
+        )]);
+        assert_eq!(
+            d.list.iter().map(|x| x.code).collect::<Vec<_>>(),
+            ["E0947"],
+            "{:?}",
+            d.list
+        );
+    }
+
+    #[test]
+    fn a_continued_define_inside_brackets_in_a_format_field_is_one_line() {
+        // Observed: OverPy reads `f"x{strLen(S)}y"` as "x2y".
+        let (_, d) = run(&[(
+            "main.opy",
+            "#!define S \"a\" \\\n    \"b\"\nx = f\"x{g(S)}y\"\n",
+        )]);
+        assert!(!d.has_errors(), "{:?}", d.list);
+    }
+
+    #[test]
+    fn many_continued_defines_on_one_bracketed_line_are_linear() {
+        // Each use once scanned the whole line back: quadratic in uses.
+        let mut src = String::from("#!define D 1 + \\\n    1\nx = [\n");
+        for _ in 0..20_000 {
+            src += "    D,\n";
+        }
+        src += "]\n";
+        let start = std::time::Instant::now();
+        let (_, d) = run(&[("main.opy", src.as_str())]);
+        assert!(!d.has_errors(), "{:?}", d.list.first());
+        assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
     }
 
     #[test]

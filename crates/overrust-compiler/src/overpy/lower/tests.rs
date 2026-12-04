@@ -293,6 +293,23 @@ fn conditional_goto_is_skip_if() {
 }
 
 #[test]
+fn overpy_light_colours_are_custom_colours() {
+    // Observed: OverPy 9.7 writes these colours, which the game has no
+    // name for, as custom colours.
+    let t = rule(
+        "    x = [Color.LIGHT_GRAY, Color.LIGHT_RED, Color.LIGHT_PURPLE, Color.LIGHT_VIOLET]\n",
+    );
+    for c in [
+        "Custom Color(168, 168, 168, 255)",
+        "Custom Color(255, 112, 122, 255)",
+        "Custom Color(210, 127, 243, 255)",
+        "Custom Color(203, 135, 255, 255)",
+    ] {
+        assert!(t.contains(c), "{c}\n{t}");
+    }
+}
+
+#[test]
 fn escapes_like_overpy() {
     let t = rule("    x = \"a\\zb\\fc\\bd\\te\"\n");
     assert!(
