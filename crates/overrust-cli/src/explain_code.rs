@@ -13,9 +13,12 @@ pub(crate) fn explain(code: &str) -> Option<String> {
         out.push_str("\n\n");
         out.push_str(&wrap(&format!("{name}: {}", plain(value)), 76));
     }
-    if let Some(note) = note(DOC, &code) {
+    for text in prose(DOC, &entry.section, &code)
+        .into_iter()
+        .chain(note(DOC, &code))
+    {
         out.push_str("\n\n");
-        out.push_str(&wrap(&plain(&note), 76));
+        out.push_str(&wrap(&plain(&text), 76));
     }
     out.push_str("\n\nAll codes: docs/diagnostics.md\n");
     Some(out)
@@ -80,6 +83,58 @@ fn entries(doc: &str) -> Vec<Entry> {
     out
 }
 
+/// Whether `text` names `code` as a word (`W0612's` counts, `W06xx` and
+/// `W06120` do not).
+fn names(text: &str, code: &str) -> bool {
+    text.match_indices(code).any(|(i, _)| {
+        let before = text[..i].chars().next_back();
+        let after = text[i + code.len()..].chars().next();
+        !before.is_some_and(|c| c.is_ascii_alphanumeric())
+            && !after.is_some_and(|c| c.is_ascii_alphanumeric())
+    })
+}
+
+/// The paragraphs of plain text in `section` (not tables, headings or
+/// lists) that name `code`.
+fn prose(doc: &str, section: &str, code: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut inside = false;
+    let mut in_list = false;
+    let mut para = String::new();
+    let flush = |para: &mut String, out: &mut Vec<String>| {
+        if names(para, code) {
+            out.push(para.trim().to_string());
+        }
+        para.clear();
+    };
+    for line in doc.lines() {
+        if let Some(h) = line.strip_prefix("## ") {
+            flush(&mut para, &mut out);
+            inside = h.trim() == section;
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        let t = line.trim_start();
+        if t.starts_with("* ") || (in_list && t.len() < line.len()) {
+            // A list item and its indented lines.
+            flush(&mut para, &mut out);
+            in_list = true;
+            continue;
+        }
+        in_list = false;
+        if t.is_empty() || t.starts_with('|') || t.starts_with('#') || t.starts_with("```") {
+            flush(&mut para, &mut out);
+            continue;
+        }
+        para.push(' ');
+        para.push_str(line.trim());
+    }
+    flush(&mut para, &mut out);
+    out
+}
+
 /// The bullet in "Notes on selected codes" that names `code` in bold.
 fn note(doc: &str, code: &str) -> Option<String> {
     let notes = doc.split("\n## Notes on selected codes").nth(1)?;
@@ -113,8 +168,10 @@ fn note(doc: &str, code: &str) -> Option<String> {
 /// Markdown links as their text and target: `[the note](design/x.md)`
 /// gives `the note (docs/design/x.md)`.
 fn plain(text: &str) -> String {
+    // A `|` inside a table cell is written `\|`.
+    let text = text.replace("\\|", "|");
     let mut out = String::new();
-    let mut rest = text;
+    let mut rest = text.as_str();
     while let Some(open) = rest.find('[') {
         let Some((label, tail)) = rest[open + 1..].split_once("](") else {
             break;
@@ -216,11 +273,39 @@ mod tests {
     fn every_code_explains() {
         for e in entries(DOC) {
             let t = explain(&e.code).unwrap();
-            assert!(!t.contains("**") && !t.contains("]("), "{t}");
+            assert!(
+                !t.contains("**") && !t.contains("](") && !t.contains("\\|"),
+                "{t}"
+            );
             for line in t.lines() {
                 assert!(line.chars().count() <= 76 || !line.contains(' '), "{line}");
             }
         }
+    }
+
+    #[test]
+    fn escaped_pipes_and_prose() {
+        let t = explain("E0452").unwrap();
+        assert!(t.contains("|element, index|") && !t.contains("\\|"), "{t}");
+        let t = explain("W0654").unwrap();
+        assert!(t.contains("needs simulated games"), "{t}");
+        assert!(!explain("W0601").unwrap().contains("needs simulated games"));
+        assert!(names("W0612's proven", "W0612"));
+        assert!(!names("W06xx and W06120", "W0612"));
+    }
+
+    #[test]
+    fn every_note_is_found() {
+        let notes = DOC.split("\n## Notes on selected codes").nth(1).unwrap();
+        let mut n = 0;
+        for line in notes.lines().filter(|l| l.starts_with("* **")) {
+            let head = line.split_once(": ").unwrap_or_else(|| panic!("{line}")).0;
+            for code in head.split("**").filter(|c| is_code(c)) {
+                assert!(note(DOC, code).is_some(), "{code}");
+                n += 1;
+            }
+        }
+        assert!(n >= 10, "{n}");
     }
 
     #[test]

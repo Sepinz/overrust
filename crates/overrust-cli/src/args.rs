@@ -240,6 +240,13 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         let code = it
             .next()
             .ok_or("`--explain` needs a diagnostic code, such as `E0464`")?;
+        if code == "-h" || code == "--help" {
+            return Ok(Parsed::Help(
+                "overrust --explain <CODE>\n\nPrints what a diagnostic code (`E0464`, `W0601`) \
+                 means, from docs/diagnostics.md.\n"
+                    .to_string(),
+            ));
+        }
         if let Some(extra) = it.next() {
             return Err(format!(
                 "unexpected argument `{extra}` after `--explain {code}`"

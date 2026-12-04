@@ -1118,6 +1118,10 @@ mod tests {
         assert!(matches!(args(""), Ok(Parsed::Help(_))));
         assert!(matches!(args("--explain E0464"), Ok(Parsed::Help(t)) if t.starts_with("E0464")));
         assert!(args("--explain E9999").is_err());
+        assert!(
+            matches!(args("--explain --help"), Ok(Parsed::Help(t)) if t.starts_with("overrust --explain"))
+        );
+        assert!(matches!(args("--explain w0601"), Ok(Parsed::Help(t)) if t.starts_with("W0601")));
         assert!(args("--explain").is_err());
         assert!(args("--explain E0464 more").is_err());
         assert!(args("compile a.ovr --experimental nope").is_err());
