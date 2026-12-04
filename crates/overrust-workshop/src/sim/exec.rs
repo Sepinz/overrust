@@ -642,6 +642,10 @@ where
         // model knows of it, and record it.
         let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
         self.apply_to_world(id, &vals);
+        if super::proposed::state_action(id) {
+            let n = super::proposed::targets(vals.first());
+            self.count_proposed(|u| u.state_issue += n);
+        }
         let bot_action = self.script.bots && super::fidelity::is_bot_action(id);
         if !bot_action && super::fidelity::ignores(id, self.script.on) {
             self.rely(super::fidelity::Dep::Ignored(id));
@@ -822,7 +826,11 @@ where
         ];
         match *op as usize {
             k @ 0..=7 => self.arith(ar[k], old, v),
-            8 => append(old, v),
+            8 => {
+                let n = old.items().len() as u64;
+                self.count_proposed(|u| u.array_length += n);
+                append(old, v)
+            }
             9 => {
                 self.count_class(super::work::Class::ArrayElement, old.items().len() as u64);
                 let (out, banded) = remove(old, v);
@@ -832,6 +840,8 @@ where
                 out
             }
             10 => {
+                let n = old.items().len() as u64;
+                self.count_proposed(|u| u.array_length += n);
                 let i = v.to_num().floor();
                 let mut items = old.items().as_ref().clone();
                 if i >= 0.0 && (i as usize) < items.len() {

@@ -11,12 +11,18 @@
 //! `verify/load/optimisations` and `verify/load/load2` runs as `load_harness.rs` runs it (one host
 //! in the test world, 240 s). For each it writes `<paste>.tsv`: one row per
 //! tick of an A or B block (`kind` 1 or 2), with the tick, the kind, the
-//! harness's experiment code `gk` and the work of every class. Conditions
+//! harness's experiment code `gk`, the block's index in the experiment
+//! (`block`: two blocks of one kind in a row are two blocks) and the work
+//! of every class. Conditions
 //! count under the every-tick model, as `Cost::work`; `strict_check` and
 //! `strict_value` count them under on-change-strict, the default model.
+//! The last columns (`state_issue`, `array_length`, `bots_present`) are the
+//! proposed counts (`sim::proposed`): hypotheses `refit.py --proposed`
+//! tests, read by no other fit.
 
 use overrust_syntax::Diagnostics;
 use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::proposed;
 use overrust_workshop::sim::work::CLASSES;
 use overrust_workshop::sim::{Config, SimPlayer, Value, simulate_on_change};
 use std::fmt::Write as _;
@@ -70,14 +76,15 @@ fn write_the_work_series_of_every_load_paste() {
             rare_event_period: 0,
             death_period: 0,
             scripted: true,
-            series: Some(vec!["kind".into(), "gk".into()]),
+            series: Some(vec!["kind".into(), "gk".into(), "hb".into()]),
             ..Config::default()
         };
         let o = simulate_on_change(&prog, &cfg);
         assert!(o.stop.is_none(), "{}: {:?}", p.display(), o.stop);
         let mut s = format!(
-            "tick\tkind\tgk\t{}\tstrict_check\tstrict_value\n",
-            header.join("\t")
+            "tick\tkind\tgk\tblock\t{}\tstrict_check\tstrict_value\t{}\n",
+            header.join("\t"),
+            proposed::COLUMNS.join("\t")
         );
         let mut rows = 0;
         for (t, row) in o.series.iter().enumerate() {
@@ -86,11 +93,19 @@ fn write_the_work_series_of_every_load_paste() {
                 continue;
             }
             rows += 1;
-            let _ = write!(s, "{t}\t{kind}\t{}", num(&row.globals[1]));
+            let _ = write!(
+                s,
+                "{t}\t{kind}\t{}\t{}",
+                num(&row.globals[1]),
+                num(&row.globals[2])
+            );
             for c in CLASSES {
                 let _ = write!(s, "\t{}", row.work.get(c));
             }
             let _ = write!(s, "\t{}\t{}", row.strict.checks, row.strict.values);
+            for n in row.proposed.columns() {
+                let _ = write!(s, "\t{n}");
+            }
             s.push('\n');
         }
         let section = p.parent().unwrap().file_name().unwrap().to_string_lossy();

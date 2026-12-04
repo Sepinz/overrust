@@ -583,8 +583,9 @@ with honest intervals.
   * an action apart from its value (B: `x = a; y = b`, A: `x = a + b`);
   * rule checks apart from condition values: 4 bots under 100 Each
     Player rules of one condition against 20 rules of five, which is
-    +315 checks a tick and -15 condition values by the simulator's
-    count (about 5% of the contrast is values, not checks);
+    +320 checks a tick at the same condition values by the simulator's
+    count (S7c: the -15 values first reported here were the next
+    block's bot rebuild, read as part of this one);
   * conditions of 5 and 21 terms beside P:condition_value's 11
     (linearity);
   * S12's second condition in A18's form (a sum), as a `Vector`
@@ -615,9 +616,62 @@ with honest intervals.
   structurally inseparable even without
   load2: S7a's prices at 0 come from the figures, not the design. That
   is why load2 adds direct contrasts rather than rank. Re-issues, array
-  length and bots are not counted by the simulator; their experiments
-  test them through the residuals until a class is added. The design
-  check is in `C:\OverRust-durable\evidence\s7b-load2-design`.
+  length and bots are not counted by the simulator's work vector; their
+  experiments test them through the residuals, or as the proposed
+  classes of S7c. The design check is in
+  `C:\OverRust-durable\evidence\s7b-load2-design`.
+* **S7c, proposed classes and block-split series (2026-12-04).**
+  * **Block split (a fix to S7a's series).** The harness runs a hook at
+    the start of every block, also for B then B (bots are destroyed and
+    rebuilt). The series marked only the kind, so `refit.py` read the
+    two blocks of ABBA's BB and AA as one and dropped only the first
+    block's settling ticks; the second block's hook stayed in the kept
+    window. The series now carries the block index (`block`) and
+    `refit.py` splits on it, as the game's own readings do. Simulated
+    differences move by up to 1.5% (P:condition_check 536 to 544
+    checks; S14 197 to 200; L2:checks_values loses its -15 condition
+    values). Refitting S7a's figures on the split series moves the
+    on-change-strict condition check price from 9.2 to 8.7 and its
+    chi2 from 1912 to 1951 (18 degrees of freedom); every other price
+    moves by under 1% and no conclusion changes. The chi2 rises by 2%
+    because the corrected contrasts move by up to 1.5%, but both values
+    are about 100 times the degrees of freedom: the model was rejected
+    before and still is, the models rank in the same order, and the four
+    worst misfits are the same (P:condition_value, S14, S12,
+    P:condition_check). A series without the
+    column is read as before, so the stored S7a evidence reproduces.
+  * **Proposed classes** (`sim::proposed`), counted per tick in a
+    series only, never in `Work`, `Cost`, reports, prices files or the
+    tick budget:
+    * `state_issue`: players reached by an action that sets a state the
+      game keeps (the no-churn actions, `Start Accelerating` and `Set
+      Status`), first issues and repeats alike, whether or not the
+      simulator models the action's effect (the game is asked to do it
+      either way). A first argument with no player (a team, for `Start
+      Forcing Spawn Room`) counts as one target, not as the team's
+      players: an assumption, which no load paste exercises;
+    * `array_length`: elements of an array before an `Append To Array`
+      or a `Remove From Array By Index` (as if the array were copied);
+      `Remove From Array By Value` is left out, because `array_element`
+      already counts its comparisons;
+    * `bots_present`: bots present at the tick's end.
+
+    Each is a surcharge on work the generic classes already count, so
+    nothing is counted twice. The simulated differences match the pastes'
+    design exactly: O7 -16 issues a tick (8 re-issues of 2 actions to 4
+    bots every 4 ticks), L2:reissue_2 and _4 -4 and -8, S13 and L2:bots_2
+    +4 and +2 bots, L2:append_long +15680 elements a tick; no other
+    experiment moves them. `refit.py --proposed` adds a fourth model
+    with them as classes and fits O7, S13 and their L2 doses with it;
+    the default output is unchanged. On the figures of 2026-12-01 alone
+    each is moved by one experiment, so its price only restates that
+    figure (`state_issue` 6024 per 1000 a tick, about 6.0 per issue, from
+    O7; `bots_present` 1125 per 1000, about 1.1 per bot, from S13; in
+    the refit's units): an assumption, not a measurement. Load
+    sitting 2's doses are what test them: three doses for re-issues,
+    two for bots, one for array length (a price, not a test of
+    linearity). The evidence is in
+    `C:\OverRust-durable\evidence\s7c-proposed`.
 * **Output:** `overrust load` (planned since v0.4) reports per-tick cost
   with interval, the worst ticks and rules, sustained load, burst risk
   and pressure. `cost --prices` reads the fitted file. W0602 and W0654

@@ -121,6 +121,14 @@ EXCLUDED: dict[str, tuple[str, bool]] = {
 # Bots present in B minus A, for the pressure model.
 BOTS: dict[str, float] = {"S13": 4.0, "L2-bots_2": 2.0}
 
+# Counts the simulator keeps apart from the work vector (sim::proposed), as
+# series columns: hypotheses that `--proposed` adds to the fit as classes of
+# their own. A series written before they existed reads as 0.
+PROPOSED = ["state_issue", "array_length", "bots_present"]
+# The left-out experiments a proposed class describes: the --proposed fit
+# uses their figures.
+PROPOSED_COVERS = ("O7", "S13", "L2-reissue_2", "L2-reissue_4", "L2-bots_2", "L2-append_long")
+
 # The work vector's classes, as the fit groups them. Conditions come from
 # the chosen condition model; an entity pair is the mean of the creates and
 # destroys (`differences` checks that they move together).
@@ -138,24 +146,27 @@ PROFILE = 2.71  # one-sided 95% chi2 increase
 
 def block_means(path: Path, model: str) -> dict[str, list[dict[str, float]]]:
     """Per kind ("1" A, "2" B), the mean work per tick of each block's kept
-    window. A block is a run of consecutive ticks of one kind."""
+    window. A block is a run of consecutive ticks of one kind and, where the
+    series has a `block` column, of one block index: the harness starts B
+    then B as two blocks, each with its hook (bots rebuilt), and the game
+    reads them as two. A series without the column splits by kind only."""
     with path.open(newline="") as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
     blocks: list[tuple[str, list[dict[str, str]]]] = []
-    prev: tuple[int, str] | None = None
+    prev: tuple[int, str, str | None] | None = None
     for r in rows:
-        t, k = int(r["tick"]), r["kind"]
-        if prev is None or k != prev[1] or t != prev[0] + 1:
+        t, k, n = int(r["tick"]), r["kind"], r.get("block")
+        if prev is None or k != prev[1] or t != prev[0] + 1 or n != prev[2]:
             blocks.append((k, []))
         blocks[-1][1].append(r)
-        prev = (t, k)
+        prev = (t, k, n)
     out: dict[str, list[dict[str, float]]] = {"1": [], "2": []}
     for k, b in blocks:
         kept = b[DROP:]
         if not kept:
             continue
         out[k].append({c: sum(work(r, c, model) for r in kept) / len(kept)
-                       for c in CLASSES + PAIR_PARTS})
+                       for c in CLASSES + PAIR_PARTS + PROPOSED})
     return out
 
 
@@ -164,6 +175,8 @@ def work(r: dict[str, str], c: str, model: str) -> float:
         return float(r["strict_check" if c == "condition_check" else "strict_value"])
     if c == "entity_pair":
         return (float(r["entity_create"]) + float(r["entity_destroy"])) / 2
+    if c in PROPOSED:
+        return float(r.get(c) or 0.0)
     return float(r[c])
 
 
@@ -176,7 +189,7 @@ def differences(series: Path, model: str) -> dict[str, dict[str, float]]:
         if not m["1"] or not m["2"]:
             continue
         dw = {c: sum(b[c] for b in m["2"]) / len(m["2"]) - sum(a[c] for a in m["1"]) / len(m["1"])
-              for c in CLASSES + PAIR_PARTS}
+              for c in CLASSES + PAIR_PARTS + PROPOSED}
         dw = {c: v if abs(v) >= FLOOR else 0.0 for c, v in dw.items()}
         # One experiment in several sessions (X:team): the same paste, so
         # the same work; a difference would mean two experiments, one name.
@@ -272,10 +285,11 @@ class Obs:
 class Model:
     name: str
     terms: list[str]  # one price each
+    covers: tuple[str, ...] = ()  # left-out experiments this model describes
 
     def uses(self, exp: str) -> bool:
         """Whether the fit uses this experiment's figure."""
-        return exp not in EXCLUDED or (exp in BOTS and "bots" in self.terms)
+        return exp not in EXCLUDED or exp in self.covers
 
     def row(self, dw: dict[str, float], exp: str) -> list[float]:
         out = []
@@ -289,13 +303,16 @@ class Model:
         return out
 
 
-def models() -> list[Model]:
+def models(proposed: bool = False) -> list[Model]:
     surcharges = [c for c in CLASSES if c not in GENERIC]
-    return [
+    out = [
         Model("generic+surcharge", ["generic"] + surcharges),
         Model("per-class", CLASSES),
-        Model("per-class+bots", CLASSES + ["bots"]),
+        Model("per-class+bots", CLASSES + ["bots"], tuple(BOTS)),
     ]
+    if proposed:
+        out.append(Model("per-class+proposed", CLASSES + PROPOSED, PROPOSED_COVERS))
+    return out
 
 
 def fit(model: Model, dws: dict[str, dict[str, float]], obs: list[Obs]) -> list[float]:
@@ -452,7 +469,8 @@ def observations(dws: dict[str, dict[str, float]],
 
 
 def report(series: Path, draws: int, seed: int,
-           figures: list[tuple[str, int, float, float, float]] | None = None) -> str:
+           figures: list[tuple[str, int, float, float, float]] | None = None,
+           proposed: bool = False) -> str:
     out: list[str] = []
     w = out.append
     w("# S7a refit from the published figures of 2026-12-01")
@@ -467,6 +485,10 @@ def report(series: Path, draws: int, seed: int,
     w("Condition counting on-change-strict is the simulator's assumption, supported only")
     w("qualitatively by A18/A19; both condition models are reported. chi2 ranks models;")
     w("a model with chi2 far above its degrees of freedom is rejected by these figures.")
+    if proposed:
+        w("--proposed: per-class+proposed adds the simulator's proposed counts")
+        w(f"({', '.join(PROPOSED)}) as classes and fits {', '.join(PROPOSED_COVERS)} with them.")
+        w("Their counts are hypotheses (sim::proposed), not measured classes.")
     w("")
     rng = random.Random(seed)
     for cmodel in CONDITION_MODELS:
@@ -494,7 +516,16 @@ def report(series: Path, draws: int, seed: int,
             w(f"* {exp}: creates and destroys differ; the entity pair is their mean")
         w(f"* A B - A below {FLOOR} work per tick counts as 0 (the harness's own work).")
         w("")
-        for model in models():
+        if proposed:
+            w("Simulated B - A of the proposed counts:")
+            w("")
+            w("| Exp | " + " | ".join(PROPOSED) + " |")
+            w("|---|" + "---|" * len(PROPOSED))
+            for exp in sorted(dws):
+                if any(abs(dws[exp][c]) > 0.05 for c in PROPOSED):
+                    w(f"| {exp} | " + " | ".join(f"{dws[exp][c]:.2f}" for c in PROPOSED) + " |")
+            w("")
+        for model in models(proposed):
             write_fit(w, run(model, dws, all_obs, draws, rng), dws)
     return "\n".join(out)
 
@@ -598,20 +629,23 @@ DESIGN_HEAD = ["# Design check: what the pastes can separate (simulated work onl
                "L2 experiments test them through the residuals.", ""]
 
 
-def design(series: Path) -> str:
+def design(series: Path, proposed: bool = False) -> str:
     """Which classes the experiments in `series` can separate, with and
     without load sitting 2's (experiments named L2-*), from simulated
-    work alone."""
+    work alone; with `proposed`, the proposed counts as classes too."""
     out = DESIGN_HEAD[:]
+    terms = CLASSES + PROPOSED if proposed else CLASSES
+    if proposed:
+        out += ["--proposed: the simulator's proposed counts are classes here too.", ""]
     for cmodel in CONDITION_MODELS:
         dws = differences(series, cmodel)
         first = sorted(e for e in dws if not e.startswith("L2-"))
         both = sorted(dws)
-        a, b = inflation(dws, CLASSES, first), inflation(dws, CLASSES, both)
+        a, b = inflation(dws, terms, first), inflation(dws, terms, both)
         out += [f"## Conditions counted {cmodel}", "",
                 f"| Class | calibration and optimisations ({len(first)}) | with load2 ({len(both)}) |",
                 "|---|---|---|"]
-        out += [f"| {t} | {inflation_cell(a[t])} | {inflation_cell(b[t])} |" for t in CLASSES]
+        out += [f"| {t} | {inflation_cell(a[t])} | {inflation_cell(b[t])} |" for t in terms]
         out.append("")
     return "\n".join(out)
 
@@ -625,16 +659,18 @@ def main(argv: list[str] | None = None) -> int:
                     help="only say which classes the pastes can separate (no figures needed)")
     ap.add_argument("--figures", type=Path, action="append", default=[],
                     help="figures written by decode.py --figures, besides the published ones (repeatable)")
+    ap.add_argument("--proposed", action="store_true",
+                    help="also fit the simulator's proposed counts (state re-issues, array length, bots)")
     a = ap.parse_args(argv)
     if a.design:
-        print(design(a.series))
+        print(design(a.series, a.proposed))
         return 0
     try:
         figures = [row for path in a.figures for row in read_figures(path)]
     except (OSError, ValueError) as e:
         print(f"refit.py: {e}", file=sys.stderr)
         return 1
-    print(report(a.series, a.draws, a.seed, figures))
+    print(report(a.series, a.draws, a.seed, figures, a.proposed))
     return 0
 
 
