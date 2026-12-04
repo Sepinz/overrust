@@ -967,6 +967,64 @@ Done so far (p2s/sim-bench, 2026-12-04; the parts that need no sitting):
   committed) and A/B timing. No server-load pass is promoted: their
   evidence needs load sitting 2.
 
+Speed round 2 (p2s/sim-speed2, 2026-12-04). A sampling profiler written
+for the purpose (scratch, not committed: thread stacks every 0.5 ms by
+`RtlVirtualUnwind`, symbols by `addr2line`, a counting allocator) found
+rule conditions at half the time, entity re-evaluation at a quarter and
+the allocator at a tenth. Conditions are 88% of the values the corpus
+evaluates. Each change kept only if faster with every fingerprint
+unchanged in all six modes:
+
+* **Condition results kept between checks** (`sim/memo.rs`). A condition
+  built only of values that are functions of their arguments, variables,
+  the world and the event player is kept per rule instance with what
+  evaluating it did besides its result: the values counted and, in
+  order, the variables read (the order tracker may record them), the
+  reliance recorded and the work by class. While no variable it reads
+  has been written and the world has not changed (a generation counter
+  bumped at every change of a player, who has left and who is a bot),
+  the next check replays all of that through the same counters instead
+  of evaluating. The oracle, random values, time, entities, event
+  values, the objective and scripted queries other than `Is Dummy Bot`
+  are always evaluated; so is every condition in the debugger's
+  simulator and in `simulate_unaccounted`. Over 60% of the corpus's
+  condition values are replayed. `check_memo` evaluates every kept
+  condition as well and panics where the replay would differ: the
+  whole corpus passes, and so do a bot world and the test world
+  (bots joining and leaving, heroes forced, players moved). The memo
+  rests on one invariant: every change to a player or to the roster
+  bumps the world generation (`world_changed`, or the bit-wise check
+  in `world.rs`). A new mutation of `world`, `script.gone` or
+  `script.bot` must keep it.
+* **Entity re-evaluation keyed on its choices only.** A reused count
+  ended at a write of any variable the re-evaluation read; it now ends
+  only at a write of one a choice can read (by index), since a variable
+  that only feeds a text changes the result, not the work. Debug builds
+  check every reuse against an evaluation: the corpus passes.
+* **Fewer allocations.** `All Players` and its kin are kept per team and
+  life while the world does not change (one shared array); argument
+  lists of the oracle, scripted queries, strings and `Players Within
+  Radius` come from a pool; the empty array is shared; numbers are
+  written into texts without a temporary string.
+
+  Tried and dropped: pooling action argument lists (no gain; a pooled
+  list kept in an effect keeps its spare room). Not tried: keeping
+  conditions on the oracle (they read held values, entity counts and the
+  tick, changed in many places) and `Is Button Held` (an oracle per tick
+  in most worlds).
+
+  Together, against phase2/main 73b14f8: the corpus -32% (five
+  alternating rounds, -31.8% to -32.2%; 18.7 -> 12.7 ns a value), the
+  synthetic workloads of `bench/gen_workloads.py` -35%, a whole compile
+  -16% (427 inputs, default and `--goal speed`, output identical in all
+  four modes); allocations 167 M -> 56 M on the corpus, peak memory
+  613 MB -> 552 MB. Every fingerprint identical in all six modes.
+  `bench/results/sim-2026-12-04-speed2.md` has the figures; the evidence
+  is in `C:\OverRust-durable\evidence\s8-speed2`. What is left is
+  spread thin (evaluation dispatch, oracle hashing, re-evaluations whose
+  choices changed): further gains would need a different evaluator, not
+  another local change.
+
 ## In-game sittings
 
 * **Behaviour sitting 1** (shared with the compiler line's locale probe
@@ -1073,7 +1131,7 @@ compiler line's packages (A to F) keep their status in the dated
 | S5 movement | - | - | S4's hero data; a movement paste of its own (a later sitting) | not started |
 | S6 events, entities | action events in every world, persistent entities re-evaluate, `reevaluation` class, chases ledgered | `entity.reevaluation`, `entity.after-leave`, `chase.reevaluation` (assumed) | sitting 1: row 2i (N1-N6: inventory G2, F19), the A1/F6 kill death (`event.kill-death`) | - |
 | S7 load | S7b load sitting 2 design, S7c proposed classes and block split | S7a refit: both models rejected, no prices file | load sitting 2 (row 8): the fit, a prices file, `cost --prices`, `overrust load`, fitted W0602/W0654, burst risk, pressure terms | - |
-| S8 runtime | benchmark (`sim_bench.rs`), two speedups (-2.5%, outcomes identical) | - | real-mode scenarios need S4 and S5; promoting a server-load pass needs load sitting 2 | the licensed corpus (not reachable from this machine); a profiler (none installed); compile time: the balanced simulated profile is about 75% of a compile (E4 in phase2.md), so the simulator's speed is open work that needs no sitting |
+| S8 runtime | benchmark (`sim_bench.rs`), two speedups (-2.5%); speed round 2 (2026-12-04): condition results kept, re-evaluation keyed on choices, fewer allocations: corpus -32%, compile -16%, outcomes and output identical | - | real-mode scenarios need S4 and S5; promoting a server-load pass needs load sitting 2 | the licensed corpus (not reachable from this machine); a different evaluator (what is left is spread thin) |
 
 ### What each in-game result unlocks
 

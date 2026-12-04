@@ -369,6 +369,7 @@ where
                         self.held.hero_changed(k);
                     }
                     self.world[k].hero = hero;
+                    self.world_changed();
                 }
             }
             Act::MoveToTeam => {
@@ -430,6 +431,7 @@ where
             let p = &mut self.world[k];
             p.team = team;
             p.slot = slot;
+            self.world_changed();
         }
     }
 
@@ -489,6 +491,7 @@ where
         s.joined.push(k as u8);
         // The creation is counted after this action (`entities::Live`).
         s.last_bot = Some((self.live.made(0) + 1, k as u8));
+        self.world_changed();
         self.held.joined(k);
         if self.script.on {
             self.fire("player_joined_match", k, None, 0.0);
@@ -501,6 +504,7 @@ where
     /// its other rules stop.
     fn leave(&mut self, k: usize) {
         self.script.gone[k] = true;
+        self.world_changed();
         if self.script.on {
             self.fire("player_left_match", k, None, 0.0);
         }

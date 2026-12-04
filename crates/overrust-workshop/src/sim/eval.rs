@@ -434,6 +434,7 @@ fn norm3(a: [f64; 3]) -> [f64; 3] {
 
 /// Replaces `{0}`, `{1}` and `{2}` in a format text.
 fn format_text(text: &str, args: &[Value]) -> String {
+    use std::fmt::Write as _;
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(i) = rest.find('{') {
@@ -444,7 +445,9 @@ fn format_text(text: &str, args: &[Value]) -> String {
             match args.get(usize::from(b[1] - b'0')) {
                 // Null shows as 0 in text (check Q4, in game).
                 Some(Value::Null) => out.push('0'),
-                Some(v) => out.push_str(&v.to_string()),
+                Some(v) => {
+                    let _ = write!(out, "{v}");
+                }
                 None => {}
             }
             rest = &tail[3..];
@@ -577,12 +580,14 @@ where
                 if let Some(&Some(c)) = self.oracle_classes.get(usize::from(v.0)) {
                     self.count_class(c, 1);
                 }
-                let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
-                self.oracle_typed(v, &vals, ev)
+                let vals = self.take_args(args, ev);
+                let r = self.oracle_typed(v, &vals, ev);
+                self.give_args(vals);
+                r
             }
             Op::Script(q) => {
-                let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
-                if self.script.on || (self.script.bots && matches!(q, Query::IsBot)) {
+                let vals = self.take_args(args, ev);
+                let r = if self.script.on || (self.script.bots && matches!(q, Query::IsBot)) {
                     self.query(q, &vals, ev)
                 } else if matches!(q, Query::IsBot) {
                     // The standard worlds ignore Create Dummy Bot: nobody
@@ -590,7 +595,9 @@ where
                     Value::Bool(false)
                 } else {
                     self.oracle_typed(v, &vals, ev)
-                }
+                };
+                self.give_args(vals);
+                r
             }
             Op::Role(events) if self.cur_data.is_some() => {
                 // The event player in `events`; the event's other player
@@ -647,11 +654,13 @@ where
                 }
             }
             Op::Str(op) => {
-                let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
-                match super::strings::eval(op, &vals) {
+                let vals = self.take_args(args, ev);
+                let r = match super::strings::eval(op, &vals) {
                     Some(v) => v,
                     None => self.oracle_typed(v, &vals, ev),
-                }
+                };
+                self.give_args(vals);
+                r
             }
             Op::Number | Op::First => self.arg(args, 0, ev),
             Op::Setting => self.arg(args, 2, ev),
@@ -820,9 +829,7 @@ where
     fn nearest(&mut self, c: [f64; 3], team: u8, far: bool) -> Value {
         let mut best: Option<(usize, f64)> = None;
         let (mut tie, mut nan) = (false, false);
-        for v in self.players_where(team, Life::Any) {
-            let Value::Player(i) = v else { continue };
-            let i = usize::from(i);
+        for i in self.players_iter(team, Life::Any) {
             let d = len3(sub3(self.world[i].position, c));
             nan |= d.is_nan();
             match best {
@@ -853,14 +860,20 @@ where
     /// The order is player (slot) order, not recorded (see the entry).
     /// With a check (no map geometry), the oracle as before.
     fn within_radius(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
-        let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
+        let vals = self.take_args(args, ev);
+        let r = self.within_radius_of(v, &vals, ev);
+        self.give_args(vals);
+        r
+    }
+
+    fn within_radius_of(&mut self, v: ValueId, vals: &[Value], ev: Option<u8>) -> Value {
         let off = match vals.get(3) {
             None => true,
             Some(Value::Enum(e, k)) => Some((*e, *k)) == los_off(),
             Some(_) => false,
         };
         if !off {
-            return self.oracle_typed(v, &vals, ev);
+            return self.oracle_typed(v, vals, ev);
         }
         let c = vals.first().map_or([0.0; 3], |x| self.as_vec(&x.clone()));
         let r = vals.get(1).map_or(0.0, |x| self.num_rely(&x.clone()));
@@ -870,9 +883,9 @@ where
         };
         let mut doubt = r.is_nan() || r < 0.0;
         let mut out = Vec::new();
-        for p in self.players_where(team, Life::Any) {
-            let Value::Player(i) = p else { continue };
-            let pl = &self.world[usize::from(i)];
+        for i in self.players_iter(team, Life::Any) {
+            let p = Value::Player(i as u8);
+            let pl = &self.world[i];
             let d = len3(sub3(pl.position, c));
             let edge = r >= 0.0 && (d == r || fidelity::near_equal(d, r));
             doubt |= d.is_nan();
@@ -1065,22 +1078,66 @@ where
         }
     }
 
-    fn players_where(&self, team: u8, life: Life) -> Vec<Value> {
-        (0..self.world.len())
-            .filter(|&i| {
-                let p = &self.world[i];
-                !self.is_gone(i)
-                    && (team == 0 || p.team == team)
-                    && match life {
-                        Life::Any => true,
-                        Life::Alive => p.alive,
-                        Life::Dead => !p.alive,
-                        Life::OnObjective => self.on_objective(i),
-                        Life::OffObjective => !self.on_objective(i),
-                    }
-            })
-            .map(|i| Value::Player(i as u8))
-            .collect()
+    /// The players of team `team` (0: all) and state `life`, in player
+    /// order: an array kept while the world does not change.
+    fn players_where(&mut self, team: u8, life: Life) -> Value {
+        let at = match life {
+            Life::Any => Some(0),
+            Life::Alive => Some(1),
+            Life::Dead => Some(2),
+            Life::OnObjective | Life::OffObjective => None,
+        };
+        let seen = at.and_then(|l| self.players_seen.get(usize::from(team))?.get(l));
+        if let Some(Some((g, a))) = seen
+            && *g == self.world_gen
+        {
+            return Value::Array(a.clone());
+        }
+        let mut out = Vec::with_capacity(self.world.len());
+        out.extend(
+            self.players_iter(team, life)
+                .map(|i| Value::Player(i as u8)),
+        );
+        let out = std::rc::Rc::new(out);
+        if let Some(l) = at
+            && let Some(row) = self.players_seen.get_mut(usize::from(team))
+        {
+            row[l] = Some((self.world_gen, out.clone()));
+        }
+        Value::Array(out)
+    }
+
+    /// The players of [`Sim::players_where`], by index, in player order.
+    fn players_iter(&self, team: u8, life: Life) -> impl Iterator<Item = usize> + '_ {
+        (0..self.world.len()).filter(move |&i| {
+            let p = &self.world[i];
+            !self.is_gone(i)
+                && (team == 0 || p.team == team)
+                && match life {
+                    Life::Any => true,
+                    Life::Alive => p.alive,
+                    Life::Dead => !p.alive,
+                    Life::OnObjective => self.on_objective(i),
+                    Life::OffObjective => !self.on_objective(i),
+                }
+        })
+    }
+
+    /// The values of `args`, in a list taken from the spare ones; hand it
+    /// back with [`Sim::give_args`]. The same values, in the same order,
+    /// as collecting them into a new vector.
+    pub(crate) fn take_args(&mut self, args: &[ExprId], ev: Option<u8>) -> Vec<Value> {
+        let mut vals = self.arg_pool.pop().unwrap_or_default();
+        for &a in args {
+            let x = self.eval(a, ev);
+            vals.push(x);
+        }
+        vals
+    }
+
+    pub(crate) fn give_args(&mut self, mut vals: Vec<Value>) {
+        vals.clear();
+        self.arg_pool.push(vals);
     }
 
     fn call_world(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
@@ -1091,11 +1148,11 @@ where
         match op {
             Op::Players(life) => {
                 let t = self.team_filter(args, 0, ev);
-                Value::array(self.players_where(t, life))
+                self.players_where(t, life)
             }
             Op::CountPlayers(life) => {
                 let t = self.team_filter(args, 0, ev);
-                Value::num(self.players_where(t, life).len() as f64)
+                Value::num(self.players_iter(t, life).count() as f64)
             }
             // `Is Dead` is `Not(Is Alive)` for every value, null included:
             // the assumption behind the experimental `is-dead` rewrite (A9).
@@ -1144,9 +1201,9 @@ where
                 let slot = self.num_arg(args, 0, ev);
                 let t = self.team_filter(args, 1, ev);
                 let all: Vec<Value> = self
-                    .players_where(t, Life::Any)
-                    .into_iter()
-                    .filter(|v| matches!(v, Value::Player(p) if f64::from(self.world[usize::from(*p)].slot) == slot))
+                    .players_iter(t, Life::Any)
+                    .filter(|&i| f64::from(self.world[i].slot) == slot)
+                    .map(|i| Value::Player(i as u8))
                     .collect();
                 if t == 0 {
                     Value::array(all)
@@ -1157,17 +1214,20 @@ where
             Op::OnHero | Op::CountOnHero | Op::HeroPlayed => {
                 let h = self.arg(args, 0, ev);
                 let t = self.team_filter(args, 1, ev);
-                let all = self.players_where(t, Life::Any);
-                let on: Vec<Value> = all.into_iter()
-                        .filter(|v| matches!((v, &h), (Value::Player(p), Value::Enum(_, hv)) if self.world[usize::from(*p)].hero == *hv))
-                        .collect();
+                let hero = match h {
+                    Value::Enum(_, hv) => Some(hv),
+                    _ => None,
+                };
+                let mut on = self
+                    .players_iter(t, Life::Any)
+                    .filter(|&i| hero == Some(self.world[i].hero));
                 // `Number of Heroes` counts `Players On Hero` (A12).
                 if matches!(op, Op::CountOnHero) {
-                    Value::num(on.len() as f64)
+                    Value::num(on.count() as f64)
                 } else if matches!(op, Op::HeroPlayed) {
-                    Value::Bool(!on.is_empty())
+                    Value::Bool(on.next().is_some())
                 } else {
-                    Value::array(on)
+                    Value::array(on.map(|i| Value::Player(i as u8)).collect())
                 }
             }
             Op::GlobalVar => match args.first().map(|&a| self.prog.expr(a)) {
@@ -1181,16 +1241,18 @@ where
                     _ => Value::ZERO,
                 }
             }
-            Op::CustomString => {
-                self.count_class(Class::CustomString, 1);
+            Op::CustomString | Op::LocalString => {
+                if matches!(op, Op::CustomString) {
+                    self.count_class(Class::CustomString, 1);
+                }
                 let t = self.arg(args, 0, ev);
-                let vals: Vec<Value> = (1..args.len()).map(|i| self.arg(args, i, ev)).collect();
-                Value::Str(format_text(&t.to_string(), &vals).into())
-            }
-            Op::LocalString => {
-                let t = self.arg(args, 0, ev);
-                let vals: Vec<Value> = (1..args.len()).map(|i| self.arg(args, i, ev)).collect();
-                Value::Str(format_text(&t.to_string(), &vals).into())
+                let vals = self.take_args(args.get(1..).unwrap_or_default(), ev);
+                let s = match &t {
+                    Value::Str(t) => format_text(t, &vals),
+                    t => format_text(&t.to_string(), &vals),
+                };
+                self.give_args(vals);
+                Value::Str(s.into())
             }
             Op::StringContains => {
                 let (a, b) = (self.arg(args, 0, ev), self.arg(args, 1, ev));

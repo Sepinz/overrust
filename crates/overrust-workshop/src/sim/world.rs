@@ -181,6 +181,7 @@ where
             let Some(pl) = self.world.get_mut(p) else {
                 continue;
             };
+            let old = *pl;
             let was_alive = pl.alive;
             let before = pl.health;
             match act {
@@ -241,6 +242,9 @@ where
             }
             {
                 let pl = &self.world[p];
+                if !super::memo::same(&old, pl) {
+                    self.world_gen += 1;
+                }
                 let (after, alive) = (pl.health, pl.alive);
                 match act {
                     Act::Damage if was_alive => self.damaged(p, by, before - after),
