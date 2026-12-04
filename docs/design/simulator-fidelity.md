@@ -239,8 +239,11 @@ Done so far (p2s/f32-audit, 2026-12-04, the f32 audit):
   `Direction Towards` or `Distance Between`: the oracle hashes its
   arguments (numbers to 1e-6), so a last-place difference draws another
   stand-in. With numbers hashed coarser (32 bits less 8 mantissa bits)
-  the 38 runs fall to 16, in the same programs. No difference traced to
-  a rounding, modulo or comparison edge. So the simulator keeps f64
+  the 38 runs fall to 16, in the same programs. No traced difference
+  was a rounding, modulo or comparison edge. The 16 that remain with the
+  coarse hash were not traced (they are duel and brawl runs, and `overrust
+  trace` runs the default world); a coarser hash still splits at its
+  bucket edges. So the simulator keeps f64
   inside these values, and the finding goes to **stable oracle values**
   above: an oracle value should not change with its arguments' last
   bits.
