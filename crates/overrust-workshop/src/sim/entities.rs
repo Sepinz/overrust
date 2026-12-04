@@ -259,11 +259,14 @@ pub struct Live {
     /// Per kind of `CREATIONS`, whether each object made was of a tracked
     /// kind (one byte each: hashing every creation's handle into a set
     /// cost more than the run's other work in programs that create
-    /// entities every tick).
+    /// entities every tick). It grows by one byte per object made, for
+    /// the run: bounded by the actions the run may take (the action and
+    /// work limits), not by the entity limits.
     tracked: Vec<Vec<bool>>,
     /// The handles of [`Self::tracked`] objects, alive or not, filled in
     /// only when `Entity Exists` asks ([`Self::catch_up`]), up to
-    /// `indexed` objects of each kind.
+    /// `indexed` objects of each kind; it grows likewise, by one handle per
+    /// object made before the last such read.
     seen: HashSet<u64, BuildHasherDefault<Handles>>,
     indexed: Vec<u32>,
     /// The players each health pool was added to: removing all of a

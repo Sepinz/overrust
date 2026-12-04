@@ -707,6 +707,10 @@ pub fn reference() -> String {
             "Not while the game is in progress",
             super::oracle::Hold::Phase,
         ),
+        (
+            "Held for the match, until an action changes it",
+            super::oracle::Hold::Match,
+        ),
         ("Slow", super::oracle::Hold::Slow),
         ("Per tick", super::oracle::Hold::PerTick),
     ] {
@@ -717,7 +721,7 @@ pub fn reference() -> String {
             .collect();
         let _ = writeln!(s, "* {what}: {}.", vs.join(", "));
     }
-    super::held::describe(&mut s);
+    super::held_audit::describe(&mut s);
     lines(&mut s, IGNORED_HEAD);
     let names = |list: &[&str]| -> Vec<String> {
         list.iter()

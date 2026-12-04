@@ -1293,8 +1293,9 @@ where
         }
         args.iter().for_each(|a| oracle::key(a, &mut h));
         // The players named: only a held value's draw needs them.
-        let mut ps = Vec::new();
-        if !matches!(hold, Hold::Static | Hold::PerTick) {
+        let mut ps = std::mem::take(&mut self.players_named);
+        ps.clear();
+        if !matches!(hold, Hold::Static | Hold::Match | Hold::PerTick) {
             args.iter().for_each(|a| oracle::players_in(a, &mut ps));
         }
         if let Some(s) = spec {
@@ -1331,7 +1332,8 @@ where
             }
         }
         match hold {
-            Hold::Static | Hold::Phase => {}
+            // The match: one draw, until an action draws it again.
+            Hold::Static | Hold::Phase | Hold::Match => {}
             Hold::PerPlayer => {
                 for &i in &ps {
                     let hero = self.world.get(usize::from(i)).map_or(u16::MAX, |p| p.hero);
@@ -1350,6 +1352,7 @@ where
                 Value::Num(f64::from(tick)).hash_into(&mut h);
             }
         }
+        self.players_named = ps;
         let h = oracle::finish(h);
         let ret = self.cat.value(v).ret;
         let n = self.world.len() as u64;

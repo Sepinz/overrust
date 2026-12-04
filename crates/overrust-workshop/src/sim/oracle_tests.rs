@@ -61,16 +61,18 @@ fn player(k: u8) -> String {
 }
 
 // ---------------------------------------------------------------------
-// The audit, row by row, on the held state itself.
+// The audit, through the path every action that acts on the game takes.
 
-/// An argument of type `ty` for the probes: player `p`, the first variant
-/// of an enum, 5, an entity no run made.
-fn probe_arg(sim: &Sim<'_, false>, ty: Ty, p: u8) -> Value {
+/// An argument of type `ty`: player `p`, the first variant of an enum, 5,
+/// an entity no run made. An action's hero and team are ones the probed
+/// players do not play or belong to (hero 7, Team 2), so that forcing a
+/// hero or moving a team changes something.
+fn probe_arg(sim: &Sim<'_, false>, ty: Ty, p: u8, action: bool) -> Value {
     let one = match ty.base {
         BaseTy::Player | BaseTy::Players => Value::Player(p),
         BaseTy::Literal(e) => Value::Enum(e, 0),
-        BaseTy::Hero => Value::Enum(sim.sp.hero_enum, 1),
-        BaseTy::Team => Value::Enum(sim.sp.team_enum, 0),
+        BaseTy::Hero => Value::Enum(sim.sp.hero_enum, if action { 7 } else { 1 }),
+        BaseTy::Team => Value::Enum(sim.sp.team_enum, if action { 2 } else { 0 }),
         BaseTy::Number => Value::num(5.0),
         BaseTy::Bool => Value::Bool(true),
         _ => Value::Opaque(0x5eed_0000),
@@ -82,151 +84,204 @@ fn probe_arg(sim: &Sim<'_, false>, ty: Ty, p: u8) -> Value {
     }
 }
 
-/// Every held value, for each player when kept per player, read with
-/// probe arguments.
-fn probes(sim: &Sim<'_, false>) -> Vec<(ValueId, Option<u8>, Vec<Value>)> {
+/// A probe: a held value, the player it is kept for (if any), its
+/// arguments.
+type Probe = (ValueId, Option<u8>, Vec<Value>);
+
+/// Every held value: for each player when kept per player, for each team
+/// when it takes one, and `Entity Exists` of each player and of an entity
+/// no run made.
+fn probes(sim: &Sim<'_, false>) -> Vec<Probe> {
     let c = catalog();
     let mut out = Vec::new();
     for s in SPECS {
         let v = c.value_by_ident(s.value).unwrap();
+        let params = &c.value(v).params;
         let players: Vec<Option<u8>> = if s.scope == Scope::Player {
             (0..sim.world.len() as u8).map(Some).collect()
         } else {
             vec![None]
         };
+        let teams: Vec<u16> = if params.iter().any(|q| q.ty.base == BaseTy::Team) {
+            vec![0, 1, 2]
+        } else {
+            vec![0]
+        };
         for p in players {
-            let args = c
-                .value(v)
-                .params
-                .iter()
-                .map(|q| probe_arg(sim, q.ty, p.unwrap_or(0)))
-                .collect();
-            out.push((v, p, args));
+            for &team in &teams {
+                let args = params
+                    .iter()
+                    .map(|q| match q.ty.base {
+                        BaseTy::Team => Value::Enum(sim.sp.team_enum, team),
+                        _ => probe_arg(sim, q.ty, p.unwrap_or(0), false),
+                    })
+                    .collect();
+                out.push((v, p, args));
+            }
+        }
+        if s.scope == Scope::Entity {
+            for k in 0..sim.world.len() as u8 {
+                out.push((v, None, vec![Value::Player(k)]));
+            }
         }
     }
     out
 }
 
-fn read(sim: &mut Sim<'_, false>, probes: &[(ValueId, Option<u8>, Vec<Value>)]) -> Vec<String> {
+fn read(sim: &mut Sim<'_, false>, probes: &[Probe]) -> Vec<String> {
     probes
         .iter()
         .map(|(v, _, a)| sim.oracle_typed(*v, a, None).to_string())
         .collect()
 }
 
-fn act(sim: &mut Sim<'_, false>, id: ActionId, args: &[Value]) -> bool {
-    let cx = held::Ctx {
-        tick: sim.tick,
-        players: &sim.world,
-        hero_enum: sim.sp.hero_enum,
-    };
-    sim.held.action(id, args, &cx)
+/// The worlds the probes run in: the default, the scripted world (heroes,
+/// teams, bots), and the world with bots only.
+fn worlds() -> [(&'static str, Config); 3] {
+    let base = Config::default();
+    [
+        ("default", base.clone()),
+        (
+            "scripted",
+            Config {
+                scripted: true,
+                ..base.clone()
+            },
+        ),
+        ("bots", Config { bots: true, ..base }),
+    ]
 }
 
-/// Each audited action, given player 1 and probe arguments, changes the
-/// values its rows name as they say, for player 1 (or the match), and no
-/// other held value of any player: no cross-invalidation.
+/// What a row asks of a probe after its action ran: set to a value, drawn
+/// again, free to follow modelled state, or unchanged.
+fn wanted(sim: &Sim<'_, false>, change: Change, args: &[Value]) -> Option<Value> {
+    let c = catalog();
+    let Change::Sets { to, .. } = change else {
+        return None;
+    };
+    Some(match to {
+        held::To::Arg(i) => Value::num(args[i].to_num()),
+        held::To::Heroes(i) => args[i].clone(),
+        held::To::AllHeroes => {
+            let n = c.enum_(sim.sp.hero_enum).variants.len() as u16;
+            Value::array((0..n).map(|h| Value::Enum(sim.sp.hero_enum, h)).collect())
+        }
+        held::To::True => Value::Bool(true),
+        held::To::False => Value::Bool(false),
+    })
+}
+
+/// Every catalog action, given player 1 and probe arguments, run through
+/// `Sim::world_effects` (the world, the scripted world, the held state
+/// and the entities, as a rule runs it) in each world, then every held
+/// value of every player read again:
+/// * a value a row sets has the value set, for player 1 (or the match);
+/// * a value a row draws again is drawn again, once, for player 1 (or the
+///   match);
+/// * a value a row derives from modelled state may follow it, for player
+///   1 (or the match) only, and in the scripted world it does;
+/// * every other value of every player keeps its draw and is not drawn
+///   again (no cross-invalidation);
+/// * the run records the action as ignored where a row does not follow
+///   it or the world ignores it.
+///
+/// The rows are the audit (`held_audit.rs`); what moved is read from the
+/// simulator, so an action that changes a held value without a row fails
+/// here.
 #[test]
-fn every_audited_action_changes_its_values_and_nothing_else() {
+fn every_action_moves_only_what_the_audit_says_in_every_world() {
     let c = catalog();
     let p = program("Wait(1, Ignore Condition);");
-    let cfg = Config::default();
-    let mut seen: Vec<&str> = Vec::new();
-    for &(ident, _, _) in CHANGES {
-        if seen.contains(&ident) {
-            continue;
-        }
-        seen.push(ident);
-        let id = c.action_by_ident(ident).unwrap();
-        let mut sim = Sim::<false>::new(&p, &cfg);
-        let probes = probes(&sim);
-        let before = read(&mut sim, &probes);
-        let args: Vec<Value> = c
-            .action(id)
-            .params
-            .iter()
-            .map(|q| probe_arg(&sim, q.ty, 1))
-            .collect();
-        let unfollowed = act(&mut sim, id, &args);
-        let after = read(&mut sim, &probes);
-        let rows: Vec<(Of, Change)> = CHANGES
-            .iter()
-            .filter(|&&(i, _, _)| i == ident)
-            .map(|&(_, o, ch)| (o, ch))
-            .collect();
-        assert_eq!(
-            unfollowed,
-            rows.iter()
-                .any(|(_, ch)| matches!(ch, Change::NotFollowed(_))),
-            "{ident}"
-        );
-        for (k, (v, who, _)) in probes.iter().enumerate() {
-            let spec = held::spec_of(*v).unwrap();
-            let named = rows
+    for (world, cfg) in worlds() {
+        for k in 0..c.actions.len() {
+            let id = ActionId(k as u16);
+            let ident = c.action(id).ident;
+            let mut sim = Sim::<false>::new(&p, &cfg);
+            // Hurt, so that healing heals.
+            sim.world[1].health = 150.0;
+            let probes = probes(&sim);
+            let before = read(&mut sim, &probes);
+            let args: Vec<Value> = c
+                .action(id)
+                .params
                 .iter()
-                .find(|(o, _)| held::reached(*o).contains(&spec.value));
-            let reached = spec.scope != Scope::Player || *who == Some(1);
-            let scope = who.map_or(MATCH, u32::from);
-            let name = format!("{ident} on {} for {who:?}", spec.value);
-            match named.map(|(_, ch)| *ch) {
-                Some(Change::Sets { to, .. }) if reached => {
-                    let want = match to {
-                        held::To::Arg(i) => Value::num(args[i].to_num()),
-                        held::To::Heroes(i) => args[i].clone(),
-                        held::To::AllHeroes => {
-                            let n = c.enum_(sim.sp.hero_enum).variants.len() as u16;
-                            Value::array((0..n).map(|h| Value::Enum(sim.sp.hero_enum, h)).collect())
-                        }
-                        held::To::True => Value::Bool(true),
-                        held::To::False => Value::Bool(false),
-                    };
-                    assert_eq!(after[k], want.to_string(), "{name}: set");
+                .map(|q| probe_arg(&sim, q.ty, 1, true))
+                .collect();
+            let at = sim.here();
+            sim.world_effects(id, &args, at);
+            let after = read(&mut sim, &probes);
+            let rows: Vec<(Of, Change)> = CHANGES
+                .iter()
+                .filter(|&&(i, _, _)| i == ident)
+                .map(|&(_, o, ch)| (o, ch))
+                .collect();
+            let mut followed = false;
+            for (n, (v, who, _)) in probes.iter().enumerate() {
+                let spec = held::spec_of(*v).unwrap();
+                let row = rows
+                    .iter()
+                    .find(|(o, _)| held::reached(*o).contains(&spec.value))
+                    .map(|&(_, ch)| ch);
+                let mine = *who == Some(1) || spec.scope != Scope::Player;
+                let scope = who.map_or(MATCH, u32::from);
+                let redrawn = sim.held.redrawn(*v, scope, WHOLE);
+                let name = format!("{world}: {ident} on {} for {who:?} ({n})", spec.value);
+                match row {
+                    Some(ch @ Change::Sets { .. }) if mine => {
+                        let want = wanted(&sim, ch, &args).unwrap();
+                        assert_eq!(after[n], want.to_string(), "{name}: set");
+                    }
+                    Some(Change::Redraws) if mine => {
+                        assert_eq!(redrawn, 1, "{name}: drawn again");
+                    }
+                    Some(Change::Derived) if mine => {
+                        followed |= after[n] != before[n] || redrawn > 0;
+                    }
+                    _ => {
+                        assert_eq!(after[n], before[n], "{name}: must not change");
+                        assert_eq!(redrawn, 0, "{name}: must not be drawn again");
+                    }
                 }
-                Some(Change::Redraws) if reached => {
-                    assert_eq!(sim.held.redrawn(*v, scope, WHOLE), 1, "{name}: drawn again");
-                }
-                _ => {
-                    assert_eq!(after[k], before[k], "{name}: must not change");
-                    assert_eq!(
-                        sim.held.redrawn(*v, scope, WHOLE),
-                        0,
-                        "{name}: not drawn again"
-                    );
-                }
+            }
+            // A derived row follows the world's state: in the scripted
+            // world, where every one is modelled, it moves something. A
+            // bot made or destroyed changes `Entity Exists` of the bot,
+            // which the probes do not name (tested end to end).
+            let bots = [
+                "create_dummy_bot",
+                "destroy_dummy_bot",
+                "destroy_all_dummy_bots",
+            ];
+            if world == "scripted"
+                && !bots.contains(&ident)
+                && rows.iter().any(|(_, ch)| *ch == Change::Derived)
+            {
+                assert!(followed, "{world}: {ident} follows nothing");
+            }
+            let recorded = sim
+                .ledger
+                .reliance()
+                .items
+                .iter()
+                .any(|r| r.dep == fidelity::Dep::Ignored(id));
+            let bot_action = cfg.bots && fidelity::is_bot_action(id);
+            let unfollowed = rows
+                .iter()
+                .any(|(_, ch)| matches!(ch, Change::NotFollowed(_)));
+            if !bot_action && (unfollowed || fidelity::ignores(id, cfg.scripted)) {
+                assert!(recorded, "{world}: {ident} not recorded as ignored");
+            }
+            if recorded {
+                // Allowed heroes without the hero played (hero 7 here).
+                assert!(
+                    unfollowed
+                        || fidelity::ignores(id, cfg.scripted)
+                        || ident == "set_player_allowed_heroes",
+                    "{world}: {ident} recorded as ignored"
+                );
             }
         }
     }
-}
-
-/// Every catalog action with no row, given probe arguments: nothing
-/// held changes. (Damage and healing reach statistics through the world,
-/// not here: [`damage_draws_statistics_and_nothing_else`].)
-#[test]
-fn actions_outside_the_audit_change_no_held_value() {
-    let c = catalog();
-    let p = program("Wait(1, Ignore Condition);");
-    let mut sim = Sim::<false>::new(&p, &Config::default());
-    let probes = probes(&sim);
-    let before = read(&mut sim, &probes);
-    let mut n = 0;
-    for k in 0..c.actions.len() {
-        let id = ActionId(k as u16);
-        let ident = c.action(id).ident;
-        if CHANGES.iter().any(|&(a, _, _)| a == ident) {
-            continue;
-        }
-        n += 1;
-        let args: Vec<Value> = c
-            .action(id)
-            .params
-            .iter()
-            .map(|q| probe_arg(&sim, q.ty, 1))
-            .collect();
-        assert!(!act(&mut sim, id, &args), "{ident}");
-    }
-    assert!(n > 100, "{n}");
-    assert!(sim.held.untouched());
-    assert_eq!(read(&mut sim, &probes), before);
 }
 
 /// A death adds to the victim's deaths, and to the credited player's
@@ -344,8 +399,9 @@ fn a_set_variant_leaves_the_other_variants() {
     assert_eq!(hacked_now.to_string(), "True");
 }
 
-/// A status set for some seconds holds for them, then is drawn; one of
-/// no duration leaves what is not known, drawn again.
+/// A status set for some seconds holds for them, then is false until an
+/// action sets it again; one of no duration leaves what is not known,
+/// drawn again.
 #[test]
 fn a_status_ends_with_its_duration() {
     let c = catalog();
@@ -369,8 +425,11 @@ fn a_status_ends_with_its_duration() {
     );
     let variant = held::variant_key(&args[1..]);
     let ticks = (1.0 / TICK).round() as u32;
-    assert!(sim.held.known(status, 0, variant, ticks - 1).is_some());
-    assert!(sim.held.known(status, 0, variant, ticks).is_none());
+    let at = |t: u32| sim.held.known(status, 0, variant, t).map(|x| x.to_string());
+    assert_eq!(at(ticks - 1).as_deref(), Some("True"));
+    for t in [ticks, ticks + 1, ticks + 312, ticks + 100_000] {
+        assert_eq!(at(t).as_deref(), Some("False"), "{t}");
+    }
     act(
         &mut sim,
         set,
@@ -384,6 +443,16 @@ fn a_status_ends_with_its_duration() {
     assert!(sim.held.known(status, 0, variant, 0).is_none());
     assert_eq!(sim.held.redrawn(status, 0, variant), 1);
     assert_eq!(sim.held.redrawn(status, 1, variant), 0);
+}
+
+/// An action's effect on the held state alone.
+fn act(sim: &mut Sim<'_, false>, id: ActionId, args: &[Value]) -> bool {
+    let cx = held::Ctx {
+        tick: sim.tick,
+        players: &sim.world,
+        hero_enum: sim.sp.hero_enum,
+    };
+    sim.held.action(id, args, &cx)
 }
 
 // ---------------------------------------------------------------------
@@ -610,12 +679,177 @@ fn a_per_tick_value_changes_from_tick_to_tick() {
 
 #[test]
 fn a_slow_value_holds_for_seconds_then_is_drawn_again() {
+    let statuses = |p: &str| {
+        ["Frozen", "Hacked", "Burning", "Stunned", "Asleep", "Rooted"]
+            .map(|s| format!("Has Status({p}, {s})"))
+            .join(", ")
+    };
     let g = run(
-        "Global.a = Match Round; Wait(1, Ignore Condition); Global.b = Match Round == Global.a;
-         Wait(10, Ignore Condition); Global.c = Match Round != Global.a;",
+        &format!(
+            "Global.a = Array({s});
+             Wait(1, Ignore Condition);
+             Global.b = Array({s}) == Global.a;
+             Wait(10, Ignore Condition);
+             Global.c = Array({s}) != Global.a;",
+            s = statuses(&player(0))
+        ),
         900,
     );
     assert_eq!(&g[1..3], ["True", "True"]);
+}
+
+/// The match's state holds for the run: no draw moves the round, the
+/// sides or a flag on its own; a declare action draws them again.
+#[test]
+fn the_match_holds_until_an_action_changes_it() {
+    let state = "Array(Match Round, Is Team On Offense(Team 1), Is Team On Defense(Team 2),
+        Is Flag Being Carried(Team 1), Player Carrying Flag(Team 2), Objective Index,
+        Is CTF Mode In Sudden Death)";
+    let g = run(
+        &format!(
+            "Global.a = {state};
+             Wait(30, Ignore Condition);
+             Global.b = {state} == Global.a;"
+        ),
+        3000,
+    );
+    assert_eq!(g[1], "True");
+    let c = catalog();
+    let p = program("Wait(1, Ignore Condition);");
+    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let round = c.must_value("match_round");
+    let first = sim.oracle_typed(round, &[], None).to_string();
+    for tick in [311, 312, 5_000, 100_000] {
+        sim.tick = tick;
+        assert_eq!(
+            sim.oracle_typed(round, &[], None).to_string(),
+            first,
+            "{tick}"
+        );
+    }
+    let at = sim.here();
+    sim.world_effects(c.must_action("declare_round_draw"), &[], at);
+    assert_eq!(sim.held.redrawn(round, MATCH, WHOLE), 1);
+}
+
+/// A cleared status stays clear, past every slow draw, until an action
+/// sets it again.
+#[test]
+fn a_cleared_status_stays_clear() {
+    let g = run(
+        &format!(
+            "Clear Status({p}, Hacked);
+             Global.a = Has Status({p}, Hacked);
+             Wait(1, Ignore Condition);
+             Global.b = Has Status({p}, Hacked);
+             Wait(10, Ignore Condition);
+             Global.c = Has Status({p}, Hacked);
+             Set Status({p}, Null, Hacked, 1);
+             Global.d = Has Status({p}, Hacked);",
+            p = player(0)
+        ),
+        900,
+    );
+    assert_eq!(&g[..4], ["False", "False", "False", "True"]);
+}
+
+/// Moving a player to another team draws the flags again (what the game
+/// does with a flag the player carries is not known), and a carrier is
+/// always of another team than the flag's.
+#[test]
+fn a_team_move_draws_the_flags_again_and_carriers_stay_apart() {
+    let c = catalog();
+    let p = program("Wait(1, Ignore Condition);");
+    let carrier = c.must_value("player_carrying_flag");
+    for seed in 0..48u64 {
+        let mut sim = Sim::<false>::new(
+            &p,
+            &Config {
+                seed,
+                scripted: true,
+                ..Config::default()
+            },
+        );
+        let te = sim.sp.team_enum;
+        let at = sim.here();
+        let mv = c.must_action("move_player_to_team");
+        for k in 0..4u8 {
+            sim.world_effects(
+                mv,
+                &[
+                    Value::Player(k),
+                    Value::Enum(te, 2 - u16::from(k % 2)),
+                    Value::num(-1.0),
+                ],
+                at,
+            );
+            for t in 1..3u16 {
+                if let Value::Player(q) = sim.oracle_typed(carrier, &[Value::Enum(te, t)], None) {
+                    assert_ne!(
+                        u16::from(sim.world[usize::from(q)].team),
+                        t,
+                        "{seed} {k} {t}"
+                    );
+                }
+            }
+        }
+        assert_eq!(sim.held.redrawn(carrier, MATCH, WHOLE), 4, "{seed}");
+    }
+}
+
+/// A hero's counts are a share of the player's: its final blows are no
+/// more than its eliminations, and the heroes' counts add up to no more
+/// than the player's.
+#[test]
+fn hero_counts_are_shares_of_the_players() {
+    let c = catalog();
+    let p = program("Wait(1, Ignore Condition);");
+    let (hs, counts) = (
+        c.must_value("player_hero_stat"),
+        c.must_value("number_of_eliminations"),
+    );
+    let BaseTy::Literal(st) = c.value(hs).params[2].ty.base else {
+        panic!()
+    };
+    let stat = |i: &str| {
+        Value::Enum(
+            st,
+            c.enum_(st)
+                .variants
+                .iter()
+                .position(|x| x.ident == i)
+                .unwrap() as u16,
+        )
+    };
+    for seed in 0..32u64 {
+        let mut sim = Sim::<false>::new(
+            &p,
+            &Config {
+                seed,
+                ..Config::default()
+            },
+        );
+        let he = sim.sp.hero_enum;
+        let n = c.enum_(he).variants.len() as u16;
+        for k in 0..4u8 {
+            let me = Value::Player(k);
+            let total = sim
+                .oracle_typed(counts, std::slice::from_ref(&me), None)
+                .to_num();
+            let mut sum = 0.0;
+            for h in 0..n {
+                let hero = Value::Enum(he, h);
+                let mut get = |s: &str| {
+                    sim.oracle_typed(hs, &[me.clone(), hero.clone(), stat(s)], None)
+                        .to_num()
+                };
+                let (e, fb) = (get("Eliminations"), get("FinalBlows"));
+                assert!(fb <= e, "{seed} {k} {h}: {fb} > {e}");
+                sum += e;
+            }
+            assert!(sum <= total, "{seed} {k}: {sum} > {total}");
+        }
+    }
 }
 
 #[test]

@@ -31,6 +31,8 @@ pub(crate) mod exec;
 pub mod fidelity;
 mod filter;
 mod held;
+mod held_audit;
+mod held_derive;
 mod onchange;
 mod oracle;
 mod order;
@@ -545,6 +547,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// What held oracle values depend on (`held.rs`): values actions
     /// set, values drawn again, the world's deaths.
     pub(crate) held: held::Held,
+    /// The players a held value names, kept to spare an allocation per
+    /// read (`Sim::oracle_typed`).
+    players_named: Vec<u8>,
     /// Variables being chased.
     chases: Vec<chase::Chase>,
     /// Objects created so far, and the entities alive.
@@ -1131,6 +1136,7 @@ where
             killed_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],
             held: held::Held::default(),
+            players_named: Vec::new(),
             seed: cfg.seed,
             rng: cfg.seed | 1,
             tick: 0,

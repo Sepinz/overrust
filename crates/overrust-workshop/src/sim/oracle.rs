@@ -18,9 +18,17 @@
 //!   match complete): false while `Is Game In Progress` is true, which in
 //!   the simulator is throughout (the documentation's phases exclude one
 //!   another; not measured);
-//! * [`Hold::Slow`]: changes now and then (statistics, the round, objectives,
-//!   flags, statuses): drawn again every [`SLOW_TICKS`], each value at its
-//!   own tick (the same tick for every player);
+//! * [`Hold::Match`]: the match's state (the round, objectives, sides,
+//!   flags, sudden death): one draw for the match, held until an action
+//!   changes the match (`held.rs`: the declare and restart actions draw it
+//!   again). Play moves these in game (a round ends, a point is captured,
+//!   a flag taken); the simulator models no such play, so they do not
+//!   drift on their own;
+//! * [`Hold::Slow`]: a player's state that play changes now and then
+//!   (statistics, statuses, weapon, duplicating, a portrait on fire, and
+//!   whether an untracked entity exists): drawn again every
+//!   [`SLOW_TICKS`], each value at its own tick (the same tick for every
+//!   player), unless `held.rs` settles or derives it;
 //! * [`Hold::PerTick`]: may change every tick (where players are and look,
 //!   what they press and use, health and ammo, time, load), as before.
 //!
@@ -51,6 +59,7 @@ pub(crate) enum Hold {
     Static,
     PerPlayer,
     Phase,
+    Match,
     Slow,
     PerTick,
 }
@@ -68,7 +77,7 @@ pub(crate) fn slow_epoch(v: ValueId, tick: u32) -> u32 {
 /// The class of each value the simulator leaves to the oracle. No
 /// wildcard: a test checks that every oracle value is listed.
 fn class(ident: &str) -> Option<Hold> {
-    use Hold::{PerPlayer, PerTick, Phase, Slow, Static};
+    use Hold::{Match, PerPlayer, PerTick, Phase, Slow, Static};
     Some(match ident {
         // Functions of their arguments and of the match's settings.
         "direction_from_angles"
@@ -95,20 +104,8 @@ fn class(ident: &str) -> Option<Hold> {
         | "is_waiting_for_players"
         | "is_match_complete"
         | "is_between_rounds" => Phase,
-        // Now and then: statistics, the match, objectives, statuses.
-        "player_carrying_flag"
-        | "number_of_deaths"
-        | "number_of_eliminations"
-        | "number_of_final_blows"
-        | "player_stat"
-        | "player_hero_stat"
-        | "entity_exists"
-        | "is_duplicating"
-        | "hero_being_duplicated"
-        | "is_portrait_on_fire"
-        | "weapon"
-        | "has_status"
-        | "match_round"
+        // The match's state: held until an action changes the match.
+        "match_round"
         | "is_team_on_offense"
         | "is_team_on_defense"
         | "is_control_mode_point_locked"
@@ -118,7 +115,20 @@ fn class(ident: &str) -> Option<Hold> {
         | "is_objective_complete"
         | "is_flag_at_base"
         | "is_flag_being_carried"
-        | "is_ctf_mode_in_sudden_death" => Slow,
+        | "player_carrying_flag"
+        | "is_ctf_mode_in_sudden_death" => Match,
+        // A player's state, now and then: statistics, statuses.
+        "number_of_deaths"
+        | "number_of_eliminations"
+        | "number_of_final_blows"
+        | "player_stat"
+        | "player_hero_stat"
+        | "entity_exists"
+        | "is_duplicating"
+        | "hero_being_duplicated"
+        | "is_portrait_on_fire"
+        | "weapon"
+        | "has_status" => Slow,
         // Where players are, look and move; what they press and use;
         // health, ammo, charge; time and load; what moves on the map.
         "horizontal_angle_towards"
@@ -346,7 +356,7 @@ mod tests {
     #[test]
     fn a_slow_draw_holds_for_its_ticks_and_values_change_apart() {
         let c = catalog();
-        let a = c.value_by_ident("match_round").unwrap();
+        let a = c.value_by_ident("has_status").unwrap();
         let b = c.value_by_ident("number_of_deaths").unwrap();
         let edge = |v: ValueId| {
             (1..=SLOW_TICKS)
