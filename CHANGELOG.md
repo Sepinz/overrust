@@ -9,6 +9,13 @@ version may change the language.
 
 ### Added
 
+* A static-analysis finding in a function is shown once, with a label
+  at the call in each rule it was found in ("inlined into rule `spawn`
+  here"). Before, it was shown once, with nothing saying which rules run
+  it. A label in another file than the diagnostic is now written as a
+  note with its place instead of being left out, and `--message-format
+  json` gives each diagnostic's labels as `"related"`.
+
 * `overrust --explain CODE` prints a diagnostic's entry from
   docs/diagnostics.md: its section, its message, the confidence of an
   analysis finding and the longer note where there is one.
@@ -26,6 +33,9 @@ version may change the language.
   ([details](docs/qualification/phase2-B1.md))
 
 ### Fixed
+
+* Compiling Workshop text could print the same analysis warning twice,
+  word for word, at the same place.
 
 * An argument the Workshop takes only as a constant (a HUD location, an
   effect type, a wait behaviour and the like) could be chosen by an

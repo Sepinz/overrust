@@ -306,11 +306,29 @@ pub fn render(d: &Diagnostic, sm: &SourceMap, opts: RenderOptions) -> String {
         out.push('\n');
     }
 
-    if !d.notes.is_empty() || !d.help.is_empty() {
+    // A label in another file cannot go in the excerpt: it is a note with
+    // its place.
+    let elsewhere: Vec<String> = d
+        .secondary
+        .iter()
+        .filter_map(|l| {
+            let f = sm.lookup(l.span.lo).filter(|&f| f != fid)?;
+            let file = sm.file(f);
+            let (line, col) = file.line_col(l.span.lo - file.base);
+            Some(format!(
+                "{}: {}:{}:{}",
+                l.message,
+                file.name,
+                line + 1,
+                col + 1
+            ))
+        })
+        .collect();
+    if !d.notes.is_empty() || !d.help.is_empty() || !elsewhere.is_empty() {
         st.wrap("1;34", &format!("{pad} |"), &mut out);
         out.push('\n');
     }
-    for n in &d.notes {
+    for n in elsewhere.iter().chain(&d.notes) {
         st.wrap("1;34", &format!("{pad} = "), &mut out);
         st.wrap("1", "note", &mut out);
         let _ = writeln!(out, ": {n}");
@@ -463,6 +481,25 @@ mod tests {
             s,
             "error[E0201]: unknown function `foo`\n --> main.ovr:2:5\n  |\n2 |     foo(1);\n  |     ^^^ not found\n  |\n  = help: did you mean `floor`?\n"
         );
+    }
+
+    /// A label in another file than the diagnostic's is written as a
+    /// note with its place, not dropped.
+    #[test]
+    fn a_label_in_another_file_is_a_note() {
+        let mut sm = SourceMap::new();
+        let lib = sm.add("lib.ovr", "fn f() {\n    x();\n}\n");
+        let main = sm.add("main.ovr", "rule \"r\" {\n    f();\n}\n");
+        let (lb, mb) = (sm.file(lib).base, sm.file(main).base);
+        let d = Diagnostic::new(Severity::Warning, "W0601", "m", Span::new(lb + 13, lb + 16))
+            .with_secondary(Span::new(mb + 15, mb + 18), "inlined into rule `r` here")
+            .with_note("n");
+        let s = render(&d, &sm, RenderOptions::default());
+        assert!(
+            s.ends_with("  |\n  = note: inlined into rule `r` here: main.ovr:2:5\n  = note: n\n"),
+            "{s}"
+        );
+        assert!(!s.contains("2 |     f();"), "{s}");
     }
 
     /// A diagnostic on a line of megabytes (minified or generated input)

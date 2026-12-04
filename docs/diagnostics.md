@@ -309,6 +309,13 @@ between waits. In JSON each one has a `"confidence"`.
 if a code is not one of these). `analyze --deny possible` exits 1 when a
 finding is possible or surer, for CI.
 
+A finding in a function is shown once, at the function's line. A label
+at each rule's call says which rules it was found in. When one function
+calls another, the label is on the call in the rule's own body. The first
+five calls are labelled and the rest counted. A call in another file is
+named in a note. In JSON the labels are the diagnostic's `"related"`
+places.
+
 | Code | Problem | Confidence |
 |---|---|---|
 | W0601 | a loop can run forever without waiting: the server closes the instance | proven when a wait-free cycle has no exit, or its only exit is tested at its head on values nothing in it changes (once the body runs, it runs forever); possible when such an exit is tested further in, so the loop may end on its first pass, or a call or `Wait Until` in it may wait; heuristic when the exit depends on what the loop changes. `Loop If Condition Is False` and `Abort If Condition Is True` count the rule's conditions as true when nothing in the rule can wait or change them |
