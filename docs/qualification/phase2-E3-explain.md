@@ -32,8 +32,8 @@ The compiler is unchanged, so compiled output is unchanged.
 
 | Workspace check | Result |
 |---|---|
-| fmt, clippy `-D warnings`, Rust 1.88 check | see the evidence |
-| Release workspace suite | see the evidence |
+| fmt, clippy `-D warnings`, Rust 1.88 check | ok |
+| Release workspace suite (006a1ce) | 87 suites, 912 tests, all ok |
 
 Evidence: C:\OverRust-durable\qual\e3-explain-2026-12-04 (SHA256SUMS);
 the run of 3842106 is in `prev-3842106/` (the review fixes were edited in
