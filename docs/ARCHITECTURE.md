@@ -215,9 +215,11 @@ written).
 
 The simulator also counts work: actions executed and values evaluated,
 overall and in the busiest tick. The simulator evaluates conditions
-every tick, so they usually dominate; whether the game re-checks them
-that often is runtime check S13, not yet settled. This is the measurement execution-cost-aware
-optimisations are judged by, once calibrated against the game.
+every tick, but counts a condition's work only when what it reads
+changes: the game re-checks a condition when a variable it reads changes
+(A18, A19, measured 2026-12-01), and stops at the first false condition
+(S12). This is the measurement execution-cost-aware optimisations are
+judged by; its prices are not yet fitted (Phase II S7, load sitting 2).
 
 ### D19. Outlining is priced in elements and in calls
 Outlining saves elements and adds a `Call Subroutine` to every run of the

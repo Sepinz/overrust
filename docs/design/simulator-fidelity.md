@@ -1,7 +1,8 @@
 # Simulator fidelity, server load and runtime: the Phase II roadmap
 
-Status: plan (2026-12-02), on branch `p2s/uncertainty` from main `a1e7b8b`
-(1.0.0-rc.1). Owner: the simulation and runtime line of Phase II. The
+Status: planned 2026-12-02 on `p2s/uncertainty` from main `a1e7b8b`
+(1.0.0-rc.1). As of 2026-12-04, every part that needs no sitting is done
+or deliberately deferred: see "Where each package stands" at the end. Owner: the simulation and runtime line of Phase II. The
 compiler and language line is in [phase2.md](phase2.md) on `phase2/main`.
 
 The simulator is the judge of every optimisation, the engine of
@@ -156,8 +157,8 @@ pre-package outcome, byte for byte.
   (hero stats), *slow*, or *per-tick* (facing, velocity, ray casts). The
   class is unknown-status data in the registry, so a test can no longer
   pass by a lucky draw on `Current Map`. Nor should a stand-in change with
-  the last bits of its arguments (the f32 audit below). (Done 2026-12-04,
-  third round: see "
+  the last bits of its arguments (the f32 audit below). (Done 2026-12-04:
+  see "Done so far (p2s/stable-oracle)" below.)
 * **Oracle lists keep their length.** A list-valued oracle returns a list
   of opaque elements, so `Count Of` and loops behave like lists. (Done
   with stable oracle values.)
@@ -250,8 +251,6 @@ Done so far (p2s/f32-audit, 2026-12-04, the f32 audit):
   inside these values, and the finding goes to **stable oracle values**
   above: an oracle value should not change with its arguments' last
   bits.
-
-Done so far (p2s/stable-oracle)" below.)
 
 Done so far (p2s/stable-oracle, 2026-12-04, stable oracle values and
 oracle lists; qualification note
@@ -1052,3 +1051,41 @@ codes W0800-W0899 and E0800-E0899 are this line's.
 The compiler line's data layout package (packed structs, spill stacks)
 relies on array behaviours not yet measured. Behaviour sitting 1 measures
 them, and until then S1 flags runs that rest on them.
+
+## Where each package stands (2026-12-04)
+
+The audit at the end of the independent work, against `phase2/main`
+dd3b65a. *Done* means merged and qualified. *Provisional* means merged,
+but resting on an assumption a sitting replaces. *Waits* means only an
+in-game row, or a package that needs one, can move it. *Deferred* means
+left out on purpose, with the reason.
+
+This covers the simulation and runtime line (S1 to S8) only. The
+compiler line's packages (A to F) keep their status in the dated
+*Status* lines of [phase2.md](phase2.md); they are not restated here.
+
+| Package | Done | Provisional | Waits on | Deferred or not started |
+|---|---|---|---|---|
+| S1 ledger | registry, ledger, `test` "rests on" line, `--fidelity strict`, `cost`/`compare`/`simulate` lines, JSON `assumptions`, generated `fidelity.md`; stale documents fixed (2026-12-04) | - | - | W0800-W0899 (the "rests on" lines say it per test); `explain --fidelity` (generated `fidelity.md` instead); ledger in the debugger; a report of the assumptions the differential generators exercise |
+| S2 numerics, values | `==` band, f32 audit, five pure values, stable oracle and held state, list shapes; rows N1-N13, R1-R7, G1-G10 written | `==` band (X9), the `num.*`, `array.*`, `geom.*` and nearest/within entries | sitting 1: rows 2, 2b, 2c, 2l (G8-G10 for the angle values), 2g (hero-list order, as `All Heroes` lists them) | `Number Of Slots` (game settings, no row); a tie in `Closest Player To` (needs two players) |
+| S3 scheduling | rule order recorded, `cond.sampled` and `cond.volatile`, strict alternatives, Restart When True in event rules, strict on-change work counting | the tick budget (`sched.tick-budget`) | sitting 1: row 2e (Q1-Q3, A23); the budget waits on S7's fit | - |
+| S4 players | respawn fixes, teleport to a player, `Set Player Health`, respawn settings, damage and healing modifiers, the bot world (opt-in), `Is Dummy Bot`, `Last Created Entity` of a bot | one 200-point pool (`world.hero-health`) | sitting 1: row 2g (hero data), row 3 (T18; T3/T5/T9/T14 re-run); then pools by type, armour, over-time effects, statuses (A24a durations) | respawn time by mode, `Has Spawned` (always true), spawn rooms, hero select: no row yet; bots in the default profiling set (decided no; revisit after S5 or T18) |
+| S5 movement | - | - | S4's hero data; a movement paste of its own (a later sitting) | not started |
+| S6 events, entities | action events in every world, persistent entities re-evaluate, `reevaluation` class, chases ledgered | `entity.reevaluation`, `entity.after-leave`, `chase.reevaluation` (assumed) | sitting 1: row 2i (N1-N6: inventory G2, F19), the A1/F6 kill death (`event.kill-death`) | - |
+| S7 load | S7b load sitting 2 design, S7c proposed classes and block split | S7a refit: both models rejected, no prices file | load sitting 2 (row 8): the fit, a prices file, `cost --prices`, `overrust load`, fitted W0602/W0654, burst risk, pressure terms | - |
+| S8 runtime | benchmark (`sim_bench.rs`), two speedups (-2.5%, outcomes identical) | - | real-mode scenarios need S4 and S5; promoting a server-load pass needs load sitting 2 | the licensed corpus (not reachable from this machine); a profiler (none installed); compile time: the balanced simulated profile is about 75% of a compile (E4 in phase2.md), so the simulator's speed is open work that needs no sitting |
+
+### What each in-game result unlocks
+
+| Sitting row | Rows | Unlocks |
+|---|---|---|
+| 2 `audit.ow` | X9 | the `==` band's size (`num.eq-tolerance`, `num.order-tolerance`) |
+| 2b `numerics.ow` | N1-N13 | each `num.*` entry becomes measured, or the simulator changes to the row |
+| 2c `arrays.ow` | R1-R7 | `array.*` entries; A3 array spills (E0464), A5's first write |
+| 2e `schedule.ow` | Q1-Q3 | `sched.first-tick-order`, `sched.order-mixed`, `sched.restart-event-rule`; O4, O6 |
+| 2g `heroes.ow` | per hero | the hero table: `world.hero-health`, then S4's pools, armour, statuses; hero-list order |
+| 2i `entities.ow` | N1-N6 | `entity.reevaluation` schedule (inventory G2), `entity.cap` (F19) |
+| 2k `render.ow` | V1-V22 | the S2 string edge cases not measured by A13 and I9 (a number or Null as a separator or pattern, slices out of range: V13-V15), so no separate string row is written; the whole row also serves the compiler's D2 (`debug()`, `arrayToString`, `buttonToString`) and must stay whole |
+| 2l `geometry.ow` | G1-G10 | `geom.*`, `world.nearest-player`, `world.within-radius`; G8-G10 let `Direction From Angles` and the horizontal and vertical angle values be computed |
+| 3 `events.ow` | T3, T5, T9, T14, T18 | `world.bot-entity`, and with it the bots-in-profiling question; `event.kill-death` if A1 fires |
+| 8 load sitting 2 | 16 pastes and 4 re-runs | S7's fit (`refit.py` reads `decode.py --figures`), prices, `overrust load`, the tick budget, S7c's classes, pass promotion (S8) |
