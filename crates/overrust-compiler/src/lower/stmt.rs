@@ -430,7 +430,7 @@ impl<'a> Lowerer<'a> {
         if let Base::Literal(_) = ty.base
             && ty.depth == 0
         {
-            // Bound as a constant: assigning to it later is E0476. (Not
+            // Bound as a constant: assigning to it later is E0475. (Not
             // `assigned_later`, which counts passing it to a call.)
             if matches!(self.b.get(v), Expr::Literal(..)) {
                 self.bind_value(name, v, t, ty, false);
@@ -527,7 +527,7 @@ impl<'a> Lowerer<'a> {
                         _ => {
                             let n = self.name(id.sym).to_string();
                             self.err("E0475", format!("cannot assign to `{n}`"), span)
-                                .with_note("function parameters bound to constants, loop elements and closure parameters are read-only");
+                                .with_note("function parameters bound to constants, loop elements, closure parameters and `let`s of a constant-only enum (`HudLocation::Left`) are read-only");
                             None
                         }
                     };
