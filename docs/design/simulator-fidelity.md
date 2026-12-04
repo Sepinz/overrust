@@ -370,9 +370,11 @@ oracle lists; qualification note
     tick 0 to 4 in a no-wait loop on the phases, a state the game
     cannot reach; with the phases false they run to the end.
   * Program 27's game-over rule draws `Random Real(0, 100)` at tick
-    302 to 305 and takes a waiting loop or a no-wait one by it; the
-    draw moved with the random stream, so two runs now stop and two
-    now end (measured values in the note).
+    302 to 305 and takes a waiting loop or a no-wait one by it. Held
+    reads take no random draws, so the draw differs because the run
+    took a different path before it (read from the program; the first
+    differing branch was not traced). Two runs now stop and two now
+    end (measured values in the note).
   * Program 93 (full) reads only static values; at tick 611 player 8
     meets a `Loop If Condition Is True` whose subroutine aborts at
     once while the per-tick `Throttle Of` holds within the tick.

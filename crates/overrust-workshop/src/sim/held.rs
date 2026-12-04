@@ -446,16 +446,12 @@ impl Held {
             players_in(a, &mut ps);
         }
         for r in rows {
-            let scope = spec_of(r.value).map_or(Scope::Match, |s| s.scope);
             match r.change {
                 Change::Sets { to, key, lasts } => {
                     not_followed |= self.set(r.value, &ps, args, cx, (to, key, lasts));
                 }
-                Change::Redraws if scope == Scope::Player => {
-                    for &p in &ps {
-                        self.bump(r.value.0, u32::from(p), WHOLE);
-                    }
-                }
+                // Every row that draws again is of a match value (tested:
+                // `values_drawn_again_are_of_the_match`).
                 Change::Redraws => self.bump(r.value.0, MATCH, WHOLE),
                 Change::Derived | Change::NotFollowed(_) => {}
             }
@@ -606,6 +602,51 @@ impl Held {
             .copied()
             .unwrap_or_default()
     }
+
+    /// The whole state, ordered, for tests that compare it before and
+    /// after an action: every key that moved must be one the audit allows.
+    #[cfg(test)]
+    pub(crate) fn snapshot(&self) -> Snapshot {
+        let n = self
+            .counted
+            .len()
+            .max(self.hero_changes.len())
+            .max(self.late.len());
+        Snapshot {
+            known: self
+                .known
+                .iter()
+                .map(|(&k, v)| (k, (v.value.to_string(), v.hero_changes, v.until)))
+                .collect(),
+            redrawn: self.redrawn.iter().map(|(&k, &v)| (k, v)).collect(),
+            players: (0..n)
+                .map(|p| {
+                    (
+                        self.counted.get(p).copied().unwrap_or_default(),
+                        self.hero_changes.get(p).copied().unwrap_or(0),
+                        self.late.get(p).copied().unwrap_or(false),
+                    )
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A set value as a snapshot keeps it: (value, hero changes, until).
+#[cfg(test)]
+pub(crate) type SetValue = (String, Option<u32>, Option<u32>);
+
+/// [`Held`] as tests compare it (`Held::snapshot`).
+#[cfg(test)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Snapshot {
+    /// (value, player, variant) to the value set.
+    pub known: std::collections::BTreeMap<(u16, u32, u64), SetValue>,
+    /// (value, player or match, variant) to how often drawn again.
+    pub redrawn: std::collections::BTreeMap<(u16, u32, u64), u32>,
+    /// Per player: counted deaths, eliminations, final blows; hero
+    /// changes; joined during the run.
+    pub players: Vec<([u32; 3], u32, bool)>,
 }
 
 /// The ids of [`BY_WORLD`].
@@ -623,6 +664,22 @@ mod tests {
     use super::super::held_audit::NO_ACTION;
     use super::super::oracle::{Hold, hold};
     use super::*;
+
+    /// An action that draws a value again draws it for the match; a
+    /// per-player value drawn again would need the players named.
+    #[test]
+    fn values_drawn_again_are_of_the_match() {
+        for &(a, of, change) in CHANGES {
+            if change != Change::Redraws {
+                continue;
+            }
+            for v in reached(of) {
+                let id = catalog().must_value(v);
+                let scope = spec_of(id).map_or(Scope::Match, |s| s.scope);
+                assert_eq!(scope, Scope::Match, "{a} draws {v} again");
+            }
+        }
+    }
 
     #[test]
     fn every_held_value_has_one_spec() {
