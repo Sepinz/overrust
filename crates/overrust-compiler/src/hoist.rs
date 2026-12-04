@@ -490,7 +490,6 @@ fn walk(p: &Program, e: ExprId, f: &mut dyn FnMut(ExprId)) {
     }
 }
 
-/// Replaces `target` by `with` in `e`, not entering lambda bodies.
 /// Replacing one expression by another throughout a block.
 struct Replace {
     target: ExprId,
@@ -532,6 +531,7 @@ impl Replace {
     }
 }
 
+/// Replaces `rp.target` by `rp.with` in `e`, not entering lambda bodies.
 fn replace(p: &mut Program, e: ExprId, rp: &mut Replace) -> ExprId {
     let (target, with) = (rp.target, rp.with);
     if e == target {
