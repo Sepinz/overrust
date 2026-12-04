@@ -157,14 +157,6 @@ struct Effects {
     world: bool,
 }
 
-impl Effects {
-    fn merge(&mut self, o: &Effects) {
-        self.writes.extend(o.writes.iter().copied());
-        self.barrier |= o.barrier;
-        self.world |= o.world;
-    }
-}
-
 fn effects(p: &Program, s: &Stmt, out: &mut Effects) {
     let ids = ids();
     match s {
@@ -499,9 +491,54 @@ fn walk(p: &Program, e: ExprId, f: &mut dyn FnMut(ExprId)) {
 }
 
 /// Replaces `target` by `with` in `e`, not entering lambda bodies.
-fn replace(p: &mut Program, e: ExprId, target: ExprId, with: ExprId) -> ExprId {
+/// Replacing one expression by another throughout a block.
+struct Replace {
+    target: ExprId,
+    with: ExprId,
+    /// Whether a node holds `target` where [`replace`] looks: one that does
+    /// not is kept as it is, so it need not be rebuilt.
+    holds: FxHashMap<ExprId, bool>,
+}
+
+impl Replace {
+    fn new(target: ExprId, with: ExprId) -> Replace {
+        Replace {
+            target,
+            with,
+            holds: FxHashMap::default(),
+        }
+    }
+
+    fn holds(&mut self, p: &Program, e: ExprId) -> bool {
+        if e == self.target {
+            return true;
+        }
+        if let Some(&h) = self.holds.get(&e) {
+            return h;
+        }
+        let h = match p.expr(e) {
+            Expr::Value(v, _) if catalog().value(*v).tags.has(Tags::LITERAL) => false,
+            Expr::Value(v, args) => {
+                let lambda = ids().lambdas.contains(v);
+                args.iter()
+                    .enumerate()
+                    .any(|(i, &a)| !(lambda && i > 0) && self.holds(p, a))
+            }
+            Expr::Player(pl, _) => self.holds(p, *pl),
+            _ => false,
+        };
+        self.holds.insert(e, h);
+        h
+    }
+}
+
+fn replace(p: &mut Program, e: ExprId, rp: &mut Replace) -> ExprId {
+    let (target, with) = (rp.target, rp.with);
     if e == target {
         return with;
+    }
+    if !rp.holds(p, e) {
+        return e;
     }
     match p.expr(e).clone() {
         Expr::Value(v, _) if catalog().value(v).tags.has(Tags::LITERAL) => e,
@@ -514,7 +551,7 @@ fn replace(p: &mut Program, e: ExprId, target: ExprId, with: ExprId) -> ExprId {
                     if lambda && i > 0 {
                         a
                     } else {
-                        replace(p, a, target, with)
+                        replace(p, a, rp)
                     }
                 })
                 .collect();
@@ -525,7 +562,7 @@ fn replace(p: &mut Program, e: ExprId, target: ExprId, with: ExprId) -> ExprId {
             }
         }
         Expr::Player(pl, v) => {
-            let n = replace(p, pl, target, with);
+            let n = replace(p, pl, rp);
             if n == pl {
                 e
             } else {
@@ -536,11 +573,21 @@ fn replace(p: &mut Program, e: ExprId, target: ExprId, with: ExprId) -> ExprId {
     }
 }
 
-fn replace_stmt(p: &mut Program, s: &mut Stmt, target: ExprId, with: ExprId) {
-    let r = |p: &mut Program, e: &mut ExprId| *e = replace(p, *e, target, with);
+/// Replaces in `s`; whether anything changed.
+fn replace_stmt(p: &mut Program, s: &mut Stmt, rp: &mut Replace) -> bool {
+    let mut changed = false;
+    let mut r = |p: &mut Program, e: &mut ExprId, rp: &mut Replace| {
+        let n = replace(p, *e, rp);
+        changed |= n != *e;
+        *e = n;
+    };
+    let kids = |p: &mut Program, b: &mut [Stmt], rp: &mut Replace| {
+        b.iter_mut().fold(false, |c, s| replace_stmt(p, s, rp) | c)
+    };
+    let mut nested = false;
     match s {
         Stmt::Action { id, .. } if ids().reevaluate.contains(id) => {}
-        Stmt::Action { args, .. } => args.iter_mut().for_each(|a| r(p, a)),
+        Stmt::Action { args, .. } => args.iter_mut().for_each(|a| r(p, a, rp)),
         Stmt::If {
             cond,
             then,
@@ -548,21 +595,19 @@ fn replace_stmt(p: &mut Program, s: &mut Stmt, target: ExprId, with: ExprId) {
             els,
             ..
         } => {
-            r(p, cond);
-            then.iter_mut()
-                .for_each(|s| replace_stmt(p, s, target, with));
+            r(p, cond, rp);
+            nested |= kids(p, then, rp);
             for (c, b) in elifs.iter_mut() {
-                r(p, c);
-                b.iter_mut().for_each(|s| replace_stmt(p, s, target, with));
+                r(p, c, rp);
+                nested |= kids(p, b, rp);
             }
             if let Some(b) = els {
-                b.iter_mut().for_each(|s| replace_stmt(p, s, target, with));
+                nested |= kids(p, b, rp);
             }
         }
         Stmt::While { cond, body, .. } => {
-            r(p, cond);
-            body.iter_mut()
-                .for_each(|s| replace_stmt(p, s, target, with));
+            r(p, cond, rp);
+            nested |= kids(p, body, rp);
         }
         Stmt::For {
             player,
@@ -573,15 +618,15 @@ fn replace_stmt(p: &mut Program, s: &mut Stmt, target: ExprId, with: ExprId) {
             ..
         } => {
             if let Some(pl) = player {
-                r(p, pl);
+                r(p, pl, rp);
             }
-            r(p, start);
-            r(p, stop);
-            r(p, step);
-            body.iter_mut()
-                .for_each(|s| replace_stmt(p, s, target, with));
+            r(p, start, rp);
+            r(p, stop, rp);
+            r(p, step, rp);
+            nested |= kids(p, body, rp);
         }
     }
+    changed | nested
 }
 
 /// The best move in a block: `(expr, first, last, score)`.
@@ -601,26 +646,81 @@ struct Pass {
     wants_profile: bool,
 }
 
-impl Pass {
-    /// Finds the most valuable hoist in `stmts` (whose runs are `runs`).
-    fn best(&mut self, p: &Program, stmts: &[Stmt], runs: &[Runs]) -> Option<Move> {
-        let counter = Counter::new(p);
-        let fx: Vec<Effects> = stmts
-            .iter()
-            .map(|s| {
-                let mut e = Effects::default();
-                effects(p, s, &mut e);
-                e
-            })
-            .collect();
-        let mut occ = Vec::new();
-        for (i, s) in stmts.iter().enumerate() {
-            let r = runs.get(i).cloned().unwrap_or_default();
-            occurrences(p, s, &r, i, false, &mut occ);
+/// The effects of a block's statements, indexed so that what a range of
+/// them may do is found without merging them: a candidate's range can
+/// span most of a long rule.
+struct Spans {
+    /// Barriers and world actions before each statement (prefix counts).
+    barriers: Vec<u32>,
+    world: Vec<u32>,
+    /// The statements writing each variable, in order.
+    writes: FxHashMap<(VarScope, u16), Vec<usize>>,
+}
+
+impl Spans {
+    fn new(scans: &[Scan]) -> Spans {
+        let mut barriers = Vec::with_capacity(scans.len() + 1);
+        let mut world = Vec::with_capacity(scans.len() + 1);
+        let (mut b, mut w) = (0, 0);
+        let mut writes: FxHashMap<(VarScope, u16), Vec<usize>> = FxHashMap::default();
+        for (i, sc) in scans.iter().enumerate() {
+            barriers.push(b);
+            world.push(w);
+            b += u32::from(sc.fx.barrier);
+            w += u32::from(sc.fx.world);
+            for &v in &sc.fx.writes {
+                writes.entry(v).or_default().push(i);
+            }
         }
+        barriers.push(b);
+        world.push(w);
+        Spans {
+            barriers,
+            world,
+            writes,
+        }
+    }
+
+    /// Whether a statement in `first..=last` writes `v`.
+    fn writes(&self, v: (VarScope, u16), first: usize, last: usize) -> bool {
+        self.writes.get(&v).is_some_and(|at| {
+            let k = at.partition_point(|&i| i < first);
+            at.get(k).is_some_and(|&i| i <= last)
+        })
+    }
+}
+
+/// What [`Pass::best`] needs of one statement of a block: its effects and
+/// its occurrences. Kept while a block is hoisted, and redone only for the
+/// statements a move changes.
+struct Scan {
+    fx: Effects,
+    occ: Vec<(ExprId, Occ)>,
+}
+
+impl Scan {
+    fn of(p: &Program, s: &Stmt, r: &Runs) -> Scan {
+        let mut fx = Effects::default();
+        effects(p, s, &mut fx);
+        let mut occ = Vec::new();
+        // The statement's index is set when the scans are grouped: moves
+        // insert statements before it.
+        occurrences(p, s, r, 0, false, &mut occ);
+        Scan { fx, occ }
+    }
+}
+
+impl Pass {
+    /// Finds the most valuable hoist in a block, given its statements'
+    /// scans and runs.
+    fn best(&mut self, p: &Program, scans: &[Scan], runs: &[Runs]) -> Option<Move> {
+        let counter = Counter::new(p);
+        let spans = Spans::new(scans);
         let mut groups: FxHashMap<ExprId, Vec<Occ>> = FxHashMap::default();
-        for (e, o) in occ {
-            groups.entry(e).or_default().push(o);
+        for (i, sc) in scans.iter().enumerate() {
+            for &(e, o) in &sc.occ {
+                groups.entry(e).or_default().push(Occ { stmt: i, ..o });
+            }
         }
         // Deterministic order: the program's expression order.
         let mut keys: Vec<ExprId> = groups.keys().copied().collect();
@@ -655,11 +755,11 @@ impl Pass {
             let needs_work = d_elements > 0.0 && list.iter().any(|o| o.looped);
             if score <= 1e-9 || best.is_some_and(|b| b.3 >= score) {
                 if needs_work && self.rate == 0.0 && !self.wants_profile {
-                    self.wants_profile = self.safe(p, e, sh, &fx[first..=last]);
+                    self.wants_profile = self.safe(p, e, sh, &spans, first, last);
                 }
                 continue;
             }
-            if self.safe(p, e, sh, &fx[first..=last]) {
+            if self.safe(p, e, sh, &spans, first, last) {
                 best = Some((e, first, last, score));
             }
         }
@@ -667,33 +767,52 @@ impl Pass {
     }
 
     /// Nothing in the range can change `e`'s value (see the module docs).
-    fn safe(&mut self, p: &Program, e: ExprId, sh: Shape, fx: &[Effects]) -> bool {
-        let mut range = Effects::default();
-        fx.iter().for_each(|f| range.merge(f));
-        if range.barrier || (sh.world && range.world) {
+    fn safe(
+        &mut self,
+        p: &Program,
+        e: ExprId,
+        sh: Shape,
+        spans: &Spans,
+        first: usize,
+        last: usize,
+    ) -> bool {
+        let barrier = spans.barriers[last + 1] > spans.barriers[first];
+        let world = spans.world[last + 1] > spans.world[first];
+        if barrier || (sh.world && world) {
             return false;
         }
         !self
             .facts
             .reads(p, e)
             .iter()
-            .any(|r| range.writes.contains(r))
+            .any(|&r| spans.writes(r, first, last))
     }
 
     fn block(&mut self, p: &mut Program, stmts: &mut Vec<Stmt>, runs: &mut Vec<Runs>) {
         runs.resize(stmts.len(), Runs::default());
+        let mut scans: Vec<Scan> = if self.used < self.temps.len() {
+            stmts
+                .iter()
+                .zip(runs.iter())
+                .map(|(s, r)| Scan::of(p, s, r))
+                .collect()
+        } else {
+            Vec::new()
+        };
         // Hoist at this level until nothing pays.
         while self.used < self.temps.len() {
-            let Some((e, first, last, _)) = self.best(p, stmts, runs) else {
+            let Some((e, first, last, _)) = self.best(p, &scans, runs) else {
                 break;
             };
             let t = self.temps[self.used];
             self.used += 1;
             self.hoisted += 1;
             let read = p.add(Expr::Global(VarIdx(t)));
-            for s in &mut stmts[first..=last] {
-                replace_stmt(p, s, e, read);
-            }
+            let mut rp = Replace::new(e, read);
+            let changed: Vec<bool> = stmts[first..=last]
+                .iter_mut()
+                .map(|s| replace_stmt(p, s, &mut rp))
+                .collect();
             let target = p.add(Expr::VarRef(VarScope::Global, VarIdx(t)));
             // The computation comes from the first statement that used it.
             let src = stmts[first].src();
@@ -716,6 +835,12 @@ impl Pass {
                     ..Runs::default()
                 },
             );
+            // Only the assignment and the statements that read `e` changed.
+            for (k, _) in changed.iter().enumerate().filter(|c| *c.1) {
+                let at = first + k;
+                scans[at] = Scan::of(p, &stmts[at + 1], &runs[at + 1]);
+            }
+            scans.insert(first, Scan::of(p, &stmts[first], &runs[first]));
         }
         self.peak = self.peak.max(self.used);
         // Then inside nested blocks, with the temporaries taken here still
@@ -827,4 +952,68 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
 /// Whether evaluating an expression draws random values.
 pub(crate) fn is_random(p: &Program, e: ExprId) -> bool {
     Facts::default().shape(p, e).random
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scan(barrier: bool, world: bool, writes: &[u16]) -> Scan {
+        Scan {
+            fx: Effects {
+                writes: writes.iter().map(|&v| (VarScope::Global, v)).collect(),
+                barrier,
+                world,
+            },
+            occ: Vec::new(),
+        }
+    }
+
+    /// A range's effects, read from the index, are those of merging its
+    /// statements' effects.
+    #[test]
+    fn spans_answer_like_merging_the_range() {
+        let scans = [
+            scan(false, false, &[1]),
+            scan(false, true, &[]),
+            scan(false, false, &[2, 1]),
+            scan(true, false, &[]),
+            scan(false, false, &[3]),
+        ];
+        let sp = Spans::new(&scans);
+        for first in 0..scans.len() {
+            for last in first..scans.len() {
+                let r = &scans[first..=last];
+                let barrier = sp.barriers[last + 1] > sp.barriers[first];
+                let world = sp.world[last + 1] > sp.world[first];
+                assert_eq!(barrier, r.iter().any(|s| s.fx.barrier));
+                assert_eq!(world, r.iter().any(|s| s.fx.world));
+                for v in 0..5 {
+                    let v = (VarScope::Global, v);
+                    let merged = r.iter().any(|s| s.fx.writes.contains(&v));
+                    assert_eq!(sp.writes(v, first, last), merged, "{v:?} {first}..={last}");
+                }
+            }
+        }
+    }
+
+    /// A node without the target is kept, not rebuilt; one with it is
+    /// rebuilt with the replacement.
+    #[test]
+    fn replace_keeps_nodes_without_the_target() {
+        let mut p = Program::default();
+        let add = catalog().value_by_wname("Add").expect("Add");
+        let a = p.add(Expr::Global(VarIdx(1)));
+        let b = p.add(Expr::Global(VarIdx(2)));
+        let t = p.add(Expr::Value(add, Box::new([a, b])));
+        let other = p.add(Expr::Value(add, Box::new([b, b])));
+        let both = p.add(Expr::Value(add, Box::new([t, other])));
+        let with = p.add(Expr::Global(VarIdx(9)));
+        let mut rp = Replace::new(t, with);
+        let n = p.exprs.len();
+        assert_eq!(replace(&mut p, other, &mut rp), other);
+        assert_eq!(p.exprs.len(), n);
+        let r = replace(&mut p, both, &mut rp);
+        assert_eq!(p.expr(r), &Expr::Value(add, Box::new([with, other])));
+    }
 }
