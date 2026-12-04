@@ -124,12 +124,41 @@ pub struct Lexer<'a> {
     indents: Vec<usize>,
     /// Indentation of the last line with code.
     width: usize,
+    /// Added to the indentation of every line after the first (see
+    /// [`lex_pasted`]).
+    extra: usize,
     at_line_start: bool,
     pub out: Vec<Tok>,
     diags: &'a mut Diagnostics,
 }
 
 pub fn lex(src: &str, base: u32, mode: Mode, diags: &mut Diagnostics) -> Vec<Tok> {
+    lex_from(src, base, mode, 0, 0, diags)
+}
+
+/// Lexes `src` as file text pasted into a line indented `width`, inside
+/// `depth` brackets (a `__script__` macro's result): its first line goes
+/// on where it is pasted, each later line is indented `width` more than
+/// written, and the blocks it opens are closed at its end.
+pub fn lex_pasted(
+    src: &str,
+    base: u32,
+    width: usize,
+    depth: u32,
+    diags: &mut Diagnostics,
+) -> Vec<Tok> {
+    lex_from(src, base, Mode::File, width + 1, depth, diags)
+}
+
+/// `pasted` is 0 for a whole text, else 1 + the width it is pasted at.
+fn lex_from(
+    src: &str,
+    base: u32,
+    mode: Mode,
+    pasted: usize,
+    depth: u32,
+    diags: &mut Diagnostics,
+) -> Vec<Tok> {
     // A lone `\r` (classic Mac line ends) ends a line, as in Python: it
     // becomes `\n`, one byte for one, so every span stays where it was.
     let owned;
@@ -146,7 +175,7 @@ pub fn lex(src: &str, base: u32, mode: Mode, diags: &mut Diagnostics) -> Vec<Tok
         src
     };
     // A byte order mark starting a file is not text.
-    let start = if mode == Mode::File && src.starts_with('\u{feff}') {
+    let start = if mode == Mode::File && pasted == 0 && src.starts_with('\u{feff}') {
         '\u{feff}'.len_utf8()
     } else {
         0
@@ -157,13 +186,19 @@ pub fn lex(src: &str, base: u32, mode: Mode, diags: &mut Diagnostics) -> Vec<Tok
         pos: start,
         base,
         mode,
-        depth: 0,
+        depth,
         indents: Vec::new(),
-        width: 0,
-        at_line_start: mode == Mode::File,
+        width: pasted.saturating_sub(1),
+        extra: pasted.saturating_sub(1),
+        at_line_start: mode == Mode::File && pasted == 0,
         out: Vec::new(),
         diags,
     };
+    // A pasted text starts mid-line, so its first lines are not seen
+    // starting: directive lines leading it are read here.
+    if pasted > 0 {
+        lx.bracketed_directives();
+    }
     lx.run();
     lx.out
 }
@@ -238,6 +273,8 @@ impl Lexer<'_> {
                     if self.depth == 0 && self.mode == Mode::File {
                         self.newline(at);
                         self.at_line_start = true;
+                    } else if self.mode == Mode::File {
+                        self.bracketed_directives();
                     }
                 }
                 // A line continuation (trailing spaces allowed, as in OverPy).
@@ -294,7 +331,7 @@ impl Lexer<'_> {
     /// (blank, comment only, or a directive).
     fn line_start(&mut self) -> bool {
         let lo = self.pos;
-        let mut width = 0usize;
+        let mut width = self.extra;
         while self.pos < self.b.len() {
             match self.b[self.pos] {
                 b' ' => width += 1,
@@ -350,6 +387,24 @@ impl Lexer<'_> {
         }
         self.width = width;
         false
+    }
+
+    /// Directive lines inside brackets: OverPy reads directives line by
+    /// line before anything else (observed: `#!define` on a line of a
+    /// multi-line array defines its macro), so they are directives there
+    /// too, not comments.
+    fn bracketed_directives(&mut self) {
+        loop {
+            let mut k = 0;
+            while matches!(self.peek(k), b' ' | b'\t' | b'\r' | 0x0c) {
+                k += 1;
+            }
+            if self.peek(k) != b'#' || self.peek(k + 1) != b'!' {
+                return;
+            }
+            self.pos += k;
+            self.directive();
+        }
     }
 
     /// Ends the blocks whose header is not less indented than `width`.

@@ -241,17 +241,20 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0958 | a lambda without a parameter |
 | E0959 | unknown workshop setting type |
 | E0960 | an argument that must be a variable |
-| E0970 | `__script__`: OverRust does not run scripts |
+| E0970 | `__script__` without `--allow-scripts` (it runs JavaScript while compiling), or with it but not as the whole body of a `#!define` (OverPy runs it only there) |
 | E0971 | an OverPy debugging helper (`print`, `debug`, `arrayToString`, `buttonToString`) that OverRust does not provide; the message says what to write instead |
 | E0972 | a workshop setting's default is not a literal (OverPy refuses it too) |
-| E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` (runs JavaScript on the output), `#!translateWithPlayerVar` (a language per player), a translated string (`_("...")`, `t"..."`) without `#!translations` (OverPy refuses it too), `_` of a value that is not a string literal or a macro that is one (translated at run time) |
+| E0973 | a directive or construct that changes what the program does and that OverRust cannot honour: `#!postCompileHook` without `--allow-hooks` (it runs JavaScript on the output), `#!translateWithPlayerVar` (a language per player), a translated string (`_("...")`, `t"..."`) without `#!translations` (OverPy refuses it too), `_` of a value that is not a string literal or a macro that is one (translated at run time) |
 | E0974 | a lobby settings value OverRust cannot work out when compiling, a value of the wrong kind, a second `settings` block, or a settings file that cannot be read |
 | E0975 | a string prefix on a later string of joined literals (`"a" w"b"`): prefixes go on the first one and apply to all, as in OverPy |
 | E0976 | a `#!define` or `enum` declared twice without `#!allowMacroRedeclaration`, or a `macro` declared twice (OverPy refuses both) |
+| E0977 | `spacesForString`, `spacesForLength`, `strVisualLength` or `createCasedProgressBarIwt`: they need the widths of the game font's characters, which OverRust does not have |
 | E0978 | `#!translations` lists no language |
 | E0979 | a second `#!rulePrefixTemplate` (OverPy refuses it too) |
 | E0980 | a `#!rulePrefixTemplate` that does not give a rule name: not one expression, a value that is not a constant string, or a `$name` that is not a template variable |
-| E0977 | `spacesForString`, `spacesForLength`, `strVisualLength` or `createCasedProgressBarIwt`: they need the widths of the game font's characters, which OverRust does not have |
+| E0981 | a `__script__` macro's script cannot be read or fails: it throws, does not end within the time limit, does not end with a string, or Node.js cannot be run |
+| E0982 | a second `#!postCompileHook` (OverPy refuses it), or one without a file name |
+| E0983 | the post-compile hook cannot be read or fails: the compilation writes no output |
 | W0901 | extensions without a `settings` block: they are not written (OverPy leaves them out too) |
 | W0902 | no longer reported (lobby settings are translated since 0.6) |
 | W0903 | unknown or misplaced annotation |
