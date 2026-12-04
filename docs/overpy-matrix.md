@@ -34,7 +34,7 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `@Event`, `@Team`, `@Hero`, `@Slot`, `@Condition` | 18 | Supported | | `events`; `conditions`; `event values` |
 | `@Disabled`, `@Delimiter`, `@Name` | 11 | Supported | | `disabled rule`; `delimiter`; `subroutines` |
 | `@SuppressWarnings` | 1 | Supported | Accepted; OverRust has its own warnings. | `new page and suppressed warnings` |
-| `@NewPage` | 0 | Partial | Accepted. OverPy adds empty disabled rules to start a page in the editor; OverRust does not. The program behaves the same. | `new page and suppressed warnings` |
+| `@NewPage` | 0 | Supported | As in OverPy: empty disabled rules before the rule start it on a new page (100 rules) of the editor's list. | `new page and suppressed warnings` |
 | `def` subroutines | 15 | Supported | | `subroutines` |
 | `globalvar` / `playervar` / `subroutine`, with indices | 16 | Supported | | `variable indices` |
 | Initial values (`globalvar x = v`) | 7 | Supported | | `variable initial values` |
@@ -110,7 +110,7 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `#!mainFile` | 11 | Supported | | test `the_current_folder_and_upper_case_names_include` |
 | `#!suppressWarnings` | 4 | Supported | Accepted. | `output-only directives` |
 | `#!allowMacroRedeclaration` | 1 | Supported | A `#!define` or `enum` given twice is an error without it (E0976), and the later one wins with it. A `macro` given twice is always an error, as in OverPy. | `define redeclaration`; `define redeclaration without the directive`; `macro redeclaration`; `enum redeclaration` |
-| `#!debugElementCount`, `#!writeToOutputFile` | 2 | Partial | Ignored: they change only OverPy's output file. `overrust stats` counts elements. | `output-only directives` |
+| `#!debugElementCount`, `#!writeToOutputFile` | 2 | Partial | `#!debugElementCount`: the output starts with the program's elements and each rule's, largest first, and each rule, condition and action is followed by its elements, as OverPy writes them (comments the game ignores); the counts are OverRust's, of the optimised program. `#!writeToOutputFile` is ignored: it changes only where OverPy writes its output. | `output-only directives` |
 | `#!disableOptimizations`, `#!optimizeForSize`, `#!optimizeStrict`, `#!enableOptimizations` | 7 | Partial | Ignored: the OverRust optimiser, which keeps behaviour exact, and `--goal` decide. | `output-only directives`; `scoped optimisation directives`; `optimize strict` |
 | `#!replace0By…`, `#!replace1ByMatchRound`, `#!replaceTeam1ByControlScoringTeam` | 0 | Partial | Ignored: the values are kept. OverPy's replacements are correct only while their stated conditions hold, so they can change behaviour. | `replacement directives` (`!differs`) |
 
@@ -127,7 +127,7 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | Extending a built-in enum (`enum Team:`) | 0 | Supported | Its own members stay. | `extending a built-in enum` |
 | `#!postCompileHook` | 3 | Unsupported | It runs JavaScript over OverPy's output (E0973). | `post-compile hook` |
 | `#!rulePrefix` | 1 | Supported | | `rule prefix` |
-| `#!rulePrefixTemplate` | 1 | Partial | Ignored: rule names use the default `[prefix] name`. Names do not change behaviour. | `rule prefix template` |
+| `#!rulePrefixTemplate` | 1 | Supported | Evaluated when the program is compiled, with OverPy's variables (`$rule`, `$prefix`, `$file`, `$path`, each also `…Upper`, `…Lower`, `…Title`, and `$isDelimiter`) and the constant expressions OverPy evaluates there (E0980 otherwise). One per program (E0979). Without it, a rule without a name or a `@Delimiter` rule takes no prefix, as in OverPy. | `rule prefix template` |
 
 ## Built-in macros and functions
 

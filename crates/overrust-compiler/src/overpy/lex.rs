@@ -269,7 +269,14 @@ impl Lexer<'_> {
                 b'0'..=b'9' => self.number(),
                 // `.5` is a number, but `Team.1` and `x[0].1` are members.
                 b'.' if self.peek(1).is_ascii_digit() && !self.after_operand() => self.number(),
-                c if c == b'_' || c.is_ascii_alphabetic() || c >= 0x80 => self.name(),
+                c if c == b'_' || c.is_ascii_alphabetic() || c >= 0x80 => self.name(self.pos),
+                // `$rule`: a name, as OverPy reads it (a rule prefix
+                // template's variable; elsewhere an unknown name).
+                b'$' if self.peek(1) == b'_' || self.peek(1).is_ascii_alphabetic() => {
+                    let lo = self.pos;
+                    self.pos += 1;
+                    self.name(lo)
+                }
                 _ => self.op(),
             }
         }
@@ -416,8 +423,8 @@ impl Lexer<'_> {
         self.pos += 2;
     }
 
-    fn name(&mut self) {
-        let lo = self.pos;
+    /// A name from `lo` (`self.pos` is at its first letter).
+    fn name(&mut self, lo: usize) {
         while self.pos < self.b.len() {
             let c = self.b[self.pos];
             if c == b'_' || c.is_ascii_alphanumeric() || c >= 0x80 {

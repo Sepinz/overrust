@@ -235,6 +235,9 @@ pub struct Program {
     /// OverPy input carry any type there, so their programs leave it empty
     /// and the optimiser keeps `!!x`, `True && x` and `!x` as conditions.
     pub bools: Vec<ExprId>,
+    /// Write each rule's, condition's and action's elements as comments
+    /// (OverPy's `#!debugElementCount`).
+    pub element_comments: bool,
 }
 
 impl Program {
