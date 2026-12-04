@@ -21,12 +21,33 @@ Inputs:
 Each experiment then reads `y = sum_k p_k * dw_k` with non-negative
 prices `p_k` (load units per unit of work per tick). The fit is weighted
 non-negative least squares (Lawson-Hanson), weights from the published
-intervals read as normal (s.e. = half-width / 1.96). Intervals on the
-prices come from a parametric bootstrap that redraws each figure from
-its interval; the between-game spread is in them only where an
-experiment was repeated in a second session (O4, O6, O9). Models are
-compared by leave-one-experiment-out error (there is one session for
-most experiments, so not by held-out sessions as S7 plans).
+intervals read as normal (s.e. = half-width / 1.96).
+
+What is measured and what is assumed:
+
+* Measured (in game, as published): the B - A figures and intervals.
+* Simulated: the work of each paste. Conditions are counted two ways:
+  every tick, and on-change-strict (re-checked only when an input changed
+  value). On-change-strict is the simulator's assumption, supported only
+  qualitatively by A18 and A19; S12 contradicts it (see the report).
+* Chosen after seeing the misfits: `EXCLUDED` (O7, S13). The report also
+  gives chi2 with them kept.
+* Intervals on positive prices come from a parametric bootstrap that
+  redraws each figure from its interval, centred on the published figure
+  (not on the fitted model). The between-game spread is in them only
+  where an experiment was repeated in a second session (O4, O6, O9). With
+  chi2 near 100 per degree of freedom they are much too narrow.
+* A price fitted at 0 is at the bound, not measured: the data alone do
+  not separate it (for example an action from the value it carries). It
+  is reported as not identified, with a one-sided 95% upper bound from
+  the chi2 profile (an increase of 2.71 times chi2 per degree of freedom).
+* Models are compared by leave-one-experiment-out error (there is one
+  session for most experiments, so not by held-out sessions as S7 plans);
+  a figure that alone moves a term cannot be predicted when held out.
+* The first tick of each block runs the harness's block hooks (several
+  hundred units of work; about 9,000 in P:reevaluation, which creates its
+  texts there). It lies in the block's dropped ticks, as the harness's
+  own first samples do.
 
 Usage:
     python verify/load/refit.py SERIES_DIR [--draws N] [--seed S]
@@ -39,6 +60,7 @@ import csv
 import math
 import random
 import sys
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -91,13 +113,15 @@ EXCLUDED: dict[str, str] = {
 BOTS: dict[str, float] = {"S13": 4.0}
 
 # The work vector's classes, as the fit groups them. Conditions come from
-# the chosen condition model; an entity pair is one create and one destroy
-# (the pastes always do both).
+# the chosen condition model; an entity pair is the mean of the creates and
+# destroys (`differences` checks that they move together).
 CLASSES = ["action", "value", "condition_check", "condition_value", "custom_string",
            "call_subroutine", "start_rule", "raycast", "array_element", "entity_pair",
            "reevaluation", "nearest_walkable"]
 GENERIC = ["action", "value", "condition_check", "condition_value"]
+PAIR_PARTS = ["entity_create", "entity_destroy"]
 CONDITION_MODELS = ("every-tick", "on-change-strict")
+PROFILE = 2.71  # one-sided 95% chi2 increase
 
 
 # ------------------------------------------------------------ the series
@@ -121,7 +145,8 @@ def block_means(path: Path, model: str) -> dict[str, list[dict[str, float]]]:
         kept = b[DROP:]
         if not kept:
             continue
-        out[k].append({c: sum(work(r, c, model) for r in kept) / len(kept) for c in CLASSES})
+        out[k].append({c: sum(work(r, c, model) for r in kept) / len(kept)
+                       for c in CLASSES + PAIR_PARTS})
     return out
 
 
@@ -129,7 +154,7 @@ def work(r: dict[str, str], c: str, model: str) -> float:
     if model == "on-change-strict" and c in ("condition_check", "condition_value"):
         return float(r["strict_check" if c == "condition_check" else "strict_value"])
     if c == "entity_pair":
-        return float(r["entity_create"])
+        return (float(r["entity_create"]) + float(r["entity_destroy"])) / 2
     return float(r[c])
 
 
@@ -142,21 +167,30 @@ def differences(series: Path, model: str) -> dict[str, dict[str, float]]:
         if not m["1"] or not m["2"]:
             continue
         dw = {c: sum(b[c] for b in m["2"]) / len(m["2"]) - sum(a[c] for a in m["1"]) / len(m["1"])
-              for c in CLASSES}
+              for c in CLASSES + PAIR_PARTS}
         out[exp] = {c: v if abs(v) >= FLOOR else 0.0 for c, v in dw.items()}
     return out
+
+
+def unpaired(dws: dict[str, dict[str, float]]) -> list[str]:
+    """Experiments whose creates and destroys differ by more than the floor:
+    an entity pair does not describe them."""
+    return [e for e, d in sorted(dws.items())
+            if abs(d["entity_create"] - d["entity_destroy"]) >= FLOOR]
 
 
 # ------------------------------------------------------------ the fit
 
 
 def solve(a: list[list[float]], b: list[float]) -> list[float] | None:
-    """Gaussian elimination with partial pivoting; None if singular."""
+    """Gaussian elimination with partial pivoting; None if singular
+    (a pivot below 1e-12 of the largest diagonal entry)."""
     n = len(b)
     m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    tiny = 1e-12 * max((abs(a[i][i]) for i in range(n)), default=0.0)
     for col in range(n):
         piv = max(range(col, n), key=lambda r: abs(m[r][col]))
-        if abs(m[piv][col]) < 1e-12:
+        if abs(m[piv][col]) <= tiny:
             return None
         m[col], m[piv] = m[piv], m[col]
         for r in range(n):
@@ -168,31 +202,33 @@ def solve(a: list[list[float]], b: list[float]) -> list[float] | None:
 
 
 def lstsq(x: list[list[float]], y: list[float], cols: list[int]) -> list[float] | None:
-    """Least squares on the given columns (normal equations, a small ridge
-    against exact collinearity)."""
+    """Least squares on the given columns (normal equations); None if they
+    are collinear, which `nnls` resolves by leaving a column at 0."""
     ata = [[sum(row[i] * row[j] for row in x) for j in cols] for i in cols]
-    for k in range(len(cols)):
-        ata[k][k] *= 1.0 + 1e-10
     aty = [sum(row[i] * yy for row, yy in zip(x, y)) for i in cols]
     return solve(ata, aty)
 
 
 def nnls(x: list[list[float]], y: list[float], iters: int = 200) -> list[float]:
-    """Lawson-Hanson non-negative least squares: min |y - x p|, p >= 0."""
+    """Lawson-Hanson non-negative least squares: min |y - x p|, p >= 0.
+    A column that would make the active set singular (a combination of the
+    others there) is left at 0. Warns if `iters` is reached."""
     n = len(x[0])
     p = [0.0] * n
     passive: list[int] = []
+    blocked: set[int] = set()
     for _ in range(iters):
         resid = [yy - sum(r[j] * p[j] for j in range(n)) for r, yy in zip(x, y)]
         grad = [sum(r[j] * e for r, e in zip(x, resid)) for j in range(n)]
-        free = [j for j in range(n) if j not in passive and grad[j] > 1e-9 * (1 + abs(grad[j]))]
+        free = [j for j in range(n)
+                if j not in passive and j not in blocked and grad[j] > 1e-9 * (1 + abs(grad[j]))]
         if not free:
-            break
+            return p
         passive.append(max(free, key=lambda j: grad[j]))
         while True:
             z = lstsq(x, y, passive)
             if z is None:
-                passive.pop()
+                blocked.add(passive.pop())
                 break
             if all(v > 0 for v in z):
                 p = [0.0] * n
@@ -206,8 +242,7 @@ def nnls(x: list[list[float]], y: list[float], iters: int = 200) -> list[float]:
             for j in range(n):
                 if j not in passive:
                     p[j] = 0.0
-        else:
-            continue
+    warnings.warn(f"nnls stopped at its iteration cap ({iters})", RuntimeWarning, stacklevel=2)
     return p
 
 
@@ -259,6 +294,103 @@ def predict(model: Model, p: list[float], dw: dict[str, float], exp: str) -> flo
     return sum(a * b for a, b in zip(p, model.row(dw, exp)))
 
 
+def chi2_of(model: Model, p: list[float], dws: dict[str, dict[str, float]], obs: list[Obs]) -> float:
+    return sum(((o.y - predict(model, p, dws[o.exp], o.exp)) / o.se) ** 2 for o in obs)
+
+
+def fit_fixed(model: Model, dws: dict[str, dict[str, float]], obs: list[Obs], j: int,
+              v: float) -> list[float]:
+    """The fit with price `j` held at `v`."""
+    x = [[0.0 if k == j else a / o.se for k, a in enumerate(model.row(dws[o.exp], o.exp))]
+         for o in obs]
+    y = [(o.y - v * model.row(dws[o.exp], o.exp)[j]) / o.se for o in obs]
+    p = nnls(x, y)
+    p[j] = v
+    return p
+
+
+def upper_bound(model: Model, dws: dict[str, dict[str, float]], obs: list[Obs], j: int,
+                rise: float) -> float | None:
+    """The largest price `j` whose profile chi2 is within `rise` of the
+    best fit's; None if it is not bounded below 1e6 per unit."""
+    best = chi2_of(model, fit(model, dws, obs), dws, obs)
+
+    def over(v: float) -> bool:
+        return chi2_of(model, fit_fixed(model, dws, obs, j, v), dws, obs) - best > rise
+
+    hi = 1e-6
+    while not over(hi):
+        hi *= 4
+        if hi > 1e6:
+            return None
+    lo = 0.0
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if over(mid) else (mid, hi)
+    return hi
+
+
+@dataclass
+class Fit:
+    model: Model
+    used: list[Obs]
+    left: list[Obs]
+    p: list[float]
+    chi2: float
+    chi2_all: float  # with the left-out figures predicted too
+    dof: int
+    moved: dict[int, list[str]]  # term -> experiments that move it
+    loo: list[float]
+    alone: list[str]
+    boot: list[list[float]]
+    bounds: dict[int, float | None]  # one-sided upper bounds of zero prices
+
+    def identified(self, j: int) -> bool:
+        return self.p[j] > 0.0
+
+
+def run(model: Model, dws: dict[str, dict[str, float]], all_obs: list[Obs], draws: int,
+        rng: random.Random) -> Fit:
+    used = [o for o in all_obs if model.uses(o.exp)]
+    left = [o for o in all_obs if not model.uses(o.exp)]
+    p = fit(model, dws, used)
+    chi2 = chi2_of(model, p, dws, used)
+    moved = {j: sorted({o.exp for o in used if model.row(dws[o.exp], o.exp)[j] != 0.0})
+             for j in range(len(model.terms))}
+    moved = {j: by for j, by in moved.items() if by}
+    dof = len(used) - sum(1 for j in moved if p[j] > 0)
+    loo, alone = [], []
+    for exp in sorted({o.exp for o in used}):
+        rest = [o for o in used if o.exp != exp]
+        own = model.row(dws[exp], exp)
+        if any(v != 0.0 and all(model.row(dws[o.exp], o.exp)[j] == 0.0 for o in rest)
+               for j, v in enumerate(own)):
+            alone.append(exp)
+            continue
+        q = fit(model, dws, rest)
+        loo += [(o.y - predict(model, q, dws[exp], exp)) / o.se for o in used if o.exp == exp]
+    boot = [fit(model, dws, [Obs(o.exp, o.session, rng.gauss(o.y, o.se), o.se) for o in used])
+            for _ in range(draws)]
+    rise = PROFILE * max(1.0, chi2 / dof) if dof > 0 else PROFILE
+    bounds = {j: upper_bound(model, dws, used, j, rise) for j in moved if p[j] == 0.0}
+    return Fit(model, used, left, p, chi2, chi2 + chi2_of(model, p, dws, left), dof, moved,
+               loo, alone, boot, bounds)
+
+
+def confounded(f: Fit) -> list[tuple[str, str, str]]:
+    """Terms moved by a single figure that also moves another term moved by
+    at most one other figure: (term, its figure, the other term)."""
+    out = []
+    for j, by in f.moved.items():
+        if len(by) != 1:
+            continue
+        for k, other in f.moved.items():
+            # A class many figures move (action, value) is fixed by them.
+            if k != j and by[0] in other and len(other) <= 2:
+                out.append((f.model.terms[j], by[0], f.model.terms[k]))
+    return out
+
+
 def quantile(xs: list[float], q: float) -> float:
     s = sorted(xs)
     i = q * (len(s) - 1)
@@ -288,7 +420,10 @@ def report(series: Path, draws: int, seed: int) -> str:
     w("Provisional: refit from the B - A figures and intervals published in")
     w("docs/qualification/v0.9.0.md; the raw readings were lost. No prices file.")
     w(f"Series: {series.name}; kept window: each block after its first {DROP} ticks.")
-    w(f"Bootstrap: {draws} parametric draws, seed {seed}.")
+    w(f"Bootstrap: {draws} parametric draws, seed {seed}, centred on the published figures.")
+    w("Condition counting on-change-strict is the simulator's assumption, supported only")
+    w("qualitatively by A18/A19; both condition models are reported. chi2 ranks models;")
+    w("a model with chi2 far above its degrees of freedom is rejected by these figures.")
     w("")
     rng = random.Random(seed)
     for cmodel in CONDITION_MODELS:
@@ -308,66 +443,65 @@ def report(series: Path, draws: int, seed: int) -> str:
         for n in notes:
             w(f"* {n}")
         for exp, why in EXCLUDED.items():
-            w(f"* {exp} left out of the fit: {why}")
+            w(f"* {exp} left out of the fit (chosen after seeing the misfits; a hypothesis, "
+              f"not tested): {why}")
+        for exp in unpaired(dws):
+            w(f"* {exp}: creates and destroys differ; the entity pair is their mean")
         w(f"* A B - A below {FLOOR} work per tick counts as 0 (the harness's own work).")
         w("")
         for model in models():
-            fit_obs = [o for o in all_obs if model.uses(o.exp)]
-            p = fit(model, dws, fit_obs)
-            boot: list[list[float]] = []
-            for _ in range(draws):
-                redrawn = [Obs(o.exp, o.session, rng.gauss(o.y, o.se), o.se) for o in fit_obs]
-                boot.append(fit(model, dws, redrawn))
-            chi2 = sum(((o.y - predict(model, p, dws[o.exp], o.exp)) / o.se) ** 2 for o in fit_obs)
-            moved = [j for j in range(len(model.terms))
-                     if any(model.row(dws[o.exp], o.exp)[j] != 0.0 for o in fit_obs)]
-            dof = len(fit_obs) - sum(1 for j in moved if p[j] > 0)
-            loo, alone = [], []
-            for exp in sorted({o.exp for o in fit_obs}):
-                rest = [o for o in fit_obs if o.exp != exp]
-                own = model.row(dws[exp], exp)
-                if any(v != 0.0 and all(model.row(dws[o.exp], o.exp)[j] == 0.0 for o in rest)
-                       for j, v in enumerate(own)):
-                    alone.append(exp)  # the only experiment that moves a term
-                    continue
-                q = fit(model, dws, rest)
-                for o in fit_obs:
-                    if o.exp == exp:
-                        loo.append((o.y - predict(model, q, dws[exp], exp)) / o.se)
-            rms = math.sqrt(sum(e * e for e in loo) / len(loo))
-            w(f"### {model.name}")
-            w("")
-            w(f"chi2 {chi2:.1f} on {dof} degrees of freedom; leave-one-experiment-out "
-              f"RMS error {rms:.1f} s.e. over {len(loo)} figures (not predictable when held out, "
-              f"each the only one moving a term: {', '.join(alone) or 'none'}).")
-            w("")
-            w("| Term | Price per 1000 per tick | 95% bootstrap | Moved by |")
-            w("|---|---|---|---|")
-            for j, t in enumerate(model.terms):
-                if j not in moved:
-                    w(f"| {t} | unpriced | | no experiment moves it |")
-                    continue
-                by = [o.exp for o in fit_obs if model.row(dws[o.exp], o.exp)[j] != 0.0]
-                lo, hi = quantile([b[j] for b in boot], 0.025), quantile([b[j] for b in boot], 0.975)
-                scale = 1.0 if t == "bots" else 1000.0
-                unit = " (per bot)" if t == "bots" else ""
-                w(f"| {t}{unit} | {p[j] * scale:.3f} | [{lo * scale:.3f}, {hi * scale:.3f}] | "
-                  f"{', '.join(sorted(set(by)))} |")
-            w("")
-            w("| Exp | Session | Published | Predicted | (y - pred) / s.e. |")
-            w("|---|---|---|---|---|")
-            for o in all_obs:
-                pred = predict(model, p, dws[o.exp], o.exp)
-                mark = "" if model.uses(o.exp) else " (left out)"
-                w(f"| {o.exp}{mark} | {o.session} | {o.y:+.1f} | {pred:+.1f} | {(o.y - pred) / o.se:+.1f} |")
-            for exp in sorted(set(dws) - {o.exp for o in all_obs}):
-                row = model.row(dws[exp], exp)
-                if any(v != 0.0 and j not in moved for j, v in enumerate(row)):
-                    w(f"| {exp} (no figure) | | | unpriced term | |")
-                else:
-                    w(f"| {exp} (no figure) | | | {predict(model, p, dws[exp], exp):+.1f} | |")
-            w("")
+            write_fit(w, run(model, dws, all_obs, draws, rng), dws)
     return "\n".join(out)
+
+
+def write_fit(w, f: Fit, dws: dict[str, dict[str, float]]) -> None:
+    model = f.model
+    w(f"### {model.name}")
+    w("")
+    n_all = len(f.used) + len(f.left)
+    w(f"Figures used: {len(f.used)} of {n_all}"
+      + (f" (left out: {', '.join(sorted({o.exp for o in f.left}))})" if f.left else "") + ".")
+    w(f"chi2 {f.chi2:.1f} on {f.dof} degrees of freedom"
+      + (f"; {f.chi2_all:.1f} with the left-out figures kept" if f.left else "") + ".")
+    rms = math.sqrt(sum(e * e for e in f.loo) / len(f.loo)) if f.loo else float("nan")
+    w(f"Leave-one-experiment-out RMS error {rms:.1f} s.e. over {len(f.loo)} figures; not "
+      f"predictable when held out (the only figure moving a term): {', '.join(f.alone) or 'none'}.")
+    w("")
+    w("| Term | Price per 1000 per tick | 95% | Moved by |")
+    w("|---|---|---|---|")
+    for j, t in enumerate(model.terms):
+        if j not in f.moved:
+            w(f"| {t} | unpriced | | no experiment moves it |")
+            continue
+        scale = 1.0 if t == "bots" else 1000.0
+        unit = " (per bot)" if t == "bots" else ""
+        by = ", ".join(f.moved[j])
+        if f.identified(j):
+            col = [b[j] for b in f.boot]
+            lo, hi = quantile(col, 0.025), quantile(col, 0.975)
+            w(f"| {t}{unit} | {f.p[j] * scale:.3f} | [{lo * scale:.3f}, {hi * scale:.3f}] "
+              f"bootstrap | {by} |")
+        else:
+            ub = f.bounds.get(j)
+            bound = "unbounded" if ub is None else f"<= {ub * scale:.3f}"
+            w(f"| {t}{unit} | 0, not identified (at the bound) | {bound} profile | {by} |")
+    w("")
+    for t, exp, other in confounded(f):
+        w(f"* {t} is moved only by {exp}, which also moves {other}: the two are partly confounded.")
+    w("")
+    w("| Exp | Session | Published | Predicted | (y - pred) / s.e. |")
+    w("|---|---|---|---|---|")
+    for o in f.used + f.left:
+        pred = predict(model, f.p, dws[o.exp], o.exp)
+        mark = " (left out)" if o in f.left else ""
+        w(f"| {o.exp}{mark} | {o.session} | {o.y:+.1f} | {pred:+.1f} | {(o.y - pred) / o.se:+.1f} |")
+    for exp in sorted(set(dws) - {o.exp for o in f.used + f.left}):
+        row = model.row(dws[exp], exp)
+        if any(v != 0.0 and (j not in f.moved or not f.identified(j)) for j, v in enumerate(row)):
+            w(f"| {exp} (no figure) | | | not priced | |")
+        else:
+            w(f"| {exp} (no figure) | | | {predict(model, f.p, dws[exp], exp):+.1f} | |")
+    w("")
 
 
 def main(argv: list[str] | None = None) -> int:

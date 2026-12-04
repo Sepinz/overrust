@@ -1274,6 +1274,39 @@ fn the_work_series_adds_up_to_the_runs_work() {
 }
 
 #[test]
+fn recording_the_work_series_changes_nothing_else() {
+    let src = prog(
+        r#"rule("t") { event { Ongoing - Global; } actions {
+            Global.a += 1;
+            Global.b = Custom String("{0}", Global.a);
+            Wait(0.016, Ignore Condition);
+            Loop;
+        } }
+        rule("c") { event { Ongoing - Global; } conditions { Global.a > 10; } actions {
+            Global.c += 1;
+        } }"#,
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    let plain = Config {
+        ticks: 80,
+        ..Config::default()
+    };
+    let recorded = Config {
+        series: Some(vec!["a".into()]),
+        ..plain.clone()
+    };
+    for run in [simulate, simulate_on_change] {
+        let (a, b) = (run(&p, &plain), run(&p, &recorded));
+        assert_eq!(a.cost, b.cost);
+        assert_eq!(format!("{:?}", a.globals), format!("{:?}", b.globals));
+        assert_eq!(a.effects.len(), b.effects.len());
+        assert!(a.series.is_empty());
+        assert_eq!(b.series.len(), 80);
+    }
+}
+
+#[test]
 fn the_work_series_counts_conditions_under_on_change_strict() {
     // One condition re-checked every tick (`a` changes), one never (`z` is
     // never written): the strict counts follow only the first.

@@ -852,7 +852,9 @@ where
             sim.tick_values = 0;
             let c = &sim.cost;
             sim.tick_start = (c.condition_checks, c.condition_values, c.work);
-            sim.tick_strict = CondWork::default();
+            if sim.series.is_some() {
+                sim.tick_strict = CondWork::default();
+            }
             sim.script.next_delivery();
             sim.world_deaths();
             sim.step_chases();
@@ -1693,7 +1695,7 @@ where
         } else {
             (true, true)
         };
-        if strict {
+        if strict && self.series.is_some() {
             self.tick_strict.checks += 1;
             self.tick_strict.values += self.cost.condition_values - before;
         }

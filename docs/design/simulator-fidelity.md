@@ -484,54 +484,97 @@ with honest intervals.
   bursts, with the array operations Phase II's data layout needs (indexed
   reads and writes at depth 1 and 2, append and remove on long arrays).
 * **S7a result (2026-12-04): provisional, refit from published
-  figures.** `verify/load/refit.py` sets the 29 published B - A figures
-  (17 calibration, 12 optimisation with the second sessions) against the
-  simulator's per-tick work of the same pastes
-  (`crates/overrust-cli/tests/load_series.rs`), and fits non-negative
-  prices by weighted least squares, with a parametric bootstrap from the
-  published intervals. Models are compared by leave-one-experiment-out
-  error, not held-out sessions: most experiments have one session.
-  * Conditions counted on-change-strict fit much better than every-tick
-    (per-class chi2 1912 against 7435 on 18 degrees of freedom;
-    leave-one-out error 13.8 against 23.4 standard errors). Under strict
-    counting A18, A19s and O3 have no condition work, and the game shows
-    none.
-  * Per-class prices fit better than generic plus surcharges (chi2 1912
-    against 6330). Even so, chi2 is about 100 per degree of freedom. Either
-    the within-session intervals understate the error (D5), or the classes
-    miss a factor. The bootstrap intervals are too narrow for the same
-    reason.
-  * Per-class prices, on-change-strict, in load units per 1000 per tick:
-    value 4.0, condition check 9.2, condition value 10.5, custom string
-    22, raycast 41, array element 2.3, entity pair 138, call subroutine
-    0.8. Action and start rule fit at 0: P:action's figure (+2.4) is
-    below what its 1000 values alone predict (+4.0).
-  * Largest misfits:
-    * P:condition_value: 31.7 published, 18.5 fitted.
-    * S14: 30.4 published, 39.1 fitted.
-    * S12: +6.9 in game, but no work under strict counting. Its gated
-      conditions read globals that nothing writes, the same as A18,
-      which cost nothing. Either the game re-checks a condition using
-      `Distance Between` or `Vector` (S12's form, not A18's), or something
-      else in S12 is re-checked. Not resolved.
-  * Not work:
-    * O7 (-92 and -109 in game; a few dozen units of work simulated).
-      Re-issuing a bot's state needs a class of its own.
-    * S13 (+4.5 for 4 bots against none) is base load, about 1.1 per
-      bot.
-  * Unpriced:
+  figures.** `verify/load/refit.py` sets the published B - A figures
+  against the simulator's per-tick work of the same pastes
+  (`crates/overrust-cli/tests/load_series.rs`). It fits non-negative
+  prices by weighted least squares.
+  * **What the fit uses.** It uses 26 of the 29 figures (17 calibration,
+    12 optimisation counting second sessions). O7's two figures and S13
+    are left out; that choice was made after seeing the misfits. With
+    them kept, per-class chi2 is about 25,600 under strict counting
+    (31,100 every-tick); O7 alone is -124 and -91 standard errors.
+  * **What is measured and what is assumed.**
+    * Measured: only the figures and their intervals.
+    * Simulated: the work.
+    * Assumed: on-change-strict condition counting. It is the
+      simulator's assumption, supported only qualitatively by A18 and
+      A19 (no load in game where strict counting finds no checks).
+  * **Both models are rejected.** Chi2 only ranks them:
+    * per-class, strict: 1912 on 18 degrees of freedom;
+    * per-class, every-tick: 7435;
+    * generic plus surcharges: 6330 strict, 9556 every-tick.
+
+    That is about 100 per degree of freedom at best. Either the
+    within-session intervals understate the error (D5), or the classes
+    miss a factor. Leave-one-experiment-out error: 16.7 standard errors
+    strict, 25.2 every-tick, over 22 figures. The four figures that alone
+    move a term (P:call_subroutine, P:entity_pair, P:raycast,
+    P:start_rule) cannot be held out.
+  * **Prices, per-class, load units per 1000 per tick.** The bootstrap
+    intervals are centred on the published figures and are much too
+    narrow, given the chi2. Prices that do not depend on the condition
+    model:
+    * value: 4.0
+    * custom string: 22
+    * raycast: 41
+    * array element: 2.3
+    * entity pair: 138
+
+    The condition-check price depends on the condition model: 9.2
+    strict, 30.5 every-tick. The condition-value price is 10.5 strict.
+  * **Not identified.**
+    * Action fits at 0, with a profile upper bound of 4.7. It is pinned
+      at the bound, not measured: an action's column moves almost
+      exactly with its value's (P:action 1000 against 1000.1).
+    * Start rule fits at 0, with an upper bound of 16.
+    * Call subroutine (0.8, bootstrap [0, 2.0]) is below the noise and
+      is not given as a price.
+    * Entity pair and custom string are partly confounded: P:entity_pair
+      moves both, and only P:custom_string also moves custom string.
+  * **Largest misfits, strict, in standard errors:**
+    * P:condition_value: +32 (31.7 published, 18.5 fitted).
+    * S14: -20 (30.4 published, 39.1 fitted).
+    * S12: +17. It reads +6.9 in game but has no work under strict
+      counting. Its gated conditions read globals that nothing writes,
+      as A18's do, and A18 cost nothing. S12 contradicts strict counting
+      as the simulator does it. Either the game re-checks a condition
+      using `Distance Between` or `Vector` (S12's form, not A18's), or
+      something else in S12 is re-checked. Not resolved.
+    * P:condition_check: +11.
+    * P:start_rule: -4.1.
+    * P:action: -3.8.
+  * **Untested hypotheses about the left-out figures.**
+    * O7 (-92 and -109 in game; a few dozen units of work simulated)
+      may need a class for re-issuing bot state.
+    * S13 (+4.5 for 4 bots against none) may be base load. The bots
+      term (1.1 per bot) fits that one figure exactly, so it tests
+      nothing.
+  * **Unpriced.**
     * `reevaluation`: O8's difference is below the floor, and
       P:reevaluation has not run.
     * `nearest_walkable`: dropped from the harness.
-  * The series, report and inputs are kept in
+  * **Accounting.** Each class is counted once per tick:
+    * the series is taken after the entities' re-evaluations;
+    * actions, values and conditions come from the tick's own counters;
+    * the every-tick and strict condition columns are separate.
+
+    A run with a series has the same cost, globals and effects as one
+    without; strict counts per tick are kept only when a series is
+    asked for. An entity pair is the mean of creates and destroys, and
+    the script reports any experiment where they differ (none do). The
+    first tick of each block runs the harness's block hooks: several
+    hundred units of work, and about 9,000 in P:reevaluation, where its
+    texts are created. That tick falls in the block's dropped start.
+  * **Evidence.** The series, report and inputs are kept in
     `C:\OverRust-durable\evidence\s7-refit`. No prices file is
     written, and `cost --prices` uses nothing from this refit.
-  * Load sitting 2 must separate:
+  * **What load sitting 2 must separate:**
     * an action from its value;
     * condition checks from condition values (they move together in
       A19n, P:condition_check and S14);
     * S12's condition form from A18's.
-    It must also add a class for bot state re-issues, run
+
+    It must also test a class for bot state re-issues, run
     P:reevaluation, and repeat sessions to measure the spread between
     games.
 * **Output:** `overrust load` (planned since v0.4) reports per-tick cost
