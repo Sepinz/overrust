@@ -227,7 +227,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | E0944 | unknown member |
 | E0945 | unknown enum member, or one that refers to itself |
 | E0946 | unsupported operator |
-| E0947 | a format string with a bad field, or too few arguments |
+| E0947 | a format string with a bad field (one a define makes several lines, too), or too few arguments |
 | E0948 | a `b"..."` (big letters) string with no character that can be enlarged (OverPy refuses it too) |
 | E0949 | `Texture.NAME`: OverPy writes a `<TX...>` tag from its own id table, which OverRust does not have; write the tag in a string with `#!setupTags` |
 | E0950 | a macro given the wrong number of arguments |

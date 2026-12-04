@@ -26,7 +26,10 @@ OverPy 9.7 (`probes/`):
 * **A continued define inside an f-string field is an error (E0947).**
   OverRust kept the first line of the field and silently lost the rest
   (`f"x{S}y"` with `S` = `"a" \` `"b"` gave "xay"); this was so on
-  `phase2/main` too. It is now refused, as OverPy refuses it.
+  `phase2/main` too. It is now refused, as OverPy refuses it, also in an
+  f-string written in a define's body (`#!define M f"x{S}y"`). Inside
+  brackets in the field the lines are one, as OverPy reads them
+  (`f"x{strLen(S)}y"` is "x2y"; `probes/d6probe3.txt`).
 
 ## Review
 
@@ -38,6 +41,14 @@ exponential defines run for 45 minutes before it was stopped (that log is
 kept as `test-hung-a9d0743.log`). The count of open brackets now reads
 each output token once; a test puts 20,000 uses on one line. Tests were
 added for nested and parameterised continued defines.
+
+A second review, of the E0947 fix, found that an f-string in a define's
+body took another path that still lost the lines after the first; both
+paths now share the check, and the error's description in
+`docs/diagnostics.md` names the case. It also asked whether OverPy joins a
+continued define inside brackets in a field as OverRust does; it does
+(`d6probe3.txt`). The run of the full tests at the first fix (`396ba4f`)
+was stopped after 339 passed and none failed (`prev-396ba4f/`).
 
 ## The corpus after D6
 

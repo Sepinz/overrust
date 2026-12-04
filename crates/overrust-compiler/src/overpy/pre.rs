@@ -333,8 +333,10 @@ impl Pre<'_, '_, '_> {
                 while j < f.len() {
                     j = self.expand_at(f, j, depth + 1);
                 }
-                expanded.push(std::mem::replace(&mut self.out, saved));
+                let field = std::mem::replace(&mut self.out, saved);
                 self.scan = saved_scan;
+                self.one_line_field(&field, t.span);
+                expanded.push(field);
             }
             let mut t = t.clone();
             if let K::Str { fields: f, .. } = &mut t.k {
@@ -504,19 +506,28 @@ impl Pre<'_, '_, '_> {
             }
             let field = std::mem::replace(&mut self.out, saved);
             self.scan = saved_scan;
-            // Observed: OverPy refuses a field a define makes several lines
-            // ("should only have one line"); read on, the lines after the
-            // first would be lost.
-            if field.iter().any(|t| matches!(t.k, K::Newline)) {
-                self.error(
-                    "E0947",
-                    "this format string field is several lines (a define continued over lines?)",
-                    Span::new(raw_lo + start as u32, raw_lo + end as u32),
-                );
-            }
+            self.one_line_field(
+                &field,
+                Span::new(raw_lo + start as u32, raw_lo + end as u32),
+            );
             out.push(field);
         }
         out.into()
+    }
+
+    /// Observed: OverPy refuses a format string field a define makes
+    /// several lines ("should only have one line"), written in the program
+    /// or in a define's body; read on, the lines after the first would be
+    /// lost. Inside brackets the lines are already one (`f"{g(S)}"`), as
+    /// OverPy joins them.
+    fn one_line_field(&mut self, field: &[Tok], span: Span) {
+        if field.iter().any(|t| matches!(t.k, K::Newline)) {
+            self.error(
+                "E0947",
+                "this format string field is several lines (a define continued over lines?)",
+                span,
+            );
+        }
     }
 
     /// Runs the script `file` of the macro `name` (used at `use_span`,
@@ -1166,6 +1177,31 @@ mod tests {
             "{:?}",
             d.list
         );
+    }
+
+    #[test]
+    fn a_continued_define_in_a_format_field_of_a_define_is_an_error() {
+        // Observed: OverPy refuses `#!define M f"x{S}y"` too.
+        let (_, d) = run(&[(
+            "main.opy",
+            "#!define S \"a\" \\\n    \"b\"\n#!define M f\"x{S}y\"\nx = M\n",
+        )]);
+        assert_eq!(
+            d.list.iter().map(|x| x.code).collect::<Vec<_>>(),
+            ["E0947"],
+            "{:?}",
+            d.list
+        );
+    }
+
+    #[test]
+    fn a_continued_define_inside_brackets_in_a_format_field_is_one_line() {
+        // Observed: OverPy reads `f"x{strLen(S)}y"` as "x2y".
+        let (_, d) = run(&[(
+            "main.opy",
+            "#!define S \"a\" \\\n    \"b\"\nx = f\"x{g(S)}y\"\n",
+        )]);
+        assert!(!d.has_errors(), "{:?}", d.list);
     }
 
     #[test]
