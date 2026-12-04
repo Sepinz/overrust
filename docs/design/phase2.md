@@ -317,7 +317,12 @@ and checks of the language detection.
    _Status (2026-12-04):_ long rules are linear: a rule of 32,000 `let`s
    compiles in 0.15 s instead of 6.1 s, with the same output
    ([qualification](../qualification/phase2-E4-speed.md)). Hoisting
-   without rescans and the analysis share are not started.
+   rewrites and rescans only what a move changes
+   ([qualification](../qualification/phase2-E4-hoist.md)). Hoisting was
+   never the slow part: on the test and corpus inputs most of a compile
+   (75%) is the simulated profile that the `balanced` goal runs, which
+   is Session 2's to speed up. The analysis measured 1.8% and 4.3% of a
+   compile in two noisy runs; the 3% target is not settled.
 
 ### F. Generics and traits (`p2/generics`)
 
