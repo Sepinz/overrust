@@ -102,8 +102,7 @@ Row 8 is what the refit of 2026-12-01's figures (S7a,
   (`L2-action_value`);
 * what a rule check costs apart from its condition values
   (`L2-checks_values`, with `X-team` as its control; by the simulator's
-  count it adds 315 checks a tick and takes 15 condition values off,
-  about 5%, so it is not quite pure);
+  count it adds 320 checks a tick at the same condition values);
 * whether a condition's cost grows linearly with its values
   (`L2-condition_value_5`, `_21`);
 * which of S12's condition forms the game re-checks while nothing it
@@ -113,9 +112,10 @@ Row 8 is what the refit of 2026-12-01's figures (S7a,
 * what re-issuing a bot's state costs, at two doses besides O7's
   (`L2-reissue_2`, `_4`);
 * what bots cost by themselves (`L2-bots_2`, besides S13's four). The
-  simulator counts neither: the re-issue pastes simulate exactly in
-  proportion to O7 and the bot pastes to zero, so both are read from
-  the dose ratio and the residuals, assuming the cost is linear in the
+  simulator's work vector counts neither: the re-issue pastes simulate
+  exactly in proportion to O7 and the bot pastes to zero, so both are
+  read from the dose ratio and the residuals (or as the proposed
+  classes of `refit.py --proposed`), assuming the cost is linear in the
   dose;
 * whether the simulator counts indexed reads and writes at depth 1
   and 2, as OverRust writes them, at the right cost (`L2-index_*`: they

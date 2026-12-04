@@ -720,6 +720,71 @@ class Refit(unittest.TestCase):
         self.assertEqual(refit.unpaired(dws), ["E2"])
 
 
+class SeriesBlocksAndProposed(unittest.TestCase):
+    """The series' block column and the proposed classes (sim::proposed)."""
+
+    HEAD = (["tick", "kind", "gk", "block"] + [c for c in refit.CLASSES if c != "entity_pair"]
+            + ["entity_create", "entity_destroy", "strict_check", "strict_value"] + refit.PROPOSED)
+
+    def write(self, d: str, rows: list[dict[str, str]], head: list[str] | None = None) -> Path:
+        head = head or self.HEAD
+        path = Path(d) / "calibration-T.tsv"
+        lines = ["\t".join(head)]
+        for r in rows:
+            full = {h: "0" for h in head}
+            full.update(r)
+            lines.append("\t".join(full[h] for h in head))
+        path.write_text("\n".join(lines) + "\n")
+        return path
+
+    def test_two_blocks_of_one_kind_in_a_row_are_two_blocks(self):
+        # B, B (blocks 1 and 2, consecutive ticks): each starts with 300
+        # ticks of 9 actions (a hook's transient), then 1 action.
+        rows = []
+        t = 0
+        for block in ("1", "2"):
+            for k in range(600):
+                rows.append({"tick": str(t), "kind": "2", "block": block, "action": "9" if k < 300 else "1"})
+                t += 1
+        with tempfile.TemporaryDirectory() as d:
+            m = refit.block_means(self.write(d, rows), "every-tick")
+            self.assertEqual(len(m["2"]), 2)
+            # Each block drops its own first 250 ticks: 50 of 9, 300 of 1.
+            for b in m["2"]:
+                self.assertAlmostEqual(b["action"], (50 * 9 + 300 * 1) / 350)
+            # Without the block column the run is one block: the second
+            # block's transient is kept.
+            head = [h for h in self.HEAD if h != "block"]
+            m = refit.block_means(self.write(d, [{k: v for k, v in r.items() if k != "block"} for r in rows], head),
+                                  "every-tick")
+            self.assertEqual(len(m["2"]), 1)
+
+    def test_proposed_columns_are_read_and_default_to_zero(self):
+        rows = ([{"tick": str(t), "kind": "1", "block": "0"} for t in range(300)]
+                + [{"tick": str(t), "kind": "2", "block": "1", "state_issue": "4", "bots_present": "2"}
+                   for t in range(300, 600)])
+        with tempfile.TemporaryDirectory() as d:
+            self.write(d, rows)
+            dw = refit.differences(Path(d), "every-tick")["T"]
+            self.assertEqual((dw["state_issue"], dw["array_length"], dw["bots_present"]), (4.0, 0.0, 2.0))
+            head = [h for h in self.HEAD if h not in refit.PROPOSED]
+            self.write(d, [{k: v for k, v in r.items() if k not in refit.PROPOSED} for r in rows], head)
+            dw = refit.differences(Path(d), "every-tick")["T"]
+            self.assertEqual([dw[c] for c in refit.PROPOSED], [0.0, 0.0, 0.0])
+
+    def test_proposed_model_is_opt_in_and_covers_its_experiments(self):
+        self.assertEqual([m.name for m in refit.models()], ["generic+surcharge", "per-class", "per-class+bots"])
+        extra = refit.models(proposed=True)[-1]
+        self.assertEqual(extra.name, "per-class+proposed")
+        self.assertEqual(extra.terms[-3:], refit.PROPOSED)
+        for exp in refit.PROPOSED_COVERS:
+            self.assertIn(exp, refit.EXCLUDED)
+            self.assertTrue(extra.uses(exp))
+            self.assertFalse(refit.models()[1].uses(exp))
+        bots = refit.models()[2]
+        self.assertEqual({e for e in refit.EXCLUDED if bots.uses(e)}, set(refit.BOTS))
+
+
 class LoadSitting2(unittest.TestCase):
     """Load sitting 2 (verify/GUIDE.md row 8): parsing its ids, decoding it
     with its re-runs, and handing its figures to refit.py."""

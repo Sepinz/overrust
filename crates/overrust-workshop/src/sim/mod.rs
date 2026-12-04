@@ -33,6 +33,7 @@ mod filter;
 mod onchange;
 mod order;
 pub mod prices;
+pub mod proposed;
 mod recurring;
 pub mod reeval;
 pub mod scenario;
@@ -402,6 +403,9 @@ pub struct TickWork {
     /// model. Counted only by [`simulate_on_change`]; otherwise every
     /// check counts, as in `work`.
     pub strict: CondWork,
+    /// The tick's proposed classes (`proposed.rs`): hypotheses for the
+    /// refit, never in `work`.
+    pub proposed: proposed::Proposed,
     pub globals: Vec<Value>,
 }
 
@@ -584,6 +588,8 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     series: Option<(Vec<u16>, Vec<TickWork>)>,
     /// This tick's condition checks and values under on-change-strict.
     tick_strict: CondWork,
+    /// This tick's proposed counts (`proposed.rs`), in a series only.
+    tick_proposed: proposed::Proposed,
     /// What the run relied on (`fidelity.rs`).
     ledger: fidelity::Ledger,
     /// Count the work classes and the on-change model (never changes
@@ -854,6 +860,7 @@ where
             sim.tick_start = (c.condition_checks, c.condition_values, c.work);
             if sim.series.is_some() {
                 sim.tick_strict = CondWork::default();
+                sim.tick_proposed = proposed::Proposed::default();
             }
             sim.script.next_delivery();
             sim.world_deaths();
@@ -1028,13 +1035,30 @@ where
                     }
                 })
                 .collect();
+            let bots = (0..self.world.len())
+                .filter(|&k| self.script.bot.get(k).copied().unwrap_or(false) && !self.is_gone(k))
+                .count() as u64;
+            let proposed = proposed::Proposed {
+                bots_present: bots,
+                ..self.tick_proposed
+            };
             if let Some((_, rows)) = &mut self.series {
                 rows.push(TickWork {
                     work: t,
                     strict: self.tick_strict,
+                    proposed,
                     globals,
                 });
             }
+        }
+    }
+
+    /// Counts proposed work (`proposed.rs`): only in a series, and only
+    /// where the work classes count.
+    #[inline]
+    pub(crate) fn count_proposed(&mut self, f: impl FnOnce(&mut proposed::Proposed)) {
+        if self.series.is_some() && self.account && !self.quiet {
+            f(&mut self.tick_proposed);
         }
     }
 
@@ -1111,6 +1135,7 @@ where
             tick_values: 0,
             tick_start: (0, 0, Work::default()),
             tick_strict: CondWork::default(),
+            tick_proposed: proposed::Proposed::default(),
             rule_classes: vec![Work::default(); prog.rules.len()],
             series: cfg.series.as_ref().map(|names| {
                 let ids = names
@@ -2067,3 +2092,6 @@ mod work_tests;
 
 #[cfg(test)]
 mod recurring_tests;
+
+#[cfg(test)]
+mod proposed_tests;
