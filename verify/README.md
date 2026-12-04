@@ -672,7 +672,8 @@ to paste it.
 
 * **A15** uses two custom strings of exactly 128 characters, one plain and
   one ending in a `{0}` field, the most the Workshop is documented to take.
-  OverRust stops at 125 unless `--experimental long-strings` is given;
+  OverRust stopped at 125 unless `--experimental long-strings` was given
+  (a default pass since Phase II, after A15 passed);
   OverPy writes 128.
 * **A16** checks three things from variables, so that the game computes
   them itself:

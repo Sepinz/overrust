@@ -129,8 +129,9 @@ sits behind a named flag (`--experimental <name>`, list with
 mode (`verify/`), whose `A` ids are the flags' ids. A flag becomes a default
 only after its check passes in game. All eight (A1 to A8) passed on
 2026-11-28 and became defaults. The flags now listed (`outline`,
-`condition-order`, `long-strings`, `f32-fold`) wait on checks A10's
-server cost, S12, A15 and A16.
+`condition-order`, `long-strings`, `f32-fold`) waited on checks A10's
+server cost, S12, A15 and A16. A15 passed and `long-strings` is a
+default pass since Phase II; A16 failed, so `f32-fold` stays a flag.
 
 ### D13. Re-evaluated arguments pin their locals
 Some actions keep reading their arguments after they ran: HUD and in-world

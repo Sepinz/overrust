@@ -10,6 +10,9 @@
 //! global set by the first rule holds its array from the first tick (that
 //! ordering is not verified in game); `--experimental loop-builtins` adds
 //! those loops.
+//!
+//! `long-strings` (A15) became a default pass in Phase II, after the game
+//! kept custom strings of 128 characters (check A15, 2026-12-01).
 
 /// One default pass.
 pub struct Pass {
@@ -23,6 +26,10 @@ pub const PASSES: &[Pass] = &[
     Pass {
         name: "fold",
         what: "folds constants, simplifies expressions, splits `&&` conditions and drops code that can never run",
+    },
+    Pass {
+        name: "long-strings",
+        what: "fills custom strings to the documented 128 characters (not 125), moving a nested string back into its parent where the result keeps to 128 characters and 3 fields, as OverPy writes them (A15)",
     },
     Pass {
         name: "inline-locals",
@@ -96,6 +103,10 @@ impl Passes {
         self.is_on("loop-builtins")
     }
 
+    pub fn long_strings(&self) -> bool {
+        self.is_on("long-strings")
+    }
+
     /// The names of the passes that run.
     pub fn on(&self) -> Vec<&'static str> {
         PASSES
@@ -126,6 +137,7 @@ mod tests {
             p.on(),
             [
                 "fold",
+                "long-strings",
                 "inline-locals",
                 "living-players",
                 "loop-builtins",
@@ -135,7 +147,8 @@ mod tests {
         assert!(p.disable("hoist"));
         assert!(!p.disable("nope"));
         assert!(p.fold() && p.inline_locals() && !p.hoist());
-        assert!(p.living_players() && p.loop_builtins());
+        assert!(p.living_players() && p.loop_builtins() && p.long_strings());
+        assert!(!p.without("long-strings").long_strings());
         assert_eq!(p.without("fold").off(), ["fold", "hoist"]);
         assert_eq!(p.off(), ["hoist"]);
         assert!(p.disable("living-players") && p.disable("loop-builtins"));

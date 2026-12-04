@@ -175,8 +175,8 @@ Overwatch 2.25.1.0.155284, pastes from `feat/v0.7` 9748558.
   them makes nothing) and **1,000** elements of an array. The simulator
   now keeps the same.
 * `strings-numbers.ow`: **A15 passed** (128-character strings paste and
-  keep every character): `--experimental long-strings` is safe; making it
-  a default waits until after the v1.0 feature freeze. **A16 failed**:
+  keep every character): `long-strings` is safe, and a default pass
+  since Phase II. **A16 failed**:
   `1 + 0.00001 == 1` is True, so the game's `==` has a tolerance;
   `f32-fold` stays experimental, and the optimiser no longer folds a
   comparison of two constants that are close (X9 measures how close).

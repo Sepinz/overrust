@@ -218,15 +218,17 @@ counter live across a recursive call in the loop is now E0464
   saving: a better condition order; an each-player rule whose conditions
   do not depend on the event player (checked once per player); a loop that
   waits every tick.
-* Experimental `long-strings` (check A15, `verify/strings-numbers.ow`):
+* `long-strings` (check A15, `verify/strings-numbers.ow`), a default
+  pass since Phase II ([promotion](qualification/phase2-long-strings.md);
+  `--no-opt=long-strings` turns it off):
   custom strings are filled to the documented 128 characters instead of
   125, by merging a nested string back into its parent where the result
   keeps to 128 characters and 3 fields, as OverPy writes them. The
   behaviour is the same on every corpus program; the OverPy corpus loses
   3,310 elements in all (989,964 → 986,654), and the bots example
   8,291 → 7,151 (OverPy's own build: 7,158). A15 passed in game
-  (2026-12-01): the game keeps 128 characters. Making it a default waits
-  for the release after the v1.0 feature freeze.
+  (2026-12-01): the game keeps 128 characters. It was made a default in
+  Phase II, the period after the v1.0 feature freeze.
 * Experimental `f32-fold` (check A16, same file): number arithmetic on
   literals is folded when the result is exact in 32-bit precision, the
   precision check I2 measured, instead of only when 32- and 64-bit agree

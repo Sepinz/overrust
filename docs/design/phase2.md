@@ -263,7 +263,8 @@ and checks of the language detection.
    items: `Texture` (D1), `debug()` (D2), the choice of language per
    player (C4), and `compressed` (D4), without which one program is over
    the element limit. Filling strings to 128 characters as OverPy does
-   (`long-strings`, check A15 passed) is the next default.
+   (`long-strings`, check A15 passed) is a default since
+   [the promotion](../qualification/phase2-long-strings.md).
 
 ### E. Developer experience (`p2/dx`)
 
