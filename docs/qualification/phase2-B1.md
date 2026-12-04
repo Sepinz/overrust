@@ -46,7 +46,8 @@ too.
 | `overrust simulate` and `overrust cost` | identical except the two new cases |
 | Golden `handles.ovr`: every handle name, the aliases as parameters, `null`, arrays, an untyped global holding a pool | compiles |
 | Golden `handles.err.ovr`: each pair of handles that must not mix, a number, `+`, comparisons, a global initialised to `0`, arrays, a misspelt name | 14 errors |
-| fmt, clippy `-D warnings`, Rust 1.88 check, release workspace suite | see below |
+| fmt, clippy `-D warnings`, Rust 1.88 check | ok |
+| Release workspace suite (47aa7c8) | 87 suites, 902 tests, all ok |
 
 ## Review
 
