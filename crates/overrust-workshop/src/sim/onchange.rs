@@ -21,7 +21,7 @@
 //! Nothing here writes to the simulation's state.
 
 use super::SimPlayer;
-use super::eval::Op;
+use super::eval::{Life, Op};
 use crate::ir::{Expr, ExprId, Program};
 use overrust_catalog::{Tags, catalog};
 
@@ -39,7 +39,7 @@ pub(crate) struct Deps {
 
 /// How a value's result can change, in the on-change model.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+enum Kind {
     /// A function of its arguments (and the event's values).
     Stable,
     /// Changes with events the game knows of: deaths, heroes, teams,
@@ -49,7 +49,7 @@ pub(super) enum Kind {
     Volatile,
 }
 
-pub(super) fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
+fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
     let f = catalog().value(v);
     match op {
         Op::Oracle if f.tags.has(Tags::CONST) || f.tags.has(Tags::CTX) => Kind::Stable,
@@ -64,7 +64,11 @@ pub(super) fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::MaxHealth
         | Op::NormalizedHealth
         | Op::Last(_)
-        | Op::Count(_) => Kind::Volatile,
+        | Op::Count(_)
+        // Where players stand (`Sim::on_objective`).
+        | Op::OnObjective
+        | Op::Players(Life::OnObjective | Life::OffObjective)
+        | Op::CountPlayers(Life::OnObjective | Life::OffObjective) => Kind::Volatile,
         Op::Script(q) => match q {
             super::script::Query::IsBot | super::script::Query::Host => Kind::Event,
             _ => Kind::Volatile,

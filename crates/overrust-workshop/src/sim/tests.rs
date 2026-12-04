@@ -794,6 +794,29 @@ fn a_rule_started_by_a_rise_the_game_samples_is_reported() {
 }
 
 #[test]
+fn being_on_the_objective_changes_without_an_event() {
+    // Where players stand decides it, every tick: not an on-change value.
+    for cond in [
+        "Is On Objective(Event Player) == True",
+        "Count Of(All Players On Objective(All Teams)) > 0",
+        "Count Of(All Players Not On Objective(All Teams)) > 0",
+        "Number Of Players On Objective(All Teams) > 0",
+    ] {
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(
+            &prog(&format!(
+                "rule(\"t\") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ {cond}; }} actions {{ Global.a = 1; }} }}"
+            )),
+            0,
+            &mut d,
+        );
+        assert!(!d.has_errors(), "{cond}: {:?}", d.list);
+        let s = onchange::Sampling::of(&p, eval::ops(), &p.rules[0].conditions);
+        assert!(matches!(s, onchange::Sampling::Unmeasured), "{cond}");
+    }
+}
+
+#[test]
 fn the_alternative_rule_order_runs_player_rules_first() {
     let src = prog(
         r#"rule("g") { event { Ongoing - Global; } actions { Global.b = Global.a; } }
