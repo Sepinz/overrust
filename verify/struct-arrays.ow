@@ -7,34 +7,36 @@ variables
 		3: two
 		4: three
 		5: seen
-		6: zones_center_x
-		7: zones_center_y
-		8: zones_radius
-		9: zones_owner
-		10: picked_center_x
-		11: picked_center_y
-		12: picked_radius
-		13: picked_owner
-		14: _tmp0
-		15: _tmp1
-		16: _tmp2
-		17: _tmp3
-		18: _tmp4
-		19: _tmp5
-		20: _tmp6
-		21: _tmp7
-		22: _tmp8
-		23: _tmp9
-		24: _tmp10
-		25: _tmp11
-		26: _tmp12
-		27: _hoist27
+		6: no_numbers
+		7: zones_center_x
+		8: zones_center_y
+		9: zones_radius
+		10: zones_owner
+		11: picked_center_x
+		12: picked_center_y
+		13: picked_radius
+		14: picked_owner
+		15: _tmp0
+		16: _tmp1
+		17: _tmp2
+		18: _tmp3
+		19: _tmp4
+		20: _tmp5
+		21: _tmp6
+		22: _tmp7
+		23: _tmp8
+		24: _tmp9
+		25: _tmp10
+		26: _tmp11
+		27: _tmp12
 		28: _hoist28
 		29: _hoist29
 		30: _hoist30
 		31: _hoist31
 		32: _hoist32
 		33: _hoist33
+		34: _hoist34
+		35: _hoist35
 }
 
 rule("OverRust: initialize globals")
@@ -54,6 +56,7 @@ rule("OverRust: initialize globals")
 		Global.picked_center_y = Empty Array;
 		Global.picked_radius = Empty Array;
 		Global.picked_owner = Empty Array;
+		Global.no_numbers = Empty Array;
 	}
 }
 
@@ -98,63 +101,63 @@ rule("Selections")
 	actions
 	{
 		Wait(0.1, Ignore Condition);
-		Global._hoist28 = Mapped Array(Global.zones_center_x, Current Array Index);
-		Global._hoist27 = Filtered Array(Global._hoist28, Global.zones_owner[Current Array Element] == Global.one);
-		Global._tmp0 = Global._hoist27;
+		Global._hoist29 = Mapped Array(Global.zones_center_x, Current Array Index);
+		Global._hoist28 = Filtered Array(Global._hoist29, Global.zones_owner[Current Array Element] == Global.one);
+		Global._tmp0 = Global._hoist28;
 		Global._tmp1 = Mapped Array(Global._tmp0, Global.zones_center_x[Current Array Element]);
 		Global._tmp2 = Mapped Array(Global._tmp0, Global.zones_center_y[Current Array Element]);
 		Global._tmp3 = Mapped Array(Global._tmp0, Global.zones_radius[Current Array Element]);
 		Global.checks += 1;
-		Global._hoist29 = All Players(All Teams);
+		Global._hoist30 = All Players(All Teams);
 		If(!(Count Of(Global._tmp1) == 2));
 			Global.failures += 1;
-			Small Message(Global._hoist29, Custom String("FAIL filter keeps the matching elements"));
+			Small Message(Global._hoist30, Custom String("FAIL filter keeps the matching elements"));
 		End;
 		Global.checks += 1;
 		If(!((First Of(Global._tmp1) == 1) && (Global._tmp1[1] == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist29, Custom String("FAIL filter keeps order"));
+			Small Message(Global._hoist30, Custom String("FAIL filter keeps order"));
 		End;
 		Global.checks += 1;
 		If(!((Global._tmp2[1] == 9) && (Global._tmp3[1] == 2)));
 			Global.failures += 1;
-			Small Message(Global._hoist29, Custom String("FAIL filter keeps every field together"));
+			Small Message(Global._hoist30, Custom String("FAIL filter keeps every field together"));
 		End;
-		Global._tmp0 = Sorted Array(Global._hoist28, Global.zones_radius[Current Array Element]);
+		Global._tmp0 = Sorted Array(Global._hoist29, Global.zones_radius[Current Array Element]);
 		Global._tmp1 = Mapped Array(Global._tmp0, Global.zones_radius[Current Array Element]);
 		Global._tmp2 = Mapped Array(Global._tmp0, Global.zones_owner[Current Array Element]);
 		Global.checks += 1;
 		If(!((First Of(Global._tmp1) == 1) && (First Of(Mapped Array(Global._tmp0, Global.zones_center_x[Current Array Element])) == 2)));
 			Global.failures += 1;
-			Small Message(Global._hoist29, Custom String("FAIL sort_by sorts whole elements"));
+			Small Message(Global._hoist30, Custom String("FAIL sort_by sorts whole elements"));
 		End;
 		Global.checks += 1;
 		If(!((Global._tmp1[3] == 5) && (Global._tmp2[3] == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist29, Custom String("FAIL sort_by last"));
+			Small Message(Global._hoist30, Custom String("FAIL sort_by last"));
 		End;
-		Global._tmp0 = Array Slice(Global._hoist28, Global.one, Global.two);
+		Global._tmp0 = Array Slice(Global._hoist29, Global.one, Global.two);
 		Global._tmp1 = Mapped Array(Global._tmp0, Global.zones_center_x[Current Array Element]);
 		Global.checks += 1;
 		If(!(((Count Of(Global._tmp1) == 2) && (First Of(Global._tmp1) == 2)) && (Global._tmp1[1] == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist29, Custom String("FAIL slice"));
+			Small Message(Global._hoist30, Custom String("FAIL slice"));
 		End;
-		Global._tmp0 = Filtered Array(Global._hoist28, Current Array Index >= Global.two);
+		Global._tmp0 = Filtered Array(Global._hoist29, Current Array Index >= Global.two);
 		Global._tmp1 = Mapped Array(Global._tmp0, Global.zones_center_x[Current Array Element]);
 		Global.checks += 1;
 		If(!((Count Of(Global._tmp1) == 2) && (First Of(Global._tmp1) == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist29, Custom String("FAIL the index parameter"));
+			Small Message(Global._hoist30, Custom String("FAIL the index parameter"));
 		End;
-		Global._tmp0 = Filtered Array(Global._hoist27, Global.zones_radius[Current Array Element] < Global.three);
+		Global._tmp0 = Filtered Array(Global._hoist28, Global.zones_radius[Current Array Element] < Global.three);
 		Global._tmp1 = Mapped Array(Global._tmp0, Global.zones_center_x[Current Array Element]);
 		Global.checks += 1;
 		If(!((Count Of(Global._tmp1) == 1) && (First Of(Global._tmp1) == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist29, Custom String("FAIL chained filters"));
+			Small Message(Global._hoist30, Custom String("FAIL chained filters"));
 		End;
-		Global._tmp0 = Filtered Array(Global._hoist28, Global.zones_center_y[Current Array Element] > 6);
+		Global._tmp0 = Filtered Array(Global._hoist29, Global.zones_center_y[Current Array Element] > 6);
 		Global.picked_center_x = Mapped Array(Global._tmp0, Global.zones_center_x[Current Array Element]);
 		Global.picked_center_y = Mapped Array(Global._tmp0, Global.zones_center_y[Current Array Element]);
 		Global.picked_radius = Mapped Array(Global._tmp0, Global.zones_radius[Current Array Element]);
@@ -162,7 +165,7 @@ rule("Selections")
 		Global.checks += 1;
 		If(!((Count Of(Global.picked_center_x) == 2) && (Global.picked_owner[1] == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist29, Custom String("FAIL assigned to a global"));
+			Small Message(Global._hoist30, Custom String("FAIL assigned to a global"));
 	}
 }
 
@@ -177,18 +180,18 @@ rule("Elements")
 	{
 		Wait(0.2, Ignore Condition);
 		Global.checks += 1;
-		Global._hoist28 = All Players(All Teams);
+		Global._hoist29 = All Players(All Teams);
 		If(!((First Of(Global.zones_center_x) == 1) && (First Of(Global.zones_radius) == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL first"));
+			Small Message(Global._hoist29, Custom String("FAIL first"));
 		End;
 		Global.checks += 1;
 		If(!((Last Of(Global.zones_center_x) == 4) && (Last Of(Global.zones_owner) == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL last"));
+			Small Message(Global._hoist29, Custom String("FAIL last"));
 		End;
-		Global._hoist27 = Mapped Array(Global.zones_center_x, Current Array Index);
-		Global._tmp0 = Random Value In Array(Global._hoist27);
+		Global._hoist28 = Mapped Array(Global.zones_center_x, Current Array Index);
+		Global._tmp0 = Random Value In Array(Global._hoist28);
 		Global._tmp1 = Global.zones_center_x[Global._tmp0];
 		Global._tmp2 = Global.zones_center_y[Global._tmp0];
 		Global._tmp3 = Global.zones_radius[Global._tmp0];
@@ -196,14 +199,14 @@ rule("Elements")
 		Global.checks += 1;
 		If(!((Global._tmp1 == Global._tmp3) || (Global._tmp1 != Global._tmp3)));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL random gives an element"));
+			Small Message(Global._hoist29, Custom String("FAIL random gives an element"));
 		End;
 		Global.checks += 1;
-		If(!Is True For Any(Global._hoist27, (((Global.zones_center_x[Current Array Element] == Global._tmp1) && (Global.zones_center_y[Current Array Element] == Global._tmp2)) && (Global.zones_radius[Current Array Element] == Global._tmp3)) && (Global.zones_owner[Current Array Element] == Global._tmp4)));
+		If(!Is True For Any(Global._hoist28, (((Global.zones_center_x[Current Array Element] == Global._tmp1) && (Global.zones_center_y[Current Array Element] == Global._tmp2)) && (Global.zones_radius[Current Array Element] == Global._tmp3)) && (Global.zones_owner[Current Array Element] == Global._tmp4)));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL random gives one element, not a mix"));
+			Small Message(Global._hoist29, Custom String("FAIL random gives one element, not a mix"));
 		End;
-		Global._tmp0 = Randomized Array(Global._hoist27);
+		Global._tmp0 = Randomized Array(Global._hoist28);
 		Global._tmp1 = Mapped Array(Global._tmp0, Global.zones_center_x[Current Array Element]);
 		Global._tmp2 = Mapped Array(Global._tmp0, Global.zones_center_y[Current Array Element]);
 		Global._tmp3 = Mapped Array(Global._tmp0, Global.zones_radius[Current Array Element]);
@@ -215,7 +218,7 @@ rule("Elements")
 		Global.checks += 1;
 		If(!((Count Of(Global._tmp1) == 4) && Is True For Any(Mapped Array(Global._tmp1, Current Array Index), (((Global._tmp1[Current Array Element] == Global._tmp5) && (Global._tmp2[Current Array Element] == Global._tmp0)) && (Global._tmp3[Current Array Element] == Global._tmp6)) && (Global._tmp4[Current Array Element] == Global._tmp7))));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL shuffled keeps the elements"));
+			Small Message(Global._hoist29, Custom String("FAIL shuffled keeps the elements"));
 	}
 }
 
@@ -230,51 +233,51 @@ rule("Values")
 	{
 		Wait(0.3, Ignore Condition);
 		Global.checks += 1;
-		Global._hoist27 = Mapped Array(Global.zones_center_x, Current Array Index);
-		Global._hoist28 = All Players(All Teams);
-		If(!Is True For Any(Global._hoist27, Global.zones_radius[Current Array Element] == 5));
+		Global._hoist28 = Mapped Array(Global.zones_center_x, Current Array Index);
+		Global._hoist29 = All Players(All Teams);
+		If(!Is True For Any(Global._hoist28, Global.zones_radius[Current Array Element] == 5));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL any"));
+			Small Message(Global._hoist29, Custom String("FAIL any"));
 		End;
 		Global.checks += 1;
-		If(!(!Is True For Any(Global._hoist27, Global.zones_radius[Current Array Element] == 6)));
+		If(!(!Is True For Any(Global._hoist28, Global.zones_radius[Current Array Element] == 6)));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL any (none)"));
+			Small Message(Global._hoist29, Custom String("FAIL any (none)"));
 		End;
 		Global.checks += 1;
-		If(!Is True For All(Global._hoist27, Global.zones_radius[Current Array Element] > 0));
+		If(!Is True For All(Global._hoist28, Global.zones_radius[Current Array Element] > 0));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL all"));
+			Small Message(Global._hoist29, Custom String("FAIL all"));
 		End;
 		Global._tmp0 = Global.two;
 		Global.checks += 1;
-		If(!Is True For Any(Global._hoist27, (((Global.zones_center_x[Current Array Element] == Global._tmp0) && (Global.zones_center_y[Current Array Element] == 5)) && (Global.zones_radius[Current Array Element] == 1)) && (Global.zones_owner[Current Array Element] == 2)));
+		If(!Is True For Any(Global._hoist28, (((Global.zones_center_x[Current Array Element] == Global._tmp0) && (Global.zones_center_y[Current Array Element] == 5)) && (Global.zones_radius[Current Array Element] == 1)) && (Global.zones_owner[Current Array Element] == 2)));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL contains"));
+			Small Message(Global._hoist29, Custom String("FAIL contains"));
 		End;
 		Global._tmp1 = Global.two;
 		Global.checks += 1;
-		If(!(!Is True For Any(Global._hoist27, (((Global.zones_center_x[Current Array Element] == Global._tmp1) && (Global.zones_center_y[Current Array Element] == 5)) && (Global.zones_radius[Current Array Element] == 1)) && (Global.zones_owner[Current Array Element] == 3))));
+		If(!(!Is True For Any(Global._hoist28, (((Global.zones_center_x[Current Array Element] == Global._tmp1) && (Global.zones_center_y[Current Array Element] == 5)) && (Global.zones_radius[Current Array Element] == 1)) && (Global.zones_owner[Current Array Element] == 3))));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL contains compares every field"));
+			Small Message(Global._hoist29, Custom String("FAIL contains compares every field"));
 		End;
-		Global._tmp0 = Filtered Array(Global._hoist27, (((Global.zones_center_x[Current Array Element] == 3) && (Global.zones_center_y[Current Array Element] == 9)) && (Global.zones_radius[Current Array Element] == 2)) && (Global.zones_owner[Current Array Element] == 1));
+		Global._tmp0 = Filtered Array(Global._hoist28, (((Global.zones_center_x[Current Array Element] == 3) && (Global.zones_center_y[Current Array Element] == 9)) && (Global.zones_radius[Current Array Element] == 2)) && (Global.zones_owner[Current Array Element] == 1));
 		Global.checks += 1;
 		If(!(((Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : (-1)) == 2));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL index_of"));
+			Small Message(Global._hoist29, Custom String("FAIL index_of"));
 		End;
-		Global._tmp1 = Filtered Array(Global._hoist27, (((Global.zones_center_x[Current Array Element] == 9) && (Global.zones_center_y[Current Array Element] == 9)) && (Global.zones_radius[Current Array Element] == 2)) && (Global.zones_owner[Current Array Element] == 1));
+		Global._tmp1 = Filtered Array(Global._hoist28, (((Global.zones_center_x[Current Array Element] == 9) && (Global.zones_center_y[Current Array Element] == 9)) && (Global.zones_radius[Current Array Element] == 2)) && (Global.zones_owner[Current Array Element] == 1));
 		Global.checks += 1;
 		If(!(((Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : (-1)) == (-1)));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL index_of (missing)"));
+			Small Message(Global._hoist29, Custom String("FAIL index_of (missing)"));
 		End;
-		Global._tmp0 = Mapped Array(Global._hoist27, Global.zones_radius[Current Array Element] * 10);
+		Global._tmp0 = Mapped Array(Global._hoist28, Global.zones_radius[Current Array Element] * 10);
 		Global.checks += 1;
 		If(!(((First Of(Global._tmp0) == 30) && (Global._tmp0[3] == 50)) && (Count Of(Global._tmp0) == 4)));
 			Global.failures += 1;
-			Small Message(Global._hoist28, Custom String("FAIL map to a number"));
+			Small Message(Global._hoist29, Custom String("FAIL map to a number"));
 	}
 }
 
@@ -288,41 +291,41 @@ rule("Chains")
 	actions
 	{
 		Wait(0.4, Ignore Condition);
-		Global._hoist27 = Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.one);
-		Global._tmp0 = Global._hoist27;
+		Global._hoist28 = Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.one);
+		Global._tmp0 = Global._hoist28;
 		Global._tmp1 = Mapped Array(Global._tmp0, Global.zones_center_x[Current Array Element]);
 		Global._tmp2 = Mapped Array(Global._tmp0, Global.zones_center_y[Current Array Element]);
 		Global._tmp3 = Mapped Array(Global._tmp0, Global.zones_radius[Current Array Element]);
 		Global._tmp4 = Mapped Array(Global._tmp0, Global.zones_owner[Current Array Element]);
 		Global.checks += 1;
-		Global._hoist31 = All Players(All Teams);
+		Global._hoist32 = All Players(All Teams);
 		If(!((First Of(Global._tmp1) == 1) && (Last Of(Global._tmp1) == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL first and last of a selection"));
+			Small Message(Global._hoist32, Custom String("FAIL first and last of a selection"));
 		End;
-		Global._hoist32 = Mapped Array(Global._tmp1, Current Array Index);
-		Global._tmp0 = Filtered Array(Global._hoist32, (((Global._tmp1[Current Array Element] == 3) && (Global._tmp2[Current Array Element] == 9)) && (Global._tmp3[Current Array Element] == 2)) && (Global._tmp4[Current Array Element] == 1));
+		Global._hoist33 = Mapped Array(Global._tmp1, Current Array Index);
+		Global._tmp0 = Filtered Array(Global._hoist33, (((Global._tmp1[Current Array Element] == 3) && (Global._tmp2[Current Array Element] == 9)) && (Global._tmp3[Current Array Element] == 2)) && (Global._tmp4[Current Array Element] == 1));
 		Global.checks += 1;
 		If(!(((Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : (-1)) == 1));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL index_of in a selection is its position"));
+			Small Message(Global._hoist32, Custom String("FAIL index_of in a selection is its position"));
 		End;
 		Global.checks += 1;
-		If(!(First Of(Mapped Array(Filtered Array(Global._hoist32, Current Array Index == 1), Global._tmp1[Current Array Element])) == 3));
+		If(!(First Of(Mapped Array(Filtered Array(Global._hoist33, Current Array Index == 1), Global._tmp1[Current Array Element])) == 3));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL the index parameter of a selection is its position"));
+			Small Message(Global._hoist32, Custom String("FAIL the index parameter of a selection is its position"));
 		End;
-		Global._tmp0 = Sorted Array(Global._hoist27, Global.zones_radius[Current Array Element]);
+		Global._tmp0 = Sorted Array(Global._hoist28, Global.zones_radius[Current Array Element]);
 		Global._tmp5 = Mapped Array(Global._tmp0, Global.zones_radius[Current Array Element]);
 		Global.checks += 1;
 		If(!((First Of(Global._tmp5) == 2) && (Global._tmp5[1] == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL sort_by of a selection"));
+			Small Message(Global._hoist32, Custom String("FAIL sort_by of a selection"));
 		End;
 		Global.checks += 1;
-		If(!(Mapped Array(Global._hoist27, Global.zones_radius[Current Array Element])[1] == 2));
+		If(!(Mapped Array(Global._hoist28, Global.zones_radius[Current Array Element])[1] == 2));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL map of a selection"));
+			Small Message(Global._hoist32, Custom String("FAIL map of a selection"));
 		End;
 		Global._tmp0 = Global.zones_center_x[2];
 		Global._tmp5 = Global.zones_center_y[2];
@@ -333,32 +336,32 @@ rule("Chains")
 		Global._tmp10 = Global.zones_radius[1];
 		Global._tmp11 = Global.zones_owner[1];
 		Global.checks += 1;
-		If(!(Is True For Any(Global._hoist32, (((Global._tmp1[Current Array Element] == Global._tmp0) && (Global._tmp2[Current Array Element] == Global._tmp5)) && (Global._tmp3[Current Array Element] == Global._tmp6)) && (Global._tmp4[Current Array Element] == Global._tmp7)) && (!Is True For Any(Global._hoist32, (((Global._tmp1[Current Array Element] == Global._tmp8) && (Global._tmp2[Current Array Element] == Global._tmp9)) && (Global._tmp3[Current Array Element] == Global._tmp10)) && (Global._tmp4[Current Array Element] == Global._tmp11)))));
+		If(!(Is True For Any(Global._hoist33, (((Global._tmp1[Current Array Element] == Global._tmp0) && (Global._tmp2[Current Array Element] == Global._tmp5)) && (Global._tmp3[Current Array Element] == Global._tmp6)) && (Global._tmp4[Current Array Element] == Global._tmp7)) && (!Is True For Any(Global._hoist33, (((Global._tmp1[Current Array Element] == Global._tmp8) && (Global._tmp2[Current Array Element] == Global._tmp9)) && (Global._tmp3[Current Array Element] == Global._tmp10)) && (Global._tmp4[Current Array Element] == Global._tmp11)))));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL contains in a selection"));
+			Small Message(Global._hoist32, Custom String("FAIL contains in a selection"));
 		End;
-		Global._tmp12 = Random Value In Array(Global._hoist32);
+		Global._tmp12 = Random Value In Array(Global._hoist33);
 		Global.checks += 1;
 		If(!(Global._tmp4[Global._tmp12] == 1));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL random of a selection"));
+			Small Message(Global._hoist32, Custom String("FAIL random of a selection"));
 		End;
-		Global._hoist28 = Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == 9);
-		Global._tmp0 = Global._hoist28;
+		Global._hoist29 = Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == 9);
+		Global._tmp0 = Global._hoist29;
 		Global.checks += 1;
-		Global._hoist29 = (Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Count Of(Global.zones_center_x);
-		If(!((Global.zones_center_x[Global._hoist29] == 0) && (Global.zones_radius[Global._hoist29] == 0)));
+		Global._hoist30 = (Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Count Of(Global.zones_center_x);
+		If(!((Global.zones_center_x[Global._hoist30] == 0) && (Global.zones_radius[Global._hoist30] == 0)));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL first of an empty selection"));
+			Small Message(Global._hoist32, Custom String("FAIL first of an empty selection"));
 		End;
-		Global._tmp1 = Global._hoist28;
+		Global._tmp1 = Global._hoist29;
 		Global.checks += 1;
-		Global._hoist30 = (Count Of(Global._tmp1) > 0) ? Last Of(Global._tmp1) : Count Of(Global.zones_center_x);
-		If(!((Global.zones_center_x[Global._hoist30] == 0) && (Global.zones_owner[Global._hoist30] == 0)));
+		Global._hoist31 = (Count Of(Global._tmp1) > 0) ? Last Of(Global._tmp1) : Count Of(Global.zones_center_x);
+		If(!((Global.zones_center_x[Global._hoist31] == 0) && (Global.zones_owner[Global._hoist31] == 0)));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL last of an empty selection"));
+			Small Message(Global._hoist32, Custom String("FAIL last of an empty selection"));
 		End;
-		Global._tmp0 = Global._hoist28;
+		Global._tmp0 = Global._hoist29;
 		Global._tmp1 = Mapped Array(Global._tmp0, Global.zones_center_x[Current Array Element]);
 		Global._tmp2 = Mapped Array(Global._tmp0, Global.zones_radius[Current Array Element]);
 		Global._tmp3 = Filtered Array(Mapped Array(Global._tmp1, Current Array Index), Global._tmp2[Current Array Element] > 0);
@@ -366,13 +369,13 @@ rule("Chains")
 		Global.checks += 1;
 		If(!((Global._tmp1[Global._tmp4] == 0) && (Global._tmp2[Global._tmp4] == 0)));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL random of an empty selection"));
+			Small Message(Global._hoist32, Custom String("FAIL random of an empty selection"));
 		End;
 		Global._tmp0 = Filtered Array(Mapped Array(Global.picked_center_x, Current Array Index), Global.picked_owner[Current Array Element] == 9);
 		Global.checks += 1;
 		If(!(Global.picked_radius[(Count Of(Global._tmp0) > 0) ? Last Of(Global._tmp0) : Count Of(Global.picked_center_x)] == 0));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL last of an empty array of structs"));
+			Small Message(Global._hoist32, Custom String("FAIL last of an empty array of structs"));
 	}
 }
 
@@ -389,92 +392,142 @@ rule("Picks")
 		Global._hoist32 = Mapped Array(Global.zones_center_x, Current Array Index);
 		Global._tmp0 = Filtered Array(Global._hoist32, (Global.zones_radius[Current Array Element] < Global.three) && (Global.zones_owner[Current Array Element] == Global.one));
 		Global.checks += 1;
-		Global._hoist33 = Count Of(Global.zones_center_x);
-		Global._hoist27 = (Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist33;
-		Global._hoist31 = All Players(All Teams);
-		If(!(((Global.zones_center_x[Global._hoist27] == 3) && (Global.zones_center_y[Global._hoist27] == 9)) && (Global.zones_radius[Global._hoist27] == 2)));
+		Global._hoist34 = Count Of(Global.zones_center_x);
+		Global._hoist28 = (Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist34;
+		Global._hoist33 = All Players(All Teams);
+		If(!(((Global.zones_center_x[Global._hoist28] == 3) && (Global.zones_center_y[Global._hoist28] == 9)) && (Global.zones_radius[Global._hoist28] == 2)));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL find gives the whole element"));
+			Small Message(Global._hoist33, Custom String("FAIL find gives the whole element"));
 		End;
 		Global._tmp1 = Filtered Array(Global._hoist32, Global.zones_owner[Current Array Element] == Global.two);
 		Global.checks += 1;
-		If(!(Global.zones_center_x[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist33] == 2));
+		If(!(Global.zones_center_x[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist34] == 2));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL find gives the first match"));
+			Small Message(Global._hoist33, Custom String("FAIL find gives the first match"));
 		End;
 		Global._tmp0 = Filtered Array(Global._hoist32, Global.zones_owner[Current Array Element] == 9);
 		Global.checks += 1;
-		Global._hoist28 = (Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist33;
-		If(!(((Global.zones_center_x[Global._hoist28] == 0) && (Global.zones_radius[Global._hoist28] == 0)) && (Global.zones_owner[Global._hoist28] == 0)));
+		Global._hoist29 = (Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist34;
+		If(!(((Global.zones_center_x[Global._hoist29] == 0) && (Global.zones_radius[Global._hoist29] == 0)) && (Global.zones_owner[Global._hoist29] == 0)));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL find of nothing reads 0"));
+			Small Message(Global._hoist33, Custom String("FAIL find of nothing reads 0"));
 		End;
 		Global._tmp1 = Sorted Array(Global._hoist32, Global.zones_radius[Current Array Element]);
 		Global.checks += 1;
-		Global._hoist29 = (Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist33;
-		If(!(((Global.zones_center_x[Global._hoist29] == 2) && (Global.zones_center_y[Global._hoist29] == 5)) && (Global.zones_owner[Global._hoist29] == 2)));
+		Global._hoist30 = (Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist34;
+		If(!(((Global.zones_center_x[Global._hoist30] == 2) && (Global.zones_center_y[Global._hoist30] == 5)) && (Global.zones_owner[Global._hoist30] == 2)));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL min_by"));
+			Small Message(Global._hoist33, Custom String("FAIL min_by"));
 		End;
 		Global._tmp0 = Sorted Array(Global._hoist32, Global.zones_radius[Current Array Element]);
 		Global.checks += 1;
-		Global._hoist30 = (Count Of(Global._tmp0) > 0) ? Last Of(Global._tmp0) : Global._hoist33;
-		If(!(((Global.zones_center_x[Global._hoist30] == 4) && (Global.zones_radius[Global._hoist30] == 5)) && (Global.zones_owner[Global._hoist30] == 3)));
+		Global._hoist31 = (Count Of(Global._tmp0) > 0) ? Last Of(Global._tmp0) : Global._hoist34;
+		If(!(((Global.zones_center_x[Global._hoist31] == 4) && (Global.zones_radius[Global._hoist31] == 5)) && (Global.zones_owner[Global._hoist31] == 3)));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL max_by"));
+			Small Message(Global._hoist33, Custom String("FAIL max_by"));
 		End;
 		Global._tmp1 = Filtered Array(Global._hoist32, Global.zones_owner[Current Array Element] == Global.one);
 		Global._tmp3 = Mapped Array(Global._tmp1, Global.zones_center_x[Current Array Element]);
 		Global._tmp0 = Mapped Array(Global._tmp1, Global.zones_center_y[Current Array Element]);
 		Global._tmp2 = Mapped Array(Global._tmp1, Global.zones_radius[Current Array Element]);
-		Global._tmp4 = Sorted Array(Mapped Array(Global._tmp3, Current Array Index), Global._tmp0[Current Array Element]);
+		Global._hoist35 = Mapped Array(Global._tmp3, Current Array Index);
+		Global._tmp4 = Sorted Array(Global._hoist35, Global._tmp0[Current Array Element]);
 		Global.checks += 1;
 		If(!(Global._tmp2[(Count Of(Global._tmp4) > 0) ? Last Of(Global._tmp4) : Count Of(Global._tmp3)] == 2));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL max_by of a selection"));
+			Small Message(Global._hoist33, Custom String("FAIL max_by of a selection"));
 		End;
-		Global._tmp1 = Filtered Array(Mapped Array(Global._tmp3, Current Array Index), Global._tmp2[Current Array Element] == Global.three);
+		Global._tmp1 = Filtered Array(Global._hoist35, Global._tmp2[Current Array Element] == Global.three);
 		Global.checks += 1;
 		If(!(Global._tmp3[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Count Of(Global._tmp3)] == 1));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL find in a selection"));
+			Small Message(Global._hoist33, Custom String("FAIL find in a selection"));
 		End;
-		Global._tmp0 = Sorted Array(Filtered Array(Mapped Array(Global.picked_center_x, Current Array Index), Global.picked_owner[Current Array Element] == 9), Global.picked_radius[Current Array Element]);
+		Global._tmp1 = Sorted Array(Filtered Array(Mapped Array(Global.picked_center_x, Current Array Index), Global.picked_owner[Current Array Element] == 9), Global.picked_radius[Current Array Element]);
 		Global.checks += 1;
-		If(!(Global.picked_owner[(Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Count Of(Global.picked_center_x)] == 0));
+		If(!(Global.picked_owner[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Count Of(Global.picked_center_x)] == 0));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL min_by of an empty selection reads 0"));
+			Small Message(Global._hoist33, Custom String("FAIL min_by of an empty selection reads 0"));
 		End;
-		Global._tmp1 = Mapped Array(Global._hoist32, Global.zones_radius[Current Array Element]);
+		Global._tmp4 = Mapped Array(Global._hoist32, Global.zones_radius[Current Array Element]);
 		Global.checks += 1;
-		If(!(First Of(Filtered Array(Global._tmp1, Current Array Element < Global.three)) == 1));
+		If(!(First Of(Filtered Array(Global._tmp4, Current Array Element < Global.three)) == 1));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL find on numbers"));
-		End;
-		Global.checks += 1;
-		If(!((First Of(Sorted Array(Global._tmp1, Current Array Element)) == 1) && (Last Of(Sorted Array(Global._tmp1, Current Array Element)) == 5)));
-			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL min_by and max_by on numbers"));
+			Small Message(Global._hoist33, Custom String("FAIL find on numbers"));
 		End;
 		Global.checks += 1;
-		If(!(Last Of(Sorted Array(Global._tmp1, 0 - Current Array Element)) == 1));
+		If(!((First Of(Sorted Array(Global._tmp4, Current Array Element)) == 1) && (Last Of(Sorted Array(Global._tmp4, Current Array Element)) == 5)));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL max_by with a key"));
+			Small Message(Global._hoist33, Custom String("FAIL min_by and max_by on numbers"));
 		End;
 		Global.checks += 1;
-		If(!Is True For Any(Global._tmp1, Global.zones_radius[(Count Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) : Count Of(Global.zones_center_x)] == Current Array Element));
+		If(!(Last Of(Sorted Array(Global._tmp4, 0 - Current Array Element)) == 1));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL max_by inside a closure"));
+			Small Message(Global._hoist33, Custom String("FAIL max_by with a key"));
 		End;
 		Global.checks += 1;
-		If(!(Count Of(Filtered Array(Global._tmp1, Current Array Element == Global.zones_radius[(Count Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) > 0) ? First Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) : Count Of(Global.zones_center_x)])) == 1));
+		If(!Is True For Any(Global._tmp4, Global.zones_radius[(Count Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) : Count Of(Global.zones_center_x)] == Current Array Element));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL find inside a closure"));
+			Small Message(Global._hoist33, Custom String("FAIL max_by inside a closure"));
+		End;
+		Global.checks += 1;
+		If(!(Count Of(Filtered Array(Global._tmp4, Current Array Element == Global.zones_radius[(Count Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) > 0) ? First Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) : Count Of(Global.zones_center_x)])) == 1));
+			Global.failures += 1;
+			Small Message(Global._hoist33, Custom String("FAIL find inside a closure"));
 		End;
 		Global.checks += 1;
 		If(!(Global.seen == 1));
 			Global.failures += 1;
-			Small Message(Global._hoist31, Custom String("FAIL find and max_by in a rule condition"));
+			Small Message(Global._hoist33, Custom String("FAIL find and max_by in a rule condition"));
+		End;
+		Global._tmp1 = Sorted Array(Global._hoist35, Global._tmp2[Current Array Element]);
+		Global.checks += 1;
+		If(!(Global._tmp3[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Count Of(Global._tmp3)] == 3));
+			Global.failures += 1;
+			Small Message(Global._hoist33, Custom String("FAIL min_by of a selection"));
+		End;
+		Global.checks += 1;
+		If(!((First Of(Filtered Array(Global.no_numbers, Current Array Element > 0)) == 0) && (Last Of(Sorted Array(Global.no_numbers, Current Array Element)) == 0)));
+			Global.failures += 1;
+			Small Message(Global._hoist33, Custom String("FAIL find and max_by of an empty array of numbers"));
+		End;
+		Global._tmp0 = 0;
+		While(Global.zones_radius[(Count Of(Sorted Array(Global._hoist32, Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Global._hoist32, Global.zones_radius[Current Array Element])) : Global._hoist34] > (Global._tmp0 + 3));
+			Global._tmp0 += 1;
+		End;
+		Global.checks += 1;
+		If(!(Global._tmp0 == 2));
+			Global.failures += 1;
+			Small Message(Global._hoist33, Custom String("FAIL max_by in a while condition"));
+		End;
+		Global._tmp1 = Filtered Array(Global._hoist32, Global.zones_owner[Current Array Element] == 9);
+		Global._tmp0 = Filtered Array(Global._hoist32, Global.zones_owner[Current Array Element] == 3);
+		Global.checks += 1;
+		If(!(((Global.one == 2) && (Global.zones_radius[(Count Of(Global._tmp1) > 0) ? First Of(Global._tmp1) : Global._hoist34] == 0)) || (Global.zones_radius[(Count Of(Global._tmp0) > 0) ? First Of(Global._tmp0) : Global._hoist34] == 5)));
+			Global.failures += 1;
+			Small Message(Global._hoist33, Custom String("FAIL find in both sides of && and ||"));
+		End;
+		Global._tmp2 = Filtered Array(Global._hoist32, Global.zones_owner[Current Array Element] == Global.one);
+		Global.picked_center_x = Mapped Array(Global._tmp2, Global.zones_center_x[Current Array Element]);
+		Global.picked_center_y = Mapped Array(Global._tmp2, Global.zones_center_y[Current Array Element]);
+		Global.picked_radius = Mapped Array(Global._tmp2, Global.zones_radius[Current Array Element]);
+		Global.picked_owner = Mapped Array(Global._tmp2, Global.zones_owner[Current Array Element]);
+		Global._tmp0 = Sorted Array(Mapped Array(Global.picked_center_x, Current Array Index), Global.picked_radius[Current Array Element]);
+		Global._tmp1 = Global.picked_radius[(Count Of(Global._tmp0) > 0) ? Last Of(Global._tmp0) : Count Of(Global.picked_center_x)];
+		Modify Global Variable(picked_center_x, Append To Array, 0);
+		Modify Global Variable(picked_center_y, Append To Array, 0);
+		Modify Global Variable(picked_radius, Append To Array, 7);
+		Modify Global Variable(picked_owner, Append To Array, 1);
+		Global._tmp0 = Sorted Array(Mapped Array(Global.picked_center_x, Current Array Index), Global.picked_radius[Current Array Element]);
+		Global.checks += 1;
+		If(!((Global._tmp1 == 3) && (Global.picked_radius[(Count Of(Global._tmp0) > 0) ? Last Of(Global._tmp0) : Count Of(Global.picked_center_x)] == 7)));
+			Global.failures += 1;
+			Small Message(Global._hoist33, Custom String("FAIL max_by after a push"));
+		End;
+		Global.checks += 1;
+		If(!(First Of(Filtered Array(Global._hoist33, Current Array Element == First Of(All Players(All Teams)))) == First Of(Global._hoist33)));
+			Global.failures += 1;
+			Small Message(Global._hoist33, Custom String("FAIL find on players"));
 	}
 }
 
@@ -507,7 +560,7 @@ rule("Report")
 	actions
 	{
 		Wait(1, Ignore Condition);
-		If((Global.checks == 47) && (Global.failures == 0));
+		If((Global.checks == 53) && (Global.failures == 0));
 			Small Message(All Players(All Teams), Custom String("DONE ok"));
 		Else;
 			Small Message(All Players(All Teams), Custom String("DONE bad: {0} checks, {1} failures", Global.checks, Global.failures));

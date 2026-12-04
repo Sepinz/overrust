@@ -23,8 +23,9 @@ struct Zone {
 global zones: Array<Zone> = [];
 global picked: Array<Zone> = [];
 global seen: Number = 0;
+global no_numbers: Array<Number> = [];
 
-const EXPECTED: Number = 47;
+const EXPECTED: Number = 53;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -145,6 +146,20 @@ rule "Picks" {
     check(radii.any(|r| zones.max_by(|z| z.radius).radius == r), "max_by inside a closure");
     check(radii.filter(|r| r == zones.find(|z| z.owner == two).radius).len() == 1, "find inside a closure");
     check(seen == 1, "find and max_by in a rule condition");
+    check(mine.min_by(|z| z.radius).center.x == 3, "min_by of a selection");
+    check(no_numbers.find(|n| n > 0) == 0 && no_numbers.max_by(|n| n) == 0, "find and max_by of an empty array of numbers");
+    let w = 0;
+    while zones.max_by(|z| z.radius).radius > w + 3 {
+        w += 1;
+    }
+    check(w == 2, "max_by in a while condition");
+    check(one == 2 && zones.find(|z| z.owner == 9).radius == 0 || zones.find(|z| z.owner == 3).radius == 5, "find in both sides of && and ||");
+    // The array changes between two picks.
+    picked = zones.filter(|z| z.owner == one);
+    let before = picked.max_by(|z| z.radius).radius;
+    picked.push(Zone { center: Point { x: 0, y: 0 }, radius: 7, owner: 1 });
+    check(before == 3 && picked.max_by(|z| z.radius).radius == 7, "max_by after a push");
+    check(all_players().find(|p| p == all_players()[0]) == all_players()[0], "find on players");
 }
 
 rule "Pick condition" when zones.find(|z| z.owner == 3).radius == 5 && zones.max_by(|z| z.center.y).owner == one {

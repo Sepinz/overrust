@@ -145,7 +145,10 @@ counter, and it keeps its last value after the loop.
   `Sorted Array`). When the array is empty or nothing matches they give
   what `first()` of an empty array gives (0). Of several elements with
   the same least or greatest key, which one is given depends on how the
-  game orders ties, which is not checked.
+  game orders ties, which is not checked. On an array of structs in a
+  rule or `while` condition, or inside a closure, nothing can be stored,
+  so the selection is evaluated again for each field read: store the
+  result in a `let` where the cost matters.
 * Closures `|e, i|` bind the Current Array Element and Index.
 * Enum paths: `Hero::Ana`, `Color::Red`, `WaitBehavior::AbortWhenFalse`.
   Bare variant names work where a literal is expected.
