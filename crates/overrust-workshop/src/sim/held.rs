@@ -606,6 +606,51 @@ impl Held {
             .copied()
             .unwrap_or_default()
     }
+
+    /// The whole state, ordered, for tests that compare it before and
+    /// after an action: every key that moved must be one the audit allows.
+    #[cfg(test)]
+    pub(crate) fn snapshot(&self) -> Snapshot {
+        let n = self
+            .counted
+            .len()
+            .max(self.hero_changes.len())
+            .max(self.late.len());
+        Snapshot {
+            known: self
+                .known
+                .iter()
+                .map(|(&k, v)| (k, (v.value.to_string(), v.hero_changes, v.until)))
+                .collect(),
+            redrawn: self.redrawn.iter().map(|(&k, &v)| (k, v)).collect(),
+            players: (0..n)
+                .map(|p| {
+                    (
+                        self.counted.get(p).copied().unwrap_or_default(),
+                        self.hero_changes.get(p).copied().unwrap_or(0),
+                        self.late.get(p).copied().unwrap_or(false),
+                    )
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A set value as a snapshot keeps it: (value, hero changes, until).
+#[cfg(test)]
+pub(crate) type SetValue = (String, Option<u32>, Option<u32>);
+
+/// [`Held`] as tests compare it (`Held::snapshot`).
+#[cfg(test)]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Snapshot {
+    /// (value, player, variant) to the value set.
+    pub known: std::collections::BTreeMap<(u16, u32, u64), SetValue>,
+    /// (value, player or match, variant) to how often drawn again.
+    pub redrawn: std::collections::BTreeMap<(u16, u32, u64), u32>,
+    /// Per player: counted deaths, eliminations, final blows; hero
+    /// changes; joined during the run.
+    pub players: Vec<([u32; 3], u32, bool)>,
 }
 
 /// The ids of [`BY_WORLD`].

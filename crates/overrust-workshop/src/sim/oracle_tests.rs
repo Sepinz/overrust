@@ -84,13 +84,34 @@ fn probe_arg(sim: &Sim<'_, false>, ty: Ty, p: u8, action: bool) -> Value {
     }
 }
 
+/// An action's probe arguments: its first player parameter names player
+/// 1, the next player 2, the next player 3, so that a victim and its
+/// killer, a target and its assister, are different players; player 0 is
+/// never named.
+fn action_args(sim: &Sim<'_, false>, id: ActionId) -> Vec<Value> {
+    let mut next = 1;
+    catalog()
+        .action(id)
+        .params
+        .iter()
+        .map(|q| {
+            let p = next;
+            if matches!(q.ty.base, BaseTy::Player | BaseTy::Players) {
+                next += 1;
+            }
+            probe_arg(sim, q.ty, p, true)
+        })
+        .collect()
+}
+
 /// A probe: a held value, the player it is kept for (if any), its
 /// arguments.
 type Probe = (ValueId, Option<u8>, Vec<Value>);
 
 /// Every held value: for each player when kept per player, for each team
-/// when it takes one, and `Entity Exists` of each player and of an entity
-/// no run made.
+/// when it takes one, for two variants when it has them (a status, a
+/// clip: the first enum variant and the second, 5 and 6), and `Entity
+/// Exists` of each player.
 fn probes(sim: &Sim<'_, false>) -> Vec<Probe> {
     let c = catalog();
     let mut out = Vec::new();
@@ -107,16 +128,32 @@ fn probes(sim: &Sim<'_, false>) -> Vec<Probe> {
         } else {
             vec![0]
         };
+        // The first parameter after the player that names a variant.
+        let variant = params.iter().skip(1).position(|q| {
+            q.ty.depth == 0 && matches!(q.ty.base, BaseTy::Literal(_) | BaseTy::Number)
+        });
         for p in players {
             for &team in &teams {
-                let args = params
-                    .iter()
-                    .map(|q| match q.ty.base {
-                        BaseTy::Team => Value::Enum(sim.sp.team_enum, team),
-                        _ => probe_arg(sim, q.ty, p.unwrap_or(0), false),
-                    })
-                    .collect();
-                out.push((v, p, args));
+                for second in [false, true] {
+                    if second && variant.is_none() {
+                        continue;
+                    }
+                    let args = params
+                        .iter()
+                        .enumerate()
+                        .map(|(i, q)| match q.ty.base {
+                            BaseTy::Team => Value::Enum(sim.sp.team_enum, team),
+                            BaseTy::Literal(e) if second && Some(i) == variant.map(|k| k + 1) => {
+                                Value::Enum(e, 1)
+                            }
+                            BaseTy::Number if second && Some(i) == variant.map(|k| k + 1) => {
+                                Value::num(6.0)
+                            }
+                            _ => probe_arg(sim, q.ty, p.unwrap_or(0), false),
+                        })
+                        .collect();
+                    out.push((v, p, args));
+                }
             }
         }
         if s.scope == Scope::Entity {
@@ -152,6 +189,61 @@ fn worlds() -> [(&'static str, Config); 3] {
     ]
 }
 
+/// Held state before the probed action, so that an action that clobbers
+/// it shows: for every player, both probed variants of every value an
+/// action sets, set through the world's path to values that differ by
+/// player and variant (`Max Ammo` 10 + 4p and 11 + 4p, `Weapon` 10 + p, a
+/// status set and another cleared, allowed heroes the hero played and the
+/// next); the heroes of players 0 and 2 changed once before that; a death
+/// of player 2 credited to player 3; player 3 joined during the run.
+fn preset(sim: &mut Sim<'_, false>) {
+    let c = catalog();
+    let id = |a: &str| c.action_by_ident(a).unwrap();
+    let BaseTy::Literal(statuses) = c.action(id("clear_status")).params[1].ty.base else {
+        panic!("a status is an enum");
+    };
+    let status = |k| Value::Enum(statuses, k);
+    sim.held.hero_changed(0);
+    sim.held.hero_changed(2);
+    let n = sim.world.len() as u8;
+    let heroes = c.enum_(sim.sp.hero_enum).variants.len() as u16;
+    for p in 0..n {
+        let pl = Value::Player(p);
+        let f = f64::from(p);
+        let hero = sim.world[usize::from(p)].hero;
+        let at = sim.here();
+        let run = |sim: &mut Sim<'_, false>, a: &str, args: Vec<Value>| {
+            sim.world_effects(id(a), &args, at);
+        };
+        run(
+            sim,
+            "set_max_ammo",
+            vec![pl.clone(), Value::num(5.0), Value::num(10.0 + 4.0 * f)],
+        );
+        run(
+            sim,
+            "set_max_ammo",
+            vec![pl.clone(), Value::num(6.0), Value::num(11.0 + 4.0 * f)],
+        );
+        run(sim, "set_weapon", vec![pl.clone(), Value::num(10.0 + f)]);
+        run(
+            sim,
+            "set_status",
+            vec![pl.clone(), Value::Null, status(0), Value::num(9999.0)],
+        );
+        run(sim, "clear_status", vec![pl.clone(), status(1)]);
+        let allowed = Value::array(vec![
+            Value::Enum(sim.sp.hero_enum, hero),
+            Value::Enum(sim.sp.hero_enum, (hero + 1) % heroes),
+        ]);
+        run(sim, "set_player_allowed_heroes", vec![pl, allowed]);
+    }
+    sim.held.died(2, Some(3));
+    sim.held.joined(3);
+    // What the probed action records, not what the preset did.
+    sim.ledger = fidelity::Ledger::new();
+}
+
 /// What a row asks of a probe after its action ran: set to a value, drawn
 /// again, free to follow modelled state, or unchanged.
 fn wanted(sim: &Sim<'_, false>, change: Change, args: &[Value]) -> Option<Value> {
@@ -171,17 +263,140 @@ fn wanted(sim: &Sim<'_, false>, change: Change, args: &[Value]) -> Option<Value>
     })
 }
 
-/// Every catalog action, given player 1 and probe arguments, run through
-/// `Sim::world_effects` (the world, the scripted world, the held state
-/// and the entities, as a rule runs it) in each world, then every held
+/// The players an argument names.
+fn named(a: Option<&Value>) -> Vec<u32> {
+    let mut ps = Vec::new();
+    if let Some(a) = a {
+        super::oracle::players_in(a, &mut ps);
+    }
+    ps.into_iter().map(u32::from).collect()
+}
+
+/// Every key of the held state that moved from `a` to `b` is one the
+/// action's rows allow:
+/// * a value set: a `Sets` row of that value, for a player of argument 0;
+/// * a value drawn again: once, for a `Redraws` row of that value and a
+///   player of argument 0 (or the match); or once, for a `Derived` row
+///   of the statistics and a player the action names;
+/// * a death counted: one, for a player of argument 0, the victim; an
+///   elimination and a final blow: one each, for another player it names,
+///   the killer;
+/// * a hero change: one, for a player of argument 0, where a `Derived`
+///   row follows the hero (forcing a hero);
+/// * a player joining: only a bot made, past the players there were.
+fn moved_as_allowed(
+    name: &str,
+    rows: &[(Of, Change)],
+    args: &[Value],
+    a: &held::Snapshot,
+    b: &held::Snapshot,
+    players: usize,
+) {
+    let c = catalog();
+    let first = named(args.first());
+    let all: Vec<u32> = args.iter().flat_map(|x| named(Some(x))).collect();
+    let row = |v: u16| {
+        let ident = c.value(ValueId(v)).ident;
+        rows.iter()
+            .filter(|(o, _)| held::reached(*o).contains(&ident))
+            .map(|&(_, ch)| ch)
+            .collect::<Vec<_>>()
+    };
+    let keys: std::collections::BTreeSet<_> = a.known.keys().chain(b.known.keys()).collect();
+    for k in keys {
+        if a.known.get(k) == b.known.get(k) {
+            continue;
+        }
+        let (v, p, _) = *k;
+        let ok = first.contains(&p) && row(v).iter().any(|ch| matches!(ch, Change::Sets { .. }));
+        assert!(ok, "{name}: set {} for {p}", c.value(ValueId(v)).ident);
+    }
+    let keys: std::collections::BTreeSet<_> = a.redrawn.keys().chain(b.redrawn.keys()).collect();
+    for k in keys {
+        let (x, y) = (
+            a.redrawn.get(k).copied().unwrap_or(0),
+            b.redrawn.get(k).copied().unwrap_or(0),
+        );
+        if x == y {
+            continue;
+        }
+        let (v, scope, variant) = *k;
+        let what = format!(
+            "{name}: {} drawn again for {scope} ({variant:x}) {x} to {y}",
+            c.value(ValueId(v)).ident
+        );
+        assert_eq!(y, x + 1, "{what}: more than once");
+        let ok = variant == WHOLE
+            && row(v).iter().any(|ch| match ch {
+                Change::Redraws => scope == MATCH || first.contains(&scope),
+                Change::Derived => all.contains(&scope),
+                _ => false,
+            });
+        assert!(ok, "{what}");
+    }
+    let n = a.players.len().max(b.players.len());
+    for p in 0..n {
+        let x = a.players.get(p).copied().unwrap_or_default();
+        let y = b.players.get(p).copied().unwrap_or_default();
+        if x == y {
+            continue;
+        }
+        let pu = p as u32;
+        let what = format!("{name}: player {p} {x:?} to {y:?}");
+        let follows = |v: &str| {
+            let id = c.value_by_ident(v).unwrap().0;
+            row(id).contains(&Change::Derived)
+        };
+        let d = |i: usize| y.0[i] - x.0[i];
+        assert!(
+            y.0.iter().zip(x.0).all(|(n, m)| *n >= m),
+            "{what}: went down"
+        );
+        if d(0) > 0 {
+            assert!(
+                d(0) == 1 && first.contains(&pu) && follows("number_of_deaths"),
+                "{what}: death"
+            );
+        }
+        if d(1) > 0 || d(2) > 0 {
+            assert!(
+                d(1) == 1
+                    && d(2) == 1
+                    && !first.contains(&pu)
+                    && all.contains(&pu)
+                    && follows("number_of_eliminations"),
+                "{what}: kill"
+            );
+        }
+        if y.1 != x.1 {
+            assert!(
+                y.1 == x.1 + 1 && first.contains(&pu) && follows("max_ammo"),
+                "{what}: hero"
+            );
+        }
+        if y.2 != x.2 {
+            assert!(p >= players && follows("entity_exists"), "{what}: joined");
+        }
+    }
+}
+
+/// Every catalog action, run through `Sim::world_effects` (the world, the
+/// scripted world, the held state and the entities, as a rule runs it) in
+/// each world, from a held state already set for every player and
+/// variant ([`preset`]), with its player arguments naming players 1, 2 and
+/// 3 in turn ([`action_args`]); then the whole held state, and every held
 /// value of every player read again:
-/// * a value a row sets has the value set, for player 1 (or the match);
-/// * a value a row draws again is drawn again, once, for player 1 (or the
-///   match);
-/// * a value a row derives from modelled state may follow it, for player
-///   1 (or the match) only, and in the scripted world it does;
-/// * every other value of every player keeps its draw and is not drawn
-///   again (no cross-invalidation);
+/// * every key of the state that moved is one a row allows, by at most
+///   one step ([`moved_as_allowed`]): no other value, player, variant or
+///   count moved;
+/// * a value a row sets has the value set, for the players of argument 0
+///   (or the match);
+/// * a value a row draws again is drawn again, once, for them;
+/// * a value a row derives from modelled state may follow it, for the
+///   players the action names (or the match) only, and in the scripted
+///   world it does;
+/// * every other value of every player keeps its draw: player 0, never
+///   named, keeps every one;
 /// * the run records the action as ignored where a row does not follow
 ///   it or the world ignores it.
 ///
@@ -199,14 +414,20 @@ fn every_action_moves_only_what_the_audit_says_in_every_world() {
             let mut sim = Sim::<false>::new(&p, &cfg);
             // Hurt, so that healing heals.
             sim.world[1].health = 150.0;
+            preset(&mut sim);
+            let players = sim.world.len();
             let probes = probes(&sim);
             let before = read(&mut sim, &probes);
-            let args: Vec<Value> = c
-                .action(id)
-                .params
-                .iter()
-                .map(|q| probe_arg(&sim, q.ty, 1, true))
-                .collect();
+            let state = sim.held.snapshot();
+            let ignored = |sim: &Sim<'_, false>| {
+                sim.ledger
+                    .reliance()
+                    .items
+                    .iter()
+                    .filter(|r| r.dep == fidelity::Dep::Ignored(id))
+                    .count()
+            };
+            let args = action_args(&sim, id);
             let at = sim.here();
             sim.world_effects(id, &args, at);
             let after = read(&mut sim, &probes);
@@ -215,6 +436,10 @@ fn every_action_moves_only_what_the_audit_says_in_every_world() {
                 .filter(|&&(i, _, _)| i == ident)
                 .map(|&(_, o, ch)| (o, ch))
                 .collect();
+            let name = format!("{world}: {ident}");
+            moved_as_allowed(&name, &rows, &args, &state, &sim.held.snapshot(), players);
+            let first = named(args.first());
+            let all: Vec<u32> = args.iter().flat_map(|x| named(Some(x))).collect();
             let mut followed = false;
             for (n, (v, who, _)) in probes.iter().enumerate() {
                 let spec = held::spec_of(*v).unwrap();
@@ -222,25 +447,28 @@ fn every_action_moves_only_what_the_audit_says_in_every_world() {
                     .iter()
                     .find(|(o, _)| held::reached(*o).contains(&spec.value))
                     .map(|&(_, ch)| ch);
-                let mine = *who == Some(1) || spec.scope != Scope::Player;
                 let scope = who.map_or(MATCH, u32::from);
-                let redrawn = sim.held.redrawn(*v, scope, WHOLE);
-                let name = format!("{world}: {ident} on {} for {who:?} ({n})", spec.value);
+                let of_match = spec.scope != Scope::Player;
+                let named_first = of_match || first.contains(&scope);
+                let named_any = of_match || all.contains(&scope);
+                let moved = after[n] != before[n];
+                let name = format!("{name} on {} for {who:?} ({n})", spec.value);
                 match row {
-                    Some(ch @ Change::Sets { .. }) if mine => {
-                        let want = wanted(&sim, ch, &args).unwrap();
-                        assert_eq!(after[n], want.to_string(), "{name}: set");
+                    Some(ch @ Change::Sets { key, .. }) if named_first => {
+                        // The variant the action names is set; the other
+                        // keeps what it had.
+                        let probed = held::variant_key(probes[n].2.iter().skip(1));
+                        let set = held::variant_key(key.map(|i| &args[i]));
+                        if probed == set {
+                            let want = wanted(&sim, ch, &args).unwrap();
+                            assert_eq!(after[n], want.to_string(), "{name}: set");
+                        } else {
+                            assert!(!moved, "{name}: another variant must not change");
+                        }
                     }
-                    Some(Change::Redraws) if mine => {
-                        assert_eq!(redrawn, 1, "{name}: drawn again");
-                    }
-                    Some(Change::Derived) if mine => {
-                        followed |= after[n] != before[n] || redrawn > 0;
-                    }
-                    _ => {
-                        assert_eq!(after[n], before[n], "{name}: must not change");
-                        assert_eq!(redrawn, 0, "{name}: must not be drawn again");
-                    }
+                    Some(Change::Redraws) if named_first => {}
+                    Some(Change::Derived) if named_any => followed |= moved,
+                    _ => assert!(!moved, "{name}: must not change"),
                 }
             }
             // A derived row follows the world's state: in the scripted
@@ -252,18 +480,14 @@ fn every_action_moves_only_what_the_audit_says_in_every_world() {
                 "destroy_dummy_bot",
                 "destroy_all_dummy_bots",
             ];
+            let state_moved = state != sim.held.snapshot();
             if world == "scripted"
                 && !bots.contains(&ident)
                 && rows.iter().any(|(_, ch)| *ch == Change::Derived)
             {
-                assert!(followed, "{world}: {ident} follows nothing");
+                assert!(followed || state_moved, "{world}: {ident} follows nothing");
             }
-            let recorded = sim
-                .ledger
-                .reliance()
-                .items
-                .iter()
-                .any(|r| r.dep == fidelity::Dep::Ignored(id));
+            let recorded = ignored(&sim) > 0;
             let bot_action = cfg.bots && fidelity::is_bot_action(id);
             let unfollowed = rows
                 .iter()

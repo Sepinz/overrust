@@ -386,6 +386,20 @@ mod tests {
         assert_eq!(split(100.0, 0, 3), None);
     }
 
+    /// With a fractional maximum the parts may miss the maximum by a
+    /// rounding step, but never by enough for the game's `==` to fail.
+    #[test]
+    fn a_fractional_split_still_compares_equal() {
+        for h in [0, 1, u64::MAX, 0x1234_5678_9abc_def0, 0xdead_beef_cafe_f00d] {
+            for max in [0.1, 0.3, 1.7, 199.99, 333.333_333, 650.05, 1e7 + 0.1] {
+                let parts: Vec<f64> = (0..3).map(|k| split(max, h, k).unwrap()).collect();
+                let sum = parts.iter().sum::<f64>();
+                assert!(super::super::value::num_eq(sum, max).0, "{max}: {parts:?}");
+                assert!((sum - max).abs() <= 1e-9 * max.max(1.0), "{max}: {parts:?}");
+            }
+        }
+    }
+
     #[test]
     fn start_counts_are_whole_and_final_blows_are_eliminations() {
         for h in [0, 1, 255, u64::MAX, 0xdead_beef_cafe_f00d] {

@@ -291,7 +291,7 @@ pub(crate) const REVIEWED: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "health and life, modelled by the world without a statistic: setting health is neither damage nor healing (assumed); what a death, resurrection or respawn clears in game (statuses, a set maximum, duplication) is not established and not followed",
+        "health and life, modelled by the world without a statistic: setting health is neither damage nor healing (assumed); what a death, resurrection or respawn clears in game (statuses, a set maximum, duplication) is not established and not modelled; not recorded as ignored, since the world runs these actions, and a held value read after one is still `oracle:<value>`",
         &[
             "resurrect",
             "respawn",
@@ -321,7 +321,7 @@ pub(crate) const REVIEWED: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "assists: `Assist Count` is modelled (`entities.rs`); the assist statistics are drawn and do not follow them (not followed)",
+        "assists: `Assist Count` is modelled (`entities.rs`); the assist statistics are drawn and do not follow them (not modelled; not recorded as ignored, since the world runs these actions, and a statistic read is still `oracle:<value>`)",
         &["start_assist", "stop_assist", "stop_all_assists"],
     ),
     (
@@ -439,7 +439,7 @@ pub(crate) const REVIEWED: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "the mode's own scoring, the match time and scores: in game they change the match's state only through play (a capture, time running out, a score limit), which the simulator does not model; the match's state holds until an action changes the match (not followed)",
+        "the mode's own scoring, the match time and scores: in game they change the match's state only through play (a capture, time running out, a score limit), which the simulator does not model; the match's state holds until an action changes the match (not modelled; not recorded as ignored, since the scripted world keeps the scores, and a match value read is still `oracle:<value>`)",
         &[
             "disable_built_in_game_mode_scoring",
             "enable_built_in_game_mode_scoring",
