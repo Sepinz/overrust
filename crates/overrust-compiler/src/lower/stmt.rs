@@ -425,6 +425,28 @@ impl<'a> Lowerer<'a> {
             self.check_assign(d, t, self.span_of(init));
         }
         let ty = declared.unwrap_or(t);
+        // A constant-only enum (`HudLocation::Left`) has no value in the
+        // game: it can be named, never stored.
+        if let Base::Literal(_) = ty.base
+            && ty.depth == 0
+        {
+            // Bound as a constant: assigning to it later is E0476. (Not
+            // `assigned_later`, which counts passing it to a call.)
+            if matches!(self.b.get(v), Expr::Literal(..)) {
+                self.bind_value(name, v, t, ty, false);
+            } else {
+                let s = self.ty_str(ty);
+                self.err(
+                    "E0451",
+                    format!("a `{s}` constant cannot be stored in a variable"),
+                    self.span_of(init),
+                )
+                .with_help("write the constant where it is used, or bind one constant with `let` and never assign it");
+                let null = self.b.null();
+                self.bind_value(name, null, Type::ERROR, Type::ERROR, false);
+            }
+            return;
+        }
         // Immutable constants need no variable at all.
         if crate::opt::is_constant(&self.b, v) && !self.assigned_later(name.sym) {
             self.bind_value(name, v, t, ty, false);
