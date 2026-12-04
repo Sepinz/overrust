@@ -273,7 +273,10 @@ passes each, taking the faster time of each run (`perf/` in the evidence, code a
   ns);
 * the 302 runs that do the same work (equal values, actions and array
   elements) take 4.4% longer. A narrower A/B on five programs puts that
-  at about 3.5%, against about 2% of noise between passes.
+  at about 3.5%, against about 2% of noise between passes. Two more
+  passes on 9d2bbfe after the rebase, with another build running on
+  the machine for part of them, gave x0.979 in all and +0.5% on the same
+  302 runs; the note keeps the slower figures.
 
 The held bookkeeping costs that much. The first round-3 build cost
 11% to 24% on runs with unchanged work; the speed commit removed its
