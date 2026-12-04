@@ -75,6 +75,8 @@ compile (98 before D6). Against OverPy on the same programs:
   to 128. `--experimental long-strings` writes them as OverPy does (bots
   example 8,291 → 7,151; OverPy 7,151 by this counter), and check A15
   passed in game on 2026-12-01; making it the default is the next step.
+  (Since done: [long-strings](phase2-long-strings.md) is a default
+  pass.)
 
 ## Checks
 

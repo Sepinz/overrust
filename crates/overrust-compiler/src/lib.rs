@@ -431,7 +431,11 @@ pub fn compile(
 
     let t = Instant::now();
     if opts.optimize && opts.passes.fold() {
-        opt::optimize(&mut lowered.b, &mut lowered.rules, opts.experimental);
+        opt::optimize(
+            &mut lowered.b,
+            &mut lowered.rules,
+            opts.experimental.with_passes(opts.passes),
+        );
     }
     if opts.optimize && opts.passes.inline_locals() {
         substitute::substitute_single_use(&mut lowered);
@@ -734,7 +738,11 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     if opts.optimize && opts.passes.fold() {
         let mut rules = std::mem::take(&mut prog.rules);
         let mut b = overrust_workshop::build::Builder::from_program(prog);
-        opt::optimize(&mut b, &mut rules, opts.experimental);
+        opt::optimize(
+            &mut b,
+            &mut rules,
+            opts.experimental.with_passes(opts.passes),
+        );
         prog = b.prog;
         prog.rules = rules;
     }

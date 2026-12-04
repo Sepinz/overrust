@@ -615,6 +615,8 @@ pub fn optimize(b: &mut Builder, rules: &mut [Rule], x: Experimental) {
             opt_block(b, &mut f, actions)
         };
     }
+    // `long-strings` (A15): the default pass, or the flag after
+    // `--no-opt=long-strings` (see `Experimental::with_passes`).
     if x.long_strings {
         crate::strmerge::merge_strings(b, rules);
     }

@@ -1035,7 +1035,10 @@ fn rule_sources(c: &overrust_compiler::Compilation, sm: &SourceMap) -> Vec<(Stri
 }
 
 /// For `explain`: the program compiled with each pass that ran turned off,
-/// default passes first, then the experimental ones enabled.
+/// default passes first, then the experimental ones enabled. A default
+/// pass that was a flag (`living-players`, `long-strings`) is turned off
+/// with its flag too, which would otherwise turn it back on; the flag's
+/// own line then shows what the flag adds to the pass.
 #[allow(clippy::type_complexity)]
 fn explain_without(
     input: &std::path::Path,
@@ -1047,8 +1050,11 @@ fn explain_without(
     let mut out = Vec::new();
     for p in overrust_compiler::passes::PASSES {
         if opts.passes.is_on(p.name) {
+            let mut x = opts.experimental;
+            x.disable(p.name);
             let o = Options {
                 passes: opts.passes.without(p.name),
+                experimental: x,
                 ..opts
             };
             out.push((
@@ -1228,6 +1234,36 @@ mod tests {
         ] {
             assert!(args(other).is_err(), "{other}");
         }
+    }
+
+    #[test]
+    fn explain_turns_a_promoted_pass_off_with_its_flag() {
+        // With `--experimental long-strings`, turning off only the pass
+        // left the flag running it: the pass's line showed +0.
+        let dir = std::env::temp_dir().join(format!("overrust-explain-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.ovr");
+        let text = "x".repeat(127);
+        std::fs::write(
+            &path,
+            format!("rule \"r\" {{ small_message(all_players(Team::AllTeams), \"{text}\"); }}"),
+        )
+        .unwrap();
+        let mut opts = Options::default();
+        opts.experimental.long_strings = true;
+        let strings = |c: &Compilation| {
+            c.output
+                .as_deref()
+                .expect("compiles")
+                .matches("Custom String(")
+                .count()
+        };
+        let full = compile_file(&path, opts, project::Flags::default()).unwrap();
+        assert_eq!(strings(&full.0), 1);
+        let without = explain_without(&path, opts).unwrap();
+        let pass = without.iter().find(|w| w.0 == "long-strings").unwrap();
+        assert_eq!(strings(&pass.2.0), 2, "the pass is off with its flag");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

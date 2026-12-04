@@ -7,6 +7,15 @@ version may change the language.
 
 ## [Unreleased]
 
+### Changed
+
+* Custom strings are filled to the documented 128 characters instead of
+  125: the `long-strings` pass (check A15 passed in game on 2026-12-01)
+  is now a default, so programs with long texts compile to fewer
+  elements, as OverPy writes them. `--no-opt=long-strings` turns it
+  off; `--experimental long-strings` stays accepted and turns it back
+  on. ([details](docs/qualification/phase2-long-strings.md))
+
 ## [1.0.0-rc.2] - 2026-12-03
 
 A fix release for 1.0.0-rc.1.

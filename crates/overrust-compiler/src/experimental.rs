@@ -13,7 +13,8 @@
 /// and counting player lists with the `Number Of` values (A12) on
 /// 2026-11-29; `living-players` (O9) and the conservative
 /// `loop-builtins` (O6) after the v0.9 promotion audit on 2026-12-01
-/// (now default passes in `crate::passes`; their flags stay accepted).
+/// (now default passes in `crate::passes`; their flags stay accepted);
+/// `long-strings` (A15, passed on 2026-12-01) in Phase II, likewise.
 /// A new unverified optimisation gets a field here, an entry in
 /// [`FLAGS`] and a check in `verify/`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -28,7 +29,9 @@ pub struct Experimental {
     /// the first false condition.
     pub condition_order: bool,
     /// Write custom strings up to the documented 128 characters instead of
-    /// 125, merging nested strings back into their parent (A15).
+    /// 125, merging nested strings back into their parent (A15). A
+    /// default pass since Phase II; the flag turns it back on after
+    /// `--no-opt=long-strings`.
     pub long_strings: bool,
     /// Fold number arithmetic whose result is exact in 32-bit precision
     /// only (A16).
@@ -75,7 +78,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "long-strings",
         "A15",
-        "fill custom strings to 128 characters, as OverPy does",
+        "default since Phase II (`--no-opt=long-strings` turns it off); the flag only turns it back on",
     ),
     (
         "f32-fold",
@@ -148,9 +151,11 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "long-strings",
-        "The Workshop is documented to take 128 characters in a custom \
-         string, and OverPy writes 128, but OverRust has not yet seen the \
-         game accept one (A15). Without it, strings stop at 125 characters.",
+        "A default since Phase II: the game pasted two custom strings of \
+         exactly 128 characters, one plain and one ending in a `{0}` field, \
+         and kept every character (A15, 2026-12-01). The flag only turns \
+         the pass back on after `--no-opt=long-strings`; without the pass, \
+         strings stop at 125 characters.",
     ),
     (
         "f32-fold",
@@ -256,6 +261,15 @@ impl Experimental {
         let mut x = Experimental::default();
         assert!(x.enable(name), "unknown experimental flag {name}");
         x
+    }
+
+    /// The flags with the default passes that were flags folded in:
+    /// `long-strings` runs if its pass is on or its flag is given.
+    pub fn with_passes(self, passes: crate::passes::Passes) -> Self {
+        Experimental {
+            long_strings: self.long_strings || passes.long_strings(),
+            ..self
+        }
     }
 
     /// Names of the enabled flags.
