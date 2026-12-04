@@ -518,8 +518,17 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     live: entities::Live,
     /// Living entities that re-evaluate something (`recurring.rs`).
     recurring: Vec<recurring::Entity>,
+    /// When each variable was last written, for re-evaluations reused
+    /// while what they read has not changed.
+    writes: recurring::Writes,
     /// Re-evaluating an entity: record no reliance and no variable use.
     reevaluating: bool,
+    /// While re-evaluating: the tick the entity was made. `Local Player`,
+    /// each viewer's own, keeps the answer it had then.
+    viewer_tick: Option<u32>,
+    /// While re-evaluating an entity keyed by variables: the variables
+    /// read (`recurring::var_key`).
+    traced: Option<Vec<u32>>,
     /// Evaluating a chase's re-evaluated arguments: their values are
     /// counted apart (`Class::Reevaluation`), not as values.
     apart: bool,
@@ -1023,7 +1032,10 @@ where
             modifiers: vec![world::Modifiers::default(); cfg.players.len().min(255)],
             live: entities::Live::capped(),
             recurring: Vec::new(),
+            writes: recurring::Writes::default(),
             reevaluating: false,
+            viewer_tick: None,
+            traced: None,
             apart: false,
             chases: Vec::new(),
             died_now: vec![false; cfg.players.len().min(255)],
@@ -1559,6 +1571,9 @@ where
 
     /// A global variable read by a rule.
     pub(crate) fn read_global(&mut self, i: u16) -> Value {
+        if let Some(t) = self.traced.as_mut() {
+            t.push(recurring::var_key(None, i));
+        }
         self.used(order::Var::Global(i), false);
         self.global(i)
     }
@@ -1566,6 +1581,9 @@ where
     /// A player variable read by a rule.
     pub(crate) fn read_player_var(&mut self, p: &Value, i: u16) -> Value {
         if let Value::Player(k) = p {
+            if let Some(t) = self.traced.as_mut() {
+                t.push(recurring::var_key(Some(*k), i));
+            }
             self.used(order::Var::Player(*k, i), false);
         }
         self.player_var(p, i)
@@ -1813,6 +1831,10 @@ where
         if self.globals.len() <= i {
             self.globals.resize(i + 1, Value::ZERO);
         }
+        // Only while entities re-evaluate: no reuse spans a time without.
+        if !self.recurring.is_empty() && !debug::identical(&self.globals[i], &v) {
+            self.writes.changed(recurring::var_key(None, i as u16));
+        }
         if let Some(w) = self.watch.as_deref_mut()
             && w.watches_global(i as u16)
         {
@@ -1854,6 +1876,9 @@ where
         let i = usize::from(i);
         if vars.len() <= i {
             vars.resize(i + 1, Value::ZERO);
+        }
+        if !self.recurring.is_empty() && !debug::identical(&vars[i], &v) {
+            self.writes.changed(recurring::var_key(Some(*p), i as u16));
         }
         if let Some(w) = self.watch.as_deref_mut()
             && w.watches_player(i as u16)

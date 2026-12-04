@@ -232,6 +232,49 @@ rule("count") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Con
 }
 
 #[test]
+fn a_count_that_follows_variables_is_reused_until_one_is_written() {
+    // The condition reads only `a`, written once: the count is reused
+    // between writes, and redone after (debug builds check every reuse).
+    // Writes to `b`, which the text does not read, change nothing.
+    let src = |other: &str| {
+        format!(
+            r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Create HUD Text(All Players(All Teams), If-Then-Else(Global.a > 10, Custom String("{{0}} {{1}}", Global.a, Global.a * 2), 0), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    Wait(0.3, Ignore Condition);
+    Global.a = 20;
+}} }}
+rule("other") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); {other} Loop; }} }}
+"#
+        )
+    };
+    let quiet = run(&src(""), 40);
+    let busy = run(&src("Global.b += 1;"), 40);
+    assert_eq!(reeval(&quiet), reeval(&busy));
+    // Cheap before the write, dear after.
+    let peak = quiet.cost.peak.get(Class::Reevaluation);
+    assert!(reeval(&quiet) < peak * 39, "{} {}", reeval(&quiet), peak);
+    assert!(reeval(&quiet) > 39);
+}
+
+#[test]
+fn local_player_keeps_its_answer_in_an_entitys_reevaluations() {
+    // The oracle answers Local Player anew each tick; a viewer's own does
+    // not change, so the choice it makes, and the count, stay the same.
+    let src = format!(
+        r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Create HUD Text(All Players(All Teams), Custom String("{{0}}", Index Of Array Value(All Players(All Teams), Local Player)), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+}} }}
+"#
+    );
+    let o = run(&src, 40);
+    let peak = o.cost.peak.get(Class::Reevaluation);
+    assert!(peak > 0);
+    assert_eq!(reeval(&o), peak * 39);
+}
+
+#[test]
 fn many_effects_alive_rely_on_the_unmeasured_limit() {
     let src = |n: u32| {
         format!(

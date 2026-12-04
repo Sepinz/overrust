@@ -381,7 +381,16 @@ Done so far (p2s/entities, 2026-12-04, for the compiler line's review):
 * **No work for what cannot change**: constant parts are skipped
   (`reeval::seen`). A re-evaluation with no `If-Then-Else` or array
   lambda evaluates the same number of values every tick, so it is
-  evaluated once and the count reused; debug builds check every reuse.
+  evaluated once and the count reused. One whose every choice (an
+  `If-Then-Else` condition, an array lambda's array and body, an array
+  search) depends only on constants, variables, its event player,
+  `Local Player` and the roster (who is in the match, their teams,
+  slots, heroes and lives) is reused until a variable its last
+  re-evaluation read changes value or the roster changes. Both are
+  exact; debug builds evaluate everything anyway and check every reuse.
+  `Local Player` keeps the oracle's answer from the entity's creation
+  (part of `entity.reevaluation`): the game's is each viewer's own and
+  does not change.
   Without accounting (`simulate_unaccounted`) nothing is re-evaluated.
 * **Measured and assumed limits** are told apart (`Kind::limit_check`,
   the *Entity limits* table of `docs/fidelity.md`): the 128 texts are

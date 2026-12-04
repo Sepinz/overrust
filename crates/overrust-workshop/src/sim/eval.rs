@@ -1117,7 +1117,11 @@ where
         Value::Num(f64::from(v.0)).hash_into(&mut h);
         args.iter().for_each(|a| a.hash_into(&mut h));
         Value::Num(f64::from(ev.map_or(255, u16::from))).hash_into(&mut h);
-        Value::Num(f64::from(self.tick)).hash_into(&mut h);
+        let tick = match self.viewer_tick {
+            Some(t) if v == super::recurring::local_player() => t,
+            _ => self.tick,
+        };
+        Value::Num(f64::from(tick)).hash_into(&mut h);
         // Finalise (splitmix64), so that every bit depends on every input.
         h ^= h >> 30;
         h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);

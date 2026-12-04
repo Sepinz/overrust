@@ -35,18 +35,28 @@
 //! (`fidelity::ONGOING_REEVAL`); chases are (`chase.rs`), and count their
 //! re-evaluations in the same class.
 //!
+//! `Local Player`, each viewer's own, keeps in an entity's re-evaluations
+//! the answer it had at the entity's creation (the simulator's oracle
+//! would otherwise answer anew every tick, which no viewer sees).
+//!
 //! Performance: an entity whose re-evaluated arguments contain nothing
 //! whose work varies with the data (`If-Then-Else`, the array lambdas,
 //! and the array searches that stop at a match) does the same work every
-//! tick, so it is evaluated once and that work reused. Debug builds
-//! evaluate it anyway and check the reuse.
+//! tick, so it is evaluated once and that work reused. One whose every
+//! such choice depends only on constants, variables, its event player,
+//! `Local Player` and the roster (who is in the match, their teams,
+//! slots, heroes and lives) does the same work while none of those has
+//! changed: its work is reused until a variable that re-evaluation read
+//! changes value, or the roster changes. Both are exact. Debug builds
+//! evaluate every entity anyway and check each reuse.
 
 use super::Sim;
-use super::eval::Op;
+use super::eval::{Life, Op};
 use super::value::Value;
 use super::work::{CLASSES, Class, Work};
 use crate::ir::{Expr, ExprId, Program, Src};
-use overrust_catalog::{ActionId, BaseTy, catalog};
+use overrust_catalog::{ActionId, BaseTy, ValueId, catalog};
+use overrust_syntax::FxHashMap;
 use std::sync::OnceLock;
 
 /// A living entity that re-evaluates something.
@@ -65,10 +75,59 @@ pub(crate) struct Entity {
     /// The tick it was made.
     made: u32,
     /// The values and the surcharges one re-evaluation counts, once
-    /// known, when they never change.
+    /// known, when they never change or what they depend on has not; the
+    /// write stamp and the roster key when they were found, and the
+    /// variables that re-evaluation read.
     memo: Option<(u64, Work)>,
+    memo_at: u64,
+    memo_roster: u64,
+    deps: Box<[u32]>,
     /// Whether they never change.
     fixed: bool,
+    /// Otherwise, whether they are a function of the variables read (and,
+    /// if `roster`, of the roster): reused while none has changed.
+    keyed: Option<Keyed>,
+}
+
+/// Of an entity whose re-evaluations depend only on variables: whether on
+/// the roster too.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Keyed {
+    roster: bool,
+}
+
+/// A variable as a key: a global's index, or a player's and an index.
+pub(crate) fn var_key(player: Option<u8>, i: u16) -> u32 {
+    match player {
+        None => u32::from(i),
+        Some(k) => 1 << 31 | u32::from(k) << 16 | u32::from(i),
+    }
+}
+
+/// When each variable last changed value, while entities re-evaluate: a
+/// stamp that grows with every change.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Writes {
+    stamp: u64,
+    at: FxHashMap<u32, u64>,
+}
+
+impl Writes {
+    pub(crate) fn changed(&mut self, key: u32) {
+        self.stamp += 1;
+        self.at.insert(key, self.stamp);
+    }
+
+    /// Whether none of `deps` changed after stamp `at`.
+    fn unchanged(&self, deps: &[u32], at: u64) -> bool {
+        deps.iter().all(|k| self.at.get(k).is_none_or(|&s| s <= at))
+    }
+}
+
+/// `Local Player`.
+pub(crate) fn local_player() -> ValueId {
+    static V: OnceLock<ValueId> = OnceLock::new();
+    *V.get_or_init(|| catalog().must_value("local_player"))
 }
 
 /// By action: the `reevaluation` parameter of an action whose
@@ -139,6 +198,89 @@ fn fixed_count(prog: &Program, ops: &[Op], e: ExprId) -> bool {
     }
 }
 
+/// Whether evaluating `e` does the same work as long as the variables it
+/// adds to `reads` keep their values: every choice it makes (an
+/// `If-Then-Else`'s condition, an array lambda's array and body, an array
+/// search) is a function of constants, variables and its event player.
+fn work_by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
+    match prog.expr(e) {
+        Expr::Value(v, args) => match ops.get(usize::from(v.0)) {
+            Some(Op::IfThenElse) => {
+                args.len() == 3
+                    && by_vars(prog, ops, args[0], reads)
+                    && work_by_vars(prog, ops, args[1], reads)
+                    && work_by_vars(prog, ops, args[2], reads)
+            }
+            Some(
+                Op::Filtered
+                | Op::Mapped
+                | Op::Sorted
+                | Op::ForAll
+                | Op::ForAny
+                | Op::Contains
+                | Op::IndexOf
+                | Op::Remove,
+            ) => args.iter().all(|&a| by_vars(prog, ops, a, reads)),
+            _ => args.iter().all(|&a| work_by_vars(prog, ops, a, reads)),
+        },
+        Expr::Player(p, _) => work_by_vars(prog, ops, *p, reads),
+        _ => true,
+    }
+}
+
+/// Whether the value of `e` is a function of constants, the variables it
+/// adds to `reads`, and its event player (fixed for an entity).
+fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
+    use super::onchange::{Kind, kind};
+    match prog.expr(e) {
+        Expr::Global(_) => true,
+        Expr::Player(p, _) => by_vars(prog, ops, *p, reads),
+        Expr::Value(v, args) => {
+            let Some(&op) = ops.get(usize::from(v.0)) else {
+                return false;
+            };
+            let var =
+                |i: usize| matches!(args.get(i).map(|&a| prog.expr(a)), Some(Expr::VarRef(..)));
+            match op {
+                Op::GlobalVar => var(0),
+                Op::PlayerVar => {
+                    var(1)
+                        && args
+                            .first()
+                            .is_some_and(|&who| by_vars(prog, ops, who, reads))
+                }
+                // Kept from the entity's creation (`Sim::viewer_tick`).
+                Op::Oracle if *v == local_player() => true,
+                // Who is in the match, their teams, slots, heroes and
+                // lives: the roster.
+                Op::Players(Life::Any | Life::Alive | Life::Dead)
+                | Op::CountPlayers(Life::Any | Life::Alive | Life::Dead)
+                | Op::IsAlive
+                | Op::IsDead
+                | Op::TeamOf
+                | Op::SlotOf
+                | Op::HeroOf
+                | Op::InSlot
+                | Op::OnHero
+                | Op::CountOnHero => {
+                    reads.roster = true;
+                    args.iter().all(|&a| by_vars(prog, ops, a, reads))
+                }
+                // Answered by the oracle or the event: not variables.
+                // Answered by where players stand (`Sim::on_objective`).
+                Op::OnObjective => false,
+                Op::Oracle | Op::Role(_) | Op::EventValue(_) => false,
+                _ => {
+                    kind(op, *v) == Kind::Stable
+                        && args.iter().all(|&a| by_vars(prog, ops, a, reads))
+                }
+            }
+        }
+        Expr::Num(_) | Expr::Literal(..) | Expr::Text(_) => true,
+        Expr::VarRef(..) | Expr::SubRef(_) => false,
+    }
+}
+
 impl<const OBS: bool> Sim<'_, OBS>
 where
     Self: super::debug::Hooks,
@@ -168,6 +310,15 @@ where
             return;
         }
         let fixed = exprs.iter().all(|&e| fixed_count(self.prog, self.ops, e));
+        let keyed = (!fixed)
+            .then(|| {
+                let mut k = Keyed::default();
+                exprs
+                    .iter()
+                    .all(|&e| work_by_vars(self.prog, self.ops, e, &mut k))
+                    .then_some(k)
+            })
+            .flatten();
         self.recurring.push(Entity {
             kind: kind as u8,
             handle,
@@ -177,7 +328,11 @@ where
             rule: self.current,
             made: self.tick,
             memo: None,
+            memo_at: 0,
+            memo_roster: 0,
+            deps: Box::default(),
             fixed,
+            keyed,
         });
     }
 
@@ -191,14 +346,32 @@ where
         list.retain(|x| self.live.alive(usize::from(x.kind), x.handle));
         let mut first: Option<Src> = None;
         let tick = self.tick;
+        let roster = self.roster();
         for x in list.iter_mut().filter(|x| x.made < tick) {
-            match x.memo {
+            let valid = x.memo.filter(|_| {
+                x.fixed
+                    || x.keyed.is_some_and(|k| {
+                        (!k.roster || x.memo_roster == roster)
+                            && self.writes.unchanged(&x.deps, x.memo_at)
+                    })
+            });
+            match valid {
                 Some((n, w)) if !cfg!(debug_assertions) => self.count_reused(x.rule, n, w),
                 memo => {
-                    let done = self.reevaluate(&x.exprs, x.ev, x.rule);
+                    if x.keyed.is_some() {
+                        self.traced = Some(Vec::new());
+                    }
+                    let done = self.reevaluate(&x.exprs, x.ev, x.rule, x.made);
                     debug_assert!(memo.is_none_or(|m| m == done), "{memo:?} != {done:?}");
-                    if x.fixed {
+                    if let Some(mut deps) = self.traced.take() {
+                        deps.sort_unstable();
+                        deps.dedup();
+                        x.deps = deps.into();
+                    }
+                    if x.fixed || x.keyed.is_some() {
                         x.memo = Some(done);
+                        x.memo_at = self.writes.stamp;
+                        x.memo_roster = roster;
                     }
                 }
             }
@@ -211,6 +384,20 @@ where
         // Entities made while re-evaluating (none: no action runs here).
         list.append(&mut self.recurring);
         self.recurring = list;
+    }
+
+    /// A key of the roster: who is in the match, and their teams, slots,
+    /// heroes and lives.
+    fn roster(&self) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut mix = |x: u64| h = (h ^ x).wrapping_mul(0x0100_0000_01b3);
+        mix(self.world.len() as u64);
+        for (i, p) in self.world.iter().enumerate() {
+            mix(u64::from(self.is_gone(i)));
+            mix(u64::from(p.team) | u64::from(p.slot) << 8 | u64::from(p.hero) << 16);
+            mix(u64::from(p.alive));
+        }
+        h
     }
 
     /// Counts a re-evaluation's work again without doing it, for `rule`:
@@ -231,7 +418,13 @@ where
     /// `rule`, without a trace: the values as `reevaluation`, surcharges in
     /// their classes; random state restored, no reliance or variable use
     /// recorded, no event values. Returns the values and the surcharges.
-    fn reevaluate(&mut self, exprs: &[ExprId], ev: Option<u8>, rule: usize) -> (u64, Work) {
+    fn reevaluate(
+        &mut self,
+        exprs: &[ExprId],
+        ev: Option<u8>,
+        rule: usize,
+        made: u32,
+    ) -> (u64, Work) {
         let saved = (
             self.rng,
             self.evaluated,
@@ -242,6 +435,7 @@ where
         let data = self.cur_data.take();
         let before = self.cost.work;
         self.reevaluating = true;
+        self.viewer_tick = Some(made);
         self.apart = true;
         self.current = rule;
         for &e in exprs {
@@ -261,6 +455,7 @@ where
             self.current,
         ) = saved;
         self.cur_data = data;
+        self.viewer_tick = None;
         (n, w)
     }
 }

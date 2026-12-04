@@ -39,7 +39,7 @@ pub(crate) struct Deps {
 
 /// How a value's result can change, in the on-change model.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     /// A function of its arguments (and the event's values).
     Stable,
     /// Changes with events the game knows of: deaths, heroes, teams,
@@ -49,7 +49,7 @@ enum Kind {
     Volatile,
 }
 
-fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
+pub(super) fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
     let f = catalog().value(v);
     match op {
         Op::Oracle if f.tags.has(Tags::CONST) || f.tags.has(Tags::CTX) => Kind::Stable,

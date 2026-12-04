@@ -198,7 +198,7 @@ registry! {
         "a player's health came from one 200-point pool, whatever the hero";
     ENTITY_REEVAL = "entity.reevaluation", Assumed,
         "the Workshop names the parts a text, effect or icon re-evaluates, not when or how often; not checked in game (entities.ow rows N1 to N3 ask)",
-        "a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context without the event's values; counted as `reevaluation` work, not as values, and not shown";
+        "a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context without the event's values, `Local Player` as at its creation; counted as `reevaluation` work, not as values, and not shown";
     ONGOING_REEVAL = "entity.ongoing-reevaluation", Assumed,
         "the parts of these options (direction and turn rate, receivers and percent, ...) are not modelled",
         "a `Start ...` action, health pool, `Set Objective Description` or `Create Projectile Effect` with a re-evaluating option ran: what it keeps evaluating was neither evaluated nor counted as work";
