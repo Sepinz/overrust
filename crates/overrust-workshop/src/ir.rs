@@ -111,7 +111,15 @@ impl std::hash::Hash for Expr {
     fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
         std::mem::discriminant(self).hash(h);
         match self {
-            Expr::Num(n) => n.to_bits().hash(h),
+            Expr::Num(n) => {
+                // A whole number's low 32 bits are zero, and the Fx hash's
+                // low bits (the table's bucket) depend on its input's low
+                // bits only: every such number fell in one bucket, so
+                // building a rule of many distinct numbers was quadratic.
+                // Folding the high half in spreads them.
+                let b = n.to_bits();
+                (b ^ (b >> 32)).hash(h)
+            }
             Expr::Value(v, a) => {
                 v.hash(h);
                 a.hash(h)

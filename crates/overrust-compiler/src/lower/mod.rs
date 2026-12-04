@@ -103,6 +103,7 @@ pub struct FnInfo {
 /// Scopes taken by [`Lowerer::take_scopes`].
 pub(crate) struct SavedScopes {
     scopes: Vec<Vec<(Sym, Binding, Option<Span>)>>,
+    scope_names: FxHashMap<Sym, u32>,
     vis_top: Option<u32>,
     vis_saved: Vec<Option<u32>>,
 }
@@ -188,6 +189,9 @@ pub struct Lowerer<'a> {
     pub sm: &'a SourceMap,
     pub diags: &'a mut Diagnostics,
     pub b: Builder,
+    /// Every name some statement assigns or passes to a call
+    /// (`Lowerer::assigned_later`), collected on first use.
+    pub(crate) assigned: std::cell::OnceCell<FxHashMap<Sym, ()>>,
 
     /// Items by the package that declares them and their name.
     pub items: FxHashMap<(u16, Sym), ItemRef>,
@@ -254,6 +258,9 @@ pub struct Lowerer<'a> {
     /// Names in scope, with where each was declared (`None` for names the
     /// compiler introduces).
     scopes: Vec<Vec<(Sym, Binding, Option<Span>)>>,
+    /// How many bindings in `scopes` each name has: a name with none is
+    /// found without scanning them (a long rule's many locals).
+    scope_names: FxHashMap<Sym, u32>,
     /// Name resolutions, when an index was requested (language server).
     pub index: Option<crate::index::Index>,
     /// Output blocks; statements are appended to the last one.
@@ -532,6 +539,7 @@ fn lower_impl(
         sm,
         diags,
         b: Builder::new(),
+        assigned: std::cell::OnceCell::new(),
         items: FxHashMap::default(),
         globals: Vec::new(),
         players: Vec::new(),
@@ -564,6 +572,7 @@ fn lower_impl(
         fn_exit_agg: None,
         locals: Vec::new(),
         scopes: Vec::new(),
+        scope_names: FxHashMap::default(),
         vis: Vec::new(),
         debug_info,
         packed_all,
@@ -1122,7 +1131,11 @@ impl<'a> Lowerer<'a> {
     /// Drops the innermost scope without finalising its locals (a
     /// closure's scope, which holds none).
     pub(crate) fn drop_scope(&mut self) {
-        self.scopes.pop();
+        if let Some(scope) = self.scopes.pop() {
+            for (sym, _, _) in scope {
+                self.unname(sym);
+            }
+        }
         self.vis_top = self.vis_saved.pop().flatten();
     }
 
@@ -1131,6 +1144,7 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn take_scopes(&mut self) -> SavedScopes {
         SavedScopes {
             scopes: std::mem::take(&mut self.scopes),
+            scope_names: std::mem::take(&mut self.scope_names),
             vis_top: self.vis_top.take(),
             vis_saved: std::mem::take(&mut self.vis_saved),
         }
@@ -1138,6 +1152,7 @@ impl<'a> Lowerer<'a> {
 
     pub(crate) fn put_scopes(&mut self, s: SavedScopes) {
         self.scopes = s.scopes;
+        self.scope_names = s.scope_names;
         self.vis_top = s.vis_top;
         self.vis_saved = s.vis_saved;
     }
@@ -1174,6 +1189,7 @@ impl<'a> Lowerer<'a> {
         self.vis_top = self.vis_saved.pop().flatten();
         if let Some(scope) = self.scopes.pop() {
             for (sym, b, span) in scope {
+                self.unname(sym);
                 if let Some(span) = span
                     && !matches!(b, Binding::Lambda { .. })
                     && !self.read_decls.contains(&span)
@@ -1264,6 +1280,7 @@ impl<'a> Lowerer<'a> {
     pub fn bind(&mut self, name: Sym, b: Binding) {
         if let Some(s) = self.scopes.last_mut() {
             s.push((name, b, None));
+            *self.scope_names.entry(name).or_default() += 1;
             self.note_visible(name, b, None);
         }
     }
@@ -1273,6 +1290,7 @@ impl<'a> Lowerer<'a> {
     pub fn bind_at(&mut self, name: Ident, b: Binding, param: bool) {
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.sym, b, Some(name.span)));
+            *self.scope_names.entry(name.sym).or_default() += 1;
             self.note_visible(name.sym, b, Some(name.span));
         }
         if self.index.is_some() {
@@ -1282,12 +1300,25 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// A binding of `sym` left the scopes.
+    fn unname(&mut self, sym: Sym) {
+        if let Some(n) = self.scope_names.get_mut(&sym) {
+            *n -= 1;
+            if *n == 0 {
+                self.scope_names.remove(&sym);
+            }
+        }
+    }
+
     pub fn lookup(&self, name: Sym) -> Option<Binding> {
         self.lookup_decl(name).map(|(b, _)| b)
     }
 
     /// A binding and where it was declared.
     pub fn lookup_decl(&self, name: Sym) -> Option<(Binding, Option<Span>)> {
+        if !self.scope_names.contains_key(&name) {
+            return None;
+        }
         self.scopes
             .iter()
             .rev()
@@ -1470,6 +1501,7 @@ impl<'a> Lowerer<'a> {
         self.lambda_depth = 0;
         self.loop_depth = 0;
         self.scopes.clear();
+        self.scope_names.clear();
         self.vis_top = None;
         self.vis_saved.clear();
         self.flow_frames = vec![Vec::new()];
