@@ -483,6 +483,57 @@ with honest intervals.
   factorial design that varies the classes independently, at fixed
   bursts, with the array operations Phase II's data layout needs (indexed
   reads and writes at depth 1 and 2, append and remove on long arrays).
+* **S7a result (2026-12-04): provisional, refit from published
+  figures.** `verify/load/refit.py` sets the 29 published B - A figures
+  (17 calibration, 12 optimisation with the second sessions) against the
+  simulator's per-tick work of the same pastes
+  (`crates/overrust-cli/tests/load_series.rs`), and fits non-negative
+  prices by weighted least squares, with a parametric bootstrap from the
+  published intervals. Models are compared by leave-one-experiment-out
+  error, not held-out sessions: most experiments have one session.
+  * Conditions counted on-change-strict fit much better than every-tick
+    (per-class chi2 1912 against 7435 on 18 degrees of freedom;
+    leave-one-out error 13.8 against 23.4 standard errors). Under strict
+    counting A18, A19s and O3 have no condition work, and the game shows
+    none.
+  * Per-class prices fit better than generic plus surcharges (chi2 1912
+    against 6330). Even so, chi2 is about 100 per degree of freedom. Either
+    the within-session intervals understate the error (D5), or the classes
+    miss a factor. The bootstrap intervals are too narrow for the same
+    reason.
+  * Per-class prices, on-change-strict, in load units per 1000 per tick:
+    value 4.0, condition check 9.2, condition value 10.5, custom string
+    22, raycast 41, array element 2.3, entity pair 138, call subroutine
+    0.8. Action and start rule fit at 0: P:action's figure (+2.4) is
+    below what its 1000 values alone predict (+4.0).
+  * Largest misfits:
+    * P:condition_value: 31.7 published, 18.5 fitted.
+    * S14: 30.4 published, 39.1 fitted.
+    * S12: +6.9 in game, but no work under strict counting. Its gated
+      conditions read globals that nothing writes, the same as A18,
+      which cost nothing. Either the game re-checks a condition using
+      `Distance Between` or `Vector` (S12's form, not A18's), or something
+      else in S12 is re-checked. Not resolved.
+  * Not work:
+    * O7 (-92 and -109 in game; a few dozen units of work simulated).
+      Re-issuing a bot's state needs a class of its own.
+    * S13 (+4.5 for 4 bots against none) is base load, about 1.1 per
+      bot.
+  * Unpriced:
+    * `reevaluation`: O8's difference is below the floor, and
+      P:reevaluation has not run.
+    * `nearest_walkable`: dropped from the harness.
+  * The series, report and inputs are kept in
+    `C:\OverRust-durable\evidence\s7-refit`. No prices file is
+    written, and `cost --prices` uses nothing from this refit.
+  * Load sitting 2 must separate:
+    * an action from its value;
+    * condition checks from condition values (they move together in
+      A19n, P:condition_check and S14);
+    * S12's condition form from A18's.
+    It must also add a class for bot state re-issues, run
+    P:reevaluation, and repeat sessions to measure the spread between
+    games.
 * **Output:** `overrust load` (planned since v0.4) reports per-tick cost
   with interval, the worst ticks and rules, sustained load, burst risk
   and pressure. `cost --prices` reads the fitted file. W0602 and W0654

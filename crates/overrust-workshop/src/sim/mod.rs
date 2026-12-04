@@ -107,6 +107,10 @@ pub struct Config {
     /// Where the game's schedule is not known: the simulator's choice by
     /// default, an alternative to compare with (`--fidelity strict`).
     pub schedule: Schedule,
+    /// Record the work of every tick by class, with the values of these
+    /// globals at the tick's end (`Outcome::series`); `None`: no record.
+    /// For the load model (S7), which prices work tick by tick.
+    pub series: Option<Vec<String>>,
 }
 
 /// The schedule a run follows where the game's is not measured (S3 of
@@ -158,6 +162,7 @@ impl Default for Config {
             scripted: false,
             bots: false,
             schedule: Schedule::default(),
+            series: None,
         }
     }
 }
@@ -384,6 +389,20 @@ pub struct Outcome {
     /// What the run relied on that is not measured in game
     /// (`fidelity.rs`).
     pub reliance: fidelity::Reliance,
+    /// Each tick's work, when `Config::series` asked for it.
+    pub series: Vec<TickWork>,
+}
+
+/// One tick's work by class (conditions under the every-tick model, as
+/// `Cost::work`) and the globals `Config::series` names, at its end.
+#[derive(Clone, Debug)]
+pub struct TickWork {
+    pub work: Work,
+    /// The tick's condition checks and values under the on-change-strict
+    /// model. Counted only by [`simulate_on_change`]; otherwise every
+    /// check counts, as in `work`.
+    pub strict: CondWork,
+    pub globals: Vec<Value>,
 }
 
 /// Action ids the interpreter dispatches on.
@@ -561,6 +580,10 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     tick_start: (u64, u64, Work),
     /// Surcharge classes by rule.
     rule_classes: Vec<Work>,
+    /// `Config::series`: the globals to record, and the ticks so far.
+    series: Option<(Vec<u16>, Vec<TickWork>)>,
+    /// This tick's condition checks and values under on-change-strict.
+    tick_strict: CondWork,
     /// What the run relied on (`fidelity.rs`).
     ledger: fidelity::Ledger,
     /// Count the work classes and the on-change model (never changes
@@ -829,6 +852,7 @@ where
             sim.tick_values = 0;
             let c = &sim.cost;
             sim.tick_start = (c.condition_checks, c.condition_values, c.work);
+            sim.tick_strict = CondWork::default();
             sim.script.next_delivery();
             sim.world_deaths();
             sim.step_chases();
@@ -991,6 +1015,25 @@ where
         for (p, n) in c.peak.0.iter_mut().zip(t.0) {
             *p = (*p).max(n);
         }
+        if let Some((ids, _)) = &self.series {
+            let globals = ids
+                .iter()
+                .map(|&i| {
+                    if i == u16::MAX {
+                        Value::Null
+                    } else {
+                        self.global(i)
+                    }
+                })
+                .collect();
+            if let Some((_, rows)) = &mut self.series {
+                rows.push(TickWork {
+                    work: t,
+                    strict: self.tick_strict,
+                    globals,
+                });
+            }
+        }
     }
 
     /// Counts `n` occurrences of a surcharge class.
@@ -1065,7 +1108,20 @@ where
             tick_actions: 0,
             tick_values: 0,
             tick_start: (0, 0, Work::default()),
+            tick_strict: CondWork::default(),
             rule_classes: vec![Work::default(); prog.rules.len()],
+            series: cfg.series.as_ref().map(|names| {
+                let ids = names
+                    .iter()
+                    .map(|n| {
+                        prog.global_names
+                            .iter()
+                            .position(|g| g.as_deref() == Some(n.as_str()))
+                            .map_or(u16::MAX, |i| i as u16)
+                    })
+                    .collect();
+                (ids, Vec::with_capacity(cfg.ticks as usize))
+            }),
             account: true,
             ledger: fidelity::Ledger::new(),
             action_classes: work::action_classes(),
@@ -1637,6 +1693,10 @@ where
         } else {
             (true, true)
         };
+        if strict {
+            self.tick_strict.checks += 1;
+            self.tick_strict.values += self.cost.condition_values - before;
+        }
         let made = match self.weigh {
             ConditionModel::EveryTick => true,
             ConditionModel::OnChange => due,
@@ -1961,6 +2021,7 @@ where
             cost: self.cost,
             rules: self.work,
             reliance: self.ledger.reliance(),
+            series: self.series.map(|(_, rows)| rows).unwrap_or_default(),
         }
     }
 

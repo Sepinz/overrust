@@ -1102,6 +1102,7 @@ fn a_cut_by_the_cap_and_by_the_budget_in_one_tick_is_no_difference() {
         r#"rule("r") { event { Ongoing - Global; } actions { Global.a = 1; } }"#,
     ));
     let with = |stop| Outcome {
+        series: Vec::new(),
         stop: Some(stop),
         ..o.clone()
     };
@@ -1229,4 +1230,84 @@ fn in_the_standard_worlds_damage_with_a_source_fires_its_events() {
     assert_eq!(global(&o, "by_two"), "True");
     assert_eq!(global(&o, "dealt"), "1");
     assert_eq!(global(&o, "victim_one"), "True");
+}
+
+#[test]
+fn the_work_series_adds_up_to_the_runs_work() {
+    let src = prog(
+        r#"rule("t") { event { Ongoing - Global; } actions {
+            Global.a += 1;
+            Global.b = Custom String("{0}", Global.a);
+            Wait(0.016, Ignore Condition);
+            Loop;
+        } }"#,
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    let cfg = Config {
+        ticks: 50,
+        series: Some(vec!["a".into(), "nope".into()]),
+        ..Config::default()
+    };
+    let o = simulate(&p, &cfg);
+    assert_eq!(o.series.len(), 50);
+    let mut sum = work::Work::default();
+    for t in &o.series {
+        for (s, n) in sum.0.iter_mut().zip(t.work.0) {
+            *s += n;
+        }
+    }
+    assert_eq!(sum, o.cost.work);
+    // The globals at each tick's end; an unknown name is null.
+    assert_eq!(o.series[0].globals[0].to_string(), "1");
+    assert_eq!(o.series[9].globals[0].to_string(), "10");
+    assert!(matches!(o.series[9].globals[1], Value::Null));
+    // Not asked for: no record.
+    let o = simulate(
+        &p,
+        &Config {
+            ticks: 50,
+            ..Config::default()
+        },
+    );
+    assert!(o.series.is_empty());
+}
+
+#[test]
+fn the_work_series_counts_conditions_under_on_change_strict() {
+    // One condition re-checked every tick (`a` changes), one never (`z` is
+    // never written): the strict counts follow only the first.
+    let src = prog(
+        r#"rule("t") { event { Ongoing - Global; } actions {
+            Global.a += 1;
+            Wait(0.016, Ignore Condition);
+            Loop;
+        } }
+        rule("c") { event { Ongoing - Global; } conditions { Global.a > 1000; } }
+        rule("z") { event { Ongoing - Global; } conditions { Global.z == 5; } }"#,
+    );
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    let cfg = Config {
+        ticks: 50,
+        series: Some(Vec::new()),
+        ..Config::default()
+    };
+    let o = simulate_on_change(&p, &cfg);
+    let strict = o.cost.on_change_strict.expect("counted");
+    let (checks, values) = o.series.iter().fold((0, 0), |(c, v), t| {
+        (c + t.strict.checks, v + t.strict.values)
+    });
+    assert_eq!((checks, values), (strict.checks, strict.values));
+    let every: u64 = o
+        .series
+        .iter()
+        .map(|t| t.work.get(work::Class::ConditionCheck))
+        .sum();
+    assert!(checks < every, "{checks} of {every}");
+    // Without the on-change count every check counts.
+    let o = simulate(&p, &cfg);
+    for t in &o.series {
+        assert_eq!(t.strict.checks, t.work.get(work::Class::ConditionCheck));
+    }
 }

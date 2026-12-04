@@ -23,6 +23,7 @@ sys.path.insert(0, str(HERE))
 import decode  # noqa: E402
 import gen  # noqa: E402
 import probe  # noqa: E402
+import refit  # noqa: E402
 import stats  # noqa: E402
 import wrap  # noqa: E402
 from experiments import session  # noqa: E402
@@ -590,6 +591,52 @@ rule("game")
     def test_decode_wrap_is_strict(self):
         with self.assertRaises(decode.InputError):
             decode.decode_wrap("A | 30 3O 30\n")
+
+
+class Refit(unittest.TestCase):
+    def test_nnls_matches_least_squares_when_the_answer_is_positive(self):
+        x = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+        y = [2.0, 3.0, 5.0]
+        p = refit.nnls(x, y)
+        self.assertAlmostEqual(p[0], 2.0, places=9)
+        self.assertAlmostEqual(p[1], 3.0, places=9)
+
+    def test_nnls_holds_a_price_at_zero_instead_of_going_negative(self):
+        # Unconstrained: p = (3, -1). Non-negative: p1 = 0, p0 fits alone.
+        x = [[1.0, 1.0], [1.0, 0.0]]
+        y = [2.0, 3.0]
+        p = refit.nnls(x, y)
+        self.assertEqual(p[1], 0.0)
+        self.assertAlmostEqual(p[0], 2.5, places=9)
+
+    def test_nnls_survives_a_column_no_row_moves(self):
+        p = refit.nnls([[1.0, 0.0], [2.0, 0.0]], [1.0, 2.0])
+        self.assertAlmostEqual(p[0], 1.0, places=9)
+        self.assertEqual(p[1], 0.0)
+
+    def test_block_means_drop_each_blocks_start_and_split_runs(self):
+        cols = refit.CLASSES
+        head = ["tick", "kind", "gk"] + [c for c in cols if c != "entity_pair"] + [
+            "entity_create", "entity_destroy", "strict_check", "strict_value"]
+        rows = []
+        # A: ticks 0..299 with 1 action, then B: 300..599 with 1 action
+        # until tick 549 and 5 after; then A again at 1000.., 3 actions.
+        for t, kind, act in ([(t, 1, 1) for t in range(300)]
+                             + [(t, 2, 1 if t < 550 else 5) for t in range(300, 600)]
+                             + [(t, 1, 3) for t in range(1000, 1300)]):
+            r = {h: "0" for h in head}
+            r.update(tick=str(t), kind=str(kind), gk=str(kind), action=str(act), strict_check="7")
+            rows.append("\t".join(r[h] for h in head))
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "calibration-T.tsv"
+            path.write_text("\t".join(head) + "\n" + "\n".join(rows) + "\n")
+            m = refit.block_means(path, "every-tick")
+            self.assertEqual([b["action"] for b in m["1"]], [1.0, 3.0])
+            self.assertEqual([b["action"] for b in m["2"]], [5.0])  # only ticks 550..599 kept
+            strict = refit.block_means(path, "on-change-strict")
+            self.assertEqual(strict["1"][0]["condition_check"], 7.0)
+            dw = refit.differences(Path(d), "every-tick")
+            self.assertEqual(dw["T"]["action"], 3.0)  # 5 - (1 + 3) / 2
 
 
 if __name__ == "__main__":
