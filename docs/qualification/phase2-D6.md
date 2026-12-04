@@ -78,6 +78,20 @@ compile (98 before D6). Against OverPy on the same programs:
 
 ## Checks
 
-CHECKS
+At `6627b51`, against `overrust-s7a-merge-fcd6f2e.exe` (the compiler of
+`c414e6a` is that of `612c4b3`):
+
+* `cargo fmt --check`: clean. `cargo clippy --workspace --all-targets
+  --locked -- -D warnings`: 0 (`clippy.txt`).
+* `cargo test --release --workspace --locked`: 872 passed, 0 failed
+  (`test.log`). `cargo +1.88 check`: 0 (`msrv.txt`).
+* `compare.py` (`compare.txt`): the 422 inputs in each of the four modes
+  and the 105 decompiled are identical in output, exit code and findings.
+  On the OverPy corpus the only differences are programs that compile
+  now and did not: Bastion's `src/externalMain.opy` (compile) and
+  `src/devMain.opy` with it (migrate), each with and without the flags.
+  No program's output changed.
+
+Binary: `C:\OverRust-durable\bin\overrust-d6-6627b51.exe`.
 
 Evidence: `C:\OverRust-durable\qual\overpy-d6-2026-12-04\`.
