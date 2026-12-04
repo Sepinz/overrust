@@ -10,13 +10,14 @@
 //! Optional: `OVERRUST_SIMBENCH_TICKS` (default 625, 10 s of game),
 //! `OVERRUST_SIMBENCH_REPS` (default 3; the fastest run is kept),
 //! `OVERRUST_SIMBENCH_CHECK` (a previous output: the test fails if any
-//! fingerprint differs, or if a run is missing from it, so a speedup is
-//! shown to change no outcome),
+//! run's fingerprint or ticks differ, if a run is missing from it, or if
+//! one of its runs is missing here, for the programs and modes run; so a
+//! speedup is shown to change no outcome),
 //! `OVERRUST_SIMBENCH_ONLY` (program names, comma-separated: a subset for
-//! quick comparisons).
+//! quick comparisons), `OVERRUST_SIMBENCH_MODES` (comma-separated, default
+//! `every-tick,on-change`; see [`MODES`]).
 //!
-//! Each row: program, scenario, counting (`every-tick` for `simulate`,
-//! `on-change` for `simulate_on_change`), ticks, how the run ended,
+//! Each row: program, scenario, counting mode, ticks, how the run ended,
 //! actions, values, condition checks, condition values, re-evaluations
 //! (living entities' and chases' values, work of their own) and array
 //! elements visited, the fastest wall time in microseconds, nanoseconds
@@ -24,17 +25,56 @@
 //! values, which `Cost::values` already counts: a program that mostly
 //! re-evaluates entities shows a high figure), and the fingerprint:
 //! FNV-1a 64 of the outcome's `Debug` text (effects, globals, players,
-//! stop and where, cost, rules, reliance). The corpus is read
-//! only, never committed.
+//! stop and where, cost, rules, reliance), followed by the per-tick series
+//! and the profile for the modes that make them (so outputs of the default
+//! modes compare with files written before those were added). The corpus
+//! is read only, never committed.
 
 use overrust_syntax::Diagnostics;
+use overrust_workshop::ir::Program;
 use overrust_workshop::parse_workshop;
+use overrust_workshop::sim::debug::{Observer, observe};
 use overrust_workshop::sim::scenario::SCENARIOS;
-use overrust_workshop::sim::{Class, Outcome, simulate, simulate_on_change};
-use std::collections::BTreeMap;
+use overrust_workshop::sim::{
+    Class, Config, Outcome, profile, simulate, simulate_on_change, simulate_unaccounted,
+};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::time::Instant;
+
+/// A run: the outcome, and the text of anything else it makes (a profile).
+type Run = fn(&Program, &Config) -> (Outcome, String);
+
+struct Quiet;
+impl Observer for Quiet {}
+
+/// The counting modes, by name: `every-tick` ([`simulate`]), `on-change`
+/// ([`simulate_on_change`]), `unaccounted` ([`simulate_unaccounted`]),
+/// `profile` ([`profile`], its profile fingerprinted too), `series`
+/// ([`simulate`] recording each tick's work) and `observed` (the
+/// debugger's simulator, [`observe`], with an observer that never stops).
+const MODES: [(&str, Run); 6] = [
+    ("every-tick", |p, c| (simulate(p, c), String::new())),
+    ("on-change", |p, c| {
+        (simulate_on_change(p, c), String::new())
+    }),
+    ("unaccounted", |p, c| {
+        (simulate_unaccounted(p, c), String::new())
+    }),
+    ("profile", |p, c| {
+        let (o, pr) = profile(p, c);
+        (o, format!("{pr:?}"))
+    }),
+    ("series", |p, c| {
+        let mut c = c.clone();
+        c.series = Some(Vec::new());
+        (simulate(p, &c), String::new())
+    }),
+    ("observed", |p, c| {
+        (observe(p, c, None, &mut Quiet).0, String::new())
+    }),
+];
 
 fn env_num(name: &str, default: u32) -> u32 {
     std::env::var(name)
@@ -65,16 +105,36 @@ fn programs(dir: &PathBuf) -> Vec<PathBuf> {
     out.into_iter().map(|(_, p)| p).collect()
 }
 
-fn checked(path: &str) -> BTreeMap<String, String> {
+/// A previous output: (program, scenario, counting) to (ticks,
+/// fingerprint), for runs that were simulated.
+fn checked(path: &str) -> BTreeMap<String, (String, String)> {
     std::fs::read_to_string(path)
         .unwrap()
         .lines()
         .skip(1)
         .filter_map(|l| {
             let f: Vec<&str> = l.split('\t').collect();
-            Some((f[..3].join("\t"), f.last()?.to_string()))
+            if f.get(4) == Some(&"parse error") {
+                return None;
+            }
+            Some((f[..3].join("\t"), (f[3].to_string(), f.last()?.to_string())))
         })
         .collect()
+}
+
+/// The fingerprint of a run: FNV-1a 64 of its outcome's text.
+fn fingerprint(o: &Outcome, extra: &str) -> String {
+    let mut text = format!(
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+        o.effects, o.globals, o.players, o.stop, o.stopped_at, o.cost, o.rules, o.reliance
+    );
+    if !o.series.is_empty() {
+        let _ = write!(text, "|{:?}", o.series);
+    }
+    if !extra.is_empty() {
+        let _ = write!(text, "|{extra}");
+    }
+    format!("{:016x}", fnv(&text))
 }
 
 #[test]
@@ -92,15 +152,28 @@ fn time_the_simulator_on_a_corpus() {
     let only: Option<Vec<String>> = std::env::var("OVERRUST_SIMBENCH_ONLY")
         .ok()
         .map(|v| v.split(',').map(str::to_string).collect());
+    let names = std::env::var("OVERRUST_SIMBENCH_MODES")
+        .unwrap_or_else(|_| "every-tick,on-change".to_string());
+    let modes: Vec<(&str, Run)> = names
+        .split(',')
+        .map(|n| {
+            *MODES
+                .iter()
+                .find(|m| m.0 == n.trim())
+                .unwrap_or_else(|| panic!("unknown mode {n:?}"))
+        })
+        .collect();
     let mut s = String::from(
         "program\tscenario\tcounting\tticks\tended\tactions\tvalues\tchecks\tcondition_values\treevaluations\tarray_elements\tmicros\tns_per_value\tfingerprint\n",
     );
     let (mut total_ns, mut total_work, mut differ) = (0u128, 0u64, Vec::new());
+    let (mut seen_programs, mut done) = (BTreeSet::new(), BTreeSet::new());
     for path in programs(&dir) {
         let name = path.file_stem().unwrap().to_string_lossy().to_string();
         if only.as_ref().is_some_and(|o| !o.contains(&name)) {
             continue;
         }
+        seen_programs.insert(name.clone());
         let text = std::fs::read_to_string(&path)
             .unwrap()
             .replace("\r\n", "\n");
@@ -112,10 +185,7 @@ fn time_the_simulator_on_a_corpus() {
         }
         for sc in SCENARIOS {
             let cfg = sc.config(ticks);
-            for (counting, run) in [
-                ("every-tick", simulate as fn(&_, &_) -> Outcome),
-                ("on-change", simulate_on_change),
-            ] {
+            for &(counting, run) in &modes {
                 let mut best = u128::MAX;
                 let mut outcome = None;
                 for _ in 0..reps {
@@ -124,24 +194,11 @@ fn time_the_simulator_on_a_corpus() {
                     best = best.min(t.elapsed().as_nanos());
                     outcome = Some(o);
                 }
-                let o = outcome.unwrap();
+                let (o, extra) = outcome.unwrap();
                 let c = o.cost;
                 // `values` includes the condition values.
                 let work = c.actions + c.values;
-                let print = format!(
-                    "{:016x}",
-                    fnv(&format!(
-                        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
-                        o.effects,
-                        o.globals,
-                        o.players,
-                        o.stop,
-                        o.stopped_at,
-                        o.cost,
-                        o.rules,
-                        o.reliance
-                    ))
-                );
+                let print = fingerprint(&o, &extra);
                 let ended = o
                     .stop
                     .as_ref()
@@ -149,11 +206,12 @@ fn time_the_simulator_on_a_corpus() {
                 let key = format!("{name}\t{}\t{counting}", sc.name);
                 if let Some(m) = check.as_ref() {
                     match m.get(&key) {
-                        Some(prev) if *prev == print => {}
+                        Some((t, prev)) if *t == ticks.to_string() && *prev == print => {}
                         Some(_) => differ.push(key.clone()),
                         None => differ.push(format!("{key} (not in the check file)")),
                     }
                 }
+                done.insert(key.clone());
                 total_ns += best;
                 total_work += work;
                 let per = if work > 0 {
@@ -172,6 +230,19 @@ fn time_the_simulator_on_a_corpus() {
                     c.work.get(Class::ArrayElement),
                     best / 1000
                 );
+            }
+        }
+    }
+    // Runs of the check file, for the programs and modes run here, that
+    // this run did not make (a program that no longer parses, say).
+    if let Some(m) = check.as_ref() {
+        for key in m.keys() {
+            let f: Vec<&str> = key.split('\t').collect();
+            if seen_programs.contains(f[0])
+                && modes.iter().any(|m| m.0 == f[2])
+                && !done.contains(key)
+            {
+                differ.push(format!("{key} (not run)"));
             }
         }
     }

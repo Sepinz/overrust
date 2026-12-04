@@ -94,9 +94,10 @@ def groups(rows: list[Row]) -> dict[tuple[str, str], list[Row]]:
 
 
 def compare(rows: list[Row], base: list[Row]) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
-    """Keys whose outcome fingerprint differs, and keys present in only one file."""
-    old = {r.key: r.fingerprint for r in base}
-    new = {r.key: r.fingerprint for r in rows}
+    """Keys whose outcome fingerprint or tick count differs, and keys
+    present in only one file."""
+    old = {r.key: (r.ticks, r.fingerprint) for r in base}
+    new = {r.key: (r.ticks, r.fingerprint) for r in rows}
     differ = sorted(k for k in new.keys() & old.keys() if new[k] != old[k])
     missing = sorted(new.keys() ^ old.keys())
     return differ, missing
