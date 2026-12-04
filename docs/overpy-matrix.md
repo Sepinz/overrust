@@ -121,11 +121,11 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `macro` constants and functions, defaults, keyword arguments | 7 | Supported | | `macro`; `macro defaults and keywords` |
 | Member macros (`macro Player.f(...)` with `self`) | 2 | Supported | | `member macro on variable` |
 | `#!define`, with parameters and `\` continuations | 12 | Supported | Textual, as in OverPy. | `define`; `define multi line`; `define parameter in an f-string`; `define with parameters used bare`; `define given too few arguments` |
-| JavaScript macros (`__script__`) | 2 | Unsupported | OverRust does not run scripts (E0970). | `script macro` |
+| JavaScript macros (`__script__`) | 2 | Partial | Run with `--allow-scripts`, by Node.js 22 or later, with the arguments and helpers OverPy gives (`vect`, `Hero`, ...) and the result read where the macro is used; refused without it (E0970). OverPy runs them in its own interpreter, which refuses some scripts Node.js accepts (a `\n` in a string). | `script macro` |
 | `enum`, auto-incremented members | 10 | Supported | | `enum` |
 | `len(Enum)`, `Enum.toArray()` | 0 | Supported | | `enum length and values` |
 | Extending a built-in enum (`enum Team:`) | 0 | Supported | Its own members stay. | `extending a built-in enum` |
-| `#!postCompileHook` | 3 | Unsupported | It runs JavaScript over OverPy's output (E0973). | `post-compile hook` |
+| `#!postCompileHook` | 3 | Partial | Run over the output with `--allow-hooks`, by Node.js 22 or later; refused without it (E0973). The hook sees OverRust's output, which is not OverPy's text: a hook that edits particular text may find other text. | `post-compile hook` |
 | `#!rulePrefix` | 1 | Supported | | `rule prefix` |
 | `#!rulePrefixTemplate` | 1 | Supported | Evaluated when the program is compiled, with OverPy's variables (`$rule`, `$prefix`, `$file`, `$path`, each also `…Upper`, `…Lower`, `…Title`, and `$isDelimiter`) and the constant expressions OverPy evaluates there (E0980 otherwise). One per program (E0979). Without it, a rule without a name or a `@Delimiter` rule takes no prefix, as in OverPy. | `rule prefix template` |
 

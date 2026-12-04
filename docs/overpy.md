@@ -31,7 +31,35 @@ the differential tests in `bench/` (through `bench/opy_eval.js`), to
 produce the reference output that OverRust's result is compared with.
 The two places where OverPy runs JavaScript, `__script__` and
 `#!postCompileHook`, are refused with an error (E0970, E0973) rather than
-skipped.
+skipped, unless they are allowed (see below).
+
+### Scripts and post-compile hooks
+
+`--allow-scripts` runs a program's `__script__` macros, and
+`--allow-hooks` its `#!postCompileHook`, with Node.js 22 or later (`node`
+on the path, or the program `OVERRUST_NODE` names). They behave as in
+OverPy 9.7, as observed:
+
+* A macro's script is found from the folder of the file that defines the
+  macro; a hook's from the main file's folder, wherever the directive is.
+* A macro's arguments are given to the script as written, evaluated as
+  JavaScript (defines in them are not expanded). The script also sees
+  `vect(x, y, z)` and the tables `Hero`, `Gamemode`, `Color`, `Team` and
+  `Button` OverPy gives it. A hook sees `content`, the compiled text.
+* A script ends with an expression that must be a string. A macro's
+  result is read where the macro is used, as source: it can define
+  macros, write rules or several statements, or values in an array.
+* A script runs in a new context each time and is stopped after 30
+  seconds (`OVERRUST_SCRIPT_TIMEOUT_MS`). Node.js runs with its
+  permission model: a script cannot read or write files or start
+  programs. It can reach the network, which OverPy's interpreter cannot.
+  Allow scripts only for programs you trust.
+* `migrate --allow-scripts` writes each macro's result into the migrated
+  program. A hook edits Workshop text, so `migrate` refuses it.
+
+A hook was written for OverPy's output and sees OverRust's, which is not
+the same text: a replacement of particular text may find something else
+or nothing. Check the output of a program with a hook.
 
 The pipeline is: lexer → token preprocessor (`#!include`, `#!define`) →
 parser → lowering to the Workshop IR. From the IR onwards, an OverPy
@@ -235,10 +263,10 @@ error, with the reason.
 
 | Feature | Why |
 |---|---|
-| `__script__("file.js")` | It runs JavaScript during compilation. OverRust does not run scripts (E0970). To work around it, generate the output once with OverPy and include it. |
+| `__script__("file.js")` without `--allow-scripts` | It runs JavaScript during compilation (E0970). Allow it (see [Scripts and post-compile hooks](#scripts-and-post-compile-hooks)), or generate its output once and include it. |
 | Two `else:` blocks after one `if` | This form comes from decompiled code that jumps into the middle of a block. OverRust's IR has no such form. |
 | `#!translations`, `_("...")`, `_("context", "...")`, `t"..."` | Written in one language (W0915): the source's, or with `--translation FILE.po` (OverPy keeps them as `<main>.<lang>.po`) the table's, when `#!translations` lists it. OverPy shows each player their own language. `_` of a run-time value and `#!translateWithPlayerVar` are refused (E0973); so is a translated string without `#!translations`, as OverPy refuses it. |
-| `#!postCompileHook` | It runs JavaScript over OverPy's output (E0973). |
+| `#!postCompileHook` without `--allow-hooks` | It runs JavaScript over the output (E0973). |
 | `Texture.NAME` | OverPy writes a `<TX...>` tag from its own table of ids, which OverRust does not have (E0949). Write the tag in a string with `#!setupTags`, e.g. `"<TXC00000000020AF8>"`. |
 | `Gamemode.__removed_from_ow2__` and the other `__removed_from_ow2__` constants | OverPy writes `Game Mode(  removed from ow2  )`, which is not a Workshop constant. |
 | Names made by `__script__` | They exist only when the script runs (see `__script__`). |

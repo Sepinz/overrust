@@ -9,7 +9,8 @@
 //! substitution, up to a fixed depth (a define that uses itself is an
 //! error, not a hang).
 
-use super::lex::{K, Mode, Tok, lex};
+use super::lex::{K, Mode, Tok, lex, lex_pasted};
+use super::script::{Scripting, Scripts, source_text};
 use overrust_syntax::{Diagnostic, Diagnostics, FxHashMap, SourceMap, Span};
 use std::path::{Path, PathBuf};
 
@@ -67,6 +68,11 @@ pub struct Options {
     /// `#!debugElementCount`: the output says what each rule, condition
     /// and action costs.
     pub debug_element_count: bool,
+    /// `#!postCompileHook "file"`, when hooks are allowed: the file (from
+    /// the main file's folder) and the directive.
+    pub post_compile_hook: Option<(PathBuf, Span)>,
+    /// `__script__` macros are run (a runner was given).
+    pub scripts: bool,
 }
 
 pub struct Output {
@@ -81,6 +87,9 @@ const MAX_EXPANSIONS: u32 = 2_000_000;
 /// How many tokens the expanded defines may copy in all: a define whose
 /// argument is used twice doubles its text at each level of nesting.
 const MAX_COPIED: usize = 20_000_000;
+/// How many `__script__` macros one program may run (each starts a
+/// script); the corpus's largest runs about a hundred.
+const MAX_SCRIPT_RUNS: u32 = 10_000;
 
 /// Directives that change only how OverPy writes its output (its
 /// optimiser, element count, rule and variable naming, warnings, where
@@ -115,22 +124,23 @@ const OUTPUT_ONLY: &[&str] = &[
 
 /// Directives that change what the program does and that OverRust cannot
 /// honour: compiling without them would silently change the program.
-const UNSUPPORTED: &[(&str, &str)] = &[
-    (
-        "postCompileHook",
-        "it runs a JavaScript file over OverPy's output, and OverRust does not run scripts",
-    ),
-    (
-        "translateWithPlayerVar",
-        "OverRust writes translated strings in one language and does not yet \
+const UNSUPPORTED: &[(&str, &str)] = &[(
+    "translateWithPlayerVar",
+    "OverRust writes translated strings in one language and does not yet \
          choose one per player",
-    ),
-];
+)];
 
-struct Pre<'a, 'l> {
+struct Pre<'a, 'l, 's> {
     sm: &'a mut SourceMap,
     load: &'a mut Loader<'l>,
     diags: &'a mut Diagnostics,
+    /// Runs `__script__` macros (`None`: they are left for the lowerer to
+    /// refuse).
+    scripts: Option<&'s mut (dyn Scripts + 's)>,
+    /// `#!postCompileHook` is accepted.
+    hooks: bool,
+    /// `__script__` macros run so far.
+    script_runs: u32,
     root_dir: PathBuf,
     defines: FxHashMap<Box<str>, Define>,
     members: FxHashMap<Box<str>, Define>,
@@ -189,17 +199,36 @@ pub fn preprocess(
     load: &mut Loader<'_>,
     diags: &mut Diagnostics,
 ) -> Output {
+    preprocess_with(sm, path, base, text, load, Scripting::default(), diags)
+}
+
+/// [`preprocess`], running `__script__` macros and accepting
+/// `#!postCompileHook` as `scripting` allows.
+pub fn preprocess_with(
+    sm: &mut SourceMap,
+    path: &Path,
+    base: u32,
+    text: &str,
+    load: &mut Loader<'_>,
+    scripting: Scripting<'_>,
+    diags: &mut Diagnostics,
+) -> Output {
     let root_dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let scripts_on = scripting.scripts.is_some();
     let mut p = Pre {
         sm,
         load,
         diags,
+        scripts: scripting.scripts,
+        hooks: scripting.hooks,
+        script_runs: 0,
         root_dir: root_dir.clone(),
         defines: FxHashMap::default(),
         members: FxHashMap::default(),
         out: Vec::new(),
         options: Options {
             root_dir,
+            scripts: scripts_on,
             ..Options::default()
         },
         stack: vec![path.to_path_buf()],
@@ -231,12 +260,17 @@ pub(super) fn string_arg(rest: &str) -> Option<String> {
     Some(r[1..end].to_string())
 }
 
-impl Pre<'_, '_> {
+impl Pre<'_, '_, '_> {
     fn error(&mut self, code: &'static str, msg: impl Into<String>, span: Span) {
         self.diags.push(Diagnostic::error(code, msg, span));
     }
 
     fn file(&mut self, toks: Vec<Tok>) {
+        self.tokens(&toks, 0);
+    }
+
+    /// Reads `toks` (a file's, or a script's result) at `depth`.
+    fn tokens(&mut self, toks: &[Tok], depth: u32) {
         let mut i = 0;
         while i < toks.len() {
             let t = &toks[i];
@@ -252,7 +286,7 @@ impl Pre<'_, '_> {
                     self.directive(&name, &rest, rest_lo, span);
                     i += 1;
                 }
-                _ => i = self.expand_at(&toks, i, 0),
+                _ => i = self.expand_at(toks, i, depth),
             }
         }
     }
@@ -347,8 +381,15 @@ impl Pre<'_, '_> {
             return i + 1;
         }
         let mut next = i + 1;
+        let script = script_of(&def.body).filter(|_| self.scripts.is_some());
         let body = match &def.params {
-            None => def.body.clone(),
+            None => {
+                if let Some((file, file_span)) = script {
+                    self.run_script(n, t.span, &file, file_span, &[], &[], depth);
+                    return next;
+                }
+                def.body.clone()
+            }
             Some(params) => {
                 if !matches!(toks.get(next).map(|t| &t.k), Some(K::Op("("))) {
                     // OverPy 9.7 silently drops the statement (observed);
@@ -382,6 +423,17 @@ impl Pre<'_, '_> {
                         k: K::Num(0.0),
                         span: t.span,
                     });
+                    return next;
+                }
+                if let Some((file, file_span)) = script {
+                    let end = toks[next - 1].span;
+                    let one_file = self.sm.lookup(end.lo) == self.sm.lookup(t.span.lo);
+                    let use_span = if one_file && end.hi >= t.span.lo {
+                        t.span.to(end)
+                    } else {
+                        t.span
+                    };
+                    self.run_script(n, use_span, &file, file_span, params, &args, depth);
                     return next;
                 }
                 substitute(&def.body, params, &args, self.diags)
@@ -426,8 +478,182 @@ impl Pre<'_, '_> {
         out.into()
     }
 
+    /// Runs the script `file` of the macro `name` (used at `use_span`,
+    /// with `args`) and reads its result where the macro is used, as
+    /// OverPy pastes it there (observed: it can define macros and write
+    /// rules or several statements).
+    #[allow(clippy::too_many_arguments)]
+    fn run_script(
+        &mut self,
+        name: &str,
+        use_span: Span,
+        file: &str,
+        file_span: Span,
+        params: &[Box<str>],
+        args: &[Vec<Tok>],
+        depth: u32,
+    ) {
+        if self.script_runs >= MAX_SCRIPT_RUNS {
+            return;
+        }
+        self.script_runs += 1;
+        if self.script_runs == MAX_SCRIPT_RUNS {
+            self.error(
+                "E0910",
+                format!("`{name}`: the program runs more than {MAX_SCRIPT_RUNS} scripts"),
+                use_span,
+            );
+            return;
+        }
+        // Observed: from the folder of the file the macro is defined in.
+        let dir = self
+            .sm
+            .lookup(file_span.lo)
+            .map(|f| PathBuf::from(&self.sm.file(f).name))
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .unwrap_or_default();
+        let path = normal(&dir.join(file));
+        let code = match self.load.read(&path) {
+            Ok(c) => c,
+            Err(e) => {
+                self.diags.push(
+                    Diagnostic::error(
+                        "E0981",
+                        format!("`{name}`: cannot read its script `{file}`: {e}"),
+                        use_span,
+                    )
+                    .with_secondary(file_span, "the script"),
+                );
+                self.placeholder(use_span);
+                return;
+            }
+        };
+        let vars: Vec<(Box<str>, String)> = params
+            .iter()
+            .cloned()
+            .zip(args.iter().map(|a| source_text(self.sm, a)))
+            .collect();
+        let Some(scripts) = self.scripts.as_deref_mut() else {
+            return;
+        };
+        let text = match scripts.macro_result(&path, &code, &vars) {
+            Ok(t) => t,
+            Err(e) => {
+                self.diags.push(
+                    Diagnostic::error(
+                        "E0981",
+                        format!("`{name}`: its script `{file}` failed: {e}"),
+                        use_span,
+                    )
+                    .with_secondary(file_span, "the script"),
+                );
+                self.placeholder(use_span);
+                return;
+            }
+        };
+        let width = self.indent_at(use_span.lo);
+        let depth_in = self.open_brackets();
+        let id = self.sm.add(
+            format!("{} (result of `{name}`)", path.display()),
+            text.clone(),
+        );
+        let base = self.sm.file(id).base;
+        let mut toks = lex_pasted(&text, base, width, depth_in, self.diags);
+        toks.pop(); // Eof
+        // The line it is pasted in ends it.
+        if matches!(toks.last().map(|t| &t.k), Some(K::Newline)) {
+            toks.pop();
+        }
+        self.tokens(&toks, depth + 1);
+    }
+
+    /// Stands for a macro whose script failed, so that the use reports
+    /// nothing more: a value in an expression, nothing as a statement.
+    fn placeholder(&mut self, span: Span) {
+        let statement = matches!(
+            self.out.last().map(|t| &t.k),
+            None | Some(K::Newline | K::Indent | K::Dedent)
+        );
+        if !statement {
+            self.out.push(Tok {
+                k: K::Num(0.0),
+                span,
+            });
+        }
+    }
+
+    /// How many brackets are open where the output ends: those since its
+    /// last line end, as the lexer writes line ends only outside them.
+    fn open_brackets(&self) -> u32 {
+        let mut depth = 0i64;
+        for t in self.out.iter().rev() {
+            match &t.k {
+                K::Newline | K::Indent | K::Dedent => break,
+                K::Op("(" | "[" | "{") => depth += 1,
+                K::Op(")" | "]" | "}") => depth -= 1,
+                _ => {}
+            }
+        }
+        u32::try_from(depth.max(0)).unwrap_or(0)
+    }
+
+    /// The indentation of the line holding `pos` (a tab is 4, as the
+    /// lexer counts it).
+    fn indent_at(&self, pos: u32) -> usize {
+        let Some(id) = self.sm.lookup(pos) else {
+            return 0;
+        };
+        let f = self.sm.file(id);
+        let (line, _) = f.line_col(pos - f.base);
+        f.line_text(line)
+            .chars()
+            .take_while(|c| matches!(c, ' ' | '\t'))
+            .map(|c| if c == '\t' { 4 } else { 1 })
+            .sum()
+    }
+
+    /// `#!postCompileHook "file"`: kept for the caller to run when hooks
+    /// are allowed.
+    fn post_compile_hook(&mut self, rest: &str, span: Span) {
+        if !self.hooks {
+            self.diags.push(
+                Diagnostic::error(
+                    "E0973",
+                    "`#!postCompileHook` runs a JavaScript file over the output, and hooks are not allowed",
+                    span,
+                )
+                .with_help("compile with `--allow-hooks` to run it with Node.js"),
+            );
+            return;
+        }
+        let Some(rel) = string_arg(rest) else {
+            self.error(
+                "E0982",
+                "`#!postCompileHook` needs a file name in quotes",
+                span,
+            );
+            return;
+        };
+        if let Some((_, first)) = &self.options.post_compile_hook {
+            let first = *first;
+            self.diags.push(
+                Diagnostic::error(
+                    "E0982",
+                    "a program has one `#!postCompileHook`, as in OverPy",
+                    span,
+                )
+                .with_secondary(first, "the first"),
+            );
+            return;
+        }
+        // Observed: from the main file's folder, wherever the directive is.
+        let path = normal(&self.root_dir.join(rel));
+        self.options.post_compile_hook = Some((path, span));
+    }
+
     fn directive(&mut self, name: &str, rest: &str, rest_lo: u32, span: Span) {
         match name {
+            "postCompileHook" => self.post_compile_hook(rest, span),
             "include" => self.include(rest, span),
             "define" | "defineMember" => self.define(name == "defineMember", rest, rest_lo, span),
             "extension" => {
@@ -662,6 +888,23 @@ impl Pre<'_, '_> {
     }
 }
 
+/// `__script__("file")` as the whole body of a define: the file and the
+/// span of its name.
+fn script_of(body: &[Tok]) -> Option<(String, Span)> {
+    match body {
+        [
+            Tok { k: K::Name(n), .. },
+            Tok { k: K::Op("("), .. },
+            Tok {
+                k: K::Str { prefix, text, .. },
+                span,
+            },
+            Tok { k: K::Op(")"), .. },
+        ] if &**n == "__script__" && prefix.is_empty() => Some((text.to_string(), *span)),
+        _ => None,
+    }
+}
+
 /// Splits `(a, b(c, d), e)` starting at the `(` at `open` into argument
 /// token lists; returns them and the index after the `)`.
 fn split_args(toks: &[Tok], open: usize) -> (Vec<Vec<Tok>>, usize) {
@@ -818,6 +1061,18 @@ mod tests {
         assert_eq!(s, "y = 2 ; x = 1 ; $");
         assert_eq!(d.error_count(), 0);
         assert_eq!(d.list.iter().filter(|x| x.code == "W0907").count(), 2);
+    }
+
+    #[test]
+    fn a_directive_inside_brackets_is_read() {
+        // Observed: OverPy defines `K` here (OverRust read the line as a
+        // comment before).
+        let (s, d) = run(&[(
+            "main.opy",
+            "x = [\n    1,\n    #!define K 7\n    K\n]\ny = K\n",
+        )]);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert_eq!(s, "x = [ 1 , 7 ] ; y = 7 ; $");
     }
 
     #[test]

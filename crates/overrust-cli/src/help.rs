@@ -67,6 +67,10 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
                           strings) with a gettext table (.po)
     --portable            Output other Workshop tools also read (every
                           `End` written, no `^=`); a few more elements
+    --allow-scripts       Run an OverPy program's `__script__` macros
+                          (JavaScript, with Node.js 22 or later)
+    --allow-hooks         Run an OverPy program's `#!postCompileHook`
+                          over the output (JavaScript, with Node.js)
     --no-analysis         Skip the static analysis (W06xx findings)
     --experimental <LIST> Enable optimisations that rely on game behaviour
                           not yet verified in game (comma-separated, or
@@ -354,6 +358,8 @@ builds an OverPy project directly, without migrating.
 
 OPTIONS:
     -o, --output <FILE>   Write the source to FILE (default: stdout)
+    --allow-scripts       Run the program's `__script__` macros (with
+                          Node.js 22 or later) and write their results
 ";
 
 const COMPARE: &str = "\

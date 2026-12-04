@@ -236,6 +236,14 @@ and checks of the language detection.
    command the user names (no JavaScript engine in the binary).
    `__script__` likewise runs only with `--allow-scripts`, through a
    `node` the user has. Without the flag, both are refused as now.
+
+   _Status (2026-12-04):_ done, matched against OverPy 9.7 as a black
+   box ([qualification](../qualification/phase2-D3.md)). Both run with
+   Node.js 22 or later under its permission model, `__script__` with
+   `--allow-scripts` and hooks with `--allow-hooks`. No hook is accepted
+   without the flag: whether a hook only reformats cannot be known without
+   running it. A `#!define` inside brackets is now read as OverPy reads
+   it, not as a comment.
 4. `compressed` with our own encoding; string-width functions from a
    width table measured in game.
 5. `#!rulePrefixTemplate`, `#!debugElementCount`, `@NewPage`; `migrate`

@@ -93,6 +93,8 @@ pub(crate) enum Parsed {
     Migrate {
         input: PathBuf,
         output: Option<PathBuf>,
+        /// `--allow-scripts`: `__script__` macros run (with Node.js).
+        scripts: bool,
     },
     Compare {
         a: PathBuf,
@@ -127,6 +129,7 @@ fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<
     let mut input = None;
     let mut output = None;
     let mut languages = Vec::new();
+    let mut scripts = false;
     let mut it = argv;
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -142,6 +145,7 @@ fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<
                     .ok_or("`--workshop-language` needs a language code or a table file")?;
                 languages.push(workshop_language(&v)?);
             }
+            "--allow-scripts" if migrate => scripts = true,
             s if s.starts_with('-') && s.len() > 1 => {
                 return Err(format!("unknown `{cmd}` option `{s}`"));
             }
@@ -151,7 +155,11 @@ fn parse_decompile(argv: impl Iterator<Item = String>, migrate: bool) -> Result<
     }
     if migrate {
         let input = input.ok_or("`migrate` needs an OverPy file")?;
-        return Ok(Parsed::Migrate { input, output });
+        return Ok(Parsed::Migrate {
+            input,
+            output,
+            scripts,
+        });
     }
     let input = input.ok_or("`decompile` needs a file (or `-` for stdin)")?;
     Ok(Parsed::Decompile {
@@ -521,6 +529,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
                 opts.portable = true;
                 opts.emit.portable = true;
             }
+            "--allow-scripts" => opts.allow_scripts = true,
+            "--allow-hooks" => opts.allow_hooks = true,
             "-q" | "--quiet" => quiet = true,
             "--color" => {
                 color = match it.next().as_deref() {
