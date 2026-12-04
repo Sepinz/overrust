@@ -9,7 +9,9 @@ variables
 		5: hot
 		6: long_dot
 		7: fx
-		8: gone
+		8: untyped
+		9: _tmp0
+		10: gone
 }
 
 rule("r")
@@ -35,6 +37,13 @@ rule("r")
 		Global.heal = Last Healing Modification ID;
 		Stop Damage Over Time(Global.dot);
 		Stop Heal Over Time(Global.hot);
+		Global._tmp0 = Global.hot;
+		Stop Damage Over Time(Global.long_dot);
+		Stop Heal Over Time(Global._tmp0);
+		Global.untyped = Last Created Health Pool;
+		Remove Health Pool From Player(Global.untyped);
+		Global.fx = Array(Last Created Entity);
+		Destroy Effect(First Of(Global.fx));
 		Stop Damage Modification(Global.dmg);
 		Stop Healing Modification(Global.heal);
 		Remove Health Pool From Player(Global.pool);

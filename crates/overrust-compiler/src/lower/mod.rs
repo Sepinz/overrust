@@ -740,8 +740,25 @@ impl<'a> Lowerer<'a> {
                     return Type::of(Base::Struct(si));
                 }
                 let cands = [
-                    "Any", "Number", "Bool", "String", "Vector", "Player", "Team", "Hero",
-                    "Button", "Color", "Map", "GameMode",
+                    "Any",
+                    "Number",
+                    "Bool",
+                    "String",
+                    "Vector",
+                    "Player",
+                    "Team",
+                    "Hero",
+                    "Button",
+                    "Color",
+                    "Map",
+                    "GameMode",
+                    "EntityId",
+                    "TextId",
+                    "DamageModId",
+                    "HealModId",
+                    "DamageOverTimeId",
+                    "HealOverTimeId",
+                    "HealthPoolId",
                 ];
                 let s = suggest(&n, cands);
                 let d = self.err("E0301", format!("unknown type `{n}`"), id.span);

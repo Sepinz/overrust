@@ -2,6 +2,9 @@
 global pool: HealthPoolId;
 global dot: DotId;
 global hot: HotId;
+global zero = 0;
+global pools: [HealthPoolId];
+global effects: [EntityId];
 rule "r" {
     remove_health_pool_from_player(last_created_entity());
     remove_health_pool_from_player(3);
@@ -11,4 +14,10 @@ rule "r" {
     let same = pool == last_created_entity();
     let n = pool + 1;
     destroy_effect(last_created_health_pool());
+    zero = last_created_health_pool();
+    let none = last_created_health_pool() == 0;
+    pools = effects;
+    stop_damage_modification(last_healing_modification_id());
+    stop_healing_modification(last_damage_modification_id());
+    let t: HealthPoolid = null;
 }

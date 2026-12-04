@@ -63,7 +63,7 @@ strongly preferred: they come from the in-game editor's defaults.
 | `Players` | a player or an array of players |
 | `Team`, `Hero`, `Button`, `Color`, `Map`, `GameMode` | typed values produced by e.g. `Team(Team 1)`, `Hero(Ana)`, `Color(White)`, or computed values |
 | `Array<T>` | array of T |
-| `EntityId`, `TextId`, `DamageModId`, `HealModId`, `HealOverTimeId`, `DamageOverTimeId`, `HealthPoolId` | handles returned by `Last Created Entity` etc. Use `Any` if unsure. |
+| `EntityId`, `TextId`, `DamageModId`, `HealModId`, `HealOverTimeId`, `DamageOverTimeId`, `HealthPoolId` | handles returned by `Last Created Entity` etc. Use `Any` if unsure, at the cost of the check. |
 | `@EnumName` | a **bare enum literal** written directly in the argument (e.g. `Ignore Condition`, `Visible To and String`, `Left`). `EnumName` must be declared with `enum`. |
 | `Var` | a variable reference written bare (e.g. `A` in `Set Global Variable(A, 1)`) |
 
