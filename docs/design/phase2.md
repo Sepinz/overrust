@@ -252,7 +252,7 @@ and checks of the language detection.
    `Mapped Array` do with values they were not made for (a number for
    an array, `Empty Array` for a text, a text for an array), and what
    `Input Binding String` gives. Row 2k of the sitting
-   (`verify/render.ow`, V1 to V20) shows each of these; a design of our
+   (`verify/render.ow`, V1 to V22) shows each of these; a design of our
    own may need fewer of them. Until then they stay refused (E0971); the
    only corpus program that uses them is OverPy's own
    `tests/translations.opy`, which is refused for C4 translations too.
