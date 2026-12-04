@@ -22,8 +22,9 @@ struct Zone {
 
 global zones: Array<Zone> = [];
 global picked: Array<Zone> = [];
+global seen: Number = 0;
 
-const EXPECTED: Number = 33;
+const EXPECTED: Number = 47;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -117,6 +118,37 @@ rule "Chains" {
     let none_random = nothing.filter(|z| z.radius > 0).random();
     check(none_random.center.x == 0 && none_random.radius == 0, "random of an empty selection");
     check(picked.filter(|z| z.owner == 9).last().radius == 0, "last of an empty array of structs");
+}
+
+rule "Picks" {
+    wait(0.5);
+    // find, min_by and max_by (the keys differ, so ties do not matter).
+    let f = zones.find(|z| z.radius < three && z.owner == one);
+    check(f.center.x == 3 && f.center.y == 9 && f.radius == 2, "find gives the whole element");
+    check(zones.find(|z| z.owner == two).center.x == 2, "find gives the first match");
+    let lost = zones.find(|z| z.owner == 9);
+    check(lost.center.x == 0 && lost.radius == 0 && lost.owner == 0, "find of nothing reads 0");
+    let small = zones.min_by(|z| z.radius);
+    check(small.center.x == 2 && small.center.y == 5 && small.owner == 2, "min_by");
+    let big = zones.max_by(|z| z.radius);
+    check(big.center.x == 4 && big.radius == 5 && big.owner == 3, "max_by");
+    let mine = zones.filter(|z| z.owner == one);
+    check(mine.max_by(|z| z.center.y).radius == 2, "max_by of a selection");
+    check(mine.find(|z| z.radius == three).center.x == 1, "find in a selection");
+    check(picked.filter(|z| z.owner == 9).min_by(|z| z.radius).owner == 0, "min_by of an empty selection reads 0");
+    // On plain arrays.
+    let radii = zones.map(|z| z.radius);
+    check(radii.find(|r| r < three) == 1, "find on numbers");
+    check(radii.min_by(|r| r) == 1 && radii.max_by(|r| r) == 5, "min_by and max_by on numbers");
+    check(radii.max_by(|r| 0 - r) == 1, "max_by with a key");
+    // Inside another closure, and in a rule condition.
+    check(radii.any(|r| zones.max_by(|z| z.radius).radius == r), "max_by inside a closure");
+    check(radii.filter(|r| r == zones.find(|z| z.owner == two).radius).len() == 1, "find inside a closure");
+    check(seen == 1, "find and max_by in a rule condition");
+}
+
+rule "Pick condition" when zones.find(|z| z.owner == 3).radius == 5 && zones.max_by(|z| z.center.y).owner == one {
+    seen += 1;
 }
 
 rule "Report" {

@@ -358,6 +358,9 @@ impl<'a> Lowerer<'a> {
             )?;
             return Some(self.scalar(v, span));
         }
+        if matches!(m.as_str(), "find" | "min_by" | "max_by") {
+            return self.pick_method(recv, &m, args, span, method.span, stmt);
+        }
         let alias = METHOD_ALIASES
             .iter()
             .find(|(a, _)| *a == m)
@@ -408,6 +411,40 @@ impl<'a> Lowerer<'a> {
             d.help.push(format!("did you mean `.{s}()`?"));
         }
         None
+    }
+
+    /// `a.find(|x| ..)`, `a.min_by(|x| ..)` and `a.max_by(|x| ..)` on a
+    /// plain array: `First Of(Filtered Array(a, ..))`, and `First Of` or
+    /// `Last Of` of `Sorted Array(a, ..)`. On an empty array, or when
+    /// nothing matches, they give what `First Of` of an empty array gives,
+    /// `x[0]` of it (check A4), as `first()` does. Which of several
+    /// elements with the least or greatest key is given depends on how the
+    /// game orders ties, which is not checked.
+    fn pick_method(
+        &mut self,
+        recv: AstExpr,
+        m: &str,
+        args: &[Arg],
+        span: Span,
+        name_span: Span,
+        stmt: bool,
+    ) -> Option<(ExprId, Type)> {
+        // The catalog would fill a missing condition with its default.
+        if args.len() != 1 {
+            self.err("E0463", format!("`.{m}()` takes 1 argument"), span);
+            return None;
+        }
+        let (by, of) = match m {
+            "find" => ("filtered_array", self.sp.first_of),
+            "min_by" => ("sorted_array", self.sp.first_of),
+            _ => ("sorted_array", self.sp.last_of),
+        };
+        let callee = Callee::Value(self.cat.value_by_ident(by)?);
+        let expected =
+            Type::from_catalog(self.cat.value(self.cat.value_by_ident(by)?).params[0].ty);
+        let r = self.expr(recv, Some(expected));
+        let (sel, t) = self.catalog_call(callee, Some(r), args, span, name_span, stmt)?;
+        Some((self.b.value(of, &[sel]), t.elem()))
     }
 
     /// `recv.method(args)` where it may produce a struct: a method of the

@@ -63,4 +63,7 @@ Closures take the element and, optionally, its index: `zones.filter(|z, i| i >= 
 * In-game check. The evidence above is the simulator's. The compiled
   composition (index arrays read through `Current Array Element` inside
   `Mapped Array`) is new, so it gets a row in the next in-game sitting.
-* `find`, `min_by` and `max_by` need `Option` (package B).
+* `find`, `min_by` and `max_by` need `Option` (package B). _Superseded
+  2026-12-04:_ they are done without `Option`, giving what `first()`
+  gives when there is no element; see
+  [phase2-A4-picks.md](phase2-A4-picks.md).

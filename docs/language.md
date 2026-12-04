@@ -139,6 +139,13 @@ counter, and it keeps its last value after the loop.
   `players.filter(|p| p.is_alive())`, `.map`, `.sorted`, `.all`, `.any`,
   `.first()`, `.last()`, `.random()` and more. `x.method()` falls back to the
   catalog function `method(x)` or `method_of(x)`.
+* `arr.find(|x| ..)` gives the first element that matches,
+  `arr.min_by(|x| key)` and `arr.max_by(|x| key)` the element with the
+  least or greatest key (`First Of` or `Last Of` of `Filtered Array` or
+  `Sorted Array`). When the array is empty or nothing matches they give
+  what `first()` of an empty array gives (0). Of several elements with
+  the same least or greatest key, which one is given depends on how the
+  game orders ties, which is not checked.
 * Closures `|e, i|` bind the Current Array Element and Index.
 * Enum paths: `Hero::Ana`, `Color::Red`, `WaitBehavior::AbortWhenFalse`.
   Bare variant names work where a literal is expected.
@@ -295,7 +302,9 @@ players, arrays, other structs, and any other type.
   methods:
   * `filter(|z| ..)`, `sort_by(|z| ..)`, `shuffled()` and
     `slice(start, count)` give an array of structs;
-  * `first()`, `last()` and `random()` give one element;
+  * `first()`, `last()`, `random()`, `find(|z| ..)`, `min_by(|z| ..)`
+    and `max_by(|z| ..)` give one element (every field 0 when there is
+    none);
   * `any(|z| ..)`, `all(|z| ..)`, `contains(z)`, `index_of(z)` (-1 if
     absent) and `map(|z| ..)` to a value that is not a struct.
 

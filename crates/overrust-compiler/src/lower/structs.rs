@@ -568,7 +568,9 @@ impl<'a> Lowerer<'a> {
                     // Array-of-structs methods that give structs.
                     return match self.name(method.sym) {
                         "filter" | "sort_by" | "shuffled" | "slice" => Some(rt),
-                        "first" | "last" | "random" => Some(rt.elem()),
+                        "first" | "last" | "random" | "find" | "min_by" | "max_by" => {
+                            Some(rt.elem())
+                        }
                         _ => None,
                     };
                 }
