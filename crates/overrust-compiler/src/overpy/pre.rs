@@ -502,8 +502,19 @@ impl Pre<'_, '_, '_> {
             while j < toks.len() {
                 j = self.expand_at(&toks, j, depth);
             }
-            out.push(std::mem::replace(&mut self.out, saved));
+            let field = std::mem::replace(&mut self.out, saved);
             self.scan = saved_scan;
+            // Observed: OverPy refuses a field a define makes several lines
+            // ("should only have one line"); read on, the lines after the
+            // first would be lost.
+            if field.iter().any(|t| matches!(t.k, K::Newline)) {
+                self.error(
+                    "E0947",
+                    "this format string field is several lines (a define continued over lines?)",
+                    Span::new(raw_lo + start as u32, raw_lo + end as u32),
+                );
+            }
+            out.push(field);
         }
         out.into()
     }
@@ -1139,6 +1150,22 @@ mod tests {
         )]);
         assert!(!d.has_errors(), "{:?}", d.list);
         assert_eq!(s, "x = f ( \"a\" \"b\" \"c\" , 2 + 1 ) ; $");
+    }
+
+    #[test]
+    fn a_continued_define_in_a_format_field_is_an_error() {
+        // Observed: OverPy refuses it ("should only have one line"); the
+        // second line was lost before.
+        let (_, d) = run(&[(
+            "main.opy",
+            "#!define S \"a\" \\\n    \"b\"\nx = f\"x{S}y\"\n",
+        )]);
+        assert_eq!(
+            d.list.iter().map(|x| x.code).collect::<Vec<_>>(),
+            ["E0947"],
+            "{:?}",
+            d.list
+        );
     }
 
     #[test]
