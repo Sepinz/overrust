@@ -25,7 +25,8 @@ use super::eval::{CREATIONS, handle};
 use super::value::Value;
 use crate::ir::Src;
 use overrust_catalog::{ActionId, catalog};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::OnceLock;
 
 /// What a kind of entity counts towards.
@@ -35,6 +36,9 @@ pub(crate) enum Counts {
     Entity,
     DamageModification,
     HealingModification,
+    /// `Assist Count`: the assists started and not stopped (taken to be
+    /// what it counts; not measured).
+    Assist,
     Other,
 }
 
@@ -52,6 +56,13 @@ pub(crate) struct Kind {
     /// The parameter holding a duration after which it ends by itself.
     pub duration: Option<usize>,
     pub counts: Counts,
+}
+
+impl Kind {
+    /// Whether its destroy-all names players: health pools.
+    pub(crate) fn player_owned(&self) -> bool {
+        self.creates == ["add_health_pool_to_player"]
+    }
 }
 
 /// The game's limit on HUD and in-world texts at once (check L1: 128 of
@@ -183,7 +194,7 @@ pub(crate) const KINDS: &[Kind] = &[
         limit: None,
         limit_check: None,
         duration: None,
-        counts: Counts::Other,
+        counts: Counts::Assist,
     },
 ];
 
@@ -245,6 +256,23 @@ pub struct Live {
     made: Vec<u32>,
     /// Refuse creations over a kind's limit, as the game does.
     capped: bool,
+    /// Per kind of `CREATIONS`, whether each object made was of a tracked
+    /// kind (one byte each: hashing every creation's handle into a set
+    /// cost more than the run's other work in programs that create
+    /// entities every tick). It grows by one byte per object made, for
+    /// the run: bounded by the actions the run may take (the action and
+    /// work limits), not by the entity limits.
+    tracked: Vec<Vec<bool>>,
+    /// The handles of [`Self::tracked`] objects, alive or not, filled in
+    /// only when `Entity Exists` asks ([`Self::catch_up`]), up to
+    /// `indexed` objects of each kind; it grows likewise, by one handle per
+    /// object made before the last such read.
+    seen: HashSet<u64, BuildHasherDefault<Handles>>,
+    indexed: Vec<u32>,
+    /// The players each health pool was added to: removing all of a
+    /// player's pools removes those added to that player (a pool added to
+    /// several players goes when any of them is named; not measured).
+    owners: HashMap<u64, Vec<u8>>,
 }
 
 impl Default for Live {
@@ -253,6 +281,10 @@ impl Default for Live {
             sets: vec![HashMap::new(); KINDS.len()],
             made: vec![0; CREATIONS.len()],
             capped: false,
+            tracked: vec![Vec::new(); CREATIONS.len()],
+            seen: HashSet::default(),
+            indexed: vec![0; CREATIONS.len()],
+            owners: HashMap::new(),
         }
     }
 }
@@ -283,16 +315,42 @@ impl Live {
                     return None;
                 }
                 self.made[h] += 1;
+                self.tracked[h].push(kind.is_some());
                 let k = usize::from(kind?);
                 self.sets[k].insert(handle(h, self.made[h]), at);
+                if KINDS[k].player_owned() {
+                    let mut ps = Vec::new();
+                    if let Some(a) = args.first() {
+                        super::oracle::players_in(a, &mut ps);
+                    }
+                    self.owners.insert(handle(h, self.made[h]), ps);
+                }
                 Some(k)
             }
             Does::Destroy { kind, all } => {
                 let set = &mut self.sets[usize::from(kind)];
-                if all {
+                if all && KINDS[usize::from(kind)].player_owned() {
+                    // Only the pools of the players named.
+                    let mut named = Vec::new();
+                    if let Some(a) = args.first() {
+                        super::oracle::players_in(a, &mut named);
+                    }
+                    let owners = &self.owners;
+                    set.retain(|h, _| {
+                        !owners
+                            .get(h)
+                            .is_some_and(|ps| ps.iter().any(|p| named.contains(p)))
+                    });
+                    let set = &self.sets[usize::from(kind)];
+                    self.owners.retain(|h, _| set.contains_key(h));
+                } else if all {
                     set.clear();
+                    if KINDS[usize::from(kind)].player_owned() {
+                        self.owners.clear();
+                    }
                 } else if let Some(Value::Opaque(h)) = args.first() {
                     set.remove(h);
+                    self.owners.remove(h);
                 }
                 None
             }
@@ -320,6 +378,27 @@ impl Live {
         self.sets[k].contains_key(&handle)
     }
 
+    /// Indexes the handles of the tracked objects made since the last
+    /// call: before [`Self::exists`].
+    pub(crate) fn catch_up(&mut self) {
+        for (h, made) in self.tracked.iter().enumerate() {
+            let from = self.indexed[h] as usize;
+            for (i, _) in made.iter().enumerate().skip(from).filter(|(_, t)| **t) {
+                self.seen.insert(handle(h, i as u32 + 1));
+            }
+            self.indexed[h] = made.len() as u32;
+        }
+    }
+
+    /// Whether the entity `handle` exists: `Some` for an entity of a
+    /// tracked kind this run made (alive, or destroyed), `None` for any
+    /// other. Indexed as of the last [`Self::catch_up`].
+    pub(crate) fn exists(&self, handle: u64) -> Option<bool> {
+        self.seen
+            .contains(&handle)
+            .then(|| self.sets.iter().any(|s| s.contains_key(&handle)))
+    }
+
     /// Objects of handle kind `h` created so far.
     pub(crate) fn made(&self, h: usize) -> u32 {
         self.made[h]
@@ -338,5 +417,23 @@ impl Live {
     /// Entities of kind `k` alive, with where each was made.
     pub(crate) fn of(&self, k: usize) -> &HashMap<u64, Src> {
         &self.sets[k]
+    }
+}
+
+/// A hasher for handles, which are hashes already: no second mix.
+#[derive(Clone, Copy, Default, Debug)]
+pub(crate) struct Handles(u64);
+
+impl Hasher for Handles {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = self.0.rotate_left(8) ^ u64::from(b);
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = n;
     }
 }

@@ -641,20 +641,8 @@ where
         // Everything else acts on the game world: apply what the world
         // model knows of it, and record it.
         let vals: Vec<Value> = (0..args.len()).map(|i| arg(self, i)).collect();
-        self.apply_to_world(id, &vals);
-        if super::proposed::state_action(id) {
-            let n = super::proposed::targets(vals.first());
-            self.count_proposed(|u| u.state_issue += n);
-        }
-        let bot_action = self.script.bots && super::fidelity::is_bot_action(id);
-        if !bot_action && super::fidelity::ignores(id, self.script.on) {
-            self.rely(super::fidelity::Dep::Ignored(id));
-        }
-        if self.script.on || bot_action {
-            self.script_action(id, &vals);
-        }
         let at = self.here();
-        let made = self.live.apply(id, &vals, at);
+        let made = self.world_effects(id, &vals, at);
         if made.is_some_and(|k| super::entities::KINDS[k].counts == super::entities::Counts::Entity)
             && self.live.count(super::entities::Counts::Entity) > super::entities::ENTITY_FLAG
         {
@@ -686,6 +674,34 @@ where
         }
         self.effects.push(effect);
         Next::Go(pc + 1)
+    }
+
+    /// What an action does to the world, the held state (`held.rs`) and
+    /// the entities, given its arguments' values: every action that acts
+    /// on the game takes this path. Returns the kind of entity it made.
+    #[inline(always)]
+    pub(crate) fn world_effects(&mut self, id: ActionId, vals: &[Value], at: Src) -> Option<usize> {
+        self.apply_to_world(id, vals);
+        if super::proposed::state_action(id) {
+            let n = super::proposed::targets(vals.first());
+            self.count_proposed(|u| u.state_issue += n);
+        }
+        let bot_action = self.script.bots && super::fidelity::is_bot_action(id);
+        // Held oracle values the action sets or draws again (`held.rs`);
+        // a change the simulator does not follow is recorded as ignored.
+        let cx = super::held::Ctx {
+            tick: self.tick,
+            players: &self.world,
+            hero_enum: self.sp.hero_enum,
+        };
+        let unfollowed = self.held.action(id, vals, &cx);
+        if !bot_action && (unfollowed || super::fidelity::ignores(id, self.script.on)) {
+            self.rely(super::fidelity::Dep::Ignored(id));
+        }
+        if self.script.on || bot_action {
+            self.script_action(id, vals);
+        }
+        self.live.apply(id, vals, at)
     }
 
     /// Starts or stops a chase (the action is also recorded as an effect).

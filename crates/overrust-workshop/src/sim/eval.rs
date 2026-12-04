@@ -11,6 +11,7 @@
 use super::Sim;
 use super::entities::Counts;
 use super::fidelity;
+use super::oracle::{self, Hold};
 use super::script::Query;
 use super::strings::StrOp;
 use super::value::Value;
@@ -164,6 +165,8 @@ pub(crate) enum Op {
     InSlot,
     OnHero,
     CountOnHero,
+    /// `Is Hero Being Played`: whether `Players On Hero` holds anyone.
+    HeroPlayed,
     GlobalVar,
     PlayerVar,
     CustomString,
@@ -337,6 +340,7 @@ pub(crate) fn ops() -> &'static [Op] {
             ("players_in_slot", Op::InSlot),
             ("players_on_hero", Op::OnHero),
             ("number_of_heroes", Op::CountOnHero),
+            ("is_hero_being_played", Op::HeroPlayed),
             ("global_var", Op::GlobalVar),
             ("player_var", Op::PlayerVar),
             ("custom_string", Op::CustomString),
@@ -387,6 +391,7 @@ pub(crate) fn ops() -> &'static [Op] {
             ("entity_count", Counts::Entity),
             ("damage_modification_count", Counts::DamageModification),
             ("healing_modification_count", Counts::HealingModification),
+            ("assist_count", Counts::Assist),
         ] {
             t[c.must_value(ident).0 as usize] = Op::Count(what);
         }
@@ -1149,7 +1154,7 @@ where
                     all.into_iter().next().unwrap_or(Value::Null)
                 }
             }
-            Op::OnHero | Op::CountOnHero => {
+            Op::OnHero | Op::CountOnHero | Op::HeroPlayed => {
                 let h = self.arg(args, 0, ev);
                 let t = self.team_filter(args, 1, ev);
                 let all = self.players_where(t, Life::Any);
@@ -1159,6 +1164,8 @@ where
                 // `Number of Heroes` counts `Players On Hero` (A12).
                 if matches!(op, Op::CountOnHero) {
                     Value::num(on.len() as f64)
+                } else if matches!(op, Op::HeroPlayed) {
+                    Value::Bool(!on.is_empty())
                 } else {
                     Value::array(on)
                 }
@@ -1253,22 +1260,104 @@ where
 
     /// The value of an unmodelled function, shaped by its return type.
     pub(crate) fn oracle_typed(&mut self, v: ValueId, args: &[Value], ev: Option<u8>) -> Value {
+        use super::held::{MATCH, Scope, WHOLE, variant_key};
+        // How long the stand-in holds (`oracle.rs`).
+        let hold = match oracle::hold(v) {
+            Hold::PerTick => Hold::PerTick,
+            _ if oracle::reads_position(v, args) => Hold::PerTick,
+            other => other,
+        };
+        if hold == Hold::Phase {
+            // False while the game is in progress, which it always is.
+            self.rely(super::fidelity::Dep::Oracle(v));
+            return Value::Bool(false);
+        }
+        let spec = if hold == Hold::PerTick {
+            None
+        } else {
+            super::held::spec_of(v)
+        };
+        if spec.is_some_and(|s| s.scope == Scope::Entity) {
+            self.live.catch_up();
+        }
+        // What modelled state or an action settles (`held.rs`): not a draw.
+        if let Some(x) = spec.and_then(|s| self.held_settled(v, s, args)) {
+            return x;
+        }
         self.rely(super::fidelity::Dep::Oracle(v));
         let mut h = 0xcbf2_9ce4_8422_2325 ^ self.seed;
         Value::Num(f64::from(v.0)).hash_into(&mut h);
-        args.iter().for_each(|a| a.hash_into(&mut h));
-        Value::Num(f64::from(ev.map_or(255, u16::from))).hash_into(&mut h);
-        let tick = match self.viewer_tick {
-            Some(t) if v == super::recurring::local_player() => t,
-            _ => self.tick,
-        };
-        Value::Num(f64::from(tick)).hash_into(&mut h);
-        // Finalise (splitmix64), so that every bit depends on every input.
-        h ^= h >> 30;
-        h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        h ^= h >> 27;
-        h = h.wrapping_mul(0x94d0_49bb_1331_11eb);
-        h ^= h >> 31;
+        // Derived with a draw, or drawn with its group (`held.rs`).
+        if let Some(x) = spec.and_then(|s| self.held_derived(v, s, args, h)) {
+            return x;
+        }
+        args.iter().for_each(|a| oracle::key(a, &mut h));
+        // The players named: only a held value's draw needs them, in a
+        // buffer the simulator keeps (other reads leave it alone).
+        let mut ps = Vec::new();
+        if !matches!(hold, Hold::Static | Hold::Match | Hold::PerTick) {
+            ps = std::mem::take(&mut self.players_named);
+            ps.clear();
+            args.iter().for_each(|a| oracle::players_in(a, &mut ps));
+        }
+        if let Some(s) = spec {
+            // Drawn again when an action changed it (`held.rs`), the whole
+            // value or this variant, for each player it names or the
+            // match. A count of 0 adds nothing, so a draw no action reached
+            // is the draw it would be had no action run.
+            if !self.held.untouched() {
+                let variant = variant_key(args.get(1..).unwrap_or(&[]));
+                // Each count with its own tag: (n, 0) and (0, n) differ.
+                let mut redrawn = |tag: f64, n: u32| {
+                    if n > 0 {
+                        Value::Num(tag).hash_into(&mut h);
+                        Value::Num(f64::from(n)).hash_into(&mut h);
+                    }
+                };
+                match s.scope {
+                    Scope::Player => {
+                        for &i in &ps {
+                            redrawn(0.0, self.held.redrawn(v, u32::from(i), WHOLE));
+                            redrawn(1.0, self.held.redrawn(v, u32::from(i), variant));
+                        }
+                    }
+                    Scope::Match => redrawn(2.0, self.held.redrawn(v, MATCH, WHOLE)),
+                    Scope::Entity => {}
+                }
+            }
+            // Kept per hero (a slow value too: `Weapon`).
+            if s.per_hero && hold == Hold::Slow {
+                for &i in &ps {
+                    let hero = self.world.get(usize::from(i)).map_or(u16::MAX, |p| p.hero);
+                    Value::Num(f64::from(hero)).hash_into(&mut h);
+                }
+            }
+        }
+        match hold {
+            // The match: one draw, until an action draws it again.
+            Hold::Static | Hold::Phase | Hold::Match => {}
+            Hold::PerPlayer => {
+                for &i in &ps {
+                    let hero = self.world.get(usize::from(i)).map_or(u16::MAX, |p| p.hero);
+                    Value::Num(f64::from(hero)).hash_into(&mut h);
+                }
+            }
+            Hold::Slow => {
+                Value::Num(f64::from(oracle::slow_epoch(v, self.tick))).hash_into(&mut h);
+            }
+            Hold::PerTick => {
+                Value::Num(f64::from(ev.map_or(255, u16::from))).hash_into(&mut h);
+                let tick = match self.viewer_tick {
+                    Some(t) if v == super::recurring::local_player() => t,
+                    _ => self.tick,
+                };
+                Value::Num(f64::from(tick)).hash_into(&mut h);
+            }
+        }
+        if ps.capacity() != 0 {
+            self.players_named = ps;
+        }
+        let h = oracle::finish(h);
         let ret = self.cat.value(v).ret;
         let n = self.world.len() as u64;
         let pick_enum = |e: overrust_catalog::EnumId| {
@@ -1280,10 +1369,18 @@ where
                 let ps = (0..n).filter(|i| h >> (i % 64) & 1 == 1);
                 return Value::array(ps.map(|i| Value::Player(i as u8)).collect());
             }
-            return Value::Opaque(h);
+            return oracle::list(v, h, self.seed, self.sp.hero_enum);
         }
         match ret.base {
-            BaseTy::Number => Value::num((h % 2001) as f64 / 10.0 - 100.0),
+            BaseTy::Number => {
+                let n = match spec.map_or(super::held::Range::Any, |s| s.range) {
+                    super::held::Range::Any => (h % 2001) as f64 / 10.0 - 100.0,
+                    super::held::Range::Whole(lo, hi) => {
+                        f64::from(lo) + (h % (u64::from(hi - lo) + 1)) as f64
+                    }
+                };
+                Value::num(n)
+            }
             BaseTy::Bool => Value::Bool(h & 1 == 1),
             BaseTy::Vector => {
                 Value::vector([0, 21, 42].map(|s| ((h >> s) % 2001) as f64 / 10.0 - 100.0))

@@ -30,7 +30,11 @@ pub(crate) mod eval;
 pub(crate) mod exec;
 pub mod fidelity;
 mod filter;
+mod held;
+mod held_audit;
+mod held_derive;
 mod onchange;
+mod oracle;
 mod order;
 pub mod prices;
 pub mod proposed;
@@ -540,6 +544,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     killed_now: Vec<bool>,
     /// Per player: killed by an action, so `Player Died` fires next tick.
     death_pending: Vec<bool>,
+    /// What held oracle values depend on (`held.rs`): values actions
+    /// set, values drawn again, the world's deaths.
+    pub(crate) held: held::Held,
     /// Variables being chased.
     chases: Vec<chase::Chase>,
     /// Objects created so far, and the entities alive.
@@ -647,6 +654,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     observed: bool,
     /// Watches the run (`debug.rs`); `None` except under [`debug::observe`].
     observer: Option<&'p mut dyn debug::Observer>,
+    /// The players a held value names, kept to spare an allocation per
+    /// read (`Sim::oracle_typed`).
+    players_named: Vec<u8>,
 }
 
 /// Runs a program and returns what it did.
@@ -1125,6 +1135,8 @@ where
             killed: vec![false; cfg.players.len().min(255)],
             killed_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],
+            held: held::Held::default(),
+            players_named: Vec::new(),
             seed: cfg.seed,
             rng: cfg.seed | 1,
             tick: 0,
@@ -1490,6 +1502,7 @@ where
                 p.health = 0.0;
                 self.respawn_at[k] = (!how.off).then_some(self.tick + how.delay);
                 self.died_now[k] = true;
+                self.held.died(k, None);
             }
         }
     }
@@ -2109,5 +2122,7 @@ mod recurring_tests;
 
 #[cfg(test)]
 mod geometry_tests;
+#[cfg(test)]
+mod oracle_tests;
 #[cfg(test)]
 mod proposed_tests;

@@ -26,7 +26,8 @@ source, and value and action coverage: `values_cov.tsv`,
   Some of them are pure functions the simulator could compute exactly
   (angles, `Closest Player To`, `Players Within Radius`). Lists from the
   oracle collapse to one opaque element. (Since then S2 computes five of
-  them: see its "Done so far".)
+  them, and the stand-ins hold and keep a list's shape: see its "Done so
+  far".)
 * **Actions:** 92 of 226 change simulated state. 132 are recorded as
   observable effects and change nothing. These include every movement,
   status, modifier and match-state action.
@@ -155,9 +156,11 @@ pre-package outcome, byte for byte.
   (hero stats), *slow*, or *per-tick* (facing, velocity, ray casts). The
   class is unknown-status data in the registry, so a test can no longer
   pass by a lucky draw on `Current Map`. Nor should a stand-in change with
-  the last bits of its arguments (the f32 audit below).
+  the last bits of its arguments (the f32 audit below). (Done 2026-12-04,
+  third round: see "
 * **Oracle lists keep their length.** A list-valued oracle returns a list
-  of opaque elements, so `Count Of` and loops behave like lists.
+  of opaque elements, so `Count Of` and loops behave like lists. (Done
+  with stable oracle values.)
 * Rows for behaviour sitting 1 (below): `verify/numerics.ow` (N1 to
   N13, one row per numeric ledger entry still Unknown: modulo by a
   negative number, `0 ^ 0`, trig domain, overflow, subnormals, `!=`,
@@ -247,6 +250,134 @@ Done so far (p2s/f32-audit, 2026-12-04, the f32 audit):
   inside these values, and the finding goes to **stable oracle values**
   above: an oracle value should not change with its arguments' last
   bits.
+
+Done so far (p2s/stable-oracle)" below.)
+
+Done so far (p2s/stable-oracle, 2026-12-04, stable oracle values and
+oracle lists; qualification note
+[phase2-S2-stable-oracle.md](../qualification/phase2-S2-stable-oracle.md)):
+
+* **Each oracle value has a class** (`sim/oracle.rs`, listed in
+  `docs/fidelity.md`). The class is the simulator's reading of what the
+  value is, not a measurement:
+  * *static* for the run (16: the map, the mode, slot counts, hero
+    lists, icons, the angle values of a direction, `Nearest Walkable
+    Position`, `Spawn Points`); no action changes any of them;
+  * *per player* (3: `Max Health Of Type`, `Max Ammo`, `Allowed
+    Heroes`), for each player and the hero it plays. The design said
+    per life, but nothing in the simulator marks a life;
+  * *not while the game is in progress* (5: setup, assembling heroes,
+    waiting for players, between rounds, match complete): false, since
+    the simulator's `Is Game In Progress` is always true and the
+    documentation's phases exclude one another (not measured).
+    Declaring a result does not change them, and the run records the
+    action as ignored;
+  * *the match* (12: the round, objectives, sides, flags, control
+    mode, sudden death): held for the run until an action in the audit
+    draws it again; in game play moves them, which the simulator does
+    not model;
+  * *slow* (11: statistics and counts, statuses, `Weapon`,
+    duplication, `Is Portrait On Fire`, `Entity Exists`): drawn again
+    every 312 ticks, about 5 seconds, each value at its own tick,
+    unless the held state below sets, settles or derives it;
+  * *per tick* (60), as before.
+
+  `Is Hero Being Played` and `Assist Count` are computed from modelled
+  state instead.
+* **Held values follow the state they depend on** (`sim/held.rs`,
+  `held_audit.rs`, `held_derive.rs`). Each of the 26 per-player, match
+  and slow values has a spec: kept for each player,
+  entity or the match, and for each variant (a status, a clip); its
+  numbers; whether it is kept per hero; and whether it is drawn,
+  derived from modelled state, or drawn together with the values it
+  must agree with. An audit lists every action that changes a held
+  value in game, with what the simulator does:
+  * *sets* the value the action gives, for the players and variant it
+    names, for as long as the action says (`Set Max Ammo` and `Set
+    Weapon` until the hero changes, `Set Status` for its seconds and
+    then false, `Clear Status` until set again);
+  * *draws it again* where the result is not known (the match values
+    after a declare or restart action, the flag after `Move Player To
+    Team`);
+  * *follows modelled state* (`Set Max Health`, forcing a hero, dummy
+    bots where bots exist, `Damage`, `Heal` and `Kill`);
+  * or *does not follow it*, and the run records the action as ignored
+    rather than invent a transition (health pools, `Stop Forcing Player
+    To Be Hero`, the phases).
+
+  The world's damage, healing and deaths reach only the statistics of
+  the players involved. Derived values: `Entity Exists` (tracked
+  entities until destroyed; one held draw for an untracked one);
+  `Max Health of Type` (the world's maximum, split); the counts
+  (drawn at the start plus the world's deaths, never down); `Player
+  Stat` (agrees with the counts, otherwise only grows). Drawn together:
+  the sides (never both, Team 2 opposite Team 1), a flag and its
+  carrier (of another team, stable when others join), Echo's
+  duplication. A hero's counts are shares of the player's, the same
+  share for each count; the other statistics are independent draws.
+
+  Every other catalog action is in one of twelve reviewed groups with
+  the reason it changes no held value, and a test fails on an action
+  in neither. Tests run every catalog action through the simulator's
+  own world-action path (`Sim::world_effects`) in three worlds and
+  check that exactly the named values move, for the named players
+  only.
+* **The class is not a ledger entry.** The value stays `oracle:<value>`,
+  unknown, and the ledger does not say that a draw held: a rule gated
+  on a held stand-in fires, or not, for the whole run, by the seed. A
+  value given a player (or players) where it expects a position is
+  drawn per tick whatever its class. For on-change conditions:
+  * a static value with no vector parameter is stable;
+  * the phases change with events, as `Is Game In Progress` does;
+  * the rest are volatile.
+
+  Every counting mode applies the same actions and world events to the
+  held state, so the modes draw alike (tested with a watched
+  condition).
+* **The hash** no longer takes the tick or the event player for held
+  values. It takes whole numbers exactly, other numbers to 15 bits of
+  mantissa, and -0 as 0, so a stand-in no longer changes with an
+  argument's last bits; a coarser hash still splits at its bucket edges.
+* **Lists** keep a list's shape, by assumption, not as game facts:
+  * `All Heroes` holds every hero, and `Allowed Heroes` too until an
+    action sets it;
+  * the three role lists split every hero into three by the seed;
+  * a list of players is a subset of the players, as before;
+  * other list values hold 1 to 8 opaque elements (8 is arbitrary).
+* **Limitations** (not established, listed in the qualification note):
+  a cleared or lapsed status stays false though play can apply one;
+  `Match Round` may go down after a declare action; kills and respawns
+  clear nothing held; scores and match time move no match value;
+  statistic modifiers, environment credit and assists move no
+  statistic.
+* **Measured on the corpus** (793 runs, 5 repetitions, evidence
+  s2-stable-oracle-r4; each world runs under two counting modes, and
+  both end alike in every world):
+  * 588 runs in 74 of 100 programs end with another fingerprint, and
+    486 runs in 61 programs change what runs;
+  * work is 4.8% higher: actions -27%, values +5.4%, array elements
+    +23%;
+  * 30 runs (15 worlds) in 6 programs end differently; a scratch
+    observer printed the held reads and the actions of the rules
+    involved in each.
+
+  The changed endings (traced in the qualification note):
+  * Programs 0 and 1 (Doomfist "Decay best defense shields") overran
+    in brawl at tick 281 in the base. Now players 10 and 11 have a
+    `Max Health` of 0, `Max Health Of Type(Health)` is derived as 0,
+    and the loop's condition is false at tick 64 (measured).
+  * Programs 11 and 15 (the same program) ran into an action limit at
+    tick 0 to 4 in a no-wait loop on the phases, a state the game
+    cannot reach; with the phases false they run to the end.
+  * Program 27's game-over rule draws `Random Real(0, 100)` at tick
+    302 to 305 and takes a waiting loop or a no-wait one by it; the
+    draw moved with the random stream, so two runs now stop and two
+    now end (measured values in the note).
+  * Program 93 (full) reads only static values; at tick 611 player 8
+    meets a `Loop If Condition Is True` whose subroutine aborts at
+    once while the per-tick `Throttle Of` holds within the tick.
+
+  These are outcomes of stand-ins, not findings about the programs.
 
 ### S3. Rule scheduling and condition evaluation
 

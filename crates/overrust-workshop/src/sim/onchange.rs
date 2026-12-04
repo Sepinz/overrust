@@ -22,8 +22,9 @@
 
 use super::SimPlayer;
 use super::eval::{Life, Op};
+use super::oracle::Hold;
 use crate::ir::{Expr, ExprId, Program};
-use overrust_catalog::{Tags, catalog};
+use overrust_catalog::{BaseTy, Tags, catalog};
 
 /// What a rule's conditions read.
 #[derive(Clone, Debug, Default)]
@@ -53,8 +54,15 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
     let f = catalog().value(v);
     match op {
         Op::Oracle if f.tags.has(Tags::CONST) || f.tags.has(Tags::CTX) => Kind::Stable,
-        Op::Oracle
-        | Op::RandInt
+        // How long the stand-in holds (`oracle.rs`). A static one with a
+        // vector parameter may be given a player, whose position it reads;
+        // a per-player one changes when an action sets it, in any rule.
+        Op::Oracle => match super::oracle::hold(v) {
+            Hold::Static if !f.params.iter().any(|p| p.ty.base == BaseTy::Vector) => Kind::Stable,
+            Hold::Phase => Kind::Event,
+            _ => Kind::Volatile,
+        },
+        Op::RandInt
         | Op::RandReal
         | Op::RandValue
         | Op::Randomized
@@ -85,7 +93,8 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::HeroOf
         | Op::InSlot
         | Op::OnHero
-        | Op::CountOnHero => Kind::Event,
+        | Op::CountOnHero
+        | Op::HeroPlayed => Kind::Event,
         _ => match f.ident {
             "update_every_frame" => Kind::Volatile,
             "has_spawned" | "is_game_in_progress" => Kind::Event,
@@ -468,6 +477,23 @@ mod tests {
 
     fn id(s: &str) -> overrust_catalog::ValueId {
         catalog().value_by_ident(s).unwrap()
+    }
+
+    #[test]
+    fn oracle_values_are_marked_by_how_long_they_hold() {
+        // Static with no position parameter: a function of its arguments.
+        assert!(kind(Op::Oracle, id("current_map")) == Kind::Stable);
+        assert!(kind(Op::Oracle, id("all_tank_heroes")) == Kind::Stable);
+        // Static, but a vector parameter may be given a player.
+        assert!(kind(Op::Oracle, id("nearest_walkable_position")) == Kind::Volatile);
+        // Set by actions in any rule.
+        assert!(kind(Op::Oracle, id("max_ammo")) == Kind::Volatile);
+        assert!(kind(Op::Oracle, id("max_health_of_type")) == Kind::Volatile);
+        assert!(kind(Op::Oracle, id("allowed_heroes")) == Kind::Volatile);
+        // Phases follow `Is Game In Progress`.
+        assert!(kind(Op::Oracle, id("is_between_rounds")) == Kind::Event);
+        assert!(kind(Op::Oracle, id("match_round")) == Kind::Volatile);
+        assert!(kind(Op::Oracle, id("eye_position")) == Kind::Volatile);
     }
 
     #[test]

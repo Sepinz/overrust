@@ -248,6 +248,7 @@ where
                     _ => {}
                 }
                 if was_alive && !alive && matches!(act, Act::Damage | Act::Kill) {
+                    self.held.died(p, by);
                     self.died(p, by, act == Act::Kill);
                 }
             }

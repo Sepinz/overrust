@@ -272,7 +272,8 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
                 | Op::HeroOf
                 | Op::InSlot
                 | Op::OnHero
-                | Op::CountOnHero => {
+                | Op::CountOnHero
+                | Op::HeroPlayed => {
                     reads.roster = true;
                     all(reads)
                 }
