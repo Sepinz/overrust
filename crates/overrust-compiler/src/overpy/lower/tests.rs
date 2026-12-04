@@ -238,9 +238,7 @@ fn new_page_starts_a_page_of_100_rules() {
 
 #[test]
 fn debug_element_count_writes_the_counts() {
-    let src = format!(
-        "#!debugElementCount\nglobalvar g\nrule \"a\":\n    @Condition g == 1\n    g = [1,2,3]\n    if g:\n        bigMessage(getAllPlayers(), \"x\")\n    else:\n        wait()\ndef s():\n    g = 2\nrule \"c*/\":\n    s()\n"
-    );
+    let src = "#!debugElementCount\nglobalvar g\nrule \"a\":\n    @Condition g == 1\n    g = [1,2,3]\n    if g:\n        bigMessage(getAllPlayers(), \"x\")\n    else:\n        wait()\ndef s():\n    g = 2\nrule \"c*/\":\n    s()\n".to_string();
     let mut sm = SourceMap::new();
     let root = sm.add("main.opy", src);
     let mut d = Diagnostics::new();

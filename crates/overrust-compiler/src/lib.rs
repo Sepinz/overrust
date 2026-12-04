@@ -84,6 +84,12 @@ pub struct Options {
     /// The table `tr!` translates with (`--translation FILE.po`); `None`:
     /// every `tr!` writes its source text, as `format!` does.
     pub translation: Option<&'static po::Translation>,
+    /// OverPy's `__script__` macros run, with Node.js
+    /// (`--allow-scripts`); otherwise they are refused.
+    pub allow_scripts: bool,
+    /// OverPy's `#!postCompileHook` runs over the output, with Node.js
+    /// (`--allow-hooks`); otherwise it is refused.
+    pub allow_hooks: bool,
 }
 
 impl Default for Options {
@@ -105,6 +111,8 @@ impl Default for Options {
             isolate_locals: false,
             prices: None,
             translation: None,
+            allow_scripts: false,
+            allow_hooks: false,
         }
     }
 }

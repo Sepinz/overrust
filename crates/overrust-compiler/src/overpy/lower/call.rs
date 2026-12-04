@@ -972,12 +972,28 @@ impl Lower<'_> {
                 return self.b.null();
             }
             "__script__" => {
-                self.err(
-                    "E0970",
-                    "`__script__` runs JavaScript while compiling; OverRust does not run scripts \
-                     (generate the file once with OverPy and include its output instead)",
-                    span,
-                );
+                let d = if self.scripts {
+                    // Observed: OverPy runs it only as a whole macro body.
+                    Diagnostic::error(
+                        "E0970",
+                        "`__script__` is run only as the whole body of a `#!define`, as in OverPy",
+                        span,
+                    )
+                    .with_help(
+                        "write `#!define name(args) __script__(\"file.js\")` and use `name(...)`",
+                    )
+                } else {
+                    Diagnostic::error(
+                        "E0970",
+                        "`__script__` runs JavaScript while compiling, and scripts are not allowed",
+                        span,
+                    )
+                    .with_help(
+                        "compile with `--allow-scripts` to run it with Node.js, \
+                         or generate its output once and include that",
+                    )
+                };
+                self.diags.push(d);
                 return self.b.null();
             }
             "range" => {

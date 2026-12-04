@@ -74,6 +74,8 @@ pub struct Lower<'a> {
     setup_tags: bool,
     /// `#!translations` was given: translated strings are accepted.
     translating: bool,
+    /// `__script__` macros were run: one left is not a whole macro body.
+    scripts: bool,
     /// The table they are written with, when its language is listed.
     translation: Option<&'a crate::po::Translation>,
     /// `HudPosition.ACTUALLY_LEFT` was read in the current statement: a
@@ -127,6 +129,7 @@ pub fn lower<'a>(
         rule_conds: Vec::new(),
         setup_tags: options.setup_tags,
         translating: options.translations.is_some(),
+        scripts: options.scripts,
         translation,
         actually_left: false,
     };

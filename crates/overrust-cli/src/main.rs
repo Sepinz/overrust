@@ -8,6 +8,7 @@ mod explain;
 mod help;
 mod json;
 mod mcp;
+mod node;
 mod pkgcmd;
 mod project;
 mod simulate;
@@ -78,7 +79,11 @@ fn real_main() -> ExitCode {
             output,
             languages,
         }) => decompile(&input, output.as_deref(), &languages),
-        Ok(Parsed::Migrate { input, output }) => migrate(&input, output.as_deref()),
+        Ok(Parsed::Migrate {
+            input,
+            output,
+            scripts,
+        }) => migrate(&input, output.as_deref(), scripts),
         Ok(Parsed::Compare {
             a,
             b,
@@ -205,21 +210,54 @@ fn compile_file(
             let prog = overrust_workshop::parse_workshop(&f.text, f.base, &mut diags);
             from_ir(prog, diags, opts)
         }
-        Language::OverPy => {
-            let mut diags = overrust_syntax::Diagnostics::new();
-            let mut load = overrust_compiler::overpy::disk_loader();
-            let prog = overrust_compiler::overpy::compile_in(
-                &mut sm,
-                root,
-                path,
-                &mut load,
-                opts.translation,
-                &mut diags,
-            );
-            from_ir(prog, diags, opts)
-        }
+        Language::OverPy => compile_overpy(&mut sm, root, path, opts),
     };
     Ok((c, sm))
+}
+
+/// Compiles an OverPy program, running its scripts and its post-compile
+/// hook as `--allow-scripts` and `--allow-hooks` allow.
+fn compile_overpy(
+    sm: &mut SourceMap,
+    root: overrust_syntax::FileId,
+    path: &std::path::Path,
+    opts: Options,
+) -> Compilation {
+    use overrust_compiler::overpy::{Scripting, Scripts};
+    let mut diags = overrust_syntax::Diagnostics::new();
+    let mut load = overrust_compiler::overpy::disk_loader();
+    let mut node = node::Node::new();
+    let scripting = Scripting {
+        scripts: opts.allow_scripts.then_some(&mut node as &mut dyn Scripts),
+        hooks: opts.allow_hooks,
+    };
+    let r = overrust_compiler::overpy::compile_with(
+        sm,
+        root,
+        path,
+        &mut load,
+        opts.translation,
+        scripting,
+        &mut diags,
+    );
+    let mut c = from_ir(r.program, diags, opts);
+    if let (Some((hook, span)), Some(out)) = (r.post_compile_hook, &c.output) {
+        let ran = std::fs::read_to_string(&hook)
+            .map_err(|e| format!("cannot read it: {e}"))
+            .and_then(|code| node.hook(&hook, &code, out));
+        match ran {
+            Ok(text) => c.output = Some(text),
+            Err(e) => {
+                c.diags.push(overrust_syntax::Diagnostic::error(
+                    "E0983",
+                    format!("the post-compile hook `{}` failed: {e}", hook.display()),
+                    span,
+                ));
+                c.output = None;
+            }
+        }
+    }
+    c
 }
 
 /// The index of the test named `name` among the program's tests, found by
@@ -584,7 +622,7 @@ fn from_ir(
 /// `overrust migrate`: an OverPy project to OverRust source, through the
 /// Workshop IR (what the program does is kept; OverPy macros and defines
 /// are expanded in the result).
-fn migrate(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCode {
+fn migrate(input: &std::path::Path, output: Option<&std::path::Path>, scripts: bool) -> ExitCode {
     let text = match std::fs::read_to_string(input) {
         Ok(t) => t,
         Err(e) => {
@@ -596,7 +634,17 @@ fn migrate(input: &std::path::Path, output: Option<&std::path::Path>) -> ExitCod
     let root = sm.add(input.to_string_lossy().into_owned(), text);
     let mut diags = overrust_syntax::Diagnostics::new();
     let mut load = overrust_compiler::overpy::disk_loader();
-    let prog = overrust_compiler::overpy::compile(&mut sm, root, input, &mut load, &mut diags);
+    let mut node = node::Node::new();
+    // The result of each macro script is written into the migrated
+    // program. A post-compile hook is refused: it edits Workshop text.
+    let scripting = overrust_compiler::overpy::Scripting {
+        scripts: scripts.then_some(&mut node as &mut dyn overrust_compiler::overpy::Scripts),
+        hooks: false,
+    };
+    let prog = overrust_compiler::overpy::compile_with(
+        &mut sm, root, input, &mut load, None, scripting, &mut diags,
+    )
+    .program;
     let color = auto_color();
     for x in &diags.list {
         eprintln!("{}", render(x, &sm, RenderOptions { color }));
