@@ -545,3 +545,49 @@ where
         (n, w)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse_workshop;
+    use overrust_syntax::Diagnostics;
+
+    /// Whether the first use of `value` in `expr` (set to a global) is a
+    /// function of variables.
+    fn recurs(value: &str, expr: &str) -> bool {
+        let src = format!(
+            "variables {{ global: 0: a 1: b }}\n\
+             rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ Global.a = {expr}; }} }}"
+        );
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(&src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let v = catalog().value_by_ident(value).unwrap();
+        let e = (0..p.exprs.len())
+            .map(|i| ExprId(i as u32))
+            .find(|&e| matches!(p.expr(e), Expr::Value(x, _) if *x == v))
+            .unwrap();
+        by_vars(&p, super::super::eval::ops(), e, &mut Keyed::default())
+    }
+
+    #[test]
+    fn the_geometry_values_are_placed() {
+        assert!(recurs(
+            "angle_between_vectors",
+            "Angle Between Vectors(Global.b, Vector(0, 0, 1))"
+        ));
+        assert!(recurs("angle_difference", "Angle Difference(Global.b, 10)"));
+        assert!(!recurs(
+            "closest_player_to",
+            "Closest Player To(Global.b, All Teams)"
+        ));
+        assert!(!recurs(
+            "farthest_player_from",
+            "Farthest Player From(Global.b, All Teams)"
+        ));
+        assert!(!recurs(
+            "players_within_radius",
+            "Players Within Radius(Global.b, 5, All Teams, Off)"
+        ));
+    }
+}

@@ -63,6 +63,8 @@ rule("OverRust geometry verification")
 		Disable Built-In Game Mode Completion;
 		Create HUD Text(All Players(All Teams), Custom String("OverRust geometry verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Wait(1, Ignore Condition);
+		Wait Until(((Host Player != Null) && Has Spawned(Host Player)) && Is Alive(Host Player), 9999);
+		Global.me = Host Player;
 		Global.one = 1;
 		Global.stage = 1;
 		Global._tmp0 = Angle Between Vectors(Vector(0, 0, 0) * Global.one, Vector(0, 0, Global.one));
@@ -102,7 +104,6 @@ rule("OverRust geometry verification")
 			Global.fail_mask += 4;
 		End;
 		Global.stage = 4;
-		Global.me = First Of(All Players(All Teams));
 		Global.here = Position Of(Global.me);
 		Global._tmp0 = Closest Player To(Global.here, All Teams);
 		Global.detail_4 = Custom String("closest {0} (me: {1})", Global._tmp0, Global.me);
@@ -132,11 +133,12 @@ rule("OverRust geometry verification")
 		Global.stage = 6;
 		Kill(Global.me, Null);
 		Wait(0.5, Ignore Condition);
+		Global._tmp0 = Is Dead(Global.me);
 		Global.here = Position Of(Global.me);
-		Global._tmp0 = Closest Player To(Global.here, All Teams);
-		Global._tmp1 = Array Contains(Players Within Radius(Global.here, 1, All Teams, Off), Global.me);
-		Global.detail_6 = Custom String("dead: closest {0} (me: {1})   within 1: {2} (True)", Global._tmp0, Global.me, Global._tmp1);
-		If((Global._tmp0 == Global.me) && Global._tmp1);
+		Global._tmp1 = Closest Player To(Global.here, All Teams);
+		Global._tmp2 = Array Contains(Players Within Radius(Global.here, 1, All Teams, Off), Global.me);
+		Global.detail_6 = Custom String("dead: {0} (True)   closest {1} (me: {2}", Global._tmp0, Global._tmp1, Custom String("{0})   within 1: {1} (True)", Global.me, Global._tmp2));
+		If((Global._tmp0 && (Global._tmp1 == Global.me)) && Global._tmp2);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   G6  a dead player counts"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -145,9 +147,10 @@ rule("OverRust geometry verification")
 			Global.fail_mask += 32;
 		End;
 		Resurrect(Global.me);
+		Wait(0.5, Ignore Condition);
 		Global.stage = 7;
 		Global._tmp0 = Closest Player To(Global.here, Opposite Team Of(Team Of(Global.me)));
-		Global.detail_7 = Custom String("closest of the other team: {0} (null)", Global._tmp0);
+		Global.detail_7 = Custom String("closest of the other team: {0} (null)   me alive again: {1}", Global._tmp0, Is Alive(Global.me));
 		If(Global._tmp0 == Null);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   G7  the closest player of an empty team is null"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;

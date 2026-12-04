@@ -400,7 +400,7 @@ compiler's constant folding must also give (`tests/fold_exact.rs`).
 ## Geometry checks (`geometry.ow`)
 
 Paste and start it as `audit.ow`, alone (row G7 needs the other team
-empty), and wait about 5 seconds; you need not move, but row G6 kills you once and brings you back. Each row states
+empty), and wait about 5 seconds after you have spawned; you need not move, but row G6 kills you once and brings you back. Each row states
 what the simulator predicts; the detail line shows the game's answer
 with the prediction in brackets. Send a screenshot with every row.
 
@@ -410,8 +410,8 @@ with the prediction in brackets. Send a screenshot with every row.
 | G2 | `geom.half-turn` | `Angle Difference(0, 180)` and `Angle Difference(0, -180)` are both 180: a half turn is +180 |
 | G3 | (documented) | `Angle Between Vectors(Left, 2 * Forward)` is 90, `Angle Difference(350, 10)` is 20 and `Angle Difference(10, 350)` is -20: what the documentation says, expected to pass |
 | G4 | `world.nearest-player` | `Closest Player To` where the host stands is the host: a baseline for G6 |
-| G5 | `world.within-radius` | `Players Within Radius` around a point 3 m from the host, of radius the `Distance Between` the two, contains the host: a player at the radius counts. The controls, 0.01 more (True) and 0.01 less (False), show that the game measures to the point `Position Of` gives, not to another point of the body |
-| G6 | `world.nearest-player`, `world.within-radius` | killed, the host is still the closest player to where they fell and within 1 of it: dead players count |
+| G5 | `world.within-radius` | `Players Within Radius` around a point 3 m from the host, of radius the `Distance Between` the two, contains the host: a player at the radius counts. The controls, 0.01 more (True) and 0.01 less (False), show that the game measures to the point `Position Of` gives, not to another point of the body. It tells `<=` from `<` only within float noise: the simulator counts a player within 0.1% of the radius as at it |
+| G6 | `world.nearest-player`, `world.within-radius` | killed, and still dead when it reads (part of the row), the host is still the closest player to where they fell and within 1 of it: dead players count |
 | G7 | `world.nearest-player` | the closest player of the other team, empty while the host plays alone, is null |
 
 The simulator computes these values from the Workshop documentation

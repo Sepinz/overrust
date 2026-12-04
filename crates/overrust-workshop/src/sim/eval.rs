@@ -843,9 +843,10 @@ where
     /// of the team (0: all) within the radius of the centre, in player
     /// order; a player at the radius (within `fidelity::near_equal`) and a
     /// dead player count, a negative radius holds nobody
-    /// (`world.within-radius`, recorded when one of them decides, or when
-    /// the radius or a distance is not a number). With a check (no map
-    /// geometry), the oracle as before.
+    /// (`world.within-radius`, recorded when one of them decides, for any
+    /// negative radius, or when the radius or a distance is not a number).
+    /// The order is player (slot) order, not recorded (see the entry).
+    /// With a check (no map geometry), the oracle as before.
     fn within_radius(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
         let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
         let off = match vals.get(3) {
@@ -862,7 +863,7 @@ where
             Some(Value::Enum(e, t)) if *e == self.sp.team_enum => *t as u8,
             _ => 0,
         };
-        let mut doubt = r.is_nan();
+        let mut doubt = r.is_nan() || r < 0.0;
         let mut out = Vec::new();
         for p in self.players_where(team, Life::Any) {
             let Value::Player(i) = p else { continue };

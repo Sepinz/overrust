@@ -11,9 +11,9 @@
 //! (crates/overrust-compiler/tests/geometry_mode.rs). See verify/README.md.
 //!
 //! Rows are `G*`. Inputs are multiplied by `one`, a global set at run
-//! time, so nothing folds away. Rows G4 to G7 use the first player (the
-//! host, playing alone, as the simulator's test plays it); G6 kills that
-//! player and brings them back.
+//! time, so nothing folds away. Rows G4 to G7 use the host (playing
+//! alone, as the simulator's test plays it), once spawned and alive; G6
+//! kills the host and brings them back.
 
 settings {
     main {
@@ -82,6 +82,9 @@ rule "OverRust geometry verification" {
         subheader_color: Color::Yellow,
     );
     wait(1);
+    // The host, once spawned and alive: G4 to G7 read where they stand.
+    wait_until(host_player() != null && has_spawned(host_player()) && is_alive(host_player()), 9999);
+    me = host_player();
     one = 1;
 
     stage = 1;
@@ -112,7 +115,6 @@ rule "OverRust geometry verification" {
         format!("angle(left, 2 forward) = {} (90)   diff(350, 10) = {} (20)   diff(10, 350) = {} (-20)", r, w1, w2));
 
     stage = 4;
-    me = all_players()[0];
     here = position_of(me);
     // G4 (world.nearest-player): the closest player to where the host
     // stands is the host. A baseline for G6.
@@ -126,6 +128,10 @@ rule "OverRust geometry verification" {
     // radius if a player at the radius counts (<=), not if only players
     // inside it do (<). The controls, 0.01 more and less, show that the
     // game measures to the same point as Position Of: true and false.
+    // The simulator counts a player within 0.1% of the radius (0.003 here)
+    // as at it, so the row tells `<=` from `<` only within float noise:
+    // the controls lie outside that band, the reading at the radius
+    // inside it.
     let centre = here + vector(3 * one, 0, 0);
     let d5 = distance_between(centre, here);
     let at = players_within_radius(centre, d5, Team::AllTeams, LosCheck::Off).contains(me);
@@ -137,22 +143,27 @@ rule "OverRust geometry verification" {
     stage = 6;
     // G6 (world.nearest-player, world.within-radius): whether a dead player
     // counts. The host is killed, read where they fell, and brought back.
+    // The row passes only if the host is still dead when it reads, so a
+    // fast respawn cannot pass it.
     kill(me, null);
     wait(0.5);
+    let dead = is_dead(me);
     here = position_of(me);
     let c6 = closest_player_to(here, Team::AllTeams);
     let in6 = players_within_radius(here, 1, Team::AllTeams, LosCheck::Off).contains(me);
-    report(6, 32, "G6  a dead player counts", c6 == me && in6,
-        format!("dead: closest {} (me: {})   within 1: {} (True)", c6, me, in6));
+    report(6, 32, "G6  a dead player counts", dead && c6 == me && in6,
+        format!("dead: {} (True)   closest {} (me: {})   within 1: {} (True)", dead, c6, me, in6));
     resurrect(me);
+    wait(0.5);
 
     stage = 7;
     // G7 (world.nearest-player): the closest player of the other team,
     // which has nobody in it while the host plays alone. The simulator
-    // gives null.
+    // gives null. Whether the host is alive again is shown, not part of
+    // the row: it does not change who is on the other team.
     let c7 = closest_player_to(here, opposite_team_of(team_of(me)));
     report(7, 64, "G7  the closest player of an empty team is null", c7 == null,
-        format!("closest of the other team: {} (null)", c7));
+        format!("closest of the other team: {} (null)   me alive again: {}", c7, is_alive(me)));
 
     stage = 99;
 }

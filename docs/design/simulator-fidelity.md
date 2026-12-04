@@ -185,8 +185,13 @@ Done so far (p2s/pure-values, 2026-12-04, exact pure values, first part):
   players count, a tie goes to the first in player order, no player
   gives null) and `world.within-radius` (a player at the radius, to
   within 0.1% of the larger and at least 0.001, and a dead player count;
-  a negative radius holds nobody). A distance or radius that is not a
-  number is recorded as well. `verify/geometry.ow` (sitting row 2l, rows
+  a negative radius holds nobody, recorded whenever it occurs). A
+  distance or radius that is not a number is recorded as well (none can
+  arise from a program: values are 32-bit numbers, NaN made 0). The order
+  of `Players Within Radius` (player order) is unmeasured; the entry says
+  so, and it is not recorded. The analysis does not fold the angle values
+  (they stay world reads in `analysis/facts.rs`), so no warning rests on
+  an unrecorded convention. `verify/geometry.ow` (sitting row 2l, rows
   G1 to G7, played alone) asks the game; a tie needs two players and has
   no row.
 * Not done: `Direction From Angles` and the horizontal and vertical angle

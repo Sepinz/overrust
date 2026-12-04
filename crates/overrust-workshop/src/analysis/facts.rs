@@ -121,14 +121,16 @@ fn op_flags(op: Op) -> u8 {
         | Op::Cross
         | Op::Normalize
         | Op::Magnitude
-        | Op::AngleBetween
-        | Op::AngleDiff
         | Op::CustomString
         | Op::LocalString
         | Op::StringContains
         | Op::StringLength
         | Op::Str(_)
         | Op::CustomColor => 0,
+        // Not folded: the simulator computes them, but a zero vector or a
+        // half turn rests on an unmeasured convention (`geom.zero-vector`,
+        // `geom.half-turn`) that the analysis would not record.
+        Op::AngleBetween | Op::AngleDiff => WORLD,
         _ => WORLD,
     }
 }
@@ -266,4 +268,22 @@ pub(crate) fn operation(c: &Catalog, ident: &str) -> Option<u16> {
         .iter()
         .position(|v| v.ident == ident)
         .map(|i| i as u16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_geometry_values_are_not_folded() {
+        for op in [
+            Op::AngleBetween,
+            Op::AngleDiff,
+            Op::Nearest(false),
+            Op::Nearest(true),
+            Op::WithinRadius,
+        ] {
+            assert_eq!(op_flags(op), WORLD);
+        }
+    }
 }

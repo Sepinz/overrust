@@ -99,7 +99,7 @@ fn a_tie_a_dead_player_or_no_player_is_recorded() {
     let (g, o) = run("Kill(Value In Array(All Players(All Teams), 1), Null);
         Global.a = Closest Player To(Vector(13, 0, -2), All Teams) == Value In Array(All Players(All Teams), 1);");
     assert_eq!(g[0], "True");
-    assert!(relied(&o).contains(&"world.nearest-player".to_string()));
+    assert_eq!(relied(&o), ["world.nearest-player"]);
     let mut cfg = Config {
         ticks: 10,
         ..Config::default()
@@ -133,7 +133,7 @@ fn the_radius_and_dead_players_are_recorded() {
     let (g, o) = run("Kill(Value In Array(All Players(All Teams), 0), Null);
         Global.a = Count Of(Players Within Radius(Vector(10, 0, -7), 1, All Teams, Off));");
     assert_eq!(g[0], "1");
-    assert!(relied(&o).contains(&"world.within-radius".to_string()));
+    assert_eq!(relied(&o), ["world.within-radius"]);
 }
 
 #[test]
@@ -183,5 +183,53 @@ fn a_negative_radius_holds_nobody() {
         Global.b = Count Of(Players Within Radius(Vector(10, 0, -7), -0.0005, All Teams, Off));",
     );
     assert_eq!(&g[..2], ["0", "0"]);
+    // The game may take the absolute radius, or no limit: recorded.
+    assert_eq!(relied(&o), ["world.within-radius"]);
+}
+
+#[test]
+fn a_radius_just_outside_the_band_is_not_recorded() {
+    // 1 from the first player; 0.1% of 1 is 0.001, so 0.998 is outside it.
+    let (g, o) = run(
+        "Global.a = Count Of(Players Within Radius(Vector(11, 0, -7), 0.998, All Teams, Off));
+        Global.b = Count Of(Players Within Radius(Vector(11, 0, -7), 1.002, All Teams, Off));",
+    );
+    assert_eq!(&g[..2], ["0", "1"]);
     assert_eq!(relied(&o), Vec::<String>::new());
+}
+
+#[test]
+fn a_team_filter_with_a_dead_player_and_an_empty_farthest() {
+    // The second Team 1 player killed: still the closest of Team 1.
+    let (g, o) = run("Kill(Value In Array(All Players(All Teams), 1), Null);
+        Global.a = Closest Player To(Vector(13, 0, -2), Team 1) == Value In Array(All Players(All Teams), 1);
+        Global.b = Closest Player To(Vector(13, 0, -2), Team 2) == Value In Array(All Players(All Teams), 2);");
+    assert_eq!(&g[..2], ["True", "True"]);
+    assert_eq!(relied(&o), ["world.nearest-player"]);
+    let mut cfg = Config {
+        ticks: 10,
+        ..Config::default()
+    };
+    cfg.players.retain(|p| p.team == 1);
+    let (g, o) = run_with(
+        "Global.a = Farthest Player From(Vector(0, 0, 0), Team 2) == Null;",
+        &cfg,
+    );
+    assert_eq!(g[0], "True");
+    assert_eq!(relied(&o), ["world.nearest-player"]);
+}
+
+#[test]
+fn angle_differences_beyond_a_turn_and_near_parallel_vectors() {
+    let (g, o) = run("Global.a = Angle Difference(0, 370);
+        Global.b = Angle Difference(0, -730);
+        Global.c = Angle Between Vectors(Vector(1, 0, 0), Vector(1, 0.001, 0)) * 1000;
+        Global.d = Angle Between Vectors(Vector(1, 0, 0), Vector(-1, 0.001, 0)) * 1000;");
+    assert_eq!(&g[..2], ["10", "-10"]);
+    // 0.0573 degrees (shown to two places, times 1000), and 180 less it.
+    assert_eq!(&g[2..], ["57.30", "179942.70"]);
+    assert_eq!(relied(&o), Vec::<String>::new());
+    let (g, o) = run("Global.a = Angle Difference(0, 540);");
+    assert_eq!(g[0], "180");
+    assert_eq!(relied(&o), ["geom.half-turn"]);
 }
