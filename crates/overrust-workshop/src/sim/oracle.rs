@@ -102,7 +102,6 @@ fn class(ident: &str) -> Option<Hold> {
         | "number_of_final_blows"
         | "player_stat"
         | "player_hero_stat"
-        | "assist_count"
         | "entity_exists"
         | "is_duplicating"
         | "hero_being_duplicated"
@@ -334,7 +333,7 @@ mod tests {
                 n += 1;
             }
         }
-        assert_eq!(n, 108);
+        assert_eq!(n, 107);
     }
 
     #[test]

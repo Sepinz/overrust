@@ -261,6 +261,9 @@ where
     /// healing with no source change health but fire no event, as the
     /// game showed on 2026-11-28 (`verify.ovr`, check A1).
     pub(crate) fn damaged(&mut self, victim: usize, by: Option<usize>, dealt: f64) {
+        if dealt > 0.0 {
+            self.held.dealt(victim, by);
+        }
         let Some(a) = by.filter(|_| dealt > 0.0) else {
             return;
         };
@@ -269,6 +272,9 @@ where
     }
 
     pub(crate) fn healed(&mut self, healee: usize, by: Option<usize>, healed: f64) {
+        if healed > 0.0 {
+            self.held.dealt(healee, by);
+        }
         let Some(h) = by.filter(|_| healed > 0.0) else {
             return;
         };
@@ -359,6 +365,9 @@ where
             Act::ForceHero => {
                 let Some(hero) = variant(&arg(1)) else { return };
                 for k in present(self, players(&arg(0))) {
+                    if self.world[k].hero != hero {
+                        self.held.hero_changed(k);
+                    }
                     self.world[k].hero = hero;
                 }
             }

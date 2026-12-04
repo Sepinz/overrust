@@ -1130,7 +1130,7 @@ where
             killed: vec![false; cfg.players.len().min(255)],
             killed_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],
-            held: held::Held::new(cfg.players.len().min(255)),
+            held: held::Held::default(),
             seed: cfg.seed,
             rng: cfg.seed | 1,
             tick: 0,

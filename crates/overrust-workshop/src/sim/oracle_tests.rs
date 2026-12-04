@@ -3,7 +3,7 @@
 //! value, what must not (another value, another player, the match), and
 //! that held values agree with the state the simulator models.
 
-use super::held::{CHANGES, Change, Of, SPECS, Scope};
+use super::held::{CHANGES, Change, MATCH, Of, SPECS, Scope, WHOLE};
 use super::*;
 use crate::parse_workshop;
 use overrust_catalog::{ActionId, BaseTy, Ty, ValueId};
@@ -162,12 +162,11 @@ fn every_audited_action_changes_its_values_and_nothing_else() {
         );
         for (k, (v, who, _)) in probes.iter().enumerate() {
             let spec = held::spec_of(*v).unwrap();
-            let named = rows.iter().find(|(o, _)| match o {
-                Of::Value(x) => *x == spec.value,
-                Of::MatchState => spec.scope == Scope::Match && spec.value != "assist_count",
-                Of::Phases => false,
-            });
+            let named = rows
+                .iter()
+                .find(|(o, _)| held::reached(*o).contains(&spec.value));
             let reached = spec.scope != Scope::Player || *who == Some(1);
+            let scope = who.map_or(MATCH, u32::from);
             let name = format!("{ident} on {} for {who:?}", spec.value);
             match named.map(|(_, ch)| *ch) {
                 Some(Change::Sets { to, .. }) if reached => {
@@ -184,17 +183,24 @@ fn every_audited_action_changes_its_values_and_nothing_else() {
                     assert_eq!(after[k], want.to_string(), "{name}: set");
                 }
                 Some(Change::Redraws) if reached => {
-                    assert_eq!(sim.held.redrawn(*v, *who), 1, "{name}: drawn again");
+                    assert_eq!(sim.held.redrawn(*v, scope, WHOLE), 1, "{name}: drawn again");
                 }
                 _ => {
                     assert_eq!(after[k], before[k], "{name}: must not change");
-                    assert_eq!(sim.held.redrawn(*v, *who), 0, "{name}: not drawn again");
+                    assert_eq!(
+                        sim.held.redrawn(*v, scope, WHOLE),
+                        0,
+                        "{name}: not drawn again"
+                    );
                 }
             }
         }
     }
 }
 
+/// Actions with no row: set through the held state, nothing changes.
+/// (Damage and healing reach statistics through the world, not here:
+/// [`damage_draws_statistics_and_nothing_else`].)
 #[test]
 fn actions_outside_the_audit_change_no_held_value() {
     let c = catalog();
@@ -205,9 +211,9 @@ fn actions_outside_the_audit_change_no_held_value() {
     for ident in [
         "set_ammo",
         "set_ultimate_charge",
-        "heal",
-        "damage",
         "set_player_health",
+        "set_damage_dealt",
+        "set_healing_received",
         "teleport",
         "set_player_score",
         "create_hud_text",
@@ -247,8 +253,12 @@ fn a_death_counts_for_the_victim_and_the_killer_only() {
             | ("number_of_final_blows", Some(2)) => {
                 assert_eq!(n(&after[k]), n(&before[k]) + 1.0, "{ident} {who:?}");
             }
-            ("player_stat" | "player_hero_stat", Some(1 | 2)) => {
-                assert_eq!(sim.held.redrawn(*v, *who), 1, "{ident} {who:?}");
+            ("player_stat" | "player_hero_stat", Some(p @ (1 | 2))) => {
+                assert_eq!(
+                    sim.held.redrawn(*v, u32::from(p), WHOLE),
+                    1,
+                    "{ident} {who:?}"
+                );
             }
             _ => assert_eq!(after[k], before[k], "{ident} {who:?}"),
         }
@@ -256,13 +266,13 @@ fn a_death_counts_for_the_victim_and_the_killer_only() {
     // A death with no killer, or by oneself, credits no one.
     sim.held.died(3, None);
     sim.held.died(0, Some(0));
-    let elims = c.must_value("number_of_eliminations");
-    assert_eq!(sim.held.counted(elims, 0), 0);
-    assert_eq!(sim.held.counted(elims, 3), 0);
+    assert_eq!(sim.held.counted(0), [1, 0, 0]);
+    assert_eq!(sim.held.counted(3), [1, 0, 0]);
+    assert_eq!(sim.held.counted(2), [0, 1, 1]);
 }
 
-/// A value an action set holds while the hero is the same; another hero
-/// draws again.
+/// A value an action set holds while the hero is the same; a change of
+/// hero ends it, even back to the first hero (the game resets it).
 #[test]
 fn a_maximum_set_for_one_hero_does_not_carry_to_another() {
     let c = catalog();
@@ -270,14 +280,113 @@ fn a_maximum_set_for_one_hero_does_not_carry_to_another() {
     let mut sim = Sim::<false>::new(&p, &Config::default());
     let max_ammo = c.must_value("max_ammo");
     let args = [Value::Player(0), Value::num(0.0)];
+    let first = sim.world[0].hero;
     act(
         &mut sim,
         c.must_action("set_max_ammo"),
-        &[Value::Player(0), Value::num(0.0), Value::num(9.0)],
+        &[Value::Player(0), Value::num(0.0), Value::num(99.0)],
     );
-    assert_eq!(sim.oracle_typed(max_ammo, &args, None).to_string(), "9");
+    assert_eq!(sim.oracle_typed(max_ammo, &args, None).to_string(), "99");
+    sim.held.hero_changed(0);
     sim.world[0].hero = 20;
-    assert_ne!(sim.oracle_typed(max_ammo, &args, None).to_string(), "9");
+    assert_ne!(sim.oracle_typed(max_ammo, &args, None).to_string(), "99");
+    sim.held.hero_changed(0);
+    sim.world[0].hero = first;
+    assert_ne!(sim.oracle_typed(max_ammo, &args, None).to_string(), "99");
+}
+
+/// A set holds for its variant only: another clip, another status.
+#[test]
+fn a_set_variant_leaves_the_other_variants() {
+    let c = catalog();
+    let p = program("Wait(1, Ignore Condition);");
+    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let (max_ammo, status) = (c.must_value("max_ammo"), c.must_value("has_status"));
+    let st = c.value(status).params[1].ty;
+    let BaseTy::Literal(e) = st.base else {
+        panic!("{st:?}")
+    };
+    let hacked = c
+        .enum_(e)
+        .variants
+        .iter()
+        .position(|x| x.ident == "Hacked")
+        .unwrap() as u16;
+    let frozen = c
+        .enum_(e)
+        .variants
+        .iter()
+        .position(|x| x.ident == "Frozen")
+        .unwrap() as u16;
+    let read2 = |sim: &mut Sim<'_, false>| {
+        [
+            sim.oracle_typed(max_ammo, &[Value::Player(0), Value::num(1.0)], None)
+                .to_string(),
+            sim.oracle_typed(status, &[Value::Player(0), Value::Enum(e, frozen)], None)
+                .to_string(),
+        ]
+    };
+    let before = read2(&mut sim);
+    act(
+        &mut sim,
+        c.must_action("set_max_ammo"),
+        &[Value::Player(0), Value::num(0.0), Value::num(99.0)],
+    );
+    act(
+        &mut sim,
+        c.must_action("set_status"),
+        &[
+            Value::Player(0),
+            Value::Null,
+            Value::Enum(e, hacked),
+            Value::num(5.0),
+        ],
+    );
+    assert_eq!(read2(&mut sim), before);
+    let hacked_now = sim.oracle_typed(status, &[Value::Player(0), Value::Enum(e, hacked)], None);
+    assert_eq!(hacked_now.to_string(), "True");
+}
+
+/// A status set for some seconds holds for them, then is drawn; one of
+/// no duration leaves what is not known, drawn again.
+#[test]
+fn a_status_ends_with_its_duration() {
+    let c = catalog();
+    let p = program("Wait(1, Ignore Condition);");
+    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let status = c.must_value("has_status");
+    let BaseTy::Literal(e) = c.value(status).params[1].ty.base else {
+        panic!()
+    };
+    let args = [Value::Player(0), Value::Enum(e, 1)];
+    let set = c.must_action("set_status");
+    act(
+        &mut sim,
+        set,
+        &[
+            Value::Player(0),
+            Value::Null,
+            Value::Enum(e, 1),
+            Value::num(1.0),
+        ],
+    );
+    let variant = held::variant_key(&args[1..]);
+    let ticks = (1.0 / TICK).round() as u32;
+    assert!(sim.held.known(status, 0, variant, ticks - 1).is_some());
+    assert!(sim.held.known(status, 0, variant, ticks).is_none());
+    act(
+        &mut sim,
+        set,
+        &[
+            Value::Player(0),
+            Value::Null,
+            Value::Enum(e, 1),
+            Value::num(0.0),
+        ],
+    );
+    assert!(sim.held.known(status, 0, variant, 0).is_none());
+    assert_eq!(sim.held.redrawn(status, 0, variant), 1);
+    assert_eq!(sim.held.redrawn(status, 1, variant), 0);
 }
 
 // ---------------------------------------------------------------------
@@ -332,11 +441,12 @@ fn a_status_is_true_for_its_duration_and_only_that_status() {
     let g = run(
         &format!(
             "Global.e = Has Status({p0}, Frozen);
+             Global.f = Has Status({p1}, Hacked);
              Set Status({p0}, Null, Hacked, 1);
+             Global.c = Has Status({p1}, Hacked) == Global.f;
              Global.a = Has Status({p0}, Hacked);
              Global.b = Has Status({p0}, Frozen) == Global.e;
              Wait(1.5, Ignore Condition);
-             Global.c = Has Status({p0}, Hacked) == Has Status({p1}, Hacked) || True;
              Set Status({p0}, Null, Hacked, 9999);
              Clear Status({p0}, Hacked);
              Global.d = Has Status({p0}, Hacked);",
@@ -345,10 +455,7 @@ fn a_status_is_true_for_its_duration_and_only_that_status() {
         ),
         200,
     );
-    assert_eq!(
-        [g[0].as_str(), g[1].as_str(), g[3].as_str()],
-        ["True", "True", "False"]
-    );
+    assert_eq!(&g[..4], ["True", "True", "True", "False"]);
 }
 
 #[test]
@@ -609,4 +716,311 @@ fn a_condition_on_a_per_player_value_is_checked_again_after_an_action() {
             .map(|(_, v)| v.to_string());
         assert_eq!(b.as_deref(), Some("True"));
     }
+}
+
+// ---------------------------------------------------------------------
+// Review gaps: scoped removal, joint draws, the world's events, modes.
+
+/// Runs `actions` in the scripted world (`script.rs`).
+fn run_scripted(actions: &str, ticks: u32) -> Outcome {
+    simulate(
+        &program(actions),
+        &Config {
+            ticks,
+            scripted: true,
+            ..Config::default()
+        },
+    )
+}
+
+fn ignored(o: &Outcome, action: &str) -> bool {
+    let id = catalog().must_action(action);
+    o.reliance
+        .items
+        .iter()
+        .any(|r| r.dep == fidelity::Dep::Ignored(id))
+}
+
+/// Removing one player's health pools leaves another player's.
+#[test]
+fn removing_one_players_pools_leaves_the_others() {
+    let g = run(
+        &format!(
+            "Add Health Pool To Player({p0}, Armor, 50, True, True);
+             Global.e = Last Created Health Pool;
+             Add Health Pool To Player({p1}, Armor, 50, True, True);
+             Global.f = Last Created Health Pool;
+             Remove All Health Pools From Player({p1});
+             Global.a = Entity Exists(Global.e);
+             Global.b = Entity Exists(Global.f);
+             Remove All Health Pools From Player({p0});
+             Global.c = Entity Exists(Global.e);",
+            p0 = player(0),
+            p1 = player(1)
+        ),
+        10,
+    );
+    assert_eq!(&g[..3], ["True", "False", "False"]);
+}
+
+/// Values drawn together agree, for every seed and at every slow draw:
+/// a side is not both on offense and defense; a flag carried has a
+/// carrier of another team; final blows are eliminations; only Echo
+/// duplicates, and never Echo.
+#[test]
+fn values_drawn_together_agree() {
+    let c = catalog();
+    let p = program("Wait(1, Ignore Condition);");
+    let v = |i: &str| c.must_value(i);
+    let echo = c
+        .enum_(Sim::<false>::new(&p, &Config::default()).sp.hero_enum)
+        .variants
+        .iter()
+        .position(|x| x.ident == "Echo")
+        .unwrap() as u16;
+    for seed in 0..64u64 {
+        let mut sim = Sim::<false>::new(
+            &p,
+            &Config {
+                seed,
+                ..Config::default()
+            },
+        );
+        sim.world[1].hero = echo;
+        for tick in [0, 700, 5_000, 40_000] {
+            sim.tick = tick;
+            let te = sim.sp.team_enum;
+            for t in 0..3u16 {
+                let team = [Value::Enum(te, t)];
+                let mut get = |i: &str| sim.oracle_typed(v(i), &team, None).to_string();
+                let (off, def) = (get("is_team_on_offense"), get("is_team_on_defense"));
+                assert!(!(off == "True" && def == "True"), "{seed} {tick} {t}");
+                let carried = get("is_flag_being_carried");
+                let at_base = get("is_flag_at_base");
+                let carrier = sim.oracle_typed(v("player_carrying_flag"), &team, None);
+                assert!(
+                    !(carried == "True" && at_base == "True"),
+                    "{seed} {tick} {t}"
+                );
+                match carrier {
+                    Value::Player(k) => {
+                        assert_eq!(carried, "True", "{seed} {tick} {t}");
+                        let k = usize::from(k);
+                        assert!(
+                            t == 0 || u16::from(sim.world[k].team) != t,
+                            "{seed} {tick} {t}"
+                        );
+                    }
+                    Value::Null => assert_eq!(carried, "False", "{seed} {tick} {t}"),
+                    other => panic!("{other}"),
+                }
+            }
+            for k in 0..sim.world.len() as u8 {
+                let me = [Value::Player(k)];
+                let n =
+                    |sim: &mut Sim<'_, false>, i: &str| sim.oracle_typed(v(i), &me, None).to_num();
+                let (e, fb) = (
+                    n(&mut sim, "number_of_eliminations"),
+                    n(&mut sim, "number_of_final_blows"),
+                );
+                assert!(fb <= e && fb.fract() == 0.0, "{seed} {k}: {fb} > {e}");
+                let dup = sim.oracle_typed(v("is_duplicating"), &me, None).to_string();
+                let of = sim.oracle_typed(v("hero_being_duplicated"), &me, None);
+                if sim.world[usize::from(k)].hero != echo {
+                    assert_eq!(dup, "False", "{seed} {k}");
+                }
+                match of {
+                    Value::Null => assert_eq!(dup, "False"),
+                    Value::Enum(_, h) => {
+                        assert_eq!(dup, "True");
+                        assert_ne!(h, echo);
+                    }
+                    other => panic!("{other}"),
+                }
+            }
+        }
+    }
+}
+
+/// Counts move only with deaths: a slow draw does not draw them again.
+#[test]
+fn counts_hold_across_slow_draws() {
+    let c = catalog();
+    let p = program("Wait(1, Ignore Condition);");
+    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let ids = [
+        "number_of_deaths",
+        "number_of_eliminations",
+        "number_of_final_blows",
+    ]
+    .map(|i| c.must_value(i));
+    let read3 = |sim: &mut Sim<'_, false>| {
+        ids.map(|v| sim.oracle_typed(v, &[Value::Player(2)], None).to_string())
+    };
+    let before = read3(&mut sim);
+    for tick in [100, 1_000, 10_000, 100_000] {
+        sim.tick = tick;
+        assert_eq!(read3(&mut sim), before, "{tick}");
+    }
+}
+
+/// Damage the world deals draws the statistics of the two players again,
+/// and changes no other held value: health is not ammunition.
+#[test]
+fn damage_draws_statistics_and_nothing_else() {
+    let c = catalog();
+    let p = program("Wait(1, Ignore Condition);");
+    let mut sim = Sim::<false>::new(
+        &p,
+        &Config {
+            scripted: true,
+            ..Config::default()
+        },
+    );
+    let probes = probes(&sim);
+    let before = read(&mut sim, &probes);
+    sim.damaged(0, Some(3), 40.0);
+    sim.healed(0, Some(3), 0.0);
+    let after = read(&mut sim, &probes);
+    for (k, (v, who, _)) in probes.iter().enumerate() {
+        let ident = c.value(*v).ident;
+        let moved = held::BY_WORLD.contains(&ident) && matches!(who, Some(0 | 3));
+        let n = sim.held.redrawn(*v, who.map_or(MATCH, u32::from), WHOLE);
+        assert_eq!(n, u32::from(moved), "{ident} {who:?}");
+        if !moved {
+            assert_eq!(after[k], before[k], "{ident} {who:?}");
+        }
+    }
+}
+
+/// End to end in the scripted world: damage leaves ammunition and deaths.
+#[test]
+fn damage_in_the_world_leaves_ammunition() {
+    let o = run_scripted(
+        &format!(
+            "Global.e = Max Ammo({p0}, 0);
+             Global.f = Number Of Deaths({p0});
+             Damage({p0}, {p1}, 10);
+             Global.a = Max Ammo({p0}, 0) == Global.e;
+             Global.b = Number Of Deaths({p0}) == Global.f;",
+            p0 = player(0),
+            p1 = player(1)
+        ),
+        10,
+    );
+    assert_eq!(&globals(&o)[..2], ["True", "True"]);
+}
+
+/// Allowed heroes that leave out the hero played: the game would change
+/// the hero, which the simulator does not follow; recorded as ignored.
+#[test]
+fn allowed_heroes_without_the_hero_played_are_recorded() {
+    let p0 = player(0);
+    let o = simulate(
+        &program(&format!("Set Player Allowed Heroes({p0}, Hero(Zenyatta));")),
+        &Config::default(),
+    );
+    assert!(ignored(&o, "set_player_allowed_heroes"), "{:?}", o.reliance);
+    let o = simulate(
+        &program(&format!("Set Player Allowed Heroes({p0}, All Heroes);")),
+        &Config::default(),
+    );
+    assert!(
+        !ignored(&o, "set_player_allowed_heroes"),
+        "{:?}",
+        o.reliance
+    );
+}
+
+/// `Assist Count` counts the assists started and not stopped.
+#[test]
+fn assist_count_follows_the_assists() {
+    let g = run(
+        &format!(
+            "Global.a = Assist Count;
+             Start Assist({p0}, {p1}, Assisters and Targets);
+             Start Assist({p1}, {p2}, Assisters and Targets);
+             Global.b = Assist Count;
+             Stop All Assists;
+             Global.c = Assist Count;",
+            p0 = player(0),
+            p1 = player(1),
+            p2 = player(2)
+        ),
+        10,
+    );
+    assert_eq!(&g[..3], ["0", "2", "0"]);
+}
+
+/// Every way of counting work runs the same held state: the globals of a
+/// program that sets, redraws and kills agree.
+#[test]
+fn counting_modes_agree_on_held_values() {
+    let p = program(&format!(
+        "Set Max Ammo({p0}, 0, 7);
+         Set Status({p1}, Null, Hacked, 2);
+         Kill({p1}, {p0});
+         Declare Round Victory(Team 1);
+         Global.a = Max Ammo({p0}, 0) + Number Of Deaths({p1}) + Number Of Eliminations({p0});
+         Global.b = Has Status({p1}, Hacked);
+         Global.c = Match Round;
+         Global.d = Is Team On Offense(Team 1);
+         Wait(3, Ignore Condition);
+         Global.e = Has Status({p1}, Hacked);
+         Global.f = Player Stat({p0}, Eliminations);",
+        p0 = player(0),
+        p1 = player(1)
+    ));
+    let cfg = Config {
+        ticks: 300,
+        ..Config::default()
+    };
+    let a = globals(&simulate(&p, &cfg));
+    let b = globals(&simulate_on_change(&p, &cfg));
+    let c = globals(&simulate_unaccounted(&p, &cfg));
+    assert_eq!(a, b);
+    assert_eq!(a, c);
+}
+
+/// Forcing another hero in the scripted world ends what was set for the
+/// hero, and the derived values follow the new one.
+#[test]
+fn forcing_a_hero_ends_what_was_set_for_the_old_one() {
+    let p0 = player(0);
+    let o = run_scripted(
+        &format!(
+            "Set Max Ammo({p0}, 0, 99);
+             Global.a = Max Ammo({p0}, 0);
+             Start Forcing Player To Be Hero({p0}, Hero(Zenyatta));
+             Global.b = Max Ammo({p0}, 0) != 99;
+             Global.c = Hero Of({p0}) == Hero(Zenyatta);
+             Global.d = Max Health Of Type({p0}, Health) + Max Health Of Type({p0}, Armor)
+                 + Max Health Of Type({p0}, Shields) == Max Health({p0});"
+        ),
+        10,
+    );
+    assert_eq!(&globals(&o)[..4], ["99", "True", "True", "True"]);
+}
+
+/// A bot's death counts for the bot, as any player's.
+#[test]
+fn a_bots_death_is_counted() {
+    let o = simulate(
+        &program(&format!(
+            "Create Dummy Bot(Hero(Ana), Team 2, -1, Vector(0, 0, 0), Vector(0, 0, 0));
+             Global.f = Last Created Entity;
+             Global.a = Number Of Deaths(Global.f);
+             Kill(Global.f, {p0});
+             Global.b = Number Of Deaths(Global.f) - Global.a;
+             Global.c = Entity Exists(Global.f);",
+            p0 = player(0)
+        )),
+        &Config {
+            ticks: 10,
+            scripted: true,
+            ..Config::default()
+        },
+    );
+    let g = globals(&o);
+    assert_eq!(&g[1..3], ["1", "True"], "{g:?}");
 }

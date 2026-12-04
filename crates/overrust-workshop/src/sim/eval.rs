@@ -391,6 +391,7 @@ pub(crate) fn ops() -> &'static [Op] {
             ("entity_count", Counts::Entity),
             ("damage_modification_count", Counts::DamageModification),
             ("healing_modification_count", Counts::HealingModification),
+            ("assist_count", Counts::Assist),
         ] {
             t[c.must_value(ident).0 as usize] = Op::Count(what);
         }
@@ -1259,12 +1260,18 @@ where
 
     /// The value of an unmodelled function, shaped by its return type.
     pub(crate) fn oracle_typed(&mut self, v: ValueId, args: &[Value], ev: Option<u8>) -> Value {
+        use super::held::{MATCH, Scope, WHOLE, variant_key};
         // How long the stand-in holds (`oracle.rs`).
         let hold = match oracle::hold(v) {
             Hold::PerTick => Hold::PerTick,
             _ if oracle::reads_position(v, args) => Hold::PerTick,
             other => other,
         };
+        if hold == Hold::Phase {
+            // False while the game is in progress, which it always is.
+            self.rely(super::fidelity::Dep::Oracle(v));
+            return Value::Bool(false);
+        }
         let spec = if hold == Hold::PerTick {
             None
         } else {
@@ -1277,39 +1284,48 @@ where
         self.rely(super::fidelity::Dep::Oracle(v));
         let mut h = 0xcbf2_9ce4_8422_2325 ^ self.seed;
         Value::Num(f64::from(v.0)).hash_into(&mut h);
-        let mut ps = Vec::new();
-        args.iter().for_each(|a| oracle::players_in(a, &mut ps));
-        if v == super::held::max_health_of_type()
-            && hold == Hold::PerPlayer
-            && let Some(x) = self.max_health_split(args, h)
-        {
+        // Derived with a draw, or drawn with its group (`held.rs`).
+        if let Some(x) = spec.and_then(|s| self.held_derived(v, s, args, h)) {
             return x;
         }
         args.iter().for_each(|a| oracle::key(a, &mut h));
-        // Drawn again when an action changed it (`held.rs`), for each
-        // player it names, or for the match.
-        // A count of 0 adds nothing, so a draw no action reached is the
-        // draw it would be had no action run.
-        if let Some(s) = spec
-            && !self.held.untouched()
-        {
-            let mut redrawn = |n: u32| {
-                if n > 0 {
-                    Value::Num(f64::from(n)).hash_into(&mut h);
+        let mut ps = Vec::new();
+        if hold != Hold::Static {
+            args.iter().for_each(|a| oracle::players_in(a, &mut ps));
+        }
+        if let Some(s) = spec {
+            // Drawn again when an action changed it (`held.rs`), the whole
+            // value or this variant, for each player it names or the
+            // match. A count of 0 adds nothing, so a draw no action reached
+            // is the draw it would be had no action run.
+            if !self.held.untouched() {
+                let variant = variant_key(args.get(1..).unwrap_or(&[]));
+                let mut redrawn = |n: u32| {
+                    if n > 0 {
+                        Value::Num(f64::from(n)).hash_into(&mut h);
+                    }
+                };
+                match s.scope {
+                    Scope::Player => {
+                        for &i in &ps {
+                            redrawn(self.held.redrawn(v, u32::from(i), WHOLE));
+                            redrawn(self.held.redrawn(v, u32::from(i), variant));
+                        }
+                    }
+                    Scope::Match => redrawn(self.held.redrawn(v, MATCH, WHOLE)),
+                    Scope::Entity => {}
                 }
-            };
-            match s.scope {
-                super::held::Scope::Player => ps
-                    .iter()
-                    .for_each(|&i| redrawn(self.held.redrawn(v, Some(i)))),
-                super::held::Scope::Match => redrawn(self.held.redrawn(v, None)),
-                super::held::Scope::Entity => {}
+            }
+            // Kept per hero (a slow value too: `Weapon`).
+            if s.per_hero && hold == Hold::Slow {
+                for &i in &ps {
+                    let hero = self.world.get(usize::from(i)).map_or(u16::MAX, |p| p.hero);
+                    Value::Num(f64::from(hero)).hash_into(&mut h);
+                }
             }
         }
         match hold {
-            Hold::Static => {}
-            // False while the game is in progress, which it always is.
-            Hold::Phase => return Value::Bool(false),
+            Hold::Static | Hold::Phase => {}
             Hold::PerPlayer => {
                 for &i in &ps {
                     let hero = self.world.get(usize::from(i)).map_or(u16::MAX, |p| p.hero);
@@ -1351,12 +1367,7 @@ where
                     }
                     super::held::Range::NotNegative => (h % 10001) as f64 / 10.0,
                 };
-                // What the world's deaths added to a count.
-                let added = match args.first() {
-                    Some(Value::Player(p)) if spec.is_some() => self.held.counted(v, *p),
-                    _ => 0,
-                };
-                Value::num(n + f64::from(added))
+                Value::num(n)
             }
             BaseTy::Bool => Value::Bool(h & 1 == 1),
             BaseTy::Vector => {

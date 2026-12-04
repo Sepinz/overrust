@@ -35,6 +35,9 @@ pub(crate) enum Counts {
     Entity,
     DamageModification,
     HealingModification,
+    /// `Assist Count`: the assists started and not stopped (taken to be
+    /// what it counts; not measured).
+    Assist,
     Other,
 }
 
@@ -52,6 +55,13 @@ pub(crate) struct Kind {
     /// The parameter holding a duration after which it ends by itself.
     pub duration: Option<usize>,
     pub counts: Counts,
+}
+
+impl Kind {
+    /// Whether its destroy-all names players: health pools.
+    pub(crate) fn player_owned(&self) -> bool {
+        self.creates == ["add_health_pool_to_player"]
+    }
 }
 
 /// The game's limit on HUD and in-world texts at once (check L1: 128 of
@@ -183,7 +193,7 @@ pub(crate) const KINDS: &[Kind] = &[
         limit: None,
         limit_check: None,
         duration: None,
-        counts: Counts::Other,
+        counts: Counts::Assist,
     },
 ];
 
@@ -247,6 +257,10 @@ pub struct Live {
     capped: bool,
     /// Every entity of a tracked kind made so far, alive or not.
     seen: HashSet<u64>,
+    /// The players each health pool was added to: removing all of a
+    /// player's pools removes those added to that player (a pool added to
+    /// several players goes when any of them is named; not measured).
+    owners: HashMap<u64, Vec<u8>>,
 }
 
 impl Default for Live {
@@ -256,6 +270,7 @@ impl Default for Live {
             made: vec![0; CREATIONS.len()],
             capped: false,
             seen: HashSet::new(),
+            owners: HashMap::new(),
         }
     }
 }
@@ -289,11 +304,30 @@ impl Live {
                 let k = usize::from(kind?);
                 self.sets[k].insert(handle(h, self.made[h]), at);
                 self.seen.insert(handle(h, self.made[h]));
+                if KINDS[k].player_owned() {
+                    let mut ps = Vec::new();
+                    if let Some(a) = args.first() {
+                        super::oracle::players_in(a, &mut ps);
+                    }
+                    self.owners.insert(handle(h, self.made[h]), ps);
+                }
                 Some(k)
             }
             Does::Destroy { kind, all } => {
                 let set = &mut self.sets[usize::from(kind)];
-                if all {
+                if all && KINDS[usize::from(kind)].player_owned() {
+                    // Only the pools of the players named.
+                    let mut named = Vec::new();
+                    if let Some(a) = args.first() {
+                        super::oracle::players_in(a, &mut named);
+                    }
+                    let owners = &self.owners;
+                    set.retain(|h, _| {
+                        !owners
+                            .get(h)
+                            .is_some_and(|ps| ps.iter().any(|p| named.contains(p)))
+                    });
+                } else if all {
                     set.clear();
                 } else if let Some(Value::Opaque(h)) = args.first() {
                     set.remove(h);

@@ -6,44 +6,55 @@
 //! what may change it, and keeps the state that does:
 //!
 //! * [`SPECS`]: each held value's [`Scope`] (each player it names, each
-//!   entity, or the match), the [`Range`] of numbers a draw may take, so
-//!   that a count is a whole number and not negative, and its
-//!   [`Source`]: drawn, or derived from state the simulator models.
+//!   entity, or the match), the [`Range`] of numbers a draw may take (a
+//!   count is a whole number, not negative), whether it is kept per hero,
+//!   and its [`Source`]: drawn, or derived from modelled state, or drawn
+//!   together with the values it must agree with ([`Group`]).
 //! * [`CHANGES`]: each action that changes a held value in game, and what
 //!   the simulator does about it ([`Change`]): sets the value the action
 //!   gives, draws it again because the result cannot be known, derives it
 //!   from modelled state the action changes, or does not follow it, in
 //!   which case the run records the action as ignored (`ignored:<action>`
 //!   in the ledger) rather than invent a transition.
-//! * [`Held`]: the values actions set, how often each value was drawn
-//!   again for each player or for the match, and what the world's deaths
-//!   added to each player's counts.
+//! * [`Held`]: the values actions set, how often each value (or one
+//!   variant of it: a status, a clip) was drawn again for each player or
+//!   for the match, what the world's deaths added to each player's counts,
+//!   and how often each player's hero changed.
 //!
-//! Each value has its own state, kept per player, entity or match: an
-//! action reaches only the values its row names, for only the players its
-//! first argument names. Tests check every row, and that nothing else
-//! moves (`oracle_tests.rs`).
+//! Each value has its own state, kept per player, variant, entity or
+//! match: an action reaches only the values its row names, for only the
+//! players its first argument names. Tests apply every catalog action and
+//! check that nothing else moves (`oracle_tests.rs`).
 //!
-//! What is derived, and from what:
+//! Derived, and drawn together (each an assumption where it says so):
 //! * `Entity Exists`: true for an entity the simulator tracks
-//!   (`entities.rs`) while it is alive, false once destroyed, and for a
-//!   player, whether the player is in the match; null is no entity. Other
-//!   entities (those that end by themselves, projectiles, dummy bots'
-//!   handles) are drawn, held for the entity.
+//!   (`entities.rs`) while it is alive, false once destroyed; for a
+//!   player, whether the player is in the match; null is taken to be no
+//!   entity. Other entities (those that end by themselves, projectiles,
+//!   dummy bots' handles) are drawn, held for the entity.
 //! * `Max Health of Type`: the world's `Max Health`, split between health,
-//!   armour and shields by a draw for the player and hero, so the three
-//!   add up to it (the split is an assumption: at least half is health).
-//!   `Set Max Health` changes it through the world; health pools change
-//!   neither (the world ignores them, and the run records it).
-//! * `Number of Deaths`, `Number of Eliminations`, `Number of Final
-//!   Blows`: a drawn count at the start, plus the world's deaths since:
-//!   one death for the victim, and for the player credited with a kill,
-//!   one elimination and one final blow.
+//!   armour and shields by a draw for the player and hero, so that the
+//!   three add up to it (assumed: at least half is health). Health pools
+//!   change neither (the world ignores them, and the run records it).
+//! * The counts (`Number of Deaths`, `Number of Eliminations`, `Number of
+//!   Final Blows`): drawn once for the run, final blows no more than
+//!   eliminations, plus the world's deaths since: one death for the
+//!   victim, and, assumed, one elimination and one final blow for the
+//!   player credited with the kill. They never go down.
+//! * A team's sides (`Is Team On Offense`, `Is Team On Defense`): one draw,
+//!   never both.
+//! * A team's flag (`Is Flag At Base`, `Is Flag Being Carried`, `Player
+//!   Carrying Flag`): at base, carried by a player of another team present
+//!   in the match, or neither; one draw.
+//! * Duplicating (`Is Duplicating`, `Hero Being Duplicated`): false, and
+//!   null, unless the player plays Echo; then one draw, a hero other than
+//!   Echo while duplicating (null otherwise: assumed).
 
-use super::oracle::{key, players_in, slow_epoch};
+use super::oracle::{finish, key, players_in, slow_epoch};
 use super::value::Value;
 use overrust_catalog::{ActionId, EnumId, ValueId, catalog};
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::OnceLock;
 
 /// What a held value is kept for.
@@ -69,6 +80,15 @@ pub(crate) enum Range {
     NotNegative,
 }
 
+/// Values drawn together, so that they agree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Group {
+    Counts,
+    Sides,
+    Flag,
+    Duplicate,
+}
+
 /// Where a held value comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Source {
@@ -76,21 +96,32 @@ pub(crate) enum Source {
     Drawn,
     /// Derived from modelled state where it can be (module docs).
     Derived,
+    /// Drawn with the other values of its group (module docs).
+    Joint(Group),
 }
 
-/// A held value: what it is kept for, the numbers it takes, its source.
+/// A held value: what it is kept for, the numbers it takes, whether it is
+/// kept per hero, its source.
 pub(crate) struct Spec {
     pub value: &'static str,
     pub scope: Scope,
     pub range: Range,
+    pub per_hero: bool,
     pub source: Source,
 }
 
-const fn spec(value: &'static str, scope: Scope, range: Range, source: Source) -> Spec {
+const fn spec(
+    value: &'static str,
+    scope: Scope,
+    range: Range,
+    per_hero: bool,
+    source: Source,
+) -> Spec {
     Spec {
         value,
         scope,
         range,
+        per_hero,
         source,
     }
 }
@@ -98,37 +129,37 @@ const fn spec(value: &'static str, scope: Scope, range: Range, source: Source) -
 /// Every held value. A test checks that each per-player and slow value is
 /// here once, and nothing else.
 pub(crate) const SPECS: &[Spec] = {
+    use Group::{Counts, Duplicate, Flag, Sides};
     use Range::{Any, NotNegative, Whole};
     use Scope::{Entity, Match, Player};
-    use Source::{Derived, Drawn};
+    use Source::{Derived, Drawn, Joint};
     &[
-        spec("max_health_of_type", Player, Any, Derived),
-        spec("max_ammo", Player, Whole(0, 50), Drawn),
-        spec("allowed_heroes", Player, Any, Drawn),
-        spec("weapon", Player, Whole(1, 2), Drawn),
-        spec("has_status", Player, Any, Drawn),
-        spec("number_of_deaths", Player, Whole(0, 20), Derived),
-        spec("number_of_eliminations", Player, Whole(0, 20), Derived),
-        spec("number_of_final_blows", Player, Whole(0, 20), Derived),
-        spec("player_stat", Player, NotNegative, Drawn),
-        spec("player_hero_stat", Player, NotNegative, Drawn),
-        spec("is_duplicating", Player, Any, Drawn),
-        spec("hero_being_duplicated", Player, Any, Drawn),
-        spec("is_portrait_on_fire", Player, Any, Drawn),
-        spec("entity_exists", Entity, Any, Derived),
-        spec("assist_count", Match, Whole(0, 8), Drawn),
-        spec("player_carrying_flag", Match, Any, Drawn),
-        spec("match_round", Match, Whole(1, 5), Drawn),
-        spec("is_team_on_offense", Match, Any, Drawn),
-        spec("is_team_on_defense", Match, Any, Drawn),
-        spec("is_control_mode_point_locked", Match, Any, Drawn),
-        spec("control_mode_scoring_team", Match, Any, Drawn),
-        spec("objective_index", Match, Whole(0, 2), Drawn),
-        spec("objective_position", Match, Any, Drawn),
-        spec("is_objective_complete", Match, Any, Drawn),
-        spec("is_flag_at_base", Match, Any, Drawn),
-        spec("is_flag_being_carried", Match, Any, Drawn),
-        spec("is_ctf_mode_in_sudden_death", Match, Any, Drawn),
+        spec("max_health_of_type", Player, Any, true, Derived),
+        spec("max_ammo", Player, Whole(0, 50), true, Drawn),
+        spec("weapon", Player, Whole(1, 2), true, Drawn),
+        spec("allowed_heroes", Player, Any, false, Drawn),
+        spec("has_status", Player, Any, false, Drawn),
+        spec("number_of_deaths", Player, Any, false, Joint(Counts)),
+        spec("number_of_eliminations", Player, Any, false, Joint(Counts)),
+        spec("number_of_final_blows", Player, Any, false, Joint(Counts)),
+        spec("player_stat", Player, NotNegative, false, Drawn),
+        spec("player_hero_stat", Player, NotNegative, false, Drawn),
+        spec("is_duplicating", Player, Any, true, Joint(Duplicate)),
+        spec("hero_being_duplicated", Player, Any, true, Joint(Duplicate)),
+        spec("is_portrait_on_fire", Player, Any, false, Drawn),
+        spec("entity_exists", Entity, Any, false, Derived),
+        spec("match_round", Match, Whole(1, 5), false, Drawn),
+        spec("is_team_on_offense", Match, Any, false, Joint(Sides)),
+        spec("is_team_on_defense", Match, Any, false, Joint(Sides)),
+        spec("is_control_mode_point_locked", Match, Any, false, Drawn),
+        spec("control_mode_scoring_team", Match, Any, false, Drawn),
+        spec("objective_index", Match, Whole(0, 2), false, Drawn),
+        spec("objective_position", Match, Any, false, Drawn),
+        spec("is_objective_complete", Match, Any, false, Drawn),
+        spec("is_flag_at_base", Match, Any, false, Joint(Flag)),
+        spec("is_flag_being_carried", Match, Any, false, Joint(Flag)),
+        spec("player_carrying_flag", Match, Any, false, Joint(Flag)),
+        spec("is_ctf_mode_in_sudden_death", Match, Any, false, Drawn),
     ]
 };
 
@@ -150,12 +181,12 @@ pub(crate) enum To {
 pub(crate) enum Lasts {
     /// Until another action sets it.
     Always,
-    /// While the player plays the hero it played when it was set.
+    /// Until the player's hero changes.
     SameHero,
-    /// For the seconds of an argument (none if not positive: then drawn
-    /// again).
+    /// For the seconds of an argument (if not positive, what it leaves is
+    /// not known: that variant is drawn again).
     Seconds(usize),
-    /// Until the value's next slow draw: play may change it again.
+    /// Until the value's next slow draw: play may change it again (assumed).
     SlowDraw,
 }
 
@@ -183,9 +214,11 @@ pub(crate) enum Change {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Of {
     Value(&'static str),
-    /// Every drawn value kept for the match except `Assist Count`: the
-    /// round, objectives and flags.
+    /// Every value kept for the match: the round, objectives, sides and
+    /// flags.
     MatchState,
+    /// The counts and statistics.
+    Statistics,
     /// The phases (`Is Between Rounds` and the others): false throughout
     /// (`oracle.rs`).
     Phases,
@@ -194,15 +227,17 @@ pub(crate) enum Of {
 const POOLS: &str =
     "the world's Max Health does not count health pools either: the world ignores them";
 const PHASES: &str = "the phases stay false: the simulator's game is always in progress";
+const RESET: &str = "the counts and statistics are not reset";
 const PRESENCE: &str = "the world keeps the player in the match: the world ignores it";
-const ASSISTS: &str = "what an assist credits at a kill is not modelled";
+const OVER_TIME: &str = "damage and healing over time are not modelled";
 
 /// Every action that changes a held value in game, and what the simulator
 /// does about it. Creating and destroying tracked entities (`entities.rs`)
-/// changes `Entity Exists` (derived) and is not repeated here.
+/// changes `Entity Exists` (derived) and is not repeated here; nor are the
+/// world's damage, healing and deaths (module docs).
 pub(crate) const CHANGES: &[(&str, Of, Change)] = {
     use Change::{Derived, NotFollowed, Redraws, Sets};
-    use Of::{MatchState, Phases, Value as V};
+    use Of::{MatchState, Phases, Statistics, Value as V};
     &[
         (
             "set_max_ammo",
@@ -266,8 +301,11 @@ pub(crate) const CHANGES: &[(&str, Of, Change)] = {
             V("max_health_of_type"),
             NotFollowed(POOLS),
         ),
+        ("start_damage_over_time", Statistics, NotFollowed(OVER_TIME)),
+        ("start_heal_over_time", Statistics, NotFollowed(OVER_TIME)),
         // The hero a player plays: modelled in the scripted world, ignored
-        // in the others. The values below are kept per hero.
+        // in the others. These values are kept per hero, and a value an
+        // action set ends when the hero changes.
         (
             "start_forcing_player_to_be_hero",
             V("max_health_of_type"),
@@ -276,23 +314,37 @@ pub(crate) const CHANGES: &[(&str, Of, Change)] = {
         ("start_forcing_player_to_be_hero", V("max_ammo"), Derived),
         ("start_forcing_player_to_be_hero", V("weapon"), Derived),
         (
+            "start_forcing_player_to_be_hero",
+            V("is_duplicating"),
+            Derived,
+        ),
+        (
+            "start_forcing_player_to_be_hero",
+            V("hero_being_duplicated"),
+            Derived,
+        ),
+        (
             "stop_forcing_player_to_be_hero",
             V("max_health_of_type"),
             Derived,
         ),
         ("stop_forcing_player_to_be_hero", V("max_ammo"), Derived),
         ("stop_forcing_player_to_be_hero", V("weapon"), Derived),
+        (
+            "stop_forcing_player_to_be_hero",
+            V("is_duplicating"),
+            Derived,
+        ),
+        (
+            "stop_forcing_player_to_be_hero",
+            V("hero_being_duplicated"),
+            Derived,
+        ),
         // Who is in the match: modelled in the scripted and bot worlds.
         ("create_dummy_bot", V("entity_exists"), Derived),
         ("destroy_dummy_bot", V("entity_exists"), Derived),
         ("destroy_all_dummy_bots", V("entity_exists"), Derived),
         ("remove_player", V("entity_exists"), NotFollowed(PRESENCE)),
-        ("start_assist", V("assist_count"), Redraws),
-        ("stop_assist", V("assist_count"), Redraws),
-        ("stop_all_assists", V("assist_count"), Redraws),
-        ("start_assist", V("player_stat"), NotFollowed(ASSISTS)),
-        ("stop_assist", V("player_stat"), NotFollowed(ASSISTS)),
-        ("stop_all_assists", V("player_stat"), NotFollowed(ASSISTS)),
         ("declare_round_victory", MatchState, Redraws),
         ("declare_round_draw", MatchState, Redraws),
         ("declare_match_draw", MatchState, Redraws),
@@ -302,6 +354,9 @@ pub(crate) const CHANGES: &[(&str, Of, Change)] = {
         ("restart_match", MatchState, Redraws),
         ("start_game_mode", MatchState, Redraws),
         ("return_to_lobby", MatchState, Redraws),
+        ("restart_match", Statistics, NotFollowed(RESET)),
+        ("start_game_mode", Statistics, NotFollowed(RESET)),
+        ("return_to_lobby", Statistics, NotFollowed(RESET)),
         ("declare_round_victory", Phases, NotFollowed(PHASES)),
         ("declare_round_draw", Phases, NotFollowed(PHASES)),
         ("declare_match_draw", Phases, NotFollowed(PHASES)),
@@ -324,12 +379,21 @@ pub(crate) const CHANGES: &[(&str, Of, Change)] = {
     ]
 };
 
+/// Held values the world's damage, healing and deaths draw again, for the
+/// players involved: what they add is not modelled.
+pub(crate) const BY_WORLD: [&str; 2] = ["player_stat", "player_hero_stat"];
+
 /// Held values no action changes: play the simulator does not model
-/// changes them (an Echo duplicating, a portrait on fire, flags carried).
-pub(crate) const NO_ACTION: &[&str] = &[
-    "is_duplicating",
-    "hero_being_duplicated",
-    "is_portrait_on_fire",
+/// changes them.
+pub(crate) const NO_ACTION: &[&str] = &["is_portrait_on_fire"];
+
+/// The values of [`Of::Statistics`].
+const STATISTICS: [&str; 5] = [
+    "number_of_deaths",
+    "number_of_eliminations",
+    "number_of_final_blows",
+    "player_stat",
+    "player_hero_stat",
 ];
 
 /// The value of [`SPECS`] for `v`, if held.
@@ -349,6 +413,20 @@ pub(crate) fn spec_of(v: ValueId) -> Option<&'static Spec> {
     .copied()
     .flatten()
     .map(|i| &SPECS[usize::from(i)])
+}
+
+/// The value idents a row reaches.
+pub(crate) fn reached(of: Of) -> Vec<&'static str> {
+    match of {
+        Of::Value(v) => vec![v],
+        Of::MatchState => SPECS
+            .iter()
+            .filter(|s| s.scope == Scope::Match)
+            .map(|s| s.value)
+            .collect(),
+        Of::Statistics => STATISTICS.to_vec(),
+        Of::Phases => Vec::new(),
+    }
 }
 
 /// What an action does, resolved to value ids.
@@ -373,16 +451,7 @@ fn rows(id: ActionId) -> (&'static [Row], bool) {
             if matches!(change, Change::NotFollowed(_)) {
                 slot.1 = true;
             }
-            let values: Vec<&str> = match of {
-                Of::Value(v) => vec![v],
-                Of::MatchState => SPECS
-                    .iter()
-                    .filter(|s| s.scope == Scope::Match && s.value != "assist_count")
-                    .map(|s| s.value)
-                    .collect(),
-                Of::Phases => Vec::new(),
-            };
-            for v in values {
+            for v in reached(of) {
                 if let Some(value) = c.value_by_ident(v) {
                     slot.0.push(Row { value, change });
                 }
@@ -394,23 +463,51 @@ fn rows(id: ActionId) -> (&'static [Row], bool) {
         .map_or((&[], false), |(r, n)| (r.as_slice(), *n))
 }
 
+/// The variant every draw of a value has: a change to the whole value.
+pub(crate) const WHOLE: u64 = 0;
+
 /// The key of a held value's variant: its arguments after the player (a
-/// status, a clip, a health type), hashed as the oracle hashes them.
+/// status, a clip, a health type), hashed as the oracle hashes them;
+/// never [`WHOLE`].
 pub(crate) fn variant_key<'a>(args: impl IntoIterator<Item = &'a Value>) -> u64 {
     let mut h = 0x9e37_79b9_7f4a_7c15;
     args.into_iter().for_each(|a| key(a, &mut h));
-    h
+    h | 1
 }
 
 /// The scope key of the match.
-const MATCH: u32 = u32::MAX;
+pub(crate) const MATCH: u32 = u32::MAX;
+
+/// A small, fast hasher for the state's integer keys (`FxHash`'s mix).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Fx(u64);
+
+impl Hasher for Fx {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|&b| self.write_u64(u64::from(b)));
+    }
+    fn write_u16(&mut self, n: u16) {
+        self.write_u64(u64::from(n));
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.write_u64(u64::from(n));
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<Fx>>;
 
 /// A value an action set.
 #[derive(Clone, Debug)]
 struct Known {
     value: Value,
-    /// Holds while the player plays this hero.
-    hero: Option<u16>,
+    /// Holds while the player's hero has changed this often.
+    hero_changes: Option<u32>,
     /// Holds before this tick.
     until: Option<u32>,
     /// Holds while the value's slow draw is this one.
@@ -418,15 +515,19 @@ struct Known {
 }
 
 /// The state held values depend on. Every counting mode runs the same
-/// actions and deaths, so the state, and the draws, are the same in each.
+/// actions, damage, healing and deaths, so the state, and the draws, are
+/// the same in each.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Held {
     /// Values actions set: (value, player, variant).
-    known: HashMap<(u16, u32, u64), Known>,
-    /// How often an action drew a value again: (value, player or match).
-    redrawn: HashMap<(u16, u32), u32>,
+    known: FxMap<(u16, u32, u64), Known>,
+    /// How often an action drew a value again: (value, player or match,
+    /// variant or [`WHOLE`]).
+    redrawn: FxMap<(u16, u32, u64), u32>,
     /// Per player: deaths, eliminations and final blows the world made.
     counted: Vec<[u32; 3]>,
+    /// Per player: how often the hero changed.
+    hero_changes: Vec<u32>,
 }
 
 /// What [`Held::action`] needs of the world.
@@ -437,23 +538,30 @@ pub(crate) struct Ctx<'a> {
     pub hero_enum: EnumId,
 }
 
-impl Held {
-    pub(crate) fn new(players: usize) -> Held {
-        Held {
-            counted: vec![[0; 3]; players],
-            ..Held::default()
-        }
+fn grown<T: Default + Clone>(v: &mut Vec<T>, i: usize) -> &mut T {
+    if v.len() <= i {
+        v.resize(i + 1, T::default());
     }
+    &mut v[i]
+}
 
-    /// Whether no action has set or drawn again any value.
+impl Held {
+    /// Whether no action, damage, healing or death has set or drawn again
+    /// any value.
     pub(crate) fn untouched(&self) -> bool {
         self.known.is_empty() && self.redrawn.is_empty()
     }
 
-    /// An action ran with these arguments. Returns whether it changes a
-    /// held value in game that the simulator does not follow.
+    fn bump(&mut self, v: u16, scope: u32, variant: u64) {
+        *self.redrawn.entry((v, scope, variant)).or_default() += 1;
+    }
+
+    /// An action ran with these arguments. Returns whether it changes
+    /// held state in game that the simulator does not follow: a row says
+    /// so, or allowed heroes left out the hero a player plays (the game
+    /// would change it).
     pub(crate) fn action(&mut self, id: ActionId, args: &[Value], cx: &Ctx) -> bool {
-        let (rows, not_followed) = rows(id);
+        let (rows, mut not_followed) = rows(id);
         if rows.is_empty() {
             return not_followed;
         }
@@ -465,14 +573,14 @@ impl Held {
             let scope = spec_of(r.value).map_or(Scope::Match, |s| s.scope);
             match r.change {
                 Change::Sets { to, key, lasts } => {
-                    self.set(r.value, &ps, args, cx, (to, key, lasts))
+                    not_followed |= self.set(r.value, &ps, args, cx, (to, key, lasts));
                 }
                 Change::Redraws if scope == Scope::Player => {
                     for &p in &ps {
-                        *self.redrawn.entry((r.value.0, u32::from(p))).or_default() += 1;
+                        self.bump(r.value.0, u32::from(p), WHOLE);
                     }
                 }
-                Change::Redraws => *self.redrawn.entry((r.value.0, MATCH)).or_default() += 1,
+                Change::Redraws => self.bump(r.value.0, MATCH, WHOLE),
                 Change::Derived | Change::NotFollowed(_) => {}
             }
         }
@@ -486,7 +594,7 @@ impl Held {
         args: &[Value],
         cx: &Ctx,
         how: (To, Option<usize>, Lasts),
-    ) {
+    ) -> bool {
         let (to, key, lasts) = how;
         let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
         let value = match to {
@@ -503,117 +611,121 @@ impl Held {
             To::True => Value::Bool(true),
             To::False => Value::Bool(false),
         };
+        let mut left_out = false;
+        if let (To::Heroes(_), Value::Array(hs)) = (to, &value) {
+            left_out = ps.iter().any(|&p| {
+                cx.players.get(usize::from(p)).is_some_and(|pl| {
+                    !hs.iter()
+                        .any(|h| matches!(h, Value::Enum(_, k) if *k == pl.hero))
+                })
+            });
+        }
         let variant = variant_key(key.map(arg).as_ref());
         for &p in ps {
-            let hero = cx.players.get(usize::from(p)).map(|x| x.hero);
             let entry = (v.0, u32::from(p), variant);
-            let known = match lasts {
-                Lasts::Always => Known {
-                    value: value.clone(),
-                    hero: None,
-                    until: None,
-                    epoch: None,
-                },
-                Lasts::SameHero => Known {
-                    value: value.clone(),
-                    hero,
-                    until: None,
-                    epoch: None,
-                },
+            let mut known = Known {
+                value: value.clone(),
+                hero_changes: None,
+                until: None,
+                epoch: None,
+            };
+            match lasts {
+                Lasts::Always => {}
+                Lasts::SameHero => {
+                    known.hero_changes =
+                        Some(self.hero_changes.get(usize::from(p)).copied().unwrap_or(0));
+                }
                 Lasts::Seconds(i) => {
                     let ticks = (arg(i).to_num() / super::TICK).round();
                     if ticks.is_nan() || ticks < 1.0 {
-                        // No status for a while: what it leaves is not known.
                         self.known.remove(&entry);
-                        *self.redrawn.entry((v.0, u32::from(p))).or_default() += 1;
+                        self.bump(v.0, u32::from(p), variant);
                         continue;
                     }
-                    Known {
-                        value: value.clone(),
-                        hero: None,
-                        until: Some(
-                            cx.tick
-                                .saturating_add(ticks.min(f64::from(u32::MAX)) as u32),
-                        ),
-                        epoch: None,
-                    }
+                    known.until = Some(
+                        cx.tick
+                            .saturating_add(ticks.min(f64::from(u32::MAX)) as u32),
+                    );
                 }
-                Lasts::SlowDraw => Known {
-                    value: value.clone(),
-                    hero: None,
-                    until: None,
-                    epoch: Some(slow_epoch(v, cx.tick)),
-                },
-            };
+                Lasts::SlowDraw => known.epoch = Some(slow_epoch(v, cx.tick)),
+            }
             self.known.insert(entry, known);
         }
+        left_out
+    }
+
+    /// Statistics of players `p` and `q` drawn again: the world's damage,
+    /// healing or death involved them.
+    fn statistics_moved(&mut self, p: usize, q: Option<usize>) {
+        for &v in &by_world_values() {
+            self.bump(v, p as u32, WHOLE);
+            if let Some(q) = q.filter(|&q| q != p) {
+                self.bump(v, q as u32, WHOLE);
+            }
+        }
+    }
+
+    /// Damage or healing the world dealt to `p`, by `by` if known.
+    pub(crate) fn dealt(&mut self, p: usize, by: Option<usize>) {
+        self.statistics_moved(p, by);
     }
 
     /// A death the world made: the victim's, and the kill of the player
-    /// credited. Player statistics are drawn again for both.
+    /// credited (not the victim itself).
     pub(crate) fn died(&mut self, victim: usize, by: Option<usize>) {
-        if let Some(c) = self.counted.get_mut(victim) {
-            c[0] += 1;
+        grown(&mut self.counted, victim)[0] += 1;
+        let by = by.filter(|&k| k != victim);
+        if let Some(k) = by {
+            let c = grown(&mut self.counted, k);
+            c[1] += 1;
+            c[2] += 1;
         }
-        let stats = stat_values();
-        let mut redraw = |p: usize| {
-            for &v in &stats {
-                *self.redrawn.entry((v, p as u32)).or_default() += 1;
-            }
-        };
-        redraw(victim);
-        if let Some(k) = by.filter(|&k| k != victim) {
-            if let Some(c) = self.counted.get_mut(k) {
-                c[1] += 1;
-                c[2] += 1;
-            }
-            redraw(k);
-        }
+        self.statistics_moved(victim, by);
+    }
+
+    /// Player `p` now plays another hero: values set for the hero end.
+    pub(crate) fn hero_changed(&mut self, p: usize) {
+        *grown(&mut self.hero_changes, p) += 1;
     }
 
     /// The value an action set for player `p`'s variant, if it still holds.
-    pub(crate) fn known(
-        &self,
-        v: ValueId,
-        p: u8,
-        variant: u64,
-        tick: u32,
-        hero: u16,
-    ) -> Option<&Value> {
+    pub(crate) fn known(&self, v: ValueId, p: u8, variant: u64, tick: u32) -> Option<&Value> {
         let k = self.known.get(&(v.0, u32::from(p), variant))?;
-        let holds = k.hero.is_none_or(|h| h == hero)
+        let changes = self.hero_changes.get(usize::from(p)).copied().unwrap_or(0);
+        let holds = k.hero_changes.is_none_or(|n| n == changes)
             && k.until.is_none_or(|t| tick < t)
             && k.epoch.is_none_or(|e| e == slow_epoch(v, tick));
         holds.then_some(&k.value)
     }
 
-    /// How often value `v` was drawn again for player `p`, or the match.
-    pub(crate) fn redrawn(&self, v: ValueId, p: Option<u8>) -> u32 {
-        let scope = p.map_or(MATCH, u32::from);
-        self.redrawn.get(&(v.0, scope)).copied().unwrap_or(0)
+    /// How often value `v`'s `variant` was drawn again for scope `scope`
+    /// (a player, or [`MATCH`]).
+    pub(crate) fn redrawn(&self, v: ValueId, scope: u32, variant: u64) -> u32 {
+        if self.redrawn.is_empty() {
+            return 0;
+        }
+        self.redrawn
+            .get(&(v.0, scope, variant))
+            .copied()
+            .unwrap_or(0)
     }
 
-    /// What the world's deaths added to count `v` of player `p`.
-    pub(crate) fn counted(&self, v: ValueId, p: u8) -> u32 {
-        let i = match catalog().value(v).ident {
-            "number_of_deaths" => 0,
-            "number_of_eliminations" => 1,
-            "number_of_final_blows" => 2,
-            _ => return 0,
-        };
-        self.counted.get(usize::from(p)).map_or(0, |c| c[i])
+    /// What the world's deaths added to player `p`: deaths, eliminations,
+    /// final blows.
+    pub(crate) fn counted(&self, p: u8) -> [u32; 3] {
+        self.counted
+            .get(usize::from(p))
+            .copied()
+            .unwrap_or_default()
     }
 }
 
-/// Held values a death the world makes draws again, for the victim and
-/// the player credited: what it adds to them is not modelled.
-pub(crate) const BY_DEATHS: [&str; 2] = ["player_stat", "player_hero_stat"];
-
-fn stat_values() -> [u16; 2] {
+/// The ids of [`BY_WORLD`].
+fn by_world_values() -> [u16; 2] {
     static T: OnceLock<[u16; 2]> = OnceLock::new();
     *T.get_or_init(|| {
         let c = catalog();
-        BY_DEATHS.map(|i| c.value_by_ident(i).map_or(u16::MAX, |v| v.0))
+        BY_WORLD.map(|i| c.value_by_ident(i).map_or(u16::MAX, |v| v.0))
     })
 }
 
@@ -633,10 +745,24 @@ pub(crate) fn split(max: f64, h: u64, variant: u16) -> Option<f64> {
     }
 }
 
-/// `Max Health of Type`.
-pub(crate) fn max_health_of_type() -> ValueId {
-    static T: OnceLock<ValueId> = OnceLock::new();
-    *T.get_or_init(|| catalog().must_value("max_health_of_type"))
+/// The three counts drawn for a player at the start, from `h`: deaths and
+/// final blows 0 to 20, eliminations no fewer than final blows.
+pub(crate) fn start_counts(h: u64) -> [u32; 3] {
+    let deaths = (h % 21) as u32;
+    let final_blows = ((h >> 8) % 21) as u32;
+    let eliminations = final_blows + ((h >> 16) % 11) as u32;
+    [deaths, eliminations, final_blows]
+}
+
+/// The first value of each group: its slow draws are the group's.
+fn group_lead(g: Group) -> ValueId {
+    let lead = match g {
+        Group::Counts => "number_of_deaths",
+        Group::Sides => "is_team_on_offense",
+        Group::Flag => "is_flag_at_base",
+        Group::Duplicate => "is_duplicating",
+    };
+    catalog().must_value(lead)
 }
 
 impl<const OBS: bool> super::Sim<'_, OBS>
@@ -663,22 +789,137 @@ where
         let Value::Player(p) = args.first()? else {
             return None;
         };
-        let hero = self.world.get(usize::from(*p))?.hero;
         self.held
-            .known(v, *p, variant_key(&args[1..]), self.tick, hero)
+            .known(v, *p, variant_key(&args[1..]), self.tick)
             .cloned()
     }
 
-    /// `Max Health of Type` of a player: the world's `Max Health`, split
-    /// by a draw for the player and the hero it plays ([`split`]).
-    pub(crate) fn max_health_split(&self, args: &[Value], mut h: u64) -> Option<Value> {
-        let (Some(Value::Player(p)), Some(Value::Enum(_, k))) = (args.first(), args.get(1)) else {
-            return None;
+    /// The hash of a group's draw: the group, its keys, its slow draw and
+    /// how often its values were drawn again.
+    fn group_hash(&self, g: Group, keys: &[&Value], scope: u32, slow: bool) -> u64 {
+        let mut h = 0x2545_f491_4f6c_dd1d ^ self.seed;
+        Value::Num(f64::from(g as u8)).hash_into(&mut h);
+        keys.iter().for_each(|k| key(k, &mut h));
+        if slow {
+            Value::Num(f64::from(slow_epoch(group_lead(g), self.tick))).hash_into(&mut h);
+        }
+        let c = catalog();
+        let n: u32 = SPECS
+            .iter()
+            .filter(|s| s.source == Source::Joint(g))
+            .filter_map(|s| c.value_by_ident(s.value))
+            .map(|v| self.held.redrawn(v, scope, WHOLE))
+            .sum();
+        if n > 0 {
+            Value::Num(f64::from(n)).hash_into(&mut h);
+        }
+        finish(h)
+    }
+
+    /// A held value derived from modelled state with a draw, or drawn with
+    /// its group (module docs); `None` for the others, or for arguments it
+    /// cannot read (then drawn alone).
+    pub(crate) fn held_derived(
+        &self,
+        v: ValueId,
+        s: &Spec,
+        args: &[Value],
+        base: u64,
+    ) -> Option<Value> {
+        let c = catalog();
+        let ident = c.value(v).ident;
+        let player = match args.first() {
+            Some(Value::Player(p)) => self.world.get(usize::from(*p)).map(|pl| (*p, pl)),
+            _ => None,
         };
-        let pl = self.world.get(usize::from(*p))?;
-        Value::Player(*p).hash_into(&mut h);
-        Value::Num(f64::from(pl.hero)).hash_into(&mut h);
-        split(pl.max_health, super::oracle::finish(h), *k).map(Value::num)
+        match s.source {
+            Source::Derived if ident == "max_health_of_type" => {
+                let ((p, pl), Some(Value::Enum(_, k))) = (player?, args.get(1)) else {
+                    return None;
+                };
+                let mut h = base;
+                Value::Player(p).hash_into(&mut h);
+                Value::Num(f64::from(pl.hero)).hash_into(&mut h);
+                split(pl.max_health, finish(h), *k).map(Value::num)
+            }
+            Source::Joint(Group::Counts) => {
+                let (p, _) = player?;
+                let start = start_counts(self.group_hash(
+                    Group::Counts,
+                    &[&Value::Player(p)],
+                    u32::from(p),
+                    false,
+                ));
+                let added = self.held.counted(p);
+                let i = match ident {
+                    "number_of_deaths" => 0,
+                    "number_of_eliminations" => 1,
+                    _ => 2,
+                };
+                Some(Value::num(f64::from(start[i] + added[i])))
+            }
+            Source::Joint(Group::Sides) => {
+                let team = args.first()?;
+                let r = self.group_hash(Group::Sides, &[team], MATCH, true) % 3;
+                Some(Value::Bool(if ident == "is_team_on_offense" {
+                    r == 0
+                } else {
+                    r == 1
+                }))
+            }
+            Source::Joint(Group::Flag) => {
+                let team = args.first()?;
+                let t = match team {
+                    Value::Enum(_, k) => *k,
+                    _ => 0,
+                };
+                let h = self.group_hash(Group::Flag, &[team], MATCH, true);
+                // A carrier: a player of another team, in the match.
+                let others: Vec<u8> = (0..self.world.len())
+                    .filter(|&k| !self.is_gone(k) && (t == 0 || u16::from(self.world[k].team) != t))
+                    .map(|k| k as u8)
+                    .collect();
+                let mut r = h % 3;
+                if r == 1 && others.is_empty() {
+                    r = 2;
+                }
+                Some(match ident {
+                    "is_flag_at_base" => Value::Bool(r == 0),
+                    "is_flag_being_carried" => Value::Bool(r == 1),
+                    _ if r == 1 => Value::Player(others[((h >> 8) % others.len() as u64) as usize]),
+                    _ => Value::Null,
+                })
+            }
+            Source::Joint(Group::Duplicate) => {
+                let (p, pl) = player?;
+                let hero = c.enum_(self.sp.hero_enum);
+                let echo = hero.variants.iter().position(|x| x.ident == "Echo")? as u16;
+                let duplicating = pl.hero == echo && {
+                    let h =
+                        self.group_hash(Group::Duplicate, &[&Value::Player(p)], u32::from(p), true);
+                    h & 1 == 1
+                };
+                if ident == "is_duplicating" {
+                    return Some(Value::Bool(duplicating));
+                }
+                if !duplicating {
+                    return Some(Value::Null);
+                }
+                let h = self.group_hash(
+                    Group::Duplicate,
+                    &[&Value::Player(p), &Value::Null],
+                    u32::from(p),
+                    true,
+                );
+                let n = hero.variants.len() as u64;
+                let k = (h % n.saturating_sub(1).max(1)) as u16;
+                Some(Value::Enum(
+                    self.sp.hero_enum,
+                    if k >= echo { k + 1 } else { k },
+                ))
+            }
+            _ => None,
+        }
     }
 }
 
@@ -696,11 +937,11 @@ pub(crate) fn describe(s: &mut String) {
     };
     let _ = writeln!(
         s,
-        "\nWhat each held value is kept for, the numbers a draw takes (bounds are arbitrary unless the definition gives them), and where it comes from. A value is kept for each player it names, each entity, or the match; an action reaches only the values its row below names, for the players of its first argument, or the match.\n"
+        "\nWhat each held value is kept for, the numbers a draw takes (bounds are arbitrary unless the definition gives them), and where it comes from (`sim/held.rs`). A value is kept for each player it names, each entity, or the match, and for each variant (a status, a clip); an action reaches only the values its row below names, for the players of its first argument, or the match.\n"
     );
     let _ = writeln!(
         s,
-        "| Value | Kept for | Numbers | Source |\n|---|---|---|---|"
+        "| Value | Kept for | Numbers | Per hero | Source |\n|---|---|---|---|---|"
     );
     for sp in SPECS {
         let range = match sp.range {
@@ -708,19 +949,25 @@ pub(crate) fn describe(s: &mut String) {
             Range::Whole(a, b) => format!("whole, {a} to {b}"),
             Range::NotNegative => "0 to 1000".to_string(),
         };
+        let source = match sp.source {
+            Source::Drawn => "drawn".to_string(),
+            Source::Derived => "derived".to_string(),
+            Source::Joint(g) => format!("drawn with {g:?}"),
+        };
+        let hero = if sp.per_hero { "yes" } else { "-" };
         let _ = writeln!(
             s,
-            "| `{}` | {:?} | {range} | {:?} |",
+            "| `{}` | {:?} | {range} | {hero} | {source} |",
             value(sp.value),
-            sp.scope,
-            sp.source
+            sp.scope
         );
     }
     let _ = writeln!(s, "\n| Action | Value | Change |\n|---|---|---|");
     for &(a, of, change) in CHANGES {
         let of = match of {
             Of::Value(v) => format!("`{}`", value(v)),
-            Of::MatchState => "the round, objectives and flags".to_string(),
+            Of::MatchState => "the round, objectives, sides and flags".to_string(),
+            Of::Statistics => "the counts and statistics".to_string(),
             Of::Phases => "the phases".to_string(),
         };
         let change = match change {
@@ -734,7 +981,7 @@ pub(crate) fn describe(s: &mut String) {
                 let key = key.map_or(String::new(), |k| format!(", for argument {}", k + 1));
                 let lasts = match lasts {
                     Lasts::Always => "until set again".to_string(),
-                    Lasts::SameHero => "while the hero is the same".to_string(),
+                    Lasts::SameHero => "until the hero changes".to_string(),
                     Lasts::Seconds(i) => format!("for argument {} seconds", i + 1),
                     Lasts::SlowDraw => "until the next slow draw".to_string(),
                 };
@@ -746,13 +993,18 @@ pub(crate) fn describe(s: &mut String) {
         };
         let _ = writeln!(s, "| `{}` | {of} | {change} |", action(a));
     }
+    let world: Vec<String> = BY_WORLD
+        .iter()
+        .map(|&i| format!("`{}`", value(i)))
+        .collect();
     let none: Vec<String> = NO_ACTION
         .iter()
         .map(|&i| format!("`{}`", value(i)))
         .collect();
     let _ = writeln!(
         s,
-        "\nCreating and destroying the entities the simulator tracks changes `Entity Exists`. A death the world makes adds one death to the victim, one elimination and one final blow to the player credited, and draws both players' statistics again. Held values no action changes (play the simulator does not model changes them): {}; and every static value.",
+        "\nCreating and destroying the entities the simulator tracks changes `Entity Exists`. A death the world makes adds one death to the victim and (assumed) one elimination and one final blow to the player credited; the world's damage, healing and deaths draw {} again for the players involved, every statistic (which ones move is not modelled). `Set Player Allowed Heroes` leaving out the hero a player plays is recorded as ignored: the game would change the hero. Held values no action changes (play the simulator does not model changes them): {}; and every static value.",
+        world.join(" and "),
         none.join(", ")
     );
 }
@@ -780,38 +1032,33 @@ mod tests {
         let c = catalog();
         for &(a, of, change) in CHANGES {
             let id = c.action_by_ident(a).unwrap_or_else(|| panic!("{a}"));
-            if let Of::Value(v) = of {
+            for v in reached(of) {
                 let v = c.value_by_ident(v).unwrap_or_else(|| panic!("{v}"));
                 assert!(spec_of(v).is_some(), "{a}");
-                // A key names a parameter of the action.
-                if let Change::Sets {
-                    key: Some(k),
-                    to: To::Arg(i) | To::Heroes(i),
-                    ..
-                } = change
-                {
-                    assert!(c.action(id).params.len() > k.max(i), "{a}");
-                }
+            }
+            if let Change::Sets {
+                key,
+                to: To::Arg(i) | To::Heroes(i),
+                ..
+            } = change
+            {
+                assert!(c.action(id).params.len() > key.unwrap_or(0).max(i), "{a}");
             }
         }
-        for &i in NO_ACTION {
-            assert!(!CHANGES.iter().any(|&(_, of, _)| of == Of::Value(i)), "{i}");
-        }
-        // Every held value either has a row, is derived, or no action
-        // changes it.
+        // Every held value either has a row, is derived or drawn with a
+        // group, moves with the world, or no action changes it.
         for s in SPECS {
-            let rowed = CHANGES.iter().any(|&(_, of, _)| {
-                of == Of::Value(s.value)
-                    || (of == Of::MatchState
-                        && s.scope == Scope::Match
-                        && s.value != "assist_count")
-            });
-            let derived = s.source == Source::Derived;
+            let rowed = CHANGES
+                .iter()
+                .any(|&(_, of, _)| reached(of).contains(&s.value));
+            let derived = s.source != Source::Drawn;
+            let none = NO_ACTION.contains(&s.value);
             assert!(
-                rowed || derived || NO_ACTION.contains(&s.value) || BY_DEATHS.contains(&s.value),
+                rowed || derived || BY_WORLD.contains(&s.value) || none,
                 "{} is not audited",
                 s.value
             );
+            assert!(!(rowed && none), "{}", s.value);
         }
     }
 
@@ -826,5 +1073,23 @@ mod tests {
             }
         }
         assert_eq!(split(100.0, 0, 3), None);
+    }
+
+    #[test]
+    fn start_counts_are_whole_and_final_blows_are_eliminations() {
+        for h in [0, 1, 255, u64::MAX, 0xdead_beef_cafe_f00d] {
+            let [d, e, f] = start_counts(h);
+            assert!(d <= 20 && f <= 20 && f <= e && e <= 30, "{h}");
+        }
+    }
+
+    #[test]
+    fn a_dead_or_new_player_is_counted() {
+        let mut h = Held::default();
+        h.died(9, Some(12));
+        assert_eq!(h.counted(9), [1, 0, 0]);
+        assert_eq!(h.counted(12), [0, 1, 1]);
+        h.died(3, Some(3));
+        assert_eq!(h.counted(3), [1, 0, 0]);
     }
 }
