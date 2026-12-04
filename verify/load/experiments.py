@@ -442,8 +442,143 @@ OPTIMISATIONS = [
                 end=["<inspector default>", "Global.ar10 = Empty Array;"]), prior=0.5, lo=32, hi=500),
 ]
 
-EXPERIMENTS: list[Exp] = PRICES + CHECKS + OPTIMISATIONS
-SESSIONS = ("calibration", "optimisations")
+# ------------------------------------------------------------ load sitting 2 (S7b)
+#
+# What the S7a refit (verify/load/refit.py, docs/design/simulator-fidelity.md)
+# could not separate from the figures of 2026-12-01, each a contrast the
+# first sittings never made. Read through the simulated work of every paste
+# (load_series.rs), not through `extra`: no load2 experiment is a price on
+# its own, the refit prices them all together.
+
+ARR2_ROWS = 10
+LONG = 500  # elements of the long array of L2:append_long
+SHORT = 10
+
+
+def _condition_value_terms(terms: int) -> Callable[[Codes, int], Part]:
+    # P:condition_value with another length of sum: whether a condition's
+    # cost grows linearly with its values.
+    def build(c: Codes, reps: int) -> Part:
+        long = f"({sum_of('Total Time Elapsed', terms)}) < 0;"
+        rules = []
+        for k in range(reps):
+            rules.append(rule(f"L2:condition_value_{terms} A {k}", GLOBAL,
+                              [f"Global.gk == {c.a};", "Total Time Elapsed < 0;"], []))
+            rules.append(rule(f"L2:condition_value_{terms} B {k}", GLOBAL, [f"Global.gk == {c.b};", long], []))
+        return Part(rules=rules)
+
+    return build
+
+
+CHECKS_FEW = 20  # team 1's rules; team 2 has five times as many
+CONDITIONS_EACH = 5
+
+
+def _checks_values(c: Codes, reps: int) -> Part:
+    # The same condition values, in few rules or in many. Each Player rules
+    # exist for a player only while it is in their team (P:condition_check's
+    # mechanism): team 1 has 20 rules of five conditions (four true, the
+    # last false), team 2 100 rules of one. With the 4 bots in team 1 (A)
+    # or team 2 (B), B makes four times A's rule checks with the same
+    # condition values. Every condition reads Total Time Elapsed, so each
+    # rule is re-checked every tick under any model. X:team is the control.
+    true = ["Total Time Elapsed > 0;"] * (CONDITIONS_EACH - 1)
+    rules = [rule(f"L2:checks_values few {k}", each_player("Team 1"), [*true, "Total Time Elapsed < 0;"], [])
+             for k in range(CHECKS_FEW)]
+    rules += [rule(f"L2:checks_values many {k}", each_player("Team 2"), ["Total Time Elapsed < 0;"], [])
+              for k in range(CHECKS_FEW * CONDITIONS_EACH)]
+    return Part(rules=rules, on_a=bots("Team 1"), on_b=bots("Team 2"), end=NO_BOTS)
+
+
+def _s12_form(id_: str, second: str) -> Callable[[Codes, int], Part]:
+    # S12 again with another second condition, on globals nothing writes
+    # while the gate is open. S12's own form (Distance Between of Vectors)
+    # showed +6.9 in game; A18's (a sum of globals) nothing.
+    def build(c: Codes, reps: int) -> Part:
+        rules = [rule(f"{id_} gated {k}", GLOBAL, ["Global.g12 == 1;", second + ";"], []) for k in range(50)]
+        return Part(rules=rules, on_a=["Global.g12 = 0;"], on_b=["Global.g12 = 1;"], end=["Global.g12 = 0;"],
+                    vars=["c12"])
+
+    return build
+
+
+ARR2 = ["Global.arr2 = Array(" + ", ".join(["Global.arr"] * ARR2_ROWS) + ");"]
+
+
+def _append_long(c: Codes, reps: int) -> Part:
+    # Append one element and remove it again, on a long array (B) or a short
+    # one (A): whether an array operation costs by the array's length.
+    def fill(var: str, n: int) -> list[str]:
+        return [f"Global.{var} = Empty Array;", f"For Global Variable(j2, 0, {n}, 1);",
+                f"Modify Global Variable({var}, Append To Array, Global.j2);", "End;"]
+
+    def body(var: str, n: int) -> list[str]:
+        return [f"Modify Global Variable({var}, Append To Array, Global.a);",
+                f"Modify Global Variable({var}, Remove From Array By Index, {n});"]
+
+    rules = [loop_rule("L2:append_long A", c.a, body("arrS", SHORT), reps),
+             loop_rule("L2:append_long B", c.b, body("arrL", LONG), reps)]
+    return Part(rules=rules, begin=fill("arrS", SHORT) + fill("arrL", LONG),
+                end=["Global.arrS = Empty Array;", "Global.arrL = Empty Array;"], vars=["arrS", "arrL", "j2"])
+
+
+LOAD2 = [
+    Exp("L2:action_value", "load2", "B: x = a; y = b   A: x = a + b   (one action more, one value less)",
+        ab_loop("L2:action_value", ["Global.x = Global.a + Global.b;"], ["Global.x = Global.a;", "Global.y = Global.b;"],
+                vars=["y"]),
+        prior=0.1, lo=64),
+    Exp("L2:condition_value_5", "load2",
+        "B: gate, then a sum of 5 Total Time Elapsed < 0   A: gate, then Total Time Elapsed < 0",
+        _condition_value_terms(5), unit=2 * 5 - 2, prior=0.1, lo=25, hi=90),
+    Exp("L2:condition_value_21", "load2",
+        "B: gate, then a sum of 21 Total Time Elapsed < 0   A: gate, then Total Time Elapsed < 0",
+        _condition_value_terms(21), unit=2 * 21 - 2, prior=0.1, lo=25, hi=90),
+    Exp("L2:checks_values", "load2",
+        f"B: 4 bots under {CHECKS_FEW * CONDITIONS_EACH} Each Player rules of 1 condition   A: under {CHECKS_FEW} "
+        f"of {CONDITIONS_EACH} (the same condition values, five times the rule checks)", _checks_values),
+    # A third copy of X:team (calibration and optimisations have one each):
+    # the same experiment, so parse.BY_ID and SESSIONS_OF resolve it to the
+    # calibration one, and refit.differences checks that their work agrees.
+    Exp("X:team", "load2", "B: 4 bots in team 1   A: the same bots in team 2 (control for L2:checks_values)", _team),
+    Exp("L2:S12_sum", "load2", f"as S12, the second condition a sum of {TERMS} globals never written (A18's form)",
+        _s12_form("L2:S12_sum", f"({sum_of('Global.c12', TERMS)}) == -1")),
+    Exp("L2:S12_vector", "load2", "as S12, the second condition Vector(a, 2, 3) == Vector(4, 5, 6)",
+        _s12_form("L2:S12_vector", "Vector(Global.a, 2, 3) == Vector(4, 5, 6)")),
+    Exp("L2:S12_distance", "load2", "as S12, the second condition Distance Between(p0, p1) == -1",
+        _s12_form("L2:S12_distance", "Distance Between(Global.p0, Global.p1) == -1")),
+    Exp("L2:reissue_2", "load2", "as O7 with 2 re-issues every 4 ticks (O7: 8)",
+        ab_loop("L2:reissue_2", O7_ISSUE, [], on_b=O7_ISSUE, wait=0.064, **WHOLE_EXPERIMENT_BOTS),
+        unit=0.25, lo=2, hi=2),
+    Exp("L2:reissue_4", "load2", "as O7 with 4 re-issues every 4 ticks (O7: 8)",
+        ab_loop("L2:reissue_4", O7_ISSUE, [], on_b=O7_ISSUE, wait=0.064, **WHOLE_EXPERIMENT_BOTS),
+        unit=0.25, lo=4, hi=4),
+    Exp("L2:bots_2", "load2", "B: 2 Zenyatta bots   A: no bots (S13 has 4)",
+        lambda c, r: Part(on_a=NO_BOTS, on_b=bots("Team 2", n=2), end=NO_BOTS)),
+    Exp("L2:index_read", "load2", "B: x = arr[7]   A: x = a",
+        ab_loop("L2:index_read", ["Global.x = Global.a;"], ["Global.x = Global.arr[7];"]), prior=0.1, lo=32),
+    Exp("L2:index_read2", "load2", f"B: x = arr2[3][7] ({ARR2_ROWS} rows of 20)   A: x = a",
+        ab_loop("L2:index_read2", ["Global.x = Global.a;"], ["Global.x = Global.arr2[3][7];"], begin=ARR2,
+                end=["Global.arr2 = Empty Array;"], vars=["arr2"]), prior=0.1, lo=32),
+    Exp("L2:index_write", "load2", "B: arr[7] = a   A: x = a",
+        ab_loop("L2:index_write", ["Global.x = Global.a;"], ["Global.arr[7] = Global.a;"]), prior=0.1, lo=32),
+    Exp("L2:index_write2", "load2",
+        "B: arr2[3][7] = a, as OverRust writes it (t2 = arr2[3]; t2[7] = a; arr2[3] = t2)   A: x = a",
+        ab_loop("L2:index_write2", ["Global.x = Global.a;"],
+                ["Global.t2 = Global.arr2[3];", "Global.t2[7] = Global.a;", "Global.arr2[3] = Global.t2;"],
+                begin=ARR2, end=["Global.arr2 = Empty Array;"], vars=["arr2", "t2"]), prior=0.3, lo=16, hi=200),
+    Exp("L2:append_long", "load2",
+        f"B: append to and remove from an array of {LONG}   A: the same on an array of {SHORT}",
+        # Fixed and small: if the game's cost grows with the length, 16 a
+        # tick already touch 8,000 elements.
+        _append_long, lo=16, hi=16),
+]
+
+# Re-run in load sitting 2 (verify/GUIDE.md row 8) and decoded with it:
+# P:reevaluation's first figure, a second session of S12, S13 and O7.
+LOAD2_RERUNS = ("P:reevaluation", "S12", "S13", "O7")
+
+EXPERIMENTS: list[Exp] = PRICES + CHECKS + OPTIMISATIONS + LOAD2
+SESSIONS = ("calibration", "optimisations", "load2")
 
 # Variables the experiments use (besides the harness's own).
 EXPERIMENT_VARS = ["x", "a", "b", "zero", "arr", "p0", "p1", "p2", LOOP_VAR, "bots", "bwant", "bt", "bh", "bj",
