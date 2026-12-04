@@ -81,10 +81,14 @@ impl Value {
     /// a fresh variable gives a one-element array: unverified in game), and
     /// the value itself otherwise.
     pub fn items(&self) -> Rc<Vec<Value>> {
+        thread_local! {
+            /// One empty array, shared.
+            static EMPTY: Rc<Vec<Value>> = Rc::new(Vec::new());
+        }
         match self {
             Value::Array(a) => a.clone(),
-            Value::Null => Rc::new(Vec::new()),
-            Value::Num(n) if *n == 0.0 => Rc::new(Vec::new()),
+            Value::Null => EMPTY.with(Rc::clone),
+            Value::Num(n) if *n == 0.0 => EMPTY.with(Rc::clone),
             v => Rc::new(vec![v.clone()]),
         }
     }
@@ -215,53 +219,55 @@ pub fn f32_num(n: f64) -> f64 {
 /// decimals (check A8), others with two (check I4: `0.1 * 3` shows as
 /// `0.30`).
 pub fn write_num(out: &mut String, n: f64) {
+    let _ = write_num_to(out, n);
+}
+
+/// [`write_num`] to any writer (a formatter writes straight through, with
+/// no text of its own made first).
+fn write_num_to<W: Write>(out: &mut W, n: f64) -> fmt::Result {
     if n.fract() == 0.0 && n.abs() < 1e15 {
-        let _ = write!(out, "{}", n as i64);
+        write!(out, "{}", n as i64)
     } else {
-        let _ = write!(out, "{n:.2}");
+        write!(out, "{n:.2}")
     }
 }
 
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut s = String::new();
+        // Written piece by piece, as `write_str` would write the whole: no
+        // padding or other flag of `f` applies.
         match self {
-            Value::Null => s.push_str("null"),
-            Value::Num(n) => write_num(&mut s, *n),
-            Value::Bool(b) => s.push_str(if *b { "True" } else { "False" }),
+            Value::Null => f.write_str("null"),
+            Value::Num(n) => write_num_to(f, *n),
+            Value::Bool(b) => f.write_str(if *b { "True" } else { "False" }),
             Value::Vector(v) => {
-                s.push('(');
+                f.write_str("(")?;
                 for (k, c) in v.iter().enumerate() {
                     if k > 0 {
-                        s.push_str(", ");
+                        f.write_str(", ")?;
                     }
-                    write_num(&mut s, *c);
+                    write_num_to(f, *c)?;
                 }
-                s.push(')');
+                f.write_str(")")
             }
-            Value::Str(t) => s.push_str(t),
-            Value::Player(p) => {
-                let _ = write!(s, "Player {p}");
-            }
+            Value::Str(t) => f.write_str(t),
+            Value::Player(p) => write!(f, "Player {p}"),
             Value::Enum(e, v) => {
                 let c = overrust_catalog::catalog();
-                s.push_str(c.enum_(*e).variants[*v as usize].wname);
+                f.write_str(c.enum_(*e).variants[*v as usize].wname)
             }
             Value::Array(a) => {
-                s.push('{');
+                f.write_str("{")?;
                 for (k, x) in a.iter().enumerate() {
                     if k > 0 {
-                        s.push_str(", ");
+                        f.write_str(", ")?;
                     }
-                    let _ = write!(s, "{x}");
+                    write!(f, "{x}")?;
                 }
-                s.push('}');
+                f.write_str("}")
             }
-            Value::Opaque(h) => {
-                let _ = write!(s, "#{:06x}", h & 0xff_ffff);
-            }
+            Value::Opaque(h) => write!(f, "#{:06x}", h & 0xff_ffff),
         }
-        f.write_str(&s)
     }
 }
 

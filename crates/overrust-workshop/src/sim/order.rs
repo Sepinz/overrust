@@ -33,7 +33,7 @@ pub(crate) struct Order {
 }
 
 /// A variable a rule used.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Var {
     Global(u16),
     Player(u8, u16),

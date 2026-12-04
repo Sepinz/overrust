@@ -33,6 +33,7 @@ mod filter;
 mod held;
 mod held_audit;
 mod held_derive;
+mod memo;
 mod onchange;
 mod oracle;
 mod order;
@@ -574,6 +575,10 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     pvars: Vec<Vec<Value>>,
     /// Current array element and index of `Filtered Array` and friends.
     elems: Vec<(Value, usize)>,
+    /// Spare argument lists, reused so evaluating a value's arguments
+    /// allocates nothing once warm ([`Sim::take_args`]). Not state: the
+    /// outcome never depends on it.
+    arg_pool: Vec<Vec<Value>>,
     /// Flattened action lists.
     code: Vec<Vec<Ins<'p>>>,
     /// The origin of each instruction of `code`.
@@ -612,6 +617,22 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     pub(crate) oracle_classes: &'static [Option<Class>],
     /// The on-change condition model's state (`onchange.rs`).
     watch: Option<Box<onchange::Watch>>,
+    /// Increases at every change of the world: a player's state (`SimPlayer`),
+    /// who has left, who is a bot. What was found from the world stands
+    /// while it has not changed (`memo.rs`, `Sim::players_where`).
+    world_gen: u64,
+    /// `Sim::players_where` by team (0 to 2) and life (any, alive, dead),
+    /// and the world generation it was found in.
+    players_seen: [[Option<PlayersSeen>; 3]; 3],
+    /// Conditions' results kept between checks (`memo.rs`): a speedup,
+    /// in runs no observer watches.
+    memo: Option<Box<memo::Memo>>,
+    /// While a kept condition is evaluated: what it did besides counting
+    /// values, to replay.
+    echo: Option<Vec<memo::Echo>>,
+    /// Evaluate kept conditions too, and panic where replaying would
+    /// differ ([`check_memo`]).
+    memo_check: bool,
     /// By rule: how the game notices changes its conditions read.
     sampling: Vec<onchange::Sampling>,
     /// The schedule followed where the game's is not known.
@@ -659,6 +680,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     players_named: Vec<u8>,
 }
 
+/// A list of players found in a generation of the world.
+type PlayersSeen = (u64, std::rc::Rc<Vec<Value>>);
+
 /// Runs a program and returns what it did.
 pub fn simulate(prog: &Program, cfg: &Config) -> Outcome {
     let mut sim = Sim::<false>::new(prog, cfg);
@@ -673,6 +697,24 @@ pub fn simulate_on_change(prog: &Program, cfg: &Config) -> Outcome {
     sim.watch_conditions();
     sim.run_ticks(cfg, None);
     sim.outcome()
+}
+
+/// Runs [`simulate_on_change`] and [`profile_on_change`] evaluating every
+/// condition whose result is kept (`memo.rs`) as well, and panics where
+/// replaying the kept result would not have done what evaluating did.
+/// The outcomes are those of the runs. For tests.
+#[doc(hidden)]
+pub fn check_memo(prog: &Program, cfg: &Config) -> (Outcome, Outcome) {
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.memo_check = true;
+    sim.watch_conditions();
+    sim.run_ticks(cfg, None);
+    let plain = sim.outcome();
+    let mut sim = Sim::<false>::new(prog, cfg);
+    sim.memo_check = true;
+    sim.watch_conditions();
+    let (profiled, _) = profile_run(sim, cfg);
+    (plain, profiled)
 }
 
 /// [`simulate`] without the work classes and the on-change condition
@@ -1028,6 +1070,9 @@ where
             })
             .collect();
         s.load_rules();
+        if !OBS {
+            s.memo = memo::Memo::new(prog, s.ops).map(Box::new);
+        }
         s
     }
 
@@ -1088,6 +1133,9 @@ where
     /// Counts `n` occurrences of a surcharge class.
     #[inline]
     pub(crate) fn count_class(&mut self, c: Class, n: u64) {
+        if let Some(log) = self.echo.as_mut() {
+            memo::push(log, memo::Echo::Class(c, n));
+        }
         if !self.account || self.quiet {
             return;
         }
@@ -1143,6 +1191,7 @@ where
             globals: Vec::new(),
             pvars: vec![Vec::new(); cfg.players.len().min(255)],
             elems: Vec::new(),
+            arg_pool: Vec::new(),
             code: Vec::new(),
             srcs: Vec::new(),
             rule_code: Vec::new(),
@@ -1180,6 +1229,11 @@ where
             action_classes: work::action_classes(),
             oracle_classes: work::oracle_classes(),
             watch: None,
+            world_gen: 0,
+            players_seen: Default::default(),
+            memo: None,
+            echo: None,
+            memo_check: false,
             order: None,
             sampling: Vec::new(),
             profile: None,
@@ -1484,6 +1538,7 @@ where
                 let p = &mut self.world[k];
                 p.alive = true;
                 p.health = p.max_health;
+                self.world_changed();
             }
             if !self.world[k].alive {
                 if how.off {
@@ -1500,6 +1555,7 @@ where
                 let p = &mut self.world[k];
                 p.alive = false;
                 p.health = 0.0;
+                self.world_changed();
                 self.respawn_at[k] = (!how.off).then_some(self.tick + how.delay);
                 self.died_now[k] = true;
                 self.held.died(k, None);
@@ -1663,6 +1719,9 @@ where
     /// the order of global and player rules (`order.rs`).
     #[inline]
     fn used(&mut self, var: order::Var, write: bool) {
+        if let Some(log) = self.echo.as_mut() {
+            log.push(memo::Echo::Used(var, write));
+        }
         if self.reevaluating {
             return;
         }
@@ -1675,7 +1734,7 @@ where
             } else {
                 fidelity::ORDER_MIXED
             };
-            self.rely(r.dep());
+            self.relied(r.dep());
         }
     }
 
@@ -1737,9 +1796,11 @@ where
         let before = self.cost.condition_values;
         let conds = &prog.rules[rule].conditions;
         let (ok, seen) = if self.cond_stats.is_none() {
-            (conds.iter().all(|&c| self.eval(c, ev).truthy()), None)
+            let mut all = conds.iter().enumerate();
+            let ok = all.all(|(i, &c)| self.condition(rule, i, c, ev));
+            (ok, None)
         } else {
-            let (ok, seen) = self.observed_conditions(conds, ev);
+            let (ok, seen) = self.observed_conditions(rule, conds, ev);
             (ok, Some(seen))
         };
         let (due, strict) = if self.watch.as_deref().is_some_and(|w| !w.always(rule)) {
@@ -1787,16 +1848,17 @@ where
     /// it took and whether it was true.
     fn observed_conditions(
         &mut self,
+        rule: usize,
         conds: &[crate::ir::ExprId],
         ev: Option<u8>,
     ) -> (bool, Vec<(u64, bool)>) {
         let mut ok = true;
         let mut rng_at_false = None;
         let mut seen = Vec::with_capacity(conds.len());
-        for &c in conds {
+        for (i, &c) in conds.iter().enumerate() {
             self.quiet = !ok;
             let before = self.evaluated;
-            let t = self.eval(c, ev).truthy();
+            let t = self.condition(rule, i, c, ev);
             seen.push((self.evaluated - before, t));
             if ok && !t {
                 ok = false;
@@ -1894,6 +1956,117 @@ where
         }
     }
 
+    /// [`Sim::count_value`] `n` times, in one go.
+    fn count_values(&mut self, n: u64) {
+        self.evaluated += n;
+        if self.quiet || self.apart {
+            return;
+        }
+        if !self.in_conditions
+            && let Some(v) = &mut self.entry_values
+            && let Some(x) = v
+                .get_mut(self.entry.0)
+                .and_then(|r| r.get_mut(self.entry.1))
+        {
+            *x += n;
+        }
+        self.cost.values += n;
+        self.tick_values += n;
+        let w = self.work.get_mut(self.current);
+        if self.in_conditions {
+            self.cost.condition_values += n;
+            if let Some(w) = w {
+                w.condition_values += n;
+            }
+        } else if let Some(w) = w {
+            w.values += n;
+        }
+    }
+
+    /// Whether condition `i` of `rule` (expression `c`) holds for instance
+    /// `ev`: evaluated, or its kept result replayed (`memo.rs`).
+    fn condition(&mut self, rule: usize, i: usize, c: crate::ir::ExprId, ev: Option<u8>) -> bool {
+        let k = match self.memo.as_deref() {
+            Some(m)
+                if self.traced.is_none()
+                    && !self.reevaluating
+                    && self.echo.is_none()
+                    && self.elems.is_empty() =>
+            {
+                m.index(rule, i)
+            }
+            _ => None,
+        };
+        let Some(k) = k else {
+            return self.eval(c, ev).truthy();
+        };
+        let check = self.memo_check;
+        let world = self.world_gen;
+        let mut kept = None;
+        if let Some(e) = self.memo.as_deref_mut().and_then(|m| m.valid(k, ev, world)) {
+            if check {
+                kept = Some((e.truthy, e.values, e.echoes.clone()));
+            } else {
+                let (truthy, values) = (e.truthy, e.values);
+                let echoes = std::mem::take(&mut e.echoes);
+                self.replay(values, &echoes);
+                if let Some(m) = self.memo.as_deref_mut() {
+                    #[cfg(test)]
+                    {
+                        m.hits += 1;
+                    }
+                    if let Some(e) = m.valid(k, ev, world) {
+                        e.echoes = echoes;
+                    }
+                }
+                return truthy;
+            }
+        }
+        let log = self
+            .memo
+            .as_deref_mut()
+            .map(|m| m.recycle(k, ev))
+            .unwrap_or_default();
+        let stopped = self.stop.is_some();
+        self.echo = Some(log);
+        let before = self.evaluated;
+        let truthy = self.eval(c, ev).truthy();
+        let log = self.echo.take().unwrap_or_default();
+        let values = self.evaluated - before;
+        if let Some(k) = kept {
+            assert!(
+                k == (truthy, values, log.clone()),
+                "a kept result of rule {rule} condition {i} differs from evaluating it at tick {}",
+                self.tick
+            );
+        }
+        if self.stop.is_some() == stopped
+            && let Some(m) = self.memo.as_deref_mut()
+        {
+            m.keep(k, ev, world, truthy, values, log);
+        }
+        truthy
+    }
+
+    /// What evaluating a kept condition did besides its result: `values`
+    /// values counted and the echoes, in order.
+    fn replay(&mut self, values: u64, echoes: &[memo::Echo]) {
+        self.count_values(values);
+        for &x in echoes {
+            match x {
+                memo::Echo::Used(var, write) => self.used(var, write),
+                memo::Echo::Rely(d) => self.relied(d),
+                memo::Echo::Class(c, n) => self.count_class(c, n),
+            }
+        }
+    }
+
+    /// The players, who has left or who is a bot changed: no kept
+    /// condition result stands.
+    pub(crate) fn world_changed(&mut self) {
+        self.world_gen += 1;
+    }
+
     pub(crate) fn random(&mut self) -> u64 {
         // xorshift64*
         self.rng ^= self.rng >> 12;
@@ -1949,6 +2122,9 @@ where
         if !self.recurring.is_empty() && !debug::identical(&self.globals[i], &v) {
             self.writes.changed(recurring::var_key(None, i as u16));
         }
+        if let Some(m) = self.memo.as_deref_mut() {
+            m.wrote_global(i as u16);
+        }
         if let Some(w) = self.watch.as_deref_mut()
             && w.watches_global(i as u16)
         {
@@ -1993,6 +2169,9 @@ where
         }
         if !self.recurring.is_empty() && !debug::identical(&vars[i], &v) {
             self.writes.changed(recurring::var_key(Some(*p), i as u16));
+        }
+        if let Some(m) = self.memo.as_deref_mut() {
+            m.wrote_player(*p, i as u16);
         }
         if let Some(w) = self.watch.as_deref_mut()
             && w.watches_player(i as u16)
@@ -2081,6 +2260,15 @@ where
 
     /// Records that the run relied on `d` here (`fidelity.rs`).
     pub(crate) fn rely(&mut self, d: fidelity::Dep) {
+        if let Some(log) = self.echo.as_mut() {
+            log.push(memo::Echo::Rely(d));
+        }
+        self.relied(d);
+    }
+
+    /// [`Sim::rely`], not replayed on its own: for reliance that follows
+    /// from something replayed (a variable's use).
+    fn relied(&mut self, d: fidelity::Dep) {
         if self.reevaluating {
             return;
         }

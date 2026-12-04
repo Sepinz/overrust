@@ -54,9 +54,11 @@
 //! `Local Player` and the roster (who is in the match, their teams,
 //! slots, heroes and lives) does the same work while none of those has
 //! changed: its work is reused until a variable that re-evaluation read
-//! changes value, or the roster changes. Both are exact relative to the
-//! simulator's own model (they count what evaluating would count), not
-//! a claim about the game. Debug builds
+//! changes value, or the roster changes. Only the variables a choice can
+//! read count (by index; of any player for a player variable): one that
+//! only feeds a text or a number changes the result, not the work. Both
+//! are exact relative to the simulator's own model (they count what
+//! evaluating would count), not a claim about the game. Debug builds
 //! evaluate every entity anyway and check each reuse.
 
 use super::Sim;
@@ -99,10 +101,25 @@ pub(crate) struct Entity {
 }
 
 /// Of an entity whose re-evaluations depend only on variables: whether on
-/// the roster too.
-#[derive(Clone, Copy, Debug, Default)]
+/// the roster too, and the variables its choices read (by index: of any
+/// player for a player variable).
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Keyed {
     roster: bool,
+    globals: Vec<u16>,
+    players: Vec<u16>,
+}
+
+impl Keyed {
+    /// Whether variable `key` ([`var_key`]) can be one a choice reads.
+    fn chooses(&self, key: u32) -> bool {
+        let i = (key & 0xffff) as u16;
+        if key >> 31 == 0 {
+            self.globals.contains(&i)
+        } else {
+            self.players.contains(&i)
+        }
+    }
 }
 
 /// A variable as a key: a global's index, or a player's and an index.
@@ -241,20 +258,28 @@ fn work_by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> boo
 /// adds to `reads`, and its event player (fixed for an entity).
 fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
     match prog.expr(e) {
-        Expr::Global(_) => true,
-        Expr::Player(p, _) => by_vars(prog, ops, *p, reads),
+        Expr::Global(v) => {
+            reads.globals.push(v.0);
+            true
+        }
+        Expr::Player(p, v) => {
+            reads.players.push(v.0);
+            by_vars(prog, ops, *p, reads)
+        }
         Expr::Value(v, args) => {
             let Some(&op) = ops.get(usize::from(v.0)) else {
                 return false;
             };
-            let var =
-                |i: usize| matches!(args.get(i).map(|&a| prog.expr(a)), Some(Expr::VarRef(..)));
+            let var = |i: usize| match args.get(i).map(|&a| prog.expr(a)) {
+                Some(Expr::VarRef(_, v)) => Some(v.0),
+                _ => None,
+            };
             let all = |reads: &mut Keyed| args.iter().all(|&a| by_vars(prog, ops, a, reads));
             // No wildcard: a new `Op` must be placed here to compile.
             match op {
-                Op::GlobalVar => var(0),
+                Op::GlobalVar => var(0).inspect(|&i| reads.globals.push(i)).is_some(),
                 Op::PlayerVar => {
-                    var(1)
+                    var(1).inspect(|&i| reads.players.push(i)).is_some()
                         && args
                             .first()
                             .is_some_and(|&who| by_vars(prog, ops, who, reads))
@@ -430,7 +455,7 @@ where
         for x in list.iter_mut().filter(|x| x.made < tick) {
             let valid = x.memo.filter(|_| {
                 x.fixed
-                    || x.keyed.is_some_and(|k| {
+                    || x.keyed.as_ref().is_some_and(|k| {
                         (!k.roster || x.memo_roster == roster)
                             && self.writes.unchanged(&x.deps, x.memo_at)
                     })
@@ -444,6 +469,10 @@ where
                     let done = self.reevaluate(&x.exprs, x.ev, x.rule, x.made);
                     debug_assert!(memo.is_none_or(|m| m == done), "{memo:?} != {done:?}");
                     if let Some(mut deps) = self.traced.take() {
+                        // Only what a choice may read decides the work.
+                        if let Some(k) = &x.keyed {
+                            deps.retain(|&d| k.chooses(d));
+                        }
                         deps.sort_unstable();
                         deps.dedup();
                         x.deps = deps.into();
@@ -590,5 +619,34 @@ mod tests {
             "players_within_radius",
             "Players Within Radius(Global.b, 5, All Teams, Off)"
         ));
+    }
+
+    #[test]
+    fn only_what_a_choice_reads_keys_a_reused_count() {
+        // The branch taken reads `a`; the text in it reads `b`, written
+        // every tick: the count does not follow `b`, so its writes do not
+        // end the reuse (debug builds check every reuse).
+        let src = r#"variables { global: 0: a 1: b }
+rule("make") { event { Ongoing - Global; } actions {
+    Global.a = 20;
+    Create HUD Text(All Players(All Teams), If-Then-Else(Global.a > 10, Custom String("{0}", Global.b), 0), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+} }
+rule("other") { event { Ongoing - Global; } actions { Wait(0.016, Ignore Condition); Global.b += 1; Loop; } }
+"#;
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let cfg = super::super::Config {
+            ticks: 30,
+            ..super::super::Config::default()
+        };
+        let mut sim = Sim::<false>::new(&p, &cfg);
+        sim.run_ticks(&cfg, None);
+        let x = &sim.recurring[0];
+        let k = x.keyed.as_ref().unwrap();
+        assert_eq!((&*k.globals, &*k.players), (&[0][..], &[][..]));
+        assert_eq!(&*x.deps, &[var_key(None, 0)]);
+        assert!(k.chooses(var_key(None, 0)) && !k.chooses(var_key(None, 1)));
+        assert!(!k.chooses(var_key(Some(3), 0)));
     }
 }
