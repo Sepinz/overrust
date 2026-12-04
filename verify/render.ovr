@@ -1,0 +1,68 @@
+//! OverRust text rendering checks (Phase II, D2).
+//!
+//! OverPy's `debug`, `arrayToString` and `buttonToString` rely on how the
+//! game writes values into a Custom String, which nobody has measured.
+//! OverRust refuses them (E0971) until these rows are read. Every row is
+//! information: it shows what the game wrote, and the subheader says what
+//! OverPy's output assumes. Nothing passes or fails. See verify/README.md.
+//!
+//! Rows are `V*`. Inputs are multiplied by `one`, a global set at run
+//! time, so nothing folds away.
+
+settings {
+    main {
+        Description: "OverRust text rendering checks. The rows appear after about 2 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global one: Number = 0;
+global three: Array<Number> = [];
+global single: Array<Number> = [];
+global empty: Array<Number> = [];
+global nested: Array<Array<Number>> = [];
+global seven: Number = 0;
+global binding: String = "";
+
+fn row(order: Number, label: String, value: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: label,
+        subheader: value,
+        location: HudLocation::Left,
+        sort_order: order,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+}
+
+rule "Inputs" {
+    one = 1;
+    three = [one, 2 * one, 3 * one];
+    single = [5 * one];
+    empty = [];
+    nested = [[one, 2 * one], [3 * one]];
+    seven = 7 * one;
+}
+
+rule "Rows" {
+    wait(1);
+    row(1, "V1 an array of 3 numbers in a Custom String", format!("<{}>", three as Any));
+    row(2, "V2 an array of 1 number in a Custom String", format!("<{}>", single as Any));
+    row(3, "V3 an empty array in a Custom String", format!("<{}>", empty as Any));
+    row(4, "V4 a nested array in a Custom String", format!("<{}>", nested as Any));
+    row(5, "V5 Count Of 7, Count Of an empty array", format!("<{}> <{}>", count_of(seven as Any), count_of(empty)));
+    row(6, "V6 0 == Empty Array, 7 == Empty Array, Null == Empty Array", format!("<{}> <{}> <{}>", (seven * 0) as Any == empty as Any, seven as Any == empty as Any, null as Any == empty as Any));
+    row(7, "V7 the Up vector in a Custom String", format!("<{}>", up() as Any));
+    binding = input_binding_string(Button::PrimaryFire);
+    row(8, "V8 Input Binding String of Primary Fire", format!("<{}>", binding));
+    row(9, "V9 its String Length, and whether it holds U+EC47", format!("<{}> <{}>", string_length(binding), string_contains(binding, "\u{EC47}")));
+    row(10, "V10 Input Binding String of Jump, Crouch, Interact", format!("<{}> <{}> <{}>", input_binding_string(Button::Jump), input_binding_string(Button::Crouch), input_binding_string(Button::Interact)));
+    row(11, "V11 String Slice of abcdef from -2, length 4", format!("<{}>", string_slice("abcdef", -2 * one, 4)));
+}

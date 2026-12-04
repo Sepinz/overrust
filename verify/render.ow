@@ -1,0 +1,109 @@
+settings
+{
+    main {
+        Description: "OverRust text rendering checks. The rows appear after about 2 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: one
+		1: three
+		2: single
+		3: empty
+		4: nested
+		5: seven
+		6: binding
+		7: value
+		8: value_2
+		9: value_3
+		10: value_4
+		11: value_5
+		12: value_6
+		13: value_7
+		14: value_8
+		15: value_9
+		16: value_10
+		17: _hoist17
+		18: _hoist18
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.three = Empty Array;
+		Global.single = Empty Array;
+		Global.empty = Empty Array;
+		Global.nested = Empty Array;
+		Global.binding = Custom String("");
+	}
+}
+
+rule("Inputs")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.one = 1;
+		Global._hoist17 = 2 * Global.one;
+		Global._hoist18 = 3 * Global.one;
+		Global.three = Array(Global.one, Global._hoist17, Global._hoist18);
+		Global.single = Array(5 * Global.one);
+		Global.empty = Empty Array;
+		Global.nested = Array(Array(Global.one, Global._hoist17), Array(Global._hoist18));
+		Global.seven = 7 * Global.one;
+	}
+}
+
+rule("Rows")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Global.value = Custom String("<{0}>", Global.three);
+		Create HUD Text(All Players(All Teams), Custom String("V1 an array of 3 numbers in a Custom String"), Global.value, Null, Left, 1, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.value_2 = Custom String("<{0}>", Global.single);
+		Create HUD Text(All Players(All Teams), Custom String("V2 an array of 1 number in a Custom String"), Global.value_2, Null, Left, 2, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.value_3 = Custom String("<{0}>", Global.empty);
+		Create HUD Text(All Players(All Teams), Custom String("V3 an empty array in a Custom String"), Global.value_3, Null, Left, 3, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.value_4 = Custom String("<{0}>", Global.nested);
+		Create HUD Text(All Players(All Teams), Custom String("V4 a nested array in a Custom String"), Global.value_4, Null, Left, 4, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.value_5 = Custom String("<{0}> <{1}>", Count Of(Global.seven), Count Of(Global.empty));
+		Create HUD Text(All Players(All Teams), Custom String("V5 Count Of 7, Count Of an empty array"), Global.value_5, Null, Left, 5, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.value_6 = Custom String("<{0}> <{1}> <{2}>", (Global.seven * 0) == Global.empty, Global.seven == Global.empty, Null == Global.empty);
+		Create HUD Text(All Players(All Teams), Custom String("V6 0 == Empty Array, 7 == Empty Array, Null == Empty Array"), Global.value_6, Null, Left, 6, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("V7 the Up vector in a Custom String"), Custom String("<{0}>", Up), Null, Left, 7, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.binding = Input Binding String(Button(Primary Fire));
+		Global.value_7 = Custom String("<{0}>", Global.binding);
+		Create HUD Text(All Players(All Teams), Custom String("V8 Input Binding String of Primary Fire"), Global.value_7, Null, Left, 8, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.value_8 = Custom String("<{0}> <{1}>", String Length(Global.binding), String Contains(Global.binding, Custom String("")));
+		Create HUD Text(All Players(All Teams), Custom String("V9 its String Length, and whether it holds U+EC47"), Global.value_8, Null, Left, 9, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.value_9 = Custom String("<{0}> <{1}> <{2}>", Input Binding String(Button(Jump)), Input Binding String(Button(Crouch)), Input Binding String(Button(Interact)));
+		Create HUD Text(All Players(All Teams), Custom String("V10 Input Binding String of Jump, Crouch, Interact"), Global.value_9, Null, Left, 10, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Global.value_10 = Custom String("<{0}>", String Slice(Custom String("abcdef"), (-2) * Global.one, 4));
+		Create HUD Text(All Players(All Teams), Custom String("V11 String Slice of abcdef from -2, length 4"), Global.value_10, Null, Left, 11, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+	}
+}

@@ -16,6 +16,7 @@ know anything about the Workshop.
 | `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed; empty until the first run. |
 | `packed.ow` | Packed struct checks P1 to P7, from `packed.ovr` (Phase II, A5): the code `#[packed]` structs compile to, with each struct variable one array variable: a global's initialiser, an unwritten global as zeros, whole copies, `==` field by field, a local across a wait, nested and vector fields, and the host's player variables. Start it and read the seven rows after about 5 seconds; see [Packed struct checks](#packed-struct-checks-packedow). `packed-observed.txt` holds what the game showed; empty until the first run. |
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
+| `render.ow` | Text rendering readings V1 to V11, from `render.ovr` (Phase II, D2): how the game writes arrays, nested arrays, a vector and input bindings into a Custom String, `Count Of` of a number, a number or Null against `Empty Array`, and `String Slice` from a negative start. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
 | `locale/` | Locale probes (Phase II C1): every catalog element, one per rule, in seven pastes for one mode, to copy back out in each text language. Steps in [`locale/README.md`](locale/README.md). |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`, and `find`, `min_by` and `max_by` on them and on plain arrays). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
@@ -477,6 +478,28 @@ the readings become its hero data (S4 in
 that the paste is the compiled source and that recorded lines are well
 formed.
 
+## Text rendering readings (`render.ow`)
+
+Not a pass/fail mode. OverPy's `debug()`, `arrayToString` and
+`buttonToString` build their text from how the game writes values into a
+Custom String; OverRust refuses them (E0971) until that is known (D2 in
+`docs/design/phase2.md`). Start the paste and, after about 2 seconds,
+eleven rows appear on the left: a title, and the game's text between
+`<` and `>`. Take a screenshot; nothing passes or fails.
+
+| Row | Shows | Why |
+|---|---|---|
+| V1 to V4 | an array of 3 numbers, of 1 number, an empty array and a nested array in a Custom String | whether the game writes a whole array or only its first element (OverPy's output assumes the first, and builds the list itself) |
+| V5 | `Count Of` of the number 7, and of an empty array | OverPy tests `Count Of` of a value to tell an array from a number |
+| V6 | `0 == Empty Array`, `7 == Empty Array`, `Null == Empty Array` | how OverPy tells an empty array from 0 |
+| V7 | the `Up` vector in a Custom String | OverPy splits strings on the text of `Up` |
+| V8 to V10 | `Input Binding String` of Primary Fire, its `String Length`, whether it holds the private-use character U+EC47, and Jump, Crouch and Interact | what `buttonToString` gets to work with (OverPy's output searches for U+EC47) |
+| V11 | `String Slice("abcdef", -2, 4)` | OverPy slices from a negative start |
+
+The simulator writes arrays as `{1, 2, 3}` and does not model `Input
+Binding String` (a stand-in); neither is relied on. `tests/render_paste.rs`
+checks that the paste is the compiled source.
+
 ## Call checks (`calls.ow`)
 
 Paste and start it as `verify.ow` (steps below) and wait about 15
@@ -795,6 +818,7 @@ overrust compile verify/arrays.ovr -o verify/arrays.ow      # tests/arrays_mode.
 overrust compile verify/schedule.ovr -o verify/schedule.ow  # tests/schedule_mode.rs checks it
 overrust compile verify/packed.ovr -o verify/packed.ow      # tests/packed_mode.rs checks it
 overrust compile verify/heroes.ovr -o verify/heroes.ow      # tests/heroes_paste.rs checks it
+overrust compile verify/render.ovr -o verify/render.ow      # tests/render_paste.rs checks it
 overrust compile crates/overrust-compiler/tests/behaviour/recursion_spill.ovr -o verify/recursion-spill.ow
 overrust compile crates/overrust-compiler/tests/behaviour/struct_arrays.ovr -o verify/struct-arrays.ow
                                                             # tests/behaviour_pastes.rs checks both

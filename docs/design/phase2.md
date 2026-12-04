@@ -243,6 +243,17 @@ and checks of the language detection.
 1. `Texture` names, the game-string list and string entities from the
    locale probes, with game strings validated in both languages.
 2. `debug()`, `arrayToString`, `buttonToString`, designed afresh.
+
+   _Status (2026-12-04):_ waits on the sitting. OverPy's output for them
+   (read as a black box) relies on game behaviour nobody has measured:
+   how an array, a nested array and a vector are written into a Custom
+   String, `Count Of` of a value that is not an array, comparing a number
+   or Null with `Empty Array`, `String Slice` from a negative start, and
+   what `Input Binding String` gives (OverPy's output searches it for the
+   private-use character U+EC47). Row 2k of the sitting
+   (`verify/render.ow`) reads all of them. Until then they stay refused
+   (E0971); the only corpus program that uses them is OverPy's own
+   `tests/translations.opy`, which is refused for C4 translations too.
 3. `#!postCompileHook`: hooks that only reformat are accepted with a
    warning, and others run only with `--allow-hooks`, as an external
    command the user names (no JavaScript engine in the binary).
