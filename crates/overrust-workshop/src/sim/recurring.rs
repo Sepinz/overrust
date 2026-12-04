@@ -320,6 +320,8 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
                 | Op::Cross
                 | Op::Normalize
                 | Op::Magnitude
+                | Op::AngleBetween
+                | Op::AngleDiff
                 | Op::EventPlayer
                 | Op::OppositeTeam
                 | Op::CustomString
@@ -342,6 +344,8 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
                 | Op::Last(_)
                 | Op::Count(_)
                 | Op::PositionOf
+                | Op::Nearest(_)
+                | Op::WithinRadius
                 | Op::Health
                 | Op::MaxHealth
                 | Op::NormalizedHealth

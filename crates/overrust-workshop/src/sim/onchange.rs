@@ -60,6 +60,9 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::Randomized
         | Op::TotalTime
         | Op::PositionOf
+        // Where players stand, and with a line-of-sight check the oracle.
+        | Op::Nearest(_)
+        | Op::WithinRadius
         | Op::Health
         | Op::MaxHealth
         | Op::NormalizedHealth

@@ -121,6 +121,8 @@ fn op_flags(op: Op) -> u8 {
         | Op::Cross
         | Op::Normalize
         | Op::Magnitude
+        | Op::AngleBetween
+        | Op::AngleDiff
         | Op::CustomString
         | Op::LocalString
         | Op::StringContains

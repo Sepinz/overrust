@@ -1,0 +1,161 @@
+settings
+{
+    main {
+        Description: "OverRust geometry verification. The report appears after about 5 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: one
+		5: me
+		6: here
+		7: _tmp0
+		8: _tmp1
+		9: _tmp2
+		10: _tmp3
+		11: _tmp4
+		12: detail
+		13: detail_2
+		14: detail_3
+		15: detail_4
+		16: detail_5
+		17: detail_6
+		18: detail_7
+		19: _hoist19
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.me = Null;
+		Global.here = Vector(0, 0, 0);
+	}
+}
+
+rule("OverRust geometry verification")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust geometry verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.stage = 1;
+		Global._tmp0 = Angle Between Vectors(Vector(0, 0, 0) * Global.one, Vector(0, 0, Global.one));
+		Global.detail = Custom String("angle(0, forward) = {0} (90)", Global._tmp0);
+		If(Global._tmp0 == 90);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G1  the angle with a zero vector is 90"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G1  the angle with a zero vector is 90"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.stage = 2;
+		Global._hoist19 = 180 * Global.one;
+		Global._tmp0 = Angle Difference(0, Global._hoist19);
+		Global._tmp1 = Angle Difference(0, 0 - Global._hoist19);
+		Global.detail_2 = Custom String("diff(0, 180) = {0} (180)   diff(0, -180) = {1} (180)", Global._tmp0, Global._tmp1);
+		If((Global._tmp0 == 180) && (Global._tmp1 == 180));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G2  a half turn is +180"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G2  a half turn is +180"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.stage = 3;
+		Global._tmp0 = Angle Between Vectors(Vector(Global.one, 0, 0), Vector(0, 0, 2 * Global.one));
+		Global._tmp1 = Angle Difference(350 * Global.one, 10);
+		Global._tmp2 = Angle Difference(10 * Global.one, 350);
+		Global.detail_3 = Custom String("angle(left, 2 forward) = {0} (90)   diff(350, 10) = {1} (20)   diff(10, 350) = {2} (-20)", Global._tmp0, Global._tmp1, Global._tmp2);
+		If(((Global._tmp0 == 90) && (Global._tmp1 == 20)) && (Global._tmp2 == (-20)));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G3  documented angles"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G3  documented angles"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.stage = 4;
+		Global.me = First Of(All Players(All Teams));
+		Global.here = Position Of(Global.me);
+		Global._tmp0 = Closest Player To(Global.here, All Teams);
+		Global.detail_4 = Custom String("closest {0} (me: {1})", Global._tmp0, Global.me);
+		If(Global._tmp0 == Global.me);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G4  the closest player to me is me"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G4  the closest player to me is me"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.stage = 5;
+		Global._tmp0 = Global.here + Vector(3 * Global.one, 0, 0);
+		Global._tmp1 = Distance Between(Global._tmp0, Global.here);
+		Global._tmp2 = Array Contains(Players Within Radius(Global._tmp0, Global._tmp1, All Teams, Off), Global.me);
+		Global._tmp3 = Array Contains(Players Within Radius(Global._tmp0, Global._tmp1 + 0.01, All Teams, Off), Global.me);
+		Global._tmp4 = Array Contains(Players Within Radius(Global._tmp0, Global._tmp1 - 0.01, All Teams, Off), Global.me);
+		Global.detail_5 = Custom String("at {0}: {1} (True)   0.01 more: {2}", Global._tmp1, Global._tmp2, Custom String("{0} (True)   0.01 less: {1} (False)", Global._tmp3, Global._tmp4));
+		If((Global._tmp2 && Global._tmp3) && (!Global._tmp4));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G5  a player at the radius is within it"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G5  a player at the radius is within it"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		Global.stage = 6;
+		Kill(Global.me, Null);
+		Wait(0.5, Ignore Condition);
+		Global.here = Position Of(Global.me);
+		Global._tmp0 = Closest Player To(Global.here, All Teams);
+		Global._tmp1 = Array Contains(Players Within Radius(Global.here, 1, All Teams, Off), Global.me);
+		Global.detail_6 = Custom String("dead: closest {0} (me: {1})   within 1: {2} (True)", Global._tmp0, Global.me, Global._tmp1);
+		If((Global._tmp0 == Global.me) && Global._tmp1);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G6  a dead player counts"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G6  a dead player counts"), Global.detail_6, Null, Left, 6, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32;
+		End;
+		Resurrect(Global.me);
+		Global.stage = 7;
+		Global._tmp0 = Closest Player To(Global.here, Opposite Team Of(Team Of(Global.me)));
+		Global.detail_7 = Custom String("closest of the other team: {0} (null)", Global._tmp0);
+		If(Global._tmp0 == Null);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G7  the closest player of an empty team is null"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G7  the closest player of an empty team is null"), Global.detail_7, Null, Left, 7, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 64;
+		End;
+		Global.stage = 99;
+	}
+}
