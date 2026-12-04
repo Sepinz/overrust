@@ -1399,4 +1399,51 @@ mod tests {
         );
         assert_eq!(append(&Value::Null, &Value::Num(4.0)).to_string(), "{4}");
     }
+
+    /// One operation computed in f64 and rounded to 32 bits equals the
+    /// 32-bit operation (f64 has more than twice f32's precision plus two
+    /// bits), so only values made of several operations can differ from
+    /// the game's 32-bit arithmetic (the f32 audit, S2).
+    #[test]
+    fn single_operations_round_as_32_bit_arithmetic() {
+        use super::super::value::f32_num;
+        let mut s: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = |wide: bool| {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            let bits = (s >> 32) as u32;
+            if wide {
+                f32::from_bits(bits)
+            } else {
+                (bits as f32 / u32::MAX as f32 - 0.5) * 20_000.0
+            }
+        };
+        let mut checked = 0;
+        for i in 0..400_000 {
+            let (a, b) = (next(i % 2 == 0), next(i % 3 == 0));
+            if !a.is_finite() || !b.is_finite() {
+                continue;
+            }
+            let mut cases = vec![
+                (Arith::Add, a + b),
+                (Arith::Sub, a - b),
+                (Arith::Mul, a * b),
+                (Arith::Min, a.min(b)),
+                (Arith::Max, a.max(b)),
+            ];
+            if b != 0.0 {
+                cases.push((Arith::Div, a / b));
+                cases.push((Arith::Mod, a % b));
+            }
+            for (op, want) in cases {
+                let got = f32_num(arith(op, f64::from(a), f64::from(b)));
+                assert_eq!(got, f32_num(f64::from(want)), "{a} {b}");
+                checked += 1;
+            }
+            let root = f32_num(f64::from(a.abs()).sqrt());
+            assert_eq!(root, f32_num(f64::from(a.abs().sqrt())), "sqrt {a}");
+        }
+        assert!(checked > 1_000_000, "{checked}");
+    }
 }
