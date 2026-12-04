@@ -655,6 +655,8 @@ where
         }
         let at = self.here();
         let made = self.live.apply(id, &vals, at);
+        let handle = made.and_then(|_| self.live.last_made(id));
+        self.oracle_moved.action(id, &vals, handle);
         if made.is_some_and(|k| super::entities::KINDS[k].counts == super::entities::Counts::Entity)
             && self.live.count(super::entities::Counts::Entity) > super::entities::ENTITY_FLAG
         {

@@ -13,8 +13,8 @@
 //!   no action sets any of them;
 //! * [`Hold::PerPlayer`]: of each player argument, the hero it plays and
 //!   the actions that set the value for it (maximum health of a type,
-//!   maximum ammo, allowed heroes): drawn again after any of
-//!   [`SETTERS`] acts on that player;
+//!   maximum ammo, allowed heroes): drawn again after an action that
+//!   sets it acts on that player (`oracle_families.rs`);
 //! * [`Hold::Phase`]: the match's phases other than the game in progress
 //!   (setup, assembling heroes, waiting for players, between rounds,
 //!   match complete): false while `Is Game In Progress` is true, which in
@@ -22,7 +22,8 @@
 //!   another; not measured);
 //! * [`Hold::Slow`]: changes now and then (statistics, the round, objectives,
 //!   flags, statuses): drawn again every [`SLOW_TICKS`], each value at its
-//!   own tick (the same tick for every player);
+//!   own tick (the same tick for every player), and when an action that
+//!   changes it runs (`oracle_families.rs`);
 //! * [`Hold::PerTick`]: may change every tick (where players are and look,
 //!   what they press and use, health and ammo, time, load), as before.
 //!
@@ -41,7 +42,7 @@
 //! hash still splits at its bucket edges.
 
 use super::value::Value;
-use overrust_catalog::{ActionId, BaseTy, ValueId, catalog};
+use overrust_catalog::{BaseTy, ValueId, catalog};
 use std::sync::OnceLock;
 
 /// How long a stand-in holds.
@@ -210,44 +211,6 @@ pub(crate) fn oracle_values() -> Vec<(ValueId, Hold)> {
         .collect()
 }
 
-/// The actions that set a [`Hold::PerPlayer`] value, and whether the
-/// player is their first argument ([`Sets::Players`]) or unknown to the
-/// simulator ([`Sets::Everyone`]: a health pool removed by its id).
-pub(crate) const SETTERS: &[(&str, Sets)] = &[
-    ("set_max_health", Sets::Players),
-    ("set_max_ammo", Sets::Players),
-    ("add_health_pool_to_player", Sets::Players),
-    ("remove_all_health_pools_from_player", Sets::Players),
-    ("remove_health_pool_from_player", Sets::Everyone),
-    ("set_player_allowed_heroes", Sets::Players),
-    ("reset_player_hero_availability", Sets::Players),
-];
-
-/// Whom a setter acts on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Sets {
-    Players,
-    Everyone,
-}
-
-/// Whether an action sets a [`Hold::PerPlayer`] value, and for whom.
-pub(crate) fn setter(id: ActionId) -> Option<Sets> {
-    static T: OnceLock<Vec<Option<Sets>>> = OnceLock::new();
-    T.get_or_init(|| {
-        let c = catalog();
-        let mut t = vec![None; c.actions.len()];
-        for &(ident, sets) in SETTERS {
-            if let Some(id) = c.action_by_ident(ident) {
-                t[usize::from(id.0)] = Some(sets);
-            }
-        }
-        t
-    })
-    .get(usize::from(id.0))
-    .copied()
-    .flatten()
-}
-
 /// The players a value holds: itself, or those within an array.
 pub(crate) fn players_in(v: &Value, out: &mut Vec<u8>) {
     match v {
@@ -317,8 +280,9 @@ pub(crate) fn finish(mut h: u64) -> u64 {
 /// A list stand-in that keeps a list's shape, so `Count Of` and loops see
 /// elements. Every shape is an assumption, not a game fact. Hero lists
 /// hold heroes: every hero for `All Heroes`, and for `Allowed Heroes`
-/// until an action sets it for the player (`set`), then a drawn non-empty
-/// subset; the role lists split every hero into three roles fixed for the
+/// unless `Set Player Allowed Heroes` restricted the player since the
+/// start or the last `Reset Player Hero Availability` (`set`), then a
+/// drawn non-empty subset; the role lists split every hero into three roles fixed for the
 /// run (by the seed; which hero has which role, and whether a hero has
 /// one, is not known to the simulator). Other lists hold 1 to 8 opaque
 /// elements (8 is arbitrary).
@@ -402,17 +366,6 @@ mod tests {
             assert_eq!(slow_epoch(a, t), slow_epoch(a, ea));
         }
         assert_ne!(slow_epoch(a, ea + SLOW_TICKS), slow_epoch(a, ea));
-    }
-
-    #[test]
-    fn every_setter_is_an_action() {
-        let c = catalog();
-        for &(ident, _) in SETTERS {
-            let id = c
-                .action_by_ident(ident)
-                .unwrap_or_else(|| panic!("{ident}"));
-            assert!(setter(id).is_some(), "{ident}");
-        }
     }
 
     #[test]

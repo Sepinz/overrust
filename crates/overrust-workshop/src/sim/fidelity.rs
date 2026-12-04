@@ -615,15 +615,20 @@ pub fn reference() -> String {
         "drawn again after an action sets it for that player, see below);",
         "*not while the game is in progress* (false: the simulator's game is",
         "always in progress, and the documentation's phases exclude one",
-        "another); *slow* (drawn again about every 5 seconds, each value at",
-        "its own tick, the same for every player); or *per tick*. A value",
+        "another; declaring a victory or a draw changes neither, so code",
+        "waiting on a phase, such as `Wait Until(Is Match Complete)`, never",
+        "runs); *slow* (drawn again about every 5 seconds, each value at its",
+        "own tick, the same for every player, and after an action that",
+        "changes it, see below); or *per tick*. A value",
         "given a player where it expects a position is drawn per tick. The",
         "ledger does not record that a draw held: a rule gated on a held",
         "stand-in fires, or not, for the whole run, by the seed.",
         "",
         "List stand-ins keep a list's shape, by assumption, not as game",
-        "facts: `All Heroes` holds every hero, and `Allowed Heroes` too until",
-        "an action sets it, then a drawn subset; the role lists split every",
+        "facts: `All Heroes` holds every hero, and `Allowed Heroes` too",
+        "unless `Set Player Allowed Heroes` restricted the player since the",
+        "start or the last `Reset Player Hero Availability`, then a drawn",
+        "subset; the role lists split every",
         "hero in three by the seed; lists of players hold some of the",
         "players; other lists hold 1 to 8 opaque elements (8 is arbitrary).",
         "",
@@ -708,17 +713,7 @@ pub fn reference() -> String {
             .collect();
         let _ = writeln!(s, "* {what}: {}.", vs.join(", "));
     }
-    let setters: Vec<String> = super::oracle::SETTERS
-        .iter()
-        .filter_map(|&(i, _)| c.action_by_ident(i))
-        .map(|id| format!("`{}`", c.action(id).wname))
-        .collect();
-    let _ = writeln!(
-        s,
-        "
-Actions that set a per-player value (its stand-in is drawn again for the players they name; `Remove Health Pool From Player` for every player): {}.",
-        setters.join(", ")
-    );
+    super::oracle_families::describe(&mut s);
     lines(&mut s, IGNORED_HEAD);
     let names = |list: &[&str]| -> Vec<String> {
         list.iter()

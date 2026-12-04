@@ -1264,22 +1264,32 @@ where
             _ if oracle::reads_position(v, args) => Hold::PerTick,
             other => other,
         };
-        // An action set a per-player value for one of the players named.
+        let mut ps = Vec::new();
+        args.iter().for_each(|a| oracle::players_in(a, &mut ps));
+        // `Set Player Allowed Heroes` restricted a player named.
         let mut set = false;
+        // Drawn again when the value's family moves (`oracle_families.rs`).
+        if hold != Hold::PerTick
+            && let Some(f) = super::oracle_families::family(v)
+        {
+            if f.per_player() {
+                for &i in &ps {
+                    let n = self.oracle_moved.of(f, Some(usize::from(i)));
+                    set |= self.oracle_moved.heroes_set(usize::from(i));
+                    Value::Num(f64::from(n)).hash_into(&mut h);
+                }
+            } else {
+                Value::Num(f64::from(self.oracle_moved.of(f, None))).hash_into(&mut h);
+            }
+        }
         match hold {
             Hold::Static => {}
             // False while the game is in progress, which it always is.
             Hold::Phase => return Value::Bool(false),
             Hold::PerPlayer => {
-                let mut ps = Vec::new();
-                args.iter().for_each(|a| oracle::players_in(a, &mut ps));
-                for i in ps {
-                    let i = usize::from(i);
-                    let hero = self.world.get(i).map_or(u16::MAX, |p| p.hero);
-                    let sets = self.oracle_sets.get(i).copied().unwrap_or(0);
-                    set |= sets > 0;
+                for &i in &ps {
+                    let hero = self.world.get(usize::from(i)).map_or(u16::MAX, |p| p.hero);
                     Value::Num(f64::from(hero)).hash_into(&mut h);
-                    Value::Num(f64::from(sets)).hash_into(&mut h);
                 }
             }
             Hold::Slow => {

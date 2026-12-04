@@ -136,19 +136,6 @@ where
     /// Applies an action's effect on the world, given its evaluated
     /// arguments.
     pub(crate) fn apply_to_world(&mut self, id: ActionId, args: &[Value]) {
-        match super::oracle::setter(id) {
-            Some(super::oracle::Sets::Players) => {
-                for p in players(args.first().unwrap_or(&Value::Null)) {
-                    if let Some(n) = self.oracle_sets.get_mut(p) {
-                        *n += 1;
-                    }
-                }
-            }
-            Some(super::oracle::Sets::Everyone) => {
-                self.oracle_sets.iter_mut().for_each(|n| *n += 1)
-            }
-            None => {}
-        }
         let Some(&Some(act)) = table().get(usize::from(id.0)) else {
             return;
         };
@@ -261,6 +248,7 @@ where
                     _ => {}
                 }
                 if was_alive && !alive && matches!(act, Act::Damage | Act::Kill) {
+                    self.oracle_moved.died(p, by);
                     self.died(p, by, act == Act::Kill);
                 }
             }
