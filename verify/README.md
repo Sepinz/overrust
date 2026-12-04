@@ -16,7 +16,7 @@ know anything about the Workshop.
 | `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed; empty until the first run. |
 | `packed.ow` | Packed struct checks P1 to P7, from `packed.ovr` (Phase II, A5): the code `#[packed]` structs compile to, with each struct variable one array variable: a global's initialiser, an unwritten global as zeros, whole copies, `==` field by field, a local across a wait, nested and vector fields, and the host's player variables. Start it and read the seven rows after about 5 seconds; see [Packed struct checks](#packed-struct-checks-packedow). `packed-observed.txt` holds what the game showed; empty until the first run. |
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
-| `render.ow` | Text rendering readings V1 to V11, from `render.ovr` (Phase II, D2): how the game writes arrays, nested arrays, a vector and input bindings into a Custom String, `Count Of` of a number, a number or Null against `Empty Array`, and `String Slice` from a negative start. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
+| `render.ow` | Text rendering readings V1 to V20, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
 | `locale/` | Locale probes (Phase II C1): every catalog element, one per rule, in seven pastes for one mode, to copy back out in each text language. Steps in [`locale/README.md`](locale/README.md). |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`, and `find`, `min_by` and `max_by` on them and on plain arrays). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
@@ -481,24 +481,32 @@ formed.
 ## Text rendering readings (`render.ow`)
 
 Not a pass/fail mode. OverPy's `debug()`, `arrayToString` and
-`buttonToString` build their text from how the game writes values into a
-Custom String; OverRust refuses them (E0971) until that is known (D2 in
-`docs/design/phase2.md`). Start the paste and, after about 2 seconds,
-eleven rows appear on the left: a title, and the game's text between
-`<` and `>`. Take a screenshot; nothing passes or fails.
+`buttonToString` compile to Workshop code that relies on how the game
+writes values into a Custom String, and on elements given values they
+were not made for; OverRust refuses the three (E0971) until that is
+known (D2 in `docs/design/phase2.md`). Start the paste and, after about
+2 seconds, twenty rows appear on the left: a title saying what is
+computed, and the game's result between `<` and `>`. Take screenshots of
+every row (V17 to V20 are evaluated for the viewer); nothing passes or
+fails.
 
-| Row | Shows | Why |
+| Rows | Show | Why |
 |---|---|---|
-| V1 to V4 | an array of 3 numbers, of 1 number, an empty array and a nested array in a Custom String | whether the game writes a whole array or only its first element (OverPy's output assumes the first, and builds the list itself) |
-| V5 | `Count Of` of the number 7, and of an empty array | OverPy tests `Count Of` of a value to tell an array from a number |
-| V6 | `0 == Empty Array`, `7 == Empty Array`, `Null == Empty Array` | how OverPy tells an empty array from 0 |
-| V7 | the `Up` vector in a Custom String | OverPy splits strings on the text of `Up` |
-| V8 to V10 | `Input Binding String` of Primary Fire, its `String Length`, whether it holds the private-use character U+EC47, and Jump, Crouch and Interact | what `buttonToString` gets to work with (OverPy's output searches for U+EC47) |
-| V11 | `String Slice("abcdef", -2, 4)` | OverPy slices from a negative start |
+| V1 to V5 | arrays (of 3 and 1 numbers, empty, nested), True, False, 3, 0.5 and Null as text | whether the game writes a whole array or only its first element (OverPy's output assumes the first and builds the list itself), and how other values read |
+| V6 | `Up` and `First Of(Up)` as text | OverPy splits text on `First Of(Up)`, expecting `(0.00, 1.00, 0.00)` |
+| V7, V10, V11 | `Count Of`, `First Of` and `Value In Array` of a number, of Null and of an empty array; an index past the end and a Bool index | OverPy tests `Count Of` of a value to tell an array from a number, and reads past the end of an array inside a Custom String |
+| V8 | a number or Null against `Empty Array` | how OverPy tells an empty array from 0 |
+| V9 | `Or` and `And` of numbers | OverPy uses their result as a value and as an index, not as True or False |
+| V12 | `If-Then-Else` on `Count Of` and on `First Of` of an empty array | OverPy's conditions are numbers |
+| V13, V14 | `String Split` on `First Of(Up)`, on `First Of(Null)` and on `Empty Array` | OverPy splits on all three |
+| V15 | `String Replace` by `Empty Array`; `String Slice` from a negative start, for a length of 0 or less, and past the end | OverPy's list joining replaces by `Empty Array` and slices by computed bounds |
+| V16 | six Custom Strings of three values nested | OverPy's lists nest six deep |
+| V17 to V20 | `Input Binding String` of four buttons, in the viewer's HUD; its `String Length`, and that of seven copies after a backslash; `Mapped Array` over it; splitting a text that starts with the private-use character U+EC47 on `First Of(Null)`, and where the binding is in the pieces | what `buttonToString` builds on |
 
 The simulator writes arrays as `{1, 2, 3}` and does not model `Input
-Binding String` (a stand-in); neither is relied on. `tests/render_paste.rs`
-checks that the paste is the compiled source.
+Binding String` or a `String Replace` by an array (stand-ins); none of
+that is relied on. `tests/render_paste.rs` checks that the paste is the
+compiled source.
 
 ## Call checks (`calls.ow`)
 
