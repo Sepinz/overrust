@@ -461,48 +461,66 @@ impl<'a> Lowerer<'a> {
     /// We don't track positions, so any assignment anywhere in the enclosing
     /// item disables constant binding.
     fn assigned_later(&self, sym: Sym) -> bool {
-        // The whole AST is scanned only for items containing this name; cheap
-        // enough because names are interned integers.
-        fn scan(ast: &Ast, b: &Block, sym: Sym) -> bool {
-            b.stmts.iter().any(|s| scan_stmt(ast, s, sym))
+        // The answer depends on the name only, so every assigned name is
+        // collected once: scanning every body for each `let` was quadratic
+        // in a long rule.
+        type Names = overrust_syntax::FxHashMap<Sym, ()>;
+        fn scan(ast: &Ast, b: &Block, out: &mut Names) {
+            b.stmts.iter().for_each(|s| scan_stmt(ast, s, out));
         }
-        fn target_is(ast: &Ast, e: AstExpr, sym: Sym) -> bool {
+        /// The name an assignment target's place starts from.
+        fn root(ast: &Ast, e: AstExpr) -> Option<Sym> {
             match &ast.expr(e).kind {
-                ExprKind::Name(id) => id.sym == sym,
+                ExprKind::Name(id) => Some(id.sym),
                 ExprKind::Index { base, .. }
                 | ExprKind::Paren(base)
-                | ExprKind::Field { base, .. } => target_is(ast, *base, sym),
-                _ => false,
+                | ExprKind::Field { base, .. } => root(ast, *base),
+                _ => None,
             }
         }
-        fn mutates(ast: &Ast, e: AstExpr, sym: Sym) -> bool {
+        fn mutates(ast: &Ast, e: AstExpr, out: &mut Names) {
             match &ast.expr(e).kind {
-                ExprKind::MethodCall { recv, .. } => target_is(ast, *recv, sym),
-                ExprKind::Call { args, .. } => args.iter().any(|a| target_is(ast, a.value, sym)),
-                _ => false,
+                ExprKind::MethodCall { recv, .. } => out.extend(root(ast, *recv).map(|s| (s, ()))),
+                ExprKind::Call { args, .. } => out.extend(
+                    args.iter()
+                        .filter_map(|a| root(ast, a.value))
+                        .map(|s| (s, ())),
+                ),
+                _ => {}
             }
         }
-        fn scan_stmt(ast: &Ast, s: &overrust_syntax::ast::Stmt, sym: Sym) -> bool {
+        fn scan_stmt(ast: &Ast, s: &overrust_syntax::ast::Stmt, out: &mut Names) {
             match &s.kind {
-                StmtKind::Assign { target, .. } => target_is(ast, *target, sym),
-                StmtKind::Expr(e) => mutates(ast, *e, sym),
+                StmtKind::Assign { target, .. } => out.extend(root(ast, *target).map(|s| (s, ()))),
+                StmtKind::Expr(e) => mutates(ast, *e, out),
                 StmtKind::If { then, els, .. } => {
-                    scan(ast, then, sym)
-                        || match els {
-                            Some(Else::Block(b)) => scan(ast, b, sym),
-                            Some(Else::If(s)) => scan_stmt(ast, s, sym),
-                            None => false,
-                        }
+                    scan(ast, then, out);
+                    match els {
+                        Some(Else::Block(b)) => scan(ast, b, out),
+                        Some(Else::If(s)) => scan_stmt(ast, s, out),
+                        None => {}
+                    }
                 }
                 StmtKind::While { body, .. } | StmtKind::Loop { body } | StmtKind::Block(body) => {
-                    scan(ast, body, sym)
+                    scan(ast, body, out)
                 }
-                StmtKind::For { var, body, .. } => var.sym == sym || scan(ast, body, sym),
-                StmtKind::Match { arms, .. } => arms.iter().any(|a| scan(ast, &a.body, sym)),
-                _ => false,
+                StmtKind::For { var, body, .. } => {
+                    out.insert(var.sym, ());
+                    scan(ast, body, out)
+                }
+                StmtKind::Match { arms, .. } => arms.iter().for_each(|a| scan(ast, &a.body, out)),
+                _ => {}
             }
         }
-        self.all_bodies().iter().any(|b| scan(self.ast, b, sym))
+        self.assigned
+            .get_or_init(|| {
+                let mut out = Names::default();
+                self.all_bodies()
+                    .iter()
+                    .for_each(|b| scan(self.ast, b, &mut out));
+                out
+            })
+            .contains_key(&sym)
     }
 
     /// Resolves an assignment target.
