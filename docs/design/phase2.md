@@ -240,6 +240,12 @@ and checks of the language detection.
    width table measured in game.
 5. `#!rulePrefixTemplate`, `#!debugElementCount`, `@NewPage`; `migrate`
    writes OverPy's `switch` as a `match`.
+
+   _Status (2026-12-04):_ done, matched against OverPy 9.7 as a black
+   box (`docs/qualification/phase2-D5.md`): the template with its
+   variables and expressions, the default naming of unnamed and
+   delimiter rules, page padding, element-count comments, and a switch
+   nested in a case migrated as a `match` of its own.
 6. The corpus is re-run, with the goal of no refusals other than the
    removed constant.
 

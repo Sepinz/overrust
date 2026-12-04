@@ -13,6 +13,7 @@
 mod call;
 mod expr;
 mod jumps;
+mod rule_names;
 mod settings;
 mod tags;
 mod translations;
@@ -129,7 +130,6 @@ pub fn lower<'a>(
         translation,
         actually_left: false,
     };
-    let _ = sm;
     l.declarations(items, options);
     if options.setup_tags {
         l.declare_var(false, tags::VAR, None, Span::new(0, 0));
@@ -157,26 +157,23 @@ pub fn lower<'a>(
     }
     let mut rules: Vec<Rule> = l.setup_tags_rule().into_iter().collect();
     rules.extend(l.initializers(items));
-    // Observed: `[prefix] name`, for rules and subroutines alike.
+    // Rules and subroutines alike are named by the template (`[prefix]
+    // name` without one).
+    let template = rule_names::Template::read(options.rule_template.as_ref(), l.diags);
+    let mut namer = rule_names::Namer::new(template, &options.root_dir);
     let mut prefix: Option<Box<str>> = None;
-    let prefixed = |p: &Option<Box<str>>, name: String| match p {
-        Some(p) => format!("[{p}] {name}"),
-        None => name,
-    };
     for it in items {
-        match it {
-            Item::RulePrefix(p) => prefix = p.clone(),
+        let (title, annotations, body, span, sub) = match it {
+            Item::RulePrefix(p) => {
+                prefix = p.clone();
+                continue;
+            }
             Item::Rule {
                 name,
                 annotations,
                 body,
                 span,
-            } => {
-                let name = prefixed(&prefix, l.rule_name(name));
-                if let Some(r) = l.rule(name, annotations, body, *span, None) {
-                    rules.push(r);
-                }
-            }
+            } => (l.rule_name(name), annotations, body, span, None),
             Item::Def {
                 name,
                 annotations,
@@ -191,12 +188,40 @@ pub fn lower<'a>(
                     .map(|v| l.rule_name(v))
                     // Observed: a `def` without `@Name` is "Subroutine name".
                     .unwrap_or_else(|| format!("Subroutine {name}"));
-                let title = prefixed(&prefix, title);
-                if let Some(r) = l.rule(title, annotations, body, *span, Some(idx)) {
-                    rules.push(r);
-                }
+                (title, annotations, body, span, Some(idx))
             }
-            _ => {}
+            _ => continue,
+        };
+        let has = |n: &str| annotations.iter().any(|a| &*a.name == n);
+        let file = sm.lookup(span.lo).map_or("", |f| sm.file(f).name.as_str());
+        let rule = rule_names::Rule {
+            name: &title,
+            prefix: prefix.as_deref(),
+            delimiter: has("Delimiter"),
+            file,
+        };
+        if has("NewPage") {
+            // Observed: `@NewPage` starts the rule on a new page of the
+            // editor's rule list (100 rules) with empty disabled rules, a
+            // whole page when it is the first rule. They are named with
+            // the template as rules without a name.
+            let pad = match rules.len() % 100 {
+                0 if !rules.is_empty() => 0,
+                n => 100 - n,
+            };
+            let filler = namer.name(
+                &rule_names::Rule {
+                    name: "",
+                    delimiter: false,
+                    ..rule
+                },
+                l.diags,
+            );
+            rules.extend((0..pad).map(|_| l.page_filler(filler.clone())));
+        }
+        let name = namer.name(&rule, l.diags);
+        if let Some(r) = l.rule(name, annotations, body, *span, sub) {
+            rules.push(r);
         }
     }
     let mut settings = None;
@@ -231,6 +256,7 @@ pub fn lower<'a>(
     let mut prog = std::mem::take(&mut l.b.prog);
     prog.rules = rules;
     prog.settings = settings;
+    prog.element_comments = options.debug_element_count;
     let names_of = |m: &FxHashMap<Box<str>, VarIdx>, used: &[bool; VARS]| {
         let mut v: Vec<Option<String>> = vec![None; VARS];
         for (n, i) in m {
@@ -557,6 +583,18 @@ impl Lower<'_> {
         }
     }
 
+    /// An empty disabled rule that `@NewPage` adds before a rule.
+    fn page_filler(&self, name: String) -> Rule {
+        Rule {
+            name,
+            event: EventHeader::Global(self.n.events["global"]),
+            conditions: Vec::new(),
+            actions: Vec::new(),
+            disabled: true,
+            origin: None,
+        }
+    }
+
     fn rule(
         &mut self,
         name: String,
@@ -605,7 +643,7 @@ impl Lower<'_> {
                     }
                 }
                 "Disabled" => disabled = true,
-                "Name" | "Delimiter" | "SuppressWarnings" => {}
+                "Name" | "Delimiter" | "SuppressWarnings" | "NewPage" => {}
                 other => self.warn("W0903", format!("unknown annotation `@{other}`"), a.span),
             }
         }

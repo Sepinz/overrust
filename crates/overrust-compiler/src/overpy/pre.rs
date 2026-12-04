@@ -58,6 +58,15 @@ pub struct Options {
     pub redefined: Vec<(Box<str>, Span)>,
     /// `#!translations en fr ...`: the languages, the source's first.
     pub translations: Option<(Vec<String>, Span)>,
+    /// `#!rulePrefixTemplate`: its text, where that starts, and the
+    /// directive's span.
+    pub rule_template: Option<(String, u32, Span)>,
+    /// The main file's folder (`$path` in a rule prefix template is
+    /// relative to it).
+    pub root_dir: PathBuf,
+    /// `#!debugElementCount`: the output says what each rule, condition
+    /// and action costs.
+    pub debug_element_count: bool,
 }
 
 pub struct Output {
@@ -79,7 +88,6 @@ const MAX_COPIED: usize = 20_000_000;
 /// OverRust pipeline makes those choices itself.
 const OUTPUT_ONLY: &[&str] = &[
     "allowMacroRedeclaration",
-    "debugElementCount",
     "disableInspector",
     "disableOptimizations",
     "disableOptimizeForSize",
@@ -100,7 +108,6 @@ const OUTPUT_ONLY: &[&str] = &[
     "replaceEmptyStringByEmptyArray",
     "replaceEmptyStringByVariable",
     "replaceTeam1ByControlScoringTeam",
-    "rulePrefixTemplate",
     "suppressWarnings",
     "useVariableForCompressionAlphabet",
     "writeToOutputFile",
@@ -187,11 +194,14 @@ pub fn preprocess(
         sm,
         load,
         diags,
-        root_dir,
+        root_dir: root_dir.clone(),
         defines: FxHashMap::default(),
         members: FxHashMap::default(),
         out: Vec::new(),
-        options: Options::default(),
+        options: Options {
+            root_dir,
+            ..Options::default()
+        },
         stack: vec![path.to_path_buf()],
         seen: vec![normal(path)],
         prefix: "".into(),
@@ -431,6 +441,24 @@ impl Pre<'_, '_> {
                 self.prefix = rest.into();
                 self.set_prefix(rest_lo, span);
             }
+            // Observed: one template names every rule, those before it too,
+            // and a second one is refused.
+            "rulePrefixTemplate" => {
+                if let Some((_, _, first)) = &self.options.rule_template {
+                    let first = *first;
+                    self.diags.push(
+                        Diagnostic::error(
+                            "E0979",
+                            "a program has one `#!rulePrefixTemplate`, as in OverPy",
+                            span,
+                        )
+                        .with_secondary(first, "the first"),
+                    );
+                } else {
+                    self.options.rule_template = Some((rest.to_string(), rest_lo, span));
+                }
+            }
+            "debugElementCount" => self.options.debug_element_count = true,
             // Observed: `setupTx` writes exactly what `setupTags` does.
             "setupTags" | "setupTx" => self.options.setup_tags = true,
             "mainFile" => {}

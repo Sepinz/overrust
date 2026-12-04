@@ -107,6 +107,180 @@ fn rule_prefixes_apply_to_the_rules_after_them() {
     assert!(t.contains("rule(\"[qq] named\")"), "{t}");
 }
 
+/// The rule names in `t`, in order (`disabled ` before a disabled one).
+fn rule_names(t: &str) -> Vec<String> {
+    t.lines()
+        .filter_map(|l| {
+            let (dis, rest) = match l.strip_prefix("disabled ") {
+                Some(r) => ("disabled ", r),
+                None => ("", l),
+            };
+            let name = rest.strip_prefix("rule(\"")?.strip_suffix("\")")?;
+            Some(format!("{dis}{name}"))
+        })
+        .collect()
+}
+
+const BODY: &str = "    bigMessage(getAllPlayers(), \"x\")\n";
+
+#[test]
+fn rules_without_a_name_and_delimiters_take_no_prefix() {
+    // Observed: OverPy writes `[prefix] name` only for a rule with a name
+    // that is not a delimiter.
+    let t = ok(&format!(
+        "#!rulePrefix \"P\"\nrule \"a\":\n    @Delimiter\n{BODY}rule \"\":\n{BODY}rule \"b\":\n{BODY}"
+    ));
+    assert_eq!(rule_names(&t), ["a", "", "[P] b"]);
+}
+
+#[test]
+fn a_rule_prefix_template_names_every_rule() {
+    let src = format!(
+        "rule \"a\":\n{BODY}#!rulePrefixTemplate f\"<{{$rule}}|{{$prefix}}>\" if $isDelimiter else f\"({{$rule}})\"\n#!rulePrefix \"P\"\nrule \"d\":\n    @Delimiter\n{BODY}def s():\n{BODY}rule \"x\":\n    s()\n"
+    );
+    let t = ok(&src);
+    assert_eq!(rule_names(&t), ["(a)", "<d|P>", "(Subroutine s)", "(x)"]);
+}
+
+#[test]
+fn rule_prefix_templates_see_the_rules_file_and_path() {
+    let (t, d) = compile(&[
+        (
+            "/p/Main File.opy",
+            &format!(
+                "#!rulePrefixTemplate f\"<{{$file}}/{{$path}}/{{$pathUpper}}/{{$pathTitle}}>\"\nrule \"a\":\n{BODY}#!include \"sub dir/Inc-file.x.opy\"\n"
+            ),
+        ),
+        ("/p/sub dir/Inc-file.x.opy", &format!("rule \"i\":\n{BODY}")),
+    ]);
+    assert!(!d.has_errors(), "{d:?}");
+    assert_eq!(
+        rule_names(&t),
+        [
+            "<Main File/Main File/MAIN FILE/Main File>",
+            "<Inc-file.x/sub dir/Inc-file.x/SUB DIR/INC-FILE.X/Sub Dir/Inc-File.X>"
+        ]
+    );
+    // With nothing after the directive: `[{$pathTitle}] name`.
+    let (t, _) = compile(&[(
+        "/p/main.opy",
+        &format!("#!rulePrefixTemplate\n#!rulePrefix \"q\"\nrule \"a\":\n{BODY}"),
+    )]);
+    assert_eq!(rule_names(&t), ["[Main] a"]);
+}
+
+#[test]
+fn a_rule_prefix_template_is_checked() {
+    for (src, code) in [
+        (
+            "#!rulePrefixTemplate \"a\"\n#!rulePrefixTemplate \"b\"\n",
+            "E0979",
+        ),
+        ("#!rulePrefixTemplate \"a\" + \"b\"\n", "E0980"),
+        ("#!rulePrefixTemplate f\"{$nope}\"\n", "E0980"),
+        ("#!rulePrefixTemplate $rule $rule\n", "E0980"),
+    ] {
+        let (_, d) = compile(&[(
+            "main.opy",
+            &format!("{src}rule \"a\":\n{BODY}rule \"b\":\n{BODY}"),
+        )]);
+        let codes: Vec<_> = d
+            .list
+            .iter()
+            .filter(|x| x.severity == overrust_syntax::Severity::Error)
+            .map(|x| x.code)
+            .collect();
+        // One report, not one per rule.
+        assert_eq!(codes, [code], "{src}: {d:?}");
+    }
+    // `$name` outside a template is an unknown name, not a stray character.
+    let (_, d) = compile(&[("main.opy", "globalvar x\nrule \"a\":\n    x = $rule\n")]);
+    assert!(d.has_errors(), "{d:?}");
+    assert!(
+        !d.list
+            .iter()
+            .any(|x| x.message.contains("unexpected character")),
+        "{d:?}"
+    );
+}
+
+#[test]
+fn new_page_starts_a_page_of_100_rules() {
+    let rules = |n: usize| {
+        (0..n)
+            .map(|i| format!("rule \"r{i}\":\n{BODY}"))
+            .collect::<String>()
+    };
+    // Observed: the padding is empty disabled rules, a whole page before
+    // a first rule, none when the rule already starts a page.
+    for (before, pad) in [(0, 100), (1, 99), (5, 95), (99, 1), (100, 0), (150, 50)] {
+        let t = ok(&format!(
+            "{}rule \"p\":\n    @NewPage\n{BODY}rule \"z\":\n{BODY}",
+            rules(before)
+        ));
+        let names = rule_names(&t);
+        assert_eq!(names.len(), before + pad + 2, "{before}");
+        assert!(
+            names[before..before + pad].iter().all(|n| n == "disabled "),
+            "{before}"
+        );
+        assert_eq!(names[before + pad], "p", "{before}");
+    }
+    // Generated rules count; the padding is named by the template.
+    let t = ok(&format!(
+        "#!rulePrefixTemplate f\"<{{$rule}}>\"\nglobalvar g = 1\nrule \"a\":\n{BODY}rule \"p\":\n    @NewPage\n{BODY}"
+    ));
+    let names = rule_names(&t);
+    assert_eq!(names[..2], ["Initialize global variables", "<a>"]);
+    assert_eq!(names.len(), 101);
+    assert!(names[2..100].iter().all(|n| n == "disabled <>"));
+}
+
+#[test]
+fn debug_element_count_writes_the_counts() {
+    let src = format!(
+        "#!debugElementCount\nglobalvar g\nrule \"a\":\n    @Condition g == 1\n    g = [1,2,3]\n    if g:\n        bigMessage(getAllPlayers(), \"x\")\n    else:\n        wait()\ndef s():\n    g = 2\nrule \"c*/\":\n    s()\n"
+    );
+    let mut sm = SourceMap::new();
+    let root = sm.add("main.opy", src);
+    let mut d = Diagnostics::new();
+    let mut load = |_: &Path| Err("not found".to_string());
+    let mut prog = overpy::compile(&mut sm, root, Path::new("main.opy"), &mut load, &mut d);
+    assert!(!d.has_errors(), "{d:?}");
+    prog.omit_trailing_end = true;
+    let t = emit(&prog, EmitOptions::default());
+    // The counts OverPy 9.7 writes for this program.
+    for line in [
+        "/* Element count: (total 29)",
+        "   24: rule \"a\"",
+        "    3: rule \"Subroutine s\"",
+        "    2: rule \"c* /\"",
+        "//24 elements",
+        "Global.g == 1; // 3 elements",
+        "Global.g = Array(1, 2, 3); // 8 elements",
+        "If(Global.g); // 2 elements",
+        "Custom String(\"x\")); // 7 elements",
+        "Else; // 1 element",
+        "Call Subroutine(s); // 1 element",
+    ] {
+        assert!(t.contains(line), "{line}\n{t}");
+    }
+    // The Workshop reads it back as the same program.
+    let mut d = Diagnostics::new();
+    let back = overrust_workshop::parse_workshop(&t, 0, &mut d);
+    assert!(!d.has_errors(), "{d:?}");
+    let mut plain = prog.clone();
+    plain.element_comments = false;
+    let mut back = back;
+    back.omit_trailing_end = true;
+    assert_eq!(
+        emit(&back, EmitOptions::default()),
+        emit(&plain, EmitOptions::default())
+    );
+    // Without the directive, no comments.
+    assert!(!ok("rule \"a\":\n    wait()\n").contains("//"));
+}
+
 #[test]
 fn conditional_goto_is_skip_if() {
     let t = ok(
@@ -390,6 +564,39 @@ rule \"r\":
     assert!(m.contains("5 => y = 0,"), "{m}");
     assert!(m.contains("_ => y = 0,"), "{m}");
     assert!(!m.contains("skip("), "{m}");
+}
+
+#[test]
+fn a_switch_in_a_case_migrates_to_a_match_in_an_arm() {
+    let m = migrate(
+        "globalvar a
+globalvar b
+globalvar c
+rule \"r\":
+    if a:
+        switch b:
+            case 1:
+                c = 1
+                break
+            case 3:
+                switch c:
+                    case 1:
+                        a = 1
+                        break
+                    case 2:
+                        a = 2
+                    default:
+                        a = 3
+    else:
+        a = 4
+",
+    );
+    assert!(!m.contains("skip("), "{m}");
+    assert!(!m.contains("r#else"), "{m}");
+    assert!(m.contains("match b {"), "{m}");
+    assert!(m.contains("match c {"), "{m}");
+    assert!(m.contains("1 => c = 1,"), "{m}");
+    assert!(m.contains("_ => a = 3,"), "{m}");
 }
 
 #[test]

@@ -58,6 +58,7 @@ pub fn emit_checked(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>,
         opts,
         marks: Vec::new(),
         problems: Vec::new(),
+        counter: p.element_comments.then(|| crate::count::Counter::new(p)),
     };
     e.program();
     let Emitter {
@@ -92,6 +93,7 @@ pub fn emit_expr(p: &Program, id: ExprId, opts: EmitOptions) -> String {
         opts,
         marks: Vec::new(),
         problems: Vec::new(),
+        counter: None,
     };
     e.expr(id);
     e.out
@@ -107,6 +109,8 @@ struct Emitter<'a> {
     marks: Vec<(usize, Src)>,
     /// What could not be written in `opts.lang`.
     problems: Vec<String>,
+    /// Counts elements for [`Program::element_comments`].
+    counter: Option<crate::count::Counter<'a>>,
 }
 
 /// Writes a number the way the Workshop accepts it.
@@ -254,7 +258,46 @@ impl<'a> Emitter<'a> {
         Self::name_of(&self.p.subroutine_names, s.0 as u16, "_")
     }
 
+    /// Ends a line: `;`, and with [`Program::element_comments`] the
+    /// elements `n` of what it writes.
+    fn line_end(&mut self, n: impl FnOnce(&crate::count::Counter) -> u32) {
+        self.out.push(';');
+        if let Some(c) = &self.counter {
+            let n = n(c);
+            let s = if n == 1 { "" } else { "s" };
+            self.out.push_str(&format!(" // {n} element{s}"));
+        }
+        self.out.push('\n');
+    }
+
+    /// With [`Program::element_comments`]: the program's elements and
+    /// each rule's, largest first, as OverPy's `#!debugElementCount`
+    /// writes them.
+    fn element_summary(&mut self) {
+        let Some(c) = &self.counter else {
+            return;
+        };
+        let mut rules: Vec<(u32, &str)> = self
+            .p
+            .rules
+            .iter()
+            .map(|r| (c.rule(r).elements, r.name.as_str()))
+            .collect();
+        let total: u32 = rules.iter().map(|r| r.0).sum();
+        rules.sort_by_key(|r| std::cmp::Reverse(r.0));
+        let width = rules.first().map_or(1, |r| r.0.to_string().len());
+        let mut text = format!("/* Element count: (total {total})\n\n");
+        for (n, name) in rules {
+            // A name must not end the comment.
+            let name = name.replace("*/", "* /");
+            text.push_str(&format!("   {n:>width$}: rule \"{name}\"\n"));
+        }
+        text.push_str("\n*/\n\n");
+        self.out.push_str(&text);
+    }
+
     fn program(&mut self) {
+        self.element_summary();
         if let Some(s) = &self.p.settings {
             // Settings are written in English, as the source has them.
             if self.opts.lang.is_some_and(|l| !l.is_english()) {
@@ -333,6 +376,10 @@ impl<'a> Emitter<'a> {
     }
 
     fn rule(&mut self, r: &Rule) {
+        if let Some(c) = &self.counter {
+            let n = c.rule(r).elements;
+            self.out.push_str(&format!("//{n} elements\n"));
+        }
         self.out.push_str(self.kw(if r.disabled {
             Kw::DisabledRule
         } else {
@@ -385,7 +432,7 @@ impl<'a> Emitter<'a> {
             for &c in &r.conditions {
                 self.out.push_str("\t\t");
                 self.condition(c);
-                self.out.push_str(";\n");
+                self.line_end(|k| k.condition(c));
             }
             self.out.push_str("\t}\n");
         }
@@ -445,7 +492,7 @@ impl<'a> Emitter<'a> {
             self.tabs(depth);
             let end = self.fixed_action("end", "End");
             self.out.push_str(end);
-            self.out.push_str(";\n");
+            self.line_end(|_| 1);
         }
     }
 
@@ -455,7 +502,8 @@ impl<'a> Emitter<'a> {
         self.out.push_str(name);
         self.out.push('(');
         self.args(args);
-        self.out.push_str(");\n");
+        self.out.push(')');
+        self.line_end(|k| k.action(args));
     }
 
     fn stmt(&mut self, s: &Stmt, depth: usize, tail: bool) {
@@ -488,7 +536,7 @@ impl<'a> Emitter<'a> {
                         self.out.push(')');
                     }
                 }
-                self.out.push_str(";\n");
+                self.line_end(|k| k.action(args));
             }
             Stmt::If {
                 cond,
@@ -511,7 +559,7 @@ impl<'a> Emitter<'a> {
                     self.tabs(depth);
                     let name = self.fixed_action("else", "Else");
                     self.out.push_str(name);
-                    self.out.push_str(";\n");
+                    self.line_end(|_| 1);
                     self.block(b, depth + 1, tail);
                 }
                 self.end(depth, tail, *src);
@@ -556,7 +604,10 @@ impl<'a> Emitter<'a> {
                     self.out.push_str(", ");
                     self.expr(a);
                 }
-                self.out.push_str(");\n");
+                self.out.push(')');
+                let mut args = vec![*start, *stop, *step];
+                args.extend(*player);
+                self.line_end(|k| k.action(&args));
                 self.block(body, depth + 1, false);
                 // A loop's `End` jumps back to its start: never omitted
                 // (check A7 verified only `If`/`Else`).

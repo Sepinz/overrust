@@ -18,8 +18,9 @@
 //! The shape is taken only when it is exact: the values are constants,
 //! every offset lands on a top-level statement, and the bodies hold no
 //! other raw jump (`Skip`, `Skip If`, `Else`, `Else If`, `End`, `If`,
-//! `While`, `For` as plain actions, at any depth). Anything else keeps the
-//! literal form. The `match` compiles to an `if`/`else if` chain testing
+//! `While`, `For` as plain actions, at any depth) but those of a switch
+//! nested in a case, which is a `match` of its own. Anything else keeps
+//! the literal form. The `match` compiles to an `if`/`else if` chain testing
 //! `x == v` in case order; `Index Of Array Value` finds the first equal
 //! value, so the first matching case wins in both.
 
@@ -170,6 +171,8 @@ impl Decomp<'_> {
         ];
         list.iter().any(|s| match s {
             Stmt::Action { id, .. } => jumps.contains(id),
+            // A switch inside a case: its jumps stay in its own `If`.
+            s if self.switch_block(s).is_some() => false,
             Stmt::If {
                 then, elifs, els, ..
             } => {
@@ -179,6 +182,25 @@ impl Decomp<'_> {
             }
             Stmt::While { body, .. } | Stmt::For { body, .. } => self.has_raw_jump(body),
         })
+    }
+
+    /// The switch `s` is, if it is an `If(True)` holding one.
+    pub(super) fn switch_block<'s>(&self, s: &'s Stmt) -> Option<Switch<'s>> {
+        match s {
+            Stmt::If {
+                cond,
+                then,
+                elifs,
+                els,
+                ..
+            } if elifs.is_empty()
+                && els.is_none()
+                && matches!(self.prog.expr(*cond), Expr::Value(t, _) if *t == self.sp.r#true) =>
+            {
+                self.switch(then)
+            }
+            _ => None,
+        }
     }
 
     /// The `match` for a recognised switch.

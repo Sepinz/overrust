@@ -521,18 +521,8 @@ impl Decomp<'_> {
                     disabled: *disabled,
                 });
             }
-            Stmt::If {
-                cond,
-                then,
-                elifs,
-                els,
-                ..
-            } if elifs.is_empty()
-                && els.is_none()
-                && matches!(self.prog.expr(*cond), Expr::Value(t, _) if *t == self.sp.r#true)
-                && self.switch(then).is_some() =>
-            {
-                let sw = self.switch(then).expect("checked above");
+            s if self.switch_block(s).is_some() => {
+                let sw = self.switch_block(s).expect("checked above");
                 self.match_stmt(sw)
             }
             Stmt::If {

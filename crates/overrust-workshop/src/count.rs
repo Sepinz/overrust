@@ -72,7 +72,8 @@ impl<'a> Counter<'a> {
         self.expr(id).saturating_sub(1)
     }
 
-    fn action(&self, args: &[ExprId]) -> u32 {
+    /// The elements of one action with `args`.
+    pub fn action(&self, args: &[ExprId]) -> u32 {
         let heroes: u32 = args.iter().map(|&a| self.heroes(a)).sum();
         1 + args.iter().map(|&a| self.top(a)).sum::<u32>() + heroes / 2
     }
