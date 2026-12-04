@@ -17,7 +17,10 @@
 //! - once per tick, after the rules, in the order the entities were made;
 //! - only the parts the option names whose arguments can change
 //!   (`reeval::seen`): a constant part shows the same whether or not it
-//!   is re-evaluated, and costs nothing here;
+//!   is re-evaluated (check A25 measured that), and is assumed to cost
+//!   nothing (A25 did not measure cost);
+//! - once for all its viewers: the game may evaluate a part per viewer
+//!   (a `Local Player` string most plausibly), which is not modelled;
 //! - in its creator's context (the event player of the rule that made
 //!   it), without the event's values, which belong to that rule's run;
 //! - without a trace: the random state is restored and nothing the run
@@ -29,11 +32,15 @@
 //! a surcharge inside (a `Custom String`, a ray cast in an effect's
 //! position) counts in its own class too, as in an action.
 //!
-//! A player leaving does not remove what was made for it (check L6), so
-//! its entities keep re-evaluating. `Start ...` actions and health pools
+//! A player leaving does not remove what was made for it (check L6
+//! measured that the text stays); that its entities keep re-evaluating
+//! is inferred, not measured (`fidelity::ENTITY_AFTER_LEAVE`). A
+//! resource-limit stop inside a re-evaluation ends the run, as one in a
+//! rule does. `Start ...` actions and health pools
 //! with a re-evaluating option are not modelled
 //! (`fidelity::ONGOING_REEVAL`); chases are (`chase.rs`), and count their
-//! re-evaluations in the same class.
+//! re-evaluations in the same class, on their own assumed schedule
+//! (`fidelity::CHASE_REEVAL`).
 //!
 //! `Local Player`, each viewer's own, keeps in an entity's re-evaluations
 //! the answer it had at the entity's creation (the simulator's oracle
@@ -47,7 +54,9 @@
 //! `Local Player` and the roster (who is in the match, their teams,
 //! slots, heroes and lives) does the same work while none of those has
 //! changed: its work is reused until a variable that re-evaluation read
-//! changes value, or the roster changes. Both are exact. Debug builds
+//! changes value, or the roster changes. Both are exact relative to the
+//! simulator's own model (they count what evaluating would count), not
+//! a claim about the game. Debug builds
 //! evaluate every entity anyway and check each reuse.
 
 use super::Sim;
@@ -231,7 +240,6 @@ fn work_by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> boo
 /// Whether the value of `e` is a function of constants, the variables it
 /// adds to `reads`, and its event player (fixed for an entity).
 fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
-    use super::onchange::{Kind, kind};
     match prog.expr(e) {
         Expr::Global(_) => true,
         Expr::Player(p, _) => by_vars(prog, ops, *p, reads),
@@ -241,6 +249,8 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
             };
             let var =
                 |i: usize| matches!(args.get(i).map(|&a| prog.expr(a)), Some(Expr::VarRef(..)));
+            let all = |reads: &mut Keyed| args.iter().all(|&a| by_vars(prog, ops, a, reads));
+            // No wildcard: a new `Op` must be placed here to compile.
             match op {
                 Op::GlobalVar => var(0),
                 Op::PlayerVar => {
@@ -264,16 +274,80 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
                 | Op::OnHero
                 | Op::CountOnHero => {
                     reads.roster = true;
-                    args.iter().all(|&a| by_vars(prog, ops, a, reads))
+                    all(reads)
                 }
-                // Answered by the oracle or the event: not variables.
-                // Answered by where players stand (`Sim::on_objective`).
-                Op::OnObjective => false,
-                Op::Oracle | Op::Role(_) | Op::EventValue(_) => false,
-                _ => {
-                    kind(op, *v) == Kind::Stable
-                        && args.iter().all(|&a| by_vars(prog, ops, a, reads))
-                }
+                // A function of its arguments alone.
+                Op::Number
+                | Op::Unary(_)
+                | Op::Arc(_)
+                | Op::Binary(_)
+                | Op::Round
+                | Op::Atan(_)
+                | Op::Bool(_)
+                | Op::Null
+                | Op::And
+                | Op::Or
+                | Op::Not
+                | Op::Compare
+                | Op::IfThenElse
+                | Op::First
+                | Op::Setting
+                | Op::Array
+                | Op::EmptyArray
+                | Op::Append
+                | Op::Remove
+                | Op::Contains
+                | Op::Slice
+                | Op::CountOf
+                | Op::FirstOf
+                | Op::LastOf
+                | Op::IndexOf
+                | Op::ValueIn
+                | Op::Filtered
+                | Op::Mapped
+                | Op::Sorted
+                | Op::ForAll
+                | Op::ForAny
+                | Op::CurElem
+                | Op::CurIdx
+                | Op::Vector
+                | Op::Const(_)
+                | Op::Component(_)
+                | Op::Towards
+                | Op::Direction
+                | Op::Distance
+                | Op::Dot
+                | Op::Cross
+                | Op::Normalize
+                | Op::Magnitude
+                | Op::EventPlayer
+                | Op::OppositeTeam
+                | Op::CustomString
+                | Op::LocalString
+                | Op::StringContains
+                | Op::StringLength
+                | Op::Str(_)
+                | Op::CustomColor => all(reads),
+                // Answered by the oracle, the event, chance, time, the
+                // entities alive, or where players stand and how they are.
+                Op::Oracle
+                | Op::Role(_)
+                | Op::EventValue(_)
+                | Op::Script(_)
+                | Op::RandInt
+                | Op::RandReal
+                | Op::RandValue
+                | Op::Randomized
+                | Op::TotalTime
+                | Op::Last(_)
+                | Op::Count(_)
+                | Op::PositionOf
+                | Op::Health
+                | Op::MaxHealth
+                | Op::NormalizedHealth
+                | Op::OnObjective
+                | Op::Players(Life::OnObjective | Life::OffObjective)
+                | Op::CountPlayers(Life::OnObjective | Life::OffObjective) => false,
             }
         }
         Expr::Num(_) | Expr::Literal(..) | Expr::Text(_) => true,
@@ -345,6 +419,7 @@ where
         let mut list = std::mem::take(&mut self.recurring);
         list.retain(|x| self.live.alive(usize::from(x.kind), x.handle));
         let mut first: Option<Src> = None;
+        let mut orphan: Option<Src> = None;
         let tick = self.tick;
         let roster = self.roster();
         for x in list.iter_mut().filter(|x| x.made < tick) {
@@ -376,10 +451,17 @@ where
                 }
             }
             first.get_or_insert(x.at);
+            if x.ev.is_some_and(|k| self.is_gone(usize::from(k))) {
+                orphan.get_or_insert(x.at);
+            }
         }
         if let Some(at) = first {
             self.ledger
                 .record(super::fidelity::ENTITY_REEVAL.dep(), self.tick, at);
+        }
+        if let Some(at) = orphan {
+            self.ledger
+                .record(super::fidelity::ENTITY_AFTER_LEAVE.dep(), self.tick, at);
         }
         // Entities made while re-evaluating (none: no action runs here).
         list.append(&mut self.recurring);

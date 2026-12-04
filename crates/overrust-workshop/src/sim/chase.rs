@@ -141,6 +141,7 @@ where
                     let before = self.evaluated;
                     let saved = self.current;
                     self.current = c.rule;
+                    self.rely(super::fidelity::CHASE_REEVAL.dep());
                     self.apart = true;
                     let d = self.eval(c.dest, c.ev);
                     let s = self.eval(c.speed, c.ev).to_num();

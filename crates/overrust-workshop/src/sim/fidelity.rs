@@ -198,7 +198,13 @@ registry! {
         "a player's health came from one 200-point pool, whatever the hero";
     ENTITY_REEVAL = "entity.reevaluation", Assumed,
         "the Workshop names the parts a text, effect or icon re-evaluates, not when or how often; not checked in game (entities.ow rows N1 to N3 ask)",
-        "a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context without the event's values, `Local Player` as at its creation; counted as `reevaluation` work, not as values, and not shown";
+        "a living text, effect or icon re-evaluated, once per tick after the rules from the tick after its creation, the parts its option names whose arguments can change, in its creator's context without the event's values, `Local Player` as at its creation; once for all its viewers, though the game may evaluate a part per viewer (a `Local Player` string most plausibly); its constant parts cost nothing (check A25 measured that they show, not what they cost); counted as `reevaluation` work, not as values, and not shown";
+    ENTITY_AFTER_LEAVE = "entity.after-leave", Assumed,
+        "check L6 measured that a leaving player's text stays, not that it goes on re-evaluating",
+        "an entity made for a player who had left the match went on re-evaluating, counted to the rule that made it";
+    CHASE_REEVAL = "chase.reevaluation", Assumed,
+        "not checked in game: when a chase re-evaluates its destination and rate, and whether it ends on arrival",
+        "a re-evaluating chase evaluated its destination and rate every tick, before the rules, from the tick after it started (the game may reuse the start's evaluation for its first step) until a stop: it never ends on arrival; counted as `reevaluation` work for the rule that started it";
     ONGOING_REEVAL = "entity.ongoing-reevaluation", Assumed,
         "the parts of these options (direction and turn rate, receivers and percent, ...) are not modelled",
         "a `Start ...` action, health pool, `Set Objective Description` or `Create Projectile Effect` with a re-evaluating option ran: what it keeps evaluating was neither evaluated nor counted as work";

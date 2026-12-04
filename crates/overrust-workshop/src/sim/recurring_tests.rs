@@ -274,6 +274,72 @@ rule("make") {{ event {{ Ongoing - Global; }} actions {{
     assert_eq!(reeval(&o), peak * 39);
 }
 
+/// Runs, in the scripted world, a text whose cost follows the choice
+/// `cond` makes about the roster, while `change` runs once at about tick
+/// 20; returns the reevaluation work and its peak per tick.
+fn roster_run(cond: &str, change: &str) -> (u64, u64) {
+    let src = format!(
+        r#"{VARS}
+rule("make") {{ event {{ Ongoing - Global; }} actions {{
+    Wait(0.1, Ignore Condition);
+    Global.a = Players In Slot(0, Team 1);
+    Create HUD Text(All Players(All Teams), If-Then-Else({cond}, Custom String("{{0}} {{1}}", Global.b, Global.b * 2), 0), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+    Wait(0.3, Ignore Condition);
+    {change}
+}} }}
+"#
+    );
+    let o = simulate(
+        &parse(&src),
+        &Config {
+            scripted: true,
+            ..cfg(60)
+        },
+    );
+    (reeval(&o), o.cost.peak.get(Class::Reevaluation))
+}
+
+#[test]
+fn a_roster_change_redoes_a_reused_reevaluation() {
+    // Each change flips the condition: the count changes with it, and a
+    // count reused past the change would fail debug builds' check.
+    for (cond, change) in [
+        // A bot joins (the world has four players).
+        (
+            "Number Of Players(All Teams) > 4",
+            "Create Dummy Bot(Hero(Ana), Team 2, 5, Vector(0, 0, 0), Vector(0, 0, 1));",
+        ),
+        // A bot joins, then leaves.
+        (
+            "Number Of Players(All Teams) > 4",
+            "Create Dummy Bot(Hero(Ana), Team 2, 5, Vector(0, 0, 0), Vector(0, 0, 1)); Wait(0.2, Ignore Condition); Destroy Dummy Bot(Team 2, 5);",
+        ),
+        (
+            "Team Of(Global.a) == Team 1",
+            "Move Player to Team(Global.a, Team 2, -1);",
+        ),
+        (
+            "Hero Of(Global.a) == Hero(Reinhardt)",
+            "Start Forcing Player To Be Hero(Global.a, Hero(Reinhardt));",
+        ),
+        ("Is Alive(Global.a)", "Kill(Global.a, Null);"),
+    ] {
+        let (total, peak) = roster_run(cond, change);
+        let (steady, _) = roster_run(cond, "");
+        assert_ne!(total, steady, "{cond}: the change made no difference");
+        assert!(total < peak * 53 && total > 0, "{cond}: {total} {peak}");
+    }
+}
+
+#[test]
+fn being_on_the_objective_is_never_reused() {
+    // Where players stand changes without a variable or the roster
+    // changing: such a text is evaluated every tick (debug builds would
+    // fail a reuse that missed a change).
+    let (total, peak) = roster_run("Is On Objective(Global.a)", "");
+    assert!(total > 0 && peak > 0);
+}
+
 #[test]
 fn many_effects_alive_rely_on_the_unmeasured_limit() {
     let src = |n: u32| {
@@ -343,6 +409,41 @@ rule("chase") {{ event {{ Ongoing - Global; }} actions {{
     assert_eq!(on.rules[0].work.get(Class::Reevaluation), 0);
     // The destination does not move: both reach the same value.
     assert_eq!(globals(&on), globals(&off));
+    // The chase's schedule is assumed; one that does not re-evaluate has
+    // none to assume.
+    assert!(relied(&on).contains(&"chase.reevaluation".to_string()));
+    assert!(!relied(&off).contains(&"chase.reevaluation".to_string()));
+}
+
+#[test]
+fn an_entity_whose_maker_left_goes_on_and_says_it_is_assumed() {
+    // A bot's rule makes a text for it; the bot leaves; the text goes on
+    // re-evaluating (L6 measured only that it stays).
+    let src = |leave: &str| {
+        format!(
+            r#"{VARS}
+rule("bot") {{ event {{ Ongoing - Global; }} actions {{
+    Create Dummy Bot(Hero(Ana), Team 2, 5, Vector(0, 0, 0), Vector(0, 0, 1));
+    Wait(0.3, Ignore Condition);
+    {leave}
+}} }}
+rule("text") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ Is Dummy Bot(Event Player) == True; }} actions {{
+    Create HUD Text(All Players(All Teams), Custom String("{{0}}", Global.a), Null, Null, Left, 0, Color(White), Color(White), Color(White), String, Default Visibility);
+}} }}
+rule("count") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); Global.a += 1; Loop; }} }}
+"#
+        )
+    };
+    let config = Config {
+        scripted: true,
+        ..cfg(60)
+    };
+    let stays = simulate(&parse(&src("")), &config);
+    let left = simulate(&parse(&src("Destroy Dummy Bot(Team 2, 5);")), &config);
+    assert!(reeval(&stays) > 0);
+    assert_eq!(reeval(&left), reeval(&stays));
+    assert!(relied(&left).contains(&"entity.after-leave".to_string()));
+    assert!(!relied(&stays).contains(&"entity.after-leave".to_string()));
 }
 
 #[test]
