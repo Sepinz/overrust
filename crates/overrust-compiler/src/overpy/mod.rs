@@ -130,9 +130,22 @@ pub fn compile(
     load: &mut Loader<'_>,
     diags: &mut Diagnostics,
 ) -> overrust_workshop::Program {
+    compile_in(sm, root, path, load, None, diags)
+}
+
+/// [`compile`], writing translated strings (`_("...")`, `t"..."`) with
+/// `translation` when `#!translations` lists its language.
+pub fn compile_in(
+    sm: &mut SourceMap,
+    root: FileId,
+    path: &Path,
+    load: &mut Loader<'_>,
+    translation: Option<&crate::po::Translation>,
+    diags: &mut Diagnostics,
+) -> overrust_workshop::Program {
     let first = diags.list.len();
     let p = read(sm, root, path, load, diags);
-    let prog = lower::lower(&p.items, &p.options, sm, diags);
+    let prog = lower::lower(&p.items, &p.options, translation, sm, diags);
     fold_script_cascade(diags, first);
     prog
 }

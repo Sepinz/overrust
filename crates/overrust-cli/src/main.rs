@@ -208,8 +208,14 @@ fn compile_file(
         Language::OverPy => {
             let mut diags = overrust_syntax::Diagnostics::new();
             let mut load = overrust_compiler::overpy::disk_loader();
-            let prog =
-                overrust_compiler::overpy::compile(&mut sm, root, path, &mut load, &mut diags);
+            let prog = overrust_compiler::overpy::compile_in(
+                &mut sm,
+                root,
+                path,
+                &mut load,
+                opts.translation,
+                &mut diags,
+            );
             from_ir(prog, diags, opts)
         }
     };

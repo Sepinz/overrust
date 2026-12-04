@@ -56,6 +56,8 @@ pub struct Options {
     /// `#!define`s given a second time: OverPy refuses them unless the
     /// program has `#!allowMacroRedeclaration` (observed).
     pub redefined: Vec<(Box<str>, Span)>,
+    /// `#!translations en fr ...`: the languages, the source's first.
+    pub translations: Option<(Vec<String>, Span)>,
 }
 
 pub struct Output {
@@ -112,13 +114,9 @@ const UNSUPPORTED: &[(&str, &str)] = &[
         "it runs a JavaScript file over OverPy's output, and OverRust does not run scripts",
     ),
     (
-        "translations",
-        "OverRust has no translation system yet (OverPy's reads `.po` files); \
-         write the strings in one language",
-    ),
-    (
         "translateWithPlayerVar",
-        "OverRust has no translation system yet",
+        "OverRust writes translated strings in one language and does not yet \
+         choose one per player",
     ),
 ];
 
@@ -436,6 +434,14 @@ impl Pre<'_, '_> {
             // Observed: `setupTx` writes exactly what `setupTags` does.
             "setupTags" | "setupTx" => self.options.setup_tags = true,
             "mainFile" => {}
+            "translations" => {
+                let langs: Vec<String> = rest.split_whitespace().map(str::to_string).collect();
+                if langs.is_empty() {
+                    self.error("E0978", "`#!translations` lists no language", span);
+                } else {
+                    self.options.translations = Some((langs, span));
+                }
+            }
             _ if OUTPUT_ONLY.contains(&name) => {
                 self.options.ignored.push((name.to_string(), span));
             }
@@ -800,7 +806,9 @@ mod tests {
         };
         assert!(codes("#!optimizeStrict\n#!suppressWarnings w1\n").is_empty());
         assert_eq!(codes("#!postCompileHook \"a.js\"\n"), ["E0973"]);
-        assert_eq!(codes("#!translations en fr\n"), ["E0973"]);
+        assert!(codes("#!translations en fr\n").is_empty());
+        assert_eq!(codes("#!translations\n"), ["E0978"]);
+        assert_eq!(codes("#!translateWithPlayerVar\n"), ["E0973"]);
         assert_eq!(codes("#!notADirective\n"), ["W0911"]);
     }
 

@@ -98,7 +98,7 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 | `b"..."` (big letters) | 1 | Supported | | `big-letter and plain string prefixes`; `big-letter prefix in a format string`; `big-letter prefix with nothing to enlarge` |
 | `c"..."` (case-sensitive) | 2 | Supported | The look-alike letters OverPy writes. | `case-sensitive string prefix` |
 | `p"..."` (plain) | 1 | Supported | | `big-letter and plain string prefixes` |
-| `t"..."` (translated) | 1 | Unsupported | See Translations. | `translations` |
+| `t"..."` (translated) | 1 | Partial | See Translations. | `translations` |
 | `#!setupTags`, `<fg…>` and `<tx…>` tags | 3 | Supported | Only well-formed tags are rewritten, and short texture ids are written in full (`<tx2DD21>` is `<txC0000000002DD21>`), as OverPy does. | `texture tags`; `text tags as overpy reads them` |
 | `Texture.NAME` | 0 | Unsupported | OverPy's table of texture ids is its own (E0949); write the `<tx…>` tag. | `texture enum` |
 
@@ -153,8 +153,8 @@ Last full run: 144 snippets (79 identical, 38 same behaviour, 24 refused as mark
 
 | Feature | Projects | Status | Notes | Snippets |
 |---|---|---|---|---|
-| `#!translations`, `_()`, `t"..."`, `__()`, `___()`, `.po` files | 1 | Unsupported | OverRust has no translation system yet (E0973). | `translations` |
-| `#!translateWithPlayerVar`, `#!keepUnusedTranslations`, `#!disableTranslationSourceLines` | 0 | Unsupported | Part of the same system. | `translate with player variable` |
+| `#!translations`, `_()`, `t"..."`, `__()`, `___()`, `.po` files | 1 | Partial | Written in one language (W0915): the source's, or a `--translation FILE.po` table's; OverPy shows each player their own. `_` of a run-time value, `__()` and `___()` are refused. | `translations` |
+| `#!translateWithPlayerVar`, `#!keepUnusedTranslations`, `#!disableTranslationSourceLines` | 0 | Partial | `#!translateWithPlayerVar` (a language per player) is refused (E0973); the other two change only OverPy's own output. | `translate with player variable` |
 
 ## Not compared
 

@@ -1,0 +1,73 @@
+//! Viewer language detection probe (Phase II C4b).
+//!
+//! `tr!` writes a program in one language. To show each player their own,
+//! the program must tell a viewer's text language at run time. The game
+//! writes its own strings (`String("Hello")`) in the viewer's language;
+//! this probe measures whether a value computed from one (its length,
+//! whether it contains a text, a choice made from that) is computed in the
+//! viewer's language too, and where: in a HUD text, which is evaluated
+//! again for each viewer, or on the server, in a rule.
+//!
+//! Nothing here is expected to pass or fail: each row is a measurement.
+//! Run it once in English and once in each other text language of the
+//! locale sitting, and record every row.
+//!
+//! What would make per-viewer translation possible: rows D2 or D5 change
+//! with the language while D3 and D4 do not (a HUD computes from the
+//! viewer's text), and D6 then picks a different word per language.
+
+settings {
+    main {
+        Description: "OverRust language detection probe. Note each row, in each text language."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+// Each row's text is written in its HUD, not stored first: a HUD text is
+// evaluated again for each viewer.
+
+/// Computed once, on the server, at the start.
+global server_lengths: Array<Number> = [];
+/// Computed on the server for each player, when they join.
+player joined_lengths: Array<Number> = [];
+
+rule "Probe" {
+    server_lengths = [
+        string_length(string("Hello")),
+        string_length(string("Goodbye")),
+        string_length(string("Victory")),
+        string_length(string("Defeat")),
+    ];
+    wait(1.0);
+    // The words themselves: which language the viewer sees.
+    create_hud_text(visible_to: all_players(), header: format!("D1 text: {} / {} / {} / {}", string("Hello"), string("Goodbye"), string("Victory"), string("Defeat")), location: HudLocation::Left, sort_order: 1);
+    // Lengths computed in the HUD text, again for each viewer.
+    create_hud_text(visible_to: all_players(), header: format!("D2 hud: {} {} {} {}", string_length(string("Hello")), string_length(string("Goodbye")), string_length(string("Victory")), string_length(string("Defeat"))), location: HudLocation::Left, sort_order: 2);
+    // Lengths computed on the server, once.
+    create_hud_text(visible_to: all_players(), header: format!("D3 server: {} {} {} {}", server_lengths[0], server_lengths[1], server_lengths[2], server_lengths[3]), location: HudLocation::Left, sort_order: 3);
+    // Lengths computed on the server for the host player, when joining.
+    create_hud_text(visible_to: all_players(), header: format!("D4 joined: {} {} {} {}", host_player().joined_lengths[0], host_player().joined_lengths[1], host_player().joined_lengths[2], host_player().joined_lengths[3]), location: HudLocation::Left, sort_order: 4);
+    // Comparisons with English text, in the HUD text.
+    create_hud_text(visible_to: all_players(), header: format!("D5 contains: {} {} {}", string_contains(string("Hello"), "Hello"), string_contains(string("Hello"), "H"), index_of_string_char(string("Hello"), "e")), location: HudLocation::Left, sort_order: 5);
+    // A choice made from the viewer's text: what per-viewer translation
+    // would rely on.
+    create_hud_text(visible_to: all_players(), header: format!("D6 pick: {}", if string_contains(string("Hello"), "Hello") { "english" } else { "other" }), location: HudLocation::Left, sort_order: 6);
+    // The same length, with the viewer (`Local Player`) in the text.
+    create_hud_text(visible_to: all_players(), header: format!("D7 local: {}", string_length(format!("{}{}", string("Hello"), local_player()))), location: HudLocation::Left, sort_order: 7);
+    create_hud_text(visible_to: all_players(), header: format!("D8 name: {}", local_player()), location: HudLocation::Left, sort_order: 8);
+}
+
+rule "Joined" on joined {
+    joined_lengths = [
+        string_length(string("Hello")),
+        string_length(string("Goodbye")),
+        string_length(string("Victory")),
+        string_length(string("Defeat")),
+    ];
+}

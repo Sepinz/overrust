@@ -243,6 +243,8 @@ pub struct Lowerer<'a> {
     /// `--experimental packed-structs`: every struct-typed global and
     /// player variable is packed (A5).
     pub(crate) packed_all: bool,
+    /// The table `tr!` reads (`Options::translation`).
+    pub(crate) translation: Option<&'static crate::po::Translation>,
     vis_top: Option<u32>,
     vis_saved: Vec<Option<u32>>,
     pub(crate) vis_at: Vec<(Src, Option<u32>, u32)>,
@@ -443,17 +445,29 @@ pub fn lower_with_test(
     int: &mut Interner,
     sm: &SourceMap,
     diags: &mut Diagnostics,
-    test: Option<usize>,
-    debug_info: bool,
-    packed_all: bool,
+    with: With,
 ) -> Lowered {
     let mode = Mode {
-        test,
-        debug_info,
-        packed_all,
+        test: with.test,
+        debug_info: with.debug_info,
+        packed_all: with.packed_all,
+        translation: with.translation,
         ..Mode::default()
     };
     lower_impl(ast, int, sm, diags, mode).0
+}
+
+/// What [`lower_with_test`] lowers with.
+#[derive(Clone, Copy, Default)]
+pub struct With {
+    /// The `#[test]` function compiled into a final rule.
+    pub test: Option<usize>,
+    /// Record names and scopes for the debugger.
+    pub debug_info: bool,
+    /// `--experimental packed-structs`.
+    pub packed_all: bool,
+    /// The table `tr!` translates with.
+    pub translation: Option<&'static crate::po::Translation>,
 }
 
 /// Lowers and records every name resolution in an index.
@@ -479,6 +493,7 @@ struct Mode {
     test: Option<usize>,
     debug_info: bool,
     packed_all: bool,
+    translation: Option<&'static crate::po::Translation>,
 }
 
 fn lower_impl(
@@ -493,6 +508,7 @@ fn lower_impl(
         test,
         debug_info,
         packed_all,
+        translation,
     } = mode;
     let sym = Syms {
         subroutine: int.intern("subroutine"),
@@ -551,6 +567,7 @@ fn lower_impl(
         vis: Vec::new(),
         debug_info,
         packed_all,
+        translation,
         vis_top: None,
         vis_saved: Vec::new(),
         vis_at: Vec::new(),

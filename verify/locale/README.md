@@ -33,6 +33,13 @@ Together the pastes are about 6,000 elements: one mode holds them all.
    the same custom game, copy it out, and save it as
    `observed/<language>.txt` (`de-DE`, `fr-FR`, `ja-JP`, ...).
 
+4. In each language, English included, also paste
+   [`../language-detect.ow`](../language-detect.ow) into a new custom
+   game, start it, and note rows D1 to D8 on the left of the screen. They
+   show whether a HUD text computes from the viewer's language (lengths
+   and comparisons of the game's own strings), which is what showing each
+   player their own translation (`tr!`) would rely on.
+
 The copies are the evidence. They are aligned with the catalog by rule
 name, which builds `catalog/locales/<language>.tsv`:
 
