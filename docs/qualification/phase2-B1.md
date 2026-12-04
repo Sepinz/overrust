@@ -1,7 +1,8 @@
 # Qualification: Phase II B1, typed handles
 
 _2026-12-04, branch `p2/typed-handles`, against phase2/main dad89de.
-Package B item 1 of [docs/design/phase2.md](../design/phase2.md)._
+Package B item 1 of [docs/design/phase2.md](../design/phase2.md). Rebased before merging onto
+1fd1f81, which adds only a simulator unit test and docs (S2's f32 audit)._
 
 ## What is new
 
