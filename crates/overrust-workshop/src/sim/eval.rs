@@ -165,6 +165,8 @@ pub(crate) enum Op {
     InSlot,
     OnHero,
     CountOnHero,
+    /// `Is Hero Being Played`: whether `Players On Hero` holds anyone.
+    HeroPlayed,
     GlobalVar,
     PlayerVar,
     CustomString,
@@ -338,6 +340,7 @@ pub(crate) fn ops() -> &'static [Op] {
             ("players_in_slot", Op::InSlot),
             ("players_on_hero", Op::OnHero),
             ("number_of_heroes", Op::CountOnHero),
+            ("is_hero_being_played", Op::HeroPlayed),
             ("global_var", Op::GlobalVar),
             ("player_var", Op::PlayerVar),
             ("custom_string", Op::CustomString),
@@ -1150,7 +1153,7 @@ where
                     all.into_iter().next().unwrap_or(Value::Null)
                 }
             }
-            Op::OnHero | Op::CountOnHero => {
+            Op::OnHero | Op::CountOnHero | Op::HeroPlayed => {
                 let h = self.arg(args, 0, ev);
                 let t = self.team_filter(args, 1, ev);
                 let all = self.players_where(t, Life::Any);
@@ -1160,6 +1163,8 @@ where
                 // `Number of Heroes` counts `Players On Hero` (A12).
                 if matches!(op, Op::CountOnHero) {
                     Value::num(on.len() as f64)
+                } else if matches!(op, Op::HeroPlayed) {
+                    Value::Bool(!on.is_empty())
                 } else {
                     Value::array(on)
                 }
@@ -1254,32 +1259,51 @@ where
 
     /// The value of an unmodelled function, shaped by its return type.
     pub(crate) fn oracle_typed(&mut self, v: ValueId, args: &[Value], ev: Option<u8>) -> Value {
-        self.rely(super::fidelity::Dep::Oracle(v));
-        let mut h = 0xcbf2_9ce4_8422_2325 ^ self.seed;
-        Value::Num(f64::from(v.0)).hash_into(&mut h);
-        args.iter().for_each(|a| oracle::key(a, &mut h));
         // How long the stand-in holds (`oracle.rs`).
         let hold = match oracle::hold(v) {
             Hold::PerTick => Hold::PerTick,
             _ if oracle::reads_position(v, args) => Hold::PerTick,
             other => other,
         };
+        let spec = if hold == Hold::PerTick {
+            None
+        } else {
+            super::held::spec_of(v)
+        };
+        // What modelled state or an action settles (`held.rs`): not a draw.
+        if let Some(x) = spec.and_then(|s| self.held_settled(v, s, args)) {
+            return x;
+        }
+        self.rely(super::fidelity::Dep::Oracle(v));
+        let mut h = 0xcbf2_9ce4_8422_2325 ^ self.seed;
+        Value::Num(f64::from(v.0)).hash_into(&mut h);
         let mut ps = Vec::new();
         args.iter().for_each(|a| oracle::players_in(a, &mut ps));
-        // `Set Player Allowed Heroes` restricted a player named.
-        let mut set = false;
-        // Drawn again when the value's family moves (`oracle_families.rs`).
-        if hold != Hold::PerTick
-            && let Some(f) = super::oracle_families::family(v)
+        if v == super::held::max_health_of_type()
+            && hold == Hold::PerPlayer
+            && let Some(x) = self.max_health_split(args, h)
         {
-            if f.per_player() {
-                for &i in &ps {
-                    let n = self.oracle_moved.of(f, Some(usize::from(i)));
-                    set |= self.oracle_moved.heroes_set(usize::from(i));
+            return x;
+        }
+        args.iter().for_each(|a| oracle::key(a, &mut h));
+        // Drawn again when an action changed it (`held.rs`), for each
+        // player it names, or for the match.
+        // A count of 0 adds nothing, so a draw no action reached is the
+        // draw it would be had no action run.
+        if let Some(s) = spec
+            && !self.held.untouched()
+        {
+            let mut redrawn = |n: u32| {
+                if n > 0 {
                     Value::Num(f64::from(n)).hash_into(&mut h);
                 }
-            } else {
-                Value::Num(f64::from(self.oracle_moved.of(f, None))).hash_into(&mut h);
+            };
+            match s.scope {
+                super::held::Scope::Player => ps
+                    .iter()
+                    .for_each(|&i| redrawn(self.held.redrawn(v, Some(i)))),
+                super::held::Scope::Match => redrawn(self.held.redrawn(v, None)),
+                super::held::Scope::Entity => {}
             }
         }
         match hold {
@@ -1316,10 +1340,24 @@ where
                 let ps = (0..n).filter(|i| h >> (i % 64) & 1 == 1);
                 return Value::array(ps.map(|i| Value::Player(i as u8)).collect());
             }
-            return oracle::list(v, h, self.seed, self.sp.hero_enum, set);
+            return oracle::list(v, h, self.seed, self.sp.hero_enum);
         }
         match ret.base {
-            BaseTy::Number => Value::num((h % 2001) as f64 / 10.0 - 100.0),
+            BaseTy::Number => {
+                let n = match spec.map_or(super::held::Range::Any, |s| s.range) {
+                    super::held::Range::Any => (h % 2001) as f64 / 10.0 - 100.0,
+                    super::held::Range::Whole(lo, hi) => {
+                        f64::from(lo) + (h % (u64::from(hi - lo) + 1)) as f64
+                    }
+                    super::held::Range::NotNegative => (h % 10001) as f64 / 10.0,
+                };
+                // What the world's deaths added to a count.
+                let added = match args.first() {
+                    Some(Value::Player(p)) if spec.is_some() => self.held.counted(v, *p),
+                    _ => 0,
+                };
+                Value::num(n + f64::from(added))
+            }
             BaseTy::Bool => Value::Bool(h & 1 == 1),
             BaseTy::Vector => {
                 Value::vector([0, 21, 42].map(|s| ((h >> s) % 2001) as f64 / 10.0 - 100.0))

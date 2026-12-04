@@ -611,26 +611,30 @@ pub fn reference() -> String {
         "catalog does (`oracle:ultimate_charge_percent`). How long a draw",
         "holds is the simulator's reading of what the value is, not a",
         "measurement (`sim/oracle.rs`): *static* for the run (no action sets",
-        "it); *per player* (of each player argument and the hero it plays,",
-        "drawn again after an action sets it for that player, see below);",
+        "it); *per player* (of each player argument and the hero it plays);",
         "*not while the game is in progress* (false: the simulator's game is",
         "always in progress, and the documentation's phases exclude one",
-        "another; declaring a victory or a draw changes neither, so code",
-        "waiting on a phase, such as `Wait Until(Is Match Complete)`, never",
-        "runs); *slow* (drawn again about every 5 seconds, each value at its",
-        "own tick, the same for every player, and after an action that",
-        "changes it, see below); or *per tick*. A value",
-        "given a player where it expects a position is drawn per tick. The",
-        "ledger does not record that a draw held: a rule gated on a held",
-        "stand-in fires, or not, for the whole run, by the seed.",
+        "another; declaring a victory or a draw changes neither, and the run",
+        "records the action as ignored, so code waiting on a phase, such as",
+        "`Wait Until(Is Match Complete)`, never runs); *slow* (drawn again",
+        "about every 5 seconds, each value at its own tick, the same for",
+        "every player); or *per tick*. A value given a player where it",
+        "expects a position is drawn per tick. The ledger does not record",
+        "that a draw held: a rule gated on a held stand-in fires, or not, for",
+        "the whole run, by the seed.",
+        "",
+        "Held values follow the state they depend on (`sim/held.rs`, the",
+        "tables below): an action that gives a value sets it; one whose",
+        "result is not known draws it again for the players it names, or the",
+        "match; `Entity Exists`, `Max Health of Type` and the death counts",
+        "are derived from state the simulator models; and a change the",
+        "simulator does not follow is recorded as an ignored action.",
         "",
         "List stand-ins keep a list's shape, by assumption, not as game",
-        "facts: `All Heroes` holds every hero, and `Allowed Heroes` too",
-        "unless `Set Player Allowed Heroes` restricted the player since the",
-        "start or the last `Reset Player Hero Availability`, then a drawn",
-        "subset; the role lists split every",
-        "hero in three by the seed; lists of players hold some of the",
-        "players; other lists hold 1 to 8 opaque elements (8 is arbitrary).",
+        "facts: `All Heroes` holds every hero, and `Allowed Heroes` too until",
+        "an action sets it; the role lists split every hero in three by the",
+        "seed; lists of players hold some of the players; other lists hold 1",
+        "to 8 opaque elements (8 is arbitrary).",
         "",
     ];
     const IGNORED_HEAD: &[&str] = &[
@@ -713,7 +717,7 @@ pub fn reference() -> String {
             .collect();
         let _ = writeln!(s, "* {what}: {}.", vs.join(", "));
     }
-    super::oracle_families::describe(&mut s);
+    super::held::describe(&mut s);
     lines(&mut s, IGNORED_HEAD);
     let names = |list: &[&str]| -> Vec<String> {
         list.iter()

@@ -99,65 +99,119 @@ arguments and the seed. The identifier names the value as the
 catalog does (`oracle:ultimate_charge_percent`). How long a draw
 holds is the simulator's reading of what the value is, not a
 measurement (`sim/oracle.rs`): *static* for the run (no action sets
-it); *per player* (of each player argument and the hero it plays,
-drawn again after an action sets it for that player, see below);
+it); *per player* (of each player argument and the hero it plays);
 *not while the game is in progress* (false: the simulator's game is
 always in progress, and the documentation's phases exclude one
-another; declaring a victory or a draw changes neither, so code
-waiting on a phase, such as `Wait Until(Is Match Complete)`, never
-runs); *slow* (drawn again about every 5 seconds, each value at its
-own tick, the same for every player, and after an action that
-changes it, see below); or *per tick*. A value
-given a player where it expects a position is drawn per tick. The
-ledger does not record that a draw held: a rule gated on a held
-stand-in fires, or not, for the whole run, by the seed.
+another; declaring a victory or a draw changes neither, and the run
+records the action as ignored, so code waiting on a phase, such as
+`Wait Until(Is Match Complete)`, never runs); *slow* (drawn again
+about every 5 seconds, each value at its own tick, the same for
+every player); or *per tick*. A value given a player where it
+expects a position is drawn per tick. The ledger does not record
+that a draw held: a rule gated on a held stand-in fires, or not, for
+the whole run, by the seed.
+
+Held values follow the state they depend on (`sim/held.rs`, the
+tables below): an action that gives a value sets it; one whose
+result is not known draws it again for the players it names, or the
+match; `Entity Exists`, `Max Health of Type` and the death counts
+are derived from state the simulator models; and a change the
+simulator does not follow is recorded as an ignored action.
 
 List stand-ins keep a list's shape, by assumption, not as game
-facts: `All Heroes` holds every hero, and `Allowed Heroes` too
-unless `Set Player Allowed Heroes` restricted the player since the
-start or the last `Reset Player Hero Availability`, then a drawn
-subset; the role lists split every
-hero in three by the seed; lists of players hold some of the
-players; other lists hold 1 to 8 opaque elements (8 is arbitrary).
+facts: `All Heroes` holds every hero, and `Allowed Heroes` too until
+an action sets it; the role lists split every hero in three by the
+seed; lists of players hold some of the players; other lists hold 1
+to 8 opaque elements (8 is arbitrary).
 
 * Static: `Direction From Angles`, `Horizontal Angle From Direction`, `Vertical Angle From Direction`, `Nearest Walkable Position`, `Number of Slots`, `Input Binding String`, `Hero Icon String`, `Ability Icon String`, `Icon String`, `All Heroes`, `All Tank Heroes`, `All Damage Heroes`, `All Support Heroes`, `Current Map`, `Current Game Mode`, `Spawn Points`.
 * Per player: `Max Health of Type`, `Max Ammo`, `Allowed Heroes`.
 * Not while the game is in progress: `Is In Setup`, `Is Assembling Heroes`, `Is Waiting For Players`, `Is Match Complete`, `Is Between Rounds`.
-* Slow: `Player Carrying Flag`, `Is Hero Being Played`, `Is Duplicating`, `Hero Being Duplicated`, `Is Portrait On Fire`, `Has Status`, `Weapon`, `Number of Deaths`, `Number of Eliminations`, `Number of Final Blows`, `Player Stat`, `Player Hero Stat`, `Entity Exists`, `Assist Count`, `Match Round`, `Is Team On Offense`, `Is Team On Defense`, `Is Control Mode Point Locked`, `Control Mode Scoring Team`, `Objective Index`, `Objective Position`, `Is Objective Complete`, `Is Flag At Base`, `Is Flag Being Carried`, `Is CTF Mode In Sudden Death`.
+* Slow: `Player Carrying Flag`, `Is Duplicating`, `Hero Being Duplicated`, `Is Portrait On Fire`, `Has Status`, `Weapon`, `Number of Deaths`, `Number of Eliminations`, `Number of Final Blows`, `Player Stat`, `Player Hero Stat`, `Entity Exists`, `Assist Count`, `Match Round`, `Is Team On Offense`, `Is Team On Defense`, `Is Control Mode Point Locked`, `Control Mode Scoring Team`, `Objective Index`, `Objective Position`, `Is Objective Complete`, `Is Flag At Base`, `Is Flag Being Carried`, `Is CTF Mode In Sudden Death`.
 * Per tick: `Horizontal Angle Towards`, `Vertical Angle Towards`, `World Vector Of`, `Local Vector Of`, `Ray Cast Hit Position`, `Ray Cast Hit Normal`, `Ray Cast Hit Player`, `Is In Line of Sight`, `Players in View Angle`, `Is In View Angle`, `Player Closest To Reticle`, `Eye Position`, `Facing Direction Of`, `Horizontal Facing Angle Of`, `Vertical Facing Angle Of`, `Throttle Of`, `Velocity Of`, `Speed Of`, `Speed Of In Direction`, `Horizontal Speed Of`, `Vertical Speed Of`, `Altitude Of`, `Local Player`, `Is On Ground`, `Is In Air`, `Is On Wall`, `Is Standing`, `Is Crouching`, `Is Jumping`, `Is Moving`, `Is Meleeing`, `Is Reloading`, `Is Firing Primary`, `Is Firing Secondary`, `Is Using Ability 1`, `Is Using Ability 2`, `Is Using Ultimate`, `Is In Alternate Form`, `Is Communicating`, `Is Communicating Any`, `Is Communicating Any Emote`, `Is Communicating Any Spray`, `Is Communicating Any Voice line`, `Health Of Type`, `Ultimate Charge Percent`, `Ability Cooldown`, `Ability Charge`, `Ability Resource`, `Ammo`, `Damage Over Time Count`, `Heal Over Time Count`, `Match Time`, `Server Load`, `Server Load Average`, `Server Load Peak`, `Control Mode Scoring Percentage`, `Payload Position`, `Payload Progress Percentage`, `Point Capture Percentage`, `Flag Position`.
 
-What a held stand-in follows: it is drawn again when an action that changes its value in game runs (for the players of the action's first argument, or for the match), or when a modelled death moves a player's statistics (the victim's and the credited player's). `Remove Health Pool From Player` reaches the pool's owner when this run made the pool, otherwise every player.
+What each held value is kept for, the numbers a draw takes (bounds are arbitrary unless the definition gives them), and where it comes from. A value is kept for each player it names, each entity, or the match; an action reaches only the values its row below names, for the players of its first argument, or the match.
 
-| Family | Values | Actions |
+| Value | Kept for | Numbers | Source |
+|---|---|---|---|
+| `Max Health of Type` | Player | - | Derived |
+| `Max Ammo` | Player | whole, 0 to 50 | Drawn |
+| `Allowed Heroes` | Player | - | Drawn |
+| `Weapon` | Player | whole, 1 to 2 | Drawn |
+| `Has Status` | Player | - | Drawn |
+| `Number of Deaths` | Player | whole, 0 to 20 | Derived |
+| `Number of Eliminations` | Player | whole, 0 to 20 | Derived |
+| `Number of Final Blows` | Player | whole, 0 to 20 | Derived |
+| `Player Stat` | Player | 0 to 1000 | Drawn |
+| `Player Hero Stat` | Player | 0 to 1000 | Drawn |
+| `Is Duplicating` | Player | - | Drawn |
+| `Hero Being Duplicated` | Player | - | Drawn |
+| `Is Portrait On Fire` | Player | - | Drawn |
+| `Entity Exists` | Entity | - | Derived |
+| `Assist Count` | Match | whole, 0 to 8 | Drawn |
+| `Player Carrying Flag` | Match | - | Drawn |
+| `Match Round` | Match | whole, 1 to 5 | Drawn |
+| `Is Team On Offense` | Match | - | Drawn |
+| `Is Team On Defense` | Match | - | Drawn |
+| `Is Control Mode Point Locked` | Match | - | Drawn |
+| `Control Mode Scoring Team` | Match | - | Drawn |
+| `Objective Index` | Match | whole, 0 to 2 | Drawn |
+| `Objective Position` | Match | - | Drawn |
+| `Is Objective Complete` | Match | - | Drawn |
+| `Is Flag At Base` | Match | - | Drawn |
+| `Is Flag Being Carried` | Match | - | Drawn |
+| `Is CTF Mode In Sudden Death` | Match | - | Drawn |
+
+| Action | Value | Change |
 |---|---|---|
-| Health (per player) | `Max Health of Type` | `Set Max Health`, `Add Health Pool To Player`, `Remove All Health Pools From Player`, `Remove Health Pool From Player`, `Start Forcing Player To Be Hero`, `Stop Forcing Player To Be Hero` |
-| Ammo (per player) | `Max Ammo` | `Set Max Ammo`, `Start Forcing Player To Be Hero`, `Stop Forcing Player To Be Hero` |
-| Heroes (per player) | `Allowed Heroes` | `Set Player Allowed Heroes`, `Reset Player Hero Availability` |
-| Status (per player) | `Has Status` | `Set Status`, `Clear Status` |
-| Weapon (per player) | `Weapon` | `Set Weapon`, `Start Forcing Player To Be Hero`, `Stop Forcing Player To Be Hero` |
-| Stats (per player) | `Number of Deaths`, `Number of Eliminations`, `Number of Final Blows`, `Player Stat`, `Player Hero Stat`, `Assist Count` | `Set Player Score`, `Modify Player Score` |
-| Entities (the match) | `Entity Exists` | `Create Dummy Bot`, `Destroy Dummy Bot`, `Destroy All Dummy Bots`, `Create HUD Text`, `Create In-World Text`, `Create Progress Bar HUD Text`, `Create Progress Bar In-World Text`, `Destroy HUD Text`, `Destroy All HUD Text`, `Destroy In-World Text`, `Destroy All In-World Text`, `Destroy Progress Bar HUD Text`, `Destroy All Progress Bar HUD Text`, `Destroy Progress Bar In-World Text`, `Destroy All Progress Bar In-World Text`, `Create Effect`, `Create Beam Effect`, `Create Icon`, `Create Projectile Effect`, `Destroy Effect`, `Destroy All Effects`, `Destroy Icon`, `Destroy All Icons` |
-| Roster (the match) | `Is Hero Being Played` | `Start Forcing Player To Be Hero`, `Stop Forcing Player To Be Hero`, `Move Player To Team`, `Remove Player`, `Create Dummy Bot`, `Destroy Dummy Bot`, `Destroy All Dummy Bots` |
-| Match (the match) | `Match Round`, `Is Team On Offense`, `Is Team On Defense`, `Is Control Mode Point Locked`, `Control Mode Scoring Team`, `Objective Index`, `Objective Position`, `Is Objective Complete`, `Is Flag At Base`, `Is Flag Being Carried`, `Is CTF Mode In Sudden Death`, `Player Carrying Flag` | `Declare Round Victory`, `Declare Round Draw`, `Declare Match Draw`, `Declare Player Victory`, `Declare Team Victory`, `Go To Assemble Heroes`, `Restart Match`, `Start Game Mode`, `Return To Lobby` |
+| `Set Max Ammo` | `Max Ammo` | sets it to argument 3, for argument 2, while the hero is the same |
+| `Set Player Allowed Heroes` | `Allowed Heroes` | sets it to argument 2, until set again |
+| `Reset Player Hero Availability` | `Allowed Heroes` | sets it to every hero, until set again |
+| `Set Status` | `Has Status` | sets it to true, for argument 3, for argument 4 seconds |
+| `Clear Status` | `Has Status` | sets it to false, for argument 2, until the next slow draw |
+| `Set Weapon` | `Weapon` | drawn again (the result is not known) |
+| `Set Max Health` | `Max Health of Type` | derived from modelled state |
+| `Add Health Pool To Player` | `Max Health of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
+| `Remove Health Pool From Player` | `Max Health of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
+| `Remove All Health Pools From Player` | `Max Health of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
+| `Start Forcing Player To Be Hero` | `Max Health of Type` | derived from modelled state |
+| `Start Forcing Player To Be Hero` | `Max Ammo` | derived from modelled state |
+| `Start Forcing Player To Be Hero` | `Weapon` | derived from modelled state |
+| `Stop Forcing Player To Be Hero` | `Max Health of Type` | derived from modelled state |
+| `Stop Forcing Player To Be Hero` | `Max Ammo` | derived from modelled state |
+| `Stop Forcing Player To Be Hero` | `Weapon` | derived from modelled state |
+| `Create Dummy Bot` | `Entity Exists` | derived from modelled state |
+| `Destroy Dummy Bot` | `Entity Exists` | derived from modelled state |
+| `Destroy All Dummy Bots` | `Entity Exists` | derived from modelled state |
+| `Remove Player` | `Entity Exists` | not followed, recorded as ignored: the world keeps the player in the match: the world ignores it |
+| `Start Assist` | `Assist Count` | drawn again (the result is not known) |
+| `Stop Assist` | `Assist Count` | drawn again (the result is not known) |
+| `Stop All Assists` | `Assist Count` | drawn again (the result is not known) |
+| `Start Assist` | `Player Stat` | not followed, recorded as ignored: what an assist credits at a kill is not modelled |
+| `Stop Assist` | `Player Stat` | not followed, recorded as ignored: what an assist credits at a kill is not modelled |
+| `Stop All Assists` | `Player Stat` | not followed, recorded as ignored: what an assist credits at a kill is not modelled |
+| `Declare Round Victory` | the round, objectives and flags | drawn again (the result is not known) |
+| `Declare Round Draw` | the round, objectives and flags | drawn again (the result is not known) |
+| `Declare Match Draw` | the round, objectives and flags | drawn again (the result is not known) |
+| `Declare Player Victory` | the round, objectives and flags | drawn again (the result is not known) |
+| `Declare Team Victory` | the round, objectives and flags | drawn again (the result is not known) |
+| `Go To Assemble Heroes` | the round, objectives and flags | drawn again (the result is not known) |
+| `Restart Match` | the round, objectives and flags | drawn again (the result is not known) |
+| `Start Game Mode` | the round, objectives and flags | drawn again (the result is not known) |
+| `Return To Lobby` | the round, objectives and flags | drawn again (the result is not known) |
+| `Declare Round Victory` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Declare Round Draw` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Declare Match Draw` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Declare Player Victory` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Declare Team Victory` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Go To Assemble Heroes` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Restart Match` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Start Game Mode` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Return To Lobby` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Enable Built-In Game Mode Completion` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Disable Built-In Game Mode Completion` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
 
-Held values no action changes (play the simulator does not model changes them): `Is Duplicating`, `Hero Being Duplicated`, `Is Portrait On Fire`; and every static value.
-
-Actions that change a held value in game but are not followed:
-
-* `Declare Round Victory`: the phases stay false: the simulator's game is always in progress.
-* `Declare Round Draw`: the phases stay false: the simulator's game is always in progress.
-* `Declare Match Draw`: the phases stay false: the simulator's game is always in progress.
-* `Declare Player Victory`: the phases stay false: the simulator's game is always in progress.
-* `Declare Team Victory`: the phases stay false: the simulator's game is always in progress.
-* `Go To Assemble Heroes`: the phases stay false: the simulator's game is always in progress.
-* `Restart Match`: the phases stay false: the simulator's game is always in progress.
-* `Start Game Mode`: the phases stay false: the simulator's game is always in progress.
-* `Return To Lobby`: the phases stay false: the simulator's game is always in progress.
-* `Enable Built-In Game Mode Completion`: the phases stay false: the simulator's game is always in progress.
-* `Disable Built-In Game Mode Completion`: the phases stay false: the simulator's game is always in progress.
-* `Start Assist`: an assist counts only at a kill, which moves the statistics.
-* `Stop Assist`: an assist counts only at a kill, which moves the statistics.
-* `Stop All Assists`: an assist counts only at a kill, which moves the statistics.
+Creating and destroying the entities the simulator tracks changes `Entity Exists`. A death the world makes adds one death to the victim, one elimination and one final blow to the player credited, and draws both players' statistics again. Held values no action changes (play the simulator does not model changes them): `Is Duplicating`, `Hero Being Duplicated`, `Is Portrait On Fire`; and every static value.
 
 ## Ignored actions (`ignored:<action>`, contradicted)
 

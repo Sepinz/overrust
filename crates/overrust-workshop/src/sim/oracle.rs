@@ -11,10 +11,8 @@
 //! * [`Hold::Static`]: a function of its arguments and the match's
 //!   settings (map, mode, slots, hero lists, icons, angles of a direction);
 //!   no action sets any of them;
-//! * [`Hold::PerPlayer`]: of each player argument, the hero it plays and
-//!   the actions that set the value for it (maximum health of a type,
-//!   maximum ammo, allowed heroes): drawn again after an action that
-//!   sets it acts on that player (`oracle_families.rs`);
+//! * [`Hold::PerPlayer`]: of each player argument and the hero it plays
+//!   (maximum health of a type, maximum ammo, allowed heroes);
 //! * [`Hold::Phase`]: the match's phases other than the game in progress
 //!   (setup, assembling heroes, waiting for players, between rounds,
 //!   match complete): false while `Is Game In Progress` is true, which in
@@ -22,10 +20,12 @@
 //!   another; not measured);
 //! * [`Hold::Slow`]: changes now and then (statistics, the round, objectives,
 //!   flags, statuses): drawn again every [`SLOW_TICKS`], each value at its
-//!   own tick (the same tick for every player), and when an action that
-//!   changes it runs (`oracle_families.rs`);
+//!   own tick (the same tick for every player);
 //! * [`Hold::PerTick`]: may change every tick (where players are and look,
 //!   what they press and use, health and ammo, time, load), as before.
+//!
+//! What actions do to held values, and the state some of them are
+//! derived from, is `held.rs`.
 //!
 //! The class is the simulator's reading of the value's nature, not a
 //! measurement; the value stays unknown (`oracle:<value>` in the ledger),
@@ -104,7 +104,6 @@ fn class(ident: &str) -> Option<Hold> {
         | "player_hero_stat"
         | "assist_count"
         | "entity_exists"
-        | "is_hero_being_played"
         | "is_duplicating"
         | "hero_being_duplicated"
         | "is_portrait_on_fire"
@@ -280,19 +279,11 @@ pub(crate) fn finish(mut h: u64) -> u64 {
 /// A list stand-in that keeps a list's shape, so `Count Of` and loops see
 /// elements. Every shape is an assumption, not a game fact. Hero lists
 /// hold heroes: every hero for `All Heroes`, and for `Allowed Heroes`
-/// unless `Set Player Allowed Heroes` restricted the player since the
-/// start or the last `Reset Player Hero Availability` (`set`), then a
-/// drawn non-empty subset; the role lists split every hero into three roles fixed for the
-/// run (by the seed; which hero has which role, and whether a hero has
+/// until an action sets it (`held.rs`); the role lists split every hero
+/// into three roles fixed for the run (by the seed; which hero has which role, and whether a hero has
 /// one, is not known to the simulator). Other lists hold 1 to 8 opaque
 /// elements (8 is arbitrary).
-pub(crate) fn list(
-    v: ValueId,
-    h: u64,
-    seed: u64,
-    hero_enum: overrust_catalog::EnumId,
-    set: bool,
-) -> Value {
+pub(crate) fn list(v: ValueId, h: u64, seed: u64, hero_enum: overrust_catalog::EnumId) -> Value {
     let f = catalog().value(v);
     if f.ret.base == BaseTy::Hero {
         let n = catalog().enum_(hero_enum).variants.len() as u16;
@@ -302,11 +293,8 @@ pub(crate) fn list(
             "all_support_heroes" => Some(2),
             _ => None,
         };
-        let drawn = set && f.ident == "allowed_heroes";
-        let first = (h % u64::from(n.max(1))) as u16;
         let heroes = (0..n)
             .filter(|&k| role.is_none_or(|r| finish(seed ^ (u64::from(k) + 1)) % 3 == r))
-            .filter(|&k| !drawn || k == first || finish(h ^ (u64::from(k) + 1)) & 1 == 1)
             .map(|k| Value::Enum(hero_enum, k))
             .collect();
         return Value::array(heroes);
@@ -346,7 +334,7 @@ mod tests {
                 n += 1;
             }
         }
-        assert_eq!(n, 109);
+        assert_eq!(n, 108);
     }
 
     #[test]

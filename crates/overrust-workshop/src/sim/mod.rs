@@ -30,9 +30,9 @@ pub(crate) mod eval;
 pub(crate) mod exec;
 pub mod fidelity;
 mod filter;
+mod held;
 mod onchange;
 mod oracle;
-mod oracle_families;
 mod order;
 pub mod prices;
 pub mod proposed;
@@ -542,9 +542,9 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     killed_now: Vec<bool>,
     /// Per player: killed by an action, so `Player Died` fires next tick.
     death_pending: Vec<bool>,
-    /// How often each family of held oracle values moved
-    /// (`oracle_families.rs`): their stand-ins are drawn again after each.
-    pub(crate) oracle_moved: oracle_families::Moved,
+    /// What held oracle values depend on (`held.rs`): values actions
+    /// set, values drawn again, the world's deaths.
+    pub(crate) held: held::Held,
     /// Variables being chased.
     chases: Vec<chase::Chase>,
     /// Objects created so far, and the entities alive.
@@ -1130,7 +1130,7 @@ where
             killed: vec![false; cfg.players.len().min(255)],
             killed_now: vec![false; cfg.players.len().min(255)],
             death_pending: vec![false; cfg.players.len().min(255)],
-            oracle_moved: oracle_families::Moved::new(cfg.players.len().min(255)),
+            held: held::Held::new(cfg.players.len().min(255)),
             seed: cfg.seed,
             rng: cfg.seed | 1,
             tick: 0,
@@ -1496,7 +1496,7 @@ where
                 p.health = 0.0;
                 self.respawn_at[k] = (!how.off).then_some(self.tick + how.delay);
                 self.died_now[k] = true;
-                self.oracle_moved.died(k, None);
+                self.held.died(k, None);
             }
         }
     }

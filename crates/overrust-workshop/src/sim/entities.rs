@@ -25,7 +25,7 @@ use super::eval::{CREATIONS, handle};
 use super::value::Value;
 use crate::ir::Src;
 use overrust_catalog::{ActionId, catalog};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 /// What a kind of entity counts towards.
@@ -245,6 +245,8 @@ pub struct Live {
     made: Vec<u32>,
     /// Refuse creations over a kind's limit, as the game does.
     capped: bool,
+    /// Every entity of a tracked kind made so far, alive or not.
+    seen: HashSet<u64>,
 }
 
 impl Default for Live {
@@ -253,6 +255,7 @@ impl Default for Live {
             sets: vec![HashMap::new(); KINDS.len()],
             made: vec![0; CREATIONS.len()],
             capped: false,
+            seen: HashSet::new(),
         }
     }
 }
@@ -285,6 +288,7 @@ impl Live {
                 self.made[h] += 1;
                 let k = usize::from(kind?);
                 self.sets[k].insert(handle(h, self.made[h]), at);
+                self.seen.insert(handle(h, self.made[h]));
                 Some(k)
             }
             Does::Destroy { kind, all } => {
@@ -318,6 +322,15 @@ impl Live {
     /// Whether the entity `handle` of kind `k` is alive.
     pub(crate) fn alive(&self, k: usize, handle: u64) -> bool {
         self.sets[k].contains_key(&handle)
+    }
+
+    /// Whether the entity `handle` exists: `Some` for an entity of a
+    /// tracked kind this run made (alive, or destroyed), `None` for any
+    /// other.
+    pub(crate) fn exists(&self, handle: u64) -> Option<bool> {
+        self.seen
+            .contains(&handle)
+            .then(|| self.sets.iter().any(|s| s.contains_key(&handle)))
     }
 
     /// Objects of handle kind `h` created so far.

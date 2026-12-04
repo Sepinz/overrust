@@ -93,7 +93,8 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::HeroOf
         | Op::InSlot
         | Op::OnHero
-        | Op::CountOnHero => Kind::Event,
+        | Op::CountOnHero
+        | Op::HeroPlayed => Kind::Event,
         _ => match f.ident {
             "update_every_frame" => Kind::Volatile,
             "has_spawned" | "is_game_in_progress" => Kind::Event,

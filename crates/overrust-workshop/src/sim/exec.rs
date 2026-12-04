@@ -647,7 +647,15 @@ where
             self.count_proposed(|u| u.state_issue += n);
         }
         let bot_action = self.script.bots && super::fidelity::is_bot_action(id);
-        if !bot_action && super::fidelity::ignores(id, self.script.on) {
+        // Held oracle values the action sets or draws again (`held.rs`);
+        // a change the simulator does not follow is recorded as ignored.
+        let cx = super::held::Ctx {
+            tick: self.tick,
+            players: &self.world,
+            hero_enum: self.sp.hero_enum,
+        };
+        let unfollowed = self.held.action(id, &vals, &cx);
+        if !bot_action && (unfollowed || super::fidelity::ignores(id, self.script.on)) {
             self.rely(super::fidelity::Dep::Ignored(id));
         }
         if self.script.on || bot_action {
@@ -655,8 +663,6 @@ where
         }
         let at = self.here();
         let made = self.live.apply(id, &vals, at);
-        let handle = made.and_then(|_| self.live.last_made(id));
-        self.oracle_moved.action(id, &vals, handle);
         if made.is_some_and(|k| super::entities::KINDS[k].counts == super::entities::Counts::Entity)
             && self.live.count(super::entities::Counts::Entity) > super::entities::ENTITY_FLAG
         {
