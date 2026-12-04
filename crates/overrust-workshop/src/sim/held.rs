@@ -23,36 +23,51 @@
 //!
 //! Each value has its own state, kept per player, variant, entity or
 //! match: an action reaches only the values its row names, for only the
-//! players its first argument names. Tests apply every catalog action and
-//! check that nothing else moves (`oracle_tests.rs`).
+//! players its first argument names. Tests apply every audited action
+//! and every catalog action outside the audit, and check that nothing
+//! else moves (`oracle_tests.rs`).
 //!
 //! Derived, and drawn together (each an assumption where it says so):
 //! * `Entity Exists`: true for an entity the simulator tracks
 //!   (`entities.rs`) while it is alive, false once destroyed; for a
 //!   player, whether the player is in the match; null is taken to be no
-//!   entity. Other entities (those that end by themselves, projectiles,
-//!   dummy bots' handles) are drawn, held for the entity.
+//!   entity. An entity the simulator does not track (one that ends by
+//!   itself, a projectile, a dummy bot in a world without bots) gets one
+//!   draw, held for the run.
 //! * `Max Health of Type`: the world's `Max Health`, split between health,
 //!   armour and shields by a draw for the player and hero, so that the
 //!   three add up to it (assumed: at least half is health). Health pools
 //!   change neither (the world ignores them, and the run records it).
 //! * The counts (`Number of Deaths`, `Number of Eliminations`, `Number of
-//!   Final Blows`): drawn once for the run, final blows no more than
-//!   eliminations, plus the world's deaths since: one death for the
-//!   victim, and, assumed, one elimination and one final blow for the
-//!   player credited with the kill. They never go down.
-//! * A team's sides (`Is Team On Offense`, `Is Team On Defense`): one draw,
-//!   never both.
+//!   Final Blows`): drawn once for the run (none for a player who joined
+//!   during it), final blows no more than eliminations, plus the world's
+//!   deaths since: one death for the victim, and, assumed, one elimination
+//!   and one final blow for the player credited with the kill. They never
+//!   go down.
+//! * `Player Stat`: the counts, for the statistics that are counts; for a
+//!   percentage (an accuracy), a draw from 0 to 100, drawn again when the
+//!   world's damage, healing or deaths involve the player; any other, a
+//!   whole number drawn at the start (0 for a player who joined during the
+//!   run) that grows by a drawn step of 1 to 50 each time they do: it
+//!   never goes down. `Player Hero Stat` likewise, per hero; its counts are
+//!   a drawn share of the player's (every hero's grows, not only the hero
+//!   played: assumed).
+//! * The sides (`Is Team On Offense`, `Is Team On Defense`): one draw for
+//!   the match, Team 1 on offense and Team 2 on defense, the other way
+//!   round, or neither; never both for a team. `All Teams` is read as
+//!   Team 1.
 //! * A team's flag (`Is Flag At Base`, `Is Flag Being Carried`, `Player
 //!   Carrying Flag`): at base, carried by a player of another team present
-//!   in the match, or neither; one draw.
+//!   in the match, or neither; one draw. The carrier is ranked by the
+//!   draw, players present at the start first, so another player joining
+//!   or leaving does not move the flag.
 //! * Duplicating (`Is Duplicating`, `Hero Being Duplicated`): false, and
 //!   null, unless the player plays Echo; then one draw, a hero other than
 //!   Echo while duplicating (null otherwise: assumed).
 
 use super::oracle::{finish, key, players_in, slow_epoch};
 use super::value::Value;
-use overrust_catalog::{ActionId, EnumId, ValueId, catalog};
+use overrust_catalog::{ActionId, BaseTy, EnumId, ValueId, catalog};
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::OnceLock;
@@ -76,8 +91,6 @@ pub(crate) enum Range {
     Any,
     /// Whole numbers from the first to the second.
     Whole(u16, u16),
-    /// 0 to 1000 in tenths.
-    NotNegative,
 }
 
 /// Values drawn together, so that they agree.
@@ -130,7 +143,7 @@ const fn spec(
 /// here once, and nothing else.
 pub(crate) const SPECS: &[Spec] = {
     use Group::{Counts, Duplicate, Flag, Sides};
-    use Range::{Any, NotNegative, Whole};
+    use Range::{Any, Whole};
     use Scope::{Entity, Match, Player};
     use Source::{Derived, Drawn, Joint};
     &[
@@ -142,8 +155,8 @@ pub(crate) const SPECS: &[Spec] = {
         spec("number_of_deaths", Player, Any, false, Joint(Counts)),
         spec("number_of_eliminations", Player, Any, false, Joint(Counts)),
         spec("number_of_final_blows", Player, Any, false, Joint(Counts)),
-        spec("player_stat", Player, NotNegative, false, Drawn),
-        spec("player_hero_stat", Player, NotNegative, false, Drawn),
+        spec("player_stat", Player, Any, false, Derived),
+        spec("player_hero_stat", Player, Any, false, Derived),
         spec("is_duplicating", Player, Any, true, Joint(Duplicate)),
         spec("hero_being_duplicated", Player, Any, true, Joint(Duplicate)),
         spec("is_portrait_on_fire", Player, Any, false, Drawn),
@@ -229,6 +242,8 @@ const POOLS: &str =
 const PHASES: &str = "the phases stay false: the simulator's game is always in progress";
 const RESET: &str = "the counts and statistics are not reset";
 const PRESENCE: &str = "the world keeps the player in the match: the world ignores it";
+const UNFORCED: &str =
+    "stopping a forced hero is not modelled: the scripted world keeps the forced hero";
 const OVER_TIME: &str = "damage and healing over time are not modelled";
 
 /// Every action that changes a held value in game, and what the simulator
@@ -326,19 +341,27 @@ pub(crate) const CHANGES: &[(&str, Of, Change)] = {
         (
             "stop_forcing_player_to_be_hero",
             V("max_health_of_type"),
-            Derived,
+            NotFollowed(UNFORCED),
         ),
-        ("stop_forcing_player_to_be_hero", V("max_ammo"), Derived),
-        ("stop_forcing_player_to_be_hero", V("weapon"), Derived),
+        (
+            "stop_forcing_player_to_be_hero",
+            V("max_ammo"),
+            NotFollowed(UNFORCED),
+        ),
+        (
+            "stop_forcing_player_to_be_hero",
+            V("weapon"),
+            NotFollowed(UNFORCED),
+        ),
         (
             "stop_forcing_player_to_be_hero",
             V("is_duplicating"),
-            Derived,
+            NotFollowed(UNFORCED),
         ),
         (
             "stop_forcing_player_to_be_hero",
             V("hero_being_duplicated"),
-            Derived,
+            NotFollowed(UNFORCED),
         ),
         // Who is in the match: modelled in the scripted and bot worlds.
         ("create_dummy_bot", V("entity_exists"), Derived),
@@ -528,6 +551,8 @@ pub(crate) struct Held {
     counted: Vec<[u32; 3]>,
     /// Per player: how often the hero changed.
     hero_changes: Vec<u32>,
+    /// Per player: whether the player joined during the run.
+    late: Vec<bool>,
 }
 
 /// What [`Held::action`] needs of the world.
@@ -683,6 +708,16 @@ impl Held {
         self.statistics_moved(victim, by);
     }
 
+    /// Player `p` joined during the run: no counts or statistics yet.
+    pub(crate) fn joined(&mut self, p: usize) {
+        *grown(&mut self.late, p) = true;
+    }
+
+    /// Whether player `p` joined during the run.
+    pub(crate) fn late(&self, p: u8) -> bool {
+        self.late.get(usize::from(p)).copied().unwrap_or(false)
+    }
+
     /// Player `p` now plays another hero: values set for the hero end.
     pub(crate) fn hero_changed(&mut self, p: usize) {
         *grown(&mut self.hero_changes, p) += 1;
@@ -765,6 +800,93 @@ fn group_lead(g: Group) -> ValueId {
     catalog().must_value(lead)
 }
 
+/// Value ids and enum variants the derivations use, looked up once.
+struct Ids {
+    max_health_of_type: ValueId,
+    entity_exists: ValueId,
+    counts: [ValueId; 3],
+    player_hero_stat: ValueId,
+    offense: ValueId,
+    flag_at_base: ValueId,
+    flag_carried: ValueId,
+    duplicating: ValueId,
+    /// Each group's values, by `Group as usize`.
+    members: [Vec<ValueId>; 4],
+    /// Each group's first value: its slow draws are the group's.
+    leads: [ValueId; 4],
+    /// The `Statistic` variants that are the counts, in [`start_counts`]
+    /// order.
+    count_stats: [u16; 3],
+    /// The `Statistic` variants that are percentages.
+    percent_stats: Vec<u16>,
+}
+
+fn ids() -> &'static Ids {
+    static T: OnceLock<Ids> = OnceLock::new();
+    T.get_or_init(|| {
+        let c = catalog();
+        let v = |i: &str| c.must_value(i);
+        let groups = [Group::Counts, Group::Sides, Group::Flag, Group::Duplicate];
+        let members = groups.map(|g| {
+            SPECS
+                .iter()
+                .filter(|s| s.source == Source::Joint(g))
+                .filter_map(|s| c.value_by_ident(s.value))
+                .collect()
+        });
+        let stats: Vec<&str> = match c.value(v("player_stat")).params[1].ty.base {
+            BaseTy::Literal(e) => c.enum_(e).variants.iter().map(|x| x.ident).collect(),
+            _ => Vec::new(),
+        };
+        let stat = |i: &str| {
+            stats
+                .iter()
+                .position(|&x| x == i)
+                .map_or(u16::MAX, |k| k as u16)
+        };
+        Ids {
+            max_health_of_type: v("max_health_of_type"),
+            entity_exists: v("entity_exists"),
+            counts: [
+                v("number_of_deaths"),
+                v("number_of_eliminations"),
+                v("number_of_final_blows"),
+            ],
+            player_hero_stat: v("player_hero_stat"),
+            offense: v("is_team_on_offense"),
+            flag_at_base: v("is_flag_at_base"),
+            flag_carried: v("is_flag_being_carried"),
+            duplicating: v("is_duplicating"),
+            leads: groups.map(group_lead),
+            members,
+            count_stats: [stat("Deaths"), stat("Eliminations"), stat("FinalBlows")],
+            percent_stats: (0..stats.len())
+                .filter(|&k| stats[k].contains("Accuracy"))
+                .map(|k| k as u16)
+                .collect(),
+        }
+    })
+}
+
+/// Echo's variant of the hero enum, looked up once.
+fn echo(hero_enum: EnumId) -> Option<u16> {
+    static T: OnceLock<Option<u16>> = OnceLock::new();
+    *T.get_or_init(|| {
+        catalog()
+            .enum_(hero_enum)
+            .variants
+            .iter()
+            .position(|x| x.ident == "Echo")
+            .map(|k| k as u16)
+    })
+}
+
+/// A draw `h` mixed with player `k`: a rank that does not depend on the
+/// other players.
+fn rank(h: u64, k: usize) -> u64 {
+    finish(h ^ (k as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+}
+
 impl<const OBS: bool> super::Sim<'_, OBS>
 where
     Self: super::debug::Hooks,
@@ -797,23 +919,76 @@ where
     /// The hash of a group's draw: the group, its keys, its slow draw and
     /// how often its values were drawn again.
     fn group_hash(&self, g: Group, keys: &[&Value], scope: u32, slow: bool) -> u64 {
+        let ids = ids();
         let mut h = 0x2545_f491_4f6c_dd1d ^ self.seed;
         Value::Num(f64::from(g as u8)).hash_into(&mut h);
         keys.iter().for_each(|k| key(k, &mut h));
         if slow {
-            Value::Num(f64::from(slow_epoch(group_lead(g), self.tick))).hash_into(&mut h);
+            let lead = ids.leads[g as usize];
+            Value::Num(f64::from(slow_epoch(lead, self.tick))).hash_into(&mut h);
         }
-        let c = catalog();
-        let n: u32 = SPECS
-            .iter()
-            .filter(|s| s.source == Source::Joint(g))
-            .filter_map(|s| c.value_by_ident(s.value))
-            .map(|v| self.held.redrawn(v, scope, WHOLE))
-            .sum();
-        if n > 0 {
-            Value::Num(f64::from(n)).hash_into(&mut h);
+        if !self.held.untouched() {
+            let n: u32 = ids.members[g as usize]
+                .iter()
+                .map(|&v| self.held.redrawn(v, scope, WHOLE))
+                .sum();
+            if n > 0 {
+                Value::Num(f64::from(n)).hash_into(&mut h);
+            }
         }
         finish(h)
+    }
+
+    /// Player `p`'s deaths, eliminations and final blows: drawn at the
+    /// start (none for a player who joined during the run), plus the
+    /// world's deaths since.
+    fn counts(&self, p: u8) -> [u32; 3] {
+        let start = if self.held.late(p) {
+            [0; 3]
+        } else {
+            let k = Value::Player(p);
+            start_counts(self.group_hash(Group::Counts, &[&k], u32::from(p), false))
+        };
+        let added = self.held.counted(p);
+        [0, 1, 2].map(|i| start[i] + added[i])
+    }
+
+    /// `Player Stat` and `Player Hero Stat` (assumed, module docs).
+    fn statistic(&self, v: ValueId, args: &[Value], p: u8, base: u64) -> Option<Value> {
+        let ids = ids();
+        let of_hero = v == ids.player_hero_stat;
+        let stat = args.get(if of_hero { 2 } else { 1 })?;
+        let Value::Enum(_, st) = stat else {
+            return None;
+        };
+        let mut h = base;
+        Value::Player(p).hash_into(&mut h);
+        stat.hash_into(&mut h);
+        if of_hero {
+            args.get(1)?.hash_into(&mut h);
+        }
+        let h = finish(h);
+        let moved = self.held.redrawn(v, u32::from(p), WHOLE);
+        let n = if let Some(i) = ids.count_stats.iter().position(|c| c == st) {
+            let total = f64::from(self.counts(p)[i]);
+            if of_hero {
+                (total * ((h % 1001) as f64 / 1000.0)).floor()
+            } else {
+                total
+            }
+        } else if ids.percent_stats.contains(st) {
+            let x = if moved > 0 {
+                rank(h, moved as usize)
+            } else {
+                h
+            };
+            (x % 101) as f64
+        } else {
+            let start = if self.held.late(p) { 0 } else { h % 1001 };
+            let step = 1 + (h >> 16) % 50;
+            (start + u64::from(moved) * step) as f64
+        };
+        Some(Value::num(n))
     }
 
     /// A held value derived from modelled state with a draw, or drawn with
@@ -826,14 +1001,13 @@ where
         args: &[Value],
         base: u64,
     ) -> Option<Value> {
-        let c = catalog();
-        let ident = c.value(v).ident;
+        let ids = ids();
         let player = match args.first() {
             Some(Value::Player(p)) => self.world.get(usize::from(*p)).map(|pl| (*p, pl)),
             _ => None,
         };
         match s.source {
-            Source::Derived if ident == "max_health_of_type" => {
+            Source::Derived if v == ids.max_health_of_type => {
                 let ((p, pl), Some(Value::Enum(_, k))) = (player?, args.get(1)) else {
                     return None;
                 };
@@ -842,30 +1016,41 @@ where
                 Value::Num(f64::from(pl.hero)).hash_into(&mut h);
                 split(pl.max_health, finish(h), *k).map(Value::num)
             }
+            Source::Derived if v == ids.entity_exists => {
+                // An entity the simulator does not track: one draw for the
+                // entity, held for the run.
+                let e @ Value::Opaque(_) = args.first()? else {
+                    return None;
+                };
+                let mut h = base;
+                e.hash_into(&mut h);
+                Some(Value::Bool(finish(h) & 1 == 1))
+            }
+            Source::Derived => self.statistic(v, args, player?.0, base),
             Source::Joint(Group::Counts) => {
                 let (p, _) = player?;
-                let start = start_counts(self.group_hash(
-                    Group::Counts,
-                    &[&Value::Player(p)],
-                    u32::from(p),
-                    false,
-                ));
-                let added = self.held.counted(p);
-                let i = match ident {
-                    "number_of_deaths" => 0,
-                    "number_of_eliminations" => 1,
-                    _ => 2,
-                };
-                Some(Value::num(f64::from(start[i] + added[i])))
+                let i = ids.counts.iter().position(|&c| c == v)?;
+                Some(Value::num(f64::from(self.counts(p)[i])))
             }
             Source::Joint(Group::Sides) => {
-                let team = args.first()?;
-                let r = self.group_hash(Group::Sides, &[team], MATCH, true) % 3;
-                Some(Value::Bool(if ident == "is_team_on_offense" {
-                    r == 0
+                let Value::Enum(_, t) = args.first()? else {
+                    return None;
+                };
+                // One draw for the match: Team 1 on offense and Team 2 on
+                // defense, the other way round, or neither (a mode without
+                // sides). All Teams is read as Team 1 (assumed).
+                let r = self.group_hash(Group::Sides, &[], MATCH, true) % 3;
+                let offense = match (r, *t) {
+                    (2, _) => None,
+                    (0, 2) | (1, 0 | 1) => Some(false),
+                    _ => Some(true),
+                };
+                let on = if v == ids.offense {
+                    offense == Some(true)
                 } else {
-                    r == 1
-                }))
+                    offense == Some(false)
+                };
+                Some(Value::Bool(on))
             }
             Source::Joint(Group::Flag) => {
                 let team = args.first()?;
@@ -874,44 +1059,42 @@ where
                     _ => 0,
                 };
                 let h = self.group_hash(Group::Flag, &[team], MATCH, true);
-                // A carrier: a player of another team, in the match.
-                let others: Vec<u8> = (0..self.world.len())
+                // The carrier: of the players of another team in the match,
+                // the first by a rank of the draw; a player who joined
+                // during the run ranks after those at the start, so joining
+                // does not take the flag.
+                let carrier = (0..self.world.len())
                     .filter(|&k| !self.is_gone(k) && (t == 0 || u16::from(self.world[k].team) != t))
-                    .map(|k| k as u8)
-                    .collect();
+                    .max_by_key(|&k| (!self.held.late(k as u8), rank(h, k)));
                 let mut r = h % 3;
-                if r == 1 && others.is_empty() {
+                if r == 1 && carrier.is_none() {
                     r = 2;
                 }
-                Some(match ident {
-                    "is_flag_at_base" => Value::Bool(r == 0),
-                    "is_flag_being_carried" => Value::Bool(r == 1),
-                    _ if r == 1 => Value::Player(others[((h >> 8) % others.len() as u64) as usize]),
-                    _ => Value::Null,
+                Some(if v == ids.flag_at_base {
+                    Value::Bool(r == 0)
+                } else if v == ids.flag_carried {
+                    Value::Bool(r == 1)
+                } else {
+                    match carrier {
+                        Some(k) if r == 1 => Value::Player(k as u8),
+                        _ => Value::Null,
+                    }
                 })
             }
             Source::Joint(Group::Duplicate) => {
                 let (p, pl) = player?;
-                let hero = c.enum_(self.sp.hero_enum);
-                let echo = hero.variants.iter().position(|x| x.ident == "Echo")? as u16;
-                let duplicating = pl.hero == echo && {
-                    let h =
-                        self.group_hash(Group::Duplicate, &[&Value::Player(p)], u32::from(p), true);
-                    h & 1 == 1
-                };
-                if ident == "is_duplicating" {
+                let echo = echo(self.sp.hero_enum)?;
+                let me = Value::Player(p);
+                let duplicating = pl.hero == echo
+                    && self.group_hash(Group::Duplicate, &[&me], u32::from(p), true) & 1 == 1;
+                if v == ids.duplicating {
                     return Some(Value::Bool(duplicating));
                 }
                 if !duplicating {
                     return Some(Value::Null);
                 }
-                let h = self.group_hash(
-                    Group::Duplicate,
-                    &[&Value::Player(p), &Value::Null],
-                    u32::from(p),
-                    true,
-                );
-                let n = hero.variants.len() as u64;
+                let h = self.group_hash(Group::Duplicate, &[&me, &Value::Null], u32::from(p), true);
+                let n = catalog().enum_(self.sp.hero_enum).variants.len() as u64;
                 let k = (h % n.saturating_sub(1).max(1)) as u16;
                 Some(Value::Enum(
                     self.sp.hero_enum,
@@ -947,7 +1130,6 @@ pub(crate) fn describe(s: &mut String) {
         let range = match sp.range {
             Range::Any => "-".to_string(),
             Range::Whole(a, b) => format!("whole, {a} to {b}"),
-            Range::NotNegative => "0 to 1000".to_string(),
         };
         let source = match sp.source {
             Source::Drawn => "drawn".to_string(),
@@ -988,7 +1170,9 @@ pub(crate) fn describe(s: &mut String) {
                 format!("sets it to {to}{key}, {lasts}")
             }
             Change::Redraws => "drawn again (the result is not known)".to_string(),
-            Change::Derived => "derived from modelled state".to_string(),
+            Change::Derived => {
+                "follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match)".to_string()
+            }
             Change::NotFollowed(why) => format!("not followed, recorded as ignored: {why}"),
         };
         let _ = writeln!(s, "| `{}` | {of} | {change} |", action(a));

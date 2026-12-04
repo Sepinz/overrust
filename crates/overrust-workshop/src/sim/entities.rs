@@ -327,10 +327,16 @@ impl Live {
                             .get(h)
                             .is_some_and(|ps| ps.iter().any(|p| named.contains(p)))
                     });
+                    let set = &self.sets[usize::from(kind)];
+                    self.owners.retain(|h, _| set.contains_key(h));
                 } else if all {
                     set.clear();
+                    if KINDS[usize::from(kind)].player_owned() {
+                        self.owners.clear();
+                    }
                 } else if let Some(Value::Opaque(h)) = args.first() {
                     set.remove(h);
+                    self.owners.remove(h);
                 }
                 None
             }

@@ -142,8 +142,8 @@ What each held value is kept for, the numbers a draw takes (bounds are arbitrary
 | `Number of Deaths` | Player | - | - | drawn with Counts |
 | `Number of Eliminations` | Player | - | - | drawn with Counts |
 | `Number of Final Blows` | Player | - | - | drawn with Counts |
-| `Player Stat` | Player | 0 to 1000 | - | drawn |
-| `Player Hero Stat` | Player | 0 to 1000 | - | drawn |
+| `Player Stat` | Player | - | - | derived |
+| `Player Hero Stat` | Player | - | - | derived |
 | `Is Duplicating` | Player | - | yes | drawn with Duplicate |
 | `Hero Being Duplicated` | Player | - | yes | drawn with Duplicate |
 | `Is Portrait On Fire` | Player | - | - | drawn |
@@ -169,25 +169,25 @@ What each held value is kept for, the numbers a draw takes (bounds are arbitrary
 | `Set Status` | `Has Status` | sets it to true, for argument 3, for argument 4 seconds |
 | `Clear Status` | `Has Status` | sets it to false, for argument 2, until the next slow draw |
 | `Set Weapon` | `Weapon` | drawn again (the result is not known) |
-| `Set Max Health` | `Max Health of Type` | derived from modelled state |
+| `Set Max Health` | `Max Health of Type` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Add Health Pool To Player` | `Max Health of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
 | `Remove Health Pool From Player` | `Max Health of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
 | `Remove All Health Pools From Player` | `Max Health of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
 | `Start Damage Over Time` | the counts and statistics | not followed, recorded as ignored: damage and healing over time are not modelled |
 | `Start Heal Over Time` | the counts and statistics | not followed, recorded as ignored: damage and healing over time are not modelled |
-| `Start Forcing Player To Be Hero` | `Max Health of Type` | derived from modelled state |
-| `Start Forcing Player To Be Hero` | `Max Ammo` | derived from modelled state |
-| `Start Forcing Player To Be Hero` | `Weapon` | derived from modelled state |
-| `Start Forcing Player To Be Hero` | `Is Duplicating` | derived from modelled state |
-| `Start Forcing Player To Be Hero` | `Hero Being Duplicated` | derived from modelled state |
-| `Stop Forcing Player To Be Hero` | `Max Health of Type` | derived from modelled state |
-| `Stop Forcing Player To Be Hero` | `Max Ammo` | derived from modelled state |
-| `Stop Forcing Player To Be Hero` | `Weapon` | derived from modelled state |
-| `Stop Forcing Player To Be Hero` | `Is Duplicating` | derived from modelled state |
-| `Stop Forcing Player To Be Hero` | `Hero Being Duplicated` | derived from modelled state |
-| `Create Dummy Bot` | `Entity Exists` | derived from modelled state |
-| `Destroy Dummy Bot` | `Entity Exists` | derived from modelled state |
-| `Destroy All Dummy Bots` | `Entity Exists` | derived from modelled state |
+| `Start Forcing Player To Be Hero` | `Max Health of Type` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Start Forcing Player To Be Hero` | `Max Ammo` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Start Forcing Player To Be Hero` | `Weapon` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Start Forcing Player To Be Hero` | `Is Duplicating` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Start Forcing Player To Be Hero` | `Hero Being Duplicated` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Stop Forcing Player To Be Hero` | `Max Health of Type` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Stop Forcing Player To Be Hero` | `Max Ammo` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Stop Forcing Player To Be Hero` | `Weapon` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Stop Forcing Player To Be Hero` | `Is Duplicating` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Stop Forcing Player To Be Hero` | `Hero Being Duplicated` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Create Dummy Bot` | `Entity Exists` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Destroy Dummy Bot` | `Entity Exists` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Destroy All Dummy Bots` | `Entity Exists` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Remove Player` | `Entity Exists` | not followed, recorded as ignored: the world keeps the player in the match: the world ignores it |
 | `Declare Round Victory` | the round, objectives, sides and flags | drawn again (the result is not known) |
 | `Declare Round Draw` | the round, objectives, sides and flags | drawn again (the result is not known) |

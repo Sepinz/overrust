@@ -1300,19 +1300,21 @@ where
             // is the draw it would be had no action run.
             if !self.held.untouched() {
                 let variant = variant_key(args.get(1..).unwrap_or(&[]));
-                let mut redrawn = |n: u32| {
+                // Each count with its own tag: (n, 0) and (0, n) differ.
+                let mut redrawn = |tag: f64, n: u32| {
                     if n > 0 {
+                        Value::Num(tag).hash_into(&mut h);
                         Value::Num(f64::from(n)).hash_into(&mut h);
                     }
                 };
                 match s.scope {
                     Scope::Player => {
                         for &i in &ps {
-                            redrawn(self.held.redrawn(v, u32::from(i), WHOLE));
-                            redrawn(self.held.redrawn(v, u32::from(i), variant));
+                            redrawn(0.0, self.held.redrawn(v, u32::from(i), WHOLE));
+                            redrawn(1.0, self.held.redrawn(v, u32::from(i), variant));
                         }
                     }
-                    Scope::Match => redrawn(self.held.redrawn(v, MATCH, WHOLE)),
+                    Scope::Match => redrawn(2.0, self.held.redrawn(v, MATCH, WHOLE)),
                     Scope::Entity => {}
                 }
             }
@@ -1365,7 +1367,6 @@ where
                     super::held::Range::Whole(lo, hi) => {
                         f64::from(lo) + (h % (u64::from(hi - lo) + 1)) as f64
                     }
-                    super::held::Range::NotNegative => (h % 10001) as f64 / 10.0,
                 };
                 Value::num(n)
             }

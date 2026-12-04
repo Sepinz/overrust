@@ -198,9 +198,9 @@ fn every_audited_action_changes_its_values_and_nothing_else() {
     }
 }
 
-/// Actions with no row: set through the held state, nothing changes.
-/// (Damage and healing reach statistics through the world, not here:
-/// [`damage_draws_statistics_and_nothing_else`].)
+/// Every catalog action with no row, given probe arguments: nothing
+/// held changes. (Damage and healing reach statistics through the world,
+/// not here: [`damage_draws_statistics_and_nothing_else`].)
 #[test]
 fn actions_outside_the_audit_change_no_held_value() {
     let c = catalog();
@@ -208,18 +208,14 @@ fn actions_outside_the_audit_change_no_held_value() {
     let mut sim = Sim::<false>::new(&p, &Config::default());
     let probes = probes(&sim);
     let before = read(&mut sim, &probes);
-    for ident in [
-        "set_ammo",
-        "set_ultimate_charge",
-        "set_player_health",
-        "set_damage_dealt",
-        "set_healing_received",
-        "teleport",
-        "set_player_score",
-        "create_hud_text",
-        "set_move_speed",
-    ] {
-        let id = c.action_by_ident(ident).unwrap();
+    let mut n = 0;
+    for k in 0..c.actions.len() {
+        let id = ActionId(k as u16);
+        let ident = c.action(id).ident;
+        if CHANGES.iter().any(|&(a, _, _)| a == ident) {
+            continue;
+        }
+        n += 1;
         let args: Vec<Value> = c
             .action(id)
             .params
@@ -228,6 +224,7 @@ fn actions_outside_the_audit_change_no_held_value() {
             .collect();
         assert!(!act(&mut sim, id, &args), "{ident}");
     }
+    assert!(n > 100, "{n}");
     assert!(sim.held.untouched());
     assert_eq!(read(&mut sim, &probes), before);
 }
@@ -956,8 +953,14 @@ fn assist_count_follows_the_assists() {
 /// program that sets, redraws and kills agree.
 #[test]
 fn counting_modes_agree_on_held_values() {
-    let p = program(&format!(
-        "Set Max Ammo({p0}, 0, 7);
+    let p = parse(&format!(
+        "variables {{ global: 0: a 1: b 2: c 3: d 4: e 5: f 6: g }}
+         rule(\"watch\") {{ event {{ Ongoing - Global; }}
+            conditions {{ Has Status({p1}, Hacked) == True; Max Ammo({p0}, 0) == 7; }}
+            actions {{ Global.g += 1; }} }}
+         rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{
+         Wait(0.5, Ignore Condition);
+         Set Max Ammo({p0}, 0, 7);
          Set Status({p1}, Null, Hacked, 2);
          Kill({p1}, {p0});
          Declare Round Victory(Team 1);
@@ -967,7 +970,7 @@ fn counting_modes_agree_on_held_values() {
          Global.d = Is Team On Offense(Team 1);
          Wait(3, Ignore Condition);
          Global.e = Has Status({p1}, Hacked);
-         Global.f = Player Stat({p0}, Eliminations);",
+         Global.f = Player Stat({p0}, Eliminations); }} }}",
         p0 = player(0),
         p1 = player(1)
     ));
@@ -975,11 +978,24 @@ fn counting_modes_agree_on_held_values() {
         ticks: 300,
         ..Config::default()
     };
-    let a = globals(&simulate(&p, &cfg));
-    let b = globals(&simulate_on_change(&p, &cfg));
-    let c = globals(&simulate_unaccounted(&p, &cfg));
+    let all = |o: &Outcome| {
+        let mut g = globals(o);
+        g.push(
+            o.globals
+                .iter()
+                .find(|(k, _)| k == "g")
+                .map(|(_, v)| v.to_string())
+                .unwrap_or_default(),
+        );
+        g
+    };
+    let a = all(&simulate(&p, &cfg));
+    let b = all(&simulate_on_change(&p, &cfg));
+    let c = all(&simulate_unaccounted(&p, &cfg));
     assert_eq!(a, b);
     assert_eq!(a, c);
+    // The watching rule fired once the status and the maximum held.
+    assert_eq!(a[6], "1", "{a:?}");
 }
 
 /// Forcing another hero in the scripted world ends what was set for the
@@ -1023,4 +1039,104 @@ fn a_bots_death_is_counted() {
     );
     let g = globals(&o);
     assert_eq!(&g[1..3], ["1", "True"], "{g:?}");
+}
+
+/// Stopping a forced hero is not modelled: recorded as ignored.
+#[test]
+fn stopping_a_forced_hero_is_recorded() {
+    let p0 = player(0);
+    let o = run_scripted(
+        &format!(
+            "Start Forcing Player To Be Hero({p0}, Hero(Zenyatta));
+             Stop Forcing Player To Be Hero({p0});"
+        ),
+        10,
+    );
+    assert!(
+        ignored(&o, "stop_forcing_player_to_be_hero"),
+        "{:?}",
+        o.reliance
+    );
+    assert!(
+        !ignored(&o, "start_forcing_player_to_be_hero"),
+        "{:?}",
+        o.reliance
+    );
+}
+
+/// An entity the simulator does not track gets one draw, held: it does
+/// not flip at a slow draw.
+#[test]
+fn an_untracked_entity_does_not_flip() {
+    let c = catalog();
+    let p = program("Wait(1, Ignore Condition);");
+    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let exists = c.must_value("entity_exists");
+    for e in 0..32u64 {
+        let args = [Value::Opaque(0x7a00_0000 + e)];
+        sim.tick = 0;
+        let first = sim.oracle_typed(exists, &args, None).to_string();
+        for tick in [311, 312, 700, 5_000, 100_000] {
+            sim.tick = tick;
+            assert_eq!(
+                sim.oracle_typed(exists, &args, None).to_string(),
+                first,
+                "{e} {tick}"
+            );
+        }
+    }
+}
+
+/// A bot joining does not take the flag from its carrier.
+#[test]
+fn a_bot_joining_leaves_the_flag_carrier() {
+    let mut carried = 0;
+    for seed in 0..48 {
+        let o = simulate(
+            &program(
+                "Global.a = Player Carrying Flag(Team 2);
+                 Create Dummy Bot(Hero(Ana), Team 1, -1, Vector(0, 0, 0), Vector(0, 0, 0));
+                 Global.b = Player Carrying Flag(Team 2) == Global.a;
+                 Global.c = Player Carrying Flag(Team 1);",
+            ),
+            &Config {
+                ticks: 5,
+                seed,
+                scripted: true,
+                ..Config::default()
+            },
+        );
+        let g = globals(&o);
+        assert_eq!(g[1], "True", "{seed} {g:?}");
+        if g[0] != "Null" && !g[0].is_empty() {
+            carried += 1;
+        }
+    }
+    assert!(carried > 0);
+}
+
+/// `Player Stat` agrees with the counts, holds whole numbers and never
+/// goes down; a bot that joins starts at none.
+#[test]
+fn statistics_agree_with_the_counts_and_grow() {
+    let o = run_scripted(
+        &format!(
+            "Global.a = Player Stat({p0}, Deaths) == Number Of Deaths({p0})
+                 && Player Stat({p0}, Final Blows) == Number Of Final Blows({p0});
+             Global.e = Player Stat({p0}, All Damage Dealt);
+             Damage({p1}, {p0}, 10);
+             Damage({p1}, {p0}, 10);
+             Global.b = Player Stat({p0}, All Damage Dealt) >= Global.e
+                 && Player Stat({p0}, All Damage Dealt) == Round To Integer(Player Stat({p0}, All Damage Dealt), Down);
+             Global.c = Player Hero Stat({p0}, Hero(Ana), Eliminations) <= Number Of Eliminations({p0});
+             Create Dummy Bot(Hero(Ana), Team 2, -1, Vector(0, 0, 0), Vector(0, 0, 0));
+             Global.f = Last Created Entity;
+             Global.d = Number Of Deaths(Global.f) + Number Of Eliminations(Global.f)
+                 + Player Stat(Global.f, Healing Dealt);",
+            p0 = player(0),
+            p1 = player(1)
+        ),
+        10,
+    );
+    assert_eq!(&globals(&o)[..4], ["True", "True", "True", "0"]);
 }

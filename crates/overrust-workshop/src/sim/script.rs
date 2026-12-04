@@ -489,6 +489,7 @@ where
         s.joined.push(k as u8);
         // The creation is counted after this action (`entities::Live`).
         s.last_bot = Some((self.live.made(0) + 1, k as u8));
+        self.held.joined(k);
         if self.script.on {
             self.fire("player_joined_match", k, None, 0.0);
         } else {
