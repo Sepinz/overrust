@@ -211,6 +211,18 @@ registry! {
     ENTITY_CAP = "entity.cap", Unknown,
         "check L1 measured the limit of 128 texts; how many effects, beam effects and icons the game keeps is not checked (F19; entities.ow rows N4 to N6 ask)",
         "more than 128 effects, beam effects and icons were alive at once: the simulator kept every one";
+    GEOM_ZERO_VECTOR = "geom.zero-vector", Unknown,
+        "Angle Between Vectors is documented in degrees, of vectors that need not be normalized (workshop.codes wiki); a zero vector is not documented (geometry.ow row G1 asks)",
+        "`Angle Between Vectors` of a zero vector was taken as of normalized vectors, the zero vector staying zero (as `Normalize`): 90";
+    GEOM_HALF_TURN = "geom.half-turn", Unknown,
+        "Angle Difference is documented as wrapped to within 180 either way, positive if the second angle is greater (workshop.codes wiki); which sign a half turn takes is not (geometry.ow row G2 asks)",
+        "`Angle Difference` of a half turn was +180 (the result lies in (-180, 180])";
+    NEAREST_PLAYER = "world.nearest-player", Unknown,
+        "Closest Player To and Farthest Player From are documented as the player closest to, or farthest from, a position, optionally of a team (workshop.codes wiki); dead players, ties and an empty team are not (geometry.ow rows G6 and G7 ask about dead players and an empty team; a tie needs two players)",
+        "`Closest Player To` or `Farthest Player From` chose a dead player (dead players count), chose among players at the same distance (the first in player order), found no player (null), or met a distance that is not a number";
+    WITHIN_RADIUS = "world.within-radius", Unknown,
+        "Players Within Radius is documented as the players within the radius of a position, optionally of a team (workshop.codes wiki); whether a player at the radius, or a dead player, counts is not (geometry.ow rows G5 and G6 ask), nor a negative radius; the order of the result is not documented either, and the simulator gives player (slot) order without recording it (it decides `First Of` and indexing, unmeasured)",
+        "`Players Within Radius` without a line-of-sight check counted a player at the radius (within 0.1% of the larger, at least 0.001) or a dead player (both count), had a negative radius (nobody), or met a radius or distance that is not a number";
 }
 
 /// Something a run relied on.

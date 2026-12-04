@@ -12,6 +12,7 @@ know anything about the Workshop.
 | `verify.ovr` | The OverRust source the two files are compiled from. |
 | `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
 | `numerics.ow` | Numeric checks N1 to N13, from `numerics.ovr` (Phase II, S2): the numeric behaviours the simulator models but the game has not shown, one row per entry of the fidelity ledger still Unknown (modulo by a negative number, `0 ^ 0`, arcsine outside [-1, 1], overflow, numbers below 1.2e-38, `!=`, vectors and array searches against the `==` tolerance, `<` near equality, a vector used as a number, rounding up and down, `-7 / 0`, odd array indices). Start it and read the 13 rows after about 5 seconds; see [Numeric checks](#numeric-checks-numericsow). `numerics-observed.txt` holds what the game showed; empty until the first run. |
+| `geometry.ow` | Geometry checks G1 to G7, from `geometry.ovr` (Phase II, S2): what the Workshop documentation leaves open about the geometry values the simulator computes (the angle with a zero vector, a half turn's `Angle Difference`, whether `Closest Player To` and `Players Within Radius` count a dead player and a player at the radius, what the closest player of an empty team is). Start it alone and read the 7 rows after about 5 seconds; see [Geometry checks](#geometry-checks-geometryow). `geometry-observed.txt` holds what the game showed; empty until the first run. |
 | `arrays.ow` | Array checks R1 to R7, from `arrays.ovr` (Phase II, S2, A3 and A5): a spill stack of 990 numbers pushed and popped as re-entrant calls do it, 400 rows of 3 numbers against the limit of 1,000, a row popped whole, `Index Of` and `Contains` finding a row, `Array Slice` at its bounds, and indexing and writing at an index of a number. Start it and read the seven rows after about 10 seconds; see [Array checks](#array-checks-arraysow). `arrays-observed.txt` holds what the game showed; empty until the first run. |
 | `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed; empty until the first run. |
 | `packed.ow` | Packed struct checks P1 to P7, from `packed.ovr` (Phase II, A5): the code `#[packed]` structs compile to, with each struct variable one array variable: a global's initialiser, an unwritten global as zeros, whole copies, `==` field by field, a local across a wait, nested and vector fields, and the host's player variables. Start it and read the seven rows after about 5 seconds; see [Packed struct checks](#packed-struct-checks-packedow). `packed-observed.txt` holds what the game showed; empty until the first run. |
@@ -395,6 +396,34 @@ detail line shows. Send a screenshot with every row.
 The inputs are multiplied by a global set at run time, so the compiler
 folds none of them: these are the game's run-time answers, which the
 compiler's constant folding must also give (`tests/fold_exact.rs`).
+
+## Geometry checks (`geometry.ow`)
+
+Paste and start it as `audit.ow`, alone (row G7 needs the other team
+empty), and wait about 5 seconds after you have spawned; you need not move, but row G6 kills you once and brings you back. Each row states
+what the simulator predicts; the detail line shows the game's answer
+with the prediction in brackets. Send a screenshot with every row.
+
+| Row | Ledger entry | The simulator predicts |
+|---|---|---|
+| G1 | `geom.zero-vector` | `Angle Between Vectors(Vector(0, 0, 0), Forward)` is 90: both vectors normalized, the zero vector staying zero, so the cosine is 0 |
+| G2 | `geom.half-turn` | `Angle Difference(0, 180)` and `Angle Difference(0, -180)` are both 180: a half turn is +180 |
+| G3 | (documented) | `Angle Between Vectors(Left, 2 * Forward)` is 90, `Angle Difference(350, 10)` is 20 and `Angle Difference(10, 350)` is -20: what the documentation says, expected to pass |
+| G4 | `world.nearest-player` | `Closest Player To` where the host stands is the host: a baseline for G6 |
+| G5 | `world.within-radius` | `Players Within Radius` around a point 3 m from the host, of radius the `Distance Between` the two, contains the host: a player at the radius counts. The controls, 0.01 more (True) and 0.01 less (False), show that the game measures to the point `Position Of` gives, not to another point of the body. It tells `<=` from `<` only within float noise: the simulator counts a player within 0.1% of the radius as at it |
+| G6 | `world.nearest-player`, `world.within-radius` | killed, and still dead when it reads (part of the row), the host is still the closest player to where they fell and within 1 of it: dead players count |
+| G7 | `world.nearest-player` | the closest player of the other team, empty while the host plays alone, is null |
+
+The simulator computes these values from the Workshop documentation
+(workshop.codes wiki): `Angle Between Vectors` in degrees, of vectors
+that need not be normalized; `Angle Difference` wrapped to within 180
+either way, positive if the second angle is greater; the closest or
+farthest player, and the players within a radius, optionally of a team.
+These rows ask what the documentation does not say. One open point has
+no row, because one player cannot stage it: which player a tie goes to
+(the simulator takes the first in player order). A run that relies on
+any of them records it. The simulator's test of this paste
+(`tests/geometry_mode.rs`) plays it with the host alone, as here.
 
 ## Array checks (`arrays.ow`)
 
@@ -826,6 +855,7 @@ the workloads will be made heavier.
 overrust compile verify/verify.ovr -o verify/verify.ow
 overrust compile verify/numerics.ovr -o verify/numerics.ow  # tests/numerics_mode.rs checks it
 overrust compile verify/arrays.ovr -o verify/arrays.ow      # tests/arrays_mode.rs checks it
+overrust compile verify/geometry.ovr -o verify/geometry.ow  # tests/geometry_mode.rs checks it
 overrust compile verify/schedule.ovr -o verify/schedule.ow  # tests/schedule_mode.rs checks it
 overrust compile verify/packed.ovr -o verify/packed.ow      # tests/packed_mode.rs checks it
 overrust compile verify/heroes.ovr -o verify/heroes.ow      # tests/heroes_paste.rs checks it

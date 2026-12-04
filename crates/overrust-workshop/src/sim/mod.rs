@@ -2108,4 +2108,6 @@ mod work_tests;
 mod recurring_tests;
 
 #[cfg(test)]
+mod geometry_tests;
+#[cfg(test)]
 mod proposed_tests;

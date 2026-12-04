@@ -128,6 +128,14 @@ pub(crate) enum Op {
     Cross,
     Normalize,
     Magnitude,
+    /// `Angle Between Vectors`, in degrees.
+    AngleBetween,
+    /// `Angle Difference`: the second angle less the first, in (-180, 180].
+    AngleDiff,
+    /// `Closest Player To` (false) or `Farthest Player From` (true).
+    Nearest(bool),
+    /// `Players Within Radius`; with a line-of-sight check, an oracle.
+    WithinRadius,
     PositionOf,
     Health,
     MaxHealth,
@@ -275,6 +283,11 @@ pub(crate) fn ops() -> &'static [Op] {
             ("cross_product", Op::Cross),
             ("normalize", Op::Normalize),
             ("magnitude_of", Op::Magnitude),
+            ("angle_between_vectors", Op::AngleBetween),
+            ("angle_difference", Op::AngleDiff),
+            ("closest_player_to", Op::Nearest(false)),
+            ("farthest_player_from", Op::Nearest(true)),
+            ("players_within_radius", Op::WithinRadius),
             ("position_of", Op::PositionOf),
             ("health", Op::Health),
             ("max_health", Op::MaxHealth),
@@ -718,6 +731,7 @@ where
             Op::EventPlayer => ev.map_or(Value::Null, Value::Player),
             Op::CurElem => self.elems.last().map_or(Value::Null, |e| e.0.clone()),
             Op::ValueIn => self.value_in(args, ev),
+            Op::WithinRadius => self.within_radius(v, args, ev),
             Op::And | Op::Or => {
                 let l = self.arg(args, 0, ev).truthy();
                 let r = self.arg(args, 1, ev).truthy();
@@ -762,6 +776,110 @@ where
             }
             _ => self.call_more(op, args, ev),
         }
+    }
+
+    /// `Angle Between Vectors`: documented in degrees, of vectors that
+    /// need not be normalized; from the cross and dot products, exact near
+    /// 0 and 180 as well. A zero vector gives 90, as if both were
+    /// normalized with `Normalize`'s zero (`geom.zero-vector`).
+    fn angle_between(&mut self, a: [f64; 3], b: [f64; 3]) -> f64 {
+        if len3(a) == 0.0 || len3(b) == 0.0 {
+            self.rely(fidelity::GEOM_ZERO_VECTOR.dep());
+            return 90.0;
+        }
+        let cross = [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ];
+        let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        len3(cross).atan2(dot).to_degrees()
+    }
+
+    /// `Angle Difference`: documented as wrapped to within 180 either
+    /// way, positive if the second angle is greater; a half turn is +180
+    /// (`geom.half-turn`).
+    fn angle_diff(&mut self, a: f64, b: f64) -> f64 {
+        let w = (b - a).rem_euclid(360.0);
+        if w == 180.0 || fidelity::near_equal(w, 180.0) {
+            self.rely(fidelity::GEOM_HALF_TURN.dep());
+        }
+        if w > 180.0 { w - 360.0 } else { w }
+    }
+
+    /// `Closest Player To` or, `far`, `Farthest Player From`: of the
+    /// players of team `team` (0: all), by distance to `c`. Dead players
+    /// count, a tie goes to the first in player order, and no player gives
+    /// null (`world.nearest-player`, recorded when one of them decides, or
+    /// when a distance is not a number).
+    fn nearest(&mut self, c: [f64; 3], team: u8, far: bool) -> Value {
+        let mut best: Option<(usize, f64)> = None;
+        let (mut tie, mut nan) = (false, false);
+        for v in self.players_where(team, Life::Any) {
+            let Value::Player(i) = v else { continue };
+            let i = usize::from(i);
+            let d = len3(sub3(self.world[i].position, c));
+            nan |= d.is_nan();
+            match best {
+                None => best = Some((i, d)),
+                Some((_, b)) if (far && d > b) || (!far && d < b) => {
+                    tie = fidelity::near_equal(d, b);
+                    best = Some((i, d));
+                }
+                Some((_, b)) => tie |= d == b || fidelity::near_equal(d, b),
+            }
+        }
+        let Some((i, _)) = best else {
+            self.rely(fidelity::NEAREST_PLAYER.dep());
+            return Value::Null;
+        };
+        if tie || nan || !self.world[i].alive {
+            self.rely(fidelity::NEAREST_PLAYER.dep());
+        }
+        Value::Player(i as u8)
+    }
+
+    /// `Players Within Radius`: without a line-of-sight check, the players
+    /// of the team (0: all) within the radius of the centre, in player
+    /// order; a player at the radius (within `fidelity::near_equal`) and a
+    /// dead player count, a negative radius holds nobody
+    /// (`world.within-radius`, recorded when one of them decides, for any
+    /// negative radius, or when the radius or a distance is not a number).
+    /// The order is player (slot) order, not recorded (see the entry).
+    /// With a check (no map geometry), the oracle as before.
+    fn within_radius(&mut self, v: ValueId, args: &[ExprId], ev: Option<u8>) -> Value {
+        let vals: Vec<Value> = args.iter().map(|&a| self.eval(a, ev)).collect();
+        let off = match vals.get(3) {
+            None => true,
+            Some(Value::Enum(e, k)) => Some((*e, *k)) == los_off(),
+            Some(_) => false,
+        };
+        if !off {
+            return self.oracle_typed(v, &vals, ev);
+        }
+        let c = vals.first().map_or([0.0; 3], |x| self.as_vec(&x.clone()));
+        let r = vals.get(1).map_or(0.0, |x| self.num_rely(&x.clone()));
+        let team = match vals.get(2) {
+            Some(Value::Enum(e, t)) if *e == self.sp.team_enum => *t as u8,
+            _ => 0,
+        };
+        let mut doubt = r.is_nan() || r < 0.0;
+        let mut out = Vec::new();
+        for p in self.players_where(team, Life::Any) {
+            let Value::Player(i) = p else { continue };
+            let pl = &self.world[usize::from(i)];
+            let d = len3(sub3(pl.position, c));
+            let edge = r >= 0.0 && (d == r || fidelity::near_equal(d, r));
+            doubt |= d.is_nan();
+            if (r >= 0.0 && d <= r) || edge {
+                doubt |= edge || !pl.alive;
+                out.push(p);
+            }
+        }
+        if doubt {
+            self.rely(fidelity::WITHIN_RADIUS.dep());
+        }
+        Value::array(out)
     }
 
     /// `Value In Array`.
@@ -880,6 +998,21 @@ where
             }
             Op::Normalize => Value::vector(norm3(self.vec_arg(args, 0, ev))),
             Op::Magnitude => Value::num(len3(self.vec_arg(args, 0, ev))),
+            Op::AngleBetween => {
+                let a = self.vec_arg(args, 0, ev);
+                let b = self.vec_arg(args, 1, ev);
+                Value::num(self.angle_between(a, b))
+            }
+            Op::AngleDiff => {
+                let a = self.num_arg(args, 0, ev);
+                let b = self.num_arg(args, 1, ev);
+                Value::num(self.angle_diff(a, b))
+            }
+            Op::Nearest(far) => {
+                let c = self.vec_arg(args, 0, ev);
+                let t = self.team_filter(args, 1, ev);
+                self.nearest(c, t, far)
+            }
             Op::PositionOf => {
                 let p = self.arg(args, 0, ev);
                 Value::vector(self.as_vec(&p))
@@ -1222,6 +1355,16 @@ pub(crate) fn remove(a: &Value, b: &Value) -> (Value, bool) {
         .cloned()
         .collect();
     (Value::array(out), banded)
+}
+
+/// The `Off` constant of `Line of Sight Check`, as (enum, variant).
+fn los_off() -> Option<(overrust_catalog::EnumId, u16)> {
+    static T: OnceLock<Option<(overrust_catalog::EnumId, u16)>> = OnceLock::new();
+    *T.get_or_init(|| {
+        let c = catalog();
+        let e = c.enum_by_name("LosCheck")?;
+        Some((e, c.enum_(e).variant("Off")?))
+    })
 }
 
 #[cfg(test)]

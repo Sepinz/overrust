@@ -25,7 +25,8 @@ source, and value and action coverage: `values_cov.tsv`,
   `Current Map` or a player's facing is a fresh random number each tick.
   Some of them are pure functions the simulator could compute exactly
   (angles, `Closest Player To`, `Players Within Radius`). Lists from the
-  oracle collapse to one opaque element.
+  oracle collapse to one opaque element. (Since then S2 computes five of
+  them: see its "Done so far".)
 * **Actions:** 92 of 226 change simulated state. 132 are recorded as
   observable effects and change nothing. These include every movement,
   status, modifier and match-state action.
@@ -145,7 +146,8 @@ pre-package outcome, byte for byte.
   vertical angles, `Angle Between Vectors`, `Closest/Farthest Player To`,
   `Players Within Radius`, `Number Of Slots`, the hero lists. Coverage
   goes from 152 to about 170 values. Each is checked against a measured
-  row or derived from documentation, and marked as such.
+  row or derived from documentation, and marked as such. (Started: see
+  "Done so far" below.)
 * **Stable oracle values.** An unknown value no longer changes every tick
   unless it is time-varying by nature. Each oracle value gets a
   volatility class: *static* (map, game mode, slot counts), *per-life*
@@ -164,6 +166,40 @@ pre-package outcome, byte for byte.
   searches comparing arrays, slice bounds), with the self-checking
   pastes `recursion-spill.ow` (A3) and `struct-arrays.ow` (A4). Still to
   write: nested writes, string edge cases.
+
+Done so far (p2s/pure-values, 2026-12-04, exact pure values, first part):
+
+* Computed from the Workshop documentation (workshop.codes wiki), no
+  longer oracle values: `Angle Between Vectors` (degrees; the vectors
+  need not be normalized), `Angle Difference` (wrapped to within 180
+  either way, positive if the second angle is greater), `Closest Player
+  To` and `Farthest Player From` (by distance, optionally of a team), and
+  `Players Within Radius` without a line-of-sight check (with one it
+  stays an oracle value: there is no map geometry, S5). The player values
+  read the simulated positions, as `Position Of` does, and stay volatile
+  for on-change conditions.
+* What the documentation leaves open is a ledger entry, Unknown,
+  recorded only when it decides a result: `geom.zero-vector` (a zero
+  vector gives 90, as of normalized vectors with `Normalize`'s zero),
+  `geom.half-turn` (a half turn is +180), `world.nearest-player` (dead
+  players count, a tie goes to the first in player order, no player
+  gives null) and `world.within-radius` (a player at the radius, to
+  within 0.1% of the larger and at least 0.001, and a dead player count;
+  a negative radius holds nobody, recorded whenever it occurs). A
+  distance or radius that is not a number is recorded as well (none can
+  arise from a program: values are 32-bit numbers, NaN made 0). The order
+  of `Players Within Radius` (player order) is unmeasured; the entry says
+  so, and it is not recorded. The analysis does not fold the angle values
+  (they stay world reads in `analysis/facts.rs`), so no warning rests on
+  an unrecorded convention. `verify/geometry.ow` (sitting row 2l, rows
+  G1 to G7, played alone) asks the game; a tie needs two players and has
+  no row.
+* Not done: `Direction From Angles` and the horizontal and vertical angle
+  values. The documentation gives no zero direction for the horizontal
+  angle, and its vertical sign differs between articles (`Direction From
+  Angles`: 90 is up; `Vertical Facing Angle Of`: increases looking
+  down). They wait for a row that measures the convention, as do `Number
+  Of Slots` (game settings) and the hero lists (their order).
 
 ### S3. Rule scheduling and condition evaluation
 

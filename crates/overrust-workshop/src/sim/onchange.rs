@@ -60,6 +60,9 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
         | Op::Randomized
         | Op::TotalTime
         | Op::PositionOf
+        // Where players stand, and with a line-of-sight check the oracle.
+        | Op::Nearest(_)
+        | Op::WithinRadius
         | Op::Health
         | Op::MaxHealth
         | Op::NormalizedHealth
@@ -456,5 +459,24 @@ impl Watch {
             see(self.any_player.get(usize::from(v)));
         }
         (due[0], due[1])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(s: &str) -> overrust_catalog::ValueId {
+        catalog().value_by_ident(s).unwrap()
+    }
+
+    #[test]
+    fn the_geometry_values_are_marked() {
+        // Where players stand changes at any time; the angles are pure.
+        assert!(kind(Op::Nearest(false), id("closest_player_to")) == Kind::Volatile);
+        assert!(kind(Op::Nearest(true), id("farthest_player_from")) == Kind::Volatile);
+        assert!(kind(Op::WithinRadius, id("players_within_radius")) == Kind::Volatile);
+        assert!(kind(Op::AngleBetween, id("angle_between_vectors")) == Kind::Stable);
+        assert!(kind(Op::AngleDiff, id("angle_difference")) == Kind::Stable);
     }
 }
