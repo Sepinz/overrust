@@ -67,9 +67,10 @@ block, the experiment's eight blocks, a second baseline block.
 
 | # | Pastes | Time | What to record |
 |---|---|---|---|
-| 1 | `load/calibration/*.ow` (18) | about 4 minutes each | two screenshots at the end of each |
+| 1 | `load/calibration/*.ow` (19) | about 4 minutes each | two screenshots at the end of each |
 | 2 | `load/optimisations/*.ow` (9) | about 4 minutes each | two screenshots at the end of each |
 | 3 | `v09.ow` | about 1 minute | one screenshot |
+| 4 | Load sitting 2: `load/load2/*.ow` (16), then `calibration/P-reevaluation.ow`, `calibration/S12.ow`, `calibration/S13.ow` and `optimisations/O7.ow` again (20 pastes) | about 4 minutes each, about 80 minutes in all | two screenshots at the end of each |
 
 Run them in any order, in as many sittings as suits you, on the same
 game build if you can. A paste the game closes costs four minutes, not a

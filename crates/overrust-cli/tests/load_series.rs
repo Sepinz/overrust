@@ -7,8 +7,8 @@
 //!   cargo test --release -p overrust-cli --test load_series -- --ignored --nocapture
 //! ```
 //!
-//! Each committed paste of `verify/load/calibration` and
-//! `verify/load/optimisations` runs as `load_harness.rs` runs it (one host
+//! Each committed paste of `verify/load/calibration`,
+//! `verify/load/optimisations` and `verify/load/load2` runs as `load_harness.rs` runs it (one host
 //! in the test world, 240 s). For each it writes `<paste>.tsv`: one row per
 //! tick of an A or B block (`kind` 1 or 2), with the tick, the kind, the
 //! harness's experiment code `gk` and the work of every class. Conditions
@@ -41,7 +41,7 @@ fn num(v: &Value) -> f64 {
 fn write_the_work_series_of_every_load_paste() {
     let out = PathBuf::from(std::env::var_os("OVERRUST_SERIES_OUT").expect("OVERRUST_SERIES_OUT"));
     std::fs::create_dir_all(&out).unwrap();
-    let mut pastes: Vec<PathBuf> = ["calibration", "optimisations"]
+    let mut pastes: Vec<PathBuf> = ["calibration", "optimisations", "load2"]
         .iter()
         .flat_map(|s| std::fs::read_dir(verify().join("load").join(s)).unwrap())
         .flatten()

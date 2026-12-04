@@ -577,6 +577,47 @@ with honest intervals.
     It must also test a class for bot state re-issues, run
     P:reevaluation, and repeat sessions to measure the spread between
     games.
+* **S7b, load sitting 2 designed (2026-12-04).** `verify/load/load2/`
+  holds one A/B paste per question the S7a refit left open, in
+  `experiments.LOAD2`:
+  * an action apart from its value (B: `x = a; y = b`, A: `x = a + b`);
+  * rule checks apart from condition values: 4 bots under 100 Each
+    Player rules of one condition against 20 rules of five, which is
+    +315 checks a tick and -15 condition values by the simulator's
+    count (about 5% of the contrast is values, not checks);
+  * conditions of 5 and 21 terms beside P:condition_value's 11
+    (linearity);
+  * S12's second condition in A18's form (a sum), as a `Vector`
+    comparison, and as `Distance Between` of two globals. Counted on
+    change they simulate to 0; counted every tick, to 1200, 500 and 300
+    condition values a tick. The verdict is which of the two the game
+    is near;
+  * bot state re-issues at 2 and 4 every 4 ticks beside O7's 8. Their
+    simulated work is exactly proportional (action -1, -2, -4 and value
+    -6, -12, -24 a tick), so they identify nothing in the fit: they are
+    read by their residuals and dose ratio, assuming the cost is linear;
+  * 2 bots beside S13's 4, which both simulate to zero work: read the
+    same way;
+  * indexed reads and writes at depth 1 and 2, as OverRust writes them
+    (`t = g[i]; t[j] = v; g[i] = t`). The simulator counts them as value
+    (+2000, +4000, +1000 and +1200 a tick) and the depth-2 write as
+    action too (+400), not as array element: they test whether its count
+    of those operations is right;
+  * append and remove on arrays of 500 and of 10.
+
+  The new variables are declared per paste, so the committed
+  calibration and optimisation pastes are unchanged. `refit.py --design`
+  gives each class's variance inflation over the simulated contrasts:
+  adding load2 lowers it from 4.6 to 2.3 for value, and from 4.1 to 2.2
+  for array element. Array element is still identified by
+  P:array_element alone: its lower inflation comes from value being
+  better separated, not from a new array contrast. No class is
+  structurally inseparable even without
+  load2: S7a's prices at 0 come from the figures, not the design. That
+  is why load2 adds direct contrasts rather than rank. Re-issues, array
+  length and bots are not counted by the simulator; their experiments
+  test them through the residuals until a class is added. The design
+  check is in `C:\OverRust-durable\evidence\s7b-load2-design`.
 * **Output:** `overrust load` (planned since v0.4) reports per-tick cost
   with interval, the worst ticks and rules, sustained load, burst risk
   and pressure. `cost --prices` reads the fitted file. W0602 and W0654
@@ -619,8 +660,10 @@ with honest intervals.
   W0914, and a re-run of `verify/calls.ow` and `verify/audit.ow`, which
   A1 regenerated (calls to subroutines that never wait are no longer
   yields; their parameter slots are pooled). About 45 minutes.
-* **Load sitting 2** (optional second half of the same day, about an
-  hour): the S7 factorial design and the array operation costs.
+* **Load sitting 2** (part of the same single sitting, after its
+  short checks: 20 pastes, about 80 minutes): `verify/load/load2/` (16
+  pastes) and four re-runs, row 8 of `verify/GUIDE.md`; designed in S7b
+  below.
 * Later sittings follow S4 to S6 (movement, statuses, reevaluation
   schedule) as those packages need them.
 
