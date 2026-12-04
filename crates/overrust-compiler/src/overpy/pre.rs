@@ -141,6 +141,9 @@ struct Pre<'a, 'l, 's> {
     hooks: bool,
     /// `__script__` macros run so far.
     script_runs: u32,
+    /// How far [`Pre::open_brackets`] has read `out`, and the brackets
+    /// open on its last line there: each token is read once.
+    scan: (usize, i64),
     root_dir: PathBuf,
     defines: FxHashMap<Box<str>, Define>,
     members: FxHashMap<Box<str>, Define>,
@@ -222,6 +225,7 @@ pub fn preprocess_with(
         scripts: scripting.scripts,
         hooks: scripting.hooks,
         script_runs: 0,
+        scan: (0, 0),
         root_dir: root_dir.clone(),
         defines: FxHashMap::default(),
         members: FxHashMap::default(),
@@ -323,12 +327,14 @@ impl Pre<'_, '_, '_> {
         {
             let mut expanded = Vec::with_capacity(fields.len());
             for f in fields.iter() {
+                let saved_scan = std::mem::take(&mut self.scan);
                 let saved = std::mem::take(&mut self.out);
                 let mut j = 0;
                 while j < f.len() {
                     j = self.expand_at(f, j, depth + 1);
                 }
                 expanded.push(std::mem::replace(&mut self.out, saved));
+                self.scan = saved_scan;
             }
             let mut t = t.clone();
             if let K::Str { fields: f, .. } = &mut t.k {
@@ -463,8 +469,6 @@ impl Pre<'_, '_, '_> {
         }
         // Used inside brackets, a body continued over lines is one line
         // (observed: OverPy joins `"a" \` and `"b"` into "ab" there).
-        // (Only a body with a line break is looked at: finding the open
-        // brackets scans back over the output's last line.)
         let body: Vec<Tok> =
             if body.iter().any(|t| matches!(t.k, K::Newline)) && self.open_brackets() > 0 {
                 body.into_iter()
@@ -492,12 +496,14 @@ impl Pre<'_, '_, '_> {
                 Mode::Define,
                 self.diags,
             );
+            let saved_scan = std::mem::take(&mut self.scan);
             let saved = std::mem::take(&mut self.out);
             let mut j = 0;
             while j < toks.len() {
                 j = self.expand_at(&toks, j, depth);
             }
             out.push(std::mem::replace(&mut self.out, saved));
+            self.scan = saved_scan;
         }
         out.into()
     }
@@ -597,26 +603,37 @@ impl Pre<'_, '_, '_> {
     /// nothing more: a value in an expression, nothing as a statement,
     /// `pass` as the statement of `if a: f()`.
     fn placeholder(&mut self, span: Span) {
-        let k = match self.out.last().map(|t| &t.k) {
+        let colon = match self.out.last().map(|t| &t.k) {
             None | Some(K::Newline | K::Indent | K::Dedent) => return,
-            Some(K::Op(":")) if self.open_brackets() == 0 => K::Name("pass".into()),
-            _ => K::Num(0.0),
+            Some(K::Op(":")) => true,
+            _ => false,
+        };
+        let k = if colon && self.open_brackets() == 0 {
+            K::Name("pass".into())
+        } else {
+            K::Num(0.0)
         };
         self.out.push(Tok { k, span });
     }
 
     /// How many brackets are open where the output ends: those since its
     /// last line end, as the lexer writes line ends only outside them.
-    fn open_brackets(&self) -> u32 {
-        let mut depth = 0i64;
-        for t in self.out.iter().rev() {
+    /// Reads only what was written since it last ran (`out` only grows,
+    /// and is put aside with `scan` where it is swapped).
+    fn open_brackets(&mut self) -> u32 {
+        let (mut from, mut depth) = self.scan;
+        if from > self.out.len() {
+            (from, depth) = (0, 0);
+        }
+        for t in &self.out[from..] {
             match &t.k {
-                K::Newline | K::Indent | K::Dedent => break,
+                K::Newline | K::Indent | K::Dedent => depth = 0,
                 K::Op("(" | "[" | "{") => depth += 1,
                 K::Op(")" | "]" | "}") => depth -= 1,
                 _ => {}
             }
         }
+        self.scan = (self.out.len(), depth);
         u32::try_from(depth.max(0)).unwrap_or(0)
     }
 
@@ -1112,6 +1129,30 @@ mod tests {
         )]);
         assert!(!d.has_errors(), "{:?}", d.list);
         assert_eq!(s, "x = f ( \"a\" \"b\" , 1 + 2 ) ; g = 1 ; g = 2 ; $");
+    }
+
+    #[test]
+    fn continued_defines_inside_brackets_nest_and_take_arguments() {
+        let (s, d) = run(&[(
+            "main.opy",
+            "#!define B \"b\" \\\n    \"c\"\n#!define A \"a\" \\\n    B\n#!define P(v) v + \\\n    1\nx = f(A, P(2))\n",
+        )]);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert_eq!(s, "x = f ( \"a\" \"b\" \"c\" , 2 + 1 ) ; $");
+    }
+
+    #[test]
+    fn many_continued_defines_on_one_bracketed_line_are_linear() {
+        // Each use once scanned the whole line back: quadratic in uses.
+        let mut src = String::from("#!define D 1 + \\\n    1\nx = [\n");
+        for _ in 0..20_000 {
+            src += "    D,\n";
+        }
+        src += "]\n";
+        let start = std::time::Instant::now();
+        let (_, d) = run(&[("main.opy", src.as_str())]);
+        assert!(!d.has_errors(), "{:?}", d.list.first());
+        assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
     }
 
     #[test]
