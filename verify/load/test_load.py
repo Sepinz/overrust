@@ -777,12 +777,68 @@ class SeriesBlocksAndProposed(unittest.TestCase):
         extra = refit.models(proposed=True)[-1]
         self.assertEqual(extra.name, "per-class+proposed")
         self.assertEqual(extra.terms[-3:], refit.PROPOSED)
+        # Whatever the default models leave out, the proposed model fits
+        # the experiments its classes describe; the default models' own
+        # choices are theirs.
+        per_class = refit.models()[1]
         for exp in refit.PROPOSED_COVERS:
-            self.assertIn(exp, refit.EXCLUDED)
             self.assertTrue(extra.uses(exp))
-            self.assertFalse(refit.models()[1].uses(exp))
-        bots = refit.models()[2]
-        self.assertEqual({e for e in refit.EXCLUDED if bots.uses(e)}, set(refit.BOTS))
+            self.assertEqual(extra.uses(exp) and not per_class.uses(exp), exp in refit.EXCLUDED)
+        self.assertEqual(refit.models(proposed=True)[:3], refit.models())
+
+
+GOLDEN = HERE / "testdata" / "golden"
+GOLDEN_DRAWS = 40
+
+
+def golden_series(d: Path) -> None:
+    """A small fixed series: a few published experiments with known work,
+    in the old layout (no `block` column), with the proposed columns
+    filled so that a default fit is seen to ignore them."""
+    head = (["tick", "kind", "gk"] + [c for c in refit.CLASSES if c != "entity_pair"]
+            + ["entity_create", "entity_destroy", "strict_check", "strict_value"] + refit.PROPOSED)
+    moved = {
+        "calibration-P-value": {"value": 3200},
+        "calibration-P-action": {"action": 1000, "value": 1000},
+        "calibration-P-condition_value": {"condition_value": 2000, "strict_value": 2000},
+        "calibration-P-raycast": {"value": 800, "raycast": 800},
+        "calibration-A18": {"action": 3, "value": 3, "condition_value": 600},
+        "calibration-S12": {"condition_value": 1200},
+        "calibration-S13": {"bots_present": 4},
+        "optimisations-O7": {"action": -4, "value": -24, "state_issue": -16},
+        "optimisations-O6": {"action": -488, "value": -968, "array_element": 400},
+    }
+    rng = random.Random(3)
+    for name, b in moved.items():
+        rows = ["\t".join(head)]
+        t = 0
+        for kind in "1221":
+            for _ in range(400):
+                r = {h: "0" for h in head}
+                r.update(tick=str(t), kind=kind, gk=kind, value=str(50 + rng.randrange(3)),
+                         action=str(20 + rng.randrange(2)), strict_check="5", condition_check="5")
+                if kind == "2":
+                    for c, v in b.items():
+                        r[c] = str(int(float(r[c]) + v))
+                rows.append("\t".join(r[h] for h in head))
+                t += 1
+            t += 7  # a gap: blocks of one kind in a row are split by tick
+        (d / f"{name}.tsv").write_text("\n".join(rows) + "\n")
+
+
+class GoldenOutput(unittest.TestCase):
+    """refit.py's default output on a fixed series, byte for byte, as
+    phase2/main c414e6a (before the proposed classes) wrote it."""
+
+    def test_default_refit_and_design_are_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            golden_series(Path(d))
+            for args, name in [([d, "--draws", str(GOLDEN_DRAWS), "--seed", "7"], "refit.md"),
+                               ([d, "--design"], "design.md")]:
+                with self.subTest(name), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(refit.main(args), 0)
+                got = out.getvalue().replace(Path(d).name, "SERIES")
+                self.assertEqual(got, (GOLDEN / name).read_text(encoding="utf-8"))
 
 
 class LoadSitting2(unittest.TestCase):

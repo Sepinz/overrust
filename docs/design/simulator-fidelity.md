@@ -633,14 +633,23 @@ with honest intervals.
     values). Refitting S7a's figures on the split series moves the
     on-change-strict condition check price from 9.2 to 8.7 and its
     chi2 from 1912 to 1951 (18 degrees of freedom); every other price
-    moves by under 1% and no conclusion changes. A series without the
+    moves by under 1% and no conclusion changes. The chi2 rises by 2%
+    because the corrected contrasts move by up to 1.5%, but both values
+    are about 100 times the degrees of freedom: the model was rejected
+    before and still is, the models rank in the same order, and the four
+    worst misfits are the same (P:condition_value, S14, S12,
+    P:condition_check). A series without the
     column is read as before, so the stored S7a evidence reproduces.
   * **Proposed classes** (`sim::proposed`), counted per tick in a
     series only, never in `Work`, `Cost`, reports, prices files or the
     tick budget:
     * `state_issue`: players reached by an action that sets a state the
       game keeps (the no-churn actions, `Start Accelerating` and `Set
-      Status`), first issues and repeats alike;
+      Status`), first issues and repeats alike, whether or not the
+      simulator models the action's effect (the game is asked to do it
+      either way). A first argument with no player (a team, for `Start
+      Forcing Spawn Room`) counts as one target, not as the team's
+      players: an assumption, which no load paste exercises;
     * `array_length`: elements of an array before an `Append To Array`
       or a `Remove From Array By Index` (as if the array were copied);
       `Remove From Array By Value` is left out, because `array_element`

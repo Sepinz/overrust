@@ -119,3 +119,43 @@ fn proposed_counts_need_a_series_and_leave_the_work_alone() {
     assert!(without.series.is_empty());
     assert_eq!(with.cost, without.cost);
 }
+
+#[test]
+fn array_counts_leave_cost_work_and_values_alone() {
+    // The array paths count inside `modify`: with the series on or off,
+    // under either counting, the run's cost (work vector included) and
+    // its globals are the same.
+    let rules = r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array(1, 2, 3, 4, 5, 6, 7, 8);
+            For Global Variable(b, 0, 20, 1);
+                Modify Global Variable(a, Append To Array, Global.b);
+                Modify Global Variable(a, Remove From Array By Index, 0);
+                Modify Global Variable(a, Remove From Array By Value, 7);
+                Modify Global Variable(a, Append To Array, 7);
+            End;
+            Wait(0.016, Ignore Condition);
+            Loop;
+        } }"#;
+    let src = format!("{VARS}subroutines {{ 0: sub }}\n{rules}");
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(&src, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    for sim in [simulate, simulate_on_change] {
+        let with = sim(&p, &recorded(30));
+        let without = sim(
+            &p,
+            &Config {
+                series: None,
+                ..recorded(30)
+            },
+        );
+        assert!(total(&with).array_length > 0);
+        assert!(without.series.is_empty());
+        assert_eq!(with.cost, without.cost);
+        assert_eq!(with.cost.work, without.cost.work);
+        assert_eq!(
+            format!("{:?}", with.globals),
+            format!("{:?}", without.globals)
+        );
+    }
+}

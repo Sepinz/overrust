@@ -5,7 +5,12 @@
 //!
 //! * `state_issue`: re-issuing a player state the game keeps (O7,
 //!   `L2:reissue_*`) costs per player it is issued to, the first issue and
-//!   every repeat alike;
+//!   every repeat alike. It is counted where the action runs, before the
+//!   simulator decides whether it models the action's effect: an action
+//!   the simulator ignores still counts, because the game is asked to do
+//!   it either way. A first argument with no player (a team) counts as one
+//!   target, not as the team's players: an assumption no load paste
+//!   exercises ([`targets`]);
 //! * `array_length`: appending to or removing by index from an array costs
 //!   by the array's length (`L2:append_long`), as if the array were copied;
 //! * `bots_present`: each bot present costs every tick by itself (S13,
