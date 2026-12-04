@@ -93,6 +93,28 @@ limit, with none for the whole compile.
 
 ## Checks
 
-RESULTS
+At `p2/overpy` with the review changes (binary
+`overrust-d3-63748b0.exe`, the commit before this note), on Windows with
+Node.js 24.19:
+
+* `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked
+  -- -D warnings`: clean. `phase2/main` `44ba474` itself fails clippy
+  (`useless_format` in a D5 test, `overpy/lower/tests.rs`): D5's record
+  of a clean clippy did not hold after its merge. Fixed here.
+* `cargo test --release --workspace --locked`: 862 passed, 0 failed, 2
+  ignored (82 suites; `test.log`). Before the review changes, at
+  `aa575e0`: 858 passed, 0 failed (`test-aa575e0.log`).
+* `cargo +1.88 check --workspace --all-targets --locked`: clean.
+* Against `phase2/main` `44ba474` (`compare.py`, `compare.txt`): no
+  difference in output, exit code or W06xx findings for any of 422
+  OverRust inputs in the default, `--goal speed`, `--verbose-syntax` and
+  `--portable` modes; none in 89 decompiled `.ow` files; none for the
+  121 OverPy corpus programs compiled or migrated without the flags (94
+  succeed). With `--allow-scripts --allow-hooks`, 98 of 121 compile; the
+  4 more are two Bastion programs and OverPy's own `include` and
+  `postCompileHook` tests. What still stops the rest that use scripts
+  (OverPy's light colours, joined strings across continued define lines)
+  is D6.
+* The OverPy observations: `probes/d3probes.py` and `probes/observed.txt`.
 
 Evidence: `C:\OverRust-durable\qual\overpy-d3-2026-12-04\`.
