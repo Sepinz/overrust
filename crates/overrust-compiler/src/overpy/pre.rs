@@ -402,8 +402,20 @@ impl Pre<'_, '_, '_> {
                     self.out.push(t.clone());
                     return i + 1;
                 }
-                let (args, after) = split_args(toks, next);
+                let (args, after, directives) = split_args(toks, next);
                 next = after;
+                // Directive lines among the arguments are read as
+                // directives, not passed on.
+                for d in directives {
+                    if let K::Directive {
+                        name,
+                        rest,
+                        rest_lo,
+                    } = &d.k
+                    {
+                        self.directive(name, rest, *rest_lo, d.span);
+                    }
+                }
                 if args.len() != params.len()
                     && !(params.is_empty() && args.len() == 1 && args[0].is_empty())
                 {
@@ -494,6 +506,7 @@ impl Pre<'_, '_, '_> {
         depth: u32,
     ) {
         if self.script_runs >= MAX_SCRIPT_RUNS {
+            self.placeholder(use_span);
             return;
         }
         self.script_runs += 1;
@@ -503,6 +516,7 @@ impl Pre<'_, '_, '_> {
                 format!("`{name}`: the program runs more than {MAX_SCRIPT_RUNS} scripts"),
                 use_span,
             );
+            self.placeholder(use_span);
             return;
         }
         // Observed: from the folder of the file the macro is defined in.
@@ -568,18 +582,15 @@ impl Pre<'_, '_, '_> {
     }
 
     /// Stands for a macro whose script failed, so that the use reports
-    /// nothing more: a value in an expression, nothing as a statement.
+    /// nothing more: a value in an expression, nothing as a statement,
+    /// `pass` as the statement of `if a: f()`.
     fn placeholder(&mut self, span: Span) {
-        let statement = matches!(
-            self.out.last().map(|t| &t.k),
-            None | Some(K::Newline | K::Indent | K::Dedent)
-        );
-        if !statement {
-            self.out.push(Tok {
-                k: K::Num(0.0),
-                span,
-            });
-        }
+        let k = match self.out.last().map(|t| &t.k) {
+            None | Some(K::Newline | K::Indent | K::Dedent) => return,
+            Some(K::Op(":")) if self.open_brackets() == 0 => K::Name("pass".into()),
+            _ => K::Num(0.0),
+        };
+        self.out.push(Tok { k, span });
     }
 
     /// How many brackets are open where the output ends: those since its
@@ -906,9 +917,11 @@ fn script_of(body: &[Tok]) -> Option<(String, Span)> {
 }
 
 /// Splits `(a, b(c, d), e)` starting at the `(` at `open` into argument
-/// token lists; returns them and the index after the `)`.
-fn split_args(toks: &[Tok], open: usize) -> (Vec<Vec<Tok>>, usize) {
+/// token lists; returns them, the index after the `)` and the directive
+/// lines among them.
+fn split_args(toks: &[Tok], open: usize) -> (Vec<Vec<Tok>>, usize, Vec<Tok>) {
     let mut args = vec![Vec::new()];
+    let mut directives = Vec::new();
     let mut depth = 0i32;
     let mut i = open;
     while i < toks.len() {
@@ -923,17 +936,18 @@ fn split_args(toks: &[Tok], open: usize) -> (Vec<Vec<Tok>>, usize) {
             K::Op(")" | "]" | "}") => {
                 depth -= 1;
                 if depth == 0 {
-                    return (args, i + 1);
+                    return (args, i + 1, directives);
                 }
                 args.last_mut().unwrap().push(t.clone());
             }
             K::Op(",") if depth == 1 => args.push(Vec::new()),
+            K::Directive { .. } => directives.push(t.clone()),
             K::Eof => break,
             _ => args.last_mut().unwrap().push(t.clone()),
         }
         i += 1;
     }
-    (args, i)
+    (args, i, directives)
 }
 
 /// The body of a define with its parameters replaced by the arguments,

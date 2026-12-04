@@ -1,6 +1,6 @@
 //! OverPy's JavaScript (`__script__`, `#!postCompileHook`) run with
 //! Node.js under `--allow-scripts` and `--allow-hooks`. Skipped where no
-//! Node.js 22 or later is installed (the runner needs `--permission`).
+//! `node` taking `--permission` (22.13 or later) is installed.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,24 +14,16 @@ fn scratch(name: &str) -> PathBuf {
     d
 }
 
-/// Whether a Node.js with `--permission` (22 or later) is on the path.
+/// Whether a `node` taking `--permission` is on the path.
 fn have_node() -> bool {
-    let Ok(out) = Command::new("node").arg("--version").output() else {
-        eprintln!("skipped: no node");
-        return false;
-    };
-    let v = String::from_utf8_lossy(&out.stdout);
-    let major: u32 = v
-        .trim()
-        .trim_start_matches('v')
-        .split('.')
-        .next()
-        .and_then(|m| m.parse().ok())
-        .unwrap_or(0);
-    if major < 22 {
-        eprintln!("skipped: node {v} is older than 22");
+    let ok = Command::new("node")
+        .args(["--permission", "-e", "0"])
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !ok {
+        eprintln!("skipped: no node taking --permission");
     }
-    major >= 22
+    ok
 }
 
 fn compile(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> (bool, String, String) {
@@ -115,6 +107,18 @@ fn a_script_cannot_read_files_or_end_without_a_string() {
     assert!(!ok, "{out}");
     assert!(err.contains("E0981"), "{err}");
     assert!(!out.contains("SECRET-CONTENT") && !err.contains("SECRET-CONTENT"));
+    // Nor read the caller's environment, past what Node needs.
+    std::fs::write(
+        d.join("s.js"),
+        "const p = this.constructor.constructor(\"return process\")();\nJSON.stringify(String(p.env.OVERRUST_TEST_SECRET))",
+    )
+    .unwrap();
+    let (ok, out, err) = compile(&d, BOTH, &[("OVERRUST_TEST_SECRET", "SECRET-ENV")]);
+    assert!(ok, "{err}");
+    assert!(
+        out.contains("\"undefined\"") && !out.contains("SECRET-ENV"),
+        "{out}"
+    );
     // Observed: OverPy wants a string.
     std::fs::write(d.join("s.js"), "3").unwrap();
     let (ok, _, err) = compile(&d, BOTH, &[]);
@@ -140,6 +144,31 @@ fn a_script_that_does_not_end_is_stopped() {
         "{err}"
     );
     assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+}
+
+#[test]
+fn a_garbled_answer_is_an_error_not_a_crash() {
+    if !have_node() {
+        return;
+    }
+    let d = scratch("garble");
+    std::fs::write(
+        d.join("main.opy"),
+        "#!define f() __script__(\"s.js\")\nrule \"r\":\n    bigMessage(getAllPlayers(), f())\n",
+    )
+    .unwrap();
+    // A script that writes a huge answer length to the runner's output.
+    std::fs::write(
+        d.join("s.js"),
+        "const p = this.constructor.constructor(\"return process\")();\np.stdout.write(\"ok 99999999999\\n\");\n\"1\"",
+    )
+    .unwrap();
+    let (ok, _, err) = compile(&d, BOTH, &[]);
+    assert!(!ok && err.contains("E0981"), "{err}");
+    // A timeout that is not a number is refused, not ignored.
+    std::fs::write(d.join("s.js"), "\"1\"").unwrap();
+    let (ok, _, err) = compile(&d, BOTH, &[("OVERRUST_SCRIPT_TIMEOUT_MS", "abc")]);
+    assert!(!ok && err.contains("OVERRUST_SCRIPT_TIMEOUT_MS"), "{err}");
 }
 
 #[test]

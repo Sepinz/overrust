@@ -194,6 +194,11 @@ fn lex_from(
         out: Vec::new(),
         diags,
     };
+    // A pasted text starts mid-line, so its first lines are not seen
+    // starting: directive lines leading it are read here.
+    if pasted > 0 {
+        lx.bracketed_directives();
+    }
     lx.run();
     lx.out
 }

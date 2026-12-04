@@ -1,10 +1,17 @@
 //! Runs OverPy's JavaScript (`__script__` macros, `#!postCompileHook`)
 //! with Node.js, for `--allow-scripts` and `--allow-hooks`.
 //!
-//! One `node` process serves a whole compile. It runs with Node's
-//! permission model (`--permission`): a script cannot read or write files,
-//! start processes or load native code. It can still reach the network.
-//! OverPy runs these scripts in its own sandboxed interpreter, so a
+//! Allowing scripts is running the program author's code: this is not
+//! a sandbox against a hostile script (Node's `vm` is not one, and Node
+//! says its permission model is not one either). What it does limit:
+//! one `node` process serves a whole compile, with Node's permission
+//! model (`--permission`), so a script cannot read or write files,
+//! start processes or load native code; it is started with an
+//! environment holding only what Node needs to run (no tokens or other
+//! secrets of the caller's); and the compiler stops waiting for it
+//! after the script's time and some more. A script can still reach the
+//! network, and can write anything to its output (a garbled answer is
+//! an error). OverPy runs these scripts in its own interpreter, so a
 //! script that needs more than this did not work there either. Each
 //! script runs in a fresh context with the helpers OverPy gives it
 //! (observed, as a black box): `vect`, `Hero`, `Gamemode`, `Color`, `Team`
@@ -16,19 +23,38 @@ use overrust_compiler::overpy::Scripts;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::time::Duration;
 
 /// How long one script may run (OverPy stops a script that does not end,
 /// observed; how soon is not known).
 const TIMEOUT_MS: u32 = 30_000;
 
 /// How long one script may run, in milliseconds.
-fn timeout_ms() -> u32 {
-    std::env::var("OVERRUST_SCRIPT_TIMEOUT_MS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .filter(|&ms| ms > 0)
-        .unwrap_or(TIMEOUT_MS)
+fn timeout_ms() -> Result<u32, String> {
+    match std::env::var("OVERRUST_SCRIPT_TIMEOUT_MS") {
+        Err(_) => Ok(TIMEOUT_MS),
+        Ok(v) => v.trim().parse().ok().filter(|&ms| ms > 0).ok_or_else(|| {
+            format!("OVERRUST_SCRIPT_TIMEOUT_MS is `{v}`, not a number of milliseconds")
+        }),
+    }
 }
+
+/// How much longer than a script's time the compiler waits for its
+/// answer before it stops the runner (a stalled or garbled `node`).
+const GRACE_MS: u64 = 10_000;
+
+/// The longest answer read (a script's result or the hooked output).
+const MAX_ANSWER: usize = 256 << 20;
+
+/// The environment variables `node` is started with, where set: what it
+/// needs to start, not the caller's other settings.
+const KEEP_ENV: &[&str] = &["PATH", "SystemRoot", "SYSTEMROOT", "windir", "TEMP", "TMP"];
+
+type Answer = Result<(&'static str, String), String>;
+
+/// A running `node`: the process, its input and its answers.
+type Proc = (Child, ChildStdin, Receiver<Answer>);
 
 /// The program Node.js runs: reads one request per line, evaluates it in a
 /// new context, and answers `ok <bytes>\n<text>` or `error <bytes>\n<why>`.
@@ -95,7 +121,11 @@ answer("ready", "");
 
 /// The `node` process, started on first use.
 pub(crate) struct Node {
-    proc: Option<(Child, ChildStdin, BufReader<ChildStdout>)>,
+    /// The process, its input, and its answers (read on a thread, so
+    /// that waiting for one can stop).
+    proc: Option<Proc>,
+    /// How long to wait for an answer.
+    wait: Duration,
     /// Why it could not start, once it failed (not retried).
     failed: Option<String>,
 }
@@ -104,6 +134,7 @@ impl Node {
     pub(crate) fn new() -> Node {
         Node {
             proc: None,
+            wait: Duration::ZERO,
             failed: None,
         }
     }
@@ -125,8 +156,9 @@ impl Node {
         }
         let r = Self::spawn();
         match r {
-            Ok(p) => {
+            Ok((p, wait)) => {
                 self.proc = Some(p);
+                self.wait = wait;
                 Ok(())
             }
             Err(e) => {
@@ -136,29 +168,49 @@ impl Node {
         }
     }
 
-    fn spawn() -> Result<(Child, ChildStdin, BufReader<ChildStdout>), String> {
+    fn spawn() -> Result<(Proc, Duration), String> {
         let program = Self::program();
-        let mut child = Command::new(&program)
-            .args(["--permission", "-e", SERVER, &timeout_ms().to_string()])
+        let timeout = timeout_ms()?;
+        let mut cmd = Command::new(&program);
+        cmd.env_clear();
+        for k in KEEP_ENV {
+            if let Some(v) = std::env::var_os(k) {
+                cmd.env(k, v);
+            }
+        }
+        let mut child = cmd
+            .args(["--permission", "-e", SERVER, &timeout.to_string()])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
             .spawn()
             .map_err(|e| {
                 format!(
-                    "cannot run `{program}`: {e} (scripts run with Node.js 22 or later; \
-                     name it with OVERRUST_NODE)"
+                    "cannot run `{program}`: {e} (scripts run with Node.js 22.13 or \
+                     later; name its `node` program with OVERRUST_NODE)"
                 )
             })?;
         let stdin = child.stdin.take().ok_or("no stdin for node")?;
         let mut stdout = BufReader::new(child.stdout.take().ok_or("no stdout for node")?);
-        match read_answer(&mut stdout) {
-            Ok(("ready", _)) => Ok((child, stdin, stdout)),
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            loop {
+                let a = read_answer(&mut stdout);
+                let end = a.is_err();
+                if tx.send(a).is_err() || end {
+                    return;
+                }
+            }
+        });
+        let wait = Duration::from_millis(u64::from(timeout) + GRACE_MS);
+        match rx.recv_timeout(wait) {
+            Ok(Ok(("ready", _))) => Ok(((child, stdin, rx), wait)),
             _ => {
                 let _ = child.kill();
+                let _ = child.wait();
                 Err(format!(
-                    "`{program}` did not start the script runner (it needs Node.js 22 or \
-                     later, for `--permission`)"
+                    "`{program}` did not start the script runner (it needs Node.js 22.13 \
+                     or later, for `--permission`)"
                 ))
             }
         }
@@ -167,7 +219,8 @@ impl Node {
     /// Sends one request (a JSON object) and reads the answer.
     fn request(&mut self, json: &str) -> Result<String, String> {
         self.start()?;
-        let Some((_, stdin, stdout)) = self.proc.as_mut() else {
+        let wait = self.wait;
+        let Some((_, stdin, answers)) = self.proc.as_mut() else {
             return Err("the script runner is not running".into());
         };
         let sent = stdin
@@ -176,7 +229,13 @@ impl Node {
             .and_then(|()| stdin.flush());
         let got = sent
             .map_err(|e| e.to_string())
-            .and_then(|()| read_answer(stdout));
+            .and_then(|()| match answers.recv_timeout(wait) {
+                Ok(a) => a,
+                Err(RecvTimeoutError::Timeout) => {
+                    Err(format!("no answer in {} ms", wait.as_millis()))
+                }
+                Err(RecvTimeoutError::Disconnected) => Err("no answer".into()),
+            });
         match got {
             Ok(("ok", text)) => Ok(text),
             Ok((_, why)) => Err(why),
@@ -184,6 +243,7 @@ impl Node {
                 // The process is gone: start a new one next time.
                 if let Some((mut c, _, _)) = self.proc.take() {
                     let _ = c.kill();
+                    let _ = c.wait();
                 }
                 Err(format!("the script runner stopped: {e}"))
             }
@@ -259,8 +319,16 @@ fn read_answer(r: &mut BufReader<ChildStdout>) -> Result<(&'static str, String),
         s => return Err(format!("unexpected answer `{s}`")),
     };
     let len: usize = len.parse().map_err(|_| "bad answer length".to_string())?;
-    let mut buf = vec![0; len];
-    r.read_exact(&mut buf).map_err(|e| e.to_string())?;
+    if len > MAX_ANSWER {
+        return Err(format!("an answer of {len} bytes, more than {MAX_ANSWER}"));
+    }
+    let mut buf = Vec::new();
+    r.take(len as u64)
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if buf.len() != len {
+        return Err("the answer ends early".into());
+    }
     let text = String::from_utf8(buf).map_err(|_| "the answer is not UTF-8".to_string())?;
     Ok((status, text))
 }

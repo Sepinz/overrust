@@ -239,7 +239,7 @@ and checks of the language detection.
 
    _Status (2026-12-04):_ done, matched against OverPy 9.7 as a black
    box ([qualification](../qualification/phase2-D3.md)). Both run with
-   Node.js 22 or later under its permission model, `__script__` with
+   Node.js 22.13 or later under its permission model, `__script__` with
    `--allow-scripts` and hooks with `--allow-hooks`. No hook is accepted
    without the flag: whether a hook only reformats cannot be known without
    running it. A `#!define` inside brackets is now read as OverPy reads

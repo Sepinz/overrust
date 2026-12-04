@@ -36,7 +36,7 @@ skipped, unless they are allowed (see below).
 ### Scripts and post-compile hooks
 
 `--allow-scripts` runs a program's `__script__` macros, and
-`--allow-hooks` its `#!postCompileHook`, with Node.js 22 or later (`node`
+`--allow-hooks` its `#!postCompileHook`, with Node.js 22.13 or later (`node`
 on the path, or the program `OVERRUST_NODE` names). They behave as in
 OverPy 9.7, as observed:
 
@@ -50,10 +50,14 @@ OverPy 9.7, as observed:
   result is read where the macro is used, as source: it can define
   macros, write rules or several statements, or values in an array.
 * A script runs in a new context each time and is stopped after 30
-  seconds (`OVERRUST_SCRIPT_TIMEOUT_MS`). Node.js runs with its
-  permission model: a script cannot read or write files or start
-  programs. It can reach the network, which OverPy's interpreter cannot.
-  Allow scripts only for programs you trust.
+  seconds (`OVERRUST_SCRIPT_TIMEOUT_MS`).
+* Allowing scripts is running the program author's code: allow them only
+  for programs you trust. This is not a sandbox against a hostile
+  script. It limits what one can do: Node.js runs with its permission
+  model, so a script cannot read or write files or start programs, and
+  with only the environment variables it needs to start (not your
+  tokens or other settings). A script can still reach the network,
+  which OverPy's interpreter cannot.
 * `migrate --allow-scripts` writes each macro's result into the migrated
   program. A hook edits Workshop text, so `migrate` refuses it.
 

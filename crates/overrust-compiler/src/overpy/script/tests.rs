@@ -211,6 +211,43 @@ fn a_result_inside_brackets_keeps_its_directives() {
 }
 
 #[test]
+fn a_result_starting_with_a_directive_keeps_it() {
+    let (out, _) = run(&[
+        (
+            "main.opy",
+            "#!define f() __script__(\"s.js\")\nrule \"r\":\n    bigMessage(getAllPlayers(), f())\n",
+        ),
+        ("s.js", "#!define K 5\nK"),
+    ]);
+    assert!(out.text.contains(&format!("{MSG}5)")), "{}", out.text);
+}
+
+#[test]
+fn a_directive_among_arguments_is_read_and_not_passed_on() {
+    let (out, fake) = run(&[
+        (
+            "main.opy",
+            "#!define f(a, b) __script__(\"s.js\")\nrule \"r\":\n    bigMessage(getAllPlayers(), f(1,\n    #!define K 3\n    2))\n    bigMessage(getAllPlayers(), K)\n",
+        ),
+        ("s.js", "$a + $b"),
+    ]);
+    let args: Vec<&str> = fake.calls[0].1.iter().map(|(_, v)| v.as_str()).collect();
+    assert_eq!(args, ["1", "2"]);
+    assert!(out.text.contains(&format!("{MSG}3)")), "{}", out.text);
+}
+
+#[test]
+fn a_failed_script_after_a_colon_stands_as_pass() {
+    let src = "globalvar g\n#!define f() __script__(\"s.js\")\nrule \"r\":\n    if g: f()\n    bigMessage(getAllPlayers(), 1)\n";
+    let out = build(
+        &[("main.opy", src), ("s.js", "FAIL")],
+        Some(&mut Fake::default()),
+        false,
+    );
+    assert_eq!(codes(&out.diags), ["E0981"], "{:?}", out.diags.list);
+}
+
+#[test]
 fn a_script_is_found_from_the_file_its_macro_is_defined_in() {
     let (out, fake) = run(&[
         (
