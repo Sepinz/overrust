@@ -22,8 +22,9 @@
 
 use super::SimPlayer;
 use super::eval::{Life, Op};
+use super::oracle::Hold;
 use crate::ir::{Expr, ExprId, Program};
-use overrust_catalog::{Tags, catalog};
+use overrust_catalog::{BaseTy, Tags, catalog};
 
 /// What a rule's conditions read.
 #[derive(Clone, Debug, Default)]
@@ -53,8 +54,14 @@ fn kind(op: Op, v: overrust_catalog::ValueId) -> Kind {
     let f = catalog().value(v);
     match op {
         Op::Oracle if f.tags.has(Tags::CONST) || f.tags.has(Tags::CTX) => Kind::Stable,
-        Op::Oracle
-        | Op::RandInt
+        // How long the stand-in holds (`oracle.rs`). A static one with a
+        // vector parameter may be given a player, whose position it reads.
+        Op::Oracle => match super::oracle::hold(v) {
+            Hold::Static if !f.params.iter().any(|p| p.ty.base == BaseTy::Vector) => Kind::Stable,
+            Hold::PerHero => Kind::Event,
+            _ => Kind::Volatile,
+        },
+        Op::RandInt
         | Op::RandReal
         | Op::RandValue
         | Op::Randomized

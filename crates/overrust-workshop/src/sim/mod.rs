@@ -31,6 +31,7 @@ pub(crate) mod exec;
 pub mod fidelity;
 mod filter;
 mod onchange;
+mod oracle;
 mod order;
 pub mod prices;
 pub mod proposed;
@@ -2109,5 +2110,7 @@ mod recurring_tests;
 
 #[cfg(test)]
 mod geometry_tests;
+#[cfg(test)]
+mod oracle_tests;
 #[cfg(test)]
 mod proposed_tests;

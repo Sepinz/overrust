@@ -11,6 +11,7 @@
 use super::Sim;
 use super::entities::Counts;
 use super::fidelity;
+use super::oracle::{self, Hold};
 use super::script::Query;
 use super::strings::StrOp;
 use super::value::Value;
@@ -1256,19 +1257,36 @@ where
         self.rely(super::fidelity::Dep::Oracle(v));
         let mut h = 0xcbf2_9ce4_8422_2325 ^ self.seed;
         Value::Num(f64::from(v.0)).hash_into(&mut h);
-        args.iter().for_each(|a| a.hash_into(&mut h));
-        Value::Num(f64::from(ev.map_or(255, u16::from))).hash_into(&mut h);
-        let tick = match self.viewer_tick {
-            Some(t) if v == super::recurring::local_player() => t,
-            _ => self.tick,
+        args.iter().for_each(|a| oracle::key(a, &mut h));
+        // How long the stand-in holds (`oracle.rs`).
+        let hold = match oracle::hold(v) {
+            Hold::PerTick => Hold::PerTick,
+            _ if oracle::reads_position(v, args) => Hold::PerTick,
+            other => other,
         };
-        Value::Num(f64::from(tick)).hash_into(&mut h);
-        // Finalise (splitmix64), so that every bit depends on every input.
-        h ^= h >> 30;
-        h = h.wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        h ^= h >> 27;
-        h = h.wrapping_mul(0x94d0_49bb_1331_11eb);
-        h ^= h >> 31;
+        match hold {
+            Hold::Static => {}
+            Hold::PerHero => args.iter().for_each(|a| {
+                if let Value::Player(i) = a {
+                    let hero = self.world.get(usize::from(*i)).map_or(u16::MAX, |p| p.hero);
+                    Value::Num(f64::from(hero)).hash_into(&mut h);
+                }
+            }),
+            Hold::Slow => {
+                // Staggered, so that slow values do not all change at once.
+                let at = self.tick + u32::from(v.0) % oracle::SLOW_TICKS;
+                Value::Num(f64::from(at / oracle::SLOW_TICKS)).hash_into(&mut h);
+            }
+            Hold::PerTick => {
+                Value::Num(f64::from(ev.map_or(255, u16::from))).hash_into(&mut h);
+                let tick = match self.viewer_tick {
+                    Some(t) if v == super::recurring::local_player() => t,
+                    _ => self.tick,
+                };
+                Value::Num(f64::from(tick)).hash_into(&mut h);
+            }
+        }
+        let h = oracle::finish(h);
         let ret = self.cat.value(v).ret;
         let n = self.world.len() as u64;
         let pick_enum = |e: overrust_catalog::EnumId| {
@@ -1280,7 +1298,7 @@ where
                 let ps = (0..n).filter(|i| h >> (i % 64) & 1 == 1);
                 return Value::array(ps.map(|i| Value::Player(i as u8)).collect());
             }
-            return Value::Opaque(h);
+            return oracle::list(v, h, self.seed, self.sp.hero_enum);
         }
         match ret.base {
             BaseTy::Number => Value::num((h % 2001) as f64 / 10.0 - 100.0),
