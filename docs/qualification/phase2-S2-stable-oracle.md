@@ -1,6 +1,8 @@
 # Qualification: Phase II S2, stable oracle values and oracle lists
 
-_2026-12-04, branch `p2s/stable-oracle`, against phase2/main 98fdc80.
+_2026-12-04, branch `p2s/stable-oracle`, measured against phase2/main
+98fdc80 and rebased onto e238b8e (which adds `--explain` to the CLI
+only: compiler and simulator unchanged; checks re-run after the rebase).
 S2's "stable oracle values" and "oracle lists keep their length" of
 [docs/design/simulator-fidelity.md](../design/simulator-fidelity.md)._
 
