@@ -39,7 +39,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DIRS = [
     ROOT / "bench" / "out" / "opy_diff",
-    Path("A:/Projects/OverRust/bench/out/opy_diff"),
+    Path("C:/Projects/OverRust/bench/out/opy_diff"),
 ]
 
 

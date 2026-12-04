@@ -7,7 +7,7 @@
 
 Runs `overrust cost --json` on every program of DIR (`*.m.ovr` sources and
 `*.ow` Workshop text; default: the local real-world corpus
-A:/Projects/OverRust/bench/out/opy_diff, which is never committed) and
+C:/Projects/OverRust/bench/out/opy_diff, which is never committed) and
 lists each program's work per second by class in its heaviest scenario.
 This picks the programs for the in-game benchmark of v0.9 (Phase 3).
 
@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_CORPUS = Path("A:/Projects/OverRust/bench/out/opy_diff")
+DEFAULT_CORPUS = Path("C:/Projects/OverRust/bench/out/opy_diff")
 EXE_NAME = "overrust.exe" if sys.platform == "win32" else "overrust"
 # The weight of a value against an action in `overrust cost` (VALUE_WEIGHT).
 VALUE_WEIGHT = 0.25
