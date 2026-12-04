@@ -34,7 +34,11 @@ variables
 		16: detail_5
 		17: detail_6
 		18: detail_7
-		19: _hoist19
+		19: detail_8
+		20: detail_9
+		21: detail_10
+		22: _hoist22
+		23: _hoist23
 }
 
 rule("OverRust: initialize globals")
@@ -78,9 +82,9 @@ rule("OverRust geometry verification")
 			Global.fail_mask += 1;
 		End;
 		Global.stage = 2;
-		Global._hoist19 = 180 * Global.one;
-		Global._tmp0 = Angle Difference(0, Global._hoist19);
-		Global._tmp1 = Angle Difference(0, 0 - Global._hoist19);
+		Global._hoist22 = 180 * Global.one;
+		Global._tmp0 = Angle Difference(0, Global._hoist22);
+		Global._tmp1 = Angle Difference(0, 0 - Global._hoist22);
 		Global.detail_2 = Custom String("diff(0, 180) = {0} (180)   diff(0, -180) = {1} (180)", Global._tmp0, Global._tmp1);
 		If((Global._tmp0 == 180) && (Global._tmp1 == 180));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   G2  a half turn is +180"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
@@ -159,6 +163,14 @@ rule("OverRust geometry verification")
 			Global.failed += 1;
 			Global.fail_mask += 64;
 		End;
+		Global.stage = 8;
+		Global._hoist23 = 0 - Global.one;
+		Global.detail_8 = Custom String("forward {0}   left {1}   backward {2}", Horizontal Angle From Direction(Vector(0, 0, Global.one)), Horizontal Angle From Direction(Vector(Global.one, 0, 0)), Horizontal Angle From Direction(Vector(0, 0, Global._hoist23)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   G8  horizontal angle of forward, left, backward"), Global.detail_8, Null, Left, 8, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_9 = Custom String("up {0}   down {1}   (0, 1, 1) {2}", Vertical Angle From Direction(Vector(0, Global.one, 0)), Vertical Angle From Direction(Vector(0, Global._hoist23, 0)), Vertical Angle From Direction(Vector(0, Global.one, Global.one)));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   G9  vertical angle of up, down, forward and up"), Global.detail_9, Null, Left, 9, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_10 = Custom String("{0}   {1}   {2}", Direction From Angles(0 * Global.one, 0), Direction From Angles(90 * Global.one, 0), Direction From Angles(0, 45 * Global.one));
+		Create HUD Text(All Players(All Teams), Custom String("INFO   G10  direction from angles (0, 0), (90, 0), (0, 45)"), Global.detail_10, Null, Left, 10, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.stage = 99;
 	}
 }

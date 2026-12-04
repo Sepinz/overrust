@@ -12,7 +12,7 @@ know anything about the Workshop.
 | `verify.ovr` | The OverRust source the two files are compiled from. |
 | `audit.ow` | Audit checks X1 to X9, from `audit.ovr`: what the fixes of the pre-1.0 audit rely on (arrays pushed as one row, literal `{0}`, one draw per `format!` argument, loops over a copy), and how halfway values round (X8, which only the simulator's predictions depend on), and how near two numbers must be for `==` to call them equal (X9, an information row: record its detail line). Start it and read the nine rows after about 5 seconds. `audit-observed.txt` holds what the game showed; empty until the first run. |
 | `numerics.ow` | Numeric checks N1 to N13, from `numerics.ovr` (Phase II, S2): the numeric behaviours the simulator models but the game has not shown, one row per entry of the fidelity ledger still Unknown (modulo by a negative number, `0 ^ 0`, arcsine outside [-1, 1], overflow, numbers below 1.2e-38, `!=`, vectors and array searches against the `==` tolerance, `<` near equality, a vector used as a number, rounding up and down, `-7 / 0`, odd array indices). Start it and read the 13 rows after about 5 seconds; see [Numeric checks](#numeric-checks-numericsow). `numerics-observed.txt` holds what the game showed; empty until the first run. |
-| `geometry.ow` | Geometry checks G1 to G7, from `geometry.ovr` (Phase II, S2): what the Workshop documentation leaves open about the geometry values the simulator computes (the angle with a zero vector, a half turn's `Angle Difference`, whether `Closest Player To` and `Players Within Radius` count a dead player and a player at the radius, what the closest player of an empty team is). Start it alone and read the 7 rows after about 5 seconds; see [Geometry checks](#geometry-checks-geometryow). `geometry-observed.txt` holds what the game showed; empty until the first run. |
+| `geometry.ow` | Geometry checks G1 to G7, from `geometry.ovr` (Phase II, S2): what the Workshop documentation leaves open about the geometry values the simulator computes (the angle with a zero vector, a half turn's `Angle Difference`, whether `Closest Player To` and `Players Within Radius` count a dead player and a player at the radius, what the closest player of an empty team is), and as INFO rows G8 to G10 the angle conventions the documentation leaves open. Start it alone and read the 10 rows after about 5 seconds; see [Geometry checks](#geometry-checks-geometryow). `geometry-observed.txt` holds what the game showed; empty until the first run. |
 | `arrays.ow` | Array checks R1 to R7, from `arrays.ovr` (Phase II, S2, A3 and A5): a spill stack of 990 numbers pushed and popped as re-entrant calls do it, 400 rows of 3 numbers against the limit of 1,000, a row popped whole, `Index Of` and `Contains` finding a row, `Array Slice` at its bounds, and indexing and writing at an index of a number. Start it and read the seven rows after about 10 seconds; see [Array checks](#array-checks-arraysow). `arrays-observed.txt` holds what the game showed; empty until the first run. |
 | `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed; empty until the first run. |
 | `packed.ow` | Packed struct checks P1 to P7, from `packed.ovr` (Phase II, A5): the code `#[packed]` structs compile to, with each struct variable one array variable: a global's initialiser, an unwritten global as zeros, whole copies, `==` field by field, a local across a wait, nested and vector fields, and the host's player variables. Start it and read the seven rows after about 5 seconds; see [Packed struct checks](#packed-struct-checks-packedow). `packed-observed.txt` holds what the game showed; empty until the first run. |
@@ -413,6 +413,9 @@ with the prediction in brackets. Send a screenshot with every row.
 | G5 | `world.within-radius` | `Players Within Radius` around a point 3 m from the host, of radius the `Distance Between` the two, contains the host: a player at the radius counts. The controls, 0.01 more (True) and 0.01 less (False), show that the game measures to the point `Position Of` gives, not to another point of the body. It tells `<=` from `<` only within float noise: the simulator counts a player within 0.1% of the radius as at it |
 | G6 | `world.nearest-player`, `world.within-radius` | killed, and still dead when it reads (part of the row), the host is still the closest player to where they fell and within 1 of it: dead players count |
 | G7 | `world.nearest-player` | the closest player of the other team, empty while the host plays alone, is null |
+| G8 | (INFO) | `Horizontal Angle From Direction` of forward, left and backward: which direction is 0 and which way the angle grows |
+| G9 | (INFO) | `Vertical Angle From Direction` of up, down and forward-and-up: which sign looking up takes |
+| G10 | (INFO) | `Direction From Angles` of (0, 0), (90, 0) and (0, 45): the same conventions read the other way |
 
 The simulator computes these values from the Workshop documentation
 (workshop.codes wiki): `Angle Between Vectors` in degrees, of vectors
@@ -422,7 +425,12 @@ farthest player, and the players within a radius, optionally of a team.
 These rows ask what the documentation does not say. One open point has
 no row, because one player cannot stage it: which player a tie goes to
 (the simulator takes the first in player order). A run that relies on
-any of them records it. The simulator's test of this paste
+any of them records it. Rows G8 to G10 predict nothing: the simulator
+does not compute the three angle values (they stay oracle values,
+`oracle:horizontal_angle_from_direction` and the others), because the
+documentation gives no zero direction for the horizontal angle and its
+articles disagree on the vertical sign. Their readings decide the
+conventions, so the values can be computed. The simulator's test of this paste
 (`tests/geometry_mode.rs`) plays it with the host alone, as here.
 
 ## Array checks (`arrays.ow`)

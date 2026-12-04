@@ -581,8 +581,9 @@ on either.
 * The static analysis is a model of the program, not of the game. A
   loop's exit that depends on game state is "possible", not proven; a
   heavy stretch (W0602) is measured in simulated work units, which are
-  not priced as server load until the heavier calibration runs; the
-  128-text and 1,000-element limits are community figures (L1, L4).
+  not priced as server load until the heavier calibration runs. The
+  128-text and 1,000-element limits were measured on 2026-12-01 (L1, L4;
+  for arrays of arrays the 1,000 is not measured: `array.nested-cap`).
   Event values read after a wait (W0610) are checked in the rule's own
   actions, not in subroutines it calls.
 * The default analysis costs about 1.8 ms per compile on 1,000 rules
@@ -638,14 +639,21 @@ on either.
   least 1) equal, the smallest band that agrees with A16 (its true size is
   X9), and `<` compares exactly; a wait lasts at least one tick; `For` re-evaluates its
   stop and step every iteration; appending to a variable holding 0 gives
-  a one-element array; `And`/`Or` evaluate both operands; a rule's
-  conditions are checked every tick and stop at the first false one
-  (runtime calibration S12 to S14); the string functions are computed
-  on known texts (edge cases: check A13). Values the world does not model
-  (facing, ultimate charge, ...) are deterministic stand-ins, damage
-  ignores armour and modifiers, dummy bots are recorded but not added to
-  the world, and HUDs and effects record their arguments once, when
-  created.
+  a one-element array; `And`/`Or` evaluate both operands. A rule's
+  conditions stop at the first false one (S12, measured); their work is
+  counted only when what they read changes (A18, A19), and a rule that
+  the game may see change late is recorded (`cond.sampled`,
+  `cond.volatile`). The string functions are computed on known texts
+  (edge cases: checks A13, I9). Values the world does not model (facing,
+  ultimate charge, ...) are deterministic stand-ins that hold by the
+  value's nature (per tick, slow, per player, the match, static);
+  damage ignores armour, and every hero has one 200-point pool
+  (`world.hero-health`); dummy bots join only in the bot world
+  (`--scenario bots`) and in `overrust test`, and the standard worlds
+  ignore them; texts, effects and icons made with a re-evaluating option
+  re-evaluate once a tick (`entity.reevaluation`, assumed). Each such
+  choice is a ledger entry, listed in [fidelity.md](fidelity.md), and a
+  run reports the ones it rested on.
 * Hoisting costs about 11 ms on the 87,602-element stress program (at
   most about 4 ms within the Workshop's 32,768); the search rescans each
   block after every move.

@@ -165,5 +165,42 @@ rule "OverRust geometry verification" {
     report(7, 64, "G7  the closest player of an empty team is null", c7 == null,
         format!("closest of the other team: {} (null)   me alive again: {}", c7, is_alive(me)));
 
+    stage = 8;
+    // G8 to G10 (INFO, no ledger entry): the angle conventions. The
+    // simulator does not compute `Horizontal Angle From Direction`,
+    // `Vertical Angle From Direction` or `Direction From Angles` (they stay
+    // oracle values): the documentation gives no zero direction for the
+    // horizontal angle, and its articles disagree on the vertical sign.
+    // These rows read the conventions so the values can be computed.
+    // Nothing passes or fails, and the report code is unchanged.
+    let hf = horizontal_angle_from_direction(vector(0, 0, one));
+    let hl = horizontal_angle_from_direction(vector(one, 0, 0));
+    let hb = horizontal_angle_from_direction(vector(0, 0, 0 - one));
+    info(8, "G8  horizontal angle of forward, left, backward",
+        format!("forward {}   left {}   backward {}", hf, hl, hb));
+    let vu = vertical_angle_from_direction(vector(0, one, 0));
+    let vd = vertical_angle_from_direction(vector(0, 0 - one, 0));
+    let vf = vertical_angle_from_direction(vector(0, one, one));
+    info(9, "G9  vertical angle of up, down, forward and up",
+        format!("up {}   down {}   (0, 1, 1) {}", vu, vd, vf));
+    let d0 = direction_from_angles(0 * one, 0);
+    let d1 = direction_from_angles(90 * one, 0);
+    let d2 = direction_from_angles(0, 45 * one);
+    info(10, "G10  direction from angles (0, 0), (90, 0), (0, 45)",
+        format!("{}   {}   {}", d0, d1, d2));
+
     stage = 99;
+}
+
+/// A reading with no prediction (INFO): shown, not counted.
+fn info(row: Number, label: String, detail: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("INFO   {}", label),
+        subheader: detail,
+        location: HudLocation::Left,
+        sort_order: row,
+        header_color: Color::Sky_blue,
+        subheader_color: Color::Gray,
+    );
 }
