@@ -710,9 +710,13 @@ Done so far (p2s/sim-bench, 2026-12-04; the parts that need no sitting):
   counts, and writes one TSV row per run: the work by kind
   (re-evaluations and array elements included), the fastest wall time
   and a fingerprint of the whole outcome. With
-  `OVERRUST_SIMBENCH_CHECK` it fails if any fingerprint differs from an
-  earlier file, which is how a speedup shows that it changes no
-  outcome. `bench/simbench_report.py` turns a TSV, and optionally a
+  `OVERRUST_SIMBENCH_CHECK` it fails if any fingerprint or tick count
+  differs from an earlier file, or a run is in one and not the other,
+  which is how a speedup shows that it changes no outcome.
+  `OVERRUST_SIMBENCH_MODES` adds runs through the other entry points
+  (`simulate_unaccounted`, `profile`, a per-tick series, and the
+  debugger's simulator through `debug::observe`, whose fingerprint must
+  equal the plain run's). `bench/simbench_report.py` turns a TSV, and optionally a
   baseline, into `bench/results/sim-<date>.md`. The corpus used is the
   99 OverPy test programs in `bench/out/opy_diff` (one does not parse);
   the licensed corpus of 191 programs is not reachable from this
@@ -738,7 +742,8 @@ Done so far (p2s/sim-bench, 2026-12-04; the parts that need no sitting):
 
   Tried and dropped: evaluating oracle arguments into a stack array
   instead of a vector (slower). Together the two changes measure -2.5%
-  (five alternating rounds against the base, -2.0% to -3.6%, every
+  (five alternating rounds against the base, -2.0% to -3.6%, the last
+  an outlier on a busier machine: -2.2% without it; every
   outcome fingerprint identical); single runs per change suggested more
   but were not paired. `bench/results/sim-2026-12-04.md` has the
   figures; the evidence is in `C:\OverRust-durable\evidence\s8-simbench`.

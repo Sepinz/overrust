@@ -58,6 +58,8 @@ class Report(unittest.TestCase):
         self.assertEqual(sr.compare(new, same), ([], []))
         changed, _ = sr.read(self.new_file(print_a="cccc"))
         self.assertEqual(sr.compare(new, changed)[0], [("0", "duel", "every-tick")])
+        longer = [r.__class__(**{**r.__dict__, "ticks": 100}) for r in same]
+        self.assertEqual(len(sr.compare(new, longer)[0]), 2)
 
     def test_main_fails_when_outcomes_differ(self):
         a, b = self.new_file(), self.new_file(print_a="cccc")
