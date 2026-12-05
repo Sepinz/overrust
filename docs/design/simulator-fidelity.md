@@ -996,6 +996,36 @@ unchanged in all six modes:
   bumps the world generation (`world_changed`, or the bit-wise check
   in `world.rs`). A new mutation of `world`, `script.gone` or
   `script.bot` must keep it.
+
+  Hardening (p2s/sim-hardening, 2026-12-05). Debug builds no longer
+  take that invariant on trust. Each kept result notes the state it was
+  evaluated in, found afresh: the values of the variables it reads, and
+  a fingerprint of every player to the bit, who has left and who is a
+  bot. Every replay compares that note with the state now, and panics
+  ("missed invalidation") where a write was not stamped or the world
+  changed without a new generation. Every array of players kept per
+  generation is compared with the players found afresh. Neither check
+  goes through the write clock, the generation or the kept arrays, so
+  neither shares the memo's blind spots; `check_memo` did.
+
+  Tests leave an invalidation out on purpose (`memo::Fault`: a change
+  of the world in `world.rs`, a global write, a player write; unit tests
+  only). Each proves three things: unchecked, the run's outcome
+  changes; checked, the run panics and names what was missed; and
+  without the fault, the run is clean. Another test drives every way a
+  kept condition's inputs change: a chase, Set Player Health and Set
+  Max Health, deaths and respawns no action caused, Kill and Respawn,
+  Modify Global Variable At Index, another player's variable, and bots
+  leaving outside the test world. It runs that in three worlds, with
+  and without the memo, plain and profiled, and under `check_memo`.
+
+  Values are counted by one body (the `count_values!` macro, behind
+  both `Sim::count_value` and `Sim::count_values`), so a replay cannot
+  drift from an evaluation; a call instead of the macro measured 1.2%
+  slower on the corpus. The
+  shared empty array of `Value::items` was audited: nothing mutates an
+  array through its `Rc` or tells arrays apart by address, and a test
+  guards it. Release builds compile none of the checks.
 * **Entity re-evaluation keyed on its choices only.** A reused count
   ended at a write of any variable the re-evaluation read; it now ends
   only at a write of one a choice can read (by index), since a variable

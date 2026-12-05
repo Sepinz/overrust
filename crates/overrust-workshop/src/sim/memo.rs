@@ -34,6 +34,32 @@ pub(crate) enum Echo {
     Class(Class, u64),
 }
 
+/// An invalidation a test leaves out on purpose (`Sim::faulty`), to show
+/// that debug builds catch a missed one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) enum Fault {
+    /// An action changed a player (`world.rs`), the generation not bumped.
+    WorldAction,
+    /// A global variable written, not stamped.
+    GlobalWrite,
+    /// A player variable written, not stamped.
+    PlayerWrite,
+}
+
+/// Debug builds: the state a kept result was evaluated in, found afresh
+/// rather than through the write clock and the world generation, so a
+/// replay can be checked against it (`Sim::verify`).
+#[cfg(debug_assertions)]
+#[derive(Clone, Debug)]
+pub(crate) struct Seen {
+    /// [`super::Sim::world_print`].
+    pub(crate) world: u64,
+    /// The values of the variables the condition reads, in `Reads` order
+    /// (globals, the event player's, then every player's).
+    pub(crate) vars: Vec<super::value::Value>,
+}
+
 /// The variables a kept condition reads.
 struct Reads {
     globals: Box<[u16]>,
@@ -52,6 +78,8 @@ pub(crate) struct Entry {
     /// Values evaluated.
     pub(crate) values: u64,
     pub(crate) echoes: Vec<Echo>,
+    #[cfg(debug_assertions)]
+    pub(crate) seen: Option<Seen>,
 }
 
 pub(crate) struct Memo {
@@ -200,7 +228,29 @@ impl Memo {
             truthy,
             values,
             echoes,
+            #[cfg(debug_assertions)]
+            seen: None,
         });
+    }
+
+    /// The variables condition `k` reads: globals, the event player's,
+    /// any player's.
+    #[cfg(debug_assertions)]
+    pub(crate) fn reads(&self, k: usize) -> (&[u16], &[u16], &[u16]) {
+        match self.reads.get(k) {
+            Some(Some(r)) => (&r.globals, &r.mine, &r.anyone),
+            _ => (&[], &[], &[]),
+        }
+    }
+
+    /// Debug builds: notes the state the result of condition `k` for
+    /// instance `ev`, just kept, was evaluated in.
+    #[cfg(debug_assertions)]
+    pub(crate) fn note(&mut self, k: usize, ev: Option<u8>, seen: Seen) {
+        let slot = ev.map_or(0, |p| usize::from(p) + 1);
+        if let Some(Some(e)) = self.entries.get_mut(k).and_then(|r| r.get_mut(slot)) {
+            e.seen = Some(seen);
+        }
     }
 }
 
@@ -519,5 +569,187 @@ rule("bot") { event { Ongoing - Each Player; All; All; } conditions { Is Dummy B
                 Echo::Class(Class::ArrayElement, 1)
             ]
         );
+    }
+
+    /// Every way a kept condition's inputs change: a chase, health and
+    /// maximum health set, deaths and respawns not caused by an action,
+    /// Kill and Respawn, an element modified, another player's variable,
+    /// bots leaving outside the test world.
+    const PATHS: &str = r#"variables { global: 0: a 1: arr 2: who 3: c 4: n 5: m player: 0: p 1: q }
+rule("setup") { event { Ongoing - Global; } actions {
+    Global.arr = Array(0, 0, 0);
+    Global.who = Value In Array(All Players(All Teams), 2);
+    Chase Global Variable Over Time(c, 10, 3, Destination and Duration);
+} }
+rule("tick") { event { Ongoing - Global; } actions {
+    Wait(0.1, Ignore Condition);
+    Global.a += 1;
+    Modify Global Variable At Index(arr, 1, Add, 1);
+    Loop;
+} }
+rule("chased") { event { Ongoing - Global; } conditions { Global.c > 5; } actions { Global.n += 1; } }
+rule("element") { event { Ongoing - Global; } conditions { Global.arr[1] > 4; } actions { Global.m += 1; } }
+rule("theirs") { event { Ongoing - Global; } conditions { Global.who.q > 6; } actions { Global.m += 10; } }
+rule("count q") { event { Ongoing - Each Player; All; All; } conditions { Event Player == Global.who; } actions {
+    Wait(0.1, Ignore Condition); Event Player.q += 1; Loop;
+} }
+rule("health") { event { Ongoing - Global; } conditions { Global.a > 3; } actions {
+    Set Player Health(Value In Array(All Players(All Teams), 0), 40);
+    Wait(0.3, Ignore Condition);
+    Set Max Health(Value In Array(All Players(All Teams), 1), 150);
+    Wait(0.3, Ignore Condition);
+    Kill(Value In Array(All Players(All Teams), 3), Null);
+    Wait(0.4, Ignore Condition);
+    Respawn(Value In Array(All Players(All Teams), 3));
+    Set Max Health(Value In Array(All Players(All Teams), 1), 100);
+    Wait(0.3, Ignore Condition);
+    Loop If Condition Is True;
+} }
+rule("bots") { event { Ongoing - Global; } conditions { Global.a > 1; } actions {
+    Create Dummy Bot(Hero(Ana), Team 2, 5, Vector(0, 0, 0), Forward);
+    Wait(0.5, Ignore Condition);
+    Destroy Dummy Bot(Team 2, 5);
+    Wait(0.5, Ignore Condition);
+    Loop If Condition Is True;
+} }
+rule("each") { event { Ongoing - Each Player; All; All; } conditions {
+    Is Alive(Event Player) == True;
+    Health(Event Player) > 50;
+    Max Health(Event Player) != 150;
+    Is Dummy Bot(Event Player) == False;
+    Count Of(All Living Players(All Teams)) > 3;
+} actions { Event Player.p += 1; Wait(0.05, Ignore Condition); Loop If Condition Is True; } }
+"#;
+
+    #[test]
+    fn every_way_inputs_change_ends_a_kept_result() {
+        let p = parse(PATHS);
+        let worlds = [
+            (
+                "deaths",
+                Config {
+                    death_period: 60,
+                    ..busy_cfg()
+                },
+            ),
+            (
+                "bots",
+                Config {
+                    bots: true,
+                    ..busy_cfg()
+                },
+            ),
+            (
+                "test world",
+                Config {
+                    scripted: true,
+                    ..busy_cfg()
+                },
+            ),
+        ];
+        for (name, cfg) in worlds {
+            // Debug builds check every replay against the state found
+            // afresh (`Sim::verify_kept`): a missed invalidation panics.
+            let (plain, profiled, hits) = runs(&p, &cfg, true);
+            let (plain0, profiled0, _) = runs(&p, &cfg, false);
+            assert!(hits > 100, "{name}: {hits}");
+            assert_eq!(plain, plain0, "{name}");
+            assert_eq!(profiled, profiled0, "{name}");
+            let _ = check_memo(&p, &cfg);
+        }
+    }
+
+    /// Runs `src`, an invalidation left out or not, the debug checks on or
+    /// off: the outcome, or the panic's message.
+    #[cfg(debug_assertions)]
+    fn faulted(
+        src: &str,
+        fault: Option<super::Fault>,
+        verify: bool,
+        memo: bool,
+    ) -> Result<String, String> {
+        let p = parse(src);
+        let cfg = busy_cfg();
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut sim = Sim::<false>::new(&p, &cfg);
+            sim.fault = fault;
+            sim.verify = verify;
+            if !memo {
+                sim.memo = None;
+            }
+            sim.watch_conditions();
+            sim.run_ticks(&cfg, None);
+            format!("{:?}", sim.outcome())
+        }))
+        .map_err(|e| {
+            e.downcast_ref::<String>()
+                .cloned()
+                .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                .unwrap_or_default()
+        })
+    }
+
+    /// Left out, the invalidation changes the outcome; with the debug
+    /// checks on, the run panics instead, naming what was missed.
+    #[cfg(debug_assertions)]
+    fn caught(src: &str, fault: super::Fault, memo: bool, what: &str) {
+        let right = faulted(src, None, true, memo).expect("runs without the fault");
+        let wrong = faulted(src, Some(fault), false, memo).expect("runs unchecked");
+        assert_ne!(right, wrong, "{fault:?} left out changes nothing here");
+        let err = faulted(src, Some(fault), true, memo).expect_err("the check catches it");
+        assert!(
+            err.contains("missed invalidation") && err.contains(what),
+            "{fault:?}: {err}"
+        );
+    }
+
+    /// A condition on the world that reads no array of players: only the
+    /// memo's own check can see the missed generation.
+    #[cfg(debug_assertions)]
+    const HURT: &str = r#"variables { global: 0: a player: 0: p }
+rule("hurt") { event { Ongoing - Each Player; All; All; } conditions { Health(Event Player) > 40; } actions {
+    Damage(Event Player, Null, 10); Event Player.p += 1; Wait(0.1, Ignore Condition); Loop If Condition Is True;
+} }
+"#;
+
+    #[test]
+    #[cfg(debug_assertions)]
+    fn a_change_of_the_world_left_unbumped_is_caught() {
+        caught(HURT, super::Fault::WorldAction, true, "the world changed");
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    fn a_kept_array_of_players_left_stale_is_caught() {
+        // No memo: the array kept per world generation is checked alone.
+        let src = r#"variables { global: 0: m 1: n }
+rule("kill") { event { Ongoing - Global; } actions {
+    Wait(0.2, Ignore Condition);
+    Global.m = Count Of(All Living Players(All Teams));
+    Kill(Value In Array(All Living Players(All Teams), 1), Null);
+    Global.n = Count Of(All Living Players(All Teams));
+} }
+"#;
+        caught(src, super::Fault::WorldAction, false, "kept players");
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    fn a_global_write_left_unstamped_is_caught() {
+        let src = r#"variables { global: 0: a 1: b }
+rule("tick") { event { Ongoing - Global; } actions { Wait(0.1, Ignore Condition); Global.a += 1; Loop; } }
+rule("watch") { event { Ongoing - Global; } conditions { Global.a > 5; } actions { Global.b += 1; } }
+"#;
+        caught(src, super::Fault::GlobalWrite, true, "a variable it reads");
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    fn a_player_write_left_unstamped_is_caught() {
+        let src = r#"variables { global: 0: b player: 0: p }
+rule("tick") { event { Ongoing - Each Player; All; All; } actions { Wait(0.1, Ignore Condition); Event Player.p += 1; Loop; } }
+rule("watch") { event { Ongoing - Each Player; All; All; } conditions { Event Player.p > 5; } actions { Global.b += 1; } }
+"#;
+        caught(src, super::Fault::PlayerWrite, true, "a variable it reads");
     }
 }
