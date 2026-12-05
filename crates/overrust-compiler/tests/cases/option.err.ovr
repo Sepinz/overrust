@@ -70,3 +70,14 @@ player zone: Zone = Zone { radius: 1 };
 rule "Struct variable of an option" {
     n = p.zone.radius;
 }
+
+rule "Arrays of options" {
+    let a = [Some(host_player()), None];
+    let ps: [Player] = [host_player(), None];
+}
+
+player score: Number = 0;
+
+rule "Player variable assigned through an option" {
+    p.score = 1;
+}

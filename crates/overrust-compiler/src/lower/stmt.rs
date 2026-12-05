@@ -639,11 +639,14 @@ impl<'a> Lowerer<'a> {
                 let (pl, pt) = self.expr(*base, Some(Type::of(Base::Players)));
                 if !Type::of(Base::Players).accepts(pt) {
                     let s = self.ty_str(pt);
-                    self.err(
+                    let d = self.err(
                         "E0419",
                         format!("player variable assigned on a value of type `{s}`"),
                         self.span_of(*base),
                     );
+                    if let Some(h) = super::option::unwrap_help(Type::of(Base::Players), pt) {
+                        d.help.push(h.into());
+                    }
                 }
                 let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                 Some(Place {
@@ -1118,7 +1121,7 @@ impl<'a> Lowerer<'a> {
         let span = self.span_of(e);
         match &self.ast.expr(e).kind {
             ExprKind::Call { callee, args } => {
-                if let Some((_, t)) = self.call_expr(*callee, args, span, true)
+                if let Some((_, t)) = self.call_expr(*callee, args, span, true, None)
                     && t != Type::VOID
                     && !t.is_error()
                 {

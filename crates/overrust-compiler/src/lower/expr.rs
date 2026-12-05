@@ -99,7 +99,7 @@ impl<'a> Lowerer<'a> {
             }
             ExprKind::Field { base, field } => self.field(*base, *field, e.span),
             ExprKind::Call { callee, args } => self
-                .call_expr(*callee, args, e.span, false)
+                .call_expr(*callee, args, e.span, false, expected)
                 .unwrap_or((self.b.null(), Type::ERROR)),
             ExprKind::MethodCall { recv, method, args } => self
                 .method_call(*recv, *method, args, e.span, false)
@@ -444,6 +444,25 @@ impl<'a> Lowerer<'a> {
                 Some(prev) if t.accepts(prev) => t,
                 Some(_) => Type::ANY,
             });
+        }
+        // An option among the elements: arrays of options are refused, and
+        // one mixed with players must not make an `[Any]` a `[Player]`
+        // accepts.
+        if let Some(i) = done.iter().position(|d| d.1.option().is_some()) {
+            let s = self.ty_str(done[i].1);
+            self.err(
+                "E0490",
+                format!("`[{s}]` is not supported yet"),
+                self.span_of(elems[i]),
+            )
+            .with_note(
+                "how the game keeps Null in an array (appending, searching, filtering) \
+                 waits on the in-game check (`verify/nulls.ow`)",
+            )
+            .with_help("keep the players in a `[Player]` and leave out the ones there are none of");
+            let args: Vec<ExprId> = done.into_iter().map(|d| d.0).collect();
+            let v = self.sp.array;
+            return (self.b.value(v, &args), Type::ERROR);
         }
         let args: Vec<ExprId> = done.into_iter().map(|d| d.0).collect();
         if args.len() > 1000 {

@@ -186,3 +186,45 @@ error[E0419]: player variable `zone` accessed on a value of type `Option<Player>
    |
    = help: an `Option` may hold nothing: take its value with `if let Some(x) = ...`, `let Some(x) = ... else { return; };` or `.unwrap_or(default)`
 
+error[E0490]: `[Option<Player>]` is not supported yet
+  --> option.err.ovr:75:14
+   |
+75 |     let a = [Some(host_player()), None];
+   |              ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: keep the players in a `[Player]` and leave out the ones there are none of
+
+error[E0490]: `[Option<Any>]` is not supported yet
+  --> option.err.ovr:76:40
+   |
+76 |     let ps: [Player] = [host_player(), None];
+   |                                        ^^^^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: keep the players in a `[Player]` and leave out the ones there are none of
+
+warning[W0108]: unused variable `a`
+  --> option.err.ovr:75:9
+   |
+75 |     let a = [Some(host_player()), None];
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_a` if that is deliberate
+
+warning[W0108]: unused variable `ps`
+  --> option.err.ovr:76:9
+   |
+76 |     let ps: [Player] = [host_player(), None];
+   |         ^^
+   |
+   = help: it is never read; remove it, or name it `_ps` if that is deliberate
+
+error[E0419]: player variable assigned on a value of type `Option<Player>`
+  --> option.err.ovr:82:5
+   |
+82 |     p.score = 1;
+   |     ^
+   |
+   = help: an `Option` may hold nothing: take its value with `if let Some(x) = ...`, `let Some(x) = ... else { return; };` or `.unwrap_or(default)`
+

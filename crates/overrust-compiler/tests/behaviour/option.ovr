@@ -12,7 +12,7 @@ global nobody: Option<Player> = None;
 global n: Number = 0;
 global ready: Bool = false;
 
-const EXPECTED: Number = 19;
+const EXPECTED: Number = 21;
 
 player aim: Option<Player> = None;
 global sub_seen: Number = 0;
@@ -36,6 +36,15 @@ fn kind(o: Option<Player>) -> Number {
 
 fn pick(first: Bool) -> Option<Player> {
     if first { target } else { None }
+}
+
+global held: Option<Player> = None;
+
+/// Clears `held` and gives some other player (or none).
+#[subroutine]
+fn clear_held() -> Player {
+    held = None;
+    return all_players()[1];
 }
 
 #[subroutine]
@@ -150,6 +159,16 @@ rule "Option" {
     note(1000);
     check(sub_seen == 1011, "subroutines in if let arms");
     check(kind(target) == 2, "after the subroutines");
+
+    // `unwrap_or` reads the option before its default runs.
+    held = target;
+    let got = held.unwrap_or(clear_held());
+    check(got == who && held.is_none(), "unwrap_or reads before its default");
+
+    // `Some` of an untyped value takes the option expected of it.
+    let loose: [Any] = all_players();
+    let from_any: Option<Player> = Some(loose[0]);
+    check(from_any.unwrap_or(all_players()[1]) == who, "Some of an untyped value");
 
     wait(0.25);
     check(aimed == count_of(all_players()), "if let on a player variable");

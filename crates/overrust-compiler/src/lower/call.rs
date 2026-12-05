@@ -75,6 +75,7 @@ impl<'a> Lowerer<'a> {
         args: &[Arg],
         span: Span,
         stmt: bool,
+        expected: Option<Type>,
     ) -> Option<(ExprId, Type)> {
         if let ExprKind::Path(segs) = &self.ast.expr(callee).kind
             && let Some(fi) = self.path_fn(segs)
@@ -95,7 +96,7 @@ impl<'a> Lowerer<'a> {
             && self.lookup(name.sym).is_none()
             && self.item(&name).is_none()
         {
-            return Some(self.some_value(args, span, None));
+            return Some(self.some_value(args, span, expected));
         }
         self.call_expr_other(callee, args, span, stmt)
     }

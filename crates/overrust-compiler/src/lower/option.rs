@@ -223,6 +223,10 @@ impl Lowerer<'_> {
             ("is_none", []) => (self.b.compare(v, "Eq", null), Type::BOOL),
             ("unwrap_or", [d]) => {
                 let inner = o.inner();
+                let ot = Type::of(Base::Option(o));
+                // Read before the default is evaluated, which may change it.
+                let h = self.hazard(&[d.value]);
+                let v = self.copy_before(v, ot, h);
                 // Read twice, tested then taken: a copy, where one can be
                 // stored. In a condition or a closure none can, and a
                 // value that changes each time it is read would differ.
@@ -241,7 +245,9 @@ impl Lowerer<'_> {
                     )
                     .with_help("store it in a `let` before the condition or closure");
                 }
+                let mut m = self.mark();
                 let (dv, dt) = self.expr(d.value, Some(inner));
+                let v = self.settle(&mut m, v, ot);
                 self.check_assign(inner, dt, self.span_of(d.value));
                 let some = self.b.compare(v, "Ne", null);
                 let ite = self.sp.if_then_else;

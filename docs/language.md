@@ -80,8 +80,13 @@ target = Some(closest_player_to(position(), Team::Team2));
 `if let` and `let .. else` copy the value first (one action), so the
 name keeps it whatever the body does to the option. `Some(x)` of a
 value that is Null is `None` (`Some(event_player())` where there is no
-event player). Arrays of options are refused until the game's handling
-of Null elements is measured. Only
+event player). Arrays of options are refused, whether written as a type
+or as a literal such as `[Some(p), None]`, until the game's handling of
+Null elements is measured. `unwrap_or` reads the option before it
+evaluates its default. `if let` is a statement, not a value, and the
+`else` of `let .. else` must leave by `return`, `break` or `continue`,
+directly or in every branch of an `if .. else` (a `match` whose arms all
+return is not seen to leave, E0492). Only
 `Option<Player>` is admitted for now (E0490): Null is equal to 0 and to
 False in the game, so `Option<Number>`, `Option<Bool>` and enums could
 not tell a held 0 from `None`; the other types wait on the in-game
