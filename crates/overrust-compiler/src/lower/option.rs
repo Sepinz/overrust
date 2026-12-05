@@ -49,6 +49,23 @@ fn diverges(b: &Block) -> bool {
 }
 
 impl Lowerer<'_> {
+    /// E0419: player variable `name` read on a value of type `t` that is
+    /// not a player (an option among them).
+    pub(crate) fn expect_player_base(&mut self, t: Type, name: &str, span: Span) {
+        if Type::PLAYER.accepts(t) {
+            return;
+        }
+        let s = self.ty_str(t);
+        let d = self.err(
+            "E0419",
+            format!("player variable `{name}` accessed on a value of type `{s}`"),
+            span,
+        );
+        if let Some(h) = unwrap_help(Type::PLAYER, t) {
+            d.help.push(h.into());
+        }
+    }
+
     /// `Option<inner>` written in the source.
     pub(crate) fn resolve_option(&mut self, inner: &overrust_syntax::ast::Type) -> Type {
         let t = self.resolve_type(inner);
@@ -96,6 +113,22 @@ impl Lowerer<'_> {
             ),
         };
         self.err("E0490", msg, span).with_note(note).with_help(help);
+    }
+
+    /// `[Option<T>]` written in the source: refused until the in-game Null
+    /// readings say how the game treats Null elements.
+    pub(crate) fn resolve_array(&mut self, inner: &overrust_syntax::ast::Type) -> Type {
+        let t = self.resolve_type(inner);
+        if t.option().is_some() {
+            let s = self.ty_str(t);
+            self.err("E0490", format!("`[{s}]` is not supported yet"), inner.span)
+                .with_note(
+                    "how the game keeps Null in an array (appending, searching, filtering)                      waits on the in-game check (`verify/nulls.ow`)",
+                )
+                .with_help("keep the players in a `[Player]` and leave out the ones there are none of");
+            return Type::ERROR;
+        }
+        t.array()
     }
 
     /// `None`: Null, an option of whatever is expected.
@@ -147,6 +180,15 @@ impl Lowerer<'_> {
         if t.is_error() {
             return None;
         }
+        if t.option() == Some(Opt::Any) {
+            self.err(
+                "E0493",
+                format!("{what} of an option whose type is not known"),
+                self.span_of(e),
+            )
+            .with_help("declare what it holds, e.g. `let x: Option<Player> = None;`");
+            return None;
+        }
         if let Some(o) = t.option() {
             return Some((v, o));
         }
@@ -189,7 +231,8 @@ impl Lowerer<'_> {
                 } else {
                     self.snapshot(v, Type::of(Base::Option(o)))
                 };
-                if !crate::opt::is_stable_read(&self.b, v) && crate::opt::nondeterministic(&self.b, v)
+                if !crate::opt::is_stable_read(&self.b, v)
+                    && crate::opt::nondeterministic(&self.b, v)
                 {
                     self.err(
                         "E0491",
@@ -228,6 +271,23 @@ impl Lowerer<'_> {
     /// `if let Some(name) = cond { then } else ...`.
     pub(crate) fn if_let(&mut self, name: Ident, cond: AstExpr, then: &Block, els: Option<&Else>) {
         let Some((v, o)) = self.option_of(cond, "`if let Some(..)`") else {
+            // Still checked, for their own mistakes; nothing is emitted.
+            self.push_scope();
+            let null = self.b.null();
+            self.bind_at(name, Binding::Value(null, Type::ERROR), false);
+            self.sub_block(then);
+            self.pop_scope();
+            match els {
+                Some(Else::Block(b)) => {
+                    self.sub_block(b);
+                }
+                Some(Else::If(s)) => {
+                    self.blocks.push(Vec::new());
+                    self.stmt(s);
+                    self.blocks.pop();
+                }
+                None => {}
+            }
             return;
         };
         // The binding lives in `then` only; a copy is made before the test.
@@ -284,6 +344,9 @@ impl Lowerer<'_> {
             .with_help("end it with `return`, `break` or `continue`");
         }
         let Some((v, o)) = self.option_of(init, "`let Some(..)`") else {
+            self.sub_block(els);
+            let null = self.b.null();
+            self.bind_at(name, Binding::Value(null, Type::ERROR), false);
             return;
         };
         let (bound, held) = self.held(name, v, o);

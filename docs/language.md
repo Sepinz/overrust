@@ -78,7 +78,10 @@ target = Some(closest_player_to(position(), Team::Team2));
 ```
 
 `if let` and `let .. else` copy the value first (one action), so the
-name keeps it whatever the body does to the option. Only
+name keeps it whatever the body does to the option. `Some(x)` of a
+value that is Null is `None` (`Some(event_player())` where there is no
+event player). Arrays of options are refused until the game's handling
+of Null elements is measured. Only
 `Option<Player>` is admitted for now (E0490): Null is equal to 0 and to
 False in the game, so `Option<Number>`, `Option<Bool>` and enums could
 not tell a held 0 from `None`; the other types wait on the in-game

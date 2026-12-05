@@ -12,7 +12,11 @@ global nobody: Option<Player> = None;
 global n: Number = 0;
 global ready: Bool = false;
 
-const EXPECTED: Number = 14;
+const EXPECTED: Number = 19;
+
+player aim: Option<Player> = None;
+global sub_seen: Number = 0;
+global aimed: Number = 0;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -32,6 +36,22 @@ fn kind(o: Option<Player>) -> Number {
 
 fn pick(first: Bool) -> Option<Player> {
     if first { target } else { None }
+}
+
+#[subroutine]
+fn note(k: Number) {
+    sub_seen += k;
+}
+
+/// Each player aims at `who`; the rule counts the players that read it back.
+rule "Aim" on each_player(all, all) {
+    wait(0.032);
+    aim = Some(who);
+    if let Some(t) = aim {
+        if t == who {
+            aimed += 1;
+        }
+    }
 }
 
 rule "Setup" {
@@ -99,6 +119,40 @@ rule "Option" {
         }
     }
     check(n == 2, "let-else continues");
+
+    // let-else with `break`.
+    n = 0;
+    loop {
+        let Some(_p) = if n < 3 { target } else { nobody } else {
+            break;
+        };
+        n += 1;
+    }
+    check(n == 3, "let-else breaks");
+
+    // `None` in either branch takes the other's type.
+    let first = if n > 100 { None } else { target };
+    let second = if n < 100 { target } else { None };
+    check(first.unwrap_or(all_players()[1]) == who && second.unwrap_or(all_players()[1]) == who, "None in a branch");
+
+    // Subroutine calls in each arm, in a chain and before a let-else.
+    sub_seen = 0;
+    if let Some(_p) = target {
+        note(1);
+    } else {
+        note(100);
+    }
+    if let Some(_p) = nobody {
+        note(100);
+    } else if let Some(_q) = target {
+        note(10);
+    }
+    note(1000);
+    check(sub_seen == 1011, "subroutines in if let arms");
+    check(kind(target) == 2, "after the subroutines");
+
+    wait(0.25);
+    check(aimed == count_of(all_players()), "if let on a player variable");
 }
 
 rule "Report" {

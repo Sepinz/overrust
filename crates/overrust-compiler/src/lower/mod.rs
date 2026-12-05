@@ -730,7 +730,7 @@ impl<'a> Lowerer<'a> {
 
     pub fn resolve_type(&mut self, t: &overrust_syntax::ast::Type) -> Type {
         match &t.kind {
-            TypeKind::Array(inner) => self.resolve_type(inner).array(),
+            TypeKind::Array(inner) => self.resolve_array(inner),
             TypeKind::Option(inner) => self.resolve_option(inner),
             TypeKind::Named(id) => {
                 let n = self.name(id.sym).to_string();

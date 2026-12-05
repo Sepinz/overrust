@@ -1356,14 +1356,8 @@ impl<'a> Lowerer<'a> {
             }
             (ForBind::Player(p), Some(ItemRef::Player(pi))) => {
                 let (pe, pt) = self.expr(p, Some(Type::PLAYER));
-                if !Type::PLAYER.accepts(pt) {
-                    let s = self.ty_str(pt);
-                    self.err(
-                        "E0419",
-                        format!("player variable `{n}` accessed on a value of type `{s}`"),
-                        self.span_of(p),
-                    );
-                }
+                let ps = self.span_of(p);
+                self.expect_player_base(pt, &n, ps);
                 Some((Some(pe), self.players[pi as usize].idx))
             }
             (ForBind::Global, _) => {

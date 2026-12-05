@@ -134,6 +134,10 @@ impl<'a> Lowerer<'a> {
         if a.is_any() || b.is_any() {
             return Type::ANY;
         }
+        // `None` takes the type of the other branch's option.
+        if a.option() == Some(crate::types::Opt::Any) && b.option().is_some() {
+            return b;
+        }
         if a.accepts(b) {
             return a;
         }
@@ -667,20 +671,14 @@ impl<'a> Lowerer<'a> {
         // A struct-typed player variable of a player.
         if let Some(ItemRef::StructVar(k)) = self.item(&field).copied() {
             let t = self.struct_vars[k as usize].ty;
-            self.expr(base, Some(Type::PLAYER));
+            let (_, bt) = self.expr(base, Some(Type::PLAYER));
+            self.expect_player_base(bt, &fname, span);
             return self.not_scalar(t, span);
         }
         // Player variable on a player expression.
         if let Some(ItemRef::Player(pi)) = self.item(&field).copied() {
             let (b, bt) = self.expr(base, Some(Type::PLAYER));
-            if !(Type::PLAYER.accepts(bt)) {
-                let s = self.ty_str(bt);
-                self.err(
-                    "E0419",
-                    format!("player variable `{fname}` accessed on a value of type `{s}`"),
-                    span,
-                );
-            }
+            self.expect_player_base(bt, &fname, span);
             self.note_item(field.span, ItemRef::Player(pi));
             let p = &self.players[pi as usize];
             let (idx, ty) = (p.idx, p.ty);

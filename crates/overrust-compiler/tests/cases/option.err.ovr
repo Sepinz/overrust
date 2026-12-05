@@ -42,3 +42,31 @@ rule "Else that finishes" {
 rule "Some of a number" {
     n = if Some(1).is_some() { 1 } else { 0 };
 }
+
+rule "Unknown option" {
+    let x = None;
+    if let Some(q) = x {
+        n = 4;
+    }
+}
+
+global list: Array<Option<Player>> = [];
+
+rule "Arguments of Some" {
+    p = Some();
+    p = Some(host_player(), host_player());
+}
+
+rule "Branches" {
+    let a: Option<Player> = Some(host_player());
+    let b = if n > 0 { a } else { host_player() };
+}
+
+struct Zone {
+    radius: Number,
+}
+player zone: Zone = Zone { radius: 1 };
+
+rule "Struct variable of an option" {
+    n = p.zone.radius;
+}
