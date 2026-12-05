@@ -194,6 +194,8 @@ pub struct Expr {
 pub enum TypeKind {
     Named(Ident),
     Array(Box<Type>),
+    /// `Option<T>`: a `T` or nothing (Null in the game).
+    Option(Box<Type>),
 }
 
 #[derive(Clone, Debug)]
@@ -243,6 +245,15 @@ pub enum StmtKind {
         cond: ExprId,
         then: Block,
         els: Option<Else>,
+        /// `if let Some(bind) = cond`: `cond` is an `Option`, and `then`
+        /// runs with its value bound to `bind` when it holds one.
+        bind: Option<Ident>,
+    },
+    /// `let Some(name) = init else { els };`: `els` must not finish.
+    LetElse {
+        name: Ident,
+        init: ExprId,
+        els: Block,
     },
     While {
         cond: ExprId,

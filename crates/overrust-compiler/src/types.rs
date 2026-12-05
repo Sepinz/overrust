@@ -35,6 +35,35 @@ pub enum Base {
     /// A user-defined struct (index into the compiler's struct table). It
     /// has no single runtime value: the compiler keeps one per leaf field.
     Struct(u16),
+    /// `Option<T>`: a `T`, or Null for `None`. Its own base, so that no
+    /// check for a `T` takes it for one.
+    Option(Opt),
+}
+
+/// What an `Option` may hold: types none of whose values is Null in the
+/// game, so that `None` (Null) is never a value. `Any` is the type of a
+/// bare `None`, which fits every option.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Opt {
+    Any,
+    Player,
+}
+
+impl Opt {
+    /// The option of a scalar `t`, if it may be one.
+    pub fn of(t: Type) -> Option<Opt> {
+        match (t.base, t.depth) {
+            (Base::Player, 0) => Some(Opt::Player),
+            _ => None,
+        }
+    }
+    /// The type an option holds.
+    pub fn inner(self) -> Type {
+        match self {
+            Opt::Any => Type::ANY,
+            Opt::Player => Type::PLAYER,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -78,6 +107,13 @@ impl Type {
     }
     pub fn is_error(self) -> bool {
         self.base == Base::Error
+    }
+    /// An `Option<T>` (not an array of them): what it holds.
+    pub fn option(self) -> Option<Opt> {
+        match (self.base, self.depth) {
+            (Base::Option(o), 0) => Some(o),
+            _ => None,
+        }
     }
     pub fn is_any(self) -> bool {
         self.depth == 0 && matches!(self.base, Base::Any | Base::Error)
@@ -131,6 +167,10 @@ impl Type {
         }
         if self.is_any() || actual.is_any() {
             return true;
+        }
+        // `None` fits every option; otherwise an option holds one type.
+        if let (Base::Option(a), Base::Option(b)) = (self.base, actual.base) {
+            return self.depth == actual.depth && (a == b || b == Opt::Any || a == Opt::Any);
         }
         if actual.is_error() || self.is_error() {
             return true;
@@ -200,6 +240,11 @@ impl fmt::Display for TypeDisplay<'_> {
             Base::Enum(i) => f.write_str(&(self.names)(i))?,
             Base::Struct(i) => f.write_str(&(self.names)(i | STRUCT_NAME))?,
             Base::Literal(e) => f.write_str(self.cat.enums[e as usize].name)?,
+            Base::Option(o) => {
+                f.write_str("Option<")?;
+                fmt::Display::fmt(&o.inner().display(self.names, self.cat), f)?;
+                f.write_str(">")?;
+            }
         }
         for _ in 0..self.ty.depth {
             f.write_str("]")?;
@@ -262,5 +307,22 @@ mod tests {
         // `[]` is an empty array of any struct.
         assert!(s.array().accepts(Type::ANY.array()));
         assert!(!s.array().accepts(s));
+    }
+
+    #[test]
+    fn an_option_is_not_what_it_holds() {
+        let o = Type::of(Base::Option(Opt::Player));
+        let none = Type::of(Base::Option(Opt::Any));
+        assert!(o.accepts(o));
+        assert!(o.accepts(none));
+        assert!(!Type::PLAYER.accepts(o));
+        assert!(!o.accepts(Type::PLAYER));
+        assert!(!Type::of(Base::Players).accepts(o));
+        assert!(!Type::NUMBER.accepts(o));
+        // `Any` is untyped: it takes and stands for anything.
+        assert!(Type::ANY.accepts(o));
+        assert!(o.accepts(Type::ANY));
+        assert!(o.array().accepts(none.array()));
+        assert!(!o.array().accepts(Type::PLAYER.array()));
     }
 }

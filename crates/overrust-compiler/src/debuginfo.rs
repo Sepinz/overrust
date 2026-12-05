@@ -346,6 +346,7 @@ fn continues(ast: &Ast) -> Vec<Span> {
             StmtKind::While { body, .. }
             | StmtKind::For { body, .. }
             | StmtKind::Loop { body }
+            | StmtKind::LetElse { els: body, .. }
             | StmtKind::Block(body) => block(body, out),
             StmtKind::Match { arms, .. } => {
                 for a in arms {

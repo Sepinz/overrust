@@ -24,7 +24,13 @@ pub fn stmt_exprs(ast: &Ast, s: &overrust_syntax::ast::Stmt, out: &mut Vec<AstEx
             expr_tree(ast, *value, out);
         }
         StmtKind::Expr(e) => expr_tree(ast, *e, out),
-        StmtKind::If { cond, then, els } => {
+        StmtKind::LetElse { init, els, .. } => {
+            expr_tree(ast, *init, out);
+            block_exprs(ast, els, out);
+        }
+        StmtKind::If {
+            cond, then, els, ..
+        } => {
             expr_tree(ast, *cond, out);
             block_exprs(ast, then, out);
             match els {
@@ -463,6 +469,7 @@ pub fn collect_stmts<'b>(b: &'b Block, out: &mut Vec<&'b overrust_syntax::ast::S
             StmtKind::While { body, .. }
             | StmtKind::For { body, .. }
             | StmtKind::Loop { body }
+            | StmtKind::LetElse { els: body, .. }
             | StmtKind::Block(body) => collect_stmts(body, out),
             StmtKind::Match { arms, .. } => {
                 for a in arms {

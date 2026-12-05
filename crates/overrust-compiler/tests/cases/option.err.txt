@@ -1,0 +1,284 @@
+error[E0490]: `Option<Number>` cannot tell `Some` of 0 or `false` from `None`
+ --> option.err.ovr:7:22
+  |
+7 | global count: Option<Number> = None;
+  |                      ^^^^^^
+  |
+  = note: in the game Null is equal to 0 and to False, so `None` would be a value
+  = help: keep a separate `Bool` that says whether there is one, or a value the program never uses (such as -1)
+
+error[E0490]: `Option<Bool>` cannot tell `Some` of 0 or `false` from `None`
+ --> option.err.ovr:8:21
+  |
+8 | global flag: Option<Bool> = None;
+  |                     ^^^^
+  |
+  = note: in the game Null is equal to 0 and to False, so `None` would be a value
+  = help: keep a separate `Bool` that says whether there is one, or a value the program never uses (such as -1)
+
+error[E0490]: `Option<Vector>` is not supported yet
+  --> option.err.ovr:10:21
+   |
+10 | global spot: Option<Vector> = None;
+   |                     ^^^^^^
+   |
+   = note: it waits on the in-game check of which of its values read as Null (`verify/nulls.ow`)
+   = help: use `Option<Player>`, or keep a separate `Bool` that says whether there is one
+
+error[E0490]: `Option<[Player]>` is not supported
+  --> option.err.ovr:12:21
+   |
+12 | global many: Option<Array<Player>> = None;
+   |                     ^^^^^^^^^^^^^
+   |
+   = note: an array is not one value that can be Null
+   = help: use an empty array for none
+
+error[E0490]: `Option<Option<Player>>` cannot tell `Some(None)` from `None`
+  --> option.err.ovr:13:22
+   |
+13 | global twice: Option<Option<Player>> = None;
+   |                      ^^^^^^^^^^^^^^
+   |
+   = note: both are Null in the game
+   = help: use one `Option`
+
+error[E0490]: `[Option<Player>]` is not supported yet
+  --> option.err.ovr:53:20
+   |
+53 | global list: Array<Option<Player>> = [];
+   |                    ^^^^^^^^^^^^^^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering)                      waits on the in-game check (`verify/nulls.ow`)
+   = help: keep the players in a `[Player]` and leave out the ones there are none of
+
+error[E0451]: mismatched types for argument `player` of `kill`: expected `Player or [Player]`, found `Option<Player>`
+  --> option.err.ovr:16:10
+   |
+16 |     kill(p, null);
+   |          ^
+   |
+   = help: an `Option` may hold nothing: take its value with `if let Some(x) = ...`, `let Some(x) = ... else { return; };` or `.unwrap_or(default)`
+
+error[E0313]: mismatched types: expected `Player`, found `Option<Player>`
+  --> option.err.ovr:17:21
+   |
+17 |     let q: Player = p;
+   |                     ^
+   |
+   = help: an `Option` may hold nothing: take its value with `if let Some(x) = ...`, `let Some(x) = ... else { return; };` or `.unwrap_or(default)`
+
+error[E0416]: cannot compare `Option<Player>` with `Player`
+  --> option.err.ovr:18:8
+   |
+18 |     if p == host_player() {
+   |        ^^^^^^^^^^^^^^^^^^
+
+warning[W0108]: unused variable `q`
+  --> option.err.ovr:17:9
+   |
+17 |     let q: Player = p;
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_q` if that is deliberate
+
+error[E0491]: `if let Some(..)` needs an `Option`, found `Number`
+  --> option.err.ovr:24:22
+   |
+24 |     if let Some(x) = n {
+   |                      ^
+   |
+   = help: declare it as `Option<T>`, and write `Some(x)` or `None` for its values
+
+error[E0491]: `let Some(..)` needs an `Option`, found `Player`
+  --> option.err.ovr:27:19
+   |
+27 |     let Some(y) = host_player() else {
+   |                   ^^^^^^^^^^^^^
+   |
+   = help: declare it as `Option<T>`, and write `Some(x)` or `None` for its values
+
+error[E0491]: `is_some` needs an `Option`, found `Number`
+  --> option.err.ovr:30:8
+   |
+30 |     if n.is_some() {
+   |        ^
+   |
+   = help: declare it as `Option<T>`, and write `Some(x)` or `None` for its values
+
+warning[W0108]: unused variable `y`
+  --> option.err.ovr:27:14
+   |
+27 |     let Some(y) = host_player() else {
+   |              ^
+   |
+   = help: it is never read; remove it, or name it `_y` if that is deliberate
+
+error[E0492]: the `else` of `let Some(..) = .. else` must not finish
+  --> option.err.ovr:36:26
+   |
+36 |     let Some(z) = p else {
+   |                          ^
+   |
+   = note: after it, the name is bound only when there was a value
+   = help: end it with `return`, `break` or `continue`
+
+error[E0490]: `Option<Number>` cannot tell `Some` of 0 or `false` from `None`
+  --> option.err.ovr:43:17
+   |
+43 |     n = if Some(1).is_some() { 1 } else { 0 };
+   |                 ^
+   |
+   = note: in the game Null is equal to 0 and to False, so `None` would be a value
+   = help: keep a separate `Bool` that says whether there is one, or a value the program never uses (such as -1)
+
+error[E0493]: `if let Some(..)` of an option whose type is not known
+  --> option.err.ovr:48:22
+   |
+48 |     if let Some(q) = x {
+   |                      ^
+   |
+   = help: declare what it holds, e.g. `let x: Option<Player> = None;`
+
+warning[W0108]: unused variable `q`
+  --> option.err.ovr:48:17
+   |
+48 |     if let Some(q) = x {
+   |                 ^
+   |
+   = help: it is never read; remove it, or name it `_q` if that is deliberate
+
+error[E0442]: `Some` takes one argument
+  --> option.err.ovr:56:9
+   |
+56 |     p = Some();
+   |         ^^^^^^
+   |
+   = help: e.g. `Some(event_player())`
+
+error[E0442]: `Some` takes one argument
+  --> option.err.ovr:57:9
+   |
+57 |     p = Some(host_player(), host_player());
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: e.g. `Some(event_player())`
+
+error[E0405]: branches have incompatible types `Option<Player>` and `Player`
+  --> option.err.ovr:62:35
+   |
+62 |     let b = if n > 0 { a } else { host_player() };
+   |                                   ^^^^^^^^^^^^^
+
+warning[W0108]: unused variable `b`
+  --> option.err.ovr:62:9
+   |
+62 |     let b = if n > 0 { a } else { host_player() };
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_b` if that is deliberate
+
+error[E0419]: player variable `zone` accessed on a value of type `Option<Player>`
+  --> option.err.ovr:71:9
+   |
+71 |     n = p.zone.radius;
+   |         ^^^^^^
+   |
+   = help: an `Option` may hold nothing: take its value with `if let Some(x) = ...`, `let Some(x) = ... else { return; };` or `.unwrap_or(default)`
+
+error[E0490]: `[Option<Player>]` is not supported yet
+  --> option.err.ovr:75:14
+   |
+75 |     let a = [Some(host_player()), None];
+   |              ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: keep the players in a `[Player]` and leave out the ones there are none of
+
+error[E0490]: `[Option<Any>]` is not supported yet
+  --> option.err.ovr:76:40
+   |
+76 |     let ps: [Player] = [host_player(), None];
+   |                                        ^^^^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: keep the players in a `[Player]` and leave out the ones there are none of
+
+warning[W0108]: unused variable `a`
+  --> option.err.ovr:75:9
+   |
+75 |     let a = [Some(host_player()), None];
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_a` if that is deliberate
+
+warning[W0108]: unused variable `ps`
+  --> option.err.ovr:76:9
+   |
+76 |     let ps: [Player] = [host_player(), None];
+   |         ^^
+   |
+   = help: it is never read; remove it, or name it `_ps` if that is deliberate
+
+error[E0419]: player variable assigned on a value of type `Option<Player>`
+  --> option.err.ovr:82:5
+   |
+82 |     p.score = 1;
+   |     ^
+   |
+   = help: an `Option` may hold nothing: take its value with `if let Some(x) = ...`, `let Some(x) = ... else { return; };` or `.unwrap_or(default)`
+
+error[E0490]: argument `value` of `append_to_array` cannot be an `Option<Any>` yet
+  --> option.err.ovr:88:24
+   |
+88 |     crowd = crowd.with(None);
+   |                        ^^^^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+
+error[E0490]: argument `value` of `append_to_array` cannot be an `Option<Player>` yet
+  --> option.err.ovr:89:24
+   |
+89 |     crowd = crowd.with(p);
+   |                        ^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+
+error[E0490]: argument `value` of `append_to_array` cannot be an `Option<Player>` yet
+  --> option.err.ovr:90:36
+   |
+90 |     crowd = append_to_array(crowd, Some(host_player()));
+   |                                    ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+
+error[E0490]: argument `value` of `remove_from_array` cannot be an `Option<Player>` yet
+  --> option.err.ovr:91:27
+   |
+91 |     crowd = crowd.without(p);
+   |                           ^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+
+error[E0490]: argument `value` of `array_contains` cannot be an `Option<Player>` yet
+  --> option.err.ovr:92:23
+   |
+92 |     if crowd.contains(p) {
+   |                       ^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+
+error[E0490]: argument `value` of `index_of_array_value` cannot be an `Option<Player>` yet
+  --> option.err.ovr:93:28
+   |
+93 |         n = crowd.index_of(p);
+   |                            ^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+

@@ -499,6 +499,7 @@ impl<'a> Printer<'a> {
         match &t.kind {
             TypeKind::Named(id) => self.name(*id).to_string(),
             TypeKind::Array(inner) => format!("[{}]", self.ty(inner)),
+            TypeKind::Option(inner) => format!("Option<{}>", self.ty(inner)),
         }
     }
 
@@ -557,6 +558,7 @@ impl<'a> Printer<'a> {
             StmtKind::While { body, .. }
             | StmtKind::For { body, .. }
             | StmtKind::Loop { body }
+            | StmtKind::LetElse { els: body, .. }
             | StmtKind::Block(body) => out.push(body.span),
             StmtKind::Match { scrutinee, .. } => {
                 out.push(Span::new(self.ast.expr(*scrutinee).span.hi, s.span.hi));
@@ -609,6 +611,12 @@ impl<'a> Printer<'a> {
                 }
                 c.push(text(";"));
                 group(concat(c))
+            }
+            StmtKind::LetElse { name, init, els } => {
+                let head = text(format!("let Some({}) = ", self.name(*name)));
+                let e = self.expr(*init);
+                let b = self.block(els);
+                concat(vec![head, e, text(" else "), b, text(";")])
             }
             StmtKind::Assign { op, target, value } => {
                 concat(vec![self.assign(*op, *target, *value), text(";")])
@@ -709,12 +717,22 @@ impl<'a> Printer<'a> {
     }
 
     fn if_doc(&mut self, s: &Stmt) -> Doc {
-        let StmtKind::If { cond, then, els } = &s.kind else {
+        let StmtKind::If {
+            cond,
+            then,
+            els,
+            bind,
+        } = &s.kind
+        else {
             return self.stmt(s);
         };
-        let c = self.expr(*cond);
-        let t = self.block(then);
-        let mut v = vec![text("if "), c, text(" "), t];
+        let mut v = vec![text("if ")];
+        if let Some(b) = bind {
+            v.push(text(format!("let Some({}) = ", self.name(*b))));
+        }
+        v.push(self.expr(*cond));
+        v.push(text(" "));
+        v.push(self.block(then));
         match els {
             Some(Else::Block(b)) => {
                 v.push(text(" else "));

@@ -156,6 +156,8 @@ impl<'a> Lowerer<'a> {
         match &t.kind {
             TypeKind::Named(id) => matches!(self.item(id), Some(ItemRef::Struct(_))),
             TypeKind::Array(inner) => self.names_struct(inner),
+            // An option of a struct is refused (E0490).
+            TypeKind::Option(_) => false,
         }
     }
 
@@ -494,6 +496,10 @@ impl<'a> Lowerer<'a> {
     fn quiet_type(&self, t: &overrust_syntax::ast::Type, self_ty: Option<u16>) -> Option<Type> {
         match &t.kind {
             TypeKind::Array(inner) => self.quiet_type(inner, self_ty).map(Type::array),
+            TypeKind::Option(inner) => {
+                let o = crate::types::Opt::of(self.quiet_type(inner, self_ty)?)?;
+                Some(Type::of(Base::Option(o)))
+            }
             TypeKind::Named(id) => {
                 let n = self.name(id.sym);
                 if let Some(t) = builtin_type(n) {
@@ -800,15 +806,8 @@ impl<'a> Lowerer<'a> {
                 {
                     self.note_item(field.span, ItemRef::StructVar(k));
                     let (p, pt) = self.expr(*base, Some(Type::PLAYER));
-                    if !Type::PLAYER.accepts(pt) {
-                        let s = self.ty_str(pt);
-                        let n = self.name(field.sym).to_string();
-                        self.err(
-                            "E0419",
-                            format!("player variable `{n}` accessed on a value of type `{s}`"),
-                            span,
-                        );
-                    }
+                    let n = self.name(field.sym).to_string();
+                    self.expect_player_base(pt, &n, span);
                     return Some(self.struct_var_leaves(k, Some(p)));
                 }
                 let (bt, leaves) = self.agg(*base, None)?;
@@ -1365,7 +1364,9 @@ impl<'a> Lowerer<'a> {
                     && self.peek_struct(*base).is_none()
                 {
                     self.note_item(field.span, ItemRef::StructVar(k));
-                    let (p, _) = self.expr(*base, Some(Type::PLAYER));
+                    let (p, pt) = self.expr(*base, Some(Type::PLAYER));
+                    let fname = self.name(field.sym).to_string();
+                    self.expect_player_base(pt, &fname, self.span_of(*base));
                     let (ty, leaves) = self.struct_var_leaves(k, Some(p));
                     return all(Some((ty, places_of(leaves))));
                 }

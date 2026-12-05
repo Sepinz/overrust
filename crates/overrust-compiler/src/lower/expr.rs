@@ -99,7 +99,7 @@ impl<'a> Lowerer<'a> {
             }
             ExprKind::Field { base, field } => self.field(*base, *field, e.span),
             ExprKind::Call { callee, args } => self
-                .call_expr(*callee, args, e.span, false)
+                .call_expr(*callee, args, e.span, false, expected)
                 .unwrap_or((self.b.null(), Type::ERROR)),
             ExprKind::MethodCall { recv, method, args } => self
                 .method_call(*recv, *method, args, e.span, false)
@@ -133,6 +133,10 @@ impl<'a> Lowerer<'a> {
         }
         if a.is_any() || b.is_any() {
             return Type::ANY;
+        }
+        // `None` takes the type of the other branch's option.
+        if a.option() == Some(crate::types::Opt::Any) && b.option().is_some() {
+            return b;
         }
         if a.accepts(b) {
             return a;
@@ -229,6 +233,11 @@ impl<'a> Lowerer<'a> {
                 self.check_extension(eid, v, ident.span);
                 return (self.b.literal(eid, v), Type::of(Base::Literal(e)));
             }
+        }
+        // After the enum variants: `HudReevaluation::None` may be written
+        // `None` where one is expected.
+        if n == "None" {
+            return self.none_value(expected);
         }
         // A parameterless catalog value: `event_player`, `true`.
         if let Some(vid) = self.cat.value_by_ident(&n) {
@@ -435,6 +444,25 @@ impl<'a> Lowerer<'a> {
                 Some(prev) if t.accepts(prev) => t,
                 Some(_) => Type::ANY,
             });
+        }
+        // An option among the elements: arrays of options are refused, and
+        // one mixed with players must not make an `[Any]` a `[Player]`
+        // accepts.
+        if let Some(i) = done.iter().position(|d| d.1.option().is_some()) {
+            let s = self.ty_str(done[i].1);
+            self.err(
+                "E0490",
+                format!("`[{s}]` is not supported yet"),
+                self.span_of(elems[i]),
+            )
+            .with_note(
+                "how the game keeps Null in an array (appending, searching, filtering) \
+                 waits on the in-game check (`verify/nulls.ow`)",
+            )
+            .with_help("keep the players in a `[Player]` and leave out the ones there are none of");
+            let args: Vec<ExprId> = done.into_iter().map(|d| d.0).collect();
+            let v = self.sp.array;
+            return (self.b.value(v, &args), Type::ERROR);
         }
         let args: Vec<ExprId> = done.into_iter().map(|d| d.0).collect();
         if args.len() > 1000 {
@@ -662,20 +690,14 @@ impl<'a> Lowerer<'a> {
         // A struct-typed player variable of a player.
         if let Some(ItemRef::StructVar(k)) = self.item(&field).copied() {
             let t = self.struct_vars[k as usize].ty;
-            self.expr(base, Some(Type::PLAYER));
+            let (_, bt) = self.expr(base, Some(Type::PLAYER));
+            self.expect_player_base(bt, &fname, span);
             return self.not_scalar(t, span);
         }
         // Player variable on a player expression.
         if let Some(ItemRef::Player(pi)) = self.item(&field).copied() {
             let (b, bt) = self.expr(base, Some(Type::PLAYER));
-            if !(Type::PLAYER.accepts(bt)) {
-                let s = self.ty_str(bt);
-                self.err(
-                    "E0419",
-                    format!("player variable `{fname}` accessed on a value of type `{s}`"),
-                    span,
-                );
-            }
+            self.expect_player_base(bt, &fname, span);
             self.note_item(field.span, ItemRef::Player(pi));
             let p = &self.players[pi as usize];
             let (idx, ty) = (p.idx, p.ty);

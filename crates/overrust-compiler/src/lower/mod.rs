@@ -11,6 +11,7 @@ pub(crate) mod call;
 mod cont;
 mod effects;
 mod expr;
+mod option;
 mod order;
 mod scan;
 pub(crate) mod spill;
@@ -729,7 +730,8 @@ impl<'a> Lowerer<'a> {
 
     pub fn resolve_type(&mut self, t: &overrust_syntax::ast::Type) -> Type {
         match &t.kind {
-            TypeKind::Array(inner) => self.resolve_type(inner).array(),
+            TypeKind::Array(inner) => self.resolve_array(inner),
+            TypeKind::Option(inner) => self.resolve_option(inner),
             TypeKind::Named(id) => {
                 let n = self.name(id.sym).to_string();
                 if let Some(t) = builtin_type(&n) {
@@ -2052,7 +2054,13 @@ impl<'a> Lowerer<'a> {
                 self.scan_calls_expr(*value, out, seen);
             }
             K::Expr(e) => self.scan_calls_expr(*e, out, seen),
-            K::If { cond, then, els } => {
+            K::LetElse { init, els, .. } => {
+                self.scan_calls_expr(*init, out, seen);
+                self.scan_calls_block(els, out, seen);
+            }
+            K::If {
+                cond, then, els, ..
+            } => {
                 self.scan_calls_expr(*cond, out, seen);
                 self.scan_calls_block(then, out, seen);
                 match els {
@@ -2555,11 +2563,14 @@ impl<'a> Lowerer<'a> {
             return true;
         }
         let (es, as_) = (self.ty_str(expected), self.ty_str(actual));
-        self.err(
+        let d = self.err(
             "E0313",
             format!("mismatched types: expected `{es}`, found `{as_}`"),
             span,
         );
+        if let Some(h) = option::unwrap_help(expected, actual) {
+            d.help.push(h.into());
+        }
         false
     }
 }

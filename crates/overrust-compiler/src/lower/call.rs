@@ -75,6 +75,7 @@ impl<'a> Lowerer<'a> {
         args: &[Arg],
         span: Span,
         stmt: bool,
+        expected: Option<Type>,
     ) -> Option<(ExprId, Type)> {
         if let ExprKind::Path(segs) = &self.ast.expr(callee).kind
             && let Some(fi) = self.path_fn(segs)
@@ -89,6 +90,13 @@ impl<'a> Lowerer<'a> {
             self.note_item(name.span, ItemRef::Fn(fi));
             let v = self.user_call_val(fi as usize, None, args, span, stmt)?;
             return Some(self.scalar(v, span));
+        }
+        if let ExprKind::Name(name) = self.ast.expr(callee).kind
+            && self.name(name.sym) == "Some"
+            && self.lookup(name.sym).is_none()
+            && self.item(&name).is_none()
+        {
+            return Some(self.some_value(args, span, expected));
         }
         self.call_expr_other(callee, args, span, stmt)
     }
@@ -339,6 +347,10 @@ impl<'a> Lowerer<'a> {
             return Some(self.scalar(v, span));
         }
         let m = self.name(method.sym).to_string();
+        if matches!(m.as_str(), "is_some" | "is_none" | "unwrap_or") && self.item(&method).is_none()
+        {
+            return Some(self.option_method(recv, &m, args, span));
+        }
         // Array mutation methods (statements on a place).
         if stmt && matches!(m.as_str(), "push" | "remove" | "remove_at") {
             self.array_mutation(recv, &m, args, span);
@@ -884,6 +896,30 @@ impl<'a> Lowerer<'a> {
             );
             return;
         }
+        // An option where an array function takes any value: appending
+        // one, or searching for one, would put or look for Null in the
+        // array, which waits on the in-game check, as arrays of options do.
+        if expected.is_any()
+            && actual.option().is_some()
+            && f.params.iter().any(|q| Type::from_catalog(q.ty).depth > 0)
+        {
+            let p = &f.params[idx];
+            let as_ = self.ty_str(actual);
+            self.err(
+                "E0490",
+                format!(
+                    "argument `{}` of `{}` cannot be an `{as_}` yet",
+                    p.name, f.ident
+                ),
+                span,
+            )
+            .with_note(
+                "how the game keeps Null in an array (appending, searching, filtering) \
+                 waits on the in-game check (`verify/nulls.ow`)",
+            )
+            .with_help("take the player out first with `if let Some(x) = ...` and pass `x`");
+            return;
+        }
         // The Workshop uses a player's position wherever a vector is
         // expected (its own defaults put `Event Player` in vector slots).
         if expected.accepts(actual) || (expected == Type::VECTOR && actual == Type::PLAYER) {
@@ -917,7 +953,7 @@ impl<'a> Lowerer<'a> {
                     en.variants.first().map(|v| v.ident).unwrap_or("Variant")
                 ))
             }
-            _ => None,
+            _ => super::option::unwrap_help(expected, actual).map(str::to_string),
         };
         let d = self.err("E0451", msg, span);
         if let Some(h) = hint {
@@ -1621,7 +1657,10 @@ impl<'a> Lowerer<'a> {
             return Val::S(e, t);
         }
         use overrust_syntax::ast::{Else, StmtKind};
-        let StmtKind::If { cond, then, els } = &s.kind else {
+        let StmtKind::If {
+            cond, then, els, ..
+        } = &s.kind
+        else {
             unreachable!("value ifs")
         };
         let single = |b: &overrust_syntax::ast::Block| match &b.stmts[0].kind {
@@ -1672,7 +1711,7 @@ fn returns(s: &overrust_syntax::ast::Stmt) -> bool {
             block(body)
         }
         StmtKind::Match { arms, .. } => arms.iter().any(|a| block(&a.body)),
-        StmtKind::Block(b) => block(b),
+        StmtKind::Block(b) | StmtKind::LetElse { els: b, .. } => block(b),
         _ => false,
     }
 }
@@ -1804,7 +1843,12 @@ pub(crate) fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
     use overrust_syntax::ast::{Else, StmtKind};
     let single = |b: &overrust_syntax::ast::Block| matches!(b.stmts.as_slice(), [x] if matches!(x.kind, StmtKind::Expr(_)));
     match &s.kind {
-        StmtKind::If { then, els, .. } => {
+        StmtKind::If {
+            then,
+            els,
+            bind: None,
+            ..
+        } => {
             single(then)
                 && match els {
                     Some(Else::Block(b)) => single(b),
@@ -1828,7 +1872,10 @@ impl Lowerer<'_> {
             StmtKind::Expr(e) => e,
             _ => unreachable!("checked by is_value_if"),
         };
-        let StmtKind::If { cond, then, els } = &s.kind else {
+        let StmtKind::If {
+            cond, then, els, ..
+        } = &s.kind
+        else {
             unreachable!("checked by is_value_if")
         };
         let (c, ct) = self.expr(*cond, Some(Type::BOOL));

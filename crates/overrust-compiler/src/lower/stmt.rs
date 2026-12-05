@@ -175,10 +175,25 @@ impl<'a> Lowerer<'a> {
             }
             StmtKind::Assign { op, target, value } => self.assign(*op, *target, *value, s.span),
             StmtKind::Expr(e) => self.expr_stmt(*e),
-            StmtKind::If { cond, then, els } => {
+            StmtKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+            } => {
                 self.if_stmt(*cond, then, els.as_ref());
                 self.returns_on_every_path(s);
             }
+            StmtKind::If {
+                cond,
+                then,
+                els,
+                bind: Some(name),
+            } => {
+                self.if_let(*name, *cond, then, els.as_ref());
+                self.returns_on_every_path(s);
+            }
+            StmtKind::LetElse { name, init, els } => self.let_else(*name, *init, els, s.span),
             StmtKind::While { cond, body } => {
                 self.begin_loop();
                 let c = self.loop_cond(*cond);
@@ -501,9 +516,10 @@ impl<'a> Lowerer<'a> {
                         None => {}
                     }
                 }
-                StmtKind::While { body, .. } | StmtKind::Loop { body } | StmtKind::Block(body) => {
-                    scan(ast, body, out)
-                }
+                StmtKind::While { body, .. }
+                | StmtKind::Loop { body }
+                | StmtKind::LetElse { els: body, .. }
+                | StmtKind::Block(body) => scan(ast, body, out),
                 StmtKind::For { var, body, .. } => {
                     out.insert(var.sym, ());
                     scan(ast, body, out)
@@ -623,11 +639,14 @@ impl<'a> Lowerer<'a> {
                 let (pl, pt) = self.expr(*base, Some(Type::of(Base::Players)));
                 if !Type::of(Base::Players).accepts(pt) {
                     let s = self.ty_str(pt);
-                    self.err(
+                    let d = self.err(
                         "E0419",
                         format!("player variable assigned on a value of type `{s}`"),
                         self.span_of(*base),
                     );
+                    if let Some(h) = super::option::unwrap_help(Type::of(Base::Players), pt) {
+                        d.help.push(h.into());
+                    }
                 }
                 let (idx, ty) = (self.players[p as usize].idx, self.players[p as usize].ty);
                 Some(Place {
@@ -1102,7 +1121,7 @@ impl<'a> Lowerer<'a> {
         let span = self.span_of(e);
         match &self.ast.expr(e).kind {
             ExprKind::Call { callee, args } => {
-                if let Some((_, t)) = self.call_expr(*callee, args, span, true)
+                if let Some((_, t)) = self.call_expr(*callee, args, span, true, None)
                     && t != Type::VOID
                     && !t.is_error()
                 {
@@ -1149,12 +1168,19 @@ impl<'a> Lowerer<'a> {
                     cur = None;
                 }
                 Else::If(s) => {
-                    let StmtKind::If { cond, then, els } = &s.kind else {
+                    let StmtKind::If {
+                        cond,
+                        then,
+                        els,
+                        bind,
+                    } = &s.kind
+                    else {
                         unreachable!()
                     };
                     // A condition that calls a subroutine runs its call
-                    // first: only in the `else` branch.
-                    if self.calls_sub(*cond) {
+                    // first: only in the `else` branch. So does the test
+                    // of an `else if let`, after its copy.
+                    if bind.is_some() || self.calls_sub(*cond) {
                         self.blocks.push(Vec::new());
                         self.push_scope();
                         self.stmt(s);
@@ -1333,14 +1359,8 @@ impl<'a> Lowerer<'a> {
             }
             (ForBind::Player(p), Some(ItemRef::Player(pi))) => {
                 let (pe, pt) = self.expr(p, Some(Type::PLAYER));
-                if !Type::PLAYER.accepts(pt) {
-                    let s = self.ty_str(pt);
-                    self.err(
-                        "E0419",
-                        format!("player variable `{n}` accessed on a value of type `{s}`"),
-                        self.span_of(p),
-                    );
-                }
+                let ps = self.span_of(p);
+                self.expect_player_base(pt, &n, ps);
                 Some((Some(pe), self.players[pi as usize].idx))
             }
             (ForBind::Global, _) => {

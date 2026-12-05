@@ -362,7 +362,9 @@ fn reads_in_stmt(
     use overrust_syntax::ast::{Else, StmtKind};
     match &s.kind {
         StmtKind::Expr(e) | StmtKind::Return(Some(e)) => reads_of(ast, *e, sym),
-        StmtKind::If { cond, then, els } => {
+        StmtKind::If {
+            cond, then, els, ..
+        } => {
             reads_of(ast, *cond, sym)
                 + reads_in_block(ast, then, sym)
                 + match els {
