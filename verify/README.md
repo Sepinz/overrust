@@ -18,6 +18,7 @@ know anything about the Workshop.
 | `packed.ow` | Packed struct checks P1 to P7, from `packed.ovr` (Phase II, A5): the code `#[packed]` structs compile to, with each struct variable one array variable: a global's initialiser, an unwritten global as zeros, whole copies, `==` field by field, a local across a wait, nested and vector fields, and the host's player variables. Start it and read the seven rows after about 5 seconds; see [Packed struct checks](#packed-struct-checks-packedow). `packed-observed.txt` holds what the game showed; empty until the first run. |
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
 | `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
+| `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
 | `locale/` | Locale probes (Phase II C1): every catalog element, one per rule, in seven pastes for one mode, to copy back out in each text language. Steps in [`locale/README.md`](locale/README.md). |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`, and `find`, `min_by` and `max_by` on them and on plain arrays). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
@@ -547,6 +548,29 @@ vector (stand-ins); none of that is relied on. Not read here: the length
 limit of a Custom String (check A15 passed at 128 characters) and the
 layout `debug()` gives its text, which only looks different. `tests/render_paste.rs` checks that the paste is the
 compiled source.
+
+## Null readings (`nulls.ow`)
+
+Not a pass/fail mode. `Option<T>` (B2 in `docs/design/phase2.md`) is
+the value or Null, so it is sound only for types none of whose values
+the game's `==` calls equal to Null; numbers and booleans are out
+already (check Q4: a never-set variable equals 0 and False). Start the
+paste and wait about 4 seconds: U1 to U7 appear on the left and U8 to
+U13 on the right; after 2 more seconds U14 appears on the left. Each row
+says what it compares and shows the results between `<` and `>`. Take
+screenshots that show every row.
+
+| Rows | Show | Decides |
+|---|---|---|
+| U1, U2 | the host and a dummy bot, `== Null` and `== 0` | whether `Option<Player>` can hold a player |
+| U3 to U7 | the ids of an effect, a HUD text, a damage and a healing modification, a damage and a heal over time, and a health pool, `== Null` and `== 0`, and two ids as text | whether `Option` can hold each handle type |
+| U8 | how many heroes of `All Heroes` equal Null, and 0, of how many | `Option<Hero>` |
+| U9 to U13 | the three teams, three buttons, three colours, `vector(0,0,0)` and `vector(1,0,0)`, the map and the mode, an empty and a non-empty text, `== Null` | `Option` of each |
+| U14 | the bot after it left and the effect after it was destroyed: `== Null`, `== 0`, `Entity Exists` | what `Some(p)` reads as once `p` has left |
+
+The simulator predicts `<False>` for everything but U14's bot (Null
+after it leaves) and its non-existent effect; none of that is relied
+on. `tests/nulls_paste.rs` checks that the paste is the compiled source.
 
 ## Call checks (`calls.ow`)
 
