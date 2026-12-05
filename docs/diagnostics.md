@@ -147,6 +147,9 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0483 | pattern of type `…` cannot match `…` |
 | E0488 | a `match` expression on a random value in a condition or closure, where it cannot be stored first: each arm would draw its own value |
 | E0489 | a `match` used as a value has no `_` arm |
+| E0490 | `Option<…>` cannot hold this type: numbers, booleans, enums and `Any` (Null is equal to 0 and False in the game), arrays, structs and options; other types wait on the in-game Null readings |
+| E0491 | `if let Some(..)`, `let Some(..)`, `is_some`, `is_none` or `unwrap_or` needs an `Option`; or `unwrap_or` of a value that changes each time it is read |
+| E0492 | the `else` of `let Some(..) = .. else` can finish (it must `return`, `break` or `continue`) |
 
 ## Program limits and modules
 

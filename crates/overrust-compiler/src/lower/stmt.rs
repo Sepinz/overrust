@@ -175,10 +175,25 @@ impl<'a> Lowerer<'a> {
             }
             StmtKind::Assign { op, target, value } => self.assign(*op, *target, *value, s.span),
             StmtKind::Expr(e) => self.expr_stmt(*e),
-            StmtKind::If { cond, then, els } => {
+            StmtKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+            } => {
                 self.if_stmt(*cond, then, els.as_ref());
                 self.returns_on_every_path(s);
             }
+            StmtKind::If {
+                cond,
+                then,
+                els,
+                bind: Some(name),
+            } => {
+                self.if_let(*name, *cond, then, els.as_ref());
+                self.returns_on_every_path(s);
+            }
+            StmtKind::LetElse { name, init, els } => self.let_else(*name, *init, els, s.span),
             StmtKind::While { cond, body } => {
                 self.begin_loop();
                 let c = self.loop_cond(*cond);
@@ -501,9 +516,10 @@ impl<'a> Lowerer<'a> {
                         None => {}
                     }
                 }
-                StmtKind::While { body, .. } | StmtKind::Loop { body } | StmtKind::Block(body) => {
-                    scan(ast, body, out)
-                }
+                StmtKind::While { body, .. }
+                | StmtKind::Loop { body }
+                | StmtKind::LetElse { els: body, .. }
+                | StmtKind::Block(body) => scan(ast, body, out),
                 StmtKind::For { var, body, .. } => {
                     out.insert(var.sym, ());
                     scan(ast, body, out)
@@ -1149,12 +1165,19 @@ impl<'a> Lowerer<'a> {
                     cur = None;
                 }
                 Else::If(s) => {
-                    let StmtKind::If { cond, then, els } = &s.kind else {
+                    let StmtKind::If {
+                        cond,
+                        then,
+                        els,
+                        bind,
+                    } = &s.kind
+                    else {
                         unreachable!()
                     };
                     // A condition that calls a subroutine runs its call
-                    // first: only in the `else` branch.
-                    if self.calls_sub(*cond) {
+                    // first: only in the `else` branch. So does the test
+                    // of an `else if let`, after its copy.
+                    if bind.is_some() || self.calls_sub(*cond) {
                         self.blocks.push(Vec::new());
                         self.push_scope();
                         self.stmt(s);

@@ -156,6 +156,8 @@ impl<'a> Lowerer<'a> {
         match &t.kind {
             TypeKind::Named(id) => matches!(self.item(id), Some(ItemRef::Struct(_))),
             TypeKind::Array(inner) => self.names_struct(inner),
+            // An option of a struct is refused (E0490).
+            TypeKind::Option(_) => false,
         }
     }
 
@@ -494,6 +496,10 @@ impl<'a> Lowerer<'a> {
     fn quiet_type(&self, t: &overrust_syntax::ast::Type, self_ty: Option<u16>) -> Option<Type> {
         match &t.kind {
             TypeKind::Array(inner) => self.quiet_type(inner, self_ty).map(Type::array),
+            TypeKind::Option(inner) => {
+                let o = crate::types::Opt::of(self.quiet_type(inner, self_ty)?)?;
+                Some(Type::of(Base::Option(o)))
+            }
             TypeKind::Named(id) => {
                 let n = self.name(id.sym);
                 if let Some(t) = builtin_type(n) {

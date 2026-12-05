@@ -767,13 +767,19 @@ impl<'a> Parser<'a> {
             });
         }
         let name = self.ident()?;
-        // `Array<T>` spelling is also accepted.
+        // `Array<T>` spelling is also accepted; `Option<T>` is an option.
         if self.peek() == Tok::Lt {
+            let option = self.text(name.span) == "Option";
             self.bump();
             let inner = self.parse_type()?;
             self.expect(Tok::Gt);
+            let inner = Box::new(inner);
             return Some(Type {
-                kind: TypeKind::Array(Box::new(inner)),
+                kind: if option {
+                    TypeKind::Option(inner)
+                } else {
+                    TypeKind::Array(inner)
+                },
                 span: start.to(self.prev_span()),
             });
         }
@@ -876,6 +882,16 @@ impl<'a> Parser<'a> {
     fn parse_stmt_inner(&mut self) -> Option<Stmt> {
         let start = self.span();
         let kind = match self.peek() {
+            Tok::KwLet if self.at_some_pattern(1) => {
+                self.bump();
+                let name = self.some_pattern()?;
+                self.expect(Tok::Eq);
+                let init = self.parse_head();
+                self.expect(Tok::KwElse);
+                let els = self.parse_block()?;
+                self.expect(Tok::Semi);
+                StmtKind::LetElse { name, init, els }
+            }
             Tok::KwLet => {
                 self.bump();
                 let mutable = self.eat(Tok::KwMut);
@@ -1018,6 +1034,14 @@ impl<'a> Parser<'a> {
 
     fn parse_if_stmt(&mut self) -> Option<Stmt> {
         let start = self.bump().span; // `if`
+        let bind = if self.peek() == Tok::KwLet {
+            self.bump();
+            let name = self.some_pattern()?;
+            self.expect(Tok::Eq);
+            Some(name)
+        } else {
+            None
+        };
         let cond = self.parse_cond();
         let then = self.parse_block()?;
         let els = if self.eat(Tok::KwElse) {
@@ -1030,11 +1054,43 @@ impl<'a> Parser<'a> {
             None
         };
         Some(Stmt {
-            kind: StmtKind::If { cond, then, els },
+            kind: StmtKind::If {
+                cond,
+                then,
+                els,
+                bind,
+            },
             span: start.to(self.prev_span()),
             doc: None,
             disabled: false,
         })
+    }
+
+    /// `Some(` at `k` tokens ahead.
+    fn at_some_pattern(&self, k: usize) -> bool {
+        self.peek_at(k) == Tok::Ident
+            && self.peek_at(k + 1) == Tok::LParen
+            && self
+                .toks
+                .get(self.pos + k)
+                .is_some_and(|t| self.text(t.span) == "Some")
+    }
+
+    /// `Some(name)`: the name it binds.
+    fn some_pattern(&mut self) -> Option<Ident> {
+        let some = self.ident()?;
+        if self.text(some.span) != "Some" {
+            self.error(Diagnostic::error(
+                "E0111",
+                "expected a pattern `Some(name)`",
+                some.span,
+            ));
+            return None;
+        }
+        self.expect(Tok::LParen);
+        let name = self.ident()?;
+        self.expect(Tok::RParen);
+        Some(name)
     }
 
     fn parse_match(&mut self, start: Span) -> Option<Stmt> {

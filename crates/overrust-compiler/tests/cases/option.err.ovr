@@ -1,0 +1,44 @@
+// `Option<T>` (Phase II B2): what it refuses.
+
+global n: Number = 0;
+global p: Option<Player> = None;
+
+// Null is equal to 0 and to False in the game: `None` would be a value.
+global count: Option<Number> = None;
+global flag: Option<Bool> = None;
+// Waits on the in-game Null readings (`verify/nulls.ow`).
+global spot: Option<Vector> = None;
+// Not one value.
+global many: Option<Array<Player>> = None;
+global twice: Option<Option<Player>> = None;
+
+rule "Used as what it holds" {
+    kill(p, null);
+    let q: Player = p;
+    if p == host_player() {
+        n = 1;
+    }
+}
+
+rule "Not an option" {
+    if let Some(x) = n {
+        n = x;
+    }
+    let Some(y) = host_player() else {
+        return;
+    };
+    if n.is_some() {
+        n = 2;
+    }
+}
+
+rule "Else that finishes" {
+    let Some(z) = p else {
+        n = 3;
+    };
+    kill(z, null);
+}
+
+rule "Some of a number" {
+    n = if Some(1).is_some() { 1 } else { 0 };
+}

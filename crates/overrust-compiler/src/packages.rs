@@ -344,9 +344,10 @@ fn loop_globals_stmt(s: &Stmt, out: &mut Vec<Ident>) {
                 None => {}
             }
         }
-        StmtKind::While { body, .. } | StmtKind::Loop { body } | StmtKind::Block(body) => {
-            loop_globals(body, out)
-        }
+        StmtKind::While { body, .. }
+        | StmtKind::Loop { body }
+        | StmtKind::LetElse { els: body, .. }
+        | StmtKind::Block(body) => loop_globals(body, out),
         StmtKind::Match { arms, .. } => arms.iter().for_each(|a| loop_globals(&a.body, out)),
         _ => {}
     }

@@ -63,6 +63,33 @@ write `global pool: HealthPoolId;` (`null` until set). A cast is not
 checked: `x as Any` opts out, and `3 as EntityId` is accepted too.
 Messages name `DotId` and `HotId` by their long names.
 
+`Option<T>` is a `T` or nothing: `Some(p)` is the value `p` and `None` is
+Null, so it costs nothing at run time. An option is not what it holds:
+passing one where a `Player` is expected, or comparing it with one, is an
+error. Take the value with `if let`, `let .. else` or `unwrap_or`:
+
+```rust
+player target: Option<Player> = None;
+
+if let Some(t) = target { damage(t, event_player(), 10); } else { }
+let Some(t) = target else { return; };   // the else must leave
+target.is_some();  target.is_none();  target.unwrap_or(event_player());
+target = Some(closest_player_to(position(), Team::Team2));
+```
+
+`if let` and `let .. else` copy the value first (one action), so the
+name keeps it whatever the body does to the option. Only
+`Option<Player>` is admitted for now (E0490): Null is equal to 0 and to
+False in the game, so `Option<Number>`, `Option<Bool>` and enums could
+not tell a held 0 from `None`; the other types wait on the in-game
+check of which of their values read as Null (`verify/nulls.ow`).
+Whether a stored player who has left the game reads as Null is not yet
+measured (rows U2 and U14 of that check): do not rely on `Some(p)`
+turning into `None` when `p` leaves. A catalog value that returns a
+player keeps the type `Player` even where it can be Null
+(`closest_player_to` with nobody near): wrap it in `Some(..)` to test
+it with `if let`.
+
 ## Rules
 
 ```rust

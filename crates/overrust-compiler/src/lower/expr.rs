@@ -230,6 +230,11 @@ impl<'a> Lowerer<'a> {
                 return (self.b.literal(eid, v), Type::of(Base::Literal(e)));
             }
         }
+        // After the enum variants: `HudReevaluation::None` may be written
+        // `None` where one is expected.
+        if n == "None" {
+            return self.none_value(expected);
+        }
         // A parameterless catalog value: `event_player`, `true`.
         if let Some(vid) = self.cat.value_by_ident(&n) {
             let f = self.cat.value(vid);

@@ -175,6 +175,13 @@ spilled frames (the format is proposed before it is built).
    `let Some(x) = .. else { .. }`, `?` in rules (`Abort If`) and inline
    functions, and an error when a possibly-null value is read as a
    struct or player.
+
+   _Status (2026-12-05):_ first part on `p2/option`: the type, `Some`,
+   `None`, `if let`, `else if let`, `let .. else`, `is_some`, `is_none`,
+   `unwrap_or`, and the error (E0313, E0451 with help) when an option is
+   used as what it holds. `Option<Player>` only, until the sitting's Null
+   readings (row U) admit more. Left: `?`, `match` on `Some`/`None`,
+   and not copying a variable no statement of the body writes.
 3. **Exhaustive `match`** over enums (no `_` needed when every variant is
    covered), and **enums with payloads** stored like structs (a tag and
    the union of fields), so state machines carry their data.

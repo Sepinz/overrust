@@ -167,7 +167,12 @@ impl Lowerer<'_> {
                 init.is_some_and(|e| self.expr_calls_writer(e, sym, seen))
             }
             StmtKind::Return(e) => e.is_some_and(|e| self.expr_calls_writer(e, sym, seen)),
-            StmtKind::If { cond, then, els } => {
+            StmtKind::LetElse { init, els, .. } => {
+                self.expr_calls_writer(*init, sym, seen) || self.block_writes(els, sym, seen)
+            }
+            StmtKind::If {
+                cond, then, els, ..
+            } => {
                 self.expr_calls_writer(*cond, sym, seen)
                     || self.block_writes(then, sym, seen)
                     || match els {
@@ -301,7 +306,12 @@ impl Lowerer<'_> {
             }
             StmtKind::Expr(e) => self.expr_any(*e, f),
             StmtKind::Return(e) => e.is_some_and(|e| self.expr_any(e, f)),
-            StmtKind::If { cond, then, els } => {
+            StmtKind::LetElse { init, els, .. } => {
+                self.expr_any(*init, f) || self.block_any(els, f)
+            }
+            StmtKind::If {
+                cond, then, els, ..
+            } => {
                 self.expr_any(*cond, f)
                     || self.block_any(then, f)
                     || match els {
