@@ -165,6 +165,12 @@ counter, and it keeps its last value after the loop.
   Bare variant names work where a literal is expected.
 * Strings: `"text"`, `"a" + b + "c"`, `format!("{} has {kills} kills", p)`.
   Escapes: `\n \t \r \\ \" \0`, and `\u{2764}` for any Unicode character.
+* `custom_string("{0} of {1}", a, b)` is the game's own Custom String,
+  with the game's rules: the text is written in place, `{0}` to `{2}`
+  show the arguments, and every other brace is text (`{{0}}` shows the
+  value in braces; `{}` stays `{}`). Each argument is shown at least
+  once (E0435) and each `{n}` has its argument (E0433). `format!` is
+  usually simpler.
 * `tr!("Hello, {}!", p)` is `format!` with the text translated:
   `--translation fr.po` writes the program with the translations of a
   gettext file (`msgid` the text, `msgstr` its translation, which shows

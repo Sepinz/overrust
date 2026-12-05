@@ -97,9 +97,9 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0430 | `format!` (or `tr!`) requires a format string |
 | E0431 | the first argument of `format!` (or `tr!`) must be a string literal |
 | E0432 | unclosed `{` in format string |
-| E0433 | format string uses argument … (counting from 1), but only … given. Once per string |
+| E0433 | format string uses argument … (counting from 1), but only … given. Once per string; also a `custom_string` text that shows `{n}` without its argument |
 | E0434 | unmatched `}` in format string |
-| E0435 | argument never used in format string |
+| E0435 | argument never used in format string, or never shown by a `custom_string` text |
 | E0440 | only named functions can be called |
 | E0441 | `…` is a variable, not a function |
 | E0442 | `…` is not a function |
@@ -111,7 +111,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0448 | `…` takes … argument… |
 | E0449 | parameter `…` given more than once |
 | E0450 | missing argument `…` for `…` |
-| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value, and so is one chosen by an `if`, a `match` or a variable, since the game has no value of these types; also a `let` of such a constant that is not one constant (one constant is bound by name, never stored) |
+| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value, and so is one chosen by an `if`, a `match` or a variable, since the game has no value of these types; also a `let` of such a constant that is not one constant (one constant is bound by name, never stored); and the first argument of `custom_string`, which the game takes only as a text written in place (`format!` builds a text from values) |
 | E0452 | array closures take at most two parameters: `\|element, index\|` |
 | E0453 | argument `…` of `…` must be a variable name |
 | E0454 | `…` is not a subroutine |

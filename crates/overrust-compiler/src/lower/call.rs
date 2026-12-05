@@ -567,6 +567,9 @@ impl<'a> Lowerer<'a> {
             next = 1;
         }
         let mut arr_ty = recv.map(|r| r.1);
+        // The source of each argument given (`custom_string` reads its
+        // text, and names the arguments its placeholders leave out).
+        let mut srcs: Vec<Option<AstExpr>> = vec![None; f.params.len()];
         // The game keeps evaluating these arguments: nothing in them is
         // copied to a temporary (see `live_args`).
         let live = is_action && reevaluates(f);
@@ -659,6 +662,9 @@ impl<'a> Lowerer<'a> {
             if idx == 0 {
                 arr_ty = Some(lowered.1);
             }
+            if let Some(s) = srcs.get_mut(idx) {
+                *s = Some(a.value);
+            }
             // Arguments are evaluated left to right, except where the game
             // keeps evaluating them: there they stay live reads.
             if !reevaluates(f) {
@@ -713,12 +719,115 @@ impl<'a> Lowerer<'a> {
                 self.emit(action(a, &out));
                 Some((self.b.null(), Type::VOID))
             }
+            Callee::Value(v) if v == self.sp.custom_string => {
+                Some((self.custom_string_call(&srcs, &out, span), Type::STRING))
+            }
             Callee::Value(v) => {
                 self.check_event_value(f, name_span);
                 let ret = self.refine_return(v, f, &tys, &extra);
                 Some((self.b.value(v, &out), ret))
             }
         }
+    }
+
+    /// `custom_string("{0} of {1}", a, b)`: the game's own placeholders,
+    /// filled from the arguments, as a text the string builder writes
+    /// (split at the length limit, other braces kept). Its first argument
+    /// must be written as a text: the game takes no other.
+    /// `custom_string("{0} of {1}", a, b)`: the game's own Custom String,
+    /// with its own rules: `{0}`, `{1}` and `{2}` show the arguments, and
+    /// every other brace is text (no `{{` escapes, unlike `format!`). Each
+    /// argument is evaluated once: one shown twice that changes each time
+    /// it is read is drawn once, into a temporary.
+    fn custom_string_call(
+        &mut self,
+        srcs: &[Option<AstExpr>],
+        out: &[ExprId],
+        span: Span,
+    ) -> ExprId {
+        use super::strings::Piece;
+        let first = srcs.first().copied().flatten();
+        let text = match first.map(|a| &self.ast.expr(a).kind) {
+            Some(overrust_syntax::ast::ExprKind::Str(sym)) => self.name(*sym).to_string(),
+            _ => {
+                let sp = first.map_or(span, |a| self.span_of(a));
+                self.err(
+                    "E0451",
+                    "argument `string` of `custom_string` must be a text, written as one",
+                    sp,
+                )
+                .with_help("build a text from values with `format!(\"{} of {}\", a, b)`");
+                return self.b.null();
+            }
+        };
+        let c: Vec<char> = text.chars().collect();
+        let mut pieces = Vec::new();
+        // Which argument (0 to 2) each `Piece::Arg` shows.
+        let mut shows: Vec<(usize, usize)> = Vec::new();
+        let mut buf = String::new();
+        let mut i = 0;
+        while i < c.len() {
+            let slot = (i + 2 < c.len() && c[i] == '{' && c[i + 2] == '}')
+                .then(|| c[i + 1].to_digit(10))
+                .flatten()
+                .filter(|&d| d <= 2)
+                .map(|d| d as usize);
+            match slot {
+                Some(d) => {
+                    if !buf.is_empty() {
+                        pieces.push(Piece::Text(std::mem::take(&mut buf)));
+                    }
+                    shows.push((pieces.len(), d));
+                    let arg = out.get(d + 1).copied().unwrap_or_else(|| self.b.null());
+                    pieces.push(Piece::Arg(arg));
+                    i += 3;
+                }
+                None => {
+                    buf.push(c[i]);
+                    i += 1;
+                }
+            }
+        }
+        if !buf.is_empty() {
+            pieces.push(Piece::Text(buf));
+        }
+        let given = |d: usize| srcs.get(d + 1).copied().flatten();
+        let text_span = first.map_or(span, |a| self.span_of(a));
+        for d in 0..3 {
+            let at: Vec<usize> = shows.iter().filter(|s| s.1 == d).map(|s| s.0).collect();
+            match (at.is_empty(), given(d)) {
+                (true, Some(a)) => {
+                    let sp = self.span_of(a);
+                    self.err("E0435", "argument never shown by the text", sp)
+                        .with_help(format!("show it with `{{{d}}}`, or remove it"));
+                }
+                (false, None) => {
+                    self.err(
+                        "E0433",
+                        format!(
+                            "the text shows `{{{d}}}`, but argument {} is not given",
+                            d + 1
+                        ),
+                        text_span,
+                    )
+                    .with_note("the game shows a missing argument as 0");
+                }
+                _ => {}
+            }
+            if at.len() > 1
+                && let Some(&e) = out.get(d + 1)
+                && crate::opt::nondeterministic(&self.b, e)
+            {
+                let n = self.int.intern("_arg");
+                let l = self.new_local(n, Type::ANY);
+                self.write_local(l, e);
+                let t = self.read_local(l);
+                for k in at {
+                    pieces[k] = Piece::Arg(t);
+                }
+            }
+        }
+        self.build_string(pieces)
     }
 
     pub fn signature(&self, f: &Func) -> String {
