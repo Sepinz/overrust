@@ -624,7 +624,10 @@ on either.
   (`add` becomes `add_`), so the round trip changes its rule name.
 * `assigned_later` (whether a `let` can be a pure constant) scans by name
   across the function and is conservative.
-* Expression functions duplicate expensive arguments when inlined.
+* Expression functions duplicate an expensive argument when inlined if
+  the hoisting pass finds no temporary worth it: under `--goal speed`, a
+  copy in a branch of an `If-Then-Else` keeps the move priced
+  conservatively.
 * No localisation: output uses English Workshop names.
 * `E0500` (out of variables) does not yet point at the locals responsible.
 * The Workshop parser drops disabled conditions (with a warning): the IR

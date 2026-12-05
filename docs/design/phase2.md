@@ -311,8 +311,11 @@ and checks of the language detection.
    _Status (2026-12-04):_ `overrust --explain CODE` is done
    ([qualification](../qualification/phase2-E3-explain.md)), and analysis
    findings name the rules an inlined function was found in
-   ([qualification](../qualification/phase2-E3-inlined-rules.md)). The
-   temporary for an expensive argument is not started.
+   ([qualification](../qualification/phase2-E3-inlined-rules.md)).
+   _Status (2026-12-05):_ the temporary for an expensive argument is done
+   ([qualification](../qualification/phase2-E3-arg-temp.md)): `balanced`
+   and `size` already took one, and `--goal speed` now does when every
+   copy runs once per entry.
 4. **Speed**: the quadratic `let` case, hoisting without rescans, and
    analysis back under 3% of a compile.
 
