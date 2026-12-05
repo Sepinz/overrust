@@ -22,9 +22,12 @@
 //! often as the assignment in every scenario, so the two are weighed per
 //! entry, at the scenario with the most entries if that costs work and the
 //! fewest if it saves. Other occurrences (in a branch or a loop) are
-//! credited at their fewest evaluations, and one in a branch of an
-//! `If-Then-Else` at none: it is evaluated only when taken, which the
-//! profile does not count.
+//! credited at their statement's fewest runs. When one of the occurrences
+//! is in a branch of an `If-Then-Else`, none is weighed per entry: the
+//! branch is evaluated only when taken, which the profile does not count.
+//! Such a move is priced at the most entries against the fewest runs, so
+//! the copies in branches are credited at their statement's runs, which
+//! can be more than they run (a known over-estimate, kept as it was).
 //!
 //! The move is safe when nothing in the range can change the value:
 //!
@@ -409,6 +412,8 @@ struct Occ {
     /// Evaluated exactly once each time its statement is entered: not in
     /// a branch or a loop of it.
     straight: bool,
+    /// In a branch of an `If-Then-Else`: evaluated only when it is taken.
+    branch: bool,
 }
 
 /// Collects the occurrences in statement `idx` of a block: every
@@ -436,12 +441,10 @@ fn occurrences(
                     x,
                     Occ {
                         stmt: idx,
-                        // In a branch of an `If-Then-Else`, evaluated only
-                        // when the branch is taken: how often, the profile
-                        // does not say.
-                        evals: if branch { 0 } else { evals },
+                        evals,
                         looped,
                         straight: straight && !looped && !branch,
+                        branch,
                     },
                 ))
             });
@@ -796,7 +799,12 @@ impl Pass {
             // scenario: it is credited in the same scenario as the
             // assignment is charged. The others are credited at their
             // fewest evaluations.
-            let exact = |o: &Occ| o.straight && spans.exits[o.stmt] == spans.exits[first];
+            // A copy in an `If-Then-Else` branch may run less often than its
+            // statement, which the profile does not count: then no copy is
+            // weighed per entry, and the move is priced as before.
+            let branched = list.iter().any(|o| o.branch);
+            let exact =
+                |o: &Occ| !branched && o.straight && spans.exits[o.stmt] == spans.exits[first];
             let k_exact = list.iter().filter(|o| exact(o)).count() as f64;
             let others: u64 = list.iter().filter(|o| !exact(o)).map(|o| o.evals).sum();
             let k = list.len() as f64;
