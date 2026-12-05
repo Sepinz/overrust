@@ -97,9 +97,9 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0430 | `format!` (or `tr!`) requires a format string |
 | E0431 | the first argument of `format!` (or `tr!`) must be a string literal |
 | E0432 | unclosed `{` in format string |
-| E0433 | format string uses argument … (counting from 1), but only … given. Once per string |
+| E0433 | format string uses argument … (counting from 1), but only … given. Once per string; also a `custom_string` text that shows `{n}` without its argument |
 | E0434 | unmatched `}` in format string |
-| E0435 | argument never used in format string |
+| E0435 | argument never used in format string, or never shown by a `custom_string` text |
 | E0440 | only named functions can be called |
 | E0441 | `…` is a variable, not a function |
 | E0442 | `…` is not a function |

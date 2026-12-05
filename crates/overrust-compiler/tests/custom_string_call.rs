@@ -37,10 +37,11 @@ rule "r" {
     a = 3;
     small_message(all_players(), custom_string("{0} of {1}, {2}! {3} {", a, 4, "x"));
     small_message(all_players(), custom_string("plain"));
-    small_message(all_players(), custom_string("hp {0}"));
+    small_message(all_players(), custom_string("{{0}} {}", 5));
 }
 "#;
-    assert_eq!(messages(src), ["3 of 4, x! {3} {", "plain", "hp 0"]);
+    // The game's rules, not `format!`'s: no `{{` escape, `{}` is text.
+    assert_eq!(messages(src), ["3 of 4, x! {3} {", "plain", "{5} {}"]);
 }
 
 #[test]
@@ -76,4 +77,53 @@ rule "r" {
         "{:?}",
         c.diags.list
     );
+}
+
+fn codes(src: &str) -> Vec<&'static str> {
+    compile(src).diags.list.iter().map(|d| d.code).collect()
+}
+
+#[test]
+fn every_argument_is_shown_and_every_placeholder_given() {
+    let unused = r#"
+rule "r" {
+    small_message(all_players(), custom_string("hi {0}", 1, 2));
+}
+"#;
+    assert_eq!(codes(unused), ["E0435"]);
+    let missing = r#"
+rule "r" {
+    small_message(all_players(), custom_string("hp {1}", 1));
+}
+"#;
+    assert_eq!(codes(missing), ["E0435", "E0433"]);
+}
+
+/// A random argument shown twice is drawn once, as Rust evaluates it once.
+#[test]
+fn an_argument_shown_twice_is_evaluated_once() {
+    let src = r#"
+rule "r" {
+    small_message(all_players(), custom_string("{0} {0}", random_integer(1, 1000000)));
+}
+"#;
+    let c = compile(src);
+    let ow = c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list));
+    assert_eq!(ow.matches("Random Integer").count(), 1, "{ow}");
+    for m in messages(src) {
+        let (a, b) = m.split_once(' ').unwrap();
+        assert_eq!(a, b, "{m}");
+    }
+}
+
+#[test]
+fn a_receiver_text_is_reported_at_the_call() {
+    let src = r#"
+rule "r" {
+    small_message(all_players(), "x".custom_string());
+}
+"#;
+    let c = compile(src);
+    let d = c.diags.list.iter().find(|d| d.code == "E0451");
+    assert!(d.is_some_and(|d| d.span.lo > 0), "{:?}", c.diags.list);
 }
