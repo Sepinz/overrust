@@ -1,0 +1,123 @@
+//! OverRust Null readings (Phase II, B2).
+//!
+//! `Option<T>` is lowered to the value or Null, so it is sound only for
+//! types none of whose values the game's `==` calls equal to Null. A
+//! never-set variable is equal to Null, to 0 and to False (check Q4,
+//! 2026-11-29), so numbers and booleans are out. These rows read every
+//! other type: each shows, between `<` and `>`, whether its values compare
+//! equal to Null and to 0. Nothing passes or fails. See verify/README.md.
+//!
+//! Rows are `U*`: U1 to U7 on the left, U8 to U13 on the right. Values
+//! are made at run time, so nothing folds away.
+
+settings {
+    main {
+        Description: "OverRust Null readings. The rows appear after about 4 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global one: Number = 0;
+global host = null;
+global bot = null;
+global bot_team = null;
+global effect = null;
+global text = null;
+global damage_mod = null;
+global heal_mod = null;
+global dot = null;
+global hot = null;
+global pool = null;
+global zero_vector = null;
+global some_vector = null;
+global empty_text = null;
+global a_text = null;
+
+/// `<a == Null> <a == 0>`, from values the game holds as `Any`.
+fn null_zero(a: Any) -> String {
+    format!("<{}> <{}>", a == null as Any, a == (0 * one) as Any)
+}
+
+fn left(order: Number, label: String, value: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: label,
+        subheader: value,
+        location: HudLocation::Left,
+        sort_order: order,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+        reevaluation: HudReevaluation::None,
+    );
+}
+
+fn right(order: Number, label: String, value: String) {
+    create_hud_text(
+        visible_to: all_players(),
+        header: label,
+        subheader: value,
+        location: HudLocation::Right,
+        sort_order: order,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+        reevaluation: HudReevaluation::None,
+    );
+}
+
+rule "Readings" {
+    disable_built_in_game_mode_completion();
+    wait(2);
+    one = 1;
+    host = host_player();
+    bot_team = opposite_team_of(team_of(host));
+    create_dummy_bot(Hero::Ana, bot_team, 4, position_of(host) + vector(3, 0, 0), vector(0, 0, 1));
+    wait(1);
+    bot = players_in_slot(4, bot_team);
+    create_effect(visible_to: all_players(), type: Effect::Sphere, color: Color::Red, position: vector(0, -100, 0), radius: 1, reevaluation: EffectReevaluation::None);
+    effect = last_created_entity();
+    create_hud_text(visible_to: null, header: "hidden", location: HudLocation::Top, sort_order: 99, reevaluation: HudReevaluation::None);
+    text = last_text_id();
+    start_damage_modification(receivers: host, damagers: bot, damage_percent: 100);
+    damage_mod = last_damage_modification_id();
+    start_healing_modification(receivers: host, healers: bot, healing_percent: 100);
+    heal_mod = last_healing_modification_id();
+    start_damage_over_time(player: host, damager: bot, duration: 1, damage_per_second: 0);
+    dot = last_damage_over_time_id();
+    start_heal_over_time(player: host, healer: bot, duration: 1, healing_per_second: 0);
+    hot = last_heal_over_time_id();
+    add_health_pool_to_player(player: bot, max_health: 10 * one);
+    pool = last_created_health_pool();
+    zero_vector = vector(0, 0, 0) * one;
+    some_vector = vector(one, 0, 0);
+    empty_text = "";
+    a_text = "a";
+
+    // A player that exists, and the same value once the bot has left.
+    left(1, "U1 the host == Null, == 0", null_zero(host as Any));
+    left(2, "U2 a bot == Null, == 0", null_zero(bot as Any));
+    left(3, "U3 an effect's id == Null, == 0; its id as text", format!("{} <{}>", null_zero(effect as Any), effect as Any));
+    left(4, "U4 a text's id == Null, == 0; its id as text", format!("{} <{}>", null_zero(text as Any), text as Any));
+    left(5, "U5 damage, healing modification ids == Null, == 0", format!("{} {}", null_zero(damage_mod as Any), null_zero(heal_mod as Any)));
+    left(6, "U6 damage, heal over time ids == Null, == 0", format!("{} {}", null_zero(dot as Any), null_zero(hot as Any)));
+    left(7, "U7 a health pool's id == Null, == 0", null_zero(pool as Any));
+    // Every hero, team, button and some colours: how many equal Null.
+    right(8, "U8 heroes equal to Null, to 0, of all heroes", format!("<{}> <{}> <{}>", count_of(all_heroes().filter(|h| h as Any == null as Any)), count_of(all_heroes().filter(|h| h as Any == (0 * one) as Any)), count_of(all_heroes())));
+    right(9, "U9 All Teams, Team 1, Team 2 == Null", format!("<{}> <{}> <{}>", Team::AllTeams as Any == null as Any, Team::Team1 as Any == null as Any, Team::Team2 as Any == null as Any));
+    right(10, "U10 Primary Fire, Interact, Jump == Null", format!("<{}> <{}> <{}>", Button::PrimaryFire as Any == null as Any, Button::Interact as Any == null as Any, Button::Jump as Any == null as Any));
+    right(11, "U11 White, Red, Team 1 colour == Null", format!("<{}> <{}> <{}>", Color::White as Any == null as Any, Color::Red as Any == null as Any, Color::Team1 as Any == null as Any));
+    right(12, "U12 vector(0,0,0), vector(1,0,0) == Null; the map, the mode == Null", format!("<{}> <{}> <{}> <{}>", zero_vector == null as Any, some_vector == null as Any, current_map() as Any == null as Any, current_game_mode() as Any == null as Any));
+    right(13, "U13 an empty and a non-empty custom string == Null", format!("<{}> <{}>", empty_text == null as Any, a_text == null as Any));
+
+    // The bot leaves: is the value it left behind Null?
+    wait(1);
+    destroy_dummy_bot(bot_team, 4);
+    destroy_effect(effect);
+    wait(1);
+    left(14, "U14 after leaving: the bot == Null, exists; the destroyed effect == Null, exists", format!("{} <{}> {} <{}>", null_zero(bot as Any), entity_exists(bot), null_zero(effect as Any), entity_exists(effect)));
+}
