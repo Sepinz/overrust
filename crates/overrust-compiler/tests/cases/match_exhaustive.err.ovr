@@ -1,0 +1,40 @@
+// A `match` used as a value without `_` (Phase II B3): what it refuses.
+
+enum Phase { Lobby, Playing, Ended }
+
+global phase: Phase = Phase::Lobby;
+global ready: Bool = false;
+global n: Number = 0;
+
+rule "Cases left out" {
+    n = match phase { Phase::Lobby => 1, Phase::Playing => 2 };
+    n = match phase { Phase::Lobby => 1 };
+    n = match ready { true => 5 };
+}
+
+rule "No finite set of cases" {
+    n = match n { 1 => 5, 2 => 6 };
+    n = match hero_of(host_player()) { Hero::Ana => 1 };
+}
+
+fn rank(p: Phase) -> Number {
+    match p { Phase::Lobby => 1, Phase::Ended => 3 }
+}
+
+rule "A function ending with a match" {
+    n = rank(phase);
+}
+
+struct Zone {
+    radius: Number,
+}
+
+global zone: Zone = Zone { radius: 0 };
+
+fn zone_of(p: Phase) -> Zone {
+    match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+}
+
+rule "A struct from a match" {
+    zone = zone_of(phase);
+}

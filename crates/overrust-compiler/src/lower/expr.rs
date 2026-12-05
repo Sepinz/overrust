@@ -797,6 +797,7 @@ impl Lowerer<'_> {
         let mut default = None;
         let m = self.mark();
         let mut ty: Option<Type> = None;
+        let mut pats: Vec<ExprId> = Vec::new();
         if let Some(a) = arms.iter().find(|a| self.calls_sub(a.value)) {
             self.conditional_sub_call(self.span_of(a.value));
         }
@@ -813,6 +814,7 @@ impl Lowerer<'_> {
                         self.span_of(p),
                     );
                 }
+                pats.push(pv);
                 let c = self.b.compare(s, "Eq", pv);
                 cond = Some(match cond {
                     None => c,
@@ -844,10 +846,33 @@ impl Lowerer<'_> {
             // The arm conditions reuse the temp's read.
             self.touch_local(t);
         }
-        let Some(default) = default else {
-            self.err("E0489", "a `match` used as a value needs a `_` arm", span)
-                .with_help("add `_ => value` as the last arm");
-            return (self.b.null(), Type::ERROR);
+        let default = match default {
+            Some(d) => d,
+            None => match self.missing_cases(st, &pats) {
+                // Every case is named: the last arm is taken when the
+                // others are not, without testing its own patterns.
+                Some(missing) if missing.is_empty() && !branches.is_empty() => {
+                    let (_, stmts, v) = branches.pop().expect("not empty");
+                    (stmts, v)
+                }
+                missing => {
+                    let d = self.err("E0489", "a `match` used as a value needs a `_` arm", span);
+                    match missing {
+                        Some(m) if !m.is_empty() => {
+                            d.help.push(format!(
+                                "add {} for {}, or `_ => value` as the last arm",
+                                if m.len() == 1 { "an arm" } else { "arms" },
+                                m.iter()
+                                    .map(|c| format!("`{c}`"))
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            ));
+                        }
+                        _ => d.help.push("add `_ => value` as the last arm".into()),
+                    }
+                    return (self.b.null(), Type::ERROR);
+                }
+            },
         };
         let ty = ty.unwrap_or(Type::ERROR);
         if branches.is_empty() {

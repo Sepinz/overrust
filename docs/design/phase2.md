@@ -187,6 +187,13 @@ spilled frames (the format is proposed before it is built).
 3. **Exhaustive `match`** over enums (no `_` needed when every variant is
    covered), and **enums with payloads** stored like structs (a tag and
    the union of fields), so state machines carry their data.
+
+   _Status (2026-12-05):_ exhaustive `match` qualified
+   ([phase2-B3.md](../qualification/phase2-B3.md)): a
+   `match` used as a value needs no `_` when its arms name every variant
+   of a user enum, or `true` and `false`; E0489 lists the cases left
+   out; a function may end with a `match` as its value. Left: enums with
+   payloads, and a warning for a `match` statement that leaves cases out.
 4. **Closure parameters on `fn`**, inline only: a function can take
    `|p| ...` and the call substitutes it, so std and users can write
    `count_where`, `max_by` and friends. Runtime closures stay refused.

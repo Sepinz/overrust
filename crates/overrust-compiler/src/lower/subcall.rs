@@ -723,6 +723,15 @@ impl<'a> Lowerer<'a> {
                     self.store_result(v, s.span);
                     ends_with_value = true;
                 }
+                (StmtKind::Match { .. }, Some((rt, _)))
+                    if last && !rt.is_struct() && super::call::is_value_match(s) =>
+                {
+                    let (e, t) = self.match_tail(s, Some(*rt));
+                    let v = Val::S(e, t);
+                    self.check_val(*rt, &v, s.span);
+                    self.store_result(v, s.span);
+                    ends_with_value = true;
+                }
                 _ => {
                     if last && super::scan::always_returns(s) {
                         ends_with_value = true;
@@ -738,11 +747,14 @@ impl<'a> Lowerer<'a> {
             let n = self.name(f.name.sym).to_string();
             let t = self.ty_str(rt);
             let sp = stmts.last().map_or(f.name.span, |s| s.span);
-            self.err(
+            let d = self.err(
                 "E0462",
                 format!("`{n}` must end with a value of type `{t}`"),
                 sp,
             );
+            if rt.is_struct() && stmts.last().is_some_and(super::call::is_value_match) {
+                d.help.push(super::call::STRUCT_TAIL_MATCH.into());
+            }
         }
     }
 
