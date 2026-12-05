@@ -188,7 +188,8 @@ spilled frames (the format is proposed before it is built).
    covered), and **enums with payloads** stored like structs (a tag and
    the union of fields), so state machines carry their data.
 
-   _Status (2026-12-05):_ exhaustive `match` on `p2/exhaustive`: a
+   _Status (2026-12-05):_ exhaustive `match` qualified
+   ([phase2-B3.md](../qualification/phase2-B3.md)): a
    `match` used as a value needs no `_` when its arms name every variant
    of a user enum, or `true` and `false`; E0489 lists the cases left
    out; a function may end with a `match` as its value. Left: enums with
