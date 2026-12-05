@@ -60,6 +60,19 @@ Under `balanced` (the default) the pass trades elements for work at its
 stated price of 0.25 element per work/s, as round 1 did: `27.m.ovr`
 saves 6 elements for 15 work/s in skirmish (3.75 elements' worth).
 
+## Review
+
+A rust-reviewer agent found nothing critical or high. MEDIUM: `Skip` and
+`Skip If` were not among the actions after which a copy may run fewer
+times. Not reachable: a rule that jumps by counting actions keeps its
+exact layout (`Special::counted_jumps`), and the pass changes nothing in
+it (checked: the test program below is compiled the same with and
+without the fix). Both are now listed anyway, with a test
+(`speed_hoisting_never_adds_work_across_a_skip`). LOW: a statement
+missing from the profile was priced as free; it is now not priced (it
+cannot happen: every statement is profiled). Neither changes any output,
+so the evidence above stands for the reviewed commit.
+
 ## Limits
 
 A copy in a branch is still credited at its statement's rate when the

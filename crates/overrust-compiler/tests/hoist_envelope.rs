@@ -40,6 +40,21 @@ rule "p" on each_player {
 }
 "#;
 
+/// The same with a `Skip If` between the copies: the second runs only
+/// when the skip is not taken (here never). A rule that jumps by
+/// counting actions keeps its layout (`Special::counted_jumps`), so the
+/// pass never moves anything in it; `exits` lists `Skip` as well, in case
+/// that changes.
+const SKIP_BETWEEN: &str = r#"
+player xs: [Number] = [];
+rule "p" on each_player {
+    xs = [random_integer(0, 9), random_integer(0, 9), random_integer(0, 9), random_integer(0, 9)];
+    small_message(all_players(), count_of(xs.filter(|x| x > 3 && x < 8)) * count_of(xs.filter(|x| x > 3 && x < 8)));
+    skip_if(xs[0] < 100, 1);
+    small_message(all_players(), count_of(xs.filter(|x| x > 3 && x < 8)) * count_of(xs.filter(|x| x > 3 && x < 8)));
+}
+"#;
+
 /// A clamp: the argument is read in the condition, and again in branches
 /// of `If-Then-Else` that are evaluated only when taken (here never:
 /// the value is always below the range).
@@ -116,10 +131,16 @@ fn speed_hoisting_never_adds_work_across_an_abort() {
     never_more_work(ABORT_BETWEEN);
 }
 
+/// Nor across a `Skip If`.
+#[test]
+fn speed_hoisting_never_adds_work_across_a_skip() {
+    never_more_work(SKIP_BETWEEN);
+}
+
 /// Hoisting changes no behaviour: the messages are the same.
 #[test]
 fn speed_hoisting_keeps_behaviour() {
-    for src in [SQUARE, ABORT_BETWEEN, CLAMP] {
+    for src in [SQUARE, ABORT_BETWEEN, SKIP_BETWEEN, CLAMP] {
         for s in ScenarioSet::default().list() {
             let cfg = s.config(TICKS);
             let msgs = |ow: &str| -> Vec<String> {

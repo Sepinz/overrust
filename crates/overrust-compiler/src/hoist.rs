@@ -68,8 +68,9 @@ struct Ids {
     assigns: Vec<ActionId>,
     barriers: Vec<ActionId>,
     harmless: Vec<ActionId>,
-    /// Actions that end the rule or the iteration: statements after one
-    /// may run fewer times than those before it.
+    /// Actions that end the rule or the iteration, or skip the actions
+    /// after them: statements after one may run fewer times than those
+    /// before it.
     exits: Vec<ActionId>,
     lambdas: Vec<ValueId>,
     lambda_ctx: Vec<ValueId>,
@@ -134,6 +135,9 @@ fn ids() -> &'static Ids {
                 "abort_if_condition_is_true",
                 "break",
                 "continue",
+                // Jump over the actions after them.
+                "skip",
+                "skip_if",
             ]
             .map(a)
             .to_vec(),
@@ -792,7 +796,15 @@ impl Pass {
             }
             let first = list.iter().map(|o| o.stmt).min().unwrap_or(0);
             let last = list.iter().map(|o| o.stmt).max().unwrap_or(0);
-            let (fewest, most) = runs.get(first).map_or((0, 0), |r| (r.runs, r.entries));
+            // A statement the profile has not seen is not priced.
+            let Some(&Runs {
+                runs: fewest,
+                entries: most,
+                ..
+            }) = runs.get(first)
+            else {
+                continue;
+            };
             // An occurrence evaluated once per entry of its statement, with
             // nothing before it in the range that can end the rule or the
             // iteration, runs exactly as often as the assignment, in every
