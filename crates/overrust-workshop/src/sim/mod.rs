@@ -55,6 +55,7 @@ use exec::{Ins, Thread, Turn, Wait};
 use overrust_catalog::{ActionId, BaseTy, Catalog, catalog};
 use std::collections::BTreeMap;
 pub use value::Value;
+pub use work::{Class, CondWork, ConditionModel, Work};
 
 /// The one body of [`Sim::count_value`] and [`Sim::count_values`]: a
 /// replayed condition (`memo.rs`) counts its values in one go, exactly as
@@ -87,7 +88,6 @@ macro_rules! count_values {
         }
     }};
 }
-pub use work::{Class, CondWork, ConditionModel, Work};
 
 /// Seconds per server tick.
 pub const TICK: f64 = 0.016;
@@ -1584,7 +1584,7 @@ where
                 let p = &mut self.world[k];
                 p.alive = true;
                 p.health = p.max_health;
-                self.world_changed();
+                self.world_changed(memo::Fault::Respawn);
             }
             if !self.world[k].alive {
                 if how.off {
@@ -1601,7 +1601,7 @@ where
                 let p = &mut self.world[k];
                 p.alive = false;
                 p.health = 0.0;
-                self.world_changed();
+                self.world_changed(memo::Fault::Death);
                 self.respawn_at[k] = (!how.off).then_some(self.tick + how.delay);
                 self.died_now[k] = true;
                 self.held.died(k, None);
@@ -1976,10 +1976,8 @@ where
         TICK_UNITS.0 * self.tick_actions as f64 + TICK_UNITS.1 * self.tick_values as f64
     }
 
-    /// One value evaluated: [`Sim::count_values`] of 1, so a replayed
-    /// condition (which counts its values in one go) counts exactly what
-    /// evaluating it did.
-    /// One value evaluated.
+    /// One value evaluated (the body of [`Sim::count_values`], written once
+    /// in `count_values!`; inlined, not called).
     pub(crate) fn count_value(&mut self) {
         count_values!(self, 1);
     }
@@ -2111,7 +2109,10 @@ where
     /// Debug builds: where condition `k` of `rule` for instance `ev` has a
     /// result the memo would replay, panics unless the state it reads is
     /// the state it was evaluated in: a write not stamped or a change of
-    /// the world that did not bump the generation.
+    /// the world that did not bump the generation. Independent of the
+    /// write clock, the generation and the kept arrays of players, not of
+    /// the memo's list of what the condition reads (`memo::Reads`), whose
+    /// gaps [`check_memo`] catches.
     #[cfg(debug_assertions)]
     fn verify_kept(&mut self, rule: usize, i: usize, k: usize, ev: Option<u8>) {
         if !self.verify {
@@ -2161,8 +2162,12 @@ where
 
     /// The players, who has left or who is a bot changed: no kept
     /// condition result stands.
-    pub(crate) fn world_changed(&mut self) {
-        self.world_gen += 1;
+    /// `site` says where, so a test can leave one out (`Sim::faulty`).
+    #[inline(always)]
+    pub(crate) fn world_changed(&mut self, site: memo::Fault) {
+        if !self.faulty(site) {
+            self.world_gen += 1;
+        }
     }
 
     /// Whether the invalidation `f` is left out (tests only; never in a

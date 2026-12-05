@@ -1006,18 +1006,32 @@ unchanged in all six modes:
   changed without a new generation. Every array of players kept per
   generation is compared with the players found afresh. Neither check
   goes through the write clock, the generation or the kept arrays, so
-  neither shares the memo's blind spots; `check_memo` did.
+  neither shares those blind spots; `check_memo` did. The first does
+  share one thing with the memo: the list of variables a condition
+  reads (`memo.rs`, `Reads`), since it notes the values of those. A
+  variable read but missing from that list would escape it; `check_memo`,
+  which evaluates every kept condition again, is the backstop for that
+  (the walk is conservative: what it cannot place, the global or player
+  variable read through a non-literal name, evaluates to 0 and reads
+  nothing).
 
-  Tests leave an invalidation out on purpose (`memo::Fault`: a change
-  of the world in `world.rs`, a global write, a player write; unit tests
-  only). Each proves three things: unchecked, the run's outcome
+  Tests leave an invalidation out on purpose (`memo::Fault`, unit tests
+  only), at every place one happens: a change of the world by an action
+  (`world.rs`), a death and a respawn no action caused, a hero forced, a
+  move to another team or slot, a bot joining, a player leaving (every
+  call of `world_changed` names its place), a global write and a player
+  write. Each proves three things: unchecked, the run's outcome
   changes; checked, the run panics and names what was missed; and
-  without the fault, the run is clean. Another test drives every way a
-  kept condition's inputs change: a chase, Set Player Health and Set
-  Max Health, deaths and respawns no action caused, Kill and Respawn,
-  Modify Global Variable At Index, another player's variable, and bots
-  leaving outside the test world. It runs that in three worlds, with
-  and without the memo, plain and profiled, and under `check_memo`.
+  without the fault, the run is clean. Another test takes every way a
+  kept condition's inputs change, one at a time (a chase, Modify Global
+  Variable At Index, another player's and the event player's variable,
+  Set Player Health, Set Max Health, Kill, Respawn, a death and a
+  respawn no action caused, a bot joining and leaving outside the test
+  world, a hero forced and a move to another team in it). Each must turn
+  a kept false condition true, must not in the same program without
+  that change, and must give the same outcome with the memo and without
+  it and under `check_memo`. A third runs them all at once, in three
+  worlds.
 
   Values are counted by one body (the `count_values!` macro, behind
   both `Sim::count_value` and `Sim::count_values`), so a replay cannot
