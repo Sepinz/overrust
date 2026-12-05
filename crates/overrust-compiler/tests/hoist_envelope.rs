@@ -40,6 +40,21 @@ rule "p" on each_player {
 }
 "#;
 
+/// A clamp: the argument is read in the condition, and again in branches
+/// of `If-Then-Else` that are evaluated only when taken (here never:
+/// the value is always below the range).
+const CLAMP: &str = r#"
+player n: Number = 0;
+player falloff: Number = 0;
+fn clamp_to(x: Number, lo: Number) -> Number {
+    if x < lo { lo } else if x > 1 { 1 } else { x }
+}
+rule "p" on each_player {
+    n = random_real(2, 3);
+    falloff = clamp_to(n * 0.35 + (1 - n), 0.35);
+}
+"#;
+
 fn compile(src: &str, hoist: bool) -> String {
     let opts = Options {
         goal: Goal::Speed,
@@ -92,6 +107,11 @@ fn speed_takes_a_temporary_for_a_twice_read_argument() {
 }
 
 #[test]
+fn speed_hoisting_never_adds_work_for_a_clamp() {
+    never_more_work(CLAMP);
+}
+
+#[test]
 fn speed_hoisting_never_adds_work_across_an_abort() {
     never_more_work(ABORT_BETWEEN);
 }
@@ -99,7 +119,7 @@ fn speed_hoisting_never_adds_work_across_an_abort() {
 /// Hoisting changes no behaviour: the messages are the same.
 #[test]
 fn speed_hoisting_keeps_behaviour() {
-    for src in [SQUARE, ABORT_BETWEEN] {
+    for src in [SQUARE, ABORT_BETWEEN, CLAMP] {
         for s in ScenarioSet::default().list() {
             let cfg = s.config(TICKS);
             let msgs = |ow: &str| -> Vec<String> {

@@ -22,7 +22,9 @@
 //! often as the assignment in every scenario, so the two are weighed per
 //! entry, at the scenario with the most entries if that costs work and the
 //! fewest if it saves. Other occurrences (in a branch or a loop) are
-//! credited at their fewest evaluations.
+//! credited at their fewest evaluations, and one in a branch of an
+//! `If-Then-Else` at none: it is evaluated only when taken, which the
+//! profile does not count.
 //!
 //! The move is safe when nothing in the range can change the value:
 //!
@@ -75,6 +77,7 @@ struct Ids {
     /// after other rules have reused it.
     reevaluate: FxHashSet<ActionId>,
     set_global: ActionId,
+    if_then_else: ValueId,
 }
 
 fn ids() -> &'static Ids {
@@ -160,6 +163,7 @@ fn ids() -> &'static Ids {
                 .map(|(i, _)| ActionId(i as u16))
                 .collect(),
             set_global: a("set_global_var"),
+            if_then_else: v("if_then_else"),
         }
     })
 }
@@ -420,7 +424,7 @@ fn occurrences(
 ) {
     let add =
         |e: ExprId, evals: u64, looped: bool, straight: bool, out: &mut Vec<(ExprId, Occ)>| {
-            walk(p, e, &mut |x| {
+            walk(p, e, false, &mut |x, branch| {
                 // Leaves (numbers, variables, constants) are never worth a
                 // temporary.
                 if !matches!(p.expr(x), Expr::Value(_, a) if !a.is_empty())
@@ -432,9 +436,12 @@ fn occurrences(
                     x,
                     Occ {
                         stmt: idx,
-                        evals,
+                        // In a branch of an `If-Then-Else`, evaluated only
+                        // when the branch is taken: how often, the profile
+                        // does not say.
+                        evals: if branch { 0 } else { evals },
                         looped,
-                        straight: straight && !looped,
+                        straight: straight && !looped && !branch,
                     },
                 ))
             });
@@ -501,20 +508,23 @@ fn body_occ(p: &Program, body: &[Stmt], r: &Runs, idx: usize, out: &mut Vec<(Exp
 }
 
 /// Calls `f` on `e` and its sub-expressions, not entering lambda bodies.
-fn walk(p: &Program, e: ExprId, f: &mut dyn FnMut(ExprId)) {
-    f(e);
+/// `branch` is set below a branch of an `If-Then-Else`, which is evaluated
+/// only when taken.
+fn walk(p: &Program, e: ExprId, branch: bool, f: &mut dyn FnMut(ExprId, bool)) {
+    f(e, branch);
     match p.expr(e) {
         // A setting's arguments must stay literals.
         Expr::Value(v, _) if catalog().value(*v).tags.has(Tags::LITERAL) => {}
         Expr::Value(v, args) => {
             let lambda = ids().lambdas.contains(v);
+            let choice = *v == ids().if_then_else;
             for (i, &a) in args.iter().enumerate() {
                 if !(lambda && i > 0) {
-                    walk(p, a, f);
+                    walk(p, a, branch || (choice && i > 0), f);
                 }
             }
         }
-        Expr::Player(pl, _) => walk(p, *pl, f),
+        Expr::Player(pl, _) => walk(p, *pl, branch, f),
         _ => {}
     }
 }
