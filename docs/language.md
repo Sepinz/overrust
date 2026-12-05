@@ -181,6 +181,14 @@ counter, and it keeps its last value after the loop.
   `let speed = match round { 1 => 5, 2 | 3 => 8, _ => 10 };`. It compiles
   to nested `If-Then-Else`. A scrutinee that is not a plain variable is
   stored in a temporary first, so it is computed once.
+* A `match` on an enum or a `Bool` needs no `_` when its arms name every
+  case: `match phase { Phase::Lobby => 1, Phase::Playing | Phase::Ended => 2 }`.
+  The last arm is then taken without a test of its own, so a value that
+  is none of the variants (a number given `as Phase`) takes it. E0489
+  names the cases left out.
+* A function, inline or `#[subroutine]`, may end with a `match` whose
+  arms are each one expression: its value is the result, as with
+  `if .. else`. (Not yet for a function returning a struct.)
 * Calls use snake_case catalog names: `small_message(event_player(), "hi")`.
   Named arguments are allowed in any order: `wait(time: 1)`. Omitted
   arguments take the Workshop defaults.

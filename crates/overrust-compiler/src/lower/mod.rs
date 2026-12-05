@@ -10,6 +10,7 @@
 pub(crate) mod call;
 mod cont;
 mod effects;
+mod exhaust;
 mod expr;
 mod option;
 mod order;

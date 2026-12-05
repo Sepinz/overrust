@@ -78,7 +78,7 @@ impl Lowerer<'_> {
         let expression = f.body.stmts.len() == 1
             && f.ret.is_some()
             && (matches!(f.body.stmts[0].kind, StmtKind::Expr(_))
-                || super::call::is_value_if(&f.body.stmts[0]));
+                || super::call::is_value_tail(&f.body.stmts[0]));
         !expression || self.block_any(&f.body, &mut |l, e| l.call_emits(e, &mut seen.clone()))
     }
 

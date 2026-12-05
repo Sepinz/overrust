@@ -1248,7 +1248,7 @@ impl<'a> Lowerer<'a> {
             && (matches!(
                 f.body.stmts[0].kind,
                 overrust_syntax::ast::StmtKind::Expr(_)
-            ) || is_value_if(&f.body.stmts[0]))
+            ) || is_value_tail(&f.body.stmts[0]))
             && f.ret.is_some();
         if !expr_fn && self.in_condition {
             let n = self.name(f.name.sym).to_string();
@@ -1403,6 +1403,13 @@ impl<'a> Lowerer<'a> {
                         if last && ret_ty.is_some() && is_value_if(s) =>
                     {
                         result = self.value_if_val(s, ret_ty);
+                    }
+                    // `match x { .. }` as the final value.
+                    overrust_syntax::ast::StmtKind::Match { .. }
+                        if last && ret_ty.is_some_and(|t| !t.is_struct()) && is_value_match(s) =>
+                    {
+                        let (e, t) = self.match_tail(s, ret_ty);
+                        result = Val::S(e, t);
                     }
                     overrust_syntax::ast::StmtKind::Return(None) => {}
                     _ => self.stmt(s),
@@ -1563,6 +1570,12 @@ impl<'a> Lowerer<'a> {
                 StmtKind::Expr(e) if last && ret_ty.is_some() => Some(self.val(*e, ret_ty)),
                 StmtKind::If { .. } if last && ret_ty.is_some() && is_value_if(s) => {
                     Some(self.value_if_val(s, ret_ty))
+                }
+                StmtKind::Match { .. }
+                    if last && ret_ty.is_some_and(|t| !t.is_struct()) && is_value_match(s) =>
+                {
+                    let (e, t) = self.match_tail(s, ret_ty);
+                    Some(Val::S(e, t))
                 }
                 _ => None,
             };
@@ -1860,7 +1873,52 @@ pub(crate) fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
     }
 }
 
+/// True if `s` is a `match` whose every arm is a single expression, so it
+/// can end a function as its value (like [`is_value_if`]); whether it
+/// covers every case is checked when it is lowered (E0489).
+pub(crate) fn is_value_match(s: &overrust_syntax::ast::Stmt) -> bool {
+    use overrust_syntax::ast::StmtKind;
+    match &s.kind {
+        StmtKind::Match { arms, .. } => !arms.is_empty()
+            && arms.iter().all(
+                |a| matches!(a.body.stmts.as_slice(), [x] if matches!(x.kind, StmtKind::Expr(_))),
+            ),
+        _ => false,
+    }
+}
+
+/// An `if` or a `match` that can end a function as its value.
+pub(crate) fn is_value_tail(s: &overrust_syntax::ast::Stmt) -> bool {
+    is_value_if(s) || is_value_match(s)
+}
+
 impl Lowerer<'_> {
+    /// Lowers a `match` accepted by [`is_value_match`] as a `match`
+    /// expression.
+    pub(crate) fn match_tail(
+        &mut self,
+        s: &overrust_syntax::ast::Stmt,
+        expected: Option<Type>,
+    ) -> (ExprId, Type) {
+        use overrust_syntax::ast::{MatchExprArm, StmtKind};
+        let StmtKind::Match { scrutinee, arms } = &s.kind else {
+            unreachable!("checked by is_value_match")
+        };
+        let arms: Vec<MatchExprArm> = arms
+            .iter()
+            .map(|a| MatchExprArm {
+                patterns: a.patterns.clone(),
+                wildcard: a.wildcard,
+                value: match a.body.stmts[0].kind {
+                    StmtKind::Expr(e) => e,
+                    _ => unreachable!("checked by is_value_match"),
+                },
+                span: a.span,
+            })
+            .collect();
+        self.match_value(*scrutinee, &arms, expected, s.span)
+    }
+
     /// Lowers an `if` accepted by [`is_value_if`] to `If-Then-Else`.
     fn if_value(
         &mut self,

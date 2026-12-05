@@ -723,6 +723,15 @@ impl<'a> Lowerer<'a> {
                     self.store_result(v, s.span);
                     ends_with_value = true;
                 }
+                (StmtKind::Match { .. }, Some((rt, _)))
+                    if last && !rt.is_struct() && super::call::is_value_match(s) =>
+                {
+                    let (e, t) = self.match_tail(s, Some(*rt));
+                    let v = Val::S(e, t);
+                    self.check_val(*rt, &v, s.span);
+                    self.store_result(v, s.span);
+                    ends_with_value = true;
+                }
                 _ => {
                     if last && super::scan::always_returns(s) {
                         ends_with_value = true;
