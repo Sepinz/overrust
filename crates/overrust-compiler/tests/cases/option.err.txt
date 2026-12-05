@@ -228,3 +228,57 @@ error[E0419]: player variable assigned on a value of type `Option<Player>`
    |
    = help: an `Option` may hold nothing: take its value with `if let Some(x) = ...`, `let Some(x) = ... else { return; };` or `.unwrap_or(default)`
 
+error[E0490]: argument `value` of `append_to_array` cannot be an `Option<Any>` yet
+  --> option.err.ovr:88:24
+   |
+88 |     crowd = crowd.with(None);
+   |                        ^^^^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+
+error[E0490]: argument `value` of `append_to_array` cannot be an `Option<Player>` yet
+  --> option.err.ovr:89:24
+   |
+89 |     crowd = crowd.with(p);
+   |                        ^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+
+error[E0490]: argument `value` of `append_to_array` cannot be an `Option<Player>` yet
+  --> option.err.ovr:90:36
+   |
+90 |     crowd = append_to_array(crowd, Some(host_player()));
+   |                                    ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+
+error[E0490]: argument `value` of `remove_from_array` cannot be an `Option<Player>` yet
+  --> option.err.ovr:91:27
+   |
+91 |     crowd = crowd.without(p);
+   |                           ^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+
+error[E0490]: argument `value` of `array_contains` cannot be an `Option<Player>` yet
+  --> option.err.ovr:92:23
+   |
+92 |     if crowd.contains(p) {
+   |                       ^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+
+error[E0490]: argument `value` of `index_of_array_value` cannot be an `Option<Player>` yet
+  --> option.err.ovr:93:28
+   |
+93 |         n = crowd.index_of(p);
+   |                            ^
+   |
+   = note: how the game keeps Null in an array (appending, searching, filtering) waits on the in-game check (`verify/nulls.ow`)
+   = help: take the player out first with `if let Some(x) = ...` and pass `x`
+

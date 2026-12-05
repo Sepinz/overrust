@@ -896,6 +896,30 @@ impl<'a> Lowerer<'a> {
             );
             return;
         }
+        // An option where an array function takes any value: appending
+        // one, or searching for one, would put or look for Null in the
+        // array, which waits on the in-game check, as arrays of options do.
+        if expected.is_any()
+            && actual.option().is_some()
+            && f.params.iter().any(|q| Type::from_catalog(q.ty).depth > 0)
+        {
+            let p = &f.params[idx];
+            let as_ = self.ty_str(actual);
+            self.err(
+                "E0490",
+                format!(
+                    "argument `{}` of `{}` cannot be an `{as_}` yet",
+                    p.name, f.ident
+                ),
+                span,
+            )
+            .with_note(
+                "how the game keeps Null in an array (appending, searching, filtering) \
+                 waits on the in-game check (`verify/nulls.ow`)",
+            )
+            .with_help("take the player out first with `if let Some(x) = ...` and pass `x`");
+            return;
+        }
         // The Workshop uses a player's position wherever a vector is
         // expected (its own defaults put `Event Player` in vector slots).
         if expected.accepts(actual) || (expected == Type::VECTOR && actual == Type::PLAYER) {

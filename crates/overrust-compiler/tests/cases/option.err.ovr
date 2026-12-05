@@ -81,3 +81,15 @@ player score: Number = 0;
 rule "Player variable assigned through an option" {
     p.score = 1;
 }
+
+global crowd: [Player] = [];
+
+rule "Array methods given an option" {
+    crowd = crowd.with(None);
+    crowd = crowd.with(p);
+    crowd = append_to_array(crowd, Some(host_player()));
+    crowd = crowd.without(p);
+    if crowd.contains(p) {
+        n = crowd.index_of(p);
+    }
+}

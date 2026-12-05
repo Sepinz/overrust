@@ -82,7 +82,10 @@ name keeps it whatever the body does to the option. `Some(x)` of a
 value that is Null is `None` (`Some(event_player())` where there is no
 event player). Arrays of options are refused, whether written as a type
 or as a literal such as `[Some(p), None]`, until the game's handling of
-Null elements is measured. `unwrap_or` reads the option before it
+Null elements is measured; so is an option given to an array function that
+takes any value (`players.with(p)`, `.without`, `.contains`,
+`.index_of`). An array typed `[Any]` takes whatever it is given, Null
+included: keep players in a `[Player]`. `unwrap_or` reads the option before it
 evaluates its default. `if let` is a statement, not a value, and the
 `else` of `let .. else` must leave by `return`, `break` or `continue`,
 directly or in every branch of an `if .. else` (a `match` whose arms all
