@@ -16,9 +16,13 @@
 //! loop. The simulator's profile says how often each runs, and the goal
 //! (`crate::goal`) sets the exchange rate; a move is made only when it
 //! improves `elements + rate * work`. Over several scenarios the profile is
-//! an envelope: the assignment is charged at the most entries any scenario
-//! shows and the occurrences credited at the fewest evaluations, so a move
-//! pays in every scenario.
+//! an envelope, and a move must pay in every scenario. An occurrence
+//! evaluated once each time its statement is entered, with nothing before
+//! it in the range that can end the rule or the iteration, runs exactly as
+//! often as the assignment in every scenario, so the two are weighed per
+//! entry, at the scenario with the most entries if that costs work and the
+//! fewest if it saves. Other occurrences (in a branch or a loop) are
+//! credited at their fewest evaluations.
 //!
 //! The move is safe when nothing in the range can change the value:
 //!
@@ -59,6 +63,9 @@ struct Ids {
     assigns: Vec<ActionId>,
     barriers: Vec<ActionId>,
     harmless: Vec<ActionId>,
+    /// Actions that end the rule or the iteration: statements after one
+    /// may run fewer times than those before it.
+    exits: Vec<ActionId>,
     lambdas: Vec<ValueId>,
     lambda_ctx: Vec<ValueId>,
     random: Vec<ValueId>,
@@ -114,6 +121,16 @@ fn ids() -> &'static Ids {
             ]
             .map(a)
             .to_vec(),
+            exits: [
+                "abort",
+                "abort_if",
+                "abort_if_condition_is_false",
+                "abort_if_condition_is_true",
+                "break",
+                "continue",
+            ]
+            .map(a)
+            .to_vec(),
             lambdas: [
                 "filtered_array",
                 "mapped_array",
@@ -155,6 +172,9 @@ struct Effects {
     barrier: bool,
     /// An action that may change what the world reads.
     world: bool,
+    /// An action that may end the rule or the iteration (`Abort`,
+    /// `Break`, ...): later statements may run fewer times.
+    exits: bool,
 }
 
 fn effects(p: &Program, s: &Stmt, out: &mut Effects) {
@@ -162,6 +182,7 @@ fn effects(p: &Program, s: &Stmt, out: &mut Effects) {
     match s {
         Stmt::Action { disabled: true, .. } => {}
         Stmt::Action { id, args, .. } => {
+            out.exits |= ids.exits.contains(id);
             if let Some(k) = ids.assigns.iter().position(|a| a == id) {
                 match args.get(k % 2).map(|&a| p.expr(a)) {
                     Some(Expr::VarRef(sc, v)) => {
@@ -381,6 +402,9 @@ struct Occ {
     evals: u64,
     /// Inside a loop of the statement: evaluated per iteration.
     looped: bool,
+    /// Evaluated exactly once each time its statement is entered: not in
+    /// a branch or a loop of it.
+    straight: bool,
 }
 
 /// Collects the occurrences in statement `idx` of a block: every
@@ -391,31 +415,36 @@ fn occurrences(
     r: &Runs,
     idx: usize,
     looped: bool,
+    straight: bool,
     out: &mut Vec<(ExprId, Occ)>,
 ) {
-    let add = |e: ExprId, evals: u64, looped: bool, out: &mut Vec<(ExprId, Occ)>| {
-        walk(p, e, &mut |x| {
-            // Leaves (numbers, variables, constants) are never worth a
-            // temporary.
-            if !matches!(p.expr(x), Expr::Value(_, a) if !a.is_empty())
-                && !matches!(p.expr(x), Expr::Player(..))
-            {
-                return;
-            }
-            out.push((
-                x,
-                Occ {
-                    stmt: idx,
-                    evals,
-                    looped,
-                },
-            ))
-        });
-    };
+    let add =
+        |e: ExprId, evals: u64, looped: bool, straight: bool, out: &mut Vec<(ExprId, Occ)>| {
+            walk(p, e, &mut |x| {
+                // Leaves (numbers, variables, constants) are never worth a
+                // temporary.
+                if !matches!(p.expr(x), Expr::Value(_, a) if !a.is_empty())
+                    && !matches!(p.expr(x), Expr::Player(..))
+                {
+                    return;
+                }
+                out.push((
+                    x,
+                    Occ {
+                        stmt: idx,
+                        evals,
+                        looped,
+                        straight: straight && !looped,
+                    },
+                ))
+            });
+        };
     match s {
         Stmt::Action { disabled: true, .. } => {}
         Stmt::Action { id, .. } if ids().reevaluate.contains(id) => {}
-        Stmt::Action { args, .. } => args.iter().for_each(|&a| add(a, r.runs, looped, out)),
+        Stmt::Action { args, .. } => args
+            .iter()
+            .for_each(|&a| add(a, r.runs, looped, straight, out)),
         Stmt::If {
             cond,
             then,
@@ -423,7 +452,7 @@ fn occurrences(
             els,
             ..
         } => {
-            add(*cond, r.runs, looped, out);
+            add(*cond, r.runs, looped, straight, out);
             let blocks = std::iter::once(then)
                 .chain(elifs.iter().map(|(_, b)| b))
                 .chain(els.iter());
@@ -431,15 +460,15 @@ fn occurrences(
                 let rk = r.kids.get(k);
                 for (i, s) in b.iter().enumerate() {
                     let ri = rk.and_then(|v| v.get(i)).cloned().unwrap_or_default();
-                    occurrences(p, s, &ri, idx, looped, out);
+                    occurrences(p, s, &ri, idx, looped, false, out);
                 }
             }
             for (c, _) in elifs {
-                add(*c, r.runs, looped, out);
+                add(*c, r.runs, looped, false, out);
             }
         }
         Stmt::While { cond, body, .. } => {
-            add(*cond, r.runs + r.iters, true, out);
+            add(*cond, r.runs + r.iters, true, false, out);
             body_occ(p, body, r, idx, out);
         }
         Stmt::For {
@@ -451,12 +480,12 @@ fn occurrences(
             ..
         } => {
             for &e in player.iter().chain([start]) {
-                add(e, r.runs, looped, out);
+                add(e, r.runs, looped, straight, out);
             }
             // The simulator re-evaluates the stop and the step on every
             // iteration (an open question for the game).
             for &e in [stop, step] {
-                add(e, r.runs + r.iters, true, out);
+                add(e, r.runs + r.iters, true, false, out);
             }
             body_occ(p, body, r, idx, out);
         }
@@ -467,7 +496,7 @@ fn body_occ(p: &Program, body: &[Stmt], r: &Runs, idx: usize, out: &mut Vec<(Exp
     let rk = r.kids.first();
     for (i, s) in body.iter().enumerate() {
         let ri = rk.and_then(|v| v.get(i)).cloned().unwrap_or_default();
-        occurrences(p, s, &ri, idx, true, out);
+        occurrences(p, s, &ri, idx, true, false, out);
     }
 }
 
@@ -653,6 +682,8 @@ struct Spans {
     /// Barriers and world actions before each statement (prefix counts).
     barriers: Vec<u32>,
     world: Vec<u32>,
+    /// Statements that may end the rule or the iteration, likewise.
+    exits: Vec<u32>,
     /// The statements writing each variable, in order.
     writes: FxHashMap<(VarScope, u16), Vec<usize>>,
 }
@@ -661,22 +692,27 @@ impl Spans {
     fn new(scans: &[Scan]) -> Spans {
         let mut barriers = Vec::with_capacity(scans.len() + 1);
         let mut world = Vec::with_capacity(scans.len() + 1);
-        let (mut b, mut w) = (0, 0);
+        let mut exits = Vec::with_capacity(scans.len() + 1);
+        let (mut b, mut w, mut x) = (0, 0, 0);
         let mut writes: FxHashMap<(VarScope, u16), Vec<usize>> = FxHashMap::default();
         for (i, sc) in scans.iter().enumerate() {
             barriers.push(b);
             world.push(w);
+            exits.push(x);
             b += u32::from(sc.fx.barrier);
             w += u32::from(sc.fx.world);
+            x += u32::from(sc.fx.exits);
             for &v in &sc.fx.writes {
                 writes.entry(v).or_default().push(i);
             }
         }
         barriers.push(b);
         world.push(w);
+        exits.push(x);
         Spans {
             barriers,
             world,
+            exits,
             writes,
         }
     }
@@ -705,7 +741,7 @@ impl Scan {
         let mut occ = Vec::new();
         // The statement's index is set when the scans are grouped: moves
         // insert statements before it.
-        occurrences(p, s, r, 0, false, &mut occ);
+        occurrences(p, s, r, 0, false, true, &mut occ);
         Scan { fx, occ }
     }
 }
@@ -743,13 +779,25 @@ impl Pass {
             }
             let first = list.iter().map(|o| o.stmt).min().unwrap_or(0);
             let last = list.iter().map(|o| o.stmt).max().unwrap_or(0);
-            let entries = runs.get(first).map_or(0, |r| r.entries);
-            let evals: u64 = list.iter().map(|o| o.evals).sum();
+            let (fewest, most) = runs.get(first).map_or((0, 0), |r| (r.runs, r.entries));
+            // An occurrence evaluated once per entry of its statement, with
+            // nothing before it in the range that can end the rule or the
+            // iteration, runs exactly as often as the assignment, in every
+            // scenario: it is credited in the same scenario as the
+            // assignment is charged. The others are credited at their
+            // fewest evaluations.
+            let exact = |o: &Occ| o.straight && spans.exits[o.stmt] == spans.exits[first];
+            let k_exact = list.iter().filter(|o| exact(o)).count() as f64;
+            let others: u64 = list.iter().filter(|o| !exact(o)).map(|o| o.evals).sum();
             let k = list.len() as f64;
             let d_elements = f64::from(c) - k * f64::from(c - 2);
             let v = sh.values as f64;
-            let d_work = (entries as f64 * (1.0 + v * VALUE_WEIGHT)
-                - evals as f64 * (v - 1.0) * VALUE_WEIGHT)
+            // Work per entry: the assignment, less the exact occurrences.
+            // Its worst scenario is the one with the most entries if it
+            // costs, the fewest if it saves.
+            let per_entry = 1.0 + v * VALUE_WEIGHT - k_exact * (v - 1.0) * VALUE_WEIGHT;
+            let worst = if per_entry >= 0.0 { most } else { fewest };
+            let d_work = (worst as f64 * per_entry - others as f64 * (v - 1.0) * VALUE_WEIGHT)
                 / self.seconds;
             let score = -(d_elements + self.rate * d_work);
             let needs_work = d_elements > 0.0 && list.iter().any(|o| o.looped);
@@ -964,6 +1012,7 @@ mod tests {
                 writes: writes.iter().map(|&v| (VarScope::Global, v)).collect(),
                 barrier,
                 world,
+                exits: false,
             },
             occ: Vec::new(),
         }
