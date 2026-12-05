@@ -567,6 +567,8 @@ impl<'a> Lowerer<'a> {
             next = 1;
         }
         let mut arr_ty = recv.map(|r| r.1);
+        // The source of the first argument (`custom_string` reads its text).
+        let mut first_src: Option<AstExpr> = None;
         // The game keeps evaluating these arguments: nothing in them is
         // copied to a temporary (see `live_args`).
         let live = is_action && reevaluates(f);
@@ -658,6 +660,7 @@ impl<'a> Lowerer<'a> {
             };
             if idx == 0 {
                 arr_ty = Some(lowered.1);
+                first_src = Some(a.value);
             }
             // Arguments are evaluated left to right, except where the game
             // keeps evaluating them: there they stay live reads.
@@ -713,12 +716,66 @@ impl<'a> Lowerer<'a> {
                 self.emit(action(a, &out));
                 Some((self.b.null(), Type::VOID))
             }
+            Callee::Value(v) if v == self.sp.custom_string => {
+                Some((self.custom_string_call(first_src, &out), Type::STRING))
+            }
             Callee::Value(v) => {
                 self.check_event_value(f, name_span);
                 let ret = self.refine_return(v, f, &tys, &extra);
                 Some((self.b.value(v, &out), ret))
             }
         }
+    }
+
+    /// `custom_string("{0} of {1}", a, b)`: the game's own placeholders,
+    /// filled from the arguments, as a text the string builder writes
+    /// (split at the length limit, other braces kept). Its first argument
+    /// must be written as a text: the game takes no other.
+    fn custom_string_call(&mut self, first: Option<AstExpr>, out: &[ExprId]) -> ExprId {
+        let text = match first.map(|a| &self.ast.expr(a).kind) {
+            Some(overrust_syntax::ast::ExprKind::Str(sym)) => self.name(*sym).to_string(),
+            _ => {
+                let sp = first.map(|a| self.span_of(a)).unwrap_or_default();
+                self.err(
+                    "E0451",
+                    "argument `string` of `custom_string` must be a text, written as one",
+                    sp,
+                )
+                .with_help("build a text from values with `format!(\"{} of {}\", a, b)`");
+                return self.b.null();
+            }
+        };
+        let c: Vec<char> = text.chars().collect();
+        let mut pieces = Vec::new();
+        let mut buf = String::new();
+        let mut i = 0;
+        while i < c.len() {
+            let slot = (i + 2 < c.len() && c[i] == '{' && c[i + 2] == '}')
+                .then(|| c[i + 1].to_digit(10))
+                .flatten()
+                .filter(|&d| d <= 2);
+            match slot {
+                Some(d) => {
+                    if !buf.is_empty() {
+                        pieces.push(super::strings::Piece::Text(std::mem::take(&mut buf)));
+                    }
+                    let arg = out
+                        .get(d as usize + 1)
+                        .copied()
+                        .unwrap_or_else(|| self.b.null());
+                    pieces.push(super::strings::Piece::Arg(arg));
+                    i += 3;
+                }
+                None => {
+                    buf.push(c[i]);
+                    i += 1;
+                }
+            }
+        }
+        if !buf.is_empty() {
+            pieces.push(super::strings::Piece::Text(buf));
+        }
+        self.build_string(pieces)
     }
 
     pub fn signature(&self, f: &Func) -> String {
