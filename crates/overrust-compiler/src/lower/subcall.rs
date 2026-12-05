@@ -747,11 +747,14 @@ impl<'a> Lowerer<'a> {
             let n = self.name(f.name.sym).to_string();
             let t = self.ty_str(rt);
             let sp = stmts.last().map_or(f.name.span, |s| s.span);
-            self.err(
+            let d = self.err(
                 "E0462",
                 format!("`{n}` must end with a value of type `{t}`"),
                 sp,
             );
+            if rt.is_struct() && stmts.last().is_some_and(super::call::is_value_match) {
+                d.help.push(super::call::STRUCT_TAIL_MATCH.into());
+            }
         }
     }
 

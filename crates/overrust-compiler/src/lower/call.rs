@@ -1423,11 +1423,14 @@ impl<'a> Lowerer<'a> {
             let sp = stmts.last().map(|s| s.span).unwrap_or(span);
             if result.ty() == Type::VOID {
                 let n = self.name(f.name.sym).to_string();
-                self.err(
+                let d = self.err(
                     "E0462",
                     format!("`{n}` must end with a value of type `{}`", self.ty_str(rt)),
                     sp,
                 );
+                if rt.is_struct() && stmts.last().is_some_and(is_value_match) {
+                    d.help.push(STRUCT_TAIL_MATCH.into());
+                }
             } else {
                 self.check_val(rt, &result, sp);
                 result = match result {
@@ -1886,6 +1889,9 @@ pub(crate) fn is_value_match(s: &overrust_syntax::ast::Stmt) -> bool {
         _ => false,
     }
 }
+
+/// Help for a function returning a struct that ends with a `match`.
+pub(crate) const STRUCT_TAIL_MATCH: &str = "a function returning a struct cannot end with a `match` yet: end it with `if .. else if .. else` instead";
 
 /// An `if` or a `match` that can end a function as its value.
 pub(crate) fn is_value_tail(s: &overrust_syntax::ast::Stmt) -> bool {

@@ -46,3 +46,47 @@ error[E0489]: a `match` used as a value needs a `_` arm
    |
    = help: add an arm for `Phase::Playing`, or `_ => value` as the last arm
 
+error[E0333]: a `Zone` cannot be used as a single value here
+  --> match_exhaustive.err.ovr:35:31
+   |
+35 |     match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+   |                               ^^^^^^^^^^^^^^^^^^
+   |
+   = note: a struct is stored as its fields; the Workshop has no value holding them all
+   = help: use one of its fields, or pass it to a function or variable of its type
+
+warning[W0103]: expression statement has no effect
+  --> match_exhaustive.err.ovr:35:31
+   |
+35 |     match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+   |                               ^^^^^^^^^^^^^^^^^^
+
+error[E0333]: a `Zone` cannot be used as a single value here
+  --> match_exhaustive.err.ovr:35:56
+   |
+35 |     match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+   |                                                        ^^^^^^^^^^^^^^^^^^
+   |
+   = note: a struct is stored as its fields; the Workshop has no value holding them all
+   = help: use one of its fields, or pass it to a function or variable of its type
+
+warning[W0103]: expression statement has no effect
+  --> match_exhaustive.err.ovr:35:56
+   |
+35 |     match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+   |                                                        ^^^^^^^^^^^^^^^^^^
+
+error[E0462]: `zone_of` must end with a value of type `Zone`
+  --> match_exhaustive.err.ovr:35:5
+   |
+35 |     match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: a function returning a struct cannot end with a `match` yet: end it with `if .. else if .. else` instead
+
+error[E0313]: mismatched types: expected `Zone`, found `()`
+  --> match_exhaustive.err.ovr:39:12
+   |
+39 |     zone = zone_of(phase);
+   |            ^^^^^^^^^^^^^^
+

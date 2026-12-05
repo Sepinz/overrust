@@ -24,3 +24,17 @@ fn rank(p: Phase) -> Number {
 rule "A function ending with a match" {
     n = rank(phase);
 }
+
+struct Zone {
+    radius: Number,
+}
+
+global zone: Zone = Zone { radius: 0 };
+
+fn zone_of(p: Phase) -> Zone {
+    match p { Phase::Lobby => Zone { radius: 1 }, _ => Zone { radius: 2 } }
+}
+
+rule "A struct from a match" {
+    zone = zone_of(phase);
+}

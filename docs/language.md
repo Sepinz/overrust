@@ -188,7 +188,8 @@ counter, and it keeps its last value after the loop.
   names the cases left out.
 * A function, inline or `#[subroutine]`, may end with a `match` whose
   arms are each one expression: its value is the result, as with
-  `if .. else`. (Not yet for a function returning a struct.)
+  `if .. else`. (Not yet for a function returning a struct: end that one
+  with `if .. else` instead.)
 * Calls use snake_case catalog names: `small_message(event_player(), "hi")`.
   Named arguments are allowed in any order: `wait(time: 1)`. Omitted
   arguments take the Workshop defaults.
