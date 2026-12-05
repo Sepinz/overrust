@@ -242,7 +242,8 @@ where
             }
             {
                 let pl = &self.world[p];
-                if !super::memo::same(&old, pl) {
+                // `world_changed`, inline (`pl` is borrowed).
+                if !super::memo::same(&old, pl) && !self.faulty(super::memo::Fault::WorldAction) {
                     self.world_gen += 1;
                 }
                 let (after, alive) = (pl.health, pl.alive);

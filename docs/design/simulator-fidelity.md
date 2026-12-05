@@ -996,6 +996,50 @@ unchanged in all six modes:
   bumps the world generation (`world_changed`, or the bit-wise check
   in `world.rs`). A new mutation of `world`, `script.gone` or
   `script.bot` must keep it.
+
+  Hardening (p2s/sim-hardening, 2026-12-05). Debug builds no longer
+  take that invariant on trust. Each kept result notes the state it was
+  evaluated in, found afresh: the values of the variables it reads, and
+  a fingerprint of every player to the bit, who has left and who is a
+  bot. Every replay compares that note with the state now, and panics
+  ("missed invalidation") where a write was not stamped or the world
+  changed without a new generation. Every array of players kept per
+  generation is compared with the players found afresh. Neither check
+  goes through the write clock, the generation or the kept arrays, so
+  neither shares those blind spots; `check_memo` did. The first does
+  share one thing with the memo: the list of variables a condition
+  reads (`memo.rs`, `Reads`), since it notes the values of those. A
+  variable read but missing from that list would escape it; `check_memo`,
+  which evaluates every kept condition again, is the backstop for that
+  (the walk is conservative: what it cannot place, the global or player
+  variable read through a non-literal name, evaluates to 0 and reads
+  nothing).
+
+  Tests leave an invalidation out on purpose (`memo::Fault`, unit tests
+  only), at every place one happens: a change of the world by an action
+  (`world.rs`), a death and a respawn no action caused, a hero forced, a
+  move to another team or slot, a bot joining, a player leaving (every
+  call of `world_changed` names its place), a global write and a player
+  write. Each proves three things: unchecked, the run's outcome
+  changes; checked, the run panics and names what was missed; and
+  without the fault, the run is clean. Another test takes every way a
+  kept condition's inputs change, one at a time (a chase, Modify Global
+  Variable At Index, another player's and the event player's variable,
+  Set Player Health, Set Max Health, Kill, Respawn, a death and a
+  respawn no action caused, a bot joining and leaving outside the test
+  world, a hero forced and a move to another team in it). Each must turn
+  a kept false condition true, must not in the same program without
+  that change, and must give the same outcome with the memo and without
+  it and under `check_memo`. A third runs them all at once, in three
+  worlds.
+
+  Values are counted by one body (the `count_values!` macro, behind
+  both `Sim::count_value` and `Sim::count_values`), so a replay cannot
+  drift from an evaluation; a call instead of the macro measured 1.2%
+  slower on the corpus. The
+  shared empty array of `Value::items` was audited: nothing mutates an
+  array through its `Rc` or tells arrays apart by address, and a test
+  guards it. Release builds compile none of the checks.
 * **Entity re-evaluation keyed on its choices only.** A reused count
   ended at a write of any variable the re-evaluation read; it now ends
   only at a write of one a choice can read (by index), since a variable

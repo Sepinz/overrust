@@ -57,6 +57,38 @@ use std::collections::BTreeMap;
 pub use value::Value;
 pub use work::{Class, CondWork, ConditionModel, Work};
 
+/// The one body of [`Sim::count_value`] and [`Sim::count_values`]: a
+/// replayed condition (`memo.rs`) counts its values in one go, exactly as
+/// evaluating them one by one did. A macro rather than a call so that
+/// counting one value, the simulator's commonest step, stays as fast as
+/// it was (a call measured 1.2% slower on the corpus).
+macro_rules! count_values {
+    ($s:ident, $n:expr) => {{
+        let n: u64 = $n;
+        $s.evaluated += n;
+        if $s.quiet || $s.apart {
+            return;
+        }
+        if !$s.in_conditions
+            && let Some(v) = &mut $s.entry_values
+            && let Some(x) = v.get_mut($s.entry.0).and_then(|r| r.get_mut($s.entry.1))
+        {
+            *x += n;
+        }
+        $s.cost.values += n;
+        $s.tick_values += n;
+        let w = $s.work.get_mut($s.current);
+        if $s.in_conditions {
+            $s.cost.condition_values += n;
+            if let Some(w) = w {
+                w.condition_values += n;
+            }
+        } else if let Some(w) = w {
+            w.values += n;
+        }
+    }};
+}
+
 /// Seconds per server tick.
 pub const TICK: f64 = 0.016;
 
@@ -633,6 +665,16 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     /// Evaluate kept conditions too, and panic where replaying would
     /// differ ([`check_memo`]).
     memo_check: bool,
+    /// Debug builds: check every replayed condition result and every
+    /// kept array of players against the state they stand for, found
+    /// afresh, and panic where an invalidation was missed (`memo.rs`).
+    /// Off only in tests that show what a missed one would do.
+    #[cfg(debug_assertions)]
+    verify: bool,
+    /// Tests: an invalidation left out on purpose, to prove the checks
+    /// above catch it.
+    #[cfg(test)]
+    fault: Option<memo::Fault>,
     /// By rule: how the game notices changes its conditions read.
     sampling: Vec<onchange::Sampling>,
     /// The schedule followed where the game's is not known.
@@ -1234,6 +1276,10 @@ where
             memo: None,
             echo: None,
             memo_check: false,
+            #[cfg(debug_assertions)]
+            verify: true,
+            #[cfg(test)]
+            fault: None,
             order: None,
             sampling: Vec::new(),
             profile: None,
@@ -1538,7 +1584,7 @@ where
                 let p = &mut self.world[k];
                 p.alive = true;
                 p.health = p.max_health;
-                self.world_changed();
+                self.world_changed(memo::Fault::Respawn);
             }
             if !self.world[k].alive {
                 if how.off {
@@ -1555,7 +1601,7 @@ where
                 let p = &mut self.world[k];
                 p.alive = false;
                 p.health = 0.0;
-                self.world_changed();
+                self.world_changed(memo::Fault::Death);
                 self.respawn_at[k] = (!how.off).then_some(self.tick + how.delay);
                 self.died_now[k] = true;
                 self.held.died(k, None);
@@ -1930,57 +1976,15 @@ where
         TICK_UNITS.0 * self.tick_actions as f64 + TICK_UNITS.1 * self.tick_values as f64
     }
 
+    /// One value evaluated (the body of [`Sim::count_values`], written once
+    /// in `count_values!`; inlined, not called).
     pub(crate) fn count_value(&mut self) {
-        self.evaluated += 1;
-        if self.quiet || self.apart {
-            return;
-        }
-        if !self.in_conditions
-            && let Some(v) = &mut self.entry_values
-            && let Some(x) = v
-                .get_mut(self.entry.0)
-                .and_then(|r| r.get_mut(self.entry.1))
-        {
-            *x += 1;
-        }
-        self.cost.values += 1;
-        self.tick_values += 1;
-        let w = self.work.get_mut(self.current);
-        if self.in_conditions {
-            self.cost.condition_values += 1;
-            if let Some(w) = w {
-                w.condition_values += 1;
-            }
-        } else if let Some(w) = w {
-            w.values += 1;
-        }
+        count_values!(self, 1);
     }
 
-    /// [`Sim::count_value`] `n` times, in one go.
+    /// `n` values evaluated, in one go (a replayed condition's).
     fn count_values(&mut self, n: u64) {
-        self.evaluated += n;
-        if self.quiet || self.apart {
-            return;
-        }
-        if !self.in_conditions
-            && let Some(v) = &mut self.entry_values
-            && let Some(x) = v
-                .get_mut(self.entry.0)
-                .and_then(|r| r.get_mut(self.entry.1))
-        {
-            *x += n;
-        }
-        self.cost.values += n;
-        self.tick_values += n;
-        let w = self.work.get_mut(self.current);
-        if self.in_conditions {
-            self.cost.condition_values += n;
-            if let Some(w) = w {
-                w.condition_values += n;
-            }
-        } else if let Some(w) = w {
-            w.values += n;
-        }
+        count_values!(self, n);
     }
 
     /// Whether condition `i` of `rule` (expression `c`) holds for instance
@@ -2000,6 +2004,8 @@ where
         let Some(k) = k else {
             return self.eval(c, ev).truthy();
         };
+        #[cfg(debug_assertions)]
+        self.verify_kept(rule, i, k, ev);
         let check = self.memo_check;
         let world = self.world_gen;
         let mut kept = None;
@@ -2044,8 +2050,101 @@ where
             && let Some(m) = self.memo.as_deref_mut()
         {
             m.keep(k, ev, world, truthy, values, log);
+            #[cfg(debug_assertions)]
+            if self.verify {
+                let seen = self.seen(k, ev);
+                if let Some(m) = self.memo.as_deref_mut() {
+                    m.note(k, ev, seen);
+                }
+            }
         }
         truthy
+    }
+
+    /// Debug builds: the state condition `k` for instance `ev` reads, found
+    /// afresh (not through the write clock or the world generation).
+    #[cfg(debug_assertions)]
+    fn seen(&self, k: usize, ev: Option<u8>) -> memo::Seen {
+        let mut vars = Vec::new();
+        if let Some(m) = self.memo.as_deref() {
+            let (globals, mine, anyone) = m.reads(k);
+            let var = |row: Option<&Vec<Value>>, i: u16| {
+                row.and_then(|r| r.get(usize::from(i)))
+                    .cloned()
+                    .unwrap_or(Value::ZERO)
+            };
+            vars.extend(globals.iter().map(|&i| var(Some(&self.globals), i)));
+            if let Some(p) = ev {
+                let row = self.pvars.get(usize::from(p));
+                vars.extend(mine.iter().map(|&i| var(row, i)));
+            }
+            for row in &self.pvars {
+                vars.extend(anyone.iter().map(|&i| var(Some(row), i)));
+            }
+        }
+        memo::Seen {
+            world: self.world_print(),
+            vars,
+        }
+    }
+
+    /// Debug builds: a fingerprint of everything a kept condition may read
+    /// of the world: every player's state to the bit, who has left, who is
+    /// a bot.
+    #[cfg(debug_assertions)]
+    pub(crate) fn world_print(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.world.len().hash(&mut h);
+        for p in &self.world {
+            (p.slot, p.team, p.hero, p.alive).hash(&mut h);
+            [p.health, p.max_health].map(f64::to_bits).hash(&mut h);
+            p.position.map(f64::to_bits).hash(&mut h);
+        }
+        self.script.gone.hash(&mut h);
+        self.script.bot.hash(&mut h);
+        h.finish()
+    }
+
+    /// Debug builds: where condition `k` of `rule` for instance `ev` has a
+    /// result the memo would replay, panics unless the state it reads is
+    /// the state it was evaluated in: a write not stamped or a change of
+    /// the world that did not bump the generation. Independent of the
+    /// write clock, the generation and the kept arrays of players, not of
+    /// the memo's list of what the condition reads (`memo::Reads`), whose
+    /// gaps [`check_memo`] catches.
+    #[cfg(debug_assertions)]
+    fn verify_kept(&mut self, rule: usize, i: usize, k: usize, ev: Option<u8>) {
+        if !self.verify {
+            return;
+        }
+        let world = self.world_gen;
+        let Some(then) = self
+            .memo
+            .as_deref_mut()
+            .and_then(|m| m.valid(k, ev, world))
+            .and_then(|e| e.seen.clone())
+        else {
+            return;
+        };
+        let now = self.seen(k, ev);
+        let what = if then.world != now.world {
+            "the world changed, its generation did not"
+        } else if then.vars.len() != now.vars.len()
+            || then
+                .vars
+                .iter()
+                .zip(&now.vars)
+                .any(|(a, b)| !debug::identical(a, b))
+        {
+            "a variable it reads changed, no write was stamped"
+        } else {
+            return;
+        };
+        panic!(
+            "missed invalidation: the kept result of rule {rule} condition {i} (instance {ev:?}) would be replayed at tick {}, but {what}",
+            self.tick
+        );
     }
 
     /// What evaluating a kept condition did besides its result: `values`
@@ -2063,8 +2162,27 @@ where
 
     /// The players, who has left or who is a bot changed: no kept
     /// condition result stands.
-    pub(crate) fn world_changed(&mut self) {
-        self.world_gen += 1;
+    /// `site` says where, so a test can leave one out (`Sim::faulty`).
+    #[inline(always)]
+    pub(crate) fn world_changed(&mut self, site: memo::Fault) {
+        if !self.faulty(site) {
+            self.world_gen += 1;
+        }
+    }
+
+    /// Whether the invalidation `f` is left out (tests only; never in a
+    /// build that is not a unit test).
+    #[inline(always)]
+    pub(crate) fn faulty(&self, f: memo::Fault) -> bool {
+        #[cfg(test)]
+        {
+            self.fault == Some(f)
+        }
+        #[cfg(not(test))]
+        {
+            let _ = f;
+            false
+        }
     }
 
     pub(crate) fn random(&mut self) -> u64 {
@@ -2122,7 +2240,9 @@ where
         if !self.recurring.is_empty() && !debug::identical(&self.globals[i], &v) {
             self.writes.changed(recurring::var_key(None, i as u16));
         }
-        if let Some(m) = self.memo.as_deref_mut() {
+        if !self.faulty(memo::Fault::GlobalWrite)
+            && let Some(m) = self.memo.as_deref_mut()
+        {
             m.wrote_global(i as u16);
         }
         if let Some(w) = self.watch.as_deref_mut()
@@ -2160,6 +2280,7 @@ where
         self.used(order::Var::Player(*p, i), true);
         let v = kept(v);
         let observed = self.observed_run();
+        let unstamped = self.faulty(memo::Fault::PlayerWrite);
         let Some(vars) = self.pvars.get_mut(usize::from(*p)) else {
             return;
         };
@@ -2170,7 +2291,7 @@ where
         if !self.recurring.is_empty() && !debug::identical(&vars[i], &v) {
             self.writes.changed(recurring::var_key(Some(*p), i as u16));
         }
-        if let Some(m) = self.memo.as_deref_mut() {
+        if !unstamped && let Some(m) = self.memo.as_deref_mut() {
             m.wrote_player(*p, i as u16);
         }
         if let Some(w) = self.watch.as_deref_mut()

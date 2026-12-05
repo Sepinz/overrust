@@ -1091,7 +1091,25 @@ where
         if let Some(Some((g, a))) = seen
             && *g == self.world_gen
         {
-            return Value::Array(a.clone());
+            let a = a.clone();
+            // Debug builds: the kept array is the one found afresh.
+            #[cfg(debug_assertions)]
+            if self.verify {
+                let fresh: Vec<usize> = self.players_iter(team, life).collect();
+                let kept: Vec<usize> = a
+                    .iter()
+                    .map(|v| match v {
+                        Value::Player(p) => usize::from(*p),
+                        _ => usize::MAX,
+                    })
+                    .collect();
+                assert!(
+                    kept == fresh,
+                    "missed invalidation: the kept players of team {team} ({life:?}) at tick {} are {kept:?}, the world has {fresh:?}: the world changed, its generation did not",
+                    self.tick
+                );
+            }
+            return Value::Array(a);
         }
         let mut out = Vec::with_capacity(self.world.len());
         out.extend(

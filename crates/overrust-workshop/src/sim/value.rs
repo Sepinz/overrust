@@ -80,6 +80,16 @@ impl Value {
     /// for null and for 0 (a variable's initial value, so that appending to
     /// a fresh variable gives a one-element array: unverified in game), and
     /// the value itself otherwise.
+    ///
+    /// Null and 0 give one empty array shared by the thread. Sharing is
+    /// safe because nothing in the workspace mutates an array through its
+    /// `Rc` (no `Rc::get_mut` or `Rc::make_mut`: callers that change one
+    /// clone its items first) and nothing tells arrays apart by address:
+    /// the one use of `Rc::ptr_eq` (`debug::identical`) is a shortcut
+    /// for equal contents. Even a future in-place change could not reach
+    /// it: the thread keeps a reference, so `Rc::get_mut` finds it shared
+    /// and `Rc::make_mut` copies. Audited 2026-12-05; the test
+    /// `the_shared_empty_array_stays_empty` guards it.
     pub fn items(&self) -> Rc<Vec<Value>> {
         thread_local! {
             /// One empty array, shared.
@@ -301,6 +311,17 @@ mod tests {
         assert_eq!(Value::Null.items().len(), 0);
         assert_eq!(Value::Num(3.0).items().len(), 1);
         assert_eq!(Value::ZERO.items().len(), 0);
+    }
+
+    #[test]
+    fn the_shared_empty_array_stays_empty() {
+        let mut a = Value::Null.items();
+        assert!(Rc::ptr_eq(&a, &Value::ZERO.items()));
+        assert!(Rc::get_mut(&mut a).is_none());
+        Rc::make_mut(&mut a).push(Value::ZERO);
+        assert_eq!(a.len(), 1);
+        assert!(Value::Null.items().is_empty());
+        assert!(Value::ZERO.items().is_empty());
     }
 
     #[test]
