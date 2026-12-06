@@ -464,7 +464,6 @@ pub fn compile(
     }
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
-    overrust_workshop::numbers::split_long_numbers(&mut prog);
     let declared = |list: &[lower::VarInfo]| {
         let mut v = vec![false; lower::MAX_VARS];
         for g in list {
@@ -487,6 +486,8 @@ pub fn compile(
         },
         &mut diags,
     );
+    // After analysis, which reads constants as written in the source.
+    overrust_workshop::numbers::split_long_numbers(&mut prog);
     let counts = count(&prog);
     fill_element_count(&mut prog, counts.elements);
     if counts.elements > ELEMENT_LIMIT {
@@ -753,7 +754,6 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         optimize_within_limit(&mut prog, &opts, &mut diags);
     }
     prog.omit_trailing_end = !opts.portable;
-    overrust_workshop::numbers::split_long_numbers(&mut prog);
     let summary = analysis::run(
         &prog,
         analysis::Input {
@@ -767,6 +767,7 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
         },
         &mut diags,
     );
+    overrust_workshop::numbers::split_long_numbers(&mut prog);
     let counts = count(&prog);
     if counts.elements > ELEMENT_LIMIT {
         diags.push(Diagnostic::error(

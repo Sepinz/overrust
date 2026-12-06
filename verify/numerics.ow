@@ -118,7 +118,7 @@ rule("OverRust numerics verification")
 			Global.fail_mask += 4;
 		End;
 		Global.stage = 4;
-		Global._tmp0 = ((((3 * 100000000000000) * 100000000000000) * 10000000000) * Global.one) * 10;
+		Global._tmp0 = (((((3 * 10000000000) * 10000000000) * 10000000000) * 100000000) * Global.one) * 10;
 		Global.detail_4 = Custom String("3e38 * 10 = {0} (0)", Global._tmp0);
 		If(Global._tmp0 == 0);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   N4  a result past 3.4e38 becomes 0"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
@@ -129,8 +129,8 @@ rule("OverRust numerics verification")
 			Global.fail_mask += 8;
 		End;
 		Global.stage = 5;
-		Global.tiny = (((1 / 100000000000000) / 1000000) * Global.one) * ((1 / 100000000000000) / 1000000);
-		Global._tmp0 = (Global.tiny * (((1 * 100000000000000) * 100000000000000) * 100)) * 10000000000;
+		Global.tiny = (((1 / 10000000000) / 10000000000) * Global.one) * ((1 / 10000000000) / 10000000000);
+		Global._tmp0 = (Global.tiny * (((1 * 10000000000) * 10000000000) * 10000000000)) * 10000000000;
 		Global.detail_5 = Custom String("1e-40 * 1e40 = {0} (about 1; 0 if flushed)", Global._tmp0);
 		If((Global._tmp0 > 0.5) && (Global._tmp0 < 1.5));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   N5  numbers below 1.2e-38 are kept"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
