@@ -449,11 +449,12 @@ enum PlayEffect {
 # Create Projectile / Create Homing Projectile / Create Projectile Effect types.
 enum ProjectileEffect {
   | OrbProjectile "Orb Projectile"
-  | BaptisteBioticLauncher "Baptiste Biotic Launcher"          # UNVERIFIED: hero variants may require the Projectiles extension
+  # ext: Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h)
+  | BaptisteBioticLauncher "Baptiste Biotic Launcher"
   | BastionA36TacticalGrenade "Bastion A-36 Tactical Grenade"
   | EchoStickyBomb "Echo Sticky Bomb"
   | GenjiShuriken "Genji Shuriken"
-  | LucioSonicAmplifier "Lucio Sonic Amplifier"                # UNVERIFIED: may be "Lúcio"
+  | LucioSonicAmplifier "Lucio Sonic Amplifier"
   | MeiIcicle "Mei Icicle"
   | MercyCaduceusBlaster "Mercy Caduceus Blaster"
   | MoiraDamageOrb "Moira Damage Orb"
@@ -832,7 +833,6 @@ action start_forcing_player_outlines "Start Forcing Player Outlines" (viewed_pla
 action stop_forcing_player_outlines "Stop Forcing Player Outlines" (viewed_players: Players = Event Player, viewing_players: Players = All Players(All Teams))   # UNVERIFIED: param list assumed to mirror start
 action start_modifying_hero_voice_lines "Start Modifying Hero Voice Lines" (player: Players = Event Player, pitch_scalar: Number = 1, reevaluation: Bool = True)   # UNVERIFIED: wiki lists pitch default 0; valid range is 0.5-1.5
 action stop_modifying_hero_voice_lines "Stop Modifying Hero Voice Lines" (player: Players = Event Player)
-action stop_modifying_voice_lines "Stop Modifying Voice Lines" [deprecated] (player: Players = Event Player)   # UNVERIFIED: listed on workshop.codes alongside Stop Modifying Hero Voice Lines; possibly an old alias
 action disable_nameplates "Disable Nameplates" (viewed_players: Players = Event Player, viewing_players: Players = All Players(All Teams))
 action enable_nameplates "Enable Nameplates" (viewed_players: Players = Event Player, viewing_players: Players = All Players(All Teams))
 
@@ -859,7 +859,7 @@ action enable_scoreboard "Enable Scoreboard" (player: Players = Event Player)
 action disable_text_chat "Disable Text Chat" (player: Players = Event Player)
 action enable_text_chat "Enable Text Chat" (player: Players = Event Player)
 action disable_voice_chat "Disable Voice Chat" (player: Players = Event Player, team_voice_chat: Bool = True, match_voice_chat: Bool = True, group_voice_chat: Bool = True)
-action enable_voice_chat "Enable Voice Chat" (player: Players = Event Player, team_voice_chat: Bool = True, match_voice_chat: Bool = True, group_voice_chat: Bool = True)
+action enable_voice_chat "Enable Voice Chat" (player: Players = Event Player)   # one argument: the game refused four (sitting 2026-12-06 row 2h; Disable Voice Chat takes four)
 
 # ---------------------------------------------------------------------------
 # Actions: game mode, match, scoring

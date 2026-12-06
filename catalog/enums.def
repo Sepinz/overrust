@@ -90,7 +90,6 @@ enum Map {
   | BlizzardWorld "Blizzard World"
   | BlizzardWorldWinter "Blizzard World Winter"
   | Busan "Busan"
-  | BusanDowntownLunarNewYear "Busan Downtown Lunar New Year"
   | BusanSanctuaryLunarNewYear "Busan Sanctuary Lunar New Year"
   | Castillo "Castillo"
   | ChateauGuillard "Château Guillard"
@@ -101,7 +100,6 @@ enum Map {
   | EcopointAntarctica "Ecopoint: Antarctica"
   | EcopointAntarcticaWinter "Ecopoint: Antarctica Winter"
   | Eichenwalde "Eichenwalde"
-  | EichenwaldeHalloween "Eichenwalde Halloween"
   | Esperanca "Esperança"
   | Gogadoro "Gogadoro"  # UNVERIFIED: Stadium map; availability as a Workshop Map constant not confirmed
   | Grimsvotn "Grímsvötn"  # UNVERIFIED: new S5 2026 escort map; marketed as "Watchpoint: Grímsvötn", Workshop spelling taken from OverPy
@@ -193,16 +191,6 @@ enum GameMode {
   | StadiumPracticeRange "Stadium Practice Range"  # UNVERIFIED: newer mode; may exist only in lobby settings
   | TeamDeathmatch "Team Deathmatch"
   | YetiHunter "Yeti Hunter"
-  | ControlAprilFools "Control April Fools"  # UNVERIFIED: limited-time variant; may exist only in lobby settings
-  | EscortAprilFools "Escort April Fools"  # UNVERIFIED: limited-time variant; may exist only in lobby settings
-  | FlashpointAprilFools "Flashpoint April Fools"  # UNVERIFIED: limited-time variant; may exist only in lobby settings
-  | HybridAprilFools "Hybrid April Fools"  # UNVERIFIED: limited-time variant; may exist only in lobby settings
-  | PushAprilFools "Push April Fools"  # UNVERIFIED: limited-time variant; may exist only in lobby settings
-  | ControlCommunity "Control Community"  # UNVERIFIED: reportedly removed; may exist only in lobby settings
-  | EscortCommunity "Escort Community"  # UNVERIFIED: reportedly removed; may exist only in lobby settings
-  | HybridCommunity "Hybrid Community"  # UNVERIFIED: reportedly removed; may exist only in lobby settings
-  | PushCommunity "Push Community"  # UNVERIFIED: reportedly removed; may exist only in lobby settings
-  | AssaultBalancedOverwatch "Assault Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
   | ControlBalancedOverwatch "Control Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
   | EscortBalancedOverwatch "Escort Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
   | HybridBalancedOverwatch "Hybrid Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings

@@ -734,6 +734,15 @@ impl<'a> Lowerer<'a> {
             Callee::Value(v) if v == self.sp.custom_string => {
                 Some((self.custom_string_call(&srcs, &out, span), Type::STRING))
             }
+            // `Number(..)` and `Team(..)` take only a constant written in
+            // place, and the game writes that constant bare (`Team(All)`
+            // reads back as `All Teams`; `Number(Global.x)` and
+            // `Team(All Teams)` are refused, sitting 2026-12-06 row 2h): the
+            // argument is the value.
+            Callee::Value(v) if matches!(f.ident, "number" | "team") && out.len() == 1 => {
+                let ret = self.refine_return(v, f, &tys, &extra);
+                Some((out[0], ret))
+            }
             Callee::Value(v) => {
                 self.check_event_value(f, name_span);
                 let ret = self.refine_return(v, f, &tys, &extra);

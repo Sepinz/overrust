@@ -409,7 +409,6 @@ pub(crate) const REVIEWED: &[(&str, &[&str])] = &[
             "stop_forcing_player_outlines",
             "start_modifying_hero_voice_lines",
             "stop_modifying_hero_voice_lines",
-            "stop_modifying_voice_lines",
             "disable_nameplates",
             "enable_nameplates",
             "disable_death_spectate_all_players",
