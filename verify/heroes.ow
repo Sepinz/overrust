@@ -58,7 +58,7 @@ rule("OverRust hero health readings")
 			Wait Until((Hero Of(Global.host) == Global.h) && Is Alive(Global.host), 5);
 			Wait(1, Ignore Condition);
 			Global.i = Global.read;
-			Global.line = Custom String("{0}: {1} / {2}", Global.h, Max Health(Global.host), Custom String("{0}, {1}, {2}", Max Health of Type(Global.host, Health), Max Health of Type(Global.host, Armor), Max Health of Type(Global.host, Shields)));
+			Global.line = Custom String("{0}: {1} / {2}", Global.h, Max Health(Global.host), Custom String("{0}, {1}, {2}", Max Health Of Type(Global.host, Health), Max Health Of Type(Global.host, Armor), Max Health Of Type(Global.host, Shields)));
 			Global._hoist6 = Global.i % 3;
 			If(Global._hoist6 == 0);
 				Create HUD Text(All Players(All Teams), Global.line, Null, Null, Left, Global.i, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);

@@ -256,8 +256,8 @@ mod tests {
         let out = compile_str("t.ovr", src, opts).0.output.expect("compiles");
         let conds = &out[out.find("conditions").expect("conditions")..];
         let gate = conds.find("== 1").expect("gate");
-        // `Count Of(All Players)` is written `Number of Players` (A12).
-        let count = conds.find("Number of Players").expect("count");
+        // `Count Of(All Players)` is written `Number Of Players` (A12; the game's spelling, sitting 2026-12-06 row 2h).
+        let count = conds.find("Number Of Players").expect("count");
         assert!(gate < count, "{out}");
         assert!(!SCENARIOS.is_empty());
     }

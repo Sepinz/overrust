@@ -10,6 +10,7 @@ settings
 		Energy Explosion Effects
 		Explosion Sounds
 		Kinetic Explosion Effects
+		Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h)
 	}
 }
 
@@ -28,7 +29,13 @@ variables
 		9: p9
 		10: p10
 		11: p11
-		12: out
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
+		18: out
 
 	player:
 		0: p0
@@ -43,6 +50,12 @@ variables
 		9: p9
 		10: p10
 		11: p11
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
 }
 
 subroutines
@@ -436,7 +449,7 @@ rule("c:Effect:ZenyattaOrbOfDiscordTargetSound")
 
 	actions
 	{
-		Create Effect(Global.p0, Zenyatta Orb Of Discord Target Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+		Create Effect(Global.p0, Zenyatta Orb of Discord Target Sound, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
 	}
 }
 
@@ -761,7 +774,7 @@ rule("c:Effect:ZenyattaOrbOfDiscordTargetEffect")
 
 	actions
 	{
-		Create Effect(Global.p0, Zenyatta Orb Of Discord Target Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
+		Create Effect(Global.p0, Zenyatta Orb of Discord Target Effect, Global.p2, Global.p3, Global.p4, Visible To Position and Radius);
 	}
 }
 
@@ -2153,6 +2166,253 @@ rule("c:PlayEffect:WreckingBallMinefieldExplosionEffect")
 	actions
 	{
 		Play Effect(Global.p0, Wrecking Ball Minefield Explosion Effect, Global.p2, Global.p3, Global.p4);
+	}
+}
+
+rule("c:ProjectileEffect:BaptisteBioticLauncher")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Baptiste Biotic Launcher, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:BastionA36TacticalGrenade")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Bastion A-36 Tactical Grenade, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:EchoStickyBomb")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Echo Sticky Bomb, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:GenjiShuriken")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Genji Shuriken, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:LucioSonicAmplifier")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Lucio Sonic Amplifier, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:MeiIcicle")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Mei Icicle, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:MercyCaduceusBlaster")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Mercy Caduceus Blaster, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:MoiraDamageOrb")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Moira Damage Orb, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:MoiraHealOrb")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Moira Heal Orb, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:OrisaFusionDriver")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Orisa Fusion Driver, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:PharahRocket")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Pharah Rocket, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:ReinhardtFireStrike")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Reinhardt Fire Strike, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:RoadhogScrap")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Roadhog Scrap, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:RoadhogScrapBall")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Roadhog Scrap Ball, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:SigmaHypersphere")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Sigma Hypersphere, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:SymmetraPhotonProjector")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Symmetra Photon Projector, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:RamattraRavenousVortexSphere")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Ramattra Ravenous Vortex Sphere, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:ZaryaGraviton")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Zarya Graviton, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+	}
+}
+
+rule("c:ProjectileEffect:ZaryaParticleCannon")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Create Projectile(Zarya Particle Cannon, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
 	}
 }
 

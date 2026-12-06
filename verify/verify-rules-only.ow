@@ -634,9 +634,9 @@ rule("OverRust verification")
 		Global._tmp0 = True;
 		Global._hoist86 = Array(All Teams, Team 1, Team 2);
 		For Global Variable(_tmp1, 0, 3, 1);
-			Global._tmp0 = (((Global._tmp0 && (Number of Players(Global._hoist86[Global._tmp1]) == Number of Players(Global._hoist86[Global._tmp1]))) && (Number of Living Players(Global._hoist86[Global._tmp1]) == Number of Living Players(Global._hoist86[Global._tmp1]))) && (Number of Dead Players(Global._hoist86[Global._tmp1]) == Number of Dead Players(Global._hoist86[Global._tmp1]))) && (Number of Heroes(Hero(Ana), Global._hoist86[Global._tmp1]) == Number of Heroes(Hero(Ana), Global._hoist86[Global._tmp1]));
+			Global._tmp0 = (((Global._tmp0 && (Number Of Players(Global._hoist86[Global._tmp1]) == Number Of Players(Global._hoist86[Global._tmp1]))) && (Number Of Living Players(Global._hoist86[Global._tmp1]) == Number Of Living Players(Global._hoist86[Global._tmp1]))) && (Number Of Dead Players(Global._hoist86[Global._tmp1]) == Number Of Dead Players(Global._hoist86[Global._tmp1]))) && (Number Of Heroes(Hero(Ana), Global._hoist86[Global._tmp1]) == Number Of Heroes(Hero(Ana), Global._hoist86[Global._tmp1]));
 		End;
-		Global.detail_21 = Custom String("players {0} / {1}   living {2}", Number of Players(All Teams), Number of Players(All Teams), Custom String("{0} / {1}", Number of Living Players(All Teams), Number of Living Players(All Teams)));
+		Global.detail_21 = Custom String("players {0} / {1}   living {2}", Number Of Players(All Teams), Number Of Players(All Teams), Custom String("{0} / {1}", Number Of Living Players(All Teams), Number Of Living Players(All Teams)));
 		If(Global._tmp0);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   A12 Count Of(player list) == Number Of"), Global.detail_21, Null, Left, 33, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;

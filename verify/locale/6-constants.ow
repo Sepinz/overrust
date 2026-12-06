@@ -13,7 +13,13 @@ variables
 		9: p9
 		10: p10
 		11: p11
-		12: out
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
+		18: out
 
 	player:
 		0: p0
@@ -28,6 +34,12 @@ variables
 		9: p9
 		10: p10
 		11: p11
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
 }
 
 subroutines
@@ -854,19 +866,6 @@ rule("c:Map:Busan")
 	}
 }
 
-rule("c:Map:BusanDowntownLunarNewYear")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Map(Busan Downtown Lunar New Year));
-	}
-}
-
 rule("c:Map:BusanSanctuaryLunarNewYear")
 {
 	event
@@ -928,7 +927,7 @@ rule("c:Map:CircuitRoyal")
 
 	actions
 	{
-		Set Global Variable(out, Map(Circuit Royal));
+		Set Global Variable(out, Map(Circuit royal));
 	}
 }
 
@@ -994,19 +993,6 @@ rule("c:Map:Eichenwalde")
 	actions
 	{
 		Set Global Variable(out, Map(Eichenwalde));
-	}
-}
-
-rule("c:Map:EichenwaldeHalloween")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Map(Eichenwalde Halloween));
 	}
 }
 
@@ -1409,7 +1395,7 @@ rule("c:Map:NeonJunction")
 
 	actions
 	{
-		Set Global Variable(out, Map(Neon Junction));
+		Set Global Variable(out, Map(NEON JUNCTION));
 	}
 }
 
@@ -1890,7 +1876,7 @@ rule("c:GameMode:CaptureTheFlag")
 
 	actions
 	{
-		Set Global Variable(out, Game Mode(Capture The Flag));
+		Set Global Variable(out, Game Mode(Capture the Flag));
 	}
 }
 
@@ -2112,136 +2098,6 @@ rule("c:GameMode:YetiHunter")
 	actions
 	{
 		Set Global Variable(out, Game Mode(Yeti Hunter));
-	}
-}
-
-rule("c:GameMode:ControlAprilFools")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Game Mode(Control April Fools));
-	}
-}
-
-rule("c:GameMode:EscortAprilFools")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Game Mode(Escort April Fools));
-	}
-}
-
-rule("c:GameMode:FlashpointAprilFools")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Game Mode(Flashpoint April Fools));
-	}
-}
-
-rule("c:GameMode:HybridAprilFools")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Game Mode(Hybrid April Fools));
-	}
-}
-
-rule("c:GameMode:PushAprilFools")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Game Mode(Push April Fools));
-	}
-}
-
-rule("c:GameMode:ControlCommunity")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Game Mode(Control Community));
-	}
-}
-
-rule("c:GameMode:EscortCommunity")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Game Mode(Escort Community));
-	}
-}
-
-rule("c:GameMode:HybridCommunity")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Game Mode(Hybrid Community));
-	}
-}
-
-rule("c:GameMode:PushCommunity")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Game Mode(Push Community));
-	}
-}
-
-rule("c:GameMode:AssaultBalancedOverwatch")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Game Mode(Assault Balanced Overwatch));
 	}
 }
 
@@ -2657,7 +2513,7 @@ rule("c:Team:AllTeams")
 
 	actions
 	{
-		Set Global Variable(out, Team(All Teams));
+		Set Global Variable(out, Team(All));
 	}
 }
 
@@ -4409,19 +4265,6 @@ rule("c:Statistic:HealingDealt")
 	}
 }
 
-rule("c:Statistic:HealingReceived")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Healing Received));
-	}
-}
-
 rule("c:Statistic:HeroDamageDealt")
 {
 	event
@@ -4432,19 +4275,6 @@ rule("c:Statistic:HeroDamageDealt")
 	actions
 	{
 		Set Global Variable(out, Player Stat(Global.p0, Hero Damage Dealt));
-	}
-}
-
-rule("c:Statistic:MeleeFinalBlows")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Melee Final Blows));
 	}
 }
 
@@ -4500,58 +4330,6 @@ rule("c:Statistic:OffensiveAssists")
 	}
 }
 
-rule("c:Statistic:SelfHealing")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Self Healing));
-	}
-}
-
-rule("c:Statistic:ShotsFired")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Shots Fired));
-	}
-}
-
-rule("c:Statistic:ShotsHit")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Shots Hit));
-	}
-}
-
-rule("c:Statistic:ShotsMissed")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Shots Missed));
-	}
-}
-
 rule("c:Statistic:SoloKills")
 {
 	event
@@ -4601,110 +4379,6 @@ rule("c:Statistic:WeaponAccuracy")
 	actions
 	{
 		Set Global Variable(out, Player Stat(Global.p0, Weapon Accuracy));
-	}
-}
-
-rule("c:Statistic:CriticalHits")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Critical Hits));
-	}
-}
-
-rule("c:Statistic:CriticalHitAccuracy")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Critical Hit Accuracy));
-	}
-}
-
-rule("c:Statistic:ScopedAccuracy")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Scoped Accuracy));
-	}
-}
-
-rule("c:Statistic:ScopedCriticalHitAccuracy")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Scoped Critical Hit Accuracy));
-	}
-}
-
-rule("c:Statistic:ScopedCriticalHitKills")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Scoped Critical Hit Kills));
-	}
-}
-
-rule("c:Statistic:ScopedCriticalHits")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Scoped Critical Hits));
-	}
-}
-
-rule("c:Statistic:ScopedHits")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Scoped Hits));
-	}
-}
-
-rule("c:Statistic:ScopedShots")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Stat(Global.p0, Scoped Shots));
 	}
 }
 
@@ -4809,19 +4483,6 @@ rule("c:LocalizedString:Empty")
 	actions
 	{
 		Set Global Variable(out, String("", Global.p1, Global.p2, Global.p3));
-	}
-}
-
-rule("c:LocalizedString:Placeholder0")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, String("{0}", Global.p1, Global.p2, Global.p3));
 	}
 }
 
@@ -6602,254 +6263,7 @@ rule("c:ProjectileEffect:OrbProjectile")
 
 	actions
 	{
-		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:BaptisteBioticLauncher")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Baptiste Biotic Launcher, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:BastionA36TacticalGrenade")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Bastion A-36 Tactical Grenade, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:EchoStickyBomb")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Echo Sticky Bomb, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:GenjiShuriken")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Genji Shuriken, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:LucioSonicAmplifier")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Lucio Sonic Amplifier, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:MeiIcicle")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Mei Icicle, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:MercyCaduceusBlaster")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Mercy Caduceus Blaster, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:MoiraDamageOrb")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Moira Damage Orb, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:MoiraHealOrb")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Moira Heal Orb, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:OrisaFusionDriver")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Orisa Fusion Driver, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:PharahRocket")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Pharah Rocket, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:ReinhardtFireStrike")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Reinhardt Fire Strike, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:RoadhogScrap")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Roadhog Scrap, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:RoadhogScrapBall")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Roadhog Scrap Ball, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:SigmaHypersphere")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Sigma Hypersphere, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:SymmetraPhotonProjector")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Symmetra Photon Projector, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:RamattraRavenousVortexSphere")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Ramattra Ravenous Vortex Sphere, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:ZaryaGraviton")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Zarya Graviton, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
-	}
-}
-
-rule("c:ProjectileEffect:ZaryaParticleCannon")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Create Projectile(Zarya Particle Cannon, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
 	}
 }
 
@@ -6862,7 +6276,7 @@ rule("c:ModifyHealthType:Damage")
 
 	actions
 	{
-		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
 	}
 }
 
@@ -6875,7 +6289,7 @@ rule("c:ModifyHealthType:Heal")
 
 	actions
 	{
-		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Heal, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Heal, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
 	}
 }
 
@@ -6888,7 +6302,7 @@ rule("c:Relative:ToWorld")
 
 	actions
 	{
-		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To World, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
 	}
 }
 
@@ -6901,7 +6315,7 @@ rule("c:Relative:ToPlayer")
 
 	actions
 	{
-		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To Player, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Good Explosion, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
+		Create Projectile(Orb Projectile, Global.p1, Global.p2, Global.p3, To Player, Damage, Global.p6, Global.p7, Global.p8, Global.p9, Good Explosion, Explosion Sound, Global.p12, Global.p13, Global.p14, Global.p15, Global.p16, Global.p17);
 	}
 }
 
@@ -6953,7 +6367,7 @@ rule("c:ThrottleBehavior:ReplaceExistingThrottle")
 
 	actions
 	{
-		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Replace Existing Throttle, Direction and Magnitude);
+		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Replace existing throttle, Direction and Magnitude);
 	}
 }
 
@@ -6966,7 +6380,7 @@ rule("c:ThrottleBehavior:AddToExistingThrottle")
 
 	actions
 	{
-		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Add To Existing Throttle, Direction and Magnitude);
+		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Add to existing throttle, Direction and Magnitude);
 	}
 }
 
@@ -6979,7 +6393,7 @@ rule("c:ThrottleReevaluation:DirectionAndMagnitude")
 
 	actions
 	{
-		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Replace Existing Throttle, Direction and Magnitude);
+		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Replace existing throttle, Direction and Magnitude);
 	}
 }
 
@@ -6992,7 +6406,7 @@ rule("c:ThrottleReevaluation:None")
 
 	actions
 	{
-		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Replace Existing Throttle, None);
+		Start Throttle In Direction(Global.p0, Global.p1, Global.p2, To World, Replace existing throttle, None);
 	}
 }
 

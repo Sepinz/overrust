@@ -178,7 +178,7 @@ rule("OverRust scheduling verification")
 		Disable Built-In Game Mode Completion;
 		Create HUD Text(All Players(All Teams), Custom String("OverRust scheduling verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
 		Global.stage = 1;
-		Wait Until(Global.starts >= Number of Players(All Teams), 10);
+		Wait Until(Global.starts >= Number Of Players(All Teams), 10);
 		Wait(0.3, Ignore Condition);
 		Global.gate = 1;
 		Wait(0.3, Ignore Condition);
@@ -188,8 +188,8 @@ rule("OverRust scheduling verification")
 		Global.go = 1;
 		Wait(2.5, Ignore Condition);
 		Global.stage = 3;
-		Global.detail = Custom String("order {0} (1, then 100 per player, then 2)   players {1}", Global.first, Number of Players(All Teams));
-		If((((Count Of(Global.first) == (Number of Players(All Teams) + 2)) && (First Of(Global.first) == 1)) && (Global.first[Count Of(Global.first) - 1] == 2)) && (Count Of(Filtered Array(Global.first, Current Array Element == 100)) == Number of Players(All Teams)));
+		Global.detail = Custom String("order {0} (1, then 100 per player, then 2)   players {1}", Global.first, Number Of Players(All Teams));
+		If((((Count Of(Global.first) == (Number Of Players(All Teams) + 2)) && (First Of(Global.first) == 1)) && (Global.first[Count Of(Global.first) - 1] == 2)) && (Count Of(Filtered Array(Global.first, Current Array Element == 100)) == Number Of Players(All Teams)));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   Q1  first tick: global, player, global rules run as listed"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -197,8 +197,8 @@ rule("OverRust scheduling verification")
 			Global.failed += 1;
 			Global.fail_mask += 1;
 		End;
-		Global.detail_2 = Custom String("order {0} (1, then 100 per player, then 2)   players {1}", Global.later, Number of Players(All Teams));
-		If((((Count Of(Global.later) == (Number of Players(All Teams) + 2)) && (First Of(Global.later) == 1)) && (Global.later[Count Of(Global.later) - 1] == 2)) && (Count Of(Filtered Array(Global.later, Current Array Element == 100)) == Number of Players(All Teams)));
+		Global.detail_2 = Custom String("order {0} (1, then 100 per player, then 2)   players {1}", Global.later, Number Of Players(All Teams));
+		If((((Count Of(Global.later) == (Number Of Players(All Teams) + 2)) && (First Of(Global.later) == 1)) && (Global.later[Count Of(Global.later) - 1] == 2)) && (Count Of(Filtered Array(Global.later, Current Array Element == 100)) == Number Of Players(All Teams)));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   Q2  a later tick: global, player, global rules run as listed"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -206,8 +206,8 @@ rule("OverRust scheduling verification")
 			Global.failed += 1;
 			Global.fail_mask += 2;
 		End;
-		Global.detail_3 = Custom String("starts {0} (2 per player)   finishes {1} (1 per player)   players {2}", Global.starts, Global.finishes, Number of Players(All Teams));
-		If((Global.finishes == Number of Players(All Teams)) && (Global.starts == (2 * Global.finishes)));
+		Global.detail_3 = Custom String("starts {0} (2 per player)   finishes {1} (1 per player)   players {2}", Global.starts, Global.finishes, Number Of Players(All Teams));
+		If((Global.finishes == Number Of Players(All Teams)) && (Global.starts == (2 * Global.finishes)));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   Q3  Restart When True restarts a player-event rule"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

@@ -251,17 +251,17 @@ rule("Report")
 	{
 		Wait(1.5, Ignore Condition);
 		Global.checks += 1;
-		If(!(Count Of(Filtered Array(All Players(All Teams), Current Array Element.summed == (Current Array Element.mine * 6))) == Number of Players(All Teams)));
+		If(!(Count Of(Filtered Array(All Players(All Teams), Current Array Element.summed == (Current Array Element.mine * 6))) == Number Of Players(All Teams)));
 			Global.failures += 1;
 			Small Message(All Players(All Teams), Custom String("FAIL per-player recursion"));
 		End;
 		Global.checks += 1;
-		If(!(Count Of(Filtered Array(All Players(All Teams), Current Array Element.summed > 0)) == Number of Players(All Teams)));
+		If(!(Count Of(Filtered Array(All Players(All Teams), Current Array Element.summed > 0)) == Number Of Players(All Teams)));
 			Global.failures += 1;
 			Small Message(All Players(All Teams), Custom String("FAIL every player ran it"));
 		End;
 		Global.checks += 1;
-		If(!(Count Of(Filtered Array(All Players(All Teams), Current Array Element.slowed == (Current Array Element.mine * 6))) == Number of Players(All Teams)));
+		If(!(Count Of(Filtered Array(All Players(All Teams), Current Array Element.slowed == (Current Array Element.mine * 6))) == Number Of Players(All Teams)));
 			Global.failures += 1;
 			Small Message(All Players(All Teams), Custom String("FAIL per-player recursion that waits"));
 		End;

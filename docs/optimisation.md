@@ -290,7 +290,7 @@ built-in list; a `Count Of` around it becomes the `Number Of` value:
 
 ```
 before: Count Of(Filtered Array(All Players(Team 1), Is Alive(Current Array Element)))
-after:  Number of Living Players(Team 1)
+after:  Number Of Living Players(Team 1)
 ```
 
 `!is_dead(p)` reaches the pass as `Is Alive` (the fold, check A9). Any

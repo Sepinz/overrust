@@ -4,7 +4,7 @@
 
 Actions are statements: `small_message(event_player(), "hi");`. Arguments may be given by position or by name (`create_hud_text(visible_to: all_players(), header: "x")`), and the ones left out take the game's defaults. Many values also have an operator or a shorter form; see [the language guide](../language.md).
 
-226 actions.
+225 actions.
 
 ### `abort`
 
@@ -1140,7 +1140,7 @@ Defaults, as the game inserts them:
 ### `enable_voice_chat`
 
 ```
-enable_voice_chat(player: Players, team_voice_chat: Bool, match_voice_chat: Bool, group_voice_chat: Bool)
+enable_voice_chat(player: Players)
 ```
 
 Workshop: Enable Voice Chat
@@ -1148,9 +1148,6 @@ Workshop: Enable Voice Chat
 Defaults, as the game inserts them:
 
 * `player`: `Event Player`
-* `team_voice_chat`: `True`
-* `match_voice_chat`: `True`
-* `group_voice_chat`: `True`
 
 ### `end`
 
@@ -1370,7 +1367,7 @@ Defaults, as the game inserts them:
 move_player_to_team(player: Players, team: Team, slot: Number)
 ```
 
-Workshop: Move Player To Team
+Workshop: Move Player to Team
 
 Defaults, as the game inserts them:
 
@@ -1514,7 +1511,7 @@ Defaults, as the game inserts them:
 return_to_lobby()
 ```
 
-Workshop: Return To Lobby
+Workshop: Return to Lobby
 
 ### `set_ability_1_enabled`
 
@@ -2743,19 +2740,6 @@ stop_modifying_hero_voice_lines(player: Players)
 ```
 
 Workshop: Stop Modifying Hero Voice Lines
-
-Defaults, as the game inserts them:
-
-* `player`: `Event Player`
-
-### `stop_modifying_voice_lines`
-
-```
-stop_modifying_voice_lines(player: Players)
-```
-
-Workshop: Stop Modifying Voice Lines
-* deprecated: still accepted, superseded in the game
 
 Defaults, as the game inserts them:
 

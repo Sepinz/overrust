@@ -162,15 +162,15 @@ fn o9_each_predicate_is_rewritten_with_the_same_behaviour() {
 #[test]
 fn o9_counts_and_all_teams() {
     for (pred, number) in [
-        ("is_alive(p)", "Number of Living Players(All Teams)"),
-        ("is_dead(p)", "Number of Dead Players(All Teams)"),
+        ("is_alive(p)", "Number Of Living Players(All Teams)"),
+        ("is_dead(p)", "Number Of Dead Players(All Teams)"),
         (
             "is_on_objective(p)",
-            "Number of Players On Objective(All Teams)",
+            "Number Of Players On Objective(All Teams)",
         ),
         (
             "hero_of(p) == Hero::Ana",
-            "Number of Heroes(Hero(Ana), All Teams)",
+            "Number Of Heroes(Hero(Ana), All Teams)",
         ),
     ] {
         let src = shows(
@@ -241,10 +241,10 @@ fn o9_counts_of_lists_written_directly() {
     let ow = "variables { global: 0: a 1: b }\nrule(\"r\") { event { Ongoing - Global; } actions { Wait(0.1, Ignore Condition); Global.a = Count Of(All Players On Objective(Team 1)); Global.b = Count Of(All Living Players(All Teams)); Small Message(All Players(All Teams), Custom String(\"{0} {1}\", Global.a, Global.b)); Loop; } }\n";
     let got = text_ow(ow, with("living-players"));
     assert!(
-        got.contains("Number of Players On Objective(Team 1)"),
+        got.contains("Number Of Players On Objective(Team 1)"),
         "{got}"
     );
-    assert!(got.contains("Number of Living Players(All Teams)"), "{got}");
+    assert!(got.contains("Number Of Living Players(All Teams)"), "{got}");
     assert!(!got.contains("Count Of"), "{got}");
     same_behaviour(
         &text_ow(

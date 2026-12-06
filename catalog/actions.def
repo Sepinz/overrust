@@ -281,7 +281,7 @@ enum Effect {
   | WinstonPrimalRageSound "Winston Primal Rage Sound"
   | WreckingBallAdaptiveShieldTargetSound "Wrecking Ball Adaptive Shield Target Sound"
   | WreckingBallPiledriverFireSound "Wrecking Ball Piledriver Fire Sound"
-  | ZenyattaOrbOfDiscordTargetSound "Zenyatta Orb Of Discord Target Sound"
+  | ZenyattaOrbOfDiscordTargetSound "Zenyatta Orb of Discord Target Sound"
   # ext: Buff Status Effects
   | HealTargetActiveEffect "Heal Target Active Effect"
   | HealTargetEffect "Heal Target Effect"
@@ -308,7 +308,7 @@ enum Effect {
   | SombraHackedLoopingEffect "Sombra Hacked Looping Effect"
   | WidowmakerVenomMineTargetEffect "Widowmaker Venom Mine Target Effect"
   | WinstonTeslaCannonTargetEffect "Winston Tesla Cannon Target Effect"
-  | ZenyattaOrbOfDiscordTargetEffect "Zenyatta Orb Of Discord Target Effect"
+  | ZenyattaOrbOfDiscordTargetEffect "Zenyatta Orb of Discord Target Effect"
 }
 
 # Create Beam Effect types.
@@ -507,8 +507,8 @@ enum Motion {
 }
 
 enum ThrottleBehavior {
-  | ReplaceExistingThrottle "Replace Existing Throttle"
-  | AddToExistingThrottle "Add To Existing Throttle"     # UNVERIFIED: capitalization (wiki: "Add to existing throttle")
+  | ReplaceExistingThrottle "Replace existing throttle"
+  | AddToExistingThrottle "Add to existing throttle"
 }
 
 enum ThrottleReevaluation {
@@ -824,7 +824,7 @@ action start_forcing_player_to_be_hero "Start Forcing Player To Be Hero" (player
 action stop_forcing_player_to_be_hero "Stop Forcing Player To Be Hero" (player: Players = Event Player)
 action set_player_allowed_heroes "Set Player Allowed Heroes" (player: Players = Event Player, hero: Array<Hero> = All Heroes)   # accepts a single Hero or an array
 action reset_player_hero_availability "Reset Player Hero Availability" (player: Players = Event Player)
-action move_player_to_team "Move Player To Team" (player: Players = Event Player, team: Team = All Teams, slot: Number = -1)
+action move_player_to_team "Move Player to Team" (player: Players = Event Player, team: Team = All Teams, slot: Number = -1)
 action remove_player "Remove Player" (player: Players = Event Player)
 action set_respawn_max_time "Set Respawn Max Time" (player: Players = Event Player, time: Number = 0)
 action start_forcing_spawn_room "Start Forcing Spawn Room" (team: Team = All Teams, room: Number = 0)
@@ -883,7 +883,7 @@ action declare_team_victory "Declare Team Victory" (team: Team = All Teams)
 action go_to_assemble_heroes "Go To Assemble Heroes" ()
 action start_game_mode "Start Game Mode" ()
 action restart_match "Restart Match" ()
-action return_to_lobby "Return To Lobby" ()
+action return_to_lobby "Return to Lobby" ()
 action pause_match_time "Pause Match Time" ()
 action unpause_match_time "Unpause Match Time" ()
 action set_match_time "Set Match Time" (time: Number = 0)

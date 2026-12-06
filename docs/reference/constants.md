@@ -248,7 +248,7 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | `WinstonPrimalRageSound` | Winston Primal Rage Sound | Buff and Debuff Sounds |
 | `WreckingBallAdaptiveShieldTargetSound` | Wrecking Ball Adaptive Shield Target Sound | Buff and Debuff Sounds |
 | `WreckingBallPiledriverFireSound` | Wrecking Ball Piledriver Fire Sound | Buff and Debuff Sounds |
-| `ZenyattaOrbOfDiscordTargetSound` | Zenyatta Orb Of Discord Target Sound | Buff and Debuff Sounds |
+| `ZenyattaOrbOfDiscordTargetSound` | Zenyatta Orb of Discord Target Sound | Buff and Debuff Sounds |
 | `HealTargetActiveEffect` | Heal Target Active Effect | Buff Status Effects |
 | `HealTargetEffect` | Heal Target Effect | Buff Status Effects |
 | `AnaBioticGrenadeIncreasedHealingEffect` | Ana Biotic Grenade Increased Healing Effect | Buff Status Effects |
@@ -273,7 +273,7 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | `SombraHackedLoopingEffect` | Sombra Hacked Looping Effect | Debuff Status Effects |
 | `WidowmakerVenomMineTargetEffect` | Widowmaker Venom Mine Target Effect | Debuff Status Effects |
 | `WinstonTeslaCannonTargetEffect` | Winston Tesla Cannon Target Effect | Debuff Status Effects |
-| `ZenyattaOrbOfDiscordTargetEffect` | Zenyatta Orb Of Discord Target Effect | Debuff Status Effects |
+| `ZenyattaOrbOfDiscordTargetEffect` | Zenyatta Orb of Discord Target Effect | Debuff Status Effects |
 
 ## `EffectReevaluation`
 
@@ -309,7 +309,7 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 |---|---|---|
 | `Assault` | Assault |  |
 | `BountyHunter` | Bounty Hunter |  |
-| `CaptureTheFlag` | Capture The Flag |  |
+| `CaptureTheFlag` | Capture the Flag |  |
 | `Clash` | Clash |  |
 | `Control` | Control |  |
 | `Deathmatch` | Deathmatch |  |
@@ -327,16 +327,6 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | `StadiumPracticeRange` | Stadium Practice Range |  |
 | `TeamDeathmatch` | Team Deathmatch |  |
 | `YetiHunter` | Yeti Hunter |  |
-| `ControlAprilFools` | Control April Fools |  |
-| `EscortAprilFools` | Escort April Fools |  |
-| `FlashpointAprilFools` | Flashpoint April Fools |  |
-| `HybridAprilFools` | Hybrid April Fools |  |
-| `PushAprilFools` | Push April Fools |  |
-| `ControlCommunity` | Control Community |  |
-| `EscortCommunity` | Escort Community |  |
-| `HybridCommunity` | Hybrid Community |  |
-| `PushCommunity` | Push Community |  |
-| `AssaultBalancedOverwatch` | Assault Balanced Overwatch |  |
 | `ControlBalancedOverwatch` | Control Balanced Overwatch |  |
 | `EscortBalancedOverwatch` | Escort Balanced Overwatch |  |
 | `HybridBalancedOverwatch` | Hybrid Balanced Overwatch |  |
@@ -537,7 +527,6 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | `Victory` | Victory |  |
 | `Defeat` | Defeat |  |
 | `Empty` |  |  |
-| `Placeholder0` | {0} |  |
 | `Pair` | {0} {1} |  |
 | `Colon` | {0}: {1} |  |
 | `Versus` | {0} vs {1} |  |
@@ -564,18 +553,16 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | `BlizzardWorld` | Blizzard World |  |
 | `BlizzardWorldWinter` | Blizzard World Winter |  |
 | `Busan` | Busan |  |
-| `BusanDowntownLunarNewYear` | Busan Downtown Lunar New Year |  |
 | `BusanSanctuaryLunarNewYear` | Busan Sanctuary Lunar New Year |  |
 | `Castillo` | Castillo |  |
 | `ChateauGuillard` | Château Guillard |  |
 | `ChateauGuillardHalloween` | Château Guillard Halloween |  |
-| `CircuitRoyal` | Circuit Royal |  |
+| `CircuitRoyal` | Circuit royal |  |
 | `Colosseo` | Colosseo |  |
 | `Dorado` | Dorado |  |
 | `EcopointAntarctica` | Ecopoint: Antarctica |  |
 | `EcopointAntarcticaWinter` | Ecopoint: Antarctica Winter |  |
 | `Eichenwalde` | Eichenwalde |  |
-| `EichenwaldeHalloween` | Eichenwalde Halloween |  |
 | `Esperanca` | Esperança |  |
 | `Gogadoro` | Gogadoro |  |
 | `Grimsvotn` | Grímsvötn |  |
@@ -606,7 +593,7 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | `Malevento` | Malevento |  |
 | `Midtown` | Midtown |  |
 | `Necropolis` | Necropolis |  |
-| `NeonJunction` | Neon Junction |  |
+| `NeonJunction` | NEON JUNCTION |  |
 | `Nepal` | Nepal |  |
 | `NepalSanctum` | Nepal Sanctum |  |
 | `NepalShrine` | Nepal Shrine |  |
@@ -854,25 +841,25 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | Variant | Workshop | Extension |
 |---|---|---|
 | `OrbProjectile` | Orb Projectile |  |
-| `BaptisteBioticLauncher` | Baptiste Biotic Launcher |  |
-| `BastionA36TacticalGrenade` | Bastion A-36 Tactical Grenade |  |
-| `EchoStickyBomb` | Echo Sticky Bomb |  |
-| `GenjiShuriken` | Genji Shuriken |  |
-| `LucioSonicAmplifier` | Lucio Sonic Amplifier |  |
-| `MeiIcicle` | Mei Icicle |  |
-| `MercyCaduceusBlaster` | Mercy Caduceus Blaster |  |
-| `MoiraDamageOrb` | Moira Damage Orb |  |
-| `MoiraHealOrb` | Moira Heal Orb |  |
-| `OrisaFusionDriver` | Orisa Fusion Driver |  |
-| `PharahRocket` | Pharah Rocket |  |
-| `ReinhardtFireStrike` | Reinhardt Fire Strike |  |
-| `RoadhogScrap` | Roadhog Scrap |  |
-| `RoadhogScrapBall` | Roadhog Scrap Ball |  |
-| `SigmaHypersphere` | Sigma Hypersphere |  |
-| `SymmetraPhotonProjector` | Symmetra Photon Projector |  |
-| `RamattraRavenousVortexSphere` | Ramattra Ravenous Vortex Sphere |  |
-| `ZaryaGraviton` | Zarya Graviton |  |
-| `ZaryaParticleCannon` | Zarya Particle Cannon |  |
+| `BaptisteBioticLauncher` | Baptiste Biotic Launcher | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `BastionA36TacticalGrenade` | Bastion A-36 Tactical Grenade | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `EchoStickyBomb` | Echo Sticky Bomb | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `GenjiShuriken` | Genji Shuriken | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `LucioSonicAmplifier` | Lucio Sonic Amplifier | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `MeiIcicle` | Mei Icicle | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `MercyCaduceusBlaster` | Mercy Caduceus Blaster | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `MoiraDamageOrb` | Moira Damage Orb | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `MoiraHealOrb` | Moira Heal Orb | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `OrisaFusionDriver` | Orisa Fusion Driver | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `PharahRocket` | Pharah Rocket | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `ReinhardtFireStrike` | Reinhardt Fire Strike | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `RoadhogScrap` | Roadhog Scrap | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `RoadhogScrapBall` | Roadhog Scrap Ball | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `SigmaHypersphere` | Sigma Hypersphere | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `SymmetraPhotonProjector` | Symmetra Photon Projector | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `RamattraRavenousVortexSphere` | Ramattra Ravenous Vortex Sphere | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `ZaryaGraviton` | Zarya Graviton | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
+| `ZaryaParticleCannon` | Zarya Particle Cannon | Projectiles (each refused without it, accepted with it: sitting 2026-12-06 row 2h) |
 
 ## `ProjectileEffectReevaluation`
 
@@ -932,29 +919,15 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | `EnvironmentalKills` | Environmental Kills |  |
 | `FinalBlows` | Final Blows |  |
 | `HealingDealt` | Healing Dealt |  |
-| `HealingReceived` | Healing Received |  |
 | `HeroDamageDealt` | Hero Damage Dealt |  |
-| `MeleeFinalBlows` | Melee Final Blows |  |
 | `MultikillBest` | Multikill Best |  |
 | `Multikills` | Multikills |  |
 | `ObjectiveKills` | Objective Kills |  |
 | `OffensiveAssists` | Offensive Assists |  |
-| `SelfHealing` | Self Healing |  |
-| `ShotsFired` | Shots Fired |  |
-| `ShotsHit` | Shots Hit |  |
-| `ShotsMissed` | Shots Missed |  |
 | `SoloKills` | Solo Kills |  |
 | `UltimatesEarned` | Ultimates Earned |  |
 | `UltimatesUsed` | Ultimates Used |  |
 | `WeaponAccuracy` | Weapon Accuracy |  |
-| `CriticalHits` | Critical Hits |  |
-| `CriticalHitAccuracy` | Critical Hit Accuracy |  |
-| `ScopedAccuracy` | Scoped Accuracy |  |
-| `ScopedCriticalHitAccuracy` | Scoped Critical Hit Accuracy |  |
-| `ScopedCriticalHitKills` | Scoped Critical Hit Kills |  |
-| `ScopedCriticalHits` | Scoped Critical Hits |  |
-| `ScopedHits` | Scoped Hits |  |
-| `ScopedShots` | Scoped Shots |  |
 
 ## `Status`
 
@@ -983,8 +956,8 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 
 | Variant | Workshop | Extension |
 |---|---|---|
-| `ReplaceExistingThrottle` | Replace Existing Throttle |  |
-| `AddToExistingThrottle` | Add To Existing Throttle |  |
+| `ReplaceExistingThrottle` | Replace existing throttle |  |
+| `AddToExistingThrottle` | Add to existing throttle |  |
 
 ## `ThrottleReevaluation`
 

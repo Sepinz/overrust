@@ -94,7 +94,7 @@ enum Map {
   | Castillo "Castillo"
   | ChateauGuillard "Château Guillard"
   | ChateauGuillardHalloween "Château Guillard Halloween"
-  | CircuitRoyal "Circuit Royal"
+  | CircuitRoyal "Circuit royal"
   | Colosseo "Colosseo"
   | Dorado "Dorado"
   | EcopointAntarctica "Ecopoint: Antarctica"
@@ -130,7 +130,7 @@ enum Map {
   | Malevento "Malevento"
   | Midtown "Midtown"
   | Necropolis "Necropolis"
-  | NeonJunction "Neon Junction"
+  | NeonJunction "NEON JUNCTION"
   | Nepal "Nepal"
   | NepalSanctum "Nepal Sanctum"
   | NepalShrine "Nepal Shrine"
@@ -173,7 +173,7 @@ enum Map {
 enum GameMode {
   | Assault "Assault"
   | BountyHunter "Bounty Hunter"
-  | CaptureTheFlag "Capture The Flag"
+  | CaptureTheFlag "Capture the Flag"
   | Clash "Clash"
   | Control "Control"
   | Deathmatch "Deathmatch"
@@ -188,13 +188,13 @@ enum GameMode {
   | Push "Push"
   | Skirmish "Skirmish"
   | SnowballDeathmatch "Snowball Deathmatch"
-  | StadiumPracticeRange "Stadium Practice Range"  # UNVERIFIED: newer mode; may exist only in lobby settings
+  | StadiumPracticeRange "Stadium Practice Range"  # accepted, and read back as "Stadium" (sitting 2026-12-06 row 2h): the same mode
   | TeamDeathmatch "Team Deathmatch"
   | YetiHunter "Yeti Hunter"
-  | ControlBalancedOverwatch "Control Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
-  | EscortBalancedOverwatch "Escort Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
-  | HybridBalancedOverwatch "Hybrid Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
-  | PushBalancedOverwatch "Push Balanced Overwatch"  # UNVERIFIED: variant; may exist only in lobby settings
+  | ControlBalancedOverwatch "Control Balanced Overwatch"  # accepted, and read back as "Control" (sitting 2026-12-06 row 2h): the same mode
+  | EscortBalancedOverwatch "Escort Balanced Overwatch"  # accepted, and read back as "Escort" (sitting 2026-12-06 row 2h): the same mode
+  | HybridBalancedOverwatch "Hybrid Balanced Overwatch"  # accepted, and read back as "Hybrid" (sitting 2026-12-06 row 2h): the same mode
+  | PushBalancedOverwatch "Push Balanced Overwatch"  # accepted, and read back as "Push" (sitting 2026-12-06 row 2h): the same mode
 }
 # "Lúcioball" is OW1-only and omitted.
 

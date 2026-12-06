@@ -556,11 +556,11 @@ rule("OverRust event verification")
 			Global.fail_mask += 8192;
 		End;
 		Global.stage = 13;
-		Global.hp0_missing_full_events = Number of Players(All Teams);
+		Global.hp0_missing_full_events = Number Of Players(All Teams);
 		Destroy Dummy Bot(Global.bot_team, 4);
 		Wait(1, Ignore Condition);
-		Global.detail_18 = Custom String("left events {0}   players {1} -> {2}", Global.b_left, Global.hp0_missing_full_events, Number of Players(All Teams));
-		If((Global.b_left == 1) && (Number of Players(All Teams) == (Global.hp0_missing_full_events - 1)));
+		Global.detail_18 = Custom String("left events {0}   players {1} -> {2}", Global.b_left, Global.hp0_missing_full_events, Number Of Players(All Teams));
+		If((Global.b_left == 1) && (Number Of Players(All Teams) == (Global.hp0_missing_full_events - 1)));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T8  a destroyed bot leaves the match"), Global.detail_18, Null, Left, 8, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

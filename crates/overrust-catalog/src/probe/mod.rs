@@ -33,8 +33,9 @@ pub struct Paste {
     pub text: String,
 }
 
-/// Distinct argument variables each paste declares.
-const VARS: usize = 12;
+/// Distinct argument variables each paste declares: as many as the most
+/// parameters an element has (`Create Projectile`'s 18).
+const VARS: usize = 18;
 
 /// The constant written where an enum is needed and the probe does not
 /// test it: its first constant that needs no Workshop Extension.
@@ -73,13 +74,24 @@ fn args(f: &Func, lit: Option<(usize, &str)>) -> String {
     let mut s = Vec::new();
     for (k, p) in f.params.iter().enumerate() {
         s.push(match p.ty.base {
-            BaseTy::Literal(e) if p.ty.depth == 0 => constant(
-                e,
-                match lit {
+            BaseTy::Literal(e) if p.ty.depth == 0 => {
+                let w = match lit {
                     Some((at, w)) if at == k => w,
+                    // The game takes only an explosion sound here (it
+                    // refused `Good Explosion`, sitting 2026-12-06 row 2h).
+                    _ if p.name.ends_with("sound_effect") => p.default.unwrap_or(plain_constant(e)),
                     _ => plain_constant(e),
-                },
-            ),
+                };
+                // `Team(..)` takes `All` for every team: it refused
+                // `Team(All Teams)` (row 2h).
+                if f.ident == "team" && w == "All Teams" {
+                    "All".to_string()
+                } else {
+                    constant(e, w)
+                }
+            }
+            // `Number(..)` takes only a literal (row 2h).
+            _ if f.ident == "number" => "12345".to_string(),
             BaseTy::Var if matches!(f.ident, "call_subroutine" | "start_rule") => "p0".to_string(),
             BaseTy::Var => format!("p{k}"),
             _ if f.tags.has(Tags::LITERAL) => literal(p, k),
