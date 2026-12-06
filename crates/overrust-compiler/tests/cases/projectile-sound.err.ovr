@@ -1,0 +1,8 @@
+// The game takes only explosion sounds as a projectile's sound
+// (in-game sitting, 2026-12-06): E0494 for any other.
+rule "Projectile sounds" on each_player(team: All, player: All) {
+    create_projectile(explosion_sound_effect: PlayEffect::RingExplosionSound);
+    create_projectile(explosion_sound_effect: PlayEffect::BuffImpactSound);
+    create_homing_projectile(explosion_sound_effect: PlayEffect::GoodExplosion);
+    create_projectile(explosion_sound_effect: PlayEffect::ZaryaParticleCannonExplosionSound);
+}

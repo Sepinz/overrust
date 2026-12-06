@@ -390,18 +390,18 @@ enum PlayEffect {
   | BrigitteWhipShotHealAreaSound "Brigitte Whip Shot Heal Area Sound"
   | BrigitteRepairPackImpactSound "Brigitte Repair Pack Impact Sound"
   | BrigitteRepairPackArmorSound "Brigitte Repair Pack Armor Sound"
-  | DvaMicroMissilesExplosionSound "DVa Micro Missiles Explosion Sound"      # UNVERIFIED: spelled like the effect
-  | DvaSelfDestructExplosionSound "DVa Self Destruct Explosion Sound"        # UNVERIFIED: spelled like the effect
+  | DvaMicroMissilesExplosionSound "DVa Micro Missiles Explosion Sound"
+  | DvaSelfDestructExplosionSound "DVa Self Destruct Explosion Sound"
   | DoomfistRisingUppercutLeapSound "Doomfist Rising Uppercut Leap Sound"
   | DoomfistRisingUppercutImpactSound "Doomfist Rising Uppercut Impact Sound"
   | DoomfistMeteorStrikeImpactSound "Doomfist Meteor Strike Impact Sound"
   | EchoStickyBombExplosionSound "Echo Sticky Bomb Explosion Sound"
   | JunkratFragLauncherExplosionSound "Junkrat Frag Launcher Explosion Sound"
   | JunkratConcussionMineExplosionSound "Junkrat Concussion Mine Explosion Sound"
-  | JunkratRipTireExplosionSound "Junkrat RIP Tire Explosion Sound"   # UNVERIFIED: spelled like the effect
+  | JunkratRipTireExplosionSound "Junkrat RIP Tire Explosion Sound"
   | HanzoSonicArrowInitialPulseSound "Hanzo Sonic Arrow Initial Pulse Sound"
   | LucioSoundBarrierCastSound "Lúcio Sound Barrier Cast Sound"
-  | CassidyFlashbangExplosionSound "Cassidy Flashbang Explosion Sound"       # UNVERIFIED: wiki writes "McCree" here
+  | CassidyFlashbangExplosionSound "Cassidy Flashbang Explosion Sound"
   | MoiraFadeDisappearSound "Moira Fade Disappear Sound"
   | MoiraFadeReappearSound "Moira Fade Reappear Sound"
   | OrisaHaltImplosionSound "Orisa Halt Implosion Sound"

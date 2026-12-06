@@ -6,6 +6,7 @@ pub mod check;
 pub mod count;
 pub mod emit;
 pub mod ir;
+pub mod numbers;
 pub mod parse;
 pub mod read;
 pub mod sim;
