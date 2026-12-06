@@ -763,7 +763,7 @@ action start_accelerating "Start Accelerating" (player: Players = Event Player, 
 action stop_accelerating "Stop Accelerating" (player: Players = Event Player)
 action start_forcing_player_position "Start Forcing Player Position" (player: Players = Event Player, position: Vector = Vector(0, 0, 0), reevaluation: Bool = False)   # UNVERIFIED: reevaluation default
 action stop_forcing_player_position "Stop Forcing Player Position" (player: Players = Event Player)
-action start_throttle_in_direction "Start Throttle In Direction" (player: Players = Event Player, direction: Vector = Vector(0, 0, 0), magnitude: Number = 0, relative: @Relative = To World, behavior: @ThrottleBehavior = Replace Existing Throttle, reevaluation: @ThrottleReevaluation = Direction and Magnitude)
+action start_throttle_in_direction "Start Throttle In Direction" (player: Players = Event Player, direction: Vector = Vector(0, 0, 0), magnitude: Number = 0, relative: @Relative = To World, behavior: @ThrottleBehavior = Replace existing throttle, reevaluation: @ThrottleReevaluation = Direction and Magnitude)
 action stop_throttle_in_direction "Stop Throttle In Direction" (player: Players = Event Player)
 action start_forcing_throttle "Start Forcing Throttle" (player: Players = Event Player, min_forward: Number = 0, max_forward: Number = 0, min_backward: Number = 0, max_backward: Number = 0, min_sideways: Number = 0, max_sideways: Number = 0)
 action stop_forcing_throttle "Stop Forcing Throttle" (player: Players = Event Player)
