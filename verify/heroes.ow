@@ -61,11 +61,11 @@ rule("OverRust hero health readings")
 			Global.line = Custom String("{0}: {1} / {2}", Global.h, Max Health(Global.host), Custom String("{0}, {1}, {2}", Max Health Of Type(Global.host, Health), Max Health Of Type(Global.host, Armor), Max Health Of Type(Global.host, Shields)));
 			Global._hoist6 = Global.i % 3;
 			If(Global._hoist6 == 0);
-				Create HUD Text(All Players(All Teams), Global.line, Null, Null, Left, Global.i, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+				Create HUD Text(All Players(All Teams), Global.line, Null, Null, Left, Global.i, Color(White), Color(White), Color(White), Visible To, Default Visibility);
 			Else If(Global._hoist6 == 1);
-				Create HUD Text(All Players(All Teams), Global.line, Null, Null, Top, Global.i, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+				Create HUD Text(All Players(All Teams), Global.line, Null, Null, Top, Global.i, Color(White), Color(White), Color(White), Visible To, Default Visibility);
 			Else;
-				Create HUD Text(All Players(All Teams), Global.line, Null, Null, Right, Global.i, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+				Create HUD Text(All Players(All Teams), Global.line, Null, Null, Right, Global.i, Color(White), Color(White), Color(White), Visible To, Default Visibility);
 			End;
 			Global.read += 1;
 		End;

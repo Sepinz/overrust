@@ -88,6 +88,10 @@ rule "probe: N3 bot text" on each_player(team: All, player: All) when is_dummy_b
 rule "entities" {
     disable_built_in_game_mode_completion();
     wait(2);
+    // After the host spawns: the rows read on screen, and Is Alive is
+    // already true in hero select (sitting 2026-12-06).
+    wait_until(has_spawned(host_player()), 9999);
+    wait(1);
     host = host_player();
     bot_team = opposite_team_of(team_of(host));
 

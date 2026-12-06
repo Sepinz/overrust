@@ -256,7 +256,8 @@ rule("test: return")
 
 	actions
 	{
-		Wait(3, Ignore Condition);
+		Wait Until(Global.two == 2, 9999);
+		Wait(0.5, Ignore Condition);
 		Abort If(Global.one == 1);
 		Global.after_return = 1;
 	}
@@ -689,7 +690,7 @@ rule("OverRust verification")
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I3  sqrt(-4)"), Global.detail_25, Null, Right, 42, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.detail_26 = Custom String("result: {0}", Global.tenth * Global.three);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I4  0.1 * 3"), Global.detail_26, Null, Right, 43, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
-		Global.detail_27 = Custom String("OverRust predicts {0} elements: compare with the Workshop editor", 2706);
+		Global.detail_27 = Custom String("OverRust predicts {0} elements: compare with the Workshop editor", 2713);
 		Create HUD Text(All Players(All Teams), Custom String("INFO   I5  element count"), Global.detail_27, Null, Right, 44, Color(Sky Blue), Color(Gray), Color(White), Visible To and String, Default Visibility);
 		Global.product = Global.no;
 		Global.product *= Global.one;

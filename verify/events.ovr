@@ -176,6 +176,10 @@ fn make_bot(slot: Number) {
     b_made = last_created_entity();
     wait(1);
     bot = players_in_slot(slot, bot_team);
+    // A new bot took no damage or healing a second after it was made
+    // (T1 to T3, sitting 2026-12-06): wait until it can.
+    wait_until(has_spawned(bot) && is_alive(bot), 10);
+    wait(1);
 }
 
 rule "OverRust event verification" {

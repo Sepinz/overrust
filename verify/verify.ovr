@@ -215,7 +215,10 @@ rule "test: for player variable" on each_player(team: All, player: All) when eve
 
 // E5: `return` inside `if` must stop the rule.
 rule "test: return" on each_player(team: All, player: All) when event_player() == host_player() {
-    wait(3);
+    // After the start: the constants are set only once Interact is held
+    // (2026-12-01), and a fixed wait ended before it (sitting 2026-12-06).
+    wait_until(two == 2, 9999);
+    wait(0.5);
     if one == 1 {
         return;
     }

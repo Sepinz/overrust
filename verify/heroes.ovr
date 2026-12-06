@@ -39,6 +39,9 @@ fn show(i: Number, line: String) {
         create_hud_text(
             visible_to: all_players(),
             header: line,
+            // Each line keeps its hero: `line` is one variable, which a
+            // re-evaluated string would read anew (sitting 2026-12-06).
+            reevaluation: HudReevaluation::VisibleTo,
             location: HudLocation::Left,
             sort_order: i,
             header_color: Color::White,
@@ -47,6 +50,9 @@ fn show(i: Number, line: String) {
         create_hud_text(
             visible_to: all_players(),
             header: line,
+            // Each line keeps its hero: `line` is one variable, which a
+            // re-evaluated string would read anew (sitting 2026-12-06).
+            reevaluation: HudReevaluation::VisibleTo,
             location: HudLocation::Top,
             sort_order: i,
             header_color: Color::White,
@@ -55,6 +61,9 @@ fn show(i: Number, line: String) {
         create_hud_text(
             visible_to: all_players(),
             header: line,
+            // Each line keeps its hero: `line` is one variable, which a
+            // re-evaluated string would read anew (sitting 2026-12-06).
+            reevaluation: HudReevaluation::VisibleTo,
             location: HudLocation::Right,
             sort_order: i,
             header_color: Color::White,

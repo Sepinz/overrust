@@ -345,6 +345,8 @@ rule("OverRust event verification")
 		Global.b_made = Last Created Entity;
 		Wait(1, Ignore Condition);
 		Global.bot = Players In Slot(4, Global.bot_team);
+		Wait Until(Has Spawned(Global.bot) && Is Alive(Global.bot), 10);
+		Wait(1, Ignore Condition);
 		Global.detail = Custom String("joined events: {0}", Global.b_joined);
 		If(Global.b_joined == 1);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T7  a new bot joins the match"), Global.detail, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
