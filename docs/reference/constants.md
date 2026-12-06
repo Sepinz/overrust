@@ -928,6 +928,20 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | `UltimatesEarned` | Ultimates Earned |  |
 | `UltimatesUsed` | Ultimates Used |  |
 | `WeaponAccuracy` | Weapon Accuracy |  |
+| `HealingReceived` | Healing Received |  |
+| `MeleeFinalBlows` | Melee Final Blows |  |
+| `SelfHealing` | Self Healing |  |
+| `ShotsFired` | Shots Fired |  |
+| `ShotsHit` | Shots Hit |  |
+| `ShotsMissed` | Shots Missed |  |
+| `CriticalHits` | Critical Hits |  |
+| `CriticalHitAccuracy` | Critical Hit Accuracy |  |
+| `ScopedAccuracy` | Scoped Accuracy |  |
+| `ScopedCriticalHitAccuracy` | Scoped Critical Hit Accuracy |  |
+| `ScopedCriticalHitKills` | Scoped Critical Hit Kills |  |
+| `ScopedCriticalHits` | Scoped Critical Hits |  |
+| `ScopedHits` | Scoped Hits |  |
+| `ScopedShots` | Scoped Shots |  |
 
 ## `Status`
 

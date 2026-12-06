@@ -119,6 +119,9 @@ pub(crate) fn host_of(e: crate::EnumId) -> Option<(&'static Func, bool, usize)> 
         .iter()
         .map(|f| (f, true))
         .chain(c.actions.iter().map(|f| (f, false)))
+        // Player Stat refuses the hero statistics (row 2h): Player Hero
+        // Stat hosts every statistic.
+        .filter(|(f, _)| !(f.ident == "player_stat" && c.enums[e.0 as usize].name == "Statistic"))
         .find_map(|(f, is_value)| {
             f.params
                 .iter()

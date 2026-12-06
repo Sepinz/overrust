@@ -1,0 +1,9 @@
+// Player Stat refuses the hero statistics (in-game sitting, 2026-12-06):
+// E0495; Player Hero Stat takes them.
+global a: Number = 0;
+
+rule "Statistics" on each_player(team: All, player: All) {
+    a = player_stat(event_player(), Statistic::Eliminations);
+    a = player_stat(event_player(), Statistic::ShotsFired);
+    a = player_hero_stat(event_player(), Hero::Ana, Statistic::ShotsFired);
+}

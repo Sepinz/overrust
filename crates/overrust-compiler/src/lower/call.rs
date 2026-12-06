@@ -719,6 +719,7 @@ impl<'a> Lowerer<'a> {
         }
         out.extend(extra.iter().map(|x| x.0));
         self.check_explosion_sound(f, &out, span);
+        self.check_player_stat(f, &out, span);
         match callee {
             Callee::Action(a) => {
                 if a == self.sp.wait || f.ident == "wait_until" || a == self.sp.call_subroutine {
@@ -2082,5 +2083,33 @@ impl Lowerer<'_> {
             "use `PlayEffect::ExplosionSound`, `RingExplosionSound`, `BuffExplosionSound`, \
              or a hero sound of the Explosion Sounds extension",
         );
+    }
+}
+
+impl Lowerer<'_> {
+    /// Player Stat takes only the player statistics: it refused each hero
+    /// statistic (Healing Received, Shots Fired, the scoped and critical
+    /// ones, ..: sitting 2026-12-06, row 2h), which Player Hero Stat reads.
+    fn check_player_stat(&mut self, f: &overrust_catalog::Func, out: &[ExprId], span: Span) {
+        if f.ident != "player_stat" {
+            return;
+        }
+        let Some(&Expr::Literal(e, v)) = out.get(1).map(|&x| self.b.get(x)) else {
+            return;
+        };
+        let en = self.cat.enum_(e);
+        let Some(first) = en.variant_by_wname("Healing Received") else {
+            return;
+        };
+        if v < first {
+            return;
+        }
+        let w = en.variants[v as usize].wname;
+        self.err(
+            "E0495",
+            format!("`{w}` is a hero statistic: the game refuses it in `player_stat`"),
+            span,
+        )
+        .with_help("read it for one hero: `player_hero_stat(player, hero, Statistic::..)`");
     }
 }

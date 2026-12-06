@@ -168,6 +168,22 @@ enum Statistic {
   | UltimatesEarned "Ultimates Earned"
   | UltimatesUsed "Ultimates Used"
   | WeaponAccuracy "Weapon Accuracy"
+  # Hero statistics: Player Stat refused each of these (sitting 2026-12-06
+  # row 2h, E0495); Player Hero Stat takes them (UNVERIFIED: requested).
+  | HealingReceived "Healing Received"
+  | MeleeFinalBlows "Melee Final Blows"
+  | SelfHealing "Self Healing"
+  | ShotsFired "Shots Fired"
+  | ShotsHit "Shots Hit"
+  | ShotsMissed "Shots Missed"
+  | CriticalHits "Critical Hits"
+  | CriticalHitAccuracy "Critical Hit Accuracy"
+  | ScopedAccuracy "Scoped Accuracy"
+  | ScopedCriticalHitAccuracy "Scoped Critical Hit Accuracy"
+  | ScopedCriticalHitKills "Scoped Critical Hit Kills"
+  | ScopedCriticalHits "Scoped Critical Hits"
+  | ScopedHits "Scoped Hits"
+  | ScopedShots "Scoped Shots"
 }
 
 # Built-in localized strings for the String value.

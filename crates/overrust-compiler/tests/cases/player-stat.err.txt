@@ -1,0 +1,8 @@
+error[E0495]: `Shots Fired` is a hero statistic: the game refuses it in `player_stat`
+ --> player-stat.err.ovr:7:9
+  |
+7 |     a = player_stat(event_player(), Statistic::ShotsFired);
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: read it for one hero: `player_hero_stat(player, hero, Statistic::..)`
+

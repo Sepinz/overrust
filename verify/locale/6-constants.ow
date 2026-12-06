@@ -4131,7 +4131,7 @@ rule("c:Statistic:AllDamageDealt")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, All Damage Dealt));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, All Damage Dealt));
 	}
 }
 
@@ -4144,7 +4144,7 @@ rule("c:Statistic:BarrierDamageDealt")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Barrier Damage Dealt));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Barrier Damage Dealt));
 	}
 }
 
@@ -4157,7 +4157,7 @@ rule("c:Statistic:DamageBlocked")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Damage Blocked));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Damage Blocked));
 	}
 }
 
@@ -4170,7 +4170,7 @@ rule("c:Statistic:DamageTaken")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Damage Taken));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Damage Taken));
 	}
 }
 
@@ -4183,7 +4183,7 @@ rule("c:Statistic:Deaths")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Deaths));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Deaths));
 	}
 }
 
@@ -4196,7 +4196,7 @@ rule("c:Statistic:DefensiveAssists")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Defensive Assists));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Defensive Assists));
 	}
 }
 
@@ -4209,7 +4209,7 @@ rule("c:Statistic:Eliminations")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Eliminations));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Eliminations));
 	}
 }
 
@@ -4222,7 +4222,7 @@ rule("c:Statistic:EnvironmentalDeaths")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Environmental Deaths));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Environmental Deaths));
 	}
 }
 
@@ -4235,7 +4235,7 @@ rule("c:Statistic:EnvironmentalKills")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Environmental Kills));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Environmental Kills));
 	}
 }
 
@@ -4248,7 +4248,7 @@ rule("c:Statistic:FinalBlows")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Final Blows));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Final Blows));
 	}
 }
 
@@ -4261,7 +4261,7 @@ rule("c:Statistic:HealingDealt")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Healing Dealt));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Healing Dealt));
 	}
 }
 
@@ -4274,7 +4274,7 @@ rule("c:Statistic:HeroDamageDealt")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Hero Damage Dealt));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Hero Damage Dealt));
 	}
 }
 
@@ -4287,7 +4287,7 @@ rule("c:Statistic:MultikillBest")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Multikill Best));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Multikill Best));
 	}
 }
 
@@ -4300,7 +4300,7 @@ rule("c:Statistic:Multikills")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Multikills));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Multikills));
 	}
 }
 
@@ -4313,7 +4313,7 @@ rule("c:Statistic:ObjectiveKills")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Objective Kills));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Objective Kills));
 	}
 }
 
@@ -4326,7 +4326,7 @@ rule("c:Statistic:OffensiveAssists")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Offensive Assists));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Offensive Assists));
 	}
 }
 
@@ -4339,7 +4339,7 @@ rule("c:Statistic:SoloKills")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Solo Kills));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Solo Kills));
 	}
 }
 
@@ -4352,7 +4352,7 @@ rule("c:Statistic:UltimatesEarned")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Ultimates Earned));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Ultimates Earned));
 	}
 }
 
@@ -4365,7 +4365,7 @@ rule("c:Statistic:UltimatesUsed")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Ultimates Used));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Ultimates Used));
 	}
 }
 
@@ -4378,7 +4378,189 @@ rule("c:Statistic:WeaponAccuracy")
 
 	actions
 	{
-		Set Global Variable(out, Player Stat(Global.p0, Weapon Accuracy));
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Weapon Accuracy));
+	}
+}
+
+rule("c:Statistic:HealingReceived")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Healing Received));
+	}
+}
+
+rule("c:Statistic:MeleeFinalBlows")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Melee Final Blows));
+	}
+}
+
+rule("c:Statistic:SelfHealing")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Self Healing));
+	}
+}
+
+rule("c:Statistic:ShotsFired")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Shots Fired));
+	}
+}
+
+rule("c:Statistic:ShotsHit")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Shots Hit));
+	}
+}
+
+rule("c:Statistic:ShotsMissed")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Shots Missed));
+	}
+}
+
+rule("c:Statistic:CriticalHits")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Critical Hits));
+	}
+}
+
+rule("c:Statistic:CriticalHitAccuracy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Critical Hit Accuracy));
+	}
+}
+
+rule("c:Statistic:ScopedAccuracy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Accuracy));
+	}
+}
+
+rule("c:Statistic:ScopedCriticalHitAccuracy")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Critical Hit Accuracy));
+	}
+}
+
+rule("c:Statistic:ScopedCriticalHitKills")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Critical Hit Kills));
+	}
+}
+
+rule("c:Statistic:ScopedCriticalHits")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Critical Hits));
+	}
+}
+
+rule("c:Statistic:ScopedHits")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Hits));
+	}
+}
+
+rule("c:Statistic:ScopedShots")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Scoped Shots));
 	}
 }
 

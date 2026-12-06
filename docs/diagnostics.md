@@ -152,6 +152,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0492 | the `else` of `let Some(..) = .. else` can finish (it must `return`, `break` or `continue`) |
 | E0493 | `if let`, `let .. else` or a method of an option whose type is not known (`let x = None;`): declare it |
 | E0494 | a projectile's explosion sound (`create_projectile`, `create_homing_projectile`) that the game refuses there: only `Explosion Sound`, `Ring Explosion Sound`, `Buff Explosion Sound` and the hero sounds of the Explosion Sounds extension are taken (in-game sitting, 2026-12-06) |
+| E0495 | a hero statistic (`Healing Received`, `Shots Fired`, the scoped and critical ones, ..) given to `player_stat`, which the game refuses there: read it with `player_hero_stat` (in-game sitting, 2026-12-06) |
 
 ## Program limits and modules
 

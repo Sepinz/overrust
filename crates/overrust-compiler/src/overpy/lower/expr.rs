@@ -331,6 +331,19 @@ impl Lower<'_> {
             self.diags.push(d);
             return self.b.null();
         }
+        if let E::Name(o) = &obj.k
+            && REFUSED.contains(&format!("{o}.{name}").as_str())
+        {
+            let d = Diagnostic::error(
+                "E0944",
+                format!("`{o}.{name}` is not in the game: it refuses this constant"),
+                span,
+            )
+            .with_note("the game refused it when pasted (in-game sitting, 2026-12-06), so code that names it cannot be pasted")
+            .with_help("replace it with a current constant, or remove the code that uses it");
+            self.diags.push(d);
+            return self.b.null();
+        }
         self.err("E0944", format!("unknown member `{name}`"), span);
         self.b.null()
     }
@@ -778,3 +791,21 @@ fn placeholder(text: &str) -> Option<usize> {
     }
     None
 }
+
+/// OverPy constants of maps and modes the game refused when pasted (the
+/// in-game sitting of 2026-12-06, row 2h).
+const REFUSED: &[&str] = &[
+    "Map.BUSAN_DOWNTOWN_LNY",
+    "Map.BUSAN_DOWNTOWN_LUNAR_NEW_YEAR",
+    "Map.EICHENWALDE_HALLOWEEN",
+    "Gamemode.ASSAULT_BALANCED_OVERWATCH",
+    "Gamemode.CONTROL_APRIL_FOOLS",
+    "Gamemode.CONTROL_COMMUNITY",
+    "Gamemode.ESCORT_APRIL_FOOLS",
+    "Gamemode.ESCORT_COMMUNITY",
+    "Gamemode.FLASHPOINT_APRIL_FOOLS",
+    "Gamemode.HYBRID_APRIL_FOOLS",
+    "Gamemode.HYBRID_COMMUNITY",
+    "Gamemode.PUSH_APRIL_FOOLS",
+    "Gamemode.PUSH_COMMUNITY",
+];
