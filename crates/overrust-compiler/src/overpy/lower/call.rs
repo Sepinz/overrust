@@ -1380,6 +1380,7 @@ impl Lower<'_> {
                 }
             }
         }
+        let given: Vec<bool> = xs.iter().map(Option::is_some).collect();
         let mut out = Vec::with_capacity(params.len());
         for (k, x) in xs.into_iter().enumerate() {
             let x = match x {
@@ -1407,6 +1408,18 @@ impl Lower<'_> {
                 }
             };
             out.push(x);
+        }
+        if let Some(d) = crate::refused::refused(
+            c,
+            &self.b,
+            func,
+            crate::refused::Args {
+                exprs: &out,
+                given: &given,
+            },
+            span,
+        ) {
+            self.diags.push(d);
         }
         out
     }

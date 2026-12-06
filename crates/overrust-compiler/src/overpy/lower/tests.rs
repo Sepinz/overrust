@@ -1049,3 +1049,51 @@ fn texture_ids_are_written_in_full_with_setup_tags() {
     let t = ok("#!setupTags\nglobalvar x\nrule \"r\":\n    x = \"<tx2DD21> <tx>\"\n");
     assert!(t.contains("txC0000000002DD21> <tx>"), "{t}");
 }
+
+/// The arguments the game refuses (sitting 2026-12-06), as in OverRust:
+/// a hero statistic in Player Stat (E0495), a sound that is not an
+/// explosion sound in a projectile (E0494), and a map the game refuses
+/// (E0944).
+#[test]
+fn arguments_the_game_refuses() {
+    let errors = |body: &str| -> Vec<&'static str> {
+        let src = format!("globalvar x\nrule \"r\":\n    @Event eachPlayer\n{body}");
+        let (_, d) = compile(&[("main.opy", &src)]);
+        d.list
+            .iter()
+            .filter(|x| x.severity == overrust_syntax::Severity::Error)
+            .map(|x| x.code)
+            .collect()
+    };
+    let projectile = |sound: &str| {
+        format!(
+            "    createProjectile(Projectile.ORB, eventPlayer, null, null, Relativity.TO_WORLD, \
+             ModifyHealth.DAMAGE, Team.ALL, 1, 1, 3, DynamicEffect.BAD_EXPLOSION{sound}, 0, 1, 1)\n"
+        )
+    };
+    for (body, want) in [
+        (
+            "    x = eventPlayer.getStatistic(HeroStat.SHOTS_FIRED)\n",
+            &["E0495"][..],
+        ),
+        (
+            "    x = eventPlayer.getStatistic(HeroStat.HEALING_RECEIVED)\n",
+            &["E0495"],
+        ),
+        (
+            "    x = eventPlayer.getStatistic(HeroStat.SCOPED_SHOTS)\n",
+            &["E0495"],
+        ),
+        ("    x = eventPlayer.getStatistic(Stat.ELIMINATIONS)\n", &[]),
+        (
+            "    x = eventPlayer.getHeroStatistic(Hero.ANA, HeroStat.SHOTS_FIRED)\n",
+            &[],
+        ),
+        (&projectile(", DynamicEffect.BUFF_IMPACT_SOUND"), &["E0494"]),
+        (&projectile(", DynamicEffect.RING_EXPLOSION_SOUND"), &[]),
+        ("    x = Map.EICHENWALDE_HALLOWEEN\n", &["E0944"]),
+        ("    x = Map.EICHENWALDE\n", &[]),
+    ] {
+        assert_eq!(errors(body), want, "{body}");
+    }
+}

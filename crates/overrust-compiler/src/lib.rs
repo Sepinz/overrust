@@ -20,6 +20,7 @@ pub mod overpy;
 pub mod packages;
 pub mod passes;
 pub mod po;
+pub mod refused;
 pub mod serverload;
 pub mod settings;
 pub mod srcmap;

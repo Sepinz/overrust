@@ -718,8 +718,18 @@ impl<'a> Lowerer<'a> {
             }
         }
         out.extend(extra.iter().map(|x| x.0));
-        self.check_explosion_sound(f, &out, span);
-        self.check_player_stat(f, &out, span);
+        if let Some(d) = crate::refused::refused(
+            self.cat,
+            &self.b,
+            f,
+            crate::refused::Args {
+                exprs: &out,
+                given: &[],
+            },
+            span,
+        ) {
+            self.diags.push(d);
+        }
         match callee {
             Callee::Action(a) => {
                 if a == self.sp.wait || f.ident == "wait_until" || a == self.sp.call_subroutine {
@@ -2044,72 +2054,4 @@ fn on_name(ident: &str) -> &str {
     let s = ident.strip_prefix("ongoing_").unwrap_or(ident);
     let s = s.strip_prefix("player_").unwrap_or(s);
     s.strip_suffix("_match").unwrap_or(s)
-}
-
-impl Lowerer<'_> {
-    /// A projectile's explosion sound must be one the game takes there: the
-    /// three plain explosion sounds and the hero sounds of the Explosion
-    /// Sounds extension. It refused every other sound and effect in that
-    /// slot (sitting 2026-12-06, rows 2h and s1-projectile-sounds).
-    fn check_explosion_sound(&mut self, f: &overrust_catalog::Func, out: &[ExprId], span: Span) {
-        if !matches!(f.ident, "create_projectile" | "create_homing_projectile") {
-            return;
-        }
-        let Some(k) = f
-            .params
-            .iter()
-            .position(|p| p.name == "explosion_sound_effect")
-        else {
-            return;
-        };
-        let Some(&Expr::Literal(e, v)) = out.get(k).map(|&x| self.b.get(x)) else {
-            return;
-        };
-        let en = self.cat.enum_(e);
-        let w = en.variants[v as usize].wname;
-        let plain = matches!(
-            w,
-            "Explosion Sound" | "Ring Explosion Sound" | "Buff Explosion Sound"
-        );
-        if plain || self.cat.extension_of(e, v) == Some("Explosion Sounds") {
-            return;
-        }
-        self.err(
-            "E0494",
-            format!("`{w}` is not an explosion sound: the game refuses it as a projectile's sound"),
-            span,
-        )
-        .with_help(
-            "use `PlayEffect::ExplosionSound`, `RingExplosionSound`, `BuffExplosionSound`, \
-             or a hero sound of the Explosion Sounds extension",
-        );
-    }
-}
-
-impl Lowerer<'_> {
-    /// Player Stat takes only the player statistics: it refused each hero
-    /// statistic (Healing Received, Shots Fired, the scoped and critical
-    /// ones, ..: sitting 2026-12-06, row 2h), which Player Hero Stat reads.
-    fn check_player_stat(&mut self, f: &overrust_catalog::Func, out: &[ExprId], span: Span) {
-        if f.ident != "player_stat" {
-            return;
-        }
-        let Some(&Expr::Literal(e, v)) = out.get(1).map(|&x| self.b.get(x)) else {
-            return;
-        };
-        let en = self.cat.enum_(e);
-        let Some(first) = en.variant_by_wname("Healing Received") else {
-            return;
-        };
-        if v < first {
-            return;
-        }
-        let w = en.variants[v as usize].wname;
-        self.err(
-            "E0495",
-            format!("`{w}` is a hero statistic: the game refuses it in `player_stat`"),
-            span,
-        )
-        .with_help("read it for one hero: `player_hero_stat(player, hero, Statistic::..)`");
-    }
 }

@@ -5,5 +5,8 @@ global a: Number = 0;
 rule "Statistics" on each_player(team: All, player: All) {
     a = player_stat(event_player(), Statistic::Eliminations);
     a = player_stat(event_player(), Statistic::ShotsFired);
+    a = player_stat(event_player(), Statistic::HealingReceived);
+    a = player_stat(event_player(), Statistic::ScopedShots);
+    a = player_stat(event_player(), Statistic::WeaponAccuracy);
     a = player_hero_stat(event_player(), Hero::Ana, Statistic::ShotsFired);
 }
