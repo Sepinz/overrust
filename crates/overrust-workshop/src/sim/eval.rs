@@ -1440,7 +1440,7 @@ where
         let h = oracle::finish(h);
         let ret = self.cat.value(v).ret;
         // Before the players join, the oracle names none of them.
-        let n = if self.unseated == 0 {
+        let n = if self.seated >= self.present {
             self.world.len() as u64
         } else {
             0

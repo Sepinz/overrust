@@ -167,12 +167,87 @@ pub struct Schedule {
     /// only every this many ticks, each rule instance at its own phase,
     /// and keep their last result between. 0 or 1: every tick.
     pub sample_every: u32,
-    /// The players present at the start join in the tick after the global
-    /// rules' first pass, instead of in the same tick right after it
-    /// (`sched.join-tick`). The game ran the first pass with no player
-    /// present (`s1-init-order`, 2026-12-07); which tick the players
-    /// joined in is not measured.
-    pub join_next_tick: bool,
+    /// When the players present at the start join (`sched.join-tick`).
+    pub join: Join,
+}
+
+/// When the players present at the start of a run join the match. The game
+/// runs the global rules' first pass with no player present
+/// (`s1-init-order`), and the players join about a second later: 49 to 84
+/// ticks after the first pass in eight runs, the host first, lobby AI over
+/// the following ticks (`evidence/join-tick-2026-12-07`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Join {
+    /// The first player joins this many ticks after the first pass (at
+    /// least 1), at the start of that tick before its rules run; each
+    /// further player one tick after the one before, in world order.
+    /// The default, [`JOIN_DELAY_TICKS`], keeps runs deterministic; the
+    /// game's delay varies from run to run.
+    After(u32),
+    /// Everyone joins in the first pass's tick, right after it. Not what the
+    /// game does: for tests that need the players from the start.
+    SameTick,
+    /// Everyone joins at the start of the next tick. Not what the game does
+    /// either: for tests of the order of the first ticks.
+    NextTick,
+}
+
+/// The default delay of [`Join::After`]: about a second, inside the 49 to
+/// 84 ticks measured.
+pub const JOIN_DELAY_TICKS: u32 = 60;
+
+#[cfg(test)]
+impl Schedule {
+    /// The default schedule with the players present from the first tick
+    /// (`Join::SameTick`): for tests of anything but the join.
+    pub(crate) fn from_start() -> Schedule {
+        Schedule {
+            join: Join::SameTick,
+            ..Schedule::default()
+        }
+    }
+}
+
+#[cfg(test)]
+impl Config {
+    /// The default world with the players present from the first tick
+    /// (`Join::SameTick`): for tests of anything but the join.
+    pub(crate) fn from_start() -> Config {
+        Config {
+            schedule: Schedule::from_start(),
+            ..Config::default()
+        }
+    }
+}
+
+impl Default for Join {
+    fn default() -> Join {
+        Join::After(JOIN_DELAY_TICKS)
+    }
+}
+
+impl Join {
+    /// The tick the first player joins in.
+    pub fn first_tick(self) -> u32 {
+        match self {
+            Join::SameTick => 0,
+            Join::NextTick => 1,
+            Join::After(d) => d.max(1),
+        }
+    }
+
+    /// How many of the players present at the start have joined by the
+    /// start of `tick`, before its rules run (`Join::SameTick` seats them
+    /// later, between the first pass and the player rules).
+    fn seated_by(self, tick: u32, present: usize) -> usize {
+        match self {
+            Join::SameTick if tick > 0 => present,
+            Join::SameTick => 0,
+            _ if tick < self.first_tick() => 0,
+            Join::NextTick => present,
+            Join::After(_) => present.min((tick - self.first_tick()) as usize + 1),
+        }
+    }
 }
 
 /// The sampling period of the late schedule: the game saw about a
@@ -687,12 +762,13 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     sampling: Vec<onchange::Sampling>,
     /// The schedule followed where the game's is not known.
     sched: Schedule,
-    /// The players present at the start who have not joined yet: the
-    /// first `unseated` players. A run starts with all of them unseated:
-    /// the global rules' first pass sees no player (measured,
-    /// `s1-init-order`). A dummy bot is present once made. Outside a run
-    /// (`eval_with`) everyone is seated.
-    unseated: usize,
+    /// The players present at the start (`present`) and how many of them
+    /// have joined, in world order: those from `seated` to `present` have
+    /// not. A run starts with none joined: the global rules' first pass sees
+    /// no player (measured, `s1-init-order`). A dummy bot is present once
+    /// made. Outside a run (`eval_with`) everyone is seated.
+    seated: usize,
+    present: usize,
     /// Uses of variables by global and player rules (`order.rs`), when
     /// the program has both.
     order: Option<Box<order::Order>>,
@@ -963,9 +1039,9 @@ where
             sim.order = Some(Box::default());
         }
         // The players present at the start, who join once the global
-        // rules' first pass has run.
-        let present = sim.world.len();
-        sim.unseated = present;
+        // rules' first pass has run (`Join`).
+        sim.present = sim.world.len();
+        sim.seated = 0;
         for tick in 0..cfg.ticks {
             sim.tick = tick;
             if sim.observed_run() {
@@ -982,16 +1058,18 @@ where
             sim.script.next_delivery();
             sim.world_deaths();
             sim.step_chases();
-            if sim.unseated > 0 && tick > 0 {
-                // The alternative: they join in the next tick, before its
-                // rules run; the world acts on them from the tick after,
-                // as when they join in the first.
-                sim.seat();
+            // Players due by this tick join before its rules run; the world
+            // acts on them from the tick after.
+            let due = sim.sched.join.seated_by(tick, sim.present);
+            if due > sim.seated {
+                sim.seat(due);
             }
-            // List order, or (the alternative) player rules first. Before
-            // the players join, the global rules' first pass, then (in the
-            // simulator's choice) the players join and their rules run.
-            let passes: &[Option<bool>] = if sim.unseated > 0 {
+            // List order, or (the alternative) player rules first. In the
+            // first tick the global rules' first pass runs with no player
+            // present; with `Join::SameTick` the players join right after
+            // it and their rules run.
+            let first = tick == 0 && sim.seated < sim.present;
+            let passes: &[Option<bool>] = if first {
                 &[Some(false), Some(true)]
             } else if sim.sched.players_first {
                 &[Some(true), Some(false)]
@@ -999,14 +1077,15 @@ where
                 &[None]
             };
             'rules: for &pass in passes {
-                if pass == Some(true) && sim.unseated > 0 && !sim.sched.join_next_tick {
-                    sim.seat();
+                if pass == Some(true) && first && sim.sched.join == Join::SameTick {
+                    sim.seat(sim.present);
                 }
                 for inst in &mut instances {
                     if pass.is_some_and(|player| inst.ev.is_some() != player) {
                         continue;
                     }
-                    if sim.unseated > 0 && inst.ev.is_some() {
+                    // A player not seated yet runs no rule (`schedule`).
+                    if inst.ev.is_some_and(|k| sim.unseated(usize::from(k))) {
                         continue;
                     }
                     sim.schedule(inst);
@@ -1281,7 +1360,8 @@ where
             rare_event_period: cfg.rare_event_period,
             death_period: cfg.death_period,
             sched: cfg.schedule,
-            unseated: 0,
+            seated: 0,
+            present: 0,
             cost: Cost::default(),
             tick_actions: 0,
             tick_values: 0,
@@ -1647,7 +1727,7 @@ where
         for k in 0..self.world.len() {
             self.died_now[k] = std::mem::take(&mut self.death_pending[k]);
             self.killed_now[k] = std::mem::take(&mut self.killed[k]);
-            if k < self.unseated {
+            if self.unseated(k) {
                 // Not in the match yet: the world does nothing to them.
                 continue;
             }
@@ -1853,7 +1933,7 @@ where
             return;
         }
         let tick = self.tick;
-        let joined = u32::from(self.sched.join_next_tick);
+        let joined = self.sched.join.first_tick();
         let Some(o) = self.order.as_deref_mut() else {
             return;
         };
@@ -1972,7 +2052,7 @@ where
                 &self.world,
                 &self.script.gone,
                 &self.script.bot,
-                self.unseated,
+                self.seated..self.present,
             ),
             when,
             values,

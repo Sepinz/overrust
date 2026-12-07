@@ -10,12 +10,14 @@
 //! the result may change with that order: the run records it as
 //! `sched.order-mixed`.
 //!
-//! Which tick the players join in is not measured either: right after the
-//! first pass (the simulator's choice) or in the next tick. Their rules
-//! then run before or after the global rules' pass of tick 1. A variable
-//! a player rule used in the tick the players joined and a global rule
-//! used in tick 1, one of them writing it, may change with that choice:
-//! the run records it as `sched.join-tick` (the join window).
+//! The players join about a second after the first pass, at a tick that
+//! varies from run to run (49 to 84 ticks measured); the simulator picks
+//! one (`Join`). A tick earlier or later, the first player's rules run
+//! before or after the global rules' pass of the tick they join in. A
+//! variable a player rule used in the tick the first player joined and a
+//! global rule used in that tick (tick 1 when they join in tick 0), one of
+//! them writing it, may change with the join tick: the run records it as
+//! `sched.join-tick` (the join window).
 //!
 //! Reads and writes are stamped per variable with the tick, so a check is
 //! a few instructions and needs no clearing between ticks. The tracker
@@ -68,14 +70,19 @@ impl Order {
     }
 
     /// Records a use for the join window: a player rule's in tick `joined`
-    /// (the tick the players joined in), a global rule's in tick 1. True
+    /// (the tick the first player joined in), a global rule's in the same
+    /// tick, or in tick 1 when they joined in tick 0. True
     /// when it is the first use that makes the variable depend on the tick
     /// the players joined in.
     pub fn touch_join(&mut self, var: Var, write: bool, tick: u32, joined: u32) -> bool {
         let Some(player) = self.running else {
             return false;
         };
-        let due = if player { tick == joined } else { tick == 1 };
+        let due = if player {
+            tick == joined
+        } else {
+            tick == joined.max(1)
+        };
         if !due {
             return false;
         }

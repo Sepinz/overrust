@@ -449,6 +449,18 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   a player rule in the join tick and a global rule in tick 1 use one
   variable, one writing it; `tests/join_tick_impact.rs` lists the
   corpus programs whose outcome depends on the choice.
+* The join delay and the slot (`p2s/join-delay`, 2026-12-07): probes
+  `jt-tick`, `jt-slot` and `jt-slot-fill` (`evidence/join-tick-2026-12-07`)
+  showed neither timing above: the host joined 49 to 84 ticks after the
+  first pass in eight runs, lobby AI over the ticks after. `Schedule::join`
+  is now `Join::After(JOIN_DELAY_TICKS)` (60) by default, the host first
+  and each further player one tick later; `Join::SameTick` and
+  `Join::NextTick` stay as explicit options that match nothing the game
+  does. `sched.join-tick` is assumed: the delay varies in game and the
+  simulator picks one. Strict's alternative joins one tick later. A first-
+  pass bot in a joining player's slot leaves when the player joins
+  (`Entity Exists` false) and the player takes the slot
+  (`sched.join-slot`, measured, S1 to S5).
 
 * Work is counted under the strict on-change model by default
   (`ConditionModel::OnChangeStrict`): a condition check counts when a

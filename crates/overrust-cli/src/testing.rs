@@ -21,7 +21,8 @@ use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::ir::Src;
 use overrust_workshop::sim::fidelity::Reliance;
 use overrust_workshop::sim::{
-    Config, LATE_SAMPLING_TICKS, Outcome, Schedule, Stop, TICK, simulate_until,
+    Config, JOIN_DELAY_TICKS, Join, LATE_SAMPLING_TICKS, Outcome, Schedule, Stop, TICK,
+    simulate_until,
 };
 use std::fmt::Write;
 
@@ -178,7 +179,7 @@ pub fn run_one(
 /// The alternative schedules a run's reliance calls for: each with the
 /// ledger entries it settles when the verdict holds under it, and what it
 /// does, for the failure message. With `players` (starting players in the
-/// world) the next join tick is always among them: a run can depend on it
+/// world) a join one tick later is always among them: a run can depend on it
 /// without recording `sched.join-tick`.
 fn alternatives(
     r: &Reliance,
@@ -199,11 +200,11 @@ fn alternatives(
     if players || relies("sched.join-tick") {
         out.push((
             Schedule {
-                join_next_tick: true,
+                join: Join::After(JOIN_DELAY_TICKS + 1),
                 ..Schedule::default()
             },
             &["sched.join-tick"],
-            "when the players join in the tick after the global rules' first pass",
+            "when the players join one tick later",
         ));
     }
     if relies("cond.sampled") || relies("cond.volatile") {

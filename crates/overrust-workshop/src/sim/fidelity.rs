@@ -151,12 +151,12 @@ registry! {
     ACTION_CAP = "sched.action-cap", Assumed,
         "the game closes a server on work inside one tick, not on an action count (v0.9 load sittings)",
         "a tick stopped after the simulator's action limit";
-    JOIN_TICK = "sched.join-tick", Unknown,
-        "s1-init-order (2026-12-07): the global rules' first pass ran with no player present, before any join rule; whether the players joined in that tick or the next is not measured",
-        "a player rule in the tick the players joined and a global rule in tick 1 used one variable, one writing it: the players joined in the first tick, right after the global rules' first pass";
-    JOIN_SLOT = "sched.join-slot", Unknown,
-        "s1-init-order (2026-12-07): the players joined after the global rules' first pass; which slot a player joins in when a dummy bot made in that pass took theirs is not measured",
-        "a dummy bot made before the players joined took a player's slot: that player joined in the first free slot of their team";
+    JOIN_TICK = "sched.join-tick", Assumed,
+        "evidence/join-tick-2026-12-07 (J): the host joined 49 to 84 ticks after the global rules' first pass in eight runs, lobby AI over the 21 to 26 ticks after; the simulator joins the host a fixed 60 ticks after, each further player one tick later",
+        "a rule's outcome depended on the tick the players joined in, which in the game varies from run to run";
+    JOIN_SLOT = "sched.join-slot", Measured,
+        "evidence/join-tick-2026-12-07 (S): a dummy bot made in the first pass in a starting player's slot is gone once the player joins and the player holds that slot; bots in other slots stay",
+        "a dummy bot made before the players joined held a player's slot: it left the match when that player joined";
     ORDER_MIXED = "sched.order-mixed", Unknown,
         "global rules run in list order (check E9); where player rules fall among them is not checked (A23 pending)",
         "a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player";

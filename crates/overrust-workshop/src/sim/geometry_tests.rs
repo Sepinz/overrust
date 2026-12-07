@@ -44,7 +44,7 @@ fn run(actions: &str) -> (Vec<String>, Outcome) {
         actions,
         &Config {
             ticks: 10,
-            ..Config::default()
+            ..Config::from_start()
         },
     )
 }
@@ -104,7 +104,7 @@ fn a_tie_a_dead_player_or_no_player_is_recorded() {
     assert_eq!(relied(&o), ["world.nearest-player"]);
     let mut cfg = Config {
         ticks: 10,
-        ..Config::default()
+        ..Config::from_start()
     };
     cfg.players.retain(|p| p.team == 1);
     let (g, o) = run_with(
@@ -210,7 +210,7 @@ fn a_team_filter_with_a_dead_player_and_an_empty_farthest() {
     assert_eq!(relied(&o), ["world.nearest-player"]);
     let mut cfg = Config {
         ticks: 10,
-        ..Config::default()
+        ..Config::from_start()
     };
     cfg.players.retain(|p| p.team == 1);
     let (g, o) = run_with(

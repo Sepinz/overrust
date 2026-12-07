@@ -432,7 +432,7 @@ rule("time") { event { Ongoing - Global; } conditions { Total Time Elapsed > 2; 
     fn busy_cfg() -> Config {
         Config {
             ticks: 400,
-            ..Config::default()
+            ..Config::from_start()
         }
     }
 

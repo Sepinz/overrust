@@ -110,13 +110,17 @@ every run and sees exactly what its own actions cause:
   take damage, die or score on their own (unless `events:` is set).
 * The global rules' first pass runs before anyone is present: there it
   sees no player, no host and a player count of 0 (measured in game,
-  `s1-init-order`, 2026-12-07). Then every player present at the start
-  joins, in the same tick, and fires `Player Joined Match`; only a real
-  join fires it (not the random events of `events:`). Whether the game
-  seats them in that tick or the next is not measured: `--fidelity
-  strict` runs every test with players under the other choice too
-  (`sched.join-tick`). A dummy bot is present as soon as it is made. A
-  player's
+  `s1-init-order`, 2026-12-07). The players present at the start join
+  later: the host 60 ticks (0.96 s) after that pass, each further player
+  one tick after the one before, each firing `Player Joined Match`; only
+  a real join fires it (not the random events of `events:`). In the game
+  the host joined 49 to 84 ticks after the pass, varying from run to run
+  (`evidence/join-tick-2026-12-07`), so the 60 is a stand-in
+  (`sched.join-tick`): `--fidelity strict` runs every test with players
+  with them joining one tick later too. A dummy bot is present as soon
+  as it is made; one made in a starting player's slot before that player
+  joins leaves the match when they join, and the player takes the slot
+  (`sched.join-slot`, measured). A player's
   `Player Joined Match` rules run before its `Ongoing - Each Player`
   rules, wherever they are in the list, at the start and for a dummy bot
   (measured in game, row 2j D4 and D9, 2026-12-07).
@@ -200,8 +204,7 @@ it relied on their order (`sched.order-mixed`), conditions that read
 sampled values re-checked only every 4 ticks when it relied on when
 they see a change (`cond.sampled`, `cond.volatile`; the game saw about a
 quarter of the rises of `Position Of`). A test with players in its world
-is always run again with them joining in the tick after the global
-rules' first pass, whether or not it recorded `sched.join-tick`: that
+is always run again with them joining one tick later, whether or not it recorded `sched.join-tick`: that
 reliance catches only a variable shared across the join window, while a
 run can depend on the join tick in other ways (a time stamped by a join
 rule, a player's timers against a global rule's). A verdict that changes

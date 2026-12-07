@@ -14,7 +14,7 @@ fn run(src: &str) -> Outcome {
         src,
         &Config {
             ticks: 200,
-            ..Config::default()
+            ..Config::from_start()
         },
     )
 }
@@ -205,7 +205,7 @@ fn profiles_count_each_action_list_entry() {
         &p,
         &Config {
             ticks: 10,
-            ..Config::default()
+            ..Config::from_start()
         },
     );
     // For, If, b += 1, Else, c += 1, End, End.
@@ -847,9 +847,9 @@ fn the_alternative_rule_order_runs_player_rules_first() {
             ticks: 200,
             schedule: Schedule {
                 players_first: true,
-                ..Schedule::default()
+                ..Schedule::from_start()
             },
-            ..Config::default()
+            ..Config::from_start()
         },
     );
     assert_eq!(global(&o, "b"), "5");
@@ -882,9 +882,9 @@ fn late_sampling_misses_a_rise_shorter_than_its_period() {
         ticks: 200,
         schedule: Schedule {
             sample_every: LATE_SAMPLING_TICKS,
-            ..Schedule::default()
+            ..Schedule::from_start()
         },
-        ..Config::default()
+        ..Config::from_start()
     };
     // Each instance is re-checked at its own phase: one in four sees it.
     assert_eq!(saw(&run_cfg(&src, &late)), 1);
@@ -933,7 +933,7 @@ fn a_profile_under_the_on_change_model_weighs_only_the_checks_made() {
     let p = parse_workshop(&src, 0, &mut d);
     let cfg = Config {
         ticks: 60,
-        ..Config::default()
+        ..Config::from_start()
     };
     let (every, all) = profile(&p, &cfg);
     let (on, changed) = profile_model(&p, &cfg, ConditionModel::OnChange);
@@ -961,7 +961,7 @@ fn a_tick_stops_on_work_before_the_action_cap_and_the_cap_stays_behind_it() {
     );
     let mut d = Diagnostics::new();
     let p = parse_workshop(&src, 0, &mut d);
-    let o = simulate(&p, &Config::default());
+    let o = simulate(&p, &Config::from_start());
     assert!(
         matches!(o.stop, Some(Stop::WorkLimit { tick: 0 })),
         "{:?}",
@@ -981,7 +981,7 @@ fn a_tick_stops_on_work_before_the_action_cap_and_the_cap_stays_behind_it() {
         &p,
         &Config {
             tick_budget: None,
-            ..Config::default()
+            ..Config::from_start()
         },
     );
     assert!(
@@ -1084,7 +1084,7 @@ fn disabled_respawning_keeps_a_player_dead_until_enabled() {
         ),
         &Config {
             ticks: 400,
-            ..Config::default()
+            ..Config::from_start()
         },
     );
     assert_eq!(global(&o, "a"), "False");
@@ -1141,12 +1141,14 @@ fn bot_world() -> Config {
     Config {
         ticks: 200,
         bots: true,
-        ..Config::default()
+        ..Config::from_start()
     }
 }
 
+// Slot 5, which no starting player holds: a bot made in the first pass in
+// a player's slot gives way when the player joins.
 const BOTS: &str = r#"rule("make") { event { Ongoing - Global; } actions {
-        Create Dummy Bot(Hero(Ana), Team 1, -1, Vector(0, 0, 0), Vector(0, 0, 1));
+        Create Dummy Bot(Hero(Ana), Team 1, 5, Vector(0, 0, 0), Vector(0, 0, 1));
         Wait(0.16, Ignore Condition);
         Global.a = Count Of(All Players(All Teams));
         Destroy All Dummy Bots;
@@ -1194,7 +1196,7 @@ fn each_player_rules_run_after_the_join_rules_at_the_start() {
     let scripted = Config {
         ticks: 200,
         scripted: true,
-        ..Config::default()
+        ..Config::from_start()
     };
     let o = run_cfg(&prog(JOIN_THEN_EACH), &scripted);
     assert_eq!(host_p(&o), "{}");
@@ -1208,44 +1210,44 @@ fn every_world_fires_player_joined_match_once_at_the_start() {
     // every world, with or without random events.
     let src = prog(
         r#"rule("joined") { event { Player Joined Match; All; All; } actions {
-            Event Player.p = Total Time Elapsed;
+            Event Player.p = Round To Integer(Total Time Elapsed / 0.016, To Nearest);
             Modify Global Variable(a, Add, 1);
         } }"#,
     );
     let worlds = [
         Config {
             ticks: 200,
-            ..Config::default()
+            ..Config::from_start()
         },
         Config {
             ticks: 200,
             event_period: 0,
-            ..Config::default()
+            ..Config::from_start()
         },
         Config {
             ticks: 200,
             event_period: 3,
             rare_event_period: 3,
-            ..Config::default()
+            ..Config::from_start()
         },
         Config {
             ticks: 200,
             scripted: true,
-            ..Config::default()
+            ..Config::from_start()
         },
         Config {
             ticks: 200,
             scripted: true,
             event_period: 3,
             rare_event_period: 3,
-            ..Config::default()
+            ..Config::from_start()
         },
         bot_world(),
         Config {
             ticks: 200,
             bots: true,
             event_period: 0,
-            ..Config::default()
+            ..Config::from_start()
         },
     ];
     for (i, cfg) in worlds.iter().enumerate() {
@@ -1270,7 +1272,7 @@ fn each_player_rules_run_after_the_join_rules_for_a_dummy_bot() {
     let scripted = Config {
         ticks: 200,
         scripted: true,
-        ..Config::default()
+        ..Config::from_start()
     };
     let o = run_cfg(&prog(&src), &scripted);
     assert_eq!(global(&o, "a"), "{}");
@@ -1319,28 +1321,35 @@ rule("Report") { event { Ongoing - Global; } actions {
     Global.o4n = Global.bot.n;
 } }"#;
 
-/// The host alone, in a world that adds dummy bots; with `next_tick`, the
-/// players join in the tick after the first global pass.
-fn host_alone(scripted: bool, next_tick: bool) -> Config {
-    let base = Config::default();
+/// The host alone, in a world that adds dummy bots, joining at `join`.
+fn host_alone(scripted: bool, join: Join) -> Config {
+    let base = Config::from_start();
     Config {
         ticks: 300,
         players: base.players[..1].to_vec(),
         scripted,
         bots: !scripted,
         schedule: Schedule {
-            join_next_tick: next_tick,
-            ..Schedule::default()
+            join,
+            ..Schedule::from_start()
         },
         ..base
     }
 }
 
+/// Every way the players can join: the game's delay, then the two
+/// explicit options.
+const JOINS: [Join; 3] = [
+    Join::After(JOIN_DELAY_TICKS),
+    Join::SameTick,
+    Join::NextTick,
+];
+
 #[test]
 fn the_s1_init_order_readings_are_reproduced() {
     for scripted in [false, true] {
-        for next_tick in [false, true] {
-            let o = run_cfg(S1_INIT_ORDER, &host_alone(scripted, next_tick));
+        for join in JOINS {
+            let o = run_cfg(S1_INIT_ORDER, &host_alone(scripted, join));
             let got: Vec<String> = ["o1", "saw_count", "saw_level", "o3", "o4hp", "o4n"]
                 .iter()
                 .map(|v| global(&o, v))
@@ -1348,7 +1357,7 @@ fn the_s1_init_order_readings_are_reproduced() {
             assert_eq!(
                 got,
                 ["10", "0", "-1", "1", "10", "2"],
-                "scripted {scripted}, next tick {next_tick}"
+                "scripted {scripted}, {join:?}"
             );
         }
     }
@@ -1363,40 +1372,80 @@ fn the_first_global_pass_runs_before_any_player_is_present() {
             Global.a = Count Of(All Players(All Teams));
             Global.b = Number Of Players(All Teams);
             Global.c = Host Player;
-            Wait(0.5, Ignore Condition);
+            Wait(1.5, Ignore Condition);
             Global.c = Count Of(All Players(All Teams));
         } }"#,
     );
-    let worlds = |next_tick: bool| {
+    let worlds = |join: Join| {
         let schedule = Schedule {
-            join_next_tick: next_tick,
-            ..Schedule::default()
+            join,
+            ..Schedule::from_start()
         };
         [
-            Config::default(),
+            Config::from_start(),
             Config {
                 event_period: 0,
-                ..Config::default()
+                ..Config::from_start()
             },
             Config {
                 scripted: true,
-                ..Config::default()
+                ..Config::from_start()
             },
             bot_world(),
         ]
         .map(|c| Config {
-            ticks: 100,
+            ticks: 150,
             schedule,
             ..c
         })
     };
-    for next_tick in [false, true] {
-        for (i, cfg) in worlds(next_tick).iter().enumerate() {
+    for join in JOINS {
+        for (i, cfg) in worlds(join).iter().enumerate() {
             let o = run_cfg(&src, cfg);
-            assert_eq!(global(&o, "a"), "0", "world {i}, next tick {next_tick}");
-            assert_eq!(global(&o, "b"), "0", "world {i}, next tick {next_tick}");
+            assert_eq!(global(&o, "a"), "0", "world {i}, {join:?}");
+            assert_eq!(global(&o, "b"), "0", "world {i}, {join:?}");
             // Later, everyone is present.
-            assert_eq!(global(&o, "c"), "4", "world {i}, next tick {next_tick}");
+            assert_eq!(global(&o, "c"), "4", "world {i}, {join:?}");
+        }
+    }
+}
+
+#[test]
+fn players_join_a_second_after_the_first_global_pass_one_tick_apart() {
+    // J (evidence/join-tick-2026-12-07): the host joined 49 to 84 ticks
+    // after the global rules' first pass, lobby AI over the ticks after.
+    // The simulator: the host after JOIN_DELAY_TICKS, each further player
+    // one tick later; no global rule sees a player before.
+    let src = prog(
+        r#"rule("g") { event { Ongoing - Global; } actions {
+            Wait(0.5, Ignore Condition);
+            Global.early = Count Of(All Players(All Teams));
+        } }
+        rule("joined") { event { Player Joined Match; All; All; } actions {
+            Event Player.p = Round To Integer(Total Time Elapsed / 0.016, To Nearest);
+        } }"#,
+    );
+    for scripted in [false, true] {
+        let o = run_cfg(
+            &src,
+            &Config {
+                ticks: 200,
+                scripted,
+                ..Config::default()
+            },
+        );
+        assert_eq!(global(&o, "early"), "0", "scripted {scripted}");
+        // The tick each player joined in, in world order.
+        let at = |k: usize| {
+            o.players[k]
+                .iter()
+                .find(|(n, _)| n == "p")
+                .map(|(_, v)| v.to_string())
+                .unwrap_or_default()
+        };
+        for k in 0..4u32 {
+            let want = (JOIN_DELAY_TICKS + k).to_string();
+            assert_eq!(at(k as usize), want, "scripted {scripted}, player {k}");
         }
     }
 }
@@ -1416,25 +1465,25 @@ fn players_join_after_the_first_global_pass_in_that_tick_or_the_next() {
         } }"#,
     );
     for scripted in [false, true] {
-        let cfg = |next_tick| Config {
+        let cfg = |join| Config {
             ticks: 100,
             scripted,
             schedule: Schedule {
-                join_next_tick: next_tick,
-                ..Schedule::default()
+                join,
+                ..Schedule::from_start()
             },
-            ..Config::default()
+            ..Config::from_start()
         };
-        // Same tick (the simulator's choice): the players join in tick 0,
+        // Same tick (an explicit option): the players join in tick 0,
         // after the global rules' first pass, before their second.
-        let o = run_cfg(&src, &cfg(false));
+        let o = run_cfg(&src, &cfg(Join::SameTick));
         assert_eq!(global(&o, "a"), "4", "scripted {scripted}");
         assert_eq!(host_p(&o), "1", "scripted {scripted}");
         assert_eq!(global(&o, "b"), "1", "scripted {scripted}");
         assert!(relies_on(&o, "sched.join-tick"), "{:?}", relied(&o));
-        // Next tick (the alternative): they join in tick 1, after the
+        // Next tick (the other option): they join in tick 1, after the
         // global rules' second pass.
-        let o = run_cfg(&src, &cfg(true));
+        let o = run_cfg(&src, &cfg(Join::NextTick));
         assert_eq!(global(&o, "a"), "4", "scripted {scripted}");
         assert_eq!(host_p(&o), "1.02", "scripted {scripted}");
         assert_eq!(global(&o, "b"), "0", "scripted {scripted}");
@@ -1454,10 +1503,10 @@ fn a_global_first_pass_before_the_join_rules_relies_on_nothing() {
 }
 
 #[test]
-fn a_bot_made_before_the_players_join_may_take_a_players_slot() {
-    // A player not yet seated holds no slot: a bot made in the first pass
-    // takes the host's, and the loop that fills empty slots ends. The host
-    // then joins in the first free slot of their team (not measured).
+fn a_bot_in_a_players_slot_gives_way_when_they_join() {
+    // S (evidence/join-tick-2026-12-07): a dummy bot made in the first pass
+    // in the host's slot (Team 1 slot 0) is gone once the host joins, and
+    // the host holds that slot; a bot in another slot stays.
     let src = prog(
         r#"rule("fill") { event { Ongoing - Global; } actions {
             Global.tries = 0;
@@ -1465,24 +1514,45 @@ fn a_bot_made_before_the_players_join_may_take_a_players_slot() {
                 Create Dummy Bot(Hero(Ana), Team 1, 0, Vector(0, 0, 0), Vector(0, 0, 1));
                 Global.tries += 1;
             End;
-            Wait(0.1, Ignore Condition);
+            Global.bot = Last Created Entity;
+            Create Dummy Bot(Hero(Ana), Team 1, 1, Vector(0, 0, 0), Vector(0, 0, 1));
+            Global.other = Last Created Entity;
+            Wait(2, Ignore Condition);
             Global.host_slot = Slot Of(Host Player);
-            Global.bot_slot = Slot Of(Players In Slot(0, Team 1));
+            Global.in_slot = Players In Slot(0, Team 1) == Host Player;
+            Global.bot_exists = Entity Exists(Global.bot);
+            Global.other_exists = Entity Exists(Global.other);
             Global.n = Count Of(All Players(Team 1));
         } }"#,
     );
     for scripted in [false, true] {
-        for next_tick in [false, true] {
-            let o = run_cfg(&src, &host_alone(scripted, next_tick));
-            let got: Vec<String> = ["tries", "host_slot", "bot_slot", "n"]
+        for join in JOINS {
+            let o = run_cfg(&src, &host_alone(scripted, join));
+            let got: Vec<String> = [
+                "tries",
+                "host_slot",
+                "in_slot",
+                "bot_exists",
+                "other_exists",
+                "n",
+            ]
+            .iter()
+            .map(|v| global(&o, v))
+            .collect();
+            // The bot world draws Host Player from the oracle: only the
+            // bots are checked there.
+            let want = if scripted {
+                &["1", "0", "True", "False", "True", "2"][..]
+            } else {
+                &["1", "False", "True", "2"][..]
+            };
+            let got: Vec<&String> = got
                 .iter()
-                .map(|v| global(&o, v))
+                .enumerate()
+                .filter(|&(i, _)| scripted || ![1, 2].contains(&i))
+                .map(|(_, g)| g)
                 .collect();
-            assert_eq!(
-                got,
-                ["1", "1", "0", "2"],
-                "scripted {scripted}, next tick {next_tick}"
-            );
+            assert_eq!(got, want, "scripted {scripted}, {join:?}");
             assert!(
                 relied(&o).iter().any(|r| r == "sched.join-slot"),
                 "{:?}",
@@ -1495,21 +1565,21 @@ fn a_bot_made_before_the_players_join_may_take_a_players_slot() {
 #[test]
 fn nothing_reaches_a_player_before_they_join() {
     // The world's own deaths start once a player is seated: with a death
-    // every tick, no player has died before their join rule runs, in
-    // either join tick. (Scripted events and chases cannot reach them
+    // every tick, no player has died before their join rule runs, at
+    // any join tick. (Scripted events and chases cannot reach them
     // either: none is queued or started before tick 0.)
     let src = prog(
         r#"rule("p") { event { Player Joined Match; All; All; } actions {
             Event Player.p = Is Alive(Event Player) ? 1 : 0;
         } }"#,
     );
-    for next_tick in [false, true] {
+    for join in JOINS {
         let cfg = Config {
             death_period: 1,
-            ..host_alone(false, next_tick)
+            ..host_alone(false, join)
         };
         let o = run_cfg(&src, &cfg);
-        assert_eq!(host_p(&o), "1", "next tick {next_tick}");
+        assert_eq!(host_p(&o), "1", "{join:?}");
     }
 }
 
@@ -1569,7 +1639,7 @@ fn in_the_standard_worlds_damage_with_a_source_fires_its_events() {
         event_period: 0,
         rare_event_period: 0,
         death_period: 0,
-        ..Config::default()
+        ..Config::from_start()
     };
     let o = run_cfg(
         r#"rule("hit") { event { Ongoing - Global; } actions {
@@ -1611,7 +1681,7 @@ fn the_work_series_adds_up_to_the_runs_work() {
     let cfg = Config {
         ticks: 50,
         series: Some(vec!["a".into(), "nope".into()]),
-        ..Config::default()
+        ..Config::from_start()
     };
     let o = simulate(&p, &cfg);
     assert_eq!(o.series.len(), 50);
@@ -1631,7 +1701,7 @@ fn the_work_series_adds_up_to_the_runs_work() {
         &p,
         &Config {
             ticks: 50,
-            ..Config::default()
+            ..Config::from_start()
         },
     );
     assert!(o.series.is_empty());
@@ -1654,7 +1724,7 @@ fn recording_the_work_series_changes_nothing_else() {
     let p = parse_workshop(&src, 0, &mut d);
     let plain = Config {
         ticks: 80,
-        ..Config::default()
+        ..Config::from_start()
     };
     let recorded = Config {
         series: Some(vec!["a".into()]),
@@ -1688,7 +1758,7 @@ fn the_work_series_counts_conditions_under_on_change_strict() {
     let cfg = Config {
         ticks: 50,
         series: Some(Vec::new()),
-        ..Config::default()
+        ..Config::from_start()
     };
     let o = simulate_on_change(&p, &cfg);
     let strict = o.cost.on_change_strict.expect("counted");

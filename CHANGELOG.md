@@ -34,6 +34,20 @@ version may change the language.
 
 ### Fixed
 
+* The starting players join as measured in game
+  (`evidence/join-tick-2026-12-07`): the host 60 ticks (0.96 s) after the
+  global rules' first pass, each further player one tick after the one
+  before. Before, they joined in that pass's tick (or, as an option, the
+  next), which the game never does: there the host joined 49 to 84 ticks
+  after it, varying from run to run. Both old timings stay as explicit
+  options (`Join::SameTick`, `Join::NextTick`); `sched.join-tick` is now
+  assumed, and `--fidelity strict` tries a join one tick later. A dummy
+  bot made before the players join in a starting player's slot now
+  leaves the match when that player joins, and the player takes the slot
+  (`sched.join-slot`, now measured); before, the player went to the first
+  free slot of their team. Compiled output does not change; simulate and
+  measure outputs do ([details](docs/qualification/phase2-join-delay.md)).
+
 * `overrust test --fidelity strict` runs every test with players again
   with them joining in the tick after the global rules' first pass, not
   only a test that recorded `sched.join-tick`: that reliance missed most
