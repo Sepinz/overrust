@@ -3,10 +3,10 @@
 //! D9). On Ongoing - Each Player the initialiser ran after a `joined`
 //! rule and wiped what it set.
 //!
-//! The simulator does not yet run Ongoing - Each Player after Player
-//! Joined Match, so `tests/behaviour/init_joined.ovr` passes there either
-//! way: this test checks the compiled text instead. The behaviour program
-//! is what the game ran (`requests/s1-init-joined.ow`).
+//! `tests/behaviour/init_joined.ovr` checks the behaviour in the simulator;
+//! this test checks the compiled text, so the rule's event and place are
+//! held even where the simulator's order would not tell them apart. The
+//! behaviour program is what the game ran (`requests/s1-init-joined.ow`).
 
 use overrust_compiler::{Options, compile_str};
 

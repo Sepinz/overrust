@@ -2,10 +2,10 @@
 //! before the program's own `joined` rules: a `joined` rule's write stays
 //! (in-game sitting 2026-12-06, row 2j: an Ongoing - Each Player
 //! initialiser ran after Player Joined Match and wiped it). Run in the
-//! simulator in every optimisation mode (tests/simulate.rs), which does not
-//! yet run Ongoing - Each Player after Player Joined Match, so it passes
-//! there either way: tests/init_joined.rs checks the compiled order. In
-//! game (requests/s1-init-joined.ow) it shows `DONE ok` only with the fix.
+//! simulator in every optimisation mode (tests/simulate.rs), which runs a
+//! player's join rules before their other rules, as the game did: with the
+//! initialiser on Ongoing - Each Player every check fails there. In game
+//! (requests/s1-init-joined.ow) it shows `DONE ok` only with the fix.
 
 global checks: Number = 0;
 global failures: Number = 0;
