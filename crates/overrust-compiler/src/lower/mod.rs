@@ -2140,9 +2140,10 @@ impl<'a> Lowerer<'a> {
                 self.scan_calls_expr(*base, out, seen);
                 self.scan_calls_expr(*index, out, seen);
             }
-            ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) | ExprKind::Cast { expr, .. } => {
-                self.scan_calls_expr(*expr, out, seen)
-            }
+            ExprKind::Unary { expr, .. }
+            | ExprKind::Paren(expr)
+            | ExprKind::Cast { expr, .. }
+            | ExprKind::Try(expr) => self.scan_calls_expr(*expr, out, seen),
             ExprKind::Binary { lhs, rhs, .. }
             | ExprKind::Range {
                 lo: lhs, hi: rhs, ..

@@ -98,9 +98,12 @@ let t = target?;   // in a rule: stops it when there is no value
 there (`Abort`), and a function or subroutine declared `-> Option<T>`
 returns `None`; in any other function it is an error (E0496). It cannot
 be used where nothing can stop first: a condition the game evaluates
-again (a `while`, a rule's condition) or a closure. An `if` condition is
-taken before the `If`, so `if t? == host_player()` stops the rule when
-there is no value. In an inlined function, `?` inside a loop is E0461,
+again (a `while`, a rule's condition, an `else if` after the first
+test), an argument the game keeps re-evaluating (HUD text and other
+live arguments) or a closure. An `if` condition is taken before the
+`If`, so `if t? == host_player()` stops the rule when there is no value.
+In `a && b?`, `a || b?` and one arm of a value `if` or `match`, the `?`
+is tested only when Rust would reach it. In an inlined function, `?` inside a loop is E0461,
 as `return` is. A `match` on an option takes the arms `Some(name)`,
 `None` and `_`, one pattern each; as a value it needs both cases or `_`
 (E0489). `match` and `if let`, as statements or values, copy the option

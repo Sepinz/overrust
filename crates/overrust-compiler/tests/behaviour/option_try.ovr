@@ -19,7 +19,13 @@ global after_if: Number = 0;
 global sub_out: Option<Player> = None;
 global sub_ran: Number = 0;
 
-const EXPECTED: Number = 10;
+global found_ran: Number = 0;
+global found: Option<Player> = None;
+// What the functions below computed when they did not return early.
+global last_ok: Bool = false;
+global last_x: Number = 0;
+
+const EXPECTED: Number = 15;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -45,6 +51,34 @@ fn both(a: Option<Player>, b: Option<Player>) -> Option<Player> {
 /// `?` in the function's value itself.
 fn pass(o: Option<Player>) -> Option<Player> {
     Some(o?)
+}
+
+/// `?` on the right of `&&`: it runs only when `c` holds.
+fn and_try(o: Option<Player>, c: Bool) -> Option<Player> {
+    let ok = c && o? == who;
+    last_ok = ok;
+    Some(who)
+}
+
+/// `?` on the right of `||`: it runs only when `c` does not hold.
+fn or_try(o: Option<Player>, c: Bool) -> Option<Player> {
+    let ok = c || o? == who;
+    last_ok = ok;
+    Some(who)
+}
+
+/// `?` in one arm of a value `if`: it runs only when that arm is taken.
+fn arm_try(o: Option<Player>, c: Bool) -> Option<Player> {
+    let x = if c { health(o?) } else { 7 };
+    last_x = x;
+    Some(who)
+}
+
+/// A subroutine called only through `?`.
+#[subroutine]
+fn find() -> Option<Player> {
+    found_ran += 1;
+    target
 }
 
 #[subroutine]
@@ -94,6 +128,12 @@ rule "Subroutine" {
     sub_out = sub_same(target);
 }
 
+rule "Found" {
+    wait(0.032);
+    let p = find()?;
+    found = Some(p);
+}
+
 rule "Check" {
     wait(0.1);
     check(after_some == 1, "a rule goes on after ? of Some");
@@ -106,6 +146,13 @@ rule "Check" {
     check(pass(nobody).is_none() && pass(target).is_some(), "? in the value");
     check(sub_ran == 12, "? in a subroutine returns early only for None");
     check(sub_out.unwrap_or(all_players()[1]) == who, "the subroutine's value");
+    last_ok = true;
+    check(and_try(nobody, false).is_some() && !last_ok, "&& does not run ? when false");
+    check(and_try(nobody, true).is_none(), "&& runs ? when true");
+    last_ok = false;
+    check(or_try(nobody, true).is_some() && last_ok && or_try(nobody, false).is_none(), "|| runs ? only when false");
+    check(arm_try(nobody, false).is_some() && last_x == 7 && arm_try(nobody, true).is_none(), "? only in the arm taken");
+    check(found_ran == 1 && found.unwrap_or(all_players()[1]) == who, "a subroutine called through ?");
 
     if checks == EXPECTED && failures == 0 {
         small_message(all_players(), "DONE ok");

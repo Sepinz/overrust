@@ -40,6 +40,10 @@ struct Effects {
     /// Anything may change: other rules run during a wait, and a
     /// subroutine may write any variable.
     all: bool,
+    /// Loops entered so far: a `Break` or `Continue` outside all of them
+    /// leaves something the statements do not hold (a `?` in an inlined
+    /// function leaves the function), so running it is observable.
+    depth: u32,
 }
 
 impl Effects {
@@ -71,7 +75,12 @@ impl Effects {
                         self.all = true;
                     }
                     // An inlined body's own loops: they cannot leave it.
+                    // Outside every loop of the statements, the jump
+                    // leaves them.
                     if *id == sp.r#break || *id == sp.r#continue {
+                        if self.depth == 0 {
+                            self.world = true;
+                        }
                         continue;
                     }
                     let mut wrote = false;
@@ -96,7 +105,11 @@ impl Effects {
                         self.scan(sp, b, body);
                     }
                 }
-                Stmt::While { body, .. } => self.scan(sp, b, body),
+                Stmt::While { body, .. } => {
+                    self.depth += 1;
+                    self.scan(sp, b, body);
+                    self.depth -= 1;
+                }
                 Stmt::For {
                     player, var, body, ..
                 } => {
@@ -106,7 +119,9 @@ impl Effects {
                         VarScope::Global
                     };
                     self.vars.push((scope, *var));
+                    self.depth += 1;
                     self.scan(sp, b, body);
+                    self.depth -= 1;
                 }
             }
         }

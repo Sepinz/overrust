@@ -38,6 +38,14 @@ rule "Refused" {
     while p? == q {
         n = 1;
     }
+    // In an `else if` condition: the test would come after the first.
+    if n == 3 {
+        n = 4;
+    } else if p? == q {
+        n = 5;
+    }
+    // In an argument the game keeps evaluating.
+    create_hud_text(all_players(), format!("{}", health(p?)));
     // In a closure.
     n = all_players().filter(|x| x == p?).len();
     n = count(p);

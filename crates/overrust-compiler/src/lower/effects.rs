@@ -79,7 +79,11 @@ impl Lowerer<'_> {
             && f.ret.is_some()
             && (matches!(f.body.stmts[0].kind, StmtKind::Expr(_))
                 || super::call::is_value_tail(&f.body.stmts[0]));
-        !expression || self.block_any(&f.body, &mut |l, e| l.call_emits(e, &mut seen.clone()))
+        // A `?` emits the test that leaves the function.
+        !expression
+            || self.block_any(&f.body, &mut |l, e| {
+                matches!(l.ast.expr(e).kind, ExprKind::Try(_)) || l.call_emits(e, &mut seen.clone())
+            })
     }
 
     /// Whether the body of user function `fi` contains a closure.

@@ -706,11 +706,16 @@ impl<'a> Printer<'a> {
             | ExprKind::MethodCall { recv: x, .. }
             | ExprKind::Field { base: x, .. }
             | ExprKind::Index { base: x, .. }
-            | ExprKind::Range { lo: x, .. } => self.starts_with_if(*x),
+            | ExprKind::Range { lo: x, .. }
+            | ExprKind::Try(x) => self.starts_with_if(*x),
             ExprKind::Cast { expr, .. } => self.prec(*expr) >= UNARY && self.starts_with_if(*expr),
             ExprKind::Binary { lhs, op, .. } => {
-                // A left operand that gets parentheses does not lead.
-                self.prec(*lhs) >= left_min(*op) && self.starts_with_if(*lhs)
+                // A left operand that gets parentheses does not lead; one
+                // of the same chain (`a + b - c`) is written bare.
+                let chained = chains(*op)
+                    && matches!(self.ast.expr(*lhs).kind,
+                        ExprKind::Binary { op: l, .. } if bin_prec(l) == bin_prec(*op));
+                (chained || self.prec(*lhs) >= left_min(*op)) && self.starts_with_if(*lhs)
             }
             _ => false,
         }
@@ -1345,7 +1350,7 @@ mod tests {
             }
         } else {
             let d = depth - 1;
-            match rng.below(11) {
+            match rng.below(12) {
                 0..=3 => ExprKind::Binary {
                     op: OPS[rng.below(OPS.len() as u64) as usize],
                     lhs: gen_expr(rng, ast, int, d),
@@ -1389,6 +1394,7 @@ mod tests {
                     base: gen_expr(rng, ast, int, d),
                     field: ident(int, "f"),
                 },
+                10 => ExprKind::Try(gen_expr(rng, ast, int, d)),
                 _ => ExprKind::Cast {
                     expr: gen_expr(rng, ast, int, d),
                     ty: Type {

@@ -439,7 +439,7 @@ impl Lowerer<'_> {
                         .compare(test, if name.is_some() { "Ne" } else { "Eq" }, null);
                     self.note_cond_here(c);
                     self.push_scope();
-                    if let (Some(n), Some(b)) = (name, bound.clone()) {
+                    if let (Some(n), Some(b)) = (name, bound) {
                         self.bind_at(n, b, false);
                     }
                     let b = self.sub_block(body);
@@ -554,7 +554,7 @@ impl Lowerer<'_> {
         let mut default = None;
         for &(case, value) in cases {
             self.push_scope();
-            if let (Some(Some(n)), Some(b)) = (case, bound.clone()) {
+            if let (Some(Some(n)), Some(b)) = (case, bound) {
                 self.bind_at(n, b, false);
             }
             let (v, vt) = self.expr(value, expected.or(ty));
@@ -618,6 +618,16 @@ impl Lowerer<'_> {
                 span,
             )
             .with_note("leaving the rule or function there would need an action")
+            .with_help("take the value first: `let Some(x) = e else { return; };`");
+            return (v, held);
+        }
+        if self.live_args > 0 {
+            self.err(
+                "E0496",
+                "`?` cannot be used in an argument the game re-evaluates",
+                span,
+            )
+            .with_note("the test runs once, but the argument is read again on every update")
             .with_help("take the value first: `let Some(x) = e else { return; };`");
             return (v, held);
         }

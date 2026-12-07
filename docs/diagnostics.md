@@ -153,7 +153,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0493 | `if let`, `let .. else`, `match`, `?` or a method of an option whose type is not known (`let x = None;`): declare it |
 | E0494 | a projectile's explosion sound (`create_projectile`, `create_homing_projectile`) that the game refuses there: only `Explosion Sound`, `Ring Explosion Sound`, `Buff Explosion Sound` and the hero sounds of the Explosion Sounds extension are taken (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable, nor for a sound OverPy fills in by default. |
 | E0495 | a hero statistic (`Healing Received`, `Shots Fired`, the scoped and critical ones, ..) given to `player_stat`, which the game refuses there: read it with `player_hero_stat` (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable. |
-| E0496 | `?` where it cannot leave: in a condition the game evaluates again (a `while` condition, a rule condition) or a closure, or in a function or subroutine that does not return an `Option` (`?` returns `None` from it) |
+| E0496 | `?` where it cannot leave: in a condition the game evaluates again (a `while` condition, a rule condition, an `else if` condition), an argument the game keeps re-evaluating (HUD text and other live arguments) or a closure, or in a function or subroutine that does not return an `Option` (`?` returns `None` from it) |
 
 ## Program limits and modules
 
