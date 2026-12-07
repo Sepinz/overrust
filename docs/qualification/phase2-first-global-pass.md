@@ -1,6 +1,7 @@
 # Qualification: the first global pass runs with no player present
 
-_2026-12-07, branch `p2s/first-global-pass` (`b0a569e`, `86574ad`) on
+_2026-12-07, branch `p2s/first-global-pass` (`b0a569e`, `86574ad`,
+`5085349`) on
 `phase2/main` `a3630d4`. A correctness fix, approved by the user as an
 exception to the simulator freeze. Applies Session 1's in-game reading
 `s1-init-order` (Overwatch 2.25.1.155284, host alone, Invite Only)._
@@ -33,6 +34,12 @@ The simulator had every player present from the first rule. Now:
   Unknown entry `sched.join-slot`. Before `86574ad` the unseated player
   kept the slot while being invisible to `Players In Slot`, so a rule
   that fills empty slots with bots could never succeed.
+* Nothing in the world reaches a player before they join (`5085349`):
+  the world's own deaths skip unseated players, and with
+  `join_next_tick` the players are seated after tick 1's world steps,
+  so in both timings the world acts on them from the tick after they
+  join. Scripted events and chases cannot reach them either, since
+  none is queued or started before tick 0.
 * `sched.join-tick` (Unknown) replaces `sched.first-tick-order`. It is
   recorded when a player rule in the join tick and a global rule in
   tick 1 use one variable, one of them writing it. `--fidelity strict`
@@ -134,6 +141,23 @@ saying so. The per-program list (`join-tick.tsv`) is the flag the user
 asked for. Measuring the join tick in game would settle all of them at
 once.
 
+## Review
+
+Session 1 reviewed `b0a569e`, `86574ad` and `e6bb915`: OK to merge once
+qualification passes, nothing blocking.
+
+* Its question: with `join_next_tick`, could a death, event or chase
+  reach a player who is not seated yet? A synthetic death could, in
+  tick 0 under either timing, in a world with a death period. Fixed in
+  `5085349`, with the test `nothing_reaches_a_player_before_they_join`.
+  The profiling worlds set no death period: the impact and join-tick
+  results and the compiled outputs did not change.
+* LOW, fixed in `5085349`: the test wait's catalog lookups now `expect()`
+  instead of silently emitting nothing.
+* LOW, kept: `sched.join-tick`'s coverage, documented above.
+* Session 1's own follow-ups: profiles that stop on the budget in their
+  first tick, the A23 texts, and the CHANGELOG init-joined entry.
+
 ## Open
 
 * The join tick: same or next (Session 1 may add it to a sitting).
@@ -147,15 +171,19 @@ once.
 
 `C:\OverRust-durable\evidence\first-global-pass-2026-12-07`:
 
-* `compare-86574ad.py` and `compare-86574ad.txt`;
-* `outputs-86574ad/`, `outputs-compare-86574ad.txt` (and the same for
-  `b0a569e`);
-* `impact-base.*` and `impact-new.*`;
-* `join-tick.tsv` and `join-tick.summary.txt`;
-* `workspace-final.log`.
+* `compare-5085349.py` and `compare-5085349.txt`;
+* `outputs-5085349/`, `outputs-compare-5085349.txt` (and the same for
+  `86574ad` and `b0a569e`);
+* `impact-base.*`, `impact-new.*` and `impact-r2.*`;
+* `join-tick.*` and `join-tick-r2.*`;
+* `workspace-final.log` and `workspace-r2.log`;
+* the `qual_s2` run of the merged candidate, in
+  `C:\OverRust-durable\qualirst-global-pass-<commit>`. The run started
+  on `e6bb915` was stopped when review fixes followed.
 
 Binaries in `C:\OverRust-durable\bin`:
 
 * `overrust-p2main-a3630d4-s1.exe` (base);
 * `overrust-fgp-b0a569e.exe`;
-* `overrust-fgp-86574ad.exe` (sha256 `594154c3…db53a`).
+* `overrust-fgp-86574ad.exe` (sha256 `594154c3…db53a`);
+* `overrust-fgp-5085349.exe` (sha256 `954d4fc6…14b68`).
