@@ -379,6 +379,7 @@ fn the_preset_variant_refuses_a_paste_it_cannot_change() {
     assert!(preset_variant(&once.replace("Index", "Element")).is_err());
     assert!(preset_variant(&format!("{once}{once}")).is_err());
 }
+
 #[test]
 fn the_english_copy_is_a_table_of_english() {
     use overrust_catalog::locale::Lang;
