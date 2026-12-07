@@ -26,7 +26,9 @@ mod testing;
 pub use structs::{AggBind, Hazard, Leaf, StructDef, StructVar, Val};
 pub use subcall::{SUB_OWNER_BASE, SubSig};
 
-pub use testing::{MAX_TEST_PLAYERS, TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo, tests};
+pub use testing::{
+    DEFAULT_TEST_PLAYERS, MAX_TEST_PLAYERS, TEST_FAILED, TEST_PASSED, TEST_RULE, TestInfo, tests,
+};
 pub(crate) mod strings;
 
 use crate::types::{Base, Type, builtin_type};

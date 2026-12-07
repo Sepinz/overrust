@@ -34,6 +34,10 @@ version may change the language.
 
 ### Fixed
 
+* A `#[test]` waits until its `players` have joined (at most 5 seconds),
+  then one tick, before it starts. It waited one tick only, which the
+  game showed is too early: players join about a second after the
+  global rules' first pass. ([testing](docs/testing.md))
 * A constant-only enum (`HudLocation::Left`, `Icon::ArrowDown`,
   `ChaseRateReevaluation::None`) used as a value is E0451: an `Any`
   argument, a variable, an array, a comparison, an `if` or `match`

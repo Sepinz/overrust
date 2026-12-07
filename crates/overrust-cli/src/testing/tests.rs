@@ -62,8 +62,9 @@ fn a_failure_shows_the_last_actions_on_the_game() {
     let src = "#[test]\nfn t() {\n    small_message(all_players(), \"hello\");\n    wait(0.5);\n    assert(false, \"no\");\n}\n";
     let (r, _) = report(src, None);
     assert!(r.contains("last actions on the game:"), "{r}");
-    // One tick in: the test waits for the players (`s1-init-order`).
-    assert!(r.contains("0.02 s  Small Message("), "{r}");
+    // Two ticks in: the players join in the tick after the first pass,
+    // and the test waits one more tick for their join rules.
+    assert!(r.contains("0.03 s  Small Message("), "{r}");
     assert!(r.contains("[t.ovr:3]"), "{r}");
     // The test's own Inspector logs are not listed.
     assert!(!r.contains("Log To Inspector"), "{r}");
@@ -281,6 +282,46 @@ fn a_test_build_ends_with_the_test_rule_and_its_inspector_logs() {
     assert!(!out.contains("test: adds"), "{out}");
 }
 
+/// The test rule's opening actions, up to its first call.
+fn test_start(src: &str) -> String {
+    let opts = Options {
+        test: Some(0),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("t.ovr", src, opts);
+    let out = c.output.unwrap();
+    let rule = &out[out.rfind("rule(").unwrap()..];
+    let actions = &rule[rule.find("actions").unwrap()..];
+    let lines: Vec<&str> = actions.lines().skip(2).take(2).map(str::trim).collect();
+    lines.join("\n")
+}
+
+#[test]
+fn a_test_waits_for_its_players_to_join() {
+    let wait = "Wait(0.016, Ignore Condition);";
+    let until = |n: u8| format!("Wait Until(Number Of Players(All Teams) >= {n}, 5);\n{wait}");
+    let body = "fn t() {\n    assert(true);\n}\n";
+    assert_eq!(test_start(&format!("#[test]\n{body}")), until(4));
+    assert_eq!(
+        test_start(&format!("#[test(players: 2)]\n{body}")),
+        until(2)
+    );
+    let none = test_start(&format!("#[test(players: 0)]\n{body}"));
+    assert!(
+        none.starts_with(wait) && !none.contains("Wait Until"),
+        "{none}"
+    );
+}
+
+#[test]
+fn a_test_starts_after_its_players_join_rules() {
+    passes(
+        "global joined: Number = 0;\n\
+         rule \"join\" on joined { joined += 1; }\n\
+         #[test(players: 3)]\nfn t() {\n    assert_eq(joined, 3);\n}\n",
+    );
+}
+
 fn codes(src: &str) -> Vec<&'static str> {
     let (c, _) = compile_str("t.ovr", src, Options::default());
     c.diags.list.iter().map(|d| d.code).collect()
@@ -454,10 +495,10 @@ fn a_test_says_what_it_rests_on() {
     let (h, j, ok) = results(NEAR, RUN);
     assert!(ok, "{h}");
     assert!(
-        h.contains("test differs ... ok (0.03 s)\n    rests on 1 unknown (num.eq-tolerance)\n"),
+        h.contains("test differs ... ok (0.05 s)\n    rests on 1 unknown (num.eq-tolerance)\n"),
         "{h}"
     );
-    assert!(!h.contains("test plain ... ok (0.03 s)\n    rests"), "{h}");
+    assert!(!h.contains("test plain ... ok (0.05 s)\n    rests"), "{h}");
     assert!(
         h.contains("1 test relies on behaviour the simulator does not know"),
         "{h}"
