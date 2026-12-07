@@ -1,8 +1,9 @@
 //! `#[test]` functions: their settings, the rule a test is compiled into,
 //! and the checking of every test in ordinary builds.
 //!
-//! A test is lowered as the body of one more `Ongoing - Global` rule, the
-//! test function inlined into it, followed by a log of [`TEST_PASSED`].
+//! A test is lowered as the body of one more `Ongoing - Global` rule: a
+//! one-tick wait for the players, the test function inlined, then a log of
+//! [`TEST_PASSED`].
 //! In a build for one test (`Options::test`) that rule is kept, last. In
 //! every other build each test is lowered the same way and the rule is
 //! dropped: its diagnostics (and, for the language server, its name
@@ -213,8 +214,8 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The test `item` as the last rule: `Ongoing - Global`, named
-    /// `test: name`, its body inlined and followed by a log of
-    /// [`TEST_PASSED`].
+    /// `test: name`, a one-tick wait, its body inlined and followed by a
+    /// log of [`TEST_PASSED`].
     fn lower_test(&mut self, item: &Item) {
         let ItemKind::Fn(f) = &item.kind else {
             return;
@@ -252,6 +253,10 @@ impl<'a> Lowerer<'a> {
         self.rule_event = Some(global);
         self.cur_src = Src::NONE;
         self.frame = Src::NONE;
+        // The wait comes from the test's name.
+        self.cur_src = self.b.prog.origin(f.name.span, Src::NONE);
+        self.wait_for_players();
+        self.cur_src = Src::NONE;
         self.user_call(fi as usize, None, &[], f.name.span, true);
         // The pass log comes from the test's closing brace.
         self.cur_src = self.b.prog.origin(
@@ -273,5 +278,28 @@ impl<'a> Lowerer<'a> {
             disabled: false,
             origin: Some(item.span),
         });
+    }
+
+    /// `Wait(0.016, Ignore Condition)`: a test acts on a match the players
+    /// have joined. The global rules' first pass runs before any player is
+    /// present (sitting 2026-12-07, `s1-init-order`), and the players join
+    /// in that tick or the next (not measured): one tick in, they are there
+    /// either way, in the game as in the simulator.
+    fn wait_for_players(&mut self) {
+        let c = self.cat;
+        let Some(wait) = c.action_by_ident("wait") else {
+            return;
+        };
+        let behaviour = c.action(wait).params.get(1).and_then(|p| match p.ty.base {
+            overrust_catalog::BaseTy::Literal(e) => {
+                c.enum_(e).variant("IgnoreCondition").map(|v| (e, v))
+            }
+            _ => None,
+        });
+        let Some((e, v)) = behaviour else {
+            return;
+        };
+        let (time, how) = (self.b.num(0.016), self.b.literal(e, v));
+        self.emit(action(wait, &[time, how]));
     }
 }

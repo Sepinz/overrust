@@ -45,6 +45,24 @@ version may change the language.
   rule that reads a player variable at once, may see 0 there.
   ([details](docs/qualification/phase2-init-joined.md))
 
+* The simulator (`overrust test`, `simulate`, `compare` and the profiles
+  `--goal speed` and the server-load estimate read) had every player
+  present from the first rule. In game the global rules' first pass runs
+  with no player present: `all_players()` is empty, `host_player()` is
+  `null`, the player count is 0 (sitting 2026-12-07, Session 1's
+  `s1-init-order`). The players then join, and their join rules see what
+  that pass set. The simulator now does the same, seating the players in
+  the same tick right after the pass; whether the game seats them in that
+  tick or the next is not measured, and `--fidelity strict` checks a test
+  that may depend on it under the other choice (`sched.join-tick`, which
+  replaces `sched.first-tick-order`). A global rule that acted on players
+  without waiting now acts on nobody in its first pass. A `#[test]` now
+  starts one tick in (`Wait(0.016, Ignore Condition)` first), once the
+  players are there under either choice. Compiled output
+  changes only where a profile moved: of 435 inputs, 6 by default and 7
+  with `--goal speed` drop a hoist, each with the same behaviour.
+  ([details](docs/qualification/phase2-first-global-pass.md))
+
 * Compiling Workshop text could print the same analysis warning twice,
   word for word, at the same place.
 

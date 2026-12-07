@@ -1454,6 +1454,45 @@ fn a_global_first_pass_before_the_join_rules_relies_on_nothing() {
 }
 
 #[test]
+fn a_bot_made_before_the_players_join_may_take_a_players_slot() {
+    // A player not yet seated holds no slot: a bot made in the first pass
+    // takes the host's, and the loop that fills empty slots ends. The host
+    // then joins in the first free slot of their team (not measured).
+    let src = prog(
+        r#"rule("fill") { event { Ongoing - Global; } actions {
+            Global.tries = 0;
+            While(Players In Slot(0, Team 1) == Null && Global.tries < 50);
+                Create Dummy Bot(Hero(Ana), Team 1, 0, Vector(0, 0, 0), Vector(0, 0, 1));
+                Global.tries += 1;
+            End;
+            Wait(0.1, Ignore Condition);
+            Global.host_slot = Slot Of(Host Player);
+            Global.bot_slot = Slot Of(Players In Slot(0, Team 1));
+            Global.n = Count Of(All Players(Team 1));
+        } }"#,
+    );
+    for scripted in [false, true] {
+        for next_tick in [false, true] {
+            let o = run_cfg(&src, &host_alone(scripted, next_tick));
+            let got: Vec<String> = ["tries", "host_slot", "bot_slot", "n"]
+                .iter()
+                .map(|v| global(&o, v))
+                .collect();
+            assert_eq!(
+                got,
+                ["1", "1", "0", "2"],
+                "scripted {scripted}, next tick {next_tick}"
+            );
+            assert!(
+                relied(&o).iter().any(|r| r == "sched.join-slot"),
+                "{:?}",
+                relied(&o)
+            );
+        }
+    }
+}
+
+#[test]
 fn outside_the_bot_world_dummy_bots_stay_ignored() {
     let o = run(&prog(BOTS));
     assert_eq!(global(&o, "a"), "4");

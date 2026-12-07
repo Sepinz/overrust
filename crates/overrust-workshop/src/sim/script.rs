@@ -214,6 +214,7 @@ where
     /// their own, at their first check (`Instance::once`).
     pub(crate) fn seat(&mut self, now: bool) {
         let present = std::mem::take(&mut self.unseated);
+        self.reslot(present);
         self.world_changed(super::memo::Fault::Join);
         if let Some(w) = self.watch.as_deref_mut() {
             w.reseat();
@@ -228,6 +229,29 @@ where
         if now {
             let joined = self.script.queue.split_off(at);
             self.script.delivering.extend(joined);
+        }
+    }
+
+    /// A player not yet seated holds no slot, so a dummy bot made in the
+    /// global rules' first pass may take theirs. Such a player joins in the
+    /// first free slot of their team (where the game seats them is not
+    /// measured: `sched.join-slot`).
+    fn reslot(&mut self, present: usize) {
+        for k in 0..present.min(self.world.len()) {
+            let (team, slot) = (self.world[k].team, self.world[k].slot);
+            let held = |s: &Self, n: u8| {
+                (present..s.world.len()).any(|j| {
+                    let p = &s.world[j];
+                    p.team == team && p.slot == n && !s.is_gone(j)
+                }) || (0..k).any(|j| s.world[j].team == team && s.world[j].slot == n)
+            };
+            if !held(self, slot) {
+                continue;
+            }
+            if let Some(free) = (0..=MAX_SLOT).find(|&n| !held(self, n)) {
+                self.world[k].slot = free;
+            }
+            self.rely(super::fidelity::JOIN_SLOT.dep());
         }
     }
 
@@ -251,8 +275,7 @@ where
         k < self.unseated || self.has_left(k)
     }
 
-    /// Player `k` has left the match. A player not yet seated still holds
-    /// their team and slot.
+    /// Player `k` has left the match (a player not yet seated has not).
     pub(crate) fn has_left(&self, k: usize) -> bool {
         self.script.gone.get(k).copied().unwrap_or(false)
     }
@@ -446,7 +469,7 @@ where
         let taken = |s: &Self, n: u8| {
             (0..s.world.len()).any(|j| {
                 let p = &s.world[j];
-                j != k && p.team == team && p.slot == n && !s.has_left(j)
+                j != k && p.team == team && p.slot == n && !s.is_gone(j)
             })
         };
         let slot = if slot < 0.0 {
@@ -469,7 +492,7 @@ where
     fn create_bot(&mut self, hero: u16, team: u8, slot: f64, pos: [f64; 3]) {
         let count = |s: &Self, t: u8| {
             (0..s.world.len())
-                .filter(|&k| s.world[k].team == t && !s.has_left(k))
+                .filter(|&k| s.world[k].team == t && !s.is_gone(k))
                 .count()
         };
         let team = match team {
@@ -480,7 +503,7 @@ where
         let taken = |s: &Self, n: u8| {
             (0..s.world.len()).any(|k| {
                 let p = &s.world[k];
-                p.team == team && p.slot == n && !s.has_left(k)
+                p.team == team && p.slot == n && !s.is_gone(k)
             })
         };
         let slot = if slot < 0.0 {

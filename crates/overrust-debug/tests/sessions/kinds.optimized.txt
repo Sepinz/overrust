@@ -6,6 +6,14 @@ line 0 (Entry)
     Globals.i = 0
     Globals.record_v = 0
     Globals.(compiler) = variables the compiler made
+line 26 (Step)
+  in kinds :26
+    Globals.log = [] (0 elements)
+    Globals.total = 0
+    Globals.n = 0
+    Globals.i = 0
+    Globals.record_v = 0
+    Globals.(compiler) = variables the compiler made
 line 27 (Step)
   in kinds :27
     Globals.log = [] (0 elements)

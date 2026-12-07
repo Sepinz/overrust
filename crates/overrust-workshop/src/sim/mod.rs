@@ -158,7 +158,9 @@ pub struct Config {
 pub struct Schedule {
     /// Each tick, every player rule runs before every global rule (each
     /// kind in list order), instead of all in list order
-    /// (`sched.order-mixed`, check A23).
+    /// (`sched.order-mixed`, check A23). The first tick is not affected:
+    /// there the global rules' first pass runs before any player is
+    /// present (`s1-init-order`).
     pub players_first: bool,
     /// Conditions reading a value the game samples, or one whose sampling
     /// is not measured (`cond.sampled`, `cond.volatile`), are re-checked

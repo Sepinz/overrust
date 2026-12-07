@@ -63,7 +63,10 @@ rule "Aim" on each_player(all, all) {
     }
 }
 
+// One tick in: the global rules' first pass runs before any player is
+// present (`s1-init-order`, 2026-12-07).
 rule "Setup" {
+    wait(0.016);
     who = all_players()[0];
     target = Some(who);
     nobody = None;
@@ -71,7 +74,7 @@ rule "Setup" {
 }
 
 rule "Option" {
-    wait(0.016);
+    wait(0.032);
 
     if let Some(p) = target {
         check(p == who, "if let binds the value");

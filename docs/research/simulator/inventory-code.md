@@ -78,6 +78,9 @@ stand-in in some context. **Of 226 catalog actions, 92 change simulator state** 
   * `Player Died` in the default world fires only when the world killed the player that
     tick (`died`, `mod.rs:1051, 1186-1187`).
   * `Player Joined Match` fires once at tick 0 (`once`, `mod.rs:1052, 1188-1189`).
+    Since 2026-12-07 (`s1-init-order`) the players present at the start join only
+    after the global rules' first pass of tick 0 (`Sim::seat`; `Schedule::join_next_tick`
+    seats them at the start of tick 1 instead): that pass sees no player.
     Since 2026-12-07 (row 2j D4/D9) each player's join rules are scheduled
     before its other rules (`Sim::join_rules_first`).
   * `Player Left Match` instances are not created at all outside the scripted world
@@ -100,7 +103,9 @@ stand-in in some context. **Of 226 catalog actions, 92 change simulator state** 
    deaths when `death_period > 0`.
 4. `step_chases` (`chase.rs:121-150`): every chased variable moves one tick
    **before any rule runs** (an unmeasured ordering choice, `chase.rs:10-11`).
-5. For each instance in creation order: `schedule(inst)` (`mod.rs:1079-1130`) or
+5. In the first tick, every global instance first, with no player seated; then the
+   players join (`Sim::seat`) and the player instances run. Later ticks: for each
+   instance in creation order: `schedule(inst)` (`mod.rs:1079-1130`) or
    `schedule_event` (`mod.rs:1174-1220`), then run any `Start Rule` requests raised during
    that turn (`start_threads`, `mod.rs:1297-1305`).
 6. Run the started-subroutine threads in order, each once, starting newly requested ones
