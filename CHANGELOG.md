@@ -72,7 +72,10 @@ version may change the language.
   `structs`, `subroutines`) report
   failures under plain `overrust simulate`, as they would in the game,
   because they act on players in the first second
-  ([details](docs/qualification/phase2-join-delay.md)).
+  ([details](docs/qualification/phase2-join-delay.md)). Moving the
+  profile-guided compile to the measured join was measured and not
+  adopted: some compiles got worse
+  ([details](docs/qualification/phase2-profile-join.md)).
 
 * `std::timer::Countdown::seconds_left()` and `show()` could read one
   second too many: the clock is a float, so a countdown started for 1
