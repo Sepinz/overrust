@@ -393,3 +393,10 @@ E (dx) ─────────────┴── runs alongside, merged w
   element and variable change where it should.
 * The benchmarks: compile time and memory within noise of rc.1.
 * A qualification note in `docs/qualification/`.
+
+## Tried and not adopted
+
+* Profile-guided compile on the measured join: the decision aids stay on
+  the same-tick join (`Scenario::config_for_decisions`). Moving them
+  made some compiles worse under the compiler's own objective
+  ([phase2-profile-join.md](../qualification/phase2-profile-join.md)).
