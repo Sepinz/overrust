@@ -222,6 +222,164 @@ fn a_copy_in_another_language_reads_by_rule_name() {
     }
 }
 
+/// A rule of a copy in made-up German that sets `value`.
+fn de_rule(key: &str, value: &str) -> String {
+    format!(
+        "regel(\"{key}\")\n{{\n\tereignis\n\t{{\n\t\tLaufend - Global;\n\t}}\n\n\taktionen\n\t{{\n\t\t{value};\n\t}}\n}}\n\n"
+    )
+}
+
+/// The wrapper's rules in a copy whose `Global` is `prefix`, and the two
+/// array values as `element` and `index`. `mapped` is the rule
+/// `v:mapped_array`, left out when `None`.
+fn array_copy(prefix: &str, mapped: Option<&str>, element: &str, index: &str) -> String {
+    let syntax = format!(
+        "regel(\"k:syntax\")\n{{\n\tereignis\n\t{{\n\t\tLaufend - Jeder Spieler;\n\t}}\n\n\tbedingungen\n\t{{\n\t\t{prefix}.p0 == Wahr;\n\t}}\n\n\taktionen\n\t{{\n\t\t{prefix}.out = 12345.678;\n\t}}\n}}\n\n"
+    );
+    let set = |v: &str| format!("{prefix}.out = {v}");
+    let mut copy = syntax;
+    if let Some(m) = mapped {
+        copy += &de_rule("v:mapped_array", &set(m));
+    }
+    copy += &de_rule("v:current_array_element", &set(element));
+    copy += &de_rule("v:current_array_index", &set(index));
+    copy
+}
+
+#[test]
+fn array_values_read_through_their_wrapper() {
+    // The game refuses Current Array Element and Current Array Index
+    // outside an array, so the preset variant of the probe holds them in
+    // `Mapped Array(Global.p0, ...)`, whose name is translated too.
+    let m = Some("Zugeordnetes Array(Global.p0, Global.p1)");
+    let (got, problems) = aligned(&array_copy(
+        "Global",
+        m,
+        "Zugeordnetes Array(Global.p0, Aktuelles Array-Element)",
+        "Zugeordnetes Array(Global.p0, Aktueller Array-Index)",
+    ));
+    assert!(
+        !problems.iter().any(|p| p.starts_with("v:")),
+        "{problems:?}"
+    );
+    assert_eq!(got["v:current_array_element"], "Aktuelles Array-Element");
+    assert_eq!(got["v:current_array_index"], "Aktueller Array-Index");
+    assert_eq!(got["v:mapped_array"], "Zugeordnetes Array");
+    // Written plainly, they are read as they are; an operator stays infix.
+    let (got, _) = aligned(&array_copy(
+        "Global",
+        m,
+        "Aktuelles Array-Element",
+        "Global.p0 + Global.p1",
+    ));
+    assert_eq!(got["v:current_array_element"], "Aktuelles Array-Element");
+    assert_eq!(got["v:current_array_index"], "infix: Global.p0 + Global.p1");
+    // A translated `Global` (zh-CN writes 全局) and wrapper.
+    let (got, _) = aligned(&array_copy(
+        "全局",
+        Some("映射的数组(全局.p0, 全局.p1)"),
+        "映射的数组(全局.p0, 当前数组元素)",
+        "映射的数组(全局.p0, 当前数组索引)",
+    ));
+    assert_eq!(got["v:current_array_element"], "当前数组元素");
+    assert_eq!(got["v:current_array_index"], "当前数组索引");
+}
+
+#[test]
+fn only_the_exact_wrapper_is_taken_apart() {
+    let m = Some("Zugeordnetes Array(Global.p0, Global.p1)");
+    let bad = |v: &str| {
+        [
+            // Nothing inside, or a variable, a call or a string inside.
+            "Zugeordnetes Array(Global.p0, )".to_string(),
+            "Zugeordnetes Array(Global.p0, Global.p1)".to_string(),
+            "Zugeordnetes Array(Global.p0, Absolutwert(1))".to_string(),
+            "Zugeordnetes Array(Global.p0, \"x\")".to_string(),
+            // One or three arguments, or another first argument.
+            format!("Zugeordnetes Array({v})"),
+            format!("Zugeordnetes Array(Global.p0, {v}, 1)"),
+            format!("Zugeordnetes Array(Global.p1, {v})"),
+            // Another element around it.
+            format!("Wert im Array(Global.p0, {v})"),
+            // An operator around a call: not checked for a wrapper inside.
+            "Zugeordnetes Array(Global.p0, Global.p1) + 1".to_string(),
+            format!("Zugeordnetes Array(Global.p0, {v}) + 1"),
+            format!("-Wert im Array(Global.p0, {v})"),
+            format!("!Zugeordnetes Array(Global.p0, {v})"),
+        ]
+    };
+    let (element, index) = ("Aktuelles Array-Element", "Aktueller Array-Index");
+    for b in bad(element) {
+        let (got, problems) = aligned(&array_copy("Global", m, &b, index));
+        assert!(!got.contains_key("v:current_array_element"), "{b}: {got:?}");
+        assert!(
+            problems.contains(&"v:current_array_element: not found".to_string()),
+            "{b}"
+        );
+        assert_eq!(got["v:current_array_index"], index, "{b}");
+    }
+    for b in bad(index) {
+        let (got, problems) = aligned(&array_copy("Global", m, element, &b));
+        assert!(!got.contains_key("v:current_array_index"), "{b}: {got:?}");
+        assert!(
+            problems.contains(&"v:current_array_index: not found".to_string()),
+            "{b}"
+        );
+        assert_eq!(got["v:current_array_element"], element, "{b}");
+    }
+    // Without the copy's own Mapped Array, no wrapper can be told apart.
+    let (got, problems) = aligned(&array_copy(
+        "Global",
+        None,
+        "Zugeordnetes Array(Global.p0, Aktuelles Array-Element)",
+        "Aktueller Array-Index",
+    ));
+    assert!(!got.contains_key("v:current_array_element"));
+    assert!(problems.contains(&"v:current_array_element: not found".to_string()));
+}
+
+#[test]
+fn the_preset_variant_aligns_as_the_pastes_do() {
+    use overrust_catalog::probe::{preset_probes, preset_variant};
+    let en = english();
+    let preset = preset_variant(&en).expect("the pastes hold both values once");
+    for v in ["Current Array Element", "Current Array Index"] {
+        assert!(
+            preset.contains(&format!(
+                "Set Global Variable(out, Mapped Array(Global.p0, {v}));"
+            )),
+            "{v}"
+        );
+    }
+    let (plain, p1) = aligned(&en);
+    let (wrapped, p2) = aligned(&preset);
+    assert!(p1.is_empty() && p2.is_empty(), "{p1:?} {p2:?}");
+    assert_eq!(plain, wrapped);
+    // The generator changes exactly one paste, and only there.
+    let presets = preset_probes().expect("one paste holds the array values");
+    let changed: Vec<_> = locale_probes()
+        .into_iter()
+        .zip(&presets)
+        .filter(|(a, b)| a.text != b.text)
+        .map(|(a, _)| a.file)
+        .collect();
+    assert_eq!(changed.len(), 1, "{changed:?}");
+    // Already wrapped, it has nothing left to wrap.
+    let all: String = presets.iter().map(|p| p.text.as_str()).collect();
+    assert!(preset_variant(&all).is_err());
+}
+
+#[test]
+fn the_preset_variant_refuses_a_paste_it_cannot_change() {
+    use overrust_catalog::probe::preset_variant;
+    // Nothing to wrap, or a value held twice: an error, not the paste back.
+    assert!(preset_variant("").is_err());
+    let once = "Set Global Variable(out, Current Array Element);\nSet Global Variable(out, Current Array Index);\n";
+    assert!(preset_variant(once).is_ok());
+    assert!(preset_variant(&once.replace("Index", "Element")).is_err());
+    assert!(preset_variant(&format!("{once}{once}")).is_err());
+}
+
 #[test]
 fn the_english_copy_is_a_table_of_english() {
     use overrust_catalog::locale::Lang;
