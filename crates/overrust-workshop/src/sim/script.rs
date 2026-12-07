@@ -493,9 +493,10 @@ where
         s.last_bot = Some((self.live.made(0) + 1, k as u8));
         self.world_changed(super::memo::Fault::Join);
         self.held.joined(k);
-        if self.script.on {
-            self.fire("player_joined_match", k, None, 0.0);
-        } else {
+        // The bot fires `Player Joined Match` in every world that adds it
+        // (row 2j D9, measured 2026-12-07).
+        self.fire("player_joined_match", k, None, 0.0);
+        if !self.script.on {
             self.rely(super::fidelity::BOT_BEHAVIOUR.dep());
         }
     }
@@ -550,7 +551,7 @@ where
                 thread: None,
             });
         }
-        out
+        self.join_rules_first(out)
     }
 
     /// A value the test world answers, from its evaluated arguments.

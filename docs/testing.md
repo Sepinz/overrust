@@ -108,7 +108,11 @@ every run and sees exactly what its own actions cause:
 
 * Nothing happens unless an action makes it happen. Players do not move,
   take damage, die or score on their own (unless `events:` is set).
-* Every player present at the start fires `Player Joined Match`.
+* Every player present at the start fires `Player Joined Match`, and only
+  a real join fires it (not the random events of `events:`). A player's
+  `Player Joined Match` rules run before its `Ongoing - Each Player`
+  rules, wherever they are in the list, at the start and for a dummy bot
+  (measured in game, row 2j D4 and D9, 2026-12-07).
 * `damage(victim, damager, amount)` lowers health and fires `Player Took
   Damage` for the victim and `Player Dealt Damage` for the damager, with
   `Attacker`, `Victim` and `Event Damage` set. `Event Damage` is what was

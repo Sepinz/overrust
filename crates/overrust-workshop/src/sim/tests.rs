@@ -1149,6 +1149,117 @@ fn in_the_bot_world_a_dummy_bot_joins_runs_its_rules_and_leaves() {
     );
 }
 
+/// Row 2j D4 and D9 (2026-12-07): a player's `Player Joined Match` rules
+/// run before its `Ongoing - Each Player` rules, wherever they are in the
+/// list. In game an init on `Ongoing - Each Player` listed first wiped
+/// what the join rule had set (D4 `0 0 0 0`), for the host at the start
+/// and for a dummy bot.
+const JOIN_THEN_EACH: &str = r#"rule("init") { event { Ongoing - Each Player; All; All; } actions {
+        Event Player.p = Empty Array;
+    } }
+    rule("joined") { event { Player Joined Match; All; All; } actions {
+        Event Player.p = Array(5, 7, 7, 6);
+    } }"#;
+
+fn host_p(o: &Outcome) -> String {
+    o.players[0][0].1.to_string()
+}
+
+#[test]
+fn each_player_rules_run_after_the_join_rules_at_the_start() {
+    let o = run(&prog(JOIN_THEN_EACH));
+    assert_eq!(host_p(&o), "{}");
+    let scripted = Config {
+        ticks: 200,
+        scripted: true,
+        ..Config::default()
+    };
+    let o = run_cfg(&prog(JOIN_THEN_EACH), &scripted);
+    assert_eq!(host_p(&o), "{}");
+    let o = run_cfg(&prog(JOIN_THEN_EACH), &bot_world());
+    assert_eq!(host_p(&o), "{}");
+}
+
+#[test]
+fn every_world_fires_player_joined_match_once_at_the_start() {
+    // The join rule alone: it runs once for every player, at tick 0, in
+    // every world, with or without random events.
+    let src = prog(
+        r#"rule("joined") { event { Player Joined Match; All; All; } actions {
+            Event Player.p = Total Time Elapsed;
+            Modify Global Variable(a, Add, 1);
+        } }"#,
+    );
+    let worlds = [
+        Config {
+            ticks: 200,
+            ..Config::default()
+        },
+        Config {
+            ticks: 200,
+            event_period: 0,
+            ..Config::default()
+        },
+        Config {
+            ticks: 200,
+            event_period: 3,
+            rare_event_period: 3,
+            ..Config::default()
+        },
+        Config {
+            ticks: 200,
+            scripted: true,
+            ..Config::default()
+        },
+        Config {
+            ticks: 200,
+            scripted: true,
+            event_period: 3,
+            rare_event_period: 3,
+            ..Config::default()
+        },
+        bot_world(),
+        Config {
+            ticks: 200,
+            bots: true,
+            event_period: 0,
+            ..Config::default()
+        },
+    ];
+    for (i, cfg) in worlds.iter().enumerate() {
+        let o = run_cfg(&src, cfg);
+        assert_eq!(global(&o, "a"), o.players.len().to_string(), "world {i}");
+        let at: Vec<String> = o.players.iter().map(|v| v[0].1.to_string()).collect();
+        assert!(at.iter().all(|t| t == "0"), "world {i}: {at:?}");
+    }
+}
+
+#[test]
+fn each_player_rules_run_after_the_join_rules_for_a_dummy_bot() {
+    let src = format!(
+        r#"{JOIN_THEN_EACH}
+        rule("make") {{ event {{ Ongoing - Global; }} actions {{
+            Wait(0.1, Ignore Condition);
+            Create Dummy Bot(Hero(Ana), Team 2, -1, Vector(0, 0, 0), Vector(0, 0, 1));
+            Wait(0.2, Ignore Condition);
+            Global.a = Last Of(All Players(All Teams)).p;
+        }} }}"#
+    );
+    let scripted = Config {
+        ticks: 200,
+        scripted: true,
+        ..Config::default()
+    };
+    let o = run_cfg(&prog(&src), &scripted);
+    assert_eq!(global(&o, "a"), "{}");
+    let o = run_cfg(&prog(&src), &bot_world());
+    assert_eq!(global(&o, "a"), "{}");
+    // The bot's join rule runs in the bot world too (D9: `1 5 4`).
+    let joined_only = src.replace("Event Player.p = Empty Array;", "");
+    let o = run_cfg(&prog(&joined_only), &bot_world());
+    assert_eq!(global(&o, "a"), "{5, 7, 7, 6}");
+}
+
 #[test]
 fn outside_the_bot_world_dummy_bots_stay_ignored() {
     let o = run(&prog(BOTS));

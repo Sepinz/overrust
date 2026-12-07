@@ -78,6 +78,8 @@ stand-in in some context. **Of 226 catalog actions, 92 change simulator state** 
   * `Player Died` in the default world fires only when the world killed the player that
     tick (`died`, `mod.rs:1051, 1186-1187`).
   * `Player Joined Match` fires once at tick 0 (`once`, `mod.rs:1052, 1188-1189`).
+    Since 2026-12-07 (row 2j D4/D9) each player's join rules are scheduled
+    before its other rules (`Sim::join_rules_first`).
   * `Player Left Match` instances are not created at all outside the scripted world
     (`mod.rs:1024-1027`).
   * If `event_period == 0`, non-death player events never fire (`mod.rs:1031-1037`).
