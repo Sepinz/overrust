@@ -174,11 +174,11 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "global-rules",
-        "Does nothing yet: no case was found where the compiler can prove that one global run does what one run per player did at the same moments (players joining later rerun the rule; with no players it would not run at all; when the first player is present is part of A23). See docs/optimisation.md.",
+        "Does nothing yet: no case was found where the compiler can prove that one global run does what one run per player did at the same moments (players joining later rerun the rule; with no players it would not run at all; and the global rules' first pass runs before any player is present, measured in game). See docs/optimisation.md.",
     ),
     (
         "loop-builtins",
-        "The pass itself is a default since the v0.9 promotion audit (checked in game shape by shape; 2000 generated typed programs). What stays experimental is one case: a loop over a global that is known to hold an array only because the first rule sets it. That rests on the first rule running before any other rule in the first tick, which was not verified in game for `Each Player` rules; without this flag such loops stay loops. The load saving was measured on a synthetic loop (load experiment O6), not on real modes.",
+        "The pass itself is a default since the v0.9 promotion audit (checked in game shape by shape; 2000 generated typed programs). What stays experimental is one case: a loop over a global that is known to hold an array only because the first rule sets it. That rests on the first rule running before any other rule in the first tick: global rules run in list order (E9), and the global rules' first pass runs before any player is present, so before any player rule (`s1-init-order`, 2026-12-07). Both are measured, but the case has not been promoted; without this flag such loops stay loops. The load saving was measured on a synthetic loop (load experiment O6), not on real modes.",
     ),
     (
         "no-churn",

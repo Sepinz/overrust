@@ -21,9 +21,9 @@
 //!   runs; a global rule does, at the start. The first instance runs only
 //!   when the first player arrives, and anything that reads the state in
 //!   between (a global rule, the variable's final value) sees the
-//!   difference. When the game's first player is present relative to the
-//!   first tick of the global rules is not known (it is part of check
-//!   A23), so not even the first run can be placed.
+//!   difference. In game the global rules' first pass runs before any
+//!   player is present (`s1-init-order`, 2026-12-07), so a global rule's
+//!   first run always comes before the first player's, never with it.
 //!
 //! A case that survives all three is an `Each Player` rule whose only
 //! effect is a state no other rule writes or reads before a player exists,

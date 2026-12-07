@@ -8,8 +8,8 @@
 //! v0.9 after the promotion audit (`docs/qualification/v0.9.0.md`). The
 //! default `loop-builtins` is the conservative form: it does not assume a
 //! global set by the first rule holds its array from the first tick (that
-//! ordering is not verified in game); `--experimental loop-builtins` adds
-//! those loops.
+//! ordering, measured since in E9 and `s1-init-order`, is not promoted);
+//! `--experimental loop-builtins` adds those loops.
 //!
 //! `long-strings` (A15) became a default pass in Phase II, after the game
 //! kept custom strings of 128 characters (check A15, 2026-12-01).
