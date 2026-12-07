@@ -936,7 +936,9 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     }
     if opts.passes.hoist() {
         let env = profiles.as_deref().and_then(envelope_of);
-        let before = (env.is_none() && opts.goal != goal::Goal::Size)
+        // Profiles that are there but empty (every run stopped) would come
+        // out the same again: the simulation is deterministic.
+        let before = (profiles.is_none() && opts.goal != goal::Goal::Size)
             .then(|| (prog.rules.clone(), prog.global_names.clone()));
         let mut done = hoist::hoist(prog, env.as_ref(), opts.goal);
         if let Some(before) = before.filter(|_| done.wants_profile) {
