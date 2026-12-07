@@ -62,7 +62,8 @@ fn a_failure_shows_the_last_actions_on_the_game() {
     let src = "#[test]\nfn t() {\n    small_message(all_players(), \"hello\");\n    wait(0.5);\n    assert(false, \"no\");\n}\n";
     let (r, _) = report(src, None);
     assert!(r.contains("last actions on the game:"), "{r}");
-    assert!(r.contains("0.00 s  Small Message("), "{r}");
+    // One tick in: the test waits for the players (`s1-init-order`).
+    assert!(r.contains("0.02 s  Small Message("), "{r}");
     assert!(r.contains("[t.ovr:3]"), "{r}");
     // The test's own Inspector logs are not listed.
     assert!(!r.contains("Log To Inspector"), "{r}");
@@ -453,16 +454,16 @@ fn a_test_says_what_it_rests_on() {
     let (h, j, ok) = results(NEAR, RUN);
     assert!(ok, "{h}");
     assert!(
-        h.contains("test differs ... ok (0.02 s)\n    rests on 1 unknown (num.eq-tolerance)\n"),
+        h.contains("test differs ... ok (0.03 s)\n    rests on 1 unknown (num.eq-tolerance)\n"),
         "{h}"
     );
-    assert!(!h.contains("test plain ... ok (0.02 s)\n    rests"), "{h}");
+    assert!(!h.contains("test plain ... ok (0.03 s)\n    rests"), "{h}");
     assert!(
         h.contains("1 test relies on behaviour the simulator does not know"),
         "{h}"
     );
     assert!(
-        j.contains("\"assumptions\":[{\"id\":\"num.eq-tolerance\",\"evidence\":\"unknown\",\"count\":1,\"first_tick\":0,"),
+        j.contains("\"assumptions\":[{\"id\":\"num.eq-tolerance\",\"evidence\":\"unknown\",\"count\":1,\"first_tick\":1,"),
         "{j}"
     );
     assert_eq!(j.matches("\"assumptions\"").count(), 1, "{j}");

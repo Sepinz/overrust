@@ -412,9 +412,11 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   description names no rule kind, and no rule was checked in game).
 * Rule order is recorded only where it can matter: when a global rule
   and a player rule use one variable in one tick, one of them writing it
-  (`sched.first-tick-order` in the first tick, which no longer flags every
-  program with both kinds of rule; `sched.order-mixed` after). Reads
-  commute and are not recorded.
+  (`sched.order-mixed`). Reads commute and are not recorded. Since
+  2026-12-07 the first tick is measured (`s1-init-order`): the global
+  rules' first pass runs with no player present, before any player rule,
+  so a first-tick use is not recorded; `sched.first-tick-order` gave way
+  to `sched.join-tick` (below).
 * A rule that starts, ends or restarts on a change of what its conditions
   read, seen at once, is recorded when the game may see it late:
   `cond.sampled` (contradicted: `Position Of` and ray casts outside
@@ -432,8 +434,18 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   modelled, so this errs late). `--fidelity strict` re-runs a test that
   relies on `sched.order-mixed`, `cond.sampled` or `cond.volatile` under
   the matching alternative: a changed verdict fails it, an unchanged one
-  settles that reliance. `sched.first-tick-order` is not settled this
-  way, since when the first player arrives is also unknown.
+  settles that reliance. `sched.join-tick` is settled the same way, under
+  `Schedule::join_next_tick`.
+* Players join after the global rules' first pass (2026-12-07,
+  `p2s/first-global-pass`): Session 1's `s1-init-order` saw a first pass
+  with no player (`O2 GLOBAL SAW: 0 -1`), the host's join rule after it
+  (`O1 10`, `O3 1`) and a later bot joining with two (`O4 10 2`). In
+  which tick they join is not measured: the simulator seats them in the
+  same tick, right after the pass; `Schedule::join_next_tick` seats them
+  at the start of the next. `sched.join-tick` (unknown) is recorded when
+  a player rule in the join tick and a global rule in tick 1 use one
+  variable, one writing it; `tests/join_tick_impact.rs` lists the
+  corpus programs whose outcome depends on the choice.
 
 * Work is counted under the strict on-change model by default
   (`ConditionModel::OnChangeStrict`): a condition check counts when a
@@ -1184,7 +1196,7 @@ compiler line's packages (A to F) keep their status in the dated
 | 2 `audit.ow` | X9 | the `==` band's size (`num.eq-tolerance`, `num.order-tolerance`) |
 | 2b `numerics.ow` | N1-N13 | each `num.*` entry becomes measured, or the simulator changes to the row |
 | 2c `arrays.ow` | R1-R7 | `array.*` entries; A3 array spills (E0464), A5's first write |
-| 2e `schedule.ow` | Q1-Q3 | `sched.first-tick-order`, `sched.order-mixed`, `sched.restart-event-rule`; O4, O6 |
+| 2e `schedule.ow` | Q1-Q3 | `sched.join-tick` (was `sched.first-tick-order`), `sched.order-mixed`, `sched.restart-event-rule`; O4, O6 |
 | 2g `heroes.ow` | per hero | the hero table: `world.hero-health`, then S4's pools, armour, statuses; hero-list order |
 | 2i `entities.ow` | N1-N6 | `entity.reevaluation` schedule (inventory G2), `entity.cap` (F19) |
 | 2k `render.ow` | V1-V22 | the S2 string edge cases not measured by A13 and I9 (a number or Null as a separator or pattern, slices out of range: V13-V15), so no separate string row is written; the whole row also serves the compiler's D2 (`debug()`, `arrayToString`, `buttonToString`) and must stay whole |

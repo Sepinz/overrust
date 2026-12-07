@@ -1357,10 +1357,9 @@ mod tests {
             .unwrap();
         let none = overrust_compiler::srcmap::SourceLines::default();
         let r = simulate::report(&out, &none, 1.0).unwrap();
-        assert!(
-            r.contains("Small Message({Player 0, Player 1, Player 2, Player 3}, hello)\n"),
-            "{r}"
-        );
+        // The global rules' first pass runs before any player is present
+        // (`s1-init-order`, 2026-12-07): the message reaches nobody.
+        assert!(r.contains("0.000s  Small Message({}, hello)\n"), "{r}");
         assert!(r.contains("work: "), "{r}");
     }
 

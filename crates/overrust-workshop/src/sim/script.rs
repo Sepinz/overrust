@@ -194,7 +194,8 @@ impl<const OBS: bool> Sim<'_, OBS>
 where
     Self: super::debug::Hooks,
 {
-    /// Sets up the test world: every player of the world joins.
+    /// Sets up the test world. Every player of the world joins when the
+    /// run seats them ([`Sim::seat`]).
     pub(crate) fn script_init(&mut self) {
         let n = self.world.len();
         self.script = Script {
@@ -205,8 +206,50 @@ where
             score: vec![0.0; n],
             ..Script::default()
         };
-        for k in 0..n {
+    }
+
+    /// The players present at the start join: from now on rules see them. In
+    /// the test world each fires `Player Joined Match`, delivered this tick.
+    /// Elsewhere the join rules fire once on their own, at their first check
+    /// (`Instance::once`).
+    pub(crate) fn seat(&mut self) {
+        let present = std::mem::take(&mut self.unseated);
+        self.reslot(present);
+        self.world_changed(super::memo::Fault::Join);
+        if let Some(w) = self.watch.as_deref_mut() {
+            w.reseat();
+        }
+        if !self.script.on {
+            return;
+        }
+        let at = self.script.queue.len();
+        for k in 0..present.min(self.world.len()) {
             self.fire("player_joined_match", k, None, 0.0);
+        }
+        let joined = self.script.queue.split_off(at);
+        self.script.delivering.extend(joined);
+    }
+
+    /// A player not yet seated holds no slot, so a dummy bot made in the
+    /// global rules' first pass may take theirs. Such a player joins in the
+    /// first free slot of their team (where the game seats them is not
+    /// measured: `sched.join-slot`).
+    fn reslot(&mut self, present: usize) {
+        for k in 0..present.min(self.world.len()) {
+            let (team, slot) = (self.world[k].team, self.world[k].slot);
+            let held = |s: &Self, n: u8| {
+                (present..s.world.len()).any(|j| {
+                    let p = &s.world[j];
+                    p.team == team && p.slot == n && !s.is_gone(j)
+                }) || (0..k).any(|j| s.world[j].team == team && s.world[j].slot == n)
+            };
+            if !held(self, slot) {
+                continue;
+            }
+            if let Some(free) = (0..=MAX_SLOT).find(|&n| !held(self, n)) {
+                self.world[k].slot = free;
+            }
+            self.rely(super::fidelity::JOIN_SLOT.dep());
         }
     }
 
@@ -224,7 +267,14 @@ where
         };
     }
 
+    /// Player `k` is not in the match for the rules: not yet seated, or
+    /// left.
     pub(crate) fn is_gone(&self, k: usize) -> bool {
+        k < self.unseated || self.has_left(k)
+    }
+
+    /// Player `k` has left the match (a player not yet seated has not).
+    pub(crate) fn has_left(&self, k: usize) -> bool {
         self.script.gone.get(k).copied().unwrap_or(false)
     }
 

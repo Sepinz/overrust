@@ -108,8 +108,15 @@ every run and sees exactly what its own actions cause:
 
 * Nothing happens unless an action makes it happen. Players do not move,
   take damage, die or score on their own (unless `events:` is set).
-* Every player present at the start fires `Player Joined Match`, and only
-  a real join fires it (not the random events of `events:`). A player's
+* The global rules' first pass runs before anyone is present: there it
+  sees no player, no host and a player count of 0 (measured in game,
+  `s1-init-order`, 2026-12-07). Then every player present at the start
+  joins, in the same tick, and fires `Player Joined Match`; only a real
+  join fires it (not the random events of `events:`). Whether the game
+  seats them in that tick or the next is not measured: `--fidelity
+  strict` checks a test that may depend on it under the other choice
+  (`sched.join-tick`). A dummy bot is present as soon as it is made. A
+  player's
   `Player Joined Match` rules run before its `Ongoing - Each Player`
   rules, wherever they are in the list, at the start and for a dummy bot
   (measured in game, row 2j D4 and D9, 2026-12-07).
@@ -242,11 +249,16 @@ rule("test: three_eliminations_end_a_round")
 
 	actions
 	{
+		Wait(0.016, Ignore Condition);
 		...
 		Log To Inspector(Custom String("[test] passed"));
 	}
 }
 ```
+
+The test waits one tick first: the global rules' first pass runs before
+any player is present (verified in game, 2026-12-07), and the players
+are there one tick in whether they join in that tick or the next.
 
 A failed check logs `[test] failed: ` and its message to the Inspector and
 aborts the rule. The Workshop text is read back and run in the test world,

@@ -158,13 +158,21 @@ pub struct Config {
 pub struct Schedule {
     /// Each tick, every player rule runs before every global rule (each
     /// kind in list order), instead of all in list order
-    /// (`sched.order-mixed`, check A23).
+    /// (`sched.order-mixed`, check A23). The first tick is not affected:
+    /// there the global rules' first pass runs before any player is
+    /// present (`s1-init-order`).
     pub players_first: bool,
     /// Conditions reading a value the game samples, or one whose sampling
     /// is not measured (`cond.sampled`, `cond.volatile`), are re-checked
     /// only every this many ticks, each rule instance at its own phase,
     /// and keep their last result between. 0 or 1: every tick.
     pub sample_every: u32,
+    /// The players present at the start join in the tick after the global
+    /// rules' first pass, instead of in the same tick right after it
+    /// (`sched.join-tick`). The game ran the first pass with no player
+    /// present (`s1-init-order`, 2026-12-07); which tick the players
+    /// joined in is not measured.
+    pub join_next_tick: bool,
 }
 
 /// The sampling period of the late schedule: the game saw about a
@@ -679,6 +687,12 @@ pub(crate) struct Sim<'p, const OBS: bool = false> {
     sampling: Vec<onchange::Sampling>,
     /// The schedule followed where the game's is not known.
     sched: Schedule,
+    /// The players present at the start who have not joined yet: the
+    /// first `unseated` players. A run starts with all of them unseated:
+    /// the global rules' first pass sees no player (measured,
+    /// `s1-init-order`). A dummy bot is present once made. Outside a run
+    /// (`eval_with`) everyone is seated.
+    unseated: usize,
     /// Uses of variables by global and player rules (`order.rs`), when
     /// the program has both.
     order: Option<Box<order::Order>>,
@@ -948,6 +962,10 @@ where
         if has_global && instances.iter().any(|x| x.ev.is_some()) {
             sim.order = Some(Box::default());
         }
+        // The players present at the start, who join once the global
+        // rules' first pass has run.
+        let present = sim.world.len();
+        sim.unseated = present;
         for tick in 0..cfg.ticks {
             sim.tick = tick;
             if sim.observed_run() {
@@ -964,15 +982,31 @@ where
             sim.script.next_delivery();
             sim.world_deaths();
             sim.step_chases();
-            // List order, or (the alternative) player rules first.
-            let passes: &[Option<bool>] = if sim.sched.players_first {
+            if sim.unseated > 0 && tick > 0 {
+                // The alternative: they join in the next tick, before its
+                // rules run; the world acts on them from the tick after,
+                // as when they join in the first.
+                sim.seat();
+            }
+            // List order, or (the alternative) player rules first. Before
+            // the players join, the global rules' first pass, then (in the
+            // simulator's choice) the players join and their rules run.
+            let passes: &[Option<bool>] = if sim.unseated > 0 {
+                &[Some(false), Some(true)]
+            } else if sim.sched.players_first {
                 &[Some(true), Some(false)]
             } else {
                 &[None]
             };
             'rules: for &pass in passes {
+                if pass == Some(true) && sim.unseated > 0 && !sim.sched.join_next_tick {
+                    sim.seat();
+                }
                 for inst in &mut instances {
                     if pass.is_some_and(|player| inst.ev.is_some() != player) {
+                        continue;
+                    }
+                    if sim.unseated > 0 && inst.ev.is_some() {
                         continue;
                     }
                     sim.schedule(inst);
@@ -1247,6 +1281,7 @@ where
             rare_event_period: cfg.rare_event_period,
             death_period: cfg.death_period,
             sched: cfg.schedule,
+            unseated: 0,
             cost: Cost::default(),
             tick_actions: 0,
             tick_values: 0,
@@ -1612,6 +1647,10 @@ where
         for k in 0..self.world.len() {
             self.died_now[k] = std::mem::take(&mut self.death_pending[k]);
             self.killed_now[k] = std::mem::take(&mut self.killed[k]);
+            if k < self.unseated {
+                // Not in the match yet: the world does nothing to them.
+                continue;
+            }
             let how = self.respawning[k];
             if how.off {
                 // Disabled: no respawn is pending; enabling schedules one.
@@ -1814,15 +1853,19 @@ where
             return;
         }
         let tick = self.tick;
-        if let Some(o) = self.order.as_deref_mut()
-            && o.touch(var, write, tick)
-        {
-            let r = if tick == 0 {
-                fidelity::FIRST_TICK_ORDER
-            } else {
-                fidelity::ORDER_MIXED
-            };
-            self.relied(r.dep());
+        let joined = u32::from(self.sched.join_next_tick);
+        let Some(o) = self.order.as_deref_mut() else {
+            return;
+        };
+        // In the first tick the global rules' first pass runs before every
+        // player rule (measured): no order to report.
+        let mixed = o.touch(var, write, tick) && tick > 0;
+        let window = o.touch_join(var, write, tick, joined);
+        if mixed {
+            self.relied(fidelity::ORDER_MIXED.dep());
+        }
+        if window {
+            self.relied(fidelity::JOIN_TICK.dep());
         }
     }
 
@@ -1925,7 +1968,12 @@ where
         w.check(
             rule,
             ev,
-            (&self.world, &self.script.gone, &self.script.bot),
+            (
+                &self.world,
+                &self.script.gone,
+                &self.script.bot,
+                self.unseated,
+            ),
             when,
             values,
         )

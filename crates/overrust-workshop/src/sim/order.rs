@@ -2,12 +2,20 @@
 //!
 //! The simulator runs a tick's rules in list order, with each player rule
 //! running for one player after another. The game's order of global rules
-//! is measured (check E9: list order). How player rules fall among global
-//! rules is not (check A23 is pending). When a global rule and a player
-//! rule use the same variable in one tick, and one of them writes it, the
-//! result may change with that order: the run records it, as
-//! `sched.first-tick-order` in the first tick (where the first player's
-//! arrival is also unknown) and `sched.order-mixed` after.
+//! is measured (check E9: list order), and so is the first tick's: the
+//! global rules' first pass runs before any player is present
+//! (`s1-init-order`). How player rules fall among global rules later is
+//! not (check A23 is pending). When a global rule and a player rule use the
+//! same variable in one tick after the first, and one of them writes it,
+//! the result may change with that order: the run records it as
+//! `sched.order-mixed`.
+//!
+//! Which tick the players join in is not measured either: right after the
+//! first pass (the simulator's choice) or in the next tick. Their rules
+//! then run before or after the global rules' pass of tick 1. A variable
+//! a player rule used in the tick the players joined and a global rule
+//! used in tick 1, one of them writing it, may change with that choice:
+//! the run records it as `sched.join-tick` (the join window).
 //!
 //! Reads and writes are stamped per variable with the tick, so a check is
 //! a few instructions and needs no clearing between ticks. The tracker
@@ -30,6 +38,15 @@ pub(crate) struct Order {
     globals: Vec<(u32, u8)>,
     /// Per player variable, by player then slot.
     players: Vec<Vec<(u32, u8)>>,
+    /// The same for the join window, all stamped tick 0.
+    window: Cells,
+}
+
+/// Stamps per variable: the tick and who touched it.
+#[derive(Clone, Debug, Default)]
+struct Cells {
+    globals: Vec<(u32, u8)>,
+    players: Vec<Vec<(u32, u8)>>,
 }
 
 /// A variable a rule used.
@@ -46,34 +63,66 @@ impl Order {
         let Some(player) = self.running else {
             return false;
         };
-        let cell = match var {
-            Var::Global(i) => slot(&mut self.globals, usize::from(i)),
-            Var::Player(p, i) => {
-                let p = usize::from(p);
-                if self.players.len() <= p {
-                    self.players.resize(p + 1, Vec::new());
-                }
-                slot(&mut self.players[p], usize::from(i))
-            }
-        };
-        if cell.0 != tick {
-            *cell = (tick, 0);
-        }
-        cell.1 |= match (player, write) {
-            (false, false) => GLOBAL_READ,
-            (false, true) => GLOBAL_WRITE,
-            (true, false) => PLAYER_READ,
-            (true, true) => PLAYER_WRITE,
-        };
-        let f = cell.1;
-        let mixed = (f & GLOBAL_WRITE != 0 && f & (PLAYER_READ | PLAYER_WRITE) != 0)
-            || (f & PLAYER_WRITE != 0 && f & (GLOBAL_READ | GLOBAL_WRITE) != 0);
-        if mixed && f & REPORTED == 0 {
-            cell.1 |= REPORTED;
-            return true;
-        }
-        false
+        let cell = cell(&mut self.globals, &mut self.players, var);
+        mark(cell, player, write, tick)
     }
+
+    /// Records a use for the join window: a player rule's in tick `joined`
+    /// (the tick the players joined in), a global rule's in tick 1. True
+    /// when it is the first use that makes the variable depend on the tick
+    /// the players joined in.
+    pub fn touch_join(&mut self, var: Var, write: bool, tick: u32, joined: u32) -> bool {
+        let Some(player) = self.running else {
+            return false;
+        };
+        let due = if player { tick == joined } else { tick == 1 };
+        if !due {
+            return false;
+        }
+        let w = &mut self.window;
+        let cell = cell(&mut w.globals, &mut w.players, var);
+        mark(cell, player, write, 0)
+    }
+}
+
+/// The stamp of a variable.
+fn cell<'a>(
+    globals: &'a mut Vec<(u32, u8)>,
+    players: &'a mut Vec<Vec<(u32, u8)>>,
+    var: Var,
+) -> &'a mut (u32, u8) {
+    match var {
+        Var::Global(i) => slot(globals, usize::from(i)),
+        Var::Player(p, i) => {
+            let p = usize::from(p);
+            if players.len() <= p {
+                players.resize(p + 1, Vec::new());
+            }
+            slot(&mut players[p], usize::from(i))
+        }
+    }
+}
+
+/// Stamps a use by a player rule (`player`) or a global rule; true when it
+/// is the first use this tick that makes the variable order-dependent.
+fn mark(cell: &mut (u32, u8), player: bool, write: bool, tick: u32) -> bool {
+    if cell.0 != tick {
+        *cell = (tick, 0);
+    }
+    cell.1 |= match (player, write) {
+        (false, false) => GLOBAL_READ,
+        (false, true) => GLOBAL_WRITE,
+        (true, false) => PLAYER_READ,
+        (true, true) => PLAYER_WRITE,
+    };
+    let f = cell.1;
+    let mixed = (f & GLOBAL_WRITE != 0 && f & (PLAYER_READ | PLAYER_WRITE) != 0)
+        || (f & PLAYER_WRITE != 0 && f & (GLOBAL_READ | GLOBAL_WRITE) != 0);
+    if mixed && f & REPORTED == 0 {
+        cell.1 |= REPORTED;
+        return true;
+    }
+    false
 }
 
 fn slot(v: &mut Vec<(u32, u8)>, i: usize) -> &mut (u32, u8) {
@@ -112,5 +161,35 @@ mod tests {
         // The simulator's own writes (chases) are nobody's.
         o.running = None;
         assert!(!o.touch(Var::Global(5), true, 1));
+    }
+
+    #[test]
+    fn the_join_window_pairs_the_join_tick_with_the_globals_tick_1() {
+        // Players joined in tick 0: a player write then, a global read in
+        // tick 1.
+        let mut o = Order {
+            running: Some(true),
+            ..Order::default()
+        };
+        assert!(!o.touch_join(Var::Global(0), true, 0, 0));
+        o.running = Some(false);
+        assert!(o.touch_join(Var::Global(0), false, 1, 0));
+        // The globals' first pass (tick 0) is outside the window.
+        assert!(!o.touch_join(Var::Global(1), true, 0, 0));
+        o.running = Some(true);
+        assert!(!o.touch_join(Var::Global(1), false, 0, 0));
+        // Later ticks are outside it too.
+        assert!(!o.touch_join(Var::Global(2), true, 2, 0));
+        o.running = Some(false);
+        assert!(!o.touch_join(Var::Global(2), false, 2, 0));
+        // Players joining in tick 1: both in tick 1.
+        let mut o = Order {
+            running: Some(false),
+            ..Order::default()
+        };
+        assert!(!o.touch_join(Var::Player(0, 0), true, 1, 1));
+        o.running = Some(true);
+        assert!(!o.touch_join(Var::Player(0, 0), true, 0, 1));
+        assert!(o.touch_join(Var::Player(0, 0), false, 1, 1));
     }
 }

@@ -17,11 +17,13 @@ fn run_cfg(src: &str, cfg: &Config) -> Outcome {
     simulate(&p, cfg)
 }
 
-/// Runs `actions` once in a global rule; the globals a to d after it.
+/// Runs `actions` once in a global rule, from the tick after its first
+/// pass (which sees no player, `s1-init-order`); the globals a to d after
+/// it.
 fn run_with(actions: &str, cfg: &Config) -> (Vec<String>, Outcome) {
     let src = format!(
         "variables {{ global: 0: a 1: b 2: c 3: d }}\n\
-         rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ {actions} }} }}"
+         rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); {actions} }} }}"
     );
     let o = run_cfg(&src, cfg);
     let g = ["a", "b", "c", "d"]

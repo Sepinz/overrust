@@ -984,7 +984,8 @@ rule("watch") {{ event {{ Ongoing - {ev}; }} conditions {{ {cond}; }} actions {{
                 cfg: busy_cfg(),
                 drive: "Wait(0.3, Ignore Condition); Set Player Health(Value In Array(All Players(All Teams), 0), 40);",
                 base: "",
-                cond: "Health(Value In Array(All Players(All Teams), 0)) < 50",
+                // Before the players join the first player's health is 0.
+                cond: "Count Of(All Players(All Teams)) > 0 && Health(Value In Array(All Players(All Teams), 0)) < 50",
                 each: false,
                 base_cfg: None,
                 extra: "",
@@ -1004,7 +1005,8 @@ rule("watch") {{ event {{ Ongoing - {ev}; }} conditions {{ {cond}; }} actions {{
                 cfg: busy_cfg(),
                 drive: "Wait(0.3, Ignore Condition); Kill(Value In Array(All Players(All Teams), 3), Null);",
                 base: "",
-                cond: "Is Dead(Value In Array(All Players(All Teams), 3)) == True",
+                // Before the players join, `Is Dead` of nobody is true.
+                cond: "Count Of(All Players(All Teams)) > 0 && Is Dead(Value In Array(All Players(All Teams), 3)) == True",
                 each: false,
                 base_cfg: None,
                 extra: "",
