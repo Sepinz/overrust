@@ -206,7 +206,8 @@ reliance catches only a variable shared across the join window, while a
 run can depend on the join tick in other ways (a time stamped by a join
 rule, a player's timers against a global rule's). A verdict that changes
 fails the test with the alternative named; a verdict that holds settles
-that reliance.
+that reliance. So strict takes about twice as long for a test with
+players, even when nothing in it depends on the join tick.
 
 ### What the game has confirmed
 
