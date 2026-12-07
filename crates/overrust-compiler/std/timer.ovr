@@ -43,8 +43,11 @@ impl Countdown {
         max(0, self.end - total_time_elapsed())
     }
     /// Whole seconds until it ends, rounded up, for showing: 3, 2, 1, 0.
+    /// A thousandth of a second (under a tick) is dropped first: the clock
+    /// is a float, so a countdown started for 1 second can read a hair over
+    /// 1, which would round up to 2.
     pub fn seconds_left(&self) -> Number {
-        round_to_integer(max(0, self.end - total_time_elapsed()), Rounding::Up)
+        round_to_integer(max(0, self.end - total_time_elapsed() - 0.001), Rounding::Up)
     }
     /// Whether it is still running.
     pub fn is_running(&self) -> Bool {
@@ -65,7 +68,7 @@ impl Countdown {
     pub fn show(&self, label: String) {
         create_hud_text(
             visible_to: all_players(Team::AllTeams),
-            header: format!("{} {}", label, round_to_integer(max(0, self.end - total_time_elapsed()), Rounding::Up)),
+            header: format!("{} {}", label, round_to_integer(max(0, self.end - total_time_elapsed() - 0.001), Rounding::Up)),
             location: HudLocation::Top,
             reevaluation: HudReevaluation::VisibleToAndString,
         );
