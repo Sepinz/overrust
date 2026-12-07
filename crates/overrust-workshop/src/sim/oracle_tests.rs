@@ -18,10 +18,12 @@ fn parse(src: &str) -> crate::ir::Program {
     p
 }
 
+/// ctions in a global rule, from the tick after its first pass: the
+/// first pass sees no player (s1-init-order), these act on players.
 fn program(actions: &str) -> crate::ir::Program {
     parse(&format!(
         "variables {{ global: 0: a 1: b 2: c 3: d 4: e 5: f }}\n\
-         rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ {actions} }} }}"
+         rule(\"r\") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); {actions} }} }}"
     ))
 }
 

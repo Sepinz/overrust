@@ -194,7 +194,8 @@ impl<const OBS: bool> Sim<'_, OBS>
 where
     Self: super::debug::Hooks,
 {
-    /// Sets up the test world: every player of the world joins.
+    /// Sets up the test world. Every player of the world joins when the
+    /// run seats them ([`Sim::seat`]).
     pub(crate) fn script_init(&mut self) {
         let n = self.world.len();
         self.script = Script {
@@ -205,8 +206,28 @@ where
             score: vec![0.0; n],
             ..Script::default()
         };
-        for k in 0..n {
+    }
+
+    /// The players present at the start join: from now on rules see them. In
+    /// the test world each fires `Player Joined Match`, delivered this tick
+    /// if `now`, else in the next. Elsewhere the join rules fire once on
+    /// their own, at their first check (`Instance::once`).
+    pub(crate) fn seat(&mut self, now: bool) {
+        let present = std::mem::take(&mut self.unseated);
+        self.world_changed(super::memo::Fault::Join);
+        if let Some(w) = self.watch.as_deref_mut() {
+            w.reseat();
+        }
+        if !self.script.on {
+            return;
+        }
+        let at = self.script.queue.len();
+        for k in 0..present.min(self.world.len()) {
             self.fire("player_joined_match", k, None, 0.0);
+        }
+        if now {
+            let joined = self.script.queue.split_off(at);
+            self.script.delivering.extend(joined);
         }
     }
 
@@ -224,7 +245,15 @@ where
         };
     }
 
+    /// Player `k` is not in the match for the rules: not yet seated, or
+    /// left.
     pub(crate) fn is_gone(&self, k: usize) -> bool {
+        k < self.unseated || self.has_left(k)
+    }
+
+    /// Player `k` has left the match. A player not yet seated still holds
+    /// their team and slot.
+    pub(crate) fn has_left(&self, k: usize) -> bool {
         self.script.gone.get(k).copied().unwrap_or(false)
     }
 
@@ -417,7 +446,7 @@ where
         let taken = |s: &Self, n: u8| {
             (0..s.world.len()).any(|j| {
                 let p = &s.world[j];
-                j != k && p.team == team && p.slot == n && !s.is_gone(j)
+                j != k && p.team == team && p.slot == n && !s.has_left(j)
             })
         };
         let slot = if slot < 0.0 {
@@ -440,7 +469,7 @@ where
     fn create_bot(&mut self, hero: u16, team: u8, slot: f64, pos: [f64; 3]) {
         let count = |s: &Self, t: u8| {
             (0..s.world.len())
-                .filter(|&k| s.world[k].team == t && !s.is_gone(k))
+                .filter(|&k| s.world[k].team == t && !s.has_left(k))
                 .count()
         };
         let team = match team {
@@ -451,7 +480,7 @@ where
         let taken = |s: &Self, n: u8| {
             (0..s.world.len()).any(|k| {
                 let p = &s.world[k];
-                p.team == team && p.slot == n && !s.is_gone(k)
+                p.team == team && p.slot == n && !s.has_left(k)
             })
         };
         let slot = if slot < 0.0 {

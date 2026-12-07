@@ -45,6 +45,7 @@ fn prog(rules: &str) -> String {
 fn arithmetic_arrays_and_strings() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
             Global.a = Array(3, 1, 2);
             Modify Global Variable(a, Append To Array, 7);
             Global.b = Sorted Array(Global.a, Current Array Element);
@@ -58,7 +59,7 @@ fn arithmetic_arrays_and_strings() {
     assert_eq!(global(&o, "a"), "{3, 1, 2, 7, 0, 0}");
     assert_eq!(
         log(&o),
-        ["0: Small Message({Player 0, Player 1, Player 2, Player 3}, 4 and 3.50)"]
+        ["1: Small Message({Player 0, Player 1, Player 2, Player 3}, 4 and 3.50)"]
     );
 }
 
@@ -235,6 +236,7 @@ fn unmodelled_values_are_deterministic_but_change_over_time() {
 fn actions_change_the_world() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
             Global.a = Health(Value In Array(All Players(All Teams), 1));
             Damage(Value In Array(All Players(All Teams), 1), Null, 30);
             Teleport(Value In Array(All Players(All Teams), 1), Vector(3, 4, 0));
@@ -275,7 +277,9 @@ fn string_functions_are_computed() {
 #[test]
 fn comparison_ignores_what_the_game_cannot_see() {
     let rule = |body: &str| {
-        format!(r#"rule("r") {{ event {{ Ongoing - Global; }} actions {{ {body} }} }}"#)
+        format!(
+            r#"rule("r") {{ event {{ Ongoing - Global; }} actions {{ Wait(0.016, Ignore Condition); {body} }} }}"#
+        )
     };
     // A variable ending as 0 or null.
     assert_eq!(
@@ -405,6 +409,7 @@ fn relies_on(o: &Outcome, id: &str) -> bool {
 fn a_modelled_program_relies_on_nothing() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
             Global.a = Array(3, 1, 2);
             Global.a[1] = 1 == 2;
             Global.b = Value In Array(Global.a, 2) + 1;
@@ -666,12 +671,22 @@ fn a_kill_relies_on_player_died_only_when_a_rule_listens() {
 }
 
 #[test]
-fn the_first_tick_order_and_synthetic_events_are_reported() {
+fn the_join_tick_and_synthetic_events_are_reported() {
+    // The global rule's first pass comes before every player rule
+    // (measured, `s1-init-order`): nothing to report.
     let o = run(&prog(
         r#"rule("g") { event { Ongoing - Global; } actions { Global.a = 1; } }
         rule("p") { event { Ongoing - Each Player; All; All; } actions { Global.b = Global.a; } }"#,
     ));
-    assert_eq!(relied(&o), ["sched.first-tick-order"]);
+    assert_eq!(global(&o, "b"), "1");
+    assert_eq!(relied(&o), Vec::<String>::new());
+    // Its second pass, in tick 1, writes what the player rule read in the
+    // tick the players joined: the join tick decides.
+    let o = run(&prog(
+        r#"rule("g") { event { Ongoing - Global; } actions { Wait(0.016, Ignore Condition); Global.a = 1; } }
+        rule("p") { event { Ongoing - Each Player; All; All; } actions { Global.b = Global.a; } }"#,
+    ));
+    assert_eq!(relied(&o), ["sched.join-tick"]);
     let o = run(&prog(
         r#"rule("p") { event { Ongoing - Each Player; All; All; } actions { Global.b = 1; } }"#,
     ));
@@ -818,9 +833,11 @@ fn being_on_the_objective_changes_without_an_event() {
 
 #[test]
 fn the_alternative_rule_order_runs_player_rules_first() {
+    // A later tick: in the first, the global rules' first pass comes before
+    // any player rule in either schedule (measured, `s1-init-order`).
     let src = prog(
-        r#"rule("g") { event { Ongoing - Global; } actions { Global.b = Global.a; } }
-        rule("p") { event { Ongoing - Each Player; All; All; } actions { Global.a = 5; } }"#,
+        r#"rule("g") { event { Ongoing - Global; } actions { Wait(0.5, Ignore Condition); Global.b = Global.a; } }
+        rule("p") { event { Ongoing - Each Player; All; All; } actions { Wait(0.5, Ignore Condition); Global.a = 5; } }"#,
     );
     let o = run(&src);
     assert_eq!(global(&o, "b"), "0");
@@ -998,6 +1015,7 @@ fn resurrecting_clears_the_pending_respawn() {
 fn teleporting_to_a_player_moves_to_their_position() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
             Teleport(Value In Array(All Players(All Teams), 2), Vector(7, 0, 1));
             Teleport(Value In Array(All Players(All Teams), 1), Value In Array(All Players(All Teams), 2));
             Global.a = Distance Between(Value In Array(All Players(All Teams), 1), Vector(7, 0, 1));
@@ -1016,6 +1034,7 @@ fn teleporting_to_a_player_moves_to_their_position() {
 fn set_player_health_sets_health_within_the_pool() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
             Set Player Health(Value In Array(All Players(All Teams), 1), 50);
             Global.a = Health(Value In Array(All Players(All Teams), 1));
             Set Player Health(Value In Array(All Players(All Teams), 1), 900);
@@ -1035,6 +1054,7 @@ fn a_respawn_max_time_shortens_the_respawn() {
     // the assumed 2 s would leave the player dead.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
             Set Respawn Max Time(Value In Array(All Players(All Teams), 1), 0.5);
             Wait(0.16, Ignore Condition);
             Kill(Value In Array(All Players(All Teams), 1), Null);
@@ -1052,6 +1072,7 @@ fn disabled_respawning_keeps_a_player_dead_until_enabled() {
     let o = run_cfg(
         &prog(
             r#"rule("r") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
             Disable Built-In Game Mode Respawning(Value In Array(All Players(All Teams), 1));
             Kill(Value In Array(All Players(All Teams), 1), Null);
             Wait(3, Ignore Condition);
@@ -1076,6 +1097,7 @@ fn damage_and_healing_follow_the_modifiers() {
     // player 2 takes 30 health. Healing received at 50% halves a heal.
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
             Set Damage Dealt(Value In Array(All Players(All Teams), 2), 50);
             Set Damage Received(Value In Array(All Players(All Teams), 1), 200);
             Damage(Value In Array(All Players(All Teams), 1), Value In Array(All Players(All Teams), 2), 30);
@@ -1258,6 +1280,177 @@ fn each_player_rules_run_after_the_join_rules_for_a_dummy_bot() {
     let joined_only = src.replace("Event Player.p = Empty Array;", "");
     let o = run_cfg(&prog(&joined_only), &bot_world());
     assert_eq!(global(&o, "a"), "{5, 7, 7, 6}");
+}
+
+/// Measured in game 2026-12-07 (Session 1's `s1-init-order`, host alone):
+/// the first pass of the global rules ran with no player present
+/// (`O2 GLOBAL SAW: 0 -1`); the host's join rule then saw the globals'
+/// first pass (`O1 HOST HP: 10`) and one player (`O3 HOST N: 1`); a dummy
+/// bot made later joined with two (`O4 BOT: 10 2`).
+const S1_INIT_ORDER: &str = r#"variables {
+    global: 0: base 1: saw_count 2: saw_level 3: host 4: bot 5: o1 6: o3 7: o4hp 8: o4n
+    player: 0: hp 1: level 2: n
+}
+rule("OverRust: initialize globals") { event { Ongoing - Global; } actions {
+    Global.base = 5;
+    Global.saw_count = -1;
+    Global.saw_level = -1;
+} }
+rule("OverRust: initialize player variables") { event { Player Joined Match; All; All; } actions {
+    Event Player.hp = Global.base * 2;
+    Event Player.level = 3;
+    Event Player.n = Number Of Players(All Teams);
+} }
+rule("Saw") { event { Ongoing - Global; } actions {
+    Global.saw_count = Number Of Players(All Teams);
+    If(Number Of Players(All Teams) > 0);
+        Global.saw_level = Host Player.level;
+    End;
+} }
+rule("Report") { event { Ongoing - Global; } actions {
+    Wait(2, Ignore Condition);
+    Global.host = Host Player;
+    Create Dummy Bot(Hero(Ana), Opposite Team Of(Team Of(Global.host)), 4, Position Of(Global.host) + Vector(3, 0, 0), Vector(0, 0, 1));
+    Wait(2, Ignore Condition);
+    Global.bot = Players In Slot(4, Opposite Team Of(Team Of(Global.host)));
+    Global.o1 = Global.host.hp;
+    Global.o3 = Global.host.n;
+    Global.o4hp = Global.bot.hp;
+    Global.o4n = Global.bot.n;
+} }"#;
+
+/// The host alone, in a world that adds dummy bots; with `next_tick`, the
+/// players join in the tick after the first global pass.
+fn host_alone(scripted: bool, next_tick: bool) -> Config {
+    let base = Config::default();
+    Config {
+        ticks: 300,
+        players: base.players[..1].to_vec(),
+        scripted,
+        bots: !scripted,
+        schedule: Schedule {
+            join_next_tick: next_tick,
+            ..Schedule::default()
+        },
+        ..base
+    }
+}
+
+#[test]
+fn the_s1_init_order_readings_are_reproduced() {
+    for scripted in [false, true] {
+        for next_tick in [false, true] {
+            let o = run_cfg(S1_INIT_ORDER, &host_alone(scripted, next_tick));
+            let got: Vec<String> = ["o1", "saw_count", "saw_level", "o3", "o4hp", "o4n"]
+                .iter()
+                .map(|v| global(&o, v))
+                .collect();
+            assert_eq!(
+                got,
+                ["10", "0", "-1", "1", "10", "2"],
+                "scripted {scripted}, next tick {next_tick}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_first_global_pass_runs_before_any_player_is_present() {
+    // What a global rule's first pass sees of the players, in every world
+    // and under both join timings: nobody.
+    let src = prog(
+        r#"rule("saw") { event { Ongoing - Global; } actions {
+            Global.a = Count Of(All Players(All Teams));
+            Global.b = Number Of Players(All Teams);
+            Global.c = Host Player;
+            Wait(0.5, Ignore Condition);
+            Global.c = Count Of(All Players(All Teams));
+        } }"#,
+    );
+    let worlds = |next_tick: bool| {
+        let schedule = Schedule {
+            join_next_tick: next_tick,
+            ..Schedule::default()
+        };
+        [
+            Config::default(),
+            Config {
+                event_period: 0,
+                ..Config::default()
+            },
+            Config {
+                scripted: true,
+                ..Config::default()
+            },
+            bot_world(),
+        ]
+        .map(|c| Config {
+            ticks: 100,
+            schedule,
+            ..c
+        })
+    };
+    for next_tick in [false, true] {
+        for (i, cfg) in worlds(next_tick).iter().enumerate() {
+            let o = run_cfg(&src, cfg);
+            assert_eq!(global(&o, "a"), "0", "world {i}, next tick {next_tick}");
+            assert_eq!(global(&o, "b"), "0", "world {i}, next tick {next_tick}");
+            // Later, everyone is present.
+            assert_eq!(global(&o, "c"), "4", "world {i}, next tick {next_tick}");
+        }
+    }
+}
+
+#[test]
+fn players_join_after_the_first_global_pass_in_that_tick_or_the_next() {
+    // The join rule records when it ran; the global rule's second pass
+    // (tick 1) reads what the join rule wrote.
+    let src = prog(
+        r#"rule("g") { event { Ongoing - Global; } actions {
+            Wait(0.016, Ignore Condition);
+            Global.b = First Of(All Players(All Teams)).p;
+        } }
+        rule("joined") { event { Player Joined Match; All; All; } actions {
+            Event Player.p = 1 + Total Time Elapsed;
+            Modify Global Variable(a, Add, 1);
+        } }"#,
+    );
+    for scripted in [false, true] {
+        let cfg = |next_tick| Config {
+            ticks: 100,
+            scripted,
+            schedule: Schedule {
+                join_next_tick: next_tick,
+                ..Schedule::default()
+            },
+            ..Config::default()
+        };
+        // Same tick (the simulator's choice): the players join in tick 0,
+        // after the global rules' first pass, before their second.
+        let o = run_cfg(&src, &cfg(false));
+        assert_eq!(global(&o, "a"), "4", "scripted {scripted}");
+        assert_eq!(host_p(&o), "1", "scripted {scripted}");
+        assert_eq!(global(&o, "b"), "1", "scripted {scripted}");
+        assert!(relies_on(&o, "sched.join-tick"), "{:?}", relied(&o));
+        // Next tick (the alternative): they join in tick 1, after the
+        // global rules' second pass.
+        let o = run_cfg(&src, &cfg(true));
+        assert_eq!(global(&o, "a"), "4", "scripted {scripted}");
+        assert_eq!(host_p(&o), "1.02", "scripted {scripted}");
+        assert_eq!(global(&o, "b"), "0", "scripted {scripted}");
+    }
+}
+
+#[test]
+fn a_global_first_pass_before_the_join_rules_relies_on_nothing() {
+    // The globals' first pass runs before any player rule, whichever tick
+    // the players join in (measured, `O1 HOST HP: 10`).
+    let o = run(&prog(
+        r#"rule("p") { event { Player Joined Match; All; All; } actions { Event Player.p = Global.a; } }
+        rule("g") { event { Ongoing - Global; } actions { Global.a = 5; } }"#,
+    ));
+    assert_eq!(host_p(&o), "5");
+    assert_eq!(relied(&o), Vec::<String>::new());
 }
 
 #[test]

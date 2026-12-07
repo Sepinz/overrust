@@ -186,6 +186,16 @@ fn alternatives(r: &Reliance) -> Vec<(Schedule, &'static [&'static str], &'stati
             "when player rules run before global rules",
         ));
     }
+    if relies("sched.join-tick") {
+        out.push((
+            Schedule {
+                join_next_tick: true,
+                ..Schedule::default()
+            },
+            &["sched.join-tick"],
+            "when the players join in the tick after the global rules' first pass",
+        ));
+    }
     if relies("cond.sampled") || relies("cond.volatile") {
         out.push((
             Schedule {

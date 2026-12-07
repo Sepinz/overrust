@@ -347,11 +347,11 @@ impl Watch {
     }
 
     /// Notes the world's event-driven state; stamps a change.
-    fn see_events(&mut self, world: &[SimPlayer], gone: &[bool], bot: &[bool]) {
+    fn see_events(&mut self, world: &[SimPlayer], gone: &[bool], bot: &[bool], unseated: usize) {
         let state = world.iter().enumerate().map(|(k, p)| {
             let flag = |v: &[bool]| u64::from(v.get(k).copied().unwrap_or(false));
             u64::from(p.alive)
-                | flag(gone) << 1
+                | (flag(gone) | u64::from(k < unseated)) << 1
                 | flag(bot) << 2
                 | u64::from(p.team) << 8
                 | u64::from(p.slot) << 16
@@ -381,6 +381,11 @@ impl Watch {
         self.last.get_mut(rule * self.stride + slot)
     }
 
+    /// The players were seated: the next check looks at the world again.
+    pub(crate) fn reseat(&mut self) {
+        self.seen_at = None;
+    }
+
     /// The next check of this instance counts whatever its inputs did (its
     /// event fired).
     pub(crate) fn forget(&mut self, rule: usize, ev: Option<u8>) {
@@ -400,12 +405,12 @@ impl Watch {
     /// Counts a check that evaluated `values` values, under the model and
     /// its strict variant, if they would have made it; records it as the
     /// instance's previous check. `world` is the players, who has left and
-    /// who is a bot.
+    /// who is a bot, and how many of the first players are not yet seated.
     pub(crate) fn check(
         &mut self,
         rule: usize,
         ev: Option<u8>,
-        world: (&[SimPlayer], &[bool], &[bool]),
+        world: (&[SimPlayer], &[bool], &[bool], usize),
         when: (u32, u64),
         values: u64,
     ) -> (bool, bool) {
@@ -427,7 +432,7 @@ impl Watch {
         &mut self,
         rule: usize,
         ev: Option<u8>,
-        (world, gone, bot): (&[SimPlayer], &[bool], &[bool]),
+        (world, gone, bot, unseated): (&[SimPlayer], &[bool], &[bool], usize),
         when: (u32, u64),
     ) -> (bool, bool) {
         let Some(d) = self.deps.get(rule) else {
@@ -438,7 +443,7 @@ impl Watch {
         }
         if d.event && self.seen_at != Some(when) {
             self.seen_at = Some(when);
-            self.see_events(world, gone, bot);
+            self.see_events(world, gone, bot, unseated);
         }
         let stamp = self.stamp;
         let Some(last) = self.last_mut(rule, ev).map(|l| std::mem::replace(l, stamp)) else {

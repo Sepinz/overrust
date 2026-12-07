@@ -151,9 +151,9 @@ registry! {
     ACTION_CAP = "sched.action-cap", Assumed,
         "the game closes a server on work inside one tick, not on an action count (v0.9 load sittings)",
         "a tick stopped after the simulator's action limit";
-    FIRST_TICK_ORDER = "sched.first-tick-order", Unknown,
-        "check A23 pending: when the first player is present relative to global rules",
-        "in the first tick, a global rule and a player rule used one variable, one writing it: player rules ran after every global rule, in list order";
+    JOIN_TICK = "sched.join-tick", Unknown,
+        "s1-init-order (2026-12-07): the global rules' first pass ran with no player present, before any join rule; whether the players joined in that tick or the next is not measured",
+        "a player rule in the tick the players joined and a global rule in tick 1 used one variable, one writing it: the players joined in the first tick, right after the global rules' first pass";
     ORDER_MIXED = "sched.order-mixed", Unknown,
         "global rules run in list order (check E9); where player rules fall among them is not checked (A23 pending)",
         "a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player";
