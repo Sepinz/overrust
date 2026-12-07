@@ -40,6 +40,9 @@ version may change the language.
   `joined` rules and wiped what they set (sitting 2026-12-06, row 2j). It
   still runs once per player, at the start and for each player who joins
   later. The server-load estimate no longer counts a per-tick check for it.
+  Its order at the start against global rules is not yet measured: a
+  player initialiser that reads a global's initialised value, or a global
+  rule that reads a player variable at once, may see 0 there.
   ([details](docs/qualification/phase2-init-joined.md))
 
 * Compiling Workshop text could print the same analysis warning twice,
