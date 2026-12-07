@@ -43,7 +43,12 @@ These rules make sure it does not happen twice.
      corpus. Their `RESULT.md` and checksums are kept, and they can be
      rebuilt byte for byte;
    * clones, `target/` and other build output, files over 50 MB, and,
-     under `scratch-archive/`, anything but text up to 5 MB.
+     under `scratch-archive/`, anything but text up to 5 MB;
+   * whatever `LOCAL-ONLY.txt` at the top of the store lists (patterns
+     relative to the store): evidence that holds programs compiled from
+     the corpus outside `qual/`, such as the before and after outputs of a
+     compiler change, which no rule can tell by name. Add a folder's
+     outputs there before the next backup run.
 
    To check the off-site copy, clone the repository fresh and compare
    each file's SHA-256 with the store.

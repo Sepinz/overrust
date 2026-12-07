@@ -20,7 +20,11 @@ behaviour is not reported. A test that relies on the rule order
 (`cond.sampled`, `cond.volatile`) is run again under the
 alternative (player rules first; such conditions re-checked every
 4 ticks): it fails if its verdict changes, and that reliance no
-longer fails it if the verdict holds.
+longer fails it if the verdict holds. A test with players in its
+world is always run again with them joining in the next tick
+(`sched.join-tick`): the recorded reliance sees only some of the
+ways a run can depend on the join tick, so strict does not wait
+for it.
 
 ## Behaviours
 
