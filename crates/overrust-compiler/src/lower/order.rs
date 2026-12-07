@@ -330,7 +330,9 @@ pub(crate) fn reads_of(
         K::Binary { lhs, rhs, .. } => r(*lhs) + r(*rhs),
         K::Range { lo, hi, .. } => r(*lo) + r(*hi),
         K::Array(xs) => xs.iter().map(|&x| r(x)).sum(),
-        K::If { cond, then, els } => r(*cond) + r(*then) + r(*els),
+        K::If {
+            cond, then, els, ..
+        } => r(*cond) + r(*then) + r(*els),
         K::Match { scrutinee, arms } => {
             r(*scrutinee)
                 + arms

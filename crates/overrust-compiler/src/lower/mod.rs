@@ -2155,7 +2155,9 @@ impl<'a> Lowerer<'a> {
                     self.scan_calls_expr(x, out, seen);
                 }
             }
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If {
+                cond, then, els, ..
+            } => {
                 self.scan_calls_expr(*cond, out, seen);
                 self.scan_calls_expr(*then, out, seen);
                 self.scan_calls_expr(*els, out, seen);

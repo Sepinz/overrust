@@ -78,7 +78,18 @@ impl<'a> Lowerer<'a> {
             ExprKind::If { .. } | ExprKind::Match { .. } if self.peek_struct(id).is_some() => {
                 self.struct_value_expr(id, expected)
             }
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind: Some(name),
+            } => self.if_let_value(*name, *cond, *then, *els, expected, e.span),
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+            } => {
                 if self.calls_sub(*then) || self.calls_sub(*els) {
                     self.conditional_sub_call(e.span);
                 }
@@ -771,6 +782,9 @@ impl Lowerer<'_> {
         span: Span,
     ) -> (ExprId, Type) {
         let (s, st) = self.expr(scrutinee, None);
+        if let Some(r) = self.option_match_value(s, st, scrutinee, arms, expected, span) {
+            return r;
+        }
         let mut temp = None;
         let s = if crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s) {
             s

@@ -1534,6 +1534,16 @@ impl<'a> Parser<'a> {
             }
             Tok::KwIf => {
                 self.bump();
+                let bind = if self.peek() == Tok::KwLet {
+                    self.bump();
+                    let Some(name) = self.some_pattern() else {
+                        return self.err_expr(t.span.to(self.prev_span()));
+                    };
+                    self.expect(Tok::Eq);
+                    Some(name)
+                } else {
+                    None
+                };
                 let cond = self.parse_cond();
                 let then = self.parse_block_expr();
                 let els = if self.eat(Tok::KwElse) {
@@ -1551,7 +1561,15 @@ impl<'a> Parser<'a> {
                     self.err_expr(sp)
                 };
                 let span = t.span.to(self.prev_span());
-                self.alloc(ExprKind::If { cond, then, els }, span)
+                self.alloc(
+                    ExprKind::If {
+                        cond,
+                        then,
+                        els,
+                        bind,
+                    },
+                    span,
+                )
             }
             Tok::KwMatch => {
                 self.bump();

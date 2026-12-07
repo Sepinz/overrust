@@ -1417,6 +1417,12 @@ impl<'a> Lowerer<'a> {
 
     fn match_stmt(&mut self, scrutinee: AstExpr, arms: &[MatchArm], span: Span) {
         let (s, st) = self.expr(scrutinee, None);
+        if self
+            .option_match_stmt(s, st, scrutinee, arms, span)
+            .is_some()
+        {
+            return;
+        }
         self.push_scope();
         let s = if crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s) {
             s

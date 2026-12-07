@@ -279,7 +279,9 @@ impl Lowerer<'_> {
             ExprKind::Binary { lhs, rhs, .. } => sub(*lhs, f) || sub(*rhs, f),
             ExprKind::Range { lo, hi, .. } => sub(*lo, f) || sub(*hi, f),
             ExprKind::Array(xs) => xs.iter().any(|&x| sub(x, f)),
-            ExprKind::If { cond, then, els } => sub(*cond, f) || sub(*then, f) || sub(*els, f),
+            ExprKind::If {
+                cond, then, els, ..
+            } => sub(*cond, f) || sub(*then, f) || sub(*els, f),
             ExprKind::Match { scrutinee, arms } => {
                 sub(*scrutinee, f)
                     || arms

@@ -1,0 +1,179 @@
+//! `match` on an `Option<Player>` and `if let` used as a value (Phase II
+//! B2, second part), run in the simulator in every optimisation mode
+//! (tests/simulate.rs). Each check is what Rust computes, worked out by
+//! hand. The options are set by "Setup", so the compiler cannot fold them.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global who: Player = null;
+global target: Option<Player> = None;
+global nobody: Option<Player> = None;
+global n: Number = 0;
+global ready: Bool = false;
+
+const EXPECTED: Number = 19;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// 0 for none, 2 for `who`, 1 for anyone else, as a `match` value.
+fn kind(o: Option<Player>) -> Number {
+    match o {
+        Some(p) => if p == who { 2 } else { 1 },
+        None => 0,
+    }
+}
+
+/// The same with the arms the other way round and `_` for `None`.
+fn kind_rev(o: Option<Player>) -> Number {
+    match o {
+        Some(p) => if p == who { 2 } else { 1 },
+        _ => 0,
+    }
+}
+
+// One tick in: the global rules' first pass runs before any player is
+// present (`s1-init-order`, 2026-12-07).
+rule "Setup" {
+    wait(0.016);
+    who = all_players()[0];
+    target = Some(who);
+    nobody = None;
+    ready = true;
+}
+
+rule "Match" {
+    wait(0.032);
+
+    // As a statement, both cases.
+    n = 0;
+    match target {
+        Some(p) => {
+            if p == who {
+                n = 1;
+            }
+        }
+        None => {
+            n = 2;
+        }
+    }
+    check(n == 1, "statement match: Some");
+    match nobody {
+        Some(_p) => {
+            n = 3;
+        }
+        None => {
+            n = 4;
+        }
+    }
+    check(n == 4, "statement match: None");
+
+    // `None` first, `_` for the rest.
+    n = 0;
+    match target {
+        None => {
+            n = 5;
+        }
+        _ => {
+            n = 6;
+        }
+    }
+    check(n == 6, "statement match: None then _");
+
+    // Only `Some`: nothing happens for `None`.
+    n = 7;
+    match nobody {
+        Some(_p) => {
+            n = 8;
+        }
+    }
+    check(n == 7, "statement match: Some only, of None");
+
+    // The bound value is a copy: changing the option inside the arm does
+    // not change it.
+    let local: Option<Player> = target;
+    match local {
+        Some(p) => {
+            local = None;
+            check(p == who, "statement match binds a copy");
+        }
+        None => {
+            check(false, "statement match binds a copy (wrong arm)");
+        }
+    }
+    check(local.is_none(), "the option itself was changed");
+
+    // As a value.
+    check(kind(target) == 2, "value match: Some");
+    check(kind(nobody) == 0, "value match: None");
+    check(kind_rev(target) == 2, "value match with _: Some");
+    check(kind_rev(nobody) == 0, "value match with _: None");
+    let k = match nobody {
+        None => 10,
+        Some(_p) => 11,
+    };
+    check(k == 10, "value match: None first");
+
+    // In a condition, where nothing can be stored first.
+    n = 0;
+    if match target { Some(p) => p == who, None => false } {
+        n = 12;
+    }
+    check(n == 12, "value match in a condition");
+
+    // The value of a `Some` arm is what the option holds.
+    let q = match target {
+        Some(p) => p,
+        None => all_players()[1],
+    };
+    check(q == who, "value match gives the held player");
+
+    // Nested: a match on an option inside a `Some` arm.
+    n = 0;
+    match target {
+        Some(p) => {
+            match nobody {
+                Some(_q) => {
+                    n = 13;
+                }
+                None => {
+                    if p == who {
+                        n = 14;
+                    }
+                }
+            }
+        }
+        None => {}
+    }
+    check(n == 14, "nested match");
+
+    // `if let` as a value.
+    let a = if let Some(p) = target { if p == who { 20 } else { 21 } } else { 22 };
+    check(a == 20, "if let value: Some");
+    let b = if let Some(_p) = nobody { 23 } else { 24 };
+    check(b == 24, "if let value: None");
+    n = 0;
+    if if let Some(p) = target { p == who } else { false } {
+        n = 25;
+    }
+    check(n == 25, "if let value in a condition");
+    // The value read is a copy taken before the branch.
+    let c: Option<Player> = target;
+    let d = if let Some(p) = c { p } else { all_players()[1] };
+    check(d == who, "if let value gives the held player");
+    // `else if let` chains as a value.
+    let e = if let Some(_p) = nobody { 26 } else if let Some(q) = target { if q == who { 27 } else { 28 } } else { 29 };
+    check(e == 27, "else if let value");
+
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

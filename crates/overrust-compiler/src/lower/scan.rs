@@ -142,7 +142,9 @@ pub fn expr_tree(ast: &Ast, e: AstExpr, out: &mut Vec<AstExpr>) {
                 lo: lhs, hi: rhs, ..
             } => stack.extend([*lhs, *rhs]),
             ExprKind::Array(xs) => stack.extend(xs.iter().copied()),
-            ExprKind::If { cond, then, els } => stack.extend([*cond, *then, *els]),
+            ExprKind::If {
+                cond, then, els, ..
+            } => stack.extend([*cond, *then, *els]),
             ExprKind::Match { scrutinee, arms } => {
                 stack.push(*scrutinee);
                 for a in arms {

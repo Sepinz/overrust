@@ -914,8 +914,17 @@ impl<'a> Printer<'a> {
                 let docs = elems.iter().map(|&x| self.expr(x)).collect();
                 list("[", docs, "]")
             }
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind,
+            } => {
                 let c = self.expr(*cond);
+                let c = match bind {
+                    Some(b) => concat(vec![text(format!("let Some({}) = ", self.name(*b))), c]),
+                    None => c,
+                };
                 let t = self.expr(*then);
                 let el = if matches!(self.ast.expr(*els).kind, ExprKind::If { .. }) {
                     self.expr(*els)
@@ -1369,6 +1378,7 @@ mod tests {
                     cond: gen_expr(rng, ast, int, d),
                     then: gen_expr(rng, ast, int, d),
                     els: gen_expr(rng, ast, int, d),
+                    bind: None,
                 },
                 8 => ExprKind::Lambda {
                     params: vec![ident(int, "p")],

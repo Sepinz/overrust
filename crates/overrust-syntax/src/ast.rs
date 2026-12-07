@@ -136,6 +136,9 @@ pub enum ExprKind {
         cond: ExprId,
         then: ExprId,
         els: ExprId,
+        /// `if let Some(bind) = cond`: `cond` is an `Option`, and `then`
+        /// is the value with what it holds bound to `bind`.
+        bind: Option<Ident>,
     },
     /// `match x { a | b => v, _ => w }` used as a value.
     Match {
