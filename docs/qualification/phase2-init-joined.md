@@ -22,11 +22,15 @@ server-load estimate no longer counts a per-tick check for it: in
 `tests/perf/baseline.txt` only the `features` rows change, condition checks
 falling (full 876.2 to 128.6, skirmish 375.2 to 126).
 
-Not yet measured: its order at the start against the first pass of
-`Ongoing - Global` rules. A player initialiser that reads a global's
-initialised value, or a global rule that reads a player variable at once,
-could see 0 there. `docs/language.md` says so, and the game is asked
-(`requests\s1-init-order.ow`). OverPy input keeps OverPy's own rule, on
+Its order at the start against the first pass of `Ongoing - Global` rules
+was not measured when this branch merged, and the docs said so. The game
+was then asked (`requests\s1-init-order.ow`, run 2026-12-07,
+`observed\s1-init-order.txt`): a no-wait global rule counted 0 players at
+its first pass, the host's `hp`, initialised from a global as `base * 2`,
+read 10, the host's player count at its join 1 and the bot's 2. So global
+rules make their first pass before any player is in the match, and a
+player initialiser reads the globals' initialised values; the docs now say
+so (`p2/init-order-docs`). OverPy input keeps OverPy's own rule, on
 `Ongoing - Each Player`.
 
 Tests: `tests/init_joined.rs` holds the rule's event and place under every
