@@ -528,3 +528,34 @@ fn strict_passes_a_test_that_holds_in_either_rule_order() {
     let (_, json, _) = results(&src, RUN);
     assert!(json.contains("sched.order-mixed"), "{json}");
 }
+
+/// The host's join rule stamps the time; the test reads it a second later,
+/// long after the join window `sched.join-tick` watches.
+const STAMP: &str = "global joined_at: Number = -1;\n\
+    rule \"stamp\" on joined { joined_at = total_time_elapsed(); }\n";
+
+#[test]
+fn strict_fails_a_test_that_needs_the_players_in_the_first_tick() {
+    let src =
+        format!("{STAMP}#[test]\nfn first() {{\n    wait(1);\n    assert_eq(joined_at, 0);\n}}\n");
+    passes(&src);
+    // The detector does not see it...
+    let (_, json, _) = results(&src, RUN);
+    assert!(!json.contains("sched.join-tick"), "{json}");
+    // ...strict runs the next join tick anyway.
+    let (r, ok) = strict(&src);
+    assert!(!ok, "{r}");
+    assert!(
+        r.contains("fails when the players join in the tick after the global rules' first pass"),
+        "{r}"
+    );
+}
+
+#[test]
+fn strict_passes_a_test_that_holds_at_either_join_tick() {
+    let src = format!(
+        "{STAMP}#[test]\nfn either() {{\n    wait(1);\n    assert(joined_at < 0.05);\n}}\n"
+    );
+    let (r, ok) = strict(&src);
+    assert!(ok, "{r}");
+}

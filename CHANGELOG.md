@@ -34,6 +34,13 @@ version may change the language.
 
 ### Fixed
 
+* `overrust test --fidelity strict` runs every test with players again
+  with them joining in the tick after the global rules' first pass, not
+  only a test that recorded `sched.join-tick`: that reliance missed most
+  of the ways a run can depend on the join tick. Strict takes about twice
+  as long for such tests. See
+  [the qualification](docs/qualification/phase2-join-tick.md).
+
 * Profile-guided choices (hoisting under `--goal speed` or `balanced`,
   `--experimental outline` and `condition-order`) no longer use a
   simulated run that stopped part-way. Such a run covers only the time

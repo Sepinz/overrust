@@ -435,7 +435,10 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   relies on `sched.order-mixed`, `cond.sampled` or `cond.volatile` under
   the matching alternative: a changed verdict fails it, an unchanged one
   settles that reliance. `sched.join-tick` is settled the same way, under
-  `Schedule::join_next_tick`.
+  `Schedule::join_next_tick`, which strict runs for every test with
+  players whether or not the reliance was recorded (`p2s/join-tick`): the
+  detector missed 374 of the 460 runs `tests/join_tick_impact.rs` found
+  to differ.
 * Players join after the global rules' first pass (2026-12-07,
   `p2s/first-global-pass`): Session 1's `s1-init-order` saw a first pass
   with no player (`O2 GLOBAL SAW: 0 -1`), the host's join rule after it

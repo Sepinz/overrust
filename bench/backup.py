@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import fnmatch
 import hashlib
 import os
 import shutil
@@ -161,9 +162,25 @@ def licensed_hashes() -> set[str]:
     return {sha256(p) for p in comp.rglob("*") if p.is_file()}
 
 
-def offsite(rel: Path, p: Path, banned: set[str]) -> bool:
+LOCAL_ONLY = "LOCAL-ONLY.txt"
+
+
+def local_only(st: Path) -> list[str]:
+    """Patterns (relative to the store, `fnmatch` style, `#` comments) of
+    files that stay on the machine: evidence holding programs compiled
+    from the licensed corpus, which no rule here can tell by name."""
+    f = st / LOCAL_ONLY
+    if not f.is_file():
+        return []
+    lines = (l.split("#", 1)[0].strip() for l in f.read_text(encoding="utf-8").splitlines())
+    return [l for l in lines if l]
+
+
+def offsite(rel: Path, p: Path, banned: set[str], keep: list[str] = ()) -> bool:
     """Whether a store file may be pushed to the GitHub mirror."""
     if SKIP_DIRS & set(rel.parts[:-1]) or p.stat().st_size > MAX_BYTES:
+        return False
+    if rel.as_posix() == LOCAL_ONLY or any(fnmatch.fnmatchcase(rel.as_posix(), k) for k in keep):
         return False
     top, ext = rel.parts[0], p.suffix.lower()
     if top in ("scratch-archive", "qual") and ext in DERIVED:
@@ -184,12 +201,13 @@ def github_mirror(st: Path, repo: Path) -> None:
     if not attrs.is_file() or attrs.read_text(encoding="utf-8") != "* -text\n":
         attrs.write_text("* -text\n", encoding="utf-8", newline="\n")
     banned = licensed_hashes()
+    keep = local_only(st)
     copied = same = skipped = 0
     for p in sorted(st.rglob("*")):
         if not p.is_file():
             continue
         rel = p.relative_to(st)
-        if not offsite(rel, p, banned):
+        if not offsite(rel, p, banned, keep):
             skipped += 1
             continue
         q = repo / rel

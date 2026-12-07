@@ -124,11 +124,16 @@ pub fn run_one(
     let secs = f64::from(cfg.ticks) * TICK;
     let v = verdict(&out, ended, secs, &at);
     let v = match v {
-        Verdict::Passed(_) if o.strict && out.reliance.is_doubtful() => {
+        // The join tick is not measured, and its detector (`sched.join-tick`)
+        // sees only one way a run can depend on it: with players in the
+        // world, strict always runs the other join tick too.
+        Verdict::Passed(_)
+            if o.strict && (out.reliance.is_doubtful() || !cfg.players.is_empty()) =>
+        {
             // An unknown schedule is settled when the alternative gives
             // the same verdict.
             let mut settled: Vec<&str> = Vec::new();
-            for (alt, ids, what) in alternatives(&out.reliance) {
+            for (alt, ids, what) in alternatives(&out.reliance, !cfg.players.is_empty()) {
                 let cfg = Config {
                     schedule: alt,
                     ..cfg.clone()
@@ -172,8 +177,13 @@ pub fn run_one(
 
 /// The alternative schedules a run's reliance calls for: each with the
 /// ledger entries it settles when the verdict holds under it, and what it
-/// does, for the failure message.
-fn alternatives(r: &Reliance) -> Vec<(Schedule, &'static [&'static str], &'static str)> {
+/// does, for the failure message. With `players` (starting players in the
+/// world) the next join tick is always among them: a run can depend on it
+/// without recording `sched.join-tick`.
+fn alternatives(
+    r: &Reliance,
+    players: bool,
+) -> Vec<(Schedule, &'static [&'static str], &'static str)> {
     let relies = |id: &str| r.items.iter().any(|x| x.id() == id);
     let mut out: Vec<(Schedule, &'static [&'static str], &'static str)> = Vec::new();
     if relies("sched.order-mixed") {
@@ -186,7 +196,7 @@ fn alternatives(r: &Reliance) -> Vec<(Schedule, &'static [&'static str], &'stati
             "when player rules run before global rules",
         ));
     }
-    if relies("sched.join-tick") {
+    if players || relies("sched.join-tick") {
         out.push((
             Schedule {
                 join_next_tick: true,

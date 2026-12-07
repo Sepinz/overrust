@@ -114,7 +114,7 @@ every run and sees exactly what its own actions cause:
   joins, in the same tick, and fires `Player Joined Match`; only a real
   join fires it (not the random events of `events:`). Whether the game
   seats them in that tick or the next is not measured: `--fidelity
-  strict` checks a test that may depend on it under the other choice
+  strict` runs every test with players under the other choice too
   (`sched.join-tick`). A dummy bot is present as soon as it is made. A
   player's
   `Player Joined Match` rules run before its `Ongoing - Each Player`
@@ -199,9 +199,15 @@ test again under the alternative: player rules before global rules when
 it relied on their order (`sched.order-mixed`), conditions that read
 sampled values re-checked only every 4 ticks when it relied on when
 they see a change (`cond.sampled`, `cond.volatile`; the game saw about a
-quarter of the rises of `Position Of`). A verdict that changes fails the
-test with the alternative named; a verdict that holds settles that
-reliance.
+quarter of the rises of `Position Of`). A test with players in its world
+is always run again with them joining in the tick after the global
+rules' first pass, whether or not it recorded `sched.join-tick`: that
+reliance catches only a variable shared across the join window, while a
+run can depend on the join tick in other ways (a time stamped by a join
+rule, a player's timers against a global rule's). A verdict that changes
+fails the test with the alternative named; a verdict that holds settles
+that reliance. So strict takes about twice as long for a test with
+players, even when nothing in it depends on the join tick.
 
 ### What the game has confirmed
 
