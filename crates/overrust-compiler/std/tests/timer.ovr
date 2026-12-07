@@ -5,6 +5,21 @@ global clock: Countdown = Countdown::done();
 global dash: Cooldown = Cooldown::ready();
 global sw: Stopwatch = Stopwatch::started();
 
+// The clock is a float: on many ticks, the end minus the clock comes
+// out a hair over the seconds started.
+#[test]
+fn seconds_left_is_whole_on_every_tick() {
+    let mut i = 0;
+    while i < 90 {
+        clock.start(1);
+        assert_eq(clock.seconds_left(), 1);
+        clock.start(3);
+        assert_eq(clock.seconds_left(), 3);
+        wait(0.016);
+        i += 1;
+    }
+}
+
 #[test]
 fn a_countdown_runs_out() {
     assert(clock.is_done());
