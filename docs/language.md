@@ -48,11 +48,11 @@ are set when the player joins (`Player Joined Match`, listed before any rule
 of yours), so the player's own rules, `joined` ones included, see them set,
 and a `joined` rule's writes stay. It runs once per join: for every player
 present when the match starts, and for each player who joins later. A
-player's variables also start at 0. Whether it runs before a global rule's
-first pass at the start is not yet measured in game, so a global rule that
-reads a player variable at once, or a player initialiser that reads a
-global's initialised value, may see 0 there. OverPy input keeps OverPy's own
-rule, on `Ongoing - Each Player`.
+player's variables also start at 0. Global rules make their first pass
+before any player is in the match, so a player initialiser sees the
+globals' initialised values, and a global rule that reads players at once
+finds none (in game, 2026-12-07). OverPy input keeps OverPy's own rule, on
+`Ongoing - Each Player`.
 
 ## Types
 

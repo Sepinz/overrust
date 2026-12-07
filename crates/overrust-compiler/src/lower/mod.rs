@@ -2542,8 +2542,9 @@ impl<'a> Lowerer<'a> {
                     // Match rule and wiped what it set. This runs before
                     // the player's own rules, for the host at the start and
                     // for a dummy bot alike (sitting 2026-12-06, row 2j: D4
-                    // and D9). Its order against Ongoing - Global rules at
-                    // the start is not yet measured (request s1-init-order).
+                    // and D9). Ongoing - Global rules make their first pass
+                    // before any player is in the match, so it reads the
+                    // globals' initialised values (request s1-init-order).
                     EventHeader::Player {
                         event: self.cat.event_by_ident("player_joined_match").unwrap(),
                         team: all.into(),

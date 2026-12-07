@@ -116,8 +116,9 @@ rule in three ways:
 * a player who joins while the conditions hold reruns the actions then;
   a rerun of `x = 5` undoes whatever another rule changed in between;
 * with no players it never runs, and its first run waits for the first
-  player, where a global rule runs at the start. When the first player is
-  present relative to the global rules' first tick is not known (A23).
+  player, where a global rule runs at the start: in game the global
+  rules' first pass runs before any player is present (`s1-init-order`,
+  2026-12-07), so a global rule's first run always comes first.
 
 The one case surviving all three (a constant written to state that no
 other rule writes, nor reads before a player exists) is too rare to
@@ -166,8 +167,10 @@ What the rewrite relies on, all checked by the compiler:
   there. With `--experimental loop-builtins` it also counts a global
   that every write in the program keeps such an array and that the
   first rule sets; that assumes the first rule runs before any other rule
-  in the first tick, which was seen for global rules (E9) but not
-  verified for `Each Player` rules, so it stays experimental;
+  in the first tick. Global rules run in list order (E9), and no player
+  rule runs in the global rules' first pass, since no player is present
+  yet (`s1-init-order`, 2026-12-07). Both halves are now measured; the
+  form stays experimental until it is promoted;
 * nothing appended can be Null: no player or id value (`Closest Player
   To`, `Last Created Entity`, ...) is appended or held in an `Array(..)`
   that `A` is set to. The loop's `Append To Array` with Null and `Mapped
