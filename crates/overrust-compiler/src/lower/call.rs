@@ -1399,7 +1399,7 @@ impl<'a> Lowerer<'a> {
         let early = stmts.iter().enumerate().any(|(i, s)| {
             let tail =
                 i + 1 == stmts.len() && matches!(s.kind, overrust_syntax::ast::StmtKind::Return(_));
-            !tail && returns(s)
+            (!tail && returns(s)) || self.has_try(&s.kind)
         });
         let saved_exit = self.fn_exit.take();
         let saved_exit_agg = self.fn_exit_agg.take();

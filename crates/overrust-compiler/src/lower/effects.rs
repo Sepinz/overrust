@@ -273,9 +273,10 @@ impl Lowerer<'_> {
             ExprKind::Macro { args, .. } => args.iter().any(|a| sub(a.value, f)),
             ExprKind::Field { base, .. } => sub(*base, f),
             ExprKind::Index { base, index } => sub(*base, f) || sub(*index, f),
-            ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) | ExprKind::Cast { expr, .. } => {
-                sub(*expr, f)
-            }
+            ExprKind::Unary { expr, .. }
+            | ExprKind::Paren(expr)
+            | ExprKind::Try(expr)
+            | ExprKind::Cast { expr, .. } => sub(*expr, f),
             ExprKind::Binary { lhs, rhs, .. } => sub(*lhs, f) || sub(*rhs, f),
             ExprKind::Range { lo, hi, .. } => sub(*lo, f) || sub(*hi, f),
             ExprKind::Array(xs) => xs.iter().any(|&x| sub(x, f)),
@@ -298,6 +299,14 @@ impl Lowerer<'_> {
     /// Whether `f` holds for an expression anywhere in `b`.
     fn block_any(&self, b: &Block, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
         b.stmts.iter().any(|s| self.stmt_any(&s.kind, f))
+    }
+
+    /// Whether `s` holds a `?` anywhere: a function whose body does returns
+    /// early, as with `return`.
+    pub(crate) fn has_try(&self, s: &StmtKind) -> bool {
+        self.stmt_any(s, &mut |l, e| {
+            matches!(l.ast.expr(e).kind, ExprKind::Try(_))
+        })
     }
 
     fn stmt_any(&self, s: &StmtKind, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {

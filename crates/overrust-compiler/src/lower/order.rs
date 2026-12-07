@@ -326,7 +326,7 @@ pub(crate) fn reads_of(
         K::Macro { args: a, .. } => args(a),
         K::Field { base, .. } => r(*base),
         K::Index { base, index } => r(*base) + r(*index),
-        K::Unary { expr, .. } | K::Paren(expr) | K::Cast { expr, .. } => r(*expr),
+        K::Unary { expr, .. } | K::Paren(expr) | K::Try(expr) | K::Cast { expr, .. } => r(*expr),
         K::Binary { lhs, rhs, .. } => r(*lhs) + r(*rhs),
         K::Range { lo, hi, .. } => r(*lo) + r(*hi),
         K::Array(xs) => xs.iter().map(|&x| r(x)).sum(),

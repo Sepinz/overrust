@@ -1339,7 +1339,10 @@ impl<'a> Parser<'a> {
         let mut e = self.parse_primary();
         let mut chain = 0;
         loop {
-            if matches!(self.peek(), Tok::LParen | Tok::LBracket | Tok::Dot) {
+            if matches!(
+                self.peek(),
+                Tok::LParen | Tok::LBracket | Tok::Dot | Tok::Question
+            ) {
                 chain += 1;
                 if !self.enter() {
                     break;
@@ -1357,6 +1360,11 @@ impl<'a> Parser<'a> {
                     self.expect(Tok::RBracket);
                     let span = self.ast.expr(e).span.to(self.prev_span());
                     e = self.alloc(ExprKind::Index { base: e, index }, span);
+                }
+                Tok::Question => {
+                    self.bump();
+                    let span = self.ast.expr(e).span.to(self.prev_span());
+                    e = self.alloc(ExprKind::Try(e), span);
                 }
                 Tok::Dot => {
                     self.bump();

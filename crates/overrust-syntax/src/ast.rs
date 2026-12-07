@@ -162,6 +162,9 @@ pub enum ExprKind {
     },
     /// `(e)`, kept so diagnostics and formatting can see parentheses.
     Paren(ExprId),
+    /// `e?`: what option `e` holds. When it holds nothing, a rule stops
+    /// there and a function that returns an option returns `None`.
+    Try(ExprId),
     /// `e as T`: the value of `e`, type-checked as `T` (no runtime effect).
     Cast {
         expr: ExprId,

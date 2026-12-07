@@ -1,0 +1,62 @@
+error[E0491]: `?` needs an `Option`, found `Player`
+  --> option_try.err.ovr:35:14
+   |
+35 |     let _a = q?;
+   |              ^
+   |
+   = help: declare it as `Option<T>`, and write `Some(x)` or `None` for its values
+
+error[E0496]: `?` cannot be used in a condition or a closure
+  --> option_try.err.ovr:38:11
+   |
+38 |     while p? == q {
+   |           ^^
+   |
+   = note: leaving the rule or function there would need an action
+   = help: take the value first: `let Some(x) = e else { return; };`
+
+error[E0496]: `?` cannot be used in a condition or a closure
+  --> option_try.err.ovr:42:39
+   |
+42 |     n = all_players().filter(|x| x == p?).len();
+   |                                       ^^
+   |
+   = note: leaving the rule or function there would need an action
+   = help: take the value first: `let Some(x) = e else { return; };`
+
+error[E0496]: `?` in a function that does not return an `Option`
+ --> option_try.err.ovr:9:14
+  |
+9 |     let _x = o?;
+  |              ^^
+  |
+  = note: `?` returns `None` from the function when the option holds nothing
+  = help: declare the function `-> Option<T>`, or take the value with `let Some(x) = e else { return; };`
+
+error[E0496]: `?` in a function that does not return an `Option`
+  --> option_try.err.ovr:15:14
+   |
+15 |     let _x = o?;
+   |              ^^
+   |
+   = note: `?` returns `None` from the function when the option holds nothing
+   = help: declare the function `-> Option<T>`, or take the value with `let Some(x) = e else { return; };`
+
+error[E0461]: `?` inside a loop of an inlined function is not supported
+  --> option_try.err.ovr:22:18
+   |
+22 |         let _x = o?;
+   |                  ^^
+   |
+   = note: the Workshop's `Break` leaves only the innermost loop
+   = help: set a flag and `break`, or make the function a `#[subroutine]`
+
+error[E0496]: `?` in a function that does not return an `Option`
+  --> option_try.err.ovr:29:14
+   |
+29 |     let _x = o?;
+   |              ^^
+   |
+   = note: `?` returns `None` from the function when the option holds nothing
+   = help: declare the function `-> Option<T>`, or take the value with `let Some(x) = e else { return; };`
+

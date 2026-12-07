@@ -1,0 +1,47 @@
+// `?` (Phase II B2, second part): what it refuses.
+
+global n: Number = 0;
+global p: Option<Player> = None;
+global q: Player = null;
+
+/// Does not return an option: `?` could not return `None`.
+fn count(o: Option<Player>) -> Number {
+    let _x = o?;
+    1
+}
+
+/// Returns nothing.
+fn note(o: Option<Player>) {
+    let _x = o?;
+    n = 2;
+}
+
+/// `?` in a loop of an inlined function.
+fn first(o: Option<Player>) -> Option<Player> {
+    for _i in 0..3 {
+        let _x = o?;
+    }
+    o
+}
+
+#[subroutine]
+fn sub_count(o: Option<Player>) -> Number {
+    let _x = o?;
+    return 1;
+}
+
+rule "Refused" {
+    // Not an option.
+    let _a = q?;
+    // In a condition the game evaluates again (an `if` is fine: its
+    // condition is taken before it, where the rule can stop).
+    while p? == q {
+        n = 1;
+    }
+    // In a closure.
+    n = all_players().filter(|x| x == p?).len();
+    n = count(p);
+    note(p);
+    q = first(p).unwrap_or(q);
+    n = sub_count(p);
+}

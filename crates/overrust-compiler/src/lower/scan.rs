@@ -133,6 +133,7 @@ pub fn expr_tree(ast: &Ast, e: AstExpr, out: &mut Vec<AstExpr>) {
             ExprKind::Macro { args, .. } => stack.extend(args.iter().map(|a| a.value)),
             ExprKind::Field { base, .. }
             | ExprKind::Paren(base)
+            | ExprKind::Try(base)
             | ExprKind::Unary { expr: base, .. }
             | ExprKind::Cast { expr: base, .. }
             | ExprKind::Lambda { body: base, .. } => stack.push(*base),

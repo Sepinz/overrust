@@ -602,6 +602,97 @@ impl Lowerer<'_> {
         (self.branch_value(m, branches, default, ty), ty)
     }
 
+    /// `e?`: what option `e` holds, taken into a copy. When it holds
+    /// nothing, a rule stops (`Abort`), an inlined function that returns
+    /// an option returns `None` (`Break` out of its run-once loop) and a
+    /// subroutine that returns one returns `None` (`Abort`).
+    pub(crate) fn try_value(&mut self, inner: AstExpr, span: Span) -> (ExprId, Type) {
+        let Some((v, o)) = self.option_of(inner, "`?`") else {
+            return (self.b.null(), Type::ERROR);
+        };
+        let held = o.inner();
+        if self.in_condition || self.lambda_depth > 0 {
+            self.err(
+                "E0496",
+                "`?` cannot be used in a condition or a closure",
+                span,
+            )
+            .with_note("leaving the rule or function there would need an action")
+            .with_help("take the value first: `let Some(x) = e else { return; };`");
+            return (v, held);
+        }
+        let null = self.b.null();
+        // Where `?` leaves to, and what it stores on the way.
+        let leave: Vec<Stmt> = if !self.inline_stack.is_empty() {
+            match self.fn_exit {
+                Some(Some((l, rt))) if rt.option().is_some() && self.fn_exit_agg.is_none() => {
+                    if self.loop_depth > 0 {
+                        self.err(
+                            "E0461",
+                            "`?` inside a loop of an inlined function is not supported",
+                            span,
+                        )
+                        .with_note("the Workshop's `Break` leaves only the innermost loop")
+                        .with_help(
+                            "set a flag and `break`, or make the function a `#[subroutine]`",
+                        );
+                        return (v, held);
+                    }
+                    self.blocks.push(Vec::new());
+                    self.write_local(l, null);
+                    self.emit(action(self.sp.r#break, &[]));
+                    self.blocks.pop().unwrap_or_default()
+                }
+                _ => {
+                    self.try_outside_option(span);
+                    return (v, held);
+                }
+            }
+        } else if self.in_subroutine && self.cur_sub.is_some() {
+            let ret = self
+                .cur_sub
+                .and_then(|fi| self.sub_sigs[fi].as_ref())
+                .and_then(|s| s.ret.clone());
+            match ret {
+                Some((rt, _)) if rt.option().is_some() => {
+                    self.blocks.push(Vec::new());
+                    self.store_result(Val::S(null, rt), span);
+                    self.emit(action(self.sp.abort, &[]));
+                    self.blocks.pop().unwrap_or_default()
+                }
+                _ => {
+                    self.try_outside_option(span);
+                    return (v, held);
+                }
+            }
+        } else {
+            self.blocks.push(Vec::new());
+            self.emit(action(self.sp.abort, &[]));
+            self.blocks.pop().unwrap_or_default()
+        };
+        let v = self.force_snapshot(v, Type::of(Base::Option(o)));
+        let c = self.b.compare(v, "Eq", null);
+        if self.cur_sub.is_some() {
+            self.note_sub_reads(c);
+            self.noted_conds.insert(c);
+        }
+        self.emit(Stmt::If {
+            cond: c,
+            then: leave,
+            elifs: Vec::new(),
+            els: None,
+            src: Src::NONE,
+        });
+        (v, held)
+    }
+
+    /// E0496: `?` in a function that does not return an option.
+    fn try_outside_option(&mut self, span: Span) {
+        self.err("E0496", "`?` in a function that does not return an `Option`", span)
+            .with_note("`?` returns `None` from the function when the option holds nothing")
+            .with_help("declare the function `-> Option<T>`, or take the value with `let Some(x) = e else { return; };`");
+    }
+
     /// `if let Some(name) = cond { then } else ...`.
     pub(crate) fn if_let(&mut self, name: Ident, cond: AstExpr, then: &Block, els: Option<&Else>) {
         let Some((v, o)) = self.option_of(cond, "`if let Some(..)`") else {

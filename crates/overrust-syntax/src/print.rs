@@ -989,6 +989,7 @@ impl<'a> Printer<'a> {
                 concat(vec![l, text(if *inclusive { "..=" } else { ".." }), h])
             }
             ExprKind::Paren(inner) => concat(vec![text("("), self.expr(*inner), text(")")]),
+            ExprKind::Try(inner) => concat(vec![self.expr_at(*inner, POSTFIX), text("?")]),
             ExprKind::Cast { expr, ty } => {
                 let e = self.expr_at(*expr, UNARY);
                 concat(vec![e, text(format!(" as {}", self.ty(ty)))])

@@ -1,0 +1,115 @@
+//! `?` on an `Option<Player>` (Phase II B2, second part), run in the
+//! simulator in every optimisation mode (tests/simulate.rs). In a rule it
+//! stops the rule when the option holds nothing; in a function that
+//! returns an option it returns `None`. Each check is what Rust computes,
+//! worked out by hand.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global who: Player = null;
+global target: Option<Player> = None;
+global nobody: Option<Player> = None;
+global ready: Bool = false;
+
+// Set by the rules that stop or go on.
+global after_some: Number = 0;
+global after_none: Number = 0;
+global after_if: Number = 0;
+global sub_out: Option<Player> = None;
+global sub_ran: Number = 0;
+
+const EXPECTED: Number = 10;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// `o` itself when it holds `who`, else `None`: `?` returns early.
+fn same(o: Option<Player>) -> Option<Player> {
+    let p = o?;
+    if p == who { Some(p) } else { None }
+}
+
+/// The first of two options that holds a value, through two `?`s.
+fn both(a: Option<Player>, b: Option<Player>) -> Option<Player> {
+    let x = a?;
+    let _y = b?;
+    Some(x)
+}
+
+/// `?` in the function's value itself.
+fn pass(o: Option<Player>) -> Option<Player> {
+    Some(o?)
+}
+
+#[subroutine]
+fn sub_same(o: Option<Player>) -> Option<Player> {
+    sub_ran += 1;
+    let p = o?;
+    sub_ran += 10;
+    Some(p)
+}
+
+// One tick in: the global rules' first pass runs before any player is
+// present (`s1-init-order`, 2026-12-07).
+rule "Setup" {
+    wait(0.016);
+    who = all_players()[0];
+    target = Some(who);
+    nobody = None;
+    ready = true;
+}
+
+rule "Goes on" {
+    wait(0.032);
+    let p = target?;
+    if p == who {
+        after_some = 1;
+    }
+}
+
+rule "Stops" {
+    wait(0.032);
+    let _p = nobody?;
+    after_none = 1;
+}
+
+// `?` in an `if` condition stops the rule before the `if`.
+rule "If stops" {
+    wait(0.032);
+    if nobody? == who {
+        after_if = 2;
+    }
+    after_if = 1;
+}
+
+rule "Subroutine" {
+    wait(0.032);
+    sub_out = sub_same(nobody);
+    sub_out = sub_same(target);
+}
+
+rule "Check" {
+    wait(0.1);
+    check(after_some == 1, "a rule goes on after ? of Some");
+    check(after_none == 0, "a rule stops at ? of None");
+    check(after_if == 0, "? in an if condition stops the rule");
+    check(same(target).is_some(), "? in a function: Some goes on");
+    check(same(nobody).is_none(), "? in a function: None returns None");
+    check(both(target, nobody).is_none(), "the second ? returns None");
+    check(both(target, target).unwrap_or(all_players()[1]) == who, "both ? pass");
+    check(pass(nobody).is_none() && pass(target).is_some(), "? in the value");
+    check(sub_ran == 12, "? in a subroutine returns early only for None");
+    check(sub_out.unwrap_or(all_players()[1]) == who, "the subroutine's value");
+
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

@@ -34,6 +34,7 @@ impl<'a> Lowerer<'a> {
                 (self.string_literal(&text, e.span), Type::STRING)
             }
             ExprKind::Paren(inner) => self.expr(*inner, expected),
+            ExprKind::Try(inner) => self.try_value(*inner, e.span),
             ExprKind::Cast { .. } if self.peek_struct(id).is_some() => {
                 self.struct_value_expr(id, expected)
             }
