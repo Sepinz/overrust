@@ -860,6 +860,12 @@ fn optimize_within_limit(
 /// With a `model`, the condition statistics and patterns count only the
 /// checks that model makes; the counts and values are the same either way
 /// (`a_condition_model_changes_only_the_condition_statistics`).
+///
+/// Only runs that went the whole way are kept. A run the simulator stopped
+/// (on the tick budget, say) covers a fraction of the time, often one
+/// overloaded tick, and [`envelope`] would scale it to the others'
+/// duration: its counts would decide alone. With no complete run the
+/// result is empty, and the passes decide as without a profile.
 fn profile_all(
     p: &overrust_workshop::Program,
     worlds: &[&'static overrust_workshop::sim::scenario::Scenario],
@@ -868,13 +874,14 @@ fn profile_all(
 ) -> Vec<Profile> {
     let one = |s: &overrust_workshop::sim::scenario::Scenario| {
         let cfg = s.config(PROFILE_TICKS);
-        match model {
-            Some(m) => overrust_workshop::sim::profile_model(p, &cfg, m).1,
-            None => overrust_workshop::sim::profile(p, &cfg).1,
-        }
+        let (outcome, profile) = match model {
+            Some(m) => overrust_workshop::sim::profile_model(p, &cfg, m),
+            None => overrust_workshop::sim::profile(p, &cfg),
+        };
+        outcome.stop.is_none().then_some(profile)
     };
     if !threads {
-        return worlds.iter().map(|s| one(s)).collect();
+        return worlds.iter().filter_map(|s| one(s)).collect();
     }
     std::thread::scope(|sc| {
         let hs: Vec<_> = worlds
@@ -887,12 +894,17 @@ fn profile_all(
             })
             .collect();
         hs.into_iter()
-            .map(|h| match h {
+            .filter_map(|h| match h {
                 Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
                 Err(s) => one(s),
             })
             .collect()
     })
+}
+
+/// The envelope of `ps`, or none when no run went the whole way.
+fn envelope_of(ps: &[Profile]) -> Option<Profile> {
+    (!ps.is_empty()).then(|| envelope(ps))
 }
 
 fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
@@ -923,14 +935,16 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
         profiles = Some(run(prog));
     }
     if opts.passes.hoist() {
-        let env = profiles.as_deref().map(envelope);
-        let before = (env.is_none() && opts.goal != goal::Goal::Size)
+        let env = profiles.as_deref().and_then(envelope_of);
+        // Profiles that are there but empty (every run stopped) would come
+        // out the same again: the simulation is deterministic.
+        let before = (profiles.is_none() && opts.goal != goal::Goal::Size)
             .then(|| (prog.rules.clone(), prog.global_names.clone()));
         let mut done = hoist::hoist(prog, env.as_ref(), opts.goal);
         if let Some(before) = before.filter(|_| done.wants_profile) {
             (prog.rules, prog.global_names) = before;
             let ps = run(prog);
-            done = hoist::hoist(prog, Some(&envelope(&ps)), opts.goal);
+            done = hoist::hoist(prog, envelope_of(&ps).as_ref(), opts.goal);
             profiles = Some(ps);
         }
         if done.moved > 0 {
@@ -940,7 +954,7 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     }
     if opts.experimental.outline {
         let ps = profiles.unwrap_or_else(|| run(prog));
-        outline::outline(prog, Some(&envelope(&ps)), opts.goal.rate());
+        outline::outline(prog, envelope_of(&ps).as_ref(), opts.goal.rate());
     }
 }
 
@@ -981,6 +995,33 @@ mod tests {
         let b = profile_all(&p, &worlds, false, None);
         assert_eq!(format!("{a:?}"), format!("{b:?}"));
         assert!(a.iter().all(|x| !x.counts.is_empty()));
+        // No world stops it, so each gives a profile.
+        assert_eq!(a.len(), worlds.len());
+    }
+
+    /// A run the simulator stopped gives no profile: one overloaded tick,
+    /// scaled to the others' duration, would decide alone. A program
+    /// stopped in every world compiles as without a profile.
+    #[test]
+    fn a_stopped_run_gives_no_profile() {
+        let src = "variables { global: 0: x 1: y }\nrule(\"spin\") { event { Ongoing - Global; } actions { While(True); Global.x += 1; End; } }\nrule(\"r\") { event { Ongoing - Global; } actions { For Global Variable(y, 0, 10, 1); Small Message(All Players(All Teams), Global.x * Global.x); End; } }\n";
+        let mut d = Diagnostics::new();
+        let p = overrust_workshop::parse_workshop(src, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let worlds = ScenarioSet::default().list();
+        assert!(profile_all(&p, &worlds, false, None).is_empty());
+        assert!(profile_all(&p, &worlds, true, None).is_empty());
+        for goal in [goal::Goal::Balanced, goal::Goal::Speed] {
+            let opts = Options {
+                goal,
+                experimental: experimental::Experimental::only("outline"),
+                ..Options::default()
+            };
+            let mut d = Diagnostics::new();
+            let p = overrust_workshop::parse_workshop(src, 0, &mut d);
+            let c = compile_program(p, opts);
+            assert!(c.output.is_some(), "{goal:?}: {:?}", c.diags.list);
+        }
     }
 
     /// condition-order takes its profiles under the strict on-change model

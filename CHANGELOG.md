@@ -34,6 +34,14 @@ version may change the language.
 
 ### Fixed
 
+* Profile-guided choices (hoisting under `--goal speed` or `balanced`,
+  `--experimental outline` and `condition-order`) no longer use a
+  simulated run that stopped part-way. Such a run covers only the time
+  before it stopped, often one overloaded tick, and was scaled to the
+  others' duration, so its counts could decide alone. Now only complete
+  runs count; with none, the choice is made as without a profile
+  ([details](docs/qualification/phase2-stopped-profiles.md)).
+
 * Player variables are set when the player joins: the rule `OverRust:
   initialize player variables` is on `Player Joined Match`, not `Ongoing -
   Each Player`. In game the Each Player rule ran after the program's own
