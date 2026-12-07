@@ -61,8 +61,9 @@ version may change the language.
   (`sched.join-slot`, now measured); before, the player went to the first
   free slot of their team. Profile-guided compile choices still simulate
   the same-tick join, so compiled output does not change; simulate and
-  measure outputs do, and five of the compiler's behaviour programs
-  (`checks`, `option`, `eval_order`, `structs`, `subroutines`) report
+  measure outputs do, and seven of the compiler's behaviour programs
+  (`checks`, `option`, `option_match`, `option_try`, `eval_order`,
+  `structs`, `subroutines`) report
   failures under plain `overrust simulate`, as they would in the game,
   because they act on players in the first second
   ([details](docs/qualification/phase2-join-delay.md)).

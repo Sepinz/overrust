@@ -1,6 +1,6 @@
 # Qualification: players join a second after the first pass
 
-_2026-12-07, branch `p2s/join-delay` on `phase2/main` `816ae18`. A
+_2026-12-07, branch `p2s/join-delay`, started on `phase2/main` `816ae18` and merged with it at `58badcc` (B2 part 2) and `12a884a` (`p2/test-wait`). A
 correctness fix to the simulator, written by Session 2 and reviewed by
 Session 1, as an exception to the simulator freeze. Applies the in-game
 readings J and S of `evidence/join-tick-2026-12-07` (Overwatch, Invite
@@ -46,11 +46,15 @@ New tests:
 
 ## Compiled output
 
-All 435 inputs (the a3-reentry manifest and this branch's own `.ovr`
-files) were compiled with `overrust-p2main-816ae18-s1.exe` and with this
-branch (`overrust-jd-pinned.exe`), by default, `--goal size`, `--goal
-speed` and `--no-opt`. **0 differ in any mode**, in output, exit code or
-W06xx findings (`evidence/join-delay-2026-12-07/compare.txt`).
+All 440 inputs (the a3-reentry manifest and this branch's own `.ovr`
+files) were compiled with `phase2/main` `12a884a`
+(`overrust-p2main-12a884a-jd.exe`, built from a clean detached checkout)
+and with this branch (`overrust-jd-merged-12a884a.exe`), by default,
+`--goal size`, `--goal speed` and `--no-opt`. **0 differ in any mode**,
+in output, exit code or W06xx findings
+(`evidence/join-delay-2026-12-07/compare.txt`; the same result against
+`816ae18` (435 inputs) and `58badcc` (440) is in `compare-816ae18.txt` and
+`compare-58badcc.txt`).
 
 Profile-guided choices are why the pin is needed. Before it
 (`compare-unpinned.txt`), 24 inputs compiled differently by default and 19
@@ -63,9 +67,9 @@ show the moved hoists are no worse in measured work.
 
 ### `overrust simulate`
 
-`overrust simulate` (default world, 10 s) on the repository's 81 own
+`overrust simulate` (default world, 10 s) on the repository's 86 own
 programs (`examples/`, the compiler's tests and `std`), compared with
-816ae18: 26 differ, all with exit code 0
+`12a884a`: 28 differ, all with exit code 0
 (`evidence/join-delay-2026-12-07/sim_compare.txt`, both outputs kept in
 `simulate/`). In each, the actions on players start 0.96 s in, one tick
 apart per player, and the figures and notices that follow from that move.
@@ -81,6 +85,8 @@ apart per player, and the figures and notices that follow from that move.
 | `crates/overrust-compiler/tests/behaviour/init_joined.ovr` | 0 | 0 |
 | `crates/overrust-compiler/tests/behaviour/match_exhaustive.ovr` | 0 | 0 |
 | `crates/overrust-compiler/tests/behaviour/option.ovr` | 0 | 8 |
+| `crates/overrust-compiler/tests/behaviour/option_match.ovr` | 0 | 10 |
+| `crates/overrust-compiler/tests/behaviour/option_try.ovr` | 0 | 9 |
 | `crates/overrust-compiler/tests/behaviour/places.ovr` | 0 | 0 |
 | `crates/overrust-compiler/tests/behaviour/places_v03.ovr` | 0 | 0 |
 | `crates/overrust-compiler/tests/behaviour/recursion_flow.ovr` | 0 | 0 |
@@ -100,9 +106,9 @@ apart per player, and the figures and notices that follow from that move.
 | `examples/hello.ovr` | 0 | 0 |
 | `examples/streaks.ovr` | 0 | 0 |
 
-### Five behaviour programs now report failures under plain `simulate`
+### Seven behaviour programs now report failures under plain `simulate`
 
-`overrust simulate` of five compiler-semantics programs in
+`overrust simulate` of seven compiler-semantics programs in
 `tests/behaviour` now prints FAIL rows. Each touches players in its first
 second, before they have joined. **The new rows are the faithful
 result:** the same programs fail the same way in the game, where the
@@ -122,6 +128,8 @@ in each:
 | `eval_order.ovr` | 2 | `:282` `More` reads `all_players()[0]` at 0.5 s |
 | `structs.ovr` | 1 | `:228-231` `Report` at 1 s reads `home`, which `Players` sets 0.1 s after joins at 0.96 to 1.008 s |
 | `subroutines.ovr` | 3 | `:249-255` `Report` at 1 s, before `Players` (`:240-244`) has run |
+| `option_match.ovr` | 10 | `:45` `Setup` sets `who = all_players()[0]` at 0.016 s (null) |
+| `option_try.ovr` | 9 | `:122` `Setup` sets `who = all_players()[0]` at 0.016 s (null) |
 
 ### Harnesses pinned to the old join
 
@@ -149,16 +157,29 @@ players present from the first tick":
 
 ## Not in this branch
 
-* The `#[test]` start wait (Session 1, `p2/test-wait`, merged first).
-  Without it, 18 `overrust-cli` testing tests and `std/tests/players.ovr`
-  fail here, because a test acts at 0.02 s on players who join at 0.96 s.
+* The `#[test]` start wait (Session 1, `p2/test-wait`, merged here at
+  `12a884a`). Its guard `a_test_starts_after_its_players_join_rules`
+  bites only under this branch's join: as merged it passes
+  (`guard-as-merged.txt`); with `if players > 0` in `wait_for_players`
+  forced false it fails (`guard-wait-disabled.txt`).
+* `std/tests/timer.ovr` `a_countdown_runs_out` fails here
+  (`seconds_left() == 1`, got 2): the test now starts at 1.024 s, where
+  rounding `end - now` up on the float clock gives 2. A real std bug
+  (a countdown read 2 on many ticks, in game too), fixed by Session 1 on
+  `p2/timer-round`, which merges before this branch.
 * Moving profile-guided choices to the measured join: its own branch
   later. It must show that the moved hoists are no worse in measured work
   under the new join.
 
 ## Regressions
 
-WORKSPACE
+None found. On the branch merged with `12a884a`:
+`cargo test --workspace` passes all 94 test binaries except
+`std_library`, whose one failure is `std/tests/timer.ovr`
+`a_countdown_runs_out` (above; fixed on `p2/timer-round`, merged before
+this branch). `cargo fmt --check` and `cargo clippy --workspace
+--all-targets -D warnings` pass, and so does `perf_baseline` against the
+re-blessed baseline (`evidence/join-delay-2026-12-07/workspace.log`).
 
 ## Appendix: perf baseline, before and after
 

@@ -31,7 +31,7 @@ fn three_eliminations_end_a_round() {
 ```text
 $ overrust test main.ovr
 running 1 test
-test three_eliminations_end_a_round ... ok (0.38 s)
+test three_eliminations_end_a_round ... ok (1.34 s)
 
 test result: ok. 1 passed; 0 failed
 ```
@@ -44,10 +44,10 @@ source line. With `>= 4` in the rule:
 test three_eliminations_end_a_round ... FAILED
     main.ovr:20: three eliminations end a round (0 != 1)
     last actions on the game:
-       0.05 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
-       0.14 s  Resurrect(Player 1)  [main.ovr:17]
-       0.14 s  Kill(Player 1, Player 0)  [main.ovr:15]
-       0.16 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
+       1.01 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
+       1.10 s  Resurrect(Player 1)  [main.ovr:17]
+       1.10 s  Kill(Player 1, Player 0)  [main.ovr:15]
+       1.12 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
        ...
 ```
 
@@ -270,8 +270,9 @@ The test first waits until its `players` have joined, then one tick
 more, so their own join rules have run. The global rules' first pass
 runs before any player is present, and the players join about a second
 later, over several ticks (both verified in game, 2026-12-07). The test
-world seats them right after the first pass, so there the test starts
-two ticks in. The wait gives up
+world seats the host 60 ticks (0.96 s) after the first pass and each
+further player one tick later, so with the default four players a test
+starts 64 ticks (1.02 s) in. The wait gives up
 after 5 seconds, so a build pasted into a lobby with fewer players still
 runs its test. A test with `players: 0` waits the one tick only.
 
@@ -305,8 +306,8 @@ The build options of `compile` apply to every test.
 `--message-format json` prints one line per test and a summary line:
 
 ```json
-{"type":"test","name":"adds","result":"passed","seconds":0.1}
-{"type":"test","name":"wrong","result":"failed","message":"one is not two","file":"main.ovr","line":13,"location":"main.ovr:13","trace":["0.00 s  Small Message(...)  [main.ovr:12]"]}
+{"type":"test","name":"adds","result":"passed","seconds":1.152}
+{"type":"test","name":"wrong","result":"failed","message":"one is not two","file":"main.ovr","line":13,"location":"main.ovr:13","trace":["1.02 s  Small Message(...)  [main.ovr:12]"]}
 {"type":"test","name":"slow","result":"ignored"}
 {"type":"summary","passed":1,"failed":1,"ignored":1,"filtered":0}
 ```
@@ -320,7 +321,7 @@ A test that relied on behaviour not measured in game also has
 `assumptions`, most doubtful first:
 
 ```json
-{"type":"test","name":"differs","result":"passed","seconds":0,"assumptions":[{"id":"num.eq-tolerance","evidence":"unknown","count":1,"first_tick":0,"summary":"..."}]}
+{"type":"test","name":"differs","result":"passed","seconds":1.040,"assumptions":[{"id":"num.eq-tolerance","evidence":"unknown","count":1,"first_tick":64,"summary":"..."}]}
 ```
 
 `evidence` is `contradicted`, `unknown` or `assumed`; `count` is how
