@@ -119,7 +119,9 @@ impl<'a> Lowerer<'a> {
         // A statement inside a live argument (an inlined body) runs once,
         // in Rust order: settling applies again.
         let live = std::mem::take(&mut self.live_args);
+        let base = std::mem::take(&mut self.live_base);
         self.stmt_at(s);
+        self.live_base = base;
         self.live_args = live;
         self.cur_src = outer;
     }
@@ -1417,6 +1419,12 @@ impl<'a> Lowerer<'a> {
 
     fn match_stmt(&mut self, scrutinee: AstExpr, arms: &[MatchArm], span: Span) {
         let (s, st) = self.expr(scrutinee, None);
+        if self
+            .option_match_stmt(s, st, scrutinee, arms, span)
+            .is_some()
+        {
+            return;
+        }
         self.push_scope();
         let s = if crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s) {
             s

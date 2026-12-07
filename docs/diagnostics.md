@@ -63,7 +63,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0332 | field `…` is declared twice, or given twice in a literal |
 | E0333 | a `…` cannot be used as a single value here: a struct is one Workshop variable per field, so it cannot be an action's argument, a message, an `Any` or an operand |
 | E0334 | struct `…` contains itself |
-| E0335 | an operation structs do not support: an array method an array of structs lacks (`sorted()` without a key, `map` to a struct), `random()`/`shuffled()` of one where no temporary can hold the choice; comparing arrays of structs; a struct-valued `match` expression |
+| E0335 | an operation structs do not support: an array method an array of structs lacks (`sorted()` without a key, `map` to a struct), `random()`/`shuffled()` of one where no temporary can hold the choice; comparing arrays of structs; a struct-valued `match` or `if let` expression |
 | E0336 | `#[index]` cannot place a struct variable |
 | E0337 | `&mut self` where it cannot work: on a `#[subroutine]` method, or a method called on a value that is not a variable |
 | E0338 | structs cannot be compared with `<`, `<=`, `>`, `>=` |
@@ -121,7 +121,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0458 | (retired in 0.3: subroutines take arguments) |
 | E0459 | recursive call to `…` |
 | E0460 | `…` contains statements and cannot be used in a condition or closure; or it reads a parameter more than once and is given a random value there, which would be drawn each time |
-| E0461 | `return` inside a loop of an inlined function: the Workshop's `Break` leaves only the innermost loop. An early `return` elsewhere in a function is supported. |
+| E0461 | `return` or `?` inside a loop of an inlined function: the Workshop's `Break` leaves only the innermost loop. An early `return` or `?` elsewhere in a function is supported. |
 | E0462 | `…` must end with a value of type `…` |
 | E0463 | `.…()` takes exactly one argument |
 | E0464 | the array `…` is live across a call that re-enters its subroutine (recursion, direct or through others) and would be overwritten: array values are not saved on the stack |
@@ -144,15 +144,16 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0485 | `for p.…` needs a declared player variable |
 | E0486 | only a range can be counted in a variable: `for global i in a..b` |
 | E0487 | `skip`/`skip_if` in a loop that uses `continue` (compiling `continue` moves the statements a skip counts) |
-| E0483 | pattern of type `…` cannot match `…` |
+| E0483 | pattern of type `…` cannot match `…`; in a `match` on an option, a pattern other than `Some(name)` or `None`, or an arm with more than one pattern |
 | E0488 | a `match` expression on a random value in a condition or closure, where it cannot be stored first: each arm would draw its own value |
-| E0489 | a `match` used as a value has no `_` arm, and its arms do not name every variant of its enum or both `true` and `false`; the help lists the cases left out |
+| E0489 | a `match` used as a value has no `_` arm, and its arms do not name every variant of its enum or both `true` and `false`, or, on an option, both `Some(..)` and `None`; the help lists the cases left out |
 | E0490 | `Option<…>` cannot hold this type: numbers, booleans, enums and `Any` (Null is equal to 0 and False in the game), arrays, structs and options; other types, arrays of options (as a type or a literal) and an option given to an array function that takes any value (`with`, `without`, `contains`, `index_of`) wait on the in-game Null readings |
-| E0491 | `if let Some(..)`, `let Some(..)`, `is_some`, `is_none` or `unwrap_or` needs an `Option`; or `unwrap_or` of a value that changes each time it is read |
+| E0491 | `if let Some(..)`, `let Some(..)`, `?`, `is_some`, `is_none` or `unwrap_or` needs an `Option`; or `unwrap_or` of a value that changes each time it is read |
 | E0492 | the `else` of `let Some(..) = .. else` can finish (it must `return`, `break` or `continue`) |
-| E0493 | `if let`, `let .. else` or a method of an option whose type is not known (`let x = None;`): declare it |
+| E0493 | `if let`, `let .. else`, `match`, `?` or a method of an option whose type is not known (`let x = None;`): declare it |
 | E0494 | a projectile's explosion sound (`create_projectile`, `create_homing_projectile`) that the game refuses there: only `Explosion Sound`, `Ring Explosion Sound`, `Buff Explosion Sound` and the hero sounds of the Explosion Sounds extension are taken (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable, nor for a sound OverPy fills in by default. |
 | E0495 | a hero statistic (`Healing Received`, `Shots Fired`, the scoped and critical ones, ..) given to `player_stat`, which the game refuses there: read it with `player_hero_stat` (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable. |
+| E0496 | `?` where it cannot leave: in a condition the game evaluates again (a `while` condition, a rule condition, an `else if` condition), an argument the game keeps re-evaluating (HUD text and other live arguments) or a closure, or in a function or subroutine that does not return an `Option` (`?` returns `None` from it) |
 
 ## Program limits and modules
 

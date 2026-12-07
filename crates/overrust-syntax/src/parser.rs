@@ -1339,7 +1339,10 @@ impl<'a> Parser<'a> {
         let mut e = self.parse_primary();
         let mut chain = 0;
         loop {
-            if matches!(self.peek(), Tok::LParen | Tok::LBracket | Tok::Dot) {
+            if matches!(
+                self.peek(),
+                Tok::LParen | Tok::LBracket | Tok::Dot | Tok::Question
+            ) {
                 chain += 1;
                 if !self.enter() {
                     break;
@@ -1357,6 +1360,11 @@ impl<'a> Parser<'a> {
                     self.expect(Tok::RBracket);
                     let span = self.ast.expr(e).span.to(self.prev_span());
                     e = self.alloc(ExprKind::Index { base: e, index }, span);
+                }
+                Tok::Question => {
+                    self.bump();
+                    let span = self.ast.expr(e).span.to(self.prev_span());
+                    e = self.alloc(ExprKind::Try(e), span);
                 }
                 Tok::Dot => {
                     self.bump();
@@ -1534,6 +1542,16 @@ impl<'a> Parser<'a> {
             }
             Tok::KwIf => {
                 self.bump();
+                let bind = if self.peek() == Tok::KwLet {
+                    self.bump();
+                    let Some(name) = self.some_pattern() else {
+                        return self.err_expr(t.span.to(self.prev_span()));
+                    };
+                    self.expect(Tok::Eq);
+                    Some(name)
+                } else {
+                    None
+                };
                 let cond = self.parse_cond();
                 let then = self.parse_block_expr();
                 let els = if self.eat(Tok::KwElse) {
@@ -1551,7 +1569,15 @@ impl<'a> Parser<'a> {
                     self.err_expr(sp)
                 };
                 let span = t.span.to(self.prev_span());
-                self.alloc(ExprKind::If { cond, then, els }, span)
+                self.alloc(
+                    ExprKind::If {
+                        cond,
+                        then,
+                        els,
+                        bind,
+                    },
+                    span,
+                )
             }
             Tok::KwMatch => {
                 self.bump();

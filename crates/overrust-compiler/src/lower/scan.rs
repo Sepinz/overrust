@@ -133,6 +133,7 @@ pub fn expr_tree(ast: &Ast, e: AstExpr, out: &mut Vec<AstExpr>) {
             ExprKind::Macro { args, .. } => stack.extend(args.iter().map(|a| a.value)),
             ExprKind::Field { base, .. }
             | ExprKind::Paren(base)
+            | ExprKind::Try(base)
             | ExprKind::Unary { expr: base, .. }
             | ExprKind::Cast { expr: base, .. }
             | ExprKind::Lambda { body: base, .. } => stack.push(*base),
@@ -142,7 +143,9 @@ pub fn expr_tree(ast: &Ast, e: AstExpr, out: &mut Vec<AstExpr>) {
                 lo: lhs, hi: rhs, ..
             } => stack.extend([*lhs, *rhs]),
             ExprKind::Array(xs) => stack.extend(xs.iter().copied()),
-            ExprKind::If { cond, then, els } => stack.extend([*cond, *then, *els]),
+            ExprKind::If {
+                cond, then, els, ..
+            } => stack.extend([*cond, *then, *els]),
             ExprKind::Match { scrutinee, arms } => {
                 stack.push(*scrutinee);
                 for a in arms {

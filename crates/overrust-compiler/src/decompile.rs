@@ -901,7 +901,15 @@ impl Decomp<'_> {
             let cond = self.expr(args[0], Some(Ty::BOOL));
             let then = self.expr(args[1], None);
             let els = self.expr(args[2], None);
-            return self.ast.alloc(a::ExprKind::If { cond, then, els }, D);
+            return self.ast.alloc(
+                a::ExprKind::If {
+                    cond,
+                    then,
+                    els,
+                    bind: None,
+                },
+                D,
+            );
         }
         if v == sp.array {
             let elems = args.iter().map(|&x| self.expr(x, None)).collect();
