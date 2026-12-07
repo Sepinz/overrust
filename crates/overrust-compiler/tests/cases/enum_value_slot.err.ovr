@@ -1,0 +1,67 @@
+// A constant-only enum has no value in the game. It may stand only where
+// an action or value asks for that enum by name; anywhere else its text
+// would not read back (found by the mutation fuzzer, 2026-12-07).
+
+global c: Number = 0;
+global v: Number = 0;
+global w: Any = 0;
+global xs: [Any] = [];
+
+struct S {
+    f: Any,
+}
+
+fn id(x: Any) -> Any {
+    return x;
+}
+
+fn give() -> Any {
+    HudLocation::Right
+}
+
+rule "Refused" {
+    // An argument that takes a value.
+    chase_global_var_at_rate(c, ChaseRateReevaluation::DestinationAndRate);
+    small_message(all_players(), HudLocation::Left);
+    v = all_players().index_of(HudLocation::Left);
+    // Through `as Any`, a user function, a struct field.
+    small_message(all_players(), HudLocation::Left as Any);
+    small_message(all_players(), id(HudLocation::Left));
+    w = give();
+    let s = S { f: Icon::ArrowDown };
+    w = s.f;
+    // Assigned, in an array, chosen by `if` or `match`, compared, formatted.
+    w = HudLocation::Left;
+    xs = [Icon::ArrowDown, Icon::ArrowUp];
+    w = if v > 0 { HudLocation::Left } else { HudLocation::Right };
+    w = match v {
+        0 => HudLocation::Left,
+        _ => HudLocation::Right,
+    };
+    if HudLocation::Left == w {
+        v = 1;
+    }
+    small_message(all_players(), format!("x {}", HudLocation::Left));
+}
+
+rule "In an if" {
+    if w == HudLocation::Top {
+        v = 2;
+    }
+}
+
+rule "In a condition" when w == HudLocation::Right {
+    v = 3;
+}
+
+rule "Accepted" {
+    // Enums with a value form, game strings, and constants where the
+    // argument asks for them.
+    v = [Button::PrimaryFire].index_of(Button::PrimaryFire);
+    small_message(all_players(), Hero::Ana);
+    small_message(all_players(), LocalizedString::Victory);
+    chase_global_var_at_rate(c, 10, 1, ChaseRateReevaluation::DestinationAndRate);
+    create_hud_text(all_players(), "a", location: HudLocation::Left);
+    let here = HudLocation::Right;
+    create_hud_text(all_players(), "b", location: here);
+}

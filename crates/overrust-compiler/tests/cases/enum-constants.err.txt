@@ -38,11 +38,29 @@ error[E0475]: cannot assign to `k`
    |
    = note: function parameters bound to constants, loop elements, closure parameters and `let`s of a constant-only enum (`HudLocation::Left`) are read-only
 
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum-constants.err.ovr:32:5
+   |
+32 |     place(if n > 0 { HudLocation::Left } else { HudLocation::Right }, 6);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
 error[E0451]: argument `location` of `create_hud_text` must be a `HudLocation` constant, written as one
   --> enum-constants.err.ovr:27:71
    |
 27 |     create_hud_text(visible_to: all_players(), header: "f", location: side, sort_order: order);
    |                                                                       ^^^^
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum-constants.err.ovr:33:5
+   |
+33 |     let sides = [HudLocation::Left, HudLocation::Right];
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
 
 error[E0451]: argument `location` of `create_hud_text` must be a `HudLocation` constant, written as one
   --> enum-constants.err.ovr:34:71

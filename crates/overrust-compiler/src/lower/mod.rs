@@ -7,6 +7,7 @@
 //! Locals are lowered to *virtual* variables (index >= 128) and assigned real
 //! Workshop variables afterwards by [`crate::alloc`].
 
+mod bare;
 pub(crate) mod call;
 mod cont;
 mod effects;
@@ -783,6 +784,7 @@ impl<'a> Lowerer<'a> {
     }
 
     pub fn emit(&mut self, mut s: Stmt) {
+        self.check_bare_constants(&s);
         s.stamp(self.cur_src);
         self.pos += 1;
         self.touch_locals_in(&s);
@@ -2369,7 +2371,11 @@ impl<'a> Lowerer<'a> {
                 EventHeader::Subroutine(_) => None,
             };
             let conditions = match r.cond {
-                Some(c) => self.lower_conditions(c),
+                Some(c) => {
+                    let conds = self.lower_conditions(c);
+                    self.check_bare_conditions(&conds, self.span_of(c));
+                    conds
+                }
                 None => Vec::new(),
             };
             self.block(&r.body);
