@@ -178,7 +178,7 @@ qualification passes, nothing blocking.
 * `join-tick.*` and `join-tick-r2.*`;
 * `workspace-final.log` and `workspace-r2.log`;
 * the `qual_s2` run of the merged candidate, in
-  `C:\OverRust-durable\qualirst-global-pass-<commit>`. The run started
+  `C:\OverRust-durable\qual\first-global-pass-<commit>`. The run started
   on `e6bb915` was stopped when review fixes followed.
 
 Binaries in `C:\OverRust-durable\bin`:
