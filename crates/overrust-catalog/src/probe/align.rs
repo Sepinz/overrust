@@ -298,21 +298,56 @@ fn set_value(stmt: &str) -> Option<String> {
     assigned(&s).or_else(|| call_args(&s).get(1).cloned())
 }
 
-/// The game refuses `Current Array Element` and `Current Array Index`
-/// outside an array callback, and a mode with that error cannot be saved
-/// as a preset, which is how a mode reaches a client in another text
-/// language (sitting 2026-12-07, row 2h). Their rules may therefore hold
-/// them as the second argument of `Mapped Array(Global.p0, ...)`: this
-/// takes them out of it, by position, since the wrapper's own name is
-/// translated too.
-fn in_array(ident: &str, v: String) -> String {
-    if !matches!(ident, "current_array_element" | "current_array_index") || is_operator(&v) {
-        return v;
+/// How this copy writes the wrapper of the array values: the name of
+/// `Mapped Array` (from its own rule, `v:mapped_array`) and the `Global`
+/// of `Global.p0` (from `k:syntax`). Both are translated in some languages.
+struct Wrapper {
+    name: Option<String>,
+    first: Option<String>,
+}
+
+/// The value of `Current Array Element` or `Current Array Index` as the
+/// copy writes it. The game refuses them outside an array callback, and a
+/// mode with that error cannot be saved as a preset, which is how a mode
+/// reaches a client in another text language (sitting 2026-12-07, row 2h).
+/// The preset variant ([`super::preset_variant`]) therefore holds them as
+/// `Mapped Array(Global.p0, <value>)`. A call is taken out of only that
+/// exact wrapper, and only when what it holds is a bare name; anything
+/// else is not this value (`None`). A value written plainly is returned
+/// as it is.
+fn in_array(ident: &str, v: String, w: &Wrapper) -> Option<String> {
+    if !super::ARRAY_WRAPPED.contains(&ident) {
+        return Some(v);
     }
-    match call_args(&v).as_slice() {
-        [_, inner] => inner.trim().to_string(),
-        _ => v,
+    if let Some(inner) = unwrapped(&v, w) {
+        return Some(inner);
     }
+    // Written plainly, or as an operator (`infix: ..`, as for any value).
+    (!v.contains('(') || is_operator(&v)).then_some(v)
+}
+
+/// What `v` holds, if it is exactly `Mapped Array(Global.p0, <name>)` as
+/// this copy writes those, with a bare name inside.
+fn unwrapped(v: &str, w: &Wrapper) -> Option<String> {
+    let (name, first) = (w.name.as_deref()?, w.first.as_deref()?);
+    if head(v) != name || !v.trim_end().ends_with(')') {
+        return None;
+    }
+    let [p0, inner]: [String; 2] = call_args(v).try_into().ok()?;
+    let inner = inner.trim();
+    let bare = !inner.is_empty()
+        && !inner.contains(['(', ')', '"'])
+        && !inner.starts_with(&format!("{first}."))
+        && !is_operator(inner);
+    (p0 == format!("{first}.p0") && bare).then(|| inner.to_string())
+}
+
+/// The `Global` of `Global.p0` in the `k:syntax` rule's first condition.
+fn global_prefix(r: &Rule) -> Option<String> {
+    r.sections
+        .get(1)
+        .and_then(|s| s.1.first())
+        .and_then(|c| c.find(".p0").map(|i| c[..i].trim().to_string()))
 }
 
 /// What the copy `src` writes for each probe key, and the keys it does not
@@ -333,6 +368,14 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
     }
     let by_name: std::collections::HashMap<&str, &Rule> =
         rules.iter().map(|r| (r.name.as_str(), r)).collect();
+    let wrapper = Wrapper {
+        name: by_name
+            .get("v:mapped_array")
+            .and_then(|r| r.actions().first().and_then(|s| set_value(s)))
+            .filter(|v| v.contains('(') && !is_operator(v))
+            .map(|v| head(&v)),
+        first: by_name.get("k:syntax").and_then(|r| global_prefix(r)),
+    };
     for r in &rules {
         let key = r.name.as_str();
         if let Some(ident) = key.strip_prefix("a:") {
@@ -357,7 +400,7 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
                 .actions()
                 .first()
                 .and_then(|s| set_value(s))
-                .map(|v| in_array(ident, v))
+                .and_then(|v| in_array(ident, v, &wrapper))
                 .map(|v| {
                     if takes && !is_operator(&v) && !v.contains('(') {
                         format!("infix: {v}")
@@ -481,9 +524,7 @@ fn blocks(nodes: &[Node]) -> Vec<(&'static str, Option<String>)> {
 fn syntax_keywords(r: &Rule) -> Vec<(&'static str, Option<String>)> {
     let section = |i: usize| r.sections.get(i).map(|s| s.0.to_string());
     let conditions = r.sections.get(1).map_or(&[][..], |s| &s.1[..]);
-    let prefix = conditions
-        .first()
-        .and_then(|c| c.find(".p0").map(|i| c[..i].trim().to_string()));
+    let prefix = global_prefix(r);
     let disabled_condition = conditions.windows(2).find_map(|w| {
         w[1].strip_suffix(w[0].as_str())
             .map(|d| d.trim().to_string())

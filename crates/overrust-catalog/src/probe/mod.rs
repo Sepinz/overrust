@@ -379,6 +379,39 @@ fn syntax() -> String {
     out
 }
 
+/// The values the game refuses outside an array callback.
+pub(crate) const ARRAY_WRAPPED: &[&str] = &["current_array_element", "current_array_index"];
+
+/// The pastes as the preset variant holds them. A client in another text
+/// language takes a mode only as a saved preset (it refuses Import
+/// Settings and a Workshop paste of English text), and a mode with a
+/// script error cannot be saved (sitting 2026-12-07, row 2h). The game
+/// refuses `Current Array Element` and `Current Array Index` outside an
+/// array, so here their rules set `Mapped Array(Global.p0, <value>)`;
+/// [`align`] takes the value out of exactly that wrapper again.
+///
+/// The variant pasted in the sitting
+/// (`evidence/sitting-2026-12-05/variants/combined-rules-v7.ow`) is all the
+/// pastes in one mode, with this change, with the rules the game refused
+/// dropped and with events that have the event values; its
+/// `variants/CHANGES.txt` records each step.
+pub fn preset_variant(paste: &str) -> String {
+    let c = catalog();
+    let wname = |ident: &str| c.values.iter().find(|f| f.ident == ident).map(|f| f.wname);
+    let Some(mapped) = wname("mapped_array") else {
+        return paste.to_string();
+    };
+    let mut out = paste.to_string();
+    for ident in ARRAY_WRAPPED {
+        let Some(v) = wname(ident) else { continue };
+        out = out.replace(
+            &format!("Set Global Variable(out, {v});"),
+            &format!("Set Global Variable(out, {mapped}(Global.p0, {v}));"),
+        );
+    }
+    out
+}
+
 /// Every probe paste, in the order the user pastes them.
 pub fn locale_probes() -> Vec<Paste> {
     vec![
