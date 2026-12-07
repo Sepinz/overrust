@@ -5,7 +5,8 @@
 //! simulator in every optimisation mode (tests/simulate.rs), which runs a
 //! player's join rules before their other rules, as the game did: with the
 //! initialiser on Ongoing - Each Player every check fails there. In game
-//! (requests/s1-init-joined.ow) it shows `DONE ok` only with the fix.
+//! (request `s1-init-joined.ow` of that sitting, in the durable evidence
+//! folder) it shows `DONE ok` only with the fix.
 
 global checks: Number = 0;
 global failures: Number = 0;
