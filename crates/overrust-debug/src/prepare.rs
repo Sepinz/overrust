@@ -17,7 +17,7 @@ use overrust_workshop::sim::{Config, SimPlayer, TICK};
 use std::sync::Arc;
 
 /// Players in a test's match unless it says otherwise: two in each team.
-pub const DEFAULT_PLAYERS: u8 = 4;
+pub const DEFAULT_PLAYERS: u8 = overrust_compiler::lower::DEFAULT_TEST_PLAYERS;
 /// Seed of a test that names none.
 pub const DEFAULT_SEED: u64 = 0x5eed;
 

@@ -31,7 +31,7 @@ fn three_eliminations_end_a_round() {
 ```text
 $ overrust test main.ovr
 running 1 test
-test three_eliminations_end_a_round ... ok (0.35 s)
+test three_eliminations_end_a_round ... ok (0.38 s)
 
 test result: ok. 1 passed; 0 failed
 ```
@@ -44,10 +44,10 @@ source line. With `>= 4` in the rule:
 test three_eliminations_end_a_round ... FAILED
     main.ovr:20: three eliminations end a round (0 != 1)
     last actions on the game:
-       0.02 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
-       0.11 s  Resurrect(Player 1)  [main.ovr:17]
-       0.11 s  Kill(Player 1, Player 0)  [main.ovr:15]
-       0.13 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
+       0.05 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
+       0.14 s  Resurrect(Player 1)  [main.ovr:17]
+       0.14 s  Kill(Player 1, Player 0)  [main.ovr:15]
+       0.16 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
        ...
 ```
 
@@ -255,6 +255,7 @@ rule("test: three_eliminations_end_a_round")
 
 	actions
 	{
+		Wait Until(Number Of Players(All Teams) >= 2, 5);
 		Wait(0.016, Ignore Condition);
 		...
 		Log To Inspector(Custom String("[test] passed"));
@@ -262,9 +263,14 @@ rule("test: three_eliminations_end_a_round")
 }
 ```
 
-The test waits one tick first: the global rules' first pass runs before
-any player is present (verified in game, 2026-12-07), and the players
-are there one tick in whether they join in that tick or the next.
+The test first waits until its `players` have joined, then one tick
+more, so their own join rules have run. The global rules' first pass
+runs before any player is present, and the players join about a second
+later, over several ticks (both verified in game, 2026-12-07). The test
+world seats them right after the first pass, so there the test starts
+two ticks in. The wait gives up
+after 5 seconds, so a build pasted into a lobby with fewer players still
+runs its test. A test with `players: 0` waits the one tick only.
 
 A failed check logs `[test] failed: ` and its message to the Inspector and
 aborts the rule. The Workshop text is read back and run in the test world,
