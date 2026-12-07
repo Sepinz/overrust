@@ -111,7 +111,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0448 | `…` takes … argument… |
 | E0449 | parameter `…` given more than once |
 | E0450 | missing argument `…` for `…` |
-| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value, and so is one chosen by an `if`, a `match` or a variable, since the game has no value of these types; also a `let` of such a constant that is not one constant (one constant is bound by name, never stored); and the first argument of `custom_string`, which the game takes only as a text written in place (`format!` builds a text from values) |
+| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value, and so is one chosen by an `if`, a `match` or a variable, since the game has no value of these types; also a `let` of such a constant that is not one constant (one constant is bound by name, never stored); and the first argument of `custom_string`, which the game takes only as a text written in place (`format!` builds a text from values); and such a constant given where a value is taken (`chase_global_var_at_rate(c, ChaseRateReevaluation::None)`, `small_message(p, HudLocation::Left)`): the game has no value of the type |
 | E0452 | array closures take at most two parameters: `\|element, index\|` |
 | E0453 | argument `…` of `…` must be a variable name |
 | E0454 | `…` is not a subroutine |
