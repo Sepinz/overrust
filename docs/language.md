@@ -43,7 +43,16 @@ Variable types are optional when the initialiser makes them clear.
 Variables are created only for what you declare; initialisers run in
 generated rules named `OverRust: initialize globals` and
 `OverRust: initialize player variables`. Global variables start at 0 in the
-Workshop, so zero initialisers for globals cost nothing.
+Workshop, so zero initialisers for globals cost nothing. Player variables
+are set when the player joins (`Player Joined Match`, listed before any rule
+of yours), so the player's own rules, `joined` ones included, see them set,
+and a `joined` rule's writes stay. It runs once per join: for every player
+present when the match starts, and for each player who joins later. A
+player's variables also start at 0. Whether it runs before a global rule's
+first pass at the start is not yet measured in game, so a global rule that
+reads a player variable at once, or a player initialiser that reads a
+global's initialised value, may see 0 there. OverPy input keeps OverPy's own
+rule, on `Ongoing - Each Player`.
 
 ## Types
 

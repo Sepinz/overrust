@@ -38,7 +38,7 @@ rule("OverRust: initialize player variables")
 {
 	event
 	{
-		Ongoing - Each Player;
+		Player Joined Match;
 		All;
 		All;
 	}
