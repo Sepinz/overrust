@@ -223,6 +223,36 @@ fn a_copy_in_another_language_reads_by_rule_name() {
 }
 
 #[test]
+fn array_values_read_through_their_wrapper() {
+    // The game refuses Current Array Element and Current Array Index
+    // outside an array, so the preset variant of the probe holds them in
+    // `Mapped Array(Global.p0, ...)`, whose name is translated too.
+    let rule = |key: &str, value: &str| {
+        format!(
+            "regel(\"{key}\")\n{{\n\tereignis\n\t{{\n\t\tLaufend - Global;\n\t}}\n\n\taktionen\n\t{{\n\t\tGlobal.out = {value};\n\t}}\n}}\n\n"
+        )
+    };
+    let copy = [
+        rule(
+            "v:current_array_element",
+            "Zugeordnetes Array(Global.p0, Aktuelles Array-Element)",
+        ),
+        rule("v:current_array_index", "Current Array Index"),
+        rule("v:mapped_array", "Zugeordnetes Array(Global.p0, Global.p1)"),
+    ]
+    .concat();
+    let (got, _) = aligned(&copy);
+    let want = [
+        ("v:current_array_element", "Aktuelles Array-Element"),
+        ("v:current_array_index", "Current Array Index"),
+        ("v:mapped_array", "Zugeordnetes Array"),
+    ];
+    for (k, v) in want {
+        assert_eq!(got.get(k).map(String::as_str), Some(v), "{k}");
+    }
+}
+
+#[test]
 fn the_english_copy_is_a_table_of_english() {
     use overrust_catalog::locale::Lang;
     use overrust_catalog::probe::to_table;

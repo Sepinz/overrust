@@ -298,6 +298,23 @@ fn set_value(stmt: &str) -> Option<String> {
     assigned(&s).or_else(|| call_args(&s).get(1).cloned())
 }
 
+/// The game refuses `Current Array Element` and `Current Array Index`
+/// outside an array callback, and a mode with that error cannot be saved
+/// as a preset, which is how a mode reaches a client in another text
+/// language (sitting 2026-12-07, row 2h). Their rules may therefore hold
+/// them as the second argument of `Mapped Array(Global.p0, ...)`: this
+/// takes them out of it, by position, since the wrapper's own name is
+/// translated too.
+fn in_array(ident: &str, v: String) -> String {
+    if !matches!(ident, "current_array_element" | "current_array_index") || is_operator(&v) {
+        return v;
+    }
+    match call_args(&v).as_slice() {
+        [_, inner] => inner.trim().to_string(),
+        _ => v,
+    }
+}
+
 /// What the copy `src` writes for each probe key, and the keys it does not
 /// hold or that could not be read.
 pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
@@ -336,13 +353,18 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
                 .values
                 .iter()
                 .any(|f| f.ident == ident && !f.params.is_empty());
-            let text = r.actions().first().and_then(|s| set_value(s)).map(|v| {
-                if takes && !is_operator(&v) && !v.contains('(') {
-                    format!("infix: {v}")
-                } else {
-                    named(&v)
-                }
-            });
+            let text = r
+                .actions()
+                .first()
+                .and_then(|s| set_value(s))
+                .map(|v| in_array(ident, v))
+                .map(|v| {
+                    if takes && !is_operator(&v) && !v.contains('(') {
+                        format!("infix: {v}")
+                    } else {
+                        named(&v)
+                    }
+                });
             push(key.to_string(), text, &mut problems);
         } else if key.starts_with("ev:") {
             push(key.to_string(), r.event().first().cloned(), &mut problems);
