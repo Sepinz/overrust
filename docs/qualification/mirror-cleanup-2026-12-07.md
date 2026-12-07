@@ -98,10 +98,49 @@ runs the hook with `GIT_DIR=.`, which the guard's own git calls inherited,
 so the hook refused everything (fixed in `0ca9f01`, with a test).
 `LOCAL-ONLY.txt` now also lists the scratch-archive files removed here.
 
+## Second pass: one more file
+
+Session 1, whose scratch archive it is, then named one file the first
+pass had missed: `scratch-archive/session1-2026-12-02/st_err.txt`
+(989 bytes), OverPy's error message on a corpus program, which quotes the
+program's path and first line. Its sibling `st_opy.txt` is empty and was
+never in the mirror. The same procedure removed it:
+
+1. `git clone --mirror`: `main` at `2f4f28f`, the only ref. Bundled to
+   `C:/OverRust-durable/mirror-rewrite-2026-12-07/pre-rewrite2-2f4f28f.bundle`
+   (`git bundle verify`: complete).
+2. Snapshot, `git filter-branch --index-filter 'git rm --cached
+   --ignore-unmatch -- <path>' -- --all`, `refs/original` deleted, reflogs
+   expired, `gc --prune=now`.
+3. Checked against the snapshot: 69 commits before and after, every
+   commit's metadata unchanged, every tree its old tree minus that path
+   (447,592 entries identical), `main` the only ref; both of its blobs
+   (with and without CRLF) gone from the object store.
+4. The guard's `scan` of the whole history: ok. Pushed with
+   `--force-with-lease=main:2f4f28f`; the hook ran, and `main` became
+   `ec5db93`. A fresh `git clone --mirror` from GitHub has exactly the
+   verified commits and refs, and no commit with the path.
+5. `C:/OverRust-mirror` (clean, nothing unpushed) was fetched, reset to
+   `origin/main`, its reflog expired and `gc --prune=now` run; the blob is
+   not in it. Session 1 had not cloned the mirror again yet.
+
+Both files are now in `LOCAL-ONLY.txt`. Session 1 also confirmed that the
+eight `opyaud_x7` files of the first pass (`red_s1*_*.txt`,
+`w1_*/opy.txt`) are purely its own text: reductions from its own fuzz
+generators, and OverPy's output for hand-written inputs of 90 to 224
+bytes. Removing them from the mirror lost nothing (they are in the
+store), so they stay local. A search of every path in the history found
+none under `opyaud_x7/mut/` and no `*/mut/*.opy`.
+
+The guard was then made stricter after Session 1's review (merges,
+encodings, archives, case, identities, see [backups](../backups.md)); its
+`scan` of the rewritten history is ok with the new rules, once our own
+builds and bundles were listed in `OFFSITE-ALLOW.txt`.
+
 ## What is left
 
 GitHub still answers a request for an old commit by its hash
-(`ae9e738`: the API returns it). The repository is private, has no forks
+(`ae9e738`, and `2f4f28f` after the second pass: the API returns them). The repository is private, has no forks
 and no pull requests, so nothing points at the old objects; GitHub removes
 unreachable objects in its own garbage collection, and GitHub Support can
 purge them sooner on request. That request is the repository owner's to

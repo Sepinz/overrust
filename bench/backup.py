@@ -144,10 +144,6 @@ def mirror(st: Path, target: Path) -> None:
 
 # What goes off the machine to the private GitHub repository: decided by
 # bench/mirror_guard.py, which also guards every push of the clone.
-MAX_BYTES = 50 << 20  # GitHub warns above 50 MB
-MAX_SCRATCH_BYTES = 5 << 20
-SCRATCH_TEXT = {".md", ".txt", ".log", ".json", ".tsv", ".csv", ".patch",
-                ".py", ".sh", ".rs", ".toml"}
 
 
 def main_checkout() -> Path:
@@ -155,14 +151,9 @@ def main_checkout() -> Path:
 
 
 def offsite(rel: Path, p: Path, guard: "mirror_guard.Guard") -> bool:
-    """Whether a store file may be pushed to the GitHub mirror."""
+    """Whether a store file may be pushed to the GitHub mirror. The guard's
+    own lists stay local; everything else is the guard's call."""
     if rel.as_posix() in (mirror_guard.LOCAL_ONLY, mirror_guard.OFFSITE_ALLOW):
-        return False
-    size = p.stat().st_size
-    if size > MAX_BYTES:
-        return False
-    if rel.parts[0] == "scratch-archive" and (p.suffix.lower() not in SCRATCH_TEXT
-                                              or size > MAX_SCRATCH_BYTES):
         return False
     return guard.refuse(rel.as_posix(), p.read_bytes()) is None
 
@@ -170,27 +161,33 @@ def offsite(rel: Path, p: Path, guard: "mirror_guard.Guard") -> bool:
 def github_mirror(st: Path, repo: Path) -> None:
     """Copy the off-site part of the store into a clone of the private
     repository, commit and push. Files are added or updated, never removed:
-    the store only grows. The guard is installed as the clone's pre-push
-    hook first, so the push is checked again however it is made."""
+    the store only grows. Only the files copied here are committed, and the
+    push goes ahead only when the guard is the clone's active pre-push hook,
+    so it is checked again however it is made."""
     if not (repo / ".git").exists():
         raise SystemExit(f"{repo} is not a clone of the backup repository")
+    if git("status", "--porcelain", cwd=repo).strip():
+        raise SystemExit(f"{repo} has changes that no backup made: nothing mirrored")
     ours = main_checkout()
     competitors = ours / "bench" / "competitors"
-    mirror_guard.install(repo, st, competitors, ours)
     try:
         guard = mirror_guard.Guard(st, competitors, ours)
+        mirror_guard.install(repo, st, competitors, ours)
     except mirror_guard.PolicyError as e:
         raise SystemExit(f"nothing mirrored: {e}")
+    if not mirror_guard.hook_active(repo):
+        raise SystemExit(f"nothing mirrored: the guard is not the active pre-push hook of {repo}")
     # Byte for byte: no line-ending conversion, so hashes match the store.
     attrs = repo / ".gitattributes"
     if not attrs.is_file() or attrs.read_text(encoding="utf-8") != "* -text\n":
         attrs.write_text("* -text\n", encoding="utf-8", newline="\n")
+    added = [".gitattributes"]
     copied = same = skipped = 0
     for p in sorted(st.rglob("*")):
         if not p.is_file():
             continue
         rel = p.relative_to(st)
-        if mirror_guard.SKIP_DIRS & set(rel.parts[:-1]) or not offsite(rel, p, guard):
+        if not offsite(rel, p, guard):
             skipped += 1
             continue
         q = repo / rel
@@ -199,8 +196,12 @@ def github_mirror(st: Path, repo: Path) -> None:
             continue
         q.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, q)
+        added.append(rel.as_posix())
         copied += 1
-    git("add", "-A", cwd=repo)
+    r = subprocess.run(["git", "add", "--pathspec-from-file=-", "--pathspec-file-nul"], cwd=repo,
+                       input="\0".join(added).encode("utf-8"), capture_output=True)
+    if r.returncode:
+        raise SystemExit(f"git add failed in {repo}: {r.stderr.decode(errors='replace')}")
     if git("status", "--porcelain", cwd=repo).strip():
         stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         git("-c", "user.name=Sepinz", "-c", "user.email=46268570+Sepinz@users.noreply.github.com",
