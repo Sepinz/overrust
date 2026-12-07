@@ -1,6 +1,6 @@
 # Qualification: players join a second after the first pass
 
-_2026-12-07, branch `p2s/join-delay`, started on `phase2/main` `816ae18` and merged with it at `58badcc` (B2 part 2) and `12a884a` (`p2/test-wait`). A
+_2026-12-07, branch `p2s/join-delay`, started on `phase2/main` `816ae18` and merged with it at `58badcc` (B2 part 2), `12a884a` (`p2/test-wait`) and `d9ca3d6` (`p2/timer-round`). A
 correctness fix to the simulator, written by Session 2 and reviewed by
 Session 1, as an exception to the simulator freeze. Applies the in-game
 readings J and S of `evidence/join-tick-2026-12-07` (Overwatch, Invite
@@ -83,14 +83,35 @@ New tests:
 ## Compiled output
 
 All 440 inputs (the a3-reentry manifest and this branch's own `.ovr`
-files) were compiled with `phase2/main` `12a884a`
-(`overrust-p2main-12a884a-jd.exe`, built from a clean detached checkout)
-and with this branch (`overrust-jd-merged-12a884a.exe`), by default,
-`--goal size`, `--goal speed` and `--no-opt`. **0 differ in any mode**,
-in output, exit code or W06xx findings
-(`evidence/join-delay-2026-12-07/compare.txt`; the same result against
-`816ae18` (435 inputs) and `58badcc` (440) is in `compare-816ae18.txt` and
-`compare-58badcc.txt`).
+files) were compiled with `phase2/main` `d9ca3d6`
+(`overrust-p2main-d9ca3d6-jd.exe`, built from a clean detached checkout)
+and with this branch after the review fixes and the merge
+(`overrust-jd-360bfa6.exe`), by default, `--goal size`, `--goal speed`
+and `--no-opt`. **0 differ in any mode**, in output, exit code or W06xx
+findings (`evidence/join-delay-2026-12-07/compare-d9ca3d6.txt`; the same
+result before the review against `12a884a` (440 inputs), `58badcc` (440)
+and `816ae18` (435) is in `compare.txt`, `compare-58badcc.txt` and
+`compare-816ae18.txt`).
+
+## Decision aids
+
+`overrust cost FILE` and `overrust analyze FILE --simulate` on all 440
+inputs, and `overrust compare FILE FILE --no-opt` on every 8th (55), with
+`d9ca3d6` and with this branch (`decisions.py`; only exit codes and
+hashes of stdout and stderr are compared, nothing is saved):
+
+| Command | Inputs | Differ | Differ without the reliance summary |
+|---|---|---|---|
+| `cost` | 440 | 71 | **0** |
+| `analyze --simulate` | 440 | **0** | **0** |
+| `compare --no-opt` | 55 | 4 | **0** |
+
+Every figure, finding and verdict is byte-identical. The 75 differences
+are all in the one line that summarises what the run rests on ("rests
+on ... unknown (...); ... assumed (...)"): `sched.join-tick` is now
+listed as assumed, not unknown, which is this branch's ledger change
+(`koth.ovr`, a repository file, shows it:
+`decisions-d9ca3d6-r2.txt`, first run `decisions-d9ca3d6.txt`).
 
 Profile-guided choices are why the pin is needed. Before it
 (`compare-unpinned.txt`, against `816ae18`), 24 of 435 inputs compiled
@@ -105,9 +126,10 @@ show the moved hoists are no worse in measured work.
 
 `overrust simulate` (default world, 10 s) on the repository's 86 own
 programs (`examples/`, the compiler's tests and `std`), compared with
-`12a884a`: 28 differ, all with exit code 0
-(`evidence/join-delay-2026-12-07/sim_compare.txt`, both outputs kept in
-`simulate/`). In each, the actions on players start 0.96 s in, one tick
+`d9ca3d6`: 28 differ, all with exit code 0
+(`evidence/join-delay-2026-12-07/sim_compare-d9ca3d6.txt`, both outputs
+kept in `simulate-d9ca3d6/`). The branch's 28 outputs are byte-identical
+to those before the review fixes (`simulate/`, against `12a884a`). In each, the actions on players start 0.96 s in, one tick
 apart per player, and the figures and notices that follow from that move.
 `FAIL` rows before and after:
 
@@ -189,7 +211,15 @@ players present from the first tick":
 
 ### Perf baseline
 
-`BLESS=1 cargo test --release -p overrust-compiler --test perf_baseline`: 162 work figures moved, none of the element counts (compiled output is unchanged). 141 went down and 21 up. By program: `checks` 30, `features` 18, `koth` 51, `tour` 15, `verify` 48. The default world now has no players for its first 0.96 s, so player rules, HUDs and effects for `all_players()` start later and do less in the same run; a few figures rise where work that waited for players now lands inside the measured window. A measured change of the default world, not a regression. The full table is the appendix below.
+`BLESS=1 cargo test --release -p overrust-compiler --test perf_baseline`, first at `816ae18`: 162 work figures moved, none of the element counts (compiled output is unchanged). 141 went down and 21 up. By program: `checks` 30, `features` 18, `koth` 51, `tour` 15, `verify` 48. The default world now has no players for its first 0.96 s, so player rules, HUDs and effects for `all_players()` start later and do less in the same run; a few figures rise where work that waited for players now lands inside the measured window. A measured change of the default world, not a regression. The full table is the appendix below.
+
+Re-blessed after the review (`9d0b5b2`, `perf-baseline-r2.diff`): the
+oracle now names the seated players while the others join, so `verify`
+alone moves, 15 figures. `values` rise (full 520.4 to 589.7, skirmish
+261.6 to 268.8) and `actions` by 0.4; `custom_string` (126.8 to 122) and
+`reevaluation` (1365.4 to 1303.1) fall. The same figures failed before
+the merge with `d9ca3d6`, so they are not the timer change. No element
+count moved.
 
 ## Not in this branch
 
@@ -198,26 +228,30 @@ players present from the first tick":
   bites only under this branch's join: as merged it passes
   (`guard-as-merged.txt`); with `if players > 0` in `wait_for_players`
   forced false it fails (`guard-wait-disabled.txt`).
-* `std/tests/timer.ovr` `a_countdown_runs_out` fails here
-  (`seconds_left() == 1`, got 2): the test now starts at 1.024 s, where
-  rounding `end - now` up on the float clock gives 2. A real std bug
-  (a countdown read 2 on many ticks, in game too), fixed by Session 1 on
-  `p2/timer-round`, which merges before this branch.
+* The std timer fix (Session 1, `p2/timer-round`, merged here at
+  `d9ca3d6`). Before it, `std/tests/timer.ovr` `a_countdown_runs_out`
+  failed under this branch's join (`seconds_left() == 1`, got 2). On the
+  merged branch all five timer tests pass, `a_countdown_runs_out`
+  included (3.17 s).
 * Moving profile-guided choices to the measured join: its own branch
   later. It must show that the moved hoists are no worse in measured work
   under the new join.
 
 ## Regressions
 
-None found. On the branch merged with `12a884a`:
-`cargo test --workspace` passes all 94 test binaries except
-`std_library`, whose one failure is `std/tests/timer.ovr`
-`a_countdown_runs_out` (above; fixed on `p2/timer-round`, merged before
-this branch). `cargo fmt --check` and `cargo clippy --workspace
---all-targets -D warnings` pass, and so does `perf_baseline` against the
-re-blessed baseline (`evidence/join-delay-2026-12-07/workspace.log`).
+None found. On the branch merged with `d9ca3d6`, at `9d0b5b2`:
+`cargo fmt --check` and `cargo clippy --workspace --all-targets -D
+warnings` pass, and `cargo test --workspace` passes every test binary,
+`std_library` (with `std/tests/timer.ovr` `a_countdown_runs_out`) and
+`perf_baseline` against the re-blessed baseline included
+(`evidence/join-delay-2026-12-07/workspace-r3.log`). Before the merge,
+on `12a884a`, the one failure was that timer test
+(`workspace.log`).
 
 ## Appendix: perf baseline, before and after
+
+The first bless at `816ae18`. The 15 `verify` figures that moved again
+in `9d0b5b2` are in `perf-baseline-r2.diff` and the paragraph above.
 
 | Figure | Before (816ae18) | After |
 |---|---|---|

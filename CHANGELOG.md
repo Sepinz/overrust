@@ -65,7 +65,8 @@ version may change the language.
   and the bot's `Player Left Match` (`sched.join-slot-left`) are unknown.
   The decision aids (profile-guided compile, `overrust cost`,
   `overrust compare`, `overrust analyze --simulate`) still simulate the
-  same-tick join, so their output does not change; simulate, test and
+  same-tick join, so their figures, findings and verdicts do not change
+  (only the reliance summary lists `sched.join-tick` as assumed); simulate, test and
   measure outputs do, and seven of the compiler's behaviour programs
   (`checks`, `option`, `option_match`, `option_try`, `eval_order`,
   `structs`, `subroutines`) report
