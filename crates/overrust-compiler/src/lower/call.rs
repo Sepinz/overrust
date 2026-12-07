@@ -941,27 +941,6 @@ impl<'a> Lowerer<'a> {
             .with_help("take the player out first with `if let Some(x) = ...` and pass `x`");
             return;
         }
-        // A constant-only enum (`HudLocation::Left`) has no value in the
-        // game: a slot that takes a value cannot hold one, and the text
-        // written for it would not read back.
-        if let Base::Literal(lit) = actual.base
-            && actual.depth == 0
-            && lit != self.sp.localized_string.0
-            && !matches!(expected.base, Base::Literal(_))
-        {
-            let p = &f.params[idx];
-            let as_ = self.ty_str(actual);
-            self.err(
-                "E0451",
-                format!(
-                    "argument `{}` of `{}` takes a value; a `{as_}` constant is not one",
-                    p.name, f.ident
-                ),
-                span,
-            )
-            .with_note("the game has no value of this type: it is written only where an action or value asks for it by name");
-            return;
-        }
         // The Workshop uses a player's position wherever a vector is
         // expected (its own defaults put `Event Player` in vector slots).
         if expected.accepts(actual) || (expected == Type::VECTOR && actual == Type::PLAYER) {
