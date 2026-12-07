@@ -52,6 +52,7 @@ version may change the language.
   second too many: the clock is a float, so a countdown started for 1
   second could read a hair over 1 and round up to 2. A thousandth of a
   second is now dropped before rounding up.
+  ([details](docs/qualification/phase2-timer-round.md))
 * A `#[test]` waits until its `players` have joined (at most 5 seconds),
   then one tick, before it starts. It waited one tick only, which the
   game showed is too early: players join about a second after the
