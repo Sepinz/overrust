@@ -55,7 +55,10 @@ version may change the language.
   the same tick right after the pass; whether the game seats them in that
   tick or the next is not measured, and `--fidelity strict` checks a test
   that may depend on it under the other choice (`sched.join-tick`, which
-  replaces `sched.first-tick-order`). A global rule that acted on players
+  replaces `sched.first-tick-order`). A dummy bot made in that first pass
+  may take a starting player's slot; the player then joins in the first
+  free slot of their team (`sched.join-slot`, not measured). A global
+  rule that acted on players
   without waiting now acts on nobody in its first pass. A `#[test]` now
   starts one tick in (`Wait(0.016, Ignore Condition)` first), once the
   players are there under either choice. Compiled output
