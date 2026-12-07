@@ -1439,12 +1439,13 @@ where
         }
         let h = oracle::finish(h);
         let ret = self.cat.value(v).ret;
-        // Before the players join, the oracle names none of them.
-        let n = if self.unseated == 0 {
-            self.world.len() as u64
+        // Before the players join, the oracle names none of them; while
+        // they are joining, only those seated (the first `seated`).
+        let n = if self.seated >= self.present {
+            self.world.len()
         } else {
-            0
-        };
+            self.seated
+        } as u64;
         let pick_enum = |e: overrust_catalog::EnumId| {
             let k = catalog().enum_(e).variants.len().max(1) as u64;
             Value::Enum(e, (h % k) as u16)

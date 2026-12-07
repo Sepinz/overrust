@@ -21,7 +21,8 @@ use overrust_syntax::{Diagnostics, SourceMap};
 use overrust_workshop::ir::Src;
 use overrust_workshop::sim::fidelity::Reliance;
 use overrust_workshop::sim::{
-    Config, LATE_SAMPLING_TICKS, Outcome, Schedule, Stop, TICK, simulate_until,
+    Config, JOIN_DELAY_MEASURED, Join, LATE_SAMPLING_TICKS, Outcome, Schedule, Stop, TICK,
+    simulate_until,
 };
 use std::fmt::Write;
 
@@ -124,9 +125,10 @@ pub fn run_one(
     let secs = f64::from(cfg.ticks) * TICK;
     let v = verdict(&out, ended, secs, &at);
     let v = match v {
-        // The join tick is not measured, and its detector (`sched.join-tick`)
-        // sees only one way a run can depend on it: with players in the
-        // world, strict always runs the other join tick too.
+        // The join delay varies in game (49 to 84 ticks measured), and its
+        // detector (`sched.join-tick`) sees only one way a run can depend on
+        // it: with players in the world, strict always runs both measured
+        // extremes too.
         Verdict::Passed(_)
             if o.strict && (out.reliance.is_doubtful() || !cfg.players.is_empty()) =>
         {
@@ -178,8 +180,9 @@ pub fn run_one(
 /// The alternative schedules a run's reliance calls for: each with the
 /// ledger entries it settles when the verdict holds under it, and what it
 /// does, for the failure message. With `players` (starting players in the
-/// world) the next join tick is always among them: a run can depend on it
-/// without recording `sched.join-tick`.
+/// world) the joins at the earliest and latest measured delays are always
+/// among them: a run can depend on the delay without recording
+/// `sched.join-tick`.
 fn alternatives(
     r: &Reliance,
     players: bool,
@@ -197,14 +200,26 @@ fn alternatives(
         ));
     }
     if players || relies("sched.join-tick") {
-        out.push((
-            Schedule {
-                join_next_tick: true,
-                ..Schedule::default()
-            },
-            &["sched.join-tick"],
-            "when the players join in the tick after the global rules' first pass",
-        ));
+        let [early, late] = JOIN_DELAY_MEASURED;
+        for (d, what) in [
+            (
+                early,
+                "when the players join at the earliest measured delay (49 ticks after the first pass)",
+            ),
+            (
+                late,
+                "when the players join at the latest measured delay (84 ticks after the first pass)",
+            ),
+        ] {
+            out.push((
+                Schedule {
+                    join: Join::After(d),
+                    ..Schedule::default()
+                },
+                &["sched.join-tick"],
+                what,
+            ));
+        }
     }
     if relies("cond.sampled") || relies("cond.volatile") {
         out.push((

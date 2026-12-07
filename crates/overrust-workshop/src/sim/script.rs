@@ -208,13 +208,20 @@ where
         };
     }
 
-    /// The players present at the start join: from now on rules see them. In
-    /// the test world each fires `Player Joined Match`, delivered this tick.
-    /// Elsewhere the join rules fire once on their own, at their first check
-    /// (`Instance::once`).
-    pub(crate) fn seat(&mut self) {
-        let present = std::mem::take(&mut self.unseated);
-        self.reslot(present);
+    /// The players present at the start up to `upto` join: from now on rules
+    /// see them. In the test world each fires `Player Joined Match`,
+    /// delivered this tick. Elsewhere the join rules fire once on their own,
+    /// at their first check (`Instance::once`).
+    pub(crate) fn seat(&mut self, upto: usize) {
+        let from = self.seated;
+        let upto = upto.min(self.present);
+        if upto <= from {
+            return;
+        }
+        self.seated = upto;
+        for k in from..upto.min(self.world.len()) {
+            self.make_room(k);
+        }
         self.world_changed(super::memo::Fault::Join);
         if let Some(w) = self.watch.as_deref_mut() {
             w.reseat();
@@ -223,34 +230,62 @@ where
             return;
         }
         let at = self.script.queue.len();
-        for k in 0..present.min(self.world.len()) {
+        for k in from..upto.min(self.world.len()) {
             self.fire("player_joined_match", k, None, 0.0);
         }
         let joined = self.script.queue.split_off(at);
         self.script.delivering.extend(joined);
     }
 
-    /// A player not yet seated holds no slot, so a dummy bot made in the
-    /// global rules' first pass may take theirs. Such a player joins in the
-    /// first free slot of their team (where the game seats them is not
-    /// measured: `sched.join-slot`).
-    fn reslot(&mut self, present: usize) {
-        for k in 0..present.min(self.world.len()) {
-            let (team, slot) = (self.world[k].team, self.world[k].slot);
-            let held = |s: &Self, n: u8| {
-                (present..s.world.len()).any(|j| {
-                    let p = &s.world[j];
-                    p.team == team && p.slot == n && !s.is_gone(j)
-                }) || (0..k).any(|j| s.world[j].team == team && s.world[j].slot == n)
-            };
-            if !held(self, slot) {
-                continue;
-            }
-            if let Some(free) = (0..=MAX_SLOT).find(|&n| !held(self, n)) {
-                self.world[k].slot = free;
-            }
-            self.rely(super::fidelity::JOIN_SLOT.dep());
+    /// A player not yet seated holds no slot, so a dummy bot made before
+    /// they join may take theirs. The game removes that bot when the player
+    /// joins, and the player takes their slot; bots in other slots stay.
+    /// Measured for the host in Team 1 (`sched.join-slot`:
+    /// `evidence/join-tick-2026-12-07`, S); any other player's slot follows
+    /// it unmeasured (`sched.join-slot-other`), and so does the `Player Left
+    /// Match` the bot fires, where a rule handles it (`sched.join-slot-left`).
+    fn make_room(&mut self, k: usize) {
+        use super::fidelity::{JOIN_SLOT, JOIN_SLOT_LEFT, JOIN_SLOT_OTHER};
+        let (team, slot) = (self.world[k].team, self.world[k].slot);
+        let taken: Vec<usize> = (self.present..self.world.len())
+            .filter(|&j| {
+                let p = &self.world[j];
+                p.team == team && p.slot == slot && !self.is_gone(j)
+            })
+            .collect();
+        if taken.is_empty() {
+            return;
         }
+        // The starting players are the first in the world: the host is 0.
+        let rule = if k == 0 && team == 1 {
+            JOIN_SLOT
+        } else {
+            JOIN_SLOT_OTHER
+        };
+        let left = self.script.on && self.handles("player_left_match");
+        for j in taken {
+            self.leave(j);
+            self.rely(rule.dep());
+            if left {
+                self.rely(JOIN_SLOT_LEFT.dep());
+            }
+        }
+    }
+
+    /// Whether a compiled rule of the program runs on player event `event`.
+    fn handles(&self, event: &str) -> bool {
+        let Some(event) = self.cat.event_by_ident(event) else {
+            return false;
+        };
+        self.prog.rules.iter().enumerate().any(|(i, r)| {
+            self.rule_code[i].is_some()
+                && matches!(&r.event, crate::ir::EventHeader::Player { event: e, .. } if *e == event)
+        })
+    }
+
+    /// Player `k`, present at the start, has not joined yet.
+    pub(crate) fn unseated(&self, k: usize) -> bool {
+        (self.seated..self.present).contains(&k)
     }
 
     /// Sets up the bot world: the configured players are present and
@@ -270,7 +305,7 @@ where
     /// Player `k` is not in the match for the rules: not yet seated, or
     /// left.
     pub(crate) fn is_gone(&self, k: usize) -> bool {
-        k < self.unseated || self.has_left(k)
+        self.unseated(k) || self.has_left(k)
     }
 
     /// Player `k` has left the match (a player not yet seated has not).

@@ -34,7 +34,7 @@ pub(super) fn check(cx: &Ctx<'_>, s: Simulate, out: &mut Vec<Finding>) {
     let names = heavy_names();
     for sc in s.scenarios.list() {
         let mut heavy = Heavy::new(&names);
-        let (o, _) = observe(cx.p, &sc.config(s.ticks), None, &mut heavy);
+        let (o, _) = observe(cx.p, &sc.config_for_decisions(s.ticks), None, &mut heavy);
         let mut here = Vec::new();
         stops(cx, sc, &o, &mut here);
         // A tick that hit the action limit is W0650's: its count of heavy

@@ -1109,9 +1109,11 @@ rule \"Players\" on each_player(team: All, player: All) {
 #[test]
 fn saved_struct_fields_and_player_stacks_show_in_outer_frames() {
     for optimize in [false, true] {
+        // Semantics test, not join timing: the players join 0.96 s in, so
+        // the run is long enough for the Players rule's wait after that.
         let target = Target {
             optimize,
-            seconds: Some(1.0),
+            seconds: Some(2.0),
             ..Default::default()
         };
         // Both base cases: `return zero;` of walk (line 15) and of psum

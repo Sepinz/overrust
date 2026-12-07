@@ -42,7 +42,7 @@ fn globals(o: &Outcome) -> Vec<String> {
 
 /// Runs `actions` once in a global rule; the globals a to f after it.
 fn run(actions: &str, ticks: u32) -> Vec<String> {
-    run_with(actions, ticks, Config::default().players)
+    run_with(actions, ticks, Config::from_start().players)
 }
 
 /// As [`run`], with these players.
@@ -52,7 +52,7 @@ fn run_with(actions: &str, ticks: u32, players: Vec<SimPlayer>) -> Vec<String> {
         &Config {
             ticks,
             players,
-            ..Config::default()
+            ..Config::from_start()
         },
     );
     globals(&o)
@@ -177,7 +177,7 @@ fn read(sim: &mut Sim<'_, false>, probes: &[Probe]) -> Vec<String> {
 /// The worlds the probes run in: the default, the scripted world (heroes,
 /// teams, bots), and the world with bots only.
 fn worlds() -> [(&'static str, Config); 3] {
-    let base = Config::default();
+    let base = Config::from_start();
     [
         ("default", base.clone()),
         (
@@ -524,7 +524,7 @@ fn every_action_moves_only_what_the_audit_says_in_every_world() {
 fn a_death_counts_for_the_victim_and_the_killer_only() {
     let c = catalog();
     let p = program("Wait(1, Ignore Condition);");
-    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let mut sim = Sim::<false>::new(&p, &Config::from_start());
     let probes = probes(&sim);
     let before = read(&mut sim, &probes);
     sim.held.died(1, Some(2));
@@ -562,7 +562,7 @@ fn a_death_counts_for_the_victim_and_the_killer_only() {
 fn a_maximum_set_for_one_hero_does_not_carry_to_another() {
     let c = catalog();
     let p = program("Wait(1, Ignore Condition);");
-    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let mut sim = Sim::<false>::new(&p, &Config::from_start());
     let max_ammo = c.must_value("max_ammo");
     let args = [Value::Player(0), Value::num(0.0)];
     let first = sim.world[0].hero;
@@ -585,7 +585,7 @@ fn a_maximum_set_for_one_hero_does_not_carry_to_another() {
 fn a_set_variant_leaves_the_other_variants() {
     let c = catalog();
     let p = program("Wait(1, Ignore Condition);");
-    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let mut sim = Sim::<false>::new(&p, &Config::from_start());
     let (max_ammo, status) = (c.must_value("max_ammo"), c.must_value("has_status"));
     let st = c.value(status).params[1].ty;
     let BaseTy::Literal(e) = st.base else {
@@ -639,7 +639,7 @@ fn a_set_variant_leaves_the_other_variants() {
 fn a_status_ends_with_its_duration() {
     let c = catalog();
     let p = program("Wait(1, Ignore Condition);");
-    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let mut sim = Sim::<false>::new(&p, &Config::from_start());
     let status = c.must_value("has_status");
     let BaseTy::Literal(e) = c.value(status).params[1].ty.base else {
         panic!()
@@ -839,7 +839,7 @@ fn not_followed_actions_are_recorded_as_ignored() {
         &p,
         &Config {
             ticks: 10,
-            ..Config::default()
+            ..Config::from_start()
         },
     );
     assert_eq!(&globals(&o)[..2], ["False", "True"]);
@@ -871,7 +871,7 @@ fn a_static_value_holds_for_the_run() {
 #[test]
 fn a_per_player_value_is_drawn_for_the_hero_played() {
     let read = format!("Global.a = Max Ammo({}, 0);", player(0));
-    let mut players = Config::default().players;
+    let mut players = Config::from_start().players;
     let first = run_with(&read, 10, players.clone())[0].clone();
     assert_eq!(run_with(&read, 10, players.clone())[0], first);
     let others: Vec<String> = (10..20)
@@ -949,7 +949,7 @@ fn the_match_holds_until_an_action_changes_it() {
     assert_eq!(g[1], "True");
     let c = catalog();
     let p = program("Wait(1, Ignore Condition);");
-    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let mut sim = Sim::<false>::new(&p, &Config::from_start());
     let round = c.must_value("match_round");
     let first = sim.oracle_typed(round, &[], None).to_string();
     for tick in [311, 312, 5_000, 100_000] {
@@ -1000,7 +1000,7 @@ fn a_team_move_draws_the_flags_again_and_carriers_stay_apart() {
             &Config {
                 seed,
                 scripted: true,
-                ..Config::default()
+                ..Config::from_start()
             },
         );
         let te = sim.sp.team_enum;
@@ -1059,7 +1059,7 @@ fn hero_counts_are_shares_of_the_players() {
             &p,
             &Config {
                 seed,
-                ..Config::default()
+                ..Config::from_start()
             },
         );
         let he = sim.sp.hero_enum;
@@ -1170,7 +1170,7 @@ fn a_condition_on_a_per_player_value_is_checked_again_after_an_action() {
     let p = parse(src);
     let cfg = Config {
         ticks: 200,
-        ..Config::default()
+        ..Config::from_start()
     };
     for o in [simulate(&p, &cfg), simulate_on_change(&p, &cfg)] {
         let b = o
@@ -1192,7 +1192,7 @@ fn run_scripted(actions: &str, ticks: u32) -> Outcome {
         &Config {
             ticks,
             scripted: true,
-            ..Config::default()
+            ..Config::from_start()
         },
     )
 }
@@ -1237,7 +1237,7 @@ fn values_drawn_together_agree() {
     let p = program("Wait(1, Ignore Condition);");
     let v = |i: &str| c.must_value(i);
     let echo = c
-        .enum_(Sim::<false>::new(&p, &Config::default()).sp.hero_enum)
+        .enum_(Sim::<false>::new(&p, &Config::from_start()).sp.hero_enum)
         .variants
         .iter()
         .position(|x| x.ident == "Echo")
@@ -1247,7 +1247,7 @@ fn values_drawn_together_agree() {
             &p,
             &Config {
                 seed,
-                ..Config::default()
+                ..Config::from_start()
             },
         );
         sim.world[1].hero = echo;
@@ -1311,7 +1311,7 @@ fn values_drawn_together_agree() {
 fn counts_hold_across_slow_draws() {
     let c = catalog();
     let p = program("Wait(1, Ignore Condition);");
-    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let mut sim = Sim::<false>::new(&p, &Config::from_start());
     let ids = [
         "number_of_deaths",
         "number_of_eliminations",
@@ -1338,7 +1338,7 @@ fn damage_draws_statistics_and_nothing_else() {
         &p,
         &Config {
             scripted: true,
-            ..Config::default()
+            ..Config::from_start()
         },
     );
     let probes = probes(&sim);
@@ -1382,12 +1382,12 @@ fn allowed_heroes_without_the_hero_played_are_recorded() {
     let p0 = player(0);
     let o = simulate(
         &program(&format!("Set Player Allowed Heroes({p0}, Hero(Zenyatta));")),
-        &Config::default(),
+        &Config::from_start(),
     );
     assert!(ignored(&o, "set_player_allowed_heroes"), "{:?}", o.reliance);
     let o = simulate(
         &program(&format!("Set Player Allowed Heroes({p0}, All Heroes);")),
-        &Config::default(),
+        &Config::from_start(),
     );
     assert!(
         !ignored(&o, "set_player_allowed_heroes"),
@@ -1443,7 +1443,7 @@ fn counting_modes_agree_on_held_values() {
     ));
     let cfg = Config {
         ticks: 300,
-        ..Config::default()
+        ..Config::from_start()
     };
     let all = |o: &Outcome| {
         let mut g = globals(o);
@@ -1501,7 +1501,7 @@ fn a_bots_death_is_counted() {
         &Config {
             ticks: 10,
             scripted: true,
-            ..Config::default()
+            ..Config::from_start()
         },
     );
     let g = globals(&o);
@@ -1537,7 +1537,7 @@ fn stopping_a_forced_hero_is_recorded() {
 fn an_untracked_entity_does_not_flip() {
     let c = catalog();
     let p = program("Wait(1, Ignore Condition);");
-    let mut sim = Sim::<false>::new(&p, &Config::default());
+    let mut sim = Sim::<false>::new(&p, &Config::from_start());
     let exists = c.must_value("entity_exists");
     for e in 0..32u64 {
         let args = [Value::Opaque(0x7a00_0000 + e)];
@@ -1570,7 +1570,7 @@ fn a_bot_joining_leaves_the_flag_carrier() {
                 ticks: 5,
                 seed,
                 scripted: true,
-                ..Config::default()
+                ..Config::from_start()
             },
         );
         let g = globals(&o);

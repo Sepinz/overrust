@@ -48,11 +48,38 @@ version may change the language.
 
 ### Fixed
 
+* The starting players join as measured in game
+  (`evidence/join-tick-2026-12-07`): the host 60 ticks (0.96 s) after the
+  global rules' first pass, each further player one tick after the one
+  before. Before, they joined in that pass's tick (or, as an option, the
+  next), which the game never does: there the host joined 49 to 84 ticks
+  after it, varying from run to run. Both old timings stay as explicit
+  options (`Join::SameTick`, `Join::NextTick`); `sched.join-tick` is now
+  assumed, and `--fidelity strict` runs a test with players again with
+  the host joining at the earliest and the latest delay measured (49 and
+  84 ticks). A dummy bot made before the players join in a starting
+  player's slot now leaves the match when that player joins, and the
+  player takes the slot; before, the player went to the first free slot
+  of their team. That is measured for the host in Team 1
+  (`sched.join-slot`); another player's slot (`sched.join-slot-other`)
+  and the bot's `Player Left Match` (`sched.join-slot-left`) are unknown.
+  The decision aids (profile-guided compile, `overrust cost`,
+  `overrust compare`, `overrust analyze --simulate`) still simulate the
+  same-tick join, so their figures, findings and verdicts do not change
+  (only the reliance summary lists `sched.join-tick` as assumed); simulate, test and
+  measure outputs do, and seven of the compiler's behaviour programs
+  (`checks`, `option`, `option_match`, `option_try`, `eval_order`,
+  `structs`, `subroutines`) report
+  failures under plain `overrust simulate`, as they would in the game,
+  because they act on players in the first second
+  ([details](docs/qualification/phase2-join-delay.md)).
+
 * `std::timer::Countdown::seconds_left()` and `show()` could read one
   second too many: the clock is a float, so a countdown started for 1
   second could read a hair over 1 and round up to 2. A thousandth of a
   second is now dropped before rounding up.
   ([details](docs/qualification/phase2-timer-round.md))
+
 * A `#[test]` waits until its `players` have joined (at most 5 seconds),
   then one tick, before it starts. It waited one tick only, which the
   game showed is too early: players join about a second after the

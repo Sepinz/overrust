@@ -20,7 +20,7 @@ fn recorded(ticks: u32) -> Config {
         ticks,
         bots: true,
         series: Some(Vec::new()),
-        ..Config::default()
+        ..Config::from_start()
     }
 }
 
@@ -34,10 +34,12 @@ fn total(o: &Outcome) -> proposed::Proposed {
         })
 }
 
+// Slots no starting player holds: a bot made in the first pass in a
+// player's slot gives way when the player joins.
 const MAKE_TWO: &str = r#"rule("make") { event { Ongoing - Global; } actions {
-        Create Dummy Bot(Hero(Ana), Team 2, -1, Vector(0, 0, 0), Vector(0, 0, 1));
+        Create Dummy Bot(Hero(Ana), Team 2, 4, Vector(0, 0, 0), Vector(0, 0, 1));
         Modify Global Variable(bots, Append To Array, Last Created Entity);
-        Create Dummy Bot(Hero(Ana), Team 2, -1, Vector(0, 0, 0), Vector(0, 0, 1));
+        Create Dummy Bot(Hero(Ana), Team 2, 5, Vector(0, 0, 0), Vector(0, 0, 1));
         Modify Global Variable(bots, Append To Array, Last Created Entity);
     } }"#;
 

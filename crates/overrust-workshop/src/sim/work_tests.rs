@@ -15,7 +15,7 @@ fn run(src: &str, ticks: u32) -> Outcome {
     let cfg = Config {
         ticks,
         event_period: 0,
-        ..Config::default()
+        ..Config::from_start()
     };
     simulate(&parse(src), &cfg)
 }
@@ -127,7 +127,7 @@ rule("set p of player 0") {{ event {{ Ongoing - Global; }} actions {{
     let cfg = Config {
         ticks,
         event_period: 0,
-        ..Config::default()
+        ..Config::from_start()
     };
     let o = simulate_on_change(&p, &cfg);
     assert_eq!(simulate(&p, &cfg).cost.on_change, None);
@@ -186,7 +186,7 @@ rule("event-driven") {{ event {{ Ongoing - Global; }} conditions {{ Number Of Li
         ticks: 400,
         event_period: 0,
         death_period: 50,
-        ..Config::default()
+        ..Config::from_start()
     };
     let o = simulate_on_change(&p, &cfg);
     let w = o.rules[0];
@@ -209,12 +209,12 @@ rule("r") {{ event {{ Ongoing - Each Player; All; All; }} conditions {{ Event Pl
     );
     let p = parse(&src);
     for cfg in [
-        Config::default(),
+        Config::from_start(),
         Config {
             scripted: true,
             event_period: 20,
             death_period: 60,
-            ..Config::default()
+            ..Config::from_start()
         },
     ] {
         let a = simulate_on_change(&p, &cfg);

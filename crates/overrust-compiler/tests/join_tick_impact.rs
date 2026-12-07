@@ -1,8 +1,8 @@
 //! Which programs' outcomes depend on the tick the players join in
-//! (`sched.join-tick`): the game ran the global rules' first pass with no
-//! player present (`s1-init-order`, 2026-12-07), but whether the players
-//! then joined in that tick or the next is not measured. Ignored: it is a
-//! measurement, run by hand.
+//! (`sched.join-tick`): the game runs the global rules' first pass with no
+//! player present (`s1-init-order`), and the players join 49 to 84 ticks
+//! later, a different tick each run (`evidence/join-tick-2026-12-07`).
+//! Ignored: it is a measurement, run by hand.
 //!
 //! ```text
 //! OVERRUST_CORPUS=C:/Projects/OverRust/bench/out/opy_diff \
@@ -12,8 +12,8 @@
 //!
 //! Programs: as `onchange_impact.rs`. Each runs in the four worlds of
 //! `sim::scenario::SCENARIOS` for `TICKS` ticks, once with the players
-//! joining in the first tick (the simulator's choice) and once in the
-//! second (`Schedule::join_next_tick`). Per program and world, a TSV row:
+//! joining at the simulator's delay (`Join::After(JOIN_DELAY_TICKS)`) and
+//! once a tick later. Per program and world, a TSV row:
 //!
 //! * `same`: nothing differs;
 //! * `shifted`: the same actions with the same arguments, in the same
@@ -28,7 +28,7 @@ use overrust_syntax::Diagnostics;
 use overrust_workshop::ir::Program;
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::scenario::SCENARIOS;
-use overrust_workshop::sim::{Config, Outcome, Schedule, simulate};
+use overrust_workshop::sim::{Config, JOIN_DELAY_TICKS, Join, Outcome, Schedule, simulate};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -122,7 +122,7 @@ fn which_outcomes_depend_on_the_join_tick() {
             let cfg = sc.config(TICKS);
             let next = Config {
                 schedule: Schedule {
-                    join_next_tick: true,
+                    join: Join::After(JOIN_DELAY_TICKS + 1),
                     ..cfg.schedule
                 },
                 ..cfg.clone()

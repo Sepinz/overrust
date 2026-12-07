@@ -136,7 +136,7 @@ pub fn report(
         .list()
         .into_iter()
         .map(|scenario| {
-            let (outcome, profile) = profile_on_change(&p, &scenario.config(ticks));
+            let (outcome, profile) = profile_on_change(&p, &scenario.config_for_decisions(ticks));
             let seconds = profile.seconds;
             Run {
                 scenario,

@@ -181,6 +181,27 @@ impl Scenario {
             ..Config::default()
         }
     }
+
+    /// The world of this scenario for the simulator's decision aids:
+    /// profile-guided compile, `overrust cost`, `overrust compare` and
+    /// `--analyze`. They judge steady-state behaviour, so the players are
+    /// present from the first tick (`Join::SameTick`); `simulate`, `test`
+    /// and the debugger get the measured join delay ([`Scenario::config`]).
+    ///
+    /// The pin stays until a reviewed change moves these aids to the
+    /// measured join (2026-12-07, `p2s/join-delay`): unpinned, 24 of the
+    /// 435 compile inputs at `816ae18` compiled differently by default and
+    /// 19 with `--goal speed`.
+    pub fn config_for_decisions(&self, ticks: u32) -> Config {
+        let base = self.config(ticks);
+        Config {
+            schedule: super::Schedule {
+                join: super::Join::SameTick,
+                ..base.schedule
+            },
+            ..base
+        }
+    }
 }
 
 #[cfg(test)]

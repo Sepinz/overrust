@@ -20,7 +20,7 @@ fn cfg(ticks: u32) -> Config {
         event_period: 0,
         rare_event_period: 0,
         death_period: 0,
-        ..Config::default()
+        ..Config::from_start()
     }
 }
 

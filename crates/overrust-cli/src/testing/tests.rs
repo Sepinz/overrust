@@ -45,7 +45,7 @@ fn passes_fails_and_names_the_failing_line() {
     let (r, ok) = report(GAME, None);
     assert!(!ok, "{r}");
     assert!(r.starts_with("running 3 tests\n"), "{r}");
-    assert!(r.contains("test adds ... ok (0.1"), "{r}");
+    assert!(r.contains("test adds ... ok (1.15 s)"), "{r}");
     assert!(
         r.contains("test wrong ... FAILED\n    t.ovr:13: one is not two\n"),
         "{r}"
@@ -62,9 +62,9 @@ fn a_failure_shows_the_last_actions_on_the_game() {
     let src = "#[test]\nfn t() {\n    small_message(all_players(), \"hello\");\n    wait(0.5);\n    assert(false, \"no\");\n}\n";
     let (r, _) = report(src, None);
     assert!(r.contains("last actions on the game:"), "{r}");
-    // Two ticks in: the players join in the tick after the first pass,
-    // and the test waits one more tick for their join rules.
-    assert!(r.contains("0.03 s  Small Message("), "{r}");
+    // The test starts once its four players have joined (the host 0.96 s
+    // in, the others one tick apart), and one tick after.
+    assert!(r.contains("1.02 s  Small Message("), "{r}");
     assert!(r.contains("[t.ovr:3]"), "{r}");
     // The test's own Inspector logs are not listed.
     assert!(!r.contains("Log To Inspector"), "{r}");
@@ -375,7 +375,7 @@ fn json_lines_report_each_test_and_the_totals() {
     assert_eq!(lines.len(), 4, "{j}");
     assert!(
         lines[0].starts_with(
-            "{\"type\":\"test\",\"name\":\"adds\",\"result\":\"passed\",\"seconds\":0.1"
+            "{\"type\":\"test\",\"name\":\"adds\",\"result\":\"passed\",\"seconds\":1.152"
         ),
         "{j}"
     );
@@ -499,16 +499,16 @@ fn a_test_says_what_it_rests_on() {
     let (h, j, ok) = results(NEAR, RUN);
     assert!(ok, "{h}");
     assert!(
-        h.contains("test differs ... ok (0.05 s)\n    rests on 1 unknown (num.eq-tolerance)\n"),
+        h.contains("test differs ... ok (1.04 s)\n    rests on 1 unknown (num.eq-tolerance)\n"),
         "{h}"
     );
-    assert!(!h.contains("test plain ... ok (0.05 s)\n    rests"), "{h}");
+    assert!(!h.contains("test plain ... ok (1.04 s)\n    rests"), "{h}");
     assert!(
         h.contains("1 test relies on behaviour the simulator does not know"),
         "{h}"
     );
     assert!(
-        j.contains("\"assumptions\":[{\"id\":\"num.eq-tolerance\",\"evidence\":\"unknown\",\"count\":1,\"first_tick\":2,"),
+        j.contains("\"assumptions\":[{\"id\":\"num.eq-tolerance\",\"evidence\":\"unknown\",\"count\":1,\"first_tick\":64,"),
         "{j}"
     );
     assert_eq!(j.matches("\"assumptions\"").count(), 1, "{j}");
@@ -574,33 +574,48 @@ fn strict_passes_a_test_that_holds_in_either_rule_order() {
     assert!(json.contains("sched.order-mixed"), "{json}");
 }
 
-/// The host's join rule stamps the time; the test reads it a second later,
-/// long after the join window `sched.join-tick` watches.
+/// Each player's join rule stamps the time (the last of the four joins at
+/// 1.008 s by default, 0.832 s at the earliest measured delay, 1.392 s at
+/// the latest); the test reads it after, long after the join window
+/// `sched.join-tick` watches.
 const STAMP: &str = "global joined_at: Number = -1;\n\
     rule \"stamp\" on joined { joined_at = total_time_elapsed(); }\n";
 
 #[test]
-fn strict_fails_a_test_that_needs_the_players_in_the_first_tick() {
+fn strict_fails_a_test_that_needs_the_players_early() {
     let src =
-        format!("{STAMP}#[test]\nfn first() {{\n    wait(1);\n    assert_eq(joined_at, 0);\n}}\n");
+        format!("{STAMP}#[test]\nfn first() {{\n    wait(1);\n    assert(joined_at < 1.01);\n}}\n");
     passes(&src);
     // The detector does not see it...
     let (_, json, _) = results(&src, RUN);
     assert!(!json.contains("sched.join-tick"), "{json}");
-    // ...strict runs the next join tick anyway.
+    // ...strict runs the measured extremes anyway, and names the one
+    // that fails.
     let (r, ok) = strict(&src);
     assert!(!ok, "{r}");
     assert!(
-        r.contains("fails when the players join in the tick after the global rules' first pass"),
+        r.contains("fails when the players join at the latest measured delay (84 ticks"),
+        "{r}"
+    );
+}
+
+#[test]
+fn strict_fails_a_test_that_needs_the_players_late() {
+    let src =
+        format!("{STAMP}#[test]\nfn late() {{\n    wait(1);\n    assert(joined_at > 0.9);\n}}\n");
+    passes(&src);
+    let (r, ok) = strict(&src);
+    assert!(!ok, "{r}");
+    assert!(
+        r.contains("fails when the players join at the earliest measured delay (49 ticks"),
         "{r}"
     );
 }
 
 #[test]
 fn strict_passes_a_test_that_holds_at_either_join_tick() {
-    let src = format!(
-        "{STAMP}#[test]\nfn either() {{\n    wait(1);\n    assert(joined_at < 0.05);\n}}\n"
-    );
+    let src =
+        format!("{STAMP}#[test]\nfn either() {{\n    wait(1);\n    assert(joined_at < 1.5);\n}}\n");
     let (r, ok) = strict(&src);
     assert!(ok, "{r}");
 }

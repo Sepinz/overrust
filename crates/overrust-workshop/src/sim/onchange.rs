@@ -347,11 +347,17 @@ impl Watch {
     }
 
     /// Notes the world's event-driven state; stamps a change.
-    fn see_events(&mut self, world: &[SimPlayer], gone: &[bool], bot: &[bool], unseated: usize) {
+    fn see_events(
+        &mut self,
+        world: &[SimPlayer],
+        gone: &[bool],
+        bot: &[bool],
+        unseated: std::ops::Range<usize>,
+    ) {
         let state = world.iter().enumerate().map(|(k, p)| {
             let flag = |v: &[bool]| u64::from(v.get(k).copied().unwrap_or(false));
             u64::from(p.alive)
-                | (flag(gone) | u64::from(k < unseated)) << 1
+                | (flag(gone) | u64::from(unseated.contains(&k))) << 1
                 | flag(bot) << 2
                 | u64::from(p.team) << 8
                 | u64::from(p.slot) << 16
@@ -410,7 +416,7 @@ impl Watch {
         &mut self,
         rule: usize,
         ev: Option<u8>,
-        world: (&[SimPlayer], &[bool], &[bool], usize),
+        world: (&[SimPlayer], &[bool], &[bool], std::ops::Range<usize>),
         when: (u32, u64),
         values: u64,
     ) -> (bool, bool) {
@@ -432,7 +438,7 @@ impl Watch {
         &mut self,
         rule: usize,
         ev: Option<u8>,
-        (world, gone, bot, unseated): (&[SimPlayer], &[bool], &[bool], usize),
+        (world, gone, bot, unseated): (&[SimPlayer], &[bool], &[bool], std::ops::Range<usize>),
         when: (u32, u64),
     ) -> (bool, bool) {
         let Some(d) = self.deps.get(rule) else {

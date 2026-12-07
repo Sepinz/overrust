@@ -31,7 +31,7 @@ fn three_eliminations_end_a_round() {
 ```text
 $ overrust test main.ovr
 running 1 test
-test three_eliminations_end_a_round ... ok (0.38 s)
+test three_eliminations_end_a_round ... ok (1.34 s)
 
 test result: ok. 1 passed; 0 failed
 ```
@@ -44,10 +44,10 @@ source line. With `>= 4` in the rule:
 test three_eliminations_end_a_round ... FAILED
     main.ovr:20: three eliminations end a round (0 != 1)
     last actions on the game:
-       0.05 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
-       0.14 s  Resurrect(Player 1)  [main.ovr:17]
-       0.14 s  Kill(Player 1, Player 0)  [main.ovr:15]
-       0.16 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
+       1.01 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
+       1.10 s  Resurrect(Player 1)  [main.ovr:17]
+       1.10 s  Kill(Player 1, Player 0)  [main.ovr:15]
+       1.12 s  Modify Player Score(Player 0, 1)  [main.ovr:4]
        ...
 ```
 
@@ -110,13 +110,22 @@ every run and sees exactly what its own actions cause:
   take damage, die or score on their own (unless `events:` is set).
 * The global rules' first pass runs before anyone is present: there it
   sees no player, no host and a player count of 0 (measured in game,
-  `s1-init-order`, 2026-12-07). Then every player present at the start
-  joins, in the same tick, and fires `Player Joined Match`; only a real
-  join fires it (not the random events of `events:`). Whether the game
-  seats them in that tick or the next is not measured: `--fidelity
-  strict` runs every test with players under the other choice too
-  (`sched.join-tick`). A dummy bot is present as soon as it is made. A
-  player's
+  `s1-init-order`, 2026-12-07). The players present at the start join
+  later: the host 60 ticks (0.96 s) after that pass, each further player
+  one tick after the one before, each firing `Player Joined Match`; only
+  a real join fires it (not the random events of `events:`). In the game
+  the host joined 49 to 84 ticks after the pass, varying from run to run
+  (`evidence/join-tick-2026-12-07`), so the 60 is a stand-in
+  (`sched.join-tick`): `--fidelity strict` runs every test with players
+  again with the host joining 49 and 84 ticks after the pass, the
+  earliest and latest measured. The spread is not modelled either: in the
+  game lobby AI joined over the 21 to 26 ticks after the host, here one
+  tick apart. A dummy bot is present as soon as it is made; one made in
+  a starting player's slot before that player joins leaves the match when
+  they join, and the player takes the slot. That is measured for the host
+  in Team 1 (`sched.join-slot`); for another player's slot or a Team 2
+  slot it is unknown (`sched.join-slot-other`), and so is the `Player
+  Left Match` the bot fires (`sched.join-slot-left`). A player's
   `Player Joined Match` rules run before its `Ongoing - Each Player`
   rules, wherever they are in the list, at the start and for a dummy bot
   (measured in game, row 2j D4 and D9, 2026-12-07).
@@ -200,14 +209,15 @@ it relied on their order (`sched.order-mixed`), conditions that read
 sampled values re-checked only every 4 ticks when it relied on when
 they see a change (`cond.sampled`, `cond.volatile`; the game saw about a
 quarter of the rises of `Position Of`). A test with players in its world
-is always run again with them joining in the tick after the global
-rules' first pass, whether or not it recorded `sched.join-tick`: that
-reliance catches only a variable shared across the join window, while a
-run can depend on the join tick in other ways (a time stamped by a join
-rule, a player's timers against a global rule's). A verdict that changes
-fails the test with the alternative named; a verdict that holds settles
-that reliance. So strict takes about twice as long for a test with
-players, even when nothing in it depends on the join tick.
+is always run again twice, with the host joining at the earliest and at
+the latest delay measured in game (49 and 84 ticks after the first
+pass), whether or not it recorded `sched.join-tick`: that reliance
+catches only a variable shared across the join window, while a run can
+depend on the join tick in other ways (a time stamped by a join rule, a
+player's timers against a global rule's). A verdict that changes fails
+the test with the alternative named (which delay); a verdict that holds
+settles that reliance. So strict takes about three times as long for a
+test with players, even when nothing in it depends on the join tick.
 
 ### What the game has confirmed
 
@@ -267,8 +277,9 @@ The test first waits until its `players` have joined, then one tick
 more, so their own join rules have run. The global rules' first pass
 runs before any player is present, and the players join about a second
 later, over several ticks (both verified in game, 2026-12-07). The test
-world seats them right after the first pass, so there the test starts
-two ticks in. The wait gives up
+world seats the host 60 ticks (0.96 s) after the first pass and each
+further player one tick later, so with the default four players a test
+starts 64 ticks (1.02 s) in. The wait gives up
 after 5 seconds, so a build pasted into a lobby with fewer players still
 runs its test. A test with `players: 0` waits the one tick only.
 
@@ -302,8 +313,8 @@ The build options of `compile` apply to every test.
 `--message-format json` prints one line per test and a summary line:
 
 ```json
-{"type":"test","name":"adds","result":"passed","seconds":0.1}
-{"type":"test","name":"wrong","result":"failed","message":"one is not two","file":"main.ovr","line":13,"location":"main.ovr:13","trace":["0.00 s  Small Message(...)  [main.ovr:12]"]}
+{"type":"test","name":"adds","result":"passed","seconds":1.152}
+{"type":"test","name":"wrong","result":"failed","message":"one is not two","file":"main.ovr","line":13,"location":"main.ovr:13","trace":["1.02 s  Small Message(...)  [main.ovr:12]"]}
 {"type":"test","name":"slow","result":"ignored"}
 {"type":"summary","passed":1,"failed":1,"ignored":1,"filtered":0}
 ```
@@ -317,7 +328,7 @@ A test that relied on behaviour not measured in game also has
 `assumptions`, most doubtful first:
 
 ```json
-{"type":"test","name":"differs","result":"passed","seconds":0,"assumptions":[{"id":"num.eq-tolerance","evidence":"unknown","count":1,"first_tick":0,"summary":"..."}]}
+{"type":"test","name":"differs","result":"passed","seconds":1.040,"assumptions":[{"id":"num.eq-tolerance","evidence":"unknown","count":1,"first_tick":64,"summary":"..."}]}
 ```
 
 `evidence` is `contradicted`, `unknown` or `assumed`; `count` is how

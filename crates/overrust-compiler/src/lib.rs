@@ -873,7 +873,8 @@ fn profile_all(
     model: Option<ConditionModel>,
 ) -> Vec<Profile> {
     let one = |s: &overrust_workshop::sim::scenario::Scenario| {
-        let cfg = s.config(PROFILE_TICKS);
+        // Same-tick join: see `Scenario::config_for_decisions`.
+        let cfg = s.config_for_decisions(PROFILE_TICKS);
         let (outcome, profile) = match model {
             Some(m) => overrust_workshop::sim::profile_model(p, &cfg, m),
             None => overrust_workshop::sim::profile(p, &cfg),
