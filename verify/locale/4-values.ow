@@ -13,7 +13,13 @@ variables
 		9: p9
 		10: p10
 		11: p11
-		12: out
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
+		18: out
 
 	player:
 		0: p0
@@ -28,6 +34,12 @@ variables
 		9: p9
 		10: p10
 		11: p11
+		12: p12
+		13: p13
+		14: p14
+		15: p15
+		16: p16
+		17: p17
 }
 
 subroutines
@@ -44,7 +56,7 @@ rule("v:number")
 
 	actions
 	{
-		Set Global Variable(out, Number(Global.p0));
+		Set Global Variable(out, Number(12345));
 	}
 }
 
@@ -1513,7 +1525,7 @@ rule("v:number_of_players")
 
 	actions
 	{
-		Set Global Variable(out, Number of Players(Global.p0));
+		Set Global Variable(out, Number Of Players(Global.p0));
 	}
 }
 
@@ -1526,7 +1538,7 @@ rule("v:number_of_living_players")
 
 	actions
 	{
-		Set Global Variable(out, Number of Living Players(Global.p0));
+		Set Global Variable(out, Number Of Living Players(Global.p0));
 	}
 }
 
@@ -1539,7 +1551,7 @@ rule("v:number_of_dead_players")
 
 	actions
 	{
-		Set Global Variable(out, Number of Dead Players(Global.p0));
+		Set Global Variable(out, Number Of Dead Players(Global.p0));
 	}
 }
 
@@ -1552,7 +1564,7 @@ rule("v:number_of_players_on_objective")
 
 	actions
 	{
-		Set Global Variable(out, Number of Players On Objective(Global.p0));
+		Set Global Variable(out, Number Of Players On Objective(Global.p0));
 	}
 }
 
@@ -1565,7 +1577,7 @@ rule("v:number_of_slots")
 
 	actions
 	{
-		Set Global Variable(out, Number of Slots(Global.p0));
+		Set Global Variable(out, Number Of Slots(Global.p0));
 	}
 }
 
@@ -1578,7 +1590,7 @@ rule("v:number_of_heroes")
 
 	actions
 	{
-		Set Global Variable(out, Number of Heroes(Global.p0, Global.p1));
+		Set Global Variable(out, Number Of Heroes(Global.p0, Global.p1));
 	}
 }
 
@@ -2059,7 +2071,7 @@ rule("v:max_health_of_type")
 
 	actions
 	{
-		Set Global Variable(out, Max Health of Type(Global.p0, Health));
+		Set Global Variable(out, Max Health Of Type(Global.p0, Health));
 	}
 }
 
@@ -2228,7 +2240,7 @@ rule("v:number_of_deaths")
 
 	actions
 	{
-		Set Global Variable(out, Number of Deaths(Global.p0));
+		Set Global Variable(out, Number Of Deaths(Global.p0));
 	}
 }
 
@@ -2241,7 +2253,7 @@ rule("v:number_of_eliminations")
 
 	actions
 	{
-		Set Global Variable(out, Number of Eliminations(Global.p0));
+		Set Global Variable(out, Number Of Eliminations(Global.p0));
 	}
 }
 
@@ -2254,7 +2266,7 @@ rule("v:number_of_final_blows")
 
 	actions
 	{
-		Set Global Variable(out, Number of Final Blows(Global.p0));
+		Set Global Variable(out, Number Of Final Blows(Global.p0));
 	}
 }
 
@@ -2761,7 +2773,7 @@ rule("v:team")
 
 	actions
 	{
-		Set Global Variable(out, Team(All Teams));
+		Set Global Variable(out, Team(All));
 	}
 }
 

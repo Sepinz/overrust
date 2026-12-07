@@ -1565,7 +1565,13 @@ impl<'a, 'd> Parser<'a, 'd> {
             ..
         }) = ty
         {
-            return match self.cat.enum_(e).variant_by_wname(&name) {
+            let en = self.cat.enum_(e);
+            // `Team(All)` is how the game takes every team there: it
+            // refuses `Team(All Teams)` (sitting 2026-12-06 row 2h).
+            let alias = (en.name == "Team" && name.eq_ignore_ascii_case("All"))
+                .then(|| en.variant_by_wname("All Teams"))
+                .flatten();
+            return match en.variant_by_wname(&name).or(alias) {
                 Some(v) => Ok(self.b.literal(e, v)),
                 None => Err(self.error_at(
                     sp,
@@ -2222,6 +2228,17 @@ mod tests {
         assert!(!d.has_errors(), "{:?}", d.list);
         assert!(d.list.iter().any(|x| x.code == "W0707"));
         assert_eq!(p.rules[0].actions.len(), 1);
+    }
+
+    #[test]
+    fn team_all_is_every_team() {
+        // The game takes `Team(All)` and refuses `Team(All Teams)`
+        // (sitting 2026-12-06 row 2h).
+        let (p, d) = parse(&rule("\t\tGlobal.t = Team(All);\n"));
+        assert!(!d.has_errors(), "{:?}", d.list);
+        assert_eq!(p.rules[0].actions.len(), 1);
+        let (_, d) = parse(&rule("\t\tGlobal.t = Team(Allx);\n"));
+        assert!(d.has_errors());
     }
 
     #[test]

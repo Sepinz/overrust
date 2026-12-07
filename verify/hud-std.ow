@@ -57,7 +57,7 @@ rule("G2 HUDs")
 		Global.countdown_end = Total Time Elapsed + 12;
 		Create HUD Text(All Players(All Teams), Custom String("G2  countdown, 12 to 0: {0}", Round To Integer(Max(0, Global.countdown_end - Total Time Elapsed), Up)), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String("{0} - {1}", Team Score(Team 1), Team Score(Team 2)), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
-		Create HUD Text(All Players(All Teams), Custom String("{0} v {1}", Number of Living Players(Team 1), Number of Living Players(Team 2)), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("{0} v {1}", Number Of Living Players(Team 1), Number Of Living Players(Team 2)), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Round To Integer(Total Time Elapsed, Down), Null, Null, Right, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String("G2  at 5 s the scores become 3 - 1; the clock counts at the top right"), Null, Null, Top, 10, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
 		Wait(5, Ignore Condition);

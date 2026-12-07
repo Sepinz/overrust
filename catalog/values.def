@@ -159,29 +159,15 @@ enum Statistic {
   | EnvironmentalKills "Environmental Kills"
   | FinalBlows "Final Blows"
   | HealingDealt "Healing Dealt"
-  | HealingReceived "Healing Received"
   | HeroDamageDealt "Hero Damage Dealt"
-  | MeleeFinalBlows "Melee Final Blows"
   | MultikillBest "Multikill Best"
   | Multikills "Multikills"
   | ObjectiveKills "Objective Kills"
   | OffensiveAssists "Offensive Assists"
-  | SelfHealing "Self Healing"
-  | ShotsFired "Shots Fired"
-  | ShotsHit "Shots Hit"
-  | ShotsMissed "Shots Missed"
   | SoloKills "Solo Kills"
   | UltimatesEarned "Ultimates Earned"
   | UltimatesUsed "Ultimates Used"
   | WeaponAccuracy "Weapon Accuracy"
-  | CriticalHits "Critical Hits"
-  | CriticalHitAccuracy "Critical Hit Accuracy"
-  | ScopedAccuracy "Scoped Accuracy"
-  | ScopedCriticalHitAccuracy "Scoped Critical Hit Accuracy"
-  | ScopedCriticalHitKills "Scoped Critical Hit Kills"
-  | ScopedCriticalHits "Scoped Critical Hits"
-  | ScopedHits "Scoped Hits"
-  | ScopedShots "Scoped Shots"
 }
 
 # Built-in localized strings for the String value.
@@ -196,7 +182,6 @@ enum LocalizedString {
   | Victory "Victory"
   | Defeat "Defeat"
   | Empty ""
-  | Placeholder0 "{0}"
   | Pair "{0} {1}"
   | Colon "{0}: {1}"
   | Versus "{0} vs {1}"
@@ -206,7 +191,7 @@ enum LocalizedString {
 # Math
 # ---------------------------------------------------------------------------
 
-value number "Number" -> Number [const] (value: Number = 0)   # Workshop text normally writes number literals bare
+value number "Number" -> Number [const] (value: Number = 0)   # compiled to its argument: the game takes only a literal in Number(..) (sitting 2026-12-06 row 2h)
 value abs "Absolute Value" -> Number [const] (value: Number = 0)
 value add "Add" -> Any [const] (left: Any = 0, right: Any = 0)          # works on numbers and vectors
 value subtract "Subtract" -> Any [const] (left: Any = 0, right: Any = 0)
@@ -365,12 +350,12 @@ value all_players_not_on_objective "All Players Not On Objective" -> Array<Playe
 value players_on_hero "Players On Hero" -> Array<Player> (hero: Hero = Hero(Ana), team: Team = All Teams)
 value players_in_slot "Players In Slot" -> Players (slot: Number = 0, team: Team = All Teams)
 value player_carrying_flag "Player Carrying Flag" -> Player (team: Team = All Teams)
-value number_of_players "Number of Players" -> Number (team: Team = All Teams)
-value number_of_living_players "Number of Living Players" -> Number (team: Team = All Teams)
-value number_of_dead_players "Number of Dead Players" -> Number (team: Team = All Teams)
-value number_of_players_on_objective "Number of Players On Objective" -> Number (team: Team = All Teams)
-value number_of_slots "Number of Slots" -> Number (team: Team = All Teams)
-value number_of_heroes "Number of Heroes" -> Number (hero: Hero = Hero(Ana), team: Team = All Teams)
+value number_of_players "Number Of Players" -> Number (team: Team = All Teams)
+value number_of_living_players "Number Of Living Players" -> Number (team: Team = All Teams)
+value number_of_dead_players "Number Of Dead Players" -> Number (team: Team = All Teams)
+value number_of_players_on_objective "Number Of Players On Objective" -> Number (team: Team = All Teams)
+value number_of_slots "Number Of Slots" -> Number (team: Team = All Teams)
+value number_of_heroes "Number Of Heroes" -> Number (hero: Hero = Hero(Ana), team: Team = All Teams)
 
 # ---------------------------------------------------------------------------
 # Players: state
@@ -412,7 +397,7 @@ value health "Health" -> Number (player: Player = Event Player)
 value max_health "Max Health" -> Number (player: Player = Event Player)
 value normalized_health "Normalized Health" -> Number (player: Player = Event Player)
 value health_of_type "Health Of Type" -> Number (player: Player = Event Player, health: @HealthType = Health)
-value max_health_of_type "Max Health of Type" -> Number (player: Player = Event Player, health: @HealthType = Health)
+value max_health_of_type "Max Health Of Type" -> Number (player: Player = Event Player, health: @HealthType = Health)
 value ultimate_charge_percent "Ultimate Charge Percent" -> Number (player: Player = Event Player)
 value ability_cooldown "Ability Cooldown" -> Number (player: Player = Event Player, button: Button = Button(Primary Fire))
 value ability_charge "Ability Charge" -> Number (player: Player = Event Player, button: Button = Button(Primary Fire))
@@ -425,9 +410,9 @@ value team_of "Team Of" -> Team (player: Player = Event Player)
 value slot_of "Slot Of" -> Number (player: Player = Event Player)
 value score_of "Score Of" -> Number (player: Player = Event Player)
 value allowed_heroes "Allowed Heroes" -> Array<Hero> (player: Player = Event Player)
-value number_of_deaths "Number of Deaths" -> Number (player: Player = Event Player)
-value number_of_eliminations "Number of Eliminations" -> Number (player: Player = Event Player)
-value number_of_final_blows "Number of Final Blows" -> Number (player: Player = Event Player)
+value number_of_deaths "Number Of Deaths" -> Number (player: Player = Event Player)
+value number_of_eliminations "Number Of Eliminations" -> Number (player: Player = Event Player)
+value number_of_final_blows "Number Of Final Blows" -> Number (player: Player = Event Player)
 value player_stat "Player Stat" -> Number (player: Player = Event Player, stat: @Statistic = All Damage Dealt)
 value player_hero_stat "Player Hero Stat" -> Number (player: Player = Event Player, hero: Hero = Hero(Ana), stat: @Statistic = All Damage Dealt)
 
@@ -500,7 +485,7 @@ value button "Button" -> Button [const] (button: @Button)
 value map "Map" -> Map [const] (map: @Map)
 value game_mode "Game Mode" -> GameMode [const] (game_mode: @GameMode)
 value color "Color" -> Color [const] (color: @Color)
-value team "Team" -> Team [const] (team: @Team)   # UNVERIFIED: not on the workshop.codes value list; Workshop text appears to write team constants bare (All Teams, Team 1)
+value team "Team" -> Team [const] (team: @Team)   # compiled to the constant itself: the game reads Team(All) and writes All Teams, and refuses Team(All Teams) (sitting 2026-12-06 row 2h)
 value custom_color "Custom Color" -> Color [const] (red: Number = 255, green: Number = 255, blue: Number = 255, alpha: Number = 255)
 value all_heroes "All Heroes" -> Array<Hero>
 value all_tank_heroes "All Tank Heroes" -> Array<Hero>

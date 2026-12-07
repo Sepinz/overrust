@@ -221,6 +221,25 @@ fn constant_text(s: &str) -> String {
     s.trim().trim_matches('"').to_string()
 }
 
+/// The constant at argument `k` of the element `s` hosting it. The game
+/// rewrites some hosts when it copies them: `Team(Team 1)` as the bare
+/// `Team 1` (the constant itself), and `Compare(a, ==, b)` or
+/// `Modify Global Variable(out, Add, x)` as `a == b` or `out += x`, whose
+/// operators are not translated (`infix: ..`, as for `a:` and `v:` keys).
+fn hosted(s: &str, k: usize) -> Option<String> {
+    if let Some(a) = call_args(s).get(k) {
+        return Some(constant_text(a));
+    }
+    let s = s.trim();
+    if assigned(s).is_some() || is_operator(s) {
+        Some(format!("infix: {s}"))
+    } else if !s.is_empty() && !s.contains('(') {
+        Some(constant_text(s))
+    } else {
+        None
+    }
+}
+
 struct Rule<'a> {
     name: String,
     keyword: String,
@@ -307,12 +326,23 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
                 None => head(&s),
             });
             push(key.to_string(), text, &mut problems);
-        } else if key.starts_with("v:") {
-            let text = r
-                .actions()
-                .first()
-                .and_then(|s| set_value(s))
-                .map(|v| named(&v));
+        } else if let Some(ident) = key.strip_prefix("v:") {
+            // A value that takes arguments but is written without any
+            // shows no name: the game writes `Global Variable(x)` as
+            // `Global.x`, `Value In Array` as an index, `Number(5)` as
+            // `5` and `Team(All)` as `All Teams` (sitting 2026-12-06
+            // row 2h).
+            let takes = c
+                .values
+                .iter()
+                .any(|f| f.ident == ident && !f.params.is_empty());
+            let text = r.actions().first().and_then(|s| set_value(s)).map(|v| {
+                if takes && !is_operator(&v) && !v.contains('(') {
+                    format!("infix: {v}")
+                } else {
+                    named(&v)
+                }
+            });
             push(key.to_string(), text, &mut problems);
         } else if key.starts_with("ev:") {
             push(key.to_string(), r.event().first().cloned(), &mut problems);
@@ -326,20 +356,16 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
                     .actions()
                     .first()
                     .and_then(|s| set_value(s))
-                    .and_then(|v| call_args(&v).get(k).cloned()),
+                    .and_then(|v| hosted(&v, k)),
                 (Some((f, false, k)), _) => r
                     .actions()
                     .get(action_line(f.ident))
-                    .and_then(|s| call_args(&uncommented(s).1).get(k).cloned()),
-                (None, "EventTeam") => r.event().get(1).cloned(),
-                (None, "PlayerSlot") => r.event().get(2).cloned(),
+                    .and_then(|s| hosted(&uncommented(s).1, k)),
+                (None, "EventTeam") => r.event().get(1).map(|t| constant_text(t)),
+                (None, "PlayerSlot") => r.event().get(2).map(|t| constant_text(t)),
                 (None, _) => None,
             };
-            push(
-                key.to_string(),
-                text.map(|t| constant_text(&t)),
-                &mut problems,
-            );
+            push(key.to_string(), text, &mut problems);
         }
     }
     // The keywords, from the rules that show them.

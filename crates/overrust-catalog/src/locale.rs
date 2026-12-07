@@ -175,9 +175,16 @@ impl Lang {
                 e.variants
                     .iter()
                     .map(|v| {
-                        take(format!("c:{}:{}", e.name, v.ident), false)
-                            .unwrap_or_default()
-                            .into()
+                        // The game writes a comparison or a modification
+                        // as an operator (`a == b`, `x += 1`; sitting
+                        // 2026-12-06 row 2h), so its export may not show
+                        // the name: the catalog's is kept, and output
+                        // writes these as operators too.
+                        let op = matches!(e.name, "Operator" | "Operation");
+                        match take(format!("c:{}:{}", e.name, v.ident), op) {
+                            Some(t) if t.starts_with(INFIX) => v.wname.into(),
+                            t => t.unwrap_or_default().into(),
+                        }
                     })
                     .collect()
             })

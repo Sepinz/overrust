@@ -1842,7 +1842,7 @@ Defaults, as the game inserts them:
 max_health_of_type(player: Player, health: HealthType) -> Number
 ```
 
-Workshop: Max Health of Type
+Workshop: Max Health Of Type
 
 Defaults, as the game inserts them:
 
@@ -1962,7 +1962,7 @@ Defaults, as the game inserts them:
 number_of_dead_players(team: Team) -> Number
 ```
 
-Workshop: Number of Dead Players
+Workshop: Number Of Dead Players
 
 Defaults, as the game inserts them:
 
@@ -1974,7 +1974,7 @@ Defaults, as the game inserts them:
 number_of_deaths(player: Player) -> Number
 ```
 
-Workshop: Number of Deaths
+Workshop: Number Of Deaths
 
 Defaults, as the game inserts them:
 
@@ -1986,7 +1986,7 @@ Defaults, as the game inserts them:
 number_of_eliminations(player: Player) -> Number
 ```
 
-Workshop: Number of Eliminations
+Workshop: Number Of Eliminations
 
 Defaults, as the game inserts them:
 
@@ -1998,7 +1998,7 @@ Defaults, as the game inserts them:
 number_of_final_blows(player: Player) -> Number
 ```
 
-Workshop: Number of Final Blows
+Workshop: Number Of Final Blows
 
 Defaults, as the game inserts them:
 
@@ -2010,7 +2010,7 @@ Defaults, as the game inserts them:
 number_of_heroes(hero: Hero, team: Team) -> Number
 ```
 
-Workshop: Number of Heroes
+Workshop: Number Of Heroes
 
 Defaults, as the game inserts them:
 
@@ -2023,7 +2023,7 @@ Defaults, as the game inserts them:
 number_of_living_players(team: Team) -> Number
 ```
 
-Workshop: Number of Living Players
+Workshop: Number Of Living Players
 
 Defaults, as the game inserts them:
 
@@ -2035,7 +2035,7 @@ Defaults, as the game inserts them:
 number_of_players(team: Team) -> Number
 ```
 
-Workshop: Number of Players
+Workshop: Number Of Players
 
 Defaults, as the game inserts them:
 
@@ -2047,7 +2047,7 @@ Defaults, as the game inserts them:
 number_of_players_on_objective(team: Team) -> Number
 ```
 
-Workshop: Number of Players On Objective
+Workshop: Number Of Players On Objective
 
 Defaults, as the game inserts them:
 
@@ -2059,7 +2059,7 @@ Defaults, as the game inserts them:
 number_of_slots(team: Team) -> Number
 ```
 
-Workshop: Number of Slots
+Workshop: Number Of Slots
 
 Defaults, as the game inserts them:
 

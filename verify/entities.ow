@@ -105,6 +105,8 @@ rule("entities")
 	{
 		Disable Built-In Game Mode Completion;
 		Wait(2, Ignore Condition);
+		Wait Until(Has Spawned(Host Player), 9999);
+		Wait(1, Ignore Condition);
 		Global.host = Host Player;
 		Global.bot_team = Opposite Team Of(Team Of(Global.host));
 		Global.stage = 1;

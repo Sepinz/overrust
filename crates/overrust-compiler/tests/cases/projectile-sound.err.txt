@@ -1,0 +1,24 @@
+error[E0494]: `Buff Impact Sound` is not an explosion sound: the game refuses it as a projectile's sound
+ --> projectile-sound.err.ovr:5:5
+  |
+5 |     create_projectile(explosion_sound_effect: PlayEffect::BuffImpactSound);
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: use `PlayEffect::ExplosionSound`, `RingExplosionSound`, `BuffExplosionSound`, or a hero sound of the Explosion Sounds extension
+
+error[E0494]: `Good Explosion` is not an explosion sound: the game refuses it as a projectile's sound
+ --> projectile-sound.err.ovr:6:5
+  |
+6 |     create_homing_projectile(explosion_sound_effect: PlayEffect::GoodExplosion);
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: use `PlayEffect::ExplosionSound`, `RingExplosionSound`, `BuffExplosionSound`, or a hero sound of the Explosion Sounds extension
+
+warning[W0511]: `Zarya Particle Cannon Explosion Sound` needs the Workshop extension `Explosion Sounds`
+ --> projectile-sound.err.ovr:7:59
+  |
+7 |     create_projectile(explosion_sound_effect: PlayEffect::ZaryaParticleCannonExplosionSound);
+  |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = help: enable it: `settings { extensions { Explosion Sounds } }`
+

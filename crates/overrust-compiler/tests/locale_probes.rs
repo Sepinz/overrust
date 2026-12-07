@@ -131,7 +131,14 @@ fn reading_the_english_pastes_back_gives_the_catalog_names() {
     }
     for e in &c.enums {
         for v in &e.variants {
-            check(format!("c:{}:{}", e.name, v.ident), v.wname);
+            // The paste writes every team as `Team(All)`: the game
+            // refuses `Team(All Teams)` and its copy writes the bare
+            // `All Teams` (sitting 2026-12-06 row 2h).
+            let want = match (e.name, v.ident) {
+                ("Team", "AllTeams") => "All",
+                _ => v.wname,
+            };
+            check(format!("c:{}:{}", e.name, v.ident), want);
         }
     }
     assert!(

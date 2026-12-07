@@ -124,25 +124,25 @@ an action sets it; the role lists split every hero in three by the
 seed; lists of players hold some of the players; other lists hold 1
 to 8 opaque elements (8 is arbitrary).
 
-* Static: `Direction From Angles`, `Horizontal Angle From Direction`, `Vertical Angle From Direction`, `Nearest Walkable Position`, `Number of Slots`, `Input Binding String`, `Hero Icon String`, `Ability Icon String`, `Icon String`, `All Heroes`, `All Tank Heroes`, `All Damage Heroes`, `All Support Heroes`, `Current Map`, `Current Game Mode`, `Spawn Points`.
-* Per player: `Max Health of Type`, `Max Ammo`, `Allowed Heroes`.
+* Static: `Direction From Angles`, `Horizontal Angle From Direction`, `Vertical Angle From Direction`, `Nearest Walkable Position`, `Number Of Slots`, `Input Binding String`, `Hero Icon String`, `Ability Icon String`, `Icon String`, `All Heroes`, `All Tank Heroes`, `All Damage Heroes`, `All Support Heroes`, `Current Map`, `Current Game Mode`, `Spawn Points`.
+* Per player: `Max Health Of Type`, `Max Ammo`, `Allowed Heroes`.
 * Not while the game is in progress: `Is In Setup`, `Is Assembling Heroes`, `Is Waiting For Players`, `Is Match Complete`, `Is Between Rounds`.
 * Held for the match, until an action changes it: `Player Carrying Flag`, `Match Round`, `Is Team On Offense`, `Is Team On Defense`, `Is Control Mode Point Locked`, `Control Mode Scoring Team`, `Objective Index`, `Objective Position`, `Is Objective Complete`, `Is Flag At Base`, `Is Flag Being Carried`, `Is CTF Mode In Sudden Death`.
-* Slow: `Is Duplicating`, `Hero Being Duplicated`, `Is Portrait On Fire`, `Has Status`, `Weapon`, `Number of Deaths`, `Number of Eliminations`, `Number of Final Blows`, `Player Stat`, `Player Hero Stat`, `Entity Exists`.
+* Slow: `Is Duplicating`, `Hero Being Duplicated`, `Is Portrait On Fire`, `Has Status`, `Weapon`, `Number Of Deaths`, `Number Of Eliminations`, `Number Of Final Blows`, `Player Stat`, `Player Hero Stat`, `Entity Exists`.
 * Per tick: `Horizontal Angle Towards`, `Vertical Angle Towards`, `World Vector Of`, `Local Vector Of`, `Ray Cast Hit Position`, `Ray Cast Hit Normal`, `Ray Cast Hit Player`, `Is In Line of Sight`, `Players in View Angle`, `Is In View Angle`, `Player Closest To Reticle`, `Eye Position`, `Facing Direction Of`, `Horizontal Facing Angle Of`, `Vertical Facing Angle Of`, `Throttle Of`, `Velocity Of`, `Speed Of`, `Speed Of In Direction`, `Horizontal Speed Of`, `Vertical Speed Of`, `Altitude Of`, `Local Player`, `Is On Ground`, `Is In Air`, `Is On Wall`, `Is Standing`, `Is Crouching`, `Is Jumping`, `Is Moving`, `Is Meleeing`, `Is Reloading`, `Is Firing Primary`, `Is Firing Secondary`, `Is Using Ability 1`, `Is Using Ability 2`, `Is Using Ultimate`, `Is In Alternate Form`, `Is Communicating`, `Is Communicating Any`, `Is Communicating Any Emote`, `Is Communicating Any Spray`, `Is Communicating Any Voice line`, `Health Of Type`, `Ultimate Charge Percent`, `Ability Cooldown`, `Ability Charge`, `Ability Resource`, `Ammo`, `Damage Over Time Count`, `Heal Over Time Count`, `Match Time`, `Server Load`, `Server Load Average`, `Server Load Peak`, `Control Mode Scoring Percentage`, `Payload Position`, `Payload Progress Percentage`, `Point Capture Percentage`, `Flag Position`.
 
 What each held value is kept for, the numbers a draw takes (bounds are arbitrary unless the definition gives them), and where it comes from (`sim/held.rs`). A value is kept for each player it names, each entity, or the match, and for each variant (a status, a clip); an action reaches only the values its row below names, for the players of its first argument, or the match.
 
 | Value | Kept for | Numbers | Per hero | Source |
 |---|---|---|---|---|
-| `Max Health of Type` | Player | - | yes | derived |
+| `Max Health Of Type` | Player | - | yes | derived |
 | `Max Ammo` | Player | whole, 0 to 50 | yes | drawn |
 | `Weapon` | Player | whole, 1 to 2 | yes | drawn |
 | `Allowed Heroes` | Player | - | - | drawn |
 | `Has Status` | Player | - | - | drawn |
-| `Number of Deaths` | Player | - | - | drawn with Counts |
-| `Number of Eliminations` | Player | - | - | drawn with Counts |
-| `Number of Final Blows` | Player | - | - | drawn with Counts |
+| `Number Of Deaths` | Player | - | - | drawn with Counts |
+| `Number Of Eliminations` | Player | - | - | drawn with Counts |
+| `Number Of Final Blows` | Player | - | - | drawn with Counts |
 | `Player Stat` | Player | - | - | derived |
 | `Player Hero Stat` | Player | - | - | derived |
 | `Is Duplicating` | Player | - | yes | drawn with Duplicate |
@@ -170,21 +170,21 @@ What each held value is kept for, the numbers a draw takes (bounds are arbitrary
 | `Set Status` | `Has Status` | sets it to true, for argument 3, for argument 4 seconds, then false until set again |
 | `Clear Status` | `Has Status` | sets it to false, for argument 2, until set again |
 | `Set Weapon` | `Weapon` | sets it to argument 2, until the hero changes |
-| `Set Max Health` | `Max Health of Type` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
-| `Add Health Pool To Player` | `Max Health of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
-| `Remove Health Pool From Player` | `Max Health of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
-| `Remove All Health Pools From Player` | `Max Health of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
+| `Set Max Health` | `Max Health Of Type` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Add Health Pool To Player` | `Max Health Of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
+| `Remove Health Pool From Player` | `Max Health Of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
+| `Remove All Health Pools From Player` | `Max Health Of Type` | not followed, recorded as ignored: the world's Max Health does not count health pools either: the world ignores them |
 | `Damage` | the counts and statistics | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Heal` | the counts and statistics | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Kill` | the counts and statistics | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Start Damage Over Time` | the counts and statistics | not followed, recorded as ignored: damage and healing over time are not modelled |
 | `Start Heal Over Time` | the counts and statistics | not followed, recorded as ignored: damage and healing over time are not modelled |
-| `Start Forcing Player To Be Hero` | `Max Health of Type` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
+| `Start Forcing Player To Be Hero` | `Max Health Of Type` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Start Forcing Player To Be Hero` | `Max Ammo` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Start Forcing Player To Be Hero` | `Weapon` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Start Forcing Player To Be Hero` | `Is Duplicating` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Start Forcing Player To Be Hero` | `Hero Being Duplicated` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
-| `Stop Forcing Player To Be Hero` | `Max Health of Type` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
+| `Stop Forcing Player To Be Hero` | `Max Health Of Type` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
 | `Stop Forcing Player To Be Hero` | `Max Ammo` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
 | `Stop Forcing Player To Be Hero` | `Weapon` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
 | `Stop Forcing Player To Be Hero` | `Is Duplicating` | not followed, recorded as ignored: stopping a forced hero is not modelled: the scripted world keeps the forced hero |
@@ -193,9 +193,9 @@ What each held value is kept for, the numbers a draw takes (bounds are arbitrary
 | `Destroy Dummy Bot` | `Entity Exists` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Destroy All Dummy Bots` | `Entity Exists` | follows the modelled state it is kept by (the hero played, `Max Health`, who is in the match) |
 | `Remove Player` | `Entity Exists` | not followed, recorded as ignored: the world keeps the player in the match: the world ignores it |
-| `Move Player To Team` | `Is Flag At Base` | drawn again (the result is not known) |
-| `Move Player To Team` | `Is Flag Being Carried` | drawn again (the result is not known) |
-| `Move Player To Team` | `Player Carrying Flag` | drawn again (the result is not known) |
+| `Move Player to Team` | `Is Flag At Base` | drawn again (the result is not known) |
+| `Move Player to Team` | `Is Flag Being Carried` | drawn again (the result is not known) |
+| `Move Player to Team` | `Player Carrying Flag` | drawn again (the result is not known) |
 | `Declare Round Victory` | the round, objectives, sides and flags | drawn again (the result is not known) |
 | `Declare Round Draw` | the round, objectives, sides and flags | drawn again (the result is not known) |
 | `Declare Match Draw` | the round, objectives, sides and flags | drawn again (the result is not known) |
@@ -204,10 +204,10 @@ What each held value is kept for, the numbers a draw takes (bounds are arbitrary
 | `Go To Assemble Heroes` | the round, objectives, sides and flags | drawn again (the result is not known) |
 | `Restart Match` | the round, objectives, sides and flags | drawn again (the result is not known) |
 | `Start Game Mode` | the round, objectives, sides and flags | drawn again (the result is not known) |
-| `Return To Lobby` | the round, objectives, sides and flags | drawn again (the result is not known) |
+| `Return to Lobby` | the round, objectives, sides and flags | drawn again (the result is not known) |
 | `Restart Match` | the counts and statistics | not followed, recorded as ignored: the counts and statistics are not reset |
 | `Start Game Mode` | the counts and statistics | not followed, recorded as ignored: the counts and statistics are not reset |
-| `Return To Lobby` | the counts and statistics | not followed, recorded as ignored: the counts and statistics are not reset |
+| `Return to Lobby` | the counts and statistics | not followed, recorded as ignored: the counts and statistics are not reset |
 | `Declare Round Victory` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
 | `Declare Round Draw` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
 | `Declare Match Draw` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
@@ -216,7 +216,7 @@ What each held value is kept for, the numbers a draw takes (bounds are arbitrary
 | `Go To Assemble Heroes` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
 | `Restart Match` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
 | `Start Game Mode` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
-| `Return To Lobby` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
+| `Return to Lobby` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
 | `Enable Built-In Game Mode Completion` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
 | `Disable Built-In Game Mode Completion` | the phases | not followed, recorded as ignored: the phases stay false: the simulator's game is always in progress |
 
@@ -234,7 +234,7 @@ Every other action was reviewed against every held value and changes none in the
 * `Set Invisible`, `Teleport`, `Apply Impulse`, `Set Move Speed`, `Set Gravity`, `Set Jump Vertical Speed`, `Set Aim Speed`, `Set Projectile Speed`, `Set Projectile Gravity`, `Set Facing`, `Start Facing`, `Stop Facing`, `Start Accelerating`, `Stop Accelerating`, `Start Forcing Player Position`, `Stop Forcing Player Position`, `Start Throttle In Direction`, `Stop Throttle In Direction`, `Start Forcing Throttle`, `Stop Forcing Throttle`, `Start Transforming Throttle`, `Stop Transforming Throttle`, `Start Camera`, `Stop Camera`, `Attach Players`, `Detach Players`, `Start Scaling Player`, `Stop Scaling Player`, `Start Scaling Barriers`, `Stop Scaling Barriers`, `Set Slow Motion`, `Disable Movement Collision With Environment`, `Enable Movement Collision With Environment`, `Disable Movement Collision With Players`, `Enable Movement Collision With Players`: movement, facing, camera and scale: values that change per tick.
 * `Allow Button`, `Disallow Button`, `Press Button`, `Start Holding Button`, `Stop Holding Button`, `Cancel Primary Action`, `Set Ability Cooldown`, `Set Ability Charge`, `Set Ability Resource`, `Set Ability 1 Enabled`, `Set Ability 2 Enabled`, `Set Primary Fire Enabled`, `Set Secondary Fire Enabled`, `Set Ultimate Ability Enabled`, `Set Melee Enabled`, `Set Jump Enabled`, `Set Crouch Enabled`, `Set Reload Enabled`, `Set Ultimate Charge`, `Set Ammo`: buttons, abilities, ultimate charge and ammunition: values that change per tick (`Max Ammo` is not the ammunition held).
 * `Start Forcing Dummy Bot Name`, `Stop Forcing Dummy Bot Name`, `Preload Hero`, `Set Respawn Max Time`, `Start Forcing Spawn Room`, `Stop Forcing Spawn Room`, `Disable Built-In Game Mode Respawning`, `Enable Built-In Game Mode Respawning`: a bot's name, a hero preloaded, where and when players respawn: no held value.
-* `Start Forcing Player Outlines`, `Stop Forcing Player Outlines`, `Start Modifying Hero Voice Lines`, `Stop Modifying Hero Voice Lines`, `Stop Modifying Voice Lines`, `Disable Nameplates`, `Enable Nameplates`, `Disable Death Spectate All Players`, `Enable Death Spectate All Players`, `Disable Death Spectate Target HUD`, `Enable Death Spectate Target HUD`, `Disable Game Mode HUD`, `Enable Game Mode HUD`, `Disable Game Mode In-World UI`, `Enable Game Mode In-World UI`, `Disable Hero HUD`, `Enable Hero HUD`, `Disable Kill Feed`, `Enable Kill Feed`, `Disable Messages`, `Enable Messages`, `Disable Scoreboard`, `Enable Scoreboard`, `Disable Text Chat`, `Enable Text Chat`, `Disable Voice Chat`, `Enable Voice Chat`, `Disable Built-In Game Mode Announcer`, `Enable Built-In Game Mode Announcer`, `Disable Built-In Game Mode Music`, `Enable Built-In Game Mode Music`: what players see and hear: no held value.
+* `Start Forcing Player Outlines`, `Stop Forcing Player Outlines`, `Start Modifying Hero Voice Lines`, `Stop Modifying Hero Voice Lines`, `Disable Nameplates`, `Enable Nameplates`, `Disable Death Spectate All Players`, `Enable Death Spectate All Players`, `Disable Death Spectate Target HUD`, `Enable Death Spectate Target HUD`, `Disable Game Mode HUD`, `Enable Game Mode HUD`, `Disable Game Mode In-World UI`, `Enable Game Mode In-World UI`, `Disable Hero HUD`, `Enable Hero HUD`, `Disable Kill Feed`, `Enable Kill Feed`, `Disable Messages`, `Enable Messages`, `Disable Scoreboard`, `Enable Scoreboard`, `Disable Text Chat`, `Enable Text Chat`, `Disable Voice Chat`, `Enable Voice Chat`, `Disable Built-In Game Mode Announcer`, `Enable Built-In Game Mode Announcer`, `Disable Built-In Game Mode Music`, `Enable Built-In Game Mode Music`: what players see and hear: no held value.
 * `Disable Built-In Game Mode Scoring`, `Enable Built-In Game Mode Scoring`, `Pause Match Time`, `Unpause Match Time`, `Set Match Time`, `Modify Player Score`, `Set Player Score`, `Modify Team Score`, `Set Team Score`: the mode's own scoring, the match time and scores: in game they change the match's state only through play (a capture, time running out, a score limit), which the simulator does not model; the match's state holds until an action changes the match (not modelled. The score actions are run by the scripted world and recorded as ignored in the others (`SCRIPTED_ONLY`); the match-time and scoring toggles are neither run nor recorded. In every world a match value read afterwards is still `oracle:<value>`).
 
 ## Ignored actions (`ignored:<action>`, contradicted)
@@ -269,7 +269,7 @@ ignores them:
 * `Destroy Dummy Bot`
 * `Destroy All Dummy Bots`
 * `Start Forcing Player To Be Hero`
-* `Move Player To Team`
+* `Move Player to Team`
 * `Set Player Score`
 * `Modify Player Score`
 * `Set Team Score`
