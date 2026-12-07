@@ -75,7 +75,8 @@ Messages name `DotId` and `HotId` by their long names.
 `Option<T>` is a `T` or nothing: `Some(p)` is the value `p` and `None` is
 Null, so it costs nothing at run time. An option is not what it holds:
 passing one where a `Player` is expected, or comparing it with one, is an
-error. Take the value with `if let`, `let .. else` or `unwrap_or`:
+error. Take the value with `if let`, `let .. else`, `match`, `?` or
+`unwrap_or`:
 
 ```rust
 player target: Option<Player> = None;
@@ -84,7 +85,31 @@ if let Some(t) = target { damage(t, event_player(), 10); } else { }
 let Some(t) = target else { return; };   // the else must leave
 target.is_some();  target.is_none();  target.unwrap_or(event_player());
 target = Some(closest_player_to(position(), Team::Team2));
+
+match target {                           // a statement or a value
+    Some(t) => kill(t, null),
+    None => {}
+}
+let n = if let Some(t) = target { health(t) } else { 0 };
+let t = target?;   // in a rule: stops it when there is no value
 ```
+
+`?` takes the value an option holds. When it holds nothing, a rule stops
+there (`Abort`), and a function or subroutine declared `-> Option<T>`
+returns `None`; in any other function it is an error (E0496). It cannot
+be used where nothing can stop first: a condition the game evaluates
+again (a `while`, a rule's condition, an `else if` after the first
+test), an argument the game keeps re-evaluating (HUD text and other
+live arguments) or a closure. An `if` condition is taken before the
+`If`, so `if t? == host_player()` stops the rule when there is no value.
+In `a && b?`, `a || b?` and one arm of a value `if` or `match`, the `?`
+is tested only when Rust would reach it. In an inlined function, `?` inside a loop is E0461,
+as `return` is. A `match` on an option takes the arms `Some(name)`,
+`None` and `_`, one pattern each; as a value it needs both cases or `_`
+(E0489). `match` and `if let`, as statements or values, copy the option
+first where a statement can, so the name keeps what it held; in a
+condition or a closure they read it where it is. Neither gives a struct
+value yet (E0335).
 
 `if let` and `let .. else` copy the value first (one action), so the
 name keeps it whatever the body does to the option. `Some(x)` of a
@@ -95,8 +120,8 @@ Null elements is measured; so is an option given to an array function that
 takes any value (`players.with(p)`, `.without`, `.contains`,
 `.index_of`). An array typed `[Any]` takes whatever it is given, Null
 included: keep players in a `[Player]`. `unwrap_or` reads the option before it
-evaluates its default. `if let` is a statement, not a value, and the
-`else` of `let .. else` must leave by `return`, `break` or `continue`,
+evaluates its default. The `else` of `let .. else` must leave by
+`return`, `break` or `continue`,
 directly or in every branch of an `if .. else` (a `match` whose arms all
 return is not seen to leave, E0492). Only
 `Option<Player>` is admitted for now (E0490): Null is equal to 0 and to

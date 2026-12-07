@@ -850,7 +850,21 @@ impl<'a> Lowerer<'a> {
                 let v = self.method_call_val(*recv, *method, args, span, false)?;
                 self.expect_agg(v, expected, span)
             }
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If { bind: Some(_), .. } => {
+                self.err(
+                    "E0335",
+                    "an `if let` cannot produce a struct value yet",
+                    span,
+                )
+                .with_help("use an `if let` statement that assigns a variable");
+                None
+            }
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+            } => {
                 if self.calls_sub(*then) || self.calls_sub(*els) {
                     self.conditional_sub_call(span);
                 }

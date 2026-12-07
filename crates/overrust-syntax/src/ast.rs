@@ -136,6 +136,9 @@ pub enum ExprKind {
         cond: ExprId,
         then: ExprId,
         els: ExprId,
+        /// `if let Some(bind) = cond`: `cond` is an `Option`, and `then`
+        /// is the value with what it holds bound to `bind`.
+        bind: Option<Ident>,
     },
     /// `match x { a | b => v, _ => w }` used as a value.
     Match {
@@ -159,6 +162,9 @@ pub enum ExprKind {
     },
     /// `(e)`, kept so diagnostics and formatting can see parentheses.
     Paren(ExprId),
+    /// `e?`: what option `e` holds. When it holds nothing, a rule stops
+    /// there and a function that returns an option returns `None`.
+    Try(ExprId),
     /// `e as T`: the value of `e`, type-checked as `T` (no runtime effect).
     Cast {
         expr: ExprId,

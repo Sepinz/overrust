@@ -274,6 +274,437 @@ impl Lowerer<'_> {
         (Binding::Local(l), self.read_local(l))
     }
 
+    /// The arms of a `match` on an option: for each arm, `Some(Some(x))`
+    /// for `Some(x)`, `Some(None)` for `None` and `None` for `_`. An arm
+    /// with any other pattern is reported and left out.
+    fn option_arms<'a, A>(
+        &mut self,
+        arms: &'a [A],
+        parts: impl Fn(&'a A) -> (&'a [AstExpr], bool, Span),
+    ) -> Vec<(usize, Option<Option<Ident>>)> {
+        let mut out = Vec::new();
+        let (mut some, mut none) = (false, false);
+        for (i, arm) in arms.iter().enumerate() {
+            let (pats, wildcard, span) = parts(arm);
+            if wildcard {
+                if some && none {
+                    self.warn(
+                        "W0104",
+                        "unreachable match arm: `Some` and `None` are both matched above",
+                        span,
+                    );
+                }
+                if i + 1 != arms.len() {
+                    self.warn("W0104", "unreachable match arms after `_`", span);
+                }
+                out.push((i, None));
+                break;
+            }
+            let [p] = pats else {
+                self.err(
+                    "E0483",
+                    "an arm of a `match` on an option takes one pattern",
+                    span,
+                )
+                .with_help("write `Some(x) => ..`, `None => ..` and `_ => ..` as separate arms");
+                continue;
+            };
+            let Some(pat) = self.option_pattern(*p) else {
+                continue;
+            };
+            let seen = if pat.is_some() { &mut some } else { &mut none };
+            if *seen {
+                self.warn(
+                    "W0104",
+                    "unreachable match arm: this case is matched above",
+                    span,
+                );
+                continue;
+            }
+            *seen = true;
+            out.push((i, Some(pat)));
+        }
+        out
+    }
+
+    /// `Some(x)` or `None` written as a pattern of a `match` on an option.
+    fn option_pattern(&mut self, p: AstExpr) -> Option<Option<Ident>> {
+        let kind = self.ast.expr(p).kind.clone();
+        match kind {
+            ExprKind::Name(n) if self.name(n.sym) == "None" => return Some(None),
+            ExprKind::Call { callee, args } => {
+                if let ExprKind::Name(c) = self.ast.expr(callee).kind
+                    && self.name(c.sym) == "Some"
+                    && let [a] = &args[..]
+                    && a.name.is_none()
+                    && let ExprKind::Name(b) = self.ast.expr(a.value).kind
+                {
+                    return Some(Some(b));
+                }
+            }
+            _ => {}
+        }
+        self.err(
+            "E0483",
+            "a pattern of a `match` on an option is `Some(name)` or `None`",
+            self.span_of(p),
+        )
+        .with_help("match what it holds inside the arm: `Some(x) => if x == .. { .. }`");
+        None
+    }
+
+    /// The value an option is tested by in a `match`, and where the name
+    /// of its `Some` arm reads what it holds: a copy when one can be made,
+    /// so the name keeps the value whatever the arms do to the option.
+    fn option_scrutinee(
+        &mut self,
+        s: ExprId,
+        o: Opt,
+        bind: Option<Ident>,
+        span: Span,
+    ) -> (ExprId, Option<Binding>) {
+        let ot = Type::of(Base::Option(o));
+        let stable = crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s);
+        if !self.in_condition && self.lambda_depth == 0 {
+            if let Some(name) = bind {
+                let (b, held) = self.held(name, s, o);
+                return (held, Some(b));
+            }
+            if stable {
+                return (s, None);
+            }
+            let n = self.int.intern("_match");
+            let t = self.new_local(n, ot);
+            self.write_local(t, s);
+            return (self.read_local(t), None);
+        }
+        if !stable && crate::opt::nondeterministic(&self.b, s) {
+            self.err(
+                "E0488",
+                "a `match` on a random value cannot be used here",
+                span,
+            )
+            .with_note("each arm would draw its own value")
+            .with_help("store the value in a `let` first");
+        }
+        (s, bind.map(|_| Binding::Value(s, o.inner())))
+    }
+
+    /// The option `match` scrutinee `s` (of type `st`), or none after
+    /// E0493 when what it holds is not known.
+    fn known_option(&mut self, st: Type, span: Span) -> Option<Opt> {
+        let o = st.option()?;
+        if o == Opt::Any {
+            self.err(
+                "E0493",
+                "`match` of an option whose type is not known",
+                span,
+            )
+            .with_help("declare what it holds, e.g. `let x: Option<Player> = None;`");
+        }
+        Some(o)
+    }
+
+    /// `match` on an option, as a statement. `None` when the scrutinee is
+    /// not an option (the caller lowers it as an ordinary `match`).
+    pub(crate) fn option_match_stmt(
+        &mut self,
+        s: ExprId,
+        st: Type,
+        scrutinee: AstExpr,
+        arms: &[overrust_syntax::ast::MatchArm],
+        span: Span,
+    ) -> Option<()> {
+        let o = self.known_option(st, self.span_of(scrutinee))?;
+        let cases = self.option_arms(arms, |a| (&a.patterns[..], a.wildcard, a.span));
+        let bind = cases.iter().find_map(|c| c.1.flatten());
+        self.push_scope();
+        let (test, bound) = if o == Opt::Any {
+            (s, bind.map(|_| Binding::Value(s, Type::ERROR)))
+        } else {
+            self.option_scrutinee(s, o, bind, span)
+        };
+        let null = self.b.null();
+        let mut branches: Vec<(ExprId, Vec<Stmt>)> = Vec::new();
+        let mut default = None;
+        let (mut calls, mut ends) = (Vec::new(), Vec::new());
+        for &(i, case) in &cases {
+            let body = &arms[i].body;
+            calls.push(self.sub_calls.len());
+            match case {
+                None => default = Some(self.sub_block(body)),
+                Some(name) => {
+                    let c = self
+                        .b
+                        .compare(test, if name.is_some() { "Ne" } else { "Eq" }, null);
+                    self.note_cond_here(c);
+                    self.push_scope();
+                    if let (Some(n), Some(b)) = (name, bound) {
+                        self.bind_at(n, b, false);
+                    }
+                    let b = self.sub_block(body);
+                    self.pop_scope();
+                    branches.push((c, b));
+                }
+            }
+            ends.push(self.sub_reads.len());
+        }
+        self.skip_other_arms(&calls, &ends);
+        // Both cases named: the second is taken when the first is not.
+        if branches.len() == 2 && default.is_none() {
+            default = branches.pop().map(|b| b.1);
+        }
+        if o != Opt::Any {
+            if branches.is_empty() {
+                match default {
+                    Some(d) => d.into_iter().for_each(|st| self.emit(st)),
+                    // Arms refused above are not an empty match.
+                    None if arms.is_empty() => {
+                        self.warn("W0105", "empty match", span);
+                    }
+                    None => {}
+                }
+            } else {
+                let (c, then) = branches.remove(0);
+                self.emit(Stmt::If {
+                    cond: c,
+                    then,
+                    elifs: branches,
+                    els: default,
+                    src: Src::NONE,
+                });
+            }
+        }
+        self.pop_scope();
+        Some(())
+    }
+
+    /// `match` on an option, used as a value. `None` when the scrutinee is
+    /// not an option.
+    pub(crate) fn option_match_value(
+        &mut self,
+        s: ExprId,
+        st: Type,
+        scrutinee: AstExpr,
+        arms: &[overrust_syntax::ast::MatchExprArm],
+        expected: Option<Type>,
+        span: Span,
+    ) -> Option<(ExprId, Type)> {
+        let o = self.known_option(st, self.span_of(scrutinee))?;
+        if let Some(a) = arms.iter().find(|a| self.calls_sub(a.value)) {
+            self.conditional_sub_call(self.span_of(a.value));
+        }
+        let cases: Vec<_> = self
+            .option_arms(arms, |a| (&a.patterns[..], a.wildcard, a.span))
+            .into_iter()
+            .map(|(i, c)| (c, arms[i].value))
+            .collect();
+        Some(self.option_value(s, o, &cases, expected, span))
+    }
+
+    /// `if let Some(name) = cond { then } else { els }` used as a value.
+    pub(crate) fn if_let_value(
+        &mut self,
+        name: Ident,
+        cond: AstExpr,
+        then: AstExpr,
+        els: AstExpr,
+        expected: Option<Type>,
+        span: Span,
+    ) -> (ExprId, Type) {
+        if self.calls_sub(then) || self.calls_sub(els) {
+            self.conditional_sub_call(span);
+        }
+        let (s, o) = match self.option_of(cond, "`if let Some(..)`") {
+            Some(v) => v,
+            // Still checked, for their own mistakes.
+            None => (self.b.null(), Opt::Any),
+        };
+        self.option_value(
+            s,
+            o,
+            &[(Some(Some(name)), then), (None, els)],
+            expected,
+            span,
+        )
+    }
+
+    /// The value chosen by testing option `s` (holding `o`): each case is
+    /// `Some(Some(x))` for `Some(x)`, `Some(None)` for `None` and `None`
+    /// for `_`, with its value. With `o` unknown (an error was reported),
+    /// the values are checked and the result is an error.
+    fn option_value(
+        &mut self,
+        s: ExprId,
+        o: Opt,
+        cases: &[(Option<Option<Ident>>, AstExpr)],
+        expected: Option<Type>,
+        span: Span,
+    ) -> (ExprId, Type) {
+        let bind = cases.iter().find_map(|c| c.0.flatten());
+        let (test, bound) = if o == Opt::Any {
+            (s, bind.map(|_| Binding::Value(s, Type::ERROR)))
+        } else {
+            self.option_scrutinee(s, o, bind, span)
+        };
+        let null = self.b.null();
+        let m = self.mark();
+        let mut ty: Option<Type> = None;
+        let mut branches: Vec<(ExprId, Vec<Stmt>, ExprId)> = Vec::new();
+        let mut default = None;
+        for &(case, value) in cases {
+            self.push_scope();
+            if let (Some(Some(n)), Some(b)) = (case, bound) {
+                self.bind_at(n, b, false);
+            }
+            let (v, vt) = self.expr(value, expected.or(ty));
+            self.pop_scope();
+            let stmts = self.take_since(&m);
+            ty = Some(match ty {
+                None => vt,
+                Some(t) => self.unify(t, vt, self.span_of(value)),
+            });
+            match case {
+                None => default = Some((stmts, v)),
+                Some(name) => {
+                    let c = self
+                        .b
+                        .compare(test, if name.is_some() { "Ne" } else { "Eq" }, null);
+                    branches.push((c, stmts, v));
+                }
+            }
+        }
+        if o == Opt::Any {
+            return (self.b.null(), Type::ERROR);
+        }
+        let default = match default {
+            Some(d) => d,
+            None if branches.len() == 2 => {
+                let (_, stmts, v) = branches.pop().expect("two arms");
+                (stmts, v)
+            }
+            None => {
+                let named_some = cases.iter().any(|c| matches!(c.0, Some(Some(_))));
+                let missing = if named_some { "`None`" } else { "`Some(..)`" };
+                self.err("E0489", "a `match` used as a value needs a `_` arm", span)
+                    .with_help(format!(
+                        "add an arm for {missing}, or `_ => value` as the last arm"
+                    ));
+                return (self.b.null(), Type::ERROR);
+            }
+        };
+        let ty = ty.unwrap_or(Type::ERROR);
+        if branches.is_empty() {
+            let (stmts, v) = default;
+            self.restore(stmts);
+            return (v, ty);
+        }
+        (self.branch_value(m, branches, default, ty), ty)
+    }
+
+    /// `e?`: what option `e` holds, taken into a copy. When it holds
+    /// nothing, a rule stops (`Abort`), an inlined function that returns
+    /// an option returns `None` (`Break` out of its run-once loop) and a
+    /// subroutine that returns one returns `None` (`Abort`).
+    pub(crate) fn try_value(&mut self, inner: AstExpr, span: Span) -> (ExprId, Type) {
+        let Some((v, o)) = self.option_of(inner, "`?`") else {
+            return (self.b.null(), Type::ERROR);
+        };
+        let held = o.inner();
+        if self.in_condition || self.lambda_depth > 0 {
+            self.err(
+                "E0496",
+                "`?` cannot be used in a condition or a closure",
+                span,
+            )
+            .with_note("leaving the rule or function there would need an action")
+            .with_help("take the value first: `let Some(x) = e else { return; };`");
+            return (v, held);
+        }
+        // In an inlined function's own statements, which run once, `?` is
+        // fine wherever its call stands.
+        if self.live_args > self.live_base {
+            self.err(
+                "E0496",
+                "`?` cannot be used in an argument the game re-evaluates",
+                span,
+            )
+            .with_note("the test runs once, but the argument is read again on every update")
+            .with_help("take the value first: `let Some(x) = e else { return; };`");
+            return (v, held);
+        }
+        let null = self.b.null();
+        // Where `?` leaves to, and what it stores on the way.
+        let leave: Vec<Stmt> = if !self.inline_stack.is_empty() {
+            match self.fn_exit {
+                Some(Some((l, rt))) if rt.option().is_some() && self.fn_exit_agg.is_none() => {
+                    if self.loop_depth > 0 {
+                        self.err(
+                            "E0461",
+                            "`?` inside a loop of an inlined function is not supported",
+                            span,
+                        )
+                        .with_note("the Workshop's `Break` leaves only the innermost loop")
+                        .with_help(
+                            "set a flag and `break`, or make the function a `#[subroutine]`",
+                        );
+                        return (v, held);
+                    }
+                    self.blocks.push(Vec::new());
+                    self.write_local(l, null);
+                    self.emit(action(self.sp.r#break, &[]));
+                    self.blocks.pop().unwrap_or_default()
+                }
+                _ => {
+                    self.try_outside_option(span);
+                    return (v, held);
+                }
+            }
+        } else if self.in_subroutine && self.cur_sub.is_some() {
+            let ret = self
+                .cur_sub
+                .and_then(|fi| self.sub_sigs[fi].as_ref())
+                .and_then(|s| s.ret.clone());
+            match ret {
+                Some((rt, _)) if rt.option().is_some() => {
+                    self.blocks.push(Vec::new());
+                    self.store_result(Val::S(null, rt), span);
+                    self.emit(action(self.sp.abort, &[]));
+                    self.blocks.pop().unwrap_or_default()
+                }
+                _ => {
+                    self.try_outside_option(span);
+                    return (v, held);
+                }
+            }
+        } else {
+            self.blocks.push(Vec::new());
+            self.emit(action(self.sp.abort, &[]));
+            self.blocks.pop().unwrap_or_default()
+        };
+        let v = self.force_snapshot(v, Type::of(Base::Option(o)));
+        let c = self.b.compare(v, "Eq", null);
+        if self.cur_sub.is_some() {
+            self.note_sub_reads(c);
+            self.noted_conds.insert(c);
+        }
+        self.emit(Stmt::If {
+            cond: c,
+            then: leave,
+            elifs: Vec::new(),
+            els: None,
+            src: Src::NONE,
+        });
+        (v, held)
+    }
+
+    /// E0496: `?` in a function that does not return an option.
+    fn try_outside_option(&mut self, span: Span) {
+        self.err("E0496", "`?` in a function that does not return an `Option`", span)
+            .with_note("`?` returns `None` from the function when the option holds nothing")
+            .with_help("declare the function `-> Option<T>`, or take the value with `let Some(x) = e else { return; };`");
+    }
+
     /// `if let Some(name) = cond { then } else ...`.
     pub(crate) fn if_let(&mut self, name: Ident, cond: AstExpr, then: &Block, els: Option<&Else>) {
         let Some((v, o)) = self.option_of(cond, "`if let Some(..)`") else {
