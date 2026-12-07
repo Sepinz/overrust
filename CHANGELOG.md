@@ -123,6 +123,13 @@ version may change the language.
   off; `--experimental long-strings` stays accepted and turns it back
   on. ([details](docs/qualification/phase2-long-strings.md))
 
+* `no-churn` (O7) stays experimental (`--experimental no-churn`). It
+  passes the in-game checks, but no measurement shows that dropping a
+  same-tick repeat saves load. The load experiment measured repeats every
+  4 ticks, which is not the pattern the pass rewrites. It will be
+  promoted only on significant measurements of that exact pattern.
+  ([details](docs/optimisation.md#no-churn-o7))
+
 ## [1.0.0-rc.2] - 2026-12-03
 
 A fix release for 1.0.0-rc.1.

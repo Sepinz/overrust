@@ -197,6 +197,19 @@ variables, not a looser rule.
 Experimental. `Start Accelerating` (the game stacks a repeat) and `Set
 Status` (a repeat did not reproduce in game) are permanently excluded.
 
+It stays experimental by the user's decision of 2026-12-07, and turns on
+with `--experimental no-churn`. The game treats each rewrite the same
+(promotion audit), but no measurement shows that the rewrite saves load.
+The load experiment O7 re-issued `Start Scaling Player` and `Start
+Accelerating` eight times every 4 ticks: a different pattern, with an
+action the pass no longer touches. The pass removes only an immediate
+same-tick repeat, and no real program in the corpus contains one.
+
+Promotion is reconsidered only on statistically significant load
+measurements of exactly those same-tick repeats. Until then it does not
+hold up a release. A branch that made it a default (`p2/no-churn-default`,
+`1076d0c`) is kept unmerged for reference.
+
 Drops an action that sets a state the game keeps when it repeats the
 action just before it with the same arguments.
 
