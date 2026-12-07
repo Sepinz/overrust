@@ -2464,7 +2464,7 @@ Defaults, as the game inserts them:
 * `direction`: `Vector(0, 0, 0)`
 * `magnitude`: `0`
 * `relative`: `To World`
-* `behavior`: `Replace Existing Throttle`
+* `behavior`: `Replace existing throttle`
 * `reevaluation`: `Direction and Magnitude`
 
 ### `start_transforming_throttle`

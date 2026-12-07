@@ -290,6 +290,25 @@ mod tests {
         assert!(bad.is_empty(), "malformed parameter names: {bad:?}");
     }
 
+    /// A constant's default is written as the game writes the constant:
+    /// the decompiler leaves out an argument whose text is the default.
+    #[test]
+    fn constant_defaults_are_spelled_as_their_variant() {
+        let c = catalog();
+        let mut bad = Vec::new();
+        for f in c.actions.iter().chain(c.values.iter()) {
+            for p in &f.params {
+                let (BaseTy::Literal(e), Some(d)) = (p.ty.base, p.default) else {
+                    continue;
+                };
+                if !c.enum_(e).variants.iter().any(|v| v.wname == d) {
+                    bad.push(format!("{}.{} = {d}", f.ident, p.name));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "defaults not spelled as a variant: {bad:?}");
+    }
+
     #[test]
     fn every_enum_reference_resolves() {
         // parse_catalog already validates this; re-check a few well-known ones.
