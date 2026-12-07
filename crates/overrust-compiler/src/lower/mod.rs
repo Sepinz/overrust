@@ -308,6 +308,9 @@ pub struct Lowerer<'a> {
     /// Statements lowered meanwhile (an inlined body) run once, in order,
     /// and set it back to 0 for themselves.
     live_args: u32,
+    /// [`Self::live_args`] where the innermost inlined function began: its
+    /// own statements run once, before the action that holds the call.
+    live_base: u32,
     /// The item being lowered where statements have no source origin of
     /// their own (a variable's initial value): where errors about them go.
     item_at: Option<Span>,
@@ -597,6 +600,7 @@ fn lower_impl(
         frame: Src::NONE,
         yields: Vec::new(),
         live_args: 0,
+        live_base: 0,
         item_at: None,
         lambda_depth: 0,
         fn_exit: None,
@@ -2148,9 +2152,10 @@ impl<'a> Lowerer<'a> {
                 self.scan_calls_expr(*base, out, seen);
                 self.scan_calls_expr(*index, out, seen);
             }
-            ExprKind::Unary { expr, .. } | ExprKind::Paren(expr) | ExprKind::Cast { expr, .. } => {
-                self.scan_calls_expr(*expr, out, seen)
-            }
+            ExprKind::Unary { expr, .. }
+            | ExprKind::Paren(expr)
+            | ExprKind::Cast { expr, .. }
+            | ExprKind::Try(expr) => self.scan_calls_expr(*expr, out, seen),
             ExprKind::Binary { lhs, rhs, .. }
             | ExprKind::Range {
                 lo: lhs, hi: rhs, ..
@@ -2163,7 +2168,9 @@ impl<'a> Lowerer<'a> {
                     self.scan_calls_expr(x, out, seen);
                 }
             }
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If {
+                cond, then, els, ..
+            } => {
                 self.scan_calls_expr(*cond, out, seen);
                 self.scan_calls_expr(*then, out, seen);
                 self.scan_calls_expr(*els, out, seen);
