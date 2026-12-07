@@ -182,8 +182,11 @@ spilled frames (the format is proposed before it is built).
    `unwrap_or`, and the error (E0313, E0419, E0451 with help) when an
    option is used as what it holds. `Option<Player>` only, and no option
    in an array, until the sitting's Null readings (row U) admit more.
-   Left: `?`, `match` on `Some`/`None`, `if let` as a value, and not
-   copying a variable no statement of the body writes.
+   _Status (2026-12-07):_ second part
+   ([phase2-B2-part2.md](../qualification/phase2-B2-part2.md)): `?` in
+   rules, inlined functions and subroutines, `match` on `Some`/`None` as
+   a statement or a value, and `if let` as a value. Left: not copying a
+   variable no statement of the body writes.
 3. **Exhaustive `match`** over enums (no `_` needed when every variant is
    covered), and **enums with payloads** stored like structs (a tag and
    the union of fields), so state machines carry their data.

@@ -706,11 +706,16 @@ impl<'a> Printer<'a> {
             | ExprKind::MethodCall { recv: x, .. }
             | ExprKind::Field { base: x, .. }
             | ExprKind::Index { base: x, .. }
-            | ExprKind::Range { lo: x, .. } => self.starts_with_if(*x),
+            | ExprKind::Range { lo: x, .. }
+            | ExprKind::Try(x) => self.starts_with_if(*x),
             ExprKind::Cast { expr, .. } => self.prec(*expr) >= UNARY && self.starts_with_if(*expr),
             ExprKind::Binary { lhs, op, .. } => {
-                // A left operand that gets parentheses does not lead.
-                self.prec(*lhs) >= left_min(*op) && self.starts_with_if(*lhs)
+                // A left operand that gets parentheses does not lead; one
+                // of the same chain (`a + b - c`) is written bare.
+                let chained = chains(*op)
+                    && matches!(self.ast.expr(*lhs).kind,
+                        ExprKind::Binary { op: l, .. } if bin_prec(l) == bin_prec(*op));
+                (chained || self.prec(*lhs) >= left_min(*op)) && self.starts_with_if(*lhs)
             }
             _ => false,
         }
@@ -914,8 +919,17 @@ impl<'a> Printer<'a> {
                 let docs = elems.iter().map(|&x| self.expr(x)).collect();
                 list("[", docs, "]")
             }
-            ExprKind::If { cond, then, els } => {
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind,
+            } => {
                 let c = self.expr(*cond);
+                let c = match bind {
+                    Some(b) => concat(vec![text(format!("let Some({}) = ", self.name(*b))), c]),
+                    None => c,
+                };
                 let t = self.expr(*then);
                 let el = if matches!(self.ast.expr(*els).kind, ExprKind::If { .. }) {
                     self.expr(*els)
@@ -980,6 +994,7 @@ impl<'a> Printer<'a> {
                 concat(vec![l, text(if *inclusive { "..=" } else { ".." }), h])
             }
             ExprKind::Paren(inner) => concat(vec![text("("), self.expr(*inner), text(")")]),
+            ExprKind::Try(inner) => concat(vec![self.expr_at(*inner, POSTFIX), text("?")]),
             ExprKind::Cast { expr, ty } => {
                 let e = self.expr_at(*expr, UNARY);
                 concat(vec![e, text(format!(" as {}", self.ty(ty)))])
@@ -1335,7 +1350,7 @@ mod tests {
             }
         } else {
             let d = depth - 1;
-            match rng.below(11) {
+            match rng.below(12) {
                 0..=3 => ExprKind::Binary {
                     op: OPS[rng.below(OPS.len() as u64) as usize],
                     lhs: gen_expr(rng, ast, int, d),
@@ -1369,6 +1384,7 @@ mod tests {
                     cond: gen_expr(rng, ast, int, d),
                     then: gen_expr(rng, ast, int, d),
                     els: gen_expr(rng, ast, int, d),
+                    bind: None,
                 },
                 8 => ExprKind::Lambda {
                     params: vec![ident(int, "p")],
@@ -1378,6 +1394,7 @@ mod tests {
                     base: gen_expr(rng, ast, int, d),
                     field: ident(int, "f"),
                 },
+                10 => ExprKind::Try(gen_expr(rng, ast, int, d)),
                 _ => ExprKind::Cast {
                     expr: gen_expr(rng, ast, int, d),
                     ty: Type {

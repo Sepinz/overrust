@@ -9,6 +9,20 @@ version may change the language.
 
 ### Added
 
+* `Option<Player>`: `Some(p)` is the player and `None` is Null, so an
+  option costs nothing at run time. An option is not a player until its
+  value is taken, with:
+  * `if let` and `let .. else`;
+  * `match` on `Some(x)` and `None`, as a statement or a value;
+  * `if let` as a value;
+  * `?`, which stops a rule, or returns `None` from a function, when
+    there is no value;
+  * `is_some`, `is_none` and `unwrap_or`.
+
+  Other types, and options in arrays, wait on the in-game Null readings.
+  ([part 1](docs/qualification/phase2-B2.md),
+  [part 2](docs/qualification/phase2-B2-part2.md))
+
 * A static-analysis finding in a function is shown once, with a label
   at the call in each rule it was found in ("inlined into rule `spawn`
   here"). Before, it was shown once, with nothing saying which rules run
@@ -33,6 +47,18 @@ version may change the language.
   ([details](docs/qualification/phase2-B1.md))
 
 ### Fixed
+
+* A `#[test]` waits until its `players` have joined (at most 5 seconds),
+  then one tick, before it starts. It waited one tick only, which the
+  game showed is too early: players join about a second after the
+  global rules' first pass. ([details](docs/qualification/phase2-test-wait.md))
+* A constant-only enum (`HudLocation::Left`, `Icon::ArrowDown`,
+  `ChaseRateReevaluation::None`) used as a value is E0451: an `Any`
+  argument, a variable, an array, a comparison, an `if` or `match`
+  value, `format!`, `as Any` or a user function. Before, the constant was
+  written bare where the game takes a value, which neither the game nor
+  `overrust` could read back. Found by the mutation fuzzer; see
+  [the qualification](docs/qualification/phase2-enum-values.md).
 
 * `overrust test --fidelity strict` runs every test with players again
   with them joining in the tick after the global rules' first pass, not
