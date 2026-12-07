@@ -46,7 +46,9 @@ generated rules named `OverRust: initialize globals` and
 Workshop, so zero initialisers for globals cost nothing. Player variables
 are set when the player joins (`Player Joined Match`, before any rule of
 yours on that event), so a `joined` rule sees them set and its own writes
-stay; a player's variables also start at 0.
+stay. It runs once per join: for every player present when the match
+starts, and for each player who joins later. A player's variables also
+start at 0.
 
 ## Types
 

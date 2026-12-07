@@ -42,13 +42,12 @@ fn rules(ow: &str) -> Vec<(String, String)> {
 
 #[test]
 fn player_variables_are_set_when_the_player_joins_before_any_rule() {
-    for opts in [
-        Options::default(),
-        Options {
-            goal: overrust_compiler::goal::Goal::Speed,
+    use overrust_compiler::goal::Goal;
+    for goal in [Goal::Size, Goal::Balanced, Goal::Speed] {
+        let opts = Options {
+            goal,
             ..Options::default()
-        },
-    ] {
+        };
         let c = compile_str("init.ovr", SRC, opts).0;
         let ow = c
             .output
