@@ -21,10 +21,11 @@ behaviour is not reported. A test that relies on the rule order
 alternative (player rules first; such conditions re-checked every
 4 ticks): it fails if its verdict changes, and that reliance no
 longer fails it if the verdict holds. A test with players in its
-world is always run again with them joining in the next tick
-(`sched.join-tick`): the recorded reliance sees only some of the
-ways a run can depend on the join tick, so strict does not wait
-for it.
+world is always run again with them joining at the earliest and
+at the latest delay measured in game, 49 and 84 ticks after the
+first pass (`sched.join-tick`): the recorded reliance sees only
+some of the ways a run can depend on the join tick, so strict does
+not wait for it.
 
 ## Behaviours
 
@@ -49,7 +50,9 @@ for it.
 | `sched.tick-budget` | assumed | a tick stopped when its work passed the simulator's provisional budget | the game closes a server on work inside one tick (v0.9 load sittings); the prices (an action 1 unit, a value 0.25) and the budget (100,000 units) are provisional, not fitted: S7 fits them from load sitting 2 |
 | `sched.action-cap` | assumed | a tick stopped after the simulator's action limit | the game closes a server on work inside one tick, not on an action count (v0.9 load sittings) |
 | `sched.join-tick` | assumed | a rule's outcome depended on the tick the players joined in, which in the game varies from run to run | evidence/join-tick-2026-12-07 (J): the host joined 49 to 84 ticks after the global rules' first pass in eight runs, lobby AI over the 21 to 26 ticks after; the simulator joins the host a fixed 60 ticks after, each further player one tick later |
-| `sched.join-slot` | measured | a dummy bot made before the players joined held a player's slot: it left the match when that player joined | evidence/join-tick-2026-12-07 (S): a dummy bot made in the first pass in a starting player's slot is gone once the player joins and the player holds that slot; bots in other slots stay |
+| `sched.join-slot` | measured | a dummy bot made before the players joined held the host's slot in Team 1: it left the match when the host joined | evidence/join-tick-2026-12-07 (S): a dummy bot made in the first pass in a starting player's slot is gone once the player joins and the player holds that slot; bots in other slots stay |
+| `sched.join-slot-other` | unknown | a dummy bot made before the players joined held the slot of a starting player other than the host, or a Team 2 slot: it left the match when that player joined, as the host's does | evidence/join-tick-2026-12-07 (S) measured only the host in Team 1 slot 0; a bot in another starting player's slot, or in a Team 2 slot, is not checked in game |
+| `sched.join-slot-left` | unknown | a dummy bot that gave way to a joining player fired `Player Left Match`, which a rule of the program handles | evidence/join-tick-2026-12-07 (S) saw the bot gone; whether `Player Left Match` fires for it is not checked in game |
 | `sched.order-mixed` | unknown | a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player | global rules run in list order (check E9); where player rules fall among them is not checked (A23 pending) |
 | `cond.sampled` | contradicted | a rule started, ended or restarted on a change of `Position Of` or a ray cast its conditions read, seen in the tick it happened | check A20: a condition on `Position Of` saw 0.24 of 330 rises, on a ray cast 0.20, with `Update Every Frame` 0.99 |
 | `cond.volatile` | unknown | a rule started, ended or restarted on a change of a value that changes without an event (time, random values, facing, health ...), seen in the tick it happened | checks A18 and A19 show conditions re-checked when a variable changes; how the game samples other values that change without an event is not checked |

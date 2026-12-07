@@ -117,10 +117,15 @@ every run and sees exactly what its own actions cause:
   the host joined 49 to 84 ticks after the pass, varying from run to run
   (`evidence/join-tick-2026-12-07`), so the 60 is a stand-in
   (`sched.join-tick`): `--fidelity strict` runs every test with players
-  with them joining one tick later too. A dummy bot is present as soon
-  as it is made; one made in a starting player's slot before that player
-  joins leaves the match when they join, and the player takes the slot
-  (`sched.join-slot`, measured). A player's
+  again with the host joining 49 and 84 ticks after the pass, the
+  earliest and latest measured. The spread is not modelled either: in the
+  game lobby AI joined over the 21 to 26 ticks after the host, here one
+  tick apart. A dummy bot is present as soon as it is made; one made in
+  a starting player's slot before that player joins leaves the match when
+  they join, and the player takes the slot. That is measured for the host
+  in Team 1 (`sched.join-slot`); for another player's slot or a Team 2
+  slot it is unknown (`sched.join-slot-other`), and so is the `Player
+  Left Match` the bot fires (`sched.join-slot-left`). A player's
   `Player Joined Match` rules run before its `Ongoing - Each Player`
   rules, wherever they are in the list, at the start and for a dummy bot
   (measured in game, row 2j D4 and D9, 2026-12-07).
@@ -204,13 +209,15 @@ it relied on their order (`sched.order-mixed`), conditions that read
 sampled values re-checked only every 4 ticks when it relied on when
 they see a change (`cond.sampled`, `cond.volatile`; the game saw about a
 quarter of the rises of `Position Of`). A test with players in its world
-is always run again with them joining one tick later, whether or not it recorded `sched.join-tick`: that
-reliance catches only a variable shared across the join window, while a
-run can depend on the join tick in other ways (a time stamped by a join
-rule, a player's timers against a global rule's). A verdict that changes
-fails the test with the alternative named; a verdict that holds settles
-that reliance. So strict takes about twice as long for a test with
-players, even when nothing in it depends on the join tick.
+is always run again twice, with the host joining at the earliest and at
+the latest delay measured in game (49 and 84 ticks after the first
+pass), whether or not it recorded `sched.join-tick`: that reliance
+catches only a variable shared across the join window, while a run can
+depend on the join tick in other ways (a time stamped by a join rule, a
+player's timers against a global rule's). A verdict that changes fails
+the test with the alternative named (which delay); a verdict that holds
+settles that reliance. So strict takes about three times as long for a
+test with players, even when nothing in it depends on the join tick.
 
 ### What the game has confirmed
 

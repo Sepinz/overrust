@@ -1563,6 +1563,94 @@ fn a_bot_in_a_players_slot_gives_way_when_they_join() {
 }
 
 #[test]
+fn a_bot_in_another_players_slot_gives_way_unmeasured() {
+    // S measured only the host's slot in Team 1. A bot in player 1's slot
+    // (Team 1 slot 1) or in a Team 2 slot gives way the same, under
+    // `sched.join-slot-other`; the `Player Left Match` it fires, where a
+    // rule handles it, is `sched.join-slot-left`.
+    let make = r#"rule("fill") { event { Ongoing - Global; } actions {
+            Create Dummy Bot(Hero(Ana), Team 1, 1, Vector(0, 0, 0), Vector(0, 0, 1));
+            Global.a = Last Created Entity;
+            Create Dummy Bot(Hero(Ana), Team 2, 0, Vector(0, 0, 0), Vector(0, 0, 1));
+            Global.b = Last Created Entity;
+            Wait(2, Ignore Condition);
+            Global.a_exists = Entity Exists(Global.a);
+            Global.b_exists = Entity Exists(Global.b);
+            Global.n1 = Count Of(All Players(Team 1));
+            Global.n2 = Count Of(All Players(Team 2));
+        } }"#;
+    let left = r#"rule("left") { event { Player Left Match; All; All; } actions {
+            Global.left += 1;
+        } }"#;
+    for handled in [false, true] {
+        let src = if handled {
+            prog(&format!("{make}\n{left}"))
+        } else {
+            prog(make)
+        };
+        for join in JOINS {
+            let cfg = Config {
+                ticks: 300,
+                scripted: true,
+                // No synthetic events: only the bots leave.
+                event_period: 0,
+                schedule: Schedule {
+                    join,
+                    ..Schedule::from_start()
+                },
+                ..Config::from_start()
+            };
+            let o = run_cfg(&src, &cfg);
+            let got: Vec<String> = ["a_exists", "b_exists", "n1", "n2"]
+                .iter()
+                .map(|v| global(&o, v))
+                .collect();
+            assert_eq!(got, ["False", "False", "2", "2"], "{join:?}");
+            let r = relied(&o);
+            assert!(r.iter().any(|x| x == "sched.join-slot-other"), "{r:?}");
+            assert!(!r.iter().any(|x| x == "sched.join-slot"), "{r:?}");
+            assert_eq!(
+                r.iter().any(|x| x == "sched.join-slot-left"),
+                handled,
+                "{join:?}: {r:?}"
+            );
+            if handled {
+                assert_eq!(global(&o, "left"), "2", "{join:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_oracle_names_only_the_seated_players_while_they_join() {
+    // At the default delay the host joins alone (tick 60), the others one
+    // tick apart: in the host's join rule an unmodelled list of players
+    // can name the host, and no one else yet.
+    let src = prog(
+        r#"rule("p") { event { Player Joined Match; All; All; } actions {
+            Abort If(Global.done == 1);
+            Global.done = 1;
+            Global.seen = Players In View Angle(Event Player, All Teams, 180);
+            Global.n = Count Of(Global.seen);
+            Global.other = Count Of(Filtered Array(Global.seen, Current Array Element != Event Player));
+        } }"#,
+    );
+    let mut named = 0;
+    for seed in 0..32 {
+        let cfg = Config {
+            ticks: 120,
+            seed,
+            event_period: 0,
+            ..Config::default()
+        };
+        let o = run_cfg(&src, &cfg);
+        assert_eq!(global(&o, "other"), "0", "seed {seed}");
+        named += global(&o, "n").parse::<u32>().unwrap();
+    }
+    assert!(named > 0, "the host is never named");
+}
+
+#[test]
 fn nothing_reaches_a_player_before_they_join() {
     // The world's own deaths start once a player is seated: with a death
     // every tick, no player has died before their join rule runs, at

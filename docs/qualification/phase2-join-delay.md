@@ -26,20 +26,56 @@ Only, Skirmish on Workshop Expanse and Team Deathmatch)._
   after the one before. `Join::SameTick` and `Join::NextTick` stay as
   explicit options; the docs say neither matches the game.
   `sched.join-tick` is now **assumed**, because the delay varies in game
-  and the simulator picks one value. Strict's alternative joins one tick
-  later.
+  and the simulator picks one value. `--fidelity strict` runs a test with
+  players again at the measured extremes, the host joining 49 and 84 ticks
+  after the first pass (`JOIN_DELAY_MEASURED`), and names the one that
+  changed the verdict. Strict now costs about three times a plain run for
+  a test with players.
+* The join spread is **not modelled**: the simulator joins each further
+  player one tick after the one before, where lobby AI joined over the
+  21 to 26 ticks after the host (J6: the host at 56, the last AI at 77
+  and 82).
 * A bot in a joining player's slot leaves the match through `leave()`,
-  and the player takes the slot. The first-free-slot guess is gone.
-  `sched.join-slot` is now **measured**.
-* Profile-guided compile decisions (`profile_all`) keep `Join::SameTick`
-  until a reviewed change moves them, so compiled output does not change
-  (see below).
+  and the player takes the slot. The first-free-slot guess is gone. Only
+  the host's slot in Team 1 was measured, so the ledger splits it:
+  * `sched.join-slot` (**measured**): the host, in Team 1, displaces the
+    bot in its slot.
+  * `sched.join-slot-other` (**unknown**): any other starting player's
+    slot, a Team 2 slot included. The simulator does the same.
+  * `sched.join-slot-left` (**unknown**): the `Player Left Match` the
+    removed bot fires, recorded only where a rule of the program handles
+    that event.
+  Strict fails a test that passes only through the two unknown ones.
+* While the players are joining, the oracle's player values name only
+  those already seated (before, none until all had joined; with the
+  default four players, ticks 60 to 62).
+* Which callers get which join:
+  * the measured join (`Scenario::config`): `overrust simulate`,
+    `overrust test` and the debugger;
+  * `Join::SameTick` (`Scenario::config_for_decisions`): the decision
+    aids, which judge steady-state behaviour: profile-guided compile
+    (`profile_all`), `overrust cost`, `overrust compare` and
+    `overrust analyze --simulate`. Their output is unchanged (below).
+    Moving them to the measured join is the later profile branch.
 
 New tests:
 * `players_join_a_second_after_the_first_global_pass_one_tick_apart`
   (J): players at tick 60+k, and no global rule sees one earlier.
 * `a_bot_in_a_players_slot_gives_way_when_they_join` (S), under every
   join timing.
+* `a_bot_in_another_players_slot_gives_way_unmeasured`: bots made in
+  player 1's slot (Team 1 slot 1) and in Team 2 slot 0 are both gone once
+  the players join, under every join timing; the run records
+  `sched.join-slot-other` and not `sched.join-slot`, and
+  `sched.join-slot-left` exactly when a `Player Left Match` rule exists
+  (which then counts 2).
+* `the_oracle_names_only_the_seated_players_while_they_join`: in the
+  host's join rule an oracle list of players names the host and no one
+  else, over 32 seeds.
+* `overrust test --fidelity strict`:
+  `strict_fails_a_test_that_needs_the_players_early` fails at 84 ticks
+  and `strict_fails_a_test_that_needs_the_players_late` at 49, each
+  naming that delay.
 * End to end, in `tests/join_delay.rs`: a compiled program waiting for
   its players sees the host join at tick 60; a first-pass bot in the
   host's slot is gone, the host is in slot 0, and a bot in slot 5 stays.
@@ -57,8 +93,8 @@ in output, exit code or W06xx findings
 `compare-58badcc.txt`).
 
 Profile-guided choices are why the pin is needed. Before it
-(`compare-unpinned.txt`), 24 inputs compiled differently by default and 19
-with `--goal speed`, all through `_hoist` choices that followed the
+(`compare-unpinned.txt`, against `816ae18`), 24 of 435 inputs compiled
+differently by default and 19 of 435 with `--goal speed`, all through `_hoist` choices that followed the
 profile scenarios' new join. Exit codes and W06xx were unchanged. Moving
 the profiles to the measured join is its own branch later, and it must
 show the moved hoists are no worse in measured work.

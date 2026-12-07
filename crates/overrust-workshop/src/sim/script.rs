@@ -239,9 +239,13 @@ where
 
     /// A player not yet seated holds no slot, so a dummy bot made before
     /// they join may take theirs. The game removes that bot when the player
-    /// joins, and the player takes their slot; bots in other slots stay
-    /// (`sched.join-slot`, measured: `evidence/join-tick-2026-12-07`, S).
+    /// joins, and the player takes their slot; bots in other slots stay.
+    /// Measured for the host in Team 1 (`sched.join-slot`:
+    /// `evidence/join-tick-2026-12-07`, S); any other player's slot follows
+    /// it unmeasured (`sched.join-slot-other`), and so does the `Player Left
+    /// Match` the bot fires, where a rule handles it (`sched.join-slot-left`).
     fn make_room(&mut self, k: usize) {
+        use super::fidelity::{JOIN_SLOT, JOIN_SLOT_LEFT, JOIN_SLOT_OTHER};
         let (team, slot) = (self.world[k].team, self.world[k].slot);
         let taken: Vec<usize> = (self.present..self.world.len())
             .filter(|&j| {
@@ -249,10 +253,34 @@ where
                 p.team == team && p.slot == slot && !self.is_gone(j)
             })
             .collect();
+        if taken.is_empty() {
+            return;
+        }
+        // The starting players are the first in the world: the host is 0.
+        let rule = if k == 0 && team == 1 {
+            JOIN_SLOT
+        } else {
+            JOIN_SLOT_OTHER
+        };
+        let left = self.script.on && self.handles("player_left_match");
         for j in taken {
             self.leave(j);
-            self.rely(super::fidelity::JOIN_SLOT.dep());
+            self.rely(rule.dep());
+            if left {
+                self.rely(JOIN_SLOT_LEFT.dep());
+            }
         }
+    }
+
+    /// Whether a compiled rule of the program runs on player event `event`.
+    fn handles(&self, event: &str) -> bool {
+        let Some(event) = self.cat.event_by_ident(event) else {
+            return false;
+        };
+        self.prog.rules.iter().enumerate().any(|(i, r)| {
+            self.rule_code[i].is_some()
+                && matches!(&r.event, crate::ir::EventHeader::Player { event: e, .. } if *e == event)
+        })
     }
 
     /// Player `k`, present at the start, has not joined yet.

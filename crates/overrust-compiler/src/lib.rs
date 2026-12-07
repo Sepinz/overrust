@@ -873,18 +873,8 @@ fn profile_all(
     model: Option<ConditionModel>,
 ) -> Vec<Profile> {
     let one = |s: &overrust_workshop::sim::scenario::Scenario| {
-        // Profile-guided choices still use the same-tick join until a
-        // reviewed change moves them (2026-12-07, p2s/join-delay): under the
-        // simulator's measured join delay, 24 of 435 inputs compile
-        // differently by default and 19 with `--goal speed`.
-        let base = s.config(PROFILE_TICKS);
-        let cfg = overrust_workshop::sim::Config {
-            schedule: overrust_workshop::sim::Schedule {
-                join: overrust_workshop::sim::Join::SameTick,
-                ..base.schedule
-            },
-            ..base
-        };
+        // Same-tick join: see `Scenario::config_for_decisions`.
+        let cfg = s.config_for_decisions(PROFILE_TICKS);
         let (outcome, profile) = match model {
             Some(m) => overrust_workshop::sim::profile_model(p, &cfg, m),
             None => overrust_workshop::sim::profile(p, &cfg),

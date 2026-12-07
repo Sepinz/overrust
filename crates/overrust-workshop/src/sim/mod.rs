@@ -182,7 +182,9 @@ pub enum Join {
     /// least 1), at the start of that tick before its rules run; each
     /// further player one tick after the one before, in world order.
     /// The default, [`JOIN_DELAY_TICKS`], keeps runs deterministic; the
-    /// game's delay varies from run to run.
+    /// game's delay varies from run to run. The spread is not modelled:
+    /// in game, lobby AI joined over the 21 to 26 ticks after the host
+    /// (J6: the host at 56, the last AI at 77 and 82).
     After(u32),
     /// Everyone joins in the first pass's tick, right after it. Not what the
     /// game does: for tests that need the players from the start.
@@ -195,6 +197,11 @@ pub enum Join {
 /// The default delay of [`Join::After`]: about a second, inside the 49 to
 /// 84 ticks measured.
 pub const JOIN_DELAY_TICKS: u32 = 60;
+
+/// The earliest and latest delays of the host's join measured in game
+/// (`evidence/join-tick-2026-12-07`, J): `--fidelity strict` runs a test
+/// with players at both.
+pub const JOIN_DELAY_MEASURED: [u32; 2] = [49, 84];
 
 #[cfg(test)]
 impl Schedule {

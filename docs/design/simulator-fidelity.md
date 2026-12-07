@@ -434,18 +434,21 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   modelled, so this errs late). `--fidelity strict` re-runs a test that
   relies on `sched.order-mixed`, `cond.sampled` or `cond.volatile` under
   the matching alternative: a changed verdict fails it, an unchanged one
-  settles that reliance. `sched.join-tick` is settled the same way, under
-  `Schedule::join_next_tick`, which strict runs for every test with
-  players whether or not the reliance was recorded (`p2s/join-tick`): the
-  detector missed 374 of the 460 runs `tests/join_tick_impact.rs` found
-  to differ.
+  settles that reliance. `sched.join-tick` is settled the same way, and
+  strict runs it for every test with players whether or not the reliance
+  was recorded (`p2s/join-tick`): the detector missed 374 of the 460 runs
+  `tests/join_tick_impact.rs` found to differ. The alternative was then
+  `Schedule::join_next_tick`; since `p2s/join-delay` it is two runs, the
+  players joining at the earliest and the latest delay measured (49 and
+  84 ticks after the first pass, `JOIN_DELAY_MEASURED`), below.
 * Players join after the global rules' first pass (2026-12-07,
   `p2s/first-global-pass`): Session 1's `s1-init-order` saw a first pass
   with no player (`O2 GLOBAL SAW: 0 -1`), the host's join rule after it
   (`O1 10`, `O3 1`) and a later bot joining with two (`O4 10 2`). In
-  which tick they join is not measured: the simulator seats them in the
-  same tick, right after the pass; `Schedule::join_next_tick` seats them
-  at the start of the next. `sched.join-tick` (unknown) is recorded when
+  which tick they join was not measured then: the simulator seated them in
+  the same tick, right after the pass, and `Schedule::join_next_tick` at
+  the start of the next (both replaced by `Schedule::join`, below).
+  `sched.join-tick` (unknown) is recorded when
   a player rule in the join tick and a global rule in tick 1 use one
   variable, one writing it; `tests/join_tick_impact.rs` lists the
   corpus programs whose outcome depends on the choice.
@@ -457,12 +460,23 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   and each further player one tick later; `Join::SameTick` and
   `Join::NextTick` stay as explicit options that match nothing the game
   does. `sched.join-tick` is assumed: the delay varies in game and the
-  simulator picks one. Strict's alternative joins one tick later. A first-
-  pass bot in a joining player's slot leaves when the player joins
-  (`Entity Exists` false) and the player takes the slot
-  (`sched.join-slot`, measured, S1 to S5). Profile-guided compile
-  choices (`profile_all`) still simulate `Join::SameTick`, which keeps
-  compiled output unchanged; moving them is a separate, reviewed change.
+  simulator picks one. The spread is not modelled: the simulator joins
+  each further player one tick after the one before, where lobby AI
+  joined over the 21 to 26 ticks after the host (J6: the host at 56, the
+  last at 77 and 82). Strict runs a test with players again at both
+  measured extremes, 49 and 84 ticks. A first-pass bot in a joining
+  player's slot leaves when the player joins (`Entity Exists` false) and
+  the player takes the slot: measured only for the host in Team 1
+  (`sched.join-slot`, S1 to S5); for any other player's slot, a Team 2
+  slot included, the simulator does the same unmeasured
+  (`sched.join-slot-other`, unknown), and the `Player Left Match` the bot
+  fires is unmeasured too (`sched.join-slot-left`, unknown, recorded where
+  a rule handles it). `simulate`, `test` and the debugger get the measured
+  join. The decision aids, profile-guided compile (`profile_all`),
+  `overrust cost`, `overrust compare` and `--analyze`, judge steady
+  state and keep `Join::SameTick` (`Scenario::config_for_decisions`),
+  which keeps their output unchanged; moving them is a separate,
+  reviewed change.
 
 * Work is counted under the strict on-change model by default
   (`ConditionModel::OnChangeStrict`): a condition check counts when a

@@ -575,24 +575,39 @@ fn strict_passes_a_test_that_holds_in_either_rule_order() {
 }
 
 /// Each player's join rule stamps the time (the last of the four joins at
-/// 1.008 s); the test reads it after, long after the join window
+/// 1.008 s by default, 0.832 s at the earliest measured delay, 1.392 s at
+/// the latest); the test reads it after, long after the join window
 /// `sched.join-tick` watches.
 const STAMP: &str = "global joined_at: Number = -1;\n\
     rule \"stamp\" on joined { joined_at = total_time_elapsed(); }\n";
 
 #[test]
-fn strict_fails_a_test_that_needs_the_players_in_the_first_tick() {
+fn strict_fails_a_test_that_needs_the_players_early() {
     let src =
         format!("{STAMP}#[test]\nfn first() {{\n    wait(1);\n    assert(joined_at < 1.01);\n}}\n");
     passes(&src);
     // The detector does not see it...
     let (_, json, _) = results(&src, RUN);
     assert!(!json.contains("sched.join-tick"), "{json}");
-    // ...strict runs the next join tick anyway.
+    // ...strict runs the measured extremes anyway, and names the one
+    // that fails.
     let (r, ok) = strict(&src);
     assert!(!ok, "{r}");
     assert!(
-        r.contains("fails when the players join one tick later"),
+        r.contains("fails when the players join at the latest measured delay (84 ticks"),
+        "{r}"
+    );
+}
+
+#[test]
+fn strict_fails_a_test_that_needs_the_players_late() {
+    let src =
+        format!("{STAMP}#[test]\nfn late() {{\n    wait(1);\n    assert(joined_at > 0.9);\n}}\n");
+    passes(&src);
+    let (r, ok) = strict(&src);
+    assert!(!ok, "{r}");
+    assert!(
+        r.contains("fails when the players join at the earliest measured delay (49 ticks"),
         "{r}"
     );
 }

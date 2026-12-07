@@ -196,7 +196,8 @@ pub fn compare_declared(
     let (mut ra, mut rb) = (Vec::new(), Vec::new());
     let mut first = None;
     for w in worlds {
-        let cfg = w.config(ticks);
+        // Same-tick join: see `Scenario::config_for_decisions`.
+        let cfg = w.config_for_decisions(ticks);
         let (x, y) = (simulate(a, &cfg), simulate(b, &cfg));
         let d = difference_declared(&x, &y, declared);
         ra.push(x.reliance);

@@ -55,12 +55,17 @@ version may change the language.
   next), which the game never does: there the host joined 49 to 84 ticks
   after it, varying from run to run. Both old timings stay as explicit
   options (`Join::SameTick`, `Join::NextTick`); `sched.join-tick` is now
-  assumed, and `--fidelity strict` tries a join one tick later. A dummy
-  bot made before the players join in a starting player's slot now
-  leaves the match when that player joins, and the player takes the slot
-  (`sched.join-slot`, now measured); before, the player went to the first
-  free slot of their team. Profile-guided compile choices still simulate
-  the same-tick join, so compiled output does not change; simulate and
+  assumed, and `--fidelity strict` runs a test with players again with
+  the host joining at the earliest and the latest delay measured (49 and
+  84 ticks). A dummy bot made before the players join in a starting
+  player's slot now leaves the match when that player joins, and the
+  player takes the slot; before, the player went to the first free slot
+  of their team. That is measured for the host in Team 1
+  (`sched.join-slot`); another player's slot (`sched.join-slot-other`)
+  and the bot's `Player Left Match` (`sched.join-slot-left`) are unknown.
+  The decision aids (profile-guided compile, `overrust cost`,
+  `overrust compare`, `overrust analyze --simulate`) still simulate the
+  same-tick join, so their output does not change; simulate, test and
   measure outputs do, and seven of the compiler's behaviour programs
   (`checks`, `option`, `option_match`, `option_try`, `eval_order`,
   `structs`, `subroutines`) report
