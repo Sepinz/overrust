@@ -306,6 +306,9 @@ pub struct Lowerer<'a> {
     /// Statements lowered meanwhile (an inlined body) run once, in order,
     /// and set it back to 0 for themselves.
     live_args: u32,
+    /// The item being lowered where statements have no source origin of
+    /// their own (a variable's initial value): where errors about them go.
+    item_at: Option<Span>,
     lambda_depth: u32,
     /// Inside an inlined function that returns early: the local holding
     /// the result, if any. `return` stores into it and breaks out of the
@@ -592,6 +595,7 @@ fn lower_impl(
         frame: Src::NONE,
         yields: Vec::new(),
         live_args: 0,
+        item_at: None,
         lambda_depth: 0,
         fn_exit: None,
         extensions_on: ast
@@ -2496,6 +2500,7 @@ impl<'a> Lowerer<'a> {
                 let Some(r) = self.item(&d.name).copied() else {
                     continue;
                 };
+                self.item_at = Some(self.ast.expr(init).span);
                 let (vi, ty) = match r {
                     ItemRef::Global(i) => {
                         (self.globals[i as usize].idx, self.globals[i as usize].ty)
@@ -2536,6 +2541,7 @@ impl<'a> Lowerer<'a> {
                 };
                 self.emit(s);
             }
+            self.item_at = None;
             let actions = self.end_body();
             if any {
                 let all = "All";

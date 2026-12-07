@@ -6,6 +6,9 @@ global c: Number = 0;
 global v: Number = 0;
 global w: Any = 0;
 global xs: [Any] = [];
+// Initial values: each is refused where it is written.
+global g: Any = HudLocation::Right;
+global h: Any = Icon::ArrowUp;
 
 struct S {
     f: Any,
@@ -42,6 +45,15 @@ rule "Refused" {
         v = 1;
     }
     small_message(all_players(), format!("x {}", HudLocation::Left));
+}
+
+/// Refused in the function, where the constant reaches the value.
+fn show(x: Any) {
+    small_message(all_players(), x);
+}
+
+rule "Through a parameter" {
+    show(HudLocation::Left);
 }
 
 rule "In an if" {
