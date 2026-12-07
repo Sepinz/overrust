@@ -218,6 +218,15 @@ spilled frames (the format is proposed before it is built).
    [qualification](../qualification/phase2-C1.md)). The tables wait for
    the sitting. Settings keys and `Texture` names are not in the pastes
    yet: the catalog does not list them.
+
+   _Preset variant (2026-12-07):_ a client in another text language
+   takes a mode only as a saved preset, and a mode with a script error
+   cannot be saved, while the game refuses `Current Array Element` and
+   `Current Array Index` outside an array. `locale_probe --preset`
+   writes the paste that holds them with each wrapped as
+   `Mapped Array(Global.p0, <value>)` (`probe::preset_variant`); the
+   aligner takes a value out of exactly that wrapper, in the copy's own
+   language, and of nothing else.
 2. **Writing**: `--workshop-language <lang>` on `compile`, the language
    server and the playground, with every keyword, name and setting from
    the tables, and the infix forms where a language's names clash

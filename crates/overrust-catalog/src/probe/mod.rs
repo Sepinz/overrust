@@ -382,34 +382,65 @@ fn syntax() -> String {
 /// The values the game refuses outside an array callback.
 pub(crate) const ARRAY_WRAPPED: &[&str] = &["current_array_element", "current_array_index"];
 
-/// The pastes as the preset variant holds them. A client in another text
-/// language takes a mode only as a saved preset (it refuses Import
+/// `paste` with the array values wrapped for a preset. A client in another
+/// text language takes a mode only as a saved preset (it refuses Import
 /// Settings and a Workshop paste of English text), and a mode with a
 /// script error cannot be saved (sitting 2026-12-07, row 2h). The game
 /// refuses `Current Array Element` and `Current Array Index` outside an
-/// array, so here their rules set `Mapped Array(Global.p0, <value>)`;
-/// [`align`] takes the value out of exactly that wrapper again.
+/// array, so each rule `Set Global Variable(out, <value>);` of theirs
+/// becomes `Set Global Variable(out, Mapped Array(Global.p0, <value>));`;
+/// [`align`] takes the value out of exactly that wrapper again. Nothing
+/// else changes.
 ///
-/// The variant pasted in the sitting
-/// (`evidence/sitting-2026-12-05/variants/combined-rules-v7.ow`) is all the
-/// pastes in one mode, with this change, with the rules the game refused
-/// dropped and with events that have the event values; its
-/// `variants/CHANGES.txt` records each step.
-pub fn preset_variant(paste: &str) -> String {
+/// An error if the catalog has no `Mapped Array` or either value, or if
+/// `paste` does not hold the rule of each value exactly once.
+///
+/// The mode pasted in that sitting was made by hand, not by this
+/// function: besides this change it holds every paste in one mode, drops
+/// the rules the game refused and adds events with the event values
+/// (`C:\OverRust-durable\evidence\sitting-2026-12-05\variants\combined-rules-v7.ow`,
+/// steps in `CHANGES.txt` beside it).
+pub fn preset_variant(paste: &str) -> Result<String, String> {
     let c = catalog();
-    let wname = |ident: &str| c.values.iter().find(|f| f.ident == ident).map(|f| f.wname);
-    let Some(mapped) = wname("mapped_array") else {
-        return paste.to_string();
+    let wname = |ident: &str| {
+        c.values
+            .iter()
+            .find(|f| f.ident == ident)
+            .map(|f| f.wname)
+            .ok_or_else(|| format!("the catalog has no `{ident}`"))
     };
+    let mapped = wname("mapped_array")?;
     let mut out = paste.to_string();
     for ident in ARRAY_WRAPPED {
-        let Some(v) = wname(ident) else { continue };
+        let v = wname(ident)?;
+        let plain = format!("Set Global Variable(out, {v});");
+        match out.matches(&plain).count() {
+            1 => {}
+            n => return Err(format!("the paste holds `{plain}` {n} times, not once")),
+        }
         out = out.replace(
-            &format!("Set Global Variable(out, {v});"),
+            &plain,
             &format!("Set Global Variable(out, {mapped}(Global.p0, {v}));"),
         );
     }
-    out
+    Ok(out)
+}
+
+/// The probe pastes with [`preset_variant`] applied to the one that holds
+/// the array values; the others are unchanged. An error unless exactly one
+/// paste holds them.
+pub fn preset_probes() -> Result<Vec<Paste>, String> {
+    let mut pastes = locale_probes();
+    let holds = |p: &Paste| preset_variant(&p.text).is_ok();
+    let at: Vec<usize> = (0..pastes.len()).filter(|&i| holds(&pastes[i])).collect();
+    let [i] = at[..] else {
+        return Err(format!(
+            "{} pastes hold the array values, not one",
+            at.len()
+        ));
+    };
+    pastes[i].text = preset_variant(&pastes[i].text)?;
+    Ok(pastes)
 }
 
 /// Every probe paste, in the order the user pastes them.

@@ -311,10 +311,10 @@ struct Wrapper {
 /// mode with that error cannot be saved as a preset, which is how a mode
 /// reaches a client in another text language (sitting 2026-12-07, row 2h).
 /// The preset variant ([`super::preset_variant`]) therefore holds them as
-/// `Mapped Array(Global.p0, <value>)`. A call is taken out of only that
-/// exact wrapper, and only when what it holds is a bare name; anything
-/// else is not this value (`None`). A value written plainly is returned
-/// as it is.
+/// `Mapped Array(Global.p0, <value>)`. A value with a call in it is taken
+/// out of only that exact wrapper, and only when what it holds is a bare
+/// name; any other value with a call, an operator form included, is not
+/// this value (`None`). A value with no call is returned as it is.
 fn in_array(ident: &str, v: String, w: &Wrapper) -> Option<String> {
     if !super::ARRAY_WRAPPED.contains(&ident) {
         return Some(v);
@@ -322,8 +322,8 @@ fn in_array(ident: &str, v: String, w: &Wrapper) -> Option<String> {
     if let Some(inner) = unwrapped(&v, w) {
         return Some(inner);
     }
-    // Written plainly, or as an operator (`infix: ..`, as for any value).
-    (!v.contains('(') || is_operator(&v)).then_some(v)
+    // Written plainly: no call, so no wrapper to check.
+    (!v.contains('(')).then_some(v)
 }
 
 /// What `v` holds, if it is exactly `Mapped Array(Global.p0, <name>)` as
