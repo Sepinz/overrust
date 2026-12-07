@@ -1,0 +1,328 @@
+# Qualification: players join a second after the first pass
+
+_2026-12-07, branch `p2s/join-delay` on `phase2/main` `816ae18`. A
+correctness fix to the simulator, written by Session 2 and reviewed by
+Session 1, as an exception to the simulator freeze. Applies the in-game
+readings J and S of `evidence/join-tick-2026-12-07` (Overwatch, Invite
+Only, Skirmish on Workshop Expanse and Team Deathmatch)._
+
+## The measurement
+
+* **J:** the host joined 49 to 84 ticks (0.8 to 1.4 s) after the global
+  rules' first pass, in eight runs: fresh starts, Restart Match, with
+  lobby AI and in Team Deathmatch. No global rule saw a player in its
+  first four ticks. Lobby AI joined over the ticks after the host.
+  Neither of the simulator's timings (the same tick, or the next) is what
+  the game does.
+* **S:** a dummy bot made in the first pass in a starting player's slot
+  is gone once that player joins (`Entity Exists` false), and the player
+  holds the slot. A bot in another slot stays. With bots in slots 0 to 5
+  the host takes slot 0 and the five others stay.
+
+## What changed
+
+* `Schedule::join` is `Join::After(JOIN_DELAY_TICKS)` (60 ticks, 0.96 s)
+  by default. The host joins first and each further player one tick
+  after the one before. `Join::SameTick` and `Join::NextTick` stay as
+  explicit options; the docs say neither matches the game.
+  `sched.join-tick` is now **assumed**, because the delay varies in game
+  and the simulator picks one value. Strict's alternative joins one tick
+  later.
+* A bot in a joining player's slot leaves the match through `leave()`,
+  and the player takes the slot. The first-free-slot guess is gone.
+  `sched.join-slot` is now **measured**.
+* Profile-guided compile decisions (`profile_all`) keep `Join::SameTick`
+  until a reviewed change moves them, so compiled output does not change
+  (see below).
+
+New tests:
+* `players_join_a_second_after_the_first_global_pass_one_tick_apart`
+  (J): players at tick 60+k, and no global rule sees one earlier.
+* `a_bot_in_a_players_slot_gives_way_when_they_join` (S), under every
+  join timing.
+* End to end, in `tests/join_delay.rs`: a compiled program waiting for
+  its players sees the host join at tick 60; a first-pass bot in the
+  host's slot is gone, the host is in slot 0, and a bot in slot 5 stays.
+
+## Compiled output
+
+All 435 inputs (the a3-reentry manifest and this branch's own `.ovr`
+files) were compiled with `overrust-p2main-816ae18-s1.exe` and with this
+branch (`overrust-jd-pinned.exe`), by default, `--goal size`, `--goal
+speed` and `--no-opt`. **0 differ in any mode**, in output, exit code or
+W06xx findings (`evidence/join-delay-2026-12-07/compare.txt`).
+
+Profile-guided choices are why the pin is needed. Before it
+(`compare-unpinned.txt`), 24 inputs compiled differently by default and 19
+with `--goal speed`, all through `_hoist` choices that followed the
+profile scenarios' new join. Exit codes and W06xx were unchanged. Moving
+the profiles to the measured join is its own branch later, and it must
+show the moved hoists are no worse in measured work.
+
+## Simulate and measure outputs (changed, as intended)
+
+### `overrust simulate`
+
+`overrust simulate` (default world, 10 s) on the repository's 81 own
+programs (`examples/`, the compiler's tests and `std`), compared with
+816ae18: 26 differ, all with exit code 0
+(`evidence/join-delay-2026-12-07/sim_compare.txt`, both outputs kept in
+`simulate/`). In each, the actions on players start 0.96 s in, one tick
+apart per player, and the figures and notices that follow from that move.
+`FAIL` rows before and after:
+
+| Program | FAIL before | FAIL after |
+|---|---|---|
+| `crates/overrust-compiler/tests/behaviour/checks.ovr` | 0 | 7 |
+| `crates/overrust-compiler/tests/behaviour/control.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/behaviour/eval_order.ovr` | 0 | 2 |
+| `crates/overrust-compiler/tests/behaviour/eval_order_args.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/behaviour/eval_order_v03.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/behaviour/init_joined.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/behaviour/match_exhaustive.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/behaviour/option.ovr` | 0 | 8 |
+| `crates/overrust-compiler/tests/behaviour/places.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/behaviour/places_v03.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/behaviour/recursion_flow.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/behaviour/structs.ovr` | 0 | 1 |
+| `crates/overrust-compiler/tests/behaviour/struct_arrays.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/behaviour/subroutines.ovr` | 0 | 3 |
+| `crates/overrust-compiler/tests/cases/basics.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/cases/comments.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/cases/counters.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/cases/features.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/cases/modify.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/cases/outline.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/cases/sub_params.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/cases/tour.ovr` | 0 | 0 |
+| `crates/overrust-compiler/tests/cases/value_if.ovr` | 0 | 0 |
+| `examples/hello.ovr` | 0 | 0 |
+| `examples/streaks.ovr` | 0 | 0 |
+
+### Five behaviour programs now report failures under plain `simulate`
+
+`overrust simulate` of five compiler-semantics programs in
+`tests/behaviour` now prints FAIL rows. Each touches players in its first
+second, before they have joined. **The new rows are the faithful
+result:** the same programs fail the same way in the game, where the
+players join about a second in. The `.ovr` files are left unedited; they
+belong to the compiler's semantics tests.
+
+Proof: each program was compiled and simulated in the default world
+under the default join and under `Join::SameTick`. Under `SameTick` every
+FAIL row disappears and each prints `DONE ok`
+(`evidence/join-delay-2026-12-07/same-tick-proof.txt`). The early access
+in each:
+
+| Program | Rows | Early access |
+|---|---|---|
+| `checks.ovr` | 7 | `:260` `for p in all_players()` counts none; `:326` `World` reads `all_players()[1]` at 0.2 s (null), so damage, teleport, world re-read and heal fail; `:347-349` `Report` at 0.5 s runs before the each-player rule (0.1 s after each join) |
+| `option.ovr` | 8 | `:70` `Setup` sets `who = all_players()[0]` at 0.016 s (null) |
+| `eval_order.ovr` | 2 | `:282` `More` reads `all_players()[0]` at 0.5 s |
+| `structs.ovr` | 1 | `:228-231` `Report` at 1 s reads `home`, which `Players` sets 0.1 s after joins at 0.96 to 1.008 s |
+| `subroutines.ovr` | 3 | `:249-255` `Report` at 1 s, before `Players` (`:240-244`) has run |
+
+### Harnesses pinned to the old join
+
+These Rust harnesses run compiler-semantics programs. They now pin
+`Join::SameTick`, each with the comment "Semantics test, not join timing;
+players present from the first tick":
+
+* `tests/simulate.rs` `run()`: the behaviour runner, including the
+  structs and packed-struct runs.
+* `tests/serverload_rewrites.rs` `scripted()`. This pins the first-message
+  tick of `a_filtered_rule_starts_when_its_player_becomes_the_hero`. The
+  test is about filtered rules matching their condition form, not about
+  when players join, so the expectation (tick 0) stays.
+* `tests/schedule_mode.rs` `rows()`. Row Q3 asks about Restart When True
+  in a player-event rule, not about the join; under the delay its counts
+  moved ("starts 4 (2 per player) finishes 4").
+* `overrust-debug` `tests/engine.rs`
+  `saved_struct_fields_and_player_stacks_show_in_outer_frames`. The
+  debugger's `Target` has no schedule, so the run is 2 s instead of 1 s,
+  long enough for the `Players` rule's wait after the join.
+
+### Perf baseline
+
+`BLESS=1 cargo test --release -p overrust-compiler --test perf_baseline`: 162 work figures moved, none of the element counts (compiled output is unchanged). 141 went down and 21 up. By program: `checks` 30, `features` 18, `koth` 51, `tour` 15, `verify` 48. The default world now has no players for its first 0.96 s, so player rules, HUDs and effects for `all_players()` start later and do less in the same run; a few figures rise where work that waited for players now lands inside the measured window. A measured change of the default world, not a regression. The full table is the appendix below.
+
+## Not in this branch
+
+* The `#[test]` start wait (Session 1, `p2/test-wait`, merged first).
+  Without it, 18 `overrust-cli` testing tests and `std/tests/players.ovr`
+  fail here, because a test acts at 0.02 s on players who join at 0.96 s.
+* Moving profile-guided choices to the measured join: its own branch
+  later. It must show that the moved hoists are no worse in measured work
+  under the new join.
+
+## Regressions
+
+WORKSPACE
+
+## Appendix: perf baseline, before and after
+
+| Figure | Before (816ae18) | After |
+|---|---|---|
+| `checks balanced full.actions` | 118.2 | 115.2 |
+| `checks balanced full.array_element` | 8.4 | 6 |
+| `checks balanced full.condition_checks` | 1562.5 | 1405.6 |
+| `checks balanced full.custom_string` | 3 | 3.6 |
+| `checks balanced full.values` | 415.9 | 395.6 |
+| `checks balanced skirmish.actions` | 107.8 | 110.4 |
+| `checks balanced skirmish.array_element` | 6.8 | 6 |
+| `checks balanced skirmish.condition_checks` | 1062.5 | 1013.4 |
+| `checks balanced skirmish.custom_string` | 2.2 | 3.6 |
+| `checks balanced skirmish.values` | 377.2 | 381.2 |
+| `checks size full.actions` | 118.2 | 115.2 |
+| `checks size full.array_element` | 8.4 | 6 |
+| `checks size full.condition_checks` | 1562.5 | 1405.6 |
+| `checks size full.custom_string` | 3 | 3.6 |
+| `checks size full.values` | 415.9 | 395.6 |
+| `checks size skirmish.actions` | 107.8 | 110.4 |
+| `checks size skirmish.array_element` | 6.8 | 6 |
+| `checks size skirmish.condition_checks` | 1062.5 | 1013.4 |
+| `checks size skirmish.custom_string` | 2.2 | 3.6 |
+| `checks size skirmish.values` | 377.2 | 381.2 |
+| `checks speed full.actions` | 114.2 | 111.2 |
+| `checks speed full.array_element` | 8.4 | 6 |
+| `checks speed full.condition_checks` | 1562.5 | 1405.6 |
+| `checks speed full.custom_string` | 3.6 | 4.2 |
+| `checks speed full.values` | 409.5 | 389.2 |
+| `checks speed skirmish.actions` | 103.8 | 106.4 |
+| `checks speed skirmish.array_element` | 6.8 | 6 |
+| `checks speed skirmish.condition_checks` | 1062.5 | 1013.4 |
+| `checks speed skirmish.custom_string` | 2.8 | 4.2 |
+| `checks speed skirmish.values` | 369.6 | 374.8 |
+| `features balanced full.actions` | 17.4 | 15.4 |
+| `features balanced full.call_subroutine` | 1.2 | 1 |
+| `features balanced full.condition_checks` | 128.6 | 128.4 |
+| `features balanced full.custom_string` | 1.2 | 1 |
+| `features balanced full.on_change.condition_checks` | 4 | 3.8 |
+| `features balanced full.values` | 52.1 | 45.1 |
+| `features size full.actions` | 17.4 | 15.4 |
+| `features size full.call_subroutine` | 1.2 | 1 |
+| `features size full.condition_checks` | 128.6 | 128.4 |
+| `features size full.custom_string` | 1.2 | 1 |
+| `features size full.on_change.condition_checks` | 4 | 3.8 |
+| `features size full.values` | 52.1 | 45.1 |
+| `features speed full.actions` | 16.2 | 14.4 |
+| `features speed full.call_subroutine` | 1.2 | 1 |
+| `features speed full.condition_checks` | 128.6 | 128.4 |
+| `features speed full.custom_string` | 1.2 | 1 |
+| `features speed full.on_change.condition_checks` | 4 | 3.8 |
+| `features speed full.values` | 50.9 | 44.1 |
+| `koth balanced full.actions` | 30.8 | 27.2 |
+| `koth balanced full.call_subroutine` | 1.4 | 1.2 |
+| `koth balanced full.condition_checks` | 4439.5 | 3654.2 |
+| `koth balanced full.condition_values` | 17829.1 | 14787.9 |
+| `koth balanced full.custom_string` | 1812.7 | 1498.8 |
+| `koth balanced full.on_change.condition_checks` | 1655.4 | 1349 |
+| `koth balanced full.on_change.condition_values` | 7453.3 | 6022.6 |
+| `koth balanced full.reevaluation` | 15201.3 | 12847 |
+| `koth balanced full.values` | 153 | 143.2 |
+| `koth balanced skirmish.actions` | 38.3 | 33.5 |
+| `koth balanced skirmish.condition_checks` | 1943.3 | 1696.7 |
+| `koth balanced skirmish.condition_values` | 8282.7 | 7345.4 |
+| `koth balanced skirmish.custom_string` | 813.7 | 715.1 |
+| `koth balanced skirmish.on_change.condition_checks` | 638 | 539.9 |
+| `koth balanced skirmish.on_change.condition_values` | 2815.7 | 2375.6 |
+| `koth balanced skirmish.reevaluation` | 7725.2 | 6988.4 |
+| `koth balanced skirmish.values` | 149.6 | 133.6 |
+| `koth size full.actions` | 30.8 | 27.2 |
+| `koth size full.call_subroutine` | 1.4 | 1.2 |
+| `koth size full.condition_checks` | 4439.5 | 3654.2 |
+| `koth size full.condition_values` | 17829.1 | 14787.9 |
+| `koth size full.custom_string` | 1812.7 | 1498.8 |
+| `koth size full.on_change.condition_checks` | 1655.4 | 1349 |
+| `koth size full.on_change.condition_values` | 7453.3 | 6022.6 |
+| `koth size full.reevaluation` | 15201.3 | 12847 |
+| `koth size full.values` | 153 | 143.2 |
+| `koth size skirmish.actions` | 38.3 | 33.5 |
+| `koth size skirmish.condition_checks` | 1943.3 | 1696.7 |
+| `koth size skirmish.condition_values` | 8282.7 | 7345.4 |
+| `koth size skirmish.custom_string` | 813.7 | 715.1 |
+| `koth size skirmish.on_change.condition_checks` | 638 | 539.9 |
+| `koth size skirmish.on_change.condition_values` | 2815.7 | 2375.6 |
+| `koth size skirmish.reevaluation` | 7725.2 | 6988.4 |
+| `koth size skirmish.values` | 149.6 | 133.6 |
+| `koth speed full.actions` | 30.4 | 27 |
+| `koth speed full.call_subroutine` | 1.4 | 1.2 |
+| `koth speed full.condition_checks` | 4439.5 | 3654.2 |
+| `koth speed full.condition_values` | 17829.1 | 14787.9 |
+| `koth speed full.custom_string` | 1812.7 | 1498.8 |
+| `koth speed full.on_change.condition_checks` | 1655.4 | 1349 |
+| `koth speed full.on_change.condition_values` | 7453.3 | 6022.6 |
+| `koth speed full.reevaluation` | 15201.3 | 12847 |
+| `koth speed full.values` | 153.4 | 143.4 |
+| `koth speed skirmish.actions` | 35.5 | 31.2 |
+| `koth speed skirmish.condition_checks` | 1943.3 | 1696.7 |
+| `koth speed skirmish.condition_values` | 8282.7 | 7345.4 |
+| `koth speed skirmish.custom_string` | 813.7 | 715.1 |
+| `koth speed skirmish.on_change.condition_checks` | 638 | 539.9 |
+| `koth speed skirmish.on_change.condition_values` | 2815.7 | 2375.6 |
+| `koth speed skirmish.reevaluation` | 7725.2 | 6988.4 |
+| `koth speed skirmish.values` | 154.2 | 137 |
+| `tour balanced full.condition_checks` | 187.5 | 161.1 |
+| `tour balanced skirmish.condition_checks` | 64.3 | 63.7 |
+| `tour balanced skirmish.condition_values` | 9 | 6 |
+| `tour balanced skirmish.on_change.condition_checks` | 2 | 1.4 |
+| `tour balanced skirmish.on_change.condition_values` | 9 | 6 |
+| `tour size full.condition_checks` | 187.5 | 161.1 |
+| `tour size skirmish.condition_checks` | 64.3 | 63.7 |
+| `tour size skirmish.condition_values` | 9 | 6 |
+| `tour size skirmish.on_change.condition_checks` | 2 | 1.4 |
+| `tour size skirmish.on_change.condition_values` | 9 | 6 |
+| `tour speed full.condition_checks` | 187.5 | 161.1 |
+| `tour speed skirmish.condition_checks` | 64.3 | 63.7 |
+| `tour speed skirmish.condition_values` | 9 | 6 |
+| `tour speed skirmish.on_change.condition_checks` | 2 | 1.4 |
+| `tour speed skirmish.on_change.condition_values` | 9 | 6 |
+| `verify balanced full.actions` | 302.5 | 252.4 |
+| `verify balanced full.call_subroutine` | 31.2 | 24 |
+| `verify balanced full.condition_checks` | 1720.2 | 1399.4 |
+| `verify balanced full.condition_values` | 6250 | 4994.4 |
+| `verify balanced full.custom_string` | 128.6 | 126.8 |
+| `verify balanced full.on_change.condition_checks` | 71.9 | 81.7 |
+| `verify balanced full.on_change.condition_values` | 155 | 222 |
+| `verify balanced full.reevaluation` | 1388.8 | 1365.4 |
+| `verify balanced full.values` | 1096 | 520.4 |
+| `verify balanced skirmish.actions` | 127.8 | 109 |
+| `verify balanced skirmish.call_subroutine` | 12.4 | 9.6 |
+| `verify balanced skirmish.condition_checks` | 699.7 | 598.6 |
+| `verify balanced skirmish.condition_values` | 2250 | 1857 |
+| `verify balanced skirmish.on_change.condition_checks` | 17.8 | 17.4 |
+| `verify balanced skirmish.on_change.condition_values` | 20.8 | 30.4 |
+| `verify balanced skirmish.values` | 491.2 | 261.6 |
+| `verify size full.actions` | 302.5 | 252.4 |
+| `verify size full.call_subroutine` | 31.2 | 24 |
+| `verify size full.condition_checks` | 1720.2 | 1399.4 |
+| `verify size full.condition_values` | 6250 | 4994.4 |
+| `verify size full.custom_string` | 128.6 | 126.8 |
+| `verify size full.on_change.condition_checks` | 71.9 | 81.7 |
+| `verify size full.on_change.condition_values` | 155 | 222 |
+| `verify size full.reevaluation` | 1388.8 | 1365.4 |
+| `verify size full.values` | 1096 | 520.4 |
+| `verify size skirmish.actions` | 127.8 | 109 |
+| `verify size skirmish.call_subroutine` | 12.4 | 9.6 |
+| `verify size skirmish.condition_checks` | 699.7 | 598.6 |
+| `verify size skirmish.condition_values` | 2250 | 1857 |
+| `verify size skirmish.on_change.condition_checks` | 17.8 | 17.4 |
+| `verify size skirmish.on_change.condition_values` | 20.8 | 30.4 |
+| `verify size skirmish.values` | 491.2 | 261.6 |
+| `verify speed full.actions` | 302.3 | 252.2 |
+| `verify speed full.call_subroutine` | 31.2 | 24 |
+| `verify speed full.condition_checks` | 1720.2 | 1399.4 |
+| `verify speed full.condition_values` | 6250 | 4994.4 |
+| `verify speed full.custom_string` | 128.8 | 127 |
+| `verify speed full.on_change.condition_checks` | 71.9 | 81.7 |
+| `verify speed full.on_change.condition_values` | 155 | 222 |
+| `verify speed full.reevaluation` | 1388.8 | 1365.4 |
+| `verify speed full.values` | 1096.6 | 521 |
+| `verify speed skirmish.actions` | 127.6 | 108.8 |
+| `verify speed skirmish.call_subroutine` | 12.4 | 9.6 |
+| `verify speed skirmish.condition_checks` | 699.7 | 598.6 |
+| `verify speed skirmish.condition_values` | 2250 | 1857 |
+| `verify speed skirmish.on_change.condition_checks` | 17.8 | 17.4 |
+| `verify speed skirmish.on_change.condition_values` | 20.8 | 30.4 |
+| `verify speed skirmish.values` | 491.8 | 262.2 |

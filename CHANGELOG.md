@@ -45,8 +45,13 @@ version may change the language.
   bot made before the players join in a starting player's slot now
   leaves the match when that player joins, and the player takes the slot
   (`sched.join-slot`, now measured); before, the player went to the first
-  free slot of their team. Compiled output does not change; simulate and
-  measure outputs do ([details](docs/qualification/phase2-join-delay.md)).
+  free slot of their team. Profile-guided compile choices still simulate
+  the same-tick join, so compiled output does not change; simulate and
+  measure outputs do, and five of the compiler's behaviour programs
+  (`checks`, `option`, `eval_order`, `structs`, `subroutines`) report
+  failures under plain `overrust simulate`, as they would in the game,
+  because they act on players in the first second
+  ([details](docs/qualification/phase2-join-delay.md)).
 
 * `overrust test --fidelity strict` runs every test with players again
   with them joining in the tick after the global rules' first pass, not

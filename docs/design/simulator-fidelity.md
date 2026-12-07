@@ -460,7 +460,9 @@ Done so far (2026-12-03, `p2s/uncertainty`):
   simulator picks one. Strict's alternative joins one tick later. A first-
   pass bot in a joining player's slot leaves when the player joins
   (`Entity Exists` false) and the player takes the slot
-  (`sched.join-slot`, measured, S1 to S5).
+  (`sched.join-slot`, measured, S1 to S5). Profile-guided compile
+  choices (`profile_all`) still simulate `Join::SameTick`, which keeps
+  compiled output unchanged; moving them is a separate, reviewed change.
 
 * Work is counted under the strict on-change model by default
   (`ConditionModel::OnChangeStrict`): a condition check counts when a

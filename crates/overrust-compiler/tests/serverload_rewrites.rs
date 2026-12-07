@@ -15,7 +15,7 @@ use overrust_workshop::ir::Program;
 use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::compare::difference;
 use overrust_workshop::sim::scenario::SCENARIOS;
-use overrust_workshop::sim::{Config, Outcome, simulate};
+use overrust_workshop::sim::{Config, Join, Outcome, Schedule, simulate};
 
 fn parse(text: &str) -> Program {
     let mut d = Diagnostics::new();
@@ -39,11 +39,16 @@ fn with(flag: &str) -> Options {
 
 /// The test world: four players at the start; the program's own driver
 /// rule adds, removes, kills and changes them.
+// Semantics test, not join timing; players present from the first tick.
 fn scripted(players: usize) -> Config {
     let base = Config::default();
     Config {
         ticks: 900,
         scripted: true,
+        schedule: Schedule {
+            join: Join::SameTick,
+            ..Schedule::default()
+        },
         players: base.players.into_iter().take(players).collect(),
         event_period: 0,
         rare_event_period: 0,

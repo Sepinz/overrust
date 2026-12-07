@@ -8,7 +8,7 @@
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::parse_workshop;
-use overrust_workshop::sim::{Config, Value, simulate};
+use overrust_workshop::sim::{Config, Join, Schedule, Value, simulate};
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
@@ -27,8 +27,14 @@ fn rows() -> Vec<(String, String, String)> {
     let mut d = Diagnostics::new();
     let p = parse_workshop(&compiled(), 0, &mut d);
     assert!(!d.has_errors(), "{:?}", d.list);
+    // Semantics test, not join timing; players present from the first tick.
+    // Q3 asks about Restart When True, not when the players join.
     let cfg = Config {
         ticks: 600,
+        schedule: Schedule {
+            join: Join::SameTick,
+            ..Schedule::default()
+        },
         ..Config::default()
     };
     simulate(&p, &cfg)

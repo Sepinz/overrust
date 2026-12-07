@@ -17,7 +17,7 @@ use overrust_compiler::experimental::{Experimental, FLAGS};
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::sim::scenario::by_name;
-use overrust_workshop::sim::{Config, Outcome, Value, simulate};
+use overrust_workshop::sim::{Config, Join, Outcome, Schedule, Value, simulate};
 use overrust_workshop::{EmitOptions, parse_workshop};
 use std::path::{Path, PathBuf};
 
@@ -66,7 +66,20 @@ fn declared(src: &str) -> Vec<String> {
 }
 
 fn run(text: &str) -> Outcome {
-    run_in(text, &Config::default())
+    run_in(text, &from_start(Config::default()))
+}
+
+/// `cfg` with the players present from the first tick
+/// (`Join::SameTick`).
+// Semantics test, not join timing; players present from the first tick.
+fn from_start(cfg: Config) -> Config {
+    Config {
+        schedule: Schedule {
+            join: Join::SameTick,
+            ..cfg.schedule
+        },
+        ..cfg
+    }
 }
 
 fn run_in(text: &str, cfg: &Config) -> Outcome {
