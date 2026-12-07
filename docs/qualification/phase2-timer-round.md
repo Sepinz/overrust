@@ -21,6 +21,12 @@ reads 1.02400006 there, and `std/tests/timer.ovr`'s
 Both places now drop 0.001 s before rounding up. A tick is about
 0.016 s, so a countdown never shows a whole second early either.
 
+Limit: if the clock is a 32-bit float, as the simulator's reads, its
+error in `end = now + k` stays under 0.001 s until about 32768 s
+(9.1 hours) of match clock. Past that, a countdown can read one second
+too many again. A match that long is not expected; a margin that grows
+with the clock would remove the limit.
+
 A new test, `seconds_left_is_whole_on_every_tick`, starts 1-second and
 3-second countdowns on 90 consecutive ticks. It fails on the std of
 `12a884a` (`2 != 1`) and passes with the fix.
@@ -65,6 +71,17 @@ C:\OverRust-durable\qual\p2-timer-round-2026-12-07b (SHA256SUMS).
 
 ## Review
 
-The change is two expressions, a test and a re-blessed paste. Session 1
-reviewed it without an agent. No program's behaviour changes except
-where a countdown was one second off.
+A code-reviewer agent read the change once and approved it.
+
+* MEDIUM: the limit above. It is documented here.
+* LOW, left as they are:
+  * When less than 0.001 s is left, `seconds_left()` reads 0 while
+    `is_running()` is still true. That window is under a tick.
+  * The expression is written in both `seconds_left()` and `show()`
+    rather than shared.
+  * The new test runs early in the match, where the float error is far
+    below the margin. It reproduces the defect but does not probe the
+    margin itself.
+
+`Cooldown`, `Stopwatch` and `std::hud` do not round up, so they do not
+have this defect.
