@@ -1405,7 +1405,16 @@ where
                     let action_fired = by_action.contains(&Some(*event));
                     // With no events of its own, the world still has the
                     // events actions cause.
-                    if fires.is_some() && self.event_period == 0 && !action_fired && !scripted {
+                    // Every player present joins at the start, in every
+                    // world (row 2j D4/D9): `Player Joined Match` is not a
+                    // random event and fires even with none.
+                    let joins = Some(*event) == rare[3];
+                    if fires.is_some()
+                        && self.event_period == 0
+                        && !action_fired
+                        && !scripted
+                        && !joins
+                    {
                         continue;
                     }
                     let f = self.filter(team, player);
@@ -1429,7 +1438,11 @@ where
                                 x.queued = Some(*event);
                                 x.died = false;
                                 x.once = false;
-                                if self.event_period == 0 || x.period == 0 {
+                                // A player in the match cannot join again:
+                                // only a real join (the start, a bot) fires
+                                // `Player Joined Match`.
+                                let joined = Some(*event) == rare[3];
+                                if joined || self.event_period == 0 || x.period == 0 {
                                     x.fires = None;
                                 }
                             } else if action_fired {
@@ -1444,6 +1457,35 @@ where
                     }
                 }
                 _ => {}
+            }
+        }
+        self.join_rules_first(out)
+    }
+
+    /// The instances in schedule order: each player's `Player Joined
+    /// Match` instances move ahead of that player's other instances (in
+    /// list order among themselves); everything else keeps list order.
+    /// Measured in game, row 2j D4 and D9 (2026-12-07): an `Ongoing - Each
+    /// Player` rule listed before the join rule still ran after it, for
+    /// the host at the start and for a dummy bot.
+    fn join_rules_first(&self, instances: Vec<Instance>) -> Vec<Instance> {
+        let Some(joined) = self.cat.event_by_ident("player_joined_match") else {
+            return instances;
+        };
+        let is_join = |x: &Instance| {
+            matches!(&self.prog.rules[x.rule].event,
+                EventHeader::Player { event, .. } if *event == joined)
+        };
+        let mut out: Vec<Instance> = Vec::with_capacity(instances.len());
+        for x in instances {
+            let at = if is_join(&x) {
+                out.iter().position(|y| y.ev == x.ev && !is_join(y))
+            } else {
+                None
+            };
+            match at {
+                Some(i) => out.insert(i, x),
+                None => out.push(x),
             }
         }
         out
