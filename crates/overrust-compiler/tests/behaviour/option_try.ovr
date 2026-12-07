@@ -25,7 +25,7 @@ global found: Option<Player> = None;
 global last_ok: Bool = false;
 global last_x: Number = 0;
 
-const EXPECTED: Number = 15;
+const EXPECTED: Number = 17;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -72,6 +72,32 @@ fn arm_try(o: Option<Player>, c: Bool) -> Option<Player> {
     let x = if c { health(o?) } else { 7 };
     last_x = x;
     Some(who)
+}
+
+/// `?` in one arm of a value `match`.
+fn match_try(o: Option<Player>, k: Number) -> Option<Player> {
+    let x = match k {
+        1 => health(o?),
+        _ => 7,
+    };
+    last_x = x;
+    Some(who)
+}
+
+/// `?` in one arm of a `match` on an option.
+fn option_arm_try(a: Option<Player>, b: Option<Player>) -> Option<Player> {
+    let x = match a {
+        Some(_) => health(b?),
+        None => 7,
+    };
+    last_x = x;
+    Some(who)
+}
+
+/// `?` as the whole value, for a call in an argument the game keeps
+/// evaluating: the function's statements run once, before it.
+fn pick(o: Option<Player>) -> Option<Player> {
+    Some(o?)
 }
 
 /// A subroutine called only through `?`.
@@ -136,6 +162,7 @@ rule "Found" {
 
 rule "Check" {
     wait(0.1);
+    create_hud_text(all_players(), format!("{}", pick(target).unwrap_or(who)));
     check(after_some == 1, "a rule goes on after ? of Some");
     check(after_none == 0, "a rule stops at ? of None");
     check(after_if == 0, "? in an if condition stops the rule");
@@ -152,6 +179,10 @@ rule "Check" {
     last_ok = false;
     check(or_try(nobody, true).is_some() && last_ok && or_try(nobody, false).is_none(), "|| runs ? only when false");
     check(arm_try(nobody, false).is_some() && last_x == 7 && arm_try(nobody, true).is_none(), "? only in the arm taken");
+    last_x = 0;
+    check(match_try(nobody, 2).is_some() && last_x == 7 && match_try(nobody, 1).is_none(), "? only in the match arm taken");
+    last_x = 0;
+    check(option_arm_try(nobody, nobody).is_some() && last_x == 7 && option_arm_try(target, nobody).is_none(), "? only in the option arm taken");
     check(found_ran == 1 && found.unwrap_or(all_players()[1]) == who, "a subroutine called through ?");
 
     if checks == EXPECTED && failures == 0 {

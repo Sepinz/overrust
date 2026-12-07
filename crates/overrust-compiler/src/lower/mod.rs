@@ -305,6 +305,9 @@ pub struct Lowerer<'a> {
     /// Statements lowered meanwhile (an inlined body) run once, in order,
     /// and set it back to 0 for themselves.
     live_args: u32,
+    /// [`Self::live_args`] where the innermost inlined function began: its
+    /// own statements run once, before the action that holds the call.
+    live_base: u32,
     lambda_depth: u32,
     /// Inside an inlined function that returns early: the local holding
     /// the result, if any. `return` stores into it and breaks out of the
@@ -591,6 +594,7 @@ fn lower_impl(
         frame: Src::NONE,
         yields: Vec::new(),
         live_args: 0,
+        live_base: 0,
         lambda_depth: 0,
         fn_exit: None,
         extensions_on: ast

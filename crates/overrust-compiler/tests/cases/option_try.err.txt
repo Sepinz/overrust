@@ -1,42 +1,42 @@
 error[E0491]: `?` needs an `Option`, found `Player`
-  --> option_try.err.ovr:35:14
+  --> option_try.err.ovr:42:14
    |
-35 |     let _a = q?;
+42 |     let _a = q?;
    |              ^
    |
    = help: declare it as `Option<T>`, and write `Some(x)` or `None` for its values
 
 error[E0496]: `?` cannot be used in a condition or a closure
-  --> option_try.err.ovr:38:11
+  --> option_try.err.ovr:45:11
    |
-38 |     while p? == q {
+45 |     while p? == q {
    |           ^^
    |
    = note: leaving the rule or function there would need an action
    = help: take the value first: `let Some(x) = e else { return; };`
 
 error[E0496]: `?` cannot be used in a condition or a closure
-  --> option_try.err.ovr:44:15
+  --> option_try.err.ovr:51:15
    |
-44 |     } else if p? == q {
+51 |     } else if p? == q {
    |               ^^
    |
    = note: leaving the rule or function there would need an action
    = help: take the value first: `let Some(x) = e else { return; };`
 
 error[E0496]: `?` cannot be used in an argument the game re-evaluates
-  --> option_try.err.ovr:48:57
+  --> option_try.err.ovr:55:57
    |
-48 |     create_hud_text(all_players(), format!("{}", health(p?)));
+55 |     create_hud_text(all_players(), format!("{}", health(p?)));
    |                                                         ^^
    |
    = note: the test runs once, but the argument is read again on every update
    = help: take the value first: `let Some(x) = e else { return; };`
 
 error[E0496]: `?` cannot be used in a condition or a closure
-  --> option_try.err.ovr:50:39
+  --> option_try.err.ovr:57:39
    |
-50 |     n = all_players().filter(|x| x == p?).len();
+57 |     n = all_players().filter(|x| x == p?).len();
    |                                       ^^
    |
    = note: leaving the rule or function there would need an action
@@ -69,10 +69,19 @@ error[E0461]: `?` inside a loop of an inlined function is not supported
    = note: the Workshop's `Break` leaves only the innermost loop
    = help: set a flag and `break`, or make the function a `#[subroutine]`
 
-error[E0496]: `?` in a function that does not return an `Option`
-  --> option_try.err.ovr:29:14
+error[E0496]: `?` cannot be used in an argument the game re-evaluates
+  --> option_try.err.ovr:30:57
    |
-29 |     let _x = o?;
+30 |     create_hud_text(all_players(), format!("{}", health(o?)));
+   |                                                         ^^
+   |
+   = note: the test runs once, but the argument is read again on every update
+   = help: take the value first: `let Some(x) = e else { return; };`
+
+error[E0496]: `?` in a function that does not return an `Option`
+  --> option_try.err.ovr:36:14
+   |
+36 |     let _x = o?;
    |              ^^
    |
    = note: `?` returns `None` from the function when the option holds nothing

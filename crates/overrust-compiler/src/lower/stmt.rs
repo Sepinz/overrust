@@ -119,7 +119,9 @@ impl<'a> Lowerer<'a> {
         // A statement inside a live argument (an inlined body) runs once,
         // in Rust order: settling applies again.
         let live = std::mem::take(&mut self.live_args);
+        let base = std::mem::take(&mut self.live_base);
         self.stmt_at(s);
+        self.live_base = base;
         self.live_args = live;
         self.cur_src = outer;
     }

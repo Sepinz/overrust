@@ -621,7 +621,9 @@ impl Lowerer<'_> {
             .with_help("take the value first: `let Some(x) = e else { return; };`");
             return (v, held);
         }
-        if self.live_args > 0 {
+        // In an inlined function's own statements, which run once, `?` is
+        // fine wherever its call stands.
+        if self.live_args > self.live_base {
             self.err(
                 "E0496",
                 "`?` cannot be used in an argument the game re-evaluates",

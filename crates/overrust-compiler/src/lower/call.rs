@@ -1391,6 +1391,7 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.inline_stack.push(fi);
+        let saved_live = std::mem::replace(&mut self.live_base, self.live_args);
         // The body's statements are inlined into the current statement.
         let saved_frame = std::mem::replace(&mut self.frame, self.cur_src);
         let ret_ty = f.ret.as_ref().map(|t| self.resolve_type(t));
@@ -1461,6 +1462,7 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.inline_stack.pop();
+        self.live_base = saved_live;
         self.frame = saved_frame;
         // Close the callee scope (ends parameter live ranges).
         self.pop_scope();

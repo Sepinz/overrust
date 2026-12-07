@@ -24,6 +24,13 @@ fn first(o: Option<Player>) -> Option<Player> {
     o
 }
 
+/// `?` in a live argument inside an inlined function, called from a
+/// live argument: still re-evaluated.
+fn shown(o: Option<Player>) -> Option<Player> {
+    create_hud_text(all_players(), format!("{}", health(o?)));
+    o
+}
+
 #[subroutine]
 fn sub_count(o: Option<Player>) -> Number {
     let _x = o?;
@@ -52,4 +59,5 @@ rule "Refused" {
     note(p);
     q = first(p).unwrap_or(q);
     n = sub_count(p);
+    create_hud_text(all_players(), format!("{}", shown(p).unwrap_or(q)));
 }
