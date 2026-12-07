@@ -1,5 +1,6 @@
-//! The two server-load passes that are defaults since the v0.9 promotion
-//! audit: `living-players` (O9) and `loop-builtins` (O6).
+//! The server-load passes that are defaults: `living-players` (O9) and
+//! `loop-builtins` (O6) since the v0.9 promotion audit, and `no-churn`
+//! (O7) since Phase II.
 //!
 //! * Each runs in the default build and keeps behaviour.
 //! * `--no-opt` and `--no-opt=NAME` turn each off on its own, so a
@@ -8,8 +9,10 @@
 //!   before any other in the first tick (not verified in game): a loop
 //!   over a global known to be an array only from its initialiser stays a
 //!   loop unless `--experimental loop-builtins` is given.
-//! * `--experimental living-players` and `--experimental loop-builtins`
-//!   still work.
+//! * `--experimental living-players`, `--experimental loop-builtins` and
+//!   `--experimental no-churn` still work.
+//! * The default `no-churn` keeps the repeats the game stacks (`Start
+//!   Accelerating`).
 
 use overrust_compiler::experimental::Experimental;
 use overrust_compiler::passes::Passes;
@@ -187,4 +190,42 @@ fn workshop_input_gets_the_default_list_rewrite() {
         .output
         .expect("compiles");
     assert!(!off.contains("All Living Players"), "{off}");
+}
+
+/// O7: a repeated `Start Scaling Player` the default build issues once,
+/// beside a repeated `Start Accelerating` that stacks in game and stays.
+const CHURN: &str = "variables { global: 0: a }\nrule(\"r\") { event { Ongoing - Each Player; All; All; } actions { Start Scaling Player(Event Player, 1.5, True); Start Scaling Player(Event Player, 1.5, True); Start Accelerating(Event Player, Up, 10, 20, To World, Direction Rate and Max Speed); Start Accelerating(Event Player, Up, 10, 20, To World, Direction Rate and Max Speed); Wait(0.5, Ignore Condition); Global.a += 1; Small Message(All Players(All Teams), Global.a); } }\n";
+
+fn churn(opts: Options) -> String {
+    let mut d = Diagnostics::new();
+    let p = parse_workshop(CHURN, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    compile_program(p, opts).output.expect("compiles")
+}
+
+fn scales(out: &str) -> (usize, usize) {
+    (
+        out.matches("Start Scaling Player(").count(),
+        out.matches("Start Accelerating(").count(),
+    )
+}
+
+#[test]
+fn no_churn_runs_by_default_and_keeps_behaviour() {
+    let on = churn(Options::default());
+    assert_eq!(scales(&on), (1, 2), "{on}");
+    let unopt = churn(unoptimised());
+    assert_eq!(scales(&unopt), (2, 2), "{unopt}");
+    same_behaviour(&unopt, &on);
+}
+
+#[test]
+fn no_churn_turns_off_alone_and_its_flag_turns_it_back_on() {
+    let off = churn(without("no-churn"));
+    assert_eq!(scales(&off), (2, 2), "{off}");
+    let flag = churn(Options {
+        experimental: Experimental::only("no-churn"),
+        ..without("no-churn")
+    });
+    assert_eq!(scales(&flag), (1, 2), "{flag}");
 }

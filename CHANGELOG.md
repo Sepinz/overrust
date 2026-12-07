@@ -61,6 +61,16 @@ version may change the language.
 
 ### Changed
 
+* `no-churn` (O7) is a default pass: an action that sets a state the
+  game keeps (`Start Scaling`, `Start Facing`, a `Start Forcing`),
+  repeated at once with the same arguments, is issued once. `Start
+  Accelerating` and `Set Status` are never rewritten. Each rewritten
+  action was checked in game (A24 and the promotion audit), and in two
+  load sittings same-tick re-issues cost load (81.9 load units
+  [80.4, 83.4] on 2026-12-07, on a synthetic workload); the saving in a
+  real mode is not measured. `--no-opt=no-churn` turns it off.
+  ([details](docs/qualification/phase2-no-churn.md))
+
 * Long rules compile in linear time: a rule of 32,000 `let`s took 6.1 s
   and now takes 0.15 s, and other rules of tens of thousands of
   statements compile 3 to 45 times faster. Compiled output is unchanged.

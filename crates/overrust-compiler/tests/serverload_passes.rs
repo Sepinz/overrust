@@ -20,13 +20,14 @@ fn parse(text: &str) -> Program {
     p
 }
 
-/// The default build without the two default server-load passes, so
-/// that a flag's build differs from it by that pass alone.
+/// The default build without the default server-load passes, so that a
+/// flag's build differs from it by that pass alone.
 fn base() -> Options {
     Options {
         passes: Passes::default()
             .without("living-players")
-            .without("loop-builtins"),
+            .without("loop-builtins")
+            .without("no-churn"),
         ..Options::default()
     }
 }

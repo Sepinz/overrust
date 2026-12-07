@@ -13,6 +13,10 @@
 //!
 //! `long-strings` (A15) became a default pass in Phase II, after the game
 //! kept custom strings of 128 characters (check A15, 2026-12-01).
+//!
+//! `no-churn` (O7) became a default pass in Phase II, after the promotion
+//! audit's in-game checks (A24, `verify/promo-o7.ovr`) and two load
+//! sittings that measured same-tick re-issues (load experiment O7).
 
 /// One default pass.
 pub struct Pass {
@@ -42,6 +46,10 @@ pub const PASSES: &[Pass] = &[
     Pass {
         name: "loop-builtins",
         what: "turns `For` loops that filter, map, count or test an array of known type into `Filtered Array`, `Mapped Array`, `Count Of` or `Is True For Any/All` (O6); not loops over a global known to be an array only from the first rule",
+    },
+    Pass {
+        name: "no-churn",
+        what: "issues once a `Start Scaling`, `Start Facing` or `Start Forcing` state action repeated at once with the same arguments, with only variable assignments between (O7); never `Start Accelerating` or `Set Status`",
     },
     Pass {
         name: "hoist",
@@ -107,6 +115,10 @@ impl Passes {
         self.is_on("long-strings")
     }
 
+    pub fn no_churn(&self) -> bool {
+        self.is_on("no-churn")
+    }
+
     /// The names of the passes that run.
     pub fn on(&self) -> Vec<&'static str> {
         PASSES
@@ -141,6 +153,7 @@ mod tests {
                 "inline-locals",
                 "living-players",
                 "loop-builtins",
+                "no-churn",
                 "hoist"
             ]
         );
@@ -153,5 +166,6 @@ mod tests {
         assert_eq!(p.off(), ["hoist"]);
         assert!(p.disable("living-players") && p.disable("loop-builtins"));
         assert!(!p.living_players() && !p.loop_builtins());
+        assert!(p.no_churn() && !p.without("no-churn").no_churn());
     }
 }

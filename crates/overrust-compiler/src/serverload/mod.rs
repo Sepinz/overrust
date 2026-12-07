@@ -23,9 +23,9 @@ use overrust_workshop::ir::Program;
 /// The passes that need no profile, in the order they run: before
 /// profiling and hoisting, so that both see their result.
 ///
-/// `living-players` and `loop-builtins` are default passes (`passes`,
-/// turned off with `--no-opt=NAME`); their experimental flags still turn
-/// them on. `--experimental loop-builtins` also takes the loops whose
+/// `living-players`, `loop-builtins` and `no-churn` are default passes
+/// (`passes`, turned off with `--no-opt=NAME`); their experimental flags
+/// still turn them on. `--experimental loop-builtins` also takes the loops whose
 /// array type rests on the first rule running first ([`loops::FirstTick`]).
 pub fn rewrite(prog: &mut Program, x: &Experimental, passes: &Passes) {
     if x.living_players || passes.living_players() {
@@ -42,7 +42,7 @@ pub fn rewrite(prog: &mut Program, x: &Experimental, passes: &Passes) {
     if x.global_rules {
         globalrules::run(prog);
     }
-    if x.no_churn {
+    if x.no_churn || passes.no_churn() {
         churn::run(prog);
     }
     if x.reevaluation {

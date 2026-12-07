@@ -648,7 +648,9 @@ fn passes_help() -> String {
          in-game audit. Their saving is measured on synthetic workloads only; \
          what they save in a real mode is not measured. The default loop-builtins \
          leaves loops over a global known to be an array only from its \
-         initialiser; `--experimental loop-builtins` also takes those.\n",
+         initialiser; `--experimental loop-builtins` also takes those.\n\
+         \nno-churn (O7) became a default in Phase II. Its saving, too, is measured \
+         on a synthetic loop only.\n",
     );
     s
 }

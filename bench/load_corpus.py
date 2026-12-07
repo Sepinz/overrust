@@ -22,7 +22,7 @@ Usage:
                               [--json OUT] [--limit N]
 FLAG is an experimental flag name, `all`, or `default` (no flag).
 `--base ARGS` adds compile arguments to the first build only; for the
-v0.9 defaults: `default --base=--no-opt=living-players,loop-builtins`.
+server-load defaults: `default --base=--no-opt=living-players,loop-builtins,no-churn`.
 """
 
 from __future__ import annotations

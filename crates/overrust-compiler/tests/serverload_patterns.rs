@@ -382,20 +382,21 @@ fn worlds() -> Vec<(String, Config)> {
     w
 }
 
-/// The default build without the passes promoted in v0.9: what each
-/// flag changes is counted against this.
+/// The default build without the server-load passes promoted in v0.9 and
+/// Phase II: what each flag changes is counted against this.
 fn before_v09_defaults() -> Options {
     Options {
         passes: Passes::default()
             .without("living-players")
-            .without("loop-builtins"),
+            .without("loop-builtins")
+            .without("no-churn"),
         ..Options::default()
     }
 }
 
 fn modes() -> Vec<(String, Options)> {
     // The default build runs `living-players` and the conservative
-    // `loop-builtins` since v0.9.
+    // `loop-builtins` since v0.9, and `no-churn` since Phase II.
     let mut v: Vec<(String, Options)> = vec![("default".into(), Options::default())];
     v.extend(FLAGS.iter().map(|(name, _, _)| {
         (

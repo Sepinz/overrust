@@ -304,10 +304,11 @@ come from the game alone.
 ## Promotion audit (`promo-*.ow`)
 
 Built by `python verify/gen-promo.py --exe PATH` (`--check` fails if a
-paste is out of date). Since `living-players` and `loop-builtins` are
-defaults, `gen-promo.py` compiles with
-`--no-opt=living-players,loop-builtins`, so each paste still compares
-the loop or filter with its built-in, as it did in game. Each shows `N passed  N failed`, a code and the
+paste is out of date). Since `living-players`, `loop-builtins` and
+`no-churn` are defaults, `gen-promo.py` compiles with
+`--no-opt=living-players,loop-builtins,no-churn`, so each paste still
+compares the loop, filter or repeated action with its built-in or single
+action, as it did in game. Each shows `N passed  N failed`, a code and the
 stage; stage 99 means it finished. Send a screenshot of every row.
 
 | Paste | Mode | What to do | Checks |

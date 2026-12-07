@@ -267,8 +267,7 @@ counter live across a recursive call in the loop is now E0464
 * Experimental optimisations (`--experimental`):
   * v0.9's server-load passes, each alone with `--experimental NAME`:
     `operand-order` (O2), `event-filter` (O3), `global-rules` (O4, a
-    documented no-op), `no-churn` (O7, never `Start Accelerating` or
-    `Set Status`), `reevaluation` (O8) and `inspector-off` (O10);
+    documented no-op), `reevaluation` (O8) and `inspector-off` (O10);
     `packed-structs` (Phase II A5) keeps each struct variable in one
     array variable, as `#[packed]` does for one struct;
     `loop-builtins` adds the first-rule case to the default O6. What
@@ -440,8 +439,12 @@ Deathmatch and Skirmish, including players on the objective. O6 held
 in game and in 2000 generated typed programs. O7 lost `Start
 Accelerating`, which the game stacks, and `Set Status`, which did not
 reproduce. The user approved `living-players` and `loop-builtins` as
-defaults; they are (O6 conservatively, see above). `no-churn` stays
-experimental.
+defaults; they are (O6 conservatively, see above). `no-churn` stayed
+experimental until Phase II: after the second load sitting measured O7
+again (2026-12-07), the user approved it as a default pass
+([qualification](qualification/phase2-no-churn.md); `--no-opt=no-churn`
+turns it off). Its saving, too, is measured on a synthetic workload
+only.
 
 New in 0.4: the limit verification mode, `verify/limits.ow`
 (instructions in `verify/README.md`). L1 measures how many HUD texts

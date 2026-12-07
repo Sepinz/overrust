@@ -12,12 +12,19 @@ waits on. The plan is [design/v0.9-optimisation.md](design/v0.9-optimisation.md)
 section). Both are ordinary default passes: `--no-opt` turns them off
 with the rest, `--no-opt=living-players` or `--no-opt=loop-builtins`
 turns one off alone (to diagnose or bisect a regression), and
-`overrust explain` lists them. The other six stay experimental.
+`overrust explain` lists them. **Default since Phase II (2026-12-07):**
+`no-churn` (O7), turned off alone with `--no-opt=no-churn`. The other
+five stay experimental.
 
 What the defaults save was measured in game on synthetic workloads
 built from each pass's own pattern: O6 -3.8 and -4.3 load units at 8
 loops of 20 elements a tick, O9 -17.4 and -18.2 at 320 lists a tick
-(two sessions each). What they save in a real mode is **not
+(two sessions each). O7 cost 81.9 load units [80.4, 83.4] in load
+sitting 2 (2026-12-07) and was significant on 2026-12-01 too: 8 same-tick
+re-issues of `Start Scaling Player` and `Start Accelerating` on 4 bots
+every 4 ticks, against none. That workload includes `Start Accelerating`,
+which the pass leaves alone, so what one dropped repeat of the rewritten
+actions saves is not separated. What they save in a real mode is **not
 measured**. On the corpus O6 changes no program and O9 three, where the
 linear estimate is at most about 0.44 load units a tick, below what the
 harness detects (about 1.5). See `docs/qualification/v0.9.0.md`.
@@ -191,8 +198,12 @@ variables, not a looser rule.
 
 ## `no-churn` (O7)
 
-Experimental. `Start Accelerating` (the game stacks a repeat) and `Set
-Status` (a repeat did not reproduce in game) are permanently excluded.
+A default pass since Phase II (`--no-opt=no-churn` turns it off;
+`--experimental no-churn` turns it back on). `Start Accelerating` (the
+game stacks a repeat) and `Set Status` (a repeat did not reproduce in
+game) are permanently excluded. The user approved it as a default on
+2026-12-07, after the promotion audit and the second load sitting
+([qualification](qualification/phase2-no-churn.md)).
 
 Drops an action that sets a state the game keeps when it repeats the
 action just before it with the same arguments.

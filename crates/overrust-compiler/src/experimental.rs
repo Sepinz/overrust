@@ -14,7 +14,8 @@
 /// 2026-11-29; `living-players` (O9) and the conservative
 /// `loop-builtins` (O6) after the v0.9 promotion audit on 2026-12-01
 /// (now default passes in `crate::passes`; their flags stay accepted);
-/// `long-strings` (A15, passed on 2026-12-01) in Phase II, likewise.
+/// `long-strings` (A15, passed on 2026-12-01) in Phase II, likewise;
+/// `no-churn` (O7) in Phase II, after load sitting 2 (2026-12-07), likewise.
 /// A new unverified optimisation gets a field here, an entry in
 /// [`FLAGS`] and a check in `verify/`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -47,7 +48,9 @@ pub struct Experimental {
     /// default pass (`crate::passes`) since the v0.9 promotion audit.
     pub loop_builtins: bool,
     /// Drop repeated identical scaling, facing and forcing actions, where
-    /// proved (v0.9). Never `Start Accelerating` or `Set Status`.
+    /// proved (O7). Never `Start Accelerating` or `Set Status`. A default
+    /// pass since Phase II; the flag turns it back on after
+    /// `--no-opt=no-churn`.
     pub no_churn: bool,
     /// Drop re-evaluation of HUD, effect and text arguments that are constant (v0.9).
     pub reevaluation: bool,
@@ -108,7 +111,7 @@ pub const FLAGS: &[(&str, &str, &str)] = &[
     (
         "no-churn",
         "A24, load O7",
-        "drop same-tick repeats of identical scaling, facing and forcing actions, where proved (never `Start Accelerating` or `Set Status`)",
+        "default since Phase II (`--no-opt=no-churn` turns it off); the flag only turns it back on",
     ),
     (
         "reevaluation",
@@ -182,7 +185,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "no-churn",
-        "Drops only an immediate repeat (same tick, nothing but variable assignments in between) of `Start Scaling`, `Start Facing` or a `Start Forcing` state action with the same arguments; each was checked in game (A24, promotion audit). `Start Accelerating` (stacks in game) and `Set Status` (not reproducible) are left alone. Assumes skipping the repeat saves load (load experiment O7 measured re-issue on later ticks, not this). Destroy-then-create of HUDs and effects is not rewritten.",
+        "A default since Phase II. It drops only an immediate repeat (same tick, nothing but variable assignments in between) of `Start Scaling`, `Start Facing` or a `Start Forcing` state action with the same arguments; each was checked in game (A24, promotion audit). `Start Accelerating` (stacks in game) and `Set Status` (not reproducible) are left alone. The load saving was measured on a synthetic loop: 8 same-tick re-issues of `Start Scaling Player` and `Start Accelerating` on 4 bots every 4 ticks, against none, cost 81.9 load [80.4, 83.4] (load experiment O7, load sitting 2, 2026-12-07; also significant on 2026-12-01). What one repeat of the rewritten actions alone costs, and the saving in real modes, are not measured. The flag only turns the pass back on after `--no-opt=no-churn`. Destroy-then-create of HUDs and effects is not rewritten.",
     ),
     (
         "reevaluation",

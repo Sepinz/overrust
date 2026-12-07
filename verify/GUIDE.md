@@ -200,7 +200,8 @@ Overwatch 2.25.1.0.155284, pastes from `feat/v0.7` 9748558.
   differed in one run of two. Both are out of `no-churn` now, for good;
   the other eight actions matched. See `docs/qualification/v0.9.0.md`,
   "Promotion audit". Following it, `living-players` and a conservative
-  `loop-builtins` are defaults; `no-churn` stays experimental.
+  `loop-builtins` are defaults; `no-churn` became one in Phase II, after
+  load sitting 2.
 * `hud-std.ow` (started on Interact): G1 and G2's countdown, clock and
   players line passed. **F1**: a `For` with step 0 loops for ever, as
   W0107 says; the simulator now agrees.

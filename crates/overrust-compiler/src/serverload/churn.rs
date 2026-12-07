@@ -1,5 +1,6 @@
 //! O7: an action that sets a state the game keeps, issued again at once
-//! with the same arguments, is issued once (`--experimental no-churn`).
+//! with the same arguments, is issued once (a default pass since Phase
+//! II, `--no-opt=no-churn` turns it off).
 //!
 //! ```text
 //! Start Scaling Player(Event Player, 1.5, True);     Start Scaling Player(Event Player, 1.5, True);

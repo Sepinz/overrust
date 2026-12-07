@@ -181,14 +181,15 @@ fn verification_mode_is_up_to_date() {
     let src = std::fs::read_to_string(dir.join("v09.ovr"))
         .unwrap()
         .replace("\r\n", "\n");
-    // Built without O6 and O9, which became defaults after it ran in
-    // game: A26 and A27 compare filters and loops with the built-ins, which
-    // those passes would rewrite into what they are compared with. The
-    // paste stays the one that ran.
+    // Built without O6, O7 and O9, which became defaults after it ran in
+    // game: A26 and A27 compare filters and loops with the built-ins, and
+    // A24 a repeated action with one, which those passes would rewrite into
+    // what they are compared with. The paste stays the one that ran.
     let opts = Options {
         passes: overrust_compiler::passes::Passes::default()
             .without("living-players")
-            .without("loop-builtins"),
+            .without("loop-builtins")
+            .without("no-churn"),
         ..Options::default()
     };
     let (c, _) = compile_str("v09.ovr", &src, opts);

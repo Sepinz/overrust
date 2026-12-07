@@ -30,10 +30,19 @@ fn build(text: &str, opts: Options) -> String {
         .unwrap_or_else(|| panic!("does not compile: {:?}", c.diags.list))
 }
 
+/// The default build without `no-churn`, a default pass since Phase II,
+/// so that a flag's build differs from it by that pass alone.
+fn base() -> Options {
+    Options {
+        passes: overrust_compiler::passes::Passes::default().without("no-churn"),
+        ..Options::default()
+    }
+}
+
 fn with(flag: &str) -> Options {
     Options {
         experimental: Experimental::only(flag),
-        ..Options::default()
+        ..base()
     }
 }
 
@@ -101,12 +110,12 @@ fn same_behaviour(src: &str, flag: &str) -> String {
 }
 
 /// Asserts the flag rewrites `src` (its build differs from the default
-/// build) without changing behaviour; returns the flag's build.
+/// build without the flag) without changing behaviour; returns the flag's build.
 fn rewritten(src: &str, flag: &str) -> String {
     let out = same_behaviour(src, flag);
     assert_ne!(
         out,
-        build(src, Options::default()),
+        build(src, base()),
         "--experimental {flag} changed nothing"
     );
     out
@@ -117,7 +126,7 @@ fn untouched(src: &str, flag: &str) {
     let out = same_behaviour(src, flag);
     assert_eq!(
         out,
-        build(src, Options::default()),
+        build(src, base()),
         "--experimental {flag} rewrote a near miss"
     );
 }

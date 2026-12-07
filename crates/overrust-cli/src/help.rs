@@ -50,7 +50,7 @@ GLOBAL OPTIONS:
 const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --no-opt=<LIST>       Turn off only these passes: fold, long-strings,
                           inline-locals, living-players, loop-builtins,
-                          hoist
+                          no-churn, hoist
                           (comma-separated; `--no-opt=help` lists them)
     --goal <GOAL>         What optimisations may trade elements for:
                           size (fewest elements), balanced (default),
