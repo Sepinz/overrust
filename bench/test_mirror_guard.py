@@ -139,6 +139,25 @@ class Hook(Setup):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("is missing", r.stderr)
 
+    def test_the_hook_works_in_a_bare_clone(self):
+        # Git runs hooks of a bare repository with GIT_DIR=. set; the
+        # guard's own git calls in other repositories must not inherit it.
+        commit(self.clone, {"evidence/probe/jt.ow": "ours\n"})
+        self.assertEqual(self.push().returncode, 0)
+        bare = self.root / "bare.git"
+        run("git", "clone", "-q", "--bare", str(self.remote), str(bare), cwd=self.root)
+        mg.install(bare, self.store, self.comp, self.ours)
+        commit(self.clone, {"evidence/probe/jt2.ow": "ours too\n"})
+        run("git", "push", "-q", str(bare), "HEAD:refs/heads/main", cwd=self.clone)
+        r = run("git", "push", "-q", "origin", "main", cwd=bare, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        commit(self.clone, {"evidence/x/outputs/61.ow": "compiled from the corpus\n"})
+        # Staging only: the clone's own hook would refuse this push.
+        run("git", "push", "-q", "--no-verify", str(bare), "HEAD:refs/heads/main", cwd=self.clone)
+        r = run("git", "push", "-q", "origin", "main", cwd=bare, check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("listed in LOCAL-ONLY.txt", r.stderr)
+
     def test_install_copies_the_guard_into_the_store(self):
         self.assertTrue((self.store / "tools" / "mirror_guard.py").is_file())
         hook = Path(run("git", "rev-parse", "--git-path", "hooks/pre-push", cwd=self.clone).stdout.strip())

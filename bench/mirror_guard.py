@@ -54,8 +54,20 @@ class PolicyError(SystemExit):
     """The guard cannot decide: refuse everything."""
 
 
+def _clean_env() -> dict[str, str]:
+    """The environment without the variables that tie git to one repository.
+    Git sets them for hooks (GIT_DIR=. in a bare repository), and the guard
+    runs git in several repositories, each named by its folder."""
+    names = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True,
+                           text=True).stdout.split()
+    return {k: v for k, v in os.environ.items() if k not in names}
+
+
+ENV = _clean_env()
+
+
 def git(*args: str, cwd: Path, data: bytes | None = None) -> bytes:
-    r = subprocess.run(["git", *args], cwd=cwd, input=data, capture_output=True)
+    r = subprocess.run(["git", *args], cwd=cwd, input=data, capture_output=True, env=ENV)
     if r.returncode != 0:
         raise PolicyError(f"git {' '.join(args)} failed in {cwd}: {r.stderr.decode(errors='replace')}")
     return r.stdout
@@ -91,7 +103,7 @@ def blobs(repo: Path, *revs: str):
 
 
 def read_blobs(repo: Path, paths: dict[str, set[str]]):
-    p = subprocess.Popen(["git", "cat-file", "--batch"], cwd=repo,
+    p = subprocess.Popen(["git", "cat-file", "--batch"], cwd=repo, env=ENV,
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
         for sha, ps in paths.items():
@@ -214,7 +226,8 @@ def pushed(repo: Path, remote: str, stdin: str) -> dict[str, set[str]]:
 
 
 def has(repo: Path, sha: str) -> bool:
-    return subprocess.run(["git", "cat-file", "-e", sha], cwd=repo, capture_output=True).returncode == 0
+    return subprocess.run(["git", "cat-file", "-e", sha], cwd=repo, capture_output=True,
+                          env=ENV).returncode == 0
 
 
 HOOK = """#!/bin/sh
