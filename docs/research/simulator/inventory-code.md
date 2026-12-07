@@ -80,7 +80,7 @@ stand-in in some context. **Of 226 catalog actions, 92 change simulator state** 
   * `Player Joined Match` fires once at tick 0 (`once`, `mod.rs:1052, 1188-1189`).
     Since 2026-12-07 (`s1-init-order`) the players present at the start join only
     after the global rules' first pass of tick 0 (`Sim::seat`; `Schedule::join_next_tick`
-    seats them at the start of tick 1 instead): that pass sees no player.
+    seats them in tick 1 instead, before its rules run): that pass sees no player.
     Since 2026-12-07 (row 2j D4/D9) each player's join rules are scheduled
     before its other rules (`Sim::join_rules_first`).
   * `Player Left Match` instances are not created at all outside the scripted world

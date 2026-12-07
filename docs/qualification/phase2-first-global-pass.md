@@ -24,7 +24,7 @@ The simulator had every player present from the first rule. Now:
 * In tick 0 the global rules run first with no player present
   (`all_players()` empty, `host_player()` null, count 0). The players are
   then seated: by default in the same tick, right after that pass
-  (`Schedule::join_next_tick` seats them at the start of tick 1).
+  (`Schedule::join_next_tick` seats them in tick 1, before its rules run).
   Then the player rules run. In the scripted world each starting
   player's `Player Joined Match` fires at seating.
 * A dummy bot is present as soon as it is made. A player not yet seated

@@ -968,10 +968,6 @@ where
         sim.unseated = present;
         for tick in 0..cfg.ticks {
             sim.tick = tick;
-            if sim.unseated > 0 && tick > 0 {
-                // The alternative: they join at the start of the next tick.
-                sim.seat(false);
-            }
             if sim.observed_run() {
                 sim.observed_tick(tick);
             }
@@ -986,6 +982,12 @@ where
             sim.script.next_delivery();
             sim.world_deaths();
             sim.step_chases();
+            if sim.unseated > 0 && tick > 0 {
+                // The alternative: they join in the next tick, before its
+                // rules run; the world acts on them from the tick after,
+                // as when they join in the first.
+                sim.seat();
+            }
             // List order, or (the alternative) player rules first. Before
             // the players join, the global rules' first pass, then (in the
             // simulator's choice) the players join and their rules run.
@@ -998,7 +1000,7 @@ where
             };
             'rules: for &pass in passes {
                 if pass == Some(true) && sim.unseated > 0 && !sim.sched.join_next_tick {
-                    sim.seat(true);
+                    sim.seat();
                 }
                 for inst in &mut instances {
                     if pass.is_some_and(|player| inst.ev.is_some() != player) {
@@ -1645,6 +1647,10 @@ where
         for k in 0..self.world.len() {
             self.died_now[k] = std::mem::take(&mut self.death_pending[k]);
             self.killed_now[k] = std::mem::take(&mut self.killed[k]);
+            if k < self.unseated {
+                // Not in the match yet: the world does nothing to them.
+                continue;
+            }
             let how = self.respawning[k];
             if how.off {
                 // Disabled: no respawn is pending; enabling schedules one.

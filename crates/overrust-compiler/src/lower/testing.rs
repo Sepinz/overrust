@@ -286,19 +286,20 @@ impl<'a> Lowerer<'a> {
     /// in that tick or the next (not measured): one tick in, they are there
     /// either way, in the game as in the simulator.
     fn wait_for_players(&mut self) {
+        // The catalog is built in: a rename must fail here, not drop the wait.
         let c = self.cat;
-        let Some(wait) = c.action_by_ident("wait") else {
-            return;
-        };
-        let behaviour = c.action(wait).params.get(1).and_then(|p| match p.ty.base {
-            overrust_catalog::BaseTy::Literal(e) => {
-                c.enum_(e).variant("IgnoreCondition").map(|v| (e, v))
-            }
-            _ => None,
-        });
-        let Some((e, v)) = behaviour else {
-            return;
-        };
+        let wait = c.action_by_ident("wait").expect("the catalog has Wait");
+        let (e, v) = c
+            .action(wait)
+            .params
+            .get(1)
+            .and_then(|p| match p.ty.base {
+                overrust_catalog::BaseTy::Literal(e) => {
+                    c.enum_(e).variant("IgnoreCondition").map(|v| (e, v))
+                }
+                _ => None,
+            })
+            .expect("Wait's second parameter has Ignore Condition");
         let (time, how) = (self.b.num(0.016), self.b.literal(e, v));
         self.emit(action(wait, &[time, how]));
     }

@@ -209,10 +209,10 @@ where
     }
 
     /// The players present at the start join: from now on rules see them. In
-    /// the test world each fires `Player Joined Match`, delivered this tick
-    /// if `now`, else in the next. Elsewhere the join rules fire once on
-    /// their own, at their first check (`Instance::once`).
-    pub(crate) fn seat(&mut self, now: bool) {
+    /// the test world each fires `Player Joined Match`, delivered this tick.
+    /// Elsewhere the join rules fire once on their own, at their first check
+    /// (`Instance::once`).
+    pub(crate) fn seat(&mut self) {
         let present = std::mem::take(&mut self.unseated);
         self.reslot(present);
         self.world_changed(super::memo::Fault::Join);
@@ -226,10 +226,8 @@ where
         for k in 0..present.min(self.world.len()) {
             self.fire("player_joined_match", k, None, 0.0);
         }
-        if now {
-            let joined = self.script.queue.split_off(at);
-            self.script.delivering.extend(joined);
-        }
+        let joined = self.script.queue.split_off(at);
+        self.script.delivering.extend(joined);
     }
 
     /// A player not yet seated holds no slot, so a dummy bot made in the

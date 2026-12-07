@@ -1493,6 +1493,27 @@ fn a_bot_made_before_the_players_join_may_take_a_players_slot() {
 }
 
 #[test]
+fn nothing_reaches_a_player_before_they_join() {
+    // The world's own deaths start once a player is seated: with a death
+    // every tick, no player has died before their join rule runs, in
+    // either join tick. (Scripted events and chases cannot reach them
+    // either: none is queued or started before tick 0.)
+    let src = prog(
+        r#"rule("p") { event { Player Joined Match; All; All; } actions {
+            Event Player.p = Is Alive(Event Player) ? 1 : 0;
+        } }"#,
+    );
+    for next_tick in [false, true] {
+        let cfg = Config {
+            death_period: 1,
+            ..host_alone(false, next_tick)
+        };
+        let o = run_cfg(&src, &cfg);
+        assert_eq!(host_p(&o), "1", "next tick {next_tick}");
+    }
+}
+
+#[test]
 fn outside_the_bot_world_dummy_bots_stay_ignored() {
     let o = run(&prog(BOTS));
     assert_eq!(global(&o, "a"), "4");
