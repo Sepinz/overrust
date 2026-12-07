@@ -1,0 +1,108 @@
+# Evidence mirror cleanup, 2026-12-07
+
+The private evidence mirror (`Sepinz/overrust-evidence`, the GitHub copy of
+`C:/OverRust-durable` that `bench/backup.py` pushes) held programs compiled
+from the licensed corpus and a few extracts of competitor material. Its
+history was rewritten to remove them, with the user's approval. OverRust's
+own repository was not touched. Every removed file is still in the local
+store, which is where it belongs; only the off-site copy changed.
+
+## What was removed
+
+144 paths, from all 69 commits (`purge-list.txt` beside the bundle below):
+
+| Paths | Files | Why |
+|---|---|---|
+| `evidence/first-global-pass-2026-12-07/outputs/*`, `outputs-5085349/*`, `outputs-86574ad/*` | 78 | before/after outputs of the first-global-pass change; they compile corpus programs (the island-party family among them) |
+| `evidence/s6-action-events/s-1-*.ow` | 2 | `opy_diff` program 1 compiled with two builds; pushed on 2026-12-03, before `LOCAL-ONLY.txt` existed |
+| `scratch-archive/session1-2026-12-02/catalog/o.txt`, `catalog/r.txt` | 2 | a corpus mode's settings block (one blob under two names); found by the guard's line check |
+| `scratch-archive/session1-2026-12-02/st_ovr.txt` | 1 | 14 of its 494 long lines occur only in the corpus; found by the guard's line check |
+| `scratch-archive/session1-2026-12-02/catalog/ostw-actions.txt`, `ostw-values.txt`, `ostw-enum-*.txt` | 53 | element lists extracted from a competitor tool (OSTW) |
+| `scratch-archive/session1-2026-12-02/opyaud_x7/w1_*/opy.txt`, `red_s1*_*.txt` | 8 | outputs of OverPy runs in an audit |
+
+The first 80 were identified before the rewrite was approved. The other 64
+came from the search for further material the approval asked for: the new
+guard's scan (below) found the first three; the ostw and opyaud files were
+found by name and removed on the safe side, since a removal from the mirror
+loses nothing. Session 1, whose scratch archive they are in, was told before
+the rewrite and asked to say if any of them is purely its own text.
+
+Not removed, after checking: every other path whose name mentions `opy`,
+`ostw` or `corpus` (263 in all: our own audit scripts, logs, `overrust
+compare` reports, `opy_snippets`, `evidence/opy-mod0-2026-12-03`, which is
+our own program and is listed in `OFFSITE-ALLOW.txt`). Each of the
+scratch-archive ones shares no long line with the corpus that OverRust's
+own history lacks. No blob in the mirror is byte-identical to a file of
+`bench/competitors` (7357 blobs against 6362 hashes, before the rewrite).
+
+## How
+
+1. `git clone --mirror` into a scratch folder; `main` was `ae9e738`, the
+   only ref (no other branch, no tag).
+2. The whole history bundled to
+   `C:/OverRust-durable/mirror-rewrite-2026-12-07/pre-rewrite-ae9e738.bundle`
+   (86 MB, `git bundle verify`: complete). The folder is in
+   `LOCAL-ONLY.txt`.
+3. A snapshot of every commit: author, committer, dates, message, and
+   every (path, blob) of its tree.
+4. `git filter-branch --index-filter 'git rm --cached --ignore-unmatch
+   --pathspec-from-file=purge-list.txt' -- --all` with literal
+   pathspecs. (A first run read the list as one NUL-separated path, matched
+   nothing and left `main` unchanged; nothing was pushed from it.)
+5. `refs/original` deleted, reflogs expired, `gc --prune=now`.
+6. The checks below, then the guard installed as the clone's pre-push
+   hook and `git push --force-with-lease=main:ae9e738 origin main`. The
+   hook ran (`mirror guard: ok`) and `main` became `2f4f28f`.
+
+## Verification
+
+In the rewritten clone, against the snapshot:
+
+* 69 commits before and after; every commit's author, committer, dates
+  and message unchanged;
+* every commit's tree is exactly its old tree minus the 144 paths:
+  447,661 (commit, path, blob) entries identical, none added;
+* none of the 144 paths in any commit; `main` the only ref;
+* none of the 139 removed blobs left in the object store. (140 were
+  removed; one, `goal-speed-6-base.ow`, has the same bytes as our own
+  request `evidence/sitting-2026-12-05/requests/s1-heroes-1a9a972.ow`,
+  which stays);
+* `python bench/mirror_guard.py scan` over the whole history: ok (the
+  same scan of the old history refused 83 files).
+
+From GitHub after the push: a fresh `git clone --mirror` has `main` at
+`2f4f28f` and nothing else, and the same 69 commits with the same trees
+as the verified clone. It holds none of the 144 paths.
+
+## Clones
+
+* `C:/OverRust-mirror` (the clone `bench/backup.py` uses) was clean, with
+  nothing unpushed and nothing stashed. It was fetched, reset to
+  `origin/main`, its reflog expired and `gc --prune=now` run: none of the
+  139 removed blobs is left in it. Its pre-push hook is installed.
+* No other clone of the mirror exists on `C:`. Session 1 was asked to
+  delete and re-clone any clone it has rather than pull. An old clone cannot
+  put the history back by an ordinary push: it is not a fast-forward, and
+  the hook refuses the files.
+
+## Fails closed from now on
+
+`bench/mirror_guard.py` (branch `p2s/mirror-guard`) decides what may go
+off-site, for `bench/backup.py` and as the pre-push hook of every clone of
+the mirror (see [backups](../backups.md)). Without `LOCAL-ONLY.txt`, or with
+`bench/competitors` missing or under 1000 files, nothing is mirrored and
+every push is refused; a program goes off-site only if `OFFSITE-ALLOW.txt`
+lists it. Old copies of `backup.py` push through the clone, so the hook
+checks them too. The push of the rewrite found one bug: in a bare clone git
+runs the hook with `GIT_DIR=.`, which the guard's own git calls inherited,
+so the hook refused everything (fixed in `0ca9f01`, with a test).
+`LOCAL-ONLY.txt` now also lists the scratch-archive files removed here.
+
+## What is left
+
+GitHub still answers a request for an old commit by its hash
+(`ae9e738`: the API returns it). The repository is private, has no forks
+and no pull requests, so nothing points at the old objects; GitHub removes
+unreachable objects in its own garbage collection, and GitHub Support can
+purge them sooner on request. That request is the repository owner's to
+make.
