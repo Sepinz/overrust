@@ -295,9 +295,9 @@ impl<'a> Lowerer<'a> {
     /// rules ran. The global rules' first pass runs before any player is
     /// present (sitting 2026-12-07, `s1-init-order`), and the players join
     /// about a second later, over several ticks with lobby bots (sitting
-    /// 2026-12-07, row J); the simulator joins them likewise. The wait
-    /// ends after [`JOIN_WAIT_SECONDS`] even if they have not all joined.
-    /// Without players, the one tick only.
+    /// 2026-12-07, row J); the simulator seats them right after the first
+    /// pass. The wait ends after [`JOIN_WAIT_SECONDS`] even if they have not
+    /// all joined. Without players, the one tick only.
     fn wait_for_players(&mut self, players: u8) {
         // The catalog is built in: a rename must fail here, not drop the wait.
         let c = self.cat;

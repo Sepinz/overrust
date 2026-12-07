@@ -266,8 +266,9 @@ rule("test: three_eliminations_end_a_round")
 The test first waits until its `players` have joined, then one tick
 more, so their own join rules have run. The global rules' first pass
 runs before any player is present, and the players join about a second
-later, over several ticks (both verified in game, 2026-12-07); the test
-world joins them in the tick after the first pass. The wait gives up
+later, over several ticks (both verified in game, 2026-12-07). The test
+world seats them right after the first pass, so there the test starts
+two ticks in. The wait gives up
 after 5 seconds, so a build pasted into a lobby with fewer players still
 runs its test. A test with `players: 0` waits the one tick only.
 

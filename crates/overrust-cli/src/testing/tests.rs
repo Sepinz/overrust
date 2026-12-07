@@ -315,11 +315,15 @@ fn a_test_waits_for_its_players_to_join() {
 
 #[test]
 fn a_test_starts_after_its_players_join_rules() {
-    passes(
-        "global joined: Number = 0;\n\
+    let src = "global joined: Number = 0;\n\
          rule \"join\" on joined { joined += 1; }\n\
-         #[test(players: 3)]\nfn t() {\n    assert_eq(joined, 3);\n}\n",
-    );
+         #[test(players: 3)]\nfn t() {\n    assert_eq(joined, 3);\n}\n";
+    // Whatever tick the test world seats the players in. While they are
+    // seated within the first tick, a one-tick wait passes too; this
+    // guards the wait once the world joins them later, as the game does.
+    passes(src);
+    let (r, ok) = strict(src);
+    assert!(ok, "{r}");
 }
 
 fn codes(src: &str) -> Vec<&'static str> {
@@ -504,7 +508,7 @@ fn a_test_says_what_it_rests_on() {
         "{h}"
     );
     assert!(
-        j.contains("\"assumptions\":[{\"id\":\"num.eq-tolerance\",\"evidence\":\"unknown\",\"count\":1,\"first_tick\":1,"),
+        j.contains("\"assumptions\":[{\"id\":\"num.eq-tolerance\",\"evidence\":\"unknown\",\"count\":1,\"first_tick\":2,"),
         "{j}"
     );
     assert_eq!(j.matches("\"assumptions\"").count(), 1, "{j}");
