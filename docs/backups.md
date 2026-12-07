@@ -35,20 +35,37 @@ These rules make sure it does not happen twice.
    disk or a synced folder) still mirrors the whole store. With neither
    set, the tool says the store has no second copy.
 
-   What stays on the machine only:
-   * anything whose hash matches a file in `bench/competitors`, since the
-     corpus is licensed for testing only;
-   * compiled or translated programs (`.ow`, `.opy`, `.ostw`, `.del`,
-     `.ovr`) under `qual/` and `scratch-archive/`, which are built from that
-     corpus. Their `RESULT.md` and checksums are kept, and they can be
-     rebuilt byte for byte;
-   * clones, `target/` and other build output, files over 50 MB, and,
-     under `scratch-archive/`, anything but text up to 5 MB;
-   * whatever `LOCAL-ONLY.txt` at the top of the store lists (patterns
-     relative to the store): evidence that holds programs compiled from
-     the corpus outside `qual/`, such as the before and after outputs of a
-     compiler change, which no rule can tell by name. Add a folder's
-     outputs there before the next backup run.
+   What may go off-site is decided by `bench/mirror_guard.py`, which
+   `backup.py` uses and also installs as the clone's Git pre-push hook
+   (from a copy in the store's `tools/`). Every push of the clone is
+   checked, whichever script or person makes it. A file stays on the
+   machine when:
+   * a folder on its path is a clone, build or corpus folder;
+   * the store's `LOCAL-ONLY.txt` lists it (patterns relative to the
+     store; `*` also crosses folders): evidence holding programs compiled
+     from the licensed corpus, such as the before and after outputs of a
+     compiler change, which no rule can tell by name;
+   * it is a program (`.ow`, `.opy`, `.ostw`, `.del`, `.ovr`) that the
+     store's `OFFSITE-ALLOW.txt` does not list. Programs stay local unless
+     someone checked they are ours: when a new evidence folder holds our
+     own probes, add its pattern there before the next run;
+   * its SHA-256 equals a file in `bench/competitors` (the corpus and the
+     competitor tools are licensed for testing only);
+   * it is text sharing at least 5 long lines (30 characters or more),
+     and at least one in 40 of its own, with `bench/competitors` that
+     OverRust's own history (`origin/main`, `origin/phase2/main`) never
+     has: an extract from a corpus program or a competitor tool;
+   * it is over 50 MB, or under `scratch-archive/` anything but text up
+     to 5 MB.
+
+   **It fails closed.** Without `LOCAL-ONLY.txt`, or with
+   `bench/competitors` missing or under 1000 files, nothing is mirrored
+   and the hook refuses every push. A refused push names each file; take
+   it out of the clone's history (see
+   [the 2026-12-07 cleanup](qualification/mirror-cleanup-2026-12-07.md)),
+   never push past the hook. `python bench/mirror_guard.py scan --repo
+   C:/OverRust-mirror --competitors C:/Projects/OverRust/bench/competitors`
+   checks every blob in the mirror's history.
 
    To check the off-site copy, clone the repository fresh and compare
    each file's SHA-256 with the store.

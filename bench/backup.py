@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import fnmatch
 import hashlib
 import os
 import shutil
@@ -33,6 +32,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mirror_guard  # noqa: E402
 
 
 def git(*args: str, cwd: Path = REPO, check: bool = True) -> str:
@@ -141,73 +142,55 @@ def mirror(st: Path, target: Path) -> None:
     print(f"  mirror {target}: {copied} copied, {same} unchanged")
 
 
-# What goes off the machine to the private GitHub repository: never the
-# licensed corpus (bench/competitors is for testing only), nor anything
-# compiled or translated from it, nor clones and build output.
-SKIP_DIRS = {".git", "target", "clean", "fresh", "fresh-main", "fresh-v02",
-             "clone", "corpus", "competitors", "node_modules"}
-DERIVED = {".ow", ".opy", ".ostw", ".del", ".ovr"}  # compiled or translated programs
-SCRATCH_TEXT = {".md", ".txt", ".log", ".json", ".tsv", ".csv", ".patch",
-                ".py", ".sh", ".rs", ".toml"}
+# What goes off the machine to the private GitHub repository: decided by
+# bench/mirror_guard.py, which also guards every push of the clone.
 MAX_BYTES = 50 << 20  # GitHub warns above 50 MB
 MAX_SCRATCH_BYTES = 5 << 20
+SCRATCH_TEXT = {".md", ".txt", ".log", ".json", ".tsv", ".csv", ".patch",
+                ".py", ".sh", ".rs", ".toml"}
 
 
-def licensed_hashes() -> set[str]:
-    """SHA-256 of every file of the licensed corpus and competitor tools."""
-    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
-    comp = common.parent / "bench" / "competitors"
-    if not comp.is_dir():
-        raise SystemExit(f"{comp} is missing: cannot rule out licensed files, nothing mirrored")
-    return {sha256(p) for p in comp.rglob("*") if p.is_file()}
+def main_checkout() -> Path:
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()).parent
 
 
-LOCAL_ONLY = "LOCAL-ONLY.txt"
-
-
-def local_only(st: Path) -> list[str]:
-    """Patterns (relative to the store, `fnmatch` style, `#` comments) of
-    files that stay on the machine: evidence holding programs compiled
-    from the licensed corpus, which no rule here can tell by name."""
-    f = st / LOCAL_ONLY
-    if not f.is_file():
-        return []
-    lines = (l.split("#", 1)[0].strip() for l in f.read_text(encoding="utf-8").splitlines())
-    return [l for l in lines if l]
-
-
-def offsite(rel: Path, p: Path, banned: set[str], keep: list[str] = ()) -> bool:
+def offsite(rel: Path, p: Path, guard: "mirror_guard.Guard") -> bool:
     """Whether a store file may be pushed to the GitHub mirror."""
-    if SKIP_DIRS & set(rel.parts[:-1]) or p.stat().st_size > MAX_BYTES:
+    if rel.as_posix() in (mirror_guard.LOCAL_ONLY, mirror_guard.OFFSITE_ALLOW):
         return False
-    if rel.as_posix() == LOCAL_ONLY or any(fnmatch.fnmatchcase(rel.as_posix(), k) for k in keep):
+    size = p.stat().st_size
+    if size > MAX_BYTES:
         return False
-    top, ext = rel.parts[0], p.suffix.lower()
-    if top in ("scratch-archive", "qual") and ext in DERIVED:
+    if rel.parts[0] == "scratch-archive" and (p.suffix.lower() not in SCRATCH_TEXT
+                                              or size > MAX_SCRATCH_BYTES):
         return False
-    if top == "scratch-archive" and (ext not in SCRATCH_TEXT or p.stat().st_size > MAX_SCRATCH_BYTES):
-        return False
-    return sha256(p) not in banned
+    return guard.refuse(rel.as_posix(), p.read_bytes()) is None
 
 
 def github_mirror(st: Path, repo: Path) -> None:
     """Copy the off-site part of the store into a clone of the private
     repository, commit and push. Files are added or updated, never removed:
-    the store only grows."""
+    the store only grows. The guard is installed as the clone's pre-push
+    hook first, so the push is checked again however it is made."""
     if not (repo / ".git").exists():
         raise SystemExit(f"{repo} is not a clone of the backup repository")
+    ours = main_checkout()
+    competitors = ours / "bench" / "competitors"
+    mirror_guard.install(repo, st, competitors, ours)
+    try:
+        guard = mirror_guard.Guard(st, competitors, ours)
+    except mirror_guard.PolicyError as e:
+        raise SystemExit(f"nothing mirrored: {e}")
     # Byte for byte: no line-ending conversion, so hashes match the store.
     attrs = repo / ".gitattributes"
     if not attrs.is_file() or attrs.read_text(encoding="utf-8") != "* -text\n":
         attrs.write_text("* -text\n", encoding="utf-8", newline="\n")
-    banned = licensed_hashes()
-    keep = local_only(st)
     copied = same = skipped = 0
     for p in sorted(st.rglob("*")):
         if not p.is_file():
             continue
         rel = p.relative_to(st)
-        if not offsite(rel, p, banned, keep):
+        if mirror_guard.SKIP_DIRS & set(rel.parts[:-1]) or not offsite(rel, p, guard):
             skipped += 1
             continue
         q = repo / rel
