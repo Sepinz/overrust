@@ -48,6 +48,14 @@ version may change the language.
 
 ### Fixed
 
+* A constant-only enum (`HudLocation::Left`, `Icon::ArrowDown`,
+  `ChaseRateReevaluation::None`) used as a value is E0451: an `Any`
+  argument, a variable, an array, a comparison, an `if` or `match`
+  value, `format!`, `as Any` or a user function. Before, the constant was
+  written bare where the game takes a value, which neither the game nor
+  `overrust` could read back. Found by the mutation fuzzer; see
+  [the qualification](docs/qualification/phase2-enum-values.md).
+
 * `overrust test --fidelity strict` runs every test with players again
   with them joining in the tick after the global rules' first pass, not
   only a test that recorded `sched.join-tick`: that reliance missed most
