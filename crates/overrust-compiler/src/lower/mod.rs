@@ -2536,8 +2536,13 @@ impl<'a> Lowerer<'a> {
                 let header = if global {
                     EventHeader::Global(self.cat.event_by_ident("ongoing_global").unwrap())
                 } else {
+                    // Player Joined Match, listed before every rule: an
+                    // Ongoing - Each Player rule ran after a Player Joined
+                    // Match rule and wiped what it set; this runs first,
+                    // for the host at the start and for a dummy bot alike
+                    // (sitting 2026-12-06, row 2j: D4 and D9).
                     EventHeader::Player {
-                        event: self.cat.event_by_ident("ongoing_each_player").unwrap(),
+                        event: self.cat.event_by_ident("player_joined_match").unwrap(),
                         team: all.into(),
                         player: all.into(),
                     }
