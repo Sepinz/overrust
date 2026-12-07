@@ -218,7 +218,7 @@ spilled frames (the format is proposed before it is built).
 
    _Status (2026-12-03):_ the pastes and the aligner are done
    (`verify/locale/`, the `locale_probe` and `locale_align` examples;
-   [qualification](../qualification/phase2-C1.md)). The tables wait for
+   [qualification](../qualification/phase2-C1.md), [presets](../qualification/phase2-C1-presets.md)). The tables wait for
    the sitting. Settings keys and `Texture` names are not in the pastes
    yet: the catalog does not list them.
 
