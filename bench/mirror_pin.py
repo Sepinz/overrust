@@ -47,7 +47,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mirror_guard as mg  # noqa: E402
 
-LIFTED = ("a program ", "binary data ", "UTF-16 text ", "looks like a program ")
+LIFTED = ("a program ", "binary data ", "UTF-16 text ", "looks like a program ",
+          "a user-profile path ")
 ORDER = ("history", "lines", "output", "build", "bundle", "accepted")
 TITLES = {
     "history": "its bytes are a blob of OverRust's own git history",
@@ -67,7 +68,6 @@ def blob_id(data: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
-WORD = re.compile(r"\w+")
 SOURCE = r"([\w.-]+\.(?:ovr|ow|opy)):\d+"
 # Each line our tools print, by kind: the simulator, a cargo test run, an
 # OverRust diagnostic. A kind in FOLLOWS counts only right after a line of
@@ -109,19 +109,36 @@ FOLLOWS = {
 }
 
 
+MAX_LINE = 200        # no line of output is longer,
+MAX_NOTE = 1000       # but the simulator's note on an assumption, one line
+MAX_RUN = {"excerpt": 8, "continued": 4, "diag": 3}  # free-text lines in a row, at most
+ARROW = re.compile(r" *--> (?:.*[\\/])?([^\\/]+\.(?:ovr|ow|opy)):\d+:\d+")
+
+
 def tool_output_problems(text: str, sources: set[str] | None = None) -> list[str]:
     """The lines of `text` that are not our tools' output, or whose source
-    file is not one `sources` names; empty if every line is output."""
+    file is not one `sources` names; empty if every line is output. Lines
+    whose text is free (a source excerpt, a continued sentence) come only a
+    few in a row, and no line is longer than MAX_LINE, so a program cannot
+    be carried inside output."""
     bad = []
-    prev = "blank"
-    for line in text.lstrip("ï»¿").splitlines():
+    prev, run = "blank", 0
+    for line in text.lstrip("\ufeff").splitlines():
         line = line.rstrip("\r")
         kind = next((k for k, p in KINDS if p.fullmatch(line)
                      and (k not in FOLLOWS or prev in FOLLOWS[k])), None)
+        if len(line) > (MAX_NOTE if kind == "continued" else MAX_LINE):
+            kind = None
+        run = run + 1 if kind == prev else 1
         if kind is None:
-            bad.append(line)
-        elif sources is not None and kind in ("trace", "unknown", "head"):
-            bad += [f"{line} (not our file: {s})" for s in re.findall(SOURCE, line) if s not in sources]
+            bad.append(line[:MAX_LINE])
+        elif kind in MAX_RUN and run > MAX_RUN[kind]:
+            bad.append(f"{line} (more than {MAX_RUN[kind]} {kind} lines in a row)")
+        elif sources is not None:
+            arrow = ARROW.fullmatch(line) if kind == "diag" else None
+            named = [arrow.group(1)] if arrow else (
+                re.findall(SOURCE, line) if kind in ("trace", "unknown", "head") else [])
+            bad += [f"{line} (not our file: {s})" for s in named if s not in sources]
         prev = kind or "bad"
     return bad
 
@@ -169,15 +186,24 @@ class Ours:
     def build(guard: mg.Guard, rel: str, data: bytes) -> bool:
         if not data.startswith(b"MZ") or data.count(CRATE) < MIN_CRATE:
             return False
-        if PROFILE.search(data) or PROFILE.search(utf16_strings(data)):
+        if PROFILE.search(data) or PROFILE.search(utf16_strings(data)) or PROFILE.search(utf16_strings(data, be=True)):
             return False  # names a user's profile folder: kept local
-        strings = b"\n".join(re.findall(rb"[\x20-\x7e]{8,}", data)) + b"\n" + utf16_strings(data)
+        strings = b"\n".join([*re.findall(rb"[\x20-\x7e]{8,}", data), utf16_strings(data),
+                              utf16_strings(data, be=True)])
         return guard.refuse(rel + ".strings", strings, assume_pinned=True) is None
 
 
-def utf16_strings(data: bytes) -> bytes:
-    """The UTF-16LE strings of 8 or more printable characters, as ASCII lines."""
-    return b"\n".join(m.replace(b"\0", b"") for m in re.findall(rb"(?:[\x20-\x7e]\x00){8,}", data))
+def utf16_strings(data: bytes, be: bool = False) -> bytes:
+    """The UTF-16 strings (little-endian, or big-endian with `be`) of 8 or more
+    printable characters, as ASCII lines."""
+    unit = rb"(?:\x00[\x20-\x7e]){8,}" if be else rb"(?:[\x20-\x7e]\x00){8,}"
+    return b"\n".join(m.replace(b"\0", b"") for m in re.findall(unit, data))
+
+
+def names_profile(guard: mg.Guard, data: bytes) -> bool:
+    """Whether the text names the current user's profile folder."""
+    text, _ = mg.decode(data)
+    return text is not None and guard.profile.search(text) is not None
 
 
 def bundle_problem(guard: mg.Guard, objects: Path, data: bytes) -> str | None:
@@ -206,6 +232,8 @@ def bundle_problem(guard: mg.Guard, objects: Path, data: bytes) -> str | None:
                 why = guard.refuse(p, blob, assume_pinned=True)
                 if why:
                     return f"{p}: {why}"
+                if names_profile(guard, blob):
+                    return f"{p}: a user-profile path"
     return None
 
 
@@ -226,13 +254,23 @@ def candidates(repo: Path, store: Path, wanted: list[str]):
                 yield rel, data
 
 
+HASH = re.compile(r"[0-9a-f]{64}")
+
+
 def accepted(f: Path | None) -> dict[tuple[str, str], str]:
+    """OFFSITE-ACCEPT.txt: `path<TAB>sha256<TAB>reason` per line. A line
+    that is not that whole is an error, never skipped."""
     out = {}
     if f:
-        for line in f.read_text(encoding="utf-8").splitlines():
-            if line.strip() and not line.startswith("#"):
-                path, h, reason = line.split("\t", 2)
-                out[(path, h)] = reason
+        text = f.read_text(encoding="utf-8").lstrip("\ufeff")
+        for n, line in enumerate(text.splitlines(), 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            parts = line.split("\t", 2)
+            if (len(parts) != 3 or not parts[0].strip() or parts[0] != parts[0].strip()
+                    or not HASH.fullmatch(parts[1]) or not parts[2].strip()):
+                raise mg.PolicyError(f"{f.name} line {n}: not `path<TAB>sha256<TAB>reason`")
+            out[(parts[0], parts[1])] = parts[2].strip()
     return out
 
 
@@ -248,6 +286,12 @@ def classify(guard, store, repo, ours, accept, wanted):
         rest = guard.refuse(rel, data, assume_pinned=True)
         if rest:
             left.append(f"{rel} {h[:12]}: {rest}")
+        elif names_profile(guard, data):
+            # Only a file looked at by hand, from the history before the rule.
+            if (rel, h) in accept:
+                pins["accepted"].add((rel, h))
+            else:
+                left.append(f"{rel} {h[:12]}: a user-profile path; not accepted")
         elif kind := us.why(guard, rel, data):
             pins[kind].add((rel, h))
         elif rel.startswith("wip/") and rel.endswith("/unpushed.bundle"):

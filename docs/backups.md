@@ -123,7 +123,17 @@ These rules make sure it does not happen twice.
    pass the text rules, and that names no user's profile folder; a
    worktree bundle whose commits are ours and whose files all pass; or a
    file looked at by hand, listed with its hash and reason in the store's
-   `OFFSITE-ACCEPT.txt`. Rule names never make a program ours: a
+   `OFFSITE-ACCEPT.txt`. Output counts only when no line is longer than
+   200 characters (a simulator note, 1000), free-text lines (a source
+   excerpt, a continued note) come at most a few in a row, and every
+   program it names, a diagnostic's `-->` included, is in that history.
+   Text naming the current user's profile folder (`C:\Users\<name>`,
+   `C:/Users/<name>`, `/c/Users/<name>`, `c%3A/Users/<name>`; the name is
+   read from USERPROFILE when the guard runs) is refused. The files of the
+   mirror's history from before that rule are pinned by exact path and
+   hash through `OFFSITE-ACCEPT.txt` ("existing history; user-profile path;
+   private repo; not rewritten"); nothing else that names it is pinned, so
+   new logs holding the path stay local. Rule names never make a program ours: a
    translation of someone else's program keeps them and rewrites every
    line, so such a program needs a look and an `OFFSITE-ACCEPT.txt` line. Before a backup carries new
    evidence that needs a pin, run it with `--add 'evidence/<folder>/*'`

@@ -25,6 +25,9 @@ or extracted from them, and no personal data. A file is refused when
   its format ends (`image_ok`) or `OFFSITE-ALLOW.txt` pins it;
 * it holds an e-mail address other than the noreply identity and example
   addresses;
+* its text names the current user's profile folder (`profile_path`), unless
+  `OFFSITE-ALLOW.txt` pins it (only files of the mirror's history from before
+  this rule, accepted by hand);
 * it is text sharing long lines with `bench/competitors` that OverRust's
   own history never contains (`corpus_lines`; whitespace is ignored).
 
@@ -94,6 +97,21 @@ FIRST_PUSH = "OVERRUST_MIRROR_FIRST_PUSH"
 # compared whole with each pushed text in the same form.
 NORM_MIN = 64
 WS = re.compile(r"[\s\ufeff]+")
+
+
+def profile_path() -> re.Pattern:
+    """The current user's profile folder as text may name it (`C:\\Users\\<name>`,
+    `C:/Users/<name>`, `/c/Users/<name>`, `c%3A/Users/<name>` in a file URL;
+    case ignored). The name comes from
+    USERPROFILE at run time, so it is not written here; without it nothing
+    passes."""
+    home = (os.environ.get("USERPROFILE") or "").rstrip("\\/")
+    name = re.split(r"[\\/]", home)[-1] if home else ""
+    if not name:
+        raise PolicyError("USERPROFILE is not set: cannot rule out the user's profile path")
+    sep = r"(?:[\\/]|%2f|%5c)+"
+    return re.compile(r"(?:[a-z](?::|%3a)" + sep + r"|/[a-z]/)users" + sep + re.escape(name)
+                      + r"(?![\w.-])", re.I)
 # Workshop text (`rule("..")` with an `event` or `actions` block), OverPy
 # (`rule "..":` with `@Event`) or OverRust (`rule ".." on` or `{`).
 PROGRAM = (
@@ -321,6 +339,7 @@ class Guard:
             raise PolicyError(f"{competitors} has {len(files)} files: cannot rule out licensed "
                               f"files, nothing goes off-site")
         self.competitors = competitors
+        self.profile = profile_path()
         self.licensed, self.corpus_lines = self._reference(files, ours)
 
     def _reference(self, files: list[Path], ours: Path):
@@ -417,6 +436,8 @@ class Guard:
         mails = sorted({m for m in EMAIL.findall(text) if not EMAIL_OK.fullmatch(m)})
         if mails:
             return f"holds {len(mails)} e-mail address(es)"
+        if not allowed and self.profile.search(text):
+            return f"a user-profile path {unlisted}"
         own = long_lines(text)
         shared = len(own & self.corpus_lines)
         if (shared >= MAX_SHARED or (shared >= MIN_SHARED and shared * SHARE_DIVISOR >= len(own))

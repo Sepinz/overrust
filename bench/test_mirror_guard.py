@@ -347,11 +347,49 @@ class Review(Setup):
         self.assertIsNone(us.why(g, "evidence/y/r.txt", foreign.encode()))
         self.assertTrue(mirror_pin.tool_output_problems(foreign, us.sources))
 
+    def test_output_cannot_carry_a_program(self):
+        commit(self.ours, {"tests/checks.ovr": "global n: Number = 0;\n"})
+        us = mirror_pin.Ours(self.ours)
+        g = self.guard()
+        diag = "error[E0501]: bad\n  --> tests/checks.ovr:1:1\n   |\n 1 | global n\n   | ^\n"
+        self.assertEqual(us.why(g, "evidence/y/d.txt", diag.encode()), "output")
+        body = diag.replace("   |\n 1 | global n\n   | ^\n", '   | rule "x" { }\n' * 500)
+        self.assertIsNone(us.why(g, "evidence/y/d.txt", body.encode()))
+        # The program a diagnostic points at must be ours.
+        self.assertIsNone(us.why(g, "evidence/y/d.txt", diag.replace("checks.ovr", "mode.ow").encode()))
+        # No line of output is long.
+        self.assertIsNone(us.why(g, "evidence/y/t.txt", ("running 1 test\nerror: " + "x" * 300 + "\n").encode()))
+
+    def test_the_user_profile_path_is_refused(self):
+        with mock.patch.dict(os.environ, {"USERPROFILE": "C:\\Users\\someone"}):
+            g = self.guard()
+            for form in ("C:\\Users\\someone\\x", "c:/USERS/Someone/x", "/c/Users/someone/x",
+                         "file:///c%3A/Users/someone/AppData"):
+                self.assertIn("user-profile", g.refuse("evidence/y/log.txt", form.encode() + b"\n") or "", form)
+                self.assertTrue(mirror_pin.names_profile(g, ("\ufeff" + form).encode("utf-16")))
+            for other in ("C:\\Users\\someone2\\x", "C:\\Users\\Public\\x", "someone wrote this"):
+                self.assertIsNone(g.refuse("evidence/y/log.txt", other.encode() + b"\n"), other)
+        with mock.patch.dict(os.environ, {"USERPROFILE": ""}):
+            with self.assertRaisesRegex(mg.PolicyError, "USERPROFILE"):
+                self.guard()
+
+    def test_a_garbled_accept_line_is_an_error(self):
+        f = self.root / "accept.txt"
+        good = "evidence/y/a.ow\t" + "a" * 64 + "\tour probe\n"
+        f.write_text("# note\n\n" + good, encoding="utf-8")
+        self.assertEqual(mirror_pin.accepted(f), {("evidence/y/a.ow", "a" * 64): "our probe"})
+        for bad in ("evidence/y/a.ow " + "a" * 64 + " our probe\n", "evidence/y/a.ow\tabc\tour probe\n",
+                    "evidence/y/a.ow\t" + "a" * 64 + "\t \n", "\t" + "a" * 64 + "\tx\n"):
+            f.write_text(good + bad, encoding="utf-8")
+            with self.assertRaises(mg.PolicyError, msg=bad):
+                mirror_pin.accepted(f)
+
     def test_a_build_naming_a_user_profile_is_kept_local(self):
         us = mirror_pin.Ours(self.ours)
         build = MZ + b"\0" + b"crates/overrust-compiler/src/lib.rs\0" * 12
         for path in (b"C:\\Users\\someone\\.cargo\\registry\\src\\x.rs",
-                     "C:\\Users\\someone\\x.pdb".encode("utf-16-le")):
+                     "C:\\Users\\someone\\x.pdb".encode("utf-16-le"),
+                     "C:\\Users\\someone\\x.pdb".encode("utf-16-be")):
             self.assertIsNone(us.why(self.guard(), "bin/x.exe", build + b"\0" + path + b"\0"))
 
     def test_git_does_not_follow_replace_objects(self):
