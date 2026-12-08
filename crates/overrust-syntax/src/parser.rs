@@ -186,9 +186,11 @@ impl<'a> Parser<'a> {
         )
         .with_label(format!("expected {}", k.describe()));
         if k == Tok::Semi {
-            // Certain only when what follows plainly begins something new:
-            // on a line of its own, a statement or item keyword, `}` or the
-            // end. `let a = 1 2;` is missing an operator as likely as a `;`.
+            // Certain only when what follows plainly begins something new: a
+            // statement keyword, `}` or the end, or on a line of its own a
+            // name or a literal. `let a = 1 2;` is missing an operator as
+            // likely as a `;`, and a line that starts with `else`, `,` or
+            // `=>` continues the statement before it.
             let next = self.span();
             let new_line = self
                 .src
@@ -208,7 +210,11 @@ impl<'a> Parser<'a> {
                     | Tok::KwReturn
                     | Tok::KwMatch
             );
-            d = d.with_fix("Add `;`", sp, ";", new_line || starts);
+            let operand = matches!(
+                found,
+                Tok::Ident | Tok::Num | Tok::Str | Tok::KwTrue | Tok::KwFalse | Tok::KwNull
+            );
+            d = d.with_fix("Add `;`", sp, ";", starts || (new_line && operand));
         }
         self.error(d);
         false
@@ -1924,5 +1930,15 @@ mod tests {
         // Another operand: an operator is as likely missing as the `;`.
         assert_eq!(semicolon_fix(&rule("    let a = 1 2;")), Some(false));
         assert_eq!(semicolon_fix(&rule("    wait(1) wait(2);")), Some(false));
+        // A line that continues the statement before it is not a new one.
+        for rest in ["else { return; }", ", 2;", "=> 2;"] {
+            let src = rule(&format!("    let a = 1\n    {rest}"));
+            assert_eq!(semicolon_fix(&src), Some(false), "{src}");
+        }
+        // A name on its own line is.
+        assert_eq!(
+            semicolon_fix(&rule("    let a = 1\n    a = 2;")),
+            Some(true)
+        );
     }
 }

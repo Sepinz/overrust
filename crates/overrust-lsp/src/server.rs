@@ -39,7 +39,7 @@ pub struct Server<W: Write> {
     pub docs: HashMap<String, Doc>,
     pub enc: Encoding,
     /// Files each project last published diagnostics for, by root.
-    published: HashMap<String, Vec<String>>,
+    pub(crate) published: HashMap<String, Vec<String>>,
     pub(crate) shutdown: bool,
     /// Element costs by root file, cached like the projects.
     pub(crate) costs: RefCell<Cache<Costs>>,

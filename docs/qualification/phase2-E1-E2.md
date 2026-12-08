@@ -62,7 +62,7 @@ applies the guesses too. Overlapping edits keep the first.
 
 | Diagnostic | Fix | Certain |
 |---|---|---|
-| E0100, expected `;` | add `;` after the previous token | yes when the next token is on a new line, starts a statement (`let`, `if`, `while`, `for`, `loop`, `break`, `continue`, `return`, `match`), is `}` or the end; otherwise a guess (`let a = 1 2;`) |
+| E0100, expected `;` | add `;` after the previous token | yes when the next token starts a statement (`let`, `if`, `while`, `for`, `loop`, `break`, `continue`, `return`, `match`), is `}` or the end, or is a name or literal on a new line; otherwise a guess (`let a = 1 2;`, or a line starting `else`, `,`, `=>`) |
 | E0100, `=` in a condition | write `==` | yes |
 | E0301, E0320, E0410, E0420, E0443 | replace the name with the "did you mean" suggestion | no |
 
@@ -108,6 +108,13 @@ keystroke).
   a temporary file beside the original (permissions copied), and renamed over
   it only when all are written; a failed write changes nothing, a failed
   rename names the files already replaced and leaves the rest.
+* The temporary file is created with `create_new` under a name unique to the
+  process and a counter, so no existing file is ever overwritten. A path that
+  is a symbolic link is written through: the temporary is made beside the
+  real file and renamed over it, so the link stays. A file with other hard
+  links is refused (Unix only, where the count is stable; on Windows it is
+  not detected and a rename replaces the one name): writing in place would not
+  be atomic, and a rename would leave the other names with the old text.
 * A fix applies whole: edits that overlap each other, or an earlier fix's,
   drop the fix, not one of its edits.
 * The element-cost cache is validated like the projects (file hashes and
@@ -124,7 +131,11 @@ keystroke).
   `didChange` store the text before compiling, in a step of their own.
 * `$/cancelRequest` with no id is ignored.
 * A queued `didChange` is skipped when a later one for the same document
-  replaces the whole text.
+  replaces the whole text and only notifications lie between them: a request
+  in between is answered on the text the earlier change leaves.
+* After a failed compile the warning stands on the document, the program's
+  other files that had diagnostics are cleared, and all are recorded as
+  published, so the next compile that succeeds replaces them.
 * The root file of a file (which reads its folder) is remembered, and
   forgotten on `didChangeWatchedFiles`, a save, a document opened or closed,
   or an edit that changes a document's `mod` lines. A `.ovr` file changed or

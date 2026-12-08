@@ -402,3 +402,48 @@ fn a_change_that_a_later_whole_text_replaces_is_not_applied() {
     // count can only be asserted as at most the number sent.)
     assert!(calls.get() >= 1 && calls.get() <= 5);
 }
+
+#[test]
+fn a_request_between_two_changes_is_answered_on_the_first() {
+    let d = scratch("between");
+    let u = uri(&d, "b.ovr");
+    let first = "global y: Number = 0;\nrule \"R\" { y = 1; }\n";
+    let mut s = Session::new(false);
+    s.open(&u, GOOD);
+    s.change(&u, first);
+    let hover = s.at("textDocument/hover", &u, first, "y = 1", 0, vec![]);
+    s.change(&u, GOOD);
+    let (msgs, clean) = s.finish_with(slow());
+    assert!(clean);
+    let text = response(&msgs, hover)
+        .at(&["contents", "value"])
+        .as_str()
+        .unwrap_or("");
+    assert!(text.contains("y: Number"), "{text:?}");
+}
+
+#[test]
+fn a_failed_compile_clears_the_other_files_of_the_program() {
+    let d = scratch("failclear");
+    std::fs::write(d.join("main.ovr"), "mod util;\nrule \"R\" { bump(); }\n").unwrap();
+    let util = "pub fn bump() { wait(nope); }\n";
+    std::fs::write(d.join("util.ovr"), util).unwrap();
+    let (um, uu) = (uri(&d, "main.ovr"), uri(&d, "util.ovr"));
+    let mut s = Session::new(false);
+    s.open(&uu, util);
+    s.change(&uu, "pub fn bump() { wait(nope2); }\n");
+    let config = Config {
+        hook: Some(Box::new(|m| {
+            if m == "publishDiagnostics" {
+                panic!("injected");
+            }
+        })),
+        ..slow()
+    };
+    let (msgs, _) = s.finish_with(config);
+    assert_eq!(
+        diagnostics_for(&msgs, &uu)[0].get("code").as_str(),
+        Some("internal")
+    );
+    assert!(diagnostics_for(&msgs, &um).is_empty());
+}

@@ -429,10 +429,12 @@ guess when it is the nearest of several. `--fix` applies the certain ones;
 only a certain first fix as preferred.
 
 Certain: E0100 for `=` in a condition (writes `==`), and E0100 for a missing
-`;` when what follows plainly begins something new: a token on a line of its
-own, a statement keyword (`let`, `if`, `while`, `for`, `loop`, `break`,
-`continue`, `return`, `match`), `}` or the end of the file. Otherwise the `;`
-is a guess: `let a = 1 2;` is missing an operator as likely as a `;`. Guesses, where the help line says "did you mean":
+`;` when what follows plainly begins something new: a statement keyword
+(`let`, `if`, `while`, `for`, `loop`, `break`, `continue`, `return`,
+`match`), `}` or the end of the file, or, on a line of its own, a name or a
+literal. Otherwise the `;` is a guess: `let a = 1 2;` is missing an operator
+as likely as a `;`, and a line that starts with `else`, `,` or `=>` continues
+the statement before it. Guesses, where the help line says "did you mean":
 E0301 (a type), E0320 (an event), E0410 (a name), E0420 (a field) and E0443
 (a function); the fix replaces the misspelt name with the suggestion. Other
 "did you mean" suggestions (a variant written `Enum::Variant`, settings

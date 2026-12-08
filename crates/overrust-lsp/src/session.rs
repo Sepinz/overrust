@@ -315,6 +315,23 @@ impl<W: Write> Server<W> {
                     .into(),
             ),
         ]);
+        // The other files of the program lose theirs too, and the document is
+        // recorded so that the next compile that succeeds replaces it.
+        let root = self.root_of(&crate::server::name_of_uri(uri));
+        let mut all = self.published.remove(&root).unwrap_or_default();
+        for u in all.iter().filter(|u| u.as_str() != uri) {
+            self.notify(
+                "textDocument/publishDiagnostics",
+                obj([
+                    ("uri", u.as_str().into()),
+                    ("diagnostics", Json::Arr(Vec::new())),
+                ]),
+            )?;
+        }
+        if !all.iter().any(|u| u == uri) {
+            all.push(uri.to_string());
+        }
+        self.published.insert(root, all);
         self.notify(
             "textDocument/publishDiagnostics",
             obj([("uri", uri.into()), ("diagnostics", Json::Arr(vec![d]))]),
@@ -360,16 +377,27 @@ impl<W: Write> Server<W> {
 }
 
 /// Whether a later `didChange` of the same document in `inbox` replaces its
-/// whole text, so that this one need not be applied or compiled.
+/// whole text, so that this one need not be applied or compiled. Only
+/// notifications may lie between them: a request there must be answered on
+/// the text this change leaves.
 fn superseded(msg: &Json, inbox: &VecDeque<Json>) -> bool {
-    let uri = msg.at(&["params", "textDocument", "uri"]).as_str();
-    uri.is_some()
-        && inbox.iter().any(|m| {
-            m.get("method").as_str() == Some("textDocument/didChange")
-                && m.at(&["params", "textDocument", "uri"]).as_str() == uri
-                && m.at(&["params", "contentChanges"])
-                    .as_arr()
-                    .iter()
-                    .any(|c| c.get("range").is_null() && c.get("text").as_str().is_some())
-        })
+    let Some(uri) = msg.at(&["params", "textDocument", "uri"]).as_str() else {
+        return false;
+    };
+    for m in inbox {
+        // A request in between sees the document as this change leaves it.
+        if !m.get("id").is_null() {
+            return false;
+        }
+        if m.get("method").as_str() == Some("textDocument/didChange")
+            && m.at(&["params", "textDocument", "uri"]).as_str() == Some(uri)
+            && m.at(&["params", "contentChanges"])
+                .as_arr()
+                .iter()
+                .any(|c| c.get("range").is_null() && c.get("text").as_str().is_some())
+        {
+            return true;
+        }
+    }
+    false
 }
