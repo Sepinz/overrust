@@ -7,6 +7,7 @@
 //! Locals are lowered to *virtual* variables (index >= 128) and assigned real
 //! Workshop variables afterwards by [`crate::alloc`].
 
+mod bare;
 pub(crate) mod call;
 mod cont;
 mod effects;
@@ -258,6 +259,9 @@ pub struct Lowerer<'a> {
     /// Statements lowered meanwhile (an inlined body) run once, in order,
     /// and set it back to 0 for themselves.
     live_args: u32,
+    /// The item being lowered where statements have no source origin of
+    /// their own (a variable's initial value): where errors about them go.
+    item_at: Option<Span>,
     lambda_depth: u32,
     /// Inside an inlined function that returns early: the local holding
     /// the result, if any. `return` stores into it and breaks out of the
@@ -468,6 +472,7 @@ fn lower_impl(
         frame: Src::NONE,
         yields: Vec::new(),
         live_args: 0,
+        item_at: None,
         lambda_depth: 0,
         fn_exit: None,
         extensions_on: ast
@@ -633,6 +638,7 @@ impl<'a> Lowerer<'a> {
     }
 
     pub fn emit(&mut self, mut s: Stmt) {
+        self.check_bare_constants(&s);
         s.stamp(self.cur_src);
         self.pos += 1;
         self.touch_locals_in(&s);
@@ -2129,7 +2135,11 @@ impl<'a> Lowerer<'a> {
                 EventHeader::Subroutine(_) => None,
             };
             let conditions = match r.cond {
-                Some(c) => self.lower_conditions(c),
+                Some(c) => {
+                    let conds = self.lower_conditions(c);
+                    self.check_bare_conditions(&conds, self.span_of(c));
+                    conds
+                }
                 None => Vec::new(),
             };
             self.block(&r.body);
@@ -2244,6 +2254,7 @@ impl<'a> Lowerer<'a> {
                 let Some(r) = self.item(&d.name).copied() else {
                     continue;
                 };
+                self.item_at = Some(self.ast.expr(init).span);
                 let (vi, ty) = match r {
                     ItemRef::Global(i) => {
                         (self.globals[i as usize].idx, self.globals[i as usize].ty)
@@ -2284,6 +2295,7 @@ impl<'a> Lowerer<'a> {
                 };
                 self.emit(s);
             }
+            self.item_at = None;
             let actions = self.end_body();
             if any {
                 let all = "All";

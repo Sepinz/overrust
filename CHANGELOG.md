@@ -33,6 +33,16 @@ A fix release for 1.0.0-rc.2.
   one with no statements, compiles as before.
   ([details](docs/qualification/v1.0.0-rc.3.md))
 
+* A constant-only enum (`HudLocation::Left`, `Icon::ArrowDown`,
+  `ChaseRateReevaluation::DestinationAndRate`) used as a value is E0451:
+  an `Any` argument, a variable or a `let`, an array, a comparison, an
+  `if` or `match` value, `format!`, `as Any` or a user function. Before,
+  the constant was written bare where the game takes a value
+  (`Global.here = Right;`), which neither the game nor `overrust` could
+  read back. Such a constant may still be passed directly to the argument
+  that asks for it. Found by the mutation fuzzer while qualifying this
+  release; the same fix as on the development branch.
+
 ## [1.0.0-rc.2] - 2026-12-03
 
 A fix release for 1.0.0-rc.1.
