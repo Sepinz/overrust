@@ -1584,7 +1584,7 @@ fn a_bot_in_another_players_slot_gives_way() {
     let left = r#"rule("left") { event { Player Left Match; All; All; } actions {
             Global.left += 1;
             Global.seen = Custom String("{0}|{1}", Global.seen, Custom String("{0} {1} {2}", Hero Of(Event Player), Team Of(Event Player), Slot Of(Event Player)));
-            Global.zero += (Hero Of(Event Player) == 0) + (Slot Of(Event Player) == 0) + (Team Of(Event Player) == All Teams);
+            Global.zero += (Hero Of(Event Player) == 0) + (Slot Of(Event Player) == 0) + (Team Of(Event Player) == All Teams) + (Is Dummy Bot(Event Player) == False);
         } }"#;
     for handled in [false, true] {
         let src = if handled {
@@ -1627,7 +1627,7 @@ fn a_bot_in_another_players_slot_gives_way() {
                     "0|0 All Teams 0|0 All Teams 0",
                     "{join:?}"
                 );
-                assert_eq!(global(&o, "zero"), "6", "{join:?}");
+                assert_eq!(global(&o, "zero"), "8", "{join:?}");
             }
         }
     }
