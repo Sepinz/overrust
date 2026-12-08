@@ -195,8 +195,16 @@ spilled frames (the format is proposed before it is built).
    ([phase2-B3.md](../qualification/phase2-B3.md)): a
    `match` used as a value needs no `_` when its arms name every variant
    of a user enum, or `true` and `false`; E0489 lists the cases left
-   out; a function may end with a `match` as its value. Left: enums with
-   payloads, and a warning for a `match` statement that leaves cases out.
+   out; a function may end with a `match` as its value.
+
+   _Status (2026-12-08):_ second part
+   ([phase2-B3-part2.md](../qualification/phase2-B3-part2.md)): enums with
+   payloads, stored as a tag and shared slots, built with
+   `State::Cooldown(5)`, taken apart by `match` and `if let`, compared
+   with a variant that carries nothing; and W0111, a warning for a
+   `match` statement that leaves cases out. Qualification numbers wait
+   for Session 1. Left: a `match` or `if let` that produces an enum
+   value (as for structs), and `let` patterns.
 4. **Closure parameters on `fn`**, inline only: a function can take
    `|p| ...` and the call substitutes it, so std and users can write
    `count_where`, `max_by` and friends. Runtime closures stay refused.

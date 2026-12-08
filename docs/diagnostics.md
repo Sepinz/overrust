@@ -154,6 +154,9 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0494 | a projectile's explosion sound (`create_projectile`, `create_homing_projectile`) that the game refuses there: only `Explosion Sound`, `Ring Explosion Sound`, `Buff Explosion Sound` and the hero sounds of the Explosion Sounds extension are taken (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable, nor for a sound OverPy fills in by default. |
 | E0495 | a hero statistic (`Healing Received`, `Shots Fired`, the scoped and critical ones, ..) given to `player_stat`, which the game refuses there: read it with `player_hero_stat` (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable. |
 | E0496 | `?` where it cannot leave: in a condition the game evaluates again (a `while` condition, a rule condition, an `else if` condition), an argument the game keeps re-evaluating (HUD text and other live arguments) or a closure, or in a function or subroutine that does not return an `Option` (`?` returns `None` from it) |
+| E0497 | an enum with payloads contains itself: a variant holds a value of the enum, directly or through a struct or another enum; it is stored as a tag and the fields of its variants, so it has no finite size |
+| E0498 | `==` or `!=` between two values of an enum with payloads, or against a variant that has fields: only a variant that carries nothing can be compared (`state == State::Idle`, which tests the tag); two values with the same tag can carry different fields, so `match` on them |
+| E0499 | a variant of an enum with payloads used wrongly: written without its fields (`State::Cooldown` as a value or a pattern, `State::Idle(3)`), with the wrong number or kind of fields (tuple fields written as named, or the reverse), a pattern that leaves fields out without `..`, binds something other than a name or `_`, or joins variants that bind names with `|` |
 
 ## Program limits and modules
 
@@ -293,6 +296,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0108 | unused variable: a `let` that is never read. Name it `_x` to silence it. |
 | W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
 | W0110 | a recursive subroutine that waits and saves values on the stack is called from more than one rule: their saved values interleave |
+| W0111 | a `match` statement names some cases of an enum, a `Bool` or an option and has no `_` arm: nothing happens for the cases it leaves out; the message lists them (`State::Idle`, `None`) |
 | W0119 | too many warnings; stopped reporting after 1000 |
 | W0436 | `--translation`: the table has no translation of a `tr!` text (or of an OverPy translated string): written untranslated |
 | W0437 | `--translation`: the table's translation of a text shows other arguments (`{}`, `{n}`, `{name}`) than the text: written untranslated |
@@ -393,6 +397,28 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   (one global stack, or one per player). If it waits and two rules run it
   at once, their pushes and pops interleave and each restores the
   other's values. Call it from one rule, or make the calls take turns.
+* **E0497**, **E0498**, **E0499**: enums with payloads (Phase II B3).
+  An enum with payloads is stored as a tag and slots its variants'
+  fields share (see [language.md](language.md#enums-with-payloads)).
+  E0497 refuses a variant holding the enum itself: store an index into an
+  array instead. E0498 refuses `==` between two values: the tag says
+  which variant it is, not what it holds, so compare with a variant that
+  carries nothing, or `match`. E0499 covers the shape of a variant where
+  it is built or matched: `State::Cooldown(3)` and
+  `State::Chasing { target: p }` give every field, a pattern names every
+  field or ends with `..`, and each field is bound to a name or `_`.
+  Other mistakes use the codes of structs: E0412 (no such variant),
+  E0420 (no such field, also reading `state.target`: read it with
+  `match` or `if let`), E0331 (a field missing), E0332 (given twice),
+  E0335 (an array of structs as a field, or an `if let`, `match` or
+  function that would produce an enum value), E0462.
+* **W0111**: a `match` statement with no `_` that does not name every
+  variant of its enum (or `true` and `false`, or `Some` and `None`)
+  does nothing for the others, which is often a forgotten case. Add the
+  arms, or `_ => {}` when ignoring them is meant. Numbers, strings and
+  catalog enums have no finite set of cases and are not checked. A
+  `match` used as a value is E0489 instead.
+
 * **E0118**: the limits are far past what a mode can use (the Workshop
   holds 32,768 elements). They keep pathological input from taking
   minutes or gigabytes.
