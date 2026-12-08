@@ -1,0 +1,111 @@
+# Qualification: Phase II B4, closure parameters on `fn`
+
+_2026-12-08, branch `p2/closure-params`, on phase2/main `d3f8383`. Package
+B item 4 of [docs/design/phase2.md](../design/phase2.md)._
+
+## What is new
+
+A function can take a closure and the call substitutes it. Nothing is
+stored at run time.
+
+```rust
+fn count_where(arr: [Number], pred: fn(Number) -> Bool) -> Number {
+    arr.filter(pred).len()
+}
+let big = count_where(scores, |s| s > limit);
+```
+
+* **Type.** `fn(A, B) -> R`, as in Rust (`fn(Player)` gives nothing).
+  `Any` stands for any type and the closure sees the type it is called
+  with, so `std::array::count_where(arr, pred: fn(Any) -> Bool)` serves
+  numbers, players and vectors.
+* **Arguments.** A closure literal `|x| expr` (`|x| { expr }` too), or the
+  name of a closure parameter of the enclosing function (forwarding). A
+  named `fn` is not accepted: E0530 says to write `|x| f(x)`.
+* **Inside.** `pred(x)`, and `arr.filter(pred)` (any array method,
+  arrays of structs too), or passing `pred` to another closure-taking
+  function. Anything else is E0531.
+* **Always inlined.** A closure-taking function that is a `#[subroutine]`
+  (a method too) or calls itself is E0534.
+* **How.** The parameter is a binding to the closure (`Binding::Closure`).
+  The caller's scopes are kept on a stack while the call is lowered; a
+  call `pred(x)` evaluates `x`, swaps the caller's scopes in, binds the
+  closure's parameters, lowers the body, and swaps back. The function sees
+  none of the closure's names and the closure none of the function's, so
+  there is no renaming to get wrong.
+
+## Rules
+
+* **Evaluation.** As for calling a closure in Rust: the arguments of
+  `pred(x)` once, then the body, as often as the call is reached. A
+  closure called twice runs twice, one never reached runs nothing (a call
+  in an `if` branch runs only when the branch does). The function's own
+  arguments are evaluated at its call. An argument the function reads
+  after a closure that may run statements (the closure's body calls a
+  function with statements, or another closure) is copied first; a
+  closure that runs nothing leaves the function's arguments as they were,
+  so the output equals the code written out by hand
+  (`tests/closure_params.rs`).
+* **Capture.** Reads only. A closure reads the caller's locals and `self`
+  where it is called. Its body is an expression, so it cannot assign, and
+  a `&mut self` method on a captured local is E0533 (a global is fine, as
+  is a function that changes its own locals). Writes are refused because
+  the closure would change a variable of code that is no longer running
+  its own statements, and "when" would depend on how often the function
+  calls it.
+* **Hygiene.** A caller `i` and a function `i` are different variables; a
+  closure parameter may be named like a function local or parameter
+  (`tests/behaviour/closure_params.ovr`).
+* **Limits kept.** Inside a closure given to an array method, the
+  element of an outer closure is out of reach (E0406, as for plain
+  closures), also when the closure reaches the array method through a
+  function. The same error is given when the element is passed as an
+  argument into a closure whose body has an array closure of its own.
+* **Conditions.** A single-expression closure-taking function can be used
+  in a rule condition, as any single-expression function can.
+
+## Errors
+
+| Code | |
+|---|---|
+| E0530 | closure type mismatch: arity, result type, argument type, not a closure, a closure given no value used as one |
+| E0531 | a closure parameter used as a value |
+| E0532 | a runtime closure (stored, in an array, returned), or a closure type outside a parameter |
+| E0533 | a closure that changes a captured local |
+| E0534 | a closure-taking function that cannot inline (`#[subroutine]`, recursion) |
+
+The codes start at E0530 to stay clear of E0497 to E0499 (payload enums)
+and the rest of the E05xx block in use. E0403 is no longer reported.
+
+## Tests
+
+* `crates/overrust-syntax` parser tests: the type, braced bodies.
+* `crates/overrust-compiler/tests/closure_params.rs`: each error, the
+  closure equal to code written by hand, names, the formatter.
+* `tests/behaviour/closure_params.ovr`: 28 checks in the simulator, every
+  optimisation mode: captured locals and globals, hygiene, forwarding,
+  nesting three deep, evaluation count, a branch, a void closure, a loop
+  variable, a struct argument, a struct array, a method, a rule condition.
+* `std/tests/array.ovr`: `std::array` over numbers and players.
+* `tests/cases/closure_params.ovr` and `closure_params.err.ovr` (golden).
+* `tests/closure_params_neutral.rs`: 113 programs of the repository
+  compile to what `d3f8383` compiled them to, in the default and portable
+  forms (hashes in `tests/data/closure_params_pins.tsv`).
+
+## Open points
+
+* Closure bodies are one expression. A body with statements is not
+  supported; `|x| { expr }` is only a braced expression.
+* A closure result that is a struct is not supported.
+* A named function cannot be passed.
+* Found while testing, not changed (outside this package, present on
+  `d3f8383`): a function whose final value is `if c { f() } else { 0 }`,
+  where `f` has statements, runs those statements whatever `c` is (the
+  tail `if` is lowered without the branch handling an `if` expression
+  elsewhere has). Closures inherit it: use a statement `if`.
+
+## Evidence
+
+**PENDING**: Session 1's qualification (compiled output in four modes, the
+OverPy corpus, decompile, `simulate` and `cost`, the release workspace
+suite, and the fuzz) fills this in.

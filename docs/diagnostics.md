@@ -74,7 +74,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 |---|---|
 | E0401 | cannot index into a value of type `…` |
 | E0402 | array index must be a `Number`, found `…` |
-| E0403 | closures can only be passed to array methods |
+| E0403 | closures can only be passed to array methods (no longer reported: a closure used as a value is E0532, and one given to a function that takes none is E0530) |
 | E0404 | ranges can only be used in `for` loops |
 | E0405 | branches have incompatible types `…` and `…` |
 | E0406 | `…` belongs to an outer closure and cannot be used here; or a closure's element passed to a function whose own closure would read it as its element |
@@ -154,6 +154,19 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0494 | a projectile's explosion sound (`create_projectile`, `create_homing_projectile`) that the game refuses there: only `Explosion Sound`, `Ring Explosion Sound`, `Buff Explosion Sound` and the hero sounds of the Explosion Sounds extension are taken (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable, nor for a sound OverPy fills in by default. |
 | E0495 | a hero statistic (`Healing Received`, `Shots Fired`, the scoped and critical ones, ..) given to `player_stat`, which the game refuses there: read it with `player_hero_stat` (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable. |
 | E0496 | `?` where it cannot leave: in a condition the game evaluates again (a `while` condition, a rule condition, an `else if` condition), an argument the game keeps re-evaluating (HUD text and other live arguments) or a closure, or in a function or subroutine that does not return an `Option` (`?` returns `None` from it) |
+
+## Closure parameters
+
+A function parameter of type `fn(A, B) -> R` takes a closure (phase II B4;
+see [language.md](language.md#closure-parameters)).
+
+| Code | Message |
+|---|---|
+| E0530 | the closure and the type it is given as disagree: a closure with another number of parameters than the type has, one whose body gives another type than the declared result, something that is not a closure (a number, or a function by name), or a function that calls its closure with the wrong number or types of arguments, or uses the result of a closure that gives no value |
+| E0531 | a closure parameter used as a value: stored in a `let`, returned, compared, added, or put in an array. It can only be called, `f(x)`, or passed to an array method or to another function's closure parameter |
+| E0532 | a runtime closure: a closure literal that is stored in a variable or an array, returned, or otherwise not an argument of a function that takes a closure or of an array method; or a closure type (`fn(Number) -> Bool`) anywhere but as a parameter type of an inlined function (a variable, a field, a result) |
+| E0533 | a closure that changes a variable it captures: its body calls a `&mut self` method on a local of the code that passes it. A closure only reads the caller's locals |
+| E0534 | a function with a closure parameter that cannot be inlined: it is a `#[subroutine]` (a method too), or it calls itself |
 
 ## Program limits and modules
 
