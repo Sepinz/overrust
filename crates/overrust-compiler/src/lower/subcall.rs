@@ -612,6 +612,7 @@ impl<'a> Lowerer<'a> {
             let item = self.fn_item(fi);
             let f = self.fn_decl(fi);
             let ctx = self.fns[fi].ctx;
+            self.cur_item = Some(self.fns[fi].item);
             self.begin_body(ctx);
             self.owner = SUB_OWNER_BASE + fi as u32;
             let fname = self.name(f.name.sym).to_string();
@@ -648,6 +649,7 @@ impl<'a> Lowerer<'a> {
                 origin: Some(item.span),
             });
         }
+        self.cur_item = None;
     }
 
     fn bind_sub_params(&mut self, fi: usize) {
