@@ -86,3 +86,59 @@ fn a_change_to_a_module_reaches_the_program_that_includes_it() {
     assert!(!Rc::ptr_eq(&second, &third));
     assert!(Rc::ptr_eq(&third, &s.project(&name(&util)).unwrap()));
 }
+
+#[test]
+fn costs_follow_the_files_of_the_program_not_a_counter() {
+    let d = scratch("costs");
+    let (main, util) = (d.join("main.ovr"), d.join("util.ovr"));
+    std::fs::write(&main, "mod util;\nrule \"R\" { bump(); }\n").unwrap();
+    std::fs::write(&util, "pub fn bump() { wait(1); }\n").unwrap();
+    let s = Server::new(Vec::new());
+    let first = s.costs(&name(&main)).unwrap();
+    assert!(Rc::ptr_eq(&first, &s.costs(&name(&main)).unwrap()));
+    // A dependency that is not open changes on disk, with no notification.
+    std::fs::write(&util, "pub fn bump() { wait(1); wait(2); }\n").unwrap();
+    let second = s.costs(&name(&main)).unwrap();
+    assert!(!Rc::ptr_eq(&first, &second));
+}
+
+#[test]
+fn the_root_of_a_file_is_remembered_until_a_folder_may_differ() {
+    use overrust_lsp::json::parse;
+    let d = scratch("roots");
+    let (main, util) = (d.join("main.ovr"), d.join("util.ovr"));
+    std::fs::write(&main, "mod util;\n").unwrap();
+    std::fs::write(&util, "fn f() {}\n").unwrap();
+    let mut s = Server::new(Vec::new());
+    assert_eq!(s.root_of(&name(&util)), name(&main));
+    // The declaration goes from the disk: the old answer stands (no scan).
+    std::fs::write(&main, "fn g() {}\n").unwrap();
+    assert_eq!(s.root_of(&name(&util)), name(&main));
+    // Until the client says files changed.
+    let msg = parse(
+        r#"{"jsonrpc":"2.0","method":"workspace/didChangeWatchedFiles","params":{"changes":[]}}"#,
+    )
+    .unwrap();
+    s.handle(&msg).unwrap();
+    assert_eq!(s.root_of(&name(&util)), name(&util));
+}
+
+#[test]
+fn editing_a_mod_line_in_an_open_document_forgets_the_roots() {
+    use overrust_lsp::json::parse;
+    let d = scratch("modline");
+    let (main, util) = (d.join("main.ovr"), d.join("util.ovr"));
+    std::fs::write(&main, "fn g() {}\n").unwrap();
+    std::fs::write(&util, "fn f() {}\n").unwrap();
+    let mut s = Server::new(Vec::new());
+    put(&mut s, &main, "fn g() {}\n");
+    assert_eq!(s.root_of(&name(&util)), name(&util));
+    // Typing `mod util;` into the open main makes it util's root.
+    let uri = uri_of_path(&main);
+    let msg = parse(&format!(
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didChange","params":{{"textDocument":{{"uri":"{uri}"}},"contentChanges":[{{"text":"mod util;\n"}}]}}}}"#
+    ))
+    .unwrap();
+    s.handle(&msg).unwrap();
+    assert_eq!(s.root_of(&name(&util)), name(&main));
+}

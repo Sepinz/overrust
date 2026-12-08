@@ -77,9 +77,11 @@ version may change the language.
 * Fixes on diagnostics: a diagnostic can carry edits that remove its
   cause (never shown in its text). The editor offers them as quick fixes,
   and `overrust check --fix` (or `compile --fix`) writes them back.
-  Certain: a missing `;` and `=` in a condition (E0100). Guesses, applied
-  only by `--fix-guesses`: the nearest name for E0301, E0320, E0410, E0420
-  and E0443.
+  Certain: `=` in a condition, and a missing `;` before a line, a
+  statement keyword, `}` or the end (E0100). Guesses, applied only by
+  `--fix-guesses`: the nearest name for E0301, E0320, E0410, E0420 and
+  E0443, and a `;` between two operands (`let a = 1 2;`). Files are
+  replaced atomically, all or none.
   ([diagnostics](docs/diagnostics.md#fixes))
 
 ### Fixed

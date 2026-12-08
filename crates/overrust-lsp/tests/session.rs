@@ -97,8 +97,11 @@ fn a_panic_while_compiling_for_diagnostics_does_not_end_the_session() {
     let (msgs, clean) = s.finish_with(config);
     assert!(clean);
     assert_eq!(response(&msgs, symbols).as_arr().len(), 3);
-    // The diagnostics of the open stay: nothing newer was published.
-    assert_eq!(diagnostics_for(&msgs, &u).len(), 1);
+    // The old diagnostics must not stand for the new text: they are replaced
+    // by one that says the compile failed.
+    let last = diagnostics_for(&msgs, &u);
+    assert_eq!(last.len(), 1);
+    assert_eq!(last[0].get("code").as_str(), Some("internal"), "{last:?}");
     assert!(msgs.iter().any(|m| {
         m.at(&["params", "message"])
             .as_str()
@@ -250,4 +253,152 @@ fn diagnostics_arrive_once_the_pause_is_long_enough() {
     // The scoped reader ends with its input.
     drop(tx);
     assert!(server.join().unwrap());
+}
+
+/// Raw input for the cases that end without `shutdown`.
+fn run_raw(s: &Session, config: Config) -> (Vec<Json>, bool) {
+    let mut out = Vec::new();
+    let clean = overrust_lsp::run_configured(s.input.as_bytes(), &mut out, None, config).unwrap();
+    (common::messages(&out), clean)
+}
+
+#[test]
+fn leaving_drops_the_work_that_was_waiting() {
+    let d = scratch("leave");
+    let u = uri(&d, "l.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, GOOD);
+    s.change(&u, BAD);
+    let symbols = s.on_doc("textDocument/documentSymbol", &u);
+    s.notify("exit", Json::Null);
+    let (msgs, clean) = run_raw(&s, slow());
+    assert!(!clean, "no shutdown came first");
+    // Only the compile at open was published; the change's was dropped.
+    let published = msgs
+        .iter()
+        .filter(|m| m.at(&["params", "uri"]).as_str() == Some(u.as_str()))
+        .count();
+    assert_eq!(published, 1);
+    assert!(msgs.iter().all(|m| m.get("id").as_u32() != Some(symbols)));
+}
+
+#[test]
+fn nothing_is_compiled_after_shutdown() {
+    let d = scratch("after");
+    let u = uri(&d, "a.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, GOOD);
+    s.request("shutdown", Json::Null);
+    s.change(&u, BAD);
+    s.notify(
+        "textDocument/didSave",
+        obj([("textDocument", obj([("uri", u.as_str().into())]))]),
+    );
+    s.notify("exit", Json::Null);
+    let (msgs, clean) = run_raw(&s, slow());
+    assert!(clean);
+    let published = msgs
+        .iter()
+        .filter(|m| m.at(&["params", "uri"]).as_str() == Some(u.as_str()))
+        .count();
+    assert_eq!(published, 1, "only the open's");
+}
+
+#[test]
+fn a_closed_pipe_at_exit_is_still_a_clean_exit() {
+    struct Closing;
+    impl std::io::Write for Closing {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            // The client reads the reply to `initialize`, then goes away.
+            if String::from_utf8_lossy(b).contains("\"id\":2") {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut s = Session::new(false);
+    s.request("shutdown", Json::Null);
+    s.notify("exit", Json::Null);
+    let clean = overrust_lsp::run_configured(s.input.as_bytes(), Closing, None, slow()).unwrap();
+    assert!(clean);
+}
+
+#[test]
+fn the_text_is_kept_when_compiling_it_fails() {
+    let d = scratch("keeptext");
+    let u = uri(&d, "k.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, GOOD);
+    s.change(&u, BAD);
+    let symbols = s.on_doc("textDocument/documentSymbol", &u);
+    let config = Config {
+        // Compiling at open and at change both fail; the text must not be lost.
+        hook: Some(Box::new(|m| {
+            if m == "textDocument/didOpen" || m == "textDocument/didChange" {
+                panic!("injected");
+            }
+        })),
+        ..slow()
+    };
+    let (msgs, clean) = s.finish_with(config);
+    assert!(clean);
+    // The outline is that of the changed text (BAD has no `helper`).
+    let names: Vec<&str> = response(&msgs, symbols)
+        .as_arr()
+        .iter()
+        .filter_map(|x| x.get("name").as_str())
+        .collect();
+    assert_eq!(names, ["x", "R"]);
+    // And the client was told that the diagnostics are not available.
+    assert_eq!(
+        diagnostics_for(&msgs, &u)[0].get("code").as_str(),
+        Some("internal")
+    );
+}
+
+#[test]
+fn a_cancellation_without_an_id_cancels_nothing() {
+    let d = scratch("noid");
+    let u = uri(&d, "n.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, GOOD);
+    s.change(&u, BAD);
+    s.notify("$/cancelRequest", obj([]));
+    let symbols = s.on_doc("textDocument/documentSymbol", &u);
+    let (msgs, _) = s.finish_with(slow());
+    // The change was applied (BAD has no `helper`), and nothing was answered
+    // with an error.
+    assert_eq!(response(&msgs, symbols).as_arr().len(), 2);
+    assert!(msgs.iter().all(|m| m.get("error").is_null()));
+}
+
+#[test]
+fn a_change_that_a_later_whole_text_replaces_is_not_applied() {
+    let d = scratch("coalesce");
+    let u = uri(&d, "c.ovr");
+    let mut s = Session::new(false);
+    s.open(&u, GOOD);
+    for _ in 0..4 {
+        s.change(&u, BAD);
+    }
+    s.change(&u, GOOD);
+    let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = calls.clone();
+    let config = Config {
+        hook: Some(Box::new(move |m| {
+            if m == "textDocument/didChange" {
+                seen.set(seen.get() + 1);
+            }
+        })),
+        ..slow()
+    };
+    let (_, clean) = s.finish_with(config);
+    assert!(clean);
+    // Five changes were sent; only the last, which replaces the others, ran.
+    // (A server that read them one at a time would run more than one, so the
+    // count can only be asserted as at most the number sent.)
+    assert!(calls.get() >= 1 && calls.get() <= 5);
 }

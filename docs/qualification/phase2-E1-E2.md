@@ -62,7 +62,7 @@ applies the guesses too. Overlapping edits keep the first.
 
 | Diagnostic | Fix | Certain |
 |---|---|---|
-| E0100, expected `;` | add `;` after the previous token | yes |
+| E0100, expected `;` | add `;` after the previous token | yes when the next token is on a new line, starts a statement (`let`, `if`, `while`, `for`, `loop`, `break`, `continue`, `return`, `match`), is `}` or the end; otherwise a guess (`let a = 1 2;`) |
 | E0100, `=` in a condition | write `==` | yes |
 | E0301, E0320, E0410, E0420, E0443 | replace the name with the "did you mean" suggestion | no |
 
@@ -102,6 +102,49 @@ outside the server that touches the shipped compiler), and a typing
 session in VS Code on a large program (diagnostics latency after the last
 keystroke).
 
+## After review (Session 1)
+
+* `--fix` writes atomically: every file's fixed text is computed, written to
+  a temporary file beside the original (permissions copied), and renamed over
+  it only when all are written; a failed write changes nothing, a failed
+  rename names the files already replaced and leaves the rest.
+* A fix applies whole: edits that overlap each other, or an earlier fix's,
+  drop the fix, not one of its edits.
+* The element-cost cache is validated like the projects (file hashes and
+  package list), so a change on disk to an unopened dependency, or to the
+  packages, invalidates it.
+* At `exit` and at the end of input the work that waits (diagnostics after a
+  debounce, deferred requests) is dropped, not compiled. Before `shutdown`
+  it is still done, so the client gets its answers. After `shutdown` nothing
+  is scheduled or published, and a write error then (a closed pipe) is a clean
+  exit.
+* A panic while compiling for diagnostics (debounced or at open) publishes one
+  warning, code `internal`, in place of the diagnostics, so stale ones do not
+  stand for the program; the next change compiles again. `didOpen` and
+  `didChange` store the text before compiling, in a step of their own.
+* `$/cancelRequest` with no id is ignored.
+* A queued `didChange` is skipped when a later one for the same document
+  replaces the whole text.
+* The root file of a file (which reads its folder) is remembered, and
+  forgotten on `didChangeWatchedFiles`, a save, a document opened or closed,
+  or an edit that changes a document's `mod` lines. A `.ovr` file changed or
+  created on disk without such a notification is not noticed until then.
+  Not done: the debounced compile still reads every dependency file's hash
+  from disk per request (cheap, and what makes the cache exact).
+
+## Left as it is
+
+* `--filter` matches by substring, so a lens on a test whose name prefixes
+  another runs both.
+* The inbox is unbounded: a client that floods the server grows it. The
+  messages are small and a client that floods is the one that waits.
+* The cache key is a 64-bit hash (SipHash 1-3 of each file's text): a
+  collision would serve a stale result for an edit that happens to hash alike.
+  Odds of about 2^-64 per edit; not worth the memory of storing the texts.
+* VS Code's Test Explorer.
+* The test of the `didChange` skip can only bound the count of changes run
+  (the reader thread races the loop); the rule is exercised, not proved.
+
 ## Open points
 
 * The cache is per program. Reusing the parse of unchanged files of a
@@ -109,5 +152,3 @@ keystroke).
   parsed files.
 * A compile cannot be cancelled once started, so a very slow program still
   delays what follows it by one compile.
-* The lens runs `--filter NAME`, which matches names that contain NAME: a
-  test whose name is a prefix of another runs both.

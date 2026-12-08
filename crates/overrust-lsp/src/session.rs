@@ -36,6 +36,15 @@ impl<W: Write> Server<W> {
     /// Serves the messages of `rx` until `exit` or the end of the input.
     /// Returns whether `shutdown` came first.
     pub(crate) fn serve(&mut self, rx: &Receiver<Incoming>) -> io::Result<bool> {
+        match self.serve_loop(rx) {
+            // The client has left: a pipe it closed before the last reply
+            // was read is the ordinary end of a session that was shut down.
+            Err(_) if self.shutdown => Ok(true),
+            r => r,
+        }
+    }
+
+    fn serve_loop(&mut self, rx: &Receiver<Incoming>) -> io::Result<bool> {
         let mut inbox: VecDeque<Json> = VecDeque::new();
         let mut last = Instant::now();
         let mut eof = false;
@@ -64,15 +73,16 @@ impl<W: Write> Server<W> {
             self.cancel(&mut inbox)?;
             let Some(msg) = inbox.pop_front() else {
                 if eof {
-                    self.fire(last, true)?;
-                    return Ok(self.shutdown);
+                    return Ok(self.leave());
                 }
                 continue;
             };
             let method = msg.get("method").as_str().unwrap_or("");
             if method == "exit" {
-                self.fire(last, true)?;
-                return Ok(self.shutdown);
+                return Ok(self.leave());
+            }
+            if method == "textDocument/didChange" && superseded(&msg, &inbox) {
+                continue;
             }
             if method == "shutdown" {
                 self.fire(last, true)?;
@@ -83,6 +93,14 @@ impl<W: Write> Server<W> {
             }
             self.serve_one(&msg)?;
         }
+    }
+
+    /// Ends the session: what waits for a quiet moment is dropped, not
+    /// compiled for a client that has gone.
+    fn leave(&mut self) -> bool {
+        self.pending.clear();
+        self.deferred.clear();
+        self.shutdown
     }
 
     /// Parses an incoming message into the inbox; a body that is not JSON
@@ -115,13 +133,20 @@ impl<W: Write> Server<W> {
             .iter()
             .filter(|m| m.get("method").as_str() == Some("$/cancelRequest"))
             .map(|m| m.at(&["params", "id"]).clone())
+            // A cancellation names a request; without an id it names none
+            // (and must not match a notification, which has no id either).
+            .filter(|id| !id.is_null())
             .collect();
-        if ids.is_empty() {
+        let any = inbox
+            .iter()
+            .any(|m| m.get("method").as_str() == Some("$/cancelRequest"));
+        if !any {
             return Ok(());
         }
         inbox.retain(|m| m.get("method").as_str() != Some("$/cancelRequest"));
         for id in ids {
             let waiting = |m: &Json| !m.get("method").is_null() && *m.get("id") == id;
+
             if let Some(i) = inbox.iter().position(waiting) {
                 inbox.remove(i);
                 self.reply_error(&id, REQUEST_CANCELLED, "the request was cancelled")?;
@@ -207,6 +232,9 @@ impl<W: Write> Server<W> {
     /// Serves one message, and survives its panic.
     fn serve_one(&mut self, msg: &Json) -> io::Result<()> {
         let method = msg.get("method").as_str().unwrap_or("").to_string();
+        if method == "textDocument/didOpen" || method == "textDocument/didChange" {
+            return self.serve_document(msg, &method);
+        }
         let r = catch_unwind(AssertUnwindSafe(|| {
             if let Some(hook) = &self.config.hook {
                 hook(&method);
@@ -227,6 +255,32 @@ impl<W: Write> Server<W> {
         }
     }
 
+    /// `didOpen` and `didChange`: the text is stored first, on its own, so
+    /// that a failure while compiling can never lose what the user typed.
+    fn serve_document(&mut self, msg: &Json, method: &str) -> io::Result<()> {
+        let stored = catch_unwind(AssertUnwindSafe(|| self.store_doc(msg)));
+        let uri = match stored {
+            Ok(u) => u,
+            Err(p) => {
+                return self.log_panic(&format!("`{method}`"), &crate::server::panic_text(&*p));
+            }
+        };
+        let opened = method == "textDocument/didOpen";
+        let r = catch_unwind(AssertUnwindSafe(|| {
+            if let Some(hook) = &self.config.hook {
+                hook(method);
+            }
+            self.after_doc(opened, &uri)
+        }));
+        match r {
+            Ok(r) => r,
+            Err(p) => {
+                self.log_panic(&format!("`{method}`"), &crate::server::panic_text(&*p))?;
+                self.publish_failure(&uri)
+            }
+        }
+    }
+
     /// Compiles the program of `uri` and publishes its diagnostics, and
     /// survives a panic in the compiler: the diagnostics stay as they were.
     fn publish_guarded(&mut self, uri: &str) -> io::Result<()> {
@@ -238,8 +292,33 @@ impl<W: Write> Server<W> {
         }));
         match r {
             Ok(r) => r,
-            Err(p) => self.log_panic("the diagnostics", &crate::server::panic_text(&*p)),
+            Err(p) => {
+                self.log_panic("the diagnostics", &crate::server::panic_text(&*p))?;
+                self.publish_failure(uri)
+            }
         }
+    }
+
+    /// Replaces a document's diagnostics, which could not be computed, with
+    /// one that says so: stale ones would pass for the program's own.
+    fn publish_failure(&mut self, uri: &str) -> io::Result<()> {
+        let zero = obj([("line", 0u32.into()), ("character", 0u32.into())]);
+        let d = obj([
+            ("range", obj([("start", zero.clone()), ("end", zero)])),
+            ("severity", 2u32.into()),
+            ("code", "internal".into()),
+            ("source", "overrust".into()),
+            (
+                "message",
+                "the compiler failed on this program (an internal error); its diagnostics \
+                 are not available until the next change"
+                    .into(),
+            ),
+        ]);
+        self.notify(
+            "textDocument/publishDiagnostics",
+            obj([("uri", uri.into()), ("diagnostics", Json::Arr(vec![d]))]),
+        )
     }
 
     /// Reports a panic to the client's log (and to standard error).
@@ -266,6 +345,9 @@ impl<W: Write> Server<W> {
 
     /// Asks for the diagnostics of the program of `uri` after the debounce.
     pub(crate) fn schedule(&mut self, uri: &str) {
+        if self.shutdown {
+            return;
+        }
         let root = self.root_of(&name_of_uri(uri));
         self.pending.insert(root, (uri.to_string(), Instant::now()));
     }
@@ -275,4 +357,19 @@ impl<W: Write> Server<W> {
         let root = self.root_of(&name_of_uri(uri));
         self.pending.remove(&root);
     }
+}
+
+/// Whether a later `didChange` of the same document in `inbox` replaces its
+/// whole text, so that this one need not be applied or compiled.
+fn superseded(msg: &Json, inbox: &VecDeque<Json>) -> bool {
+    let uri = msg.at(&["params", "textDocument", "uri"]).as_str();
+    uri.is_some()
+        && inbox.iter().any(|m| {
+            m.get("method").as_str() == Some("textDocument/didChange")
+                && m.at(&["params", "textDocument", "uri"]).as_str() == uri
+                && m.at(&["params", "contentChanges"])
+                    .as_arr()
+                    .iter()
+                    .any(|c| c.get("range").is_null() && c.get("text").as_str().is_some())
+        })
 }
