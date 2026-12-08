@@ -492,7 +492,7 @@ fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<
             ExprKind::Path(segs) => vec![segs[0]],
             ExprKind::Field { field, .. } => vec![*field],
             ExprKind::MethodCall { method, .. } => vec![*method],
-            ExprKind::Struct { name, .. } => vec![*name],
+            ExprKind::Struct { name, owner, .. } => vec![owner.unwrap_or(*name)],
             _ => continue,
         };
         let Some(from) = owner(e.span) else { continue };

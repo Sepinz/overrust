@@ -182,6 +182,7 @@ impl<'a> Lowerer<'a> {
                 then,
                 els,
                 bind: None,
+                pat: None,
             } => {
                 self.if_stmt(*cond, then, els.as_ref());
                 self.returns_on_every_path(s);
@@ -191,8 +192,19 @@ impl<'a> Lowerer<'a> {
                 then,
                 els,
                 bind: Some(name),
+                ..
             } => {
                 self.if_let(*name, *cond, then, els.as_ref());
+                self.returns_on_every_path(s);
+            }
+            StmtKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+                pat: Some(pat),
+            } => {
+                self.enum_if_let(*pat, *cond, then, els.as_ref());
                 self.returns_on_every_path(s);
             }
             StmtKind::LetElse { name, init, els } => self.let_else(*name, *init, els, s.span),
@@ -1122,6 +1134,10 @@ impl<'a> Lowerer<'a> {
     fn expr_stmt(&mut self, e: AstExpr) {
         let span = self.span_of(e);
         match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, .. } if self.is_variant_path(*callee) => {
+                self.expr(e, None);
+                self.warn("W0103", "expression statement has no effect", span);
+            }
             ExprKind::Call { callee, args } => {
                 if let Some((_, t)) = self.call_expr(*callee, args, span, true, None)
                     && t != Type::VOID
@@ -1175,6 +1191,7 @@ impl<'a> Lowerer<'a> {
                         then,
                         els,
                         bind,
+                        pat,
                     } = &s.kind
                     else {
                         unreachable!()
@@ -1182,7 +1199,7 @@ impl<'a> Lowerer<'a> {
                     // A condition that calls a subroutine runs its call
                     // first: only in the `else` branch. So does the test
                     // of an `else if let`, after its copy.
-                    if bind.is_some() || self.calls_sub(*cond) {
+                    if bind.is_some() || pat.is_some() || self.calls_sub(*cond) {
                         self.blocks.push(Vec::new());
                         self.push_scope();
                         self.stmt(s);
@@ -1418,6 +1435,13 @@ impl<'a> Lowerer<'a> {
     }
 
     fn match_stmt(&mut self, scrutinee: AstExpr, arms: &[MatchArm], span: Span) {
+        if let Some(si) = self
+            .peek_struct(scrutinee)
+            .and_then(|t| self.enum_of_type(t))
+        {
+            self.enum_match_stmt(si, scrutinee, arms, span);
+            return;
+        }
         let (s, st) = self.expr(scrutinee, None);
         if self
             .option_match_stmt(s, st, scrutinee, arms, span)

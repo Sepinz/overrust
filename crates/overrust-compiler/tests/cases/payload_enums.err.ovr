@@ -1,0 +1,83 @@
+// Enums with payloads (Phase II B3, second part): what it refuses.
+
+enum State {
+    Idle,
+    Chasing { target: Player },
+    Cooldown(Number),
+}
+
+enum List {
+    Nil,
+    Cons(Number, List),
+}
+
+struct Holder {
+    list: List2,
+}
+
+enum List2 {
+    End,
+    Link(Holder),
+}
+
+struct Zone {
+    radius: Number,
+}
+
+enum Spots {
+    None,
+    Many([Zone]),
+}
+
+global state: State;
+global other: State;
+global n: Number = 0;
+
+rule "Comparing" {
+    if state == other { n = 1; }
+    if state != State::Cooldown(3) { n = 2; }
+    if state == 3 { n = 3; }
+}
+
+rule "Building" on each_player(All, All) {
+    state = State::Cooldown;
+    state = State::Idle(3);
+    state = State::Cooldown(1, 2);
+    state = State::Chasing(event_player());
+    state = State::Cooldown { t: 1 };
+    state = State::Chasing { target: event_player(), extra: 1 };
+    state = State::Chasing { };
+    state = State::Sleeping;
+}
+
+rule "Patterns" {
+    match state {
+        State::Idle => n = 1,
+        State::Chasing => n = 2,
+        State::Cooldown(a, b) => n = 3,
+    }
+    match state {
+        State::Chasing { target, extra } => n = 4,
+        State::Cooldown(1) => n = 5,
+        State::Idle | State::Cooldown(t) => n = 6,
+        State::Chasing { } => n = 7,
+        Phase::Idle => n = 8,
+        _ => n = 9,
+    }
+    if let State::Chasing(x) = state { n = 10; }
+    n = match state { State::Idle => 1, State::Cooldown(t) => t };
+}
+
+rule "Reading" {
+    n = state.target;
+    n = state.tag;
+    let s = match state { State::Idle => State::Idle, _ => state };
+}
+
+fn next(s: State) -> State {
+    match s { State::Idle => State::Cooldown(1), _ => s }
+}
+
+rule "Result" {
+    state = next(state);
+}
