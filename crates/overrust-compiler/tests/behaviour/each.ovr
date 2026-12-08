@@ -1,0 +1,100 @@
+//! `#[each]` expansion (Phase II B5), run in the simulator in every
+//! optimisation mode (tests/simulate.rs). Each check is what the program
+//! would compute if every copy had been written out by hand.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+const EXPECTED: Number = 14;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+// Variables, constants and functions, one per alternative, and a rule
+// that uses all three.
+#[each(n: 1 | 2 | 3)]
+global acc_{n}: Number = 0;
+
+#[each(n: 1 | 2 | 3)]
+const SQ_{n}: Number = n * n;
+
+#[each(n: 1 | 2 | 3)]
+fn add_{n}(x: Number) -> Number {
+    x + n
+}
+
+#[each(n: 1 | 2 | 3)]
+rule "Fill {n}" {
+    wait(0.016);
+    acc_{n} = add_{n}(SQ_{n});
+}
+
+// Two parameters: the product, four copies.
+#[each(a: 1 | 2, b: 10 | 20)]
+global grid_{a}_{b}: Number = 0;
+
+#[each(a: 1 | 2, b: 10 | 20)]
+rule "Grid {a}-{b}" {
+    wait(0.016);
+    grid_{a}_{b} = a * b;
+}
+
+// Stacked attributes make the same product.
+#[each(a: 1 | 2)]
+#[each(b: 5 | 6)]
+global stack_{a}_{b}: Number = 0;
+
+#[each(a: 1 | 2)]
+#[each(b: 5 | 6)]
+rule "Stack {a}-{b}" {
+    wait(0.016);
+    stack_{a}_{b} += a + b;
+}
+
+// A string alternative, and a rule without `{}` in its name.
+global tags: Number = 0;
+
+#[each(tag: "x" | "yy")]
+rule "Tag" {
+    wait(0.016);
+    tags += if tag == "x" { 1 } else { 10 };
+}
+
+// A parameter that stands for a constant of the program.
+const BASE: Number = 100;
+const OFFSET: Number = 7;
+global picked: Number = 0;
+
+#[each(k: BASE | OFFSET)]
+rule "Pick {k}" {
+    wait(0.016);
+    picked += k;
+}
+
+rule "Report" {
+    wait(0.5);
+    check(acc_1 == 2 && acc_2 == 6 && acc_3 == 12, "variables, constants and functions");
+    check(add_2(5) == 7, "a function called from outside a copy");
+    check(SQ_3 == 9, "a constant");
+    check(grid_1_10 == 10, "grid 1 10");
+    check(grid_1_20 == 20, "grid 1 20");
+    check(grid_2_10 == 20, "grid 2 10");
+    check(grid_2_20 == 40, "grid 2 20");
+    check(stack_1_5 == 6, "stacked 1 5");
+    check(stack_1_6 == 7, "stacked 1 6");
+    check(stack_2_5 == 7, "stacked 2 5");
+    check(stack_2_6 == 8, "stacked 2 6");
+    check(tags == 11, "a string alternative");
+    check(picked == 107, "constants as alternatives");
+    check(acc_1 + acc_2 + acc_3 == 20, "the three counters together");
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}
