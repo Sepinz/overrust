@@ -336,7 +336,9 @@ let big = count_where(scores, |s| s > limit);
   (`c.run(|x| x + c.n)`) may not read anything of the struct it is called
   on, by name, field path, `self`, or through an inlined function it
   calls (a call of a `#[subroutine]` in such a closure is refused too,
-  as its reads are not followed): the method has changed it before the
+  as its reads are not followed; `start_rule(sub, ..)` is accepted, as
+  the rule is queued and reads nothing on the closure's behalf): the
+  method has changed it before the
   closure runs (E0533). Any field counts, also one the method does not
   change, and a player variable is judged as a variable, so reading
   another player's copy of it is refused too (kept conservative). Read
