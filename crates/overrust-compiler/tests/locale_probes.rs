@@ -5,7 +5,7 @@
 //! complete, and small enough for one mode.
 
 use overrust_catalog::catalog;
-use overrust_catalog::probe::locale_probes;
+use overrust_catalog::probe::{RULE_NAMES, locale_probes, rule_key};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::count::{ELEMENT_LIMIT, count};
 use overrust_workshop::parse_workshop;
@@ -66,7 +66,7 @@ fn every_element_of_the_catalog_has_one_rule() {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     for p in locale_probes() {
         for n in rule_names(&p.text) {
-            *seen.entry(n).or_default() += 1;
+            *seen.entry(rule_key(&n).to_string()).or_default() += 1;
         }
     }
     let twice: Vec<_> = seen.iter().filter(|(_, n)| **n > 1).collect();
@@ -409,4 +409,25 @@ fn the_english_copy_is_a_table_of_english() {
         lang.to_table().lines().count(),
         en.to_table().lines().count()
     );
+}
+
+/// A key whose rule name the game's text filter refuses is written under
+/// another name, and that name reads back as the key (statistic sitting
+/// 2026-12-08: `c:Statistic:ShotsHit` was refused).
+#[test]
+fn refused_rule_names_are_written_under_another_name() {
+    let text: String = locale_probes().into_iter().map(|p| p.text).collect();
+    let names = rule_names(&text);
+    for (key, name) in RULE_NAMES {
+        assert!(
+            !names.iter().any(|n| n == key),
+            "{key} written as a rule name"
+        );
+        assert!(names.iter().any(|n| n == name), "{name} not written");
+        assert_eq!(rule_key(name), *key);
+    }
+    let (found, _) = overrust_catalog::probe::align(&text);
+    for (key, _) in RULE_NAMES {
+        assert!(found.iter().any(|a| a.key == *key), "{key} not aligned");
+    }
 }

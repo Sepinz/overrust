@@ -264,7 +264,9 @@ fn rules(nodes: &[Node]) -> Vec<Rule<'_>> {
         let (Some(open), true) = (header.find("(\""), header.ends_with("\")")) else {
             continue;
         };
-        let name = header[open + 2..header.len() - 2].to_string();
+        // A key the game refuses as a rule name is written under another
+        // name (`super::RULE_NAMES`).
+        let name = super::rule_key(&header[open + 2..header.len() - 2]).to_string();
         let keyword = header[..open].trim().to_string();
         let sections = children
             .iter()

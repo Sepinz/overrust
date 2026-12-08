@@ -4395,19 +4395,6 @@ rule("c:Statistic:HealingReceived")
 	}
 }
 
-rule("c:Statistic:MeleeFinalBlows")
-{
-	event
-	{
-		Ongoing - Global;
-	}
-
-	actions
-	{
-		Set Global Variable(out, Player Hero Stat(Global.p0, Global.p1, Melee Final Blows));
-	}
-}
-
 rule("c:Statistic:SelfHealing")
 {
 	event
@@ -4434,7 +4421,7 @@ rule("c:Statistic:ShotsFired")
 	}
 }
 
-rule("c:Statistic:ShotsHit")
+rule("c:Statistic:ShotsThatHit")
 {
 	event
 	{
