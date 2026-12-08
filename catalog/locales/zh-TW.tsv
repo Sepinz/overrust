@@ -1,4 +1,4 @@
-# aligned from C:/OverRust-durable/evidence/statistic-2026-12-08/observed/zh-TW.txt: key	text
+# aligned from statistic-2026-12-08/observed/zh-TW.txt: key	text
 k:settings	設定
 k:variables	變數
 k:global	全域
@@ -43,7 +43,7 @@ a:call_subroutine	Call Subroutine
 a:start_rule	Start Rule
 a:set_global_var	infix: Global.p0 = Global.p1
 a:set_global_var_at_index	infix: Global.p0[Global.p1] = Global.p2
-a:modify_global_var	infix: Global.p0 += Global.p2
+a:modify_global_var	Modify Global Variable
 a:modify_global_var_at_index	infix: Global.p0[Global.p1] += Global.p3
 a:chase_global_var_at_rate	Chase Global Variable At Rate
 a:chase_global_var_over_time	Chase Global Variable Over Time

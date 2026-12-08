@@ -53,6 +53,27 @@ impl Builder {
         id
     }
 
+    /// A point [`Self::undo`] goes back to.
+    pub(crate) fn mark(&self) -> (usize, usize, usize) {
+        let p = &self.prog;
+        (p.exprs.len(), p.origins.len(), p.rules.len())
+    }
+
+    /// Forgets everything built since `mark`: in time to what was built,
+    /// not to the whole program.
+    pub(crate) fn undo(&mut self, mark: (usize, usize, usize)) {
+        while self.prog.exprs.len() > mark.0 {
+            let id = ExprId((self.prog.exprs.len() - 1) as u32);
+            if let Some(e) = self.prog.exprs.pop()
+                && self.map.get(&e) == Some(&id)
+            {
+                self.map.remove(&e);
+            }
+        }
+        self.prog.origins.truncate(mark.1);
+        self.prog.rules.truncate(mark.2);
+    }
+
     #[inline]
     pub fn get(&self, id: ExprId) -> &Expr {
         self.prog.expr(id)

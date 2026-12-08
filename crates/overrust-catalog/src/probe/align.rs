@@ -378,6 +378,11 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
             .map(|v| head(&v)),
         first: by_name.get("k:syntax").and_then(|r| global_prefix(r)),
     };
+    // An action the game writes as an operator in its own rule may show
+    // its name where it hosts a constant that has no operator: `x += 1`,
+    // but `Modify Global Variable(x, Append To Array, 1)` (statistic
+    // sitting 2026-12-08). By host, the name written there.
+    let mut host_names: std::collections::HashMap<&str, String> = Default::default();
     for r in &rules {
         let key = r.name.as_str();
         if let Some(ident) = key.strip_prefix("a:") {
@@ -424,10 +429,20 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
                     .first()
                     .and_then(|s| set_value(s))
                     .and_then(|v| hosted(&v, k)),
-                (Some((f, false, k)), _) => r
-                    .actions()
-                    .get(action_line(f.ident))
-                    .and_then(|s| hosted(&uncommented(s).1, k)),
+                (Some((f, false, k)), _) => {
+                    let stmt = r
+                        .actions()
+                        .get(action_line(f.ident))
+                        .map(|s| uncommented(s).1);
+                    if let Some(s) = &stmt
+                        && assigned(s).is_none()
+                        && !is_operator(s)
+                        && s.contains('(')
+                    {
+                        host_names.entry(f.ident).or_insert_with(|| head(s));
+                    }
+                    stmt.and_then(|s| hosted(&s, k))
+                }
                 (None, "EventTeam") => r.event().get(1).map(|t| constant_text(t)),
                 (None, "PlayerSlot") => r.event().get(2).map(|t| constant_text(t)),
                 (None, _) => None,
@@ -460,6 +475,13 @@ pub fn align(src: &str) -> (Vec<Aligned>, Vec<String>) {
         );
     } else {
         problems.push("k:disabled: not found".into());
+    }
+    for a in out.iter_mut() {
+        if let Some(name) = a.key.strip_prefix("a:").and_then(|i| host_names.get(i))
+            && a.text.starts_with("infix: ")
+        {
+            a.text = name.clone();
+        }
     }
     (out, problems)
 }

@@ -1,4 +1,4 @@
-# aligned from C:/OverRust-durable/evidence/statistic-2026-12-08/observed/tr-TR.txt: key	text
+# aligned from statistic-2026-12-08/observed/tr-TR.txt: key	text
 k:settings	ayarlar
 k:variables	değişkenler
 k:global	küresel
@@ -43,7 +43,7 @@ a:call_subroutine	Alt Yordam Getir
 a:start_rule	Kuralı Başlat
 a:set_global_var	infix: Küresel.p0 = Küresel.p1
 a:set_global_var_at_index	infix: Küresel.p0[Küresel.p1] = Küresel.p2
-a:modify_global_var	infix: Küresel.p0 += Küresel.p2
+a:modify_global_var	Küresel Değişken'i Değiştir
 a:modify_global_var_at_index	infix: Küresel.p0[Küresel.p1] += Küresel.p3
 a:chase_global_var_at_rate	Belli Oranda Küresel Değişken'i Kovala
 a:chase_global_var_over_time	Zamanla Küresel Değişken'i Kovala

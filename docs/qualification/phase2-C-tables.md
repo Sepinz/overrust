@@ -21,8 +21,9 @@ Build 2.25.1.0 - 155284.1, Invite Only lobbies, one client restart per
 language. Evidence: `C:\OverRust-durable\evidence\statistic-2026-12-08\`.
 
 * The row-2h copies named 20 statistics with Player Stat, which refuses
-  the hero statistics, so 34 statistic keys were missing in every
-  language (the problems files listed 20 of them twice).
+  the hero statistics. None of the catalog's 34 statistic keys aligned
+  from them: 20 were written with Player Stat, under rule names the
+  aligner did not take, and 14 had no rule.
 * The editor's Stat list for Player Hero Stat has 33 options. Melee Final
   Blows is not one of them and a paste using it is refused; it is left
   out of the catalog (commit `08e3bb3`). It is the only statistic the
@@ -56,12 +57,10 @@ Stat (2026-12-08) in every language.
 
 ## Found on the way (not statistics)
 
-* ru-RU: the reader does not read its own `Hero(Ана)` or `Все герои`.
-* tr-TR: `Kahraman` is the name of both Hero and Hero Of, so a program
-  written in Turkish with either cannot be read back.
-* es-ES: a copy reads as English (its names are the English ones) and
-  keeps the event filter `Todos` as written.
+* ru-RU: the reader did not read its own `Hero(Ана)` or `Все герои`.
+* tr-TR: `Kahraman` is the name of both Hero and Hero Of.
+* es-ES: a copy read as English (its keywords are the English ones) and
+  kept the event filter `Todos` as written.
 
-The round-trip test uses Hero Of for ru-RU and First Of(All Heroes) for
-tr-TR, and compares the actions only, so these stay visible as follow-ups
-rather than in this check.
+All three are fixed ([phase2-C-reader.md](phase2-C-reader.md)), and
+the round-trip test now compares whole programs with no workaround.

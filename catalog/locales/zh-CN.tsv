@@ -1,4 +1,4 @@
-# aligned from C:/OverRust-durable/evidence/statistic-2026-12-08/observed/zh-CN.txt: key	text
+# aligned from statistic-2026-12-08/observed/zh-CN.txt: key	text
 k:settings	设置
 k:variables	变量
 k:global	全局
@@ -43,7 +43,7 @@ a:call_subroutine	调用子程序
 a:start_rule	开始规则
 a:set_global_var	infix: 全局.p0 = 全局.p1
 a:set_global_var_at_index	infix: 全局.p0[全局.p1] = 全局.p2
-a:modify_global_var	infix: 全局.p0 += 全局.p2
+a:modify_global_var	修改全局变量
 a:modify_global_var_at_index	infix: 全局.p0[全局.p1] += 全局.p3
 a:chase_global_var_at_rate	追踪全局变量频率
 a:chase_global_var_over_time	持续追踪全局变量

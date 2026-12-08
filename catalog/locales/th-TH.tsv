@@ -1,4 +1,4 @@
-# aligned from C:/OverRust-durable/evidence/statistic-2026-12-08/observed/th-TH.txt: key	text
+# aligned from statistic-2026-12-08/observed/th-TH.txt: key	text
 k:settings	การตั้งค่า
 k:variables	ตัวแปร
 k:global	สากล
@@ -43,7 +43,7 @@ a:call_subroutine	Call Subroutine
 a:start_rule	Start Rule
 a:set_global_var	infix: ทั่วโลก.p0 = ทั่วโลก.p1
 a:set_global_var_at_index	infix: ทั่วโลก.p0[ทั่วโลก.p1] = ทั่วโลก.p2
-a:modify_global_var	infix: ทั่วโลก.p0 += ทั่วโลก.p2
+a:modify_global_var	ปรับเปลี่ยนตัวแปรสากล
 a:modify_global_var_at_index	infix: ทั่วโลก.p0[ทั่วโลก.p1] += ทั่วโลก.p3
 a:chase_global_var_at_rate	ติดตามตัวแปรสากลในอัตรา
 a:chase_global_var_over_time	ติดตามตัวแปรสากลเมื่อเวลาผ่านไป

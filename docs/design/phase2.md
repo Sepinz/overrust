@@ -228,6 +228,21 @@ spilled frames (the format is proposed before it is built).
    Blows is not in the game; ru-RU hero names and the tr-TR Hero/Hero Of
    name clash do not read back yet.
 
+   _Reading every language (2026-12-08):_ the three defects that table
+   sitting found are fixed, and every element reads back in all 15
+   languages ([qualification](../qualification/phase2-C-reader.md)).
+   Where languages write the same keywords and event names (ru-RU and
+   es-ES write English ones), the one knowing more of the text's names
+   is read. A name a language gives two elements is read by its
+   arguments (tr-TR `Kahraman` is Hero for a hero, Hero Of for a
+   player); one nothing tells apart is refused when writing (E0520: the
+   Balanced Overwatch modes, and seven pairs in de-DE, ja-JP, pl-PL,
+   th-TH and tr-TR). The tables are built in, and `decompile` reads
+   every language by default. Left: three modifications with no
+   operator (`Modify Player Variable(.., Append To Array, ..)` and the
+   two at-index forms), whose names no copy has shown, and the settings
+   block.
+
    _Preset variant (2026-12-07):_ a client in another text language
    takes a mode only as a saved preset, and a mode with a script error
    cannot be saved, while the game refuses `Current Array Element` and
@@ -246,8 +261,8 @@ spilled frames (the format is proposed before it is built).
    [qualification](../qualification/phase2-C2.md)). A table is taken
    only whole, and what it cannot write is E0520, never English mixed
    in. Still open: the settings block (its names are not in the tables),
-   the language server and the playground, and the built-in tables,
-   which wait for the sitting.
+   the language server and the playground. The built-in tables are done
+   (2026-12-08): `--workshop-language de-DE`.
 3. **Reading**: the parser and decompiler accept text from any client,
    detecting the language from its keywords, with Unicode case folding
    and separators.

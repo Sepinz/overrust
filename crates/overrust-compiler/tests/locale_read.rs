@@ -442,15 +442,15 @@ fn a_clash_in_a_class_that_loses_is_no_error() {
     let (prog, _, d) = parse_in(&regel(global, "\t\tGlobal.x = Team 1;\n"), &[r]);
     assert!(!d.has_errors(), "{:?}", d.list);
     assert!(english_of(&prog, true).contains("Global.x = Team 1;"));
-    let (_, _, d) = parse_in(&regel(global, "\t\tGlobal.x = Team;\n"), &[r]);
-    assert!(
-        d.list
-            .iter()
-            .any(|d| d.message.contains("Event Player and Team")
-                || d.message.contains("Team and Event Player")),
-        "{:?}",
-        d.list
-    );
+    // Where the name alone is the clash, the call tells: `Team` with no
+    // arguments is Event Player, `Team(...)` the value taking a team.
+    let (prog, _, d) = parse_in(&regel(global, "\t\tGlobal.x = Team;\n"), &[r]);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    assert!(english_of(&prog, true).contains("Global.x = Event Player;"));
+    let (prog, _, d) = parse_in(&regel(global, "\t\tGlobal.x = Team(Team 1);\n"), &[r]);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    // The game writes the team value as the constant alone.
+    assert!(english_of(&prog, true).contains("Global.x = Team 1;"));
 }
 
 #[test]

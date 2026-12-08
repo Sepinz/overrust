@@ -1,4 +1,4 @@
-# aligned from C:/OverRust-durable/evidence/statistic-2026-12-08/observed/fr-FR.txt: key	text
+# aligned from statistic-2026-12-08/observed/fr-FR.txt: key	text
 k:settings	paramètres
 k:variables	variables
 k:global	globale
@@ -43,7 +43,7 @@ a:call_subroutine	Sous-programme à appeler
 a:start_rule	Lancer la règle
 a:set_global_var	infix: Global.p0 = Global.p1
 a:set_global_var_at_index	infix: Global.p0[Global.p1] = Global.p2
-a:modify_global_var	infix: Global.p0 += Global.p2
+a:modify_global_var	Modifier une variable globale
 a:modify_global_var_at_index	infix: Global.p0[Global.p1] += Global.p3
 a:chase_global_var_at_rate	Modifier une variable globale selon une cadence
 a:chase_global_var_over_time	Modifier une variable globale sur la durée

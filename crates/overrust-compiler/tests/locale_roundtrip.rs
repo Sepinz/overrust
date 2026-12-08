@@ -1,0 +1,452 @@
+//! Whole programs written in each of the 15 text languages and read back
+//! (Phase II C1/C3): the language is told from the text among all 14
+//! tables, and the program read is the one written, event filters and
+//! all. What a language cannot write so that it reads back (two elements
+//! the game names alike, with nothing in the call to tell them apart) is
+//! refused when writing (E0520), never written to be misread.
+
+use overrust_catalog::locale::Lang;
+use overrust_catalog::probe::locale_probes;
+use overrust_compiler::{Options, compile_str};
+use overrust_syntax::{Diagnostics, Severity};
+use overrust_workshop::emit::emit_checked;
+use overrust_workshop::{EmitOptions, Program, Reader, emit, parse_workshop, parse_workshop_in};
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::OnceLock;
+
+/// The 14 text languages besides English.
+const LANGS: [&str; 14] = [
+    "de-DE", "es-ES", "es-MX", "fr-FR", "it-IT", "ja-JP", "ko-KR", "pl-PL", "pt-BR", "ru-RU",
+    "th-TH", "tr-TR", "zh-CN", "zh-TW",
+];
+
+fn root() -> &'static Path {
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+}
+
+fn lang(code: &str) -> &'static Lang {
+    static ALL: OnceLock<Vec<&'static Lang>> = OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        LANGS
+            .iter()
+            .map(|c| {
+                let p = root().join(format!("catalog/locales/{c}.tsv"));
+                let t = std::fs::read_to_string(&p).unwrap();
+                let l = Lang::from_table(c, &t).unwrap_or_else(|e| panic!("{c}: {e:?}"));
+                &*Box::leak(Box::new(l))
+            })
+            .collect()
+    });
+    match LANGS.iter().position(|c| *c == code) {
+        Some(i) => all[i],
+        None => {
+            static EN: OnceLock<Lang> = OnceLock::new();
+            EN.get_or_init(Lang::english)
+        }
+    }
+}
+
+/// Every table's reader, in [`LANGS`] order: what a copy is read with.
+fn readers() -> Vec<&'static Reader> {
+    LANGS.iter().map(|c| Reader::of(lang(c))).collect()
+}
+
+/// English first, then the 14 tables.
+fn all_codes() -> impl Iterator<Item = &'static str> {
+    std::iter::once("en-US").chain(LANGS)
+}
+
+fn emit_options(code: &str) -> EmitOptions {
+    EmitOptions {
+        lang: (code != "en-US").then(|| lang(code)),
+        ..EmitOptions::default()
+    }
+}
+
+/// Reads `text`, written in `code`, with every table, and returns the
+/// program. It must read as `code`; or as a language it fits as well,
+/// which W0710 names; or as English where `code` writes it as English
+/// does, word for word (`english`, the program written in English: ru-RU
+/// writes the event values in English, for one).
+fn read_back(text: &str, code: &str, what: &str, english: &str) -> Program {
+    let rs = readers();
+    let mut d = Diagnostics::new();
+    let (prog, read_as) = parse_workshop_in(text, 0, &rs, &mut d);
+    // Each error with the text around it.
+    let errors: Vec<String> = d
+        .list
+        .iter()
+        .filter(|x| x.severity == Severity::Error)
+        .map(|x| {
+            let at = x.span.lo as usize;
+            let lo = text.floor_char_boundary(at.saturating_sub(120));
+            let hi = text.ceil_char_boundary((at + 60).min(text.len()));
+            format!("{}\n---\n{}\n---", x.message, &text[lo..hi])
+        })
+        .collect();
+    assert!(
+        errors.is_empty(),
+        "{what} in {code}:\n{}",
+        errors.join("\n")
+    );
+    if read_as != code {
+        let tie = d
+            .list
+            .iter()
+            .any(|x| x.code == "W0710" && x.message.contains(code));
+        // English is never read as another language.
+        assert_ne!(code, "en-US", "{what}: read as {read_as}, {:?}", d.list);
+        let as_english = read_as == "en-US" && text == english;
+        assert!(
+            tie || as_english,
+            "{what} in {code}: read as {read_as}, {:?}",
+            d.list
+        );
+    }
+    prog
+}
+
+/// The probe pastes, which hold every action, value, constant and event:
+/// each language writes them (but the rules it refuses) and reads them
+/// back to the same program.
+#[test]
+fn every_element_reads_back_in_every_language() {
+    let mut refused: BTreeSet<String> = BTreeSet::new();
+    for p in locale_probes() {
+        let mut d = Diagnostics::new();
+        let mut prog = parse_workshop(&p.text, 0, &mut d);
+        assert!(!d.has_errors(), "{}: {:?}", p.file, d.list);
+        // Settings names are not in the tables: checked on their own.
+        prog.settings = None;
+        for code in all_codes() {
+            let opts = emit_options(code);
+            let (_, _, problems) = emit_checked(&prog, opts);
+            // The rules this language cannot write are left out, and
+            // listed: one rule per element, so each is one element.
+            let mut kept = prog.clone();
+            if !problems.is_empty() {
+                let mut one = prog.clone();
+                kept.rules = prog
+                    .rules
+                    .iter()
+                    .filter(|r| {
+                        one.rules = vec![(*r).clone()];
+                        let (_, _, pr) = emit_checked(&one, opts);
+                        for x in &pr {
+                            refused.insert(format!("{code}\t{x}"));
+                        }
+                        pr.is_empty()
+                    })
+                    .cloned()
+                    .collect();
+            }
+            let (text, _, problems) = emit_checked(&kept, opts);
+            assert!(problems.is_empty(), "{} in {code}: {problems:?}", p.file);
+            let mut english = emit(&kept, EmitOptions::default());
+            if code != "en-US" && p.file == "4-values.ow" {
+                // No table names Number: the game writes `Number(12345)`
+                // as `12345`, and so does every other language.
+                assert!(text.contains("out = 12345;"), "{code}");
+                english = english.replace("Number(12345)", "12345");
+            }
+            let back = read_back(&text, code, p.file, &english);
+            assert_eq!(
+                emit(&back, EmitOptions::default()),
+                english,
+                "{} in {code}",
+                p.file
+            );
+        }
+    }
+    // Exactly the names each language gives two elements alike, with
+    // nothing to tell them apart, are refused.
+    let refused: Vec<String> = refused.into_iter().collect();
+    let file = root().join("crates/overrust-compiler/tests/data/locale-refused.txt");
+    if std::env::var_os("OVERRUST_BLESS").is_some() {
+        let mut t = String::from(
+            "# What each language refuses to write (E0520), from\n\
+             # locale_roundtrip.rs; OVERRUST_BLESS=1 rewrites it.\n",
+        );
+        for r in &refused {
+            t.push_str(r);
+            t.push('\n');
+        }
+        std::fs::write(&file, t).unwrap();
+    }
+    let expected: Vec<String> = std::fs::read_to_string(&file)
+        .unwrap()
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(refused, expected, "refused names changed");
+}
+
+/// The names every table gives two elements of one class: each either
+/// reads by its call (the elements take different parameters) or is
+/// refused when written; nothing else collides.
+#[test]
+fn every_collision_is_read_by_context_or_refused() {
+    let mut out = Vec::new();
+    for code in LANGS {
+        for c in Reader::of(lang(code)).collisions() {
+            out.push(format!("{code}\t{c}"));
+        }
+    }
+    let expected = [
+        // Told apart by their parameters: a player or a hero; a player
+        // and a name or a player alone.
+        "de-DE\taction: start forcing dummy bot name (Start Forcing Dummy Bot Name, Stop Forcing Dummy Bot Name)",
+        "tr-TR\tvalue: kahraman (Hero Of, Hero)",
+    ];
+    let resolved: Vec<&String> = out
+        .iter()
+        .filter(|c| expected.contains(&c.as_str()))
+        .collect();
+    assert_eq!(resolved.len(), expected.len(), "{out:#?}");
+    assert_eq!(out.len(), 63, "{out:#?}");
+    // Every element of the other 61 is refused, and nothing else: the
+    // pinned list `every_element_reads_back_in_every_language` checks.
+    let mut want: Vec<String> = Vec::new();
+    for c in out.iter().filter(|c| !expected.contains(&c.as_str())) {
+        let (code, rest) = c.split_once('\t').unwrap();
+        let names = &rest[rest.rfind('(').unwrap() + 1..rest.len() - 1];
+        for n in names.split(", ") {
+            want.push(format!("{code}\t{n}"));
+        }
+    }
+    want.sort();
+    let mut refused: Vec<String> = std::fs::read_to_string(
+        root().join("crates/overrust-compiler/tests/data/locale-refused.txt"),
+    )
+    .unwrap()
+    .lines()
+    .filter(|l| !l.starts_with('#') && !l.is_empty())
+    .map(|l| {
+        let (code, why) = l.split_once('\t').unwrap();
+        format!("{code}\t{}", why.split_once(':').unwrap().0)
+    })
+    .collect();
+    refused.sort();
+    assert_eq!(refused, want);
+}
+
+/// The game writes team constants bare where a value goes (`Team 1`):
+/// no language may give one the name of a value, which would be read
+/// instead.
+#[test]
+fn no_bare_team_is_named_like_a_value() {
+    let c = overrust_catalog::catalog();
+    let team = c.enum_by_name("Team").unwrap();
+    for code in LANGS {
+        let l = lang(code);
+        let values: std::collections::HashSet<String> = (0..c.values.len())
+            .filter_map(|i| l.value(overrust_catalog::ValueId(i as u16)))
+            .map(|n| n.to_lowercase())
+            .collect();
+        for v in 0..c.enum_(team).variants.len() {
+            let n = l.variant(team, v as u16).to_lowercase();
+            assert!(!values.contains(&n), "{code}: `{n}`");
+        }
+    }
+}
+
+/// A shared name nested in itself is read in time linear in the text,
+/// not in the number of ways to read it.
+#[test]
+fn nested_shared_names_read_quickly() {
+    let mut e = "Event Player".to_string();
+    for _ in 0..40 {
+        e = format!("Hero Of({e})");
+    }
+    let text = format!(
+        "rule(\"a\")\n{{\n\tevent\n\t{{\n\t\tOngoing - Global;\n\t}}\n\n\tactions\n\t{{\n\t\tGlobal.a = {e};\n\t}}\n}}\n"
+    );
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(&text, 0, &mut d);
+    let (written, _, problems) = emit_checked(&prog, emit_options("tr-TR"));
+    assert!(problems.is_empty(), "{problems:?}");
+    let t = std::time::Instant::now();
+    let english = emit(&prog, EmitOptions::default());
+    let back = read_back(&written, "tr-TR", "nested", &english);
+    assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+    assert_eq!(emit(&back, EmitOptions::default()), english);
+}
+
+/// English text with a word another language knows (here a subroutine
+/// named as ru-RU names Ana) is still read as English: where the
+/// language with more names does not read the text, the next does.
+#[test]
+fn a_stray_foreign_name_does_not_change_the_language() {
+    let text = "subroutines\n{\n\t0: Ана\n}\n\nrule(\"a\")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n\n\tactions\n\t{\n\t\tCall Subroutine(Ана);\n\t\tGlobal.h = Hero(Ana);\n\t}\n}\n";
+    let mut d = Diagnostics::new();
+    let (_, read_as) = parse_workshop_in(text, 0, &readers(), &mut d);
+    assert_eq!(read_as, "en-US", "{:?}", d.list);
+    assert!(!d.has_errors(), "{:?}", d.list);
+}
+
+/// Compiles `src` in English and in `code`; the text written in `code`
+/// reads back to the English output, whole.
+fn round_trip(name: &str, src: &str, code: &str) {
+    let d = Options::default();
+    let english = compile_str(name, src, d).0;
+    let english = english
+        .output
+        .unwrap_or_else(|| panic!("{name}: {:?}", english.diags.list));
+    let opts = Options {
+        emit: emit_options(code),
+        ..d
+    };
+    let c = compile_str(name, src, opts).0;
+    let written = c
+        .output
+        .unwrap_or_else(|| panic!("{name} in {code}: {:?}", c.diags.list));
+    let back = read_back(&written, code, name, &english);
+    assert_eq!(
+        emit(&back, EmitOptions::default()),
+        english,
+        "{name} in {code}"
+    );
+}
+
+#[test]
+fn the_examples_read_back_in_every_language() {
+    for f in ["examples/hello.ovr", "examples/streaks.ovr"] {
+        let src = std::fs::read_to_string(root().join(f)).unwrap();
+        for code in all_codes() {
+            round_trip(f, &src, code);
+        }
+    }
+}
+
+/// The three defects the statistic sitting found (2026-12-08): ru-RU
+/// read as English, so not its hero names; es-ES read as English, so
+/// its event filter kept as written; tr-TR's `Kahraman`, both Hero and
+/// Hero Of.
+#[test]
+fn heroes_and_filters_read_back_in_every_language() {
+    let src = r#"global a: Number = 0;
+global h: Hero = Hero::Ana;
+
+rule "heroes" on each_player(team: Team1, player: Slot0) {
+    h = hero_of(event_player());
+    h = Hero::Ana;
+    h = all_heroes()[0];
+    if hero_of(event_player()) == Hero::Mercy {
+        a = player_hero_stat(event_player(), Hero::Ana, Statistic::ShotsFired);
+    }
+}
+
+rule "teams" on each_player(team: All, player: All) {
+    a = player_stat(event_player(), Statistic::Eliminations);
+}
+"#;
+    for code in all_codes() {
+        round_trip("heroes.ovr", src, code);
+    }
+}
+
+/// `Kahraman(...)` is Hero or Hero Of by what it is given; de-DE's one
+/// name for Start and Stop Forcing Dummy Bot Name, by how many.
+#[test]
+fn a_shared_name_is_read_by_its_arguments() {
+    let text = "rule(\"a\")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n\n\tactions\n\t{\n\t\t\
+                Global.a = Hero Of(Event Player);\n\t\tGlobal.b = Hero(Ana);\n\t\t\
+                Global.c = Hero Of(Hero Of(Global.p));\n\t\t\
+                Start Forcing Dummy Bot Name(Global.p, Custom String(\"x\"));\n\t\t\
+                Stop Forcing Dummy Bot Name(Global.p);\n\t}\n}\n";
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(text, 0, &mut d);
+    let english = emit(&prog, EmitOptions::default());
+    for (code, shared, n) in [
+        ("tr-TR", "Kahraman(", 4),
+        ("de-DE", "Start Forcing Dummy Bot Name(", 2),
+    ] {
+        let (written, _, problems) = emit_checked(&prog, emit_options(code));
+        assert!(problems.is_empty(), "{code}: {problems:?}");
+        assert_eq!(written.matches(shared).count(), n, "{code}: {written}");
+        let back = read_back(&written, code, code, &english);
+        assert_eq!(emit(&back, EmitOptions::default()), english, "{code}");
+    }
+}
+
+/// A name with nothing to tell its elements apart is refused when
+/// written: never written to be read back as the other.
+#[test]
+fn a_name_that_cannot_be_read_back_is_refused() {
+    // From the compiler: E0520, and no output.
+    let src = "global a: Number = 0;\nrule \"r\" on each_player(team: All, player: All) {\n    a = speed_of(event_player());\n}\n";
+    let c = compile_str("a.ovr", src, Options::default()).0;
+    assert!(c.output.is_some(), "{:?}", c.diags.list);
+    let opts = Options {
+        emit: emit_options("tr-TR"),
+        ..Options::default()
+    };
+    let c = compile_str("a.ovr", src, opts).0;
+    let e: Vec<_> = c.diags.list.iter().filter(|d| d.code == "E0520").collect();
+    assert!(
+        e.iter()
+            .any(|d| d.message.contains("Speed Of") && d.message.contains("Velocity Of")),
+        "{:?}",
+        c.diags.list
+    );
+    assert!(c.output.is_none());
+    // A value, an action and a constant, each written alike in th-TH.
+    let text = "rule(\"a\")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n\n\tactions\n\t{\n\t\t\
+                Enable Game Mode In-World UI;\n\t\tGlobal.a = Color(Purple);\n\t}\n}\n";
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    let (_, _, problems) = emit_checked(&prog, emit_options("th-TH"));
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("Disable Game Mode In-World UI"))
+    );
+    assert!(problems.iter().any(|p| p.contains("Violet")));
+}
+
+/// The tables are built in: each loads by its code, case aside, and is
+/// the table file.
+#[test]
+fn every_table_is_built_in() {
+    assert_eq!(Lang::builtins().len(), 14);
+    for (b, code) in Lang::builtins().iter().zip(LANGS) {
+        assert_eq!(b.code, code);
+        assert_eq!(b, lang(code));
+        assert_eq!(Lang::builtin(&code.to_lowercase()).as_ref(), Some(b));
+    }
+    assert!(Lang::builtin("en").is_some_and(|l| l.is_english()));
+    assert!(Lang::builtin("xx-XX").is_none());
+}
+
+/// Not yet in the tables: the game writes `x += 1` for these, and the
+/// copies never showed their names, which the operations with no operator
+/// need (`Modify Player Variable(p, x, Append To Array, 1)`). Each is
+/// refused in every language until a sitting shows them.
+#[test]
+fn modifications_with_no_operator_need_names_not_yet_taken() {
+    let text = "rule(\"a\")\n{\n\tevent\n\t{\n\t\tOngoing - Each Player;\n\t\tAll;\n\t\tAll;\n\t}\n\n\tactions\n\t{\n\t\t\
+                Modify Global Variable(a, Append To Array, 1);\n\t\t\
+                Modify Player Variable(Event Player, b, Append To Array, 1);\n\t\t\
+                Modify Global Variable At Index(a, 0, Append To Array, 1);\n\t\t\
+                Modify Player Variable At Index(Event Player, b, 0, Append To Array, 1);\n\t}\n}\n";
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    for code in LANGS {
+        let (_, _, mut problems) = emit_checked(&prog, emit_options(code));
+        problems.sort();
+        assert_eq!(
+            problems,
+            [
+                "a:modify_global_var_at_index: no name in the language table",
+                "a:modify_player_var: no name in the language table",
+                "a:modify_player_var_at_index: no name in the language table",
+            ],
+            "{code}"
+        );
+    }
+}

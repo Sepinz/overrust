@@ -58,6 +58,7 @@ pub fn emit_checked(p: &Program, opts: EmitOptions) -> (String, Vec<(u32, Src)>,
         opts,
         marks: Vec::new(),
         problems: Vec::new(),
+        reader: opts.lang.filter(|l| !l.is_english()).map(crate::Reader::of),
         counter: p.element_comments.then(|| crate::count::Counter::new(p)),
     };
     e.program();
@@ -93,6 +94,7 @@ pub fn emit_expr(p: &Program, id: ExprId, opts: EmitOptions) -> String {
         opts,
         marks: Vec::new(),
         problems: Vec::new(),
+        reader: opts.lang.filter(|l| !l.is_english()).map(crate::Reader::of),
         counter: None,
     };
     e.expr(id);
@@ -109,6 +111,9 @@ struct Emitter<'a> {
     marks: Vec<(usize, Src)>,
     /// What could not be written in `opts.lang`.
     problems: Vec<String>,
+    /// The reader of `opts.lang`, to refuse what it could not read back;
+    /// none for English, whose names are all distinct.
+    reader: Option<&'static crate::Reader>,
     /// Counts elements for [`Program::element_comments`].
     counter: Option<crate::count::Counter<'a>>,
 }
@@ -161,7 +166,12 @@ impl<'a> Emitter<'a> {
         match self.opts.lang {
             None => f.wname,
             Some(l) => match l.action(id) {
-                Some(n) => n,
+                Some(n) => {
+                    if let Some(p) = self.reader().and_then(|r| r.action_clash(id)) {
+                        self.problems.push(p.to_string());
+                    }
+                    n
+                }
                 None => self.missing(format!("a:{}", f.ident), f.wname),
             },
         }
@@ -172,7 +182,12 @@ impl<'a> Emitter<'a> {
         match self.opts.lang {
             None => f.wname,
             Some(l) => match l.value(id) {
-                Some(n) => n,
+                Some(n) => {
+                    if let Some(p) = self.reader().and_then(|r| r.value_clash(id)) {
+                        self.problems.push(p.to_string());
+                    }
+                    n
+                }
                 None => self.missing(format!("v:{}", f.ident), f.wname),
             },
         }
@@ -185,11 +200,23 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    fn variant_name(&self, e: EnumId, v: u16) -> &'static str {
+    fn variant_name(&mut self, e: EnumId, v: u16) -> &'static str {
         match self.opts.lang {
             None => self.cat.enum_(e).variants[v as usize].wname,
-            Some(l) => l.variant(e, v),
+            Some(l) => {
+                let n = l.variant(e, v);
+                if let Some(p) = self.reader().and_then(|r| r.variant_clash(e, v)) {
+                    self.problems.push(p.to_string());
+                }
+                n
+            }
         }
+    }
+
+    /// The reader of the language written, to refuse names it could not
+    /// read back; none for English, whose names are all distinct.
+    fn reader(&self) -> Option<&'static crate::Reader> {
+        self.reader
     }
 
     /// An action the emitter writes by itself (`If`, `End`, ...).
@@ -730,7 +757,10 @@ impl<'a> Emitter<'a> {
                 let text = self.variant_name(*e, *v);
                 write_text(&mut self.out, text)
             }
-            Expr::Literal(e, v) => self.out.push_str(self.variant_name(*e, *v)),
+            Expr::Literal(e, v) => {
+                let name = self.variant_name(*e, *v);
+                self.out.push_str(name)
+            }
             Expr::Global(v) => {
                 if self.opts.infix {
                     self.out.push_str(self.kw(Kw::GlobalPrefix));
@@ -807,6 +837,17 @@ impl<'a> Emitter<'a> {
         // Team constants are written bare (`All Teams`, `Team 1`).
         if v == sp.team && args.len() == 1 {
             self.expr(args[0]);
+            return;
+        }
+        // `Number(5)`: the game writes the number alone and no table
+        // names the value (statistic sitting 2026-12-08); so is it written
+        // in a language that does not name it.
+        if f.ident == "number"
+            && let [n] = args
+            && matches!(self.p.expr(*n), Expr::Num(_))
+            && self.opts.lang.is_some_and(|l| l.value(v).is_none())
+        {
+            self.expr(*n);
             return;
         }
         let name = self.value_name(v);

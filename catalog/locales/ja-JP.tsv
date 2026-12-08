@@ -1,4 +1,4 @@
-# aligned from C:/OverRust-durable/evidence/statistic-2026-12-08/observed/ja-JP.txt: key	text
+# aligned from statistic-2026-12-08/observed/ja-JP.txt: key	text
 k:settings	設定
 k:variables	変数
 k:global	グローバル
@@ -43,7 +43,7 @@ a:call_subroutine	サブルーチンの呼び出し
 a:start_rule	ルールを開始
 a:set_global_var	infix: グローバル.p0 = グローバル.p1
 a:set_global_var_at_index	infix: グローバル.p0[グローバル.p1] = グローバル.p2
-a:modify_global_var	infix: グローバル.p0 += グローバル.p2
+a:modify_global_var	グローバル変数を変更
 a:modify_global_var_at_index	infix: グローバル.p0[グローバル.p1] += グローバル.p3
 a:chase_global_var_at_rate	グローバル変数を特定のレートで追跡
 a:chase_global_var_over_time	グローバル変数を継続的に追跡
