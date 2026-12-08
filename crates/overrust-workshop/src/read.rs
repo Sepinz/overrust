@@ -34,6 +34,12 @@ pub struct Reader {
     events: Lookup<EventId>,
     /// Per enum.
     variants: Vec<Lookup<u16>>,
+    /// Every name's key, whatever its class, for telling apart languages
+    /// whose keywords are the same.
+    known: FxHashMap<String, ()>,
+    /// What cannot be written so that it reads back, and why: by class
+    /// (0 action, 1 value, 2 constant), enum and element.
+    refused: FxHashMap<(u8, u16, u16), String>,
     /// The most tokens any name or keyword spans.
     longest: usize,
 }
@@ -42,6 +48,7 @@ impl Reader {
     pub fn new(lang: Lang) -> Reader {
         let c = catalog();
         let mut longest = 1;
+        let mut known: FxHashMap<String, ()> = FxHashMap::default();
         let mut add = |key: (String, usize)| {
             longest = longest.max(key.1);
             key.0
@@ -76,7 +83,7 @@ impl Reader {
                 .or_default()
                 .push(id);
         }
-        let variants = c
+        let variants: Vec<Lookup<u16>> = c
             .enums
             .iter()
             .enumerate()
@@ -97,6 +104,58 @@ impl Reader {
                 m
             })
             .collect();
+        for k in actions.keys().chain(values.keys()).chain(events.keys()) {
+            known.insert(k.clone(), ());
+        }
+        for (en, m) in c.enums.iter().zip(&variants) {
+            if en.name != "LocalizedString" {
+                known.extend(m.keys().map(|k: &String| (k.clone(), ())));
+            }
+        }
+        let mut refused = FxHashMap::default();
+        let code = lang.code.clone();
+        refusals(
+            Class {
+                lookup: &actions,
+                key: (0, 0),
+                id: |i: ActionId| i.0,
+                english: &|i| c.action(i).wname,
+                name: &|i| lang.action(i).unwrap_or_default().to_string(),
+                apart: &|a, b| told_apart(&c.action(a).params, &c.action(b).params),
+            },
+            &code,
+            &mut refused,
+        );
+        refusals(
+            Class {
+                lookup: &values,
+                key: (1, 0),
+                id: |i: ValueId| i.0,
+                english: &|i| c.value(i).wname,
+                name: &|i| lang.value(i).unwrap_or_default().to_string(),
+                apart: &|a, b| told_apart(&c.value(a).params, &c.value(b).params),
+            },
+            &code,
+            &mut refused,
+        );
+        for (e, (en, m)) in c.enums.iter().zip(&variants).enumerate() {
+            if en.name == "LocalizedString" {
+                continue;
+            }
+            let id = overrust_catalog::EnumId(e as u16);
+            refusals(
+                Class {
+                    lookup: m,
+                    key: (2, e as u16),
+                    id: |v: u16| v,
+                    english: &|v| en.variants[v as usize].wname,
+                    name: &|v| lang.variant(id, v).to_string(),
+                    apart: &|_, _| false,
+                },
+                &code,
+                &mut refused,
+            );
+        }
         Reader {
             lang,
             kws,
@@ -104,6 +163,8 @@ impl Reader {
             values,
             events,
             variants,
+            known,
+            refused,
             longest,
         }
     }
@@ -112,6 +173,33 @@ impl Reader {
     pub fn english() -> &'static Reader {
         static R: OnceLock<Reader> = OnceLock::new();
         R.get_or_init(|| Reader::new(Lang::english()))
+    }
+
+    /// The reader of a language held for the whole run, prepared once.
+    pub fn of(lang: &'static Lang) -> &'static Reader {
+        use std::sync::Mutex;
+        static ALL: OnceLock<Mutex<FxHashMap<usize, &'static Reader>>> = OnceLock::new();
+        let all = ALL.get_or_init(Default::default);
+        let mut all = all.lock().unwrap_or_else(|e| e.into_inner());
+        all.entry(lang as *const Lang as usize)
+            .or_insert_with(|| Box::leak(Box::new(Reader::new(lang.clone()))))
+    }
+
+    /// Why action `id` cannot be written in this language so that it reads
+    /// back: another action has its name and nothing written in a call
+    /// tells them apart ([`told_apart`]). Values and constants likewise.
+    pub(crate) fn action_clash(&self, id: ActionId) -> Option<&str> {
+        self.refused.get(&(0, 0, id.0)).map(String::as_str)
+    }
+
+    pub(crate) fn value_clash(&self, id: ValueId) -> Option<&str> {
+        self.refused.get(&(1, 0, id.0)).map(String::as_str)
+    }
+
+    /// A constant has no arguments to tell it apart: any other constant of
+    /// its enum with the same name is a clash.
+    pub(crate) fn variant_clash(&self, e: overrust_catalog::EnumId, v: u16) -> Option<&str> {
+        self.refused.get(&(2, e.0, v)).map(String::as_str)
     }
 
     pub fn lang(&self) -> &Lang {
@@ -123,6 +211,10 @@ impl Reader {
     }
     pub(crate) fn longest(&self) -> usize {
         self.longest
+    }
+    /// Whether `key` names anything in this language.
+    pub(crate) fn knows(&self, key: &str) -> bool {
+        self.known.contains_key(key)
     }
     pub(crate) fn action(&self, key: &str) -> Option<&[ActionId]> {
         self.actions.get(key).map(Vec::as_slice)
@@ -169,6 +261,54 @@ impl Reader {
         }
         out.sort();
         out
+    }
+}
+
+/// Whether a call says which of two elements of one name it is, as the
+/// parser tells them apart (`fitting`): by how many arguments are written
+/// (all are), or by a constant's slot, which takes only that enum's
+/// constants, where the other takes something else.
+fn told_apart(a: &[overrust_catalog::Param], b: &[overrust_catalog::Param]) -> bool {
+    let lit = |p: &overrust_catalog::Param| match p.ty.base {
+        overrust_catalog::BaseTy::Literal(e) => Some(e),
+        _ => None,
+    };
+    a.len() != b.len() || a.iter().zip(b).any(|(x, y)| lit(x) != lit(y))
+}
+
+/// What one class's lookup holds that cannot be written so that it reads
+/// back.
+struct Class<'a, I> {
+    lookup: &'a Lookup<I>,
+    /// The class (0 action, 1 value, 2 constant) and the enum.
+    key: (u8, u16),
+    id: fn(I) -> u16,
+    english: &'a dyn Fn(I) -> &'static str,
+    name: &'a dyn Fn(I) -> String,
+    apart: &'a dyn Fn(I, I) -> bool,
+}
+
+/// The elements of one class sharing a name that no call tells apart,
+/// each with why, under (class, enum, element).
+fn refusals<I: Copy>(k: Class<'_, I>, code: &str, out: &mut FxHashMap<(u8, u16, u16), String>) {
+    for ids in k.lookup.values().filter(|ids| ids.len() > 1) {
+        for &a in ids {
+            let others: Vec<&str> = ids
+                .iter()
+                .filter(|&&b| (k.id)(b) != (k.id)(a) && !(k.apart)(a, b))
+                .map(|&b| (k.english)(b))
+                .collect();
+            if !others.is_empty() {
+                let why = format!(
+                    "{}: `{}` is also the {code} name of {}, and nothing written with it \
+                     tells them apart, so a paste could not say which",
+                    (k.english)(a),
+                    (k.name)(a),
+                    others.join(" and ")
+                );
+                out.insert((k.key.0, k.key.1, (k.id)(a)), why);
+            }
+        }
     }
 }
 
@@ -235,24 +375,87 @@ pub(crate) fn keys_at(src: &str, toks: &[Tok], at: usize, most: usize) -> Vec<(S
 pub(crate) struct Detected {
     pub(crate) index: usize,
     pub(crate) also: Vec<usize>,
+    /// Every reader as good on keywords, best on names first: the ones to
+    /// try, in turn, where the first does not read the text.
+    pub(crate) order: Vec<usize>,
 }
 
 /// Scores each reader by the block keywords it finds where blocks open
 /// (`rule(`, `variables {`, and `event {`, `conditions {`, `actions {` in
-/// a rule) and the event names it knows, and takes the best; a tie goes to
-/// the earlier reader (English first).
+/// a rule) and the event names it knows, and takes the best. Languages
+/// may write all of these alike (ru-RU and es-ES write the English
+/// keywords, es-ES the English event names): among the best, the one
+/// knowing the most of the text's names wins, so `Todos` or `Ана` is read
+/// in the language that names it. A tie still goes to the earlier reader
+/// (English first).
 pub(crate) fn detect(src: &str, toks: &[Tok], readers: &[&Reader]) -> Detected {
     let scores: Vec<usize> = readers.iter().map(|r| score(src, toks, r)).collect();
     let best = scores.iter().copied().max().unwrap_or(0);
-    let index = scores.iter().position(|&s| s == best).unwrap_or(0);
+    let tied: Vec<usize> = (0..readers.len()).filter(|&i| scores[i] == best).collect();
+    let mut order: Vec<(usize, usize)> = if best > 0 && tied.len() > 1 {
+        tied.iter()
+            .map(|&i| (i, names_known(src, toks, readers[i])))
+            .collect()
+    } else {
+        tied.iter().map(|&i| (i, 0)).collect()
+    };
+    // Stable: equal names keep the readers' order.
+    order.sort_by_key(|a| std::cmp::Reverse(a.1));
+    let index = order.first().map_or(0, |o| o.0);
+    let top = order.first().map_or(0, |o| o.1);
     let also = if best == 0 {
         Vec::new()
     } else {
-        (0..readers.len())
-            .filter(|&i| i != index && scores[i] == best)
+        order
+            .iter()
+            .filter(|o| o.0 != index && o.1 == top)
+            .map(|o| o.0)
             .collect()
     };
-    Detected { index, also }
+    Detected {
+        index,
+        also,
+        order: order.into_iter().map(|o| o.0).collect(),
+    }
+}
+
+/// How many of the text's tokens lie in names `r` knows: at each token the
+/// longest such name is taken and passed over. The text's own names are
+/// not counted: variable names (after `.`), the names its variables and
+/// subroutines blocks declare (after `:`) and every later use of those
+/// (`Call Subroutine(Todos)`, `Set Global Variable(Todos, 1)`); nor
+/// anything in quotes. So English text naming a subroutine `Todos` knows
+/// as many names in English as in es-ES, and is read as English.
+fn names_known(src: &str, toks: &[Tok], r: &Reader) -> usize {
+    let text = |t: &Tok| &src[t.lo as usize..t.hi as usize];
+    let own: FxHashMap<&str, ()> = toks
+        .windows(2)
+        .filter(|w| w[0].t == T::Colon && w[1].t == T::Word)
+        .map(|w| (text(&w[1]), ()))
+        .collect();
+    let mut covered = 0;
+    let mut i = 0;
+    while i < toks.len() {
+        let after_name = i > 0 && matches!(toks[i - 1].t, T::Dot | T::Colon);
+        let num = toks[i].t == T::Num;
+        let user = toks[i].t == T::Word && own.contains_key(text(&toks[i]));
+        let hit = (!after_name && !user)
+            .then(|| {
+                keys_at(src, toks, i, r.longest())
+                    .into_iter()
+                    .rev()
+                    .find(|(k, n)| (*n > 1 || !num) && r.knows(k))
+            })
+            .flatten();
+        match hit {
+            Some((_, n)) => {
+                covered += n;
+                i += n;
+            }
+            None => i += 1,
+        }
+    }
+    covered
 }
 
 fn score(src: &str, toks: &[Tok], r: &Reader) -> usize {

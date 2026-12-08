@@ -247,6 +247,23 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("actions.def", include_str!("../../../catalog/actions.def")),
 ];
 
+/// Constants an earlier release knew and the game refuses, with why: a
+/// program using one is told so, rather than that the name is unknown.
+pub const REMOVED_VARIANTS: &[(&str, &str, &str)] = &[(
+    "Statistic",
+    "MeleeFinalBlows",
+    "the game's editor does not offer it and refuses a paste with it \
+     (statistic sitting 2026-12-08)",
+)];
+
+/// Why `Enum::Variant` was removed, if it was ([`REMOVED_VARIANTS`]).
+pub fn removed_variant(en: &str, var: &str) -> Option<&'static str> {
+    REMOVED_VARIANTS
+        .iter()
+        .find(|(e, v, _)| *e == en && *v == var)
+        .map(|r| r.2)
+}
+
 /// The global catalog, parsed on first use.
 pub fn catalog() -> &'static Catalog {
     static CAT: OnceLock<Catalog> = OnceLock::new();

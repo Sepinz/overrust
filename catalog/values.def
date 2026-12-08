@@ -145,8 +145,8 @@ enum Icon {
 }
 
 # "Statistic" constant, used by Player Stat / Player Hero Stat.
-# UNVERIFIED: no public page listing the full option set was found; compiled from memory
-# of the in-game editor. Exact names/casing (esp. the Scoped/Critical entries) need a check.
+# The 33 options of the editor's Stat list (statistic sitting 2026-12-08), with the
+# spellings a Copy Settings writes.
 enum Statistic {
   | AllDamageDealt "All Damage Dealt"
   | BarrierDamageDealt "Barrier Damage Dealt"
@@ -169,9 +169,10 @@ enum Statistic {
   | UltimatesUsed "Ultimates Used"
   | WeaponAccuracy "Weapon Accuracy"
   # Hero statistics: Player Stat refused each of these (sitting 2026-12-06
-  # row 2h, E0495); Player Hero Stat takes them (UNVERIFIED: requested).
+  # row 2h, E0495); Player Hero Stat takes them, and every statistic in this
+  # enum reads in game (statistic sitting 2026-12-08). "Melee Final Blows" is
+  # omitted: the editor does not offer it, and a paste with it is refused.
   | HealingReceived "Healing Received"
-  | MeleeFinalBlows "Melee Final Blows"
   | SelfHealing "Self Healing"
   | ShotsFired "Shots Fired"
   | ShotsHit "Shots Hit"

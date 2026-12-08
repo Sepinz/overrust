@@ -9,6 +9,16 @@ version may change the language.
 
 ### Added
 
+* Language tables for the 14 Workshop text languages besides English,
+  taken from the game (`catalog/locales/<lang>.tsv`, for
+  `--workshop-language`), with every statistic Player Hero Stat takes.
+  ([qualification](docs/qualification/phase2-C-tables.md))
+
+* The language tables are built in: `--workshop-language de-DE` (or any
+  of the 15 codes), and `decompile` reads a copy from any of them
+  without being told which.
+  ([qualification](docs/qualification/phase2-C-reader.md))
+
 * `Option<Player>`: `Some(p)` is the player and `None` is Null, so an
   option costs nothing at run time. An option is not a player until its
   value is taken, with:
@@ -47,6 +57,17 @@ version may change the language.
   ([details](docs/qualification/phase2-B1.md))
 
 ### Fixed
+
+* Workshop text in another language reads back whole: ru-RU and es-ES
+  copies are no longer read as English (their keywords are the English
+  ones), tr-TR `Kahraman` is read as Hero or Hero Of by its argument,
+  and names that start with a number or `<` (tr-TR `<en>Ana<en>`)
+  read. A name nothing tells apart is refused when writing (E0520)
+  rather than written to be misread.
+  ([qualification](docs/qualification/phase2-C-reader.md))
+* `Modify Global Variable` with Min, Max or an array operation is
+  written in every language: the tables now hold its name. `Number(5)`
+  is written `5`, as the game writes it.
 
 * The starting players join as measured in game
   (`evidence/join-tick-2026-12-07`): the host 60 ticks (0.96 s) after the
@@ -162,6 +183,11 @@ version may change the language.
   used. ([details](docs/qualification/phase2-enum-constants.md))
 
 ### Changed
+
+* `Statistic::MeleeFinalBlows` is removed. The game's editor does not
+  offer it in Player Hero Stat, and refuses a paste that uses it
+  (statistic sitting 2026-12-08). A program using it is told so (E0412)
+  instead of compiling to text the game rejects.
 
 * Long rules compile in linear time: a rule of 32,000 `let`s took 6.1 s
   and now takes 0.15 s, and other rules of tens of thousands of

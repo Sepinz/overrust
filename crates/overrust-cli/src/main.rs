@@ -673,7 +673,7 @@ fn migrate(input: &std::path::Path, output: Option<&std::path::Path>, scripts: b
 fn decompile(
     input: &std::path::Path,
     output: Option<&std::path::Path>,
-    languages: &[&overrust_catalog::locale::Lang],
+    languages: &[&'static overrust_catalog::locale::Lang],
 ) -> ExitCode {
     let stdin = input.as_os_str() == "-";
     let text = if stdin {
@@ -689,13 +689,20 @@ fn decompile(
             return ExitCode::from(2);
         }
     };
-    // English is always read; a table of English adds nothing.
-    let readers: Vec<overrust_workshop::Reader> = languages
+    // English is always read; a table of English adds nothing. With no
+    // language named, every built-in language is read.
+    let builtins: Vec<&'static overrust_catalog::locale::Lang>;
+    let languages = if languages.is_empty() {
+        builtins = overrust_catalog::locale::Lang::builtins().iter().collect();
+        &builtins
+    } else {
+        languages
+    };
+    let refs: Vec<&overrust_workshop::Reader> = languages
         .iter()
         .filter(|l| !l.is_english())
-        .map(|l| overrust_workshop::Reader::new((*l).clone()))
+        .map(|l| overrust_workshop::Reader::of(l))
         .collect();
-    let refs: Vec<&overrust_workshop::Reader> = readers.iter().collect();
     let d = overrust_compiler::decompile::decompile_workshop_in(&text, &refs);
     let mut sm = SourceMap::new();
     sm.add(input.to_string_lossy().into_owned(), text);

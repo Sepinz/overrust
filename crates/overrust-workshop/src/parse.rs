@@ -51,18 +51,63 @@ pub fn parse_workshop_in(
         all.extend_from_slice(readers);
     }
     let found = (!readers.is_empty()).then(|| detect(src_trim, &lx.toks, &all));
-    let index = found.as_ref().map_or(0, |d| d.index);
-    let code = match all.get(index) {
+    let code_of = |i: usize| match all.get(i) {
         Some(r) => r.lang().code.clone(),
         None => "en-US".to_string(),
     };
+    let order = found.as_ref().map_or_else(|| vec![0], |d| d.order.clone());
+    // The best is read; where it does not read the text and others were as
+    // good on keywords, the first of them that does. English, read first,
+    // is never replaced: it ranks first only where no language knows more
+    // of the text's names, and English text with a mistake is told of it
+    // in English, not read as another language. Where none reads, the
+    // reading with the fewest errors is reported, English on a tie.
+    let errors = |d: &Diagnostics| {
+        d.list
+            .iter()
+            .filter(|x| x.severity == overrust_syntax::Severity::Error)
+            .count()
+    };
+    let mut read: Option<(usize, Program, Diagnostics)> = None;
+    for &i in &order {
+        let mut d = Diagnostics::new();
+        let prog = read_in(
+            src_trim,
+            base + skip,
+            (i > 0).then(|| all[i]),
+            &code_of(i),
+            &mut d,
+        );
+        let clean = !d.has_errors();
+        let better = match &read {
+            None => true,
+            Some(_) if clean => true,
+            Some((j, _, rd)) => {
+                let (e, f) = (errors(&d), errors(rd));
+                e < f || (e == f && i == 0 && *j != 0)
+            }
+        };
+        if better {
+            read = Some((i, prog, d));
+        }
+        if clean || order.len() == 1 || (i == 0 && better) {
+            break;
+        }
+    }
+    let (index, prog, d) = read.unwrap_or_else(|| {
+        let mut d = Diagnostics::new();
+        let prog = read_in(src_trim, base + skip, None, "en-US", &mut d);
+        (0, prog, d)
+    });
+    let code = code_of(index);
     // English read where a table ties it (a table of English, or one that
     // differs only in names the text does not use) is English: no note.
-    if let Some(d) = &found
-        && d.index > 0
-        && !d.also.is_empty()
+    if let Some(f) = &found
+        && f.index == index
+        && index > 0
+        && !f.also.is_empty()
     {
-        let others: Vec<&str> = d
+        let others: Vec<&str> = f
             .also
             .iter()
             .map(|&i| all[i].lang().code.as_str())
@@ -77,9 +122,21 @@ pub fn parse_workshop_in(
             Span::new(base + skip, base + skip),
         ));
     }
-    let rd = (index > 0).then(|| all[index]);
+    diags.extend(d);
+    (prog, code)
+}
+
+/// Reads `src` (no byte-order mark; its first byte at `base`) in the
+/// language of `rd`, or English.
+fn read_in(
+    src: &str,
+    base: u32,
+    rd: Option<&Reader>,
+    code: &str,
+    diags: &mut Diagnostics,
+) -> Program {
     let mut p = Parser {
-        lx,
+        lx: Lexer::new(src, base),
         rd,
         settings_at: None,
         b: Builder::new(),
@@ -91,6 +148,7 @@ pub fn parse_workshop_in(
         implicit_ends: false,
         errors: 0,
         nest: 0,
+        fits: FxHashMap::default(),
     };
     p.program();
     if rd.is_some()
@@ -110,7 +168,7 @@ pub fn parse_workshop_in(
     prog.player_names = p.players.into_slots();
     prog.subroutine_names = p.subs.into_slots();
     prog.omit_trailing_end = p.implicit_ends;
-    (prog, code)
+    prog
 }
 
 // ------------------------------------------------------------------- lexer
@@ -371,7 +429,7 @@ impl NameSet {
 // ------------------------------------------------------------------ parser
 
 /// Variable or subroutine names by slot.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Names {
     by_name: FxHashMap<String, u16>,
     slots: Vec<Option<String>>,
@@ -461,6 +519,10 @@ struct Parser<'a, 'd> {
     errors: u32,
     /// Calls being read inside one another (bounds recursion).
     nest: u32,
+    /// Which of the elements a shared name stands for fit where it is
+    /// written ([`Self::fitting`]), by class (0 actions, 1 values), first
+    /// token and name length.
+    fits: FxHashMap<(u8, usize, usize), Vec<usize>>,
 }
 
 /// An error already reported; the caller skips to a recovery point.
@@ -614,6 +676,157 @@ impl<'a, 'd> Parser<'a, 'd> {
         }
         self.lx.pos = at + n;
         Ok((ids[0], sp))
+    }
+
+    /// Of the elements `ids` that the `n`-token name here stands for, the
+    /// ones its arguments fit (Turkish `Kahraman` is both Hero and Hero
+    /// Of): each is read from here by `call`, with its diagnostics set
+    /// aside and everything it read undone, and kept if it reads with no
+    /// error, those whose arguments are of the right kinds (`call` says)
+    /// first. Where several fit, those taking exactly the arguments written
+    /// are kept, for [`Self::take`] to report if more than one. Where none
+    /// fits, the first is returned.
+    fn fitting<I: Copy>(
+        &mut self,
+        class: u8,
+        n: usize,
+        ids: &[I],
+        params: impl Fn(&Self, I) -> usize,
+        call: impl Fn(&mut Self, I, Span) -> R<bool>,
+    ) -> Vec<I> {
+        if ids.len() < 2 {
+            return ids.to_vec();
+        }
+        let at = self.lx.pos;
+        // What fits depends on the text alone: worked out once for each
+        // place, however many times an outer name's candidates read it.
+        if let Some(fit) = self.fits.get(&(class, at, n)) {
+            return fit.iter().map(|&i| ids[i]).collect();
+        }
+        let (first, last) = (self.lx.toks[at], self.lx.toks[at + n - 1]);
+        let sp = Span::new(self.span(first).lo, self.span(last).hi);
+        // Those that read, and of them those whose arguments are of the
+        // kinds their parameters take; the game itself does not check
+        // kinds, so where none is of the right kinds, any that reads.
+        let (mut read, mut fit) = (Vec::new(), Vec::new());
+        for (i, &id) in ids.iter().enumerate() {
+            let mark = self.b.mark();
+            let names = (
+                self.globals.clone(),
+                self.players.clone(),
+                self.subs.clone(),
+            );
+            let kept = (self.errors, self.nest, self.implicit_ends, self.settings_at);
+            let diags = std::mem::replace(&mut *self.diags, Diagnostics::new());
+            // Counted afresh, so that past the cap on errors reported an
+            // error in a candidate is still seen.
+            self.errors = 0;
+            self.lx.pos = at + n;
+            let r = call(self, id, sp);
+            let clean = !self.diags.has_errors();
+            *self.diags = diags;
+            self.b.undo(mark);
+            (self.globals, self.players, self.subs) = names;
+            (self.errors, self.nest, self.implicit_ends, self.settings_at) = kept;
+            self.lx.pos = at;
+            match r {
+                Ok(true) if clean => fit.push(i),
+                Ok(_) if clean => read.push(i),
+                _ => {}
+            }
+        }
+        if fit.is_empty() {
+            fit = read;
+        }
+        if fit.len() > 1 {
+            let written = self.args_written(at + n);
+            let exact: Vec<usize> = fit
+                .iter()
+                .copied()
+                .filter(|&i| params(self, ids[i]) == written)
+                .collect();
+            if !exact.is_empty() {
+                fit = exact;
+            }
+        }
+        // None reads: the first is read for real, so that what is wrong
+        // in its arguments is what is reported.
+        if fit.is_empty() {
+            fit.push(0);
+        }
+        self.fits.insert((class, at, n), fit.clone());
+        fit.iter().map(|&i| ids[i]).collect()
+    }
+
+    /// Whether each argument is of the kind its parameter takes, where both
+    /// kinds are known and one is a constant's (a hero, a team, a map, ...):
+    /// read alone, `Hero Of(Ana)` would take the hero for a player. Only
+    /// used to tell apart elements sharing a name ([`Self::fitting`]).
+    fn kinds_fit(&self, params: &[Param], args: &[ExprId]) -> bool {
+        let constant = |b: BaseTy| {
+            matches!(
+                b,
+                BaseTy::Hero
+                    | BaseTy::Team
+                    | BaseTy::Map
+                    | BaseTy::GameMode
+                    | BaseTy::Color
+                    | BaseTy::Button
+                    | BaseTy::Literal(_)
+            )
+        };
+        for (p, a) in params.iter().zip(args) {
+            // A constant's slot (Hero's hero) takes nothing but one of its
+            // constants: the editor offers no other.
+            if let BaseTy::Literal(e) = p.ty.base
+                && !matches!(self.b.get(*a), Expr::Literal(x, _) if *x == e)
+            {
+                return false;
+            }
+            let got = match self.b.get(*a) {
+                Expr::Value(v, _) => self.cat.value(*v).ret,
+                Expr::Literal(e, _) => Ty::of(BaseTy::Literal(*e)),
+                Expr::Num(_) => Ty::NUMBER,
+                _ => continue,
+            };
+            let want = p.ty;
+            let known = |t: Ty| !matches!(t.base, BaseTy::Any | BaseTy::Var | BaseTy::Void);
+            if known(got)
+                && known(want)
+                && (constant(got.base) || constant(want.base))
+                && (got.base != want.base || got.depth != want.depth)
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// How many arguments the call whose `(` may be at token `at` writes.
+    fn args_written(&self, at: usize) -> usize {
+        let toks = &self.lx.toks;
+        if toks.get(at).is_none_or(|t| t.t != T::LParen) {
+            return 0;
+        }
+        if toks.get(at + 1).is_some_and(|t| t.t == T::RParen) {
+            return 0;
+        }
+        let (mut depth, mut count) = (0u32, 1);
+        for t in &toks[at..] {
+            match t.t {
+                T::LParen | T::LBracket | T::LBrace => depth += 1,
+                T::RParen | T::RBracket | T::RBrace => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                T::Comma if depth == 1 => count += 1,
+                T::Eof => break,
+                _ => {}
+            }
+        }
+        count
     }
 
     /// Whether a name `look` knows starts here, spans `n` tokens or more,
@@ -1256,10 +1469,26 @@ impl<'a, 'd> Parser<'a, 'd> {
         let save = self.lx.pos;
         if let Some(rd) = self.rd {
             let cat = self.cat;
-            if let Some((id, sp)) = self.find(|k| rd.action(k), |i| cat.action(i).wname)?
-                && matches!(self.peek(), T::LParen | T::Semi)
-            {
-                return self.action_call(id, sp);
+            if let Some((n, ids)) = self.longest(|k| rd.action(k)) {
+                let ids = self.fitting(
+                    0,
+                    n,
+                    ids,
+                    |p, id| p.cat.action(id).params.len(),
+                    |p, id, sp| match p.peek() {
+                        T::LParen | T::Semi => match p.action_call(id, sp)? {
+                            Stmt::Action { args, .. } => {
+                                Ok(p.kinds_fit(&p.cat.action(id).params, &args))
+                            }
+                            _ => Ok(true),
+                        },
+                        _ => Err(Fail),
+                    },
+                );
+                let (id, sp) = self.take(n, &ids, |i| cat.action(i).wname)?;
+                if matches!(self.peek(), T::LParen | T::Semi) {
+                    return self.action_call(id, sp);
+                }
             }
             self.lx.pos = save;
             return self.assignment();
@@ -1513,6 +1742,16 @@ impl<'a, 'd> Parser<'a, 'd> {
         let global = self
             .kw_at(Kw::GlobalPrefix, 0)
             .filter(|&n| self.peek_at(n).t == T::Dot);
+        // Another language's names may start with a number or a symbol:
+        // tr-TR writes `1. Kabiliyeti Kullanıyor` and `<en>Ana<en>`.
+        if let Some(rd) = self.rd
+            && !matches!(t.t, T::Word | T::LParen)
+            && keys_at(self.lx.src, &self.lx.toks, self.lx.pos, rd.longest())
+                .iter()
+                .any(|(k, n)| (*n > 1 || t.t != T::Num) && rd.knows(k))
+        {
+            return self.named_in(rd, ty, depth);
+        }
         match t.t {
             T::Num => {
                 let n = self.number()?;
@@ -1794,7 +2033,23 @@ impl<'a, 'd> Parser<'a, 'd> {
         };
         let Some(i) = kind else {
             let ids = self.longest(|k| rd.value(k)).map_or(&[][..], |f| f.1);
-            let (id, sp) = self.take(n, ids, |i| cat.value(i).wname)?;
+            let ids = self.fitting(
+                1,
+                n,
+                ids,
+                |p, id| p.cat.value(id).params.len(),
+                |p, id, sp| {
+                    let e = p.value_call(id, sp, depth)?;
+                    match p.b.get(e) {
+                        Expr::Value(_, args) => {
+                            let args = args.clone();
+                            Ok(p.kinds_fit(&p.cat.value(id).params, &args))
+                        }
+                        _ => Ok(true),
+                    }
+                },
+            );
+            let (id, sp) = self.take(n, &ids, |i| cat.value(i).wname)?;
             return self.value_call(id, sp, depth);
         };
         {

@@ -56,6 +56,26 @@ const NUMBER: &str = "12345.678";
 /// Evidence the aligner keeps that a table does not need.
 const IGNORED: &[&str] = &["k:syntax:", "k:comment:"];
 
+/// The game's 14 other text languages, as taken from the game
+/// (`catalog/locales/`: sitting 2026-12-05 and the statistic sitting of
+/// 2026-12-08).
+pub const TABLES: [(&str, &str); 14] = [
+    ("de-DE", include_str!("../../../catalog/locales/de-DE.tsv")),
+    ("es-ES", include_str!("../../../catalog/locales/es-ES.tsv")),
+    ("es-MX", include_str!("../../../catalog/locales/es-MX.tsv")),
+    ("fr-FR", include_str!("../../../catalog/locales/fr-FR.tsv")),
+    ("it-IT", include_str!("../../../catalog/locales/it-IT.tsv")),
+    ("ja-JP", include_str!("../../../catalog/locales/ja-JP.tsv")),
+    ("ko-KR", include_str!("../../../catalog/locales/ko-KR.tsv")),
+    ("pl-PL", include_str!("../../../catalog/locales/pl-PL.tsv")),
+    ("pt-BR", include_str!("../../../catalog/locales/pt-BR.tsv")),
+    ("ru-RU", include_str!("../../../catalog/locales/ru-RU.tsv")),
+    ("th-TH", include_str!("../../../catalog/locales/th-TH.tsv")),
+    ("tr-TR", include_str!("../../../catalog/locales/tr-TR.tsv")),
+    ("zh-CN", include_str!("../../../catalog/locales/zh-CN.tsv")),
+    ("zh-TW", include_str!("../../../catalog/locales/zh-TW.tsv")),
+];
+
 /// What an aligned value or action is when the game wrote it as an
 /// operator: the language's name for it is not known.
 const INFIX: &str = "infix: ";
@@ -94,12 +114,27 @@ impl Lang {
         }
     }
 
-    /// A built-in language by its code.
+    /// A built-in language by its code: English, or one of [`TABLES`]
+    /// (case aside: `de-de` is `de-DE`).
     pub fn builtin(code: &str) -> Option<Lang> {
-        match code {
-            "en-US" | "en" => Some(Lang::english()),
-            _ => None,
+        if code.eq_ignore_ascii_case("en-US") || code.eq_ignore_ascii_case("en") {
+            return Some(Lang::english());
         }
+        let (code, text) = TABLES.iter().find(|t| t.0.eq_ignore_ascii_case(code))?;
+        // The tables are checked whole by the tests (`locale_tables.rs`).
+        Lang::from_table(code, text).ok()
+    }
+
+    /// Every built-in language but English, prepared once, in [`TABLES`]
+    /// order.
+    pub fn builtins() -> &'static [Lang] {
+        static ALL: std::sync::OnceLock<Vec<Lang>> = std::sync::OnceLock::new();
+        ALL.get_or_init(|| {
+            TABLES
+                .iter()
+                .filter_map(|(code, _)| Lang::builtin(code))
+                .collect()
+        })
     }
 
     /// Reads a table (`key<TAB>text` lines; `#` starts a comment line).

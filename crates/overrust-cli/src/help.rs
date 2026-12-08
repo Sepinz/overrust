@@ -64,7 +64,9 @@ const BUILD_OPTIONS: &str = "    --no-opt              Disable optimisations
     --verbose-syntax      Emit function-call syntax instead of infix
     --workshop-language <L>
                           Write the Workshop text in a game text language:
-                          en-US (default) or a language table (.tsv)
+                          en-US (default), de-DE, es-ES, es-MX, fr-FR,
+                          it-IT, ja-JP, ko-KR, pl-PL, pt-BR, ru-RU, th-TH,
+                          tr-TR, zh-CN, zh-TW, or a language table (.tsv)
     --translation <FILE>  Write `tr!` texts (and OverPy's translated
                           strings) with a gettext table (.po)
     --portable            Output other Workshop tools also read (every
@@ -345,10 +347,11 @@ reads standard input.
 OPTIONS:
     -o, --output <FILE>   Write the source to FILE (default: stdout)
     --workshop-language <L>
-                          The text may also be written in this game text
-                          language (a language table, .tsv); repeat for
-                          several. English is always read, and the
-                          language is told from the text's keywords
+                          Read only English and this game text language
+                          (a code, as for compile, or a language table,
+                          .tsv); repeat for several. Without it, every
+                          built-in language is read. The language is told
+                          from the text's keywords and names
 ";
 
 const MIGRATE: &str = "\

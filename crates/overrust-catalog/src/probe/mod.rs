@@ -158,8 +158,32 @@ fn action_lines(f: &Func, lit: Option<(usize, &str)>) -> Vec<String> {
     }
 }
 
+/// Keys whose rule name the game refuses, and the name the probe writes
+/// instead. The game's text filter refuses a rule name that holds a word
+/// it filters: `c:Statistic:ShotsHit` holds "sHit" (statistic sitting
+/// 2026-12-08: "Invalid comment after 'rule('"; a HUD string showed
+/// "SHOT****"). The aligner maps each name back to its key.
+pub const RULE_NAMES: &[(&str, &str)] = &[("c:Statistic:ShotsHit", "c:Statistic:ShotsThatHit")];
+
+/// The rule name the probe writes for `key`.
+pub fn rule_name(key: &str) -> &str {
+    RULE_NAMES
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map_or(key, |(_, n)| n)
+}
+
+/// The key of the rule the probe names `name`: the inverse of [`rule_name`].
+pub fn rule_key(name: &str) -> &str {
+    RULE_NAMES
+        .iter()
+        .find(|(_, n)| *n == name)
+        .map_or(name, |(k, _)| k)
+}
+
 /// A rule with one event and its actions, as the game writes it.
 fn rule(out: &mut String, name: &str, event: &[&str], conditions: &[String], actions: &[String]) {
+    let name = rule_name(name);
     let _ = writeln!(out, "rule(\"{name}\")\n{{\n\tevent\n\t{{");
     for e in event {
         let _ = writeln!(out, "\t\t{e};");

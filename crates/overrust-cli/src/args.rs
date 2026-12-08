@@ -722,7 +722,9 @@ fn workshop_language(v: &str) -> Result<&'static overrust_catalog::locale::Lang,
         }
         None => {
             return Err(format!(
-                "`--workshop-language` takes en-US or a table file (.tsv), not `{v}`; the other languages wait for the in-game locale sitting"
+                "`--workshop-language` takes a language code (en-US, de-DE, es-ES, es-MX, fr-FR, \
+                 it-IT, ja-JP, ko-KR, pl-PL, pt-BR, ru-RU, th-TH, tr-TR, zh-CN, zh-TW) or a \
+                 table file (.tsv), not `{v}`"
             ));
         }
     };

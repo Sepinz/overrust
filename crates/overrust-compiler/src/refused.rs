@@ -11,7 +11,6 @@ use overrust_workshop::ir::Expr;
 /// 2026-12-06, row 2h), and Player Hero Stat reads them.
 pub const HERO_STATISTICS: &[&str] = &[
     "Healing Received",
-    "Melee Final Blows",
     "Self Healing",
     "Shots Fired",
     "Shots Hit",

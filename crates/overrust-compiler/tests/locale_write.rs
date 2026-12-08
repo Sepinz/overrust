@@ -1,5 +1,5 @@
 //! Writing Workshop text in another text language (Phase II C2,
-//! `--workshop-language`). The real tables wait for the in-game sitting;
+//! `--workshop-language`). The real tables are checked in `locale_tables.rs`;
 //! these tests use English and a made-up language in which every name is
 //! written `«English»`, so a name that does not go through the table shows.
 
