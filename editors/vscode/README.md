@@ -17,7 +17,22 @@ for the Overwatch Workshop.
   typing arguments.
 * **Formatting** (on save by default) and an **outline** of each file.
 * **Element hints:** each line shows the Workshop elements it costs at its
-  end, and what it costs unoptimised when optimisation changed it.
+  end, and what it costs unoptimised when optimisation changed it. **Type
+  hints** show what a `let` without a type was inferred to be, and
+  **parameter hints** name the parameter each argument of a call goes to
+  (VS Code's `editor.inlayHints.enabled` controls them).
+* **Semantic highlighting** tells a function from a variable, a
+  parameter, an enum variant or an event, and the game's own names from
+  the program's.
+* **Folding** of blocks, items and runs of comments; **workspace symbols**
+  (`Ctrl+T`) over the open programs and the `.ovr` files of the folder;
+  **call hierarchy** (callers and callees of a function or rule).
+* **Run test:** a lens above each `#[test]` function runs `overrust test`
+  for it and shows the report in the *OverRust* output. (VS Code's Test
+  Explorer is not wired up yet.)
+* **Quick fixes** come from the compiler: a missing `;`, `=` in a
+  condition, and the nearest name for a misspelt one (see
+  [diagnostics](../../docs/diagnostics.md#fixes)).
 * **Commands:** *Compile and Copy Workshop Code* (`Ctrl+Shift+B`, or the
   button in the editor title) puts the compiled program on the clipboard,
   ready for *Paste Rule Set* in the game. *Show Cost Profile*,
@@ -63,7 +78,7 @@ bundled, as the release workflow does.
 | `overrust.goal` | `balanced` | `--goal` for *Compile and Copy*. |
 | `overrust.overpy` | `true` | Check OverPy (`.opy`) files too (restart the extension after changing it). |
 | `overrust.simulateSeconds` | `10` | Game seconds *Simulate* and *Cost Profile* run. |
-| `overrust.elementHints` | `true` | Show each line's elements at its end. |
+| `overrust.elementHints` | `true` | Show each line's elements at its end (type and parameter hints are not affected). |
 | `overrust.trace.server` | `off` | Log protocol messages to the *OverRust* output. |
 
 ## Tests

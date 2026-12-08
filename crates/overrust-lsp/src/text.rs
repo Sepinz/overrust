@@ -148,8 +148,65 @@ fn percent_decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// The line starts of a text, to turn many byte offsets into positions
+/// without scanning from the top each time.
+pub struct LineIndex<'a> {
+    text: &'a str,
+    starts: Vec<usize>,
+    enc: Encoding,
+}
+
+impl<'a> LineIndex<'a> {
+    pub fn new(text: &'a str, enc: Encoding) -> LineIndex<'a> {
+        let b = text.as_bytes();
+        let mut starts = vec![0];
+        for (i, &c) in b.iter().enumerate() {
+            if c == b'\n' || (c == b'\r' && b.get(i + 1) != Some(&b'\n')) {
+                starts.push(i + 1);
+            }
+        }
+        LineIndex { text, starts, enc }
+    }
+
+    /// (line, column) of a byte offset, as [`position`] gives it.
+    pub fn position(&self, off: usize) -> (u32, u32) {
+        let mut off = off.min(self.text.len());
+        while !self.text.is_char_boundary(off) {
+            off -= 1;
+        }
+        let line = self.starts.partition_point(|&s| s <= off) - 1;
+        let start = self.starts[line];
+        let col = match self.enc {
+            Encoding::Utf8 => (off - start) as u32,
+            Encoding::Utf16 => self.text[start..off].encode_utf16().count() as u32,
+        };
+        (line as u32, col)
+    }
+
+    /// The protocol range of the bytes `lo..hi`.
+    pub fn range(&self, lo: usize, hi: usize) -> crate::json::Json {
+        use crate::json::obj;
+        let pos = |o: usize| {
+            let (l, c) = self.position(o);
+            obj([("line", l.into()), ("character", c.into())])
+        };
+        obj([("start", pos(lo)), ("end", pos(hi))])
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_line_index_agrees_with_position() {
+        let t = "ab\r\nc\u{e9}d\rx\n\n\u{1f600}y";
+        for enc in [Encoding::Utf8, Encoding::Utf16] {
+            let li = LineIndex::new(t, enc);
+            for off in 0..=t.len() {
+                assert_eq!(li.position(off), position(t, off, enc), "{off}");
+            }
+        }
+    }
+
     use super::*;
 
     #[test]

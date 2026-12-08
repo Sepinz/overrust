@@ -6,6 +6,7 @@ mod cost_load;
 mod debugging;
 mod explain;
 mod explain_code;
+mod fixwrite;
 mod help;
 mod json;
 mod mcp;
@@ -27,7 +28,7 @@ use std::time::{Duration, Instant};
 
 fn main() -> ExitCode {
     // `overrust fmt - | head` closes standard output early: `print!` then
-    // panics, which with `panic = "abort"` would abort the process. Stop
+    // panics (the build unwinds, for the language server's sake). Stop
     // quietly instead, as an output error (exit code 2).
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -98,12 +99,7 @@ fn real_main() -> ExitCode {
         Ok(Parsed::Mcp) => mcp::serve(),
         Ok(Parsed::Pkg(cmd, flags)) => pkgcmd::run(&cmd, flags),
         Ok(Parsed::Lsp) => {
-            let stdin = std::io::stdin();
-            match overrust_lsp::run_with(
-                stdin.lock(),
-                std::io::stdout(),
-                Some(project::editor_packages()),
-            ) {
+            match overrust_lsp::run_stdio(std::io::stdout(), Some(project::editor_packages())) {
                 // The protocol's exit code: 0 only after `shutdown`.
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::FAILURE,
@@ -216,6 +212,59 @@ fn compile_file(
     Ok((c, sm))
 }
 
+/// How many times `--fix` compiles again after writing fixes: a fix can
+/// uncover the next problem (a missing `;` hides what follows it).
+const FIX_ROUNDS: usize = 4;
+
+/// `--fix`: compiles, writes the fixes the diagnostics carry to the files
+/// of the program's own folder, and compiles again until nothing more is
+/// fixed. Returns the last compilation, whose diagnostics are what is left.
+fn fix_and_compile(args: &Args, opts: Options) -> Result<(Compilation, SourceMap), String> {
+    if args.input.as_os_str() == "-" {
+        return Err("`--fix` needs a file, not standard input".into());
+    }
+    for _ in 0..FIX_ROUNDS {
+        let (c, sm) = compile_file(&args.input, opts, args.flags)?;
+        let fixed = overrust_syntax::fix::apply(&sm, &c.diags.list, args.fix_guesses);
+        let home = std::fs::canonicalize(&args.input).ok().map(|p| {
+            if p.is_dir() {
+                p
+            } else {
+                p.parent().map(std::path::Path::to_path_buf).unwrap_or(p)
+            }
+        });
+        // Every file's fixed text is known; only now is anything written.
+        let own: Vec<_> = fixed
+            .iter()
+            .filter(|f| {
+                // Dependencies and the standard library are not this
+                // program's to change.
+                std::fs::canonicalize(&f.file)
+                    .ok()
+                    .zip(home.as_ref())
+                    .is_some_and(|(p, h)| p.starts_with(h))
+            })
+            .collect();
+        let list: Vec<_> = own
+            .iter()
+            .map(|f| fixwrite::Replacement {
+                path: std::path::Path::new(&f.file),
+                text: &f.text,
+            })
+            .collect();
+        fixwrite::write_all(&list)?;
+        let mut wrote = 0;
+        for f in &own {
+            eprintln!("fixed {} problem{} in {}", f.edits, plural(f.edits), f.file);
+            wrote += f.edits;
+        }
+        if wrote == 0 {
+            return Ok((c, sm));
+        }
+    }
+    compile_file(&args.input, opts, args.flags)
+}
+
 /// Compiles an OverPy program, running its scripts and its post-compile
 /// hook as `--allow-scripts` and `--allow-hooks` allow.
 fn compile_overpy(
@@ -321,7 +370,12 @@ fn run(args: &Args) -> ExitCode {
             }
         }
     }
-    let (c, sm) = match compile_file(&args.input, opts, args.flags) {
+    let compiled = if args.fix {
+        fix_and_compile(args, opts)
+    } else {
+        compile_file(&args.input, opts, args.flags)
+    };
+    let (c, sm) = match compiled {
         Ok(r) => r,
         Err(e) => {
             eprintln!("error: {e}");

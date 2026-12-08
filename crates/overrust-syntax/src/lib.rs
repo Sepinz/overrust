@@ -3,6 +3,7 @@
 pub mod ast;
 pub mod diag;
 pub mod doc;
+pub mod fix;
 pub mod format;
 pub mod intern;
 pub mod lexer;

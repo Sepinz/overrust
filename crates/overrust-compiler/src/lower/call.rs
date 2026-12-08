@@ -329,7 +329,7 @@ impl<'a> Lowerer<'a> {
             .err("E0443", format!("cannot find function `{n}`"), span)
             .with_label("not found");
         if let Some(s) = s.or(wn.map(str::to_string)) {
-            d.help.push(format!("did you mean `{s}`?"));
+            d.did_you_mean(&s);
         }
     }
 

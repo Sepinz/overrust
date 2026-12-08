@@ -5,7 +5,7 @@
 //! compiler never disagree about a name.
 
 use crate::json::{Json, obj};
-use crate::server::{Project, Server, name_of_uri};
+use crate::server::{Costs, Project, Server, name_of_uri};
 use overrust_catalog::catalog;
 use overrust_compiler::index::{Ref, RefKind, catalog_detail};
 use overrust_syntax::ast::ItemKind;
@@ -13,6 +13,7 @@ use overrust_syntax::{FileId, Span};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
+use std::rc::Rc;
 
 /// Keywords offered by completion.
 const KEYWORDS: &[&str] = &[
@@ -42,14 +43,14 @@ const CI_CONSTANT: u32 = 21;
 const CI_EVENT: u32 = 23;
 
 /// A document position resolved against its project.
-struct At {
-    project: Project,
-    file: FileId,
+pub(crate) struct At {
+    pub(crate) project: Rc<Project>,
+    pub(crate) file: FileId,
     /// Global offset (the compiler's coordinates).
-    pos: u32,
-    text: String,
+    pub(crate) pos: u32,
+    pub(crate) text: String,
     /// Byte offset in `text`.
-    off: usize,
+    pub(crate) off: usize,
 }
 
 /// Answers a request, or `None` for a method this server does not know.
@@ -70,27 +71,56 @@ pub fn request<W: Write>(s: &Server<W>, method: &str, p: &Json) -> Option<Result
         "textDocument/documentSymbol" => symbols(s, p),
         "textDocument/codeAction" => code_actions(s, p),
         "textDocument/inlayHint" => inlay_hints(s, p),
+        "textDocument/semanticTokens/full" => crate::semantic::tokens(s, p),
+        "textDocument/foldingRange" => crate::outline::folding(s, p),
+        "textDocument/codeLens" => crate::outline::lenses(s, p),
+        "workspace/symbol" => crate::outline::workspace_symbols(s, p),
+        "textDocument/prepareCallHierarchy" => crate::calls::prepare(s, p),
+        "callHierarchy/incomingCalls" => crate::calls::incoming(s, p),
+        "callHierarchy/outgoingCalls" => crate::calls::outgoing(s, p),
         _ => return None,
     }))
 }
 
-/// Each line's element cost, at the end of the line: `12 elements`, and
-/// what it costs unoptimised when that differs (`explain` in the editor).
-/// A line inlined into several calls shows all its copies.
+/// Hints for a range: the inferred type of each `let`, the parameter name
+/// of each argument, and each line's element cost at the end of the line.
 fn inlay_hints<W: Write>(s: &Server<W>, p: &Json) -> Json {
     let name = name_of_uri(p.at(&["textDocument", "uri"]).as_str().unwrap_or(""));
-    let (Some(costs), Some(text)) = (s.costs(&name), s.text_of(&name)) else {
+    let Some(text) = s.text_of(&name) else {
         return Json::Arr(Vec::new());
     };
     let range = p.get("range");
     let first = range.at(&["start", "line"]).as_f64().unwrap_or(0.0) as u32;
     let last = range.at(&["end", "line"]).as_f64().unwrap_or(f64::MAX) as u32;
+    let lines = crate::text::LineIndex::new(&text, s.enc);
+    let mut out = Vec::new();
+    if let Some(pr) = s.project(&name)
+        && let Some(file) = pr.file(&name)
+    {
+        out = crate::hints::semantic_hints(&pr, file, &lines, (first, last));
+    }
+    if let Some(costs) = s.costs(&name) {
+        out.extend(cost_hints(s, &name, &text, &costs, (first, last)));
+    }
+    Json::Arr(out)
+}
+
+/// Each line's element cost, at the end of the line: `12 elements`, and
+/// what it costs unoptimised when that differs (`explain` in the editor).
+/// A line inlined into several calls shows all its copies.
+fn cost_hints<W: Write>(
+    s: &Server<W>,
+    name: &str,
+    text: &str,
+    costs: &Costs,
+    (first, last): (u32, u32),
+) -> Vec<Json> {
     let mut out = Vec::new();
     let mut lo = 0;
     for (i, line) in text.split('\n').enumerate() {
         let hi = lo + line.trim_end_matches('\r').len();
         let n = i as u32;
-        let key = (name.clone(), n + 1);
+        let key = (name.to_string(), n + 1);
         let after = costs.optimised.get(&key).copied();
         let before = costs.plain.get(&key).copied();
         if (first..=last).contains(&n) && (after.is_some() || before.is_some()) {
@@ -102,7 +132,7 @@ fn inlay_hints<W: Write>(s: &Server<W>, p: &Json) -> Json {
                 _ => format!("{after} {unit}"),
             };
             out.push(obj([
-                ("position", s.range_in(&text, hi, hi).get("start").clone()),
+                ("position", s.range_in(text, hi, hi).get("start").clone()),
                 ("label", label.into()),
                 ("paddingLeft", true.into()),
                 (
@@ -115,7 +145,11 @@ fn inlay_hints<W: Write>(s: &Server<W>, p: &Json) -> Json {
         }
         lo += line.len() + 1;
     }
-    Json::Arr(out)
+    out
+}
+
+pub(crate) fn locate_in<W: Write>(s: &Server<W>, p: &Json) -> Option<At> {
+    locate(s, p)
 }
 
 fn locate<W: Write>(s: &Server<W>, p: &Json) -> Option<At> {
@@ -760,6 +794,47 @@ pub fn suggestion(message: &str) -> Option<&str> {
     (!s.starts_with('.')).then_some(s)
 }
 
+/// A quick fix from a fix the compiler attached to a diagnostic (its
+/// edits are in the diagnostic's `data`). Only a certain first fix is
+/// preferred: a guess is offered, not pushed.
+fn fix_action(fix: &Json, diag: &Json, first: bool) -> Option<Json> {
+    let title = fix.get("title").as_str()?;
+    let mut changes: Vec<(String, Vec<Json>)> = Vec::new();
+    for e in fix.get("edits").as_arr() {
+        let uri = e.get("uri").as_str()?.to_string();
+        let edit = obj([
+            ("range", e.get("range").clone()),
+            ("newText", e.get("newText").clone()),
+        ]);
+        match changes.iter_mut().find(|c| c.0 == uri) {
+            Some(c) => c.1.push(edit),
+            None => changes.push((uri, vec![edit])),
+        }
+    }
+    if changes.is_empty() {
+        return None;
+    }
+    let certain = fix.get("certain").as_bool().unwrap_or(false);
+    Some(obj([
+        ("title", title.into()),
+        ("kind", "quickfix".into()),
+        ("diagnostics", Json::Arr(vec![diag.clone()])),
+        ("isPreferred", (certain && first).into()),
+        (
+            "edit",
+            obj([(
+                "changes",
+                Json::Obj(
+                    changes
+                        .into_iter()
+                        .map(|(u, e)| (u, Json::Arr(e)))
+                        .collect(),
+                ),
+            )]),
+        ),
+    ]))
+}
+
 fn code_actions<W: Write>(s: &Server<W>, p: &Json) -> Json {
     let uri = p
         .at(&["textDocument", "uri"])
@@ -772,6 +847,16 @@ fn code_actions<W: Write>(s: &Server<W>, p: &Json) -> Json {
     let mut out = Vec::new();
     for d in p.at(&["context", "diagnostics"]).as_arr() {
         if d.get("source").as_str() != Some("overrust") {
+            continue;
+        }
+        // The compiler's own fixes, which came with the diagnostic.
+        let fixes = d.at(&["data", "fixes"]).as_arr();
+        if !fixes.is_empty() {
+            for (i, f) in fixes.iter().enumerate() {
+                if let Some(a) = fix_action(f, d, i == 0) {
+                    out.push(a);
+                }
+            }
             continue;
         }
         let Some(fix) = d.get("message").as_str().and_then(suggestion) else {

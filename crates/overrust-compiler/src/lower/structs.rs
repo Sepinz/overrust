@@ -1064,7 +1064,7 @@ impl<'a> Lowerer<'a> {
                 field.span,
             );
             if let Some(sug) = sug {
-                d.help.push(format!("did you mean `{sug}`?"));
+                d.did_you_mean(&sug);
             }
             return None;
         };

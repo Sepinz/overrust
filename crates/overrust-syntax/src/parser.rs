@@ -179,14 +179,44 @@ impl<'a> Parser<'a> {
         } else {
             self.span()
         };
-        self.error(
-            Diagnostic::error(
-                "E0100",
-                format!("expected {}, found {}", k.describe(), found.describe()),
-                sp,
-            )
-            .with_label(format!("expected {}", k.describe())),
-        );
+        let mut d = Diagnostic::error(
+            "E0100",
+            format!("expected {}, found {}", k.describe(), found.describe()),
+            sp,
+        )
+        .with_label(format!("expected {}", k.describe()));
+        if k == Tok::Semi {
+            // Certain only when what follows plainly begins something new: a
+            // statement keyword, `}` or the end, or on a line of its own a
+            // name or a literal. `let a = 1 2;` is missing an operator as
+            // likely as a `;`, and a line that starts with `else`, `,` or
+            // `=>` continues the statement before it.
+            let next = self.span();
+            let new_line = self
+                .src
+                .get((sp.hi - self.base) as usize..(next.lo - self.base) as usize)
+                .is_some_and(|gap| gap.contains(['\n', '\r']));
+            let starts = matches!(
+                found,
+                Tok::Eof
+                    | Tok::RBrace
+                    | Tok::KwLet
+                    | Tok::KwIf
+                    | Tok::KwWhile
+                    | Tok::KwFor
+                    | Tok::KwLoop
+                    | Tok::KwBreak
+                    | Tok::KwContinue
+                    | Tok::KwReturn
+                    | Tok::KwMatch
+            );
+            let operand = matches!(
+                found,
+                Tok::Ident | Tok::Num | Tok::Str | Tok::KwTrue | Tok::KwFalse | Tok::KwNull
+            );
+            d = d.with_fix("Add `;`", sp, ";", starts || (new_line && operand));
+        }
+        self.error(d);
         false
     }
 
@@ -1289,7 +1319,8 @@ impl<'a> Parser<'a> {
                 self.diags.push(
                     Diagnostic::error("E0100", "`=` in a condition", op_span)
                         .with_label("`=` assigns")
-                        .with_help("to compare, write `==`"),
+                        .with_help("to compare, write `==`")
+                        .with_fix("Compare with `==`", op_span, "==", true),
                 );
             }
             let rhs = self.parse_expr_bp(rbp);
@@ -1877,5 +1908,37 @@ mod tests {
     fn doc_comments_attach() {
         let (ast, _, _) = parse("/// Hello\n/// world\nrule \"x\" {}");
         assert_eq!(ast.items[0].doc.as_deref(), Some("Hello\nworld"));
+    }
+
+    /// The first fix of the first E0100 in `src`, and whether it is certain.
+    fn semicolon_fix(src: &str) -> Option<bool> {
+        let (_, _, d) = parse(src);
+        let e = d.list.iter().find(|d| d.code == "E0100")?;
+        Some(e.fixes.first()?.certain)
+    }
+
+    #[test]
+    fn a_missing_semicolon_is_certain_only_where_something_new_begins() {
+        let rule = |body: &str| format!("rule \"R\" {{\n{body}\n}}\n");
+        // The next statement is on its own line.
+        assert_eq!(
+            semicolon_fix(&rule("    wait(1)\n    wait(2);")),
+            Some(true)
+        );
+        // The next token is a statement keyword, on the same line.
+        assert_eq!(semicolon_fix(&rule("    wait(1) let a = 1;")), Some(true));
+        // Another operand: an operator is as likely missing as the `;`.
+        assert_eq!(semicolon_fix(&rule("    let a = 1 2;")), Some(false));
+        assert_eq!(semicolon_fix(&rule("    wait(1) wait(2);")), Some(false));
+        // A line that continues the statement before it is not a new one.
+        for rest in ["else { return; }", ", 2;", "=> 2;"] {
+            let src = rule(&format!("    let a = 1\n    {rest}"));
+            assert_eq!(semicolon_fix(&src), Some(false), "{src}");
+        }
+        // A name on its own line is.
+        assert_eq!(
+            semicolon_fix(&rule("    let a = 1\n    a = 2;")),
+            Some(true)
+        );
     }
 }
