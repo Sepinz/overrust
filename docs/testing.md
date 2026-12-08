@@ -124,8 +124,8 @@ every run and sees exactly what its own actions cause:
   a starting player's slot before that player joins leaves the match when
   they join, and the player takes the slot, in any slot of either team
   (`sched.join-slot`, `sched.join-slot-other`). The bot fires `Player
-  Left Match`; there `Event Player` is already a missing entity, so
-  `Hero Of` and `Slot Of` read 0 and `Team Of` reads `All Teams`
+  Left Match`; there `Hero Of(Event Player)` and `Slot Of` read 0 and
+  `Team Of` reads `All Teams`, as for any player who has left
   (`sched.join-slot-left`). All of that is measured. In game the bot
   leaves a tick or two after the player joins; here it leaves in the
   same tick (`sched.join-slot-tick`, assumed). A player's

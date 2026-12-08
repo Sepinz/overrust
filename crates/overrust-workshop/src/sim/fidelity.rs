@@ -161,7 +161,7 @@ registry! {
         "evidence/join-tick-2026-12-07 (O, runs o1 to o6): first-pass bots in Team 1 slot 1 and Team 2 slot 0 are gone once lobby AI joins those slots, as the host's is; with the host alone they stay",
         "a dummy bot made before the players joined held the slot of a starting player other than the host, or a Team 2 slot: it left the match when that player joined, as the host's does";
     JOIN_SLOT_LEFT = "sched.join-slot-left", Measured,
-        "evidence/join-tick-2026-12-07 (O, runs o1 to o6): `Player Left Match` fires once for each bot that gives way; its `Event Player` is already a missing entity (`Is Dummy Bot` False, `Hero Of` 0, `Team Of` All Teams, `Slot Of` 0)",
+        "evidence/join-tick-2026-12-07 (O, runs o1 to o6): `Player Left Match` fires once for each bot that gives way; its `Event Player` is already a missing entity (`Is Dummy Bot` False, `Hero Of` 0, `Team Of` All Teams, `Slot Of` 0); the probe's rule had no team or hero filter, and a filtered rule is not checked",
         "a dummy bot that gave way to a joining player fired `Player Left Match`, which a rule of the program handles";
     JOIN_SLOT_TICK = "sched.join-slot-tick", Assumed,
         "evidence/join-tick-2026-12-07 (O5, O6): the bot leaves 1 tick (16 ms, the host) to 2 ticks (31 ms, lobby AI) after the player joins, so for that time both are present; the simulator removes it in the join's own tick, and what the game shows in between is not measured",

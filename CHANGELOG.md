@@ -64,10 +64,10 @@ version may change the language.
   (`sched.join-slot`, `sched.join-slot-other`), and so is the bot's
   `Player Left Match` (`sched.join-slot-left`). In game the bot leaves
   a tick or two after the join; the simulator removes it in the join's
-  tick (`sched.join-slot-tick`, assumed). A player who has left now
-  reads as a missing entity, as measured: `Hero Of` and `Slot Of` give 0
-  and `Team Of` gives `All Teams`; before, they gave the player's last
-  values ([details](docs/qualification/phase2-join-slot.md)).
+  tick (`sched.join-slot-tick`, assumed). For a player who has left,
+  `Hero Of` and `Slot Of` now give 0 and `Team Of` gives `All Teams`, as
+  measured; before, they gave the player's last values
+  ([details](docs/qualification/phase2-join-slot.md)).
   The decision aids (profile-guided compile, `overrust cost`,
   `overrust compare`, `overrust analyze --simulate`) still simulate the
   same-tick join, so their figures, findings and verdicts do not change

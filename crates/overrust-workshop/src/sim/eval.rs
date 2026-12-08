@@ -1159,10 +1159,16 @@ where
     }
 
     fn call_world(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
-        // A player who left is a missing entity: in game `Hero Of` reads 0
-        // and `Slot Of` 0 for it (evidence/join-tick-2026-12-07, O).
         let player = |s: &mut Self| match s.arg(args, 0, ev) {
-            Value::Player(p) if !s.is_gone(usize::from(p)) => s.world.get(usize::from(p)).copied(),
+            Value::Player(p) => s.world.get(usize::from(p)).copied(),
+            _ => None,
+        };
+        // `Hero Of`, `Slot Of` and `Team Of` of a player who left the match
+        // read as a missing entity: 0, 0 and All Teams in game
+        // (evidence/join-tick-2026-12-07, O). Only these three are measured;
+        // the other values keep the player's last state.
+        let stayed = |s: &mut Self| match s.arg(args, 0, ev) {
+            Value::Player(p) if !s.has_left(usize::from(p)) => s.world.get(usize::from(p)).copied(),
             _ => None,
         };
         match op {
@@ -1202,14 +1208,13 @@ where
                 }
                 _ => Value::Bool(false),
             },
-            Op::SlotOf => player(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),
+            Op::SlotOf => stayed(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),
             Op::TeamOf => match self.arg(args, 0, ev) {
                 Value::Player(p) => match self.world.get(usize::from(p)) {
-                    Some(w) if !self.is_gone(usize::from(p)) => {
+                    Some(w) if !self.has_left(usize::from(p)) => {
                         Value::Enum(self.sp.team_enum, u16::from(w.team))
                     }
-                    // A player who left reads `All Teams` in game
-                    // (evidence/join-tick-2026-12-07, O1 to O3).
+                    // All Teams, which is variant 0 (see `Op::OppositeTeam`).
                     Some(_) => Value::Enum(self.sp.team_enum, 0),
                     None => Value::Null,
                 },
@@ -1224,7 +1229,7 @@ where
                 Value::Enum(self.sp.team_enum, t)
             }
             Op::HeroOf => {
-                player(self).map_or(Value::Null, |p| Value::Enum(self.sp.hero_enum, p.hero))
+                stayed(self).map_or(Value::Null, |p| Value::Enum(self.sp.hero_enum, p.hero))
             }
             Op::InSlot => {
                 let slot = self.num_arg(args, 0, ev);
