@@ -3,6 +3,7 @@ python -I bench/test_mirror_guard.py"""
 
 import codecs
 import gzip
+import hashlib
 import io
 import os
 import stat
@@ -25,12 +26,20 @@ NAME, MAIL = next(iter(mg.IDENTITIES))
 ME = ["-c", f"user.name={NAME}", "-c", f"user.email={MAIL}"]
 
 
+SHORT = "".join(f"x{i} = y{i} + {i}\n" for i in range(40))
+PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + b"\0" * 17 + b"\0\0\0\0IEND\xaeB`\x82"
+JPEG = b"\xff\xd8\xff\xe0\0\x10JFIF\0\xff\xd9"
+WORKSHOP = 'rule("a")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n}\n'
+WORKSHOP_DE = 'Regel("a")\n{\n\tEreignis\n\t{\n\t\tLaufend - Global;\n\t}\n}\n'
+
+
 def corpus(n: int, start: int = 0) -> str:
     return "\n".join(CORPUS_LINE.replace("1", str(i)) for i in range(start, start + n))
 
 
-def run(*args, cwd, check=True, data=None):
-    r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, input=data)
+def run(*args, cwd, check=True, data=None, env=None):
+    r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, input=data,
+                       env={**os.environ, **(env or {})})
     if check and r.returncode:
         raise AssertionError(f"{args} failed: {r.stdout}{r.stderr}")
     return r
@@ -73,6 +82,8 @@ class Setup(unittest.TestCase):
         for i in range(mg.MIN_COMPETITOR_FILES):
             (corp / f"{i}.opy").write_text(f"filler {i}\n", encoding="utf-8")
         (corp / "mode.opy").write_text(corpus(30) + "\n" + OUR_LINE + "\n", encoding="utf-8")
+        # Short lines only: no line is long enough for the line check.
+        (corp / "short.opy").write_text(SHORT, encoding="utf-8", newline="\n")
 
     def guard(self, **kw) -> mg.Guard:
         return mg.Guard(self.store, self.comp, self.ours, **kw)
@@ -153,8 +164,8 @@ class Rules(Setup):
         # Line breaks of any kind count.
         self.assertIn("shares", g.refuse("evidence/y/cr.txt", text.replace("\n", "\r").encode()))
         # Images and listed binaries pass; so does UTF-8 with a stray byte.
-        self.assertIsNone(g.refuse("evidence/y/shot.jpg", b"\xff\xd8\xff\xe0\0\x10JFIF\0"))
-        self.assertIsNone(g.refuse("evidence/y/shot.png", b"\x89PNG\r\n\x1a\n\0\0"))
+        self.assertIsNone(g.refuse("evidence/y/shot.jpg", JPEG))
+        self.assertIsNone(g.refuse("evidence/y/shot.png", PNG))
         self.assertIsNone(g.refuse("bin/overrust.exe", b"MZ\x90\0\x03\0"))
         self.assertIsNone(g.refuse("evidence/y/report.txt", b"caf\xe9 au lait\n"))
 
@@ -178,7 +189,7 @@ class Rules(Setup):
 
     def test_what_passes(self):
         g = self.guard()
-        self.assertIsNone(g.refuse("evidence/probe/jt.ow", b"rule(\"ours\")\n"))
+        self.assertIsNone(g.refuse("evidence/probe/jt.ow", WORKSHOP.encode()))
         self.assertIsNone(g.refuse("evidence/y/notes.md", b"plain notes\n"))
         # Lines OverRust's own history has do not count as the corpus's.
         self.assertIsNone(g.refuse("evidence/y/settings.txt", (OUR_LINE + "\n").encode() * 9))
@@ -202,6 +213,56 @@ class Rules(Setup):
         self.assertIn("".join(CORPUS_LINE.replace("1", "100").split()), self.guard().corpus_lines)
 
 
+class Review(Setup):
+    """Session 1's review of e11bab2: H2, H3, M4, M5 and the LOW items."""
+
+    def test_a_competitor_text_with_its_whitespace_changed(self):
+        g = self.guard()
+        for name, data in {
+            "crlf": SHORT.replace("\n", "\r\n").encode(),
+            "no-spaces": SHORT.replace(" ", "").encode(),
+            "bom-and-tabs": codecs.BOM_UTF8 + SHORT.replace(" ", "\t").encode(),
+        }.items():
+            self.assertIn("whitespace changed", g.refuse(f"evidence/y/{name}.md", data) or "", name)
+        # Short texts are not compared whole: too little to tell a copy.
+        self.assertIsNone(g.refuse("evidence/y/tiny.md", b"x0 = y0 + 0\n"))
+
+    def test_programs_by_every_suffix_and_by_content(self):
+        g = self.guard()
+        for rel in ("evidence/y/x.ow.txt", "evidence/y/x.OW.bak", "evidence/y/x.ow. ",
+                    "evidence/y/x.opy.", "evidence/y/x.ovr.md"):
+            self.assertIn("a program", g.refuse(rel, b"notes\n") or "", rel)
+        opy = 'rule "a":\n    @Event global\n    wait()\n'
+        ovr = 'rule "a" on each_player(team: All) {\n    wait(1);\n}\n'
+        for name, text in {"ws": WORKSHOP, "de": WORKSHOP_DE, "opy": opy, "ovr": ovr,
+                           "crlf": WORKSHOP.replace("\n", "\r\n")}.items():
+            self.assertIn("looks like a program", g.refuse(f"evidence/y/{name}.txt", text.encode()) or "",
+                          name)
+        # Listed paths pass, and prose about rules is not a program.
+        self.assertIsNone(g.refuse("evidence/probe/copy.ow", WORKSHOP.encode()))
+        self.assertIsNone(g.refuse("evidence/y/notes.md", b'The rule("a") fired once; its event was global.\n'))
+
+    def test_images_with_data_after_their_end(self):
+        g = self.guard()
+        self.assertIsNone(g.refuse("evidence/y/a.png", PNG))
+        self.assertIn("after its end", g.refuse("evidence/y/a.png", PNG + b"PK\x03\x04hidden"))
+        self.assertIn("after its end", g.refuse("evidence/y/a.jpg", JPEG + b"\0" * 10))
+        self.assertIn("after its end", g.refuse("evidence/y/a.png", PNG[:-12]))
+
+    def test_tag_messages_and_malformed_records(self):
+        repo = self.root / "t"
+        run("git", "init", "-q", str(repo), cwd=self.root)
+        commit(repo, {"a.md": "a\n"})
+        run("git", *ME, "tag", "-a", "-m", "ask someone@gmail.com", "v1", cwd=repo)
+        tag = run("git", "rev-parse", "v1", cwd=repo).stdout.strip()
+        self.assertTrue(any("e-mail" in b for b in mg.identities(repo, [], [tag])))
+        with mock.patch.object(mg, "git", return_value=b"abc\0only two\x01"):
+            self.assertTrue(any("did not give whole" in b for b in mg.identities(repo, ["abc"], [])))
+
+    def test_git_does_not_follow_replace_objects(self):
+        self.assertEqual(mg.ENV.get("GIT_NO_REPLACE_OBJECTS"), "1")
+
+
 class HookSetup(Setup):
     def setUp(self):
         super().setUp()
@@ -212,9 +273,10 @@ class HookSetup(Setup):
         run("git", "symbolic-ref", "HEAD", "refs/heads/main", cwd=self.clone)
         mg.install(self.clone, self.store, self.comp, self.ours)
 
-    def push(self, *refs, cwd=None):
-        return run("git", "push", "-q", "origin", *(refs or ("HEAD:refs/heads/main",)),
-                   cwd=cwd or self.clone, check=False)
+    def push(self, *refs, cwd=None, first=False, force=False):
+        return run("git", "push", "-q", *(["--force"] if force else []), "origin",
+                   *(refs or ("HEAD:refs/heads/main",)), cwd=cwd or self.clone, check=False,
+                   env={mg.FIRST_PUSH: "1"} if first else {mg.FIRST_PUSH: ""})
 
     def assertRefused(self, why, *refs):
         r = self.push(*refs)
@@ -225,7 +287,7 @@ class HookSetup(Setup):
 class Hook(HookSetup):
     def test_a_push_of_restricted_files_is_refused(self):
         commit(self.clone, {"evidence/probe/jt.ow": "ours\n", "README.md": "store\n"})
-        self.assertEqual(self.push().returncode, 0)
+        self.assertEqual(self.push(first=True).returncode, 0)
         commit(self.clone, {"evidence/x/outputs/61.ow": "compiled from the corpus\n"})
         self.assertRefused("listed in LOCAL-ONLY.txt")
         # Removing it again in a later commit does not help: history is pushed.
@@ -235,7 +297,7 @@ class Hook(HookSetup):
 
     def test_a_file_added_in_a_merge_is_seen(self):
         commit(self.clone, {"README.md": "store\n"})
-        self.assertEqual(self.push().returncode, 0)
+        self.assertEqual(self.push(first=True).returncode, 0)
         run("git", "checkout", "-q", "-b", "side", cwd=self.clone)
         commit(self.clone, {"side.md": "side\n"})
         run("git", "checkout", "-q", "-", cwd=self.clone)
@@ -249,23 +311,47 @@ class Hook(HookSetup):
         self.assertIn("BENCH/Competitors/x.txt", r.stderr)
         self.assertIn("evidence/secret/a.txt", r.stderr)
 
-    def test_identities_and_tags(self):
+    def test_identities(self):
         commit(self.clone, {"README.md": "store\n"}, who=["-c", "user.name=Real Name", "-c", "user.email=me@gmail.com"])
-        self.assertRefused("not the mirror's identity")
-        clone2 = self.root / "clone2"
-        run("git", "clone", "-q", str(self.remote), str(clone2), cwd=self.root)
-        mg.install(clone2, self.store, self.comp, self.ours)
-        commit(clone2, {"README.md": "store\n"})
-        self.assertEqual(self.push(cwd=clone2).returncode, 0)
-        run("git", "-c", "user.name=Other", "-c", "user.email=o@gmail.com", "tag", "-a", "-m", "t", "v1",
-            cwd=clone2)
-        r = self.push("refs/tags/v1", cwd=clone2)
+        r = self.push(first=True)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("tagger", r.stderr)
-        run("git", *ME, "tag", "-f", "-a", "-m", "t", "v1", cwd=clone2)
-        self.assertEqual(self.push("refs/tags/v1", cwd=clone2).returncode, 0)
-        # Deleting a ref sends nothing and passes.
-        self.assertEqual(self.push(":refs/tags/v1", cwd=clone2).returncode, 0)
+        self.assertIn("not the mirror's identity", r.stderr)
+        run("git", "-c", "user.name=Other", "-c", "user.email=o@gmail.com", "tag", "-a", "-m", "t", "v1",
+            cwd=self.clone)
+        tag = run("git", "rev-parse", "v1", cwd=self.clone).stdout.strip()
+        self.assertTrue(any("tagger" in b for b in mg.identities(self.clone, [], [tag])))
+
+    def test_the_mirror_only_grows(self):
+        commit(self.clone, {"README.md": "store\n"})
+        # A first push needs saying so.
+        self.assertRefused("first push needs")
+        self.assertEqual(self.push(first=True).returncode, 0)
+        # No other branch or tag, and main is never deleted.
+        run("git", *ME, "tag", "-a", "-m", "t", "v1", cwd=self.clone)
+        self.assertRefused("only refs/heads/main", "refs/tags/v1")
+        self.assertRefused("only refs/heads/main", "HEAD:refs/heads/other")
+        self.assertRefused("delete the backup", ":refs/heads/main")
+        # A rewound or replaced main is refused, a fast-forward is not.
+        commit(self.clone, {"b.md": "b\n"})
+        self.assertEqual(self.push().returncode, 0)
+        run("git", "reset", "-q", "--hard", "HEAD~1", cwd=self.clone)
+        commit(self.clone, {"c.md": "c\n"})
+        r = self.push(force=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not a fast-forward", r.stderr)
+        run("git", "checkout", "-q", "--orphan", "root", cwd=self.clone)
+        commit(self.clone, {"d.md": "d\n"})
+        r = self.push("HEAD:refs/heads/main", force=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not a fast-forward", r.stderr)
+
+    def test_the_guard_is_pinned(self):
+        commit(self.clone, {"README.md": "store\n"})
+        tools = self.store / "tools" / "mirror_guard.py"
+        tools.write_bytes(tools.read_bytes() + b"\n# changed\n")
+        r = self.push(first=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not the guard the hook was installed with", r.stderr)
 
     def test_the_hook_fails_closed(self):
         commit(self.clone, {"README.md": "store\n"})
@@ -277,7 +363,8 @@ class Hook(HookSetup):
 
     def test_malformed_input_is_refused(self):
         commit(self.clone, {"README.md": "store\n"})
-        r = run(sys.executable, "-I", mg.__file__, "pre-push", "--repo", str(self.clone), "--store",
+        pin = hashlib.sha256(Path(mg.__file__).read_bytes()).hexdigest()
+        r = run(sys.executable, "-I", mg.__file__, "pre-push", "--pin", pin, "--repo", str(self.clone), "--store",
                 str(self.store), "--competitors", str(self.comp), "--ours", str(self.ours), "origin", "x",
                 cwd=self.clone, check=False, data="garbage\n")
         self.assertEqual(r.returncode, 2)
@@ -287,7 +374,7 @@ class Hook(HookSetup):
         # Git runs hooks of a bare repository with GIT_DIR=. set; the
         # guard's own git calls in other repositories must not inherit it.
         commit(self.clone, {"evidence/probe/jt.ow": "ours\n"})
-        self.assertEqual(self.push().returncode, 0)
+        self.assertEqual(self.push(first=True).returncode, 0)
         bare = self.root / "bare.git"
         run("git", "clone", "-q", "--bare", str(self.remote), str(bare), cwd=self.root)
         mg.install(bare, self.store, self.comp, self.ours)
@@ -317,12 +404,13 @@ class Hook(HookSetup):
         with self.assertRaisesRegex(mg.PolicyError, "another pre-push hook"):
             mg.install(other, self.store, self.comp, self.ours)
         self.assertIn("echo mine", mine.read_text(encoding="utf-8"))
-        # core.hooksPath moves the hook: the guard is no longer active there.
+        # core.hooksPath moves the hook out of the clone: the guard is not
+        # active there, and is not installed into a shared folder.
         run("git", "config", "core.hooksPath", str(self.root / "shared-hooks"), cwd=self.clone)
         self.assertFalse(mg.hook_active(self.clone))
-        mg.install(self.clone, self.store, self.comp, self.ours)
-        self.assertTrue(mg.hook_active(self.clone))
-        self.assertTrue((self.root / "shared-hooks" / "pre-push").is_file())
+        with self.assertRaisesRegex(mg.PolicyError, "outside the clone"):
+            mg.install(self.clone, self.store, self.comp, self.ours)
+        self.assertFalse((self.root / "shared-hooks" / "pre-push").exists())
 
 
 class Backup(HookSetup):
@@ -333,19 +421,20 @@ class Backup(HookSetup):
 
     def test_only_offsite_files_are_pushed(self):
         commit(self.clone, {"README.md": "store\n"})
-        self.assertEqual(self.push().returncode, 0)
+        self.assertEqual(self.push(first=True).returncode, 0)
         write(self.store, {"evidence/probe/a.ow": "ours\n", "evidence/x/outputs/1.ow": "corpus\n",
-                           "evidence/y/notes.md": "notes\n"})
+                           "evidence/y/notes.md": "notes\n", "evidence/y/[n]otes.md": "brackets\n"})
         self.mirror()
         files = run("git", "ls-tree", "-r", "--name-only", "origin/main", cwd=self.clone).stdout.split()
         self.assertIn("evidence/probe/a.ow", files)
         self.assertIn("evidence/y/notes.md", files)
+        self.assertIn("evidence/y/[n]otes.md", files)
         self.assertNotIn("evidence/x/outputs/1.ow", files)
         self.assertNotIn(mg.LOCAL_ONLY, files)
 
     def test_backup_fails_closed(self):
         commit(self.clone, {"README.md": "store\n"})
-        self.assertEqual(self.push().returncode, 0)
+        self.assertEqual(self.push(first=True).returncode, 0)
         # Changes in the clone that no backup made: nothing is committed.
         write(self.clone, {"stray.txt": "stray\n"})
         with self.assertRaisesRegex(SystemExit, "changes that no backup made"):

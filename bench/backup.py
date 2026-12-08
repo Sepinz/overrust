@@ -198,15 +198,17 @@ def github_mirror(st: Path, repo: Path) -> None:
         shutil.copy2(p, q)
         added.append(rel.as_posix())
         copied += 1
+    # Literal: a file named `*` or `:(glob)x` adds only itself.
     r = subprocess.run(["git", "add", "--pathspec-from-file=-", "--pathspec-file-nul"], cwd=repo,
-                       input="\0".join(added).encode("utf-8"), capture_output=True)
+                       input="\0".join(added).encode("utf-8"), capture_output=True,
+                       env={**os.environ, "GIT_LITERAL_PATHSPECS": "1"})
     if r.returncode:
         raise SystemExit(f"git add failed in {repo}: {r.stderr.decode(errors='replace')}")
     if git("status", "--porcelain", cwd=repo).strip():
         stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         git("-c", "user.name=Sepinz", "-c", "user.email=46268570+Sepinz@users.noreply.github.com",
             "commit", "-q", "-m", f"backup {stamp}", cwd=repo)
-    git("push", "-q", "origin", "HEAD", cwd=repo)
+    git("push", "-q", "origin", f"HEAD:{mirror_guard.MAIN}", cwd=repo)
     print(f"  github mirror {repo}: {copied} copied, {same} unchanged, {skipped} kept local only")
 
 

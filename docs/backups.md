@@ -53,15 +53,24 @@ These rules make sure it does not happen twice.
      compiler change, which no rule can tell by name;
    * it is over 50 MB, or under `scratch-archive/` anything but text up
      to 5 MB;
-   * it is a program (`.ow`, `.opy`, `.ostw`, `.del`, `.ovr`) that the
-     store's `OFFSITE-ALLOW.txt` does not list. Programs stay local unless
+   * it is a program that the store's `OFFSITE-ALLOW.txt` does not list:
+     by any of its extensions (`.ow`, `.opy`, `.ostw`, `.del`, `.ovr`, so
+     `x.ow.txt` and `x.ow.bak` too, trailing dots and spaces ignored), or
+     by its content: Workshop text in any language (a `rule("..")` line,
+     `{`, an indented block and its `{`), OverPy (`rule "..":` and
+     `@Event`) or OverRust (`rule ".." on`). Programs stay local unless
      someone checked they are ours: when a new evidence folder holds our
-     own probes, add its pattern there before the next run;
+     own probes or the game's copies of them, add its pattern there before
+     the next run;
    * its SHA-256 equals a file in `bench/competitors` (the corpus and the
-     competitor tools are licensed for testing only);
+     competitor tools are licensed for testing only), or, for text, the
+     SHA-256 of its text without any whitespace or BOM equals that of a
+     competitor text (64 characters or more), so line endings, indents
+     and stripped spaces do not hide a copy;
    * it is an archive (zip, gzip, 7z, xz, bzip2, zstd, rar, cab, tar);
-   * it is binary (it has a NUL byte) or UTF-16, unless it is an image or
-     `OFFSITE-ALLOW.txt` lists it (our own `overrust-*.exe` builds and
+   * it is binary (it has a NUL byte) or UTF-16, unless it is an image that
+     ends where its format ends (PNG `IEND`, JPEG `FFD9`, GIF `;`, WebP its
+     RIFF size: nothing hidden behind it) or `OFFSITE-ALLOW.txt` lists it (our own `overrust-*.exe` builds and
      `backup.py`'s worktree bundles are listed there);
    * it holds an e-mail address other than the mirror's noreply identity
      and example addresses;
@@ -74,7 +83,20 @@ These rules make sure it does not happen twice.
 
    A commit or tag whose author, committer or tagger is not the mirror's
    identity (`Sepinz`, the GitHub noreply address), or whose message holds
-   an e-mail address, is refused too.
+   an e-mail address, is refused too, and so is a commit record git does
+   not give whole.
+
+   **The mirror only grows.** A push may only move `refs/heads/main`
+   forward: any other branch or tag, deleting `main`, and an update that
+   is not a fast-forward of the remote's `main` (a force push, a new root)
+   are refused. A push to a mirror with no `main` at all is refused unless
+   `OVERRUST_MIRROR_FIRST_PUSH=1` is set for it.
+
+   The hook names the SHA-256 of the guard it was installed with, and
+   refuses every push when `tools/mirror_guard.py` no longer has it
+   (`backup.py` reinstalls it each run). It is installed only into the
+   clone's own git folder, never into a shared `core.hooksPath`, and is
+   not counted as active there. Its git calls ignore replace objects.
 
    **It fails closed.** Without `LOCAL-ONLY.txt`, with no pattern in it,
    or with `bench/competitors` missing or under 1000 files, nothing is
@@ -86,10 +108,14 @@ These rules make sure it does not happen twice.
    C:/OverRust-mirror --competitors C:/Projects/OverRust/bench/competitors`
    checks every commit and blob in the mirror's history.
 
-   What it does not cover:
-   * The hook runs on this machine only. `git push --no-verify`, a clone
-     without the hook, or GitHub's web editor bypass it. `backup.py` is the
-     only thing that should write to the mirror.
+   What it does not cover (accepted as inherent):
+   * The hook runs on this machine only. `git push --no-verify`, another
+     clone without the hook, or GitHub's web editor bypass it. `backup.py`
+     is the only thing that should write to the mirror.
+   * Competitor content split across files, paraphrased, or encoded
+     (base64 and the like) is not recognised.
+   * The e-mail check is a pattern: an address written unusually (`name
+     at host dot com`, or with odd characters) is not seen.
    * What a remote-tracking ref of the clone already reaches counts as
      checked, since it was when it was pushed. Something pushed past the
      hook once stays unchecked until a `scan`.

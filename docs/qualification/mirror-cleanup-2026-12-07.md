@@ -186,3 +186,20 @@ Backups may resume: `backup.py` is the only writer of the mirror.
 Left for the repository owner: asking GitHub Support to purge the
 unreachable pre-rewrite commits (`ae9e738`, `2f4f28f`). Until GitHub's
 own garbage collection runs, those commits still answer by hash.
+
+## Review fixes (Session 1 review of e11bab2), 2026-12-08
+
+- Refs: only `refs/heads/main`, forward only; no delete, no force, no new
+  root; a first push needs `OVERRUST_MIRROR_FIRST_PUSH=1`.
+- The hook is pinned to the guard's SHA-256 and installed only into the
+  clone's own git folder; git runs with replace objects ignored.
+- Content: every extension counts, programs are recognised by content in
+  any language, competitor text is matched with its whitespace removed,
+  images must end where their format ends, tag messages and malformed
+  records are refused, and `git add` takes paths literally.
+- A test for each fix (`bench/test_mirror_guard.py`, 28 tests pass).
+- The stricter rules flagged 516 files in the mirror's history, all our
+  own: probe pastes, the game's copies of them, test snapshots and notes.
+  Each was checked by name and listed in the store's `OFFSITE-ALLOW.txt`
+  (the earlier copy is kept); the full-history scan is then ok.
+- Inherent limits are listed in docs/backups.md.
