@@ -26,6 +26,12 @@ use overrust_syntax::ast::{
 };
 use overrust_syntax::{DiagExt, Span};
 
+/// Most closure bodies one call, with everything it inlines, may lower.
+/// A body is lowered at every call of its closure, so closures that call
+/// closures multiply (a closure called twice by a function that is itself
+/// called twice by a closure is four copies).
+pub(crate) const MAX_EXPANSIONS: u32 = 256;
+
 /// The type a closure parameter is declared with.
 #[derive(Clone, Debug)]
 pub(crate) struct ClosureSig {
@@ -373,6 +379,19 @@ impl Lowerer<'_> {
         vals: Vec<Val>,
         span: Span,
     ) -> (overrust_workshop::ExprId, Type) {
+        self.closure_expansions += 1;
+        if self.closure_expansions > MAX_EXPANSIONS {
+            if self.closure_expansions == MAX_EXPANSIONS + 1 {
+                self.err(
+                    "E0534",
+                    format!("one call expands over {MAX_EXPANSIONS} closure bodies"),
+                    span,
+                )
+                .with_note("a closure's body is lowered again at every call of it, so closures that call closures multiply")
+                .with_help("call the closure fewer times, or give the outer function no closure");
+            }
+            return (self.b.null(), Type::ERROR);
+        }
         let no_locals = self.in_condition || self.lambda_depth > 0;
         let body_emits = info.may_emit;
         self.in_closure_scopes(info, |l| {
@@ -446,8 +465,13 @@ impl Lowerer<'_> {
                     )
                     .with_help("loop over the array with `for` and call the function there");
                 }
-                let by_value =
-                    no_locals || crate::opt::is_constant(&self.b, e) || (reads <= 1 && !body_emits);
+                // A value drawn at random is taken once, where the closure
+                // is called, not again at each read (a read inside an
+                // array closure runs per element: `reads_of` counts it
+                // twice).
+                let by_value = no_locals
+                    || crate::opt::is_constant(&self.b, e)
+                    || (reads <= 1 && !body_emits && !random);
                 if by_value {
                     self.bind_value(p, e, t, ty, true);
                 } else {
@@ -601,5 +625,71 @@ impl Lowerer<'_> {
         };
         self.read_decls.extend(decl);
         Some(self.closure_call(ci, name, args, span, stmt))
+    }
+}
+
+impl Lowerer<'_> {
+    /// E0533 when a closure body changes (`push`, `remove`, ...) an array
+    /// or struct rooted in a local of the code that passes it. Reports
+    /// and answers whether it did.
+    pub(crate) fn captured_write(&mut self, recv: AstExpr, span: Span) -> bool {
+        if self.closure_body == 0 {
+            return false;
+        }
+        let Some(root) = self.root_sym(recv) else {
+            return false;
+        };
+        if !matches!(
+            self.lookup(root),
+            Some(Binding::Local(_) | Binding::Agg(_) | Binding::Value(..))
+        ) {
+            return false;
+        }
+        let n = self.name(root).to_string();
+        self.err(
+            "E0533",
+            format!("a closure cannot change `{n}`, a variable it captures"),
+            span,
+        )
+        .with_note(
+            "a closure reads the locals of the code that passes it; its body is an expression",
+        )
+        .with_help(
+            "do the change in the function that takes the closure, or keep the value in a `global`",
+        );
+        true
+    }
+}
+
+impl Lowerer<'_> {
+    /// E0533 when a closure given to a `&mut self` method reads the
+    /// variable the method changes: it would see the value the method has
+    /// made, not the one the program text shows, and Rust refuses the
+    /// borrow. `root` is the receiver's name.
+    pub(crate) fn closure_reads_receiver(
+        &mut self,
+        root: Option<overrust_syntax::Sym>,
+        closures: &[Option<u32>],
+        span: Span,
+    ) {
+        let Some(root) = root else { return };
+        for &ci in closures.iter().flatten() {
+            let info = &self.closures[ci as usize];
+            if info.poisoned
+                || !info.params.iter().all(|p| p.sym != root)
+                || super::order::reads_of(self.ast, info.body, root) == 0
+            {
+                continue;
+            }
+            let n = self.name(root).to_string();
+            self.err(
+                "E0533",
+                format!("this closure reads `{n}`, which the method it is given to changes"),
+                span,
+            )
+            .with_note("the closure runs inside the method, after its changes to `self`, so it would read the changed value")
+            .with_help("read the value into a `let` before the call and use that");
+            return;
+        }
     }
 }

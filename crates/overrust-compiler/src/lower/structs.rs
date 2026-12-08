@@ -1818,6 +1818,9 @@ impl<'a> Lowerer<'a> {
                     );
                     return None;
                 }
+                if self.captured_write(recv, span) {
+                    return None;
+                }
                 let (_, places) = self.place_leaves(recv)?;
                 if places.iter().any(|p| p.index.is_some()) {
                     self.err(

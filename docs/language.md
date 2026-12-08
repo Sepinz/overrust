@@ -330,8 +330,17 @@ let big = count_where(scores, |s| s > limit);
   function reads after calling it are taken before.
 * **Capture.** A closure reads the locals of the code that passes it
   (and `self`), as they are where it is called. It cannot change them:
-  its body is an expression, and a `&mut self` method on a captured local
-  is E0533. It may call functions that change globals.
+  its body is an expression, and `push`, `remove`, `remove_at` or a
+  `&mut self` method on a captured local is E0533. It may call functions
+  that change globals. A closure given to a `&mut self` method
+  (`c.run(|x| x + c.n)`) may not read `c`: the method has changed it
+  before the closure runs (E0533); read the value into a `let` first.
+* **Limits.** A closure's body is lowered again at each call of it, so
+  closures that call closures multiply: one call that expands over 256
+  closure bodies is E0534. A random argument is drawn once, where the
+  closure is called, even if the closure reads it inside an array closure.
+  A braced body is the whole body: `|x| { x } + 1` is E0109 (Rust would
+  read `{ x } + 1`).
 * **Names do not meet.** The function sees none of the closure's names
   and the closure none of the function's, so a caller's `i` and the
   function's own `i` are different variables, and a closure parameter

@@ -359,6 +359,9 @@ impl<'a> Lowerer<'a> {
         }
         // Array mutation methods (statements on a place).
         if stmt && matches!(m.as_str(), "push" | "remove" | "remove_at") {
+            if self.captured_write(recv, span) {
+                return Some((self.b.null(), Type::VOID));
+            }
             self.array_mutation(recv, &m, args, span);
             return Some((self.b.null(), Type::VOID));
         }
@@ -1236,6 +1239,9 @@ impl<'a> Lowerer<'a> {
             };
             return self.sub_call(fi, recv, args, span, stmt);
         }
+        if self.closure_scopes.is_empty() {
+            self.closure_expansions = 0;
+        }
         self.inlined += 1;
         if self.inlined > super::MAX_INLINED {
             if self.inlined == super::MAX_INLINED + 1 {
@@ -1271,6 +1277,10 @@ impl<'a> Lowerer<'a> {
         }
         // `&mut self` binds the receiver's places; anything else is a value.
         let mut recv_places: Option<(Type, Vec<super::stmt::Place>)> = None;
+        let recv_expr = match &recv {
+            Some(Recv::Place(e)) => Some(*e),
+            _ => None,
+        };
         let recv_val = match recv {
             Some(Recv::Place(e)) => {
                 let named = target_root(self.ast, e);
@@ -1313,7 +1323,12 @@ impl<'a> Lowerer<'a> {
             (Some(_), _) => Some(Val::S(self.b.null(), Type::ERROR)),
             (None, v) => v,
         };
+        let recv_root = match (&recv_places, args.first()) {
+            (Some(_), _) => recv_expr.and_then(|e| self.root_sym(e)),
+            _ => None,
+        };
         let (mut vals, closure_args) = self.call_args(fi, recv_val, args);
+        self.closure_reads_receiver(recv_root, &closure_args, span);
         let expr_fn = f.body.stmts.len() == 1
             && (matches!(
                 f.body.stmts[0].kind,

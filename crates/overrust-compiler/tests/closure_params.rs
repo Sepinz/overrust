@@ -220,3 +220,120 @@ fn a_closure_body_may_be_written_in_braces() {
     let b = output(&rule("out = count_where(xs, |s| s > limit);"));
     assert_eq!(a, b);
 }
+
+const EACH: &str = "global out: Number = 0;\nglobal gl: [Number] = [];\n\
+    struct Z { r: Number }\n\
+    impl Z { fn grow(&mut self, k: Number) { self.r += k; } }\n\
+    fn each(arr: [Number], f: fn(Number)) { for x in arr { f(x); } }\n";
+
+/// A closure reads what it captures and writes none of it: not through
+/// `&mut self`, nor `push`, `remove` and `remove_at`, nor a path.
+#[test]
+fn no_write_reaches_a_captured_local() {
+    for body in [
+        "let acc: [Number] = []; each([1], |x| acc.push(x)); out = acc.len();",
+        "let acc: [Number] = [1]; each([1], |x| acc.remove(x)); out = acc.len();",
+        "let acc: [Number] = [1]; each([1], |x| acc.remove_at(x)); out = acc.len();",
+        "let zs = [Z { r: 1 }]; each([1], |x| zs.push(Z { r: x })); out = zs.len();",
+        "let zs = [Z { r: 1 }]; each([1], |x| zs.remove_at(0)); out = zs.len();",
+        "let z = Z { r: 1 }; each([1], |x| z.grow(x)); out = z.r;",
+        "let zs = [Z { r: 1 }]; each([1], |x| zs[0].grow(x)); out = zs[0].r;",
+    ] {
+        let src = format!("{EACH}rule \"R\" {{ {body} }}");
+        assert_eq!(codes(&src), ["E0533"], "{body}");
+    }
+    // A global, and a local of a function the closure calls, may change.
+    for body in [
+        "each([1], |x| gl.push(x)); out = gl.len();",
+        "let zs = [Z { r: 1 }]; each([1], |x| bump(x)); out = zs.len();",
+    ] {
+        let src = format!(
+            "{EACH}fn bump(k: Number) {{ let a: [Number] = []; a.push(k); let z = Z {{ r: 0 }}; z.grow(k); }}\n\
+             rule \"R\" {{ {body} }}"
+        );
+        assert!(codes(&src).is_empty(), "{body}: {:?}", codes(&src));
+    }
+}
+
+/// A body is lowered at every call of its closure, so closures that call
+/// closures multiply; one call stops at 256 bodies.
+#[test]
+fn closures_that_multiply_stop_at_a_cap() {
+    let mut src = String::from("global out: Number = 0;\n");
+    src.push_str("fn l0(x: Number, f: fn(Number) -> Number) -> Number { f(x) + f(x) }\n");
+    for k in 1..=9 {
+        src.push_str(&format!(
+            "fn l{k}(x: Number, f: fn(Number) -> Number) -> Number {{ l{}(x, |v| f(v) + f(v)) }}\n",
+            k - 1
+        ));
+    }
+    let deep = |n: usize| format!("{src}rule \"R\" {{ out = l{n}(1, |v| v); }}");
+    assert!(codes(&deep(5)).is_empty(), "{:?}", codes(&deep(5)));
+    assert_eq!(codes(&deep(9)), ["E0534"]);
+}
+
+/// A random argument is drawn once, where the closure is called, even
+/// when its one read is in an array closure that runs per element.
+#[test]
+fn a_random_argument_is_drawn_once() {
+    let src = rule("out = apply(random_integer(0, 9), |x| xs.filter(|e| e > x).len());");
+    let text = output(&src);
+    assert_eq!(text.matches("Random Integer").count(), 1, "{text}");
+    // Where nothing can hold a temporary, it is refused.
+    let src = rule(
+        "if xs.any(|e| apply(random_integer(0, 9), |x| xs.filter(|f| f > x).len() + x) > e) { out = 1; }",
+    );
+    assert!(!codes(&src).is_empty());
+}
+
+#[test]
+fn a_closure_typed_field_is_e0532_only() {
+    let src = "struct S { f: fn(Number) -> Number }\nglobal s: Number = 0;";
+    assert_eq!(codes(src), ["E0532"], "{:?}", codes(src));
+}
+
+#[test]
+fn a_braced_closure_body_is_the_whole_body() {
+    // Rust reads `|x| { x } + 1` as `{ x } + 1`; here the braces end the
+    // body, so what follows is refused, with help, not read otherwise.
+    assert_eq!(codes(&rule("out = apply(1, |x| { x } + 1);")), ["E0109"]);
+    assert!(codes(&rule("out = apply(1, |x| { x + 1 });")).is_empty());
+}
+
+/// KNOWN BAD until `p2/tail-if-effects` lands: a function whose tail is
+/// `if c { p(1) } else { 0 }` runs the statements of `p(1)` when `c` is
+/// false. Run with `--ignored` to see it; un-ignore after that merge.
+#[test]
+#[ignore = "waits for p2/tail-if-effects"]
+fn a_tail_if_runs_the_closure_only_when_taken() {
+    let src = "global calls: Number = 0;\nglobal never: Bool = false;\nglobal bad: Number = 0;\n\
+        fn bump(v: Number) -> Number { calls += 1; v + 1 }\n\
+        fn pick(c: Bool, p: fn(Number) -> Number) -> Number { if c { p(1) } else { 0 } }\n\
+        rule \"R\" { wait(0.1); let r = pick(never, |v| bump(v)); \
+        if calls != 0 || r != 0 { bad = 1; } wait(0.1);\n\
+        if bad == 0 { small_message(all_players(), \"DONE ok\"); } else { small_message(all_players(), \"FAIL\"); } }";
+    let text = output(src);
+    let mut d = overrust_syntax::Diagnostics::new();
+    let p = overrust_workshop::parse_workshop(&text, 0, &mut d);
+    let out = overrust_workshop::sim::simulate(&p, &overrust_workshop::sim::Config::default());
+    let said: Vec<String> = out
+        .effects
+        .iter()
+        .filter(|e| overrust_catalog::catalog().action(e.action).ident == "small_message")
+        .map(|e| e.args.get(1).map(|a| a.to_string()).unwrap_or_default())
+        .collect();
+    assert!(said.iter().any(|m| m == "DONE ok"), "{said:?}");
+}
+
+/// A closure given to a `&mut self` method may not read the receiver's
+/// root, which the method changes before it runs the closure.
+#[test]
+fn a_closure_may_not_read_what_the_method_it_is_given_to_changes() {
+    let base = "struct C { n: Number }\n\
+        impl C { fn run(&mut self, f: fn(Number) -> Number) -> Number { self.n += 1; f(0) } }\n\
+        global out: Number = 0;\n";
+    let bad = format!("{base}rule \"R\" {{ let c = C {{ n: 5 }}; out = c.run(|x| x + c.n); }}");
+    assert_eq!(codes(&bad), ["E0533"]);
+    let ok = format!("{base}rule \"R\" {{ let c = C {{ n: 5 }}; let k = c.n; out = c.run(|x| x + k); }}");
+    assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
+}

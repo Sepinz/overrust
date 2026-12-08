@@ -24,7 +24,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0106 | invalid number literal |
 | E0107 | unknown escape sequence |
 | E0108 | `if` expression requires an `else` branch |
-| E0109 | expected expression, found … |
+| E0109 | expected expression, found …; or an operator after the braces of a closure body (`|x| { x } + 1`), which is the whole body |
 | E0110 | too many syntax errors; stopped reporting after … |
 | E0118 | an input limit: a string of over 65,536 characters, an array literal of over 10,000 elements, a call with over 10,000 arguments, or a name of over 1,024 bytes. What is over the limit is dropped. |
 | E0119 | too many errors; stopped reporting after 1000 |
@@ -74,7 +74,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 |---|---|
 | E0401 | cannot index into a value of type `…` |
 | E0402 | array index must be a `Number`, found `…` |
-| E0403 | closures can only be passed to array methods (no longer reported: a closure used as a value is E0532, and one given to a function that takes none is E0530) |
+| E0403 | closures can only be passed to array methods (no longer reported: a closure used as a value is E0532, and one given to a function that takes no closure is E0532 too) |
 | E0404 | ranges can only be used in `for` loops |
 | E0405 | branches have incompatible types `…` and `…` |
 | E0406 | `…` belongs to an outer closure and cannot be used here; or a closure's element passed to a function whose own closure would read it as its element |
@@ -165,8 +165,8 @@ see [language.md](language.md#closure-parameters)).
 | E0530 | the closure and the type it is given as disagree: a closure with another number of parameters than the type has, one whose body gives another type than the declared result, something that is not a closure (a number, or a function by name), or a function that calls its closure with the wrong number or types of arguments, or uses the result of a closure that gives no value |
 | E0531 | a closure parameter used as a value: stored in a `let`, returned, compared, added, or put in an array. It can only be called, `f(x)`, or passed to an array method or to another function's closure parameter |
 | E0532 | a runtime closure: a closure literal that is stored in a variable or an array, returned, or otherwise not an argument of a function that takes a closure or of an array method; or a closure type (`fn(Number) -> Bool`) anywhere but as a parameter type of an inlined function (a variable, a field, a result) |
-| E0533 | a closure that changes a variable it captures: its body calls a `&mut self` method on a local of the code that passes it. A closure only reads the caller's locals |
-| E0534 | a function with a closure parameter that cannot be inlined: it is a `#[subroutine]` (a method too), or it calls itself |
+| E0533 | a closure that changes a variable it captures: its body calls `push`, `remove`, `remove_at` or a `&mut self` method on a local (or a struct or array in one) of the code that passes it. A closure only reads the caller's locals. Also a closure given to a `&mut self` method that reads the variable the method is called on: the method has changed it before the closure runs |
+| E0534 | a function with a closure parameter that cannot be inlined: it is a `#[subroutine]` (a method too), or it calls itself; or one call expands over 256 closure bodies (a closure's body is lowered at each call of it, so closures that call closures multiply) |
 
 ## Program limits and modules
 

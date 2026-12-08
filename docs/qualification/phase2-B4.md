@@ -48,7 +48,9 @@ let big = count_where(scores, |s| s > limit);
   (`tests/closure_params.rs`).
 * **Capture.** Reads only. A closure reads the caller's locals and `self`
   where it is called. Its body is an expression, so it cannot assign, and
-  a `&mut self` method on a captured local is E0533 (a global is fine, as
+  `push`, `remove`, `remove_at` or a `&mut self` method on a captured local
+  is E0533, as is a closure that reads the receiver of the `&mut self`
+  method it is given to (a global is fine, as
   is a function that changes its own locals). Writes are refused because
   the closure would change a variable of code that is no longer running
   its own statements, and "when" would depend on how often the function

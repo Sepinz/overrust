@@ -1621,7 +1621,41 @@ impl<'a> Parser<'a> {
                 }
                 // `|x| { expr }` is the same closure as `|x| expr`.
                 let body = if self.peek() == Tok::LBrace {
-                    self.parse_block_expr()
+                    let b = self.parse_block_expr();
+                    // The block is the whole body: an operator after it
+                    // would continue the expression, which Rust reads as
+                    // `{ x } + 1`; here it is refused, not read otherwise.
+                    if matches!(
+                        self.peek(),
+                        Tok::Plus
+                            | Tok::Minus
+                            | Tok::Star
+                            | Tok::Slash
+                            | Tok::Percent
+                            | Tok::StarStar
+                            | Tok::EqEq
+                            | Tok::Ne
+                            | Tok::Lt
+                            | Tok::Le
+                            | Tok::Gt
+                            | Tok::Ge
+                            | Tok::AndAnd
+                            | Tok::OrOr
+                            | Tok::Dot
+                            | Tok::Question
+                            | Tok::KwAs
+                    ) {
+                        let sp = self.span();
+                        self.error(
+                            Diagnostic::error(
+                                "E0109",
+                                "a closure body in braces is the whole body",
+                                sp,
+                            )
+                            .with_help("write the body without braces (`|x| x + 1`) or put the operator inside them (`|x| { x + 1 }`)"),
+                        );
+                    }
+                    b
                 } else {
                     self.parse_expr()
                 };
