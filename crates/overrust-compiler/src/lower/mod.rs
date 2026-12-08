@@ -15,6 +15,7 @@ mod exhaust;
 mod expr;
 mod option;
 mod order;
+mod payload;
 mod scan;
 pub(crate) mod spill;
 pub(crate) mod stmt;
@@ -1854,7 +1855,12 @@ impl<'a> Lowerer<'a> {
                         name: name.sym,
                         variants: vs,
                     });
-                    self.declare(*name, ItemRef::Enum(self.enums.len() as u16 - 1));
+                    match self.structs.iter().position(|s| s.is_enum && s.item == i) {
+                        // An enum with payloads was declared as a struct
+                        // type (`collect_struct_names`).
+                        Some(si) => self.structs[si].enum_idx = Some(self.enums.len() as u16 - 1),
+                        None => self.declare(*name, ItemRef::Enum(self.enums.len() as u16 - 1)),
+                    }
                 }
                 ItemKind::Fn(f) => {
                     let sub = if item.attr(self.sym.subroutine).is_some() {

@@ -1886,6 +1886,7 @@ pub(crate) fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
             then,
             els,
             bind: None,
+            pat: None,
             ..
         } => {
             single(then)

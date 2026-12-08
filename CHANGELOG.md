@@ -9,6 +9,25 @@ version may change the language.
 
 ### Added
 
+* Enums with payloads: `enum State { Idle, Chasing { target: Player },
+  Cooldown(Number) }`, so a state machine carries its data. A value is
+  built with `State::Cooldown(5)` or `State::Chasing { target: p }`,
+  taken apart by `match` and `if let` with bindings
+  (`State::Chasing { target } => ..`, `State::Cooldown(t) => ..`, `..`
+  and `_` for fields not wanted), and compared with `==` against a
+  variant that carries nothing. It is stored like a struct, as a tag and
+  slots the variants' fields share, so it can be a global, a player
+  variable, a local, a field, a parameter or result and an array element.
+  Refused with their own codes: a variant holding the enum itself
+  (E0497), `==` of two values (E0498), a variant written without its
+  fields or a pattern of the wrong shape (E0499). Programs without
+  payloads compile as before.
+  ([qualification](docs/qualification/phase2-B3-part2.md))
+
+* W0111: a `match` statement that names some cases of an enum, a `Bool`
+  or an option and has no `_` arm warns, listing the cases left out.
+  (A `match` used as a value is E0489 already.)
+
 * Language tables for the 14 Workshop text languages besides English,
   taken from the game (`catalog/locales/<lang>.tsv`, for
   `--workshop-language`), with every statistic Player Hero Stat takes.

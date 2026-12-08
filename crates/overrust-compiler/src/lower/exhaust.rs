@@ -7,6 +7,18 @@ use crate::types::{Base, Type};
 use overrust_workshop::{Expr, ExprId};
 
 impl Lowerer<'_> {
+    /// Whether every pattern is a literal case (a number, `true` or
+    /// `false`): only then does leaving a case out say anything. A
+    /// variable as a pattern may equal any case.
+    pub(crate) fn literal_patterns(&self, pats: &[ExprId]) -> bool {
+        let sp = self.sp;
+        pats.iter().all(|&p| match self.b.get(p) {
+            Expr::Num(_) => true,
+            Expr::Value(v, a) => a.is_empty() && (*v == sp.r#true || *v == sp.r#false),
+            _ => false,
+        })
+    }
+
     /// The cases of `t` no pattern in `pats` names, written as the source
     /// would (`Phase::Ended`, `false`). `None` when `t` has no finite set
     /// of cases (numbers, strings, catalog enums, arrays).

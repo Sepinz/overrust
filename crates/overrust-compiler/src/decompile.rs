@@ -542,6 +542,7 @@ impl Decomp<'_> {
                             then,
                             els: tail.take(),
                             bind: None,
+                            pat: None,
                         },
                         span: D,
                         doc: None,
@@ -556,6 +557,7 @@ impl Decomp<'_> {
                     then,
                     els: tail,
                     bind: None,
+                    pat: None,
                 }
             }
             Stmt::While { cond, body, .. } => {
@@ -907,6 +909,7 @@ impl Decomp<'_> {
                     then,
                     els,
                     bind: None,
+                    pat: None,
                 },
                 D,
             );

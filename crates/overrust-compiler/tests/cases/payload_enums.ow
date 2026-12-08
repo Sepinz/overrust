@@ -1,0 +1,72 @@
+variables
+{
+	global:
+		0: n
+		1: state_tag
+		2: state_s0
+		3: state_s1
+		4: bots_id
+		5: bots_state_tag
+		6: bots_state_s0
+		7: bots_state_s1
+		8: _hoist8
+
+	player:
+		0: mood_tag
+		1: mood_s0
+		2: mood_s1
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.bots_id = Empty Array;
+		Global.bots_state_tag = Empty Array;
+		Global.bots_state_s0 = Empty Array;
+		Global.bots_state_s1 = Empty Array;
+	}
+}
+
+rule("Machine")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Global.state_tag = 2;
+		Global.state_s1 = 5;
+		Global._hoist8 = Global.state_tag == 0;
+		If(Global._hoist8);
+			Global.n = 1;
+		Else If(Global.state_tag == 1);
+			Small Message(Global.state_s0, Custom String("run"));
+		Else;
+			Global.n = Global.state_s1;
+		End;
+		If(Global.state_tag == 2);
+			Global.n += Global.state_s1;
+		End;
+		If(Global._hoist8);
+			Global.n = 9;
+		End;
+		Global.state_tag = 0;
+		Event Player.mood_tag = 1;
+		Event Player.mood_s0 = Event Player;
+		Global.n = (Event Player.mood_tag == 0) ? 1 : ((Event Player.mood_tag == 1) ? 2 : 3);
+		Modify Global Variable(bots_id, Append To Array, 1);
+		Modify Global Variable(bots_state_tag, Append To Array, 2);
+		Modify Global Variable(bots_state_s0, Append To Array, Null);
+		Modify Global Variable(bots_state_s1, Append To Array, Global.n);
+	}
+}
