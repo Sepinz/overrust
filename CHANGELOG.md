@@ -9,6 +9,11 @@ version may change the language.
 
 ### Added
 
+* Language tables for the 14 Workshop text languages besides English,
+  taken from the game (`catalog/locales/<lang>.tsv`, for
+  `--workshop-language`), with every statistic Player Hero Stat takes.
+  ([qualification](docs/qualification/phase2-C-tables.md))
+
 * `Option<Player>`: `Some(p)` is the player and `None` is Null, so an
   option costs nothing at run time. An option is not a player until its
   value is taken, with:

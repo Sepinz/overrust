@@ -1,0 +1,1275 @@
+# aligned from C:/OverRust-durable/evidence/statistic-2026-12-08/observed/th-TH.txt: key	text
+k:settings	การตั้งค่า
+k:variables	ตัวแปร
+k:global	สากล
+k:player	ผู้เล่น
+k:subroutines	ซับรูทีน
+ev:ongoing_global	ดำเนินอยู่ - ทั่วโลก
+ev:ongoing_each_player	ดำเนินอยู่ - ผู้เล่นแต่ละคน
+ev:player_earned_elimination	ผู้เล่นได้รับการกำจัด
+ev:player_dealt_final_blow	ผู้เล่นที่โจมตีสังหาร
+ev:player_dealt_damage	ผู้เล่นสร้างความเสียหาย
+ev:player_took_damage	ผู้เล่นได้รับความเสียหาย
+ev:player_died	ผู้เล่นเสียชีวิต
+ev:player_dealt_healing	ผู้เล่นสร้างการฮีล
+ev:player_received_healing	ผู้เล่นได้รับการฮีล
+ev:player_joined_match	ผู้เล่นเข้าร่วมแมตช์
+ev:player_left_match	ผู้เล่นออกจากแมตช์
+ev:player_dealt_knockback	ผู้เล่นที่สร้างการกระเด็นถอยหลัง
+ev:player_received_knockback	ผู้เล่นที่ได้รับการกระเด็นถอยหลัง
+ev:subroutine	ซับรูทีน
+a:wait	รอ
+a:wait_until	รอจนกว่า
+a:abort	ยกเลิก
+a:abort_if	ยกเลิก If
+a:abort_if_condition_is_false	เงื่อนไขยกเลิก If เป็น False
+a:abort_if_condition_is_true	เงื่อนไขยกเลิก If เป็น True
+a:loop	ลูป
+a:loop_if	ลูป If
+a:loop_if_condition_is_false	เงื่อนไขลูป If เป็น False
+a:loop_if_condition_is_true	ลูปถ้าเงื่อนไขเป็นจริง
+a:skip	ข้าม
+a:skip_if	ข้าม If
+a:if	If
+a:else_if	Else If
+a:else	Else
+a:end	End
+a:while	While
+a:for_global_var	For Global Variable
+a:for_player_var	For Player Variable
+a:break	Break
+a:continue	Continue
+a:call_subroutine	Call Subroutine
+a:start_rule	Start Rule
+a:set_global_var	infix: ทั่วโลก.p0 = ทั่วโลก.p1
+a:set_global_var_at_index	infix: ทั่วโลก.p0[ทั่วโลก.p1] = ทั่วโลก.p2
+a:modify_global_var	infix: ทั่วโลก.p0 += ทั่วโลก.p2
+a:modify_global_var_at_index	infix: ทั่วโลก.p0[ทั่วโลก.p1] += ทั่วโลก.p3
+a:chase_global_var_at_rate	ติดตามตัวแปรสากลในอัตรา
+a:chase_global_var_over_time	ติดตามตัวแปรสากลเมื่อเวลาผ่านไป
+a:stop_chasing_global_var	หยุดติดตามตัวแปรสากล
+a:set_player_var	infix: ทั่วโลก.p0.p1 = ทั่วโลก.p2
+a:set_player_var_at_index	infix: ทั่วโลก.p0.p1[ทั่วโลก.p2] = ทั่วโลก.p3
+a:modify_player_var	infix: ทั่วโลก.p0.p1 += ทั่วโลก.p3
+a:modify_player_var_at_index	infix: ทั่วโลก.p0.p1[ทั่วโลก.p2] += ทั่วโลก.p4
+a:chase_player_var_at_rate	ติดตามตัวแปรผู้เล่นในอัตรา
+a:chase_player_var_over_time	ติดตามตัวแปรผู้เล่นเมื่อเวลาผ่านไป
+a:stop_chasing_player_var	หยุดติดตามตัวแปรผู้เล่น
+a:big_message	ข้อความขนาดใหญ่
+a:small_message	ข้อความขนาดเล็ก
+a:create_hud_text	สร้างข้อความ HUD
+a:create_in_world_text	สร้างข้อความในโลก
+a:create_progress_bar_hud_text	สร้างข้อความ HUD แถบความคืบหน้า
+a:create_progress_bar_in_world_text	สร้างข้อความในโลกของแถบความคืบหน้า
+a:destroy_hud_text	ทำลายข้อความ HUD
+a:destroy_all_hud_text	ทำลายข้อความ HUD ทั้งหมด
+a:destroy_in_world_text	ทำลายข้อความในโลก
+a:destroy_all_in_world_text	ทำลายข้อความในโลกทั้งหมด
+a:destroy_progress_bar_hud_text	ทำลายข้อความใน HUD ของแถบความคืบหน้า
+a:destroy_all_progress_bar_hud_text	ทำลายข้อความใน HUD ของแถบความคืบหน้าทั้งหมด
+a:destroy_progress_bar_in_world_text	ทำลายข้อความในโลกของแถบความคืบหน้า
+a:destroy_all_progress_bar_in_world_text	ทำลายข้อความในโลกของแถบความคืบหน้าทั้งหมด
+a:set_objective_description	ตั้งค่าคำอธิบายเป้าหมาย
+a:log_to_inspector	บันทึกไปยังเครื่องมือตรวจสอบ
+a:enable_inspector_recording	เปิดใช้งานการบันทึกของตัวตรวจสอบ
+a:disable_inspector_recording	ปิดใช้งานการบันทึกของตัวตรวจสอบ
+a:communicate	สื่อสาร
+a:create_effect	สร้างเอฟเฟกต์
+a:create_beam_effect	สร้างเอฟเฟกต์ลำแสง
+a:play_effect	เอฟเฟกต์การเล่น
+a:create_icon	สร้างไอคอน
+a:destroy_effect	ทําลายเอฟเฟกต์
+a:destroy_all_effects	ทําลายเอฟเฟกต์ทั้งหมด
+a:destroy_icon	ไอคอนทำลาย
+a:destroy_all_icons	ทำลายไอคอนทั้งหมด
+a:create_projectile	สร้างโพรเจกไทล์
+a:create_homing_projectile	สร้างโพรเจกไทล์นำวิถี
+a:create_projectile_effect	สร้างเอฟเฟกต์โพรเจกไทล์
+a:damage	ความเสียหาย
+a:heal	ฮีล
+a:kill	ฆ่า
+a:resurrect	รีเซอร์เร็ก
+a:respawn	เกิดใหม่
+a:set_player_health	ตั้งค่าพลังชีวิตของผู้เล่น
+a:set_max_health	ตั้งค่าพลังชีวิตสูงสุด
+a:add_health_pool_to_player	เพิ่มบ่อพลังชีวิตให้กับผู้เล่น
+a:remove_health_pool_from_player	นำบ่อพลังชีวิตออกจากผู้เล่น
+a:remove_all_health_pools_from_player	เอาบ่อพลังชีวิตทั้งหมดออกจากผู้เล่น
+a:set_status	ตั้งค่าสถานะ
+a:clear_status	ล้างสถานะ
+a:start_damage_over_time	เริ่มความเสียหายต่อเนื่อง
+a:stop_damage_over_time	หยุดความเสียหายต่อเนื่อง
+a:stop_all_damage_over_time	หยุดความเสียหายต่อเนื่องทั้งหมด
+a:start_heal_over_time	เริ่มฮีลต่อเนื่อง
+a:stop_heal_over_time	หยุดฮีลต่อเนื่อง
+a:stop_all_heal_over_time	หยุดฮีลต่อเนื่องทั้งหมด
+a:start_damage_modification	เริ่มการปรับความเสียหาย
+a:stop_damage_modification	หยุดการปรับความเสียหาย
+a:stop_all_damage_modifications	หยุดการปรับความเสียหายทั้งหมด
+a:start_healing_modification	เริ่มการปรับฮีล
+a:stop_healing_modification	หยุดการปรับฮีล
+a:stop_all_healing_modifications	หยุดการปรับฮีลทั้งหมด
+a:start_assist	เริ่มการช่วย
+a:stop_assist	หยุดการช่วย
+a:stop_all_assists	หยุดการช่วยทั้งหมด
+a:set_environment_credit_player	ตั้งค่าผู้เล่นที่ได้เครดิตจากสภาพแวดล้อม
+a:set_damage_dealt	ตั้งค่าความเสียหายที่สร้าง
+a:set_damage_received	ตั้งค่าความเสียหายที่ได้รับ
+a:set_healing_dealt	ตั้งค่าการฮีลที่สร้าง
+a:set_healing_received	ตั้งค่าฮีลที่ได้รับ
+a:set_knockback_dealt	ตั้งค่าการกระเด็นถอยหลังที่สร้าง
+a:set_knockback_received	ตั้งค่าการกระเด็นถอยหลังที่ได้รับ
+a:set_invisible	ตั้งค่าการมองไม่เห็น
+a:teleport	เทเลพอร์ต
+a:apply_impulse	ใช้พลังผลักดัน
+a:set_move_speed	ตั้งค่าความเร็วในการเคลื่อนที่
+a:set_gravity	ตั้งค่าแรงโน้มถ่วงต่ำ
+a:set_jump_vertical_speed	ตั้งค่าความเร็วการกระโดดแนวตั้ง
+a:set_aim_speed	ตั้งค่าความเร็วในการเล็ง
+a:set_projectile_speed	ตั้งค่าความเร็วของโพรเจกไทล์
+a:set_projectile_gravity	ตั้งค่าแรงโน้มถ่วงของโพรเจกไทล์
+a:set_facing	ตั้งค่าการหันหน้า
+a:start_facing	เริ่มการหันหน้า
+a:stop_facing	หยุดการหันหน้า
+a:start_accelerating	เริ่มเร่งความเร็ว
+a:stop_accelerating	หยุดเร่งความเร็ว
+a:start_forcing_player_position	เริ่มบังคับตําแหน่งผู้เล่น
+a:stop_forcing_player_position	หยุดบังคับตําแหน่งผู้เล่น
+a:start_throttle_in_direction	เริ่มคันบังคับในทิศทาง
+a:stop_throttle_in_direction	หยุดคันบังคับในทิศทาง
+a:start_forcing_throttle	เริ่มบังคับคันบังคับ
+a:stop_forcing_throttle	หยุดบังคับคันบังคับ
+a:start_transforming_throttle	เริ่มแปลงคันบังคับ
+a:stop_transforming_throttle	หยุดแปลงคันบังคับ
+a:start_camera	เริ่มกล้อง
+a:stop_camera	หยุดกล้อง
+a:attach_players	แนบผู้เล่น
+a:detach_players	แยกผู้เล่น
+a:start_scaling_player	เริ่มปรับขนาดผู้เล่น
+a:stop_scaling_player	หยุดปรับขนาดผู้เล่น
+a:start_scaling_barriers	เริ่มปรับขนาดสิ่งกีดขวาง
+a:stop_scaling_barriers	หยุดปรับขนาดสิ่งกีดขวาง
+a:set_slow_motion	ตั้งค่าสโลว์โมชั่น
+a:disable_movement_collision_with_environment	ปิดใช้งานการชนเวลาเคลื่อนที่กับสภาพแวดล้อม
+a:enable_movement_collision_with_environment	เปิดใช้งานการชนเวลาเคลื่อนที่กับสภาพแวดล้อม
+a:disable_movement_collision_with_players	ปิดใช้งานการชนเวลาเคลื่อนที่กับผู้เล่น
+a:enable_movement_collision_with_players	เปิดใช้งานการชนเวลาเคลื่อนที่กับผู้เล่น
+a:allow_button	อนุญาตปุ่ม
+a:disallow_button	ไม่อนุญาตปุ่ม
+a:press_button	กดปุ่ม
+a:start_holding_button	เริ่มกดปุ่มค้าง
+a:stop_holding_button	หยุดกดปุ่มค้าง
+a:cancel_primary_action	ยกเลิกการดําเนินการหลัก
+a:set_ability_cooldown	ตั้งค่าคูลดาวน์ความสามารถ
+a:set_ability_charge	ตั้งค่าชาร์จความสามารถ
+a:set_ability_resource	ตั้งค่าทรัพยากรความสามารถ
+a:set_ability_1_enabled	ตั้งค่าเปิดใช้งานความสามารถ 1
+a:set_ability_2_enabled	ตั้งค่าเปิดใช้งานความสามารถ 2
+a:set_primary_fire_enabled	ตั้งค่าการยิงรูปแบบหลักเป็นเปิดใช้งาน
+a:set_secondary_fire_enabled	ตั้งค่าการยิงรูปแบบรองเป็นเปิดใช้งาน
+a:set_ultimate_ability_enabled	ตั้งค่าเปิดใช้งานอัลติเมท
+a:set_melee_enabled	ตั้งค่าการโจมตีระยะประชิดเป็นเปิดใช้งาน
+a:set_jump_enabled	ตั้งค่าเปิดใช้งานการกระโดด
+a:set_crouch_enabled	ตั้งค่าเปิดใช้งานการหมอบ
+a:set_reload_enabled	ตั้งค่าการบรรจุกระสุนเป็นเปิดใช้งาน
+a:set_ultimate_charge	ตั้งค่าการชาร์จอัลติเมท
+a:set_ammo	ตั้งค่ากระสุน
+a:set_max_ammo	ตั้งค่ากระสุนสูงสุด
+a:set_weapon	ตั้งค่าอาวุธ
+a:create_dummy_bot	สร้างบอตฝึกซ้อม
+a:destroy_dummy_bot	ทำลายบอทฝึกซ้อม
+a:destroy_all_dummy_bots	ทำลายบอทฝึกซ้อมทั้งหมด
+a:start_forcing_dummy_bot_name	เริ่มบังคับชื่อบอตฝึกซ้อม
+a:stop_forcing_dummy_bot_name	หยุดบังคับชื่อบอตฝึกซ้อม
+a:preload_hero	โหลดฮีโร่ล่วงหน้า
+a:start_forcing_player_to_be_hero	เริ่มบังคับให้ผู้เล่นเป็นฮีโร่
+a:stop_forcing_player_to_be_hero	หยุดบังคับให้ผู้เล่นเป็นฮีโร่
+a:set_player_allowed_heroes	ตั้งค่าฮีโร่ที่อนุญาตของผู้เล่น
+a:reset_player_hero_availability	รีเซ็ตฮีโร่ที่ใช้ได้ของผู้เล่น
+a:move_player_to_team	ย้ายผู้เล่นไปยังทีม
+a:remove_player	ลบผู้เล่น
+a:set_respawn_max_time	ตั้งค่าเวลาเกิดใหม่สูงสุด
+a:start_forcing_spawn_room	เริ่มบังคับห้องเกิด
+a:stop_forcing_spawn_room	หยุดบังคับห้องเกิด
+a:start_forcing_player_outlines	เริ่มบังคับร่างของผู้เล่น
+a:stop_forcing_player_outlines	หยุดบังคับร่างของผู้เล่น
+a:start_modifying_hero_voice_lines	เริ่มปรับเปลี่ยนประโยคคำพูดฮีโร่
+a:stop_modifying_hero_voice_lines	หยุดปรับเปลี่ยนประโยคคำพูดฮีโร่
+a:disable_nameplates	ปิดใช้งานป้ายชื่อ
+a:enable_nameplates	เปิดใช้งานป้ายชื่อ
+a:disable_death_spectate_all_players	ปิดใช้งานการชมระหว่างตายผู้เล่นทุกคน
+a:enable_death_spectate_all_players	เปิดใช้งานการชมระหว่างตายผู้เล่นทุกคน
+a:disable_death_spectate_target_hud	ปิดใช้งาน HUD การชมของเป้าหมายระหว่างตาย
+a:enable_death_spectate_target_hud	เปิดใช้งาน HUD การชมของเป้าหมายระหว่างตาย
+a:disable_game_mode_hud	ปิดใช้งาน HUD โหมดเกม
+a:enable_game_mode_hud	เปิดใช้งาน HUD โหมดเกม
+a:disable_game_mode_in_world_ui	เปิดใช้งาน UI ในโลกของโหมดเกม
+a:enable_game_mode_in_world_ui	เปิดใช้งาน UI ในโลกของโหมดเกม
+a:disable_hero_hud	ปิดใช้งาน HUD ฮีโร่
+a:enable_hero_hud	เปิดใช้งาน HUD ฮีโร่
+a:disable_kill_feed	ปิดใช้งานบันทึกการฆ่า
+a:enable_kill_feed	เปิดใช้งานบันทึกการฆ่า
+a:disable_messages	ปิดใช้งานข้อความ
+a:enable_messages	เปิดใช้งานข้อความ
+a:disable_scoreboard	ปิดใช้งานกระดานคะแนน
+a:enable_scoreboard	เปิดใช้งานกระดานคะแนน
+a:disable_text_chat	ปิดใช้งานการสนทนาด้วยข้อความ
+a:enable_text_chat	เปิดใช้งานการสนทนาด้วยข้อความ
+a:disable_voice_chat	ปิดใช้งานแชตด้วยเสียง
+a:enable_voice_chat	เปิดใช้งานแชตด้วยเสียง
+a:disable_built_in_game_mode_announcer	ปิดใช้งานผู้ประกาศโหมดเกมในตัว
+a:enable_built_in_game_mode_announcer	เปิดใช้งานผู้ประกาศโหมดเกมในตัว
+a:disable_built_in_game_mode_completion	ปิดใช้งานการจบโหมดเกมในตัว
+a:enable_built_in_game_mode_completion	เปิดใช้งานการจบโหมดเกมในตัว
+a:disable_built_in_game_mode_music	ปิดใช้งานเพลงโหมดเกมในตัว
+a:enable_built_in_game_mode_music	เปิดใช้งานเสียงเพลงโหมดเกมในตัว
+a:disable_built_in_game_mode_respawning	ปิดใช้งานการเกิดใหม่ในโหมดเกมในตัว
+a:enable_built_in_game_mode_respawning	เปิดใช้งานการเกิดใหม่ในโหมดเกมในตัว
+a:disable_built_in_game_mode_scoring	ปิดใช้งานการให้คะแนนโหมดเกมในตัว
+a:enable_built_in_game_mode_scoring	เปิดใช้งานการให้คะแนนโหมดเกมในตัว
+a:declare_match_draw	ประกาศแมตช์เสมอ
+a:declare_player_victory	ประกาศชัยชนะของผู้เล่น
+a:declare_round_draw	ประกาศรอบที่เสมอ
+a:declare_round_victory	ประกาศชัยชนะรอบ
+a:declare_team_victory	ประกาศชัยชนะของทีม
+a:go_to_assemble_heroes	ไปที่รวมพลฮีโร่
+a:start_game_mode	เริ่มโหมดเกม
+a:restart_match	รีสตาร์ทแมตช์
+a:return_to_lobby	กลับไปที่ล็อบบี้
+a:pause_match_time	หยุดเวลาแมตช์ชั่วคราว
+a:unpause_match_time	เลิกหยุดเวลาแมตช์ชั่วคราว
+a:set_match_time	ตั้งค่าเวลาแมตช์
+a:modify_player_score	ปรับเปลี่ยนคะแนนผู้เล่น
+a:set_player_score	ตั้งค่าคะแนนของผู้เล่น
+a:modify_team_score	ปรับเปลี่ยนคะแนนของทีม
+a:set_team_score	ตั้งค่าคะแนนของทีม
+v:number	infix: 12345
+v:abs	ค่าสัมบูรณ์
+v:add	infix: ทั่วโลก.p0 + ทั่วโลก.p1
+v:subtract	infix: ทั่วโลก.p0 - ทั่วโลก.p1
+v:multiply	infix: ทั่วโลก.p0 * ทั่วโลก.p1
+v:divide	infix: ทั่วโลก.p0 / ทั่วโลก.p1
+v:modulo	infix: ทั่วโลก.p0 % ทั่วโลก.p1
+v:raise_to_power	infix: ทั่วโลก.p0 ^ ทั่วโลก.p1
+v:sqrt	รากที่สอง
+v:min	Min
+v:max	Max
+v:round_to_integer	Round To Integer
+v:sin_deg	Sine From Degrees
+v:sin_rad	Sine From Radians
+v:cos_deg	โคไซน์จากองศา
+v:cos_rad	Cosine From Radians
+v:tan_deg	Tangent From Degrees
+v:tan_rad	Tangent From Radians
+v:asin_deg	Arcsine In Degrees
+v:asin_rad	Arcsine In Radians
+v:acos_deg	Arccosine In Degrees
+v:acos_rad	Arccosine In Radians
+v:atan_deg	Arctangent In Degrees
+v:atan_rad	Arctangent In Radians
+v:random_integer	Random Integer
+v:random_real	Random Real
+v:random_value_in_array	Random Value In Array
+v:randomized_array	Randomized Array
+v:true	จริง
+v:false	เท็จ
+v:null	Null
+v:and	infix: ทั่วโลก.p0 && ทั่วโลก.p1
+v:or	infix: ทั่วโลก.p0 || ทั่วโลก.p1
+v:not	infix: !ทั่วโลก.p0
+v:compare	infix: ทั่วโลก.p0 == ทั่วโลก.p2
+v:if_then_else	infix: ทั่วโลก.p0 ? ทั่วโลก.p1 : ทั่วโลก.p2
+v:evaluate_once	Evaluate Once
+v:update_every_frame	Update Every Frame
+v:array	Array
+v:empty_array	Empty Array
+v:append_to_array	Append To Array
+v:remove_from_array	Remove From Array
+v:array_contains	Array Contains
+v:array_slice	Array Slice
+v:count_of	Count Of
+v:first_of	First Of
+v:last_of	Last Of
+v:index_of_array_value	Index Of Array Value
+v:value_in_array	infix: ทั่วโลก.p0[ทั่วโลก.p1]
+v:filtered_array	Filtered Array
+v:mapped_array	Mapped Array
+v:sorted_array	Sorted Array
+v:is_true_for_all	Is True For All
+v:is_true_for_any	Is True For Any
+v:vector	Vector
+v:up	Up
+v:down	Down
+v:left	Left
+v:right	Right
+v:forward	Forward
+v:backward	Backward
+v:x_component_of	X Component Of
+v:y_component_of	Y Component Of
+v:z_component_of	Z Component Of
+v:vector_towards	Vector Towards
+v:direction_towards	Direction Towards
+v:direction_from_angles	Direction From Angles
+v:distance_between	Distance Between
+v:dot_product	ผลคูณจุด
+v:cross_product	ผลคูณไขว้
+v:normalize	Normalize
+v:magnitude_of	ขนาดของ
+v:angle_between_vectors	Angle Between Vectors
+v:angle_difference	Angle Difference
+v:horizontal_angle_from_direction	Horizontal Angle From Direction
+v:vertical_angle_from_direction	Vertical Angle From Direction
+v:horizontal_angle_towards	Horizontal Angle Towards
+v:vertical_angle_towards	Vertical Angle Towards
+v:world_vector_of	World Vector Of
+v:local_vector_of	Local Vector Of
+v:nearest_walkable_position	ตำแหน่งที่เดินได้ที่ใกล้ที่สุด
+v:ray_cast_hit_position	Ray Cast Hit Position
+v:ray_cast_hit_normal	Ray Cast Hit Normal
+v:ray_cast_hit_player	Ray Cast Hit Player
+v:is_in_line_of_sight	Is In Line of Sight
+v:closest_player_to	Closest Player To
+v:farthest_player_from	Farthest Player From
+v:players_within_radius	Players Within Radius
+v:players_in_view_angle	Players in View Angle
+v:is_in_view_angle	Is In View Angle
+v:player_closest_to_reticle	Player Closest To Reticle
+v:position_of	Position Of
+v:eye_position	ตำแหน่งตา
+v:facing_direction_of	Facing Direction Of
+v:horizontal_facing_angle_of	Horizontal Facing Angle Of
+v:vertical_facing_angle_of	Vertical Facing Angle Of
+v:throttle_of	Throttle Of
+v:velocity_of	Velocity Of
+v:speed_of	Speed Of
+v:speed_of_in_direction	Speed Of In Direction
+v:horizontal_speed_of	Horizontal Speed Of
+v:vertical_speed_of	Vertical Speed Of
+v:altitude_of	Altitude Of
+v:host_player	Host Player
+v:local_player	Local Player
+v:all_players	All Players
+v:all_living_players	All Living Players
+v:all_dead_players	All Dead Players
+v:all_players_on_objective	All Players On Objective
+v:all_players_not_on_objective	All Players Not On Objective
+v:players_on_hero	Players On Hero
+v:players_in_slot	Players In Slot
+v:player_carrying_flag	Player Carrying Flag
+v:number_of_players	Number Of Players
+v:number_of_living_players	Number Of Living Players
+v:number_of_dead_players	Number Of Dead Players
+v:number_of_players_on_objective	Number Of Players On Objective
+v:number_of_slots	Number Of Slots
+v:number_of_heroes	Number Of Heroes
+v:is_alive	Is Alive
+v:is_dead	Is Dead
+v:has_spawned	Has Spawned
+v:is_on_ground	Is On Ground
+v:is_in_air	Is In Air
+v:is_on_wall	Is On Wall
+v:is_standing	Is Standing
+v:is_crouching	Is Crouching
+v:is_jumping	Is Jumping
+v:is_moving	Is Moving
+v:is_meleeing	Is Meleeing
+v:is_reloading	Is Reloading
+v:is_firing_primary	Is Firing Primary
+v:is_firing_secondary	Is Firing Secondary
+v:is_using_ability_1	Is Using Ability 1
+v:is_using_ability_2	Is Using Ability 2
+v:is_using_ultimate	Is Using Ultimate
+v:is_in_alternate_form	อยู่ในรูปแบบอื่น
+v:is_button_held	Is Button Held
+v:is_communicating	Is Communicating
+v:is_communicating_any	Is Communicating Any
+v:is_communicating_any_emote	Is Communicating Any Emote
+v:is_communicating_any_spray	Is Communicating Any Spray
+v:is_communicating_any_voice_line	Is Communicating Any Voice line
+v:is_hero_being_played	Is Hero Being Played
+v:is_dummy_bot	เป็นบอตฝึกซ้อม
+v:is_duplicating	ถูกทำซ้ำอยู่
+v:hero_being_duplicated	ฮีโร่ที่กำลังถูกดูพลิเคต
+v:is_portrait_on_fire	Is Portrait On Fire
+v:is_on_objective	Is On Objective
+v:is_in_spawn_room	Is In Spawn Room
+v:has_status	Has Status
+v:health	Health
+v:max_health	Max Health
+v:normalized_health	Normalized Health
+v:health_of_type	พลังชีวิตของประเภท
+v:max_health_of_type	Max Health Of Type
+v:ultimate_charge_percent	Ultimate Charge Percent
+v:ability_cooldown	Ability Cooldown
+v:ability_charge	Ability Charge
+v:ability_resource	Ability Resource
+v:ammo	Ammo
+v:max_ammo	กระสุนสูงสุด
+v:weapon	Weapon
+v:hero_of	Hero Of
+v:team_of	Team Of
+v:slot_of	Slot Of
+v:score_of	Score Of
+v:allowed_heroes	Allowed Heroes
+v:number_of_deaths	Number Of Deaths
+v:number_of_eliminations	Number Of Eliminations
+v:number_of_final_blows	Number Of Final Blows
+v:player_stat	Player Stat
+v:player_hero_stat	Player Hero Stat
+v:last_created_entity	Last Created Entity
+v:last_text_id	Last Text ID
+v:last_damage_modification_id	Last Damage Modification ID
+v:last_healing_modification_id	Last Healing Modification ID
+v:last_heal_over_time_id	Last Heal Over Time ID
+v:last_damage_over_time_id	Last Damage Over Time ID
+v:last_created_health_pool	Last Created Health Pool
+v:last_assist_id	Last Assist ID
+v:entity_exists	Entity Exists
+v:entity_count	Entity Count
+v:text_count	Text Count
+v:damage_modification_count	Damage Modification Count
+v:healing_modification_count	Healing Modification Count
+v:damage_over_time_count	Damage Over Time Count
+v:heal_over_time_count	Heal Over Time Count
+v:assist_count	Assist Count
+v:global_var	infix: ทั่วโลก.p0
+v:player_var	infix: ทั่วโลก.p0.p1
+v:custom_string	Custom String
+v:string	String
+v:string_contains	String Contains
+v:string_length	String Length
+v:string_slice	String Slice
+v:string_replace	String Replace
+v:string_split	String Split
+v:char_in_string	Char In String
+v:index_of_string_char	Index Of String Char
+v:input_binding_string	สตริงการผูกอินพุต
+v:hero_icon_string	Hero Icon String
+v:ability_icon_string	Ability Icon String
+v:icon_string	Icon String
+v:hero	Hero
+v:button	Button
+v:map	Map
+v:game_mode	Game Mode
+v:color	Color
+v:team	infix: ทุกทีม
+v:custom_color	Custom Color
+v:all_heroes	ฮีโร่ทั้งหมด
+v:all_tank_heroes	All Tank Heroes
+v:all_damage_heroes	ฮีโร่ความเสียหายทั้งหมด
+v:all_support_heroes	All Support Heroes
+v:current_map	Current Map
+v:current_game_mode	Current Game Mode
+v:is_game_in_progress	Is Game In Progress
+v:is_in_setup	Is In Setup
+v:is_assembling_heroes	Is Assembling Heroes
+v:is_waiting_for_players	Is Waiting For Players
+v:is_match_complete	Is Match Complete
+v:is_between_rounds	Is Between Rounds
+v:match_round	Match Round
+v:match_time	Match Time
+v:total_time_elapsed	Total Time Elapsed
+v:server_load	Server Load
+v:server_load_average	Server Load Average
+v:server_load_peak	Server Load Peak
+v:is_team_on_offense	Is Team On Offense
+v:is_team_on_defense	Is Team On Defense
+v:opposite_team_of	Opposite Team Of
+v:team_score	Team Score
+v:spawn_points	คะแนนการเกิด
+v:is_control_mode_point_locked	Is Control Mode Point Locked
+v:control_mode_scoring_team	Control Mode Scoring Team
+v:control_mode_scoring_percentage	Control Mode Scoring Percentage
+v:objective_index	Objective Index
+v:objective_position	Objective Position
+v:is_objective_complete	Is Objective Complete
+v:payload_position	Payload Position
+v:payload_progress_percentage	Payload Progress Percentage
+v:point_capture_percentage	Point Capture Percentage
+v:flag_position	Flag Position
+v:is_flag_at_base	Is Flag At Base
+v:is_flag_being_carried	Is Flag Being Carried
+v:is_ctf_mode_in_sudden_death	Is CTF Mode In Sudden Death
+v:workshop_setting_integer	Workshop Setting Integer
+v:workshop_setting_real	Workshop Setting Real
+v:workshop_setting_toggle	Workshop Setting Toggle
+v:workshop_setting_combo	Workshop Setting Combo
+v:workshop_setting_hero	Workshop Setting Hero
+v:current_array_element	Current Array Element
+v:current_array_index	ดัชนีอาร์เรย์ปัจจุบัน
+v:event_player	Event Player
+v:attacker	Attacker
+v:victim	Victim
+v:healer	Healer
+v:healee	Healee
+v:event_damage	Event Damage
+v:event_healing	การฮีลในอีเวนต์
+v:event_was_critical_hit	Event Was Critical Hit
+v:event_was_health_pack	Event Was Health Pack
+v:event_was_environment	Event Was Environment
+v:event_ability	Event Ability
+v:event_direction	Event Direction
+c:Hero:Ana	อานา
+c:Hero:Anran	อันหราน
+c:Hero:Ashe	แอช
+c:Hero:Baptiste	บัปทิสต์
+c:Hero:Bastion	แบสเชียน
+c:Hero:Brigitte	บริกิตตา
+c:Hero:Cassidy	แคสซิดี้
+c:Hero:DMon	ดีม่อน
+c:Hero:Doctrine	ด็อกทริน
+c:Hero:Domina	โดมินา
+c:Hero:Doomfist	ดูมฟิสต์
+c:Hero:Dva	ดีว่า
+c:Hero:Echo	เอ็คโค่
+c:Hero:Emre	เอ็มเร
+c:Hero:Freja	เฟรยา
+c:Hero:Genji	เก็นจิ
+c:Hero:Hanzo	ฮันโซ
+c:Hero:Hazard	ฮาซาร์ด
+c:Hero:Illari	อิลลารี
+c:Hero:JetpackCat	เจ็ทแพ็คแคท
+c:Hero:JunkerQueen	จังเกอร์ควีน
+c:Hero:Junkrat	จังค์แรต
+c:Hero:Juno	จูโน
+c:Hero:Kiriko	คิริโกะ
+c:Hero:Lifeweaver	ไลฟ์วีเวอร์
+c:Hero:Lucio	ลูซิโอ
+c:Hero:Mauga	มาวกา
+c:Hero:Mei	เหมย
+c:Hero:Mercy	เมอร์ซี่
+c:Hero:Mizuki	มิซึกิ
+c:Hero:Moira	มอยร่า
+c:Hero:Orisa	โอริซา
+c:Hero:Pharah	ฟาราห์
+c:Hero:Ramattra	รามัตตรา
+c:Hero:Reaper	รีปเปอร์
+c:Hero:Reinhardt	ไรน์ฮาร์ด
+c:Hero:Roadhog	โร้ดฮ็อก
+c:Hero:Shion	ชิออน
+c:Hero:Sierra	เซียร์รา
+c:Hero:Sigma	ซิกม่า
+c:Hero:Sojourn	โซเจิร์น
+c:Hero:Soldier76	โซลเยอร์: 76
+c:Hero:Sombra	ซอมบรา
+c:Hero:Symmetra	ซิมเมตรา
+c:Hero:Torbjorn	ทอร์บยอร์น
+c:Hero:Tracer	เทรเซอร์
+c:Hero:Vendetta	เวนเดตตา
+c:Hero:Venture	เวนเจอร์
+c:Hero:Widowmaker	วิโดว์เมกเกอร์
+c:Hero:Winston	วินสตัน
+c:Hero:WreckingBall	เร็กกิงบอล
+c:Hero:Wuyang	อู๋ย่าง
+c:Hero:Zarya	ซาเรีย
+c:Hero:Zenyatta	เซ็นยัตตา
+c:Map:Aatlis	แอทลีส
+c:Map:AntarcticPeninsula	คาบสมุทรแอนตาร์กติก
+c:Map:ArenaVictoriae	สนามประลองวิคตอรีเอ
+c:Map:Ayutthaya	อยุธยา
+c:Map:BlackForest	หมู่บ้านแบล็คฟอเรสต์
+c:Map:BlackForestWinter	หมู่บ้านแบล็คฟอเรสต์ ฤดูหนาว
+c:Map:BlizzardWorld	บลิซซาร์ดเวิลด์
+c:Map:BlizzardWorldWinter	บลิซซาร์ดเวิลด์ ฤดูหนาว
+c:Map:Busan	ปูซาน
+c:Map:BusanSanctuaryLunarNewYear	สถานที่ศักดิ์สิทธิ์ปูซาน วันตรุษจีน
+c:Map:Castillo	แคสติลโล
+c:Map:ChateauGuillard	คฤหาสน์กียา
+c:Map:ChateauGuillardHalloween	คฤหาสน์กียา ฮาโลวีน
+c:Map:CircuitRoyal	เซอร์กิตรอยัล
+c:Map:Colosseo	โคลอสซีโอ
+c:Map:Dorado	โดราโด
+c:Map:EcopointAntarctica	อีโคพอยต์: แอนตาร์กติกา
+c:Map:EcopointAntarcticaWinter	อีโคพอยต์: แอนตาร์กติกา ฤดูหนาว
+c:Map:Eichenwalde	ไอเค็นวอลด์
+c:Map:Esperanca	เอสเปรันซา
+c:Map:Gogadoro	โกกาโดโร
+c:Map:Grimsvotn	กริมสวาทิน
+c:Map:Hanamura	ฮานามุระ
+c:Map:HanamuraWinter	ฮานามุระ ฤดูหนาว
+c:Map:Hanaoka	ฮานาโอกะ
+c:Map:Havana	ฮาวานา
+c:Map:Hollywood	ฮอลลีวู้ด
+c:Map:HollywoodHalloween	ฮอลลีวู้ด ฮาโลวีน
+c:Map:HorizonLunarColony	อาณานิคมดวงจันทร์ฮอไรซัน
+c:Map:Ilios	อิลิออส
+c:Map:IliosLighthouse	ประภาคารอิลิออส
+c:Map:IliosRuins	ซากปรักหักพังอิลิออส
+c:Map:IliosWell	บ่อน้ำอิลิออส
+c:Map:JunkensteinsRevenge	การแก้แค้นของจังค์เค็นสไตน์
+c:Map:Junkertown	จังเกอร์ทาวน์
+c:Map:Kanezaka	คาเนซากะ
+c:Map:KingsRow	คิงสโรว์
+c:Map:KingsRowWinter	คิงสโรว์ ฤดูหนาว
+c:Map:LijiangControlCenter	ศูนย์ควบคุมลี่เจียง
+c:Map:LijiangControlCenterLunarNewYear	ศูนย์ควบคุมลี่เจียง วันตรุษจีน
+c:Map:LijiangGarden	สวนลี่เจียง
+c:Map:LijiangGardenLunarNewYear	สวนลี่เจียง วันตรุษจีน
+c:Map:LijiangNightMarket	ตลาดกลางคืนลี่เจียง
+c:Map:LijiangNightMarketLunarNewYear	ตลาดกลางคืนลี่เจียง วันตรุษจีน
+c:Map:LijiangTower	หอคอยลี่เจียง
+c:Map:LijiangTowerLunarNewYear	หอคอยลี่เจียง วันตรุษจีน
+c:Map:Malevento	มาเลเวนโต
+c:Map:Midtown	มิดทาวน์
+c:Map:Necropolis	เนโครโปลิส
+c:Map:NeonJunction	นีออนจังก์ชัน
+c:Map:Nepal	เนปาล
+c:Map:NepalSanctum	วิหารเนปาล
+c:Map:NepalShrine	เทวสถานเนปาล
+c:Map:NepalVillage	หมู่บ้านเนปาล
+c:Map:NepalVillageWinter	หมู่บ้านเนปาล ฤดูหนาว
+c:Map:NewJunkCity	นิวจังค์ซิตี้
+c:Map:NewQueenStreet	นิวควีนสตรีท
+c:Map:Numbani	นุมบานี
+c:Map:Oasis	โอเอซิส
+c:Map:OasisCityCenter	ใจกลางเมืองโอเอซิส
+c:Map:OasisGardens	สวนโอเอซิส
+c:Map:OasisUniversity	มหาวิทยาลัยโอเอซิส
+c:Map:Paraiso	พาไรโซ
+c:Map:Paris	ปารีส
+c:Map:Petra	เพทรา
+c:Map:PlaceLacroix	จัตุรัสลาครัวซ์
+c:Map:PracticeRange	สนามฝึกซ้อม
+c:Map:RedwoodDam	เขื่อนเรดวูด
+c:Map:Rialto	ริอัลโท
+c:Map:Route66	รูต 66
+c:Map:Runasapi	รูนาซาปี
+c:Map:Samoa	ซามัว
+c:Map:ShambaliMonastery	อารามแชมบาลี
+c:Map:Suravasa	สุรวาส
+c:Map:TempleOfAnubis	วิหารแห่งอนูบิส
+c:Map:ThroneOfAnubis	บัลลังก์อนูบิส
+c:Map:VolskayaIndustries	วอลสกาย่า อินดัสตรีส์
+c:Map:WatchpointGibraltar	วอตช์พอยต์: ยิบรอลตาร์
+c:Map:WorkshopChamber	ห้องทำงานเวิร์คช็อป
+c:Map:WorkshopExpanse	การขยายเวิร์คช็อป
+c:Map:WorkshopExpanseNight	พื้นที่กว้างของเวิร์คช็อป กลางคืน
+c:Map:WorkshopGreenScreen	เวิร์คช็อปกรีนสกรีน
+c:Map:WorkshopIsland	เกาะเวิร์คช็อป
+c:Map:WorkshopIslandNight	เกาะเวิร์คช็อป กลางคืน
+c:GameMode:Assault	ยึดเป้าหมาย
+c:GameMode:BountyHunter	นักล่าค่าหัว
+c:GameMode:CaptureTheFlag	ชิงธง
+c:GameMode:Clash	ปะทะ
+c:GameMode:Control	ควบคุมพื้นที่
+c:GameMode:Deathmatch	เดธแมตช์
+c:GameMode:Elimination	อิลิมิเนชัน
+c:GameMode:Escort	คุ้มกัน
+c:GameMode:Flashpoint	แย่งชิงพื้นที่
+c:GameMode:FreezethawElimination	ฟรีซธอว์อิลิมิเนชัน
+c:GameMode:Hybrid	ผสม
+c:GameMode:JunkensteinsRevenge	การแก้แค้นของจังค์เค็นสไตน์
+c:GameMode:MeisSnowballOffensive	ศึกบอลหิมะของเหมย
+c:GameMode:PracticeRange	สนามฝึกซ้อม
+c:GameMode:Push	ดันของ
+c:GameMode:Skirmish	โหมดปะทะเล็กน้อย
+c:GameMode:SnowballDeathmatch	สโนว์บอลเดธแมตช์
+c:GameMode:StadiumPracticeRange	สเตเดียม
+c:GameMode:TeamDeathmatch	เดธแมตช์ประเภททีม
+c:GameMode:YetiHunter	นักล่าเยติ
+c:GameMode:ControlBalancedOverwatch	ควบคุมพื้นที่
+c:GameMode:EscortBalancedOverwatch	คุ้มกัน
+c:GameMode:HybridBalancedOverwatch	ผสม
+c:GameMode:PushBalancedOverwatch	ดันของ
+c:Color:White	ขาว
+c:Color:Yellow	เหลือง
+c:Color:Green	เขียว
+c:Color:Purple	ม่วง
+c:Color:Red	แดง
+c:Color:Blue	ฟ้า
+c:Color:Aqua	น้ำทะเล
+c:Color:Orange	ส้ม
+c:Color:SkyBlue	สีฟ้าท้องฟ้า
+c:Color:Turquoise	สีฟ้าคราม
+c:Color:LimeGreen	เขียวมะนาว
+c:Color:Black	ดำ
+c:Color:Gray	เทา
+c:Color:Rose	กุหลาบ
+c:Color:Violet	ม่วง
+c:Color:Team1	ทีม 1
+c:Color:Team2	ทีม 2
+c:Button:PrimaryFire	การยิงรูปแบบหลัก
+c:Button:SecondaryFire	การยิงรูปแบบรอง
+c:Button:Ability1	ความสามารถ 1
+c:Button:Ability2	ความสามารถ 2
+c:Button:Ultimate	อัลติเมท
+c:Button:Interact	โต้ตอบ
+c:Button:Jump	กระโดด
+c:Button:Crouch	ย่อตัว
+c:Button:Melee	ระยะประชิด
+c:Button:Reload	โหลดใหม่
+c:Team:AllTeams	ทุกทีม
+c:Team:Team1	ทีม 1
+c:Team:Team2	ทีม 2
+c:EventTeam:All	ทั้งหมด
+c:EventTeam:Team1	ทีม 1
+c:EventTeam:Team2	ทีม 2
+c:PlayerSlot:All	ทั้งหมด
+c:PlayerSlot:Slot0	ช่อง 0
+c:PlayerSlot:Slot1	ช่อง 1
+c:PlayerSlot:Slot2	ช่อง 2
+c:PlayerSlot:Slot3	ช่อง 3
+c:PlayerSlot:Slot4	ช่อง 4
+c:PlayerSlot:Slot5	ช่อง 5
+c:PlayerSlot:Slot6	ช่อง 6
+c:PlayerSlot:Slot7	ช่อง 7
+c:PlayerSlot:Slot8	ช่อง 8
+c:PlayerSlot:Slot9	ช่อง 9
+c:PlayerSlot:Slot10	ช่อง 10
+c:PlayerSlot:Slot11	ช่อง 11
+c:Icon:ArrowDown	ลูกศร: ลง
+c:Icon:ArrowLeft	ลูกศร: ซ้าย
+c:Icon:ArrowRight	ลูกศร: ขวา
+c:Icon:ArrowUp	ลูกศร: ขึ้น
+c:Icon:Asterisk	ดอกจัน
+c:Icon:Bolt	สายฟ้า
+c:Icon:Checkmark	เครื่องหมายถูก
+c:Icon:Circle	วงกลม
+c:Icon:Club	ดอกจิก
+c:Icon:Diamond	ข้าวหลามตัด
+c:Icon:Dizzy	ตาลาย
+c:Icon:ExclamationMark	เครื่องหมายตกใจ
+c:Icon:Eye	ตา
+c:Icon:Fire	ยิง
+c:Icon:Flag	ธง
+c:Icon:Halo	วงแหวน
+c:Icon:Happy	สบาย
+c:Icon:Heart	โพแดง
+c:Icon:Moon	พระจันทร์
+c:Icon:No	ไม่ใช่
+c:Icon:Plus	บวก
+c:Icon:Poison	พิษ
+c:Icon:Poison2	พิษ 2
+c:Icon:QuestionMark	เครื่องหมายคำถาม
+c:Icon:Radioactive	กัมมันตรังสี
+c:Icon:Recycle	รีไซเคิล
+c:Icon:RingThick	เล่นเสียงหนัก
+c:Icon:RingThin	เล่นเสียงเบา
+c:Icon:Sad	เศร้า
+c:Icon:Skull	กะโหลก
+c:Icon:Spade	โพดำ
+c:Icon:Spiral	ก้นหอย
+c:Icon:Stop	หยุด
+c:Icon:Trashcan	ถังขยะ
+c:Icon:Warning	คำเตือน
+c:Icon:X	X
+c:HealthType:Health	พลังชีวิต
+c:HealthType:Armor	เกราะ
+c:HealthType:Shields	โล่
+c:Operator:Eq	infix: ทั่วโลก.p0 == ทั่วโลก.p2
+c:Operator:Ne	infix: ทั่วโลก.p0 != ทั่วโลก.p2
+c:Operator:Lt	infix: ทั่วโลก.p0 < ทั่วโลก.p2
+c:Operator:Le	infix: ทั่วโลก.p0 <= ทั่วโลก.p2
+c:Operator:Gt	infix: ทั่วโลก.p0 > ทั่วโลก.p2
+c:Operator:Ge	infix: ทั่วโลก.p0 >= ทั่วโลก.p2
+c:Rounding:Up	ขึ้น
+c:Rounding:Down	ลง
+c:Rounding:ToNearest	ปักเป็นค่าใกล้ที่สุด
+c:Transform:Rotation	การหมุน
+c:Transform:RotationAndTranslation	การหมุนและการแปล
+c:BarrierLos:EnemyBarriersBlock	สิ่งกีดขวางศัตรูบล็อค LOS
+c:BarrierLos:AllBarriersBlock	สิ่งกีดขวางทั้งหมดบล็อค LOS
+c:BarrierLos:BarriersDoNotBlock	สิ่งกีดขวางไม่ได้บล็อค LOS
+c:LosCheck:Off	ปิด
+c:LosCheck:Surfaces	พื้นผิว
+c:LosCheck:SurfacesAndEnemyBarriers	พื้นผิวและสิ่งกีดขวางศัตรู
+c:LosCheck:SurfacesAndAllBarriers	พื้นผิวและสิ่งกีดขวางทั้งหมด
+c:Status:Asleep	ง่วง
+c:Status:Burning	เผาไหม้
+c:Status:Frozen	แช่แข็ง
+c:Status:Hacked	แฮ็คแล้ว
+c:Status:Invincible	คงกระพัน
+c:Status:KnockedDown	ล้มแล้ว
+c:Status:PhasedOut	เลิกใช้แล้ว
+c:Status:Rooted	ราก
+c:Status:Stunned	ถูกสตัน
+c:Status:Unkillable	ฆ่าไม่ตาย
+c:Communication:Acknowledge	รับทราบ
+c:Communication:Attacking	กำลังโจมตี
+c:Communication:Countdown	นับถอยหลัง
+c:Communication:Defending	กำลังป้องกัน
+c:Communication:EmoteDown	ท่าทางด้านล่าง
+c:Communication:EmoteLeft	ท่าทางซ้าย
+c:Communication:EmoteRight	ท่าทางขวา
+c:Communication:EmoteUp	ท่าทางด้านบน
+c:Communication:FallBack	ถอย
+c:Communication:Go	ไป
+c:Communication:GoingIn	จะบุกเข้าไป
+c:Communication:Goodbye	ลาก่อน
+c:Communication:GroupUp	รวมกลุ่ม
+c:Communication:Hello	ดีจ้า
+c:Communication:Incoming	ขาเข้า
+c:Communication:NeedHealing	ต้องการฮีล
+c:Communication:NeedHelp	ช่วยหน่อย
+c:Communication:No	ไม่ใช่
+c:Communication:OnMyWay	กำลังไป
+c:Communication:PressTheAttack	บุกเข้าไป
+c:Communication:PushForward	ดันเลย
+c:Communication:Ready	พร้อม
+c:Communication:Sorry	ขอโทษ
+c:Communication:SprayDown	สเปรย์ล่าง
+c:Communication:SprayLeft	สเปรย์ซ้าย
+c:Communication:SprayRight	สเปรย์ขวา
+c:Communication:SprayUp	สเปรย์ขึ้น
+c:Communication:Thanks	ขอบคุณ
+c:Communication:UltimateStatus	สถานะอัลติเมท
+c:Communication:VoiceLineDown	เสียงพากย์ด้านล่าง
+c:Communication:VoiceLineLeft	เสียงพากย์ซ้าย
+c:Communication:VoiceLineRight	เสียงพากย์ขวา
+c:Communication:VoiceLineUp	เสียงพากย์ด้านบน
+c:Communication:WithYou	ฉันไปด้วย
+c:Communication:Yes	ใช่
+c:Communication:YouAreWelcome	ด้วยความยินดี
+c:LocalizedString:Hello	ดีจ้า
+c:LocalizedString:Goodbye	ลาก่อน
+c:LocalizedString:Ready	พร้อม
+c:LocalizedString:Score	คะแนน
+c:LocalizedString:Round	รอบ
+c:LocalizedString:Victory	ชัยชนะ
+c:LocalizedString:Defeat	ชนะ
+c:LocalizedString:Empty	
+c:LocalizedString:Pair	{0} {1}
+c:LocalizedString:Colon	{0}: {1}
+c:LocalizedString:Versus	{0} vs {1}
+c:WaitBehavior:IgnoreCondition	ละเว้นเงื่อนไข
+c:WaitBehavior:AbortWhenFalse	ล้มเลิกเมื่อเป็นเท็จ
+c:WaitBehavior:RestartWhenTrue	รีสตาร์ทเมื่อเป็นจริง
+c:StartRuleBehavior:RestartRule	รีสตาร์ทกฎ
+c:StartRuleBehavior:DoNothing	ไม่ทำอะไร
+c:Operation:Add	infix: ทั่วโลก.p0 += ทั่วโลก.p2
+c:Operation:Subtract	infix: ทั่วโลก.p0 -= ทั่วโลก.p2
+c:Operation:Multiply	infix: ทั่วโลก.p0 *= ทั่วโลก.p2
+c:Operation:Divide	infix: ทั่วโลก.p0 /= ทั่วโลก.p2
+c:Operation:Modulo	infix: ทั่วโลก.p0 %= ทั่วโลก.p2
+c:Operation:RaiseToPower	infix: ทั่วโลก.p0 ^= ทั่วโลก.p2
+c:Operation:Min	ต่ำสุด
+c:Operation:Max	สูงสุด
+c:Operation:AppendToArray	เพิ่มเข้าในอาร์เรย์
+c:Operation:RemoveFromArrayByValue	นำออกจากอาร์เรย์ตามค่า
+c:Operation:RemoveFromArrayByIndex	นำออกจากอาร์เรย์ตามดัชนี
+c:ChaseRateReevaluation:DestinationAndRate	ปลายทางและอัตรา
+c:ChaseRateReevaluation:None	ไม่มี
+c:ChaseTimeReevaluation:DestinationAndDuration	ปลายทางและระยะเวลา
+c:ChaseTimeReevaluation:None	ไม่มี
+c:HudLocation:Left	ซ้าย
+c:HudLocation:Top	บน
+c:HudLocation:Right	ขวา
+c:SpectatorVisibility:DefaultVisibility	การมองเห็นตามค่าเริ่มต้น
+c:SpectatorVisibility:VisibleAlways	มองเห็นเสมอ
+c:SpectatorVisibility:VisibleNever	มองไม่เห็นเลย
+c:HudReevaluation:VisibleToAndString	มองเห็นได้สำหรับและสตริง
+c:HudReevaluation:String	สตริง
+c:HudReevaluation:None	ไม่มี
+c:HudReevaluation:Color	สี
+c:HudReevaluation:StringAndColor	สตริงและสี
+c:HudReevaluation:VisibleTo	มองเห็นได้สำหรับ
+c:HudReevaluation:VisibleToAndColor	มองเห็นได้สำหรับและสี
+c:HudReevaluation:VisibleToStringAndColor	มองเห็นได้สำหรับ สตริง และสี
+c:HudReevaluation:SortOrder	เรียงลำดับ
+c:HudReevaluation:SortOrderAndColor	เรียงลำดับและสี
+c:HudReevaluation:SortOrderAndString	เรียงลำดับและสตริง
+c:HudReevaluation:SortOrderStringAndColor	เรียงลำดับ สตริง และสี
+c:HudReevaluation:VisibleToAndSortOrder	มองเห็นได้ถึงและเรียงลำดับ
+c:HudReevaluation:VisibleToSortOrderAndColor	มองเห็นได้ถึง เรียงลำดับ และสี
+c:HudReevaluation:VisibleToSortOrderAndString	มองเห็นได้สำหรับ เรียงลำดับ และสตริง
+c:HudReevaluation:VisibleToSortOrderStringAndColor	มองเห็นได้ถึง เรียงลำดับ สตริง และสี
+c:InWorldTextReevaluation:VisibleToPositionAndString	มองเห็นได้ถึง ตำแหน่ง และสตริง
+c:InWorldTextReevaluation:VisibleToPositionStringAndColor	มองเห็นได้ถึง ตำแหน่ง สตริง และสี
+c:InWorldTextReevaluation:VisibleToPositionAndColor	มองเห็นได้สำหรับ ตำแหน่ง และสี
+c:InWorldTextReevaluation:VisibleToAndPosition	มองเห็นได้ถึงและตำแหน่ง
+c:InWorldTextReevaluation:VisibleToAndString	มองเห็นได้สำหรับและสตริง
+c:InWorldTextReevaluation:VisibleToStringAndColor	มองเห็นได้สำหรับ สตริง และสี
+c:InWorldTextReevaluation:VisibleToAndColor	มองเห็นได้สำหรับและสี
+c:InWorldTextReevaluation:VisibleTo	มองเห็นได้สำหรับ
+c:InWorldTextReevaluation:String	สตริง
+c:InWorldTextReevaluation:StringAndColor	สตริงและสี
+c:InWorldTextReevaluation:Color	สี
+c:InWorldTextReevaluation:None	ไม่มี
+c:ProgressBarHudReevaluation:VisibleToValuesAndColor	มองเห็นได้สำหรับ ค่า และสี
+c:ProgressBarHudReevaluation:VisibleToAndValues	มองเห็นได้สำหรับและค่า
+c:ProgressBarHudReevaluation:VisibleToAndColor	มองเห็นได้สำหรับและสี
+c:ProgressBarHudReevaluation:VisibleTo	มองเห็นได้สำหรับ
+c:ProgressBarHudReevaluation:ValuesAndColor	ค่าและสี
+c:ProgressBarHudReevaluation:Values	ค่า
+c:ProgressBarHudReevaluation:Color	สี
+c:ProgressBarHudReevaluation:None	ไม่มี
+c:ProgressBarInWorldReevaluation:VisibleToPositionValuesAndColor	มองเห็นได้ต่อ ตำแหน่ง ค่า และสี
+c:ProgressBarInWorldReevaluation:VisibleToPositionAndValues	มองเห็นได้สำหรับ ตำแหน่ง และค่า
+c:ProgressBarInWorldReevaluation:VisibleToPositionAndColor	มองเห็นได้สำหรับ ตำแหน่ง และสี
+c:ProgressBarInWorldReevaluation:VisibleToAndPosition	มองเห็นได้ถึงและตำแหน่ง
+c:ProgressBarInWorldReevaluation:VisibleToValuesAndColor	มองเห็นได้สำหรับ ค่า และสี
+c:ProgressBarInWorldReevaluation:VisibleToAndValues	มองเห็นได้สำหรับและค่า
+c:ProgressBarInWorldReevaluation:VisibleToAndColor	มองเห็นได้สำหรับและสี
+c:ProgressBarInWorldReevaluation:VisibleTo	มองเห็นได้สำหรับ
+c:ProgressBarInWorldReevaluation:PositionValuesAndColor	ตำแหน่ง ค่า และสี
+c:ProgressBarInWorldReevaluation:PositionAndValues	ตำแหน่งและค่า
+c:ProgressBarInWorldReevaluation:PositionAndColor	ตำแหน่งและสี
+c:ProgressBarInWorldReevaluation:Position	ตำแหน่ง
+c:ProgressBarInWorldReevaluation:ValuesAndColor	ค่าและสี
+c:ProgressBarInWorldReevaluation:Values	ค่า
+c:ProgressBarInWorldReevaluation:Color	สี
+c:ProgressBarInWorldReevaluation:None	ไม่มี
+c:Clipping:ClipAgainstSurfaces	คลิปกระแทกพื้นผิว
+c:Clipping:DoNotClip	ไม่ตัด
+c:IconReevaluation:VisibleToAndPosition	มองเห็นได้ถึงและตำแหน่ง
+c:IconReevaluation:VisibleToPositionAndColor	มองเห็นได้สำหรับ ตำแหน่ง และสี
+c:IconReevaluation:VisibleToAndColor	มองเห็นได้สำหรับและสี
+c:IconReevaluation:VisibleTo	มองเห็นได้สำหรับ
+c:IconReevaluation:PositionAndColor	ตำแหน่งและสี
+c:IconReevaluation:Position	ตำแหน่ง
+c:IconReevaluation:Color	สี
+c:IconReevaluation:None	ไม่มี
+c:EffectReevaluation:VisibleToPositionAndRadius	มองเห็นได้ถึง ตำแหน่ง และรัศมี
+c:EffectReevaluation:VisibleToPositionRadiusAndColor	มองเห็นได้สำหรับ ตำแหน่ง รัศมี และสี
+c:EffectReevaluation:VisibleToAndColor	มองเห็นได้สำหรับและสี
+c:EffectReevaluation:VisibleTo	มองเห็นได้สำหรับ
+c:EffectReevaluation:PositionAndRadius	ตำแหน่งและรัศมี
+c:EffectReevaluation:PositionRadiusAndColor	ตำแหน่ง รัศมี และสี
+c:EffectReevaluation:Color	สี
+c:EffectReevaluation:None	ไม่มี
+c:ProjectileEffectReevaluation:VisibleToPositionDirectionAndSize	มองเห็นได้ต่อ ตำแหน่ง ทิศทางและขนาด
+c:ProjectileEffectReevaluation:PositionDirectionAndSize	ตำแหน่ง ทิศทางและขนาด
+c:ProjectileEffectReevaluation:VisibleTo	มองเห็นได้สำหรับ
+c:ProjectileEffectReevaluation:None	ไม่มี
+c:ProjectileEffectReevaluation:VisibleToFriendlyToPositionDirectionAndSize	มองเห็นได้ต่อ เป็นมิตรกับ ตำแหน่ง ทิศทางและขนาด
+c:ProjectileEffectReevaluation:FriendlyToPositionDirectionAndSize	เป็นมิตรกับ ตำแหน่ง ทิศทางและขนาด
+c:ProjectileEffectReevaluation:VisibleToFriendlyTo	มองเห็นได้ต่อ เป็นมิตรกับ
+c:ProjectileEffectReevaluation:FriendlyTo	เป็นมิตรกับ
+c:Effect:Sphere	ทรงกลม
+c:Effect:GoodAura	ออร่าที่ดี
+c:Effect:BadAura	ออร่าที่ไม่ดี
+c:Effect:Ring	เล่นเสียง
+c:Effect:LightShaft	ลำแสง
+c:Effect:Orb	Orb
+c:Effect:Cloud	เมฆ
+c:Effect:Sparkles	ประกายไฟ
+c:Effect:GoodAuraSound	เสียงออร่าดี
+c:Effect:BadAuraSound	เสียงออร่าไม่ดี
+c:Effect:BeaconSound	เสียงไฟนำทาง
+c:Effect:DecalSound	เสียงรูปลอก
+c:Effect:EnergySound	เสียงพลังงาน
+c:Effect:PickUpSound	เสียงเก็บ
+c:Effect:SmokeSound	เสียงควัน
+c:Effect:SparklesSound	เสียงประกายไฟ
+c:BeamEffect:GoodBeam	ลำแสงที่ดี
+c:BeamEffect:BadBeam	ลำแสงที่ไม่ดี
+c:BeamEffect:GrappleBeam	แกรปเพิลบีม
+c:PlayEffect:GoodExplosion	การระเบิดที่ดี
+c:PlayEffect:BadExplosion	การระเบิดที่ไม่ดี
+c:PlayEffect:RingExplosion	เล่นเสียงระเบิด
+c:PlayEffect:GoodPickupEffect	เอฟเฟกต์เก็บที่ดี
+c:PlayEffect:BadPickupEffect	เอฟเฟกต์เก็บที่ไม่ดี
+c:PlayEffect:ExplosionSound	เสียงระเบิด
+c:PlayEffect:RingExplosionSound	เล่นเสียงระเบิด
+c:PlayEffect:BuffExplosionSound	เพิ่มเสียงระเบิด
+c:PlayEffect:BuffImpactSound	เพิ่มเสียงกระทบ
+c:PlayEffect:DebuffImpactSound	ลดเสียงกระทบ
+c:ProjectileEffect:OrbProjectile	Orb Projectile
+c:ModifyHealthType:Damage	ความเสียหาย
+c:ModifyHealthType:Heal	ฮีล
+c:Relative:ToWorld	ไปยังโลก
+c:Relative:ToPlayer	ไปยังผู้เล่น
+c:Motion:CancelContraryMotion	ยกเลิกการเคลื่อนที่แบบสวนทาง
+c:Motion:CancelContraryMotionXyz	ยกเลิกการเคลื่อนที่แบบสวนทาง XYZ
+c:Motion:IncorporateContraryMotion	รวมการเคลื่อนที่แบบสวนทาง
+c:ThrottleBehavior:ReplaceExistingThrottle	แทนที่คันบังคับที่มีอยู่
+c:ThrottleBehavior:AddToExistingThrottle	เพิ่มไปยังคันบังคับที่มีอยู่
+c:ThrottleReevaluation:DirectionAndMagnitude	ทิศทางและขนาด
+c:ThrottleReevaluation:None	ไม่มี
+c:FacingReevaluation:DirectionAndTurnRate	ทิศทางและอัตราการหัน
+c:FacingReevaluation:None	ไม่มี
+c:AccelerationReevaluation:DirectionRateAndMaxSpeed	ทิศทาง อัตรา และความเร็วสูงสุด
+c:AccelerationReevaluation:None	ไม่มี
+c:DamageModificationReevaluation:ReceiversDamagersAndDamagePercent	ผู้รับ ความเสียหาย และเปอร์เซ็นต์ความเสียหาย
+c:DamageModificationReevaluation:ReceiversAndDamagers	ตัวรับและผู้สร้างความเสียหาย
+c:DamageModificationReevaluation:None	ไม่มี
+c:HealingModificationReevaluation:ReceiversHealersAndHealingPercent	ผู้รับ ฮีลเลอร์ และเปอร์เซ็นต์การฮีล
+c:HealingModificationReevaluation:ReceiversAndHealers	ผู้รับและฮีลเลอร์
+c:HealingModificationReevaluation:None	ไม่มี
+c:AssistReevaluation:AssistersAndTargets	ผู้ช่วยเหลือและเป้าหมาย
+c:AssistReevaluation:None	ไม่มี
+c:InvisibleTo:All	ทั้งหมด
+c:InvisibleTo:Enemies	ศัตรู
+c:InvisibleTo:None	ไม่มี
+c:OutlineType:Default	เริ่มต้น
+c:OutlineType:Occluded	เมื่อถูกบดบัง
+c:OutlineType:Always	เสมอ
+c:CommunicateType:Acknowledge	รับทราบ
+c:CommunicateType:Attacking	กำลังโจมตี
+c:CommunicateType:Countdown	นับถอยหลัง
+c:CommunicateType:Defending	กำลังป้องกัน
+c:CommunicateType:EmoteDown	ท่าทางด้านล่าง
+c:CommunicateType:EmoteLeft	ท่าทางซ้าย
+c:CommunicateType:EmoteRight	ท่าทางขวา
+c:CommunicateType:EmoteUp	ท่าทางด้านบน
+c:CommunicateType:FallBack	ถอย
+c:CommunicateType:Go	ไป
+c:CommunicateType:GoingIn	จะบุกเข้าไป
+c:CommunicateType:Goodbye	ลาก่อน
+c:CommunicateType:GroupUp	รวมกลุ่ม
+c:CommunicateType:Hello	ดีจ้า
+c:CommunicateType:Incoming	ขาเข้า
+c:CommunicateType:NeedHealing	ต้องการฮีล
+c:CommunicateType:NeedHelp	ช่วยหน่อย
+c:CommunicateType:No	ไม่ใช่
+c:CommunicateType:OnMyWay	กำลังไป
+c:CommunicateType:PressTheAttack	บุกเข้าไป
+c:CommunicateType:PushForward	ดันเลย
+c:CommunicateType:Ready	พร้อม
+c:CommunicateType:Sorry	ขอโทษ
+c:CommunicateType:SprayDown	สเปรย์ล่าง
+c:CommunicateType:SprayLeft	สเปรย์ซ้าย
+c:CommunicateType:SprayRight	สเปรย์ขวา
+c:CommunicateType:SprayUp	สเปรย์ขึ้น
+c:CommunicateType:Thanks	ขอบคุณ
+c:CommunicateType:UltimateStatus	สถานะอัลติเมท
+c:CommunicateType:VoiceLineDown	เสียงพากย์ด้านล่าง
+c:CommunicateType:VoiceLineLeft	เสียงพากย์ซ้าย
+c:CommunicateType:VoiceLineRight	เสียงพากย์ขวา
+c:CommunicateType:VoiceLineUp	เสียงพากย์ด้านบน
+c:CommunicateType:WithYou	ฉันไปด้วย
+c:CommunicateType:Yes	ใช่
+c:CommunicateType:YouAreWelcome	ด้วยความยินดี
+c:ProjectileEffect:BaptisteBioticLauncher	ไบโอติกลันเชอร์ของบัปทิสต์
+c:ProjectileEffect:BastionA36TacticalGrenade	A-36 แทคติคอลเกรเนดของแบสเชียน
+c:ProjectileEffect:EchoStickyBomb	สติ๊กกี้บอมบ์ของเอ็คโค่
+c:ProjectileEffect:GenjiShuriken	ชูริเคนของเก็นจิ
+c:ProjectileEffect:LucioSonicAmplifier	โซนิกแอมพลิไฟเออร์ของลูซิโอ
+c:ProjectileEffect:MeiIcicle	ไอซิคัลของเหมย
+c:ProjectileEffect:MercyCaduceusBlaster	คาดูเซียสบลาสเตอร์ของเมอร์ซี่
+c:ProjectileEffect:MoiraDamageOrb	ดาเมจออร์บของมอยร่า
+c:ProjectileEffect:MoiraHealOrb	ฮีลออร์บของมอยร่า
+c:ProjectileEffect:OrisaFusionDriver	ฟิวชันไดรเวอร์ของโอริซา
+c:ProjectileEffect:PharahRocket	จรวดของฟาราห์
+c:ProjectileEffect:ReinhardtFireStrike	ไฟร์สไตรก์ของไรน์ฮาร์ด
+c:ProjectileEffect:RoadhogScrap	เศษเหล็กของโร้ดฮ็อก
+c:ProjectileEffect:RoadhogScrapBall	บอลเศษเหล็กของโร้ดฮ็อก
+c:ProjectileEffect:SigmaHypersphere	ไฮเพอร์สเฟียร์ของซิกม่า
+c:ProjectileEffect:SymmetraPhotonProjector	ปืนยิงโฟตอนของซิมเมตรา
+c:ProjectileEffect:RamattraRavenousVortexSphere	แรฟเวอร์นัสวอร์เทกซ์สเฟียร์ของรามัตตรา
+c:ProjectileEffect:ZaryaGraviton	กราวิตอนของซาเรีย
+c:ProjectileEffect:ZaryaParticleCannon	ปืนใหญ่อนุภาคของซาเรีย
+c:Effect:OrisaAmplifierSound	แอมพลิฟายเออร์ซาวด์ของโอริซา
+c:Effect:OrisaHaltTendrilSound	เสียงฮอลท์เทนดริลของโอริซา
+c:Effect:MercyBoostBeamSound	เสียงลำแสงบูสต์ของเมอร์ซี่
+c:Effect:MercyHealBeamSound	เสียงลำแสงฮีลของเมอร์ซี่
+c:Effect:JunkratTrapChainSound	เสียงโซ่กับดักของจังค์แรต
+c:Effect:EchoFocusingBeamSound	เสียงโฟกัสซิงบีมของเอ็คโค่
+c:Effect:MoiraGraspConnectedSound	เสียงการเชื่อมต่อมือจับของมอยร่า
+c:Effect:MoiraOrbDamageSound	เสียงดาเมจออร์บของมอยร่า
+c:Effect:MoiraOrbHealSound	เสียงฮีลออร์บของมอยร่า
+c:Effect:MoiraCoalescenceSound	เสียงโคเอเลสเซนซ์ของมอยร่า
+c:Effect:ZaryaParticleBeamSound	เสียงพาร์ติเคิลบีมของซาเรีย
+c:Effect:OmnicSlicerBeamSound	เสียงของลำแสงของสไลเซอร์ออมนิค
+c:Effect:WinstonTeslaCannonSound	เสียงปืนใหญ่เทสลาของวินสตัน
+c:Effect:SymmetraProjectorSound	เสียงโปรเจคเตอร์ของซิมเมตรา
+c:Effect:AnaNanoBoostedSound	เสียงนาโนบูสต์ของอานา
+c:Effect:BaptisteImmortalityFieldProtectedSound	เสียงได้รับการป้องกันของอิมมอร์แทลิทีฟิลด์ของบัปทิสต์
+c:Effect:EchoCloningSound	เสียงโคลนนิงของเอ็คโค่
+c:Effect:LucioSoundBarrierProtectedSound	เสียงได้รับการป้องกันของซาวนด์บาเรียของลูซิโอ
+c:Effect:MeiFrozenSound	เสียงแช่แข็งของเหมย
+c:Effect:MercyDamageBoostedSound	เสียงดาเมจบูสต์ของของเมอร์ซี่
+c:Effect:SigmaGraviticFluxTargetSound	เสียงเป้าหมายของกราวิทิคฟลักซ์ของซิกม่า
+c:Effect:SombraHackingSound	เสียงกำลังแฮ็คของซอมบรา
+c:Effect:SombraHackedSound	เสียงถูกแฮ็คของซอมบรา
+c:Effect:TorbjornOverloadingSound	เสียงของโอเวอร์โหลดดิงของทอร์บยอร์น
+c:Effect:WidowmakerVenomMineTargetSound	เสียงเป้าหมายของเวนอมไมน์ของวิโดว์เมกเกอร์
+c:Effect:WinstonTeslaCannonTargetSound	เสียงเป้าหมายของปืนใหญ่เทสลาของวินสตัน
+c:Effect:WinstonPrimalRageSound	เสียงของไพรมอลเรจของวินสตัน
+c:Effect:WreckingBallAdaptiveShieldTargetSound	เสียงเป้าหมายของอะแดปทีฟชิลด์ของเร็กกิงบอล
+c:Effect:WreckingBallPiledriverFireSound	เสียงไฟของไพล์ไดรเวอร์ของเร็กกิงบอล
+c:Effect:ZenyattaOrbOfDiscordTargetSound	เสียงเป้าหมายของออร์บออฟดิสคอร์ดของเซ็นยัตตา
+c:Effect:HealTargetActiveEffect	เอฟเฟกต์ที่ใช้อยู่ของฮีลเป้าหมาย
+c:Effect:HealTargetEffect	เอฟเฟกต์ฮีลเป้าหมาย
+c:Effect:AnaBioticGrenadeIncreasedHealingEffect	เอฟเฟกต์การฮีลที่เพิ่มขึ้นของไบโอติกเกรเนดของอานา
+c:Effect:AnaNanoBoostedEffect	เอฟเฟกต์นาโนบูสต์ของอานา
+c:Effect:BaptisteImmortalityFieldProtectedEffect	เอฟเฟกต์ได้รับการป้องกันของอิมมอร์แทลิทีฟิลด์ของบัปทิสต์
+c:Effect:EchoCloningEffect	เอฟเฟกต์โคลนนิงของเอ็คโค่
+c:Effect:LucioSoundBarrierProtectedEffect	เอฟเฟกต์ได้รับการป้องกันของซาวนด์บาเรียของลูซิโอ
+c:Effect:MercyDamageBoostedEffect	เอฟเฟกต์ดาเมจบูสต์ของของเมอร์ซี่
+c:Effect:ReaperWraithFormEffect	เอฟเฟกต์เรธฟอร์มของรีปเปอร์
+c:Effect:Soldier76SprintingEffect	เอฟเฟกต์การสปรินท์ของโซลเยอร์: 76
+c:Effect:TorbjornOverloadingEffect	เอฟเฟกต์ของโอเวอร์โหลดดิงของทอร์บยอร์น
+c:Effect:WinstonPrimalRageEffect	เอฟเฟกต์ของไพรมอลเรจของวินสตัน
+c:Effect:WreckingBallAdaptiveShieldTargetEffect	เอฟเฟกต์เป้าหมายของอะแดปทีฟชิลด์ของเร็กกิงบอล
+c:Effect:WreckingBallPiledriverFireEffect	เอฟเฟกต์ไฟของไพล์ไดรเวอร์ของเร็กกิงบอล
+c:Effect:AnaBioticGrenadeNoHealingEffect	เอฟเฟกต์ไม่มีการฮีลของไบโอติกเกรเนดของอานา
+c:Effect:AnaSleepingEffect	เอฟเฟกต์การหลับของอานา
+c:Effect:AsheDynamiteBurningParticleEffect	เอฟเฟกต์การเผาไหม้อนุภาคของไดนาไมต์ของแอช
+c:Effect:AsheDynamiteBurningMaterialEffect	เอฟเฟกต์การเผาไหม้วัสดุของไดนาไมต์ของแอช
+c:Effect:CassidyFlashbangStunnedEffect	เอฟเฟกต์ถูกสตันของแฟลชแบงของแคสซิดี้
+c:Effect:MeiFrozenEffect	เอฟเฟกต์แช่แข็งของเหมย
+c:Effect:SigmaGraviticFluxTargetEffect	เอฟเฟกต์เป้าหมายของกราวิทิคฟลักซ์ของซิกม่า
+c:Effect:SombraHackedLoopingEffect	เอฟเฟกต์ลูปการแฮ็คของซอมบรา
+c:Effect:WidowmakerVenomMineTargetEffect	เอฟเฟกต์เป้าหมายของเวนอมไมน์ของวิโดว์เมกเกอร์
+c:Effect:WinstonTeslaCannonTargetEffect	เอฟเฟกต์เป้าหมายของปืนใหญ่เทสลาของวินสตัน
+c:Effect:ZenyattaOrbOfDiscordTargetEffect	เอฟเฟกต์เป้าหมายของออร์บออฟดิสคอร์ดของเซ็นยัตตา
+c:BeamEffect:BrigitteFlailChainBeam	ลำแสงของโซ่กระบองลูกตุ้มของบริกิตตา
+c:BeamEffect:EchoFocusingBeam	ลำแสงของโฟกัสซิงบีมของเอ็คโค่
+c:BeamEffect:JunkratTrapChainBeam	ลำแสงของโซ่กับดักของจังค์แรต
+c:BeamEffect:MercyHealBeam	ลำแสงฮีลของเมอร์ซี่
+c:BeamEffect:MercyBoostBeam	ลำแสงบูสต์ของเมอร์ซี่
+c:BeamEffect:MoiraOrbHealBeam	ลำแสงฮีลจากออร์บของมอยร่า
+c:BeamEffect:MoiraOrbDamageBeam	ลำแสงของดาเมจออร์บของมอยร่า
+c:BeamEffect:MoiraGraspConnectedBeam	ลำแสงที่เชื่อมต่อมือจับของมอยร่า
+c:BeamEffect:MoiraCoalescenceBeam	ลำแสงโคเอเลสเซนซ์ของมอยร่า
+c:BeamEffect:OrisaHaltTendrilBeam	ลำแสงของฮอลท์เทนดริลของโอริซา
+c:BeamEffect:OrisaAmplifierBeam	แอมพลิฟายเออร์บีมของโอริซา
+c:BeamEffect:SymmetraProjectorBeam	ลำแสงของปืนยิงของซิมเมตรา
+c:BeamEffect:SymmetraTurretBeam	ลำแสงของป้อมยิงของซิมเมตรา
+c:BeamEffect:TorbjornTurretSightBeam	ลำแสงของเป้าหมายป้อมยิงของทอร์บยอร์น
+c:BeamEffect:WinstonTeslaCannonBeam	ลำแสงปืนใหญ่เทสลาของวินสตัน
+c:BeamEffect:ZaryaParticleBeam	พาร์ติเคิลบีมของซาเรีย
+c:BeamEffect:OmnicSlicerBeam	ลำแสงของสไลเซอร์ออมนิค
+c:PlayEffect:AnaBioticGrenadeIncreasedHealingSound	เสียงการฮีลที่เพิ่มขึ้นของไบโอติกเกรเนดของอานา
+c:PlayEffect:AnaBioticGrenadeNoHealingSound	เสียงไม่มีการฮีลของไบโอติกเกรเนดของอานา
+c:PlayEffect:AnaSleepingSound	เสียงการหลับของอานา
+c:PlayEffect:ReaperWraithFormSound	เสียงเรธฟอร์มของรีปเปอร์
+c:PlayEffect:SombraTranslocatingSound	เสียงโยกย้ายของซอมบรา
+c:PlayEffect:Soldier76SprintStartSound	เสียงการสปรินท์ของโซลเยอร์: 76
+c:PlayEffect:HealTargetActiveEffect	เอฟเฟกต์ที่ใช้อยู่ของฮีลเป้าหมาย
+c:PlayEffect:SombraTranslocatingMaterialEffect	เอฟเฟกต์การโยกย้ายวัสดุของซอมบรา
+c:PlayEffect:CassidyFlashbangStunnedEffect	เอฟเฟกต์ถูกสตันของแฟลชแบงของแคสซิดี้
+c:PlayEffect:SombraHackedStartingEffect	เอฟเฟกต์เริ่มการแฮ็คของซอมบรา
+c:PlayEffect:BrigitteRepairPackImpactEffect	เอฟเฟกต์ปะทะของรีแพร์แพ็คของบริกิตตา
+c:PlayEffect:BrigitteRepairPackArmorEffect	เอฟเฟกต์เกราะของรีแพร์แพ็คของบริกิตตา
+c:PlayEffect:BrigitteWhipShotHealAreaEffect	เอฟเฟกต์ฮีลเป็นพื้นที่วงกว้างของวิปช็อตของบริกิตตา
+c:PlayEffect:DvaMicroMissilesExplosionEffect	เอฟเฟกต์ระเบิดของไมโครมิสไซล์ของดีว่า
+c:PlayEffect:DvaSelfDestructExplosionEffect	เอฟเฟกต์ระเบิดของเซลฟ์เดสตรัคต์ของดีว่า
+c:PlayEffect:EchoStickyBombExplosionEffect	เอฟเฟกต์ระเบิดของสติ๊กกี้บอมบ์ของเอ็คโค่
+c:PlayEffect:HanzoSonicArrowInitialPulseEffect	เอฟเฟกต์ความสะเทือนเริ่มต้นของโซนิกแอร์โรว์ของฮันโซ
+c:PlayEffect:LucioSoundBarrierCastEffect	เอฟเฟกต์ร่ายซาวนด์บาเรียของลูซิโอ
+c:PlayEffect:MoiraFadeDisappearEffect	เอฟเฟกต์หายตัวของเฟดของมอยร่า
+c:PlayEffect:MoiraFadeReappearEffect	เอฟเฟกต์ปรากฏตัวอีกครั้งของเฟดของมอยร่า
+c:PlayEffect:OrisaHaltImplosionEffect	เอฟเฟกต์ระเบิดภายในของฮอลท์ของโอริซา
+c:PlayEffect:SigmaHypersphereImplosionEffect	เอฟเฟกต์ระเบิดภายในของไฮเพอร์สเฟียร์ของซิกม่า
+c:PlayEffect:SombraLogoEffect	เอฟเฟกต์โลโก้ของซอมบรา
+c:PlayEffect:SombraTranslocatorDisappearEffect	เอฟเฟกต์หายตัวของทรานสโลเคเตอร์ของซอมบรา
+c:PlayEffect:SombraTranslocatorReappearEffect	เอฟเฟกต์ปรากฏตัวอีกครั้งของทรานสโลเคเตอร์ของซอมบรา
+c:PlayEffect:SombraEmpExplosionEffect	เอฟเฟกต์ระเบิดของ EMP ของซอมบรา
+c:PlayEffect:SymmetraTeleporterReappearEffect	เอฟเฟกต์ปรากฏตัวอีกครั้งของเทเลพอร์ตของซิมเมตรา
+c:PlayEffect:TracerRecallDisappearEffect	เอฟเฟกต์หายตัวของรีคอลของเทรเซอร์
+c:PlayEffect:TracerRecallReappearEffect	เอฟเฟกต์ปรากฏตัวอีกครั้งของรีคอลของเทรเซอร์
+c:PlayEffect:ZaryaParticleCannonExplosionEffect	เอฟเฟกต์ระเบิดของปืนใหญ่อนุภาคของซาเรีย
+c:PlayEffect:AnaBioticGrenadeExplosionSound	เสียงระเบิดของไบโอติกเกรเนดของอานา
+c:PlayEffect:AsheDynamiteExplosionSound	เสียงระเบิดของไดนาไมต์ของแอช
+c:PlayEffect:BaptisteBioticLauncherExplosionSound	เสียงระเบิดของไบโอติกลันเชอร์ของบัปทิสต์
+c:PlayEffect:BastionTankCannonExplosionSound	เสียงระเบิดของแทงค์แคนนอนของแบสเชียน
+c:PlayEffect:BrigitteWhipShotHealAreaSound	บริกิตตาขว้างวิปช็อต Heal Area เสียง
+c:PlayEffect:BrigitteRepairPackImpactSound	เสียงปะทะของรีแพร์แพ็คของบริกิตตา
+c:PlayEffect:BrigitteRepairPackArmorSound	เสียงเกราะของรีแพร์แพ็คของบริกิตตา
+c:PlayEffect:DvaMicroMissilesExplosionSound	เสียงระเบิดของไมโครมิสไซล์ของดีว่า
+c:PlayEffect:DvaSelfDestructExplosionSound	เสียงระเบิดของเซลฟ์เดสตรัคต์ของดีว่า
+c:PlayEffect:DoomfistRisingUppercutLeapSound	เสียงกระโจนของไรซิงอัปเปอร์คัทของดูมฟิสต์
+c:PlayEffect:DoomfistRisingUppercutImpactSound	เสียงปะทะของไรซิงอัปเปอร์คัทของดูมฟิสต์
+c:PlayEffect:DoomfistMeteorStrikeImpactSound	เสียงปะทะของมีทีออร์สไตรก์ของดูมฟิสต์
+c:PlayEffect:EchoStickyBombExplosionSound	เสียงระเบิดของสติ๊กกี้บอมบ์ของเอ็คโค่
+c:PlayEffect:JunkratFragLauncherExplosionSound	เสียงระเบิดของแฟรกลันเชอร์ของจังค์แรต
+c:PlayEffect:JunkratConcussionMineExplosionSound	เสียงระเบิดของคอนคัสชันไมน์ของจังค์แรต
+c:PlayEffect:JunkratRipTireExplosionSound	เสียงระเบิดของ RIP ไทร์ของจังค์แรต
+c:PlayEffect:HanzoSonicArrowInitialPulseSound	เสียงความสะเทือนเริ่มต้นของโซนิกแอร์โรว์ของฮันโซ
+c:PlayEffect:LucioSoundBarrierCastSound	เสียงร่ายซาวนด์บาเรียของลูซิโอ
+c:PlayEffect:CassidyFlashbangExplosionSound	เสียงระเบิดของแฟลชแบงของแคสซิดี้
+c:PlayEffect:MoiraFadeDisappearSound	เสียงหายตัวของเฟดของมอยร่า
+c:PlayEffect:MoiraFadeReappearSound	เสียงปรากฏตัวอีกครั้งของเฟดของมอยร่า
+c:PlayEffect:OrisaHaltImplosionSound	เสียงระเบิดภายในของฮอลท์ของโอริซา
+c:PlayEffect:PharahRocketLauncherExplosionSound	เสียงระเบิดของร็อกเกตลันเชอร์ของฟาราห์
+c:PlayEffect:PharahConcussiveBlastSound	เสียงคอนคัสซิฟบลาสต์ของฟาราห์
+c:PlayEffect:PharahBarrageExplosionSound	เสียงระเบิดของบาร์ราจของฟาราห์
+c:PlayEffect:ReinhardtFireStrikeTargetImpactSound	เสียงปะทะเป้าหมายของไฟร์สไตรก์ของไรน์ฮาร์ด
+c:PlayEffect:SigmaHypersphereImplosionSound	เสียงระเบิดภายในของไฮเพอร์สเฟียร์ของซิกม่า
+c:PlayEffect:SigmaAccretionImpactSound	เสียงปะทะของอะครีชันของซิกม่า
+c:PlayEffect:SombraLogoSound	เสียงโลโก้ของซอมบรา
+c:PlayEffect:SombraTranslocatorDisappearSound	เสียงหายตัวของทรานสโลเคเตอร์ของซอมบรา
+c:PlayEffect:SombraTranslocatorReappearSound	เสียงปรากฏตัวอีกครั้งของทรานสโลเคเตอร์ของซอมบรา
+c:PlayEffect:SombraEmpExplosionSound	เสียงระเบิดของ EMP ของซอมบรา
+c:PlayEffect:SymmetraTeleporterReappearSound	เสียงปรากฏตัวอีกครั้งของเทเลพอร์ตของซิมเมตรา
+c:PlayEffect:TracerRecallDisappearSound	เสียงหายตัวของรีคอลของเทรเซอร์
+c:PlayEffect:TracerRecallReappearSound	เสียงปรากฏตัวอีกครั้งของรีคอลของเทรเซอร์
+c:PlayEffect:WidowmakerVenomMineExplosionSound	เสียงระเบิดของเวนอมไมน์ของวิโดว์เมกเกอร์
+c:PlayEffect:WinstonJumpPackLandingSound	เสียงลงสู่พื้นของจัมป์แพ็คของวินสตัน
+c:PlayEffect:WreckingBallPiledriverImpactSound	เสียงปะทะของไพล์ไดรเวอร์ของเร็กกิงบอล
+c:PlayEffect:WreckingBallMinefieldExplosionSound	เสียงระเบิดของไมน์ฟิลด์ของเร็กกิงบอล
+c:PlayEffect:ZaryaParticleCannonExplosionSound	เสียงระเบิดของปืนใหญ่อนุภาคของซาเรีย
+c:PlayEffect:AnaBioticGrenadeExplosionEffect	เอฟเฟกต์ระเบิดของไบโอติกเกรเนดของอานา
+c:PlayEffect:AsheDynamiteExplosionEffect	เอฟเฟกต์ระเบิดของไดนาไมต์ของแอช
+c:PlayEffect:BaptisteBioticLauncherExplosionEffect	เอฟเฟกต์ระเบิดของไบโอติกลันเชอร์ของบัปทิสต์
+c:PlayEffect:BastionTankCannonExplosionEffect	เอฟเฟกต์ระเบิดของแทงค์แคนนอนของแบสเชียน
+c:PlayEffect:DoomfistRisingUppercutLeapEffect	เอฟเฟกต์กระโจนของไรซิงอัปเปอร์คัทของดูมฟิสต์
+c:PlayEffect:DoomfistRisingUppercutImpactEffect	เอฟเฟกต์ปะทะของไรซิงอัปเปอร์คัทของดูมฟิสต์
+c:PlayEffect:DoomfistMeteorStrikeImpactEffect	เอฟเฟกต์ปะทะของมีทีออร์สไตรก์ของดูมฟิสต์
+c:PlayEffect:JunkratFragLauncherExplosionEffect	เอฟเฟกต์ระเบิดของแฟรกลันเชอร์ของจังค์แรต
+c:PlayEffect:JunkratConcussionMineExplosionEffect	เอฟเฟกต์ระเบิดของคอนคัสชันไมน์ของจังค์แรต
+c:PlayEffect:JunkratRipTireExplosionEffect	เอฟเฟกต์ระเบิดของ RIP ไทร์ของจังค์แรต
+c:PlayEffect:CassidyFlashbangExplosionEffect	เอฟเฟกต์ระเบิดของแฟลชแบงของแคสซิดี้
+c:PlayEffect:PharahRocketLauncherExplosionEffect	เอฟเฟกต์ระเบิดของร็อกเกตลันเชอร์ของฟาราห์
+c:PlayEffect:PharahConcussiveBlastEffect	เอฟเฟกต์คอนคัสซิฟบลาสต์ของฟาราห์
+c:PlayEffect:PharahBarrageExplosionEffect	เอฟเฟกต์ระเบิดของบาร์ราจของฟาราห์
+c:PlayEffect:ReinhardtFireStrikeTargetImpactEffect	เอฟเฟกต์ปะทะเป้าหมายของไฟร์สไตรก์ของไรน์ฮาร์ด
+c:PlayEffect:SigmaAccretionImpactEffect	เอฟเฟกต์ปะทะของอะครีชันของซิกม่า
+c:PlayEffect:WidowmakerVenomMineExplosionEffect	เอฟเฟกต์ระเบิดของเวนอมไมน์ของวิโดว์เมกเกอร์
+c:PlayEffect:WinstonJumpPackLandingEffect	เอฟเฟกต์ลงสู่พื้นของจัมป์แพ็คของวินสตัน
+c:PlayEffect:WreckingBallPiledriverImpactEffect	เอฟเฟกต์ปะทะของไพล์ไดรเวอร์ของเร็กกิงบอล
+c:PlayEffect:WreckingBallMinefieldExplosionEffect	เอฟเฟกต์ระเบิดของไมน์ฟิลด์ของเร็กกิงบอล
+c:Statistic:AllDamageDealt	ความเสียหายที่สร้างทั้งหมด
+c:Statistic:BarrierDamageDealt	ความเสียหายกับบาเรีย
+c:Statistic:DamageBlocked	ความเสียหายที่ถูกบล็อค
+c:Statistic:DamageTaken	ความเสียหายที่ได้รับ
+c:Statistic:Deaths	ตาย
+c:Statistic:DefensiveAssists	ช่วยเหลือขณะสนับสนุน
+c:Statistic:Eliminations	การกำจัด
+c:Statistic:EnvironmentalDeaths	ตายเพราะสภาพแวดล้อม
+c:Statistic:EnvironmentalKills	ฆ่าด้วยสภาพแวดล้อม
+c:Statistic:FinalBlows	โจมตีสังหาร
+c:Statistic:HealingDealt	การฮีลที่ทำ
+c:Statistic:HeroDamageDealt	ความเสียหายกับฮีโร่
+c:Statistic:MultikillBest	จำนวนสังหารหมู่ที่ดีที่สุด
+c:Statistic:Multikills	สังหารหมู่
+c:Statistic:ObjectiveKills	การฆ่าภายในเป้าหมาย
+c:Statistic:OffensiveAssists	ช่วยเหลือขณะโจมตี
+c:Statistic:SoloKills	ฆ่าแบบลุยเดี่ยว
+c:Statistic:UltimatesEarned	อัลติเมทที่ได้รับ
+c:Statistic:UltimatesUsed	อัลติเมทที่ใช้
+c:Statistic:WeaponAccuracy	ความแม่นยำในการใช้อาวุธ
+c:Statistic:HealingReceived	การฮีลที่ได้รับ
+c:Statistic:SelfHealing	ฮีลตัวเอง
+c:Statistic:ShotsFired	ครั้งที่ยิง
+c:Statistic:ShotsHit	ครั้งที่ยิงโดน
+c:Statistic:ShotsMissed	ครั้งที่ยิงไม่โดน
+c:Statistic:CriticalHits	โจมตีคริติคอล
+c:Statistic:CriticalHitAccuracy	ความแม่นยำของการโจมตีคริติคอล
+c:Statistic:ScopedAccuracy	ความแม่นยำแบบเล็งผ่านกล้อง
+c:Statistic:ScopedCriticalHitAccuracy	ความแม่นยำของการโจมตีคริติคอลแบบเล็งผ่านกล้อง
+c:Statistic:ScopedCriticalHitKills	ฆ่าด้วยการโจมตีคริติคอลแบบเล็งผ่านกล้อง
+c:Statistic:ScopedCriticalHits	โจมตีคริติคอลแบบเล็งผ่านกล้อง
+c:Statistic:ScopedHits	โจมตีแบบเล็งผ่านกล้อง
+c:Statistic:ScopedShots	ยิงแบบเล็งผ่านกล้อง
+k:rule	กฎ
+k:event	เหตุการณ์
+k:conditions	เงื่อนไข
+k:actions	การดำเนินการ
+k:global_prefix	ทั่วโลก
+k:number	12345.678
+k:disabled_action	ปิดใช้งาน
+k:disabled_condition	ปิดใช้งาน
+k:syntax:0:0	ดำเนินอยู่ - ผู้เล่นแต่ละคน
+k:syntax:0:1	ทั้งหมด
+k:syntax:0:2	ทั้งหมด
+k:syntax:1:0	ทั่วโลก.p0 == จริง
+k:syntax:1:1	ทั่วโลก.p1 != เท็จ
+k:syntax:1:2	ทั่วโลก.p2 < 1.500
+k:syntax:1:3	ทั่วโลก.p3 <= -0.250
+k:syntax:1:4	ทั่วโลก.p4 > 1000000
+k:syntax:1:5	ทั่วโลก.p5 >= 0.001
+k:syntax:1:6	Event Player.p6 == Null
+k:syntax:1:7	ปิดใช้งาน Event Player.p6 == Null
+k:comment:2:0	k:comment
+k:syntax:2:0	ทั่วโลก.out = 12345.678
+k:syntax:2:1	ทั่วโลก.out += 1
+k:syntax:2:2	ทั่วโลก.out -= 2
+k:syntax:2:3	ทั่วโลก.out *= 3
+k:syntax:2:4	ทั่วโลก.out /= 4
+k:syntax:2:5	ปิดใช้งาน ทั่วโลก.out /= 4
+k:syntax:2:6	Event Player.p7 = Vector(1.500, -2.250, 3)
+k:syntax:2:7	ทั่วโลก.p8[2] = 0.500
+k:disabled_rule	ปิดใช้งาน กฎ

@@ -222,6 +222,12 @@ spilled frames (the format is proposed before it is built).
    the sitting. Settings keys and `Texture` names are not in the pastes
    yet: the catalog does not list them.
 
+   _Tables (2026-12-08):_ `catalog/locales/<lang>.tsv` for the 14 other
+   languages, with the 33 statistics of a second sitting
+   ([qualification](../qualification/phase2-C-tables.md)). Melee Final
+   Blows is not in the game; ru-RU hero names and the tr-TR Hero/Hero Of
+   name clash do not read back yet.
+
    _Preset variant (2026-12-07):_ a client in another text language
    takes a mode only as a saved preset, and a mode with a script error
    cannot be saved, while the game refuses `Current Array Element` and

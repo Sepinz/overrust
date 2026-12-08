@@ -1,7 +1,7 @@
 //! Reading Workshop text written in another text language (Phase II C3):
 //! the parser and the decompiler take a copy from any client language
 //! whose table they are given, telling the language from the text. The
-//! real tables wait for the in-game sitting; these tests use made-up
+//! real tables (`catalog/locales/`) are checked in `locale_tables.rs`; these use made-up
 //! languages built from the English table, so any name or keyword that is
 //! not read through the table shows.
 
