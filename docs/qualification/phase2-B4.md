@@ -58,8 +58,11 @@ let big = count_where(scores, |s| s > limit);
   what the method changes (E0533): the method runs the closure after its
   changes, so the closure would read the changed value. It is judged on
   what the closure lowers to, so `self` in an inlined method, a player
-  variable's field path (`p.st.n`) and a function the closure calls are
-  all seen, whichever place the receiver stands on. Any field of the
+  variable's field path (`p.st.n`) and an inlined function the closure
+  calls are all seen, whichever place the receiver stands on. A call of a
+  `#[subroutine]` in such a closure is refused outright, since a call
+  carries no reads (global or player scope alike). A player variable is
+  judged as a variable: another player's copy is refused too. Any field of the
   receiver's struct counts, also one the method leaves alone (kept
   conservative: `c.run(|x| x + c.other)` is refused). Read the value into
   a `let` before the call.

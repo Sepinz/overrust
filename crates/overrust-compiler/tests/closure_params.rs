@@ -484,3 +484,36 @@ fn an_index_or_range_after_a_braced_body_is_e0109() {
     assert_eq!(codes(&rule("out = apply(1, |x| { x }[0]);")), ["E0109"]);
     assert_eq!(codes(&rule("out = apply(1, |x| { x } .. 3);")), ["E0109"]);
 }
+
+/// A subroutine's reads are not followed, so a guarded closure that calls
+/// one is refused, directly, through another subroutine, or for a player
+/// variable.
+#[test]
+fn a_guarded_closure_does_not_call_a_subroutine() {
+    let head = "struct C { n: Number }\n\
+        impl C { fn run(&mut self, f: fn(Number) -> Number) -> Number { self.n += 1; f(0) } }\n\
+        global g: C = C { n: 5 };\nplayer st: C = C { n: 5 };\nglobal out: Number = 0;\n";
+    let r1 = format!(
+        "{head}#[subroutine]\nfn peek() -> Number {{ g.n }}\n\
+         rule \"R\" {{ out = g.run(|x| x + peek()); }}"
+    );
+    assert_eq!(codes(&r1), ["E0533"]);
+    let deep = format!(
+        "{head}#[subroutine]\nfn peek() -> Number {{ g.n }}\n\
+         #[subroutine]\nfn outer() -> Number {{ peek() }}\n\
+         rule \"R\" {{ out = g.run(|x| x + outer()); }}"
+    );
+    assert_eq!(codes(&deep), ["E0533"]);
+    let player = format!(
+        "{head}#[subroutine(player)]\nfn mine() -> Number {{ event_player().st.n }}\n\
+         rule \"R\" on each_player(all, all) {{ let p = event_player(); out = p.st.run(|x| x + mine()); }}"
+    );
+    assert_eq!(codes(&player), ["E0533"]);
+    // A subroutine called before the method, and a closure given to a
+    // method that does not change the receiver, are fine.
+    let before = format!(
+        "{head}#[subroutine]\nfn peek() -> Number {{ g.n }}\n\
+         rule \"R\" {{ let k = peek(); out = g.run(|x| x + k); }}"
+    );
+    assert!(codes(&before).is_empty(), "{:?}", codes(&before));
+}

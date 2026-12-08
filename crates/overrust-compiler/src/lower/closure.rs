@@ -787,6 +787,21 @@ impl Lowerer<'_> {
         })
     }
 
+    fn stmts_call_sub(&self, stmts: &[overrust_workshop::Stmt]) -> bool {
+        use overrust_workshop::Stmt;
+        stmts.iter().any(|s| match s {
+            Stmt::Action { id, .. } => *id == self.sp.call_subroutine,
+            Stmt::If {
+                then, elifs, els, ..
+            } => {
+                self.stmts_call_sub(then)
+                    || elifs.iter().any(|(_, b)| self.stmts_call_sub(b))
+                    || els.as_ref().is_some_and(|b| self.stmts_call_sub(b))
+            }
+            Stmt::While { body, .. } | Stmt::For { body, .. } => self.stmts_call_sub(body),
+        })
+    }
+
     /// E0533 when a closure given to a `&mut self` method reads what the
     /// method changes: it runs inside the method, after its changes, so it
     /// would see the changed value, not the one the program text shows
@@ -804,13 +819,26 @@ impl Lowerer<'_> {
         }
         let read = self.reads_vars(result, &info.guard)
             || self.stmts_read_vars(self.stmts_since(since), &info.guard);
+        // A subroutine call carries no reads: what its body reads (and
+        // what the subroutines it calls read) is not looked at, so any
+        // call in a guarded closure is refused.
+        if self.stmts_call_sub(self.stmts_since(since)) {
+            self.err(
+                "E0533",
+                "this closure calls a subroutine, which may read what the `&mut self` method it is given to changes",
+                self.span_of(info.body),
+            )
+            .with_note("the closure runs inside the method, after its changes to `self`; a subroutine's reads are not followed")
+            .with_help("call the subroutine before the method and use its result");
+            return;
+        }
         if read {
             self.err(
                 "E0533",
                 "this closure reads what the `&mut self` method it is given to changes",
                 self.span_of(info.body),
             )
-            .with_note("the closure runs inside the method, after its changes to `self`, so it would read the changed value (also through a function it calls)")
+            .with_note("the closure runs inside the method, after its changes to `self`, so it would read the changed value (an inlined function it calls is followed; a subroutine call is refused)")
             .with_help("read the value into a `let` before the call and use that");
         }
     }

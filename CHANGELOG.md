@@ -55,7 +55,7 @@ version may change the language.
   closure parameter used as a value), E0532 (a closure stored or
   returned, or a closure type anywhere but a parameter), E0533 (a
   closure that changes a captured local, or that reads what the `&mut
-  self` method it is given to changes) and E0534 (a closure-taking
+  self` method it is given to changes, or calls a `#[subroutine]`) and E0534 (a closure-taking
   function that is a `#[subroutine]` or recurses, or one call that
   expands over 256 closure bodies). `|x| { expr }` is
   accepted for `|x| expr`. E0403 is no longer reported (E0532 replaces
