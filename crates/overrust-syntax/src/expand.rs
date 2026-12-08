@@ -33,6 +33,14 @@ pub fn expand(ast: &mut Ast, from: usize, int: &mut Interner, diags: &mut Diagno
         return;
     }
     let items: Vec<Item> = ast.items.drain(from..).collect();
+    // What the program declares by name, which a parameter would hide.
+    let names: Vec<(Sym, Span)> = ast
+        .items
+        .iter()
+        .chain(&items)
+        .filter_map(declared)
+        .map(|i| (i.sym, i.span))
+        .collect();
     let mut covered: Vec<Span> = Vec::new();
     let mut made: std::collections::HashMap<String, (Span, String)> = Default::default();
     for item in items {
@@ -46,7 +54,7 @@ pub fn expand(ast: &mut Ast, from: usize, int: &mut Interner, diags: &mut Diagno
             continue;
         }
         covered.push(item.span);
-        for (copy, exp) in expand_item(ast, &item, each, int, diags) {
+        for (copy, exp) in expand_item(ast, &item, each, &names, int, diags) {
             if let Some(e) = exp {
                 if !matches!(copy.kind, ItemKind::Rule(_))
                     && let Some(n) = item_name(&copy, int)
@@ -115,6 +123,7 @@ fn expand_item(
     ast: &mut Ast,
     item: &Item,
     each: Sym,
+    names: &[(Sym, Span)],
     int: &mut Interner,
     diags: &mut Diagnostics,
 ) -> Vec<(Item, Option<Expansion>)> {
@@ -141,6 +150,18 @@ fn expand_item(
                     ),
                 );
                 continue;
+            }
+            if let Some(&(_, at)) = names.iter().find(|(n, _)| *n == p.name.sym) {
+                let n = int.resolve(p.name.sym).to_string();
+                diags.push(
+                    Diagnostic::error(
+                        "E0346",
+                        format!("`#[each]` parameter `{n}` has the name of an item"),
+                        p.name.span,
+                    )
+                    .with_secondary(at, "declared here")
+                    .with_help("inside the copies the parameter would replace it; rename one"),
+                );
             }
             if p.alts.is_empty() {
                 let n = int.resolve(p.name.sym).to_string();
@@ -317,7 +338,44 @@ fn shown(ast: &Ast, int: &Interner, id: ExprId) -> String {
             op: UnOp::Neg,
             expr,
         } => format!("-{}", shown(ast, int, *expr)),
+        ExprKind::Unary {
+            op: UnOp::Not,
+            expr,
+        } => format!("!{}", shown(ast, int, *expr)),
+        ExprKind::Binary { op, lhs, rhs } => format!(
+            "{} {} {}",
+            shown(ast, int, *lhs),
+            op.as_str(),
+            shown(ast, int, *rhs)
+        ),
         _ => "...".to_string(),
+    }
+}
+
+/// The names an alternative starts from: what a local of the same name
+/// would capture once the alternative is written in its place.
+fn roots(ast: &Ast, id: ExprId, out: &mut Vec<Sym>) {
+    match &ast.expr(id).kind {
+        ExprKind::Name(i) => out.push(i.sym),
+        ExprKind::Path(p) => out.extend(p.first().map(|i| i.sym)),
+        ExprKind::Paren(x) | ExprKind::Unary { expr: x, .. } => roots(ast, *x, out),
+        ExprKind::Binary { lhs, rhs, .. } => {
+            roots(ast, *lhs, out);
+            roots(ast, *rhs, out);
+        }
+        _ => {}
+    }
+}
+
+/// The name an item declares, when written out (no placeholder).
+fn declared(it: &Item) -> Option<Ident> {
+    match &it.kind {
+        ItemKind::Global(d) | ItemKind::Player(d) => Some(d.name),
+        ItemKind::Const { name, .. }
+        | ItemKind::Enum { name, .. }
+        | ItemKind::Struct { name, .. } => Some(*name),
+        ItemKind::Fn(f) => Some(f.name),
+        _ => None,
     }
 }
 
@@ -531,6 +589,24 @@ impl Cx<'_> {
                 )
                 .with_help("rename the local or the parameter"),
             );
+        }
+        for k in 0..self.bound.len() {
+            let mut r = Vec::new();
+            roots(self.ast, self.bound[k].alt, &mut r);
+            if r.contains(&i.sym) {
+                let (n, p) = (
+                    self.int.resolve(i.sym).to_string(),
+                    self.int.resolve(self.bound[k].name).to_string(),
+                );
+                self.error(
+                    Diagnostic::error(
+                        "E0346",
+                        format!("a local named `{n}` would capture the alternative `{n}` of `{p}`"),
+                        i.span,
+                    )
+                    .with_help("rename the local"),
+                );
+            }
         }
         self.ident(i)
     }

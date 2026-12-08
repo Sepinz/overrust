@@ -60,7 +60,15 @@ pub fn parse_file(
     interner: &mut Interner,
     diags: &mut Diagnostics,
 ) -> usize {
+    let errors = |d: &Diagnostics| {
+        d.list
+            .iter()
+            .filter(|d| d.severity == crate::diag::Severity::Error)
+            .count()
+    };
+    let errors_before = errors(diags);
     let lexed = lexer::lex(src, base, diags);
+    let suspects = lexed.suspects;
     let before = ast.items.len();
     let mut p = Parser {
         src,
@@ -80,6 +88,21 @@ pub fn parse_file(
     };
     p.parse_items();
     p.ast.placeholders.extend(lexed.placeholders);
+    if errors(p.diags) > errors_before {
+        for sp in suspects {
+            p.diags.push(
+                Diagnostic::error(
+                    "E0343",
+                    "a `{name}` placeholder outside an `#[each]` item",
+                    sp,
+                )
+                .with_label("only read inside an item with `#[each]`")
+                .with_help(
+                    "put `#[each(name: a | b)]` on the item; to write a struct literal on a name ending in `_`, put a space before `{`",
+                ),
+            );
+        }
+    }
     p.ast.items.len() - before
 }
 

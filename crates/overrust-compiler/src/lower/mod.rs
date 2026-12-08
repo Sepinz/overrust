@@ -317,6 +317,8 @@ pub struct Lowerer<'a> {
     /// The item being lowered, to say which `#[each]` copy a diagnostic is
     /// about.
     cur_item: Option<usize>,
+    /// The item that declared each name, for E0303.
+    decl_item: FxHashMap<(u16, Sym), usize>,
     lambda_depth: u32,
     /// Inside an inlined function that returns early: the local holding
     /// the result, if any. `return` stores into it and breaks out of the
@@ -606,6 +608,7 @@ fn lower_impl(
         live_base: 0,
         item_at: None,
         cur_item: None,
+        decl_item: FxHashMap::default(),
         lambda_depth: 0,
         fn_exit: None,
         extensions_on: ast
@@ -1577,8 +1580,17 @@ impl<'a> Lowerer<'a> {
         let key = (self.ast.packages.of(id.span), id.sym);
         if self.items.contains_key(&key) {
             let n = self.name(id.sym).to_string();
-            self.err("E0303", format!("`{n}` is defined more than once"), id.span);
+            let first = self
+                .decl_item
+                .get(&key)
+                .and_then(|i| self.ast.expanded.get(i))
+                .map(|e| format!("`{n}` is also made by the copy with {}", e.label));
+            let d = self.err("E0303", format!("`{n}` is defined more than once"), id.span);
+            d.notes.extend(first);
             return;
+        }
+        if let Some(i) = self.cur_item {
+            self.decl_item.insert(key, i);
         }
         self.items.insert(key, r);
     }
@@ -1789,6 +1801,7 @@ impl<'a> Lowerer<'a> {
             let (ItemKind::Global(d) | ItemKind::Player(d)) = &item.kind else {
                 continue;
             };
+            self.cur_item = Some(i);
             self.check_ident_name(d.name, "variable");
             let idx = match pin {
                 Some(p) => p,
@@ -1836,6 +1849,7 @@ impl<'a> Lowerer<'a> {
         }
 
         for (i, item) in ast.items.iter().enumerate() {
+            self.cur_item = Some(i);
             match &item.kind {
                 ItemKind::Const { name, .. } => {
                     self.consts.push((i, ConstState::Pending));
@@ -1905,6 +1919,7 @@ impl<'a> Lowerer<'a> {
                 _ => {}
             }
         }
+        self.cur_item = None;
         self.layout_structs();
         self.collect_impls();
         self.collect_struct_vars(&struct_vars, &mut used_g, &mut used_p, next_g, next_p);
