@@ -1,0 +1,188 @@
+# ja-JP settings, aligned from en-US-preset.txt ja-JP.txt
+word	-	disabled	無効
+word	-	decimal_point	yes
+word	-	percent	n%
+head	heroes	ヒーロー
+head	heroes/General	一般
+head	heroes/General/Ana	アナ
+head	heroes/General/Anran	アンラン
+head	heroes/General/Ashe	アッシュ
+head	heroes/General/Baptiste	バティスト
+head	heroes/General/Bastion	バスティオン
+head	heroes/General/Brigitte	ブリギッテ
+head	heroes/General/Cassidy	キャスディ
+head	heroes/General/D.Mon	D.Mon
+head	heroes/General/D.Va	D.Va
+head	heroes/General/Doctrine	ドクトリン
+head	heroes/General/Domina	ドミナ
+head	heroes/General/Doomfist	ドゥームフィスト
+head	heroes/General/Echo	エコー
+head	heroes/General/Emre	エムレ
+head	heroes/General/Freja	フレイヤ
+head	heroes/General/Genji	ゲンジ
+head	heroes/General/Hanzo	ハンゾー
+head	heroes/General/Hazard	ハザード
+head	heroes/General/Illari	イラリー
+head	heroes/General/Jetpack Cat	ジェットパック・キャット
+head	heroes/General/Junker Queen	ジャンカー・クイーン
+head	heroes/General/Junkrat	ジャンクラット
+head	heroes/General/Juno	ジュノ
+head	heroes/General/Kiriko	キリコ
+head	heroes/General/Lifeweaver	ライフウィーバー
+head	heroes/General/Lúcio	ルシオ
+head	heroes/General/Mauga	マウガ
+head	heroes/General/Mei	メイ
+head	heroes/General/Mercy	マーシー
+head	heroes/General/Mizuki	ミズキ
+head	heroes/General/Moira	モイラ
+head	heroes/General/Orisa	オリーサ
+head	heroes/General/Pharah	ファラ
+head	heroes/General/Ramattra	ラマットラ
+head	heroes/General/Reaper	リーパー
+head	heroes/General/Reinhardt	ラインハルト
+head	heroes/General/Roadhog	ロードホッグ
+head	heroes/General/Shion	シオン
+head	heroes/General/Sierra	シエラ
+head	heroes/General/Sigma	シグマ
+head	heroes/General/Sojourn	ソジョーン
+head	heroes/General/Soldier: 76	ソルジャー76
+head	heroes/General/Sombra	ソンブラ
+head	heroes/General/Symmetra	シンメトラ
+head	heroes/General/Torbjörn	トールビョーン
+head	heroes/General/Tracer	トレーサー
+head	heroes/General/Vendetta	ヴェンデッタ
+head	heroes/General/Venture	ベンチャー
+head	heroes/General/Widowmaker	ウィドウメイカー
+head	heroes/General/Winston	ウィンストン
+head	heroes/General/Wrecking Ball	レッキング・ボール
+head	heroes/General/Wuyang	ウーヤン
+head	heroes/General/Zarya	ザリア
+head	heroes/General/Zenyatta	ゼニヤッタ
+head	heroes/General/disabled heroes	無効なヒーロー
+head	lobby	ロビー
+head	main	メイン
+head	modes	モード
+head	modes/Assault	アサルト
+head	modes/Bounty Hunter	バウンティ・ハンター
+head	modes/Capture the Flag	キャプチャー・ザ・フラッグ
+head	modes/Clash	クラッシュ
+head	modes/Control	コントロール
+head	modes/Elimination	エリミネーション
+head	modes/Escort	エスコート
+head	modes/Flashpoint	フラッシュポイント
+head	modes/Practice Range	練習場
+head	modes/Push	プッシュ
+head	modes/Skirmish	スカーミッシュ
+head	modes/Skirmish/enabled maps	有効なマップ
+head	modes/Team Deathmatch	チーム・デスマッチ
+key	heroes/General	Jump Vertical Speed	ジャンプ 垂直速度
+key	heroes/General	Movement Gravity	移動の重力
+key	heroes/General	Movement Speed	移動速度
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	〈ダイナマイト〉時限スカラー
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	〈バリア・シールド〉リチャージ・レート
+key	heroes/General/D.Mon	Propulsors Maximum Time	〈ジェット・ドライブ〉最大時間
+key	heroes/General/D.Mon	Propulsors Recharge Rate	〈ジェット・ドライブ〉リチャージ・レート
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	〈サージング・ストライク〉ノックバック・スカラー
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	〈自爆〉ノックバック・スカラー
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	〈ソニック・リパルサー〉ノックバック・スカラー
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	弾薬補充時間 スカラー
+key	heroes/General/Doomfist	Power Block Charge Rate	〈パワー・ブロック〉チャージ率
+key	heroes/General/Doomfist	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Emre	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Freja	Quick Dash Distance	〈クイック・ダッシュ〉距離
+key	heroes/General/Freja	Take Aim Duration	〈テイク・エイム〉持続時間
+key	heroes/General/Freja	Updraft Height	〈アップドラフト〉高さ
+key	heroes/General/Genji	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Hanzo	Lunge Distance Scalar	〈体術〉距離スカラー
+key	heroes/General/Hanzo	Storm Arrows Quantity	〈電光石火〉数量
+key	heroes/General/Hazard	Jagged Wall Health	〈ジャギー・ウォール〉ライフ
+key	heroes/General/Hazard	Jagged Wall Knockback	〈ジャギー・ウォール〉ノックバック
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	〈スパイク・ガード移動速度ペナルティ
+key	heroes/General/Hazard	Spike Guard Resource Cost	〈スパイク・ガード〉リソース・コスト
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	〈スパイク・ガード〉リソース回復
+key	heroes/General/Hazard	Violent Leap Distance	〈バイオレント・リープ〉距離
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	〈バイオティック・パウショット〉射程
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	〈ギザギザブレード〉自動呼び戻しディレイ
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	〈ギザギザブレード〉ノックバック・スカラー
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	〈コンカッション・マイン〉ノックバック・スカラー
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	〈フラグ・ランチャー〉ノックバック・スカラー
+key	heroes/General/Junkrat	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Juno	Glide Boost Duration Scalar	〈グライド・ブースト〉持続時間スカラー
+key	heroes/General/Kiriko	Swift Step Distance Scalar	〈神出鬼没〉距離スカラー
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	〈ライフグリップとヒーリング・ブロッサム〉範囲
+key	heroes/General/Lifeweaver	Petal Platform Health	〈ペタル・プラットフォーム〉ライフ量
+key	heroes/General/Lifeweaver	Tree of Life Health	〈命の樹〉ライフ量
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	〈サウンドウェーブ〉ノックバック・スカラー
+key	heroes/General/Mauga	Cardiac Overdrive Healing	〈カーディアック・オーバードライブ〉回復量
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	〈焼夷チェーンガン〉燃焼率
+key	heroes/General/Mauga	Overrun Knockback	オーバーラン・ノックバック
+key	heroes/General/Mauga	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Mei	Blizzard Freeze Minimum	ブリザード フリーズ最小
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	武器 フリーズ効果時間 スカラー
+key	heroes/General/Mei	Weapon Freeze Minimum	武器 フリーズ最小
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	〈形代〉持続時間スカラー
+key	heroes/General/Moira	Biotic Energy Maximum	バイオティック・エネルギー 最大
+key	heroes/General/Moira	Biotic Energy Recharge Rate	バイオティック・エネルギー リチャージ・レート
+key	heroes/General/Moira	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	〈ホバー・ジェット〉追加燃料スカラー
+key	heroes/General/Ramattra	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Reinhardt	Charge Knockback Scalar	〈チャージ〉ノックバック・スカラー
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	〈ロケット・ハンマー〉ノックバック・スカラー
+key	heroes/General/Shion	Evade Distance Scalar	〈回避〉距離スカラー
+key	heroes/General/Shion	Joyride Duration Scalar	〈凶走〉持続時間スカラー
+key	heroes/General/Shion	Joyride Knockback Scalar	〈凶走〉ノックバック・スカラー
+key	heroes/General/Shion	Joyride Speed Scalar	〈凶走〉速度スカラー
+key	heroes/General/Shion	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	〈トレマー・チャージ〉ノックバック・スカラー
+key	heroes/General/Sigma	Accretion Knockback Scalar	〈アクリーション〉ノックバックのスカラー
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	チャージ・ショット エネルギー チャージ率
+key	heroes/General/Sojourn	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	〈ヘリックス・ロケット〉ノックバック・スカラー
+key	heroes/General/Soldier: 76	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Torbjörn	Overload Duration Scalar	〈オーバーロード〉効果時間スカラー
+key	heroes/General/Torbjörn	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Venture	Burrow Duration Scalar	〈バロー〉持続時間スカラー
+key	heroes/General/Venture	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Widowmaker	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Winston	Jump Pack Knockback Scalar	〈ジャンプ・パック〉ノックバック・スカラー
+key	heroes/General/Winston	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Wrecking Ball	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	〈パーティクル・キャノン〉（サブ攻撃）ノックバック・スカラー
+key	lobby	Max Spectators	最大観戦者数
+key	lobby	Minimum Latency milliseconds	最小遅延（ミリ秒）
+key	main	Description	説明
+key	modes/Assault	Perk Elimination Catchup Level Amount	パーク・レベルが優位なプレイヤーをキルした際のキャッチアップ量
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	賞金首としてのキルごとに増加する懸賞金
+key	modes/Bounty Hunter	Score per Kill	キルごとのスコア
+key	modes/Capture the Flag	Flag Dropped Lock Time	フラッグ・ドロップ後のロック時間
+key	modes/Capture the Flag	Flag Pickup Time	フラッグ・ピックアップ時間
+key	modes/Capture the Flag	Flag Return Time	フラッグ・リターン時間
+key	modes/Capture the Flag	Flag Score Respawn Time	フラッグ確保後のリスポーン時間
+key	modes/Capture the Flag	Game Length Minutes	マッチ時間（分）
+key	modes/Capture the Flag	Respawn Speed Buff Duration	リスポーン速度のバフ持続時間
+key	modes/Clash	Capture Speed Modifier	確保速度補正
+key	modes/Control	Score To Win	勝利スコア
+key	modes/Control	Scoring Speed Modifier	スコア・スピード スカラー
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	制限時間到達後に引き分け（タイブレーカーなし）
+key	modes/Elimination	Hero Selection Time	ヒーロー選択時間
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	制限時間到達後にヒーローの位置表示
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	制限時間到達後のタイブレーカー
+key	modes/Elimination	Time To Capture	確保時間
+key	modes/Escort	Competitive Rules	ライバル・マッチ ルール
+key	modes/Escort	Payload Speed Modifier	ペイロード速度補正
+key	modes/Flashpoint	Score To Win	勝利スコア
+key	modes/Practice Range	Training Bot Respawn Time Scalar	トレーニング・ボット リスポーン時間スカラー
+key	modes/Push	TS-1 Push Speed Modifier	TS-1プッシュ速度補正
+key	modes/Push	TS-1 Walk Speed Modifier	TS-1歩行速度補正
+key	modes/Skirmish	Random Hero Role Limit Per Team	チーム当たりのランダム・ヒーローの制限
+key	modes/Skirmish	Respawn Time Scalar	リスポーン時間スカラー
+key	modes/Team Deathmatch	Game Length In Minutes	マッチ時間（分）
+key	modes/Team Deathmatch	Team 2 Score To Win	チーム2 勝利スコア
+value	modes/Escort|Competitive Rules	On	ON
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	アナ
+name	-	Workshop Expanse	WORKSHOP EXPANSE

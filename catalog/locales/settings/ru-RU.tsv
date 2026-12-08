@@ -1,0 +1,190 @@
+# ru-RU settings, aligned from en-US-preset.txt ru-RU.txt
+word	-	disabled	disabled
+word	-	decimal_point	no
+word	-	percent	n%
+head	heroes	heroes
+head	heroes/General	Общие
+head	heroes/General/Ana	Ана
+head	heroes/General/Anran	Ань Жань
+head	heroes/General/Ashe	Эш
+head	heroes/General/Baptiste	Батист
+head	heroes/General/Bastion	Бастион
+head	heroes/General/Brigitte	Бригитта
+head	heroes/General/Cassidy	Кэссиди
+head	heroes/General/D.Mon	D.Mon
+head	heroes/General/D.Va	D.Va
+head	heroes/General/Doctrine	Догмат
+head	heroes/General/Domina	Домина
+head	heroes/General/Doomfist	Кулак Смерти
+head	heroes/General/Echo	Эхо
+head	heroes/General/Emre	Эмре
+head	heroes/General/Freja	Фрейя
+head	heroes/General/Genji	Гэндзи
+head	heroes/General/Hanzo	Хандзо
+head	heroes/General/Hazard	Азарт
+head	heroes/General/Illari	Иллари
+head	heroes/General/Jetpack Cat	Реактивная Киса
+head	heroes/General/Junker Queen	Королева Стервятников
+head	heroes/General/Junkrat	Крысавчик
+head	heroes/General/Juno	Юнона
+head	heroes/General/Kiriko	Кирико
+head	heroes/General/Lifeweaver	Ткач Жизни
+head	heroes/General/Lúcio	Лусио
+head	heroes/General/Mauga	Мауга
+head	heroes/General/Mei	Мэй
+head	heroes/General/Mercy	Ангел
+head	heroes/General/Mizuki	Мидзуки
+head	heroes/General/Moira	Мойра
+head	heroes/General/Orisa	Ориса
+head	heroes/General/Pharah	Фарра
+head	heroes/General/Ramattra	Раматтра
+head	heroes/General/Reaper	Жнец
+head	heroes/General/Reinhardt	Райнхардт
+head	heroes/General/Roadhog	Турбосвин
+head	heroes/General/Shion	Сион
+head	heroes/General/Sierra	Сьерра
+head	heroes/General/Sigma	Сигма
+head	heroes/General/Sojourn	Соджорн
+head	heroes/General/Soldier: 76	Солдат-76
+head	heroes/General/Sombra	Сомбра
+head	heroes/General/Symmetra	Симметра
+head	heroes/General/Torbjörn	Торбьорн
+head	heroes/General/Tracer	Трейсер
+head	heroes/General/Vendetta	Вендетта
+head	heroes/General/Venture	Авентюра
+head	heroes/General/Widowmaker	Роковая Вдова
+head	heroes/General/Winston	Уинстон
+head	heroes/General/Wrecking Ball	Таран
+head	heroes/General/Wuyang	У Ян
+head	heroes/General/Zarya	Заря
+head	heroes/General/Zenyatta	Дзенъятта
+head	heroes/General/disabled heroes	disabled heroes
+head	lobby	lobby
+head	main	main
+head	modes	modes
+head	modes/Assault	Захват точек
+head	modes/Bounty Hunter	Охота за головами
+head	modes/Capture the Flag	Захват флага
+head	modes/Clash	Битва
+head	modes/Control	Контроль
+head	modes/Elimination	Ликвидация
+head	modes/Escort	Сопровождение
+head	modes/Flashpoint	Точка возгорания
+head	modes/Practice Range	Учебный полигон
+head	modes/Push	Натиск
+head	modes/Skirmish	Разминка
+head	modes/Skirmish/enabled maps	enabled maps
+head	modes/Team Deathmatch	Командная схватка
+key	heroes/General	Jump Vertical Speed	Вертикальная скорость при прыжке
+key	heroes/General	Movement Gravity	Гравитация: движение
+key	heroes/General	Movement Speed	Скорость передвижения
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	Время горения фитиля у «Динамита»
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	Скорость перезарядки щита
+key	heroes/General/D.Mon	Propulsors Maximum Time	Макс. время: Двигатели
+key	heroes/General/D.Mon	Propulsors Recharge Rate	Скорость зарядки: Двигатели
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	Мощный выпад: сила отбрасывания
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	Самоуничтожение: сила отбрасывания
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	Звуковые репульсоры: сила отбрасывания
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	Время восстановления боекомплекта
+key	heroes/General/Doomfist	Power Block Charge Rate	Скорость восстановления «Мощного блока»
+key	heroes/General/Doomfist	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Emre	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Freja	Quick Dash Distance	Быстрый рывок: дальность
+key	heroes/General/Freja	Take Aim Duration	Прицеливание: длительность
+key	heroes/General/Freja	Updraft Height	Восходящий поток: высота
+key	heroes/General/Genji	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Hanzo	Lunge Distance Scalar	Дистанция «Выпада»
+key	heroes/General/Hanzo	Storm Arrows Quantity	Количество стрел «Шквала»
+key	heroes/General/Hazard	Jagged Wall Health	Зубчатая стена: прочность
+key	heroes/General/Hazard	Jagged Wall Knockback	Зубчатая стена: отбрасывание
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	Шипастая оборона: штраф к скорости передвижения
+key	heroes/General/Hazard	Spike Guard Resource Cost	Шипастая оборона: затрата ресурсов
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	Шипастая оборона: регенерация ресурсов
+key	heroes/General/Hazard	Violent Leap Distance	Жестокий наскок: дальность
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	Биотический лапкомет: дальность
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	Задержка «Зазубренного клинка» перед автоматическим возвратом
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	Множитель отбрасывания «Зазубренного клинка»
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	Фугасная мина: сила отбрасывания
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	Гранатомет: сила отбрасывания
+key	heroes/General/Junkrat	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Juno	Glide Boost Duration Scalar	Усиление планирования
+key	heroes/General/Kiriko	Swift Step Distance Scalar	Быстрый шаг: множитель дистанции
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	Дальность «Хватки жизни» и «Целебного цветка»
+key	heroes/General/Lifeweaver	Petal Platform Health	Прочность «Платформы-лепестка»
+key	heroes/General/Lifeweaver	Tree of Life Health	Прочность «Древа Жизни»
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	Звуковая волна: сила отбрасывания
+key	heroes/General/Mauga	Cardiac Overdrive Healing	Исцеление «Разгоном сердцебиения»
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	Поджигающий пулемет: скорость поджога
+key	heroes/General/Mauga	Overrun Knockback	Отбрасывание «Напором»
+key	heroes/General/Mauga	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Mei	Blizzard Freeze Minimum	Мин. время заморозки «Вьюгой»
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	Длительность заморозки бластером
+key	heroes/General/Mei	Weapon Freeze Minimum	Мин. время заморозки бластером
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	Возвращение к катасиро: длительность
+key	heroes/General/Moira	Biotic Energy Maximum	Макс. биотической энергии
+key	heroes/General/Moira	Biotic Energy Recharge Rate	Скорость восполнения биотической энергии
+key	heroes/General/Moira	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	Реактивный рывок: дополнительное топливо
+key	heroes/General/Ramattra	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Reinhardt	Charge Knockback Scalar	Рывок: сила отбрасывания
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	Ракетный молот: сила отбрасывания
+key	heroes/General/Shion	Evade Distance Scalar	Дистанция «Уклонения»
+key	heroes/General/Shion	Joyride Duration Scalar	Опасная езда: длительность
+key	heroes/General/Shion	Joyride Knockback Scalar	Опасная езда: сила отбрасывания
+key	heroes/General/Shion	Joyride Speed Scalar	Опасная езда: множитель скорости
+key	heroes/General/Shion	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	Сейсмический заряд: сила отбрасывания
+key	heroes/General/Sigma	Accretion Knockback Scalar	Аккреция: сила отбрасывания
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	Заряженный выстрел – скорость восполнения запаса энергии
+key	heroes/General/Sojourn	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	Ракетный удар: сила отбрасывания
+key	heroes/General/Soldier: 76	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Torbjörn	Overload Duration Scalar	Длительность перегрузки
+key	heroes/General/Torbjörn	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Venture	Burrow Duration Scalar	Длительность закапывания
+key	heroes/General/Venture	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Widowmaker	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Winston	Jump Pack Knockback Scalar	Прыжковый ранец: сила отбрасывания
+key	heroes/General/Winston	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Wrecking Ball	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	Лучевая пушка: сила отбрасывания взрывом
+key	lobby	Max Spectators	Максимум зрителей
+key	lobby	Minimum Latency milliseconds	Минимальная задержка в миллисекундах
+key	main	Description	Описание
+key	modes/Assault	Perk Elimination Catchup Level Amount	Количество уровней талантов отстающих за ликвидацию
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	Бонус к награде за убийство в роли цели охоты
+key	modes/Bounty Hunter	Score per Kill	Очков за убийство
+key	modes/Capture the Flag	Flag Dropped Lock Time	Блокировка брошенного флага
+key	modes/Capture the Flag	Flag Pickup Time	Время на подбор флага
+key	modes/Capture the Flag	Flag Return Time	Время возврата флага
+key	modes/Capture the Flag	Flag Score Respawn Time	Появление флага после захвата
+key	modes/Capture the Flag	Game Length Minutes	Время матча в минутах
+key	modes/Capture the Flag	Respawn Speed Buff Duration	Длительность бонуса к скорости после возрождения
+key	modes/Clash	Capture Speed Modifier	Скорость захвата
+key	modes/Control	Limit Valid Control Points	Ограничение контрольных точек
+key	modes/Control	Score To Win	Очков для победы
+key	modes/Control	Scoring Speed Modifier	Скорость набора очков с объекта
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	Ничья по истечении времени без тай-брейка
+key	modes/Elimination	Hero Selection Time	Время на выбор героев
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	Обнаружение героев по окончании времени матча
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	Тай-брейк по истечении времени
+key	modes/Elimination	Time To Capture	Время на захват
+key	modes/Escort	Competitive Rules	Соревновательные правила
+key	modes/Escort	Payload Speed Modifier	Скорость груза
+key	modes/Flashpoint	Score To Win	Очков для победы
+key	modes/Practice Range	Training Bot Respawn Time Scalar	Время возрождения тренировочных роботов
+key	modes/Push	TS-1 Push Speed Modifier	Модификатор скорости TS-1 при толкании
+key	modes/Push	TS-1 Walk Speed Modifier	Модификатор скорости TS-1 при ходьбе
+key	modes/Skirmish	Random Hero Role Limit Per Team	Ограничение случайных героев по ролям для каждой команды
+key	modes/Skirmish	Respawn Time Scalar	Время возрождения
+key	modes/Team Deathmatch	Game Length In Minutes	Время матча в минутах
+key	modes/Team Deathmatch	Team 2 Score To Win	Очков для победы команды 2
+value	modes/Control|Limit Valid Control Points	Second	Вторая
+value	modes/Escort|Competitive Rules	On	Вкл.
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	Ана
+name	-	Workshop Expanse	Мастерская: поле

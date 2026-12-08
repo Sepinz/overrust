@@ -1,0 +1,194 @@
+//! The settings block in another text language (Phase II C2/C3,
+//! settings): the built-in settings tables (`catalog/locales/settings/`)
+//! each load and translate every setting they name out and back; a build
+//! in a language writes its settings in it, or refuses (E0520); and text
+//! in a language reads its settings back into English, or keeps them as
+//! written (W0708).
+
+use overrust_catalog::locale::{Lang, TABLES};
+use overrust_catalog::locale_settings::{SETTINGS_TABLES, SettingsTable};
+use overrust_compiler::{Options, compile_str};
+use overrust_syntax::Diagnostics;
+use overrust_workshop::read::Reader;
+use overrust_workshop::{EmitOptions, parse_workshop_in};
+use std::collections::BTreeMap;
+
+/// An English block holding every block and setting of `table`, with a
+/// word value where the table has one and `1` (or a string) otherwise.
+/// Settings the copies gave a decimal are left out: where a language
+/// drops the decimal point they are not read back (a test of their own).
+fn every_setting(table: &str) -> String {
+    let mut heads: Vec<String> = Vec::new();
+    let mut keys: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    let mut words: BTreeMap<(String, String), String> = BTreeMap::new();
+    let decimal: Vec<(String, String)> = table
+        .lines()
+        .filter_map(|l| match l.split('\t').collect::<Vec<_>>().as_slice() {
+            ["dec", p, k] => Some((p.to_string(), k.to_string())),
+            _ => None,
+        })
+        .collect();
+    for l in table.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = l.split('\t').collect();
+        match f.as_slice() {
+            ["head", p, _] => heads.push(p.to_string()),
+            ["value", pk, e, _] => {
+                let (p, k) = pk.split_once('|').expect("path|key");
+                words
+                    .entry((p.into(), k.into()))
+                    .or_insert_with(|| e.to_string());
+            }
+            ["key", p, e, _] if !decimal.contains(&(p.to_string(), e.to_string())) => keys
+                .entry(p.to_string())
+                .or_default()
+                .push((e.to_string(), String::new())),
+            _ => {}
+        }
+    }
+    for (p, ks) in keys.iter_mut() {
+        for (k, v) in ks.iter_mut() {
+            *v = match words.get(&(p.clone(), k.clone())) {
+                Some(w) => w.clone(),
+                None if k == "Description" => "\"x\"".into(),
+                None => "1".into(),
+            };
+        }
+    }
+    heads.sort();
+    fn write(
+        path: &str,
+        depth: usize,
+        heads: &[String],
+        keys: &BTreeMap<String, Vec<(String, String)>>,
+        out: &mut String,
+    ) {
+        let tab = "\t".repeat(depth);
+        out.push_str(&format!("{}{{\n", "\t".repeat(depth - 1)));
+        for (k, v) in keys.get(path).into_iter().flatten() {
+            out.push_str(&format!("{tab}{k}: {v}\n"));
+        }
+        for h in heads {
+            let (parent, name) = h.rsplit_once('/').unwrap_or(("", h));
+            // Lists hold names, not settings: left out.
+            if parent == path && !name.ends_with("heroes") && !name.ends_with("maps") {
+                out.push_str(&format!("{tab}{name}\n"));
+                write(h, depth + 1, heads, keys, out);
+            }
+        }
+        out.push_str(&format!("{}}}\n", "\t".repeat(depth - 1)));
+    }
+    let mut out = String::new();
+    write("", 1, &heads, &keys, &mut out);
+    out.trim_end().to_string()
+}
+
+#[test]
+fn every_language_has_a_settings_table() {
+    let codes: Vec<&str> = TABLES.iter().map(|t| t.0).collect();
+    let settings: Vec<&str> = SETTINGS_TABLES.iter().map(|t| t.0).collect();
+    assert_eq!(codes, settings);
+    for (code, _) in TABLES {
+        let lang = Lang::builtin(code).expect("built in");
+        assert!(lang.settings().is_some_and(|t| !t.is_empty()), "{code}");
+    }
+    assert!(Lang::english().settings().is_none());
+}
+
+#[test]
+fn every_setting_goes_out_and_comes_back() {
+    for (code, text) in SETTINGS_TABLES {
+        let t = SettingsTable::from_table(text).unwrap_or_else(|e| panic!("{code}: {e:?}"));
+        let en = every_setting(text);
+        let lo = t
+            .to_language(&en)
+            .unwrap_or_else(|e| panic!("{code}: {e:?}"));
+        assert_ne!(lo, en, "{code}");
+        let back = t
+            .to_english(&lo)
+            .unwrap_or_else(|e| panic!("{code}: {e:?}"));
+        assert_eq!(back, en, "{code}");
+    }
+}
+
+fn options(code: &str) -> Options {
+    let lang: &'static Lang = Box::leak(Box::new(Lang::builtin(code).expect("built in")));
+    Options {
+        emit: EmitOptions {
+            lang: Some(lang),
+            ..EmitOptions::default()
+        },
+        ..Options::default()
+    }
+}
+
+const SRC: &str =
+    "settings {\n\tlobby\n\t{\n\t\tMax Spectators: 3\n\t}\n}\nrule \"a\" { wait(1); }\n";
+
+#[test]
+fn a_build_writes_its_settings_in_the_language() {
+    let c = compile_str("a.ovr", SRC, options("de-DE")).0;
+    let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list));
+    assert!(
+        out.contains("einstellungen\n{\n\tLobby\n\t{\n\t\tMax. Anzahl Zuschauer: 3\n\t}\n}"),
+        "{out}"
+    );
+    // And reads back as the English it came from, with no W0708.
+    let rs: Vec<Reader> = Lang::builtins().iter().cloned().map(Reader::new).collect();
+    let refs: Vec<&Reader> = rs.iter().collect();
+    let mut d = Diagnostics::new();
+    let (prog, code) = parse_workshop_in(&out, 0, &refs, &mut d);
+    assert_eq!(code, "de-DE");
+    assert!(!d.list.iter().any(|x| x.code == "W0708"), "{:?}", d.list);
+    assert_eq!(
+        prog.settings.as_deref(),
+        Some("{\n\tlobby\n\t{\n\t\tMax Spectators: 3\n\t}\n}")
+    );
+}
+
+#[test]
+fn a_setting_the_table_lacks_is_refused() {
+    let src = SRC.replace(
+        "Max Spectators: 3",
+        "Max Spectators: 3\n\t\tNo Such Setting: 1",
+    );
+    let c = compile_str("a.ovr", &src, options("de-DE")).0;
+    assert!(c.output.is_none());
+    let e: Vec<_> = c.diags.list.iter().filter(|d| d.code == "E0520").collect();
+    assert_eq!(e.len(), 1, "{:?}", c.diags.list);
+    assert!(e[0].message.contains("No Such Setting"), "{}", e[0].message);
+}
+
+#[test]
+fn a_decimal_is_refused_where_the_language_drops_the_point() {
+    let src = "settings {\n\tmodes\n\t{\n\t\tdisabled Capture the Flag\n\t\t{\n\t\t\tFlag Pickup Time: 1.3\n\t\t}\n\t}\n}\nrule \"a\" { wait(1); }\n";
+    // de-DE copies wrote 1.3 as 13; ja-JP kept the point.
+    let c = compile_str("a.ovr", src, options("de-DE")).0;
+    assert!(
+        c.diags
+            .list
+            .iter()
+            .any(|d| d.code == "E0520" && d.message.contains("decimal")),
+        "{:?}",
+        c.diags.list
+    );
+    let c = compile_str("a.ovr", src, options("ja-JP")).0;
+    let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list));
+    assert!(out.contains(": 1.3\n"), "{out}");
+}
+
+#[test]
+fn settings_the_table_cannot_read_are_kept_and_said() {
+    let rs: Vec<Reader> = Lang::builtins().iter().cloned().map(Reader::new).collect();
+    let refs: Vec<&Reader> = rs.iter().collect();
+    let text = "einstellungen\n{\n\tLobby\n\t{\n\t\tUnbekannt: 3\n\t}\n}\n\nregel(\"a\")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n}\n";
+    let mut d = Diagnostics::new();
+    let (prog, code) = parse_workshop_in(text, 0, &refs, &mut d);
+    assert_eq!(code, "de-DE");
+    let w: Vec<_> = d.list.iter().filter(|x| x.code == "W0708").collect();
+    assert_eq!(w.len(), 1, "{:?}", d.list);
+    assert!(w[0].message.contains("Unbekannt"), "{}", w[0].message);
+    assert_eq!(
+        prog.settings.as_deref(),
+        Some("{\n\tLobby\n\t{\n\t\tUnbekannt: 3\n\t}\n}")
+    );
+}

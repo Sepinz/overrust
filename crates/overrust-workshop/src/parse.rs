@@ -151,17 +151,36 @@ fn read_in(
         fits: FxHashMap::default(),
     };
     p.program();
-    if rd.is_some()
+    if let Some(rd) = rd.filter(|r| !r.lang().is_english())
         && let Some(at) = p.settings_at
     {
-        p.diags.push(Diagnostic::warning(
-            "W0708",
-            format!(
-                "the settings block is kept as written in {code}: settings names are not in \
-                 the language tables, so it is not translated"
-            ),
-            at,
-        ));
+        // The block is read back into English by the language's settings
+        // table, whole, or kept as written.
+        let why = match (rd.lang().settings(), &p.b.prog.settings) {
+            (Some(t), Some(raw)) => match t.to_english(raw) {
+                Ok(en) => {
+                    p.b.prog.settings = Some(en);
+                    None
+                }
+                Err(ps) => Some(format!(
+                    "{}{}",
+                    ps[0].trim_start_matches("settings: "),
+                    if ps.len() > 1 {
+                        format!(" (and {} more)", ps.len() - 1)
+                    } else {
+                        String::new()
+                    }
+                )),
+            },
+            _ => Some("the language has no table of settings names".to_string()),
+        };
+        if let Some(why) = why {
+            p.diags.push(Diagnostic::warning(
+                "W0708",
+                format!("the settings block is kept as written in {code}: {why}"),
+                at,
+            ));
+        }
     }
     let mut prog = p.b.prog;
     prog.global_names = p.globals.into_slots();

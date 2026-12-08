@@ -1,0 +1,190 @@
+# tr-TR settings, aligned from en-US-preset.txt tr-TR.txt
+word	-	disabled	devre dışı
+word	-	decimal_point	no
+word	-	percent	%n
+head	heroes	kahramanlar
+head	heroes/General	Genel
+head	heroes/General/Ana	<en>Ana<en>
+head	heroes/General/Anran	<en>Anran<en>
+head	heroes/General/Ashe	<en>Ashe<en>
+head	heroes/General/Baptiste	<en>Baptiste<en>
+head	heroes/General/Bastion	<en>Bastion<en>
+head	heroes/General/Brigitte	<en>Brigitte<en>
+head	heroes/General/Cassidy	<en>Cassidy<en>
+head	heroes/General/D.Mon	<en>D.Mon<en>
+head	heroes/General/D.Va	<en>D.Va<en>
+head	heroes/General/Doctrine	Doktrin
+head	heroes/General/Domina	<en>Domina<en>
+head	heroes/General/Doomfist	<en>Doomfist<en>
+head	heroes/General/Echo	<en>Echo<en>
+head	heroes/General/Emre	<en>Emre<en>
+head	heroes/General/Freja	<en>Freja<en>
+head	heroes/General/Genji	<en>Genji<en>
+head	heroes/General/Hanzo	<en>Hanzo<en>
+head	heroes/General/Hazard	<en>Hazard<en>
+head	heroes/General/Illari	<en>Illari<en>
+head	heroes/General/Jetpack Cat	<en>Roket<en> Kedi
+head	heroes/General/Junker Queen	<en>Junker Queen<en>
+head	heroes/General/Junkrat	<en>Junkrat<en>
+head	heroes/General/Juno	<en>Juno<en>
+head	heroes/General/Kiriko	<en>Kiriko<en>
+head	heroes/General/Lifeweaver	<en>Lifeweaver<en>
+head	heroes/General/Lúcio	<en>Lúcio<en>
+head	heroes/General/Mauga	<en>Mauga<en>
+head	heroes/General/Mei	<en>Mei<en>
+head	heroes/General/Mercy	<en>Mercy<en>
+head	heroes/General/Mizuki	<en>Mizuki<en>
+head	heroes/General/Moira	<en>Moira<en>
+head	heroes/General/Orisa	<en>Orisa<en>
+head	heroes/General/Pharah	<en>Pharah<en>
+head	heroes/General/Ramattra	<en>Ramattra<en>
+head	heroes/General/Reaper	<en>Reaper<en>
+head	heroes/General/Reinhardt	<en>Reinhardt<en>
+head	heroes/General/Roadhog	<en>Roadhog<en>
+head	heroes/General/Shion	<en>Shion<en>
+head	heroes/General/Sierra	<en>Sierra<en>
+head	heroes/General/Sigma	<en>Sigma<en>
+head	heroes/General/Sojourn	<en>Sojourn<en>
+head	heroes/General/Soldier: 76	<en>Soldier: 76<en>
+head	heroes/General/Sombra	<en>Sombra<en>
+head	heroes/General/Symmetra	<en>Symmetra<en>
+head	heroes/General/Torbjörn	<en>Torbjörn<en>
+head	heroes/General/Tracer	<en>Tracer<en>
+head	heroes/General/Vendetta	<en>Vendetta<en>
+head	heroes/General/Venture	<en>Venture<en>
+head	heroes/General/Widowmaker	<en>Widowmaker<en>
+head	heroes/General/Winston	<en>Winston<en>
+head	heroes/General/Wrecking Ball	<en>Wrecking Ball<en>
+head	heroes/General/Wuyang	<en>Wuyang<en>
+head	heroes/General/Zarya	<en>Zarya<en>
+head	heroes/General/Zenyatta	<en>Zenyatta<en>
+head	heroes/General/disabled heroes	devre dışı kahramanlar
+head	lobby	lobi
+head	main	ana
+head	modes	modlar
+head	modes/Assault	Taarruz
+head	modes/Bounty Hunter	Ödül Avcısı
+head	modes/Capture the Flag	Bayrak Kapmaca
+head	modes/Clash	Kapışma
+head	modes/Control	Kontrol
+head	modes/Elimination	Bertaraf
+head	modes/Escort	Koruma
+head	modes/Flashpoint	Akın Noktası
+head	modes/Practice Range	Poligon
+head	modes/Push	İttir
+head	modes/Skirmish	Müsademe
+head	modes/Skirmish/enabled maps	açık haritalar
+head	modes/Team Deathmatch	Takımlı Ölüm Maçı
+key	heroes/General	Jump Vertical Speed	Zıplama Jeti Dikey Hızı
+key	heroes/General	Movement Gravity	Hareket Yer Çekimi
+key	heroes/General	Movement Speed	Hareket Hızı
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	Dinamit Fünyesi Süre Skaleri
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	Bariyer Kalkan Dolma Oranı
+key	heroes/General/D.Mon	Propulsors Maximum Time	Dürtücüler Maksimum Süre
+key	heroes/General/D.Mon	Propulsors Recharge Rate	Dürtücüler Dolma Oranı
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	Hız Saldırısı Geri İtme Skaleri
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	Kendini İmha Geri İtme Skaleri
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	Sonik İticiler Geri İtme Skaleri
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	Mühimmat Yenileme Süre Skaleri
+key	heroes/General/Doomfist	Power Block Charge Rate	Yumruk Bloğu Dolma Oranı
+key	heroes/General/Doomfist	Ultimate Duration	Ulti Süresi
+key	heroes/General/Emre	Ultimate Duration	Ulti Süresi
+key	heroes/General/Freja	Quick Dash Distance	Hızla Atıl Mesafesi
+key	heroes/General/Freja	Take Aim Duration	Nişan Al Süresi
+key	heroes/General/Freja	Updraft Height	Cereyan Yüksekliği
+key	heroes/General/Genji	Ultimate Duration	Ulti Süresi
+key	heroes/General/Hanzo	Lunge Distance Scalar	Fırlama Mesafe Skaleri
+key	heroes/General/Hanzo	Storm Arrows Quantity	Fırtına Oku Miktarı
+key	heroes/General/Hazard	Jagged Wall Health	Dişli Duvar Canı
+key	heroes/General/Hazard	Jagged Wall Knockback	Dişli Duvar Geri İtmesi
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	Emniyet Dikeni Hareket Hızı Cezası
+key	heroes/General/Hazard	Spike Guard Resource Cost	Emniyet Dikeni Kaynak Maliyeti
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	Emniyet Dikeni Kaynak Yenileme
+key	heroes/General/Hazard	Violent Leap Distance	Haşin Atlayış Mesafesi
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	Biyotik Pati Atışı Menzili
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	Otomatik Geri Çağırma Öncesi Dişli Bıçak Gecikmesi
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	Dişli Bıçak Geri İtme Skaleri
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	Sarsıntı Mayını Geri İtme Skaleri
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	Misketatar Geri İtme Skaleri
+key	heroes/General/Junkrat	Ultimate Duration	Ulti Süresi
+key	heroes/General/Juno	Glide Boost Duration Scalar	Süzülme Desteği Süresi Skaleri
+key	heroes/General/Kiriko	Swift Step Distance Scalar	Tek Adım Mesafe Skaleri
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	Can Halatı ve Şifa Çiçekleri Menzili
+key	heroes/General/Lifeweaver	Petal Platform Health	Baş Tacı Canı
+key	heroes/General/Lifeweaver	Tree of Life Health	Şifa Ağacı Canı
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	Ses Dalgası Geri İtme Skaleri
+key	heroes/General/Mauga	Cardiac Overdrive Healing	Taşikardi İyileştirmesi
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	Tutuşturan Makineli Ateşe Verme Oranı
+key	heroes/General/Mauga	Overrun Knockback	Aşım Geri İtişi
+key	heroes/General/Mauga	Ultimate Duration	Ulti Süresi
+key	heroes/General/Mei	Blizzard Freeze Minimum	Kar Fırtınası Minimum Donma
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	Silahla Dondurma Süre Skaleri
+key	heroes/General/Mei	Weapon Freeze Minimum	Silah Minimum Donma
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	<en>Katashiro<en> Dönüşü Süre Skaleri
+key	heroes/General/Moira	Biotic Energy Maximum	Maksimum Biyotik Enerji
+key	heroes/General/Moira	Biotic Energy Recharge Rate	Biyotik Enerji Dolum Oranı
+key	heroes/General/Moira	Ultimate Duration	Ulti Süresi
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	Uçuş Jeti Fazladan Yakıt Skaleri
+key	heroes/General/Ramattra	Ultimate Duration	Ulti Süresi
+key	heroes/General/Reinhardt	Charge Knockback Scalar	Hücum Geri İtme Skaleri
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	Roket Balyoz Geri İtme Skaleri
+key	heroes/General/Shion	Evade Distance Scalar	Sıyrıl Mesafe Skaleri
+key	heroes/General/Shion	Joyride Duration Scalar	Gezinti Süre Skaleri
+key	heroes/General/Shion	Joyride Knockback Scalar	Gezinti Geri İtme Skaleri
+key	heroes/General/Shion	Joyride Speed Scalar	Gezinti Hız Skaleri
+key	heroes/General/Shion	Ultimate Duration	Ulti Süresi
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	Sarsan Bomba Geri İtme Skaleri
+key	heroes/General/Sigma	Accretion Knockback Scalar	Yığılım Geri İtme Skaleri
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	Işın Darbesi Enerji Dolum Oranı
+key	heroes/General/Sojourn	Ultimate Duration	Ulti Süresi
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	Helezon Roket Geri İtme Skaleri
+key	heroes/General/Soldier: 76	Ultimate Duration	Ulti Süresi
+key	heroes/General/Torbjörn	Overload Duration Scalar	Yük Aşırtma Süresi Skaleri
+key	heroes/General/Torbjörn	Ultimate Duration	Ulti Süresi
+key	heroes/General/Venture	Burrow Duration Scalar	Battıçıktı Süresi Skaleri
+key	heroes/General/Venture	Ultimate Duration	Ulti Süresi
+key	heroes/General/Widowmaker	Ultimate Duration	Ulti Süresi
+key	heroes/General/Winston	Jump Pack Knockback Scalar	Uzun Sıçrama Geri İtme Skaleri
+key	heroes/General/Winston	Ultimate Duration	Ulti Süresi
+key	heroes/General/Wrecking Ball	Ultimate Duration	Ulti Süresi
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	İkincil Parçacık Topu Geri İtme Skaleri
+key	lobby	Max Spectators	Maks. İzleyici
+key	lobby	Minimum Latency milliseconds	Minimum Gecikme milisaniye
+key	main	Description	Açıklama
+key	modes/Assault	Perk Elimination Catchup Level Amount	Avantaj Seviyesi Gerideyken Bertaraf Başına Seviye Oranı
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	Ödül Hedefi olarak Öldürme başına Ödül Artışı
+key	modes/Bounty Hunter	Score per Kill	Öldürme Başına Skor
+key	modes/Capture the Flag	Flag Dropped Lock Time	Bırakılan Bayrağın Kilitlenme Süresi
+key	modes/Capture the Flag	Flag Pickup Time	Bayrak Kaldırma Süresi
+key	modes/Capture the Flag	Flag Return Time	Bayrak Geri Götürme Süresi
+key	modes/Capture the Flag	Flag Score Respawn Time	Yakalanan Bayrağın Türeme Süresi
+key	modes/Capture the Flag	Game Length Minutes	Oyun Süresi Dakika
+key	modes/Capture the Flag	Respawn Speed Buff Duration	Yeniden Doğma Hızı Artış Süresi
+key	modes/Clash	Capture Speed Modifier	Ele Geçirme Hızı Düzenleyici
+key	modes/Control	Limit Valid Control Points	Geçerli Kontrol Noktalarını Sınırla
+key	modes/Control	Score To Win	Kazanmak İçin Gereken Skor
+key	modes/Control	Scoring Speed Modifier	Skor Hızı Düzenleyici
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	Maç Süresi Bittikten Sonra Uzatmasız Berabere
+key	modes/Elimination	Hero Selection Time	Kahraman Seçim Süresi
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	Maç Süresi Bittikten Sonra Kahramanları Gösterme
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	Maç Süresi Bittikten Sonra Uzatma
+key	modes/Elimination	Time To Capture	Ele Geçirme Süresi
+key	modes/Escort	Competitive Rules	Rekabetçi Kuralları
+key	modes/Escort	Payload Speed Modifier	Navlun Hızı Düzenleyici
+key	modes/Flashpoint	Score To Win	Kazanmak İçin Gereken Skor
+key	modes/Practice Range	Training Bot Respawn Time Scalar	Talim Robotu Yeniden Doğma Süre Skaleri
+key	modes/Push	TS-1 Push Speed Modifier	TS-1 İttirme Hızı Düzenleyici
+key	modes/Push	TS-1 Walk Speed Modifier	TS-1 Yürüme Hızı Düzenleyici
+key	modes/Skirmish	Random Hero Role Limit Per Team	Takım Başına Rastgele Kahraman Rol Sınırı
+key	modes/Skirmish	Respawn Time Scalar	Yeniden Doğma Süre Skaleri
+key	modes/Team Deathmatch	Game Length In Minutes	Dakika Cinsinden Oyun Süresi
+key	modes/Team Deathmatch	Team 2 Score To Win	2. Takımın Kazanması İçin Gereken Skor
+value	modes/Control|Limit Valid Control Points	Second	İkinci
+value	modes/Escort|Competitive Rules	On	Açık
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	<en>Ana<en>
+name	-	Workshop Expanse	Atölye Düzlüğü

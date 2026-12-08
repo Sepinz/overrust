@@ -1,0 +1,190 @@
+# pt-BR settings, aligned from en-US-preset.txt pt-BR.txt
+word	-	disabled	desabilitado
+word	-	decimal_point	no
+word	-	percent	n%
+head	heroes	heróis
+head	heroes/General	Geral
+head	heroes/General/Ana	Ana
+head	heroes/General/Anran	Anran
+head	heroes/General/Ashe	Ashe
+head	heroes/General/Baptiste	Baptiste
+head	heroes/General/Bastion	Bastion
+head	heroes/General/Brigitte	Brigitte
+head	heroes/General/Cassidy	Cassidy
+head	heroes/General/D.Mon	D.Mon
+head	heroes/General/D.Va	D.Va
+head	heroes/General/Doctrine	Doctrine
+head	heroes/General/Domina	Domina
+head	heroes/General/Doomfist	Doomfist
+head	heroes/General/Echo	Echo
+head	heroes/General/Emre	Emre
+head	heroes/General/Freja	Freja
+head	heroes/General/Genji	Genji
+head	heroes/General/Hanzo	Hanzo
+head	heroes/General/Hazard	Hazard
+head	heroes/General/Illari	Illari
+head	heroes/General/Jetpack Cat	Jetpack Cat
+head	heroes/General/Junker Queen	Rainha Junker
+head	heroes/General/Junkrat	Junkrat
+head	heroes/General/Juno	Juno
+head	heroes/General/Kiriko	Kiriko
+head	heroes/General/Lifeweaver	Lifeweaver
+head	heroes/General/Lúcio	Lúcio
+head	heroes/General/Mauga	Mauga
+head	heroes/General/Mei	Mei
+head	heroes/General/Mercy	Mercy
+head	heroes/General/Mizuki	Mizuki
+head	heroes/General/Moira	Moira
+head	heroes/General/Orisa	Orisa
+head	heroes/General/Pharah	Pharah
+head	heroes/General/Ramattra	Ramattra
+head	heroes/General/Reaper	Reaper
+head	heroes/General/Reinhardt	Reinhardt
+head	heroes/General/Roadhog	Roadhog
+head	heroes/General/Shion	Shion
+head	heroes/General/Sierra	Sierra
+head	heroes/General/Sigma	Sigma
+head	heroes/General/Sojourn	Sojourn
+head	heroes/General/Soldier: 76	Soldado: 76
+head	heroes/General/Sombra	Sombra
+head	heroes/General/Symmetra	Symmetra
+head	heroes/General/Torbjörn	Torbjörn
+head	heroes/General/Tracer	Tracer
+head	heroes/General/Vendetta	Vendetta
+head	heroes/General/Venture	Venture
+head	heroes/General/Widowmaker	Widowmaker
+head	heroes/General/Winston	Winston
+head	heroes/General/Wrecking Ball	Wrecking Ball
+head	heroes/General/Wuyang	Wuyang
+head	heroes/General/Zarya	Zarya
+head	heroes/General/Zenyatta	Zenyatta
+head	heroes/General/disabled heroes	heróis desativados
+head	lobby	lobby
+head	main	principal
+head	modes	modos
+head	modes/Assault	Ataque
+head	modes/Bounty Hunter	Caçador de Recompensas
+head	modes/Capture the Flag	Capture a Bandeira
+head	modes/Clash	Embate
+head	modes/Control	Controle
+head	modes/Elimination	Eliminação
+head	modes/Escort	Escolta
+head	modes/Flashpoint	Ponto de Tumulto
+head	modes/Practice Range	Campo de Treinamento
+head	modes/Push	Avanço
+head	modes/Skirmish	Confronto
+head	modes/Skirmish/enabled maps	mapas ativados
+head	modes/Team Deathmatch	Combate até a Morte em Equipe
+key	heroes/General	Jump Vertical Speed	Velocidade vertical do salto
+key	heroes/General	Movement Gravity	Gravidade do movimento
+key	heroes/General	Movement Speed	Velocidade de movimento
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	Tempo Escalar do Pavio de Dinamite
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	Taxa de Recarga da Barreira de Escudo
+key	heroes/General/D.Mon	Propulsors Maximum Time	Tempo máximo de Propulsores
+key	heroes/General/D.Mon	Propulsors Recharge Rate	Taxa de recarga de Propulsores
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	Repulsão escalar do Ataque Arrebatador
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	Repulsão escalar do Autodestruição
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	Escalar de repulsão dos Repulsores Sônicos
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	Tempo escalar da regeneração de munição.
+key	heroes/General/Doomfist	Power Block Charge Rate	Taxa de carga do Bloqueio Energético
+key	heroes/General/Doomfist	Ultimate Duration	Duração do Supremo
+key	heroes/General/Emre	Ultimate Duration	Duração do Supremo
+key	heroes/General/Freja	Quick Dash Distance	Distância da Investida Ágil
+key	heroes/General/Freja	Take Aim Duration	Duração de Preparar e Apontar
+key	heroes/General/Freja	Updraft Height	Altura da Lufada aos Céus
+key	heroes/General/Genji	Ultimate Duration	Duração do Supremo
+key	heroes/General/Hanzo	Lunge Distance Scalar	Distância Escalar do Salto
+key	heroes/General/Hanzo	Storm Arrows Quantity	Quantidade de Flechas da Tempestade
+key	heroes/General/Hazard	Jagged Wall Health	Vida da Barreira Espinhosa
+key	heroes/General/Hazard	Jagged Wall Knockback	Repulsão da Barreira Espinhosa
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	Penalidade de Velocidade de Movimento da Defesa Ouriçada
+key	heroes/General/Hazard	Spike Guard Resource Cost	Custo de Recurso da Defesa Ouriçada
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	Regeneração de Recurso da Defesa Ouriçada
+key	heroes/General/Hazard	Violent Leap Distance	Distância do Salto Brutal
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	Alcance do Projétil Miauravilhoso
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	Atraso da Lâmina Serrilhada antes do Chamado automático
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	Repulsão escalar da Lâmina Serrilhada
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	Repulsão escalar da Mina de Concussão
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	Repulsão escalar do Lançador de Granadas
+key	heroes/General/Junkrat	Ultimate Duration	Duração do Supremo
+key	heroes/General/Juno	Glide Boost Duration Scalar	Escalar da duração do Impulso de Planar
+key	heroes/General/Kiriko	Swift Step Distance Scalar	Distância Escalar do Passo Rápido
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	Alcance do Abraço Vital e do Desabrochar Curativo
+key	heroes/General/Lifeweaver	Petal Platform Health	Vida da Plataforma de Pétalas
+key	heroes/General/Lifeweaver	Tree of Life Health	Vida da Árvore da Vida
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	Repulsão escalar da Onda Sonora
+key	heroes/General/Mauga	Cardiac Overdrive Healing	Cura com Sobrecarga Cardíaca
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	Taxa de Ignição da Metralhadora Incendiária
+key	heroes/General/Mauga	Overrun Knockback	Repulsão do Encurralar
+key	heroes/General/Mauga	Ultimate Duration	Duração do Supremo
+key	heroes/General/Mei	Blizzard Freeze Minimum	Mínimo do congelamento da Nevasca
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	Escalar da duração do congelamento da arma
+key	heroes/General/Mei	Weapon Freeze Minimum	Mínimo do congelamento da arma
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	Escalar da duração de Retorno ao Katashiro
+key	heroes/General/Moira	Biotic Energy Maximum	Máximo de energia biótica
+key	heroes/General/Moira	Biotic Energy Recharge Rate	Taxa de recarga da energia biótica
+key	heroes/General/Moira	Ultimate Duration	Duração do Supremo
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	Escalar do Combustível Adicional da Suspensão a Jato
+key	heroes/General/Ramattra	Ultimate Duration	Duração do Supremo
+key	heroes/General/Reinhardt	Charge Knockback Scalar	Repulsão escalar da Investida
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	Repulsão escalar do Martelo Propulsor
+key	heroes/General/Shion	Evade Distance Scalar	Escalar de distância da Evasão
+key	heroes/General/Shion	Joyride Duration Scalar	Escalar da duração do Rolê Radical
+key	heroes/General/Shion	Joyride Knockback Scalar	Escalar de repulsão do Rolê Radical
+key	heroes/General/Shion	Joyride Speed Scalar	Escalar de velocidade do Rolê Radical
+key	heroes/General/Shion	Ultimate Duration	Duração do Supremo
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	Repulsão escalar da Carga de Tremor
+key	heroes/General/Sigma	Accretion Knockback Scalar	Repulsão escalar de Acreção
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	Taxa de carga da energia de Tiro Carregado
+key	heroes/General/Sojourn	Ultimate Duration	Duração do Supremo
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	Repulsão escalar dos Foguetes Hélix
+key	heroes/General/Soldier: 76	Ultimate Duration	Duração do Supremo
+key	heroes/General/Torbjörn	Overload Duration Scalar	Escalar da duração da Sobrecarga
+key	heroes/General/Torbjörn	Ultimate Duration	Duração do Supremo
+key	heroes/General/Venture	Burrow Duration Scalar	Escalar da duração do Entocar
+key	heroes/General/Venture	Ultimate Duration	Duração do Supremo
+key	heroes/General/Widowmaker	Ultimate Duration	Duração do Supremo
+key	heroes/General/Winston	Jump Pack Knockback Scalar	Repulsão escalar do Salto a Jato
+key	heroes/General/Winston	Ultimate Duration	Duração do Supremo
+key	heroes/General/Wrecking Ball	Ultimate Duration	Duração do Supremo
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	Repulsão escalar do Canhão de Partículas secundário
+key	lobby	Max Spectators	Máximo de espectadores
+key	lobby	Minimum Latency milliseconds	Latência mínima ms
+key	main	Description	Descrição
+key	modes/Assault	Perk Elimination Catchup Level Amount	Valor de Nível de Acompanhamento por Eliminação de Aprimoramento
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	Aumento da Recompensa por Abate como Alvo
+key	modes/Bounty Hunter	Score per Kill	Pontuação por Abate
+key	modes/Capture the Flag	Flag Dropped Lock Time	Tempo de travamento de bandeira largada
+key	modes/Capture the Flag	Flag Pickup Time	Tempo de recolhimento da bandeira
+key	modes/Capture the Flag	Flag Return Time	Tempo de devolução da bandeira
+key	modes/Capture the Flag	Flag Score Respawn Time	Tempo de ressurgimento de pontuação de bandeira
+key	modes/Capture the Flag	Game Length Minutes	Duração do jogo minutos
+key	modes/Capture the Flag	Respawn Speed Buff Duration	Duração do Bônus de Velocidade de Ressurgimento
+key	modes/Clash	Capture Speed Modifier	Modificador da velocidade de captura
+key	modes/Control	Limit Valid Control Points	Limitar pontos de controle válidos
+key	modes/Control	Score To Win	Pontuação para vencer
+key	modes/Control	Scoring Speed Modifier	Modificador da velocidade de pontuação
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	Empate após o tempo decorrido da partida sem desempate
+key	modes/Elimination	Hero Selection Time	Tempo de seleção de heróis
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	Revelar heróis após o tempo decorrido da partida
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	Desempate após o tempo decorrido da partida
+key	modes/Elimination	Time To Capture	Tempo para captura
+key	modes/Escort	Competitive Rules	Regras competitivas
+key	modes/Escort	Payload Speed Modifier	Modificador da velocidade da carga
+key	modes/Flashpoint	Score To Win	Pontuação para vencer
+key	modes/Practice Range	Training Bot Respawn Time Scalar	Tempo escalar de ressurgimento de bots de treinamento
+key	modes/Push	TS-1 Push Speed Modifier	Modificador de Velocidade de Avanço do CT-1
+key	modes/Push	TS-1 Walk Speed Modifier	Modificador de Velocidade de Caminhada do CT-1
+key	modes/Skirmish	Random Hero Role Limit Per Team	Limite de função de Herói Aleatório por equipe
+key	modes/Skirmish	Respawn Time Scalar	Tempo escalar de ressurgimento
+key	modes/Team Deathmatch	Game Length In Minutes	Duração do jogo em minutos
+key	modes/Team Deathmatch	Team 2 Score To Win	Pontuação para vencer da Equipe 2
+value	modes/Control|Limit Valid Control Points	Second	Segundo
+value	modes/Escort|Competitive Rules	On	Ligado
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	Ana
+name	-	Workshop Expanse	Expansão do Workshop

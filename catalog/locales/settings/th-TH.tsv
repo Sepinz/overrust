@@ -1,0 +1,190 @@
+# th-TH settings, aligned from en-US-preset.txt th-TH.txt
+word	-	disabled	ปิดใช้งาน
+word	-	decimal_point	yes
+word	-	percent	n%
+head	heroes	ฮีโร่
+head	heroes/General	ทั่วไป
+head	heroes/General/Ana	อานา
+head	heroes/General/Anran	อันหราน
+head	heroes/General/Ashe	แอช
+head	heroes/General/Baptiste	บัปทิสต์
+head	heroes/General/Bastion	แบสเชียน
+head	heroes/General/Brigitte	บริกิตตา
+head	heroes/General/Cassidy	แคสซิดี้
+head	heroes/General/D.Mon	ดีม่อน
+head	heroes/General/D.Va	ดีว่า
+head	heroes/General/Doctrine	ด็อกทริน
+head	heroes/General/Domina	โดมินา
+head	heroes/General/Doomfist	ดูมฟิสต์
+head	heroes/General/Echo	เอ็คโค่
+head	heroes/General/Emre	เอ็มเร
+head	heroes/General/Freja	เฟรยา
+head	heroes/General/Genji	เก็นจิ
+head	heroes/General/Hanzo	ฮันโซ
+head	heroes/General/Hazard	ฮาซาร์ด
+head	heroes/General/Illari	อิลลารี
+head	heroes/General/Jetpack Cat	เจ็ทแพ็คแคท
+head	heroes/General/Junker Queen	จังเกอร์ควีน
+head	heroes/General/Junkrat	จังค์แรต
+head	heroes/General/Juno	จูโน
+head	heroes/General/Kiriko	คิริโกะ
+head	heroes/General/Lifeweaver	ไลฟ์วีเวอร์
+head	heroes/General/Lúcio	ลูซิโอ
+head	heroes/General/Mauga	มาวกา
+head	heroes/General/Mei	เหมย
+head	heroes/General/Mercy	เมอร์ซี่
+head	heroes/General/Mizuki	มิซึกิ
+head	heroes/General/Moira	มอยร่า
+head	heroes/General/Orisa	โอริซา
+head	heroes/General/Pharah	ฟาราห์
+head	heroes/General/Ramattra	รามัตตรา
+head	heroes/General/Reaper	รีปเปอร์
+head	heroes/General/Reinhardt	ไรน์ฮาร์ด
+head	heroes/General/Roadhog	โร้ดฮ็อก
+head	heroes/General/Shion	ชิออน
+head	heroes/General/Sierra	เซียร์รา
+head	heroes/General/Sigma	ซิกม่า
+head	heroes/General/Sojourn	โซเจิร์น
+head	heroes/General/Soldier: 76	โซลเยอร์: 76
+head	heroes/General/Sombra	ซอมบรา
+head	heroes/General/Symmetra	ซิมเมตรา
+head	heroes/General/Torbjörn	ทอร์บยอร์น
+head	heroes/General/Tracer	เทรเซอร์
+head	heroes/General/Vendetta	เวนเดตตา
+head	heroes/General/Venture	เวนเจอร์
+head	heroes/General/Widowmaker	วิโดว์เมกเกอร์
+head	heroes/General/Winston	วินสตัน
+head	heroes/General/Wrecking Ball	เร็กกิงบอล
+head	heroes/General/Wuyang	อู๋ย่าง
+head	heroes/General/Zarya	ซาเรีย
+head	heroes/General/Zenyatta	เซ็นยัตตา
+head	heroes/General/disabled heroes	ปิดใช้งานฮีโร่แล้ว
+head	lobby	ล็อบบี้
+head	main	หลัก
+head	modes	โหมด
+head	modes/Assault	ยึดเป้าหมาย
+head	modes/Bounty Hunter	นักล่าค่าหัว
+head	modes/Capture the Flag	ชิงธง
+head	modes/Clash	ปะทะ
+head	modes/Control	ควบคุมพื้นที่
+head	modes/Elimination	อิลิมิเนชัน
+head	modes/Escort	คุ้มกัน
+head	modes/Flashpoint	แย่งชิงพื้นที่
+head	modes/Practice Range	สนามฝึกซ้อม
+head	modes/Push	ดันของ
+head	modes/Skirmish	โหมดปะทะเล็กน้อย
+head	modes/Skirmish/enabled maps	แผนที่ที่เปิดใช้งานแล้ว
+head	modes/Team Deathmatch	เดธแมตช์ประเภททีม
+key	heroes/General	Jump Vertical Speed	ความเร็วการกระโดดแนวตั้ง
+key	heroes/General	Movement Gravity	แรงโน้มถ่วงของการเคลื่อนที่
+key	heroes/General	Movement Speed	ความเร็วในการเคลื่อนที่
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	ปรับเวลาจุดระเบิดใหม่ของไดนาไมต์
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	อัตราการรีชาร์จบาเรียชิลด์
+key	heroes/General/D.Mon	Propulsors Maximum Time	โพรพัลเซอร์ เวลาสูงสุด
+key	heroes/General/D.Mon	Propulsors Recharge Rate	โพรพัลเซอร์ อัตราการรีชาร์จ
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	ปรับการกระเด็นถอยหลังของเซิร์จจิงสไตรก์
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	ปรับการกระเด็นถอยหลังของเซลฟ์เดสตรัคต์
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	ปรับการกระเด็นถอยหลังของโซนิกรีพัลเซอร์
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	ปรับเวลาฟื้นฟูกระสุน
+key	heroes/General/Doomfist	Power Block Charge Rate	อัตราการชาร์จพาวเวอร์บล็อค
+key	heroes/General/Doomfist	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Emre	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Freja	Quick Dash Distance	ระยะของควิกแดช
+key	heroes/General/Freja	Take Aim Duration	ระยะเวลาของเทคเอม
+key	heroes/General/Freja	Updraft Height	ความสูงของอัพดราฟต์
+key	heroes/General/Genji	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Hanzo	Lunge Distance Scalar	ปรับระยะลันจ์
+key	heroes/General/Hanzo	Storm Arrows Quantity	จำนวนสตอร์มแอร์โรว์
+key	heroes/General/Hazard	Jagged Wall Health	พลังชีวิตของแจ็กด์วอลล์
+key	heroes/General/Hazard	Jagged Wall Knockback	การกระเด็นถอยหลังของแจ็กด์วอลล์
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	การลดความเร็วในการเคลื่อนที่ของสไปค์การ์ด
+key	heroes/General/Hazard	Spike Guard Resource Cost	ค่าทรัพยากรของสไปค์การ์ด
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	การฟื้นฟูทรัพยากรของสไปค์การ์ด
+key	heroes/General/Hazard	Violent Leap Distance	ระยะของไวโอเลนท์ลีพ
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	ระยะของไบโอติกพอว์เจกไทล์
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	ดีเลย์แจ็กด์เบลดก่อนรีคอลอัตโนมัติ
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	ปรับการกระเด็นถอยหลังของแจ็กด์เบลด
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	ปรับการกระเด็นถอยหลังของคอนคัสชันไมน์
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	ปรับการกระเด็นถอยหลังของแฟรกลันเชอร์
+key	heroes/General/Junkrat	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Juno	Glide Boost Duration Scalar	ปรับระยะเวลาไกลด์บูสต์
+key	heroes/General/Kiriko	Swift Step Distance Scalar	ปรับระยะสวิฟต์สเต็ป
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	ระยะของไลฟ์กริปและบุปผาแห่งการเยียวยา
+key	heroes/General/Lifeweaver	Petal Platform Health	พลังชีวิตของเพตเทิลแพลตฟอร์ม
+key	heroes/General/Lifeweaver	Tree of Life Health	พลังชีวิตของทรีออฟไลฟ์
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	ปรับการกระเด็นถอยหลังของซาวนด์เวฟ
+key	heroes/General/Mauga	Cardiac Overdrive Healing	การฮีลจากคาร์ดิแอคโอเวอร์ไดรฟ์
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	อัตราการติดไฟจากอินเซนเดียรี่เชนกัน
+key	heroes/General/Mauga	Overrun Knockback	กระเด็นถอยหลังด้วยโอเวอร์รัน
+key	heroes/General/Mauga	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Mei	Blizzard Freeze Minimum	เวลาขั้นต่ำที่บลิซซาร์ดจะแช่แข็ง
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	ปรับระยะเวลาการแช่แข็งด้วยอาวุธ
+key	heroes/General/Mei	Weapon Freeze Minimum	เวลาขั้นต่ำที่อาวุธจะแช่แข็ง
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	ปรับระยะเวลาของคาตาชิโระรีเทิร์น
+key	heroes/General/Moira	Biotic Energy Maximum	พลังงานชีวภาพสูงสุด
+key	heroes/General/Moira	Biotic Energy Recharge Rate	อัตราการรีชาร์จพลังงานชีวภาพ
+key	heroes/General/Moira	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	ปรับเชื้อเพลิงพิเศษโฮเวอร์เจ็ท
+key	heroes/General/Ramattra	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Reinhardt	Charge Knockback Scalar	ปรับการกระเด็นถอยหลังของชาร์จ
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	ปรับการกระเด็นถอยหลังของร็อกเกตแฮมเมอร์
+key	heroes/General/Shion	Evade Distance Scalar	ปรับระยะของอีเวด
+key	heroes/General/Shion	Joyride Duration Scalar	ปรับระยะเวลาของจอยไรด์
+key	heroes/General/Shion	Joyride Knockback Scalar	ปรับการกระเด็นถอยหลังของจอยไรด์
+key	heroes/General/Shion	Joyride Speed Scalar	ปรับความเร็วของจอยไรด์
+key	heroes/General/Shion	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	ปรับการกระเด็นถอยหลังของเทรมอร์ชาร์จ
+key	heroes/General/Sigma	Accretion Knockback Scalar	ปรับการกระเด็นถอยหลังของอะครีชัน
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	กระสุนชาร์จ อัตราการชาร์จพลังงาน
+key	heroes/General/Sojourn	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	ปรับการกระเด็นถอยหลังของฮีลิกซ์ร็อกเกต
+key	heroes/General/Soldier: 76	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Torbjörn	Overload Duration Scalar	ปรับระยะเวลาโอเวอร์โหลด
+key	heroes/General/Torbjörn	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Venture	Burrow Duration Scalar	ปรับระยะเวลาเบอร์โรว์
+key	heroes/General/Venture	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Widowmaker	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Winston	Jump Pack Knockback Scalar	ปรับการกระเด็นถอยหลังของจัมป์แพ็ค
+key	heroes/General/Winston	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Wrecking Ball	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	ปรับการกระเด็นถอยหลังของปืนใหญ่อนุภาครอง
+key	lobby	Max Spectators	ผู้ชมสูงสุด
+key	lobby	Minimum Latency milliseconds	เวลาแฝงขั้นต่ำ มิลลิวินาที
+key	main	Description	คำอธิบาย
+key	modes/Assault	Perk Elimination Catchup Level Amount	จำนวนเลเวลที่ได้รับเมื่อกำจัดผู้ที่มีพลังเสริมมากกว่า
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	การเพิ่มค่าหัวต่อการฆ่าสำหรับเป้าหมายที่มีค่าหัว
+key	modes/Bounty Hunter	Score per Kill	คะแนนต่อการฆ่า
+key	modes/Capture the Flag	Flag Dropped Lock Time	เวลาที่ธงถูกล็อคเมื่อธงตก
+key	modes/Capture the Flag	Flag Pickup Time	เวลาเก็บธง
+key	modes/Capture the Flag	Flag Return Time	เวลาคืนธง
+key	modes/Capture the Flag	Flag Score Respawn Time	เวลาเกิดใหม่ของธงที่มีคะแนน
+key	modes/Capture the Flag	Game Length Minutes	ระยะเวลาของเกม นาที
+key	modes/Capture the Flag	Respawn Speed Buff Duration	ระยะเวลาบัฟความเร็วการเกิดใหม่
+key	modes/Clash	Capture Speed Modifier	ตัวปรับแต่งความเร็วการยึดครอง
+key	modes/Control	Limit Valid Control Points	จุดควบคุมที่ต้องการเล่น
+key	modes/Control	Score To Win	คะแนนที่จะชนะ
+key	modes/Control	Scoring Speed Modifier	ตัวปรับแต่งความเร็วการทำคะแนน
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	เสมอหลังจากหมดเวลาแมตช์โดยไม่มีแมตช์ไทเบรก
+key	modes/Elimination	Hero Selection Time	ช่วงเวลาเลือกฮีโร่
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	เปิดเผยฮีโร่หลังจากหมดเวลาแมตช์
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	แมตช์ไทเบรกหลังจากหมดเวลาแมตช์
+key	modes/Elimination	Time To Capture	เวลาในการยึดครอง
+key	modes/Escort	Competitive Rules	กฎการแข่งขัน
+key	modes/Escort	Payload Speed Modifier	ตัวปรับแต่งความเร็วเพย์โหลด
+key	modes/Flashpoint	Score To Win	คะแนนที่จะชนะ
+key	modes/Practice Range	Training Bot Respawn Time Scalar	ปรับเวลาเกิดใหม่ของบอทฝึกฝน
+key	modes/Push	TS-1 Push Speed Modifier	TS-1 ตัวปรับแต่งความเร็วการดัน
+key	modes/Push	TS-1 Walk Speed Modifier	TS-1 ตัวปรับแต่งความเร็วการเดิน
+key	modes/Skirmish	Random Hero Role Limit Per Team	จำกัดตำแหน่งฮีโร่แบบสุ่มต่อทีม
+key	modes/Skirmish	Respawn Time Scalar	ปรับเวลาเกิดใหม่
+key	modes/Team Deathmatch	Game Length In Minutes	ความยาวเกมในหน่วยนาที
+key	modes/Team Deathmatch	Team 2 Score To Win	คะแนนที่จะชนะของทีม 2
+value	modes/Control|Limit Valid Control Points	Second	พื้นที่สอง
+value	modes/Escort|Competitive Rules	On	เปิด
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	อานา
+name	-	Workshop Expanse	การขยายเวิร์คช็อป

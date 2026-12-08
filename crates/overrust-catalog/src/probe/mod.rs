@@ -23,6 +23,7 @@ use crate::{BaseTy, Func, Tags, catalog};
 
 mod align;
 pub use align::{Aligned, align, to_table};
+pub mod settings;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 

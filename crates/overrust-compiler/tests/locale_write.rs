@@ -115,13 +115,10 @@ fn every_element_and_keyword_is_written_from_the_table() {
     let c = catalog();
     let mut all = String::new();
     for (file, text, problems) in probes_in(lang) {
-        // The extension paste has a settings block, which the tables do
-        // not cover yet: that is reported, and nothing else.
+        // The extension paste has a settings block, and a table file has
+        // no settings names: that is reported, and nothing else.
         let want: Vec<String> = if text.contains("settings") || text.contains("«settings»") {
-            vec![
-                "settings: written as in the source; the language tables do not hold settings names yet"
-                    .into(),
-            ]
+            vec!["settings: the language has no table of settings names".into()]
         } else {
             Vec::new()
         };

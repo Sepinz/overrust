@@ -7,6 +7,7 @@
 //! only accepted whole: every element of the catalog and every keyword
 //! must be in it, so writing in a language never falls back to English.
 
+use crate::locale_settings::SettingsTable;
 use crate::{ActionId, EnumId, EventId, ValueId, catalog};
 use std::collections::HashMap;
 
@@ -93,6 +94,8 @@ pub struct Lang {
     /// Every name is the catalog's English (the settings block, which
     /// the tables do not cover, is then written as it is).
     english: bool,
+    /// The settings names (built-in languages only).
+    settings: Option<SettingsTable>,
 }
 
 impl Lang {
@@ -111,6 +114,7 @@ impl Lang {
                 .collect(),
             keywords: KEYWORDS.iter().map(|k| k.2.into()).collect(),
             english: true,
+            settings: None,
         }
     }
 
@@ -122,7 +126,9 @@ impl Lang {
         }
         let (code, text) = TABLES.iter().find(|t| t.0.eq_ignore_ascii_case(code))?;
         // The tables are checked whole by the tests (`locale_tables.rs`).
-        Lang::from_table(code, text).ok()
+        let mut lang = Lang::from_table(code, text).ok()?;
+        lang.settings = crate::locale_settings::builtin(code).cloned();
+        Some(lang)
     }
 
     /// Every built-in language but English, prepared once, in [`TABLES`]
@@ -249,6 +255,7 @@ impl Lang {
             variants,
             keywords,
             english: false,
+            settings: None,
         };
         // English by what it holds, not by its file name.
         let en = Lang::english();
@@ -296,6 +303,11 @@ impl Lang {
     /// block is written in.
     pub fn is_english(&self) -> bool {
         self.english
+    }
+
+    /// The language's settings names, when it has a table of them.
+    pub fn settings(&self) -> Option<&SettingsTable> {
+        self.settings.as_ref()
     }
 
     pub fn kw(&self, k: Kw) -> &str {

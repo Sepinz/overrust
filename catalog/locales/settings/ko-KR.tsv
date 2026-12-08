@@ -1,0 +1,190 @@
+# ko-KR settings, aligned from en-US-preset.txt ko-KR.txt
+word	-	disabled	disabled
+word	-	decimal_point	yes
+word	-	percent	n%
+head	heroes	heroes
+head	heroes/General	일반
+head	heroes/General/Ana	아나
+head	heroes/General/Anran	안란
+head	heroes/General/Ashe	애쉬
+head	heroes/General/Baptiste	바티스트
+head	heroes/General/Bastion	바스티온
+head	heroes/General/Brigitte	브리기테
+head	heroes/General/Cassidy	캐서디
+head	heroes/General/D.Mon	D.Mon
+head	heroes/General/D.Va	D.Va
+head	heroes/General/Doctrine	독트린
+head	heroes/General/Domina	도미나
+head	heroes/General/Doomfist	둠피스트
+head	heroes/General/Echo	에코
+head	heroes/General/Emre	엠레
+head	heroes/General/Freja	프레야
+head	heroes/General/Genji	겐지
+head	heroes/General/Hanzo	한조
+head	heroes/General/Hazard	해저드
+head	heroes/General/Illari	일리아리
+head	heroes/General/Jetpack Cat	제트팩 캣
+head	heroes/General/Junker Queen	정커퀸
+head	heroes/General/Junkrat	정크랫
+head	heroes/General/Juno	주노
+head	heroes/General/Kiriko	키리코
+head	heroes/General/Lifeweaver	라이프위버
+head	heroes/General/Lúcio	루시우
+head	heroes/General/Mauga	마우가
+head	heroes/General/Mei	메이
+head	heroes/General/Mercy	메르시
+head	heroes/General/Mizuki	미즈키
+head	heroes/General/Moira	모이라
+head	heroes/General/Orisa	오리사
+head	heroes/General/Pharah	파라
+head	heroes/General/Ramattra	라마트라
+head	heroes/General/Reaper	리퍼
+head	heroes/General/Reinhardt	라인하르트
+head	heroes/General/Roadhog	로드호그
+head	heroes/General/Shion	시온
+head	heroes/General/Sierra	시에라
+head	heroes/General/Sigma	시그마
+head	heroes/General/Sojourn	소전
+head	heroes/General/Soldier: 76	솔저: 76
+head	heroes/General/Sombra	솜브라
+head	heroes/General/Symmetra	시메트라
+head	heroes/General/Torbjörn	토르비욘
+head	heroes/General/Tracer	트레이서
+head	heroes/General/Vendetta	벤데타
+head	heroes/General/Venture	벤처
+head	heroes/General/Widowmaker	위도우메이커
+head	heroes/General/Winston	윈스턴
+head	heroes/General/Wrecking Ball	레킹볼
+head	heroes/General/Wuyang	우양
+head	heroes/General/Zarya	자리야
+head	heroes/General/Zenyatta	젠야타
+head	heroes/General/disabled heroes	disabled heroes
+head	lobby	lobby
+head	main	main
+head	modes	modes
+head	modes/Assault	점령
+head	modes/Bounty Hunter	현상금 사냥꾼
+head	modes/Capture the Flag	깃발 뺏기
+head	modes/Clash	격돌
+head	modes/Control	쟁탈
+head	modes/Elimination	섬멸전
+head	modes/Escort	호위
+head	modes/Flashpoint	플래시포인트
+head	modes/Practice Range	훈련장
+head	modes/Push	밀기
+head	modes/Skirmish	연습 전투
+head	modes/Skirmish/enabled maps	enabled maps
+head	modes/Team Deathmatch	팀 데스매치
+key	heroes/General	Jump Vertical Speed	수직 점프 속도
+key	heroes/General	Movement Gravity	이동 중력
+key	heroes/General	Movement Speed	이동 속도
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	다이너마이트 폭발 시간 조정
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	방벽 방패 충전율
+key	heroes/General/D.Mon	Propulsors Maximum Time	추진기 최대 시간
+key	heroes/General/D.Mon	Propulsors Recharge Rate	추진기 충전율
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	돌진 강타 밀쳐내기 수준 조정
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	자폭 밀쳐내기 수준 조정
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	소닉 리펄서 밀쳐내기 수준 조정
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	탄약 재생성 시간 조정
+key	heroes/General/Doomfist	Power Block Charge Rate	파워 블락 충전율
+key	heroes/General/Doomfist	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Emre	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Freja	Quick Dash Distance	재빠른 돌진 거리
+key	heroes/General/Freja	Take Aim Duration	정조준 지속 시간
+key	heroes/General/Freja	Updraft Height	상승기류 높이
+key	heroes/General/Genji	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Hanzo	Lunge Distance Scalar	이단뛰기 거리 조정
+key	heroes/General/Hanzo	Storm Arrows Quantity	폭풍 화살 갯수
+key	heroes/General/Hazard	Jagged Wall Health	가시벽 내구도
+key	heroes/General/Hazard	Jagged Wall Knockback	가시벽 밀쳐내기 수준
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	날카로운 저항 이동 속도 불이익
+key	heroes/General/Hazard	Spike Guard Resource Cost	날카로운 저항 자원 소모량
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	날카로운 저항 자원 재생량
+key	heroes/General/Hazard	Violent Leap Distance	덤벼들기 거리
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	생체 냥냥탄 사거리
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	Jagged Blade Delay Before Automatic Recall
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	Jagged Blade Knockback Scalar
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	충격 지뢰 밀쳐내기 수준 조정
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	폭탄 발사기 밀쳐내기 수준 조정
+key	heroes/General/Junkrat	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Juno	Glide Boost Duration Scalar	글라이드 부스터 지속시간 조정
+key	heroes/General/Kiriko	Swift Step Distance Scalar	순보 거리 조정
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	구원의 손길와 치유의 꽃 사거리
+key	heroes/General/Lifeweaver	Petal Platform Health	연꽃 단상 생명력
+key	heroes/General/Lifeweaver	Tree of Life Health	생명의 나무 생명력
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	소리 파동 밀쳐내기 수준 조정
+key	heroes/General/Mauga	Cardiac Overdrive Healing	터질 듯한 심장으로 치유
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	화염 기관포 점화율
+key	heroes/General/Mauga	Overrun Knockback	돌파로 밀쳐내기
+key	heroes/General/Mauga	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Mei	Blizzard Freeze Minimum	눈보라 빙결 최소
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	무기 빙결 지속시간 조정
+key	heroes/General/Mei	Weapon Freeze Minimum	무기 빙결 최소
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	종이 인형 분신술 지속 시간 조정
+key	heroes/General/Moira	Biotic Energy Maximum	생체 에너지 최대 수치
+key	heroes/General/Moira	Biotic Energy Recharge Rate	생체 에너지 충전률
+key	heroes/General/Moira	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	호버 추진기 추가 연료 조정
+key	heroes/General/Ramattra	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Reinhardt	Charge Knockback Scalar	돌진 밀쳐내기 수준 조정
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	로켓 해머 밀쳐내기 수준 조정
+key	heroes/General/Shion	Evade Distance Scalar	피하기 거리 조정
+key	heroes/General/Shion	Joyride Duration Scalar	조이라이드 지속 시간 조정
+key	heroes/General/Shion	Joyride Knockback Scalar	조이라이드 밀쳐내기 수준 조정
+key	heroes/General/Shion	Joyride Speed Scalar	조이라이드 속도 조정
+key	heroes/General/Shion	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	진동 폭약 밀쳐내기 수준 조정
+key	heroes/General/Sigma	Accretion Knockback Scalar	강착 넘어뜨림 수준 조정
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	충전된 사격 에너지 충전률
+key	heroes/General/Sojourn	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	나선 로켓 밀쳐내기 수준 조정
+key	heroes/General/Soldier: 76	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Torbjörn	Overload Duration Scalar	과부하 지속시간 조정
+key	heroes/General/Torbjörn	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Venture	Burrow Duration Scalar	잠복 지속시간 조정
+key	heroes/General/Venture	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Widowmaker	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Winston	Jump Pack Knockback Scalar	점프 팩 밀쳐내기 수준 조정
+key	heroes/General/Winston	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Wrecking Ball	Ultimate Duration	궁극기 지속시간
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	입자탄 밀쳐내기 수준 조정
+key	lobby	Max Spectators	최대 관전자 수
+key	lobby	Minimum Latency milliseconds	최소 지연 시간 밀리초
+key	main	Description	설명
+key	modes/Assault	Perk Elimination Catchup Level Amount	특전 처치로 따라잡는 레벨 수치
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	무법자일 때 적을 처치하면 증가하는 현상금
+key	modes/Bounty Hunter	Score per Kill	처치당 점수
+key	modes/Capture the Flag	Flag Dropped Lock Time	깃발 다시 집기 제한 시간
+key	modes/Capture the Flag	Flag Pickup Time	깃발 집기 시간
+key	modes/Capture the Flag	Flag Return Time	깃발 원위치 시간
+key	modes/Capture the Flag	Flag Score Respawn Time	깃발 득점 후 재생성 대기 시간
+key	modes/Capture the Flag	Game Length Minutes	게임 시간분
+key	modes/Capture the Flag	Respawn Speed Buff Duration	부활 속도 강화 지속 시간
+key	modes/Clash	Capture Speed Modifier	점령 속도 조정
+key	modes/Control	Limit Valid Control Points	점령 가능한 거점 제한
+key	modes/Control	Score To Win	승점
+key	modes/Control	Scoring Speed Modifier	점수 획득 속도 조정
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	승자 결정전이 없을 시 경기 시간 지난 후에 무승부
+key	modes/Elimination	Hero Selection Time	영웅 선택 시간
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	경기 시간 지난 후에 영웅 드러나기
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	경기 시간 지난 후에 승자 결정전
+key	modes/Elimination	Time To Capture	점령할 시간
+key	modes/Escort	Competitive Rules	경쟁전 규칙
+key	modes/Escort	Payload Speed Modifier	화물 속도 조정
+key	modes/Flashpoint	Score To Win	승점
+key	modes/Practice Range	Training Bot Respawn Time Scalar	훈련용 봇 재생성 시간 조정
+key	modes/Push	TS-1 Push Speed Modifier	TS-1 밀기 속도 조정
+key	modes/Push	TS-1 Walk Speed Modifier	TS-1 걸음 속도 조정
+key	modes/Skirmish	Random Hero Role Limit Per Team	팀당 무작위 영웅 역할 제한
+key	modes/Skirmish	Respawn Time Scalar	부활 시간 조정
+key	modes/Team Deathmatch	Game Length In Minutes	게임 진행 시간분
+key	modes/Team Deathmatch	Team 2 Score To Win	2팀 승점
+value	modes/Control|Limit Valid Control Points	Second	두 번째
+value	modes/Escort|Competitive Rules	On	활성화
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	아나
+name	-	Workshop Expanse	워크샵 개활지

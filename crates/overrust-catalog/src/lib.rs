@@ -5,6 +5,7 @@
 //! the embedded text). See `catalog/FORMAT.md` for the file format.
 
 pub mod locale;
+pub mod locale_settings;
 mod parse;
 pub mod probe;
 mod ty;

@@ -1,0 +1,190 @@
+# zh-CN settings, aligned from en-US-preset.txt zh-CN.txt
+word	-	disabled	禁用
+word	-	decimal_point	yes
+word	-	percent	n%
+head	heroes	英雄
+head	heroes/General	综合
+head	heroes/General/Ana	安娜
+head	heroes/General/Anran	安燃
+head	heroes/General/Ashe	艾什
+head	heroes/General/Baptiste	巴蒂斯特
+head	heroes/General/Bastion	堡垒
+head	heroes/General/Brigitte	布丽吉塔
+head	heroes/General/Cassidy	卡西迪
+head	heroes/General/D.Mon	D.Mon
+head	heroes/General/D.Va	D.Va
+head	heroes/General/Doctrine	血律
+head	heroes/General/Domina	金驭
+head	heroes/General/Doomfist	末日铁拳
+head	heroes/General/Echo	回声
+head	heroes/General/Emre	埃姆雷
+head	heroes/General/Freja	弗蕾娅
+head	heroes/General/Genji	源氏
+head	heroes/General/Hanzo	半藏
+head	heroes/General/Hazard	骇灾
+head	heroes/General/Illari	伊拉锐
+head	heroes/General/Jetpack Cat	飞天猫
+head	heroes/General/Junker Queen	渣客女王
+head	heroes/General/Junkrat	狂鼠
+head	heroes/General/Juno	朱诺
+head	heroes/General/Kiriko	雾子
+head	heroes/General/Lifeweaver	生命之梭
+head	heroes/General/Lúcio	卢西奥
+head	heroes/General/Mauga	毛加
+head	heroes/General/Mei	美
+head	heroes/General/Mercy	天使
+head	heroes/General/Mizuki	瑞稀
+head	heroes/General/Moira	莫伊拉
+head	heroes/General/Orisa	奥丽莎
+head	heroes/General/Pharah	法老之鹰
+head	heroes/General/Ramattra	拉玛刹
+head	heroes/General/Reaper	死神
+head	heroes/General/Reinhardt	莱因哈特
+head	heroes/General/Roadhog	路霸
+head	heroes/General/Shion	死怨
+head	heroes/General/Sierra	西拉
+head	heroes/General/Sigma	西格玛
+head	heroes/General/Sojourn	索杰恩
+head	heroes/General/Soldier: 76	士兵：76
+head	heroes/General/Sombra	黑影
+head	heroes/General/Symmetra	秩序之光
+head	heroes/General/Torbjörn	托比昂
+head	heroes/General/Tracer	猎空
+head	heroes/General/Vendetta	斩仇
+head	heroes/General/Venture	探奇
+head	heroes/General/Widowmaker	黑百合
+head	heroes/General/Winston	温斯顿
+head	heroes/General/Wrecking Ball	破坏球
+head	heroes/General/Wuyang	无漾
+head	heroes/General/Zarya	查莉娅
+head	heroes/General/Zenyatta	禅雅塔
+head	heroes/General/disabled heroes	禁用英雄
+head	lobby	大厅
+head	main	主程序
+head	modes	模式
+head	modes/Assault	攻防作战
+head	modes/Bounty Hunter	赏金猎手
+head	modes/Capture the Flag	勇夺锦旗
+head	modes/Clash	攻防阵线
+head	modes/Control	占领要点
+head	modes/Elimination	决斗先锋
+head	modes/Escort	运载目标
+head	modes/Flashpoint	闪点作战
+head	modes/Practice Range	训练靶场
+head	modes/Push	机动推进
+head	modes/Skirmish	突击模式
+head	modes/Skirmish/enabled maps	启用地图
+head	modes/Team Deathmatch	团队死斗
+key	heroes/General	Jump Vertical Speed	垂直跳跃速度
+key	heroes/General	Movement Gravity	移动重力
+key	heroes/General	Movement Speed	移动速度
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	延时雷管引爆时间
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	屏障护盾充能速度
+key	heroes/General/D.Mon	Propulsors Maximum Time	助推器最长时间
+key	heroes/General/D.Mon	Propulsors Recharge Rate	助推器充能速度
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	突进刺击击退倍率
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	自毁击退倍率
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	音速斥力场击退倍率
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	弹药恢复时间速率
+key	heroes/General/Doomfist	Power Block Charge Rate	悍猛格挡充能速度
+key	heroes/General/Doomfist	Ultimate Duration	终极技能持续时间
+key	heroes/General/Emre	Ultimate Duration	终极技能持续时间
+key	heroes/General/Freja	Quick Dash Distance	疾冲距离
+key	heroes/General/Freja	Take Aim Duration	瞄准射击持续时间
+key	heroes/General/Freja	Updraft Height	上升气流高度
+key	heroes/General/Genji	Ultimate Duration	终极技能持续时间
+key	heroes/General/Hanzo	Lunge Distance Scalar	“跃”距离设置
+key	heroes/General/Hanzo	Storm Arrows Quantity	“岚”数量
+key	heroes/General/Hazard	Jagged Wall Health	尖刺墙生命值
+key	heroes/General/Hazard	Jagged Wall Knockback	尖刺墙击退
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	尖刺护体移动速度惩罚
+key	heroes/General/Hazard	Spike Guard Resource Cost	尖刺护体资源消耗
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	尖刺护体资源恢复
+key	heroes/General/Hazard	Violent Leap Distance	狂跃距离
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	生物猫爪弹射程
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	锯齿利刃自动召回延迟
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	锯齿利刃击退倍率
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	震荡地雷击退倍率
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	榴弹发射器击退倍率
+key	heroes/General/Junkrat	Ultimate Duration	终极技能持续时间
+key	heroes/General/Juno	Glide Boost Duration Scalar	滑翔推进持续时间倍率
+key	heroes/General/Kiriko	Swift Step Distance Scalar	“瞬”距离倍率
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	生命之握和愈疗灵花射程
+key	heroes/General/Lifeweaver	Petal Platform Health	花瓣平台生命值
+key	heroes/General/Lifeweaver	Tree of Life Health	生命之树生命值
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	音波击退倍率
+key	heroes/General/Mauga	Cardiac Overdrive Healing	心脏过载治疗量
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	燃火链式机枪点燃速度
+key	heroes/General/Mauga	Overrun Knockback	蛮力冲撞击退
+key	heroes/General/Mauga	Ultimate Duration	终极技能持续时间
+key	heroes/General/Mei	Blizzard Freeze Minimum	暴雪冰冻最小值
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	冰霜枪冰冻敌人的时长
+key	heroes/General/Mei	Weapon Freeze Minimum	冰霜枪冰冻最小值
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	替魂纸人持续时间倍率
+key	heroes/General/Moira	Biotic Energy Maximum	生化能量上限
+key	heroes/General/Moira	Biotic Energy Recharge Rate	生化能量恢复速度
+key	heroes/General/Moira	Ultimate Duration	终极技能持续时间
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	悬浮背包额外燃料倍率
+key	heroes/General/Ramattra	Ultimate Duration	终极技能持续时间
+key	heroes/General/Reinhardt	Charge Knockback Scalar	冲锋击退倍率
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	火箭重锤击退倍率
+key	heroes/General/Shion	Evade Distance Scalar	机动闪避距离倍率
+key	heroes/General/Shion	Joyride Duration Scalar	纵情狂飙持续时间倍率
+key	heroes/General/Shion	Joyride Knockback Scalar	纵情狂飙击退倍率
+key	heroes/General/Shion	Joyride Speed Scalar	纵情狂飙速度倍率
+key	heroes/General/Shion	Ultimate Duration	终极技能持续时间
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	震地手雷击退倍率
+key	heroes/General/Sigma	Accretion Knockback Scalar	质量吸附击退距离
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	充能速度 充能射击
+key	heroes/General/Sojourn	Ultimate Duration	终极技能持续时间
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	螺旋飞弹击退倍率
+key	heroes/General/Soldier: 76	Ultimate Duration	终极技能持续时间
+key	heroes/General/Torbjörn	Overload Duration Scalar	热力过载持续时间
+key	heroes/General/Torbjörn	Ultimate Duration	终极技能持续时间
+key	heroes/General/Venture	Burrow Duration Scalar	钻地持续时间倍率
+key	heroes/General/Venture	Ultimate Duration	终极技能持续时间
+key	heroes/General/Widowmaker	Ultimate Duration	终极技能持续时间
+key	heroes/General/Winston	Jump Pack Knockback Scalar	喷射背包击退倍率
+key	heroes/General/Winston	Ultimate Duration	终极技能持续时间
+key	heroes/General/Wrecking Ball	Ultimate Duration	终极技能持续时间
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	粒子炮辅助攻击击退倍率
+key	lobby	Max Spectators	观战者人数上限
+key	lobby	Minimum Latency milliseconds	最低延迟（毫秒）
+key	main	Description	描述
+key	modes/Assault	Perk Elimination Catchup Level Amount	追赶等级时造成消灭威能加值
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	狩猎目标每次消灭赏金加值
+key	modes/Bounty Hunter	Score per Kill	每次消灭得分
+key	modes/Capture the Flag	Flag Dropped Lock Time	旗帜掉落后锁定时间
+key	modes/Capture the Flag	Flag Pickup Time	旗帜拾取时间
+key	modes/Capture the Flag	Flag Return Time	旗帜归还时间
+key	modes/Capture the Flag	Flag Score Respawn Time	得分后旗帜刷新时间
+key	modes/Capture the Flag	Game Length Minutes	比赛时长（分）
+key	modes/Capture the Flag	Respawn Speed Buff Duration	复生加速增益时间
+key	modes/Clash	Capture Speed Modifier	占领速度
+key	modes/Control	Limit Valid Control Points	有效控制点选择
+key	modes/Control	Score To Win	获胜得分
+key	modes/Control	Scoring Speed Modifier	计分速度
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	无目标点决胜机制时平局时限
+key	modes/Elimination	Hero Selection Time	选择英雄时间
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	比赛开始后显示英雄位置时间
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	目标点决胜机制激活时间
+key	modes/Elimination	Time To Capture	占领时间
+key	modes/Escort	Competitive Rules	竞技比赛规则
+key	modes/Escort	Payload Speed Modifier	运载目标速度
+key	modes/Flashpoint	Score To Win	获胜得分
+key	modes/Practice Range	Training Bot Respawn Time Scalar	训练机器人刷新时间
+key	modes/Push	TS-1 Push Speed Modifier	TS-1推进速度
+key	modes/Push	TS-1 Walk Speed Modifier	TS-1行走速度
+key	modes/Skirmish	Random Hero Role Limit Per Team	每队随机限定英雄职责
+key	modes/Skirmish	Respawn Time Scalar	复生时间
+key	modes/Team Deathmatch	Game Length In Minutes	比赛时长（分钟）
+key	modes/Team Deathmatch	Team 2 Score To Win	队伍2获胜所需分数
+value	modes/Control|Limit Valid Control Points	Second	第二
+value	modes/Escort|Competitive Rules	On	开启
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	安娜
+name	-	Workshop Expanse	地图工坊空地
