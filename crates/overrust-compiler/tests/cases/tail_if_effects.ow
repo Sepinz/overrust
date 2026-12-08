@@ -1,0 +1,143 @@
+variables
+{
+	global:
+		0: c
+		1: hits
+		2: other
+		3: out
+		4: flag
+		5: ctr_n
+		6: _tmp0
+		7: _t__t__t__t__t__t
+		8: _t__t__t
+		9: _t__t
+		10: _t
+		11: sub_tail_ret
+		12: _hoist12
+}
+
+subroutines
+{
+	0: sub_tail
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.flag = False;
+	}
+}
+
+rule("go")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._hoist12 = Global.c == 1;
+		Global.out = Global._hoist12 ? 5 : 0;
+		If(Global._hoist12);
+			Global.hits += 1;
+			Global._t__t__t__t__t__t = 5;
+		Else;
+			Global._t__t__t__t__t__t = 0;
+		End;
+		Global.out = Global._t__t__t__t__t__t;
+		If(Global._hoist12);
+			Global.hits += 1;
+			Global._t__t__t = 5;
+		Else;
+			If(Global.c == 2);
+				Global.other += 1;
+				Global._t__t__t__t__t__t = 6;
+			Else;
+				Global._t__t__t__t__t__t = 0;
+			End;
+			Global._t__t__t = Global._t__t__t__t__t__t;
+		End;
+		Global.out = Global._t__t__t;
+		If(Global.flag);
+			If(Global._hoist12);
+				Global.hits += 1;
+				Global._t__t__t__t__t__t = 5;
+			Else;
+				Global._t__t__t__t__t__t = 0;
+			End;
+			Global._t__t = Global._t__t__t__t__t__t;
+		Else;
+			Global.other += 1;
+			Global._t__t = 6;
+		End;
+		Global.out = Global._t__t;
+		Global._tmp0 = First Of(All Players(All Teams));
+		If(Global._hoist12 && (Global._tmp0 == Global._tmp0));
+			Global.hits += 1;
+			Global._t__t__t__t__t__t = 5;
+		Else;
+			Global._t__t__t__t__t__t = 0;
+		End;
+		Global.out = Global._t__t__t__t__t__t;
+		If(Global._hoist12);
+			Global.hits += 1;
+			Global._t__t__t = True;
+		Else;
+			Global._t__t__t = False;
+		End;
+		Global.flag = Global._t__t__t;
+		If(Global._hoist12);
+			Global.hits += 1;
+			Global._t__t__t__t__t__t = True;
+		Else;
+			Global._t__t__t__t__t__t = False;
+		End;
+		Global.flag = Global._t__t__t__t__t__t;
+		If(Global._hoist12);
+			Global.ctr_n += 1;
+			Global._t__t__t__t__t__t = 3;
+		Else;
+			Global._t__t__t__t__t__t = 0;
+		End;
+		Global.out = Global._t__t__t__t__t__t;
+		If(Global._hoist12);
+			Global.hits += 1;
+			Global._t__t__t = 5;
+			Global._t__t = 1;
+		Else;
+			Global._t__t__t = 0;
+			Global._t__t = 2;
+		End;
+		Global.out = Global._t__t__t + Global._t__t;
+		Global.out = (Global._hoist12 ? 5 : 0) + (Global._hoist12 ? 1 : 2);
+		Call Subroutine(sub_tail);
+		Global.out = Global.sub_tail_ret;
+	}
+}
+
+rule("sub_tail")
+{
+	event
+	{
+		Subroutine;
+		sub_tail;
+	}
+
+	actions
+	{
+		If(Global.c == 1);
+			Global.hits += 1;
+			Global._t = 5;
+		Else;
+			Global._t = 0;
+		End;
+		Global.sub_tail_ret = Global._t;
+	}
+}

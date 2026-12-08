@@ -1,0 +1,458 @@
+variables
+{
+	global:
+		0: c
+		1: out
+		2: _tmp0
+		3: ctr_n
+		4: _t
+		5: ctr_n_2
+		6: _t_2
+		7: ctr_n_3
+		8: _t_3
+		9: ctr_n_4
+		10: _t_4
+		11: ctr_n_5
+		12: _t_5
+		13: ctr_n_6
+		14: _t_6
+		15: _t_7
+		16: ctr_n_7
+		17: _t_8
+		18: _t_9
+		19: ctr_n_8
+		20: _t_10
+		21: ctr_n_9
+		22: _t_11
+		23: ctr_n_10
+		24: _t_12
+		25: ctr_n_11
+		26: _t_13
+		27: _t_14
+		28: ctr_n_12
+		29: _t_15
+		30: _t_16
+		31: ctr_n_13
+		32: _t_17
+		33: ctr_n_14
+		34: _t_18
+		35: ctr_n_15
+		36: _t_19
+		37: _t_20
+		38: _t_21
+		39: bag_items
+		40: _t_22
+		41: bag_items_2
+		42: bag_last
+		43: _t_23
+		44: cs_n
+		45: _t_24
+}
+
+rule("if value")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n = 0;
+		If(Global.c == 1);
+			Global.ctr_n += 1;
+			Global._t = 3;
+		Else;
+			Global._t = 0;
+		End;
+		Global.out = (Global._t * 100) + Global.ctr_n;
+	}
+}
+
+rule("tail if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_2 = 0;
+		If(Global.c == 1);
+			Global.ctr_n_2 += 1;
+			Global._t_2 = 3;
+		Else;
+			Global._t_2 = 0;
+		End;
+		Global.out = (Global._t_2 * 100) + Global.ctr_n_2;
+	}
+}
+
+rule("match value")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_3 = 0;
+		If(Global.c == 1);
+			Global.ctr_n_3 += 1;
+			Global._t_3 = 3;
+		Else;
+			Global._t_3 = 0;
+		End;
+		Global.out = (Global._t_3 * 100) + Global.ctr_n_3;
+	}
+}
+
+rule("and")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_4 = 0;
+		If(Global.c == 1);
+			Global.ctr_n_4 += 1;
+			Global._t_4 = True;
+		Else;
+			Global._t_4 = False;
+		End;
+		Global.out = (Global._t_4 ? 100 : 0) + Global.ctr_n_4;
+	}
+}
+
+rule("tail and")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_5 = 0;
+		If(Global.c == 1);
+			Global.ctr_n_5 += 1;
+			Global._t_5 = True;
+		Else;
+			Global._t_5 = False;
+		End;
+		Global.out = (Global._t_5 ? 100 : 0) + Global.ctr_n_5;
+	}
+}
+
+rule("reads only")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.out = (Global.c == 1) ? 4 : 0;
+	}
+}
+
+rule("else-if chain")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_6 = 0;
+		If(Global.c == 1);
+			Global.ctr_n_6 += 1;
+			Global._t_6 = 1;
+		Else;
+			If(Global.c == 2);
+				Global.ctr_n_6 += 1;
+				Global._t_7 = 2;
+			Else;
+				Global._t_7 = 0;
+			End;
+			Global._t_6 = Global._t_7;
+		End;
+		Global.out = (Global._t_6 * 100) + Global.ctr_n_6;
+	}
+}
+
+rule("tail else-if chain")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_7 = 0;
+		If(Global.c == 1);
+			Global.ctr_n_7 += 1;
+			Global._t_8 = 1;
+		Else;
+			If(Global.c == 2);
+				Global.ctr_n_7 += 1;
+				Global._t_9 = 2;
+			Else;
+				Global._t_9 = 0;
+			End;
+			Global._t_8 = Global._t_9;
+		End;
+		Global.out = (Global._t_8 * 100) + Global.ctr_n_7;
+	}
+}
+
+rule("else-if condition that writes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_8 = 0;
+		If(Global.c == 1);
+			Global._t_10 = 1;
+		Else;
+			Global.ctr_n_8 += 1;
+			Global._t_10 = 2;
+		End;
+		Global.out = (Global._t_10 * 100) + Global.ctr_n_8;
+	}
+}
+
+rule("tail else-if condition that writes")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_9 = 0;
+		If(Global.c == 1);
+			Global._t_11 = 1;
+		Else;
+			Global.ctr_n_9 += 1;
+			Global._t_11 = 2;
+		End;
+		Global.out = (Global._t_11 * 100) + Global.ctr_n_9;
+	}
+}
+
+rule("else only")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_10 = 0;
+		If(Global.c == 1);
+			Global._t_12 = 0;
+		Else;
+			Global.ctr_n_10 += 1;
+			Global._t_12 = 3;
+		End;
+		Global.out = (Global._t_12 * 100) + Global.ctr_n_10;
+	}
+}
+
+rule("struct if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_11 = 0;
+		If(Global.c == 1);
+			Global.ctr_n_11 += 1;
+			Global._t_14 = 3;
+			Global._t_13 = 1;
+		Else;
+			Global._t_14 = 0;
+			Global._t_13 = 2;
+		End;
+		Global.out = (Global._t_14 * 100) + Global.ctr_n_11;
+	}
+}
+
+rule("struct tail if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_12 = 0;
+		If(Global.c == 1);
+			Global.ctr_n_12 += 1;
+			Global._t_16 = 3;
+			Global._t_15 = 1;
+		Else;
+			Global._t_16 = 0;
+			Global._t_15 = 2;
+		End;
+		Global.out = (Global._t_16 * 100) + Global.ctr_n_12;
+	}
+}
+
+rule("tail or")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_13 = 0;
+		If(Global.c == 0);
+			Global._t_17 = True;
+		Else;
+			Global.ctr_n_13 += 1;
+			Global._t_17 = True;
+		End;
+		Global.out = (Global._t_17 ? 100 : 0) + Global.ctr_n_13;
+	}
+}
+
+rule("loops in a branch")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_14 = 0;
+		If(Global.c == 1);
+			For Global Variable(_tmp0, 0, 3, 1);
+				Global.ctr_n_14 += 1;
+			End;
+			Global._tmp0 = 0;
+			While(Global._tmp0 < 2);
+				Global.ctr_n_14 += 10;
+				Global._tmp0 += 1;
+			End;
+			Global._t_18 = 5;
+		Else;
+			Global._t_18 = 0;
+		End;
+		Global.out = (Global._t_18 * 100) + Global.ctr_n_14;
+	}
+}
+
+rule("three levels")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.ctr_n_15 = 0;
+		If(Global.c >= 1);
+			If(Global.c >= 2);
+				If(Global.c >= 3);
+					Global.ctr_n_15 += 1;
+					Global._t_19 = 3;
+				Else;
+					Global._t_19 = 0;
+				End;
+				Global._t_20 = Global._t_19;
+			Else;
+				Global._t_20 = 0;
+			End;
+			Global._t_21 = Global._t_20;
+		Else;
+			Global._t_21 = 0;
+		End;
+		Global.out = (Global._t_21 * 100) + Global.ctr_n_15;
+	}
+}
+
+rule("field array remove")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.bag_items = Array(4, 5);
+		If(Global.c == 1);
+			Modify Global Variable(bag_items, Remove From Array By Index, 0);
+			Global._t_22 = 5;
+		Else;
+			Global._t_22 = 0;
+		End;
+		Global.out = (Global._t_22 * 100) + Count Of(Global.bag_items);
+	}
+}
+
+rule("field array element and field")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.bag_items_2 = Array(4, 5);
+		Global.bag_last = 0;
+		If(Global.c == 1);
+			Global.bag_items_2[0] = 9;
+			Global.bag_last = 7;
+			Global._t_23 = 5;
+		Else;
+			Global._t_23 = 0;
+		End;
+		Global.out = ((Global._t_23 * 100) + First Of(Global.bag_items_2)) + Global.bag_last;
+	}
+}
+
+rule("struct array")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.cs_n = Array(0, 0);
+		If(Global.c == 1);
+			Global.cs_n[1] += 1;
+			Global._t_24 = 3;
+		Else;
+			Global._t_24 = 0;
+		End;
+		Global.out = (Global._t_24 * 100) + Global.cs_n[1];
+	}
+}

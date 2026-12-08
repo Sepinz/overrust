@@ -7,6 +7,10 @@ How it was checked:
 [qualification/v1.0.0-rc.1.md](qualification/v1.0.0-rc.1.md); what each
 version added: the reports in [qualification/](qualification/)._
 
+1.0.0-rc.3 (not yet released) fixes a miscompile of rc.1 and rc.2: a
+conditional value could run statements of the branch not taken
+([qualification/v1.0.0-rc.3.md](qualification/v1.0.0-rc.3.md)).
+
 1.0.0-rc.2 (2026-12-03) fixes one miscompile of rc.1: a `for`
 counter live across a recursive call in the loop is now E0464
 ([qualification/v1.0.0-rc.2.md](qualification/v1.0.0-rc.2.md)).

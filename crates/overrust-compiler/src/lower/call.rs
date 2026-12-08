@@ -1485,22 +1485,29 @@ impl<'a> Lowerer<'a> {
         } else {
             c
         };
+        // Each branch's statements run only when it is taken.
+        let m = self.mark();
         let a = self.val(single(then), expected);
+        let then_stmts = self.take_since(&m);
         let b = match els {
             Some(Else::Block(b)) => self.val(single(b), expected),
             Some(Else::If(inner)) => self.value_if_val(inner, expected),
             None => unreachable!("value ifs have an else"),
         };
-        let (Val::A(t, al), Val::A(_, bl)) = (a, b) else {
+        let else_stmts = self.take_since(&m);
+        let (Val::A(t, al), Val::A(ft, bl)) = (a, b) else {
             return Val::S(self.b.null(), Type::ERROR);
         };
-        let mut out = Vec::with_capacity(al.len());
-        for (x, y) in al.iter().zip(&bl) {
-            let lt = self.leaf_ty(x);
-            let (x, y) = (self.leaf_read(x), self.leaf_read(y));
-            out.push(Leaf::V(self.b.value(self.sp.if_then_else, &[c, x, y]), lt));
+        if !t.accepts(ft) || al.len() != bl.len() {
+            // The branches are different structs: an error, not a zip of
+            // leaves that do not match.
+            self.check_assign(t, ft, s.span);
+            return Val::S(self.b.null(), Type::ERROR);
         }
-        Val::A(t, out)
+        Val::A(
+            t,
+            self.branch_leaves(m, c, (then_stmts, al), (else_stmts, bl)),
+        )
     }
 }
 
@@ -1667,7 +1674,8 @@ pub(crate) fn is_value_if(s: &overrust_syntax::ast::Stmt) -> bool {
 }
 
 impl Lowerer<'_> {
-    /// Lowers an `if` accepted by [`is_value_if`] to `If-Then-Else`.
+    /// Lowers an `if` accepted by [`is_value_if`] to `If-Then-Else`, or, when
+    /// a branch has statements, to an `If` that computes it into a local.
     fn if_value(
         &mut self,
         s: &overrust_syntax::ast::Stmt,
@@ -1683,7 +1691,10 @@ impl Lowerer<'_> {
         };
         let (c, ct) = self.expr(*cond, Some(Type::BOOL));
         self.expect_bool(ct, self.span_of(*cond));
+        // Each branch's statements run only when it is taken.
+        let m = self.mark();
         let (t, tt) = self.expr(branch(then), expected);
+        let then_stmts = self.take_since(&m);
         let (f, ft, fspan) = match els {
             Some(Else::Block(b)) => {
                 let e = branch(b);
@@ -1696,9 +1707,10 @@ impl Lowerer<'_> {
             }
             None => unreachable!("checked by is_value_if"),
         };
+        let else_stmts = self.take_since(&m);
         let ty = self.unify(tt, ft, fspan);
-        let v = self.sp.if_then_else;
-        (self.b.value(v, &[c, t, f]), ty)
+        let v = self.branch_value(m, vec![(c, then_stmts, t)], (else_stmts, f), ty);
+        (v, ty)
     }
 }
 

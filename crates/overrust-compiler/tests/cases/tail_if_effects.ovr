@@ -1,0 +1,97 @@
+// A function ending with an `if` whose branch has side effects runs those
+// only when the branch is taken. Branches without statements stay an
+// `If-Then-Else` value (`pure_if`).
+global c: Number = 0;
+global hits: Number = 0;
+global other: Number = 0;
+global out: Number = 0;
+global flag: Bool = false;
+
+struct Pt {
+    x: Number,
+    y: Number,
+}
+
+struct Counter {
+    n: Number,
+}
+
+impl Counter {
+    fn take(&mut self, add: Number) -> Number {
+        self.n += 1;
+        add
+    }
+}
+
+global ctr: Counter = Counter { n: 0 };
+
+fn f() -> Number {
+    hits += 1;
+    5
+}
+
+fn h() -> Number {
+    other += 1;
+    6
+}
+
+fn pure_if() -> Number {
+    if c == 1 { 5 } else { 0 }
+}
+
+fn tail_if() -> Number {
+    if c == 1 { f() } else { 0 }
+}
+
+fn tail_chain() -> Number {
+    if c == 1 { f() } else if c == 2 { h() } else { 0 }
+}
+
+fn nested() -> Number {
+    if flag { tail_if() } else { h() }
+}
+
+fn with_args(a: Number, p: Player) -> Number {
+    if a == 1 && p == p { f() } else { 0 }
+}
+
+fn tail_and() -> Bool {
+    c == 1 && f() == 5
+}
+
+fn tail_if_bool() -> Bool {
+    if c == 1 { f() == 5 } else { false }
+}
+
+fn method_tail(k: Number) -> Number {
+    if k == 1 { ctr.take(3) } else { 0 }
+}
+
+fn tail_struct() -> Pt {
+    if c == 1 { Pt { x: f(), y: 1 } } else { Pt { x: 0, y: 2 } }
+}
+
+fn pure_struct() -> Pt {
+    if c == 1 { Pt { x: 5, y: 1 } } else { Pt { x: 0, y: 2 } }
+}
+
+#[subroutine]
+fn sub_tail() -> Number {
+    if c == 1 { f() } else { 0 }
+}
+
+rule "go" {
+    out = pure_if();
+    out = tail_if();
+    out = tail_chain();
+    out = nested();
+    out = with_args(c, all_players()[0]);
+    flag = tail_and();
+    flag = tail_if_bool();
+    out = method_tail(c);
+    let p = tail_struct();
+    out = p.x + p.y;
+    let q = pure_struct();
+    out = q.x + q.y;
+    out = sub_tail();
+}
