@@ -786,7 +786,7 @@ impl<'a> Lowerer<'a> {
                 let s = suggest(&n, cands);
                 let d = self.err("E0301", format!("unknown type `{n}`"), id.span);
                 if let Some(s) = s {
-                    d.help.push(format!("did you mean `{s}`?"));
+                    d.did_you_mean(s);
                 }
                 Type::ERROR
             }
@@ -2271,7 +2271,7 @@ impl<'a> Lowerer<'a> {
             let s = suggest(&n, cands);
             let d = self.err("E0320", format!("unknown event `{n}`"), ev.name.span);
             if let Some(s) = s {
-                d.help.push(format!("did you mean `{s}`?"));
+                d.did_you_mean(s);
             }
             return None;
         };

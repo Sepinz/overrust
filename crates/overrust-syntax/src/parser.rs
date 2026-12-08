@@ -179,14 +179,16 @@ impl<'a> Parser<'a> {
         } else {
             self.span()
         };
-        self.error(
-            Diagnostic::error(
-                "E0100",
-                format!("expected {}, found {}", k.describe(), found.describe()),
-                sp,
-            )
-            .with_label(format!("expected {}", k.describe())),
-        );
+        let mut d = Diagnostic::error(
+            "E0100",
+            format!("expected {}, found {}", k.describe(), found.describe()),
+            sp,
+        )
+        .with_label(format!("expected {}", k.describe()));
+        if k == Tok::Semi {
+            d = d.with_fix("Add `;`", sp, ";", true);
+        }
+        self.error(d);
         false
     }
 
@@ -1289,7 +1291,8 @@ impl<'a> Parser<'a> {
                 self.diags.push(
                     Diagnostic::error("E0100", "`=` in a condition", op_span)
                         .with_label("`=` assigns")
-                        .with_help("to compare, write `==`"),
+                        .with_help("to compare, write `==`")
+                        .with_fix("Compare with `==`", op_span, "==", true),
                 );
             }
             let rhs = self.parse_expr_bp(rbp);

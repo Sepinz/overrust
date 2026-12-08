@@ -284,7 +284,7 @@ impl<'a> Lowerer<'a> {
             .err("E0410", format!("cannot find `{n}` in this scope"), span)
             .with_label("not found");
         if let Some(s) = s {
-            d.help.push(format!("did you mean `{s}`?"));
+            d.did_you_mean(&s);
         }
     }
 

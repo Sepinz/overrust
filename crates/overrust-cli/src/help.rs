@@ -99,6 +99,8 @@ OPTIONS:
                           runs it (its asserts log to the Inspector)
     --source-map <FILE>   Write where each output line came from to FILE,
                           as JSON (see docs/source-maps.md)
+    --fix, --fix-guesses  As for `check`: fix the source first, then
+                          compile it
 ";
 
 const TEST: &str = "\
@@ -216,6 +218,11 @@ Compiles FILE and reports its diagnostics, writing nothing else. The exit
 status is 1 when there is an error.
 
 OPTIONS:
+    --fix                 Write the fixes the diagnostics carry back to the
+                          source (a missing `;`, `=` in a condition), then
+                          report what is left
+    --fix-guesses         As --fix, and also take the nearest known name
+                          for a misspelt one
 ";
 
 const ANALYZE: &str = "overrust analyze <FILE> [--all] [--simulate] [--deny LEVEL] [OPTIONS]
