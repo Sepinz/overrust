@@ -4,6 +4,37 @@
 global c: Number = 0;
 global out: Number = 0;
 
+struct Pt {
+    x: Number,
+    y: Number,
+}
+
+struct Bag {
+    items: Array<Number>,
+    last: Number,
+}
+
+impl Bag {
+    fn drop_first(&mut self) -> Number {
+        self.items.remove_at(0);
+        5
+    }
+
+    fn tail(&mut self) -> Number {
+        if c == 1 { self.drop_first() } else { 0 }
+    }
+
+    fn set_first(&mut self) -> Number {
+        self.items[0] = 9;
+        self.last = 7;
+        5
+    }
+
+    fn tail_set(&mut self) -> Number {
+        if c == 1 { self.set_first() } else { 0 }
+    }
+}
+
 struct Counter {
     n: Number,
 }
@@ -27,6 +58,43 @@ impl Counter {
 
     fn both(&mut self) -> Bool {
         c == 1 && self.take(1) == 1
+    }
+
+    fn flip(&mut self) -> Bool {
+        self.n += 1;
+        true
+    }
+
+    fn chain(&mut self) -> Number {
+        if c == 1 { self.take(1) } else if c == 2 { self.take(2) } else { 0 }
+    }
+
+    fn chain_cond(&mut self) -> Number {
+        if c == 1 { 1 } else if self.flip() { 2 } else { 3 }
+    }
+
+    fn mk(&mut self) -> Pt {
+        if c == 1 { Pt { x: self.take(3), y: 1 } } else { Pt { x: 0, y: 2 } }
+    }
+
+    fn either(&mut self) -> Bool {
+        c == 0 || self.take(1) == 1
+    }
+
+    fn tally(&mut self) -> Number {
+        for _i in 0..3 {
+            self.n += 1;
+        }
+        let mut w = 0;
+        while w < 2 {
+            self.n += 10;
+            w += 1;
+        }
+        5
+    }
+
+    fn tail_tally(&mut self) -> Number {
+        if c == 1 { self.tally() } else { 0 }
     }
 
     fn pure_tail(&mut self) -> Number {
@@ -73,4 +141,82 @@ rule "tail and" {
 rule "reads only" {
     let mut ctr = Counter { n: 4 };
     out = ctr.pure_tail();
+}
+
+rule "else-if chain" {
+    let mut ctr = Counter { n: 0 };
+    let v = if c == 1 { ctr.take(1) } else if c == 2 { ctr.take(2) } else { 0 };
+    out = v * 100 + ctr.n;
+}
+
+rule "tail else-if chain" {
+    let mut ctr = Counter { n: 0 };
+    let v = ctr.chain();
+    out = v * 100 + ctr.n;
+}
+
+rule "else-if condition that writes" {
+    let mut ctr = Counter { n: 0 };
+    let v = if c == 1 { 1 } else if ctr.flip() { 2 } else { 3 };
+    out = v * 100 + ctr.n;
+}
+
+rule "tail else-if condition that writes" {
+    let mut ctr = Counter { n: 0 };
+    let v = ctr.chain_cond();
+    out = v * 100 + ctr.n;
+}
+
+rule "else only" {
+    let mut ctr = Counter { n: 0 };
+    let v = if c == 1 { 0 } else { ctr.take(3) };
+    out = v * 100 + ctr.n;
+}
+
+rule "struct if" {
+    let mut ctr = Counter { n: 0 };
+    let q = if c == 1 { Pt { x: ctr.take(3), y: 1 } } else { Pt { x: 0, y: 2 } };
+    out = q.x * 100 + ctr.n;
+}
+
+rule "struct tail if" {
+    let mut ctr = Counter { n: 0 };
+    let q = ctr.mk();
+    out = q.x * 100 + ctr.n;
+}
+
+rule "tail or" {
+    let mut ctr = Counter { n: 0 };
+    let b = ctr.either();
+    out = (if b { 100 } else { 0 }) + ctr.n;
+}
+
+rule "loops in a branch" {
+    let mut ctr = Counter { n: 0 };
+    let v = ctr.tail_tally();
+    out = v * 100 + ctr.n;
+}
+
+rule "three levels" {
+    let mut ctr = Counter { n: 0 };
+    let v = if c >= 1 { if c >= 2 { if c >= 3 { ctr.take(3) } else { 0 } } else { 0 } } else { 0 };
+    out = v * 100 + ctr.n;
+}
+
+rule "field array remove" {
+    let mut bag = Bag { items: [4, 5], last: 0 };
+    let v = bag.tail();
+    out = v * 100 + bag.items.len();
+}
+
+rule "field array element and field" {
+    let mut bag = Bag { items: [4, 5], last: 0 };
+    let v = bag.tail_set();
+    out = v * 100 + bag.items[0] + bag.last;
+}
+
+rule "struct array" {
+    let mut cs = [Counter { n: 0 }, Counter { n: 0 }];
+    let v = if c == 1 { cs[1].take(3) } else { 0 };
+    out = v * 100 + cs[1].n;
 }

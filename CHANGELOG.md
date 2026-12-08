@@ -100,9 +100,13 @@ version may change the language.
   now stays on the compact `? :` only if it writes nothing but locals it
   made itself; otherwise an `If` / `Else` with a temporary runs it only
   when taken. Programs whose branches have no such statements compile to
-  the same output (113 programs compared). Affects 1.0.0-rc.1 and
-  1.0.0-rc.2, which have the same code; (1) in a tail `if`, (2) in all the
-  forms listed.
+  the same output (113 programs compared).
+  1.0.0-rc.1 and 1.0.0-rc.2 have the same code and are affected in: `if`
+  as a value and as a function's tail, `else if` chains, `match` as a
+  value, `&&` and `||`, and a struct-valued `if` (and a function
+  returning one). Only phase2 has, and so only phase2 fixes: `if let` as
+  a value, a function ending with a `match`, and the `Option<Player>`
+  matches.
   ([details](docs/qualification/phase2-tail-if.md))
 * Workshop text in another language reads back whole: ru-RU and es-ES
   copies are no longer read as English (their keywords are the English

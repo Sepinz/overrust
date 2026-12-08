@@ -57,6 +57,16 @@ Not expressible: a tail `if` whose branch is `{ stmt; expr }` (E0462
 before and after: a branch of a value `if` is one expression), and a tail
 `if let` (also E0462; `let v = if let ..; v` works).
 
+## Which releases have which forms
+
+1.0.0-rc.1 and `v1.0.0-rc.2` have the same code (`git show` of
+`lower/call.rs`, `lower/structs.rs`) and are affected in: `if` as a value
+and as a function's tail, `else if` chains, `match` as a value, `&&` and
+`||`, and the struct-valued `if` and struct-returning tail `if`. These
+forms exist only on phase2, so only phase2 fixes them: `if let` as a
+value, a function ending with a `match`, and the `Option<Player>`
+matches. A port to rc.2 needs only the first list.
+
 ## Second fault (review round 1, HIGH): the caller's local
 
 `branch_value` (and `&&` / `||`, and the struct form) kept a branch's
@@ -82,7 +92,7 @@ are in the golden `tests/cases/tail_if_caller_local.ovr`.
 
 ## Tests
 
-* `tests/behaviour/tail_if.ovr`: 90 checks counting the side effects of
+* `tests/behaviour/tail_if.ovr`: 122 checks counting the side effects of
   the taken and the untaken branch for every shape above, and for random
   drawn once on the taken path, a wait, player variables, a subroutine
   call in a tail branch (accepted; the expression forms refuse it with
@@ -91,6 +101,19 @@ are in the golden `tests/cases/tail_if_caller_local.ovr`.
   after), run in every optimisation mode by
   `simulate::behaviour_checks_pass_in_every_mode`. It fails on
   `phase2/main`.
+* `tests/behaviour/tail_if_field_array.ovr`: element assignment through
+  a struct's array field in a branch (6 checks); apart from tail_if.ovr
+  because a `#[packed]` struct refuses it (E0478), so the packed run
+  skips it.
+* `tests/cases/tail_if_branch_local.ovr`: a branch that writes only locals
+  of its own (a `let mut` with a `for`, a local struct) stays `? :` in
+  `let v = if`, a tail `if`, `&&`, `||`, a struct `if` and a struct tail
+  `if`: no `If` statement in the output. It catches `local_only_since`
+  turning into "never plain".
+* `tests/cases/tail_if_caller_local.ovr` also holds else-if chains (and
+  a condition that writes), a write in the else only, struct `if`s, a
+  tail `||`, loops in a branch, three levels, field arrays (remove,
+  element and field assignment) and a local array of structs.
 * `tests/cases/tail_if_effects.err.ovr`: E0460 for an effectful tail `if`
   in a `while` or `when` condition, and an error (not a panic) when the
   two branches of a struct `if` are different structs.
