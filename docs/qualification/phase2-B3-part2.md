@@ -98,7 +98,7 @@ _Placeholder: Session 1 fills in the numbers._
 | Release workspace suite | _pending_ (suites, tests) |
 | `tests/behaviour/payload_enums.ovr`, simulated in every optimisation mode and packed | _pending_ (63 checks) |
 | `tests/cases/payload_enums.ovr` and `.err.ovr` | goldens |
-| `tests/payload_enums.rs` (11 tests), `tests/match_warning.rs` (3) | layout, writes, copies, refusals and their codes, W0111, unchanged output |
+| `tests/payload_enums.rs` (12 tests), `tests/match_warning.rs` (3) | layout, writes, copies, refusals and their codes, W0111, unchanged output |
 | `tests/payload_differential.rs`: random programs against a model of Rust, every mode | 40 programs by default (150 run once, all modes, 0 wrong) |
 | Compiled output, four modes, every input | _pending_ (0 should differ from the base for programs without payloads) |
 | Decompile round trip, OverPy corpus, simulate and cost | _pending_ |

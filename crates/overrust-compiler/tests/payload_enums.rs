@@ -258,3 +258,19 @@ fn a_match_statement_on_a_payload_enum_that_leaves_variants_out_warns() {
     assert_eq!(w.len(), 1, "{diags:?}");
     assert!(w[0].1.contains("State::Chasing"), "{diags:?}");
 }
+
+#[test]
+fn a_variant_literal_of_something_else_is_refused() {
+    // Not an enum with payloads: an error, not a value that vanishes.
+    let phase = "enum Phase { Lobby, Playing }\nglobal n: Number;\n";
+    assert!(
+        codes(&format!(
+            "{phase}rule \"r\" {{ n = 1; let x = Phase::Lobby {{ a: 1 }}; }}"
+        ))
+        .contains(&"E0330")
+    );
+    assert!(
+        codes("global n: Number;\nrule \"r\" { let x = Nothing::Here { a: 1 }; }")
+            .contains(&"E0330")
+    );
+}

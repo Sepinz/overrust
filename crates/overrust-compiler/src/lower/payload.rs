@@ -445,8 +445,20 @@ impl<'a> Lowerer<'a> {
         args: &CtorArgs,
         span: Span,
     ) -> Option<(Type, Vec<Leaf>, Vec<bool>)> {
-        let si = self.enum_named(owner)?;
-        self.note_item(owner.span, ItemRef::Struct(si as u16));
+        let Some(si) = self.enum_named(owner) else {
+            let n = self.name(owner.sym).to_string();
+            self.err(
+                "E0330",
+                format!("cannot find enum `{n}` with variants that carry fields"),
+                owner.span,
+            )
+            .with_help("an enum whose variants carry nothing is written `Enum::Variant`");
+            self.lower_ctor_args(args);
+            return None;
+        };
+        if self.name(owner.sym) != "Self" {
+            self.note_item(owner.span, ItemRef::Struct(si as u16));
+        }
         let Some(vi) = self.variant_of(si, var) else {
             self.lower_ctor_args(args);
             return None;
