@@ -82,7 +82,7 @@ and the rest of the E05xx block in use. E0403 is no longer reported.
 * `crates/overrust-syntax` parser tests: the type, braced bodies.
 * `crates/overrust-compiler/tests/closure_params.rs`: each error, the
   closure equal to code written by hand, names, the formatter.
-* `tests/behaviour/closure_params.ovr`: 28 checks in the simulator, every
+* `tests/behaviour/closure_params.ovr`: 29 checks in the simulator, every
   optimisation mode: captured locals and globals, hygiene, forwarding,
   nesting three deep, evaluation count, a branch, a void closure, a loop
   variable, a struct argument, a struct array, a method, a rule condition.
@@ -103,6 +103,13 @@ and the rest of the E05xx block in use. E0403 is no longer reported.
   where `f` has statements, runs those statements whatever `c` is (the
   tail `if` is lowered without the branch handling an `if` expression
   elsewhere has). Closures inherit it: use a statement `if`.
+* Found while testing, not changed: the language server's index of a
+  program that imports std holds name references inside the std source,
+  past the end of the program's own, which `tests/robustness.rs` rejects
+  ("index span outside the source"). No program in `tests/cases` or
+  `tests/behaviour` imported std before, so none showed it; the closure
+  parameter golden case declares its functions instead, and `std::array`
+  is tested by `std/tests/array.ovr`.
 
 ## Evidence
 
