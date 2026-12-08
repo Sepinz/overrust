@@ -534,18 +534,62 @@ impl<'a> Parser<'a> {
         let mut variants = Vec::new();
         while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
             let vname = self.ident()?;
+            let fields = self.parse_variant_fields()?;
             let value = if self.eat(Tok::Eq) {
                 Some(self.parse_expr())
             } else {
                 None
             };
-            variants.push(EnumVariant { name: vname, value });
+            variants.push(EnumVariant {
+                name: vname,
+                value,
+                fields,
+            });
             if !self.eat(Tok::Comma) {
                 break;
             }
         }
         self.expect(Tok::RBrace);
         Some(ItemKind::Enum { name, variants })
+    }
+
+    /// What follows a variant's name: `(Type, ..)`, `{ name: Type, .. }`
+    /// or nothing.
+    fn parse_variant_fields(&mut self) -> Option<VariantFields> {
+        match self.peek() {
+            Tok::LParen => {
+                self.bump();
+                let mut tys = Vec::new();
+                while !matches!(self.peek(), Tok::RParen | Tok::Eof) {
+                    tys.push(self.parse_type()?);
+                    if !self.eat(Tok::Comma) {
+                        break;
+                    }
+                }
+                self.expect(Tok::RParen);
+                Some(VariantFields::Tuple(tys))
+            }
+            Tok::LBrace => {
+                self.bump();
+                let mut fields = Vec::new();
+                while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
+                    let fname = self.ident()?;
+                    self.expect(Tok::Colon);
+                    let ty = self.parse_type()?;
+                    fields.push(StructField {
+                        name: fname,
+                        ty,
+                        doc: None,
+                    });
+                    if !self.eat(Tok::Comma) {
+                        break;
+                    }
+                }
+                self.expect(Tok::RBrace);
+                Some(VariantFields::Named(fields))
+            }
+            _ => Some(VariantFields::Unit),
+        }
     }
 
     /// `struct Name { field: Type, ... }`; the keyword is eaten.
@@ -1034,13 +1078,10 @@ impl<'a> Parser<'a> {
 
     fn parse_if_stmt(&mut self) -> Option<Stmt> {
         let start = self.bump().span; // `if`
-        let bind = if self.peek() == Tok::KwLet {
-            self.bump();
-            let name = self.some_pattern()?;
-            self.expect(Tok::Eq);
-            Some(name)
+        let (bind, pat) = if self.peek() == Tok::KwLet {
+            self.parse_if_let()?
         } else {
-            None
+            (None, None)
         };
         let cond = self.parse_cond();
         let then = self.parse_block()?;
@@ -1059,11 +1100,31 @@ impl<'a> Parser<'a> {
                 then,
                 els,
                 bind,
+                pat,
             },
             span: start.to(self.prev_span()),
             doc: None,
             disabled: false,
         })
+    }
+
+    /// After `if`: `let Some(name) =` or `let <enum pattern> =`. The
+    /// result is the name or the pattern.
+    fn parse_if_let(&mut self) -> Option<(Option<Ident>, Option<ExprId>)> {
+        self.bump(); // `let`
+        if self.at_some_pattern(0) {
+            let name = self.some_pattern()?;
+            self.expect(Tok::Eq);
+            return Some((Some(name), None));
+        }
+        let outer = (
+            std::mem::replace(&mut self.no_struct, false),
+            std::mem::replace(&mut self.in_cond, false),
+        );
+        let pat = self.parse_expr_bp(4);
+        (self.no_struct, self.in_cond) = outer;
+        self.expect(Tok::Eq);
+        Some((None, Some(pat)))
     }
 
     /// `Some(` at `k` tokens ahead.
@@ -1505,11 +1566,14 @@ impl<'a> Parser<'a> {
                             None => break,
                         }
                     }
+                    if segs.len() == 2 && t.kind == Tok::Ident && self.struct_literal_ahead() {
+                        return self.parse_struct_literal(segs[1], Some(segs[0]));
+                    }
                     let span = t.span.to(self.prev_span());
                     return self.alloc(ExprKind::Path(segs), span);
                 }
                 if t.kind == Tok::Ident && self.struct_literal_ahead() {
-                    return self.parse_struct_literal(first);
+                    return self.parse_struct_literal(first, None);
                 }
                 self.alloc(ExprKind::Name(first), t.span)
             }
@@ -1542,15 +1606,13 @@ impl<'a> Parser<'a> {
             }
             Tok::KwIf => {
                 self.bump();
-                let bind = if self.peek() == Tok::KwLet {
-                    self.bump();
-                    let Some(name) = self.some_pattern() else {
+                let (bind, pat) = if self.peek() == Tok::KwLet {
+                    let Some(p) = self.parse_if_let() else {
                         return self.err_expr(t.span.to(self.prev_span()));
                     };
-                    self.expect(Tok::Eq);
-                    Some(name)
+                    p
                 } else {
-                    None
+                    (None, None)
                 };
                 let cond = self.parse_cond();
                 let then = self.parse_block_expr();
@@ -1575,6 +1637,7 @@ impl<'a> Parser<'a> {
                         then,
                         els,
                         bind,
+                        pat,
                     },
                     span,
                 )
@@ -1632,14 +1695,19 @@ impl<'a> Parser<'a> {
     }
 
     /// `Name { field: value, shorthand, ..base }`; the name is parsed.
-    fn parse_struct_literal(&mut self, name: Ident) -> ExprId {
+    fn parse_struct_literal(&mut self, name: Ident, owner: Option<Ident>) -> ExprId {
         self.bump(); // `{`
         let outer = std::mem::replace(&mut self.no_struct, false);
         let mut fields = Vec::new();
         let mut base = None;
+        let mut rest = false;
         while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
             if self.eat(Tok::DotDot) {
-                base = Some(self.parse_expr());
+                if self.peek() == Tok::RBrace {
+                    rest = true;
+                } else {
+                    base = Some(self.parse_expr());
+                }
                 break;
             }
             let Some(fname) = self.ident() else { break };
@@ -1659,8 +1727,17 @@ impl<'a> Parser<'a> {
         }
         self.no_struct = outer;
         self.expect(Tok::RBrace);
-        let span = name.span.to(self.prev_span());
-        self.alloc(ExprKind::Struct { name, fields, base }, span)
+        let span = owner.unwrap_or(name).span.to(self.prev_span());
+        self.alloc(
+            ExprKind::Struct {
+                name,
+                owner,
+                fields,
+                base,
+                rest,
+            },
+            span,
+        )
     }
 
     fn parse_match_expr(&mut self, start: Span) -> ExprId {
