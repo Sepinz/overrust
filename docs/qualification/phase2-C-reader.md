@@ -127,3 +127,29 @@ low: what fits is memoised regardless of how deep the place is nested
 collision check would show it); a paste that fails in the language it
 fits best but reads cleanly in another is read in that one, with no
 warning.
+
+## Session 1 review (da6a918)
+
+* `Statistic::MeleeFinalBlows`, in 1.0.0-rc.2 and removed by the
+  statistic sitting, is still known by name: a program using it gets
+  E0412 saying it was removed and why (`enum_constants.rs`,
+  `a_removed_statistic_says_why`). CHANGELOG lists it under Changed.
+* The names a text gives its own variables and subroutines, and every
+  use of them, no longer count towards a language. So English text
+  naming a subroutine or variable `Todos` (es-ES for All) or `Ана`
+  (ru-RU for Ana) is read as English.
+* English is never replaced by a later language. Where no language
+  reads the text, the reading with the fewest errors is reported,
+  English on a tie, so English with a mistake is told of it in English.
+* `english_reads_as_with_english_alone` reads English text with all 15
+  languages offered and compares it with English alone, which is how
+  `decompile` read it on abd11b0 (no `--workshop-language`: no
+  readers). The program and the diagnostics must be the same. The
+  texts are the probe pastes, both examples, `Todos` and `Ана` as
+  subroutine, global and player variable names, a mistake, and an
+  unknown `Todos`.
+* No event name is shared in any table (asserted). Block keywords are
+  not checked against element names: the reader takes them only where
+  a block opens.
+* The nesting test's bound is 60 s. Linear takes milliseconds; the
+  exponential reading it guards against would not finish.

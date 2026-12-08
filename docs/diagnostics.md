@@ -83,7 +83,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0409 | `…` takes arguments |
 | E0410 | cannot find `…` in this scope |
 | E0411 | paths must have the form `Enum::Variant` |
-| E0412 | no variant `…` in enum `…`: the nearest variant, or the list of variants when the enum is small |
+| E0412 | no variant `…` in enum `…`: the nearest variant, or the list of variants when the enum is small; for a variant an earlier release had (`Statistic::MeleeFinalBlows`), that it was removed and why |
 | E0413 | unknown enum `…`; or `m::x` for an item of `mod m` (items of every file share one namespace: write `x`) |
 | E0414 | arrays are limited to 1000 elements in the Workshop |
 | E0415 | cannot negate a value of type `…` |

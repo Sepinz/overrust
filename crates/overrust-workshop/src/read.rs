@@ -420,15 +420,26 @@ pub(crate) fn detect(src: &str, toks: &[Tok], readers: &[&Reader]) -> Detected {
 }
 
 /// How many of the text's tokens lie in names `r` knows: at each token the
-/// longest such name is taken and passed over. Variable names (after `.`
-/// or `:`) are not counted, nor anything in quotes.
+/// longest such name is taken and passed over. The text's own names are
+/// not counted: variable names (after `.`), the names its variables and
+/// subroutines blocks declare (after `:`) and every later use of those
+/// (`Call Subroutine(Todos)`, `Set Global Variable(Todos, 1)`); nor
+/// anything in quotes. So English text naming a subroutine `Todos` knows
+/// as many names in English as in es-ES, and is read as English.
 fn names_known(src: &str, toks: &[Tok], r: &Reader) -> usize {
+    let text = |t: &Tok| &src[t.lo as usize..t.hi as usize];
+    let own: FxHashMap<&str, ()> = toks
+        .windows(2)
+        .filter(|w| w[0].t == T::Colon && w[1].t == T::Word)
+        .map(|w| (text(&w[1]), ()))
+        .collect();
     let mut covered = 0;
     let mut i = 0;
     while i < toks.len() {
         let after_name = i > 0 && matches!(toks[i - 1].t, T::Dot | T::Colon);
         let num = toks[i].t == T::Num;
-        let hit = (!after_name)
+        let user = toks[i].t == T::Word && own.contains_key(text(&toks[i]));
+        let hit = (!after_name && !user)
             .then(|| {
                 keys_at(src, toks, i, r.longest())
                     .into_iter()

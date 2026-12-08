@@ -60,7 +60,9 @@ impl Builder {
     }
 
     /// Forgets everything built since `mark`: in time to what was built,
-    /// not to the whole program.
+    /// not to the whole program. `prog.settings` is not rolled back: it is
+    /// set only by the settings block, never inside a call's arguments,
+    /// where marks are taken.
     pub(crate) fn undo(&mut self, mark: (usize, usize, usize)) {
         while self.prog.exprs.len() > mark.0 {
             let id = ExprId((self.prog.exprs.len() - 1) as u32);

@@ -367,6 +367,14 @@ impl<'a> Lowerer<'a> {
             return (self.b.null(), Type::ERROR);
         };
         let Some(v) = self.find_variant(eid, &var_name) else {
+            if let Some(why) = overrust_catalog::removed_variant(&en_name, &var_name) {
+                self.err(
+                    "E0412",
+                    format!("`{en_name}::{var_name}` was removed: {why}"),
+                    var.span,
+                );
+                return (self.b.null(), Type::ERROR);
+            }
             let cands: Vec<&str> = self
                 .cat
                 .enum_(eid)

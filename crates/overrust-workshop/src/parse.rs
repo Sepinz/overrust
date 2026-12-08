@@ -57,8 +57,17 @@ pub fn parse_workshop_in(
     };
     let order = found.as_ref().map_or_else(|| vec![0], |d| d.order.clone());
     // The best is read; where it does not read the text and others were as
-    // good on keywords, the first of them that does (a variable or
-    // subroutine named like another language's element can tip the names).
+    // good on keywords, the first of them that does. English, read first,
+    // is never replaced: it ranks first only where no language knows more
+    // of the text's names, and English text with a mistake is told of it
+    // in English, not read as another language. Where none reads, the
+    // reading with the fewest errors is reported, English on a tie.
+    let errors = |d: &Diagnostics| {
+        d.list
+            .iter()
+            .filter(|x| x.severity == overrust_syntax::Severity::Error)
+            .count()
+    };
     let mut read: Option<(usize, Program, Diagnostics)> = None;
     for &i in &order {
         let mut d = Diagnostics::new();
@@ -70,10 +79,18 @@ pub fn parse_workshop_in(
             &mut d,
         );
         let clean = !d.has_errors();
-        if read.is_none() || clean {
+        let better = match &read {
+            None => true,
+            Some(_) if clean => true,
+            Some((j, _, rd)) => {
+                let (e, f) = (errors(&d), errors(rd));
+                e < f || (e == f && i == 0 && *j != 0)
+            }
+        };
+        if better {
             read = Some((i, prog, d));
         }
-        if clean || order.len() == 1 {
+        if clean || order.len() == 1 || (i == 0 && better) {
             break;
         }
     }
@@ -502,10 +519,9 @@ struct Parser<'a, 'd> {
     errors: u32,
     /// Calls being read inside one another (bounds recursion).
     nest: u32,
-    /// By place (token, name length): which of the elements a shared
-    /// name stands for fit there ([`Self::fitting`]).
-    /// What [`Self::fitting`] found, by class (0 actions, 1 values),
-    /// first token and name length.
+    /// Which of the elements a shared name stands for fit where it is
+    /// written ([`Self::fitting`]), by class (0 actions, 1 values), first
+    /// token and name length.
     fits: FxHashMap<(u8, usize, usize), Vec<usize>>,
 }
 

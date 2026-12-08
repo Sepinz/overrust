@@ -36,3 +36,23 @@ fn a_bound_or_passed_constant_is_written_as_the_constant() {
         assert!(!out.contains("= Left"), "a constant was stored:\n{out}");
     }
 }
+
+/// A constant 1.0.0-rc.2 knew and the game refuses is named as removed,
+/// with why, not reported as unknown.
+#[test]
+fn a_removed_statistic_says_why() {
+    let src = "global a: Number = 0;
+rule \"r\" on each_player(team: All, player: All) {
+    a = player_hero_stat(event_player(), Hero::Ana, Statistic::MeleeFinalBlows);
+}
+";
+    let (c, _) = compile_str("e.ovr", src, Options::default());
+    assert!(c.output.is_none());
+    let d: Vec<_> = c.diags.list.iter().filter(|d| d.code == "E0412").collect();
+    assert_eq!(d.len(), 1, "{:?}", c.diags.list);
+    assert_eq!(
+        d[0].message,
+        "`Statistic::MeleeFinalBlows` was removed: the game's editor does not offer it \
+         and refuses a paste with it (statistic sitting 2026-12-08)"
+    );
+}

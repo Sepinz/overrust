@@ -205,7 +205,12 @@ fn every_collision_is_read_by_context_or_refused() {
         .filter(|c| expected.contains(&c.as_str()))
         .collect();
     assert_eq!(resolved.len(), expected.len(), "{out:#?}");
+    // 63 names: the 2 above, read by context, and 61 pairs refused.
     assert_eq!(out.len(), 63, "{out:#?}");
+    // No event or block keyword is shared: the emitter checks only
+    // actions, values and constants, so a shared event name would be
+    // written and fail to read.
+    assert!(!out.iter().any(|c| c.contains("\tevent:")), "{out:#?}");
     // Every element of the other 61 is refused, and nothing else: the
     // pinned list `every_element_reads_back_in_every_language` checks.
     let mut want: Vec<String> = Vec::new();
@@ -270,7 +275,9 @@ fn nested_shared_names_read_quickly() {
     let t = std::time::Instant::now();
     let english = emit(&prog, EmitOptions::default());
     let back = read_back(&written, "tr-TR", "nested", &english);
-    assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+    // Linear takes milliseconds; one reading per way to read the whole
+    // (2^40) would never end. The bound is loose for a loaded machine.
+    assert!(t.elapsed().as_secs() < 60, "{:?}", t.elapsed());
     assert_eq!(emit(&back, EmitOptions::default()), english);
 }
 
@@ -449,4 +456,81 @@ fn modifications_with_no_operator_need_names_not_yet_taken() {
             "{code}"
         );
     }
+}
+
+/// English text reads with all 15 languages offered exactly as with
+/// English alone (as `decompile` read it before the tables): the same
+/// program and the same diagnostics. Names the text gives its own
+/// variables and subroutines do not count towards a language, though
+/// es-ES or ru-RU names an element so (`Todos`, `Ана`); English with a
+/// mistake is told of it in English.
+#[test]
+fn english_reads_as_with_english_alone() {
+    let rule = |body: &str| {
+        format!(
+            "rule(\"a\")\n{{\n\tevent\n\t{{\n\t\tOngoing - Global;\n\t}}\n\n\tactions\n\t{{\n{body}\t}}\n}}\n"
+        )
+    };
+    let mut texts: Vec<(String, String)> = Vec::new();
+    for (name, decl, body) in [
+        (
+            "subroutine Todos",
+            "subroutines\n{\n\t0: Todos\n}\n\n",
+            "\t\tCall Subroutine(Todos);\n\t\tStart Rule(Todos, Restart Rule);\n",
+        ),
+        (
+            "variable Todos",
+            "variables\n{\n\tglobal:\n\t\t0: Todos\n}\n\n",
+            "\t\tGlobal.Todos = 1;\n\t\tSet Global Variable(Todos, 2);\n\t\tModify Global Variable(Todos, Add, 3);\n",
+        ),
+        (
+            "player variable and subroutine Ана",
+            "variables\n{\n\tplayer:\n\t\t0: Ана\n}\n\nsubroutines\n{\n\t0: Ана\n}\n\n",
+            "\t\tEvent Player.Ана = 1;\n\t\tSet Player Variable(Event Player, Ана, 2);\n\t\tCall Subroutine(Ана);\n",
+        ),
+        (
+            "a mistake",
+            "variables\n{\n\tglobal:\n\t\t0: Todos\n}\n\n",
+            "\t\tGlobal.Todos = Absolute Valu(1);\n",
+        ),
+        ("an unknown element", "", "\t\tGlobal.a = Todos;\n"),
+    ] {
+        texts.push((name.to_string(), format!("{decl}{}", rule(body))));
+    }
+    for p in locale_probes() {
+        texts.push((p.file.to_string(), p.text.to_string()));
+    }
+    for f in ["examples/hello.ovr", "examples/streaks.ovr"] {
+        let src = std::fs::read_to_string(root().join(f)).unwrap();
+        let out = compile_str(f, &src, Options::default()).0.output.unwrap();
+        texts.push((f.to_string(), out));
+    }
+    let rs = readers();
+    for (name, text) in &texts {
+        let mut alone = Diagnostics::new();
+        let want = parse_workshop(text, 0, &mut alone);
+        let mut d = Diagnostics::new();
+        let (got, read_as) = parse_workshop_in(text, 0, &rs, &mut d);
+        assert_eq!(read_as, "en-US", "{name}: {:?}", d.list);
+        assert_eq!(
+            format!("{:?}", d.list),
+            format!("{:?}", alone.list),
+            "{name}"
+        );
+        assert_eq!(
+            emit(&got, EmitOptions::default()),
+            emit(&want, EmitOptions::default()),
+            "{name}"
+        );
+    }
+    // The mistake is reported, in English.
+    let mut d = Diagnostics::new();
+    parse_workshop_in(&texts[3].1, 0, &rs, &mut d);
+    assert!(
+        d.list
+            .iter()
+            .any(|x| x.message == "unknown value `Absolute`"),
+        "{:?}",
+        d.list
+    );
 }

@@ -184,6 +184,11 @@ version may change the language.
 
 ### Changed
 
+* `Statistic::MeleeFinalBlows` is removed. The game's editor does not
+  offer it in Player Hero Stat, and refuses a paste that uses it
+  (statistic sitting 2026-12-08). A program using it is told so (E0412)
+  instead of compiling to text the game rejects.
+
 * Long rules compile in linear time: a rule of 32,000 `let`s took 6.1 s
   and now takes 0.15 s, and other rules of tens of thousands of
   statements compile 3 to 45 times faster. Compiled output is unchanged.
