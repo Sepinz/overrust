@@ -1,6 +1,7 @@
 //! The protocol loop: messages in and out, open documents, projects.
 
-use crate::json::{Json, obj, parse};
+use crate::cache::{Cache, Deps, MISSING, hash_of, hash_text};
+use crate::json::{Json, obj};
 use crate::text::{Encoding, normal, offset, path_of_uri, position, uri_of_path};
 use overrust_compiler::{
     Analysis, FileLoader, Options, PackageInfo, PackageSource, analyze, compile, overpy,
@@ -12,6 +13,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::mpsc::{self, Sender};
+use std::time::{Duration, Instant};
 
 /// Elements by `(file, 1-based line)` (see `srcmap::line_costs`).
 pub struct Costs {
@@ -30,20 +33,98 @@ pub struct Doc {
 }
 
 pub struct Server<W: Write> {
-    out: W,
+    pub(crate) out: W,
     /// Open documents by name: the normal path for `file:` URIs, the URI
     /// itself otherwise.
     pub docs: HashMap<String, Doc>,
     pub enc: Encoding,
     /// Files each project last published diagnostics for, by root.
     published: HashMap<String, Vec<String>>,
-    shutdown: bool,
+    pub(crate) shutdown: bool,
     /// Counts document changes: cached results are valid while it stays.
-    edits: u64,
+    pub(crate) edits: u64,
     /// The last element costs computed: `(edits, root, costs)`.
-    costs: RefCell<Option<(u64, String, Rc<Costs>)>>,
+    pub(crate) costs: RefCell<Option<(u64, String, Rc<Costs>)>>,
     /// Finds a program's packages; without it, programs have none.
-    packages: Option<PackageSource>,
+    pub(crate) packages: Option<PackageSource>,
+    pub(crate) config: Config,
+    /// Analysed programs, by root file (see [`crate::cache`]).
+    pub(crate) projects: RefCell<Cache<Project>>,
+    /// Compiled programs with their diagnostics, by root file.
+    pub(crate) compiled: RefCell<Cache<Compiled>>,
+    /// Programs whose diagnostics wait for a quiet moment: root file, the
+    /// document to publish for, and when it last changed.
+    pub(crate) pending: BTreeMap<String, (String, Instant)>,
+    /// Whole-document requests waiting for a quiet moment.
+    pub(crate) deferred: Vec<Deferred>,
+    /// Counts the changes that make an answer stale (open, change, close).
+    pub(crate) changes: u64,
+    /// `changes` at each program's last change, by root file.
+    pub(crate) touched: HashMap<String, u64>,
+    /// `changes` at the last change that may have touched any program.
+    pub(crate) touched_all: u64,
+    /// The workspace's folders, for the symbols of files not open.
+    pub folders: Vec<PathBuf>,
+}
+
+/// A function the server calls before it does a piece of work.
+pub type Hook = Box<dyn Fn(&str)>;
+
+/// How the server paces itself, and a way for tests to break it.
+pub struct Config {
+    /// How long after a document's last change its program is compiled
+    /// again for diagnostics. Compiling at every keystroke of a fast typist
+    /// only makes the answers that matter wait.
+    pub debounce: Duration,
+    /// How long a whole-document request (semantic tokens, hints, folding)
+    /// waits for the client to be quiet: a request made stale by a later
+    /// change is then dropped instead of computed.
+    pub idle: Duration,
+    /// Called with a request's method (or `publishDiagnostics`) before the
+    /// server does the work. A test makes it panic to see the server live.
+    pub hook: Option<Hook>,
+}
+
+impl Default for Config {
+    fn default() -> Config {
+        Config {
+            debounce: Duration::from_millis(120),
+            idle: Duration::from_millis(30),
+            hook: None,
+        }
+    }
+}
+
+/// A request waiting to be served when the client is quiet.
+pub(crate) struct Deferred {
+    pub(crate) msg: Json,
+    /// The program it asks about, and `changes` when it came.
+    pub(crate) root: String,
+    pub(crate) seen: u64,
+    pub(crate) at: Instant,
+}
+
+/// Requests about the whole document, which a client repeats after every
+/// edit: they wait for a quiet moment, and an edit in the meantime makes
+/// them stale.
+pub(crate) const DEFERRED: &[&str] = &[
+    "textDocument/semanticTokens/full",
+    "textDocument/inlayHint",
+    "textDocument/codeLens",
+    "textDocument/foldingRange",
+    "textDocument/documentSymbol",
+];
+
+/// A request cancelled by the client (`$/cancelRequest`).
+pub(crate) const REQUEST_CANCELLED: i32 = -32800;
+/// An answer that the document's change made useless.
+pub(crate) const CONTENT_MODIFIED: i32 = -32801;
+
+/// A program compiled as the editor shows it: every diagnostic, heuristic
+/// findings included.
+pub struct Compiled {
+    pub sm: SourceMap,
+    pub list: Vec<Diagnostic>,
 }
 
 /// A program as the compiler sees it: its files and their analysis.
@@ -87,6 +168,38 @@ impl FileLoader for Overlay<'_> {
     }
 }
 
+/// Notes each file the compiler reads, with the hash of what it got: what a
+/// cached result depends on.
+struct Recorder<'a> {
+    inner: &'a Overlay<'a>,
+    seen: RefCell<Vec<(String, u64)>>,
+}
+
+impl<'a> Recorder<'a> {
+    fn new(inner: &'a Overlay<'a>) -> Recorder<'a> {
+        Recorder {
+            inner,
+            seen: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl FileLoader for Recorder<'_> {
+    fn load(&self, path: &Path) -> io::Result<String> {
+        let r = self.inner.load(path);
+        let state = r.as_ref().map_or(MISSING, |t| hash_text(t));
+        let key = normal(path).to_string_lossy().into_owned();
+        self.seen.borrow_mut().push((key, state));
+        r
+    }
+    fn packages(&self) -> Vec<PackageInfo> {
+        self.inner.packages()
+    }
+    fn root_deps(&self) -> Vec<String> {
+        self.inner.root_deps()
+    }
+}
+
 /// Whether a document is OverPy source (`.opy`).
 pub fn is_overpy(name: &str) -> bool {
     Path::new(name)
@@ -118,51 +231,83 @@ pub fn declares_mod(line: &str, stem: &str) -> bool {
 }
 
 /// Runs the server until `exit`. Returns whether `shutdown` came first.
-pub fn run(input: impl BufRead, output: impl Write) -> io::Result<bool> {
+pub fn run(input: impl BufRead + Send, output: impl Write) -> io::Result<bool> {
     run_with(input, output, None)
 }
 
 /// [`run`], with a way to find each program's packages.
 pub fn run_with(
-    input: impl BufRead,
+    input: impl BufRead + Send,
     output: impl Write,
     packages: Option<PackageSource>,
 ) -> io::Result<bool> {
+    run_configured(input, output, packages, Config::default())
+}
+
+/// [`run_with`], paced and hooked as `config` says.
+pub fn run_configured(
+    input: impl BufRead + Send,
+    output: impl Write,
+    packages: Option<PackageSource>,
+    config: Config,
+) -> io::Result<bool> {
     let mut s = Server::new(output);
     s.packages = packages;
-    let mut input = input;
-    while let Some(body) = read_message(&mut input)? {
-        let msg = match parse(&body) {
-            Ok(m) => m,
+    s.config = config;
+    // The input is read on a thread of its own, so that the server sees what
+    // has arrived while it works: a cancelled request is never started, and
+    // a change that makes a request stale is known before the request is
+    // served. The scope ends when the input does, which it always does for
+    // a buffer; see `run_stdio` for the process's own input.
+    std::thread::scope(|scope| {
+        let (tx, rx) = mpsc::channel();
+        scope.spawn(move || read_all(input, &tx));
+        s.serve(&rx)
+    })
+}
+
+/// The server on the process's standard input, with the reading thread
+/// detached: the process may leave at `exit` while the editor still holds
+/// the pipe open.
+pub fn run_stdio(output: impl Write, packages: Option<PackageSource>) -> io::Result<bool> {
+    let mut s = Server::new(output);
+    s.packages = packages;
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || read_all(io::stdin().lock(), &tx));
+    s.serve(&rx)
+}
+
+/// What the reading thread passes on.
+pub(crate) enum Incoming {
+    /// The body of a message.
+    Msg(String),
+    /// The input failed.
+    Err(io::Error),
+}
+
+fn read_all(mut input: impl BufRead, tx: &Sender<Incoming>) {
+    loop {
+        let m = match read_message(&mut input) {
+            Ok(Some(body)) => Incoming::Msg(body),
+            Ok(None) => return,
             Err(e) => {
-                s.send(&obj([
-                    ("jsonrpc", "2.0".into()),
-                    ("id", Json::Null),
-                    (
-                        "error",
-                        obj([("code", (-32700).into()), ("message", e.into())]),
-                    ),
-                ]))?;
-                continue;
+                let _ = tx.send(Incoming::Err(e));
+                return;
             }
         };
-        if msg.get("method").as_str() == Some("exit") {
-            return Ok(s.shutdown);
-        }
-        // A bug in one request must not end the session: the panic is
-        // reported for that request and the server goes on.
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.handle(&msg)));
-        match r {
-            Ok(r) => r?,
-            Err(_) => {
-                let id = msg.get("id");
-                if !id.is_null() {
-                    s.reply_error(id, -32603, "internal error in the OverRust language server")?;
-                }
-            }
+        if tx.send(m).is_err() {
+            return;
         }
     }
-    Ok(s.shutdown)
+}
+
+/// The text of a panic's payload.
+pub(crate) fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
+    p.downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| p.downcast_ref::<&str>().copied())
+        .unwrap_or("a panic")
+        .to_string()
 }
 
 /// Reads up to and including the next `\n` into `buf`, keeping at most
@@ -243,6 +388,15 @@ impl<W: Write> Server<W> {
             edits: 0,
             costs: RefCell::new(None),
             packages: None,
+            config: Config::default(),
+            projects: RefCell::new(Cache::default()),
+            compiled: RefCell::new(Cache::default()),
+            pending: BTreeMap::new(),
+            deferred: Vec::new(),
+            changes: 0,
+            touched: HashMap::new(),
+            touched_all: 0,
+            folders: Vec::new(),
         }
     }
 
@@ -274,7 +428,7 @@ impl<W: Write> Server<W> {
         self.out.flush()
     }
 
-    fn reply(&mut self, id: &Json, result: Json) -> io::Result<()> {
+    pub(crate) fn reply(&mut self, id: &Json, result: Json) -> io::Result<()> {
         self.send(&obj([
             ("jsonrpc", "2.0".into()),
             ("id", id.clone()),
@@ -282,7 +436,7 @@ impl<W: Write> Server<W> {
         ]))
     }
 
-    fn reply_error(&mut self, id: &Json, code: i32, message: &str) -> io::Result<()> {
+    pub(crate) fn reply_error(&mut self, id: &Json, code: i32, message: &str) -> io::Result<()> {
         self.send(&obj([
             ("jsonrpc", "2.0".into()),
             ("id", id.clone()),
@@ -293,7 +447,7 @@ impl<W: Write> Server<W> {
         ]))
     }
 
-    fn notify(&mut self, method: &str, params: Json) -> io::Result<()> {
+    pub(crate) fn notify(&mut self, method: &str, params: Json) -> io::Result<()> {
         self.send(&obj([
             ("jsonrpc", "2.0".into()),
             ("method", method.into()),
@@ -312,6 +466,11 @@ impl<W: Write> Server<W> {
                 | "workspace/didChangeWatchedFiles"
         ) {
             self.edits += 1;
+        }
+        if method == "workshop/didChangeWatchedFiles" || method == "workspace/didChangeWatchedFiles"
+        {
+            self.changes += 1;
+            self.touched_all = self.changes;
         }
         let id = msg.get("id");
         let p = msg.get("params");
@@ -347,13 +506,16 @@ impl<W: Write> Server<W> {
                     .as_str()
                     .unwrap_or("")
                     .to_string();
+                let name = name_of_uri(&uri);
                 self.docs.insert(
-                    name_of_uri(&uri),
+                    name.clone(),
                     Doc {
                         uri: uri.clone(),
                         text,
                     },
                 );
+                self.touch(&name);
+                self.unschedule(&uri);
                 self.publish(&uri)
             }
             "textDocument/didChange" => {
@@ -387,13 +549,16 @@ impl<W: Write> Server<W> {
                     }
                 }
                 self.docs.insert(
-                    name,
+                    name.clone(),
                     Doc {
                         uri: uri.clone(),
                         text,
                     },
                 );
-                self.publish(&uri)
+                // The diagnostics come when the typing pauses.
+                self.touch(&name);
+                self.schedule(&uri);
+                Ok(())
             }
             "textDocument/didSave" => {
                 let uri = p
@@ -401,6 +566,7 @@ impl<W: Write> Server<W> {
                     .as_str()
                     .unwrap_or("")
                     .to_string();
+                self.unschedule(&uri);
                 self.publish(&uri)
             }
             "textDocument/didClose" => {
@@ -411,7 +577,9 @@ impl<W: Write> Server<W> {
                     .to_string();
                 let name = name_of_uri(&uri);
                 let root = self.root_of(&name);
+                self.touch(&name);
                 self.docs.remove(&name);
+                self.pending.remove(&root);
                 // While another file of the program is open, its diagnostics
                 // stay (now from the file on disk); otherwise they go.
                 if self.docs.keys().any(|k| self.root_of(k) == root) {
@@ -439,6 +607,15 @@ impl<W: Write> Server<W> {
     }
 
     fn initialize(&mut self, p: &Json) -> Json {
+        self.folders = p
+            .get("workspaceFolders")
+            .as_arr()
+            .iter()
+            .filter_map(|f| f.get("uri").as_str())
+            .chain(p.get("rootUri").as_str())
+            .filter_map(path_of_uri)
+            .map(|p| normal(&p))
+            .collect();
         let offered = p
             .at(&["capabilities", "general", "positionEncodings"])
             .as_arr();
@@ -475,6 +652,11 @@ impl<W: Write> Server<W> {
                     ("documentFormattingProvider", true.into()),
                     ("documentSymbolProvider", true.into()),
                     ("inlayHintProvider", true.into()),
+                    ("foldingRangeProvider", true.into()),
+                    ("workspaceSymbolProvider", true.into()),
+                    ("callHierarchyProvider", true.into()),
+                    ("codeLensProvider", obj([("resolveProvider", false.into())])),
+                    ("semanticTokensProvider", crate::semantic::provider()),
                     (
                         "codeActionProvider",
                         obj([("codeActionKinds", triggers(&["quickfix"]))]),
@@ -552,18 +734,109 @@ impl<W: Write> Server<W> {
         })
     }
 
-    /// The project of a document, analysed.
-    pub fn project(&self, name: &str) -> Option<Project> {
+    /// The state of a file a cached result was computed from: its text's
+    /// hash, from the open document or else from disk.
+    fn file_state(&self, name: &str) -> u64 {
+        match self.docs.get(name) {
+            Some(d) => hash_text(&d.text),
+            None => std::fs::read_to_string(name).map_or(MISSING, |t| hash_text(&t)),
+        }
+    }
+
+    /// Whether everything a result was computed from is as it was.
+    fn deps_hold(&self, d: &Deps, sig: u64) -> bool {
+        d.sig == sig && d.files.iter().all(|(f, h)| self.file_state(f) == *h)
+    }
+
+    /// The project of a document, analysed. The result is cached while no
+    /// file of the program changes (see [`crate::cache`]).
+    pub fn project(&self, name: &str) -> Option<Rc<Project>> {
         // OverPy files get diagnostics only (see `publish`).
         if is_overpy(name) {
             return None;
         }
         let root_name = self.root_of(name);
+        let (overlay, unresolved) = self.overlay(&root_name);
+        let sig = hash_of(&format!(
+            "{:?}{:?}{unresolved:?}",
+            overlay.packages, overlay.root_deps
+        ));
+        let hit = self
+            .projects
+            .borrow_mut()
+            .get(&root_name, |d| self.deps_hold(d, sig));
+        if hit.is_some() {
+            return hit;
+        }
         let text = self.text_of(&root_name)?;
+        let seen = Recorder::new(&overlay);
         let mut sm = SourceMap::new();
-        let root = sm.add(root_name.clone(), text);
-        let analysis = analyze(&mut sm, root, &self.overlay(&root_name).0);
-        Some(Project { sm, root, analysis })
+        let root = sm.add(root_name.clone(), text.clone());
+        let analysis = analyze(&mut sm, root, &seen);
+        let mut files = seen.seen.into_inner();
+        files.push((root_name.clone(), hash_text(&text)));
+        let p = Rc::new(Project { sm, root, analysis });
+        self.projects
+            .borrow_mut()
+            .put(root_name, Deps { files, sig }, p.clone());
+        Some(p)
+    }
+
+    /// The program rooted at `root_name` compiled as the editor shows it,
+    /// diagnostics only. Cached like [`Server::project`].
+    pub fn compiled(&self, root_name: &str) -> Option<Rc<Compiled>> {
+        let (overlay, unresolved) = self.overlay(root_name);
+        let sig = hash_of(&format!(
+            "{:?}{:?}{unresolved:?}",
+            overlay.packages, overlay.root_deps
+        ));
+        let hit = self
+            .compiled
+            .borrow_mut()
+            .get(root_name, |d| self.deps_hold(d, sig));
+        if hit.is_some() {
+            return hit;
+        }
+        let text = self.text_of(root_name)?;
+        let seen = Recorder::new(&overlay);
+        let mut sm = SourceMap::new();
+        let root = sm.add(root_name.to_string(), text.clone());
+        let diags = if is_overpy(root_name) {
+            // An OverPy project: its main file and everything it includes.
+            let mut d = Diagnostics::new();
+            let mut load = |p: &Path| seen.load(p).map_err(|e| e.to_string());
+            overpy::compile(&mut sm, root, Path::new(root_name), &mut load, &mut d);
+            d
+        } else {
+            // Heuristic findings too: the editor shows them as hints.
+            let o = Options {
+                analysis: overrust_compiler::analysis::Level::All,
+                ..Options::default()
+            };
+            let mut d = compile(&mut sm, root, &seen, o).diags;
+            if let Some(e) = unresolved {
+                let base = sm.file(root).base;
+                d.list.insert(
+                    0,
+                    Diagnostic::error(
+                        "E0519",
+                        format!("the project's packages are not ready: {e}"),
+                        Span::new(base, base),
+                    ),
+                );
+            }
+            d
+        };
+        let mut files = seen.seen.into_inner();
+        files.push((root_name.to_string(), hash_text(&text)));
+        let c = Rc::new(Compiled {
+            sm,
+            list: diags.list,
+        });
+        self.compiled
+            .borrow_mut()
+            .put(root_name.to_string(), Deps { files, sig }, c.clone());
+        Some(c)
     }
 
     /// The elements each source line costs in the program a document
@@ -598,49 +871,21 @@ impl<W: Write> Server<W> {
         Some(c)
     }
 
-    /// Compiles the program a document belongs to and publishes the
-    /// diagnostics of each of its files.
-    fn publish(&mut self, uri: &str) -> io::Result<()> {
+    /// Compiles the program a document belongs to (or takes the cached
+    /// compile) and publishes the diagnostics of each of its files.
+    pub(crate) fn publish(&mut self, uri: &str) -> io::Result<()> {
         let name = name_of_uri(uri);
         let root_name = self.root_of(&name);
-        let Some(text) = self.text_of(&root_name) else {
+        let Some(compiled) = self.compiled(&root_name) else {
             return Ok(());
         };
-        let mut sm = SourceMap::new();
-        let root = sm.add(root_name.clone(), text);
-        let (overlay, unresolved) = self.overlay(&root_name);
-        let diags = if is_overpy(&root_name) {
-            // An OverPy project: its main file and everything it includes.
-            let mut d = Diagnostics::new();
-            let mut load = |p: &Path| overlay.load(p).map_err(|e| e.to_string());
-            overpy::compile(&mut sm, root, Path::new(&root_name), &mut load, &mut d);
-            d
-        } else {
-            // Heuristic findings too: the editor shows them as hints.
-            let o = Options {
-                analysis: overrust_compiler::analysis::Level::All,
-                ..Options::default()
-            };
-            let mut d = compile(&mut sm, root, &overlay, o).diags;
-            if let Some(e) = unresolved {
-                let base = sm.file(root).base;
-                d.list.insert(
-                    0,
-                    Diagnostic::error(
-                        "E0519",
-                        format!("the project's packages are not ready: {e}"),
-                        Span::new(base, base),
-                    ),
-                );
-            }
-            d
-        };
+        let sm = &compiled.sm;
         let mut by_file: HashMap<String, Vec<Json>> = sm
             .files()
             .map(|(_, f)| (f.name.clone(), Vec::new()))
             .collect();
-        for d in &diags.list {
-            if let Some((file, j)) = self.diagnostic(&sm, d) {
+        for d in &compiled.list {
+            if let Some((file, j)) = self.diagnostic(sm, d) {
                 by_file.entry(file).or_default().push(j);
             }
         }
@@ -713,8 +958,16 @@ impl<W: Write> Server<W> {
             ("message", message.into()),
             ("relatedInformation", Json::Arr(related)),
         ];
+        let mut data = Vec::new();
         if let Some(c) = d.confidence {
-            fields.push(("data", obj([("confidence", c.into())])));
+            data.push(("confidence", c.into()));
+        }
+        let fixes = self.fixes_json(sm, d);
+        if !fixes.is_empty() {
+            data.push(("fixes", Json::Arr(fixes)));
+        }
+        if !data.is_empty() {
+            fields.push(("data", crate::json::obj_of(data)));
         }
         Some((
             file,
@@ -725,6 +978,34 @@ impl<W: Write> Server<W> {
                     .collect(),
             ),
         ))
+    }
+
+    /// The fixes a diagnostic carries, as the client gets them in the
+    /// diagnostic's `data`: a title, whether the fix is certain, and the
+    /// edits with the document each applies to.
+    fn fixes_json(&self, sm: &SourceMap, d: &Diagnostic) -> Vec<Json> {
+        d.fixes
+            .iter()
+            .filter_map(|f| {
+                let edits: Option<Vec<Json>> = f
+                    .edits
+                    .iter()
+                    .map(|e| {
+                        let (file, range) = self.range(sm, e.span)?;
+                        Some(obj([
+                            ("uri", self.uri_of(&file).into()),
+                            ("range", range),
+                            ("newText", e.text.clone().into()),
+                        ]))
+                    })
+                    .collect();
+                Some(obj([
+                    ("title", f.title.clone().into()),
+                    ("certain", f.certain.into()),
+                    ("edits", Json::Arr(edits?)),
+                ]))
+            })
+            .collect()
     }
 
     /// A span as (file name, protocol range).

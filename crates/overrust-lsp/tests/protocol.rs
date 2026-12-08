@@ -487,7 +487,7 @@ fn edits_republish_and_errors_are_reported() {
             ("contentChanges", Json::Arr(vec![change])),
         ]),
     );
-    let unknown = s.request("textDocument/foldingRange", obj([]));
+    let unknown = s.request("textDocument/typeDefinition", obj([]));
     let (msgs, clean) = s.finish();
     assert!(clean);
     let published: Vec<usize> = msgs

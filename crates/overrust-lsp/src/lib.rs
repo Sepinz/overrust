@@ -6,9 +6,16 @@
 //! `overrust build` reports; navigation, hover and completion read the
 //! compiler's semantic index.
 
+pub mod cache;
+mod calls;
 pub mod features;
+mod hints;
 pub mod json;
+mod outline;
+mod semantic;
 pub mod server;
+mod session;
 pub mod text;
+mod walk;
 
-pub use server::{run, run_with};
+pub use server::{Config, run, run_configured, run_stdio, run_with};

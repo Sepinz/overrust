@@ -98,12 +98,7 @@ fn real_main() -> ExitCode {
         Ok(Parsed::Mcp) => mcp::serve(),
         Ok(Parsed::Pkg(cmd, flags)) => pkgcmd::run(&cmd, flags),
         Ok(Parsed::Lsp) => {
-            let stdin = std::io::stdin();
-            match overrust_lsp::run_with(
-                stdin.lock(),
-                std::io::stdout(),
-                Some(project::editor_packages()),
-            ) {
+            match overrust_lsp::run_stdio(std::io::stdout(), Some(project::editor_packages())) {
                 // The protocol's exit code: 0 only after `shutdown`.
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::FAILURE,
