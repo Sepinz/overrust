@@ -67,6 +67,13 @@ enum Num {
     Over(Box<Num>),
     /// `splus(a, b)`: a subroutine.
     SubPlus(Box<Num>, Box<Num>),
+    /// `tail_if(c, a)`: `if c { bump() } else { a }`, a function that ends
+    /// with an `if` whose branch has effects.
+    TailIf(Box<Bool>, Box<Num>),
+    /// `tail_chain(c, d)`: `if c { bump() } else if d { next() } else { 0 }`.
+    TailChain(Box<Bool>, Box<Bool>),
+    /// `tail_match(k)`: `match k { 100 => bump(), 101 => next(), _ => 0 }`.
+    TailMatch(Box<Num>),
 }
 
 enum Bool {
@@ -82,6 +89,8 @@ enum Bool {
     /// `both(a, b)`: `a && b` in an expression function, so both
     /// arguments run.
     Both(Box<Bool>, Box<Bool>),
+    /// `tail_bool(c, d)`: `if c { bump_true() } else { d }`.
+    TailTest(Box<Bool>, Box<Bool>),
 }
 
 /// The array `over` filters (`arr` in the program).
@@ -98,7 +107,7 @@ fn num(r: &mut Rng, depth: u32) -> Num {
         };
     }
     let d = depth - 1;
-    let k = r.below(15);
+    let k = r.below(18);
     match k {
         9 => return Num::Five(Box::new(num(r, d))),
         10 => return Num::FiveS(Box::new(num(r, d))),
@@ -106,6 +115,9 @@ fn num(r: &mut Rng, depth: u32) -> Num {
         12 => return Num::Twice(Box::new(num(r, d))),
         13 => return Num::Over(Box::new(num(r, d))),
         14 => return Num::SubPlus(Box::new(num(r, d)), Box::new(num(r, d))),
+        15 => return Num::TailIf(Box::new(boolean(r, d)), Box::new(num(r, d))),
+        16 => return Num::TailChain(Box::new(boolean(r, d)), Box::new(boolean(r, d))),
+        17 => return Num::TailMatch(Box::new(num(r, d))),
         _ => {}
     }
     if k == 6 {
@@ -136,7 +148,8 @@ fn boolean(r: &mut Rng, depth: u32) -> Bool {
         };
     }
     let d = depth - 1;
-    match r.below(6) {
+    match r.below(7) {
+        6 => Bool::TailTest(Box::new(boolean(r, d)), Box::new(boolean(r, d))),
         5 => Bool::Both(Box::new(boolean(r, d)), Box::new(boolean(r, d))),
         0 => Bool::Lt(Box::new(num(r, d)), Box::new(num(r, d))),
         1 => Bool::Eq(Box::new(num(r, d)), Box::new(num(r, d))),
@@ -162,10 +175,16 @@ fn sub_in_branch(e: &Num, branch: bool) -> bool {
         | Num::AddFn(a, b)
         | Num::AddS(a, b)
         | Num::Pick(a, b, _) => sub_in_branch(a, branch) || sub_in_branch(b, branch),
-        Num::Choose(c, a) => bsub_in_branch(c, branch) || sub_in_branch(a, branch),
-        Num::PlusBump(a) | Num::Five(a) | Num::FiveS(a) | Num::Twice(a) | Num::Over(a) => {
-            sub_in_branch(a, branch)
+        Num::Choose(c, a) | Num::TailIf(c, a) => {
+            bsub_in_branch(c, branch) || sub_in_branch(a, branch)
         }
+        Num::TailChain(c, d) => bsub_in_branch(c, branch) || bsub_in_branch(d, branch),
+        Num::PlusBump(a)
+        | Num::Five(a)
+        | Num::FiveS(a)
+        | Num::Twice(a)
+        | Num::Over(a)
+        | Num::TailMatch(a) => sub_in_branch(a, branch),
     }
 }
 
@@ -174,7 +193,9 @@ fn bsub_in_branch(e: &Bool, branch: bool) -> bool {
         Bool::Yes | Bool::Nope | Bool::BumpTrue => false,
         Bool::Lt(a, b) | Bool::Eq(a, b) => sub_in_branch(a, branch) || sub_in_branch(b, branch),
         Bool::And(a, b) | Bool::Or(a, b) => bsub_in_branch(a, branch) || bsub_in_branch(b, true),
-        Bool::Both(a, b) => bsub_in_branch(a, branch) || bsub_in_branch(b, branch),
+        Bool::Both(a, b) | Bool::TailTest(a, b) => {
+            bsub_in_branch(a, branch) || bsub_in_branch(b, branch)
+        }
         Bool::Not(a) => bsub_in_branch(a, branch),
     }
 }
@@ -201,6 +222,40 @@ fn eval(e: &Num, g: &mut i64, pure: bool) -> i64 {
             let x = eval(a, g, pure);
             if c { x } else { 0 }
         }
+        Num::TailIf(c, a) => {
+            let c = test(c, g, pure);
+            let x = eval(a, g, pure);
+            if c {
+                *g += i64::from(!pure);
+                100
+            } else {
+                x
+            }
+        }
+        Num::TailChain(c, d) => {
+            let c = test(c, g, pure);
+            let d = test(d, g, pure);
+            if c {
+                *g += i64::from(!pure);
+                100
+            } else if d {
+                *g += i64::from(!pure);
+                *g + i64::from(pure)
+            } else {
+                0
+            }
+        }
+        Num::TailMatch(k) => match eval(k, g, pure) {
+            100 => {
+                *g += i64::from(!pure);
+                100
+            }
+            101 => {
+                *g += i64::from(!pure);
+                *g + i64::from(pure)
+            }
+            _ => 0,
+        },
         Num::Twice(a) => 2 * eval(a, g, pure),
         Num::Over(a) => {
             let x = eval(a, g, pure);
@@ -262,6 +317,16 @@ fn test(e: &Bool, g: &mut i64, pure: bool) -> bool {
             let y = test(b, g, pure);
             x && y
         }
+        Bool::TailTest(c, d) => {
+            let c = test(c, g, pure);
+            let d = test(d, g, pure);
+            if c {
+                *g += i64::from(!pure);
+                true
+            } else {
+                d
+            }
+        }
     }
 }
 
@@ -285,6 +350,9 @@ fn src(e: &Num) -> String {
         Num::Twice(a) => format!("twice({})", src(a)),
         Num::Over(a) => format!("over({})", src(a)),
         Num::SubPlus(a, b) => format!("splus({}, {})", src(a), src(b)),
+        Num::TailIf(c, a) => format!("tail_if({}, {})", bsrc(c), src(a)),
+        Num::TailChain(c, d) => format!("tail_chain({}, {})", bsrc(c), bsrc(d)),
+        Num::TailMatch(k) => format!("tail_match({})", src(k)),
     }
 }
 
@@ -299,6 +367,7 @@ fn bsrc(e: &Bool) -> String {
         Bool::Or(a, b) => format!("({} || {})", bsrc(a), bsrc(b)),
         Bool::Not(a) => format!("!{}", bsrc(a)),
         Bool::Both(a, b) => format!("both({}, {})", bsrc(a), bsrc(b)),
+        Bool::TailTest(c, d) => format!("tail_bool({}, {})", bsrc(c), bsrc(d)),
     }
 }
 
@@ -397,6 +466,26 @@ fn over(a: Number) -> Number {
 
 fn both(a: Bool, b: Bool) -> Bool {
     a && b
+}
+
+fn tail_if(c: Bool, a: Number) -> Number {
+    if c { bump() } else { a }
+}
+
+fn tail_chain(c: Bool, d: Bool) -> Number {
+    if c { bump() } else if d { next() } else { 0 }
+}
+
+fn tail_match(k: Number) -> Number {
+    match k {
+        100 => bump(),
+        101 => next(),
+        _ => 0,
+    }
+}
+
+fn tail_bool(c: Bool, d: Bool) -> Bool {
+    if c { bump_true() } else { d }
 }
 
 #[subroutine(global)]

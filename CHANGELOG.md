@@ -86,6 +86,19 @@ version may change the language.
 
 ### Fixed
 
+* A function that ended with an `if` (or an `if` whose branch is a
+  struct) ran the statements of the branch that was not taken. The
+  branches were lowered one after the other, their statements all before
+  a `? :`, so `fn g() -> Number { if c == 1 { f() } else { 0 } }`, where
+  `f` changes a variable, changed it whether or not `c == 1`. The same
+  `if` written in a rule (`let x = if c == 1 { f() } else { 0 };`) was
+  right. A tail `if` now computes its value in an `If` / `Else` whose
+  branches hold their own statements when a branch has any; one without
+  statements in its branches compiles as before. Affects 1.0.0-rc.1 and
+  1.0.0-rc.2, which have the same code. A struct-valued `if`
+  (`let p = if c { P { x: f(), .. } } else { .. }`) had the same fault
+  and is fixed with it. A tail `match`, `&&` and `||` were not affected.
+  ([details](docs/qualification/phase2-tail-if.md))
 * Workshop text in another language reads back whole: ru-RU and es-ES
   copies are no longer read as English (their keywords are the English
   ones), tr-TR `Kahraman` is read as Hero or Hero Of by its argument,

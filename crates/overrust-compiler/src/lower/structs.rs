@@ -878,18 +878,17 @@ impl<'a> Lowerer<'a> {
                 let want = expected
                     .or_else(|| self.peek_struct(*then))
                     .or_else(|| self.peek_struct(*els));
+                // Each branch's statements run only when it is taken.
+                let m = self.mark();
                 let (tt, tl) = self.agg(*then, want)?;
+                let then_stmts = self.take_since(&m);
                 let (ft, fl) = self.agg(*els, Some(tt))?;
+                let else_stmts = self.take_since(&m);
                 if !tt.accepts(ft) {
                     self.check_assign(tt, ft, self.span_of(*els));
                     return None;
                 }
-                let mut out = Vec::with_capacity(tl.len());
-                for (a, b) in tl.iter().zip(&fl) {
-                    let t = self.leaf_ty(a);
-                    let (x, y) = (self.leaf_read(a), self.leaf_read(b));
-                    out.push(Leaf::V(self.b.value(self.sp.if_then_else, &[c, x, y]), t));
-                }
+                let out = self.branch_leaves(m, c, (then_stmts, tl), (else_stmts, fl));
                 Some((tt, out))
             }
             ExprKind::Array(elems) => self.struct_array_literal(elems, expected, span),

@@ -281,6 +281,58 @@ impl Lowerer<'_> {
         self.read_local(l)
     }
 
+    /// [`Self::branch_value`] for a struct: the fields of the branch taken
+    /// when `cond` holds, and those of the other. Without statements, or
+    /// with ones that change only their own locals, each field is an
+    /// `If-Then-Else`; otherwise an `If` statement, emitted at `m`, copies
+    /// the fields of the branch taken into locals.
+    pub(crate) fn branch_leaves(
+        &mut self,
+        m: Mark,
+        cond: ExprId,
+        then: (Vec<Stmt>, Vec<Leaf>),
+        els: (Vec<Stmt>, Vec<Leaf>),
+    ) -> Vec<Leaf> {
+        let (then_stmts, tl) = then;
+        let (else_stmts, fl) = els;
+        let ite = self.sp.if_then_else;
+        if self.local_only(&then_stmts) && self.local_only(&else_stmts) {
+            self.restore(then_stmts);
+            self.restore(else_stmts);
+            return tl
+                .iter()
+                .zip(&fl)
+                .map(|(a, b)| {
+                    let t = self.leaf_ty(a);
+                    let (x, y) = (self.leaf_read(a), self.leaf_read(b));
+                    Leaf::V(self.b.value(ite, &[cond, x, y]), t)
+                })
+                .collect();
+        }
+        let n = self.int.intern("_t");
+        let (mut then_body, mut else_body) = (then_stmts, else_stmts);
+        let mut out = Vec::with_capacity(tl.len());
+        for (a, b) in tl.iter().zip(&fl) {
+            let t = self.leaf_ty(a);
+            let l = self.new_local(n, t);
+            self.locals[l as usize].start = m.pos;
+            let (x, y) = (self.leaf_read(a), self.leaf_read(b));
+            then_body.push(self.store(l, x));
+            else_body.push(self.store(l, y));
+            out.push((l, t));
+        }
+        self.emit(Stmt::If {
+            cond,
+            then: then_body,
+            elifs: Vec::new(),
+            els: Some(else_body),
+            src: Src::NONE,
+        });
+        out.into_iter()
+            .map(|(l, t)| Leaf::V(self.read_local(l), t))
+            .collect()
+    }
+
     /// [`Lowerer::settle`] for every value of `v`, struct fields included.
     /// A field read through its variable becomes a copy only when the
     /// statements since `m` could change it.
