@@ -25,6 +25,7 @@ use overrust_syntax::ast::{
     Arg, ExprId as AstExpr, ExprKind, FnDecl, Ident, Type as AstType, TypeKind,
 };
 use overrust_syntax::{DiagExt, Span};
+use overrust_workshop::{VarIdx, VarScope};
 
 /// Most closure bodies one call, with everything it inlines, may lower.
 /// A body is lowered at every call of its closure, so closures that call
@@ -61,6 +62,9 @@ pub(crate) struct ClosureInfo {
     /// Evaluating the body may run actions first: it calls a function with
     /// statements, or a closure.
     pub may_emit: bool,
+    /// The variables of the receiver of the `&mut self` method this closure
+    /// was given to (see [`Lowerer::check_receiver_unread`]).
+    pub guard: Vec<(bool, VarIdx)>,
 }
 
 /// Whether a written type is a closure type.
@@ -148,6 +152,7 @@ impl Lowerer<'_> {
             inline_len: 0,
             body_closure: false,
             may_emit: true,
+            guard: Vec::new(),
         });
         self.closures.len() as u32 - 1
     }
@@ -201,6 +206,7 @@ impl Lowerer<'_> {
                     inline_len: self.inline_stack.len(),
                     body_closure,
                     may_emit,
+                    guard: Vec::new(),
                 });
                 self.closures.len() as u32 - 1
             }
@@ -379,17 +385,7 @@ impl Lowerer<'_> {
         vals: Vec<Val>,
         span: Span,
     ) -> (overrust_workshop::ExprId, Type) {
-        self.closure_expansions += 1;
-        if self.closure_expansions > MAX_EXPANSIONS {
-            if self.closure_expansions == MAX_EXPANSIONS + 1 {
-                self.err(
-                    "E0534",
-                    format!("one call expands over {MAX_EXPANSIONS} closure bodies"),
-                    span,
-                )
-                .with_note("a closure's body is lowered again at every call of it, so closures that call closures multiply")
-                .with_help("call the closure fewer times, or give the outer function no closure");
-            }
+        if !self.count_expansion(span) {
             return (self.b.null(), Type::ERROR);
         }
         let no_locals = self.in_condition || self.lambda_depth > 0;
@@ -403,6 +399,7 @@ impl Lowerer<'_> {
                 let declared = info.sig.params.get(k).copied();
                 l.bind_closure_param(info, nm, *p, (v, declared), no_locals, body_emits, span);
             }
+            let since = l.mark();
             let r = match info.sig.ret {
                 Some(rt) => {
                     let expected = (!rt.is_any()).then_some(rt);
@@ -423,6 +420,7 @@ impl Lowerer<'_> {
                     (l.b.null(), Type::VOID)
                 }
             };
+            l.check_receiver_unread(info, r.0, &since);
             l.pop_scope();
             r
         })
@@ -469,9 +467,12 @@ impl Lowerer<'_> {
                 // is called, not again at each read (a read inside an
                 // array closure runs per element: `reads_of` counts it
                 // twice).
+                // A value that reads what the method changes is copied
+                // before the closure runs, so the check sees only the body.
+                let reads_guard = !info.guard.is_empty() && self.reads_vars(e, &info.guard);
                 let by_value = no_locals
                     || crate::opt::is_constant(&self.b, e)
-                    || (reads <= 1 && !body_emits && !random);
+                    || (reads <= 1 && !body_emits && !random && !reads_guard);
                 if by_value {
                     self.bind_value(p, e, t, ty, true);
                 } else {
@@ -560,7 +561,15 @@ impl Lowerer<'_> {
         if info.poisoned {
             return (self.b.null(), Type::ERROR);
         }
-        let (e, t) = self.in_closure_scopes(info, |l| lower(l, &info.params, info.body));
+        if !self.count_expansion(span) {
+            return (self.b.null(), Type::ERROR);
+        }
+        let (e, t) = self.in_closure_scopes(info, |l| {
+            let since = l.mark();
+            let r = lower(l, &info.params, info.body);
+            l.check_receiver_unread(info, r.0, &since);
+            r
+        });
         if let Some(rt) = info.sig.ret
             && !rt.accepts(t)
         {
@@ -633,7 +642,7 @@ impl Lowerer<'_> {
     /// or struct that lives in a local of the code that passes it. A
     /// struct bound to a global's places (`&mut self` on a global, inside
     /// an inlined method) is not one. Reports and answers whether it did.
-    pub(crate) fn captured_write(&mut self, recv: AstExpr, span: Span) -> bool {
+    pub(crate) fn captured_write(&mut self, recv: AstExpr, args: &[Arg], span: Span) -> bool {
         if self.closure_body == 0 {
             return false;
         }
@@ -647,6 +656,10 @@ impl Lowerer<'_> {
         };
         if !local {
             return false;
+        }
+        self.mark_read(recv);
+        for a in args {
+            self.mark_read(a.value);
         }
         let n = self.name(root).to_string();
         self.err(
@@ -691,139 +704,133 @@ impl Lowerer<'_> {
             })
     }
 
-    /// What `sym` names in the scopes of call frame `frame`.
-    fn binding_in(&self, frame: usize, sym: overrust_syntax::Sym) -> Option<Binding> {
-        if frame >= self.closure_scopes.len() {
-            return self.lookup(sym);
+    /// Marks the names in `e` as read, for an expression that is refused
+    /// and so never lowered (no "unused variable" for what the error says).
+    pub(crate) fn mark_read(&mut self, e: AstExpr) {
+        let mut names = Vec::new();
+        self.expr_any(e, &mut |l, x| {
+            if let ExprKind::Name(i) = &l.ast.expr(x).kind {
+                names.push(*i);
+            }
+            false
+        });
+        for n in names {
+            if let Some((_, decl)) = self.lookup_decl(n.sym) {
+                self.read_decls.extend(decl);
+            }
         }
-        let s = &self.closure_scopes[frame];
-        if !s.scope_names.contains_key(&sym) {
-            return None;
-        }
-        s.scopes
-            .iter()
-            .rev()
-            .flat_map(|v| v.iter().rev())
-            .find(|(n, _, _)| *n == sym)
-            .map(|(_, b, _)| *b)
     }
 
-    /// E0533 when a closure given to a `&mut self` method reads the
-    /// variable the method changes: it would see the value the method has
-    /// made, not the one the program text shows, and Rust refuses the
-    /// borrow. `bases` is what the receiver stands on, compared with what
-    /// each name in the closure's body resolves to where it was written;
-    /// for a global or player variable, a user function the body calls
-    /// that reads it counts too.
-    pub(crate) fn closure_reads_receiver(
-        &mut self,
-        bases: &[super::stmt::PlaceBase],
-        closures: &[Option<u32>],
-        span: Span,
-    ) {
+    /// The variables the receiver of a `&mut self` method stands on, as
+    /// (is a player variable, variable).
+    pub(crate) fn receiver_vars(&self, bases: &[super::stmt::PlaceBase]) -> Vec<(bool, VarIdx)> {
         use super::stmt::PlaceBase;
-        if bases.is_empty() {
+        bases
+            .iter()
+            .map(|b| match b {
+                PlaceBase::Global(v) => (false, *v),
+                PlaceBase::Player(_, v) => (true, *v),
+                PlaceBase::Local(id) => (
+                    self.locals[*id as usize].scope == VarScope::Player,
+                    self.local_var(*id),
+                ),
+            })
+            .collect()
+    }
+
+    /// Whether the value reads one of `vars`.
+    fn reads_vars(&self, e: overrust_workshop::ExprId, vars: &[(bool, VarIdx)]) -> bool {
+        use overrust_workshop::Expr;
+        match self.b.get(e) {
+            Expr::Global(v) => vars.contains(&(false, *v)),
+            Expr::Player(p, v) => vars.contains(&(true, *v)) || self.reads_vars(*p, vars),
+            Expr::Value(_, args) => args.iter().any(|&a| self.reads_vars(a, vars)),
+            _ => false,
+        }
+    }
+
+    fn stmts_read_vars(&self, stmts: &[overrust_workshop::Stmt], vars: &[(bool, VarIdx)]) -> bool {
+        use overrust_workshop::Stmt;
+        stmts.iter().any(|s| match s {
+            Stmt::Action { args, .. } => args.iter().any(|&a| self.reads_vars(a, vars)),
+            Stmt::If {
+                cond,
+                then,
+                elifs,
+                els,
+                ..
+            } => {
+                self.reads_vars(*cond, vars)
+                    || self.stmts_read_vars(then, vars)
+                    || elifs
+                        .iter()
+                        .any(|(c, b)| self.reads_vars(*c, vars) || self.stmts_read_vars(b, vars))
+                    || els.as_ref().is_some_and(|b| self.stmts_read_vars(b, vars))
+            }
+            Stmt::While { cond, body, .. } => {
+                self.reads_vars(*cond, vars) || self.stmts_read_vars(body, vars)
+            }
+            Stmt::For {
+                player,
+                start,
+                stop,
+                step,
+                body,
+                ..
+            } => {
+                player.is_some_and(|p| self.reads_vars(p, vars))
+                    || [start, stop, step]
+                        .iter()
+                        .any(|&&x| self.reads_vars(x, vars))
+                    || self.stmts_read_vars(body, vars)
+            }
+        })
+    }
+
+    /// E0533 when a closure given to a `&mut self` method reads what the
+    /// method changes: it runs inside the method, after its changes, so it
+    /// would see the changed value, not the one the program text shows
+    /// (Rust refuses the borrow). Judged on what the body lowers to, so a
+    /// function it calls, a field path and `self` are all seen. Any field
+    /// of the struct counts, also one the method leaves alone.
+    fn check_receiver_unread(
+        &mut self,
+        info: &ClosureInfo,
+        result: overrust_workshop::ExprId,
+        since: &super::order::Mark,
+    ) {
+        if info.guard.is_empty() {
             return;
         }
-        let locals: Vec<u32> = bases
-            .iter()
-            .filter_map(|b| match b {
-                PlaceBase::Local(id) => Some(*id),
-                _ => None,
-            })
-            .collect();
-        let mut vars: Vec<overrust_syntax::Sym> = Vec::new();
-        for b in bases {
-            let (v, global) = match b {
-                PlaceBase::Global(v) => (*v, true),
-                PlaceBase::Player(_, v) => (*v, false),
-                PlaceBase::Local(_) => continue,
-            };
-            let plain = if global { &self.globals } else { &self.players };
-            vars.extend(plain.iter().filter(|g| g.idx == v).map(|g| g.name));
-            vars.extend(
-                self.struct_vars
-                    .iter()
-                    .filter(|s| s.global == global && s.leaves.contains(&v))
-                    .map(|s| s.name),
-            );
-        }
-        for &ci in closures.iter().flatten() {
-            let info = self.closures[ci as usize].clone();
-            if info.poisoned {
-                continue;
-            }
-            let mut hit: Option<overrust_syntax::Sym> = None;
-            self.expr_any(info.body, &mut |l, x| {
-                match &l.ast.expr(x).kind {
-                    ExprKind::Name(i) if !info.params.iter().any(|p| p.sym == i.sym) => {
-                        let b = l.binding_in(info.frame, i.sym);
-                        let same = match b {
-                            Some(Binding::Local(id)) => locals.contains(&id),
-                            Some(Binding::Agg(a)) => l.agg_locals(a).any(|id| locals.contains(&id)),
-                            Some(_) => false,
-                            None => vars.contains(&i.sym),
-                        };
-                        if same {
-                            hit = Some(i.sym);
-                        }
-                    }
-                    _ => {
-                        if let Some(fi) = l.callee_of(x) {
-                            for &v in &vars {
-                                if l.fn_reads_name(fi, v, &mut Vec::new()) {
-                                    hit = Some(v);
-                                }
-                            }
-                        }
-                    }
-                }
-                hit.is_some()
-            });
-            let Some(root) = hit else { continue };
-            let n = self.name(root).to_string();
+        let read = self.reads_vars(result, &info.guard)
+            || self.stmts_read_vars(self.stmts_since(since), &info.guard);
+        if read {
             self.err(
                 "E0533",
-                format!("this closure reads `{n}`, which the method it is given to changes"),
-                span,
+                "this closure reads what the `&mut self` method it is given to changes",
+                self.span_of(info.body),
             )
             .with_note("the closure runs inside the method, after its changes to `self`, so it would read the changed value (also through a function it calls)")
             .with_help("read the value into a `let` before the call and use that");
-            return;
         }
     }
 
-    /// Whether function `fi`, or one it calls, mentions the variable `sym`
-    /// (and does not declare a parameter of that name).
-    fn fn_reads_name(&self, fi: usize, sym: overrust_syntax::Sym, seen: &mut Vec<usize>) -> bool {
-        if seen.contains(&fi) {
-            return false;
-        }
-        seen.push(fi);
-        let f = self.fn_decl(fi);
-        if f.params.iter().any(|p| p.name.sym == sym) {
-            return false;
-        }
-        let mut found = false;
-        let calls = self.block_any(&f.body, &mut |l, x| {
-            if matches!(&l.ast.expr(x).kind, ExprKind::Name(i) if i.sym == sym) {
-                found = true;
-                return true;
-            }
-            false
-        });
-        if calls || found {
+    /// Counts a closure body lowered; false (after reporting once) when
+    /// one call has lowered over [`MAX_EXPANSIONS`].
+    pub(crate) fn count_expansion(&mut self, span: Span) -> bool {
+        self.closure_expansions += 1;
+        if self.closure_expansions <= MAX_EXPANSIONS {
             return true;
         }
-        let mut callees = Vec::new();
-        self.block_any(&f.body, &mut |l, x| {
-            if let Some(c) = l.callee_of(x) {
-                callees.push(c);
-            }
-            false
-        });
-        callees
-            .into_iter()
-            .any(|c| self.fn_reads_name(c, sym, seen))
+        if self.closure_expansions == MAX_EXPANSIONS + 1 {
+            self.err(
+                "E0534",
+                format!("one call expands over {MAX_EXPANSIONS} closure bodies"),
+                span,
+            )
+            .with_note("a closure's body is lowered again at every call of it, so closures that call closures multiply")
+            .with_help("call the closure fewer times, or give the outer function no closure");
+        }
+        false
     }
 }

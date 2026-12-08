@@ -1642,6 +1642,9 @@ impl<'a> Parser<'a> {
                             | Tok::AndAnd
                             | Tok::OrOr
                             | Tok::Dot
+                            | Tok::DotDot
+                            | Tok::DotDotEq
+                            | Tok::LBracket
                             | Tok::Question
                             | Tok::KwAs
                     ) {

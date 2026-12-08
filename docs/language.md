@@ -333,8 +333,10 @@ let big = count_where(scores, |s| s > limit);
   its body is an expression, and `push`, `remove`, `remove_at` or a
   `&mut self` method on a captured local is E0533. It may call functions
   that change globals. A closure given to a `&mut self` method
-  (`c.run(|x| x + c.n)`) may not read `c`: the method has changed it
-  before the closure runs (E0533); read the value into a `let` first.
+  (`c.run(|x| x + c.n)`) may not read anything of the struct it is called
+  on, by name, field path, `self`, or through a function it calls: the
+  method has changed it before the closure runs (E0533). Any field counts,
+  also one the method does not change. Read the value into a `let` first.
 * **Limits.** A closure's body is lowered again at each call of it, so
   closures that call closures multiply: one call that expands over 256
   closure bodies is E0534. A random argument is drawn once, where the

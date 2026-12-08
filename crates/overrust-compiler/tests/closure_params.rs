@@ -408,3 +408,79 @@ fn the_expansion_budget_is_per_closure_call() {
     );
     assert!(codes(&src).is_empty(), "{:?}", codes(&src));
 }
+
+const RUN2: &str = "struct C { n: Number }\n\
+    impl C {\n    fn run(&mut self, f: fn(Number) -> Number) -> Number { self.n += 1; f(0) }\n\
+    fn outer(&mut self) -> Number { self.run(|x| x + self.n) }\n}\n\
+    global g: C = C { n: 5 };\nplayer st: C = C { n: 5 };\nglobal out: Number = 0;\nglobal xs: [Number] = [1, 2];\n";
+
+/// The receiver is compared with everything the closure reads, whatever
+/// it stands on: `self` in an inlined method, a player variable's field
+/// path, a function the closure calls.
+#[test]
+fn a_closure_does_not_read_the_receiver_on_any_place() {
+    // `self` of a method of a global.
+    let d1 = format!("{RUN2}rule \"R\" {{ out = g.outer(); }}");
+    assert_eq!(codes(&d1), ["E0533"]);
+    // A player variable read as a field path.
+    let d2 = format!(
+        "{RUN2}rule \"R\" on each_player(all, all) {{ let p = event_player(); out = p.st.run(|x| x + p.st.n); }}"
+    );
+    assert_eq!(codes(&d2), ["E0533"]);
+    // A helper reading it through the event player.
+    let d3 = format!(
+        "{RUN2}fn peek(x: Number) -> Number {{ x + event_player().st.n }}\n\
+         rule \"R\" on each_player(all, all) {{ let p = event_player(); out = p.st.run(|x| peek(x)); }}"
+    );
+    assert_eq!(codes(&d3), ["E0533"]);
+    // A local struct, read through its name.
+    let local = "struct C { n: Number }\n\
+        impl C { fn run(&mut self, f: fn(Number) -> Number) -> Number { self.n += 1; f(0) } }\n\
+        global out: Number = 0;\nrule \"R\" { let c = C { n: 1 }; out = c.run(|x| x + c.n); }";
+    assert_eq!(codes(local), ["E0533"]);
+    // What does not read it is fine: a value passed in, another variable, a
+    // helper's own `let` named like the global, a lambda parameter named
+    // like it.
+    let fine = format!(
+        "{RUN2}fn own(x: Number) -> Number {{ let g = 3; x + g }}\n\
+         rule \"R\" {{ out = g.run(|x| x + out); out = g.run(|x| own(x)); \
+         out = g.run(|x| x + xs.filter(|g| g > 1).len()); }}"
+    );
+    assert!(codes(&fine).is_empty(), "{:?}", codes(&fine));
+    let arg = "struct C { n: Number }\n\
+        impl C { fn run(&mut self, f: fn(Number) -> Number) -> Number { self.n += 1; f(self.n) } }\n\
+        global out: Number = 0;\nrule \"R\" { let c = C { n: 1 }; out = c.run(|x| x * 2); }";
+    assert!(codes(arg).is_empty(), "{:?}", codes(arg));
+}
+
+/// `arr.filter(p)` in a closure-taking function counts against the cap
+/// as well.
+#[test]
+fn array_method_closures_count_against_the_cap() {
+    let terms = vec!["a.filter(p).len()"; 100].join(" + ");
+    let mut src = String::from("global a: [Number] = [1];\nglobal out: Number = 0;\n");
+    src.push_str(&format!(
+        "fn l0(p: fn(Number) -> Bool) -> Number {{ {terms} }}\n"
+    ));
+    src.push_str("fn l1(p: fn(Number) -> Bool) -> Number { l0(p) + l0(p) + l0(p) }\n");
+    src.push_str("rule \"R\" { out = l1(|v| v > 0); }");
+    assert_eq!(codes(&src), ["E0534"]);
+}
+
+/// Names in a refused closure are not reported as unused.
+#[test]
+fn a_refused_closure_leaves_no_unused_warning() {
+    let src = format!("{EACH}rule \"R\" {{ let acc: [Number] = []; each([1], |x| acc.push(x)); }}");
+    let (c, _) = compile_str("t.ovr", &src, Options::default());
+    assert!(
+        c.diags.list.iter().all(|d| d.code != "W0108"),
+        "{:?}",
+        c.diags.list
+    );
+}
+
+#[test]
+fn an_index_or_range_after_a_braced_body_is_e0109() {
+    assert_eq!(codes(&rule("out = apply(1, |x| { x }[0]);")), ["E0109"]);
+    assert_eq!(codes(&rule("out = apply(1, |x| { x } .. 3);")), ["E0109"]);
+}

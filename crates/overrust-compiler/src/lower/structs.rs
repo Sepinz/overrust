@@ -1818,7 +1818,7 @@ impl<'a> Lowerer<'a> {
                     );
                     return None;
                 }
-                if self.captured_write(recv, span) {
+                if self.captured_write(recv, args, span) {
                     return None;
                 }
                 let (_, places) = self.place_leaves(recv)?;

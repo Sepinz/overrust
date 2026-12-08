@@ -359,7 +359,7 @@ impl<'a> Lowerer<'a> {
         }
         // Array mutation methods (statements on a place).
         if stmt && matches!(m.as_str(), "push" | "remove" | "remove_at") {
-            if self.captured_write(recv, span) {
+            if self.captured_write(recv, args, span) {
                 return Some((self.b.null(), Type::VOID));
             }
             self.array_mutation(recv, &m, args, span);
@@ -1284,6 +1284,10 @@ impl<'a> Lowerer<'a> {
                                 .iter()
                                 .any(|pl| matches!(pl.base, super::stmt::PlaceBase::Local(_)))
                         {
+                            self.mark_read(e);
+                            for a in args {
+                                self.mark_read(a.value);
+                            }
                             self.err(
                                 "E0533",
                                 "a closure cannot change a variable it captures",
@@ -1320,7 +1324,14 @@ impl<'a> Lowerer<'a> {
             .as_ref()
             .map_or_else(Vec::new, |(_, p)| p.iter().map(|pl| pl.base).collect());
         let (mut vals, closure_args) = self.call_args(fi, recv_val, args);
-        self.closure_reads_receiver(&recv_bases, &closure_args, span);
+        if !recv_bases.is_empty() {
+            let guard = self.receiver_vars(&recv_bases);
+            for &ci in closure_args.iter().flatten() {
+                self.closures[ci as usize]
+                    .guard
+                    .extend(guard.iter().copied());
+            }
+        }
         let expr_fn = f.body.stmts.len() == 1
             && (matches!(
                 f.body.stmts[0].kind,

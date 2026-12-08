@@ -49,12 +49,22 @@ let big = count_where(scores, |s| s > limit);
 * **Capture.** Reads only. A closure reads the caller's locals and `self`
   where it is called. Its body is an expression, so it cannot assign, and
   `push`, `remove`, `remove_at` or a `&mut self` method on a captured local
-  is E0533, as is a closure that reads the receiver of the `&mut self`
-  method it is given to (a global is fine, as
-  is a function that changes its own locals). Writes are refused because
+  is E0533. Changing a global, or the locals of a function the closure
+  calls, is allowed. Writes are refused because
   the closure would change a variable of code that is no longer running
   its own statements, and "when" would depend on how often the function
   calls it.
+* **Self-reference.** A closure given to a `&mut self` method may not read
+  what the method changes (E0533): the method runs the closure after its
+  changes, so the closure would read the changed value. It is judged on
+  what the closure lowers to, so `self` in an inlined method, a player
+  variable's field path (`p.st.n`) and a function the closure calls are
+  all seen, whichever place the receiver stands on. Any field of the
+  receiver's struct counts, also one the method leaves alone (kept
+  conservative: `c.run(|x| x + c.other)` is refused). Read the value into
+  a `let` before the call.
+* **Cap.** One call may lower 256 closure bodies in all (E0534), counting
+  those of array methods (`arr.filter(p)`).
 * **Hygiene.** A caller `i` and a function `i` are different variables; a
   closure parameter may be named like a function local or parameter
   (`tests/behaviour/closure_params.ovr`).
