@@ -28,6 +28,8 @@ use overrust_workshop::{Expr, ExprId, Src, Stmt, VarIdx, VarScope};
 pub(crate) struct Mark {
     len: usize,
     pos: u32,
+    /// How many locals existed: those after are the statements' own.
+    locals: usize,
 }
 
 /// What a run of statements may change.
@@ -129,8 +131,8 @@ impl Effects {
 
     /// Only locals are written: nothing outside the statements can tell
     /// whether they ran.
-    fn local_only(&self) -> bool {
-        !self.world && !self.all && self.vars.iter().all(|(_, v)| v.0 >= VIRTUAL_BASE)
+    fn local_only(&self, first: u16) -> bool {
+        !self.world && !self.all && self.vars.iter().all(|(_, v)| v.0 >= first)
     }
 
     fn var(&self, scope: VarScope, v: VarIdx) -> bool {
@@ -146,6 +148,7 @@ impl Lowerer<'_> {
         Mark {
             len: self.blocks.last().map_or(0, Vec::len),
             pos: self.pos,
+            locals: self.locals.len(),
         }
     }
 
@@ -206,10 +209,13 @@ impl Lowerer<'_> {
         }
     }
 
-    /// True if running `stmts` changes nothing but locals of their own, so
-    /// that running them when Rust would not is unobservable.
-    pub(crate) fn local_only(&self, stmts: &[Stmt]) -> bool {
-        Effects::of(self.sp, &self.b, stmts).local_only()
+    /// True if running `stmts` changes nothing but locals created since
+    /// `m`, so that running them when Rust would not is unobservable. A
+    /// local that existed before (the caller's, written through `&mut self`
+    /// or a push) can be read later: its writes are effects.
+    pub(crate) fn local_only_since(&self, stmts: &[Stmt], m: &Mark) -> bool {
+        let first = VIRTUAL_BASE.saturating_add(u16::try_from(m.locals).unwrap_or(u16::MAX));
+        Effects::of(self.sp, &self.b, stmts).local_only(first)
     }
 
     /// Puts statements taken by [`Self::take_since`] back, unchanged.
@@ -243,7 +249,8 @@ impl Lowerer<'_> {
         // Statements that change only their own locals can all run, as
         // they did before this was ordered: the value is the same, and so
         // is the output for programs it does not concern.
-        let plain = branches.iter().all(|b| self.local_only(&b.1)) && self.local_only(&default.0);
+        let plain = branches.iter().all(|b| self.local_only_since(&b.1, &m))
+            && self.local_only_since(&default.0, &m);
         if plain {
             let (rest, last) = default;
             let mut vals = Vec::with_capacity(branches.len());
@@ -296,7 +303,7 @@ impl Lowerer<'_> {
         let (then_stmts, tl) = then;
         let (else_stmts, fl) = els;
         let ite = self.sp.if_then_else;
-        if self.local_only(&then_stmts) && self.local_only(&else_stmts) {
+        if self.local_only_since(&then_stmts, &m) && self.local_only_since(&else_stmts, &m) {
             self.restore(then_stmts);
             self.restore(else_stmts);
             return tl

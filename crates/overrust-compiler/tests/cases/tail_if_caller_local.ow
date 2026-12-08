@@ -1,0 +1,141 @@
+variables
+{
+	global:
+		0: c
+		1: out
+		2: _tmp0
+		3: _tmp1
+}
+
+rule("if value")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		If(Global.c == 1);
+			Global._tmp0 += 1;
+			Global._tmp1 = 3;
+		Else;
+			Global._tmp1 = 0;
+		End;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
+	}
+}
+
+rule("tail if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		If(Global.c == 1);
+			Global._tmp0 += 1;
+			Global._tmp1 = 3;
+		Else;
+			Global._tmp1 = 0;
+		End;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
+	}
+}
+
+rule("match value")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		If(Global.c == 1);
+			Global._tmp0 += 1;
+			Global._tmp1 = 3;
+		Else;
+			Global._tmp1 = 0;
+		End;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
+	}
+}
+
+rule("tail match")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		If(Global.c == 1);
+			Global._tmp0 += 1;
+			Global._tmp1 = 3;
+		Else;
+			Global._tmp1 = 0;
+		End;
+		Global.out = (Global._tmp1 * 100) + Global._tmp0;
+	}
+}
+
+rule("and")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		If(Global.c == 1);
+			Global._tmp0 += 1;
+			Global._tmp1 = True;
+		Else;
+			Global._tmp1 = False;
+		End;
+		Global.out = (Global._tmp1 ? 100 : 0) + Global._tmp0;
+	}
+}
+
+rule("tail and")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		If(Global.c == 1);
+			Global._tmp0 += 1;
+			Global._tmp1 = True;
+		Else;
+			Global._tmp1 = False;
+		End;
+		Global.out = (Global._tmp1 ? 100 : 0) + Global._tmp0;
+	}
+}
+
+rule("reads only")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.out = (Global.c == 1) ? 4 : 0;
+	}
+}

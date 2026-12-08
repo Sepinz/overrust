@@ -1,0 +1,76 @@
+// A branch that changes the caller's own value (a local struct, through
+// `&mut self`) runs only when the branch is taken, in every conditional
+// form. A branch that touches nothing of the caller's stays a `? :`.
+global c: Number = 0;
+global out: Number = 0;
+
+struct Counter {
+    n: Number,
+}
+
+impl Counter {
+    fn take(&mut self, add: Number) -> Number {
+        self.n += 1;
+        add
+    }
+
+    fn tail(&mut self) -> Number {
+        if c == 1 { self.take(3) } else { 0 }
+    }
+
+    fn pick(&mut self) -> Number {
+        match c {
+            1 => self.take(3),
+            _ => 0,
+        }
+    }
+
+    fn both(&mut self) -> Bool {
+        c == 1 && self.take(1) == 1
+    }
+
+    fn pure_tail(&mut self) -> Number {
+        if c == 1 { self.n } else { 0 }
+    }
+}
+
+rule "if value" {
+    let mut ctr = Counter { n: 0 };
+    let v = if c == 1 { ctr.take(3) } else { 0 };
+    out = v * 100 + ctr.n;
+}
+
+rule "tail if" {
+    let mut ctr = Counter { n: 0 };
+    let v = ctr.tail();
+    out = v * 100 + ctr.n;
+}
+
+rule "match value" {
+    let mut ctr = Counter { n: 0 };
+    let v = match c { 1 => ctr.take(3), _ => 0 };
+    out = v * 100 + ctr.n;
+}
+
+rule "tail match" {
+    let mut ctr = Counter { n: 0 };
+    let v = ctr.pick();
+    out = v * 100 + ctr.n;
+}
+
+rule "and" {
+    let mut ctr = Counter { n: 0 };
+    let b = c == 1 && ctr.take(1) == 1;
+    out = (if b { 100 } else { 0 }) + ctr.n;
+}
+
+rule "tail and" {
+    let mut ctr = Counter { n: 0 };
+    let b = ctr.both();
+    out = (if b { 100 } else { 0 }) + ctr.n;
+}
+
+rule "reads only" {
+    let mut ctr = Counter { n: 4 };
+    out = ctr.pure_tail();
+}

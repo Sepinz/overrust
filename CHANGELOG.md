@@ -86,18 +86,23 @@ version may change the language.
 
 ### Fixed
 
-* A function that ended with an `if` (or an `if` whose branch is a
-  struct) ran the statements of the branch that was not taken. The
-  branches were lowered one after the other, their statements all before
-  a `? :`, so `fn g() -> Number { if c == 1 { f() } else { 0 } }`, where
-  `f` changes a variable, changed it whether or not `c == 1`. The same
-  `if` written in a rule (`let x = if c == 1 { f() } else { 0 };`) was
-  right. A tail `if` now computes its value in an `If` / `Else` whose
-  branches hold their own statements when a branch has any; one without
-  statements in its branches compiles as before. Affects 1.0.0-rc.1 and
-  1.0.0-rc.2, which have the same code. A struct-valued `if`
-  (`let p = if c { P { x: f(), .. } } else { .. }`) had the same fault
-  and is fixed with it. A tail `match`, `&&` and `||` were not affected.
+* A branch of a conditional value ran when it was not taken, in two
+  ways, both fixed. (1) A function that ended with an `if` (or an `if`
+  whose branches are structs) lowered both branches' statements before a
+  `? :`, so `fn g() -> Number { if c == 1 { f() } else { 0 } }`, where
+  `f` changes a variable, changed it whether or not `c == 1`; the same
+  `if` in a rule (`let x = if c == 1 { f() } else { 0 };`) was right,
+  except for a struct-valued one, which had the fault too. (2) Every
+  conditional value (`if`, tail `if`, `match`, `if let`, `&&`, `||`) kept
+  a branch that changed only locals as plain statements, and counted the
+  caller's own local, changed through `&mut self` (`let mut ctr = ..;
+  ctr.take()`), as such: with `c == 0` it still ran `ctr.n += 1`. A branch
+  now stays on the compact `? :` only if it writes nothing but locals it
+  made itself; otherwise an `If` / `Else` with a temporary runs it only
+  when taken. Programs whose branches have no such statements compile to
+  the same output (113 programs compared). Affects 1.0.0-rc.1 and
+  1.0.0-rc.2, which have the same code; (1) in a tail `if`, (2) in all the
+  forms listed.
   ([details](docs/qualification/phase2-tail-if.md))
 * Workshop text in another language reads back whole: ru-RU and es-ES
   copies are no longer read as English (their keywords are the English

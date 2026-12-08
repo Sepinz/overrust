@@ -48,21 +48,52 @@ condition; a `bool` tail `if`; a method (`impl` fn) tail; a
 `#[subroutine]` tail `if`; a struct-returning tail `if` and chain; a
 struct-valued `if` expression.
 
-Not affected (correct before): a tail `match` (number, `Option<Player>`,
-enum; also a `#[subroutine]` one), `&&` and `||` in a tail, `let x = if
-c { f() } else { 0 }` and `if let` / `match` used as a value (they go
-through `branch_value`).
+Not affected by the first fault (they already took each branch's
+statements apart): a tail `match`, `&&` and `||`, `let x = if ..`, `if
+let` and `match` used as a value. They were wrong by the second fault
+below when a branch changed the caller's own local.
 
 Not expressible: a tail `if` whose branch is `{ stmt; expr }` (E0462
 before and after: a branch of a value `if` is one expression), and a tail
-`if let` (also E0462; `let v = if let ..; v` works and was correct).
+`if let` (also E0462; `let v = if let ..; v` works).
+
+## Second fault (review round 1, HIGH): the caller's local
+
+`branch_value` (and `&&` / `||`, and the struct form) kept a branch's
+statements, unconditionally, when `Effects::local_only` said they wrote
+only locals. It counted every local as the branch's own, so a branch that
+wrote the caller's `let mut ctr` through `&mut self` took that path:
+
+```
+rule "a" { let mut ctr = Counter { n: 0 };
+           let v = if c == 1 { ctr.take(3) } else { 0 };
+           out = v * 100 + ctr.n; }
+```
+compiled (2e4b799, rc.2) to `ctr_n = 0; ctr_n += 1; out = ((c == 1) ? 3 : 0)
+* 100 + ctr_n`: with `c == 0` it gave 1, Rust gives 0. Now a `Mark`
+records how many locals existed, and a branch is plain only if every
+variable it writes was made after the mark. Wrong before, right now (the
+"caller local" checks in `tests/behaviour/tail_if.ovr`, each failing on
+2e4b799 and on the first commit of this branch): `let x = if`, a tail
+`if` in a method, `match` as a value, a tail `match`, `&&`, a tail `&&`,
+`||` (right side skipped), `if let` as a value, a nested call, and an
+array push through `&mut self` (a struct field). The caller-local forms
+are in the golden `tests/cases/tail_if_caller_local.ovr`.
 
 ## Tests
 
-* `tests/behaviour/tail_if.ovr`: 53 checks counting the side effects of
-  the taken and the untaken branch for every shape above, run in every
-  optimisation mode by `simulate::behaviour_checks_pass_in_every_mode`.
-  On `phase2/main` it fails (21 checks in each mode).
+* `tests/behaviour/tail_if.ovr`: 90 checks counting the side effects of
+  the taken and the untaken branch for every shape above, and for random
+  drawn once on the taken path, a wait, player variables, a subroutine
+  call in a tail branch (accepted; the expression forms refuse it with
+  E0466, left as it is), a tail `if` in a player rule, in a struct and an
+  array literal, and operand order (`x + t()` reads x before, `t() + x`
+  after), run in every optimisation mode by
+  `simulate::behaviour_checks_pass_in_every_mode`. It fails on
+  `phase2/main`.
+* `tests/cases/tail_if_effects.err.ovr`: E0460 for an effectful tail `if`
+  in a `while` or `when` condition, and an error (not a panic) when the
+  two branches of a struct `if` are different structs.
 * `tests/cases/tail_if_effects.ovr` / `.ow`: golden output; the pure
   functions (`pure_if`, `pure_match`, `pure_struct`) stay `? :`.
 * `tests/eval_order.rs`: the generator has new functions, a tail `if`
@@ -78,9 +109,9 @@ before and after: a branch of a value `if` is one expression), and a tail
 
 All 113 `.ovr` programs of the repository on `2e4b799` (examples, std,
 std tests, bench, verify, `tests/cases`, `tests/behaviour`, debug
-sessions) were compiled with the compiler of `2e4b799` and with this
-branch, default and `--no-opt`, output and diagnostics compared: **none
-changed**. The only differences are the two new files. No program in the
+sessions) were compiled with `overrust-p2main-2e4b799-s1.exe` and with
+this branch, default and `--no-opt`, output and diagnostics compared:
+**none changed**. The only differences are the new test files. No program in the
 repository had a tail `if` whose branches have statements, so no
 published example, std function or benchmark was affected.
 

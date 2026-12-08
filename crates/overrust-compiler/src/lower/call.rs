@@ -1723,9 +1723,15 @@ impl<'a> Lowerer<'a> {
             None => unreachable!("value ifs have an else"),
         };
         let else_stmts = self.take_since(&m);
-        let (Val::A(t, al), Val::A(_, bl)) = (a, b) else {
+        let (Val::A(t, al), Val::A(ft, bl)) = (a, b) else {
             return Val::S(self.b.null(), Type::ERROR);
         };
+        if !t.accepts(ft) || al.len() != bl.len() {
+            // The branches are different structs: an error, not a zip of
+            // leaves that do not match.
+            self.check_assign(t, ft, s.span);
+            return Val::S(self.b.null(), Type::ERROR);
+        }
         Val::A(
             t,
             self.branch_leaves(m, c, (then_stmts, al), (else_stmts, bl)),
