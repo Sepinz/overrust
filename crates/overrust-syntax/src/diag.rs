@@ -16,6 +16,29 @@ pub struct Label {
     pub message: String,
 }
 
+/// One replacement of source text: the bytes of `span` become `text` (an
+/// insertion has an empty span).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Edit {
+    pub span: Span,
+    pub text: String,
+}
+
+/// A change that removes a diagnostic's cause, as edits of the source.
+///
+/// It is data, not part of the rendered message: the command line's `--fix`
+/// and the editor's quick fixes apply it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fix {
+    /// What the fix does, as a quick fix is titled.
+    pub title: String,
+    pub edits: Vec<Edit>,
+    /// Whether the fix is the only sensible reading of the problem. A
+    /// guess (the nearest known name for a misspelt one) is offered by the
+    /// editor but applied by `--fix` only on request.
+    pub certain: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct Diagnostic {
     pub severity: Severity,
@@ -31,6 +54,9 @@ pub struct Diagnostic {
     /// How sure a static-analysis finding is (`proven`, `possible`,
     /// `heuristic`); `None` for every other diagnostic.
     pub confidence: Option<&'static str>,
+    /// Ways to fix it, as edits; empty for most diagnostics. Never
+    /// rendered.
+    pub fixes: Vec<Fix>,
 }
 
 impl Diagnostic {
@@ -45,6 +71,7 @@ impl Diagnostic {
             notes: Vec::new(),
             help: Vec::new(),
             confidence: None,
+            fixes: Vec::new(),
         }
     }
     pub fn error(code: &'static str, msg: impl Into<String>, span: Span) -> Self {
@@ -75,6 +102,37 @@ impl Diagnostic {
     pub fn with_confidence(mut self, c: &'static str) -> Self {
         self.confidence = Some(c);
         self
+    }
+    /// Adds a fix that replaces the bytes of `span` with `text`.
+    pub fn with_fix(
+        mut self,
+        title: impl Into<String>,
+        span: Span,
+        text: impl Into<String>,
+        certain: bool,
+    ) -> Self {
+        self.fixes.push(Fix {
+            title: title.into(),
+            edits: vec![Edit {
+                span,
+                text: text.into(),
+            }],
+            certain,
+        });
+        self
+    }
+    /// Adds the "did you mean `s`?" help line, and the fix that replaces
+    /// the primary span (which must be the misspelt name) with `s`.
+    pub fn did_you_mean(&mut self, s: &str) {
+        self.help.push(format!("did you mean `{s}`?"));
+        self.fixes.push(Fix {
+            title: format!("Change to `{s}`"),
+            edits: vec![Edit {
+                span: self.span,
+                text: s.to_string(),
+            }],
+            certain: false,
+        });
     }
 }
 

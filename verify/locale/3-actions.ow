@@ -394,7 +394,7 @@ rule("a:modify_global_var")
 
 	actions
 	{
-		Modify Global Variable(p0, Add, Global.p2);
+		Modify Global Variable(p0, Append To Array, Global.p2);
 	}
 }
 
@@ -407,7 +407,7 @@ rule("a:modify_global_var_at_index")
 
 	actions
 	{
-		Modify Global Variable At Index(p0, Global.p1, Add, Global.p3);
+		Modify Global Variable At Index(p0, Global.p1, Append To Array, Global.p3);
 	}
 }
 
@@ -485,7 +485,7 @@ rule("a:modify_player_var")
 
 	actions
 	{
-		Modify Player Variable(Global.p0, p1, Add, Global.p3);
+		Modify Player Variable(Global.p0, p1, Append To Array, Global.p3);
 	}
 }
 
@@ -498,7 +498,7 @@ rule("a:modify_player_var_at_index")
 
 	actions
 	{
-		Modify Player Variable At Index(Global.p0, p1, Global.p2, Add, Global.p4);
+		Modify Player Variable At Index(Global.p0, p1, Global.p2, Append To Array, Global.p4);
 	}
 }
 

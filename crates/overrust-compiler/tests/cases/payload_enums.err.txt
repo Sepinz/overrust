@@ -1,0 +1,248 @@
+error[E0497]: enum `List` contains itself
+ --> payload_enums.err.ovr:9:6
+  |
+9 | enum List {
+  |      ^^^^
+  |
+  = note: an enum with payloads is stored as a tag and the fields of its variants, so no variant can hold a value of the enum itself
+  = help: store an index into an array instead
+
+error[E0334]: struct `Holder` contains itself
+  --> payload_enums.err.ovr:14:8
+   |
+14 | struct Holder {
+   |        ^^^^^^
+   |
+   = note: a struct is stored as its fields, so it cannot hold a value of its own type
+   = help: store an index into an array instead
+
+error[E0335]: a field of a variant cannot be an array of structs
+  --> payload_enums.err.ovr:29:10
+   |
+29 |     Many([Zone]),
+   |          ^^^^^^
+   |
+   = help: declare the array as a `global` or `player` variable
+
+error[E0498]: enums with payloads can only be compared with a variant that carries nothing
+  --> payload_enums.err.ovr:37:8
+   |
+37 |     if state == other { n = 1; }
+   |        ^^^^^^^^^^^^^^
+   |
+   = note: `==` tests the tag; two values with the same tag can carry different fields
+   = help: test the variant (`x == State::Idle`), or `match` on the value
+
+error[E0498]: enums with payloads can only be compared with a variant that carries nothing
+  --> payload_enums.err.ovr:38:8
+   |
+38 |     if state != State::Cooldown(3) { n = 2; }
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `==` tests the tag; two values with the same tag can carry different fields
+   = help: test the variant (`x == State::Idle`), or `match` on the value
+
+error[E0313]: mismatched types: expected `State`, found `Number`
+  --> payload_enums.err.ovr:39:17
+   |
+39 |     if state == 3 { n = 3; }
+   |                 ^
+
+error[E0499]: `State::Cooldown` has fields
+  --> payload_enums.err.ovr:43:13
+   |
+43 |     state = State::Cooldown;
+   |             ^^^^^^^^^^^^^^^
+   |
+   = help: write `State::Cooldown(..)` with its fields
+
+error[E0499]: `State::Idle` takes no fields
+  --> payload_enums.err.ovr:44:13
+   |
+44 |     state = State::Idle(3);
+   |             ^^^^^^^^^^^^^^
+
+error[E0499]: `State::Cooldown` takes 1 field(s), found 2
+  --> payload_enums.err.ovr:45:13
+   |
+45 |     state = State::Cooldown(1, 2);
+   |             ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0499]: `State::Chasing` has named fields: write `State::Chasing { .. }`
+  --> payload_enums.err.ovr:46:13
+   |
+46 |     state = State::Chasing(event_player());
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0499]: `State::Cooldown` has unnamed fields: write `State::Cooldown(..)`
+  --> payload_enums.err.ovr:47:13
+   |
+47 |     state = State::Cooldown { t: 1 };
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0420]: no field `extra` on variant `State::Chasing`
+  --> payload_enums.err.ovr:48:54
+   |
+48 |     state = State::Chasing { target: event_player(), extra: 1 };
+   |                                                      ^^^^^
+
+error[E0331]: missing field(s) `target` in `State::Chasing`
+  --> payload_enums.err.ovr:49:13
+   |
+49 |     state = State::Chasing { };
+   |             ^^^^^^^^^^^^^^^^^^
+
+error[E0412]: no variant `Sleeping` in enum `State`
+  --> payload_enums.err.ovr:50:20
+   |
+50 |     state = State::Sleeping;
+   |                    ^^^^^^^^
+
+error[E0499]: `State::Chasing` has fields
+  --> payload_enums.err.ovr:56:9
+   |
+56 |         State::Chasing => n = 2,
+   |         ^^^^^^^^^^^^^^
+   |
+   = help: write `State::Chasing { .. }` to match it whatever it holds
+
+error[E0499]: `State::Cooldown` has 1 field(s), the pattern names 2
+  --> payload_enums.err.ovr:57:9
+   |
+57 |         State::Cooldown(a, b) => n = 3,
+   |         ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0420]: no field `extra` on variant `State::Chasing`
+  --> payload_enums.err.ovr:60:34
+   |
+60 |         State::Chasing { target, extra } => n = 4,
+   |                                  ^^^^^
+
+error[E0499]: a field of a variant pattern is bound to a name or `_`
+  --> payload_enums.err.ovr:61:25
+   |
+61 |         State::Cooldown(1) => n = 5,
+   |                         ^
+   |
+   = help: compare it inside the arm: `State::Cooldown(t) => if t > 3 { .. }`
+
+error[E0499]: patterns joined by `|` cannot bind fields
+  --> payload_enums.err.ovr:62:9
+   |
+62 |         State::Idle | State::Cooldown(t) => n = 6,
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: write one arm for each variant, or leave the fields out: `State::A(_) | State::B(_)`
+
+error[E0499]: the pattern leaves out fields of `State::Chasing`
+  --> payload_enums.err.ovr:63:9
+   |
+63 |         State::Chasing { } => n = 7,
+   |         ^^^^^^^^^^^^^^^^^^
+   |
+   = help: name every field, or end the pattern with `..`
+
+error[E0483]: pattern of type `Phase` cannot match `State`
+  --> payload_enums.err.ovr:64:9
+   |
+64 |         Phase::Idle => n = 8,
+   |         ^^^^^^^^^^^
+
+error[E0499]: `State::Chasing` has named fields: write `State::Chasing { .. }`
+  --> payload_enums.err.ovr:67:12
+   |
+67 |     if let State::Chasing(x) = state { n = 10; }
+   |            ^^^^^^^^^^^^^^^^^
+
+warning[W0108]: unused variable `x`
+  --> payload_enums.err.ovr:67:27
+   |
+67 |     if let State::Chasing(x) = state { n = 10; }
+   |                           ^
+   |
+   = help: it is never read; remove it, or name it `_x` if that is deliberate
+
+error[E0489]: a `match` used as a value needs a `_` arm
+  --> payload_enums.err.ovr:68:9
+   |
+68 |     n = match state { State::Idle => 1, State::Cooldown(t) => t };
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: add an arm for `State::Chasing`, or `_ => value` as the last arm
+
+error[E0420]: no field `target` on type `State`
+  --> payload_enums.err.ovr:72:15
+   |
+72 |     n = state.target;
+   |               ^^^^^^
+   |
+   = help: the fields of an enum's variants are read with `match` or `if let`
+
+error[E0420]: no field `tag` on type `State`
+  --> payload_enums.err.ovr:73:15
+   |
+73 |     n = state.tag;
+   |               ^^^
+   |
+   = help: the fields of an enum's variants are read with `match` or `if let`
+
+error[E0335]: a `match` cannot produce a struct value yet
+  --> payload_enums.err.ovr:74:13
+   |
+74 |     let s = match state { State::Idle => State::Idle, _ => state };
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: use `if` / `else`, or a `match` statement that assigns a variable
+
+warning[W0108]: unused variable `s`
+  --> payload_enums.err.ovr:74:9
+   |
+74 |     let s = match state { State::Idle => State::Idle, _ => state };
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_s` if that is deliberate
+
+error[E0333]: a `State` cannot be used as a single value here
+  --> payload_enums.err.ovr:78:30
+   |
+78 |     match s { State::Idle => State::Cooldown(1), _ => s }
+   |                              ^^^^^^^^^^^^^^^^^^
+   |
+   = note: a struct is stored as its fields; the Workshop has no value holding them all
+   = help: use one of its fields, or pass it to a function or variable of its type
+
+warning[W0103]: expression statement has no effect
+  --> payload_enums.err.ovr:78:30
+   |
+78 |     match s { State::Idle => State::Cooldown(1), _ => s }
+   |                              ^^^^^^^^^^^^^^^^^^
+
+error[E0333]: a `State` cannot be used as a single value here
+  --> payload_enums.err.ovr:78:55
+   |
+78 |     match s { State::Idle => State::Cooldown(1), _ => s }
+   |                                                       ^
+   |
+   = note: a struct is stored as its fields; the Workshop has no value holding them all
+   = help: use one of its fields, or pass it to a function or variable of its type
+
+warning[W0103]: expression statement has no effect
+  --> payload_enums.err.ovr:78:55
+   |
+78 |     match s { State::Idle => State::Cooldown(1), _ => s }
+   |                                                       ^
+
+error[E0462]: `next` must end with a value of type `State`
+  --> payload_enums.err.ovr:78:5
+   |
+78 |     match s { State::Idle => State::Cooldown(1), _ => s }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: a function returning a struct cannot end with a `match` yet: end it with `if .. else if .. else` instead
+
+error[E0313]: mismatched types: expected `State`, found `()`
+  --> payload_enums.err.ovr:82:13
+   |
+82 |     state = next(state);
+   |             ^^^^^^^^^^^
+

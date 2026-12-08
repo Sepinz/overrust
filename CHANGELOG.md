@@ -9,6 +9,25 @@ version may change the language.
 
 ### Added
 
+* Enums with payloads: `enum State { Idle, Chasing { target: Player },
+  Cooldown(Number) }`, so a state machine carries its data. A value is
+  built with `State::Cooldown(5)` or `State::Chasing { target: p }`,
+  taken apart by `match` and `if let` with bindings
+  (`State::Chasing { target } => ..`, `State::Cooldown(t) => ..`, `..`
+  and `_` for fields not wanted), and compared with `==` against a
+  variant that carries nothing. It is stored like a struct, as a tag and
+  slots the variants' fields share, so it can be a global, a player
+  variable, a local, a field, a parameter or result and an array element.
+  Refused with their own codes: a variant holding the enum itself
+  (E0497), `==` of two values (E0498), a variant written without its
+  fields or a pattern of the wrong shape (E0499). Programs without
+  payloads compile as before.
+  ([qualification](docs/qualification/phase2-B3-part2.md))
+
+* W0111: a `match` statement that names some cases of an enum, a `Bool`
+  or an option and has no `_` arm warns, listing the cases left out.
+  (A `match` used as a value is E0489 already.)
+
 * Language tables for the 14 Workshop text languages besides English,
   taken from the game (`catalog/locales/<lang>.tsv`, for
   `--workshop-language`), with every statistic Player Hero Stat takes.
@@ -74,8 +93,58 @@ version may change the language.
   `global pool: HealthPoolId;` and compare with `null`.
   ([details](docs/qualification/phase2-B1.md))
 
+* Language server, robustness and speed: analysis and the compile for
+  diagnostics are cached until a file they read changes, so a request
+  after an edit analyses its program once and an unchanged program is
+  never analysed again; diagnostics wait for the typing to pause; a
+  request for the whole document (semantic tokens, hints, folding, lenses,
+  outline) that an edit has made stale is answered ContentModified, and
+  `$/cancelRequest` is honoured for a request not yet started. A panic in
+  one request or compile is logged to the client and fails that request;
+  the server goes on.
+  ([qualification](docs/qualification/phase2-E1-E2.md))
+
+* Language server features: semantic tokens, workspace symbols, inlay
+  hints for the type of a `let` and for parameter names at calls, folding
+  ranges, call hierarchy (incoming and outgoing), and a "Run test" lens on
+  each `#[test]` function (the VS Code extension runs `overrust test` for
+  it; Test Explorer is not wired up).
+  ([qualification](docs/qualification/phase2-E1-E2.md))
+
+* Fixes on diagnostics: a diagnostic can carry edits that remove its
+  cause (never shown in its text). The editor offers them as quick fixes,
+  and `overrust check --fix` (or `compile --fix`) writes them back.
+  Certain: `=` in a condition, and a missing `;` before a line, a
+  statement keyword, `}` or the end (E0100). Guesses, applied only by
+  `--fix-guesses`: the nearest name for E0301, E0320, E0410, E0420 and
+  E0443, and a `;` between two operands (`let a = 1 2;`). Files are
+  replaced atomically, all or none.
+  ([diagnostics](docs/diagnostics.md#fixes))
+
 ### Fixed
 
+* A branch of a conditional value ran when it was not taken, in two
+  ways, both fixed. (1) A function that ended with an `if` (or an `if`
+  whose branches are structs) lowered both branches' statements before a
+  `? :`, so `fn g() -> Number { if c == 1 { f() } else { 0 } }`, where
+  `f` changes a variable, changed it whether or not `c == 1`; the same
+  `if` in a rule (`let x = if c == 1 { f() } else { 0 };`) was right,
+  except for a struct-valued one, which had the fault too. (2) Every
+  conditional value (`if`, tail `if`, `match`, `if let`, `&&`, `||`) kept
+  a branch that changed only locals as plain statements, and counted the
+  caller's own local, changed through `&mut self` (`let mut ctr = ..;
+  ctr.take()`), as such: with `c == 0` it still ran `ctr.n += 1`. A branch
+  now stays on the compact `? :` only if it writes nothing but locals it
+  made itself; otherwise an `If` / `Else` with a temporary runs it only
+  when taken. Programs whose branches have no such statements compile to
+  the same output (113 programs compared).
+  1.0.0-rc.1 and 1.0.0-rc.2 have the same code and are affected in: `if`
+  as a value and as a function's tail, `else if` chains, `match` as a
+  value, `&&` and `||`, and a struct-valued `if` (and a function
+  returning one). Only phase2 has, and so only phase2 fixes: `if let` as
+  a value, a function ending with a `match`, and the `Option<Player>`
+  matches.
+  ([details](docs/qualification/phase2-tail-if.md))
 * Workshop text in another language reads back whole: ru-RU and es-ES
   copies are no longer read as English (their keywords are the English
   ones), tr-TR `Kahraman` is read as Hero or Hero Of by its argument,
@@ -225,6 +294,11 @@ version may change the language.
   4 ticks, which is not the pattern the pass rewrites. It will be
   promoted only on significant measurements of that exact pattern.
   ([details](docs/optimisation.md#no-churn-o7))
+
+* The release build unwinds on a panic (`panic = "unwind"`) where it
+  aborted, so the language server can fail one request instead of ending.
+  The compiler's output is unchanged; the playground's build keeps
+  `abort`.
 
 ## [1.0.0-rc.2] - 2026-12-03
 

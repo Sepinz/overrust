@@ -139,6 +139,9 @@ pub enum ExprKind {
         /// `if let Some(bind) = cond`: `cond` is an `Option`, and `then`
         /// is the value with what it holds bound to `bind`.
         bind: Option<Ident>,
+        /// `if let State::Chasing { target } = cond`: an enum pattern,
+        /// when `bind` is `None`.
+        pat: Option<ExprId>,
     },
     /// `match x { a | b => v, _ => w }` used as a value.
     Match {
@@ -173,9 +176,14 @@ pub enum ExprKind {
     /// `Name { field: value, other, ..base }`: a struct value.
     Struct {
         name: Ident,
+        /// `State::Chasing { .. }`: `name` is the variant and this the
+        /// enum it belongs to.
+        owner: Option<Ident>,
         fields: Vec<FieldInit>,
         /// `..base`: the fields not written are taken from `base`.
         base: Option<ExprId>,
+        /// `{ a, .. }`: a pattern that leaves the other fields out.
+        rest: bool,
     },
     Error,
 }
@@ -260,6 +268,9 @@ pub enum StmtKind {
         /// `if let Some(bind) = cond`: `cond` is an `Option`, and `then`
         /// runs with its value bound to `bind` when it holds one.
         bind: Option<Ident>,
+        /// An enum pattern (`if let State::Chasing { target } = cond`)
+        /// instead of `Some(bind)`.
+        pat: Option<ExprId>,
     },
     /// `let Some(name) = init else { els };`: `els` must not finish.
     LetElse {
@@ -386,6 +397,29 @@ pub struct RuleDecl {
 pub struct EnumVariant {
     pub name: Ident,
     pub value: Option<ExprId>,
+    pub fields: VariantFields,
+}
+
+/// What a variant of an enum carries.
+#[derive(Clone, Debug)]
+pub enum VariantFields {
+    /// `Idle`
+    Unit,
+    /// `Cooldown(Number)`
+    Tuple(Vec<Type>),
+    /// `Chasing { target: Player }`
+    Named(Vec<StructField>),
+}
+
+impl EnumVariant {
+    /// Whether the variant carries any field.
+    pub fn has_fields(&self) -> bool {
+        match &self.fields {
+            VariantFields::Unit => false,
+            VariantFields::Tuple(t) => !t.is_empty(),
+            VariantFields::Named(f) => !f.is_empty(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]

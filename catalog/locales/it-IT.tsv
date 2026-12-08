@@ -1,4 +1,5 @@
 # aligned from statistic-2026-12-08/observed/it-IT.txt: key	text
+# a:modify_global_var, a:modify_global_var_at_index, a:modify_player_var, a:modify_player_var_at_index: aligned from locale-settings-2026-12-08/observed/it-IT.txt
 k:settings	impostazioni
 k:variables	variabili
 k:global	globale
@@ -44,14 +45,14 @@ a:start_rule	Start Rule
 a:set_global_var	infix: Globale.p0 = Globale.p1
 a:set_global_var_at_index	infix: Globale.p0[Globale.p1] = Globale.p2
 a:modify_global_var	Modify Global Variable
-a:modify_global_var_at_index	infix: Globale.p0[Globale.p1] += Globale.p3
+a:modify_global_var_at_index	Modify Global Variable At Index
 a:chase_global_var_at_rate	Chase Global Variable At Rate
 a:chase_global_var_over_time	Chase Global Variable Over Time
 a:stop_chasing_global_var	Stop Chasing Global Variable
 a:set_player_var	infix: Globale.p0.p1 = Globale.p2
 a:set_player_var_at_index	infix: Globale.p0.p1[Globale.p2] = Globale.p3
-a:modify_player_var	infix: Globale.p0.p1 += Globale.p3
-a:modify_player_var_at_index	infix: Globale.p0.p1[Globale.p2] += Globale.p4
+a:modify_player_var	Modify Player Variable
+a:modify_player_var_at_index	Modify Player Variable At Index
 a:chase_player_var_at_rate	Chase Player Variable At Rate
 a:chase_player_var_over_time	Chase Player Variable Over Time
 a:stop_chasing_player_var	Stop Chasing Player Variable

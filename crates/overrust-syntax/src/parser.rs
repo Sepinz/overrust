@@ -179,14 +179,44 @@ impl<'a> Parser<'a> {
         } else {
             self.span()
         };
-        self.error(
-            Diagnostic::error(
-                "E0100",
-                format!("expected {}, found {}", k.describe(), found.describe()),
-                sp,
-            )
-            .with_label(format!("expected {}", k.describe())),
-        );
+        let mut d = Diagnostic::error(
+            "E0100",
+            format!("expected {}, found {}", k.describe(), found.describe()),
+            sp,
+        )
+        .with_label(format!("expected {}", k.describe()));
+        if k == Tok::Semi {
+            // Certain only when what follows plainly begins something new: a
+            // statement keyword, `}` or the end, or on a line of its own a
+            // name or a literal. `let a = 1 2;` is missing an operator as
+            // likely as a `;`, and a line that starts with `else`, `,` or
+            // `=>` continues the statement before it.
+            let next = self.span();
+            let new_line = self
+                .src
+                .get((sp.hi - self.base) as usize..(next.lo - self.base) as usize)
+                .is_some_and(|gap| gap.contains(['\n', '\r']));
+            let starts = matches!(
+                found,
+                Tok::Eof
+                    | Tok::RBrace
+                    | Tok::KwLet
+                    | Tok::KwIf
+                    | Tok::KwWhile
+                    | Tok::KwFor
+                    | Tok::KwLoop
+                    | Tok::KwBreak
+                    | Tok::KwContinue
+                    | Tok::KwReturn
+                    | Tok::KwMatch
+            );
+            let operand = matches!(
+                found,
+                Tok::Ident | Tok::Num | Tok::Str | Tok::KwTrue | Tok::KwFalse | Tok::KwNull
+            );
+            d = d.with_fix("Add `;`", sp, ";", starts || (new_line && operand));
+        }
+        self.error(d);
         false
     }
 
@@ -534,18 +564,62 @@ impl<'a> Parser<'a> {
         let mut variants = Vec::new();
         while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
             let vname = self.ident()?;
+            let fields = self.parse_variant_fields()?;
             let value = if self.eat(Tok::Eq) {
                 Some(self.parse_expr())
             } else {
                 None
             };
-            variants.push(EnumVariant { name: vname, value });
+            variants.push(EnumVariant {
+                name: vname,
+                value,
+                fields,
+            });
             if !self.eat(Tok::Comma) {
                 break;
             }
         }
         self.expect(Tok::RBrace);
         Some(ItemKind::Enum { name, variants })
+    }
+
+    /// What follows a variant's name: `(Type, ..)`, `{ name: Type, .. }`
+    /// or nothing.
+    fn parse_variant_fields(&mut self) -> Option<VariantFields> {
+        match self.peek() {
+            Tok::LParen => {
+                self.bump();
+                let mut tys = Vec::new();
+                while !matches!(self.peek(), Tok::RParen | Tok::Eof) {
+                    tys.push(self.parse_type()?);
+                    if !self.eat(Tok::Comma) {
+                        break;
+                    }
+                }
+                self.expect(Tok::RParen);
+                Some(VariantFields::Tuple(tys))
+            }
+            Tok::LBrace => {
+                self.bump();
+                let mut fields = Vec::new();
+                while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
+                    let fname = self.ident()?;
+                    self.expect(Tok::Colon);
+                    let ty = self.parse_type()?;
+                    fields.push(StructField {
+                        name: fname,
+                        ty,
+                        doc: None,
+                    });
+                    if !self.eat(Tok::Comma) {
+                        break;
+                    }
+                }
+                self.expect(Tok::RBrace);
+                Some(VariantFields::Named(fields))
+            }
+            _ => Some(VariantFields::Unit),
+        }
     }
 
     /// `struct Name { field: Type, ... }`; the keyword is eaten.
@@ -1055,13 +1129,10 @@ impl<'a> Parser<'a> {
 
     fn parse_if_stmt(&mut self) -> Option<Stmt> {
         let start = self.bump().span; // `if`
-        let bind = if self.peek() == Tok::KwLet {
-            self.bump();
-            let name = self.some_pattern()?;
-            self.expect(Tok::Eq);
-            Some(name)
+        let (bind, pat) = if self.peek() == Tok::KwLet {
+            self.parse_if_let()?
         } else {
-            None
+            (None, None)
         };
         let cond = self.parse_cond();
         let then = self.parse_block()?;
@@ -1080,11 +1151,31 @@ impl<'a> Parser<'a> {
                 then,
                 els,
                 bind,
+                pat,
             },
             span: start.to(self.prev_span()),
             doc: None,
             disabled: false,
         })
+    }
+
+    /// After `if`: `let Some(name) =` or `let <enum pattern> =`. The
+    /// result is the name or the pattern.
+    fn parse_if_let(&mut self) -> Option<(Option<Ident>, Option<ExprId>)> {
+        self.bump(); // `let`
+        if self.at_some_pattern(0) {
+            let name = self.some_pattern()?;
+            self.expect(Tok::Eq);
+            return Some((Some(name), None));
+        }
+        let outer = (
+            std::mem::replace(&mut self.no_struct, false),
+            std::mem::replace(&mut self.in_cond, false),
+        );
+        let pat = self.parse_expr_bp(4);
+        (self.no_struct, self.in_cond) = outer;
+        self.expect(Tok::Eq);
+        Some((None, Some(pat)))
     }
 
     /// `Some(` at `k` tokens ahead.
@@ -1310,7 +1401,8 @@ impl<'a> Parser<'a> {
                 self.diags.push(
                     Diagnostic::error("E0100", "`=` in a condition", op_span)
                         .with_label("`=` assigns")
-                        .with_help("to compare, write `==`"),
+                        .with_help("to compare, write `==`")
+                        .with_fix("Compare with `==`", op_span, "==", true),
                 );
             }
             let rhs = self.parse_expr_bp(rbp);
@@ -1526,11 +1618,14 @@ impl<'a> Parser<'a> {
                             None => break,
                         }
                     }
+                    if segs.len() == 2 && t.kind == Tok::Ident && self.struct_literal_ahead() {
+                        return self.parse_struct_literal(segs[1], Some(segs[0]));
+                    }
                     let span = t.span.to(self.prev_span());
                     return self.alloc(ExprKind::Path(segs), span);
                 }
                 if t.kind == Tok::Ident && self.struct_literal_ahead() {
-                    return self.parse_struct_literal(first);
+                    return self.parse_struct_literal(first, None);
                 }
                 self.alloc(ExprKind::Name(first), t.span)
             }
@@ -1563,15 +1658,13 @@ impl<'a> Parser<'a> {
             }
             Tok::KwIf => {
                 self.bump();
-                let bind = if self.peek() == Tok::KwLet {
-                    self.bump();
-                    let Some(name) = self.some_pattern() else {
+                let (bind, pat) = if self.peek() == Tok::KwLet {
+                    let Some(p) = self.parse_if_let() else {
                         return self.err_expr(t.span.to(self.prev_span()));
                     };
-                    self.expect(Tok::Eq);
-                    Some(name)
+                    p
                 } else {
-                    None
+                    (None, None)
                 };
                 let cond = self.parse_cond();
                 let then = self.parse_block_expr();
@@ -1596,6 +1689,7 @@ impl<'a> Parser<'a> {
                         then,
                         els,
                         bind,
+                        pat,
                     },
                     span,
                 )
@@ -1695,14 +1789,19 @@ impl<'a> Parser<'a> {
     }
 
     /// `Name { field: value, shorthand, ..base }`; the name is parsed.
-    fn parse_struct_literal(&mut self, name: Ident) -> ExprId {
+    fn parse_struct_literal(&mut self, name: Ident, owner: Option<Ident>) -> ExprId {
         self.bump(); // `{`
         let outer = std::mem::replace(&mut self.no_struct, false);
         let mut fields = Vec::new();
         let mut base = None;
+        let mut rest = false;
         while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
             if self.eat(Tok::DotDot) {
-                base = Some(self.parse_expr());
+                if self.peek() == Tok::RBrace {
+                    rest = true;
+                } else {
+                    base = Some(self.parse_expr());
+                }
                 break;
             }
             let Some(fname) = self.ident() else { break };
@@ -1722,8 +1821,17 @@ impl<'a> Parser<'a> {
         }
         self.no_struct = outer;
         self.expect(Tok::RBrace);
-        let span = name.span.to(self.prev_span());
-        self.alloc(ExprKind::Struct { name, fields, base }, span)
+        let span = owner.unwrap_or(name).span.to(self.prev_span());
+        self.alloc(
+            ExprKind::Struct {
+                name,
+                owner,
+                fields,
+                base,
+                rest,
+            },
+            span,
+        )
     }
 
     fn parse_match_expr(&mut self, start: Span) -> ExprId {
@@ -1978,5 +2086,37 @@ mod tests {
     fn doc_comments_attach() {
         let (ast, _, _) = parse("/// Hello\n/// world\nrule \"x\" {}");
         assert_eq!(ast.items[0].doc.as_deref(), Some("Hello\nworld"));
+    }
+
+    /// The first fix of the first E0100 in `src`, and whether it is certain.
+    fn semicolon_fix(src: &str) -> Option<bool> {
+        let (_, _, d) = parse(src);
+        let e = d.list.iter().find(|d| d.code == "E0100")?;
+        Some(e.fixes.first()?.certain)
+    }
+
+    #[test]
+    fn a_missing_semicolon_is_certain_only_where_something_new_begins() {
+        let rule = |body: &str| format!("rule \"R\" {{\n{body}\n}}\n");
+        // The next statement is on its own line.
+        assert_eq!(
+            semicolon_fix(&rule("    wait(1)\n    wait(2);")),
+            Some(true)
+        );
+        // The next token is a statement keyword, on the same line.
+        assert_eq!(semicolon_fix(&rule("    wait(1) let a = 1;")), Some(true));
+        // Another operand: an operator is as likely missing as the `;`.
+        assert_eq!(semicolon_fix(&rule("    let a = 1 2;")), Some(false));
+        assert_eq!(semicolon_fix(&rule("    wait(1) wait(2);")), Some(false));
+        // A line that continues the statement before it is not a new one.
+        for rest in ["else { return; }", ", 2;", "=> 2;"] {
+            let src = rule(&format!("    let a = 1\n    {rest}"));
+            assert_eq!(semicolon_fix(&src), Some(false), "{src}");
+        }
+        // A name on its own line is.
+        assert_eq!(
+            semicolon_fix(&rule("    let a = 1\n    a = 2;")),
+            Some(true)
+        );
     }
 }

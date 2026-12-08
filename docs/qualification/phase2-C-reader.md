@@ -94,7 +94,8 @@ names which. A table file (`.tsv`) still works for both.
 * `a_shared_name_is_read_by_its_arguments`,
   `a_name_that_cannot_be_read_back_is_refused`: the cases above.
 * `every_table_is_built_in`;
-  `modifications_with_no_operator_need_names_not_yet_taken` (below).
+  `modifications_with_no_operator_read_back_in_every_language`
+  ([phase2-C-modify.md](phase2-C-modify.md)).
 
 `locale_tables.rs` now compares the whole every-statistic program (both
 a hero constant and Hero Of, in every language, no workarounds), names
@@ -104,11 +105,9 @@ arguments is read by the arguments written.
 
 ## Left
 
-* `Modify Player Variable`, `Modify Global Variable At Index` and
-  `Modify Player Variable At Index` with Min, Max or an array operation
-  (`Append To Array` on a player variable is common): no copy has shown
-  their names, so each is refused in every language (E0520). One probe
-  rule each in the next sitting shows them.
+* ~~`Modify Player Variable`, `Modify Global Variable At Index` and
+  `Modify Player Variable At Index` with no operator~~: taken in the
+  sitting of 2026-12-08 ([phase2-C-modify.md](phase2-C-modify.md)).
 * The settings block: kept as written when read (W0708), refused when
   written (E0520). Its names need a settings probe in a sitting.
 * The language server and the playground do not offer the languages

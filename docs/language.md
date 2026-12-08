@@ -11,6 +11,7 @@ player kills: Number = 0;            // a player variable (one per player)
 #[index(5)] global pinned: Number;   // pin to Workshop slot 5
 const MAX: Number = 10;              // compile-time constant (no variable used)
 enum Phase { Lobby, Playing, Ended } // numbered 0, 1, 2 (or `= n`)
+enum State { Idle, Chasing { target: Player }, Cooldown(Number) }  // variants with data
 fn half(x: Number) -> Number { x / 2 }   // inlined at each call
 #[subroutine] fn spawn(p: Player, at: Vector) -> Number { ... }  // a Workshop subroutine
 struct Zone { center: Vector, radius: Number }   // a value with fields
@@ -224,6 +225,11 @@ counter, and it keeps its last value after the loop.
   arms are each one expression: its value is the result, as with
   `if .. else`. (Not yet for a function returning a struct: end that one
   with `if .. else` instead.)
+* A `match` statement that names some cases of an enum, a `Bool` or an
+  option and has no `_` arm warns (W0111), naming the cases left out:
+  nothing happens for them, which is often a forgotten case. Write the
+  arms, or `_ => {}` to say that ignoring them is meant. Numbers, strings
+  and catalog enums have no finite set of cases and do not warn.
 * Calls use snake_case catalog names: `small_message(event_player(), "hi")`.
   Named arguments are allowed in any order: `wait(time: 1)`. Omitted
   arguments take the Workshop defaults.
@@ -532,6 +538,70 @@ runs them in the simulator. In them, `assert(condition)` and
 fail. `#[test(players: 2, seed: 7, seconds: 30, events: 20)]` sets up the
 test's world, and `#[ignore]` skips a test unless it is asked for. See
 [testing.md](testing.md).
+
+## Enums with payloads
+
+A variant of an enum may carry data, so a state machine holds what each
+state needs:
+
+```rust
+enum State {
+    Idle,
+    Chasing { target: Player },
+    Cooldown(Number),
+}
+
+global state: State;
+player mood: State = State::Idle;
+
+state = State::Chasing { target: event_player };   // or State::Cooldown(5), State::Idle
+match state {                                       // a statement or a value
+    State::Idle => start_chase(),
+    State::Chasing { target } => { small_message(target, "run"); }
+    State::Cooldown(t) => { wait(t); state = State::Idle; }
+}
+if let State::Cooldown(t) = state { cooling = t; } else { cooling = 0; }
+let busy = state != State::Idle;                    // a variant that carries nothing
+```
+
+* **Storage.** An enum with payloads is stored like a struct (see
+  [Structs](#structs)), as a *tag* (the variant's number: 0, 1, 2, or `= n`)
+  and *slots* that the variants' fields share. A field takes a slot of its
+  own type that no other field of its variant has taken, so the enum above
+  is three Workshop variables (`state_tag`, `state_s0` for the player,
+  `state_s1` for the number), not one per field. It can be a `global`,
+  a `player` variable, a local, a field of a struct (or of another enum's
+  variant), a parameter or result of a function or `#[subroutine]`, and an
+  element of an array (struct-of-arrays, as for a struct). `impl State {
+  .. }` adds methods. An enum whose variants carry nothing is still one
+  number; programs that use no payload compile as before.
+* **Building a value.** `State::Idle`, `State::Cooldown(3)`,
+  `State::Chasing { target: p }`. Fields are evaluated in the order
+  written. Assigning a variant writes its tag and its own fields only;
+  the slots it does not use keep what they held, which nothing reads
+  (a packed variable is written whole, with zeros in them).
+* **Taking one apart.** The patterns are `State::Idle`,
+  `State::Cooldown(t)`, `State::Chasing { target }` (shorthand),
+  `State::Chasing { target: who }`, with `_` for a field not wanted and
+  `..` (`State::Chasing { .. }`) for fields left out. The names are copies
+  taken when the arm starts, as in Rust (an arm that assigns the enum
+  does not change them), and one the arm never reads warns (W0108) like
+  any unused variable: write `target: _` or `..`. Arms joined with `|`
+  cannot bind names. `match`
+  needs no `_` when its arms name every variant, and a value `match` needs
+  every variant or `_` (E0489); a statement that leaves variants out warns
+  (W0111).
+* **Comparing.** `==` and `!=` work against a variant that carries
+  nothing (`state == State::Idle`), which tests the tag. Comparing two
+  values, or against a variant with fields, is refused (E0498), as is `==`, `!=`, `contains` or `index_of` on a struct or array that holds such an enum: two values
+  with the same tag can carry different fields, so `match` on them.
+* **Not yet.** A variant cannot hold the enum itself (E0497); a field
+  of a variant cannot be an array of structs (E0335); the fields of a
+  variant are not read as `state.target` (E0420), only through a pattern;
+  and, as for structs, a `match` or an `if let` cannot produce an enum
+  value (E0335), nor can a function ending with one (E0462): assign the
+  enum in each arm, or end the function with `if .. else`. A variable with
+  no initialiser holds the first variant's tag (0) and zeros.
 
 ## Evaluation order
 

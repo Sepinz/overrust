@@ -214,3 +214,32 @@ with the guard: all commits are by the noreply identity, and the only
 refusals are the program rule on our own sources (compiler tests,
 `verify/*.ovr`, `verify/*.ow`, `docs/language.md`); nothing matches a
 competitor file or the corpus lines, and no e-mail address appears.
+
+## Pins by content, 2026-12-08
+
+`OFFSITE-ALLOW.txt` named files by pattern, so a file that matched the
+name was trusted whatever it held. It now lifts the program and binary
+rules only for a pin, `sha256:<hash>  <exact path>`; a pattern lifts
+nothing (`bench/mirror_guard.py` `allow_list`, tests in
+`bench/test_mirror_guard.py`: 31 pass).
+
+`bench/mirror_pin.py` regenerated the list from every version of every
+file in the mirror's history. A file is pinned only when every rule a pin
+does not lift passes (competitor bytes exact and with whitespace changed,
+corpus lines, e-mail addresses) and its content makes it ours:
+
+| category | pins | how it was checked |
+|---|---|---|
+| history | 168 | its bytes are a blob of OverRust's git history |
+| lines | 134 | at least half its long lines are lines of that history |
+| rules | 161 | every rule name is made of words of that history |
+| output | 294 | first line of our simulator, a cargo test run or a diagnostic |
+| build | 141 | a PE file naming `overrust-compiler` 10+ times; its strings pass the text rules |
+| bundle | 22 | unpacked; commits by the mirror's identity; every new file passes |
+| accepted | 10 | looked at by hand; hash and reason in the store's `OFFSITE-ACCEPT.txt` |
+
+930 pins in all. One file is not pinned: `evidence/opy-mod0-2026-12-03/out/0.ow`
+(99 bytes), the output the pinned OverPy release wrote for our two-setting
+input. It is made by a competitor tool, so it is not pinned without a
+decision; until then the full-history scan reports it and nothing is
+pushed. Backups stay paused.

@@ -1,0 +1,81 @@
+// A branch whose statements write only locals of its own (a `let mut`, a
+// `for` counter, a local struct) stays a `? :`: nothing outside it can
+// tell whether it ran. Every rule here compiles with no `If` statement.
+global c: Number = 0;
+global out: Number = 0;
+global flag: Bool = false;
+
+struct Pt {
+    x: Number,
+    y: Number,
+}
+
+fn sum_to(n: Number) -> Number {
+    let mut s = 0;
+    for i in 0..n {
+        s += i;
+    }
+    s
+}
+
+fn local_pt(a: Number) -> Number {
+    let mut p = Pt { x: a, y: 1 };
+    p.x += p.y;
+    p.x
+}
+
+fn big(n: Number) -> Bool {
+    let mut s = 0;
+    for i in 0..n {
+        s += i;
+    }
+    s > 3
+}
+
+fn tail_sum() -> Number {
+    if c == 1 { sum_to(4) } else { 0 }
+}
+
+fn tail_pt() -> Number {
+    if c == 1 { local_pt(3) } else { 0 }
+}
+
+fn mk() -> Pt {
+    if c == 1 { Pt { x: sum_to(3), y: 1 } } else { Pt { x: 0, y: 2 } }
+}
+
+rule "if value" {
+    let v = if c == 1 { sum_to(4) } else { 0 };
+    out = v;
+}
+
+rule "if value with a local struct" {
+    let v = if c == 1 { local_pt(3) } else { 0 };
+    out = v;
+}
+
+rule "tail if" {
+    out = tail_sum();
+}
+
+rule "tail if with a local struct" {
+    out = tail_pt();
+}
+
+rule "and" {
+    flag = c == 1 && big(4);
+}
+
+rule "or" {
+    flag = c == 0 || big(4);
+}
+
+rule "struct if" {
+    let q = if c == 1 { Pt { x: sum_to(3), y: 1 } } else { Pt { x: 0, y: 2 } };
+    out = q.x + q.y;
+}
+
+rule "struct tail if" {
+    let q = mk();
+    out = q.x + q.y;
+}

@@ -77,6 +77,14 @@ fn args(f: &Func, lit: Option<(usize, &str)>) -> String {
             BaseTy::Literal(e) if p.ty.depth == 0 => {
                 let w = match lit {
                     Some((at, w)) if at == k => w,
+                    // With an operator (`Add`) the game writes a
+                    // modification infix (`Global.p0 += 1`) and shows no
+                    // name: an operation with none shows the function's.
+                    _ if f.ident.starts_with("modify_")
+                        && catalog().enum_(e).name == "Operation" =>
+                    {
+                        "Append To Array"
+                    }
                     // The game takes only an explosion sound here (it
                     // refused `Good Explosion`, sitting 2026-12-06 row 2h).
                     _ if p.name.ends_with("sound_effect") => p.default.unwrap_or(plain_constant(e)),

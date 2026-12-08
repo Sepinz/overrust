@@ -455,6 +455,20 @@ impl Lowerer<'_> {
             default = branches.pop().map(|b| b.1);
         }
         if o != Opt::Any {
+            if default.is_none() && !branches.is_empty() {
+                let missing: Vec<String> = [
+                    (
+                        cases.iter().any(|c| matches!(c.1, Some(Some(_)))),
+                        "Some(..)",
+                    ),
+                    (cases.iter().any(|c| matches!(c.1, Some(None))), "None"),
+                ]
+                .into_iter()
+                .filter(|(named, _)| !named)
+                .map(|(_, n)| n.to_string())
+                .collect();
+                self.warn_unmatched(&missing, span);
+            }
             if branches.is_empty() {
                 match default {
                     Some(d) => d.into_iter().for_each(|st| self.emit(st)),

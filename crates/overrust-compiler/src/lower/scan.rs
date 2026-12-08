@@ -29,8 +29,15 @@ pub fn stmt_exprs(ast: &Ast, s: &overrust_syntax::ast::Stmt, out: &mut Vec<AstEx
             block_exprs(ast, els, out);
         }
         StmtKind::If {
-            cond, then, els, ..
+            cond,
+            then,
+            els,
+            pat,
+            ..
         } => {
+            if let Some(p) = pat {
+                expr_tree(ast, *p, out);
+            }
             expr_tree(ast, *cond, out);
             block_exprs(ast, then, out);
             match els {

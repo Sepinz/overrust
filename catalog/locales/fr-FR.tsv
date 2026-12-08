@@ -1,4 +1,5 @@
 # aligned from statistic-2026-12-08/observed/fr-FR.txt: key	text
+# a:modify_global_var, a:modify_global_var_at_index, a:modify_player_var, a:modify_player_var_at_index: aligned from locale-settings-2026-12-08/observed/fr-FR.txt
 k:settings	paramètres
 k:variables	variables
 k:global	globale
@@ -44,14 +45,14 @@ a:start_rule	Lancer la règle
 a:set_global_var	infix: Global.p0 = Global.p1
 a:set_global_var_at_index	infix: Global.p0[Global.p1] = Global.p2
 a:modify_global_var	Modifier une variable globale
-a:modify_global_var_at_index	infix: Global.p0[Global.p1] += Global.p3
+a:modify_global_var_at_index	Modifier une variable globale à l’index
 a:chase_global_var_at_rate	Modifier une variable globale selon une cadence
 a:chase_global_var_over_time	Modifier une variable globale sur la durée
 a:stop_chasing_global_var	Arrêter de modifier une variable globale
 a:set_player_var	infix: Global.p0.p1 = Global.p2
 a:set_player_var_at_index	infix: Global.p0.p1[Global.p2] = Global.p3
-a:modify_player_var	infix: Global.p0.p1 += Global.p3
-a:modify_player_var_at_index	infix: Global.p0.p1[Global.p2] += Global.p4
+a:modify_player_var	Modifier une variable de joueur
+a:modify_player_var_at_index	Modifier une variable de joueur à l’index
 a:chase_player_var_at_rate	Modifier une variable de joueur selon une cadence
 a:chase_player_var_over_time	Modifier une variable de joueur sur la durée
 a:stop_chasing_player_var	Arrêter de modifier une variable de joueur

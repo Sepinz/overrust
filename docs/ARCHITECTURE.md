@@ -293,6 +293,24 @@ the source. Inlined functions are lowered only where they are called, so
 adds to the index: otherwise the names in a function nothing calls yet
 would be missing, and a rename would leave them behind.
 
+The server keeps what it computed. An analysis, and the compile for
+diagnostics, are cached by program (its root file) with the hash of every
+file the compiler read to make them and of the program's package list
+(`lsp/src/cache.rs`); open documents are read from memory and other files
+from disk, so an edit in the editor, a save from elsewhere and a checkout
+all invalidate the same way, and a change recompiles its own program only.
+A thread reads the client's messages while the loop serves them
+(`lsp/src/session.rs`): a document change is applied at once but its
+diagnostics are compiled after the typing pauses (debounce); the
+whole-document requests a client repeats after each edit (semantic tokens,
+hints, folding, lenses, outline) wait for a quiet moment and are answered
+ContentModified when a change to their program came first; `$/cancelRequest`
+answers a request that has not started without running it. Every request and
+every compile for diagnostics runs under `catch_unwind` and the release profile
+unwinds, so a panic is logged to the client and fails that request only.
+A compile that has started is not interrupted: cancellation is of work not
+yet begun.
+
 A rename replaces the text of each recorded span, so each span must cover
 exactly the name. A name read inside a format string (`"{score}"`) is
 located at its own characters: the lowerer maps each decoded character
@@ -388,7 +406,12 @@ OverPy's build in the simulator.
   definition, references, rename, completion, signature help, formatting,
   symbols, multi-file programs, edits, shutdown; and every request at
   positions across every prefix of a program, which must be answered
-  without an error. `editors/vscode/test/server.js` drives the release
+  without an error. `overrust-lsp/tests/features.rs` covers each editor
+  feature (semantic tokens, workspace symbols, hints, folding, call
+  hierarchy, the lens, quick fixes), `tests/session.rs` a panic in a request
+  and in a compile, stale and cancelled requests and the debounce, and
+  `tests/cache.rs` when a program is analysed again.
+  `editors/vscode/test/server.js` drives the release
   binary with VS Code's own JSON-RPC library, so framing and UTF-16
   columns are checked by code the server does not share;
   `test/grammar.js` tokenizes the repository's programs with the

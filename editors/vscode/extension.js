@@ -60,9 +60,13 @@ function startClient(context) {
       ],
       outputChannel: output,
       middleware: {
-        // Element costs at the end of each line, unless turned off.
-        provideInlayHints: (document, range, token, next) =>
-          config().get('elementHints') ? next(document, range, token) : [],
+        // Element costs at the end of each line, unless turned off. They
+        // are the hints with no kind; the type and parameter-name hints
+        // (kinds 1 and 2) follow VS Code's own `editor.inlayHints` setting.
+        provideInlayHints: async (document, range, token, next) => {
+          const hints = (await next(document, range, token)) || [];
+          return config().get('elementHints') ? hints : hints.filter((h) => h.kind !== undefined);
+        },
       },
     }
   );
@@ -128,6 +132,33 @@ async function report(cmd, timed = true) {
   output.show(true);
 }
 
+/**
+ * The "Run test" lens above a `#[test]` function: runs `overrust test` for
+ * that test and shows the report in the OverRust output channel.
+ * @param {string} root the program's root file
+ * @param {string} name the test's name
+ */
+async function runTest(root, name) {
+  const editor = vscode.window.activeTextEditor;
+  if (editor) await editor.document.save();
+  output.clear();
+  output.show(true);
+  output.appendLine(`overrust test ${path.basename(root)} --filter ${name}`);
+  await new Promise((resolve) => {
+    execFile(
+      command(),
+      ['test', root, '--color', 'never', '--filter', name],
+      { cwd: path.dirname(root), maxBuffer: 64 << 20, timeout: 120000, killSignal: 'SIGKILL' },
+      (err, stdout, stderr) => {
+        output.append(stdout);
+        if (stderr) output.append(stderr);
+        if (err && err.killed) output.appendLine('overrust did not finish within two minutes and was stopped.');
+        resolve();
+      }
+    );
+  });
+}
+
 function activate(context) {
   extensionPath = context.extensionPath;
   output = vscode.window.createOutputChannel('OverRust');
@@ -149,6 +180,7 @@ function activate(context) {
       output.show(true);
     }),
     vscode.commands.registerCommand('overrust.debugTest', debugTest),
+    vscode.commands.registerCommand('overrust.runTest', runTest),
     vscode.debug.registerDebugAdapterDescriptorFactory('overrust', {
       createDebugAdapterDescriptor: () => new vscode.DebugAdapterExecutable(command(), ['dap']),
     }),
