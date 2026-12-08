@@ -24,7 +24,7 @@ player pv: Number = 0;
 
 enum Phase { Lobby, Playing, Ended }
 
-const EXPECTED: Number = 95;
+const EXPECTED: Number = 102;
 
 struct Bag {
     items: Array<Number>,
