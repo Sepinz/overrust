@@ -79,6 +79,7 @@ pub fn parse_file(
         errors: 0,
     };
     p.parse_items();
+    p.ast.placeholders.extend(lexed.placeholders);
     p.ast.items.len() - before
 }
 
@@ -331,19 +332,49 @@ impl<'a> Parser<'a> {
                 break;
             }
             let Some(name) = self.ident() else { break };
-            let args = if self.peek() == Tok::LParen {
-                self.parse_attr_args()
-            } else {
-                Vec::new()
-            };
+            let is_each = self.interner.resolve(name.sym) == "each";
+            let (mut args, mut each) = (Vec::new(), Vec::new());
+            if self.peek() == Tok::LParen {
+                if is_each {
+                    each = self.parse_each_params();
+                } else {
+                    args = self.parse_attr_args();
+                }
+            }
             self.expect(Tok::RBracket);
             attrs.push(Attr {
                 name,
                 args,
                 span: start.to(self.prev_span()),
+                each,
             });
         }
         attrs
+    }
+
+    /// The parameters of `#[each(team: Team1 | Team2, slot: 0 | 1)]`.
+    fn parse_each_params(&mut self) -> Vec<EachParam> {
+        let mut params = Vec::new();
+        self.bump(); // `(`
+        while !matches!(self.peek(), Tok::RParen | Tok::Eof) {
+            let Some(name) = self.ident() else { break };
+            if !self.expect(Tok::Colon) {
+                break;
+            }
+            let mut alts = Vec::new();
+            while !matches!(self.peek(), Tok::Comma | Tok::RParen | Tok::Eof) {
+                alts.push(self.parse_expr());
+                if !self.eat(Tok::Pipe) {
+                    break;
+                }
+            }
+            params.push(EachParam { name, alts });
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(Tok::RParen);
+        params
     }
 
     /// Attribute arguments: like call arguments, except a bare word (even a

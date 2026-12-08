@@ -656,6 +656,7 @@ fn parse_all(
         files.push((base, base + text.len() as u32 + 1, pkg));
         let before = ast.items.len();
         parser::parse_file(&text, base, ast, int, diags);
+        overrust_syntax::expand::expand(ast, before, int, diags);
         let dir = Path::new(&name)
             .parent()
             .map(Path::to_path_buf)

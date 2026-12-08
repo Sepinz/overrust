@@ -343,6 +343,7 @@ impl Decomp<'_> {
             name: self.ident(name),
             args,
             span: D,
+            each: Vec::new(),
         }
     }
 
