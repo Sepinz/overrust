@@ -318,6 +318,42 @@ class Review(Setup):
         self.assertEqual(us.why(g, "bin/x.exe", build), "build")
         self.assertIsNone(us.why(g, "bin/x.exe", build + b"\0someone@gmail.com\0"))
 
+    def test_rule_names_do_not_make_a_program_ours(self):
+        # A translation of someone else's program keeps its rule names and
+        # rewrites every line: English rule names prove nothing.
+        commit(self.ours, {"docs/rules.md": "Count kills and show the score.\n"})
+        us = mirror_pin.Ours(self.ours)
+        text = 'rule "Count kills" on kill {\n    score += 1;\n}\nrule "Show the score" { }\n'
+        self.assertIsNone(us.why(self.guard(), "evidence/y/t.ovr", text.encode()))
+
+    def test_output_is_ours_only_when_every_line_is(self):
+        commit(self.ours, {"tests/checks.ovr": "global n: Number = 0;\n"})
+        us = mirror_pin.Ours(self.ours)
+        g = self.guard()
+        run_ = ("Simulated 1.00 s (62 ticks) with 4 players; player events fire about every 2 s\n"
+                "work: 10 actions and 20 values evaluated (0.2 and 0.3 per tick)\n"
+                "busiest tick: 4 actions, 9 values\n\n"
+                "   0.016s  Small Message({}, FAIL x)   [checks.ovr:3 via checks.ovr:9]\n\n"
+                "global variables at the end:\n    n = {1, 2}\n    s = a3b\n")
+        self.assertEqual(us.why(g, "evidence/y/r.txt", run_.encode()), "output")
+        tests = "running 2 tests\ntest a ... ok\ntest b ... ok (0.03 s)\n\ntest result: ok. 2 passed; 0 failed\n"
+        self.assertEqual(us.why(g, "evidence/y/t.txt", tests.encode()), "output")
+        # A first line of output does not make the rest of the file ours.
+        self.assertIsNone(us.why(g, "evidence/y/t.txt", (tests + WORKSHOP).encode()))
+        # A value line counts only under the variables it belongs to.
+        self.assertIsNone(us.why(g, "evidence/y/v.txt", b"running 1 test\n    n = 1\n"))
+        # A run of a program that is not ours is not ours.
+        foreign = run_.replace("checks.ovr", "mode.ow")
+        self.assertIsNone(us.why(g, "evidence/y/r.txt", foreign.encode()))
+        self.assertTrue(mirror_pin.tool_output_problems(foreign, us.sources))
+
+    def test_a_build_naming_a_user_profile_is_kept_local(self):
+        us = mirror_pin.Ours(self.ours)
+        build = MZ + b"\0" + b"crates/overrust-compiler/src/lib.rs\0" * 12
+        for path in (b"C:\\Users\\someone\\.cargo\\registry\\src\\x.rs",
+                     "C:\\Users\\someone\\x.pdb".encode("utf-16-le")):
+            self.assertIsNone(us.why(self.guard(), "bin/x.exe", build + b"\0" + path + b"\0"))
+
     def test_git_does_not_follow_replace_objects(self):
         self.assertEqual(mg.ENV.get("GIT_NO_REPLACE_OBJECTS"), "1")
 

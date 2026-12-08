@@ -117,12 +117,15 @@ These rules make sure it does not happen twice.
    of every file in the mirror's history, and the store files `--add`
    names, and pins a file only when every other rule passes and its
    content makes it ours: a blob of OverRust's history; half its long
-   lines from that history; a program whose rule names are words of that
-   history; our tools' output (simulator, cargo test, diagnostics) by its
-   first line; an OverRust build whose strings name our crates and pass
-   the text rules; a worktree bundle whose commits are ours and whose
-   files all pass; or a file looked at by hand, listed with its hash and
-   reason in the store's `OFFSITE-ACCEPT.txt`. Before a backup carries new
+   lines from that history; our tools' output (simulator, cargo test,
+   diagnostics), every line of it, naming only programs of that history;
+   an OverRust build whose strings (ASCII and UTF-16) name our crates and
+   pass the text rules, and that names no user's profile folder; a
+   worktree bundle whose commits are ours and whose files all pass; or a
+   file looked at by hand, listed with its hash and reason in the store's
+   `OFFSITE-ACCEPT.txt`. Rule names never make a program ours: a
+   translation of someone else's program keeps them and rewrites every
+   line, so such a program needs a look and an `OFFSITE-ACCEPT.txt` line. Before a backup carries new
    evidence that needs a pin, run it with `--add 'evidence/<folder>/*'`
    and `--write`, and read what it does not pin.
 

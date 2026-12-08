@@ -15,10 +15,14 @@ addresses) and it is attributable to us:
 
 * history: its bytes are a blob of OverRust's own git history;
 * lines: at least half of its long lines are lines of that history;
-* rules: a program whose every rule name is made of words that history has;
-* output: our tools' output by its first line: the simulator's `Simulated N s
-  (N ticks)`, a cargo test run's `running N tests`, an OverRust diagnostic
-  `error[E0501]: `;
+* output: our tools' output, every line of it (`tool_output_problems`): the
+  simulator's report, a cargo test run, an OverRust diagnostic with its source
+  excerpt; a value, an excerpt or a continued line counts only under the line
+  it belongs to, and every program the output names is a file of that history
+  (so a run of someone else's program is not ours).
+
+Rule names do not make a program ours: they survive a translation whose lines
+are all rewritten. Such a file goes to `--accept`, after a look.
 * build: an OverRust build (a PE file whose strings name our crates many
   times), its strings passing the same content rules as text;
 * bundle: a worktree bundle whose commits are all by the mirror's identity
@@ -44,12 +48,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mirror_guard as mg  # noqa: E402
 
 LIFTED = ("a program ", "binary data ", "UTF-16 text ", "looks like a program ")
-ORDER = ("history", "lines", "rules", "output", "build", "bundle", "accepted")
+ORDER = ("history", "lines", "output", "build", "bundle", "accepted")
 TITLES = {
     "history": "its bytes are a blob of OverRust's own git history",
     "lines": "at least half of its long lines are lines of OverRust's history",
-    "rules": "every rule name is made of words OverRust's history has",
-    "output": "output of our tools: the simulator, a cargo test run, an OverRust diagnostic",
+    "output": "output of our tools, every line, naming only our own programs",
     "build": "an OverRust build: its strings name our crates and pass the content rules",
     "bundle": "a worktree bundle: unpacked, commits by the mirror's identity, every file scanned",
     "accepted": "looked at by hand; the reason follows the path",
@@ -65,10 +68,67 @@ def blob_id(data: bytes) -> str:
 
 
 WORD = re.compile(r"\w+")
-RULE = re.compile(r'^\s*(?:rule\s+"([^"\n]*)"|[^\W\d][\w ]*\s*\(\s*"([^"\n]*)"\s*\)\s*$)', re.M)
-# The first line our tools print: the simulator, a cargo test run, a diagnostic.
-OUTPUT = re.compile(r"\ufeff?(?:Simulated \d+\.\d+ s \(\d+ ticks\)|running \d+ tests?\n"
-                    r"|(?:warning|error)\[[EW]\d{4}\]: )")
+SOURCE = r"([\w.-]+\.(?:ovr|ow|opy)):\d+"
+# Each line our tools print, by kind: the simulator, a cargo test run, an
+# OverRust diagnostic. A kind in FOLLOWS counts only right after a line of
+# one of the kinds it names, so a value, a source excerpt or a continued
+# sentence cannot stand on its own.
+KINDS = [
+    ("blank", r""),
+    ("head", r"Simulated \d+(?:\.\d+)? s \(\d+ ticks\)(?: with \d+ players?)?;? ?.*"),
+    ("head", r"work: \d+ actions and \d+ values evaluated \((?:\d+(?:\.\d+)?) and (?:\d+(?:\.\d+)?) per tick\)"),
+    ("head", r"busiest tick: \d+ actions, \d+ values"),
+    ("vars", r"(?:global|player) variables at the end:"),
+    ("head", r"\(no actions on the game\)"),
+    ("unknowns", r"not measured in game \(the run rests on these; see docs/fidelity\.md\):"),
+    ("value", r" {4}[A-Za-z_]\w* = (?:.*[^;{\s])?"),
+    ("vars", r" {4}Player \d+:"),
+    ("value", r" {6}[A-Za-z_]\w* = (?:.*[^;{\s])?"),
+    ("trace", r" *\d+(?:\.\d+)?s  [A-Z][\w ]*\(.*\)   \[" + SOURCE + r"(?: via " + SOURCE + r")*\]"),
+    ("unknown", r" {4}(?:unknown|assumed|approximate) +[\w.:-]+: \d+ times?, first at \d+(?:\.\d+)?s(?: \["
+     + SOURCE + r"(?: via " + SOURCE + r")*\])?"),
+    ("head", r" {4}" + SOURCE + r": passes only by relying on behaviour the simulator does not know .*"),
+    ("head", r" {4}rests on \d+ unknowns? \([\w.\-, ]+\)"),
+    ("head", r"\d+ tests? rel(?:y|ies) on behaviour the simulator does not know .*"),
+    ("head", r"running \d+ tests?"),
+    ("head", r"test [\w:]+ \.\.\. (?:ok|FAILED|ignored)(?: \(\d+(?:\.\d+)? s\))?"),
+    ("head", r"test result: (?:ok|FAILED)\. \d+ passed; \d+ failed.*"),
+    ("head", r" *(?:Compiling|Finished|Running|Doc-tests) .*"),
+    ("diag", r"(?:warning|error|note|help)(?:\[[EW]\d{4}\])?: .*"),
+    ("diag", r" *--> [\w./\\:-]+:\d+:\d+"),
+    ("excerpt", r" *\d* \|.*"),
+    ("excerpt", r" *= (?:note|help): .*"),
+    ("continued", r" {17}\S.*"),
+]
+KINDS = [(k, re.compile(p)) for k, p in KINDS]
+FOLLOWS = {
+    "value": {"vars", "value"},
+    "excerpt": {"diag", "excerpt"},
+    "unknown": {"unknowns", "unknown", "continued"},
+    "continued": {"unknown", "continued", "head", "trace"},
+}
+
+
+def tool_output_problems(text: str, sources: set[str] | None = None) -> list[str]:
+    """The lines of `text` that are not our tools' output, or whose source
+    file is not one `sources` names; empty if every line is output."""
+    bad = []
+    prev = "blank"
+    for line in text.lstrip("ï»¿").splitlines():
+        line = line.rstrip("\r")
+        kind = next((k for k, p in KINDS if p.fullmatch(line)
+                     and (k not in FOLLOWS or prev in FOLLOWS[k])), None)
+        if kind is None:
+            bad.append(line)
+        elif sources is not None and kind in ("trace", "unknown", "head"):
+            bad += [f"{line} (not our file: {s})" for s in re.findall(SOURCE, line) if s not in sources]
+        prev = kind or "bad"
+    return bad
+
+
+# A path into a user's profile, which a build may embed (cargo's registry,
+# a PDB): it carries the Windows user name.
+PROFILE = re.compile(rb"[A-Za-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+[^\\/\0\n]+[\\/]", re.I)
 CRATE = b"overrust-compiler"
 MIN_CRATE = 10
 
@@ -82,13 +142,14 @@ class Ours:
         self.objects = {l.split(" ", 1)[0] for l in out.splitlines()}
         common = mg.git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=ours)
         self.store = Path(common.decode().strip()) / "objects"
+        # the programs our tools may name in their output
+        self.sources = {l.split(" ", 1)[1].rsplit("/", 1)[-1] for l in out.splitlines()
+                        if re.search(r" .*\.(?:ovr|ow|opy)$", l)}
         self.lines: set[str] = set()
-        self.words: set[str] = set()
         for _, _, data in mg.read_blobs(ours, objs):
             text = mg.lenient_text(data) if len(data) <= 5 << 20 else None
             if text is not None:
                 self.lines |= mg.long_lines(text)
-                self.words |= set(WORD.findall(text))
 
     def why(self, guard: mg.Guard, rel: str, data: bytes) -> str | None:
         """The category that makes the file ours, or None."""
@@ -100,10 +161,7 @@ class Ours:
         own = mg.long_lines(text)
         if own and len(own & self.lines) * 2 >= len(own):
             return "lines"
-        names = [a or b for a, b in RULE.findall(text)]
-        if names and all(w in self.words for n in names for w in WORD.findall(n)):
-            return "rules"
-        if OUTPUT.match(text):
+        if not tool_output_problems(text, self.sources):
             return "output"
         return None
 
@@ -111,8 +169,15 @@ class Ours:
     def build(guard: mg.Guard, rel: str, data: bytes) -> bool:
         if not data.startswith(b"MZ") or data.count(CRATE) < MIN_CRATE:
             return False
-        strings = b"\n".join(re.findall(rb"[\x20-\x7e]{8,}", data))
+        if PROFILE.search(data) or PROFILE.search(utf16_strings(data)):
+            return False  # names a user's profile folder: kept local
+        strings = b"\n".join(re.findall(rb"[\x20-\x7e]{8,}", data)) + b"\n" + utf16_strings(data)
         return guard.refuse(rel + ".strings", strings, assume_pinned=True) is None
+
+
+def utf16_strings(data: bytes) -> bytes:
+    """The UTF-16LE strings of 8 or more printable characters, as ASCII lines."""
+    return b"\n".join(m.replace(b"\0", b"") for m in re.findall(rb"(?:[\x20-\x7e]\x00){8,}", data))
 
 
 def bundle_problem(guard: mg.Guard, objects: Path, data: bytes) -> str | None:
