@@ -227,7 +227,8 @@ fn every_collision_is_read_by_context_or_refused() {
     )
     .unwrap()
     .lines()
-    .filter(|l| !l.starts_with('#') && !l.is_empty())
+    // Refused for a shared name; the others have no name yet.
+    .filter(|l| !l.starts_with('#') && l.contains(" is also the "))
     .map(|l| {
         let (code, why) = l.split_once('\t').unwrap();
         format!("{code}\t{}", why.split_once(':').unwrap().0)
