@@ -88,19 +88,30 @@ Workshop text (hover shows the catalogue's English names, as before).
 
 ## Numbers for Session 1
 
-**PLACEHOLDER (Session 1 fills in):** measured on the corpus and the large
-programs, with `cargo run --release -p overrust-lsp --example latency --
-FILE` and the editor:
+Measured by Session 1 on 2026-12-08 at `8eb1690`; evidence in
+C:\OverRust-durable\qual\p2-lsp-cache-2026-12-08c (SHA256SUMS).
 
-| Program | Open + diagnostics | Hover, base (6bcd832) | Hover, now | Edit to diagnostics |
-|---|---|---|---|---|
-| _to measure_ | _ms_ | _ms_ | _ms_ | _ms_ |
+`cargo run --release -p overrust-lsp --example latency -- FILE`, on the three
+largest programs of the repository:
 
-Also to measure: the release binary's size and a compile's time with
-`panic = "unwind"` against `abort` (the profile change is the one change
-outside the server that touches the shipped compiler), and a typing
-session in VS Code on a large program (diagnostics latency after the last
-keystroke).
+| Program | Lines | Open + diagnostics | Hover |
+|---|---|---|---|
+| `verify/promo-o7.ovr` | 671 | 3.5 ms | 0.3 ms |
+| `verify/verify.ovr` | 571 | 3.9 ms | 0.3 ms |
+| `verify/v09.ovr` | 381 | 3.9 ms | 0.2 ms |
+
+The base has no latency example, so hover is not compared with `6bcd832`.
+A typing session in VS Code was not measured (the extension is unbuilt here).
+
+`panic = "unwind"` against `abort` (release profile):
+
+| | Base `6bcd832` (abort) | `8eb1690` (unwind) |
+|---|---|---|
+| `overrust.exe` size | 6,363,136 bytes | 7,231,488 bytes (+13.6%) |
+| Compiling the 113 `.ovr` files of the repository, one process each, 5 alternating rounds (median) | 1.79 s | 1.80 s (+0.3%, within noise) |
+
+The binary also carries the new server code, so the size change is not the
+profile alone. Compile time is unchanged within noise.
 
 ## After review (Session 1)
 
