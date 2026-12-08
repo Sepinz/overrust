@@ -1,4 +1,5 @@
 # aligned from statistic-2026-12-08/observed/ja-JP.txt: key	text
+# a:modify_global_var, a:modify_global_var_at_index, a:modify_player_var, a:modify_player_var_at_index: aligned from locale-settings-2026-12-08/observed/ja-JP.txt
 k:settings	設定
 k:variables	変数
 k:global	グローバル
@@ -44,14 +45,14 @@ a:start_rule	ルールを開始
 a:set_global_var	infix: グローバル.p0 = グローバル.p1
 a:set_global_var_at_index	infix: グローバル.p0[グローバル.p1] = グローバル.p2
 a:modify_global_var	グローバル変数を変更
-a:modify_global_var_at_index	infix: グローバル.p0[グローバル.p1] += グローバル.p3
+a:modify_global_var_at_index	インデックスのグローバル変数を変更
 a:chase_global_var_at_rate	グローバル変数を特定のレートで追跡
 a:chase_global_var_over_time	グローバル変数を継続的に追跡
 a:stop_chasing_global_var	グローバル変数の追跡を中止
 a:set_player_var	infix: グローバル.p0.p1 = グローバル.p2
 a:set_player_var_at_index	infix: グローバル.p0.p1[グローバル.p2] = グローバル.p3
-a:modify_player_var	infix: グローバル.p0.p1 += グローバル.p3
-a:modify_player_var_at_index	infix: グローバル.p0.p1[グローバル.p2] += グローバル.p4
+a:modify_player_var	プレイヤー変数を変更
+a:modify_player_var_at_index	インデックスのプレイヤー変数を変更
 a:chase_player_var_at_rate	プレイヤー変数を特定のレートで追跡
 a:chase_player_var_over_time	プレイヤー変数を継続的に追跡
 a:stop_chasing_player_var	プレイヤー変数の追跡を中止
