@@ -384,7 +384,7 @@ fn a_parameter_may_not_hide_an_item_or_be_captured() {
             .contains(&"E0346")
     );
     assert!(
-        codes("#[each(t: Team::Team1)]\nrule \"x\" { let Team = 5; wait(1); }").contains(&"E0346")
+        codes("#[each(t: Team::Team1)]\nrule \"x\" { let Team = 5; wait(t); }").contains(&"E0346")
     );
 }
 
@@ -398,4 +398,60 @@ fn a_hand_written_name_colliding_with_a_copy_names_the_copy() {
     let (_, diags) = build(src);
     let d = diags.iter().find(|d| d.0 == "E0303").expect("E0303");
     assert!(d.2.iter().any(|n| n.contains("t = Team1")), "{d:?}");
+}
+
+/// What a parameter may not hide is what its own file declares: a name in
+/// a dependency or a sibling file is another scope, and the order files
+/// are read in does not matter.
+#[test]
+fn parameter_names_are_checked_against_the_same_file_only() {
+    use overrust_compiler::{MemLoader, PackageInfo, compile};
+    use overrust_syntax::SourceMap;
+    use std::path::PathBuf;
+    let mut loader = MemLoader::default();
+    loader.files.push((
+        PathBuf::from("deps/kit/lib.ovr"),
+        "pub fn t() {}\n".to_string(),
+    ));
+    loader.files.push((
+        PathBuf::from("sib.ovr"),
+        "#[each(t: Team1 | Team2)]
+rule \"x {t}\" { wait(1); }
+"
+        .to_string(),
+    ));
+    loader.packages.push(PackageInfo {
+        name: "kit".to_string(),
+        entry: PathBuf::from("deps/kit/lib.ovr"),
+        deps: Vec::new(),
+    });
+    loader.root_deps = vec!["kit".to_string()];
+    let mut sm = SourceMap::new();
+    let root = sm.add(
+        "main.ovr",
+        "mod sib;
+fn t() {}
+rule \"m\" { kit::t(); t(); }
+",
+    );
+    let c = compile(&mut sm, root, &loader, Options::default());
+    assert!(
+        !c.diags.list.iter().any(|d| d.code == "E0346"),
+        "{:?}",
+        c.diags.list
+    );
+}
+
+#[test]
+fn a_local_only_captures_a_parameter_the_item_uses() {
+    // `Team1` is a local and `t` is never used: nothing is replaced.
+    assert!(
+        build("#[each(t: Team1 | Team2)]\nrule \"x {t}\" { let Team1 = 5; wait(Team1); }")
+            .0
+            .is_some()
+    );
+    assert!(
+        codes("#[each(t: Team1 | Team2)]\nrule \"x\" { let Team1 = 5; wait(t); }")
+            .contains(&"E0346")
+    );
 }

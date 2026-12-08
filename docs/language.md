@@ -185,7 +185,7 @@ that is not expanded (`score_Team1` is a variable like any other).
   or a `global`, `player`, `const`, `fn`, `enum` or `struct` of the same
   file (E0346). Nor may a local have the name an alternative starts with
   (`let Team1 = ..` under `team: Team1 | Team2`), which would capture it
-  (E0346).
+  (E0346), but only when the item uses that parameter.
 * **Alternatives** are constants: numbers, strings, `true`/`false`, names
   and paths (`Team::Team1`, `Hero::Ana`, a `const`), and arithmetic on
   those. A call, an index or a field is E0344.
@@ -202,7 +202,8 @@ that is not expanded (`score_Team1` is a variable like any other).
     name: `score_{team}`, `grid_{a}_{b}`. The placeholder follows `_` (or
     another placeholder), and is only read from the attribute to the end
     of its item, so `Zone_{radius}` anywhere else is still a struct
-    literal. A placeholder with no `#[each]` shows as E0343 when the file
+    literal. Inside an `#[each]` item, though, `Zone_{radius}` is a
+    placeholder: write a space (`Zone_ {radius}`) for a struct literal. A placeholder with no `#[each]` shows as E0343 when the file
     has a syntax error (put a space before a `{` that starts a struct
     literal). It
     stands for the alternative's text: a name's spelling, the last

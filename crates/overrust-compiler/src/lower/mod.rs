@@ -1796,6 +1796,7 @@ impl<'a> Lowerer<'a> {
             }
         }
         let (mut next_g, mut next_p) = (0usize, 0usize);
+        self.cur_item = None;
         for (i, global, pin) in pending_vars {
             let item = &ast.items[i];
             let (ItemKind::Global(d) | ItemKind::Player(d)) = &item.kind else {
@@ -1848,6 +1849,7 @@ impl<'a> Lowerer<'a> {
             }
         }
 
+        self.cur_item = None;
         for (i, item) in ast.items.iter().enumerate() {
             self.cur_item = Some(i);
             match &item.kind {

@@ -34,10 +34,10 @@ pub fn expand(ast: &mut Ast, from: usize, int: &mut Interner, diags: &mut Diagno
     }
     let items: Vec<Item> = ast.items.drain(from..).collect();
     // What the program declares by name, which a parameter would hide.
-    let names: Vec<(Sym, Span)> = ast
-        .items
+    // Only this file's: the names of other files and packages are not in
+    // the same scope, and the order files are read in must not matter.
+    let names: Vec<(Sym, Span)> = items
         .iter()
-        .chain(&items)
         .filter_map(declared)
         .map(|i| (i.sym, i.span))
         .collect();
@@ -255,8 +255,11 @@ fn expand_item(
             diags,
             bound: &bound,
             failed: false,
+            used: vec![false; bound.len()],
+            captures: Vec::new(),
         };
         let copy = cx.item(item, &suffix);
+        cx.report_captures();
         if cx.failed {
             return Vec::new();
         }
@@ -410,6 +413,11 @@ struct Cx<'a> {
     diags: &'a mut Diagnostics,
     bound: &'a [Bound],
     failed: bool,
+    /// Which parameters the body uses as a value.
+    used: Vec<bool>,
+    /// Locals named like what an alternative starts with: (parameter,
+    /// local). An error only if that parameter is used.
+    captures: Vec<(usize, Ident)>,
 }
 
 impl Cx<'_> {
@@ -594,21 +602,30 @@ impl Cx<'_> {
             let mut r = Vec::new();
             roots(self.ast, self.bound[k].alt, &mut r);
             if r.contains(&i.sym) {
-                let (n, p) = (
-                    self.int.resolve(i.sym).to_string(),
-                    self.int.resolve(self.bound[k].name).to_string(),
-                );
-                self.error(
-                    Diagnostic::error(
-                        "E0346",
-                        format!("a local named `{n}` would capture the alternative `{n}` of `{p}`"),
-                        i.span,
-                    )
-                    .with_help("rename the local"),
-                );
+                self.captures.push((k, i));
             }
         }
         self.ident(i)
+    }
+
+    fn report_captures(&mut self) {
+        for (k, i) in std::mem::take(&mut self.captures) {
+            if !self.used[k] {
+                continue;
+            }
+            let (n, p) = (
+                self.int.resolve(i.sym).to_string(),
+                self.int.resolve(self.bound[k].name).to_string(),
+            );
+            self.error(
+                Diagnostic::error(
+                    "E0346",
+                    format!("a local named `{n}` would capture the alternative `{n}` of `{p}`"),
+                    i.span,
+                )
+                .with_help("rename the local"),
+            );
+        }
     }
 
     fn ty(&mut self, t: &Type) -> Type {
@@ -659,8 +676,9 @@ impl Cx<'_> {
         let e = self.ast.expr(id).clone();
         let kind = match e.kind {
             ExprKind::Name(i) => {
-                if let Some(alt) = self.param(i.sym).map(|b| b.alt) {
-                    return self.alt(alt, e.span);
+                if let Some(k) = self.bound.iter().position(|b| b.name == i.sym) {
+                    self.used[k] = true;
+                    return self.alt(self.bound[k].alt, e.span);
                 }
                 ExprKind::Name(self.ident(i))
             }
