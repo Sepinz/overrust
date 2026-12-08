@@ -1,3 +1,23 @@
+error[E0100]: expected `;`, found `{`
+  --> each.err.ovr:26:15
+   |
+26 | global lonely_{x}: Number;
+   |               ^ expected `;`
+
+error[E0102]: expected an item, found `:`
+  --> each.err.ovr:26:18
+   |
+26 | global lonely_{x}: Number;
+   |                  ^ expected `rule`, `fn`, `global`, `player`, `const`, `enum`, `struct`, `impl`, `settings`, `mod` or `use`
+
+error[E0343]: a `{name}` placeholder outside an `#[each]` item
+  --> each.err.ovr:26:8
+   |
+26 | global lonely_{x}: Number;
+   |        ^^^^^^^^^^ only read inside an item with `#[each]`
+   |
+   = help: put `#[each(name: a | b)]` on the item; to write a struct literal on a name ending in `_`, put a space before `{`
+
 error[E0340]: `#[each]` has no parameter `side`
  --> each.err.ovr:5:6
   |
@@ -82,12 +102,4 @@ error[E0346]: the alternative for `n` cannot be part of a name
    |        ^^^^^^^^
    |
    = help: in a name, use a name, a path, a whole number or a string of letters and digits
-
-error[E0343]: a `{name}` placeholder outside an `#[each]` item
-  --> each.err.ovr:26:8
-   |
-26 | global lonely_{x}: Number;
-   |        ^^^^^^^^^^ no `#[each]` gives this a value
-   |
-   = help: put `#[each(name: a | b)]` on the item, or write the name out
 

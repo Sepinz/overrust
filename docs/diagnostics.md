@@ -404,7 +404,9 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
 * **E0346**: the `#[each]` is malformed. It is on an item it does not
   apply to (only `rule`, `global`, `player`, `fn` and `const` take it),
   a parameter is given twice, a local variable or function parameter in
-  the item has a parameter's name (the parameter would replace it), an
+  the item has a parameter's name (the parameter would replace it), a
+  declared item of the file has it, a local has the name an alternative
+  starts with (it would capture it), an
   alternative cannot be written in an identifier (use a name, a path, a
   whole number or a string of letters, digits and `_`), or a `{` in a
   rule's title is never closed (`{{` writes a brace).

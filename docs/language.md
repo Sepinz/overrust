@@ -180,8 +180,12 @@ that is not expanded (`score_Team1` is a variable like any other).
 
 * **Parameters.** In a copy, the name `team` (as an expression) is
   replaced by the alternative, and `{team}` in an identifier or a rule's
-  title by its text. A local variable or parameter may not have a
-  parameter's name (E0346).
+  title by its text. Nothing may share a parameter's name, which would
+  silently win inside the copies: a local variable, a function parameter,
+  or a `global`, `player`, `const`, `fn`, `enum` or `struct` of the same
+  file (E0346). Nor may a local have the name an alternative starts with
+  (`let Team1 = ..` under `team: Team1 | Team2`), which would capture it
+  (E0346).
 * **Alternatives** are constants: numbers, strings, `true`/`false`, names
   and paths (`Team::Team1`, `Hero::Ana`, a `const`), and arithmetic on
   those. A call, an index or a field is E0344.
@@ -196,7 +200,11 @@ that is not expanded (`score_Team1` is a variable like any other).
   predictable:
   * A variable, function or constant writes the placeholder in its
     name: `score_{team}`, `grid_{a}_{b}`. The placeholder follows `_` (or
-    another placeholder), so `Zone{radius}` is still a struct literal. It
+    another placeholder), and is only read from the attribute to the end
+    of its item, so `Zone_{radius}` anywhere else is still a struct
+    literal. A placeholder with no `#[each]` shows as E0343 when the file
+    has a syntax error (put a space before a `{` that starts a struct
+    literal). It
     stands for the alternative's text: a name's spelling, the last
     segment of a path (`Team::Team1` gives `Team1`), a whole number, or a
     string of letters, digits and `_`; anything else (`0.5`) is E0346. A

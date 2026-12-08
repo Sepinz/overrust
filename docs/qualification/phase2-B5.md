@@ -36,10 +36,10 @@ The expansion is on the syntax tree, right after each file is parsed
 The language server reads the expanded tree: hover and go-to-definition
 on the text as written work, and show the first copy.
 
-A program that does not use `#[each]` compiles as before: the only change
-that can reach one is an identifier written `name_{word}` (an identifier
-ending in `_` followed by a braced word with no space), which was not a
-single token before.
+A program that does not use `#[each]` compiles as before. A `{name}`
+placeholder is only read inside an item with `#[each]` (from the
+attribute to its `;` or closing `}`), so `Zone_{radius}` elsewhere is
+still a struct literal; the tests pin it.
 
 ## Evidence
 
@@ -50,12 +50,12 @@ below._
 |---|---|
 | fmt, clippy `-D warnings`, Rust 1.88 check | PENDING (Session 1) |
 | Release workspace suite | PENDING (Session 1) |
-| Compiled output of the 92 programs of `tests/cases`, `tests/behaviour`, `examples` and `verify` that do not use `#[each]`, base `d3f8383` and new, default options | 0 differ (checked by the author with the debug binaries) |
+| Compiled output of the corpus without `#[each]`, base `d3f8383` and new | PENDING (Session 1); in the repo, the golden cases and the two pinned examples |
 | Four modes over the corpus, decompile, OverPy corpus | PENDING (Session 1) |
 | `tests/behaviour/each.ovr`, simulated in every optimisation mode | PENDING (Session 1) |
 | Differential generators at 2,000 programs | PENDING (Session 1) |
 
-Tests added: `crates/overrust-compiler/tests/each.rs` (14 tests:
+Tests added: `crates/overrust-compiler/tests/each.rs` (21 tests:
 expansion of each item kind, cross-references, the product, stacked
 attributes, titles and names, every error, the limit, spans and notes,
 debug info, the formatter, and `examples/hello.ovr` and `streaks.ovr`

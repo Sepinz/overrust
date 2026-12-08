@@ -249,3 +249,153 @@ fn programs_without_each_compile_as_before() {
         assert_eq!(out, want, "{name}");
     }
 }
+
+/// Pruning a dependency's unused items moves the items after them: the
+/// copies still get their own names.
+#[test]
+fn a_dependency_keeps_its_copy_names_after_pruning() {
+    use overrust_compiler::{MemLoader, PackageInfo, compile};
+    use overrust_syntax::SourceMap;
+    use std::path::PathBuf;
+    let kit = "pub fn helper() {}\npub global unused_a: Number = 0;\n#[subroutine]\nfn unused_b() { wait(1); }\n\
+        #[each(t: Team1 | Team2)]\nrule \"X\" { wait(1); }\n\
+        #[each(u: 7 | 8)]\nrule { wait(1); }\n";
+    let mut loader = MemLoader::default();
+    loader
+        .files
+        .push((PathBuf::from("deps/kit/lib.ovr"), kit.to_string()));
+    loader.packages.push(PackageInfo {
+        name: "kit".to_string(),
+        entry: PathBuf::from("deps/kit/lib.ovr"),
+        deps: Vec::new(),
+    });
+    loader.root_deps = vec!["kit".to_string()];
+    let mut sm = SourceMap::new();
+    let root = sm.add(
+        "main.ovr",
+        "use kit::unused_a;\nrule \"plain\" { wait(1); }\n",
+    );
+    let c = compile(&mut sm, root, &loader, Options::default());
+    let out = c
+        .output
+        .clone()
+        .unwrap_or_else(|| panic!("{:?}", c.diags.list));
+    for want in ["kit: X [Team1]", "kit: X [Team2]", "kit: lib.ovr:8 [8]"] {
+        assert!(out.contains(want), "{want}\n{out}");
+    }
+    assert!(out.contains("rule(\"plain\")"));
+    // The note of a diagnostic in a copy is the copy's, not a neighbour's.
+    let bad = kit.replace(
+        "rule \"X\" { wait(1); }",
+        "rule \"X\" { let n: Number = true; wait(1); }",
+    );
+    loader.files[0].1 = bad;
+    let mut sm = SourceMap::new();
+    let root = sm.add(
+        "main.ovr",
+        "use kit::unused_a;\nrule \"plain\" { let m: Number = true; }\n",
+    );
+    let c = compile(&mut sm, root, &loader, Options::default());
+    let plain = c
+        .diags
+        .list
+        .iter()
+        .find(|d| d.code == "E0313" && d.notes.is_empty());
+    assert!(plain.is_some(), "{:?}", c.diags.list);
+}
+
+#[test]
+fn attributes_are_repeated_on_every_copy() {
+    // `#[index]` pins both copies to one variable.
+    assert!(codes("#[each(n: 1 | 2)]\n#[index(3)]\nglobal v_{n}: Number;").contains(&"E0305"));
+    // `#[subroutine]` and `#[test]` apply to each copy.
+    let out = ok(
+        "global g: Number = 0;\n#[each(n: 1 | 2)]\n#[subroutine]\nfn s_{n}() { wait(1); g += n; }\n\
+        rule \"r\" { s_1(); s_2(); }\n",
+    );
+    assert!(
+        out.contains("subroutine") || out.contains("Subroutine"),
+        "{out}"
+    );
+    let src = "#[each(n: 1 | 2)]\n#[test]\nfn t_{n}() { assert(n > 0); }\n";
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    assert_eq!(c.tests.len(), 2, "{:?}", c.diags.list);
+}
+
+#[test]
+fn a_struct_shorthand_names_the_alternative() {
+    let out = ok("struct Zone { team: Team }\nglobal z: Number = 0;\n\
+        #[each(team: Team::Team1 | Team::Team2)]\nrule \"r {team}\" {\n    wait(1);\n    let zone = Zone{team};\n    if zone.team == team { z += 1; }\n}\n");
+    assert!(out.contains("rule(\"r Team1\")"), "{out}");
+    // Parameters shadow nothing the program does not give them.
+    assert!(
+        build("#[each(team: Team::Team1)]\nrule \"x\" { wait(1); }")
+            .0
+            .is_some()
+    );
+}
+
+#[test]
+fn names_ending_in_an_underscore_stay_struct_literals_outside_each() {
+    let out = ok("struct Zone_ { radius: Number }\nglobal r: Number = 0;\n\
+        rule \"s\" { let radius = 4; let z = Zone_{radius}; r = z.radius; wait(1); }\n");
+    assert!(out.contains("Global.r = 4;"), "{out}");
+    // An `#[each]` item before one does not change that.
+    let out = ok("struct Zone_ { radius: Number }\nglobal r: Number = 0;\n\
+        #[each(n: 1 | 2)]\nglobal c_{n}: Number = 0;\n\
+        rule \"s\" { let radius = 4; let z = Zone_{radius}; r = z.radius; wait(1); }\n");
+    assert!(
+        out.contains("Global.r = 4;") && out.contains("c_2"),
+        "{out}"
+    );
+    // A placeholder with no `#[each]` is E0343 once the file fails to parse.
+    assert!(codes("global lonely_{x}: Number;").contains(&"E0343"));
+}
+
+#[test]
+fn arithmetic_alternatives_have_distinct_names() {
+    let out = ok(
+        "#[each(s: 1 + 1 | 2 * 3)]\nrule { wait(1); }\n#[each(s: 1 + 1 | 2 * 3)]\nrule \"T\" { wait(1); }\n",
+    );
+    for want in [
+        "t.ovr:2 [1 + 1]",
+        "t.ovr:2 [2 * 3]",
+        "T [1 + 1]",
+        "T [2 * 3]",
+    ] {
+        assert!(out.contains(want), "{want}\n{out}");
+    }
+}
+
+#[test]
+fn a_parameter_may_not_hide_an_item_or_be_captured() {
+    // A global, constant or function named like a parameter.
+    for decl in [
+        "global team: Number;",
+        "const team: Number = 1;",
+        "fn team() {}",
+    ] {
+        let src = format!("{decl}\n#[each(team: 1 | 2)]\nrule \"x {{team}}\" {{ wait(1); }}");
+        assert!(codes(&src).contains(&"E0346"), "{src}");
+    }
+    // A local named like an alternative would capture it.
+    assert!(
+        codes("#[each(t: Team1 | Team2)]\nrule \"x\" { let Team1 = 5; wait(t); }")
+            .contains(&"E0346")
+    );
+    assert!(
+        codes("#[each(t: Team::Team1)]\nrule \"x\" { let Team = 5; wait(1); }").contains(&"E0346")
+    );
+}
+
+#[test]
+fn a_hand_written_name_colliding_with_a_copy_names_the_copy() {
+    let src = "#[each(t: Team1 | Team2)]\nglobal score_{t}: Number;\nglobal score_Team1: Number;\n";
+    let (_, diags) = build(src);
+    let d = diags.iter().find(|d| d.0 == "E0303").expect("E0303");
+    assert!(d.2.iter().any(|n| n.contains("t = Team1")), "{d:?}");
+    let src = "global score_Team1: Number;\n#[each(t: Team1 | Team2)]\nglobal score_{t}: Number;\n";
+    let (_, diags) = build(src);
+    let d = diags.iter().find(|d| d.0 == "E0303").expect("E0303");
+    assert!(d.2.iter().any(|n| n.contains("t = Team1")), "{d:?}");
+}
