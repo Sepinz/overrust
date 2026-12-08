@@ -79,12 +79,18 @@ fn a_guess_is_applied_only_when_asked() {
 }
 
 #[test]
-fn the_rendered_diagnostic_is_the_same_with_and_without_fixes() {
+fn a_fix_is_data_the_rendered_diagnostic_does_not_change() {
     let d = scratch("same");
     let f = d.join("m.ovr");
-    std::fs::write(&f, "rule \"R\" {\n    wait(1)\n}\n").unwrap();
-    let (_, _, err) = run(&["check"], &f);
-    assert!(!err.contains("fix"), "a fix is data, not text: {err}");
+    std::fs::write(&f, "rule \"R\" {\n    wait(1)\n    wait(2);\n}\n").unwrap();
+    let (ok, _, err) = run(&["check"], &f);
+    assert!(!ok);
+    // Exactly what it was before diagnostics carried fixes.
+    let want = format!(
+        "error[E0100]: expected `;`, found identifier\n --> {}:2:12\n  |\n2 |     wait(1)\n  |            ^ expected `;`\n\nerror: compilation failed with 1 error\n",
+        f.display()
+    );
+    assert_eq!(err, want);
 }
 
 #[test]

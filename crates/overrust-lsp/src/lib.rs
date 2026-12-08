@@ -4,7 +4,10 @@
 //! without dependencies like the rest of the toolchain (decision D24).
 //! Diagnostics come from a full compile, so the editor reports exactly what
 //! `overrust build` reports; navigation, hover and completion read the
-//! compiler's semantic index.
+//! compiler's semantic index. Results are cached while the files they came
+//! from are unchanged ([`cache`]); messages are read on a thread, diagnostics
+//! wait for the typing to pause, and a panic in one request fails that
+//! request only (see `session.rs`).
 
 pub mod cache;
 mod calls;
