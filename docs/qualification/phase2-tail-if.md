@@ -138,13 +138,42 @@ this branch, default and `--no-opt`, output and diagnostics compared:
 repository had a tail `if` whose branches have statements, so no
 published example, std function or benchmark was affected.
 
-## Session 1's numbers
+## Evidence
 
-PENDING: Session 1 to fill in (a rebuild of the pins, the in-game
-check of the example above, and the size and work of the programs it
-changes, if any).
+Session 1, 2026-12-08. The compiler at `a478b11`, against `phase2/main`
+`2e4b799`: C:\OverRust-durable\qual\p2-tail-if-2026-12-08b
+(SHA256SUMS). Base `bin/overrust-p2main-2e4b799-s1.exe`, new
+`bin/overrust-p2tif-a478b11-s1.exe`. `b770d8b` adds tests and docs only
+(no file under `src/` changes), and its suite was run again.
+
+| Check | Result |
+|---|---|
+| fmt, clippy `-D warnings`, Rust 1.88 check | ok (`a478b11` and `b770d8b`) |
+| Release workspace suite | 99 suites, 1,096 tests, all ok (`a478b11`); again at `b770d8b`: 99 suites, 1,096 tests, all ok (the new checks are inside existing tests) |
+| Generators (2000 programs each), fuzz (200000 iterations) | ok |
+| Compiled output, four modes, 440 inputs | 0 differ |
+| Decompile, 109 inputs | 0 differ |
+| OverPy corpus, 121 programs, compile and migrate, with and without scripts | 0 differ |
+| `overrust simulate` and cost, 440 inputs and the corpus | 0 differ |
+| Behaviour and measure | 0 changed outputs |
+| `overrust test`, the 8 files with tests, default and `--fidelity strict` | 16 of 16 the same (the strict failures of `std/tests/players.ovr` and `examples/streaks.ovr` are the same on base and new) |
+
+The fault itself, `overrust simulate` in its default world:
 
 | | base `2e4b799` | this branch |
 |---|---|---|
-| 113-program pin | PENDING | PENDING |
-| in-game: `hits` after `out = g()` with `c = 0` | PENDING | PENDING |
+| The example above, `c = 0` (Rust: `hits` 0) | `hits` = 1 | `hits` = 0 |
+| The caller-local example, `c = 0` (Rust: `out` 0) | `out` = 1 | `out` = 0 |
+| `tests/behaviour/tail_if.ovr` (122 checks) | 79 fail | 7 fail (below) |
+| `tests/behaviour/tail_if_field_array.ovr` (6 checks) | 3 fail | ok |
+
+The 7 are the checks that need players from the first tick (options,
+player variables, a player rule); `overrust simulate` seats its four
+players over the first ticks. `simulate::behaviour_checks_pass_in_every_mode`
+seats them at tick 0 and passes all 122 in every optimisation mode. On
+the base, 72 checks fail for the faults described here.
+
+Not measured: the example in game. The fixed output uses `If`, `Else`
+and a temporary variable, the form `let x = if ..` already produced on
+rc.2; no element or work count changes for any program in the
+repository, since none changes.
