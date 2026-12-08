@@ -1462,6 +1462,7 @@ impl<'a> Lowerer<'a> {
         let mut branches: Vec<(ExprId, Vec<Stmt>)> = Vec::new();
         let mut default: Option<Vec<Stmt>> = None;
         let (mut arm_calls, mut arm_ends) = (Vec::new(), Vec::new());
+        let mut pats: Vec<ExprId> = Vec::new();
         for (ai, arm) in arms.iter().enumerate() {
             if arm.wildcard {
                 if ai + 1 != arms.len() {
@@ -1484,6 +1485,7 @@ impl<'a> Lowerer<'a> {
                         self.span_of(p),
                     );
                 }
+                pats.push(pv);
                 let c = self.b.compare(s, "Eq", pv);
                 cond = Some(match cond {
                     None => c,
@@ -1505,6 +1507,14 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.skip_other_arms(&arm_calls, &arm_ends);
+        // A `match` statement that names some cases of an enum or `Bool`
+        // and has no `_` leaves the others unhandled: W0111.
+        if default.is_none()
+            && !branches.is_empty()
+            && let Some(missing) = self.missing_cases(st, &pats)
+        {
+            self.warn_unmatched(&missing, span);
+        }
         if branches.is_empty() {
             if let Some(d) = default {
                 for st in d {
