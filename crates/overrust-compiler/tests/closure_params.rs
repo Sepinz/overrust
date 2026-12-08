@@ -334,6 +334,8 @@ fn a_closure_may_not_read_what_the_method_it_is_given_to_changes() {
         global out: Number = 0;\n";
     let bad = format!("{base}rule \"R\" {{ let c = C {{ n: 5 }}; out = c.run(|x| x + c.n); }}");
     assert_eq!(codes(&bad), ["E0533"]);
-    let ok = format!("{base}rule \"R\" {{ let c = C {{ n: 5 }}; let k = c.n; out = c.run(|x| x + k); }}");
+    let ok = format!(
+        "{base}rule \"R\" {{ let c = C {{ n: 5 }}; let k = c.n; out = c.run(|x| x + k); }}"
+    );
     assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
 }
