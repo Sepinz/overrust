@@ -766,6 +766,27 @@ impl<'a> Parser<'a> {
                 span: start.to(self.prev_span()),
             });
         }
+        if self.eat(Tok::KwFn) {
+            // `fn(A, B) -> R`: the type of a closure parameter.
+            self.expect(Tok::LParen);
+            let mut params = Vec::new();
+            while !matches!(self.peek(), Tok::RParen | Tok::Eof) {
+                params.push(self.parse_type()?);
+                if !self.eat(Tok::Comma) {
+                    break;
+                }
+            }
+            self.expect(Tok::RParen);
+            let ret = if self.eat(Tok::Arrow) {
+                Some(Box::new(self.parse_type()?))
+            } else {
+                None
+            };
+            return Some(Type {
+                kind: TypeKind::Fn { params, ret },
+                span: start.to(self.prev_span()),
+            });
+        }
         let name = self.ident()?;
         // `Array<T>` spelling is also accepted; `Option<T>` is an option.
         if self.peek() == Tok::Lt {
@@ -1598,8 +1619,13 @@ impl<'a> Parser<'a> {
                     }
                     self.expect(Tok::Pipe);
                 }
-                let body = self.parse_expr();
-                let span = t.span.to(self.ast.expr(body).span);
+                // `|x| { expr }` is the same closure as `|x| expr`.
+                let body = if self.peek() == Tok::LBrace {
+                    self.parse_block_expr()
+                } else {
+                    self.parse_expr()
+                };
+                let span = t.span.to(self.prev_span());
                 self.alloc(ExprKind::Lambda { params, body }, span)
             }
             other => {
@@ -1871,6 +1897,44 @@ mod tests {
         assert_eq!(codes(&call), ["E0118"]);
         let name = format!("const {} = 1;", "n".repeat(MAX_NAME as usize + 1));
         assert_eq!(codes(&name), ["E0118"]);
+    }
+
+    #[test]
+    fn closure_types_parse() {
+        let (ast, i, d) = parse(
+            "fn f(a: fn(Number) -> Bool, b: fn(Number, [Player]) -> Number, c: fn(), d: fn(Player)) {}",
+        );
+        assert!(d.list.is_empty(), "{:?}", d.list);
+        let ItemKind::Fn(f) = &ast.items[0].kind else {
+            panic!("a function");
+        };
+        let shape = |k: usize| match &f.params[k].ty.as_ref().unwrap().kind {
+            TypeKind::Fn { params, ret } => (params.len(), ret.is_some()),
+            other => panic!("not a closure type: {other:?}"),
+        };
+        assert_eq!(shape(0), (1, true));
+        assert_eq!(shape(1), (2, true));
+        assert_eq!(shape(2), (0, false));
+        assert_eq!(shape(3), (1, false));
+        let _ = i;
+    }
+
+    #[test]
+    fn a_closure_type_needs_its_parentheses() {
+        let (_, _, d) = parse("fn f(a: fn Number) {}");
+        assert!(!d.list.is_empty());
+    }
+
+    #[test]
+    fn a_closure_body_may_be_braced() {
+        let (ast, _, d) = parse("const X = f(|a| { a + 1 }, |b| b);");
+        assert!(d.list.is_empty(), "{:?}", d.list);
+        let lambdas = ast
+            .exprs
+            .iter()
+            .filter(|e| matches!(e.kind, ExprKind::Lambda { .. }))
+            .count();
+        assert_eq!(lambdas, 2);
     }
 
     #[test]

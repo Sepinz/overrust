@@ -118,12 +118,7 @@ impl<'a> Lowerer<'a> {
                 .unwrap_or((self.b.null(), Type::ERROR)),
             ExprKind::Macro { name, args } => self.macro_expr(*name, args, e.span),
             ExprKind::Lambda { .. } => {
-                self.err(
-                    "E0403",
-                    "closures can only be passed to array methods",
-                    e.span,
-                )
-                .with_help("e.g. `players.filter(|p| p.is_alive())`");
+                self.runtime_closure(e.span);
                 (self.b.null(), Type::ERROR)
             }
             ExprKind::Range { .. } => {
@@ -176,6 +171,7 @@ impl<'a> Lowerer<'a> {
                     let t = self.agg_binds[a as usize].ty;
                     self.not_scalar(t, ident.span)
                 }
+                Binding::Closure(_) => self.closure_as_value(ident),
                 Binding::Lambda { depth, index, ty } => {
                     if depth != self.lambda_depth {
                         let n = self.name(ident.sym).to_string();

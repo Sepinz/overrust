@@ -492,6 +492,7 @@ impl<'a> Printer<'a> {
     fn ty(&self, t: &Type) -> String {
         // Keep the source spelling (`[T]` or `Array<T>`).
         if self.trivia()
+            && !matches!(t.kind, TypeKind::Fn { .. })
             && let Some(src) = self.src
         {
             return src.slice(t.span).split_whitespace().collect();
@@ -500,6 +501,13 @@ impl<'a> Printer<'a> {
             TypeKind::Named(id) => self.name(*id).to_string(),
             TypeKind::Array(inner) => format!("[{}]", self.ty(inner)),
             TypeKind::Option(inner) => format!("Option<{}>", self.ty(inner)),
+            TypeKind::Fn { params, ret } => {
+                let ps: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                match ret {
+                    Some(r) => format!("fn({}) -> {}", ps.join(", "), self.ty(r)),
+                    None => format!("fn({})", ps.join(", ")),
+                }
+            }
         }
     }
 

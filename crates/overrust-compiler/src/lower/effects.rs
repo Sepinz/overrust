@@ -22,7 +22,7 @@ impl Lowerer<'_> {
 
     /// The user function `e` calls directly, if it calls one: a function,
     /// `Type::f(..)`, or a method of a struct.
-    fn callee_of(&self, e: AstExpr) -> Option<usize> {
+    pub(crate) fn callee_of(&self, e: AstExpr) -> Option<usize> {
         let id = match &self.ast.expr(e).kind {
             ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
                 ExprKind::Name(i) => *i,
@@ -60,12 +60,26 @@ impl Lowerer<'_> {
         if let Some(&e) = self.emits_memo.borrow().get(&fi) {
             return e;
         }
-        let e = self.fn_emits_walk(fi, seen);
+        let e = self.fn_emits_walk(fi, seen, true);
         self.emits_memo.borrow_mut().insert(fi, e);
         e
     }
 
-    fn fn_emits_walk(&self, fi: usize, seen: &mut Vec<usize>) -> bool {
+    /// [`Self::fn_emits`] for a call that passes `closures` to its closure
+    /// parameters: a function that only calls closures that run nothing
+    /// first emits nothing of its own.
+    pub(crate) fn fn_emits_with(&self, fi: usize, closures: &[Option<u32>]) -> bool {
+        let pure = closures
+            .iter()
+            .flatten()
+            .all(|&c| !self.closures[c as usize].may_emit);
+        if pure && self.calls_own_closure(fi) {
+            return self.fn_emits_walk(fi, &mut Vec::new(), false);
+        }
+        self.fn_emits(fi)
+    }
+
+    fn fn_emits_walk(&self, fi: usize, seen: &mut Vec<usize>, own_closure: bool) -> bool {
         seen.push(fi);
         let Some(f) = self.decl_of(fi) else {
             return true;
@@ -79,8 +93,10 @@ impl Lowerer<'_> {
             && f.ret.is_some()
             && (matches!(f.body.stmts[0].kind, StmtKind::Expr(_))
                 || super::call::is_value_tail(&f.body.stmts[0]));
-        // A `?` emits the test that leaves the function.
+        // A `?` emits the test that leaves the function. A closure
+        // parameter called directly runs whatever the closure's body does.
         !expression
+            || (own_closure && self.calls_own_closure(fi))
             || self.block_any(&f.body, &mut |l, e| {
                 matches!(l.ast.expr(e).kind, ExprKind::Try(_)) || l.call_emits(e, &mut seen.clone())
             })
@@ -110,6 +126,20 @@ impl Lowerer<'_> {
         }
     }
 
+    /// Whether evaluating the expression may run actions first: it calls a
+    /// function that does.
+    pub(crate) fn expr_emits(&self, e: AstExpr) -> bool {
+        self.expr_any(e, &mut |l, x| l.call_emits(x, &mut Vec::new()))
+    }
+
+    /// Whether `e` calls a closure parameter in scope (`pred(x)`), which
+    /// may run anything.
+    pub(crate) fn is_closure_call(&self, e: AstExpr) -> bool {
+        matches!(&self.ast.expr(e).kind, ExprKind::Call { callee, .. }
+            if matches!(&self.ast.expr(*callee).kind, ExprKind::Name(i)
+                if matches!(self.lookup(i.sym), Some(super::Binding::Closure(_)))))
+    }
+
     fn call_emits(&self, e: AstExpr, seen: &mut Vec<usize>) -> bool {
         self.callee_of(e)
             .is_some_and(|fi| self.fn_emits_in(fi, seen))
@@ -130,15 +160,18 @@ impl Lowerer<'_> {
             }
             seen.push(fi);
             return self.fns[fi].sub.is_some()
+                || self.calls_own_closure(fi)
                 || self
                     .decl_of(fi)
                     .is_some_and(|f| self.block_any(&f.body, &mut |l, x| l.expr_waits(x, seen)));
         }
         match &self.ast.expr(e).kind {
-            ExprKind::Call { callee, .. } => matches!(
-                &self.ast.expr(*callee).kind,
-                ExprKind::Name(i) if matches!(self.name(i.sym), "wait" | "wait_until")
-            ),
+            ExprKind::Call { callee, .. } => {
+                matches!(
+                    &self.ast.expr(*callee).kind,
+                    ExprKind::Name(i) if matches!(self.name(i.sym), "wait" | "wait_until")
+                ) || self.is_closure_call(e)
+            }
             _ => false,
         }
     }
@@ -219,15 +252,17 @@ impl Lowerer<'_> {
     /// Whether `e` calls a function whose body may write `sym`.
     fn expr_calls_writer(&self, e: AstExpr, sym: Sym, seen: &mut Vec<usize>) -> bool {
         self.expr_any(e, &mut |l, x| {
-            l.callee_of(x).is_some_and(|fi| {
-                if seen.contains(&fi) {
-                    return false;
-                }
-                seen.push(fi);
-                l.fns[fi].sub.is_some()
-                    || l.decl_of(fi)
-                        .is_some_and(|f| l.block_writes(&f.body, sym, seen))
-            })
+            l.is_closure_call(x)
+                || l.callee_of(x).is_some_and(|fi| {
+                    if seen.contains(&fi) {
+                        return false;
+                    }
+                    seen.push(fi);
+                    l.fns[fi].sub.is_some()
+                        || l.calls_own_closure(fi)
+                        || l.decl_of(fi)
+                            .is_some_and(|f| l.block_writes(&f.body, sym, seen))
+                })
         })
     }
 
@@ -255,7 +290,7 @@ impl Lowerer<'_> {
     }
 
     /// Whether `f` holds for `e` or any expression inside it.
-    fn expr_any(&self, e: AstExpr, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
+    pub(crate) fn expr_any(&self, e: AstExpr, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
         if f(self, e) {
             return true;
         }
@@ -301,7 +336,7 @@ impl Lowerer<'_> {
     }
 
     /// Whether `f` holds for an expression anywhere in `b`.
-    fn block_any(&self, b: &Block, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
+    pub(crate) fn block_any(&self, b: &Block, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
         b.stmts.iter().any(|s| self.stmt_any(&s.kind, f))
     }
 

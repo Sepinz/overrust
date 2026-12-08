@@ -9,6 +9,7 @@
 
 mod bare;
 pub(crate) mod call;
+mod closure;
 mod cont;
 mod effects;
 mod exhaust;
@@ -163,6 +164,9 @@ pub enum Binding {
     /// A struct value: an entry of [`Lowerer::agg_binds`], one binding
     /// per leaf field.
     Agg(u32),
+    /// A closure parameter of an inlined function: an entry of
+    /// [`Lowerer::closures`] (see `closure.rs`).
+    Closure(u32),
 }
 
 /// Short names for rule events (`rule "x" on died`), and the catalog
@@ -315,6 +319,14 @@ pub struct Lowerer<'a> {
     /// their own (a variable's initial value): where errors about them go.
     item_at: Option<Span>,
     lambda_depth: u32,
+    /// Closure parameters bound so far (B4).
+    pub(crate) closures: Vec<closure::ClosureInfo>,
+    /// The scopes of every inlined call being lowered, oldest first: where
+    /// a closure literal passed to that call was written.
+    pub(crate) closure_scopes: Vec<SavedScopes>,
+    /// Above 0 while a closure passed to an inlined function is lowered
+    /// where it is called.
+    pub(crate) closure_body: u32,
     /// Inside an inlined function that returns early: the local holding
     /// the result, if any. `return` stores into it and breaks out of the
     /// run-once loop the body is wrapped in.
@@ -603,6 +615,9 @@ fn lower_impl(
         live_base: 0,
         item_at: None,
         lambda_depth: 0,
+        closures: Vec::new(),
+        closure_scopes: Vec::new(),
+        closure_body: 0,
         fn_exit: None,
         extensions_on: ast
             .items
@@ -744,6 +759,16 @@ impl<'a> Lowerer<'a> {
         match &t.kind {
             TypeKind::Array(inner) => self.resolve_array(inner),
             TypeKind::Option(inner) => self.resolve_option(inner),
+            TypeKind::Fn { .. } => {
+                self.err(
+                    "E0532",
+                    "a closure type can only be the type of a parameter of an inlined function",
+                    t.span,
+                )
+                .with_note("closures are substituted where the function is called; none is stored at run time")
+                .with_help("pass the closure straight to a function: `count_where(arr, |x| x > 3)`");
+                Type::ERROR
+            }
             TypeKind::Named(id) => {
                 let n = self.name(id.sym).to_string();
                 if let Some(t) = builtin_type(&n) {
@@ -1184,7 +1209,7 @@ impl<'a> Lowerer<'a> {
     }
 
     fn note_visible(&mut self, name: Sym, binding: Binding, decl: Option<Span>) {
-        if !self.debug_info || matches!(binding, Binding::Lambda { .. }) {
+        if !self.debug_info || matches!(binding, Binding::Lambda { .. } | Binding::Closure(_)) {
             return;
         }
         self.vis.push(VisNode {
@@ -1348,6 +1373,7 @@ impl<'a> Lowerer<'a> {
             Binding::Value(_, t) => t,
             Binding::Lambda { ty, .. } => ty,
             Binding::Agg(a) => self.agg_binds[a as usize].ty,
+            Binding::Closure(_) => Type::ANY,
         }
     }
 
@@ -1876,6 +1902,7 @@ impl<'a> Lowerer<'a> {
                     } else {
                         None
                     };
+                    self.check_closure_decl(f, sub.is_some());
                     self.fns.push(FnInfo {
                         item: i,
                         inner: None,
