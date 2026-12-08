@@ -72,7 +72,7 @@ global picked: Number = 0;
 global job: Job;
 player pstate: State;
 
-const EXPECTED: Number = 67;
+const EXPECTED: Number = 68;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -218,6 +218,12 @@ rule "Construct and match" {
     check(got == 3 && m != State::Idle, "binding is a copy");
     check(m.left() == 13, "assigned in an arm");
     check(State::fresh(ten).left() == 10, "associated function and Self::Variant");
+    // A value live across a wait.
+    let live = State::Chasing { target: p };
+    let mut live2 = State::Cooldown(three);
+    wait(0.05);
+    live2 = State::Cooldown(live2.left() + 1);
+    check(live != State::Idle && live2.left() == 4, "a value live across a wait");
 }
 
 rule "Storage" {

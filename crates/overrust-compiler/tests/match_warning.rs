@@ -83,3 +83,15 @@ fn a_complete_match_statement_does_not_warn() {
         rule \"r\" { match phase { Phase::Lobby => n = 1, Phase::Playing => n = 2 } }";
     assert!(codes(src).is_empty());
 }
+
+#[test]
+fn a_variable_as_a_pattern_is_no_claim_about_cases() {
+    // `other` may be true or false: nothing is known to be left out.
+    assert!(
+        codes(
+            "global flag: Bool;\nglobal other: Bool;\nglobal n: Number;
+        rule \"r\" { match flag { true => n = 1, other => n = 2 } }"
+        )
+        .is_empty()
+    );
+}

@@ -506,7 +506,8 @@ let busy = state != State::Idle;                    // a variant that carries no
 * **Building a value.** `State::Idle`, `State::Cooldown(3)`,
   `State::Chasing { target: p }`. Fields are evaluated in the order
   written. Assigning a variant writes its tag and its own fields only;
-  the slots it does not use keep what they held, which nothing reads.
+  the slots it does not use keep what they held, which nothing reads
+  (a packed variable is written whole, with zeros in them).
 * **Taking one apart.** The patterns are `State::Idle`,
   `State::Cooldown(t)`, `State::Chasing { target }` (shorthand),
   `State::Chasing { target: who }`, with `_` for a field not wanted and
@@ -520,7 +521,7 @@ let busy = state != State::Idle;                    // a variant that carries no
   (W0111).
 * **Comparing.** `==` and `!=` work against a variant that carries
   nothing (`state == State::Idle`), which tests the tag. Comparing two
-  values, or against a variant with fields, is refused (E0498): two values
+  values, or against a variant with fields, is refused (E0498), as is `==`, `!=`, `contains` or `index_of` on a struct or array that holds such an enum: two values
   with the same tag can carry different fields, so `match` on them.
 * **Not yet.** A variant cannot hold the enum itself (E0497); a field
   of a variant cannot be an array of structs (E0335); the fields of a

@@ -325,6 +325,10 @@ impl Lowerer<'_> {
         if !self.check_assign(c.at.elem(), xt, self.span_of(x)) {
             return None;
         }
+        if self.holds_enum(c.at.elem()) {
+            self.refuse_enum_compare(c.at.elem(), "cannot search an array of", self.span_of(x));
+            return None;
+        }
         let mut acc: Option<ExprId> = None;
         for (&(col, t), l) in c.cols.iter().zip(&xl) {
             let v = self.leaf_read(l);

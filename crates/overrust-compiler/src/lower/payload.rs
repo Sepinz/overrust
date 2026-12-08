@@ -226,6 +226,40 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// Whether a value of `t` holds an enum with payloads: it is one, or a
+    /// struct (or array of them) with a field that does. Comparing such a
+    /// value leaf by leaf would compare slots no variant uses.
+    pub(crate) fn holds_enum(&self, t: Type) -> bool {
+        let Base::Struct(i) = t.base else {
+            return false;
+        };
+        let mut seen = vec![i as usize];
+        let mut stack = vec![i as usize];
+        while let Some(si) = stack.pop() {
+            let s = &self.structs[si];
+            if s.is_enum {
+                return true;
+            }
+            for f in &s.fields {
+                if let Base::Struct(j) = f.ty.base
+                    && !seen.contains(&(j as usize))
+                {
+                    seen.push(j as usize);
+                    stack.push(j as usize);
+                }
+            }
+        }
+        false
+    }
+
+    /// E0498 for a comparison of values that hold an enum with payloads.
+    pub(crate) fn refuse_enum_compare(&mut self, t: Type, what: &str, span: Span) {
+        let s = self.ty_str(t);
+        self.err("E0498", format!("{what} `{s}`, which holds an enum with payloads"), span)
+            .with_note("slots a variant does not use hold old values, so comparing the fields one by one would compare them too")
+            .with_help("compare the fields that matter, or `match` on the enum");
+    }
+
     /// The enum (struct index) a type is, if it has payloads.
     pub(crate) fn enum_of_type(&self, t: Type) -> Option<usize> {
         match t.base {
@@ -485,6 +519,14 @@ impl<'a> Lowerer<'a> {
                 for (l, s) in ls.into_iter().zip(slots) {
                     out[s] = Some(l);
                 }
+            } else if !v_failed(&ls, fty) {
+                // A value that lowered without error has one leaf per
+                // slot of its field; anything else is a compiler bug.
+                self.err(
+                    "E0498",
+                    "internal error: a field of a variant has the wrong number of leaves",
+                    self.span_of(value),
+                );
             }
         }
         let tys = self.leaf_types(Type::of(Base::Struct(si as u16)));
@@ -1269,4 +1311,10 @@ impl<'a> Lowerer<'a> {
         let v = self.branch_value(m, vec![(c, then_stmts, t)], (else_stmts, f), ty);
         (v, ty)
     }
+}
+
+/// Whether lowering a field's value failed (an error was reported and it
+/// has no leaves, or an error type).
+fn v_failed(ls: &[Leaf], ty: Type) -> bool {
+    ls.is_empty() || ty.is_error()
 }

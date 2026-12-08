@@ -101,11 +101,16 @@ enum Stmt {
     Assign(usize, Ctor),
     Copy(usize, usize),
     AccMatch(usize),
-    MatchArms { place: usize, dst: usize },
+    MatchArms {
+        place: usize,
+        dst: usize,
+    },
     IfLet(usize),
     IfEq(usize, bool),
     Weight(usize, bool),
     Step(usize, usize, bool),
+    /// Every place, locals included, lives across a wait.
+    Wait,
 }
 
 struct Model {
@@ -177,6 +182,7 @@ impl Model {
             }
             Stmt::Weight(p, _) => self.acc = (self.acc + weight(self.places[p])) % 1000,
             Stmt::Step(d, s, _) => self.places[d] = advance(self.places[s]),
+            Stmt::Wait => {}
         }
     }
 }
@@ -232,6 +238,7 @@ fn stmt_text(s: &Stmt) -> String {
         Stmt::Weight(i, true) => format!("acc = (acc + sub_weight({})) % 1000;", p(i)),
         Stmt::Step(d, s, false) => format!("{} = advance({});", p(d), p(s)),
         Stmt::Step(d, s, true) => format!("{} = sub_advance({});", p(d), p(s)),
+        Stmt::Wait => "wait(0.05);".to_string(),
     }
 }
 
@@ -252,7 +259,8 @@ fn gen_ctor(r: &mut Rng) -> Ctor {
 
 fn gen_stmt(r: &mut Rng) -> Stmt {
     let p = |r: &mut Rng| r.below(8) as usize;
-    match r.below(10) {
+    match r.below(11) {
+        10 => Stmt::Wait,
         0..=2 => Stmt::Assign(p(r), gen_ctor(r)),
         3 => Stmt::Copy(p(r), p(r)),
         4 => Stmt::AccMatch(p(r)),
@@ -458,6 +466,7 @@ fn the_generator_covers_the_language() {
         "if let",
         " == S::A",
         " != S::A",
+        "wait(0.05);",
         "sub_weight(",
         "sub_advance(",
         "advance(",

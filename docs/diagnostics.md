@@ -155,7 +155,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0495 | a hero statistic (`Healing Received`, `Shots Fired`, the scoped and critical ones, ..) given to `player_stat`, which the game refuses there: read it with `player_hero_stat` (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable. |
 | E0496 | `?` where it cannot leave: in a condition the game evaluates again (a `while` condition, a rule condition, an `else if` condition), an argument the game keeps re-evaluating (HUD text and other live arguments) or a closure, or in a function or subroutine that does not return an `Option` (`?` returns `None` from it) |
 | E0497 | an enum with payloads contains itself: a variant holds a value of the enum, directly or through a struct or another enum; it is stored as a tag and the fields of its variants, so it has no finite size |
-| E0498 | `==` or `!=` between two values of an enum with payloads, or against a variant that has fields: only a variant that carries nothing can be compared (`state == State::Idle`, which tests the tag); two values with the same tag can carry different fields, so `match` on them |
+| E0498 | `==` or `!=` between two values of an enum with payloads, or against a variant that has fields, or `==`, `!=`, `contains` or `index_of` on a struct or array whose type holds such an enum (the slots a variant does not use hold old values): only a variant that carries nothing can be compared (`state == State::Idle`, which tests the tag); two values with the same tag can carry different fields, so `match` on them |
 | E0499 | a variant of an enum with payloads used wrongly: written without its fields (`State::Cooldown` as a value or a pattern, `State::Idle(3)`), with the wrong number or kind of fields (tuple fields written as named, or the reverse), a pattern that leaves fields out without `..`, binds something other than a name or `_`, or joins variants that bind names with `|` |
 
 ## Program limits and modules
@@ -401,7 +401,7 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   An enum with payloads is stored as a tag and slots its variants'
   fields share (see [language.md](language.md#enums-with-payloads)).
   E0497 refuses a variant holding the enum itself: store an index into an
-  array instead. E0498 refuses `==` between two values: the tag says
+  array instead. E0498 refuses `==` between two values, and any comparison of a struct or array that holds one (`contains`, `index_of`, struct `==`): the tag says
   which variant it is, not what it holds, so compare with a variant that
   carries nothing, or `match`. E0499 covers the shape of a variant where
   it is built or matched: `State::Cooldown(3)` and

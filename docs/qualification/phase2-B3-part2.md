@@ -57,7 +57,7 @@ description. How it is stored:
   not share a `Number` slot).
 * **Writes.** A value built in an assignment writes the tag and its own
   fields only; the slots the variant does not use keep what they held,
-  and no pattern reads them. A value built in a `let`, an argument or a
+  and no pattern reads them (a packed variable is written whole, with zeros there). A value built in a `let`, an argument or a
   comparison fills them with 0 or Null, which costs nothing for a
   constant that is never written. A variable without an initialiser is
   all zeros: tag 0.
@@ -75,7 +75,7 @@ description. How it is stored:
 | Code | What |
 |---|---|
 | E0497 | a variant holds the enum itself, directly or through a struct or enum |
-| E0498 | `==` or `!=` between two values, or against a variant that has fields |
+| E0498 | `==` or `!=` between two values, or against a variant that has fields; `==`, `!=`, `contains` and `index_of` on a struct or array that holds a payload enum (stale slots would be compared) |
 | E0499 | a variant written without its fields, with the wrong shape or count, or a pattern that leaves fields out without `..`, binds a non-name, or joins variants that bind names |
 | E0420 | reading a variant's field as `state.target` (use a pattern); no such field in a variant |
 | E0335 | an array of structs as a variant's field; an `if let` or `match` that produces an enum value (as for structs) |
@@ -87,6 +87,16 @@ Not done: a `match` or `if let` that produces an enum value, so
 inside patterns (`State::Wrapped(State::Idle)`); comparing two values
 with `==`; an `if let` enum pattern as the tail value of a function
 (use `match`, or assign in the branches).
+
+## What the debugger needs
+
+For Session 2. Debug info records a payload enum as a plain struct whose
+fields are `tag`, `s0`, `s1`, ..., so a debugger shows stale slots as
+fields. It needs, per enum type: the variants (name, tag value) and, per
+variant, its fields with their slot indices and types. It would then show
+`State::Cooldown(5)` by the tag and print only that variant's fields. The
+compiler has this as `StructDef::variants` (`VariantDef`, `VarField::slots`
+in `lower/payload.rs`); it is not yet in the debug-info format.
 
 ## Evidence
 

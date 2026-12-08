@@ -274,3 +274,52 @@ fn a_variant_literal_of_something_else_is_refused() {
             .contains(&"E0330")
     );
 }
+
+#[test]
+fn comparing_what_holds_an_enum_is_refused() {
+    let base = format!(
+        "{STATE}struct A {{ st: State, hp: Number }}
+        enum Cell {{ Empty, Has(A) }}
+        global a: A;
+        global b: A;
+        global arr: [A] = [];
+        global states: [State] = [];
+        global cells: [Cell] = [];
+        global n: Number;
+        rule \"r\" {{ BODY }}"
+    );
+    let refused = |body: &str| {
+        let c = codes(&base.replace("BODY", body));
+        assert!(c.contains(&"E0498"), "{body}: {c:?}");
+    };
+    refused("if a == b { n = 1; }");
+    refused("if a != b { n = 1; }");
+    refused("if arr.contains(a) { n = 1; }");
+    refused("n = arr.index_of(a);");
+    refused("if states.contains(State::Idle) { n = 1; }");
+    refused("n = cells.index_of(Cell::Empty);");
+    // Structs that hold no enum, and the tag test, still work.
+    let ok = |body: &str| {
+        let src = format!(
+            "{STATE}struct P {{ x: Number }}\nglobal p: P;\nglobal q: P;\nglobal ps: [P] = [];
+            global s: State;\nglobal n: Number;\nrule \"r\" {{ {body} }}"
+        );
+        assert!(!codes(&src).contains(&"E0498"), "{body}");
+    };
+    ok("if p == q { n = 1; } if ps.contains(p) { n = 2; }");
+    ok("if s == State::Idle { n = 1; } if s != State::Idle { n = 2; }");
+    // A payload-less enum in a struct compares as before.
+    let src = "enum Phase { A, B }\nstruct W { ph: Phase, hp: Number }\nglobal x: W;\nglobal y: W;\nglobal n: Number;\nrule \"r\" { if x == y { n = 1; } }";
+    assert!(codes(src).is_empty());
+}
+
+#[test]
+fn an_any_closure_on_an_enum_array_tests_the_tag() {
+    let out = ok(&format!(
+        "{STATE}global states: [State] = [];\nglobal n: Number;
+        rule \"r\" {{ if states.any(|e| e == State::Idle) {{ n = 1; }} }}"
+    ));
+    let rules = &out[out.find("rule(\"r\")").expect("a rule")..];
+    assert!(rules.contains("states_tag"), "{out}");
+    assert!(!rules.contains("states_s"), "{out}");
+}

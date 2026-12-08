@@ -1874,6 +1874,10 @@ impl<'a> Lowerer<'a> {
             self.err("E0416", format!("cannot compare `{sa}` with `{sb}`"), span);
             return (self.b.null(), Type::ERROR);
         }
+        if self.holds_enum(at) {
+            self.refuse_enum_compare(at, "cannot compare values of", span);
+            return (self.b.null(), Type::ERROR);
+        }
         if at.depth > 0 {
             self.err("E0335", "arrays of structs cannot be compared", span)
                 .with_help("compare the elements in a loop");

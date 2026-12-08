@@ -1511,6 +1511,7 @@ impl<'a> Lowerer<'a> {
         // and has no `_` leaves the others unhandled: W0111.
         if default.is_none()
             && !branches.is_empty()
+            && self.literal_patterns(&pats)
             && let Some(missing) = self.missing_cases(st, &pats)
         {
             self.warn_unmatched(&missing, span);
