@@ -1,0 +1,194 @@
+//! Closure parameters on inlined functions (phase II B4): what each
+//! error says, that a closure compiles to what the same code written out
+//! by hand compiles to, and that the formatter keeps the syntax.
+//! Behaviour in the simulator is `tests/behaviour/closure_params.ovr`.
+
+use overrust_compiler::{Options, compile_str};
+use overrust_syntax::format::format;
+
+fn codes(src: &str) -> Vec<&'static str> {
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    c.diags
+        .list
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code)
+        .collect()
+}
+
+fn output(src: &str) -> String {
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    c.output
+        .unwrap_or_else(|| panic!("does not compile: {:?}", c.diags.list))
+}
+
+const PRELUDE: &str = "global xs: [Number] = [1, 5, 9];\nglobal limit: Number = 4;\nglobal out: Number = 0;\nglobal flag: Bool = false;\n\
+fn count_where(arr: [Number], pred: fn(Number) -> Bool) -> Number { arr.filter(pred).len() }\n\
+fn apply(x: Number, f: fn(Number) -> Number) -> Number { f(x) }\n\
+fn pair(x: Number, f: fn(Number, Number) -> Number) -> Number { f(x, x) }\n";
+
+fn rule(body: &str) -> String {
+    format!("{PRELUDE}rule \"R\" {{\n{body}\n}}\n")
+}
+
+#[test]
+fn a_closure_of_the_wrong_shape_is_e0530() {
+    // Wrong number of parameters.
+    assert_eq!(codes(&rule("out = apply(1, |a, b| a);")), ["E0530"]);
+    assert_eq!(codes(&rule("out = pair(1, |a| a);")), ["E0530"]);
+    // The wrong result type.
+    assert_eq!(codes(&rule("out = apply(1, |a| a > 1);")), ["E0530"]);
+    assert_eq!(codes(&rule("out = count_where(xs, |a| a + 1);")), ["E0530"]);
+    // Not a closure.
+    assert_eq!(codes(&rule("out = apply(1, 5);")), ["E0530"]);
+    assert_eq!(codes(&rule("out = apply(1, apply);")), ["E0530"]);
+    // The function calls its closure the wrong way.
+    let src = format!(
+        "{PRELUDE}fn bad(f: fn(Number) -> Number) -> Number {{ f(1, 2) }}\n\
+         rule \"R\" {{ out = bad(|x| x); }}"
+    );
+    assert_eq!(codes(&src), ["E0530"]);
+    let src = format!(
+        "{PRELUDE}fn bad(f: fn(Number) -> Number) -> Number {{ f(true) }}\n\
+         rule \"R\" {{ out = bad(|x| x); }}"
+    );
+    assert_eq!(codes(&src), ["E0530"]);
+    // Passed on to a function that wants another shape.
+    let src = format!(
+        "{PRELUDE}fn fwd(f: fn(Number) -> Number) -> Number {{ pair(1, f) }}\n\
+         rule \"R\" {{ out = fwd(|x| x); }}"
+    );
+    assert_eq!(codes(&src), ["E0530"]);
+}
+
+#[test]
+fn a_closure_parameter_as_a_value_is_e0531() {
+    for body in [
+        "let g = f; f(1)",
+        "f + 1",
+        "f",
+        "if f == f { 1 } else { 0 }",
+    ] {
+        let src = format!(
+            "{PRELUDE}fn bad(f: fn(Number) -> Number) -> Number {{ {body} }}\n\
+             rule \"R\" {{ out = bad(|x| x); }}"
+        );
+        assert!(codes(&src).contains(&"E0531"), "{body}: {:?}", codes(&src));
+    }
+}
+
+#[test]
+fn a_closure_that_is_stored_is_e0532() {
+    assert_eq!(codes(&rule("let f = |x| x;")), ["E0532"]);
+    assert_eq!(codes(&rule("let f = [|x| x];")), ["E0532"]);
+    assert_eq!(codes(&rule("let f: fn(Number) -> Number = 1;")), ["E0532"]);
+    let src = format!("{PRELUDE}global g: fn(Number) -> Number = 0;");
+    assert_eq!(codes(&src), ["E0532"]);
+    let src = "struct S { f: fn(Number) -> Number }\nglobal s: Number = 0;";
+    assert!(codes(src).contains(&"E0532"));
+    let src = format!("{PRELUDE}fn make() -> fn(Number) -> Number {{ 0 }}");
+    assert!(codes(&src).contains(&"E0532"));
+}
+
+#[test]
+fn a_closure_cannot_change_what_it_captures() {
+    let src = "struct C { n: Number }\n\
+        impl C { fn add(&mut self, k: Number) -> Number { self.n += k; self.n } }\n\
+        fn apply(x: Number, f: fn(Number) -> Number) -> Number { f(x) }\n\
+        global out: Number = 0;\n\
+        rule \"R\" { let c = C { n: 0 }; out = apply(1, |x| c.add(x)); }";
+    assert_eq!(codes(src), ["E0533"]);
+    // A global struct is not a captured local, and a function the closure
+    // calls may change its own locals.
+    let src = "struct C { n: Number }\n\
+        impl C { fn add(&mut self, k: Number) -> Number { self.n += k; self.n } }\n\
+        fn apply(x: Number, f: fn(Number) -> Number) -> Number { f(x) }\n\
+        fn bump(k: Number) -> Number { let c = C { n: 0 }; c.add(k) }\n\
+        global g: C = C { n: 0 };\n\
+        global out: Number = 0;\n\
+        rule \"R\" { out = apply(1, |x| g.add(x)); out = apply(1, |x| bump(x)); }";
+    assert!(codes(src).is_empty(), "{:?}", codes(src));
+}
+
+#[test]
+fn a_closure_function_that_cannot_inline_is_e0534() {
+    let src = "#[subroutine]\nfn s(f: fn(Number) -> Number) -> Number { f(1) }\n\
+        global out: Number = 0;\nrule \"R\" { out = s(|x| x); }";
+    assert_eq!(codes(src), ["E0534"]);
+    let src = "fn r(f: fn(Number) -> Number, n: Number) -> Number { if n > 0 { r(f, n - 1) } else { f(n) } }\n\
+        global out: Number = 0;\nrule \"R\" { out = r(|x| x, 3); }";
+    assert_eq!(codes(src), ["E0534"]);
+    // A method too.
+    let src = "struct S { n: Number }\nimpl S {\n    #[subroutine]\n    fn m(&self, f: fn(Number) -> Number) -> Number { f(1) }\n}\n";
+    assert!(codes(src).contains(&"E0534"), "{:?}", codes(src));
+}
+
+#[test]
+fn a_missing_closure_argument_is_e0450() {
+    assert_eq!(codes(&rule("out = apply(1);")), ["E0450"]);
+}
+
+#[test]
+fn the_element_of_a_closure_is_not_passed_into_a_closure_of_its_own() {
+    let src = rule("flag = any_by(xs, |a| xs.any(|b| b > a));").replace(
+        "rule \"R\"",
+        "fn any_by(arr: [Number], f: fn(Number) -> Bool) -> Bool { arr.any(|e| f(e)) }\nrule \"R\"",
+    );
+    assert_eq!(codes(&src), ["E0406"]);
+}
+
+/// A closure is substituted, so the call compiles to exactly the code that
+/// writes the closure's body where the function uses it.
+#[test]
+fn a_closure_call_compiles_like_the_code_written_out() {
+    let pairs = [
+        (
+            "out = count_where(xs, |s| s > limit);",
+            "out = xs.filter(|s| s > limit).len();",
+        ),
+        ("out = apply(3, |v| v * 2 + limit);", "out = 3 * 2 + limit;"),
+        (
+            "let k = 5; out = apply(k, |v| v + limit) + apply(2, |v| v * k);",
+            "let k = 5; out = (k + limit) + (2 * k);",
+        ),
+        ("out = pair(limit, |a, b| a * b);", "out = limit * limit;"),
+    ];
+    for (closure, by_hand) in pairs {
+        assert_eq!(output(&rule(closure)), output(&rule(by_hand)), "{closure}");
+    }
+}
+
+/// What the closure reads is the caller's, whatever the function names its
+/// own variables.
+#[test]
+fn names_do_not_meet() {
+    let src = format!(
+        "{PRELUDE}fn total(arr: [Number], key: fn(Number) -> Number) -> Number {{\n\
+         let acc = 0; let i = 100; for x in arr {{ acc += key(x); }} acc + i }}\n\
+         rule \"R\" {{ let i = 2; let acc = 3; out = total(xs, |x| x * i + acc); }}"
+    );
+    let a = output(&src);
+    // The renamed closure and variables give the same program.
+    let b = output(
+        &src.replace("let i = 2", "let k = 2")
+            .replace("x * i", "x * k"),
+    );
+    assert_eq!(a, b);
+}
+
+#[test]
+fn the_type_syntax_is_kept_by_the_formatter() {
+    let src = "fn f(a: [Number], p: fn(Number) -> Bool, q: fn(Number, Number) -> Number, r: fn(Player)) {\n    r(a[0]);\n}\n";
+    let once = format(src).expect("formats");
+    assert!(once.contains("p: fn(Number) -> Bool"), "{once}");
+    assert!(once.contains("q: fn(Number, Number) -> Number"), "{once}");
+    assert!(once.contains("r: fn(Player)"), "{once}");
+    assert_eq!(format(&once).unwrap(), once);
+}
+
+#[test]
+fn a_closure_body_may_be_written_in_braces() {
+    let a = output(&rule("out = count_where(xs, |s| { s > limit });"));
+    let b = output(&rule("out = count_where(xs, |s| s > limit);"));
+    assert_eq!(a, b);
+}

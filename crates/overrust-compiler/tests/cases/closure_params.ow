@@ -1,0 +1,60 @@
+variables
+{
+	global:
+		0: scores
+		1: limit
+		2: result
+		3: _tmp0
+		4: _tmp1
+		5: _tmp2
+		6: _tmp3
+		7: _tmp4
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.scores = Array(4, 8, 15, 16, 23, 42);
+		Global.limit = 10;
+	}
+}
+
+rule("Count")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Count Of(Filtered Array(Global.scores, Current Array Element > Global.limit)) >= 3;
+	}
+
+	actions
+	{
+		Global._tmp0 = 3;
+		Global._tmp1 = 0;
+		Global._tmp2 = 0;
+		Global._tmp3 = Global.scores;
+		For Global Variable(_tmp4, 0, Count Of(Global._tmp3), 1);
+			Global._tmp1 += Global._tmp3[Global._tmp4] * Global._tmp0;
+			Global._tmp2 += 1;
+		End;
+		Global.result = Global._tmp1 + Global._tmp2;
+		Global.result += (Global._tmp0 + Global.limit) + Global.limit;
+		Global._tmp0 = 0;
+		Global._tmp1 = Global.scores;
+		For Global Variable(_tmp2, 0, Count Of(Global._tmp1), 1);
+			Global._tmp0 += Global._tmp1[Global._tmp2] % 5;
+		End;
+		Global.result += Global._tmp0;
+		Global.result += Count Of(Filtered Array(Global.scores, Current Array Element < Global.limit));
+	}
+}

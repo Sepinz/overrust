@@ -1,0 +1,160 @@
+error[E0534]: `shared` takes a closure (`f`), so it cannot be a `#[subroutine]`
+  --> closure_params.err.ovr:77:4
+   |
+77 | fn shared(f: fn(Number) -> Number) -> Number {
+   |    ^^^^^^
+   |
+   = note: a closure is substituted into the function where it is called; a subroutine is one shared copy
+   = help: remove `#[subroutine]`
+
+error[E0532]: a closure type can only be the type of a parameter of an inlined function
+  --> closure_params.err.ovr:67:24
+   |
+67 | global stored_closure: fn(Number) -> Number = 0;
+   |                        ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: closures are substituted where the function is called; none is stored at run time
+   = help: pass the closure straight to a function: `count_where(arr, |x| x > 3)`
+
+error[E0530]: this closure takes 2 parameters, but the type `fn(Number) -> Bool` takes 1
+  --> closure_params.err.ovr:31:27
+   |
+31 |     out = count_where(xs, |a, b| a > b);
+   |                           ^^^^^^^^^^^^
+   |
+   = help: write a closure of 1 parameter
+
+error[E0530]: this closure should give `Bool`, but it gives `Number`
+  --> closure_params.err.ovr:32:31
+   |
+32 |     out = count_where(xs, |a| a + 1);
+   |                               ^^^^^
+   |
+   = note: the function takes it as an array method's closure
+   = help: the closure's type is the one the function declares for it
+
+error[E0530]: expected a closure of type `fn(Number) -> Bool`
+  --> closure_params.err.ovr:33:27
+   |
+33 |     out = count_where(xs, 5);
+   |                           ^
+   |
+   = help: write a closure literal, `|x| ..`, or pass a closure parameter of the enclosing function
+
+error[E0530]: the closure `f` should give `Number`, but this gives `Bool`
+  --> closure_params.err.ovr:34:24
+   |
+34 |     out = apply(1, |a| a > 1);
+   |                        ^^^^^
+   |
+   = help: the closure's type is the one the function declares for it
+
+error[E0530]: the closure `f` takes 1 argument, given 2
+  --> closure_params.err.ovr:39:5
+   |
+39 |     f(1, 2) + f(true)
+   |     ^^^^^^^
+   |
+   = help: closure arguments are positional
+
+error[E0530]: the closure `f` takes `Number`, but this is `Bool`
+  --> closure_params.err.ovr:39:17
+   |
+39 |     f(1, 2) + f(true)
+   |                 ^^^^
+
+error[E0531]: `f` is a closure and cannot be used as a value
+  --> closure_params.err.ovr:48:14
+   |
+48 |     let _g = f;
+   |              ^
+   |
+   = note: a closure parameter can only be called, `f(x)`, or passed on to an array method or to another function's closure parameter
+   = help: it cannot be stored, returned, compared or put in an array
+
+error[E0531]: `f` is a closure and cannot be used as a value
+  --> closure_params.err.ovr:49:5
+   |
+49 |     f + 1
+   |     ^
+   |
+   = note: a closure parameter can only be called, `f(x)`, or passed on to an array method or to another function's closure parameter
+   = help: it cannot be stored, returned, compared or put in an array
+
+error[E0531]: `f` is a closure and cannot be used as a value
+  --> closure_params.err.ovr:53:5
+   |
+53 |     f
+   |     ^
+   |
+   = note: a closure parameter can only be called, `f(x)`, or passed on to an array method or to another function's closure parameter
+   = help: it cannot be stored, returned, compared or put in an array
+
+error[E0532]: a closure cannot be stored or used as a value
+  --> closure_params.err.ovr:62:14
+   |
+62 |     let _f = |x| x + 1;
+   |              ^^^^^^^^^
+   |
+   = note: closures exist only as arguments: array methods and inlined functions with a closure parameter substitute them where they are called
+   = help: pass it straight to the function: `count_where(arr, |x| x > 3)`
+
+error[E0532]: a closure cannot be stored or used as a value
+  --> closure_params.err.ovr:63:17
+   |
+63 |     let _all = [|x| x, |x| x * 2];
+   |                 ^^^^^
+   |
+   = note: closures exist only as arguments: array methods and inlined functions with a closure parameter substitute them where they are called
+   = help: pass it straight to the function: `count_where(arr, |x| x > 3)`
+
+error[E0532]: a closure cannot be stored or used as a value
+  --> closure_params.err.ovr:63:24
+   |
+63 |     let _all = [|x| x, |x| x * 2];
+   |                        ^^^^^^^^^
+   |
+   = note: closures exist only as arguments: array methods and inlined functions with a closure parameter substitute them where they are called
+   = help: pass it straight to the function: `count_where(arr, |x| x > 3)`
+
+error[E0532]: a closure type can only be the type of a parameter of an inlined function
+  --> closure_params.err.ovr:64:17
+   |
+64 |     let _typed: fn(Number) -> Number = 3;
+   |                 ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: closures are substituted where the function is called; none is stored at run time
+   = help: pass the closure straight to a function: `count_where(arr, |x| x > 3)`
+
+error[E0533]: a closure cannot change a variable it captures
+  --> closure_params.err.ovr:72:25
+   |
+72 |     out = apply(1, |_x| _c.add(1));
+   |                         ^^
+   |
+   = note: a closure reads the locals of the code that passes it, and this method takes `&mut self`
+   = help: do the change in the function that takes the closure, or keep the value in a `global`
+
+error[E0534]: recursive call to `recursive`, which takes a closure
+  --> closure_params.err.ovr:82:16
+   |
+82 |     if n > 0 { recursive(f, n - 1) } else { f(n) }
+   |                ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: a function with a closure parameter is always inlined, and an inlined function cannot call itself
+   = help: use a loop, or take no closure
+
+error[E0406]: `a` is the element of an array closure, but the closure `f` has an array closure of its own, which would take it for its element
+  --> closure_params.err.ovr:92:17
+   |
+92 |     arr.any(|e| f(e))
+   |                 ^^^^
+   |
+   = help: loop over the array with `for` and call the function there
+
+error[E0450]: missing argument `f` for `apply`
+   --> closure_params.err.ovr:101:11
+    |
+101 |     out = apply(1);
+    |           ^^^^^^^^
+

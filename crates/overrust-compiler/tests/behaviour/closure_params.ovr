@@ -1,0 +1,210 @@
+//! Closure parameters on inlined functions (Phase II B4), run in the
+//! simulator in every optimisation mode (tests/simulate.rs). Inputs are
+//! globals set at run time, so nothing folds away. The last message is
+//! `DONE ok`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global limit: Number = 0;
+global data: [Number] = [];
+global calls: Number = 0;
+global total: Number = 0;
+global fired: Number = 0;
+
+const EXPECTED: Number = 28;
+
+struct Zone {
+    x: Number,
+    r: Number,
+}
+
+struct Span {
+    lo: Number,
+    hi: Number,
+}
+
+impl Span {
+    /// How many whole numbers from `lo` to `hi` pass `f`.
+    fn count_in(&self, f: fn(Number) -> Bool) -> Number {
+        let n = 0;
+        let i = self.lo;
+        while i <= self.hi {
+            if f(i) {
+                n += 1;
+            }
+            i += 1;
+        }
+        n
+    }
+}
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn count_where(arr: [Number], pred: fn(Number) -> Bool) -> Number {
+    arr.filter(pred).len()
+}
+
+fn big_zones(zs: [Zone], pred: fn(Zone) -> Bool) -> Number {
+    zs.filter(pred).len()
+}
+
+fn apply_twice(x: Number, f: fn(Number) -> Number) -> Number {
+    f(f(x))
+}
+
+fn apply_to_zone(z: Zone, f: fn(Zone) -> Number) -> Number {
+    f(z) + 1
+}
+
+/// The function's own local `i` and `acc` must not meet the closure's.
+fn sum_by(arr: [Number], key: fn(Number) -> Number) -> Number {
+    let acc = 0;
+    let i = 1000;
+    for x in arr {
+        acc += key(x);
+    }
+    acc + i - 1000
+}
+
+fn forward(x: Number, f: fn(Number) -> Number) -> Number {
+    apply_twice(x, f)
+}
+
+/// The closure it builds calls `f`, which is `via`'s own parameter.
+fn via(x: Number, f: fn(Number) -> Number) -> Number {
+    apply_twice(x, |v| f(v) + 1)
+}
+
+fn bump(v: Number) -> Number {
+    calls += 1;
+    v + 1
+}
+
+fn add_total(v: Number) {
+    total += v;
+}
+
+fn each_of(a: Number, f: fn(Number)) {
+    f(a);
+    f(a + 1);
+}
+
+/// The closure runs only when the branch is taken.
+fn maybe(take: Bool, f: fn(Number) -> Number) -> Number {
+    let r = 0;
+    if take {
+        r = f(1);
+    }
+    r
+}
+
+/// A closure whose argument is read twice by its body.
+fn twice_read(x: Number, f: fn(Number) -> Number) -> Number {
+    f(x + calls)
+}
+
+/// `x` is read before the closure runs, which changes `calls`.
+fn plus_call(x: Number, f: fn(Number) -> Number) -> Number {
+    x + f(x)
+}
+
+fn pass_to_pass(arr: [Number], pred: fn(Number) -> Bool) -> Number {
+    count_where(arr, pred)
+}
+
+rule "Setup" {
+    wait(0.016);
+    limit = 4;
+    data = [1, 5, 9, 3];
+}
+
+rule "Count when" when count_where(data, |s| s > limit) == 2 {
+    fired += 1;
+}
+
+rule "Closures" {
+    wait(0.1);
+
+    // A captured local and a captured global.
+    let low = 2;
+    check(count_where(data, |s| s > low) == 3, "captured local");
+    check(count_where(data, |s| s > limit) == 2, "captured global");
+    check(count_where(data, |s| { s < limit }) == 2, "braced body");
+
+    // Hygiene: the caller's `i` and `acc`, and the function's own.
+    let i = 7;
+    let acc = 100;
+    check(sum_by(data, |x| x * i) == 126, "caller i is not the function's");
+    check(sum_by(data, |x| x + acc) == 418, "caller acc is not the function's");
+    check(sum_by(data, |i| i) == 18, "closure parameter named like a function local");
+    check(i == 7 && acc == 100, "caller locals untouched");
+
+    // A closure parameter named like a function's parameter.
+    check(apply_twice(3, |x| x * 2) == 12, "closure parameter named like the function's");
+    let f = 5;
+    check(apply_twice(1, |v| v + f) == 11, "caller local named like a parameter");
+
+    // Forwarding and nesting.
+    check(forward(2, |v| v + 10) == 22, "forwarded closure");
+    check(via(1, |v| v * 3) == 13, "a closure calling the caller's closure");
+    check(via(2, |v| forward(v, |w| w + 1)) == 8, "closures three deep");
+    check(apply_twice(1, |a| apply_twice(a, |b| b + 1)) == 5, "a closure calling the function that holds it");
+    check(pass_to_pass(data, |s| s != 5) == 3, "forwarded to an array method");
+
+    // Evaluated where called, as often as called.
+    calls = 0;
+    check(apply_twice(5, |v| bump(v)) == 7 && calls == 2, "called twice runs twice");
+    calls = 0;
+    check(maybe(limit < 0, |v| bump(v)) == 0 && calls == 0, "not called, not run");
+    check(maybe(limit > 0, |v| bump(v)) == 2 && calls == 1, "called once, run once");
+    calls = 0;
+    check(twice_read(1, |v| v + v) == 2 && calls == 0, "an argument read twice");
+    calls = 3;
+    check(twice_read(1, |v| bump(v) + v) == 9 && calls == 4, "arguments before the closure's own calls");
+
+    calls = 3;
+    check(plus_call(calls, |v| bump(v)) == 7 && calls == 4, "an argument read before the closure runs");
+
+    // A closure that gives nothing.
+    total = 0;
+    each_of(10, |v| add_total(v));
+    check(total == 21, "a closure with no value");
+
+    // In a loop, reading the loop variable.
+    total = 0;
+    for k in 0..3 {
+        total += sum_by(data, |x| x * k);
+    }
+    check(total == 54, "a closure reading a loop variable");
+
+    // A struct argument and a struct array.
+    let z = Zone { x: 3, r: 4 };
+    check(apply_to_zone(z, |q| q.x + q.r) == 8, "a struct given to a closure");
+    let zs = [Zone { x: 1, r: 1 }, Zone { x: 2, r: 8 }, Zone { x: 3, r: 9 }];
+    check(big_zones(zs, |q| q.r > 5) == 2, "a closure over a struct array");
+    check(big_zones(zs, |q| q.x < limit) == 3, "a captured global over a struct array");
+
+    // A method with a closure parameter.
+    let sp = Span { lo: 1, hi: 10 };
+    check(sp.count_in(|n| n % 3 == 0) == 3, "a method taking a closure");
+    check(sp.count_in(|n| n > limit) == 6, "a method's closure reading a global");
+
+    // The standard library's functions, in a condition.
+    check(fired >= 1, "a rule condition with a closure");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

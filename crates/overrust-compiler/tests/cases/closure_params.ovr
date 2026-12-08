@@ -1,0 +1,38 @@
+// Closure parameters (B4): a function takes `|x| ..` and the call
+// substitutes it. Nothing is stored at run time.
+use std::array::{count_where, sum_by};
+
+global scores: [Number] = [4, 8, 15, 16, 23, 42];
+global limit: Number = 10;
+global result: Number = 0;
+
+fn apply_twice(x: Number, f: fn(Number) -> Number) -> Number {
+    f(f(x))
+}
+
+/// The function's own `i` and the caller's `i` are different variables.
+fn total_by(arr: [Number], key: fn(Number) -> Number) -> Number {
+    let acc = 0;
+    let i = 0;
+    for x in arr {
+        acc += key(x);
+        i += 1;
+    }
+    acc + i
+}
+
+fn forward(x: Number, f: fn(Number) -> Number) -> Number {
+    apply_twice(x, f)
+}
+
+fn count_in_zone(arr: [Number], inside: fn(Number) -> Bool) -> Number {
+    arr.filter(inside).len()
+}
+
+rule "Count" when count_where(scores, |s| s > limit) >= 3 {
+    let i = 3;
+    result = total_by(scores, |x| x * i);
+    result += forward(i, |v| v + limit);
+    result += sum_by(scores, |s| s % 5);
+    result += count_in_zone(scores, |s| s < limit);
+}
