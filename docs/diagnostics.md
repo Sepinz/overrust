@@ -414,3 +414,27 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   can trip the server's instruction limit and crash the lobby. A loop
   whose trip count is known (a `for` over constant bounds) is not
   reported; its work counts towards W0602 instead.
+
+## Fixes
+
+A diagnostic can carry fixes: edits of the source that remove its cause.
+They are data and never part of the text above: a diagnostic renders the
+same with or without one. `overrust check --fix` (or `compile --fix`)
+writes them back to the files of the program's own folder and reports what
+is left; the language server offers them as quick fixes.
+
+A fix is certain when it is the only sensible reading of the problem, and a
+guess when it is the nearest of several. `--fix` applies the certain ones;
+`--fix-guesses` applies the guesses too. The editor offers both and marks
+only a certain first fix as preferred.
+
+Certain: E0100 for a missing `;` (adds it), and E0100 for `=` in a
+condition (writes `==`). Guesses, where the help line says "did you mean":
+E0301 (a type), E0320 (an event), E0410 (a name), E0420 (a field) and E0443
+(a function); the fix replaces the misspelt name with the suggestion. Other
+"did you mean" suggestions (a variant written `Enum::Variant`, settings
+names) have no fix yet; the editor still offers the ones it can read from
+the message.
+
+Edits that overlap another are left out, and `--fix` compiles again after
+writing, up to four times, since one fix can uncover the next problem.

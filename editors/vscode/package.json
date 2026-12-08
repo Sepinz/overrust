@@ -93,9 +93,19 @@
       {
         "command": "overrust.debugTest",
         "title": "OverRust: Debug Test..."
+      },
+      {
+        "command": "overrust.runTest",
+        "title": "OverRust: Run Test"
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "overrust.runTest",
+          "when": "false"
+        }
+      ],
       "editor/title": [
         {
           "command": "overrust.copyWorkshop",
@@ -133,7 +143,7 @@
         "overrust.elementHints": {
           "type": "boolean",
           "default": true,
-          "description": "Show the Workshop elements each line costs at the end of the line, and what it costs unoptimised when that differs."
+          "description": "Show the Workshop elements each line costs at the end of the line, and what it costs unoptimised when that differs. Type and parameter-name hints follow editor.inlayHints.enabled."
         },
         "overrust.simulateSeconds": {
           "type": "number",

@@ -349,10 +349,29 @@ and checks of the language detection.
 1. **Language server**: an incremental project cache (parse and analysis
    per file, recompiled on change with a debounce, cancellation), and an
    unwinding build so a panic fails one request instead of the server.
+
+   _Status (2026-12-08):_ done, on `p2/lsp-cache`
+   ([qualification](../qualification/phase2-E1-E2.md)). The cache is per
+   program, not per file: a result is kept with the hash of every file it
+   read and is dropped when one differs, so a change recompiles its own
+   program only (the parse of the unchanged files is not reused). The
+   release profile unwinds; every request and compile runs under
+   `catch_unwind`. A compile in progress is not interrupted: cancellation
+   is of work not yet begun.
 2. **Features**: semantic tokens, workspace symbols, type and
    parameter-name inlay hints, folding, call hierarchy, a "Run test" lens
    and VS Code Test Explorer, and structured fixes on diagnostics
    (`fixes` on `Diagnostic`, used by quick fixes and `--fix`).
+
+   _Status (2026-12-08):_ done except Test Explorer
+   ([qualification](../qualification/phase2-E1-E2.md)): semantic tokens,
+   workspace symbols, type and parameter-name hints, folding, call
+   hierarchy, a Run test lens (VS Code runs `overrust test --filter`; the
+   Test Explorer needs a test controller and is left out), and fixes for
+   E0100 (a missing `;`, `=` in a condition) and, as guesses, E0301,
+   E0320, E0410, E0420 and E0443. The server shows no Workshop text, and a
+   project has no language setting of its own (`--workshop-language` is a
+   `compile` option), so the C2 remainder does not apply.
 3. **Diagnostics**: `overrust --explain CODE`; analysis findings name the
    rules an inlined function belongs to; expression functions take a
    temporary for an expensive argument instead of duplicating it.

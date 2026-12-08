@@ -56,6 +56,32 @@ version may change the language.
   `global pool: HealthPoolId;` and compare with `null`.
   ([details](docs/qualification/phase2-B1.md))
 
+* Language server, robustness and speed: analysis and the compile for
+  diagnostics are cached until a file they read changes, so a request
+  after an edit analyses its program once and an unchanged program is
+  never analysed again; diagnostics wait for the typing to pause; a
+  request for the whole document (semantic tokens, hints, folding, lenses,
+  outline) that an edit has made stale is answered ContentModified, and
+  `$/cancelRequest` is honoured for a request not yet started. A panic in
+  one request or compile is logged to the client and fails that request;
+  the server goes on.
+  ([qualification](docs/qualification/phase2-E1-E2.md))
+
+* Language server features: semantic tokens, workspace symbols, inlay
+  hints for the type of a `let` and for parameter names at calls, folding
+  ranges, call hierarchy (incoming and outgoing), and a "Run test" lens on
+  each `#[test]` function (the VS Code extension runs `overrust test` for
+  it; Test Explorer is not wired up).
+  ([qualification](docs/qualification/phase2-E1-E2.md))
+
+* Fixes on diagnostics: a diagnostic can carry edits that remove its
+  cause (never shown in its text). The editor offers them as quick fixes,
+  and `overrust check --fix` (or `compile --fix`) writes them back.
+  Certain: a missing `;` and `=` in a condition (E0100). Guesses, applied
+  only by `--fix-guesses`: the nearest name for E0301, E0320, E0410, E0420
+  and E0443.
+  ([diagnostics](docs/diagnostics.md#fixes))
+
 ### Fixed
 
 * Workshop text in another language reads back whole: ru-RU and es-ES
@@ -207,6 +233,11 @@ version may change the language.
   4 ticks, which is not the pattern the pass rewrites. It will be
   promoted only on significant measurements of that exact pattern.
   ([details](docs/optimisation.md#no-churn-o7))
+
+* The release build unwinds on a panic (`panic = "unwind"`) where it
+  aborted, so the language server can fail one request instead of ending.
+  The compiler's output is unchanged; the playground's build keeps
+  `abort`.
 
 ## [1.0.0-rc.2] - 2026-12-03
 

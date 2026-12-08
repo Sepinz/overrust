@@ -114,7 +114,7 @@ error[E0410]: cannot find `death` in this scope
 
 | | |
 |---|---|
-| `overrust check main.ovr` | Errors and warnings only (what the editor shows). |
+| `overrust check main.ovr` | Errors and warnings only (what the editor shows). `--fix` writes the fixes diagnostics carry (a missing `;`, `=` in a condition) back to the source; `--fix-guesses` adds the nearest name for a misspelt one. |
 | `overrust fmt *.ovr` | Format in place; `--check` lists unformatted files. |
 | `overrust stats main.ovr` | Elements used, variables, the heaviest rules. |
 | `overrust simulate main.ovr` | Run the program headless: every action it takes on the game. |
