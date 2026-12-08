@@ -16,14 +16,18 @@ or extracted from them, and no personal data. A file is refused when
 * it is over 50 MB, or under `scratch-archive/` anything but text up to 5 MB;
 * it is a program (by any of its extensions `.ow`, `.opy`, `.ostw`, `.del`,
   `.ovr`, or by its content: `PROGRAM`, `PROGRAM_SHAPE`) that the store's
-  `OFFSITE-ALLOW.txt` does not list;
+  `OFFSITE-ALLOW.txt` does not pin (`allow_list`: its SHA-256 at that exact
+  path; bench/mirror_pin.py writes the pins after checking each file);
 * its SHA-256 equals a file of `bench/competitors`, or its text with all
   whitespace removed hashes like a competitor text's (`normalised`);
 * it is an archive (zip, gzip, 7z, xz, bzip2, zstd, rar, tar);
 * it is binary (a NUL byte) or UTF-16, unless it is an image that ends where
-  its format ends (`image_ok`) or `OFFSITE-ALLOW.txt` lists it;
+  its format ends (`image_ok`) or `OFFSITE-ALLOW.txt` pins it;
 * it holds an e-mail address other than the noreply identity and example
   addresses;
+* its text names the current user's profile folder (`profile_path`), unless
+  `OFFSITE-ALLOW.txt` pins it (only files of the mirror's history from before
+  this rule, accepted by hand);
 * it is text sharing long lines with `bench/competitors` that OverRust's
   own history never contains (`corpus_lines`; whitespace is ignored).
 
@@ -93,6 +97,21 @@ FIRST_PUSH = "OVERRUST_MIRROR_FIRST_PUSH"
 # compared whole with each pushed text in the same form.
 NORM_MIN = 64
 WS = re.compile(r"[\s\ufeff]+")
+
+
+def profile_path() -> re.Pattern:
+    """The current user's profile folder as text may name it (`C:\\Users\\<name>`,
+    `C:/Users/<name>`, `/c/Users/<name>`, `c%3A/Users/<name>` in a file URL;
+    case ignored). The name comes from
+    USERPROFILE at run time, so it is not written here; without it nothing
+    passes."""
+    home = (os.environ.get("USERPROFILE") or "").rstrip("\\/")
+    name = re.split(r"[\\/]", home)[-1] if home else ""
+    if not name:
+        raise PolicyError("USERPROFILE is not set: cannot rule out the user's profile path")
+    sep = r"(?:[\\/]|%2f|%5c)+"
+    return re.compile(r"(?:[a-z](?::|%3a)" + sep + r"|/[a-z]/)users" + sep + re.escape(name)
+                      + r"(?![\w.-])", re.I)
 # Workshop text (`rule("..")` with an `event` or `actions` block), OverPy
 # (`rule "..":` with `@Event`) or OverRust (`rule ".." on` or `{`).
 PROGRAM = (
@@ -141,6 +160,33 @@ def git(*args: str, cwd: Path, data: bytes | None = None) -> bytes:
     return r.stdout
 
 
+PIN = re.compile(r"sha256:([0-9a-f]{64})  (.+)")
+
+
+def allow_list(f: Path) -> tuple[list[str], dict[str, set[str]]]:
+    """The store's OFFSITE-ALLOW.txt: pins, `sha256:<hex>  <exact path>`,
+    which lift the program and binary rules for exactly those bytes at
+    exactly that path; and any other line, a pattern that lifts nothing
+    and only names the files as listed but not pinned. A path may be pinned
+    with several hashes (each version history holds)."""
+    if not f.is_file():
+        return [], {}
+    text, _ = decode(f.read_bytes())
+    if text is None:
+        raise PolicyError(f"{f} is not text: nothing goes off-site")
+    pins: dict[str, set[str]] = {}
+    rest = []
+    for line in text.splitlines():
+        if line.startswith("sha256:"):
+            m = PIN.fullmatch(line)
+            if not m:
+                raise PolicyError(f"{f.name}: cannot read the pin {line!r}: nothing goes off-site")
+            pins.setdefault(m.group(2), set()).add(m.group(1))
+        else:
+            rest.append(line)
+    return patterns_in(f, "\n".join(rest), required=False), pins
+
+
 def patterns(f: Path, required: bool) -> list[str]:
     """`fnmatch` patterns, one a line, `#` comments; compared without case."""
     if not f.is_file():
@@ -150,6 +196,10 @@ def patterns(f: Path, required: bool) -> list[str]:
     text, _ = decode(f.read_bytes())  # any BOM, UTF-16 from PowerShell included
     if text is None:
         raise PolicyError(f"{f} is not text: nothing goes off-site")
+    return patterns_in(f, text, required)
+
+
+def patterns_in(f: Path, text: str, required: bool) -> list[str]:
     out = []
     for line in text.splitlines():
         p = line.split("#", 1)[0].strip()
@@ -283,12 +333,13 @@ class Guard:
     def __init__(self, store: Path, competitors: Path, ours: Path,
                  min_files: int = MIN_COMPETITOR_FILES):
         self.local_only = patterns(store / LOCAL_ONLY, required=True)
-        self.allow = patterns(store / OFFSITE_ALLOW, required=False)
+        self.allow, self.pins = allow_list(store / OFFSITE_ALLOW)
         files = sorted(p for p in competitors.rglob("*") if p.is_file()) if competitors.is_dir() else []
         if len(files) < min_files:
             raise PolicyError(f"{competitors} has {len(files)} files: cannot rule out licensed "
                               f"files, nothing goes off-site")
         self.competitors = competitors
+        self.profile = profile_path()
         self.licensed, self.corpus_lines = self._reference(files, ours)
 
     def _reference(self, files: list[Path], ours: Path):
@@ -341,8 +392,9 @@ class Guard:
                 old.unlink(missing_ok=True)
         return licensed, lines
 
-    def refuse(self, rel: str, data: bytes) -> str | None:
-        """Why the file at `rel` (relative to the store) may not go off-site."""
+    def refuse(self, rel: str, data: bytes, assume_pinned: bool = False) -> str | None:
+        """Why the file at `rel` (relative to the store) may not go off-site.
+        `assume_pinned` checks every rule a pin does not lift (for `pin`)."""
         low = rel.casefold()
         parts = low.split("/")
         if any(d in SKIP_DIRS or d.startswith(SKIP_PREFIXES) for d in parts[:-1]):
@@ -355,10 +407,14 @@ class Guard:
         ext = os.path.splitext(name)[1]
         if parts[0] == "scratch-archive" and (ext not in SCRATCH_TEXT or len(data) > MAX_SCRATCH_BYTES):
             return "scratch-archive holds only text up to 5 MB off-site"
-        allowed = any(fnmatch.fnmatchcase(low, k) for k in self.allow)
-        if suffixes(parts[-1]) & DERIVED and not allowed:
-            return f"a program not listed in {OFFSITE_ALLOW}"
         h = hashlib.sha256(data).hexdigest()
+        allowed = assume_pinned or h in self.pins.get(rel, ())
+        if allowed or not any(fnmatch.fnmatchcase(low, k) for k in self.allow):
+            unlisted = "not listed in " + OFFSITE_ALLOW
+        else:
+            unlisted = f"listed in {OFFSITE_ALLOW} but its SHA-256 is not pinned there"
+        if suffixes(parts[-1]) & DERIVED and not allowed:
+            return f"a program {unlisted}"
         if h in self.licensed:
             return f"identical to bench/competitors/{self.licensed[h]}"
         if data.startswith(ARCHIVES) or data[257:262] == b"ustar":
@@ -369,17 +425,19 @@ class Guard:
                 return None
             if data.startswith(IMAGES) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
                 return None if image_ok(data) else "an image with data after its end"
-            return f"binary data not listed in {OFFSITE_ALLOW}"
+            return f"binary data {unlisted}"
         if utf16 and not allowed:
-            return f"UTF-16 text not listed in {OFFSITE_ALLOW}"
+            return f"UTF-16 text {unlisted}"
         n = normalised(text)
         if n in self.licensed_norm:
             return f"bench/competitors/{self.licensed_norm[n]} with its whitespace changed"
         if not allowed and looks_like_program(text):
-            return f"looks like a program and is not listed in {OFFSITE_ALLOW}"
+            return f"looks like a program and is {unlisted}"
         mails = sorted({m for m in EMAIL.findall(text) if not EMAIL_OK.fullmatch(m)})
         if mails:
             return f"holds {len(mails)} e-mail address(es)"
+        if not allowed and self.profile.search(text):
+            return f"a user-profile path {unlisted}"
         own = long_lines(text)
         shared = len(own & self.corpus_lines)
         if (shared >= MAX_SHARED or (shared >= MIN_SHARED and shared * SHARE_DIVISOR >= len(own))
