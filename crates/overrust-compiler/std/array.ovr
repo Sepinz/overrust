@@ -1,0 +1,30 @@
+//! Questions about an array that take a closure: how many elements pass a
+//! test, whether any or all do, and a sum of a key. Each function is
+//! inlined and the closure is substituted where the function calls it, so
+//! nothing is stored at run time, and a closure may read the caller's
+//! variables. The array may hold numbers, players, vectors or any other
+//! single value (not structs).
+
+/// How many elements of `arr` satisfy `pred`.
+pub fn count_where(arr, pred: fn(Any) -> Bool) -> Number {
+    arr.filter(pred).len()
+}
+
+/// Whether `pred` holds for at least one element of `arr`.
+pub fn any_where(arr, pred: fn(Any) -> Bool) -> Bool {
+    arr.any(pred)
+}
+
+/// Whether `pred` holds for every element of `arr` (true for an empty array).
+pub fn all_where(arr, pred: fn(Any) -> Bool) -> Bool {
+    arr.all(pred)
+}
+
+/// The sum of `key` over the elements of `arr` (0 for an empty array).
+pub fn sum_by(arr, key: fn(Any) -> Number) -> Number {
+    let total = 0;
+    for x in arr {
+        total += key(x);
+    }
+    total
+}
