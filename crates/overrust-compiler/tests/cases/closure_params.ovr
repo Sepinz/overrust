@@ -1,10 +1,20 @@
 // Closure parameters (B4): a function takes `|x| ..` and the call
 // substitutes it. Nothing is stored at run time.
-use std::array::{count_where, sum_by};
-
 global scores: [Number] = [4, 8, 15, 16, 23, 42];
 global limit: Number = 10;
 global result: Number = 0;
+
+fn count_where(arr: [Number], pred: fn(Number) -> Bool) -> Number {
+    arr.filter(pred).len()
+}
+
+fn sum_by(arr: [Number], key: fn(Number) -> Number) -> Number {
+    let total = 0;
+    for x in arr {
+        total += key(x);
+    }
+    total
+}
 
 fn apply_twice(x: Number, f: fn(Number) -> Number) -> Number {
     f(f(x))
