@@ -176,11 +176,9 @@ fn sub_in_branch(e: &Num, branch: bool) -> bool {
             bsub_in_branch(c, branch) || sub_in_branch(a, branch)
         }
         Num::TailChain(c, d) => bsub_in_branch(c, branch) || bsub_in_branch(d, branch),
-        Num::PlusBump(a)
-        | Num::Five(a)
-        | Num::FiveS(a)
-        | Num::Twice(a)
-        | Num::Over(a) => sub_in_branch(a, branch),
+        Num::PlusBump(a) | Num::Five(a) | Num::FiveS(a) | Num::Twice(a) | Num::Over(a) => {
+            sub_in_branch(a, branch)
+        }
     }
 }
 
