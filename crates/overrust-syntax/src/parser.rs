@@ -186,7 +186,29 @@ impl<'a> Parser<'a> {
         )
         .with_label(format!("expected {}", k.describe()));
         if k == Tok::Semi {
-            d = d.with_fix("Add `;`", sp, ";", true);
+            // Certain only when what follows plainly begins something new:
+            // on a line of its own, a statement or item keyword, `}` or the
+            // end. `let a = 1 2;` is missing an operator as likely as a `;`.
+            let next = self.span();
+            let new_line = self
+                .src
+                .get((sp.hi - self.base) as usize..(next.lo - self.base) as usize)
+                .is_some_and(|gap| gap.contains(['\n', '\r']));
+            let starts = matches!(
+                found,
+                Tok::Eof
+                    | Tok::RBrace
+                    | Tok::KwLet
+                    | Tok::KwIf
+                    | Tok::KwWhile
+                    | Tok::KwFor
+                    | Tok::KwLoop
+                    | Tok::KwBreak
+                    | Tok::KwContinue
+                    | Tok::KwReturn
+                    | Tok::KwMatch
+            );
+            d = d.with_fix("Add `;`", sp, ";", new_line || starts);
         }
         self.error(d);
         false
@@ -1880,5 +1902,27 @@ mod tests {
     fn doc_comments_attach() {
         let (ast, _, _) = parse("/// Hello\n/// world\nrule \"x\" {}");
         assert_eq!(ast.items[0].doc.as_deref(), Some("Hello\nworld"));
+    }
+
+    /// The first fix of the first E0100 in `src`, and whether it is certain.
+    fn semicolon_fix(src: &str) -> Option<bool> {
+        let (_, _, d) = parse(src);
+        let e = d.list.iter().find(|d| d.code == "E0100")?;
+        Some(e.fixes.first()?.certain)
+    }
+
+    #[test]
+    fn a_missing_semicolon_is_certain_only_where_something_new_begins() {
+        let rule = |body: &str| format!("rule \"R\" {{\n{body}\n}}\n");
+        // The next statement is on its own line.
+        assert_eq!(
+            semicolon_fix(&rule("    wait(1)\n    wait(2);")),
+            Some(true)
+        );
+        // The next token is a statement keyword, on the same line.
+        assert_eq!(semicolon_fix(&rule("    wait(1) let a = 1;")), Some(true));
+        // Another operand: an operator is as likely missing as the `;`.
+        assert_eq!(semicolon_fix(&rule("    let a = 1 2;")), Some(false));
+        assert_eq!(semicolon_fix(&rule("    wait(1) wait(2);")), Some(false));
     }
 }

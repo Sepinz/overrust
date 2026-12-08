@@ -101,3 +101,22 @@ fn fix_is_a_check_and_compile_option_only() {
     let (ok, _, err) = run(&["stats", "--fix"], &f);
     assert!(!ok && err.contains("--fix"), "{err}");
 }
+
+#[test]
+fn a_semicolon_that_could_be_a_missing_operator_is_not_added() {
+    let d = scratch("ambiguous");
+    let f = d.join("m.ovr");
+    let src = "rule \"R\" {\n    let a = 1 2;\n}\n";
+    std::fs::write(&f, src).unwrap();
+    let (ok, _, err) = run(&["check", "--fix"], &f);
+    assert!(!ok && err.contains("E0100"), "{err}");
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), src);
+    // As a guess it is taken on request.
+    let (_, _, err) = run(&["check", "--fix-guesses"], &f);
+    assert!(err.contains("fixed 1 problem"), "{err}");
+    assert!(
+        std::fs::read_to_string(&f)
+            .unwrap()
+            .contains("let a = 1; 2;")
+    );
+}

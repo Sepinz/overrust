@@ -15,19 +15,20 @@ pub struct Fixed {
 
 /// The fixes of `diags` applied to the files of `sm`, one entry per changed
 /// file. Of each diagnostic only its first fix is used (the others are
-/// alternatives), and only when it is certain, or `guesses` is set. Edits
-/// that overlap an earlier one, or that do not fall inside one file on
-/// character boundaries, are left out; the same edit asked for twice is
-/// applied once.
+/// alternatives), and only when it is certain, or `guesses` is set. A fix is
+/// applied whole or not at all: it is left out when one of its edits does not
+/// fall inside one file on character boundaries, overlaps another of its own
+/// edits, or overlaps an edit of a fix taken before it. An edit identical to
+/// one already taken counts as taken.
 pub fn apply(sm: &SourceMap, diags: &[Diagnostic], guesses: bool) -> Vec<Fixed> {
-    // (file index, start, end, text) in file-relative bytes.
-    let mut edits: Vec<(usize, usize, usize, &str)> = Vec::new();
+    type Edit<'a> = (usize, usize, usize, &'a str);
     let files: Vec<_> = sm.files().collect();
+    let mut taken: Vec<Edit<'_>> = Vec::new();
     for d in diags {
         let Some(fix) = d.fixes.first().filter(|f| f.certain || guesses) else {
             continue;
         };
-        let located: Option<Vec<_>> = fix
+        let located: Option<Vec<Edit<'_>>> = fix
             .edits
             .iter()
             .map(|e| {
@@ -42,23 +43,28 @@ pub fn apply(sm: &SourceMap, diags: &[Diagnostic], guesses: bool) -> Vec<Fixed> 
                 .then_some((i, lo, hi, e.text.as_str()))
             })
             .collect();
-        // A fix is applied whole or not at all.
-        if let Some(list) = located {
-            edits.extend(list);
+        let Some(mut list) = located else { continue };
+        list.sort();
+        list.dedup();
+        // Edits of one fix must not touch each other.
+        if list.windows(2).any(|w| conflicts(w[0], w[1])) {
+            continue;
         }
+        let fresh: Vec<Edit<'_>> = list.into_iter().filter(|e| !taken.contains(e)).collect();
+        if fresh
+            .iter()
+            .any(|e| taken.iter().any(|t| conflicts(*t, *e)))
+        {
+            continue;
+        }
+        taken.extend(fresh);
     }
-    edits.sort();
-    edits.dedup();
+    taken.sort();
     let mut out = Vec::new();
     for (i, (_, f)) in files.iter().enumerate() {
         let mut text = String::new();
         let (mut at, mut n) = (0, 0);
-        for &(_, lo, hi, with) in edits.iter().filter(|e| e.0 == i) {
-            // An edit that starts before the last one ended (or an insertion
-            // at the same place as another edit) conflicts with it.
-            if lo < at || (n > 0 && lo == at && lo == hi) {
-                continue;
-            }
+        for &(_, lo, hi, with) in taken.iter().filter(|e| e.0 == i) {
             text.push_str(&f.text[at..lo]);
             text.push_str(with);
             at = hi;
@@ -76,6 +82,11 @@ pub fn apply(sm: &SourceMap, diags: &[Diagnostic], guesses: bool) -> Vec<Fixed> 
         }
     }
     out
+}
+
+/// Whether two edits of the same file overlap, or insert at the same place.
+fn conflicts(a: (usize, usize, usize, &str), b: (usize, usize, usize, &str)) -> bool {
+    a.0 == b.0 && (a.1 < b.2 && b.1 < a.2 || a.1 == b.1 && (a.1 == a.2 || b.1 == b.2))
 }
 
 #[cfg(test)]
@@ -129,5 +140,49 @@ mod tests {
         // Inside the two bytes of `é`.
         assert!(apply(&m, &[d(1, 1, ";", true)], false).is_empty());
         assert!(apply(&m, &[d(0, 99, ";", true)], false).is_empty());
+    }
+
+    #[test]
+    fn a_fix_with_overlapping_edits_is_left_out_whole() {
+        let m = sm("abcdef");
+        let mut bad = Diagnostic::error("E0100", "x", Span::new(0, 1));
+        bad.fixes.push(crate::diag::Fix {
+            title: "t".into(),
+            edits: vec![
+                crate::diag::Edit {
+                    span: Span::new(0, 3),
+                    text: "X".into(),
+                },
+                crate::diag::Edit {
+                    span: Span::new(2, 5),
+                    text: "Y".into(),
+                },
+            ],
+            certain: true,
+        });
+        assert!(apply(&m, &[bad], false).is_empty());
+    }
+
+    #[test]
+    fn a_fix_that_meets_an_earlier_one_is_not_applied_in_part() {
+        let m = sm("abcdef");
+        let first = d(0, 3, "X", true);
+        let mut second = Diagnostic::error("E0100", "x", Span::new(5, 6));
+        second.fixes.push(crate::diag::Fix {
+            title: "t".into(),
+            edits: vec![
+                crate::diag::Edit {
+                    span: Span::new(5, 6),
+                    text: "Z".into(),
+                },
+                crate::diag::Edit {
+                    span: Span::new(1, 2),
+                    text: "Y".into(),
+                },
+            ],
+            certain: true,
+        });
+        // The second fix's edit at 1..2 meets the first: none of it applies.
+        assert_eq!(apply(&m, &[first, second], false)[0].text, "Xdef");
     }
 }

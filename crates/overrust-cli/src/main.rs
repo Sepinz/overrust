@@ -6,6 +6,7 @@ mod cost_load;
 mod debugging;
 mod explain;
 mod explain_code;
+mod fixwrite;
 mod help;
 mod json;
 mod mcp;
@@ -232,20 +233,28 @@ fn fix_and_compile(args: &Args, opts: Options) -> Result<(Compilation, SourceMap
                 p.parent().map(std::path::Path::to_path_buf).unwrap_or(p)
             }
         });
+        // Every file's fixed text is known; only now is anything written.
+        let own: Vec<_> = fixed
+            .iter()
+            .filter(|f| {
+                // Dependencies and the standard library are not this
+                // program's to change.
+                std::fs::canonicalize(&f.file)
+                    .ok()
+                    .zip(home.as_ref())
+                    .is_some_and(|(p, h)| p.starts_with(h))
+            })
+            .collect();
+        let list: Vec<_> = own
+            .iter()
+            .map(|f| fixwrite::Replacement {
+                path: std::path::Path::new(&f.file),
+                text: &f.text,
+            })
+            .collect();
+        fixwrite::write_all(&list)?;
         let mut wrote = 0;
-        for f in &fixed {
-            // Dependencies and the standard library are not this program's
-            // to change.
-            let path = std::path::Path::new(&f.file);
-            let own = std::fs::canonicalize(path)
-                .ok()
-                .zip(home.as_ref())
-                .is_some_and(|(p, h)| p.starts_with(h));
-            if !own {
-                continue;
-            }
-            std::fs::write(path, &f.text)
-                .map_err(|e| format!("cannot write `{}`: {e}", path.display()))?;
+        for f in &own {
             eprintln!("fixed {} problem{} in {}", f.edits, plural(f.edits), f.file);
             wrote += f.edits;
         }
