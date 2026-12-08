@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import fnmatch
 import hashlib
 import os
 import shutil
@@ -33,6 +32,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mirror_guard  # noqa: E402
 
 
 def git(*args: str, cwd: Path = REPO, check: bool = True) -> str:
@@ -141,73 +142,52 @@ def mirror(st: Path, target: Path) -> None:
     print(f"  mirror {target}: {copied} copied, {same} unchanged")
 
 
-# What goes off the machine to the private GitHub repository: never the
-# licensed corpus (bench/competitors is for testing only), nor anything
-# compiled or translated from it, nor clones and build output.
-SKIP_DIRS = {".git", "target", "clean", "fresh", "fresh-main", "fresh-v02",
-             "clone", "corpus", "competitors", "node_modules"}
-DERIVED = {".ow", ".opy", ".ostw", ".del", ".ovr"}  # compiled or translated programs
-SCRATCH_TEXT = {".md", ".txt", ".log", ".json", ".tsv", ".csv", ".patch",
-                ".py", ".sh", ".rs", ".toml"}
-MAX_BYTES = 50 << 20  # GitHub warns above 50 MB
-MAX_SCRATCH_BYTES = 5 << 20
+# What goes off the machine to the private GitHub repository: decided by
+# bench/mirror_guard.py, which also guards every push of the clone.
 
 
-def licensed_hashes() -> set[str]:
-    """SHA-256 of every file of the licensed corpus and competitor tools."""
-    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip())
-    comp = common.parent / "bench" / "competitors"
-    if not comp.is_dir():
-        raise SystemExit(f"{comp} is missing: cannot rule out licensed files, nothing mirrored")
-    return {sha256(p) for p in comp.rglob("*") if p.is_file()}
+def main_checkout() -> Path:
+    return Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()).parent
 
 
-LOCAL_ONLY = "LOCAL-ONLY.txt"
-
-
-def local_only(st: Path) -> list[str]:
-    """Patterns (relative to the store, `fnmatch` style, `#` comments) of
-    files that stay on the machine: evidence holding programs compiled
-    from the licensed corpus, which no rule here can tell by name."""
-    f = st / LOCAL_ONLY
-    if not f.is_file():
-        return []
-    lines = (l.split("#", 1)[0].strip() for l in f.read_text(encoding="utf-8").splitlines())
-    return [l for l in lines if l]
-
-
-def offsite(rel: Path, p: Path, banned: set[str], keep: list[str] = ()) -> bool:
-    """Whether a store file may be pushed to the GitHub mirror."""
-    if SKIP_DIRS & set(rel.parts[:-1]) or p.stat().st_size > MAX_BYTES:
+def offsite(rel: Path, p: Path, guard: "mirror_guard.Guard") -> bool:
+    """Whether a store file may be pushed to the GitHub mirror. The guard's
+    own lists stay local; everything else is the guard's call."""
+    if rel.as_posix() in (mirror_guard.LOCAL_ONLY, mirror_guard.OFFSITE_ALLOW):
         return False
-    if rel.as_posix() == LOCAL_ONLY or any(fnmatch.fnmatchcase(rel.as_posix(), k) for k in keep):
-        return False
-    top, ext = rel.parts[0], p.suffix.lower()
-    if top in ("scratch-archive", "qual") and ext in DERIVED:
-        return False
-    if top == "scratch-archive" and (ext not in SCRATCH_TEXT or p.stat().st_size > MAX_SCRATCH_BYTES):
-        return False
-    return sha256(p) not in banned
+    return guard.refuse(rel.as_posix(), p.read_bytes()) is None
 
 
 def github_mirror(st: Path, repo: Path) -> None:
     """Copy the off-site part of the store into a clone of the private
     repository, commit and push. Files are added or updated, never removed:
-    the store only grows."""
+    the store only grows. Only the files copied here are committed, and the
+    push goes ahead only when the guard is the clone's active pre-push hook,
+    so it is checked again however it is made."""
     if not (repo / ".git").exists():
         raise SystemExit(f"{repo} is not a clone of the backup repository")
+    if git("status", "--porcelain", cwd=repo).strip():
+        raise SystemExit(f"{repo} has changes that no backup made: nothing mirrored")
+    ours = main_checkout()
+    competitors = ours / "bench" / "competitors"
+    try:
+        guard = mirror_guard.Guard(st, competitors, ours)
+        mirror_guard.install(repo, st, competitors, ours)
+    except mirror_guard.PolicyError as e:
+        raise SystemExit(f"nothing mirrored: {e}")
+    if not mirror_guard.hook_active(repo):
+        raise SystemExit(f"nothing mirrored: the guard is not the active pre-push hook of {repo}")
     # Byte for byte: no line-ending conversion, so hashes match the store.
     attrs = repo / ".gitattributes"
     if not attrs.is_file() or attrs.read_text(encoding="utf-8") != "* -text\n":
         attrs.write_text("* -text\n", encoding="utf-8", newline="\n")
-    banned = licensed_hashes()
-    keep = local_only(st)
+    added = [".gitattributes"]
     copied = same = skipped = 0
     for p in sorted(st.rglob("*")):
         if not p.is_file():
             continue
         rel = p.relative_to(st)
-        if not offsite(rel, p, banned, keep):
+        if not offsite(rel, p, guard):
             skipped += 1
             continue
         q = repo / rel
@@ -216,13 +196,19 @@ def github_mirror(st: Path, repo: Path) -> None:
             continue
         q.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, q)
+        added.append(rel.as_posix())
         copied += 1
-    git("add", "-A", cwd=repo)
+    # Literal: a file named `*` or `:(glob)x` adds only itself.
+    r = subprocess.run(["git", "add", "--pathspec-from-file=-", "--pathspec-file-nul"], cwd=repo,
+                       input="\0".join(added).encode("utf-8"), capture_output=True,
+                       env={**os.environ, "GIT_LITERAL_PATHSPECS": "1"})
+    if r.returncode:
+        raise SystemExit(f"git add failed in {repo}: {r.stderr.decode(errors='replace')}")
     if git("status", "--porcelain", cwd=repo).strip():
         stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         git("-c", "user.name=Sepinz", "-c", "user.email=46268570+Sepinz@users.noreply.github.com",
             "commit", "-q", "-m", f"backup {stamp}", cwd=repo)
-    git("push", "-q", "origin", "HEAD", cwd=repo)
+    git("push", "-q", "origin", f"HEAD:{mirror_guard.MAIN}", cwd=repo)
     print(f"  github mirror {repo}: {copied} copied, {same} unchanged, {skipped} kept local only")
 
 

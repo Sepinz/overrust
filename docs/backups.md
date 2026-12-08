@@ -35,20 +35,100 @@ These rules make sure it does not happen twice.
    disk or a synced folder) still mirrors the whole store. With neither
    set, the tool says the store has no second copy.
 
-   What stays on the machine only:
-   * anything whose hash matches a file in `bench/competitors`, since the
-     corpus is licensed for testing only;
-   * compiled or translated programs (`.ow`, `.opy`, `.ostw`, `.del`,
-     `.ovr`) under `qual/` and `scratch-archive/`, which are built from that
-     corpus. Their `RESULT.md` and checksums are kept, and they can be
-     rebuilt byte for byte;
-   * clones, `target/` and other build output, files over 50 MB, and,
-     under `scratch-archive/`, anything but text up to 5 MB;
-   * whatever `LOCAL-ONLY.txt` at the top of the store lists (patterns
-     relative to the store): evidence that holds programs compiled from
-     the corpus outside `qual/`, such as the before and after outputs of a
-     compiler change, which no rule can tell by name. Add a folder's
-     outputs there before the next backup run.
+   What may go off-site is decided by `bench/mirror_guard.py`, which
+   `backup.py` uses and also installs as the clone's Git pre-push hook
+   (from a copy in the store's `tools/`). `backup.py` commits only the
+   files it copied, and pushes only when the clone has no other changes
+   and the guard is the hook git will run (`core.hooksPath` included); it
+   never replaces a pre-push hook it did not write. Every push of the
+   clone is checked, whichever script or person makes it: each new commit
+   against every parent (merges included), and every new object. A file
+   stays on the machine when:
+   * a folder on its path is a clone, build or corpus folder, or its name
+     starts with `clone`, `corpus` or `competitor`. Case is ignored
+     everywhere, as on NTFS;
+   * the store's `LOCAL-ONLY.txt` lists it (patterns relative to the
+     store; `*` also crosses folders): evidence holding programs compiled
+     from the licensed corpus, such as the before and after outputs of a
+     compiler change, which no rule can tell by name;
+   * it is over 50 MB, or under `scratch-archive/` anything but text up
+     to 5 MB;
+   * it is a program that the store's `OFFSITE-ALLOW.txt` does not list:
+     by any of its extensions (`.ow`, `.opy`, `.ostw`, `.del`, `.ovr`, so
+     `x.ow.txt` and `x.ow.bak` too, trailing dots and spaces ignored), or
+     by its content: Workshop text in any language (a `rule("..")` line,
+     `{`, an indented block and its `{`), OverPy (`rule "..":` and
+     `@Event`) or OverRust (`rule ".." on`). Programs stay local unless
+     someone checked they are ours: when a new evidence folder holds our
+     own probes or the game's copies of them, add its pattern there before
+     the next run;
+   * its SHA-256 equals a file in `bench/competitors` (the corpus and the
+     competitor tools are licensed for testing only), or, for text, the
+     SHA-256 of its text without any whitespace or BOM equals that of a
+     competitor text (64 characters or more), so line endings, indents
+     and stripped spaces do not hide a copy;
+   * it is an archive (zip, gzip, 7z, xz, bzip2, zstd, rar, cab, tar);
+   * it is binary (it has a NUL byte) or UTF-16, unless it is an image that
+     ends where its format ends (PNG `IEND`, JPEG `FFD9`, GIF `;`, WebP its
+     RIFF size: nothing hidden behind it) or `OFFSITE-ALLOW.txt` lists it (our own `overrust-*.exe` builds and
+     `backup.py`'s worktree bundles are listed there);
+   * it holds an e-mail address other than the mirror's noreply identity
+     and example addresses;
+   * it is text sharing long lines (30 characters or more without their
+     whitespace) with `bench/competitors` that OverRust's own history
+     (`origin/main`, `origin/phase2/main`) never has: 20 or more such
+     lines; or 5 or more and one in 40 of its own; or, in a file with
+     fewer than 10 long lines, half of them. This applies to listed files
+     too, and to UTF-16 text and any line ending.
+
+   A commit or tag whose author, committer or tagger is not the mirror's
+   identity (`Sepinz`, the GitHub noreply address), or whose message holds
+   an e-mail address, is refused too, and so is a commit record git does
+   not give whole.
+
+   **The mirror only grows.** A push may only move `refs/heads/main`
+   forward: any other branch or tag, deleting `main`, and an update that
+   is not a fast-forward of the remote's `main` (a force push, a new root)
+   are refused. A push to a mirror with no `main` at all is refused unless
+   `OVERRUST_MIRROR_FIRST_PUSH=1` is set for it.
+
+   The hook names the SHA-256 of the guard it was installed with, and
+   refuses every push when `tools/mirror_guard.py` no longer has it
+   (`backup.py` reinstalls it each run). It is installed only into the
+   clone's own git folder, never into a shared `core.hooksPath`, and is
+   not counted as active there. Its git calls ignore replace objects.
+
+   **It fails closed.** Without `LOCAL-ONLY.txt`, with no pattern in it,
+   or with `bench/competitors` missing or under 1000 files, nothing is
+   mirrored and the hook refuses every push; so it does for a pre-push
+   line it cannot read, or an object git cannot read in full. A refused
+   push names each file; take it out of the clone's history (see
+   [the 2026-12-07 cleanup](qualification/mirror-cleanup-2026-12-07.md)),
+   never push past the hook. `python bench/mirror_guard.py scan --repo
+   C:/OverRust-mirror --competitors C:/Projects/OverRust/bench/competitors`
+   checks every commit and blob in the mirror's history.
+
+   What it does not cover (accepted as inherent):
+   * The hook runs on this machine only. `git push --no-verify`, another
+     clone without the hook, or GitHub's web editor bypass it. `backup.py`
+     is the only thing that should write to the mirror.
+   * Competitor content split across files, paraphrased, or encoded
+     (base64 and the like) is not recognised.
+   * The e-mail check is a pattern: an address written unusually (`name
+     at host dot com`, or with odd characters) is not seen.
+   * What a remote-tracking ref of the clone already reaches counts as
+     checked, since it was when it was pushed. Something pushed past the
+     hook once stays unchecked until a `scan`.
+   * Lines that OverRust's own published history has are not the corpus's,
+     even if they came from it: they are public already.
+   * Local paths such as `C:/Users/<name>/` are not refused. The mirror is
+     private and its history already has them in hundreds of files; a
+     refusal would only keep new evidence off-site.
+   * The line check finds copies, not paraphrases, and binary files that
+     `OFFSITE-ALLOW.txt` lists are not read. The cache of corpus lines
+     (`%LOCALAPPDATA%/overrust-mirror-guard`, JSON keyed by the hash of
+     every competitor file and our two heads) is trusted like the guard's
+     own copy in `tools/`.
 
    To check the off-site copy, clone the repository fresh and compare
    each file's SHA-256 with the store.
