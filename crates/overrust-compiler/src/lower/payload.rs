@@ -260,6 +260,26 @@ impl<'a> Lowerer<'a> {
             .with_help("compare the fields that matter, or `match` on the enum");
     }
 
+    /// Whether `leaves` are those of a value of enum `si`: one for the
+    /// tag and one per slot. Not so when the enum's declaration or the
+    /// value had errors; then nothing is lowered, and a diagnostic is
+    /// given if none was.
+    pub(crate) fn enum_leaves_ok(&mut self, si: usize, leaves: &[Leaf], span: Span) -> bool {
+        let n = self.structs[si].leaves.len();
+        if n > 0 && leaves.len() == n {
+            return true;
+        }
+        if !self.diags.has_errors() {
+            let name = self.name(self.structs[si].name).to_string();
+            self.err(
+                "E0499",
+                format!("cannot use a value of enum `{name}` here"),
+                span,
+            );
+        }
+        false
+    }
+
     /// The enum (struct index) a type is, if it has payloads.
     pub(crate) fn enum_of_type(&self, t: Type) -> Option<usize> {
         match t.base {
@@ -503,6 +523,11 @@ impl<'a> Lowerer<'a> {
         };
         let vd = self.structs[si].variants[vi].clone();
         let n = self.structs[si].leaves.len();
+        if n == 0 {
+            // The enum's declaration had errors.
+            self.lower_ctor_args(args);
+            return None;
+        }
         let mut out: Vec<Option<Leaf>> = vec![None; n];
         out[0] = Some(Leaf::V(self.b.num(vd.tag), Type::NUMBER));
         for (k, &(fi, value)) in given.iter().enumerate() {
@@ -517,7 +542,9 @@ impl<'a> Lowerer<'a> {
             let ls = self.leaves(v);
             if ls.len() == slots.len() {
                 for (l, s) in ls.into_iter().zip(slots) {
-                    out[s] = Some(l);
+                    if let Some(slot) = out.get_mut(s) {
+                        *slot = Some(l);
+                    }
                 }
             } else if !v_failed(&ls, fty) {
                 // A value that lowered without error has one leaf per
@@ -608,6 +635,9 @@ impl<'a> Lowerer<'a> {
             self.err("E0416", format!("cannot compare `{sa}` with `{sb}`"), span);
             return Some((self.b.null(), Type::ERROR));
         }
+        if !self.enum_leaves_ok(want, &leaves, span) {
+            return Some((self.b.null(), Type::ERROR));
+        }
         let t = self.leaf_read(&leaves[0]);
         let n = self.b.num(tag);
         Some((self.b.compare(t, op, n), Type::BOOL))
@@ -619,11 +649,13 @@ impl<'a> Lowerer<'a> {
         match &self.ast.expr(e).kind {
             ExprKind::Paren(x) => self.unit_variant(*x),
             ExprKind::Path(segs) => {
-                let si = self.enum_named(segs[0])?;
+                // A path with one segment is a syntax error.
+                let [en, var] = segs[..] else { return None };
+                let si = self.enum_named(en)?;
                 let v = self.structs[si]
                     .variants
                     .iter()
-                    .find(|v| v.name == segs[1].sym)?;
+                    .find(|v| v.name == var.sym)?;
                 v.fields.is_empty().then_some((si, v.tag))
             }
             _ => None,
@@ -826,7 +858,13 @@ impl<'a> Lowerer<'a> {
 
     fn field_leaves(&self, si: usize, pat: &Pat, k: usize, leaves: &[Leaf]) -> (Type, Vec<Leaf>) {
         let f = &self.structs[si].variants[pat.vi].fields[k];
-        (f.ty, f.slots.iter().map(|&s| leaves[s]).collect())
+        (
+            f.ty,
+            f.slots
+                .iter()
+                .filter_map(|&s| leaves.get(s).copied())
+                .collect(),
+        )
     }
 
     /// Binds the names of a pattern to copies of the fields, in the arm
@@ -970,6 +1008,9 @@ impl<'a> Lowerer<'a> {
         let Some((_, leaves)) = self.agg(scrutinee, None) else {
             return;
         };
+        if !self.enum_leaves_ok(si, &leaves, span) {
+            return;
+        }
         let (leaves, temps) = self.stable_leaves(leaves, true);
         let tag = self.leaf_read(&leaves[0]);
         self.push_scope();
@@ -1056,6 +1097,9 @@ impl<'a> Lowerer<'a> {
     fn value_scrutinee(&mut self, e: AstExpr) -> Option<(usize, Vec<Leaf>, Vec<u32>)> {
         let (st, leaves) = self.agg(e, None)?;
         let si = self.enum_of_type(st)?;
+        if !self.enum_leaves_ok(si, &leaves, self.span_of(e)) {
+            return None;
+        }
         let may_copy = !self.in_condition && self.lambda_depth == 0;
         let (leaves, temps) = self.stable_leaves(leaves, may_copy);
         if !may_copy {
@@ -1207,6 +1251,10 @@ impl<'a> Lowerer<'a> {
             self.if_let_unchecked(pat, then, els);
             return;
         };
+        if !self.enum_leaves_ok(si, &leaves, self.span_of(cond)) {
+            self.if_let_unchecked(pat, then, els);
+            return;
+        }
         let (leaves, temps) = self.stable_leaves(leaves, true);
         let tag = self.leaf_read(&leaves[0]);
         let tv = self.structs[si].variants[p.vi].tag;

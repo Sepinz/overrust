@@ -323,3 +323,54 @@ fn an_any_closure_on_an_enum_array_tests_the_tag() {
     assert!(rules.contains("states_tag"), "{out}");
     assert!(!rules.contains("states_s"), "{out}");
 }
+
+/// Malformed declarations of an enum with payloads give diagnostics, never
+/// a panic (found by the mutation fuzzer).
+#[test]
+fn a_malformed_variant_declaration_is_a_diagnostic() {
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/behaviour/payload_enums.ovr"),
+    )
+    .unwrap()
+    .replace("\r\n", "\n");
+    let bad = [
+        (
+            "Rect { w: Number, h: Number }",
+            "Rect { w:        Shape::Rect { w,Number, h: Number }",
+        ),
+        ("Circle(Number)", "Circle(Nope)"),
+        ("Pair(Number, Number)", "Pair("),
+        ("Chasing { target: Player }", "Chasing { target: }"),
+        ("Cooldown(Number),", "Cooldown(State),"),
+        ("Wrapped(State)", "Wrapped(Outer)"),
+    ];
+    for (from, to) in bad {
+        assert!(src.contains(from), "{from}");
+        let (out, diags) = compile(&src.replacen(from, to, 1));
+        assert!(
+            out.is_none() && !diags.is_empty(),
+            "{to}: compiled, or no diagnostic"
+        );
+    }
+    // An enum whose layout failed, used in every way.
+    let (out, diags) = compile(
+        "enum E { A(Nope), B }\nglobal e: E;\nglobal n: Number;
+        rule \"r\" { e = E::A(1); e = E::B; match e { E::A(x) => n = 1, E::B => n = 2 }
+            if let E::A(y) = e { n = 3; } if e == E::B { n = 4; } n = match e { E::B => 1, _ => 2 }; }",
+    );
+    assert!(out.is_none() && !diags.is_empty());
+}
+
+#[test]
+fn a_path_without_its_variant_is_a_diagnostic() {
+    for body in [
+        "if state == State:: { n = 1; }",
+        "if State:: == state { n = 1; }",
+        "state = State::;",
+    ] {
+        let src =
+            format!("{STATE}global state: State;\nglobal n: Number;\nrule \"r\" {{ {body} }}");
+        let (out, diags) = compile(&src);
+        assert!(out.is_none() && !diags.is_empty(), "{body}");
+    }
+}
