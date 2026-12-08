@@ -1278,7 +1278,7 @@ fn render(ast: &RuleAst) -> Option<RuleCase> {
         }
         let mut e = String::new();
         esrc(&func.result, &prefix, &mut e);
-        writeln!(src, "    {e}\n}}").unwrap();
+        writeln!(src, "    {}\n}}", as_tail(&e)).unwrap();
     }
     for (k, b) in subs.iter().enumerate() {
         // A player rule's subroutine reads the event player's variables,
@@ -1383,6 +1383,36 @@ fn check(ok: Bool, name: String) {
     }
 }
 "#;
+
+/// `e` as a function's last line: a result that is one parenthesised `if`
+/// or `match` is written bare, so that it ends the function as a statement
+/// (the tail forms, whose branches may call functions with effects).
+fn as_tail(e: &str) -> &str {
+    let inner = e.strip_prefix('(').and_then(|r| r.strip_suffix(')'));
+    let Some(inner) = inner else { return e };
+    if !(inner.starts_with("if ") || inner.starts_with("match ")) {
+        return e;
+    }
+    // A branch that is itself a bare `if` is not a value branch.
+    if inner.contains("{ if ") || inner.contains("{ match ") {
+        return e;
+    }
+    // The first `(` must close at the very end.
+    let mut depth = 0i32;
+    for (i, ch) in e.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 && i + 1 != e.len() {
+                    return e;
+                }
+            }
+            _ => {}
+        }
+    }
+    inner
+}
 
 /// The two rules of program `seed`, each generated again until Rust would
 /// run it without panicking.

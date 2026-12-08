@@ -553,7 +553,7 @@ impl<'a> Lowerer<'a> {
                 self.proven_bool(a, at);
                 self.proven_bool(b, bt);
                 let rhs = self.take_since(&m);
-                if self.local_only(&rhs) {
+                if self.local_only_since(&rhs, &m) {
                     self.restore(rhs);
                     let v = if op == BinOp::And { sp.and } else { sp.or };
                     return (self.b.value(v, &[a, b]), Type::BOOL);
