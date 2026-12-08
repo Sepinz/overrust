@@ -100,22 +100,45 @@ in `lower/payload.rs`); it is not yet in the debug-info format.
 
 ## Evidence
 
-_Placeholder: Session 1 fills in the numbers._
+Session 1, 2026-12-08, at `edf0601` against `phase2/main` `6bcd832`:
+C:\OverRust-durable\qual\p2-payload-enums-2026-12-08c (SHA256SUMS).
+Base `bin/overrust-p2main-6bcd832-s1.exe`, new `bin/overrust-p2pe-edf0601-s1.exe`.
 
 | Check | Result |
 |---|---|
-| fmt, clippy `-D warnings`, Rust 1.88 check | _pending_ |
-| Release workspace suite | _pending_ (suites, tests) |
-| `tests/behaviour/payload_enums.ovr`, simulated in every optimisation mode and packed | _pending_ (63 checks) |
+| fmt, clippy `-D warnings`, Rust 1.88 check | ok |
+| Release workspace suite | 98 suites, 1,073 tests, all ok |
+| `tests/behaviour/payload_enums.ovr`, simulated in every optimisation mode and packed | 68 checks, ok |
 | `tests/cases/payload_enums.ovr` and `.err.ovr` | goldens |
-| `tests/payload_enums.rs` (12 tests), `tests/match_warning.rs` (3) | layout, writes, copies, refusals and their codes, W0111, unchanged output |
-| `tests/payload_differential.rs`: random programs against a model of Rust, every mode | 40 programs by default (150 run once, all modes, 0 wrong) |
-| Compiled output, four modes, every input | _pending_ (0 should differ from the base for programs without payloads) |
-| Decompile round trip, OverPy corpus, simulate and cost | _pending_ |
-| Differential generator (`structs_differential`) with payload enums | _pending_ |
-| Element and variable cost of the state-machine example against a hand-written tag and slots | _pending_ |
-| Everything that now warns (W0111) in examples, std, bench inputs | _pending_ (none found in the repository's own files) |
+| `tests/payload_enums.rs`, `tests/match_warning.rs` | layout, writes, copies, refusals and their codes, malformed input, W0111, unchanged output |
+| `tests/payload_differential.rs`: random programs against a model of Rust, every mode, with a wait | 40 programs by default (150 run once, 0 wrong) |
+| Generators (2000 programs each), fuzz (200000 iterations) | ok |
+| Compiled output, four modes, 440 inputs | 0 differ |
+| Decompile, 109 inputs | 0 differ |
+| OverPy corpus, 121 programs, compile and migrate, with and without scripts | 0 differ |
+| `overrust simulate` and cost, 440 inputs and the corpus | 0 differ in output; cost differs only for `tests/behaviour/option_match.ovr` (its new W0111) |
+| Behaviour and measure | 0 changed outputs |
+| `overrust test`, the 8 files with tests, default and `--fidelity strict` | 16 of 16 the same |
+| W0111 in the repository's own files | one: `tests/behaviour/option_match.ovr:91`, a deliberate `Some`-only match |
+
+The element and variable cost of a payload enum against a hand-written tag
+and slots was not measured; the layout is the same (a tag and shared slots).
+
+Qualifications `p2-payload-enums-2026-12-08` and `-08b` are void
+(`VOID.txt`): the first was stopped on review round 1, the second failed the
+200000-iteration fuzz (a panic on a malformed variant, fixed in `edf0601`).
 
 ## Review
 
-_Pending: a rust-reviewer pass over the commits._
+A rust-reviewer agent read each round.
+
+| Round | Commit | Found | Outcome |
+|---|---|---|---|
+| 1 | `e01beb1` | BLOCK: struct `==`/`!=` and `contains`/`index_of` compared stale slots of other variants; a silent drop on a leaf-count mismatch; tests weaker than claimed | `e1d0263`: those comparisons are refused (E0498); a mismatch is an error; more tests |
+| 2 | `e1d0263` | no remaining stale read; MEDIUM: a spurious internal error after a real type error | left (noise on programs that already fail) |
+| fuzz | `e1d0263` | panics at `payload.rs:1097` and `:656` on malformed input | `edf0601`: checked leaf counts and paths, regression tests |
+
+Left open, LOW: `contains`/`index_of` of a payload-less variant on an array of
+payload enums is refused, though a tag-only test would be sound; the
+debugger shows a payload enum as its tag and slots until Session 2 adds the
+variant map.
