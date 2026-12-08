@@ -145,3 +145,44 @@ and no pull requests, so nothing points at the old objects; GitHub removes
 unreachable objects in its own garbage collection, and GitHub Support can
 purge them sooner on request. That request is the repository owner's to
 make.
+
+## Workflow verified, 2026-12-08
+
+Before backups resumed, the corrected workflow (this branch at `a022162`)
+was checked with the real store, lists and competitor set:
+
+* `python -m unittest bench.test_mirror_guard`: 21 tests ok.
+* The store's hook copy (`tools/mirror_guard.py`) was older than the
+  reviewed guard. `install` replaced it; it now has the branch's bytes.
+* Pushes from a local copy of the mirror (a bare clone on this machine,
+  nothing sent to GitHub), each refused by the hook as intended:
+  * a corpus-compiled output under its `LOCAL-ONLY.txt` path;
+  * a competitor file's bytes under an innocent name (`notes.md`);
+  * an unlisted `.ow` program;
+  * a zip archive;
+  * a commit by another identity;
+  * a file holding an e-mail address.
+  A plain text file was pushed.
+* Run directly, the hook refused every push (exit 2) when:
+  * the store had no `LOCAL-ONLY.txt`, or one with no pattern;
+  * the competitor folder was empty or missing;
+  * the pre-push line was garbled.
+  With the real settings it passed (exit 0).
+* `mirror_guard.py scan` of the whole mirror history: ok.
+* `backup.py --check`: every evidence manifest ok.
+* `backup.py` with `OVERRUST_BACKUP_REPO=C:/OverRust-mirror` ran through
+  the hook: 910 files copied, 7,860 unchanged, 35,055 kept local only.
+  `main` went from `ec5db93` to `335c172`.
+* A fresh clone from GitHub has `main` at `335c172`. Of its 8,776 files,
+  8,770 are byte-identical to the store. The other six differ for known
+  reasons:
+  * `LOCAL-ONLY.txt` holds the 2026-12-07 version, because the lists are
+    no longer mirrored.
+  * Five logs of `qual/s8-hardening-review-2026-12-05/` were later
+    removed from the store, and the mirror never deletes.
+
+Backups may resume: `backup.py` is the only writer of the mirror.
+
+Left for the repository owner: asking GitHub Support to purge the
+unreachable pre-rewrite commits (`ae9e738`, `2f4f28f`). Until GitHub's
+own garbage collection runs, those commits still answer by hash.
