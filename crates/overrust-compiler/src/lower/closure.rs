@@ -149,7 +149,15 @@ impl Lowerer<'_> {
     /// The closure an argument gives a closure parameter declared `ty`:
     /// a literal, or a closure parameter of the function being lowered.
     /// Called before the arguments' callee scopes are taken.
-    pub(crate) fn closure_arg(&mut self, arg: AstExpr, ty: &AstType) -> u32 {
+    ///
+    /// `caller_impl` is what `Self` names where the literal is written; the
+    /// type is read as the function declares it.
+    pub(crate) fn closure_arg(
+        &mut self,
+        arg: AstExpr,
+        ty: &AstType,
+        caller_impl: Option<u16>,
+    ) -> u32 {
         let sig = self.closure_sig(ty);
         let span = self.span_of(arg);
         let want = sig.params.len();
@@ -183,7 +191,7 @@ impl Lowerer<'_> {
                     sig,
                     poisoned: false,
                     frame: self.closure_scopes.len(),
-                    cur_impl: self.cur_impl,
+                    cur_impl: caller_impl,
                     inline_len: self.inline_stack.len(),
                     body_closure,
                     may_emit,

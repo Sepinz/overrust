@@ -439,7 +439,7 @@ impl<'a> Lowerer<'a> {
             {
                 // A closure is not evaluated here: it is substituted where
                 // the function calls it.
-                let ci = self.closure_arg(a.value, t);
+                let ci = self.closure_arg(a.value, t, saved_impl);
                 self.cur_impl = saved_impl;
                 closures[idx] = Some(ci);
                 vals[idx] = Some((Val::S(self.b.null(), Type::ERROR), self.span_of(a.value)));

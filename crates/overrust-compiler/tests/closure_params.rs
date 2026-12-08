@@ -186,6 +186,34 @@ fn the_type_syntax_is_kept_by_the_formatter() {
     assert_eq!(format(&once).unwrap(), once);
 }
 
+/// `std::array` is the same functions as written here.
+#[test]
+fn std_array_compiles_like_the_functions_written_out() {
+    let std = "use std::array::{count_where, any_where, all_where, sum_by};\n\
+        global xs: [Number] = [1, 5, 9];\nglobal limit: Number = 4;\nglobal out: Number = 0;\n\
+        rule \"R\" { out = count_where(xs, |s| s > limit); out += sum_by(xs, |s| s * 2);\n\
+        if any_where(xs, |s| s == 5) && all_where(xs, |s| s > 0) { out += 1; } }";
+    let own = "global xs: [Number] = [1, 5, 9];\nglobal limit: Number = 4;\nglobal out: Number = 0;\n\
+        fn count_where(arr, pred: fn(Any) -> Bool) -> Number { arr.filter(pred).len() }\n\
+        fn any_where(arr, pred: fn(Any) -> Bool) -> Bool { arr.any(pred) }\n\
+        fn all_where(arr, pred: fn(Any) -> Bool) -> Bool { arr.all(pred) }\n\
+        fn sum_by(arr, key: fn(Any) -> Number) -> Number {\n\
+            let total = 0;\n    for x in arr { total += key(x); }\n    total\n}\n\
+        rule \"R\" { out = count_where(xs, |s| s > limit); out += sum_by(xs, |s| s * 2);\n\
+        if any_where(xs, |s| s == 5) && all_where(xs, |s| s > 0) { out += 1; } }";
+    assert_eq!(output(std), output(own));
+}
+
+#[test]
+fn a_closure_literal_sees_the_self_of_the_code_that_wrote_it() {
+    let src = "struct A { n: Number }\nstruct B { k: Number }\n\
+        impl A {\n    fn make(k: Number) -> Self { A { n: k } }\n    fn above(&self, b: B) -> Number { b.count(|x| Self::make(x).n > self.n) }\n}\n\
+        impl B {\n    fn count(&self, f: fn(Number) -> Bool) -> Number { if f(self.k) { 1 } else { 0 } }\n}\n\
+        global out: Number = 0;\n\
+        rule \"R\" { let a = A { n: 1 }; out = a.above(B { k: 3 }); }";
+    assert!(codes(src).is_empty(), "{:?}", codes(src));
+}
+
 #[test]
 fn a_closure_body_may_be_written_in_braces() {
     let a = output(&rule("out = count_where(xs, |s| { s > limit });"));

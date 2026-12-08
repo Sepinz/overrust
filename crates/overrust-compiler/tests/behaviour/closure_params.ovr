@@ -12,7 +12,7 @@ global calls: Number = 0;
 global total: Number = 0;
 global fired: Number = 0;
 
-const EXPECTED: Number = 28;
+const EXPECTED: Number = 29;
 
 struct Zone {
     x: Number,
@@ -36,6 +36,23 @@ impl Span {
             i += 1;
         }
         n
+    }
+}
+
+struct Gauge {
+    v: Number,
+}
+
+impl Gauge {
+    fn make(k: Number) -> Self {
+        Gauge { v: k }
+    }
+
+    /// The closure is written in this impl, so `Self` is `Gauge`, though
+    /// the method it is given to belongs to `Span`.
+    fn count_up(&self) -> Number {
+        let sp = Span { lo: 1, hi: 4 };
+        sp.count_in(|n| Self::make(n).v > self.v)
     }
 }
 
@@ -195,6 +212,9 @@ rule "Closures" {
     let sp = Span { lo: 1, hi: 10 };
     check(sp.count_in(|n| n % 3 == 0) == 3, "a method taking a closure");
     check(sp.count_in(|n| n > limit) == 6, "a method's closure reading a global");
+
+    let g = Gauge::make(2);
+    check(g.count_up() == 2, "Self in a closure given to another type's method");
 
     // The standard library's functions, in a condition.
     check(fired >= 1, "a rule condition with a closure");
