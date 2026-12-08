@@ -430,12 +430,13 @@ fn every_table_is_built_in() {
     assert!(Lang::builtin("xx-XX").is_none());
 }
 
-/// Not yet in the tables: the game writes `x += 1` for these, and the
-/// copies never showed their names, which the operations with no operator
-/// need (`Modify Player Variable(p, x, Append To Array, 1)`). Each is
-/// refused in every language until a sitting shows them.
+/// The game writes `x += 1` for these, so the first copies never showed
+/// their names, which the operations with no operator need
+/// (`Modify Player Variable(p, x, Append To Array, 1)`). The sitting of
+/// 2026-12-08 copied them: every language writes all four and reads them
+/// back to the same program.
 #[test]
-fn modifications_with_no_operator_need_names_not_yet_taken() {
+fn modifications_with_no_operator_read_back_in_every_language() {
     let text = "rule(\"a\")\n{\n\tevent\n\t{\n\t\tOngoing - Each Player;\n\t\tAll;\n\t\tAll;\n\t}\n\n\tactions\n\t{\n\t\t\
                 Modify Global Variable(a, Append To Array, 1);\n\t\t\
                 Modify Player Variable(Event Player, b, Append To Array, 1);\n\t\t\
@@ -444,18 +445,12 @@ fn modifications_with_no_operator_need_names_not_yet_taken() {
     let mut d = Diagnostics::new();
     let prog = parse_workshop(text, 0, &mut d);
     assert!(!d.has_errors(), "{:?}", d.list);
+    let english = emit(&prog, EmitOptions::default());
     for code in LANGS {
-        let (_, _, mut problems) = emit_checked(&prog, emit_options(code));
-        problems.sort();
-        assert_eq!(
-            problems,
-            [
-                "a:modify_global_var_at_index: no name in the language table",
-                "a:modify_player_var: no name in the language table",
-                "a:modify_player_var_at_index: no name in the language table",
-            ],
-            "{code}"
-        );
+        let (written, _, problems) = emit_checked(&prog, emit_options(code));
+        assert!(problems.is_empty(), "{code}: {problems:?}");
+        let back = read_back(&written, code, "modifications", &english);
+        assert_eq!(emit(&back, EmitOptions::default()), english, "{code}");
     }
 }
 

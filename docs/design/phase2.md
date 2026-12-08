@@ -238,10 +238,14 @@ spilled frames (the format is proposed before it is built).
    player); one nothing tells apart is refused when writing (E0520: the
    Balanced Overwatch modes, and seven pairs in de-DE, ja-JP, pl-PL,
    th-TH and tr-TR). The tables are built in, and `decompile` reads
-   every language by default. Left: three modifications with no
+   every language by default. Left: the settings block.
+
+   _Modifications (2026-12-08):_ the three modifications with no
    operator (`Modify Player Variable(.., Append To Array, ..)` and the
-   two at-index forms), whose names no copy has shown, and the settings
-   block.
+   two at-index forms) are in every table, from a sitting that also
+   copied every settings page in all 15 languages
+   ([qualification](../qualification/phase2-C-modify.md)). Those copies
+   are the evidence for the settings names, not yet aligned.
 
    _Preset variant (2026-12-07):_ a client in another text language
    takes a mode only as a saved preset, and a mode with a script error
