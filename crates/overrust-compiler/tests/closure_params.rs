@@ -339,3 +339,72 @@ fn a_closure_may_not_read_what_the_method_it_is_given_to_changes() {
     );
     assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
 }
+
+const RUN: &str = "struct C { n: Number }\n\
+    impl C { fn run(&mut self, f: fn(Number) -> Number) -> Number { self.n += 1; f(0) } }\n\
+    global g: C = C { n: 5 };\nglobal out: Number = 0;\n";
+
+/// What a name means is judged where the closure was written, not by its
+/// spelling: a forwarded closure's `c` is its own caller's.
+#[test]
+fn the_receiver_check_compares_variables_not_names() {
+    let src = format!(
+        "{RUN}fn outer(f: fn(Number) -> Number) -> Number {{ let c = C {{ n: 1 }}; c.run(f) }}\n\
+         rule \"R\" {{ let c = 7; out = outer(|x| x + c); }}"
+    );
+    assert!(codes(&src).is_empty(), "{:?}", codes(&src));
+}
+
+/// A global the method changes cannot be read by the closure, nor by a
+/// function the closure calls.
+#[test]
+fn a_global_receiver_is_not_read_by_the_closure_or_what_it_calls() {
+    let direct = format!("{RUN}rule \"R\" {{ out = g.run(|x| x + g.n); }}");
+    assert_eq!(codes(&direct), ["E0533"]);
+    let helper = format!(
+        "{RUN}fn peek(x: Number) -> Number {{ x + g.n }}\n\
+         fn deeper(x: Number) -> Number {{ peek(x) }}\n\
+         rule \"R\" {{ out = g.run(|x| deeper(x)); }}"
+    );
+    assert_eq!(codes(&helper), ["E0533"]);
+    let fine = format!(
+        "{RUN}fn other(x: Number) -> Number {{ x + 1 }}\n\
+         rule \"R\" {{ out = g.run(|x| other(x)); }}"
+    );
+    assert!(codes(&fine).is_empty(), "{:?}", codes(&fine));
+}
+
+/// A struct that stands on a global's places (`&mut self` of a global,
+/// in an inlined method) may be changed by a closure; one rooted in a
+/// local may not. A player variable's field is not a captured local of the
+/// same name.
+#[test]
+fn only_locals_are_captured() {
+    let src = "struct Z { r: Number }\n\
+        impl Z {\n    fn grow(&mut self, k: Number) { self.r += k; }\n    fn grow_all(&mut self, arr: [Number]) { each(arr, |x| self.grow(x)); }\n}\n\
+        fn each(arr: [Number], f: fn(Number)) { for x in arr { f(x); } }\n\
+        global z: Z = Z { r: 0 };\nglobal out: Number = 0;\n\
+        rule \"R\" { z.grow_all([1, 2]); out = z.r; }";
+    assert!(codes(src).is_empty(), "{:?}", codes(src));
+    let src = "player items: [Number];\nglobal out: Number = 0;\n\
+        fn each(arr: [Number], f: fn(Number)) { for x in arr { f(x); } }\n\
+        rule \"R\" on each_player(all, all) { let items = 1; let p = event_player(); each([1], |x| p.items.push(x)); out = items; }";
+    assert!(codes(src).is_empty(), "{:?}", codes(src));
+}
+
+/// The budget of closure bodies is per call that takes a closure: a
+/// helper that makes many such calls, each small, is not over it.
+#[test]
+fn the_expansion_budget_is_per_closure_call() {
+    let mut body = String::new();
+    for _ in 0..40 {
+        body.push_str("out += twice(1, |v| v + 1 + twice(v, |w| w * 2));\n");
+    }
+    let src = format!(
+        "global out: Number = 0;\n\
+         fn twice(x: Number, f: fn(Number) -> Number) -> Number {{ f(x) + f(x) }}\n\
+         fn helper() {{ {body} }}\n\
+         rule \"R\" {{ helper(); }}"
+    );
+    assert!(codes(&src).is_empty(), "{:?}", codes(&src));
+}

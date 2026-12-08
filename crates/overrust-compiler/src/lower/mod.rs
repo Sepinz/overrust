@@ -330,6 +330,8 @@ pub struct Lowerer<'a> {
     /// Closure bodies lowered since the outermost inlined call began (see
     /// [`closure::MAX_EXPANSIONS`]).
     pub(crate) closure_expansions: u32,
+    /// Calls of functions that take a closure being lowered.
+    pub(crate) closure_active: u32,
     /// Inside an inlined function that returns early: the local holding
     /// the result, if any. `return` stores into it and breaks out of the
     /// run-once loop the body is wrapped in.
@@ -622,6 +624,7 @@ fn lower_impl(
         closure_scopes: Vec::new(),
         closure_body: 0,
         closure_expansions: 0,
+        closure_active: 0,
         fn_exit: None,
         extensions_on: ast
             .items

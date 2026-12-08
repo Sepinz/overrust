@@ -630,19 +630,22 @@ impl Lowerer<'_> {
 
 impl Lowerer<'_> {
     /// E0533 when a closure body changes (`push`, `remove`, ...) an array
-    /// or struct rooted in a local of the code that passes it. Reports
-    /// and answers whether it did.
+    /// or struct that lives in a local of the code that passes it. A
+    /// struct bound to a global's places (`&mut self` on a global, inside
+    /// an inlined method) is not one. Reports and answers whether it did.
     pub(crate) fn captured_write(&mut self, recv: AstExpr, span: Span) -> bool {
         if self.closure_body == 0 {
             return false;
         }
-        let Some(root) = self.root_sym(recv) else {
+        let Some(root) = self.captured_root(recv) else {
             return false;
         };
-        if !matches!(
-            self.lookup(root),
-            Some(Binding::Local(_) | Binding::Agg(_) | Binding::Value(..))
-        ) {
+        let local = match self.lookup(root) {
+            Some(Binding::Local(_) | Binding::Value(..)) => true,
+            Some(Binding::Agg(a)) => self.agg_locals(a).next().is_some(),
+            _ => false,
+        };
+        if !local {
             return false;
         }
         let n = self.name(root).to_string();
@@ -659,37 +662,168 @@ impl Lowerer<'_> {
         );
         true
     }
-}
 
-impl Lowerer<'_> {
+    /// The name of the local or `let` an assignment target or receiver is
+    /// rooted in; a field of a player or a global is not one.
+    fn captured_root(&self, e: AstExpr) -> Option<overrust_syntax::Sym> {
+        match &self.ast.expr(e).kind {
+            ExprKind::Name(i) => Some(i.sym),
+            ExprKind::Paren(x) => self.captured_root(*x),
+            ExprKind::Index { base, .. } => self.captured_root(*base),
+            ExprKind::Field { base, .. } if self.peek_struct(*base).is_some() => {
+                self.captured_root(*base)
+            }
+            _ => None,
+        }
+    }
+
+    /// The locals a struct binding stands on.
+    fn agg_locals(&self, a: u32) -> impl Iterator<Item = u32> + '_ {
+        self.agg_binds[a as usize]
+            .leaves
+            .iter()
+            .filter_map(|l| match l {
+                super::structs::Leaf::P(super::stmt::Place {
+                    base: super::stmt::PlaceBase::Local(id),
+                    ..
+                }) => Some(*id),
+                _ => None,
+            })
+    }
+
+    /// What `sym` names in the scopes of call frame `frame`.
+    fn binding_in(&self, frame: usize, sym: overrust_syntax::Sym) -> Option<Binding> {
+        if frame >= self.closure_scopes.len() {
+            return self.lookup(sym);
+        }
+        let s = &self.closure_scopes[frame];
+        if !s.scope_names.contains_key(&sym) {
+            return None;
+        }
+        s.scopes
+            .iter()
+            .rev()
+            .flat_map(|v| v.iter().rev())
+            .find(|(n, _, _)| *n == sym)
+            .map(|(_, b, _)| *b)
+    }
+
     /// E0533 when a closure given to a `&mut self` method reads the
     /// variable the method changes: it would see the value the method has
     /// made, not the one the program text shows, and Rust refuses the
-    /// borrow. `root` is the receiver's name.
+    /// borrow. `bases` is what the receiver stands on, compared with what
+    /// each name in the closure's body resolves to where it was written;
+    /// for a global or player variable, a user function the body calls
+    /// that reads it counts too.
     pub(crate) fn closure_reads_receiver(
         &mut self,
-        root: Option<overrust_syntax::Sym>,
+        bases: &[super::stmt::PlaceBase],
         closures: &[Option<u32>],
         span: Span,
     ) {
-        let Some(root) = root else { return };
+        use super::stmt::PlaceBase;
+        if bases.is_empty() {
+            return;
+        }
+        let locals: Vec<u32> = bases
+            .iter()
+            .filter_map(|b| match b {
+                PlaceBase::Local(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let mut vars: Vec<overrust_syntax::Sym> = Vec::new();
+        for b in bases {
+            let (v, global) = match b {
+                PlaceBase::Global(v) => (*v, true),
+                PlaceBase::Player(_, v) => (*v, false),
+                PlaceBase::Local(_) => continue,
+            };
+            let plain = if global { &self.globals } else { &self.players };
+            vars.extend(plain.iter().filter(|g| g.idx == v).map(|g| g.name));
+            vars.extend(
+                self.struct_vars
+                    .iter()
+                    .filter(|s| s.global == global && s.leaves.contains(&v))
+                    .map(|s| s.name),
+            );
+        }
         for &ci in closures.iter().flatten() {
-            let info = &self.closures[ci as usize];
-            if info.poisoned
-                || !info.params.iter().all(|p| p.sym != root)
-                || super::order::reads_of(self.ast, info.body, root) == 0
-            {
+            let info = self.closures[ci as usize].clone();
+            if info.poisoned {
                 continue;
             }
+            let mut hit: Option<overrust_syntax::Sym> = None;
+            self.expr_any(info.body, &mut |l, x| {
+                match &l.ast.expr(x).kind {
+                    ExprKind::Name(i) if !info.params.iter().any(|p| p.sym == i.sym) => {
+                        let b = l.binding_in(info.frame, i.sym);
+                        let same = match b {
+                            Some(Binding::Local(id)) => locals.contains(&id),
+                            Some(Binding::Agg(a)) => l.agg_locals(a).any(|id| locals.contains(&id)),
+                            Some(_) => false,
+                            None => vars.contains(&i.sym),
+                        };
+                        if same {
+                            hit = Some(i.sym);
+                        }
+                    }
+                    _ => {
+                        if let Some(fi) = l.callee_of(x) {
+                            for &v in &vars {
+                                if l.fn_reads_name(fi, v, &mut Vec::new()) {
+                                    hit = Some(v);
+                                }
+                            }
+                        }
+                    }
+                }
+                hit.is_some()
+            });
+            let Some(root) = hit else { continue };
             let n = self.name(root).to_string();
             self.err(
                 "E0533",
                 format!("this closure reads `{n}`, which the method it is given to changes"),
                 span,
             )
-            .with_note("the closure runs inside the method, after its changes to `self`, so it would read the changed value")
+            .with_note("the closure runs inside the method, after its changes to `self`, so it would read the changed value (also through a function it calls)")
             .with_help("read the value into a `let` before the call and use that");
             return;
         }
+    }
+
+    /// Whether function `fi`, or one it calls, mentions the variable `sym`
+    /// (and does not declare a parameter of that name).
+    fn fn_reads_name(&self, fi: usize, sym: overrust_syntax::Sym, seen: &mut Vec<usize>) -> bool {
+        if seen.contains(&fi) {
+            return false;
+        }
+        seen.push(fi);
+        let f = self.fn_decl(fi);
+        if f.params.iter().any(|p| p.name.sym == sym) {
+            return false;
+        }
+        let mut found = false;
+        let calls = self.block_any(&f.body, &mut |l, x| {
+            if matches!(&l.ast.expr(x).kind, ExprKind::Name(i) if i.sym == sym) {
+                found = true;
+                return true;
+            }
+            false
+        });
+        if calls || found {
+            return true;
+        }
+        let mut callees = Vec::new();
+        self.block_any(&f.body, &mut |l, x| {
+            if let Some(c) = l.callee_of(x) {
+                callees.push(c);
+            }
+            false
+        });
+        callees
+            .into_iter()
+            .any(|c| self.fn_reads_name(c, sym, seen))
     }
 }

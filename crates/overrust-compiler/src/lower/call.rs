@@ -1239,9 +1239,6 @@ impl<'a> Lowerer<'a> {
             };
             return self.sub_call(fi, recv, args, span, stmt);
         }
-        if self.closure_scopes.is_empty() {
-            self.closure_expansions = 0;
-        }
         self.inlined += 1;
         if self.inlined > super::MAX_INLINED {
             if self.inlined == super::MAX_INLINED + 1 {
@@ -1277,10 +1274,6 @@ impl<'a> Lowerer<'a> {
         }
         // `&mut self` binds the receiver's places; anything else is a value.
         let mut recv_places: Option<(Type, Vec<super::stmt::Place>)> = None;
-        let recv_expr = match &recv {
-            Some(Recv::Place(e)) => Some(*e),
-            _ => None,
-        };
         let recv_val = match recv {
             Some(Recv::Place(e)) => {
                 let named = target_root(self.ast, e);
@@ -1323,12 +1316,11 @@ impl<'a> Lowerer<'a> {
             (Some(_), _) => Some(Val::S(self.b.null(), Type::ERROR)),
             (None, v) => v,
         };
-        let recv_root = match (&recv_places, args.first()) {
-            (Some(_), _) => recv_expr.and_then(|e| self.root_sym(e)),
-            _ => None,
-        };
+        let recv_bases: Vec<super::stmt::PlaceBase> = recv_places
+            .as_ref()
+            .map_or_else(Vec::new, |(_, p)| p.iter().map(|pl| pl.base).collect());
         let (mut vals, closure_args) = self.call_args(fi, recv_val, args);
-        self.closure_reads_receiver(recv_root, &closure_args, span);
+        self.closure_reads_receiver(&recv_bases, &closure_args, span);
         let expr_fn = f.body.stmts.len() == 1
             && (matches!(
                 f.body.stmts[0].kind,
@@ -1358,6 +1350,16 @@ impl<'a> Lowerer<'a> {
         // can find them.
         let caller_scopes = self.take_scopes();
         self.closure_scopes.push(caller_scopes);
+        // The budget is per call that takes a closure and is not inside
+        // another such call: its closures' bodies, and what they inline,
+        // count together; a plain helper's several calls count apart.
+        let takes_closure = self.has_closure_param(fi);
+        if takes_closure {
+            if self.closure_active == 0 {
+                self.closure_expansions = 0;
+            }
+            self.closure_active += 1;
+        }
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
         let saved_closure_body = std::mem::replace(&mut self.closure_body, 0);
         let saved_impl = std::mem::replace(&mut self.cur_impl, self.fns[fi].of_struct);
@@ -1556,6 +1558,9 @@ impl<'a> Lowerer<'a> {
         self.put_scopes(caller_scopes);
         self.loop_depth = saved_loop;
         self.closure_body = saved_closure_body;
+        if takes_closure {
+            self.closure_active -= 1;
+        }
         self.cur_impl = saved_impl;
         Some(result)
     }
