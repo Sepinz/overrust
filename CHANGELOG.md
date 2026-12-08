@@ -9,6 +9,15 @@ version may change the language.
 
 ### Added
 
+* `#[each(team: Team1 | Team2)]` on a rule, a variable, a function or a
+  constant writes one copy per alternative, so paired rules and counters
+  are written once. `{team}` in a name (`score_{team}`) or a rule's title
+  stands for the alternative, several parameters make every combination
+  (at most 64 copies), and a mistake inside a copy is shown at the source
+  with the alternatives it was made with. New errors E0340 to E0346.
+  Programs without `#[each]` compile as before.
+  ([qualification](docs/qualification/phase2-B5.md))
+
 * Language tables for the 14 Workshop text languages besides English,
   taken from the game (`catalog/locales/<lang>.tsv`, for
   `--workshop-language`), with every statistic Player Hero Stat takes.
