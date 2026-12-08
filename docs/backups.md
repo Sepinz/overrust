@@ -70,8 +70,10 @@ These rules make sure it does not happen twice.
    * it is an archive (zip, gzip, 7z, xz, bzip2, zstd, rar, cab, tar);
    * it is binary (it has a NUL byte) or UTF-16, unless it is an image that
      ends where its format ends (PNG `IEND`, JPEG `FFD9`, GIF `;`, WebP its
-     RIFF size: nothing hidden behind it) or `OFFSITE-ALLOW.txt` lists it (our own `overrust-*.exe` builds and
-     `backup.py`'s worktree bundles are listed there);
+     RIFF size: nothing hidden behind it) or `OFFSITE-ALLOW.txt` lists it
+     (our own `overrust-*.exe` builds are listed there). Worktree bundles
+     are not: their objects would go off-site unscanned, so they stay in
+     the local store, and pushed branches carry the commits;
    * it holds an e-mail address other than the mirror's noreply identity
      and example addresses;
    * it is text sharing long lines (30 characters or more without their

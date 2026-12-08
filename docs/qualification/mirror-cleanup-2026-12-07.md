@@ -203,3 +203,14 @@ own garbage collection runs, those commits still answer by hash.
   Each was checked by name and listed in the store's `OFFSITE-ALLOW.txt`
   (the earlier copy is kept); the full-history scan is then ok.
 - Inherent limits are listed in docs/backups.md.
+
+## Bundles stay local, 2026-12-08
+
+Session 1's review of the merge noted that `wip/*/unpushed.bundle` was an
+allowed binary, so a bundle's objects went off-site unscanned. The entry
+is removed from `OFFSITE-ALLOW.txt`. The 22 bundles already in the mirror
+were each unpacked into a scratch repository and every new blob scanned
+with the guard: all commits are by the noreply identity, and the only
+refusals are the program rule on our own sources (compiler tests,
+`verify/*.ovr`, `verify/*.ow`, `docs/language.md`); nothing matches a
+competitor file or the corpus lines, and no e-mail address appears.
