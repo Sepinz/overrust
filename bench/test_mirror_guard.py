@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import backup  # noqa: E402
 import mirror_guard as mg  # noqa: E402
+import mirror_pin  # noqa: E402
 
 CORPUS_LINE = "Description: \"a third-party mode, licensed for testing only, 1\""
 OUR_LINE = "Max Spectators: 7 and some more text to pass the minimum length"
@@ -31,6 +32,17 @@ PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + b"\0" * 17 + b"\0\0\0\0IEND\xaeB`\x82"
 JPEG = b"\xff\xd8\xff\xe0\0\x10JFIF\0\xff\xd9"
 WORKSHOP = 'rule("a")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n}\n'
 WORKSHOP_DE = 'Regel("a")\n{\n\tEreignis\n\t{\n\t\tLaufend - Global;\n\t}\n}\n'
+
+
+MZ = b"MZ\x90\0\x03\0"
+# What the store's list pins in every test: (path, bytes).
+PINNED = [("evidence/probe/jt.ow", b"ours\n"), ("evidence/probe/jt.ow", WORKSHOP.encode()),
+          ("evidence/probe/jt2.ow", b"ours too\n"), ("evidence/probe/copy.ow", WORKSHOP.encode()),
+          ("evidence/probe/a.ow", b"ours\n"), ("bin/overrust.exe", MZ)]
+
+
+def pin_line(rel: str, data: bytes) -> str:
+    return f"sha256:{hashlib.sha256(data).hexdigest()}  {rel}\n"
 
 
 def corpus(n: int, start: int = 0) -> str:
@@ -69,7 +81,7 @@ class Setup(unittest.TestCase):
         self.store = self.root / "store"
         self.store.mkdir()
         (self.store / mg.LOCAL_ONLY).write_text("evidence/x/outputs/*\nevidence/secret/*\n", encoding="utf-8")
-        (self.store / mg.OFFSITE_ALLOW).write_text("# ours\nevidence/probe/*.ow\nbin/*.exe\n", encoding="utf-8")
+        self.allow("# ours\nevidence/probe/*.ow\nbin/*.exe\n")
         self.ours = self.root / "ours"
         self.ours.mkdir()
         run("git", "init", "-q", cwd=self.ours)
@@ -84,6 +96,10 @@ class Setup(unittest.TestCase):
         (corp / "mode.opy").write_text(corpus(30) + "\n" + OUR_LINE + "\n", encoding="utf-8")
         # Short lines only: no line is long enough for the line check.
         (corp / "short.opy").write_text(SHORT, encoding="utf-8", newline="\n")
+
+    def allow(self, extra: str = "", pins=()) -> None:
+        text = extra + "".join(pin_line(r, d) for r, d in [*PINNED, *pins])
+        (self.store / mg.OFFSITE_ALLOW).write_text(text, encoding="utf-8")
 
     def guard(self, **kw) -> mg.Guard:
         return mg.Guard(self.store, self.comp, self.ours, **kw)
@@ -159,14 +175,15 @@ class Rules(Setup):
             self.assertIsNotNone(g.refuse(f"evidence/y/{name}.txt", data), name)
         # An archive stays refused even where binary data is allowed.
         self.assertIn("archive", g.refuse("bin/x.exe", cases["gzip"]))
-        # UTF-16 copies of the corpus are read as text, also when allowed.
-        self.assertIn("shares", g.refuse("evidence/probe/a.ow", cases["utf16-bom"]))
+        # UTF-16 copies of the corpus are read as text, also when pinned.
+        self.allow(pins=[("evidence/probe/a.ow", cases["utf16-bom"])])
+        self.assertIn("shares", self.guard().refuse("evidence/probe/a.ow", cases["utf16-bom"]))
         # Line breaks of any kind count.
         self.assertIn("shares", g.refuse("evidence/y/cr.txt", text.replace("\n", "\r").encode()))
         # Images and listed binaries pass; so does UTF-8 with a stray byte.
         self.assertIsNone(g.refuse("evidence/y/shot.jpg", JPEG))
         self.assertIsNone(g.refuse("evidence/y/shot.png", PNG))
-        self.assertIsNone(g.refuse("bin/overrust.exe", b"MZ\x90\0\x03\0"))
+        self.assertIsNone(g.refuse("bin/overrust.exe", MZ))
         self.assertIsNone(g.refuse("evidence/y/report.txt", b"caf\xe9 au lait\n"))
 
     def test_personal_data(self):
@@ -258,6 +275,48 @@ class Review(Setup):
         self.assertTrue(any("e-mail" in b for b in mg.identities(repo, [], [tag])))
         with mock.patch.object(mg, "git", return_value=b"abc\0only two\x01"):
             self.assertTrue(any("did not give whole" in b for b in mg.identities(repo, ["abc"], [])))
+
+    def test_only_pinned_bytes_are_allowed(self):
+        g = self.guard()
+        # A pin lifts the rules for exactly its bytes at exactly its path.
+        self.assertIsNone(g.refuse("evidence/probe/jt.ow", b"ours\n"))
+        self.assertIsNone(g.refuse("bin/overrust.exe", MZ))
+        changed = g.refuse("evidence/probe/jt.ow", b"ours, changed\n")
+        self.assertIn("listed in OFFSITE-ALLOW.txt but its SHA-256 is not pinned there", changed)
+        self.assertIn("not pinned", g.refuse("bin/overrust.exe", MZ + b"\0"))
+        self.assertIn("not listed", g.refuse("evidence/elsewhere/jt.ow", b"ours\n"))
+        self.assertIsNotNone(g.refuse("Evidence/Probe/JT.ow", b"ours\n"))
+        # A pattern alone lifts nothing.
+        self.allow("evidence/y/*\n")
+        self.assertIn("not pinned", self.guard().refuse("evidence/y/a.ow", b"ours\n"))
+        # Pinned competitor bytes, or their text with whitespace changed, stay refused.
+        data = (self.comp / "opy-corpus" / "mode.opy").read_bytes()
+        short = SHORT.replace("\n", "\r\n").encode()
+        self.allow(pins=[("evidence/probe/m.ow", data), ("evidence/probe/s.ow", short)])
+        g = self.guard()
+        self.assertIn("identical", g.refuse("evidence/probe/m.ow", data))
+        self.assertIn("whitespace changed", g.refuse("evidence/probe/s.ow", short))
+        # So do pinned e-mail addresses.
+        mail = b"rule notes: someone@gmail.com\n"
+        self.allow(pins=[("evidence/probe/e.ow", mail)])
+        self.assertIn("e-mail", self.guard().refuse("evidence/probe/e.ow", mail))
+
+    def test_a_garbled_pin_passes_nothing(self):
+        self.allow("sha256:abc  evidence/probe/jt.ow\n")
+        with self.assertRaisesRegex(mg.PolicyError, "cannot read the pin"):
+            self.guard()
+
+    def test_pins_are_given_by_content(self):
+        us = mirror_pin.Ours(self.ours)
+        g = self.guard()
+        self.assertEqual(us.why(g, "evidence/y/a.ow", (OUR_LINE + "\n").encode()), "history")
+        self.assertEqual(us.why(g, "evidence/y/t.ovr.txt",
+                                b"Simulated 10.00 s (625 ticks) with 4 players.\n"), "output")
+        self.assertIsNone(us.why(g, "evidence/y/w.ow", WORKSHOP.encode()))
+        self.assertIsNone(us.why(g, "bin/x.exe", MZ))
+        build = MZ + b"\0" + b"crates/overrust-compiler/src/lib.rs\0" * 12
+        self.assertEqual(us.why(g, "bin/x.exe", build), "build")
+        self.assertIsNone(us.why(g, "bin/x.exe", build + b"\0someone@gmail.com\0"))
 
     def test_git_does_not_follow_replace_objects(self):
         self.assertEqual(mg.ENV.get("GIT_NO_REPLACE_OBJECTS"), "1")
