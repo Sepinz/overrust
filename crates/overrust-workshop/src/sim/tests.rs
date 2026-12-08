@@ -1563,11 +1563,13 @@ fn a_bot_in_a_players_slot_gives_way_when_they_join() {
 }
 
 #[test]
-fn a_bot_in_another_players_slot_gives_way_unmeasured() {
-    // S measured only the host's slot in Team 1. A bot in player 1's slot
-    // (Team 1 slot 1) or in a Team 2 slot gives way the same, under
-    // `sched.join-slot-other`; the `Player Left Match` it fires, where a
-    // rule handles it, is `sched.join-slot-left`.
+fn a_bot_in_another_players_slot_gives_way() {
+    // O measured that a bot in player 1's slot (Team 1 slot 1) or in a
+    // Team 2 slot gives way as the host's does (`sched.join-slot-other`),
+    // and that it fires `Player Left Match` (`sched.join-slot-left`) with
+    // an `Event Player` that is already a missing entity. The game removes
+    // it a tick or two after the join; here it goes in the join's tick
+    // (`sched.join-slot-tick`).
     let make = r#"rule("fill") { event { Ongoing - Global; } actions {
             Create Dummy Bot(Hero(Ana), Team 1, 1, Vector(0, 0, 0), Vector(0, 0, 1));
             Global.a = Last Created Entity;
@@ -1581,6 +1583,8 @@ fn a_bot_in_another_players_slot_gives_way_unmeasured() {
         } }"#;
     let left = r#"rule("left") { event { Player Left Match; All; All; } actions {
             Global.left += 1;
+            Global.seen = Custom String("{0} {1} {2}", Hero Of(Event Player), Team Of(Event Player), Slot Of(Event Player));
+            Global.bot = Is Dummy Bot(Event Player);
         } }"#;
     for handled in [false, true] {
         let src = if handled {
@@ -1614,8 +1618,11 @@ fn a_bot_in_another_players_slot_gives_way_unmeasured() {
                 handled,
                 "{join:?}: {r:?}"
             );
+            assert!(r.iter().any(|x| x == "sched.join-slot-tick"), "{r:?}");
             if handled {
                 assert_eq!(global(&o, "left"), "2", "{join:?}");
+                assert_eq!(global(&o, "seen"), "0 All Teams 0", "{join:?}");
+                assert_eq!(global(&o, "bot"), "False", "{join:?}");
             }
         }
     }

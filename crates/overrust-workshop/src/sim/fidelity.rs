@@ -157,12 +157,15 @@ registry! {
     JOIN_SLOT = "sched.join-slot", Measured,
         "evidence/join-tick-2026-12-07 (S): a dummy bot made in the first pass in a starting player's slot is gone once the player joins and the player holds that slot; bots in other slots stay",
         "a dummy bot made before the players joined held the host's slot in Team 1: it left the match when the host joined";
-    JOIN_SLOT_OTHER = "sched.join-slot-other", Unknown,
-        "evidence/join-tick-2026-12-07 (S) measured only the host in Team 1 slot 0; a bot in another starting player's slot, or in a Team 2 slot, is not checked in game",
+    JOIN_SLOT_OTHER = "sched.join-slot-other", Measured,
+        "evidence/join-tick-2026-12-07 (O, runs o1 to o6): first-pass bots in Team 1 slot 1 and Team 2 slot 0 are gone once lobby AI joins those slots, as the host's is; with the host alone they stay",
         "a dummy bot made before the players joined held the slot of a starting player other than the host, or a Team 2 slot: it left the match when that player joined, as the host's does";
-    JOIN_SLOT_LEFT = "sched.join-slot-left", Unknown,
-        "evidence/join-tick-2026-12-07 (S) saw the bot gone; whether `Player Left Match` fires for it is not checked in game",
+    JOIN_SLOT_LEFT = "sched.join-slot-left", Measured,
+        "evidence/join-tick-2026-12-07 (O, runs o1 to o6): `Player Left Match` fires once for each bot that gives way; its `Event Player` is already a missing entity (`Is Dummy Bot` False, `Hero Of` 0, `Team Of` All Teams, `Slot Of` 0)",
         "a dummy bot that gave way to a joining player fired `Player Left Match`, which a rule of the program handles";
+    JOIN_SLOT_TICK = "sched.join-slot-tick", Assumed,
+        "evidence/join-tick-2026-12-07 (O5, O6): the bot leaves 1 tick (16 ms, the host) to 2 ticks (31 ms, lobby AI) after the player joins, so for that time both are present; the simulator removes it in the join's own tick, and what the game shows in between is not measured",
+        "a dummy bot gave way to a joining player in the tick the player joined, where the game removes it a tick or two later";
     ORDER_MIXED = "sched.order-mixed", Unknown,
         "global rules run in list order (check E9); where player rules fall among them is not checked (A23 pending)",
         "a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player";

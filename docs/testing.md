@@ -122,10 +122,13 @@ every run and sees exactly what its own actions cause:
   game lobby AI joined over the 21 to 26 ticks after the host, here one
   tick apart. A dummy bot is present as soon as it is made; one made in
   a starting player's slot before that player joins leaves the match when
-  they join, and the player takes the slot. That is measured for the host
-  in Team 1 (`sched.join-slot`); for another player's slot or a Team 2
-  slot it is unknown (`sched.join-slot-other`), and so is the `Player
-  Left Match` the bot fires (`sched.join-slot-left`). A player's
+  they join, and the player takes the slot, in any slot of either team
+  (`sched.join-slot`, `sched.join-slot-other`). The bot fires `Player
+  Left Match`; there `Event Player` is already a missing entity, so
+  `Hero Of` and `Slot Of` read 0 and `Team Of` reads `All Teams`
+  (`sched.join-slot-left`). All of that is measured. In game the bot
+  leaves a tick or two after the player joins; here it leaves in the
+  same tick (`sched.join-slot-tick`, assumed). A player's
   `Player Joined Match` rules run before its `Ongoing - Each Player`
   rules, wherever they are in the list, at the start and for a dummy bot
   (measured in game, row 2j D4 and D9, 2026-12-07).

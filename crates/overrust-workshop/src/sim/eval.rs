@@ -1159,8 +1159,10 @@ where
     }
 
     fn call_world(&mut self, op: Op, args: &[ExprId], ev: Option<u8>) -> Value {
+        // A player who left is a missing entity: in game `Hero Of` reads 0
+        // and `Slot Of` 0 for it (evidence/join-tick-2026-12-07, O).
         let player = |s: &mut Self| match s.arg(args, 0, ev) {
-            Value::Player(p) => s.world.get(usize::from(p)).copied(),
+            Value::Player(p) if !s.is_gone(usize::from(p)) => s.world.get(usize::from(p)).copied(),
             _ => None,
         };
         match op {
@@ -1201,9 +1203,18 @@ where
                 _ => Value::Bool(false),
             },
             Op::SlotOf => player(self).map_or(Value::Null, |p| Value::num(f64::from(p.slot))),
-            Op::TeamOf => player(self).map_or(Value::Null, |p| {
-                Value::Enum(self.sp.team_enum, u16::from(p.team))
-            }),
+            Op::TeamOf => match self.arg(args, 0, ev) {
+                Value::Player(p) => match self.world.get(usize::from(p)) {
+                    Some(w) if !self.is_gone(usize::from(p)) => {
+                        Value::Enum(self.sp.team_enum, u16::from(w.team))
+                    }
+                    // A player who left reads `All Teams` in game
+                    // (evidence/join-tick-2026-12-07, O1 to O3).
+                    Some(_) => Value::Enum(self.sp.team_enum, 0),
+                    None => Value::Null,
+                },
+                _ => Value::Null,
+            },
             Op::OppositeTeam => {
                 let t = match self.team_filter(args, 0, ev) {
                     1 => 2,

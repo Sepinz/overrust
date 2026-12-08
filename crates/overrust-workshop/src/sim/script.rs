@@ -241,11 +241,13 @@ where
     /// they join may take theirs. The game removes that bot when the player
     /// joins, and the player takes their slot; bots in other slots stay.
     /// Measured for the host in Team 1 (`sched.join-slot`:
-    /// `evidence/join-tick-2026-12-07`, S); any other player's slot follows
-    /// it unmeasured (`sched.join-slot-other`), and so does the `Player Left
-    /// Match` the bot fires, where a rule handles it (`sched.join-slot-left`).
+    /// `evidence/join-tick-2026-12-07`, S), for any other player's slot,
+    /// Team 2 included (`sched.join-slot-other`, O), and for the `Player
+    /// Left Match` the bot fires (`sched.join-slot-left`, O). The game
+    /// removes the bot a tick or two after the join; here it goes in the
+    /// join's tick (`sched.join-slot-tick`, assumed).
     fn make_room(&mut self, k: usize) {
-        use super::fidelity::{JOIN_SLOT, JOIN_SLOT_LEFT, JOIN_SLOT_OTHER};
+        use super::fidelity::{JOIN_SLOT, JOIN_SLOT_LEFT, JOIN_SLOT_OTHER, JOIN_SLOT_TICK};
         let (team, slot) = (self.world[k].team, self.world[k].slot);
         let taken: Vec<usize> = (self.present..self.world.len())
             .filter(|&j| {
@@ -266,6 +268,7 @@ where
         for j in taken {
             self.leave(j);
             self.rely(rule.dep());
+            self.rely(JOIN_SLOT_TICK.dep());
             if left {
                 self.rely(JOIN_SLOT_LEFT.dep());
             }
