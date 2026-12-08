@@ -300,11 +300,9 @@ fn a_braced_closure_body_is_the_whole_body() {
     assert!(codes(&rule("out = apply(1, |x| { x + 1 });")).is_empty());
 }
 
-/// KNOWN BAD until `p2/tail-if-effects` lands: a function whose tail is
-/// `if c { p(1) } else { 0 }` runs the statements of `p(1)` when `c` is
-/// false. Run with `--ignored` to see it; un-ignore after that merge.
+/// A function whose tail is `if c { p(1) } else { 0 }` runs the
+/// statements of `p(1)` only when `c` is true.
 #[test]
-#[ignore = "waits for p2/tail-if-effects"]
 fn a_tail_if_runs_the_closure_only_when_taken() {
     let src = "global calls: Number = 0;\nglobal never: Bool = false;\nglobal bad: Number = 0;\n\
         fn bump(v: Number) -> Number { calls += 1; v + 1 }\n\
