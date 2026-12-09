@@ -35,6 +35,7 @@ global stage: Number = 0;
 global one: Number = 0;
 global tiny: Number = 0;
 global back: Number = 0;
+global v9: Vector = vector(0, 0, 0);
 global arr: Array<Number> = [];
 global gone: Array<Number> = [];
 
@@ -93,10 +94,10 @@ rule "OverRust numerics verification" {
         format!("7 % -3 = {} (1)   -7 % -3 = {} (-1)", m1, m2));
 
     stage = 2;
-    // N2 (num.zero-to-zero): check A17 covered a negative base and 0 to a
-    // negative power, not 0 to the power 0.
+    // N2 (num.zero-to-zero): 0 to the power 0 is 0, as a negative base and 0
+    // to a negative power are (check A17; sitting of 2026-12-09).
     let p = (0 * one) ** (0 * one);
-    report(2, 2, "N2  0 to the power 0 is 1", p == 1, format!("0 ^ 0 = {} (1)", p));
+    report(2, 2, "N2  0 to the power 0 is 0", p == 0, format!("0 ^ 0 = {} (0)", p));
 
     stage = 3;
     // N3 (num.trig-domain): an arcsine or arccosine outside [-1, 1].
@@ -113,15 +114,16 @@ rule "OverRust numerics verification" {
 
     stage = 5;
     // N5 (num.subnormal): 1e-40 is below the smallest normal 32-bit number
-    // (about 1.2e-38). Kept, it scales back to about 1; flushed, to 0.
+    // (about 1.2e-38), and is flushed to 0, so it scales back to 0, not to
+    // about 1 (sitting of 2026-12-09).
     tiny = 1e-20 * one * 1e-20;
     let back_up = tiny * 1e30 * 1e10;
-    report(5, 16, "N5  numbers below 1.2e-38 are kept", back_up > 0.5 && back_up < 1.5,
-        format!("1e-40 * 1e40 = {} (about 1; 0 if flushed)", back_up));
+    report(5, 16, "N5  numbers below 1.2e-38 are flushed to 0", back_up == 0,
+        format!("1e-40 * 1e40 = {} (0; about 1 if kept)", back_up));
 
     stage = 6;
     // N6 (num.eq-tolerance): check A16 saw `1 + 0.00001 == 1`. The
-    // simulator's band (1/65536 of the larger, at least 1) applies to `!=`
+    // simulator's band (1/65536, absolute) applies to `!=`
     // too, and to vectors component by component.
     let ne = one != one + 0.00001 * one;
     let ve = vector(one, 0, 0) == vector(one + 0.00001 * one, 0, 0);
@@ -139,19 +141,22 @@ rule "OverRust numerics verification" {
         format!("contains {} (True)   index {} (0)   left {} (1)", has, at, gone.len()));
 
     stage = 8;
-    // N8 (num.order-tolerance): whether `<` and `>=` have a tolerance. The
-    // simulator compares exactly.
+    // N8 (num.order-tolerance): `<` and `>=` take two numbers within the `==`
+    // band as equal (sitting of 2026-12-09).
     let lt = one < one + 0.00001 * one;
     let ge = one >= one + 0.00001 * one;
-    report(8, 128, "N8  < and >= compare exactly", lt && !ge,
-        format!("1 < 1.00001 {} (True)   1 >= 1.00001 {} (False)", lt, ge));
+    report(8, 128, "N8  < and >= use the == tolerance", !lt && ge,
+        format!("1 < 1.00001 {} (False)   1 >= 1.00001 {} (True)", lt, ge));
 
     stage = 9;
-    // N9 (num.coercion): a vector used as a number is its X component
-    // (`as Number` changes only the type OverRust checks).
-    let ab = abs(vector(0 - 3 * one, 4, 0) as Number);
-    report(9, 256, "N9  Absolute Value of a vector is of its X", ab == 3,
-        format!("abs(vector(-3, 4, 0)) = {} (3)", ab));
+    // N9: Absolute Value of a vector is its length (sitting of 2026-12-09).
+    // The vector goes through a variable: the game's import refuses a vector
+    // literal where a number is expected (`as Number` changes only the type
+    // OverRust checks).
+    v9 = vector(0 - 3 * one, 4, 0);
+    let ab = abs(v9 as Number);
+    report(9, 256, "N9  Absolute Value of a vector is its length", ab == 5,
+        format!("abs(vector(-3, 4, 0)) = {} (5)", ab));
 
     stage = 10;
     // N10: rounding up and down below zero, and a value just under a half.
@@ -168,13 +173,13 @@ rule "OverRust numerics verification" {
 
     stage = 12;
     // N12 (array.negative-index, array.fractional-index): reading an array
-    // at -1 and at 1.5. The simulator reads null (0) before the start and
-    // drops the fraction.
+    // at -1 and at 1.5: null (0) before the start, and the fraction rounded
+    // to the nearest (sitting of 2026-12-09: index 2).
     arr = [10 * one, 20 * one, 30 * one];
     let neg = arr[0 - one];
     let frac = arr[1.5 * one];
-    report(12, 2048, "N12 indices -1 and 1.5", neg == 0 && frac == 20,
-        format!("arr[-1] = {} (0)   arr[1.5] = {} (20)", neg, frac));
+    report(12, 2048, "N12 indices -1 and 1.5", neg == 0 && frac == 30,
+        format!("arr[-1] = {} (0)   arr[1.5] = {} (30)", neg, frac));
 
     stage = 13;
     // N13 (array.set-past-end): writing past the end pads with 0.

@@ -421,6 +421,16 @@ fn a_condition_on_a_value_never_given_is_proven() {
     let _ = truthy;
 }
 
+#[test]
+fn absolute_value_of_a_constant_is_constant() {
+    // `Absolute Value` is its own operation in the simulator (it takes a
+    // vector's length), and a constant one is decided as any other.
+    let never = prog(
+        "rule \"b\" when abs(x_component_of(vector(-1, 0, 0))) > 2 { small_message(all_players(), \"never\"); }",
+    );
+    assert!(has(&never, "W0609", "proven"), "{:?}", findings(&never));
+}
+
 // ------------------------------------------------------------------ W0604, W0611, W0612
 
 #[test]

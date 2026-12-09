@@ -383,17 +383,17 @@ detail line shows. Send a screenshot with every row.
 | Row | Ledger entry | The simulator predicts |
 |---|---|---|
 | N1 | `num.modulo-negative-divisor` | `7 % -3` is 1 and `-7 % -3` is -1: the sign of the dividend, as check I1 measured for `-7 % 3` |
-| N2 | `num.zero-to-zero` | `0 ^ 0` is 1 |
+| N2 | `num.zero-to-zero` | `0 ^ 0` is 0 (the game, 2026-12-09; the simulator said 1 before) |
 | N3 | `num.trig-domain` | `Arcsine In Degrees(2)` is 90 and `Arccosine In Degrees(-2)` is 180: the argument is clamped to [-1, 1] |
 | N4 | `num.overflow` | `3e38 * 10`, past the largest 32-bit number, is 0 |
-| N5 | `num.subnormal` | `1e-20 * 1e-20` (1e-40, below the smallest normal 32-bit number) is kept: times 1e40 it is about 1, not 0 |
+| N5 | `num.subnormal` | `1e-20 * 1e-20` (1e-40, below the smallest normal 32-bit number) is flushed to 0: times 1e40 it stays 0 (the game, 2026-12-09) |
 | N6 | `num.eq-tolerance` | `1 != 1.00001` is False, and `Vector(1, 0, 0) == Vector(1.00001, 0, 0)` is True: the band check A16 found applies to `!=` and to each component |
 | N7 | `num.eq-tolerance` | `Array Contains`, `Index Of Array Value` and `Remove From Array` find 1 in `[1.00001, 2]` |
-| N8 | `num.order-tolerance` | `1 < 1.00001` is True and `1 >= 1.00001` False: ordered comparisons have no band |
-| N9 | `num.coercion` | `Absolute Value(Vector(-3, 4, 0))` is 3: a vector used as a number is its X |
+| N8 | `num.order-tolerance` | `1 < 1.00001` is False and `1 >= 1.00001` True: ordered comparisons take two numbers within the `==` band as equal (the game, 2026-12-09; `<=` and `>` are taken the same way, not checked) |
+| N9 | `num.coercion` | `Absolute Value` of `Vector(-3, 4, 0)`, through a variable, is 5: the length (the game, 2026-12-09; the vector literal in place of a number was refused on import) |
 | N10 | (none) | `Round To Integer(-2.5, Up)` is -2, `Down` -3, and `To Nearest` of 2.4999 is 2 |
 | N11 | (none) | `-7 / 0` is 0, as check A5 measured for a positive dividend |
-| N12 | `array.negative-index`, `array.fractional-index` | element -1 of an array is 0 (null), and element 1.5 is element 1 |
+| N12 | `array.negative-index`, `array.fractional-index` | element -1 of an array is 0 (null), and element 1.5 is element 2: a fractional index rounds to the nearest (the game, 2026-12-09) |
 | N13 | `array.set-past-end` | setting element 3 of a 1-element array pads elements 1 and 2 with 0 |
 
 The inputs are multiplied by a global set at run time, so the compiler
@@ -413,7 +413,7 @@ with the prediction in brackets. Send a screenshot with every row.
 | G2 | `geom.half-turn` | `Angle Difference(0, 180)` and `Angle Difference(0, -180)` are both 180: a half turn is +180 |
 | G3 | (documented) | `Angle Between Vectors(Left, 2 * Forward)` is 90, `Angle Difference(350, 10)` is 20 and `Angle Difference(10, 350)` is -20: what the documentation says, expected to pass |
 | G4 | `world.nearest-player` | `Closest Player To` where the host stands is the host: a baseline for G6 |
-| G5 | `world.within-radius` | `Players Within Radius` around a point 3 m from the host, of radius the `Distance Between` the two, contains the host: a player at the radius counts. The controls, 0.01 more (True) and 0.01 less (False), show that the game measures to the point `Position Of` gives, not to another point of the body. It tells `<=` from `<` only within float noise: the simulator counts a player within 0.1% of the radius as at it |
+| G5 | `world.within-radius` | `Players Within Radius` around a point 3 m from the host, of radius the `Distance Between` the two, does not contain the host: a player exactly at the radius does not count (the game, 2026-12-09). The controls, 0.01 more (True) and 0.01 less (False), show that the game measures to the point `Position Of` gives. Within float noise of the radius the simulator records the choice |
 | G6 | `world.nearest-player`, `world.within-radius` | killed, and still dead when it reads (part of the row), the host is still the closest player to where they fell and within 1 of it: dead players count |
 | G7 | `world.nearest-player` | the closest player of the other team, empty while the host plays alone, is null |
 | G8 | (INFO) | `Horizontal Angle From Direction` of forward, left and backward: which direction is 0 and which way the angle grows |
@@ -449,7 +449,7 @@ with every row.
 | R2 | `array.nested-cap` | 400 rows of 3 numbers (1,200 numbers) are all kept: the limit of 1,000 elements counts rows |
 | R3 | `array.nested-cap` | the last row, read by index and sliced off, comes back whole |
 | R4 | `array.compare-arrays` | `Index Of Array Value` and `Array Contains` find `[5, 6]` in `[[1, 2], [5, 6], [7]]` at index 1 |
-| R5 | `array.slice-bounds` | `Array Slice(a, -1, 2)` has 2 elements (start clamped to 0, length kept), `Array Slice(a, 2, 10)` 2, and `Array Slice(a, 1.5, 1)` starts at element 1 |
+| R5 | `array.slice-bounds` | `Array Slice(a, -1, 2)` has 1 element (the part of [-1, 1) inside the array), `Array Slice(a, 2, 10)` 2, and `Array Slice(a, 1.5, 1)` starts at element 2, the start rounded as an index is (the game, 2026-12-09) |
 | R6 | `array.index-non-array` | `Value In Array` of the number 0 gives 0 at indices 0 and 1 (0 is the empty array); of 7 gives 7 at index 0 and 0 at index 1 (7 is the array `{7}`) |
 | R7 | `array.index-non-array`, `array.set-past-end` | a write of 5 at index 2 of a variable holding 0 leaves the array `{0, 0, 5}` |
 
@@ -473,7 +473,7 @@ does.
 |---|---|---|
 | Q1 | `sched.join-tick` (was `sched.first-tick-order`; Session 1's `s1-init-order` measured that the global rules' first pass runs with no player present) | in the very first tick, three rules with no condition listed global, Each Player, global: both global rules run before the player rule, `1`, `2`, then `100` once per player (the players join after the global rules' first pass, in that tick or the next) |
 | Q2 | `sched.order-mixed` | the same three rules, started together later by one write their conditions read, run in the same order |
-| Q3 | `sched.restart-event-rule` | a `Player Joined Match` rule waiting with `Restart When True`, whose condition goes false and true again during the wait, starts its actions over: two starts and one finish per player |
+| Q3 | `sched.restart-event-rule` | a `Player Joined Match` rule waiting with `Restart When True`, whose condition goes false and true again during the wait, is not restarted: one start and one finish per player (the game, 2026-12-09) |
 
 A FAIL in Q1 or Q2 shows the game's order in the detail line: the
 simulator then runs rules in that order, and `loop-builtins` (O6) and

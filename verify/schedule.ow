@@ -206,12 +206,12 @@ rule("OverRust scheduling verification")
 			Global.failed += 1;
 			Global.fail_mask += 2;
 		End;
-		Global.detail_3 = Custom String("starts {0} (2 per player)   finishes {1} (1 per player)   players {2}", Global.starts, Global.finishes, Number Of Players(All Teams));
-		If((Global.finishes == Number Of Players(All Teams)) && (Global.starts == (2 * Global.finishes)));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   Q3  Restart When True restarts a player-event rule"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_3 = Custom String("starts {0} (1 per player)   finishes {1} (1 per player)   players {2}", Global.starts, Global.finishes, Number Of Players(All Teams));
+		If((Global.finishes == Number Of Players(All Teams)) && (Global.starts == Global.finishes));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   Q3  Restart When True does not restart a player-event rule"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   Q3  Restart When True restarts a player-event rule"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   Q3  Restart When True does not restart a player-event rule"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 4;
 		End;

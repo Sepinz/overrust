@@ -22,25 +22,25 @@ variables
 		4: one
 		5: tiny
 		6: back
-		7: arr
-		8: gone
-		9: _tmp0
-		10: _tmp1
-		11: _tmp2
-		12: detail
-		13: detail_2
-		14: detail_3
-		15: detail_4
-		16: detail_5
-		17: detail_6
-		18: detail_7
-		19: detail_8
-		20: detail_9
-		21: detail_10
-		22: detail_11
-		23: detail_12
-		24: detail_13
-		25: _hoist25
+		7: v9
+		8: arr
+		9: gone
+		10: _tmp0
+		11: _tmp1
+		12: _tmp2
+		13: detail
+		14: detail_2
+		15: detail_3
+		16: detail_4
+		17: detail_5
+		18: detail_6
+		19: detail_7
+		20: detail_8
+		21: detail_9
+		22: detail_10
+		23: detail_11
+		24: detail_12
+		25: detail_13
 		26: _hoist26
 		27: _hoist27
 		28: _hoist28
@@ -48,6 +48,7 @@ variables
 		30: _hoist30
 		31: _hoist31
 		32: _hoist32
+		33: _hoist33
 }
 
 rule("OverRust: initialize globals")
@@ -59,6 +60,7 @@ rule("OverRust: initialize globals")
 
 	actions
 	{
+		Global.v9 = Vector(0, 0, 0);
 		Global.arr = Empty Array;
 		Global.gone = Empty Array;
 	}
@@ -78,11 +80,11 @@ rule("OverRust numerics verification")
 		Wait(1, Ignore Condition);
 		Global.one = 1;
 		Global.stage = 1;
-		Global._hoist31 = 3 * Global.one;
-		Global._hoist26 = 0 - Global._hoist31;
-		Global._hoist27 = 7 * Global.one;
-		Global._tmp0 = Global._hoist27 % Global._hoist26;
-		Global._tmp1 = (0 - Global._hoist27) % Global._hoist26;
+		Global._hoist32 = 3 * Global.one;
+		Global._hoist27 = 0 - Global._hoist32;
+		Global._hoist28 = 7 * Global.one;
+		Global._tmp0 = Global._hoist28 % Global._hoist27;
+		Global._tmp1 = (0 - Global._hoist28) % Global._hoist27;
 		Global.detail = Custom String("7 % -3 = {0} (1)   -7 % -3 = {1} (-1)", Global._tmp0, Global._tmp1);
 		If((Global._tmp0 == 1) && (Global._tmp1 == (-1)));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   N1  modulo by a negative number is truncated"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
@@ -93,21 +95,21 @@ rule("OverRust numerics verification")
 			Global.fail_mask += 1;
 		End;
 		Global.stage = 2;
-		Global._hoist28 = 0 * Global.one;
-		Global._tmp0 = Global._hoist28 ^ Global._hoist28;
-		Global.detail_2 = Custom String("0 ^ 0 = {0} (1)", Global._tmp0);
-		If(Global._tmp0 == 1);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   N2  0 to the power 0 is 1"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global._hoist29 = 0 * Global.one;
+		Global._tmp0 = Global._hoist29 ^ Global._hoist29;
+		Global.detail_2 = Custom String("0 ^ 0 = {0} (0)", Global._tmp0);
+		If(Global._tmp0 == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N2  0 to the power 0 is 0"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   N2  0 to the power 0 is 1"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N2  0 to the power 0 is 0"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 2;
 		End;
 		Global.stage = 3;
-		Global._hoist29 = 2 * Global.one;
-		Global._tmp0 = Arcsine In Degrees(Global._hoist29);
-		Global._tmp1 = Arccosine In Degrees(0 - Global._hoist29);
+		Global._hoist30 = 2 * Global.one;
+		Global._tmp0 = Arcsine In Degrees(Global._hoist30);
+		Global._tmp1 = Arccosine In Degrees(0 - Global._hoist30);
 		Global.detail_3 = Custom String("asin(2) = {0} (90)   acos(-2) = {1} (180)", Global._tmp0, Global._tmp1);
 		If((Global._tmp0 == 90) && (Global._tmp1 == 180));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   N3  arcsine and arccosine clamp to [-1, 1]"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
@@ -131,19 +133,19 @@ rule("OverRust numerics verification")
 		Global.stage = 5;
 		Global.tiny = (((1 / 10000000000) / 10000000000) * Global.one) * ((1 / 10000000000) / 10000000000);
 		Global._tmp0 = (Global.tiny * (((1 * 10000000000) * 10000000000) * 10000000000)) * 10000000000;
-		Global.detail_5 = Custom String("1e-40 * 1e40 = {0} (about 1; 0 if flushed)", Global._tmp0);
-		If((Global._tmp0 > 0.5) && (Global._tmp0 < 1.5));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   N5  numbers below 1.2e-38 are kept"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_5 = Custom String("1e-40 * 1e40 = {0} (0; about 1 if kept)", Global._tmp0);
+		If(Global._tmp0 == 0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N5  numbers below 1.2e-38 are flushed to 0"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   N5  numbers below 1.2e-38 are kept"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N5  numbers below 1.2e-38 are flushed to 0"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 16;
 		End;
 		Global.stage = 6;
-		Global._hoist25 = Global.one + (0.00001 * Global.one);
-		Global._tmp0 = Global.one != Global._hoist25;
-		Global._tmp1 = Vector(Global.one, 0, 0) == Vector(Global._hoist25, 0, 0);
+		Global._hoist26 = Global.one + (0.00001 * Global.one);
+		Global._tmp0 = Global.one != Global._hoist26;
+		Global._tmp1 = Vector(Global.one, 0, 0) == Vector(Global._hoist26, 0, 0);
 		Global.detail_6 = Custom String("1 != 1.00001 {0} (False)   vector == {1} (True)", Global._tmp0, Global._tmp1);
 		If((!Global._tmp0) && Global._tmp1);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   N6  != and vector == use the == tolerance"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
@@ -154,7 +156,7 @@ rule("OverRust numerics verification")
 			Global.fail_mask += 32;
 		End;
 		Global.stage = 7;
-		Global.arr = Array(Global._hoist25, Global._hoist29);
+		Global.arr = Array(Global._hoist26, Global._hoist30);
 		Global._tmp0 = Array Contains(Global.arr, Global.one);
 		Global._tmp1 = Index Of Array Value(Global.arr, Global.one);
 		Global.gone = Remove From Array(Global.arr, Global.one);
@@ -168,32 +170,33 @@ rule("OverRust numerics verification")
 			Global.fail_mask += 64;
 		End;
 		Global.stage = 8;
-		Global._tmp0 = Global.one < Global._hoist25;
-		Global._tmp1 = Global.one >= Global._hoist25;
-		Global.detail_8 = Custom String("1 < 1.00001 {0} (True)   1 >= 1.00001 {1} (False)", Global._tmp0, Global._tmp1);
-		If(Global._tmp0 && (!Global._tmp1));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   N8  < and >= compare exactly"), Global.detail_8, Null, Left, 8, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global._tmp0 = Global.one < Global._hoist26;
+		Global._tmp1 = Global.one >= Global._hoist26;
+		Global.detail_8 = Custom String("1 < 1.00001 {0} (False)   1 >= 1.00001 {1} (True)", Global._tmp0, Global._tmp1);
+		If((!Global._tmp0) && Global._tmp1);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N8  < and >= use the == tolerance"), Global.detail_8, Null, Left, 8, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   N8  < and >= compare exactly"), Global.detail_8, Null, Left, 8, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N8  < and >= use the == tolerance"), Global.detail_8, Null, Left, 8, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 128;
 		End;
 		Global.stage = 9;
-		Global._tmp0 = Absolute Value(Vector(Global._hoist26, 4, 0));
-		Global.detail_9 = Custom String("abs(vector(-3, 4, 0)) = {0} (3)", Global._tmp0);
-		If(Global._tmp0 == 3);
-			Create HUD Text(All Players(All Teams), Custom String("PASS   N9  Absolute Value of a vector is of its X"), Global.detail_9, Null, Left, 9, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.v9 = Vector(Global._hoist27, 4, 0);
+		Global._tmp0 = Absolute Value(Global.v9);
+		Global.detail_9 = Custom String("abs(vector(-3, 4, 0)) = {0} (5)", Global._tmp0);
+		If(Global._tmp0 == 5);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N9  Absolute Value of a vector is its length"), Global.detail_9, Null, Left, 9, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   N9  Absolute Value of a vector is of its X"), Global.detail_9, Null, Left, 9, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N9  Absolute Value of a vector is its length"), Global.detail_9, Null, Left, 9, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 256;
 		End;
 		Global.stage = 10;
-		Global._hoist30 = 0 - (2.5 * Global.one);
-		Global._tmp0 = Round To Integer(Global._hoist30, Up);
-		Global._tmp1 = Round To Integer(Global._hoist30, Down);
+		Global._hoist31 = 0 - (2.5 * Global.one);
+		Global._tmp0 = Round To Integer(Global._hoist31, Up);
+		Global._tmp1 = Round To Integer(Global._hoist31, Down);
 		Global._tmp2 = Round To Integer(2.4999 * Global.one, To Nearest);
 		Global.detail_10 = Custom String("up {0} (-2)   down {1} (-3)   nearest 2.4999 {2} (2)", Global._tmp0, Global._tmp1, Global._tmp2);
 		If(((Global._tmp0 == (-2)) && (Global._tmp1 == (-3))) && (Global._tmp2 == 2));
@@ -205,7 +208,7 @@ rule("OverRust numerics verification")
 			Global.fail_mask += 512;
 		End;
 		Global.stage = 11;
-		Global._tmp0 = (0 - Global._hoist27) / Global._hoist28;
+		Global._tmp0 = (0 - Global._hoist28) / Global._hoist29;
 		Global.detail_11 = Custom String("-7 / 0 = {0} (0)", Global._tmp0);
 		If(Global._tmp0 == 0);
 			Create HUD Text(All Players(All Teams), Custom String("PASS   N11 -7 / 0 is 0"), Global.detail_11, Null, Left, 11, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
@@ -219,8 +222,8 @@ rule("OverRust numerics verification")
 		Global.arr = Array(10 * Global.one, 20 * Global.one, 30 * Global.one);
 		Global._tmp0 = Global.arr[0 - Global.one];
 		Global._tmp1 = Global.arr[1.5 * Global.one];
-		Global.detail_12 = Custom String("arr[-1] = {0} (0)   arr[1.5] = {1} (20)", Global._tmp0, Global._tmp1);
-		If((Global._tmp0 == 0) && (Global._tmp1 == 20));
+		Global.detail_12 = Custom String("arr[-1] = {0} (0)   arr[1.5] = {1} (30)", Global._tmp0, Global._tmp1);
+		If((Global._tmp0 == 0) && (Global._tmp1 == 30));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   N12 indices -1 and 1.5"), Global.detail_12, Null, Left, 12, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -230,11 +233,11 @@ rule("OverRust numerics verification")
 		End;
 		Global.stage = 13;
 		Global.arr = Array(Global.one);
-		Global.back = Global._hoist31;
+		Global.back = Global._hoist32;
 		Global.arr[Global.back] = 7;
-		Global._hoist32 = Global.arr[1];
-		Global.detail_13 = Custom String("length {0} (4)   arr[1] = {1} (0)", Count Of(Global.arr), Global._hoist32);
-		If((Count Of(Global.arr) == 4) && (Global._hoist32 == 0));
+		Global._hoist33 = Global.arr[1];
+		Global.detail_13 = Custom String("length {0} (4)   arr[1] = {1} (0)", Count Of(Global.arr), Global._hoist33);
+		If((Count Of(Global.arr) == 4) && (Global._hoist33 == 0));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   N13 writing past the end pads with 0"), Global.detail_13, Null, Left, 13, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

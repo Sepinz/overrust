@@ -222,7 +222,13 @@ impl Value {
 /// Rounds to the game's 32-bit numbers; NaN, infinities and -0 become 0.
 pub fn f32_num(n: f64) -> f64 {
     let r = f64::from(n as f32);
-    if r.is_finite() && r != 0.0 { r } else { 0.0 }
+    // Numbers below the least normal 32-bit number are flushed to 0
+    // (numerics.ow N5, 2026-12-09: `1e-20 * 1e-20 * 1e30 * 1e10` is 0).
+    if r.is_finite() && r.abs() >= f64::from(f32::MIN_POSITIVE) {
+        r
+    } else {
+        0.0
+    }
 }
 
 /// Writes a number as the game shows it in text: whole numbers without
@@ -281,17 +287,18 @@ impl fmt::Display for Value {
     }
 }
 
-/// The relative band within which the game's `==` holds two numbers
-/// equal, as modelled: 1/65536 of the larger (at least 1). Check A16 saw
-/// `1 + 0.00001 == 1` hold, a difference of 1.0e-5; this is the smallest
-/// power-of-two band that agrees. Its true size and form are not measured
-/// (X9): `fidelity::EQ_TOLERANCE`.
+/// The absolute band within which the game's `==` holds two numbers
+/// equal, as modelled: 1/65536 (about 1.5e-5). Check A16 and numerics N6
+/// and N8 saw `1 + 0.00001` equal to 1 (a 32-bit difference of 1.0014e-5);
+/// check X9 (2026-12-09) saw `1 + 0.0001` and `1000 + 0.01` unequal. A
+/// band relative to the larger number would hold the second equal, so the
+/// band is absolute, somewhere in [1.0014e-5, 1e-4): `fidelity::EQ_TOLERANCE`.
 pub const EQ_BAND: f64 = 1.0 / 65536.0;
 
 /// The game's `==` on two numbers, and whether the verdict rested on the
 /// band (`fidelity::near_equal`).
 pub fn num_eq(a: f64, b: f64) -> (bool, bool) {
-    let eq = a == b || (a - b).abs() <= EQ_BAND * a.abs().max(b.abs()).max(1.0);
+    let eq = a == b || (a - b).abs() <= EQ_BAND;
     (eq, super::fidelity::near_equal(a, b))
 }
 

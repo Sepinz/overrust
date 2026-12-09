@@ -98,28 +98,28 @@ macro_rules! registry {
 
 registry! {
     EQ_TOLERANCE = "num.eq-tolerance", Unknown,
-        "check A16: `1 + 0.00001 == 1` holds in game; the band's size and form are pending (X9)",
-        "`==` compared two numbers less than 0.1% apart, judged equal within 1/65536 of the larger (at least 1): the smallest band that holds check A16";
-    ORDER_TOLERANCE = "num.order-tolerance", Unknown,
-        "not checked in game (X9 asks `1 < 1 + 0.0001`)",
-        "`<`, `<=`, `>` or `>=` compared two numbers less than 0.1% apart exactly, without the `==` band";
+        "check A16 and numerics.ow N6, N8: `1 + 0.00001` is equal to 1; check X9 (2026-12-09): `1 + 0.0001`, `1 + 0.001` and `1000 + 0.01` are not. An absolute band in [1.0014e-5, 1e-4) fits all of them, a band relative to the larger number does not (it holds 1000 + 0.01 equal); its exact size and its form at large magnitudes are not measured",
+        "`==` compared two numbers less than 0.1% apart, judged equal within 1/65536 (absolute)";
+    ORDER_TOLERANCE = "num.order-tolerance", Derived,
+        "numerics.ow N8 (2026-12-09): `1 < 1.00001` False and `1 >= 1.00001` True; check X9: `1 < 1 + 0.0001` True. `<=` and `>` are taken the same way, not checked",
+        "`<`, `<=`, `>` or `>=` took two numbers within the `==` band as equal (the band's size: `num.eq-tolerance`)";
     MOD_NEGATIVE_DIVISOR = "num.modulo-negative-divisor", Unknown,
         "check I1 measured `-7 % 3` (-1, truncated); a negative divisor is not checked",
         "a modulo by a negative number took the sign of the dividend (truncated)";
-    ZERO_TO_ZERO = "num.zero-to-zero", Unknown,
-        "not checked in game (check A17 covered negative bases and 0 to a negative power)",
-        "`Raise To Power(0, 0)` gave 1";
-    OVERFLOW = "num.overflow", Unknown,
-        "not checked in game",
+    ZERO_TO_ZERO = "num.zero-to-zero", Measured,
+        "numerics.ow N2 (2026-12-09): `Raise To Power(0, 0)` showed 0",
+        "`Raise To Power(0, 0)` gave 0";
+    OVERFLOW = "num.overflow", Contradicted,
+        "numerics.ow N4 (2026-12-09): `3e38 * 10` showed 100000000, not 0; what the value is (a number shown capped, or one held) is not measured: the next sitting's probe asks",
         "a result beyond the 32-bit range (about 3.4e38) became 0";
-    SUBNORMAL = "num.subnormal", Unknown,
-        "not checked in game (engines often flush these to 0)",
-        "a result smaller than the least normal 32-bit number (about 1.2e-38) was kept, not flushed to 0";
-    TRIG_DOMAIN = "num.trig-domain", Unknown,
-        "not checked in game",
-        "an arcsine or arccosine of a number outside [-1, 1] was taken of -1 or 1";
+    SUBNORMAL = "num.subnormal", Derived,
+        "numerics.ow N5 (2026-12-09): `1e-20 * 1e-20` (1e-40), scaled back by 1e40, showed 0; other results between the least subnormal (1.4e-45) and the least normal number are flushed the same way, not checked",
+        "a number smaller than the least normal 32-bit number (about 1.2e-38) was flushed to 0";
+    TRIG_DOMAIN = "num.trig-domain", Contradicted,
+        "numerics.ow N3 (2026-12-09): `asin(2)` showed 90.00 and `acos(-2)` 180.00, so the argument is clamped, but neither equals 90 or 180 (`==` False, and shown with decimals): the game's result is near, not exact, by an amount not measured",
+        "an arcsine or arccosine of a number outside [-1, 1] was taken of -1 or 1, exactly";
     NUM_COERCION = "num.coercion", Unknown,
-        "null, numbers and booleans as numbers are measured (checks A2, A11); other types are not",
+        "null, numbers and booleans as numbers are measured (checks A2, A11), and `Absolute Value` of a vector is its length (numerics.ow N9, 2026-12-09, not this entry); other uses are not",
         "a vector, array, player, string or unknown value was used as a number (a vector's X, an array's first element, a player's slot + 1, a string 0)";
     ARRAY_SET_PAST_END = "array.set-past-end", Unknown,
         "not checked in game",
@@ -127,17 +127,23 @@ registry! {
     ARRAY_NEGATIVE_INDEX = "array.negative-index", Unknown,
         "not checked in game (reads out of range are 0: check A6)",
         "a negative index read 0, or a write at a negative index did nothing";
-    ARRAY_FRACTIONAL_INDEX = "array.fractional-index", Unknown,
-        "not checked in game",
-        "a fractional index was rounded down";
+    ARRAY_FRACTIONAL_INDEX = "array.fractional-index", Derived,
+        "numerics.ow N12 (2026-12-09): index 1.5 read index 2; arrays.ow R5: a slice from 1.5 began at index 2; rounding to the nearest, halves away from zero as `Round To Integer` (check X8), fits both; other fractions are not checked",
+        "a fractional index was read rounded to the nearest, halves away from zero";
+    ARRAY_FRACTIONAL_WRITE = "array.fractional-write", Unknown,
+        "not checked in game (reads: numerics.ow N12)",
+        "a write at a fractional index was rounded as a read is, to the nearest";
     ARRAY_INDEX_NON_ARRAY = "array.index-non-array", Unknown,
         "the launch article: a single value where an array is expected is an array of one; that 0 is the empty array is assumed (A7); indexing either is not checked in game (behaviour sitting 1, arrays.ow R6, R7)",
         "Value In Array, or a write at an index, of a value that is not an array: 0 and null were the empty array, any other value an array of itself";
-    ARRAY_SLICE_BOUNDS = "array.slice-bounds", Unknown,
-        "not checked in game (check A13 measured String Slice, not Array Slice)",
-        "an Array Slice started before 0 or at a fraction, or ran past the end: the start was rounded down and clamped to 0 with the length kept, the end clamped";
-    ARRAY_COMPARE_ARRAYS = "array.compare-arrays", Unknown,
-        "not checked in game (checks X1 to X3 cover adding and removing a row, not finding one)",
+    ARRAY_SLICE_BOUNDS = "array.slice-bounds", Derived,
+        "arrays.ow R5 (2026-12-09): `slice(-1, 2)` of 4 elements has 1, `slice(2, 10)` 2, `slice(1.5, 1)` begins at index 2; other starts before 0 or fractions are taken by the same rule, not each checked",
+        "an Array Slice started before 0 or at a fraction, or ran past the end: it kept the part of [start, start + length) inside the array, the start rounded to the nearest as an index is";
+    ARRAY_SLICE_COUNT = "array.slice-count", Unknown,
+        "not checked in game",
+        "an Array Slice had a negative or fractional length: rounded down, and a negative one taken as 0";
+    ARRAY_COMPARE_ARRAYS = "array.compare-arrays", Contradicted,
+        "arrays.ow R4 (2026-12-09): `Array Contains` found the row `[5, 6]` in `[[1, 2], [5, 6], [7]]`, but `Index Of Array Value` gave 2, not 1; the rule is not established (a search of the flattened elements would give 2): the next sitting's probe asks",
         "`==`, Array Contains, Index Of Array Value or Remove From Array compared two arrays element by element";
     ARRAY_NESTED_CAP = "array.nested-cap", Unknown,
         "the limit of 1,000 elements is measured for flat arrays (check L4); for arrays of arrays it is not",
@@ -166,8 +172,8 @@ registry! {
     JOIN_SLOT_TICK = "sched.join-slot-tick", Assumed,
         "evidence/join-tick-2026-12-07 (O5, O6): the bot leaves 1 tick (16 ms, the host) to 2 ticks (31 ms, lobby AI) after the player joins, so for that time both are present; the simulator removes it in the join's own tick, and what the game shows in between is not measured",
         "a dummy bot gave way to a joining player in the tick the player joined, where the game removes it a tick or two later";
-    ORDER_MIXED = "sched.order-mixed", Unknown,
-        "global rules run in list order (check E9); where player rules fall among them is not checked (A23 pending)",
+    ORDER_MIXED = "sched.order-mixed", Contradicted,
+        "global rules run in list order (check E9); schedule.ow Q2 (2026-12-09): three rules listed global, each player, global, whose condition a global rule's write (after a wait) made true, ran 1, 2, then the player rule; list order gives 1, player, 2, and every global rule before every player rule gives the player rule first (it sees the write in the same tick): the game's order needs a model of when a resumed wait runs, not checked",
         "a global rule and a player rule used one variable in one tick, one writing it: the rules ran in list order, each player rule player by player";
     COND_SAMPLED = "cond.sampled", Contradicted,
         "check A20: a condition on `Position Of` saw 0.24 of 330 rises, on a ray cast 0.20, with `Update Every Frame` 0.99",
@@ -175,9 +181,9 @@ registry! {
     COND_VOLATILE = "cond.volatile", Unknown,
         "checks A18 and A19 show conditions re-checked when a variable changes; how the game samples other values that change without an event is not checked",
         "a rule started, ended or restarted on a change of a value that changes without an event (time, random values, facing, health ...), seen in the tick it happened";
-    RESTART_EVENT_RULE = "sched.restart-event-rule", Unknown,
-        "the Workshop's description of Restart When True names no rule kind; not checked in game for any rule (inventory A25); behaviour sitting 1 asks for an event rule",
-        "a waiting player-event rule whose conditions rose started its actions over, with the same event's values";
+    RESTART_EVENT_RULE = "sched.restart-event-rule", Derived,
+        "schedule.ow Q3 (2026-12-09): a waiting `Player Joined Match` rule whose condition fell and rose again was not restarted (1 start, 1 finish); other events are taken the same way, not checked",
+        "a player-event rule waited with Restart When True: it was not restarted, the wait running out as with Ignore Condition";
     SYNTHETIC_EVENT = "event.synthetic", Assumed,
         "stand-in world: events on a pseudo-random schedule, not caused by players",
         "a player event fired on the default world's random schedule";
@@ -233,8 +239,8 @@ registry! {
         "Closest Player To and Farthest Player From are documented as the player closest to, or farthest from, a position, optionally of a team (workshop.codes wiki); dead players, ties and an empty team are not (geometry.ow rows G6 and G7 ask about dead players and an empty team; a tie needs two players)",
         "`Closest Player To` or `Farthest Player From` chose a dead player (dead players count), chose among players at the same distance (the first in player order), found no player (null), or met a distance that is not a number";
     WITHIN_RADIUS = "world.within-radius", Unknown,
-        "Players Within Radius is documented as the players within the radius of a position, optionally of a team (workshop.codes wiki); whether a player at the radius, or a dead player, counts is not (geometry.ow rows G5 and G6 ask), nor a negative radius; the order of the result is not documented either, and the simulator gives player (slot) order without recording it (it decides `First Of` and indexing, unmeasured)",
-        "`Players Within Radius` without a line-of-sight check counted a player at the radius (within 0.1% of the larger, at least 0.001) or a dead player (both count), had a negative radius (nobody), or met a radius or distance that is not a number";
+        "Players Within Radius is documented as the players within the radius of a position, optionally of a team (workshop.codes wiki); a player exactly at the radius does not count (geometry.ow G5, 2026-12-09: the distance taken as the radius left the host out, 0.01 more took them in); within float noise of it, whether a dead player counts (G6 asks) and a negative radius are not checked; the order of the result is not documented either, and the simulator gives player (slot) order without recording it (it decides `First Of` and indexing, unmeasured)",
+        "`Players Within Radius` without a line-of-sight check met a player near the radius but not at it (within 0.1% of the larger, at least 0.001; counted only if strictly inside) or a dead player (counted), had a negative radius (nobody), or met a radius or distance that is not a number";
 }
 
 /// Something a run relied on.

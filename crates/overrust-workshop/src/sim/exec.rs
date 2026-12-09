@@ -784,9 +784,9 @@ where
                 (true, m) => {
                     let raw = get(&rest, 0).to_num();
                     if raw.fract() != 0.0 {
-                        self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
+                        self.rely(super::fidelity::ARRAY_FRACTIONAL_WRITE.dep());
                     }
-                    let i = raw.floor();
+                    let i = super::eval::fractional_index(raw);
                     if i < 0.0 {
                         self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
                         continue;

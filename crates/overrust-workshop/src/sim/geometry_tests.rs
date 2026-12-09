@@ -128,9 +128,17 @@ fn players_within_radius_without_a_line_of_sight_check() {
 
 #[test]
 fn the_radius_and_dead_players_are_recorded() {
+    // A player exactly at the radius is not within it (geometry.ow G5,
+    // 2026-12-09); one within the band of it is recorded.
     let (g, o) =
         run("Global.a = Count Of(Players Within Radius(Vector(10, 0, -7), 0, All Teams, Off));");
-    assert_eq!(g[0], "1");
+    assert_eq!(g[0], "0");
+    assert_eq!(relied(&o), Vec::<String>::new());
+    let (g, o) = run(
+        "Global.a = Count Of(Players Within Radius(Vector(11, 0, -7), 1.0005, All Teams, Off));
+        Global.b = Count Of(Players Within Radius(Vector(11, 0, -7), 1, All Teams, Off));",
+    );
+    assert_eq!(&g[..2], ["1", "0"]);
     assert_eq!(relied(&o), ["world.within-radius"]);
     let (g, o) = run("Kill(Value In Array(All Players(All Teams), 0), Null);
         Global.a = Count Of(Players Within Radius(Vector(10, 0, -7), 1, All Teams, Off));");

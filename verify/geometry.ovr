@@ -124,21 +124,20 @@ rule "OverRust geometry verification" {
 
     stage = 5;
     // G5 (world.within-radius): a centre 3 m from where the host stands,
-    // and the radius the game measures to it. The host is counted at that
-    // radius if a player at the radius counts (<=), not if only players
-    // inside it do (<). The controls, 0.01 more and less, show that the
+    // and the radius the game measures to it. Only players inside the
+    // radius count (<), not one at it (sitting of 2026-12-09). The controls, 0.01 more and less, show that the
     // game measures to the same point as Position Of: true and false.
-    // The simulator counts a player within 0.1% of the radius (0.003 here)
-    // as at it, so the row tells `<=` from `<` only within float noise:
-    // the controls lie outside that band, the reading at the radius
+    // The simulator counts only players strictly inside, and records a
+    // reading within 0.1% of the radius (0.003 here) as resting on float
+    // noise: the controls lie outside that band, the reading at the radius
     // inside it.
     let centre = here + vector(3 * one, 0, 0);
     let d5 = distance_between(centre, here);
     let at = players_within_radius(centre, d5, Team::AllTeams, LosCheck::Off).contains(me);
     let more = players_within_radius(centre, d5 + 0.01, Team::AllTeams, LosCheck::Off).contains(me);
     let less = players_within_radius(centre, d5 - 0.01, Team::AllTeams, LosCheck::Off).contains(me);
-    report(5, 16, "G5  a player at the radius is within it", at && more && !less,
-        format!("at {}: {} (True)   0.01 more: {} (True)   0.01 less: {} (False)", d5, at, more, less));
+    report(5, 16, "G5  a player at the radius is not within it", !at && more && !less,
+        format!("at {}: {} (False)   0.01 more: {} (True)   0.01 less: {} (False)", d5, at, more, less));
 
     stage = 6;
     // G6 (world.nearest-player, world.within-radius): whether a dead player

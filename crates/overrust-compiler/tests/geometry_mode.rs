@@ -60,10 +60,7 @@ fn every_row_passes_in_the_simulator() {
 
 /// Where the game (2026-12-09) disagreed: kept visible, with the
 /// simulator's detail pinned, until the simulator is corrected.
-const CONTRADICTIONS: &[observed::Contradiction] = &[(
-    "G5",
-    "at 3: True (True)   0.01 more: True (True)   0.01 less: False (False)",
-)];
+const CONTRADICTIONS: &[observed::Contradiction] = &[];
 
 #[test]
 fn the_game_agrees_once_observed() {

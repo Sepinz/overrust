@@ -65,13 +65,8 @@ fn every_row_passes_in_the_simulator() {
 /// Where the game (2026-12-09) disagreed: kept visible, with the
 /// simulator's detail pinned, until the simulator is corrected.
 const CONTRADICTIONS: &[observed::Contradiction] = &[
-    ("N2", "0 ^ 0 = 1 (1)"),
     ("N3", "asin(2) = 90 (90)   acos(-2) = 180 (180)"),
     ("N4", "3e38 * 10 = 0 (0)"),
-    ("N5", "1e-40 * 1e40 = 1.00 (about 1; 0 if flushed)"),
-    ("N8", "1 < 1.00001 True (True)   1 >= 1.00001 False (False)"),
-    ("N9", "abs(vector(-3, 4, 0)) = 3 (3)"),
-    ("N12", "arr[-1] = 0 (0)   arr[1.5] = 20 (20)"),
 ];
 
 #[test]

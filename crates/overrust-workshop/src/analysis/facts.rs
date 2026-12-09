@@ -82,6 +82,7 @@ fn op_flags(op: Op) -> u8 {
         Op::GlobalVar | Op::PlayerVar => VARS,
         Op::Number
         | Op::Unary(_)
+        | Op::Abs
         | Op::Binary(_)
         | Op::Round
         | Op::Atan(_)

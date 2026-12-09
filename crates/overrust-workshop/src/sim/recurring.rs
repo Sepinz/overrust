@@ -305,6 +305,7 @@ fn by_vars(prog: &Program, ops: &[Op], e: ExprId, reads: &mut Keyed) -> bool {
                 // A function of its arguments alone.
                 Op::Number
                 | Op::Unary(_)
+                | Op::Abs
                 | Op::Arc(_)
                 | Op::Binary(_)
                 | Op::Round

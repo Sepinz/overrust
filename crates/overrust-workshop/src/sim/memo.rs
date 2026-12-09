@@ -359,12 +359,12 @@ fn player(prog: &Program, ops: &[Op], who: ExprId, var: u16, r: &mut Lists) -> b
 fn kept(op: Op) -> bool {
     use Op::*;
     match op {
-        Number | First | Setting | Unary(_) | Arc(_) | Binary(_) | Round | Atan(_) | Bool(_)
-        | Null | And | Or | Not | Compare | IfThenElse | EventPlayer | CurElem | CurIdx
-        | ValueIn | Array | EmptyArray | Append | Remove | Contains | Slice | CountOf | FirstOf
-        | LastOf | IndexOf | Filtered | Mapped | Sorted | ForAll | ForAny | Vector | Const(_)
-        | Component(_) | Towards | Direction | Distance | Dot | Cross | Normalize | Magnitude
-        | AngleBetween | AngleDiff | Nearest(_) | PositionOf | Health | MaxHealth
+        Number | First | Setting | Unary(_) | Abs | Arc(_) | Binary(_) | Round | Atan(_)
+        | Bool(_) | Null | And | Or | Not | Compare | IfThenElse | EventPlayer | CurElem
+        | CurIdx | ValueIn | Array | EmptyArray | Append | Remove | Contains | Slice | CountOf
+        | FirstOf | LastOf | IndexOf | Filtered | Mapped | Sorted | ForAll | ForAny | Vector
+        | Const(_) | Component(_) | Towards | Direction | Distance | Dot | Cross | Normalize
+        | Magnitude | AngleBetween | AngleDiff | Nearest(_) | PositionOf | Health | MaxHealth
         | NormalizedHealth | IsAlive | IsDead | SlotOf | TeamOf | OppositeTeam | HeroOf
         | InSlot | OnHero | CountOnHero | HeroPlayed | CustomString | LocalString
         | StringContains | StringLength | CustomColor => true,

@@ -489,19 +489,39 @@ fn measured_arithmetic_relies_on_nothing() {
 }
 
 #[test]
+fn the_numerics_sitting_is_followed() {
+    // numerics.ow, 2026-12-09: N2 0^0 is 0, N9 the absolute value of a
+    // vector is its length, N5 a number below the least normal 32-bit one
+    // is flushed to 0 (scaled back up it stays 0).
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.c = 0.00000000000000000001;
+            Global.a = Array(Raise To Power(0, 0), Absolute Value(Vector(-3, 4, 0)), Absolute Value(-2));
+            Global.b = Multiply(Multiply(Multiply(Global.c, Global.c), 10000000000000000000000000000000000000000), 1);
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{0, 5, 2}");
+    assert_eq!(global(&o, "b"), "0");
+    // One subnormal result was seen; the flush of every other is derived
+    // from it, so it stays reported.
+    assert_eq!(relied(&o), ["num.subnormal"]);
+}
+
+#[test]
 fn unmeasured_arithmetic_is_reported() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
-            Global.a = Array(Modulo(7, -3), Raise To Power(0, 0), Arcsine In Degrees(2), Raise To Power(10, 39));
-            Global.b = Array(Add(Array(5), 1), Absolute Value(Vector(-3, 0, 0)));
-            Global.c = Raise To Power(10, -40);
+            Global.a = Array(Modulo(7, -3), Arcsine In Degrees(2), Raise To Power(10, 39));
+            Global.b = Array(Add(Array(5), 1));
         } }"#,
     ));
-    // The simulator's choices: truncated modulo, 0^0 = 1, the argument
-    // clamped to [-1, 1], an overflow becomes 0, an array is its first
-    // element and a vector its X component.
-    assert_eq!(global(&o, "a"), "{1, 1, 90, 0}");
-    assert_eq!(global(&o, "b"), "{6, 3}");
+    // The simulator's choices: truncated modulo, an array is its first
+    // element. The game contradicts the other two (numerics.ow N3, N4,
+    // 2026-12-09), and the simulator keeps them, reported, until it is
+    // measured what the game gives: the argument clamped to [-1, 1], exact,
+    // and an overflow 0.
+    assert_eq!(global(&o, "a"), "{1, 90, 0}");
+    assert_eq!(global(&o, "b"), "{6}");
     let mut ids = relied(&o);
     ids.sort();
     assert_eq!(
@@ -510,26 +530,61 @@ fn unmeasured_arithmetic_is_reported() {
             "num.coercion",
             "num.modulo-negative-divisor",
             "num.overflow",
-            "num.subnormal",
-            "num.trig-domain",
-            "num.zero-to-zero"
+            "num.trig-domain"
         ]
     );
 }
 
 #[test]
-fn ordered_comparisons_in_the_band_are_reported() {
+fn ordered_comparisons_take_the_equality_band() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
             Global.c = 0.00001;
-            Global.a = Array(1 < 1 + Global.c, 1 + Global.c <= 1, 1 < 2);
+            Global.a = Array(1 < 1 + Global.c, 1 >= 1 + Global.c, 1000 < 1000 + 100 * Global.c * 10, 1 < 2);
+            Global.b = Array(1 + Global.c <= 1, 1 + Global.c > 1);
         } }"#,
     ));
-    // Exact, as the simulator does not know whether the game's tolerance
-    // applies to `<` (X9 asks).
-    assert_eq!(global(&o, "a"), "{True, False, True}");
-    assert_eq!(relied(&o), ["num.order-tolerance"]);
-    assert_eq!(o.reliance.items[0].count, 2);
+    // numerics.ow N8, 2026-12-09: `1 < 1.00001` False, `1 >= 1.00001`
+    // True (measured). Check X9: `1000 < 1000.01` True, as the band is
+    // absolute. Within the band the numbers are equal, so the band's size
+    // is what the verdicts rest on.
+    assert_eq!(global(&o, "a"), "{False, True, True, True}");
+    // `<=` and `>` are derived from the two measured, not seen.
+    assert_eq!(global(&o, "b"), "{True, False}");
+    assert_eq!(relied(&o), ["num.eq-tolerance"]);
+}
+
+#[test]
+fn the_equality_band_is_absolute() {
+    // Check X9, 2026-12-09: `1000 + 0.01 == 1000` False (a band relative
+    // to the larger number would hold it), `1 + 0.0001 == 1` False;
+    // check A16: `1 + 0.00001 == 1` True.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.c = 0.00001;
+            Global.a = Array(1000 == 1000 + 1000 * Global.c, 1 == 1 + 10 * Global.c, 1 == 1 + Global.c, 1000 != 1000 + 1000 * Global.c);
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{False, False, True, True}");
+}
+
+#[test]
+fn a_fractional_index_rounds_to_the_nearest() {
+    // numerics.ow N12, 2026-12-09: index 1.5 read index 2. Halves round away
+    // from zero, as Round To Integer; a write is rounded as a read is, not
+    // measured.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array(10, 20, 30, 40);
+            Global.b = Array(Value In Array(Global.a, 1.5), Value In Array(Global.a, 1.4), Value In Array(Global.a, 2.6));
+            Global.a[0.5] = 7;
+        } }"#,
+    ));
+    assert_eq!(global(&o, "b"), "{30, 20, 40}");
+    assert_eq!(global(&o, "a"), "{10, 7, 30, 40}");
+    let mut ids = relied(&o);
+    ids.sort();
+    assert_eq!(ids, ["array.fractional-index", "array.fractional-write"]);
 }
 
 #[test]
@@ -554,10 +609,12 @@ fn unmeasured_array_operations_are_reported() {
                       Current Array Element));
         } }"#,
     ));
-    // The simulator's choices: the start clamped to 0 with the length
-    // kept, arrays compared element by element, and only rows counted
-    // against the limit (20 rows of 51 numbers, 1,020 in all, kept).
-    assert_eq!(global(&o, "a"), "{10, 20}");
+    // A slice is the part of [start, start + length) inside the array
+    // (arrays.ow R5, 2026-12-09, derived for other starts); the simulator's
+    // choices: arrays compared element by element (the game's Index Of
+    // differs, arrays.ow R4), and only rows counted against the limit (20
+    // rows of 51 numbers, 1,020 in all, kept).
+    assert_eq!(global(&o, "a"), "{10}");
     assert_eq!(global(&o, "b"), "1");
     let mut ids = relied(&o);
     ids.sort();
@@ -569,6 +626,25 @@ fn unmeasured_array_operations_are_reported() {
             "array.slice-bounds"
         ]
     );
+}
+
+#[test]
+fn a_slice_keeps_the_part_inside_the_array() {
+    // arrays.ow R5, 2026-12-09: of 4 elements, slice(-1, 2) has 1, slice(2,
+    // 10) has 2, slice(1.5, 1) begins at index 2. A fractional length is
+    // not measured.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Array(10, 20, 30, 40);
+            Global.b = Array(Count Of(Array Slice(Global.a, -1, 2)), Count Of(Array Slice(Global.a, 2, 10)), First Of(Array Slice(Global.a, 1.5, 1)), Count Of(Array Slice(Global.a, -5, 2)));
+            Global.c = Array Slice(Global.a, 1, 1.5);
+        } }"#,
+    ));
+    assert_eq!(global(&o, "b"), "{1, 2, 30, 0}");
+    assert_eq!(global(&o, "c"), "{20}");
+    let mut ids = relied(&o);
+    ids.sort();
+    assert_eq!(ids, ["array.slice-bounds", "array.slice-count"]);
 }
 
 #[test]
@@ -698,11 +774,11 @@ fn the_join_tick_and_synthetic_events_are_reported() {
 }
 
 #[test]
-fn restart_when_true_restarts_a_waiting_event_rule() {
+fn restart_when_true_does_not_restart_a_waiting_event_rule() {
     // Player 1 dies at 0.1 s while `a` is 1; the death rule waits 1 s. Its
-    // condition goes false at 0.3 s and true again at 0.5 s: the wait is
-    // cut and the actions start over, so `b` counts two starts and `c`
-    // one finish.
+    // condition goes false at 0.3 s and true again at 0.5 s: an event rule
+    // is not restarted (schedule.ow Q3, 2026-12-09), so `b` counts one
+    // start and `c` one finish.
     let o = run(&prog(
         r#"rule("k") { event { Ongoing - Global; } actions {
             Global.a = 1;
@@ -719,13 +795,16 @@ fn restart_when_true_restarts_a_waiting_event_rule() {
             Modify Global Variable(c, Add, 1);
         } }"#,
     ));
-    assert_eq!(global(&o, "b"), "2");
+    assert_eq!(global(&o, "b"), "1");
     assert_eq!(global(&o, "c"), "1");
-    assert!(
-        relies_on(&o, "sched.restart-event-rule"),
-        "{:?}",
-        relied(&o)
-    );
+    // Recorded once, for the one rise at 0.5 s, not every tick of the wait.
+    let item = o
+        .reliance
+        .items
+        .iter()
+        .find(|i| i.id() == "sched.restart-event-rule")
+        .unwrap_or_else(|| panic!("{:?}", relied(&o)));
+    assert_eq!(item.count, 1);
 }
 
 #[test]
