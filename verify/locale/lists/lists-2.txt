@@ -37,25 +37,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -65,25 +65,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -93,25 +93,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -121,25 +121,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -149,25 +149,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -177,25 +177,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -205,25 +205,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -233,25 +233,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -261,25 +261,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -289,25 +289,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -317,25 +317,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 
@@ -345,25 +345,25 @@ settings
 			{
 				Antarctic Peninsula
 				Black Forest Winter
-				Busan Sanctuary Lunar New Year
-				Circuit royal
-				Ecopoint: Antarctica Winter
-				Grímsvötn
-				Havana
-				Ilios
-				Junkenstein's Revenge
-				King's Row Winter
-				Lijiang Garden Lunar New Year
-				Lijiang Tower Lunar New Year
-				NEON JUNCTION
-				Nepal Village
-				Numbani
-				Oasis University
-				Place Lacroix
-				Route 66
-				Suravasa
-				Watchpoint: Gibraltar
-				Workshop Green Screen
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
 			}
 		}
 	}

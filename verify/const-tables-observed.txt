@@ -2,3 +2,21 @@
 #   STATUS | label | detail
 # (status PASS or FAIL; label as shown, e.g. `T1  a global's initialiser reads a table`).
 # Empty until the first run.
+#
+# Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).
+# Compiled with --experimental const-tables. HUD: 5 passed 2 failed,
+# report code 68 (T3 + T7), stage 8.
+# T3 and T7: not run with the corrected check, so not recorded as rows.
+# The checker read them after Wait(1), before the host's player rules first
+# ran (the Workshop Inspector shows them running later in the same second).
+# The final globals were joined_read 29 and each_cond 44, the predicted
+# values, and each_early 0: the reads in a Player Joined rule and in an
+# Each Player condition are correct, and the failures were the harness's
+# timing, not const-tables. The check now waits for both values
+# (p2/const-tables-wait); T3 and T7 are to be run again in game.
+#   shown then: T3  -1 (29);  T7  -1 (44)   early 0 (0)
+PASS | T1  a global's initialiser reads a table | count 6 (6)   last 120 (120)
+PASS | T2  a global rule's first pass reads a table | prices over 50: 3 (3)
+PASS | T4  an action reads a table by index | 60 (60)   10 (10)
+PASS | T5  a lambda reads a table | count 6 (6)
+PASS | T6  a table of strings | gold (gold)   3 (3)

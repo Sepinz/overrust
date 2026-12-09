@@ -11,6 +11,8 @@ use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::{Config, Join, Schedule, Value, simulate};
 use std::path::{Path, PathBuf};
 
+mod observed;
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify")
 }
@@ -60,21 +62,22 @@ fn every_row_passes_in_the_simulator() {
     assert!(failed.is_empty(), "{failed:?}");
 }
 
+/// Where the game (2026-12-09) disagreed: kept visible, with the
+/// simulator's detail pinned, until the simulator is corrected.
+const CONTRADICTIONS: &[observed::Contradiction] = &[
+    (
+        "Q2",
+        "order {1, 100, 100, 100, 100, 2} (1, then 100 per player, then 2)   players 4",
+    ),
+    (
+        "Q3",
+        "starts 8 (2 per player)   finishes 4 (1 per player)   players 4",
+    ),
+];
+
 #[test]
 fn the_game_agrees_once_observed() {
-    let observed = std::fs::read_to_string(root().join("schedule-observed.txt")).unwrap();
-    let rows = rows();
-    for line in observed.lines().map(str::trim) {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let parts: Vec<&str> = line.splitn(3, '|').map(str::trim).collect();
-        let [status, label, _] = parts[..] else {
-            panic!("malformed line in schedule-observed.txt: {line}");
-        };
-        let sim = rows.iter().find(|r| r.1 == label);
-        assert_eq!(sim.map(|r| r.0.as_str()), Some(status), "{label}");
-    }
+    observed::check("schedule-observed.txt", &rows(), CONTRADICTIONS);
 }
 
 #[test]

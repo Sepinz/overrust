@@ -102,3 +102,8 @@ INFO | I9  slice and char rounding | bc ab c   (round: bc ab c)
 # verify.ow, with its Interact start, predicts 2706). The start now waits for
 # the host to press Interact outside the spawn room: Is In Spawn Room is
 # already false in hero select, and false inside a Skirmish spawn room.
+#
+# Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).
+# verify.ow 27 passed 0 failed, stage 13; A1 Kill PASS (inconclusive in
+# the three earlier runs). I5: OverRust predicts 2713 and Script
+# Diagnostics shows 2713 (GUIDE.md's 2706 is stale). Largest rule 78 KB.

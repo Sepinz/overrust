@@ -36,25 +36,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -64,25 +63,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -92,25 +90,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -120,25 +117,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -148,25 +144,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -176,25 +171,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -204,25 +198,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -232,25 +225,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -260,25 +252,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -288,25 +279,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -316,25 +306,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 
@@ -344,25 +333,24 @@ settings
 			{
 				Arena Victoriae
 				Blizzard World
-				Castillo
-				Colosseo
-				Eichenwalde
-				Hanamura
-				Hollywood
-				Ilios Lighthouse
-				Junkertown
-				Lijiang Control Center
-				Lijiang Night Market
-				Malevento
-				Nepal
-				Nepal Village Winter
-				Oasis
-				Paraíso
-				Practice Range
-				Runasapi
-				Temple of Anubis
-				Workshop Chamber
-				Workshop Island
+				Château Guillard
+				Dorado
+				Esperança
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
 			}
 		}
 	}

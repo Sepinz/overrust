@@ -35,3 +35,18 @@ PASS | T13 two damages in one tick start a busy rule once | busy rule started 1 
 PASS | T15 overkill damage reports the health left | event damage 250   health left was 250
 PASS | T16 healing at full health fires no event | events before 2   after 2   amount 16
 PASS | T17 two damages in one tick run a rule with no wait twice | counting rule ran 2 times
+#
+# Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).
+# Team Deathmatch, Horizon Lunar Colony: 15 passed 2 failed, report code
+# 8196 (T3 + T14), stage 99. Every row above passed again; T5, T9 and T18
+# now pass too.
+# FAIL rows are the game's answers where the simulator still differs; the test pins them as known contradictions until the simulator is corrected. Detail: game value (predicted value).
+# T3: Heal(bot, host, 20) with 30 missing reported 14 healed on both
+# events (expected 20). T14: Set Player Score 5 then Modify Player Score +2
+# read back 1 in Team Deathmatch; Modify Team Score works. The team started
+# at -1 (the bot's self-kill in T5). T12 (information) 0.02 s, one tick 0.016.
+PASS | T5  Kill with no killer: Died by itself, no credit | died 3   attacker is null FALSE   attacker is bot TRUE   final blows 2
+PASS | T9  Press Button starts no Is Button Held rule | rule started 0 times   held now FALSE
+PASS | T18 Last Created Entity is the new bot | last created: entity 406   bot: entity 406
+FAIL | T3  Heal fires both healing events with its values | received 1 (14)   dealt 1 (14)   healer is host TRUE   missing 30
+FAIL | T14 score actions | score 1 (7)   team score -1 -> 2

@@ -13,7 +13,6 @@ settings
 			{
 				Arena Victoriae
 				Gogadoro
-				Grímsvötn
 				Junkenstein's Revenge
 				Place Lacroix
 				Practice Range
