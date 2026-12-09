@@ -523,11 +523,20 @@ fn prune(ast: &mut Ast, int: &mut Interner, used: &[bool], declared: &FxHashMap<
         stack.extend(refs[i].iter().copied());
     }
     let mut i = 0;
+    // Where each kept item moves to, for what is keyed by item index.
+    let mut moved: FxHashMap<usize, usize> = FxHashMap::default();
     ast.items.retain(|it| {
         let k = keep[i] || pk.of(it.span) == 0 || !costly(it, subroutine);
+        if k {
+            moved.insert(i, moved.len());
+        }
         i += 1;
         k
     });
+    ast.expanded = std::mem::take(&mut ast.expanded)
+        .into_iter()
+        .filter_map(|(at, e)| moved.get(&at).map(|&to| (to, e)))
+        .collect();
 }
 
 /// Workshop names for what a dependency keeps: `kit_timer` for `timer` of

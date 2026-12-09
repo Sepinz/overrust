@@ -1131,7 +1131,7 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    fn expr_stmt(&mut self, e: AstExpr) {
+    pub(crate) fn expr_stmt(&mut self, e: AstExpr) {
         let span = self.span_of(e);
         match &self.ast.expr(e).kind {
             ExprKind::Call { callee, .. } if self.is_variant_path(*callee) => {

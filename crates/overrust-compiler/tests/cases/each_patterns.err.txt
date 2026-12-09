@@ -1,0 +1,32 @@
+error[E0346]: `team` is an `#[each]` parameter, so a local cannot be named `team`
+  --> each_patterns.err.ovr:16:27
+   |
+16 |     if let State::Cooling(team) = st { wait(team); }
+   |                           ^^^^
+   |
+   = help: rename the local or the parameter
+
+error[E0346]: a local named `score` would capture the alternative `score` of `g`
+  --> each_patterns.err.ovr:21:27
+   |
+21 |     if let State::Cooling(score) = st { out_{g} = g; }
+   |                           ^^^^^
+   |
+   = help: rename the local
+
+error[E0346]: a local named `score` would capture the alternative `score` of `g`
+  --> each_patterns.err.ovr:27:29
+   |
+27 |         State::Chasing { n: score } => { out_{g} = g; }
+   |                             ^^^^^
+   |
+   = help: rename the local
+
+error[E0346]: `team` is an `#[each]` parameter, so a local cannot be named `team`
+  --> each_patterns.err.ovr:40:14
+   |
+40 |         Some(team) => { wait(1); }
+   |              ^^^^
+   |
+   = help: rename the local or the parameter
+

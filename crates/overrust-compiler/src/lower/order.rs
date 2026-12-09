@@ -225,6 +225,14 @@ impl Lowerer<'_> {
         }
     }
 
+    /// The statements emitted since `m`.
+    pub(crate) fn stmts_since(&self, m: &Mark) -> &[Stmt] {
+        match self.blocks.last() {
+            Some(b) if m.len < b.len() => &b[m.len..],
+            _ => &[],
+        }
+    }
+
     /// Takes the statements emitted since `m` out of the current block.
     pub(crate) fn take_since(&mut self, m: &Mark) -> Vec<Stmt> {
         match self.blocks.last_mut() {

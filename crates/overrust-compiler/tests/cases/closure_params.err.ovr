@@ -1,0 +1,114 @@
+// Closure parameters (B4): every way to get them wrong.
+global xs: [Number] = [1, 2, 3];
+global out: Number = 0;
+global flag: Bool = false;
+
+struct Counter {
+    n: Number,
+}
+
+impl Counter {
+    fn add(&mut self, k: Number) -> Number {
+        self.n += k;
+        self.n
+    }
+}
+
+fn count_where(arr: [Number], pred: fn(Number) -> Bool) -> Number {
+    arr.filter(pred).len()
+}
+
+fn apply(x: Number, f: fn(Number) -> Number) -> Number {
+    f(x)
+}
+
+fn apply_pair(x: Number, f: fn(Number, Number) -> Number) -> Number {
+    f(x, x)
+}
+
+// E0530: the closure given and the type declared disagree.
+fn arity() {
+    out = count_where(xs, |a, b| a > b);
+    out = count_where(xs, |a| a + 1);
+    out = count_where(xs, 5);
+    out = apply(1, |a| a > 1);
+}
+
+// E0530: the function calls the closure the wrong way.
+fn bad_calls(f: fn(Number) -> Number) -> Number {
+    f(1, 2) + f(true)
+}
+
+fn uses_bad_calls() {
+    out = bad_calls(|x| x);
+}
+
+// E0531: a closure parameter is only called or passed on.
+fn as_value(f: fn(Number) -> Number) -> Number {
+    let _g = f;
+    f + 1
+}
+
+fn returns_closure(f: fn(Number) -> Number) -> Number {
+    f
+}
+
+fn uses_as_value() {
+    out = as_value(|x| x) + returns_closure(|x| x);
+}
+
+// E0532: a closure is no value.
+fn stored() {
+    let _f = |x| x + 1;
+    let _all = [|x| x, |x| x * 2];
+    let _typed: fn(Number) -> Number = 3;
+}
+
+global stored_closure: fn(Number) -> Number = 0;
+
+// E0533: a closure reads what it captures, it does not change it.
+fn captured() {
+    let _c = Counter { n: 0 };
+    out = apply(1, |_x| _c.add(1));
+}
+
+// E0534: a function with a closure parameter is always inlined.
+#[subroutine]
+fn shared(f: fn(Number) -> Number) -> Number {
+    f(1)
+}
+
+fn recursive(f: fn(Number) -> Number, n: Number) -> Number {
+    if n > 0 { recursive(f, n - 1) } else { f(n) }
+}
+
+fn recurses() {
+    out = recursive(|x| x, 3);
+}
+
+// E0406: the argument is the element of the function's own closure, which the
+// closure's own `any` would take for its element.
+fn any_by(arr: [Number], f: fn(Number) -> Bool) -> Bool {
+    arr.any(|e| f(e))
+}
+
+fn element() {
+    flag = any_by(xs, |a| xs.any(|b| b > a));
+}
+
+// A missing closure.
+fn missing() {
+    out = apply(1);
+}
+
+rule "Use" {
+    arity();
+    uses_bad_calls();
+    uses_as_value();
+    stored();
+    captured();
+    recurses();
+    element();
+    missing();
+    out = shared(|x| x);
+}

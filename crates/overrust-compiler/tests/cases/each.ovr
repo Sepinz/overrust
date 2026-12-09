@@ -1,0 +1,41 @@
+// `#[each]`: paired rules and counters, written once.
+
+#[each(team: Team1 | Team2)]
+player kills_{team}: Number = 0;
+
+#[each(team: Team1 | Team2)]
+global score_{team}: Number = 0;
+
+#[each(team: Team1 | Team2)]
+const GOAL_{team}: Number = 3;
+
+#[each(team: Team1 | Team2)]
+fn point_{team}(n: Number) {
+    score_{team} += n;
+}
+
+/// Named with `{team}`.
+#[each(team: Team1 | Team2)]
+rule "{team} scores" on final_blow(team: team, player: All) {
+    point_{team}(GOAL_{team});
+    kills_{team} += 1;
+}
+
+// Unnamed: the line it is written on, then the alternative.
+#[each(team: Team1 | Team2)]
+rule on died(team: team, player: All) {
+    score_{team} -= 1;
+}
+
+// A name without `{}` gets the alternatives appended; a path works.
+#[each(team: Team::Team1 | Team::Team2, slot: 0 | 1)]
+rule "Check" {
+    wait(1);
+    small_message(all_players(), format!("{} {}", slot, score_{team}));
+}
+
+// Heroes and a literal brace.
+#[each(h: Hero::Ana | Hero::Genji)]
+rule "{h} {{joined}}" on joined(team: All, player: h) {
+    small_message(event_player(), "welcome");
+}

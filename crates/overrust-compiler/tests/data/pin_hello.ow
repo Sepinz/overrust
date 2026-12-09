@@ -1,0 +1,36 @@
+variables
+{
+	player:
+		0: deaths
+}
+
+rule("Welcome")
+{
+	event
+	{
+		Player Joined Match;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Small Message(Event Player, Custom String("Welcome, {0}!", Event Player));
+		Create HUD Text(Event Player, Custom String("Deaths: {0}", Event Player.deaths), Null, Null, Right, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}
+
+rule("Count deaths")
+{
+	event
+	{
+		Player Died;
+		All;
+		All;
+	}
+
+	actions
+	{
+		Event Player.deaths += 1;
+	}
+}

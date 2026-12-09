@@ -24,7 +24,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0106 | invalid number literal |
 | E0107 | unknown escape sequence |
 | E0108 | `if` expression requires an `else` branch |
-| E0109 | expected expression, found … |
+| E0109 | expected expression, found …; or an operator after the braces of a closure body (`|x| { x } + 1`), which is the whole body |
 | E0110 | too many syntax errors; stopped reporting after … |
 | E0118 | an input limit: a string of over 65,536 characters, an array literal of over 10,000 elements, a call with over 10,000 arguments, or a name of over 1,024 bytes. What is over the limit is dropped. |
 | E0119 | too many errors; stopped reporting after 1000 |
@@ -67,6 +67,13 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0336 | `#[index]` cannot place a struct variable |
 | E0337 | `&mut self` where it cannot work: on a `#[subroutine]` method, or a method called on a value that is not a variable |
 | E0338 | structs cannot be compared with `<`, `<=`, `>`, `>=` |
+| E0340 | `#[each]` has no parameter `…`: a `{name}` in a rule's title or an identifier names one the attribute does not declare |
+| E0341 | `#[each]` parameter `…` has no alternatives |
+| E0342 | `…` is made by two copies of an `#[each]` item, or by two `#[each]` items |
+| E0343 | a `{name}` placeholder outside an `#[each]` item |
+| E0344 | an `#[each]` alternative must be a constant |
+| E0345 | `#[each]` would make … copies; the most is 64 |
+| E0346 | a malformed `#[each]`: on an item it does not apply to, a parameter given twice, a local named like a parameter, an alternative that cannot be part of a name, or an unclosed `{` in a rule's title |
 
 ## Expressions, calls and statements
 
@@ -74,7 +81,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 |---|---|
 | E0401 | cannot index into a value of type `…` |
 | E0402 | array index must be a `Number`, found `…` |
-| E0403 | closures can only be passed to array methods |
+| E0403 | closures can only be passed to array methods (no longer reported: a closure used as a value is E0532, and one given to a function that takes no closure is E0532 too) |
 | E0404 | ranges can only be used in `for` loops |
 | E0405 | branches have incompatible types `…` and `…` |
 | E0406 | `…` belongs to an outer closure and cannot be used here; or a closure's element passed to a function whose own closure would read it as its element |
@@ -157,6 +164,19 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0497 | an enum with payloads contains itself: a variant holds a value of the enum, directly or through a struct or another enum; it is stored as a tag and the fields of its variants, so it has no finite size |
 | E0498 | `==` or `!=` between two values of an enum with payloads, or against a variant that has fields, or `==`, `!=`, `contains` or `index_of` on a struct or array whose type holds such an enum (the slots a variant does not use hold old values): only a variant that carries nothing can be compared (`state == State::Idle`, which tests the tag); two values with the same tag can carry different fields, so `match` on them |
 | E0499 | a variant of an enum with payloads used wrongly: written without its fields (`State::Cooldown` as a value or a pattern, `State::Idle(3)`), with the wrong number or kind of fields (tuple fields written as named, or the reverse), a pattern that leaves fields out without `..`, binds something other than a name or `_`, or joins variants that bind names with `|` |
+
+## Closure parameters
+
+A function parameter of type `fn(A, B) -> R` takes a closure (phase II B4;
+see [language.md](language.md#closure-parameters)).
+
+| Code | Message |
+|---|---|
+| E0530 | the closure and the type it is given as disagree: a closure with another number of parameters than the type has, one whose body gives another type than the declared result, something that is not a closure (a number, or a function by name), or a function that calls its closure with the wrong number or types of arguments, or uses the result of a closure that gives no value |
+| E0531 | a closure parameter used as a value: stored in a `let`, returned, compared, added, or put in an array. It can only be called, `f(x)`, or passed to an array method or to another function's closure parameter |
+| E0532 | a runtime closure: a closure literal that is stored in a variable or an array, returned, or otherwise not an argument of a function that takes a closure or of an array method; or a closure type (`fn(Number) -> Bool`) anywhere but as a parameter type of an inlined function (a variable, a field, a result) |
+| E0533 | a closure that changes a variable it captures: its body calls `push`, `remove`, `remove_at` or a `&mut self` method on a local (or a struct or array in one) of the code that passes it. A closure only reads the caller's locals. Also a closure given to a `&mut self` method that reads the variable the method is called on: the method has changed it before the closure runs |
+| E0534 | a function with a closure parameter that cannot be inlined: it is a `#[subroutine]` (a method too), or it calls itself; or one call expands over 256 closure bodies (a closure's body is lowered at each call of it, so closures that call closures multiply) |
 
 ## Program limits and modules
 
@@ -376,6 +396,37 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
 
 ## Notes on selected codes
 
+* **E0340**: `#[each(team: Team1 | Team2)]` makes one copy of a rule,
+  variable, function or constant per alternative (see "Expansion with
+  `#[each]`" in docs/language.md). A `{name}` in a rule's title or an
+  identifier must name one of the attribute's parameters; the help lists
+  the ones it has. An error inside a copy is shown at the source, with a
+  note naming the alternatives of the copy it was found in; when several
+  copies have the same error, the first is shown.
+* **E0341**: a parameter of `#[each]` needs at least one alternative,
+  written `name: a | b`.
+* **E0342**: two copies of an `#[each]` item would have the same name.
+  Either the item's name holds no `{param}` (`global score` under
+  `#[each(team: ..)]`), or the alternatives repeat (`1 | 1`), or two
+  `#[each]` items make the same name. Write the parameters in the name,
+  as in `score_{team}`.
+* **E0343**: a `{name}` placeholder in an identifier (`score_{team}`) on
+  an item that has no `#[each]`. Put the attribute on the item, or write
+  the name out.
+* **E0344**: an `#[each]` alternative is a literal, a name, a path
+  (`Team::Team1`) or arithmetic on those, never a call, an index or a
+  field.
+* **E0345**: one `#[each]` item makes at most 64 copies, the product of
+  its parameters' alternatives.
+* **E0346**: the `#[each]` is malformed. It is on an item it does not
+  apply to (only `rule`, `global`, `player`, `fn` and `const` take it),
+  a parameter is given twice, a local variable or function parameter in
+  the item has a parameter's name (the parameter would replace it), a
+  declared item of the file has it, a local has the name an alternative
+  starts with (it would capture it), an
+  alternative cannot be written in an identifier (use a name, a path, a
+  whole number or a string of letters, digits and `_`), or a `{` in a
+  rule's title is never closed (`{{` writes a brace).
 * **E0104**: expressions, blocks and operator chains nest at most 256 deep.
 * **E0110**: after 50 syntax errors in a file the rest are suppressed;
   fix the first ones and recompile.

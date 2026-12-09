@@ -9,6 +9,15 @@ version may change the language.
 
 ### Added
 
+* `#[each(team: Team1 | Team2)]` on a rule, a variable, a function or a
+  constant writes one copy per alternative, so paired rules and counters
+  are written once. `{team}` in a name (`score_{team}`) or a rule's title
+  stands for the alternative, several parameters make every combination
+  (at most 64 copies), and a mistake inside a copy is shown at the source
+  with the alternatives it was made with. New errors E0340 to E0346.
+  Programs without `#[each]` compile as before.
+  ([qualification](docs/qualification/phase2-B5.md))
+
 * Enums with payloads: `enum State { Idle, Chasing { target: Player },
   Cooldown(Number) }`, so a state machine carries its data. A value is
   built with `State::Cooldown(5)` or `State::Chasing { target: p }`,
@@ -62,6 +71,24 @@ version may change the language.
 * `overrust --explain CODE` prints a diagnostic's entry from
   docs/diagnostics.md: its section, its message, the confidence of an
   analysis finding and the longer note where there is one.
+
+* Closure parameters on inlined functions: `fn count_where(arr, pred:
+  fn(Number) -> Bool) -> Number { arr.filter(pred).len() }` takes a
+  closure, `count_where(scores, |s| s > limit)`, which the call
+  substitutes, so a loop or a test is written once. The closure may read
+  the caller's locals, is evaluated where the function calls it as
+  often as it does, and shares no names with the function. A function
+  with a closure parameter is always inlined; runtime closures stay
+  refused. New errors: E0530 (a closure of the wrong shape), E0531 (a
+  closure parameter used as a value), E0532 (a closure stored or
+  returned, or a closure type anywhere but a parameter), E0533 (a
+  closure that changes a captured local, or that reads what the `&mut
+  self` method it is given to changes, or calls a `#[subroutine]`) and E0534 (a closure-taking
+  function that is a `#[subroutine]` or recurses, or one call that
+  expands over 256 closure bodies). `|x| { expr }` is
+  accepted for `|x| expr`. E0403 is no longer reported (E0532 replaces
+  it). `std::array` has `count_where`, `any_where`, `all_where` and
+  `sum_by`. ([details](docs/qualification/phase2-B4.md))
 
 * Every Workshop handle type can be written in source: `DamageModId`,
   `HealModId`, `DamageOverTimeId` (`DotId`), `HealOverTimeId` (`HotId`)

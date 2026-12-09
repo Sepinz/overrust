@@ -158,6 +158,81 @@ In a player rule, a bare player variable means the event player's:
 `kills += 1` is `Event Player.kills += 1`. Another player's variable is
 `p.kills`.
 
+## Expansion with `#[each]`
+
+`#[each(name: a | b | ..)]` on a `rule`, a `global` or `player` variable,
+a `fn` or a `const` writes one copy per alternative, so paired rules and
+counters are written once:
+
+```rust
+#[each(team: Team1 | Team2)]
+global score_{team}: Number = 0;
+
+#[each(team: Team1 | Team2)]
+rule "{team} scores" on final_blow(team: team, player: All) {
+    score_{team} += 1;
+}
+```
+
+This is the same as writing `score_Team1`, `score_Team2` and two rules
+by hand. It happens before anything else reads the program, so the copies
+are ordinary items: they can call each other and be called from code
+that is not expanded (`score_Team1` is a variable like any other).
+
+* **Parameters.** In a copy, the name `team` (as an expression) is
+  replaced by the alternative, and `{team}` in an identifier or a rule's
+  title by its text. Nothing may share a parameter's name, which would
+  silently win inside the copies: a local variable, a function parameter,
+  a name a pattern binds (`State::Cooling(t)`, `Some(t)`, `Chasing { n }`),
+  or a `global`, `player`, `const`, `fn`, `enum` or `struct` of the same
+  file (E0346). Nor may a local have the name an alternative starts with
+  (`let Team1 = ..` under `team: Team1 | Team2`), which would capture it
+  (E0346), but only when the item uses that parameter.
+* **Alternatives** are constants: numbers, strings, `true`/`false`, names
+  and paths (`Team::Team1`, `Hero::Ana`, a `const`), and arithmetic on
+  those. A call, an index or a field is E0344.
+* **Several parameters** make every combination:
+  `#[each(team: Team1 | Team2, slot: 0 | 1)]` makes four copies, the
+  first parameter changing slowest (`Team1/0`, `Team1/1`, `Team2/0`,
+  `Team2/1`). Stacked attributes mean the same
+  (`#[each(team: ..)] #[each(slot: ..)]`); a parameter named twice,
+  in one attribute or two, is E0346. One item makes at most 64 copies
+  (E0345), and a parameter needs an alternative (E0341).
+* **Names.** A name is never made up for you, so every copy's name is
+  predictable:
+  * A variable, function or constant writes the placeholder in its
+    name: `score_{team}`, `grid_{a}_{b}`. The placeholder follows `_` (or
+    another placeholder), and is only read from the attribute to the end
+    of its item, so `Zone_{radius}` anywhere else is still a struct
+    literal. Inside an `#[each]` item, though, `Zone_{radius}` is a
+    placeholder: write a space (`Zone_ {radius}`) for a struct literal. A placeholder with no `#[each]` shows as E0343 when the file
+    has a syntax error (put a space before a `{` that starts a struct
+    literal). It
+    stands for the alternative's text: a name's spelling, the last
+    segment of a path (`Team::Team1` gives `Team1`), a whole number, or a
+    string of letters, digits and `_`; anything else (`0.5`) is E0346. A
+    name with no placeholder would be made twice (E0342), as would two
+    copies that came out alike (`1 | 1`), or two `#[each]` items.
+    Other duplicate names are E0303 as usual.
+  * References use the same placeholder: `score_{team}` in an expanded
+    rule is the copy's own counter, and `score_Team1` names one directly.
+  * A rule's title with `{team}` has it replaced (`{{` and `}}` write
+    braces). A title without one gets the alternatives appended:
+    `"Check"` under `#[each(team: Team1 | Team2, slot: 0 | 1)]` is
+    `"Check [Team1, 0]"`, `"Check [Team1, 1]"`, and so on, and an
+    unnamed rule's `file.ovr:12` becomes `file.ovr:12 [Team1]`. A rule
+    title is limited to 128 characters, after the expansion.
+  * A `{name}` that is not a parameter is E0340; one outside an
+    `#[each]` item is E0343.
+* **Where it applies.** `#[each]` expands the item it is on. Nothing
+  else changes: `#[disabled]`, `#[subroutine]` and `#[index]` repeat on
+  every copy (an `#[index(3)]` on a variable that makes two is E0305).
+  Other items (`enum`, `struct`, `impl`, `mod`) do not take it.
+* **Diagnostics** point at the text as written, and a note says which
+  copy: `in the copy made with team = Team1`. When every copy has the
+  same error, it is shown once, for the first copy. Debug information and
+  the Workshop text use the expanded names (`score_Team1`, `Team1 scores`).
+
 ## Statements
 
 A `///` comment before a statement becomes the Workshop comment of its
@@ -247,7 +322,8 @@ counter, and it keeps its last value after the loop.
   rule or `while` condition, or inside a closure, nothing can be stored,
   so the selection is evaluated again for each field read: store the
   result in a `let` where the cost matters.
-* Closures `|e, i|` bind the Current Array Element and Index.
+* Closures `|e, i|` bind the Current Array Element and Index. A function
+  can take a closure too (see [Closure parameters](#closure-parameters)).
 * Enum paths: `Hero::Ana`, `Color::Red`, `WaitBehavior::AbortWhenFalse`.
   Bare variant names work where a literal is expected.
 * Strings: `"text"`, `"a" + b + "c"`, `format!("{} has {kills} kills", p)`.
@@ -289,6 +365,77 @@ innermost loop. `#[subroutine]` functions become Workshop subroutines
 (next section). Their parameters, result and locals live in player
 variables if every caller is a player rule, otherwise in globals.
 `#[subroutine(player)]` or `#[subroutine(global)]` sets that explicitly.
+
+## Closure parameters
+
+An inlined function can take a closure, so a loop or a test is written
+once and the caller says what it asks of each element:
+
+```rust
+fn count_where(arr: [Number], pred: fn(Number) -> Bool) -> Number {
+    arr.filter(pred).len()
+}
+
+let big = count_where(scores, |s| s > limit);
+```
+
+* **The type** is `fn(A, B) -> R`, as in Rust: the parameter types the
+  function will call the closure with, and what it gives. `fn(Player)`
+  gives nothing (call it as a statement). `Any` stands for any type
+  (`fn(Any) -> Bool`), and the closure then sees the type it is called
+  with. A closure type can only be a parameter's type: not a variable,
+  field, array or result (E0532).
+* **The call** passes a closure literal, `|x| expr` (or `|x| { expr }`),
+  or the name of one of the enclosing function's own closure parameters
+  (`fn count(arr, p: fn(Number) -> Bool) -> Number { count_where(arr, p) }`).
+  A named function is not passed; write `|x| f(x)`. A closure that is
+  the wrong shape, or whose body gives another type than the declared
+  result, is E0530. Its body is one expression: a closure with
+  statements is not supported.
+* **Inside the function** the parameter is called, `pred(x)`, or handed
+  to an array method (`arr.filter(pred)`, `.any`, `.map`, ...) or to
+  another function's closure parameter. It is not a value (E0531): it
+  cannot be stored, returned, compared or put in an array.
+* **Nothing is stored at run time.** A function with a closure parameter
+  is always inlined, so it cannot be a `#[subroutine]` or recurse
+  (E0534), and a closure literal anywhere else is E0532. Used as an
+  array method's closure it is the same closure the method takes, with the
+  same limits (at most two parameters, the element of an outer closure
+  is out of reach: E0406).
+* **Evaluation.** `pred(x)` evaluates `x` once, where the call is, and
+  then the closure's body, as often as `pred` is called and only when
+  its call is reached: a closure never called runs nothing, one called
+  twice runs twice. The function's own arguments are evaluated at its
+  call, as for any function. When the closure's body may run
+  statements (it calls a function that has some), the arguments the
+  function reads after calling it are taken before.
+* **Capture.** A closure reads the locals of the code that passes it
+  (and `self`), as they are where it is called. It cannot change them:
+  its body is an expression, and `push`, `remove`, `remove_at` or a
+  `&mut self` method on a captured local is E0533. It may call functions
+  that change globals. A closure given to a `&mut self` method
+  (`c.run(|x| x + c.n)`) may not read anything of the struct it is called
+  on, by name, field path, `self`, or through an inlined function it
+  calls (a call of a `#[subroutine]` in such a closure is refused too,
+  as its reads are not followed; `start_rule(sub, ..)` is accepted, as
+  the rule is queued and reads nothing on the closure's behalf): the
+  method has changed it before the
+  closure runs (E0533). Any field counts, also one the method does not
+  change, and a player variable is judged as a variable, so reading
+  another player's copy of it is refused too (kept conservative). Read
+  the value into a `let` first.
+* **Limits.** A closure's body is lowered again at each call of it, so
+  closures that call closures multiply: one call that expands over 256
+  closure bodies is E0534. A random argument is drawn once, where the
+  closure is called, even if the closure reads it inside an array closure.
+  A braced body is the whole body: `|x| { x } + 1` is E0109 (Rust would
+  read `{ x } + 1`).
+* **Names do not meet.** The function sees none of the closure's names
+  and the closure none of the function's, so a caller's `i` and the
+  function's own `i` are different variables, and a closure parameter
+  may be named like a function local.
+
+`std::array` has `count_where`, `any_where`, `all_where` and `sum_by`.
 
 ## Subroutines
 

@@ -83,6 +83,9 @@ impl<'a> Lowerer<'a> {
             let v = self.user_call_val(fi, None, args, span, stmt)?;
             return Some(self.scalar(v, span));
         }
+        if let Some(r) = self.try_closure_call(callee, args, span, stmt) {
+            return r;
+        }
         if let ExprKind::Name(name) = self.ast.expr(callee).kind
             && self.lookup(name.sym).is_none()
             && let Some(ItemRef::Fn(fi)) = self.item(&name).copied()
@@ -103,6 +106,9 @@ impl<'a> Lowerer<'a> {
 
     /// A call that may produce a struct: of a user function or method.
     pub(crate) fn call_val(&mut self, callee: AstExpr, args: &[Arg], span: Span) -> Option<Val> {
+        if let Some(r) = self.try_closure_call(callee, args, span, false) {
+            return r.map(|(e, t)| Val::S(e, t));
+        }
         match &self.ast.expr(callee).kind {
             ExprKind::Path(segs) => {
                 if let Some(fi) = self.path_fn(segs) {
@@ -353,6 +359,9 @@ impl<'a> Lowerer<'a> {
         }
         // Array mutation methods (statements on a place).
         if stmt && matches!(m.as_str(), "push" | "remove" | "remove_at") {
+            if self.captured_write(recv, args, span) {
+                return Some((self.b.null(), Type::VOID));
+            }
             self.array_mutation(recv, &m, args, span);
             return Some((self.b.null(), Type::VOID));
         }
@@ -1033,6 +1042,13 @@ impl<'a> Lowerer<'a> {
     /// A closure argument of an array value: binds the parameter(s) to
     /// `Current Array Element` / `Current Array Index`.
     fn lambda_arg(&mut self, arg: AstExpr, arr_ty: Type) -> (ExprId, Type) {
+        // A closure parameter of the enclosing function, passed on.
+        if let Some(info) = self.closure_for_array(arg, arr_ty) {
+            let span = self.span_of(arg);
+            return self.lower_closure_for_array(&info, span, |l, params, body| {
+                l.lambda_with(params, body, arr_ty)
+            });
+        }
         let ExprKind::Lambda { params, body } = &self.ast.expr(arg).kind else {
             // A plain expression (may use `current_array_element` directly).
             self.lambda_depth += 1;
@@ -1047,6 +1063,16 @@ impl<'a> Lowerer<'a> {
                 self.span_of(arg),
             );
         }
+        self.lambda_with(params, *body, arr_ty)
+    }
+
+    /// An array closure with the given parameters and body.
+    pub(crate) fn lambda_with(
+        &mut self,
+        params: &[overrust_syntax::ast::Ident],
+        body: AstExpr,
+        arr_ty: Type,
+    ) -> (ExprId, Type) {
         self.lambda_depth += 1;
         self.push_scope();
         let depth = self.lambda_depth;
@@ -1075,7 +1101,7 @@ impl<'a> Lowerer<'a> {
             );
         }
         let saved = std::mem::replace(&mut self.in_condition, true);
-        let r = self.expr(*body, None);
+        let r = self.expr(body, None);
         self.in_condition = saved;
         // Closure scopes hold no locals; drop without touching live ranges.
         self.drop_scope();
@@ -1231,6 +1257,16 @@ impl<'a> Lowerer<'a> {
         }
         if self.inline_stack.contains(&fi) {
             let n = self.name(f.name.sym).to_string();
+            if self.has_closure_param(fi) {
+                self.err(
+                    "E0534",
+                    format!("recursive call to `{n}`, which takes a closure"),
+                    span,
+                )
+                .with_note("a function with a closure parameter is always inlined, and an inlined function cannot call itself")
+                .with_help("use a loop, or take no closure");
+                return None;
+            }
             self.err("E0459", format!("recursive call to `{n}`"), span)
                 .with_note("functions are inlined; recursion is not supported")
                 .with_help("make it a `#[subroutine]` (see E0464 for what recursion allows), or use a loop");
@@ -1242,7 +1278,27 @@ impl<'a> Lowerer<'a> {
             Some(Recv::Place(e)) => {
                 let named = target_root(self.ast, e);
                 match if named { self.place_leaves(e) } else { None } {
-                    Some(p) => recv_places = Some(p),
+                    Some(p) => {
+                        if self.closure_body > 0
+                            && p.1
+                                .iter()
+                                .any(|pl| matches!(pl.base, super::stmt::PlaceBase::Local(_)))
+                        {
+                            self.mark_read(e);
+                            for a in args {
+                                self.mark_read(a.value);
+                            }
+                            self.err(
+                                "E0533",
+                                "a closure cannot change a variable it captures",
+                                self.span_of(e),
+                            )
+                            .with_note("a closure reads the locals of the code that passes it, and this method takes `&mut self`")
+                            .with_help("do the change in the function that takes the closure, or keep the value in a `global`");
+                            return None;
+                        }
+                        recv_places = Some(p)
+                    }
                     None => {
                         self.err(
                             "E0337",
@@ -1264,7 +1320,18 @@ impl<'a> Lowerer<'a> {
             (Some(_), _) => Some(Val::S(self.b.null(), Type::ERROR)),
             (None, v) => v,
         };
-        let mut vals = self.call_args(fi, recv_val, args);
+        let recv_bases: Vec<super::stmt::PlaceBase> = recv_places
+            .as_ref()
+            .map_or_else(Vec::new, |(_, p)| p.iter().map(|pl| pl.base).collect());
+        let (mut vals, closure_args) = self.call_args(fi, recv_val, args);
+        if !recv_bases.is_empty() {
+            let guard = self.receiver_vars(&recv_bases);
+            for &ci in closure_args.iter().flatten() {
+                self.closures[ci as usize]
+                    .guard
+                    .extend(guard.iter().copied());
+            }
+        }
         let expr_fn = f.body.stmts.len() == 1
             && (matches!(
                 f.body.stmts[0].kind,
@@ -1287,14 +1354,43 @@ impl<'a> Lowerer<'a> {
         // (they run first), and not when the argument reads a closure's
         // element and the body has a closure of its own (the element would
         // be that closure's).
-        let body_emits = expr_fn && self.fn_emits(fi);
+        let body_emits = expr_fn && self.fn_emits_with(fi, &closure_args);
         let body_closure = expr_fn && self.lambda_depth > 0 && self.fn_has_closure(fi);
         // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
-        let saved_scopes = self.take_scopes();
+        // The caller's scopes are kept where a closure passed to this call
+        // can find them.
+        let caller_scopes = self.take_scopes();
+        self.closure_scopes.push(caller_scopes);
+        // The budget is per call that takes a closure and is not inside
+        // another such call: its closures' bodies, and what they inline,
+        // count together; a plain helper's several calls count apart.
+        let takes_closure = self.has_closure_param(fi);
+        if takes_closure {
+            if self.closure_active == 0 {
+                self.closure_expansions = 0;
+            }
+            self.closure_active += 1;
+        }
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
+        let saved_closure_body = std::mem::replace(&mut self.closure_body, 0);
         let saved_impl = std::mem::replace(&mut self.cur_impl, self.fns[fi].of_struct);
         self.push_scope();
         for (i, p) in f.params.iter().enumerate() {
+            if let Some(t) = p.ty.as_ref()
+                && super::closure::is_fn_type(t)
+            {
+                let ci = match closure_args[i] {
+                    Some(ci) => ci,
+                    None => {
+                        let pn = self.name(p.name.sym).to_string();
+                        let n = self.name(f.name.sym).to_string();
+                        self.err("E0450", format!("missing argument `{pn}` for `{n}`"), span);
+                        self.closure_missing(t)
+                    }
+                };
+                self.bind_at(p.name, Binding::Closure(ci), true);
+                continue;
+            }
             let declared = match p.receiver {
                 Some(_) => self.cur_impl.map(|s| Type::of(Base::Struct(s))),
                 None => p.ty.as_ref().map(|t| self.resolve_type(t)),
@@ -1391,6 +1487,7 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.inline_stack.push(fi);
+        let saved_item = self.cur_item.replace(self.fns[fi].item);
         let saved_live = std::mem::replace(&mut self.live_base, self.live_args);
         // The body's statements are inlined into the current statement.
         let saved_frame = std::mem::replace(&mut self.frame, self.cur_src);
@@ -1462,12 +1559,21 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.inline_stack.pop();
+        self.cur_item = saved_item;
         self.live_base = saved_live;
         self.frame = saved_frame;
         // Close the callee scope (ends parameter live ranges).
         self.pop_scope();
-        self.put_scopes(saved_scopes);
+        let caller_scopes = self
+            .closure_scopes
+            .pop()
+            .expect("pushed with the callee's scope");
+        self.put_scopes(caller_scopes);
         self.loop_depth = saved_loop;
+        self.closure_body = saved_closure_body;
+        if takes_closure {
+            self.closure_active -= 1;
+        }
         self.cur_impl = saved_impl;
         Some(result)
     }
@@ -1557,7 +1663,7 @@ impl<'a> Lowerer<'a> {
 
     /// Whether a leaf reads the element or index of the closure being
     /// lowered.
-    fn leaf_reads_closure(&self, l: &Leaf) -> bool {
+    pub(crate) fn leaf_reads_closure(&self, l: &Leaf) -> bool {
         match l {
             Leaf::V(e, _) => self.reads_closure_element(*e),
             Leaf::P(p) => {

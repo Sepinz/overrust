@@ -195,6 +195,7 @@ impl<'a> Lowerer<'a> {
             TypeKind::Array(inner) => self.names_struct(inner),
             // An option of a struct is refused (E0490).
             TypeKind::Option(_) => false,
+            TypeKind::Fn { .. } => false,
         }
     }
 
@@ -349,6 +350,7 @@ impl<'a> Lowerer<'a> {
                         self.err("E0115", "`self` must be the first parameter", p.name.span);
                     }
                 }
+                self.check_closure_decl(f, sub.is_some());
                 self.fns.push(FnInfo {
                     item: i,
                     inner: Some(j),
@@ -548,6 +550,7 @@ impl<'a> Lowerer<'a> {
                 let o = crate::types::Opt::of(self.quiet_type(inner, self_ty)?)?;
                 Some(Type::of(Base::Option(o)))
             }
+            TypeKind::Fn { .. } => None,
             TypeKind::Named(id) => {
                 let n = self.name(id.sym);
                 if let Some(t) = builtin_type(n) {
@@ -1920,6 +1923,9 @@ impl<'a> Lowerer<'a> {
                         format!("`.{m}()` takes exactly one argument"),
                         span,
                     );
+                    return None;
+                }
+                if self.captured_write(recv, args, span) {
                     return None;
                 }
                 let (_, places) = self.place_leaves(recv)?;

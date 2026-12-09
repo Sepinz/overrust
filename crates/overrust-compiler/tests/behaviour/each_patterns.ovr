@@ -1,0 +1,74 @@
+//! `#[each]` copies an `if let` with an enum pattern (statement and value),
+//! a payload-enum value and a call with a closure parameter (the merge of
+//! Phase II B3 part 2 and B4 into B5), run in the simulator in every
+//! optimisation mode (tests/simulate.rs). Each check is what Rust computes.
+
+enum State { Idle, Cooling(Number), Chasing { n: Number } }
+
+global checks: Number = 0;
+global failures: Number = 0;
+global st_Team1: State = State::Idle;
+global st_Team2: State = State::Idle;
+global out_Team1: Number = 0;
+global out_Team2: Number = 0;
+
+global m_Team1: Number = 0;
+global m_Team2: Number = 0;
+global f_Team1: Number = 0;
+global f_Team2: Number = 0;
+
+const EXPECTED: Number = 6;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn twice(x: Number, f: fn(Number) -> Number) -> Number { f(f(x)) }
+
+#[each(team: Team1 | Team2)]
+rule "go {team}" {
+    st_{team} = State::Chasing { n: 3 };
+    if let State::Chasing { n } = st_{team} {
+        out_{team} = twice(n, |v| v + 1);
+    }
+    let w = if let State::Chasing { n } = st_{team} { n } else { 0 };
+    out_{team} += w * 100;
+}
+
+struct Pair { a: Number, b: Number }
+
+#[each(team: Team1 | Team2)]
+fn apply_{team}(x: Number, f: fn(Number) -> Number) -> Number { f(x) + 1 }
+
+#[each(team: Team1 | Team2)]
+rule "match {team}" {
+    st_{team} = State::Cooling(4);
+    match st_{team} {
+        State::Chasing { n } => { m_{team} = n; }
+        State::Cooling(t) => {
+            let p = Pair { a: t, b: 10 };
+            m_{team} = p.a * p.b;
+        }
+        _ => {}
+    }
+    f_{team} = apply_{team}(m_{team}, |v| v * 2);
+}
+
+rule "report" {
+    wait(1);
+    check(out_Team1 == 305, "Team1 copy");
+    check(out_Team2 == 305, "Team2 copy");
+    check(m_Team1 == 40, "Team1 match on a payload");
+    check(m_Team2 == 40, "Team2 match on a payload");
+    check(f_Team1 == 81, "Team1 copied fn with a closure parameter");
+    check(f_Team2 == 81, "Team2 copied fn with a closure parameter");
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

@@ -208,8 +208,26 @@ spilled frames (the format is proposed before it is built).
 4. **Closure parameters on `fn`**, inline only: a function can take
    `|p| ...` and the call substitutes it, so std and users can write
    `count_where`, `max_by` and friends. Runtime closures stay refused.
+
+   _Status (2026-12-08):_ done on `p2/closure-params`, qualification
+   pending ([phase2-B4.md](../qualification/phase2-B4.md)):
+   `pred: fn(Number) -> Bool` parameters, closure literals or
+   forwarded closure parameters as arguments, `pred(x)` and
+   `arr.filter(pred)` inside, `std::array` (`count_where`, `any_where`,
+   `all_where`, `sum_by`), errors E0530 to E0534. Captured locals are
+   read only. Left: a named `fn` passed as a closure, closures with
+   statements, closures over struct values that return a struct, and
+   generic closure types (package F).
 5. **Compile-time expansion**: `#[each(team: Team1 | Team2)]` on rules
    and items, so paired rules and counters are written once.
+
+   _Status (2026-12-08):_ implemented
+   ([phase2-B5.md](../qualification/phase2-B5.md)): on a `rule`, a
+   variable, a `fn` or a `const`; one or several parameters (the
+   product, up to 64 copies), alternatives that are constants, names or
+   paths; `{param}` in identifiers and rule titles; E0340 to E0346;
+   diagnostics point at the source and name the copy. Left: `#[each]` on
+   methods, structs and enums, and `{param}` in strings inside bodies.
 6. **Constant tables**: a `const` array used more than once lives in one
    global, set at start, when that costs fewer elements.
 

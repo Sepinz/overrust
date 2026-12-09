@@ -302,6 +302,23 @@ impl<'a> Printer<'a> {
                 let args = self.args(&a.args);
                 v.push(args);
             }
+            if !a.each.is_empty() {
+                v.push(text("("));
+                for (k, p) in a.each.iter().enumerate() {
+                    v.push(text(format!(
+                        "{}{}: ",
+                        if k > 0 { ", " } else { "" },
+                        self.name(p.name)
+                    )));
+                    for (j, alt) in p.alts.iter().enumerate() {
+                        if j > 0 {
+                            v.push(text(" | "));
+                        }
+                        v.push(self.expr(*alt));
+                    }
+                }
+                v.push(text(")"));
+            }
             v.push(text("]"));
             v.push(if inline { text(" ") } else { Doc::Hard });
         }
@@ -506,6 +523,7 @@ impl<'a> Printer<'a> {
     fn ty(&self, t: &Type) -> String {
         // Keep the source spelling (`[T]` or `Array<T>`).
         if self.trivia()
+            && !matches!(t.kind, TypeKind::Fn { .. })
             && let Some(src) = self.src
         {
             return src.slice(t.span).split_whitespace().collect();
@@ -514,6 +532,13 @@ impl<'a> Printer<'a> {
             TypeKind::Named(id) => self.name(*id).to_string(),
             TypeKind::Array(inner) => format!("[{}]", self.ty(inner)),
             TypeKind::Option(inner) => format!("Option<{}>", self.ty(inner)),
+            TypeKind::Fn { params, ret } => {
+                let ps: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                match ret {
+                    Some(r) => format!("fn({}) -> {}", ps.join(", "), self.ty(r)),
+                    None => format!("fn({})", ps.join(", ")),
+                }
+            }
         }
     }
 
@@ -1333,7 +1358,10 @@ fn string_spans(t: &str) -> Vec<(usize, usize)> {
 /// with only short attributes (`#[index(3)]`).
 fn inline_attrs(it: &Item) -> bool {
     matches!(it.kind, ItemKind::Global(_) | ItemKind::Player(_))
-        && it.attrs.iter().all(|a| a.args.len() <= 1)
+        && it
+            .attrs
+            .iter()
+            .all(|a| a.args.len() <= 1 && a.each.is_empty())
 }
 
 #[cfg(test)]

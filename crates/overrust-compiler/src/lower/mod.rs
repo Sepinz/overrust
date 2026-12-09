@@ -9,6 +9,7 @@
 
 mod bare;
 pub(crate) mod call;
+mod closure;
 mod cont;
 mod effects;
 mod exhaust;
@@ -164,6 +165,9 @@ pub enum Binding {
     /// A struct value: an entry of [`Lowerer::agg_binds`], one binding
     /// per leaf field.
     Agg(u32),
+    /// A closure parameter of an inlined function: an entry of
+    /// [`Lowerer::closures`] (see `closure.rs`).
+    Closure(u32),
 }
 
 /// Short names for rule events (`rule "x" on died`), and the catalog
@@ -315,7 +319,25 @@ pub struct Lowerer<'a> {
     /// The item being lowered where statements have no source origin of
     /// their own (a variable's initial value): where errors about them go.
     item_at: Option<Span>,
+    /// The item being lowered, to say which `#[each]` copy a diagnostic is
+    /// about.
+    cur_item: Option<usize>,
+    /// The item that declared each name, for E0303.
+    decl_item: FxHashMap<(u16, Sym), usize>,
     lambda_depth: u32,
+    /// Closure parameters bound so far (B4).
+    pub(crate) closures: Vec<closure::ClosureInfo>,
+    /// The scopes of every inlined call being lowered, oldest first: where
+    /// a closure literal passed to that call was written.
+    pub(crate) closure_scopes: Vec<SavedScopes>,
+    /// Above 0 while a closure passed to an inlined function is lowered
+    /// where it is called.
+    pub(crate) closure_body: u32,
+    /// Closure bodies lowered since the outermost inlined call began (see
+    /// [`closure::MAX_EXPANSIONS`]).
+    pub(crate) closure_expansions: u32,
+    /// Calls of functions that take a closure being lowered.
+    pub(crate) closure_active: u32,
     /// Inside an inlined function that returns early: the local holding
     /// the result, if any. `return` stores into it and breaks out of the
     /// run-once loop the body is wrapped in.
@@ -603,7 +625,14 @@ fn lower_impl(
         live_args: 0,
         live_base: 0,
         item_at: None,
+        cur_item: None,
+        decl_item: FxHashMap::default(),
         lambda_depth: 0,
+        closures: Vec::new(),
+        closure_scopes: Vec::new(),
+        closure_body: 0,
+        closure_expansions: 0,
+        closure_active: 0,
         fn_exit: None,
         extensions_on: ast
             .items
@@ -696,7 +725,7 @@ impl<'a> Lowerer<'a> {
         span: Span,
     ) -> &mut Diagnostic {
         self.diags.push(Diagnostic::error(code, msg, span));
-        self.diags.list.last_mut().unwrap()
+        self.copy_note()
     }
 
     pub fn warn(
@@ -706,7 +735,19 @@ impl<'a> Lowerer<'a> {
         span: Span,
     ) -> &mut Diagnostic {
         self.diags.push(Diagnostic::warning(code, msg, span));
-        self.diags.list.last_mut().unwrap()
+        self.copy_note()
+    }
+
+    /// The diagnostic just pushed, noting the alternatives of the
+    /// `#[each]` copy it is about.
+    fn copy_note(&mut self) -> &mut Diagnostic {
+        let note = self
+            .cur_item
+            .and_then(|i| self.ast.expanded.get(&i))
+            .map(|e| format!("in the copy made with {}", e.label));
+        let d = self.diags.list.last_mut().unwrap();
+        d.notes.extend(note);
+        d
     }
 
     /// The item declaring function `fi` (for a method, its own item in
@@ -745,6 +786,16 @@ impl<'a> Lowerer<'a> {
         match &t.kind {
             TypeKind::Array(inner) => self.resolve_array(inner),
             TypeKind::Option(inner) => self.resolve_option(inner),
+            TypeKind::Fn { .. } => {
+                self.err(
+                    "E0532",
+                    "a closure type can only be the type of a parameter of an inlined function",
+                    t.span,
+                )
+                .with_note("closures are substituted where the function is called; none is stored at run time")
+                .with_help("pass the closure straight to a function: `count_where(arr, |x| x > 3)`");
+                Type::ERROR
+            }
             TypeKind::Named(id) => {
                 let n = self.name(id.sym).to_string();
                 if let Some(t) = builtin_type(&n) {
@@ -1185,7 +1236,7 @@ impl<'a> Lowerer<'a> {
     }
 
     fn note_visible(&mut self, name: Sym, binding: Binding, decl: Option<Span>) {
-        if !self.debug_info || matches!(binding, Binding::Lambda { .. }) {
+        if !self.debug_info || matches!(binding, Binding::Lambda { .. } | Binding::Closure(_)) {
             return;
         }
         self.vis.push(VisNode {
@@ -1349,6 +1400,7 @@ impl<'a> Lowerer<'a> {
             Binding::Value(_, t) => t,
             Binding::Lambda { ty, .. } => ty,
             Binding::Agg(a) => self.agg_binds[a as usize].ty,
+            Binding::Closure(_) => Type::ANY,
         }
     }
 
@@ -1562,8 +1614,17 @@ impl<'a> Lowerer<'a> {
         let key = (self.ast.packages.of(id.span), id.sym);
         if self.items.contains_key(&key) {
             let n = self.name(id.sym).to_string();
-            self.err("E0303", format!("`{n}` is defined more than once"), id.span);
+            let first = self
+                .decl_item
+                .get(&key)
+                .and_then(|i| self.ast.expanded.get(i))
+                .map(|e| format!("`{n}` is also made by the copy with {}", e.label));
+            let d = self.err("E0303", format!("`{n}` is defined more than once"), id.span);
+            d.notes.extend(first);
             return;
+        }
+        if let Some(i) = self.cur_item {
+            self.decl_item.insert(key, i);
         }
         self.items.insert(key, r);
     }
@@ -1769,11 +1830,13 @@ impl<'a> Lowerer<'a> {
             }
         }
         let (mut next_g, mut next_p) = (0usize, 0usize);
+        self.cur_item = None;
         for (i, global, pin) in pending_vars {
             let item = &ast.items[i];
             let (ItemKind::Global(d) | ItemKind::Player(d)) = &item.kind else {
                 continue;
             };
+            self.cur_item = Some(i);
             self.check_ident_name(d.name, "variable");
             let idx = match pin {
                 Some(p) => p,
@@ -1820,7 +1883,9 @@ impl<'a> Lowerer<'a> {
             }
         }
 
+        self.cur_item = None;
         for (i, item) in ast.items.iter().enumerate() {
+            self.cur_item = Some(i);
             match &item.kind {
                 ItemKind::Const { name, .. } => {
                     self.consts.push((i, ConstState::Pending));
@@ -1882,6 +1947,7 @@ impl<'a> Lowerer<'a> {
                     } else {
                         None
                     };
+                    self.check_closure_decl(f, sub.is_some());
                     self.fns.push(FnInfo {
                         item: i,
                         inner: None,
@@ -1895,6 +1961,7 @@ impl<'a> Lowerer<'a> {
                 _ => {}
             }
         }
+        self.cur_item = None;
         self.layout_structs();
         self.collect_impls();
         self.collect_struct_vars(&struct_vars, &mut used_g, &mut used_p, next_g, next_p);
@@ -2354,6 +2421,7 @@ impl<'a> Lowerer<'a> {
             let ItemKind::Rule(r) = &item.kind else {
                 continue;
             };
+            self.cur_item = Some(i);
             let Some(header) = self.rule_header(r, item.span) else {
                 continue;
             };
@@ -2373,7 +2441,10 @@ impl<'a> Lowerer<'a> {
                     }
                     n.clone()
                 }
-                None => self.default_rule_name(item.span, i),
+                None => {
+                    let suffix = ast.expanded.get(&i).map_or("", |e| e.suffix.as_str());
+                    format!("{}{suffix}", self.default_rule_name(item.span, i))
+                }
             };
             // A dependency's rules say whose they are in the game.
             let name = match self.ast.packages.of(item.span) {
@@ -2409,6 +2480,7 @@ impl<'a> Lowerer<'a> {
                 origin: Some(item.span),
             });
         }
+        self.cur_item = None;
     }
 
     fn default_rule_name(&self, span: Span, _i: usize) -> String {
@@ -2500,7 +2572,8 @@ impl<'a> Lowerer<'a> {
             };
             self.begin_body(ctx);
             let mut any = false;
-            for item in &ast.items {
+            for (at, item) in ast.items.iter().enumerate() {
+                self.cur_item = Some(at);
                 let d = match (&item.kind, global) {
                     (ItemKind::Global(d), true) | (ItemKind::Player(d), false) => d,
                     _ => continue,
@@ -2557,6 +2630,7 @@ impl<'a> Lowerer<'a> {
                 self.emit(s);
             }
             self.item_at = None;
+            self.cur_item = None;
             let actions = self.end_body();
             if any {
                 let all = "All";

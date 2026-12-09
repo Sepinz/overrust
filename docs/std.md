@@ -24,6 +24,7 @@ sources by `bench/std_doc.py`.
 
 | Module | What it is for |
 |---|---|
+| [`std::array`](#stdmod-array) | Questions about an array that take a closure: how many elements pass a test, whether any or all do, and a sum of a key. Each function is inlined and the closure is substituted where the function calls it, so nothing is stored at run time, and a closure may read the caller's variables. The array may hold numbers, players, vectors or any other single value (not structs). |
 | [`std::hud`](#stdmod-hud) | HUDs that keep themselves up to date. Each is created once, and the game re-evaluates it when what it shows changes, so no rule has to update it. Create them in a rule that runs once (`rule "HUD" { ... }`). |
 | [`std::math`](#stdmod-math) | Arithmetic the Workshop has no single value for. Every function is inlined, and folds to a number when its arguments are constants. |
 | [`std::players`](#stdmod-players) | Questions about players a mode asks often. Each is one Workshop value, inlined where it is asked. |
@@ -31,6 +32,21 @@ sources by `bench/std_doc.py`.
 | [`std::timer`](#stdmod-timer) | Timers that cost nothing while they run. |
 | [`std::vec`](#stdmod-vec) | Vectors on the map: flat distances, directions on the ground, simple shapes. All inlined. |
 | [`std::zone`](#stdmod-zone) | Areas on the map: circles and boxes, and who is inside them. |
+
+<a id="stdmod-array"></a>
+## `std::array`
+
+Questions about an array that take a closure: how many elements pass a
+test, whether any or all do, and a sum of a key. Each function is
+inlined and the closure is substituted where the function calls it, so
+nothing is stored at run time, and a closure may read the caller's
+variables. The array may hold numbers, players, vectors or any other
+single value (not structs).
+
+* `fn count_where(arr, pred: fn(Any) -> Bool) -> Number`: How many elements of `arr` satisfy `pred`.
+* `fn any_where(arr, pred: fn(Any) -> Bool) -> Bool`: Whether `pred` holds for at least one element of `arr`.
+* `fn all_where(arr, pred: fn(Any) -> Bool) -> Bool`: Whether `pred` holds for every element of `arr` (true for an empty array).
+* `fn sum_by(arr, key: fn(Any) -> Number) -> Number`: The sum of `key` over the elements of `arr` (0 for an empty array).
 
 <a id="stdmod-hud"></a>
 ## `std::hud`
@@ -134,7 +150,7 @@ not free. Read it after something else that rules a player out first.
 * `Countdown::fn start(&mut self, seconds: Number)`: Starts it again: it ends `seconds` from now.
 * `Countdown::fn stop(&mut self)`: Ends it now.
 * `Countdown::fn remaining(&self) -> Number`: Seconds until it ends; 0 once it has.
-* `Countdown::fn seconds_left(&self) -> Number`: Whole seconds until it ends, rounded up, for showing: 3, 2, 1, 0.
+* `Countdown::fn seconds_left(&self) -> Number`: Whole seconds until it ends, rounded up, for showing: 3, 2, 1, 0. A thousandth of a second (under a tick) is dropped first: the clock is a float, so a countdown started for 1 second can read a hair over 1, which would round up to 2.
 * `Countdown::fn is_running(&self) -> Bool`: Whether it is still running.
 * `Countdown::fn is_done(&self) -> Bool`: Whether it has ended.
 * `Countdown::fn extend(&mut self, seconds: Number)`: Adds `seconds` to a running countdown (subtracts, if negative).
