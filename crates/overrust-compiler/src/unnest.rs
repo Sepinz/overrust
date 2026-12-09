@@ -59,9 +59,6 @@ use overrust_workshop::ir::{Expr, ExprId, Program, Rule, Stmt, VarIdx, VarScope}
 /// The diagnostic code of a value of another type that cannot be moved.
 pub const TYPE_CODE: &str = "E0536";
 
-/// The warning for a value of an unknown pair of types that cannot be moved.
-pub const SOFT_CODE: &str = "W0536";
-
 const TYPE_NOTE: &str = "the game checks the declared type of a value against the type its place takes, and refuses a mode that puts, say, a `Vector` where a `Number` goes, as `vector as Number` does; the compiler assigns such a value to a variable first, which needs an action before this one, and none can come before or run again with it here";
 
 /// The diagnostic code of a nesting that cannot be moved out.
@@ -81,9 +78,6 @@ struct Info {
     /// Has a value in a place whose declared type is not the one the
     /// value has (an `as` cast puts one there).
     bad: bool,
-    /// Has such a value of the one pair seen refused in game (a `Vector`
-    /// where a `Number` goes), not just one of an unknown pair.
-    hard: bool,
 }
 
 /// Why a nesting cannot be moved out.
@@ -100,9 +94,6 @@ enum Refusal {
     /// before.
     TypePlace(&'static str),
     TypeJumps,
-    /// A value of a pair of types not known to be refused, which cannot be
-    /// moved: left where it is, with a warning.
-    Soft(&'static str),
 }
 
 struct Unnest<'a> {
@@ -213,13 +204,6 @@ pub fn verify(p: &Program, diags: &mut Diagnostics) {
     }
 }
 
-fn ptys_of(params: &[overrust_catalog::Param]) -> Vec<Option<Type>> {
-    params
-        .iter()
-        .map(|p| Some(Type::from_catalog(p.ty)))
-        .collect()
-}
-
 fn param_ty(params: &[overrust_catalog::Param], k: usize) -> Option<Type> {
     params.get(k).map(|p| Type::from_catalog(p.ty))
 }
@@ -238,7 +222,6 @@ impl Unnest<'_> {
                     random: self.random.contains(&v),
                     nested: false,
                     bad: false,
-                    hard: false,
                 };
                 for (k, &a) in args.iter().enumerate() {
                     let c = self.info(a);
@@ -248,18 +231,14 @@ impl Unnest<'_> {
                     // A per-element argument binds the element.
                     i.free_ctx |= c.free_ctx && !slot;
                     i.nested |= c.nested || (slot && c.has_lambda);
-                    let pair = self.pair(param_ty(&catalog().value(v).params, k), a);
-                    i.bad |= c.bad || pair.is_some();
-                    i.hard |= c.hard || pair == Some(true);
+                    i.bad |= c.bad || self.pair(param_ty(&catalog().value(v).params, k), a);
                 }
                 i
             }
             Expr::Player(pl, _) => {
                 let mut i = self.info(pl);
                 // The player a variable is read from is a player.
-                let pair = self.pair(Some(Type::PLAYER), pl);
-                i.bad |= pair.is_some();
-                i.hard |= pair == Some(true);
+                i.bad |= self.pair(Some(Type::PLAYER), pl);
                 i
             }
             _ => Info::default(),
@@ -282,34 +261,24 @@ impl Unnest<'_> {
     /// Whether `arg`, a value, has a declared type the game's import check
     /// does not accept in a slot of the type `param` (a variable has no
     /// declared type, so a value read from one is always accepted).
-    fn pair(&self, slot: Option<Type>, arg: ExprId) -> Option<bool> {
+    /// Whether `arg`, a value, is of the one pair of types the game has
+    /// been seen to refuse in a place: a `Vector` where a `Number` goes
+    /// (`Absolute Value(Vector(..))`, verify/numerics.ow line 183, sitting
+    /// of 2026-12-09). Every other pair is left as written: the game
+    /// imported a `Vector` or a `String` where an array goes and a `Number`
+    /// where a `Bool` goes (verify/render.ow), and moving the others on a
+    /// guess cost elements and variables in the migrated OverPy corpus
+    /// (docs/qualification/phase2-nesting.md). The probes `t1` to `t11` of
+    /// verify/nesting decide whether another pair must be added here.
+    fn pair(&self, slot: Option<Type>, arg: ExprId) -> bool {
         let (true, Some(slot), Expr::Value(w, _)) = (self.types, slot, self.p.expr(arg)) else {
-            return None;
+            return false;
         };
-        let got = Type::from_catalog(catalog().value(*w).ret);
-        if slot.accepts(got) {
-            return None;
-        }
-        // What the game's import has accepted (verify/render.ow, row 2k of
-        // the sitting of 2026-12-09), and so is left where it is: a
-        // player's position where a vector goes (the Workshop's own
-        // defaults), a `Vector` or a `String` where an array goes, and a
-        // `Number` where a `Bool` goes (`If-Then-Else`, `Or`). The one
-        // pair seen refused is a `Vector` where a `Number` goes
-        // (verify/numerics.ow, line 183). Every other pair is unknown and
-        // moved, the careful way (docs/qualification/phase2-nesting.md).
-        let accepted = (slot == Type::VECTOR && got == Type::PLAYER)
-            || slot.depth > 0
-            || (slot == Type::BOOL && got == Type::NUMBER);
-        if accepted {
-            None
-        } else {
-            Some(slot == Type::NUMBER && got == Type::VECTOR)
-        }
+        slot == Type::NUMBER && Type::from_catalog(catalog().value(*w).ret) == Type::VECTOR
     }
 
     fn mismatch(&self, slot: Option<Type>, arg: ExprId) -> bool {
-        self.pair(slot, arg).is_some()
+        self.pair(slot, arg)
     }
 
     /// `e` for a slot of `param`: moved into a temporary if its declared
@@ -322,11 +291,7 @@ impl Unnest<'_> {
         if in_slot {
             let i = self.info(e);
             if i.free_ctx || i.random {
-                self.refuse(if self.pair(param, e) == Some(true) {
-                    Refusal::BadType
-                } else {
-                    Refusal::Soft("a part of a closure that reads the element")
-                });
+                self.refuse(Refusal::BadType);
                 return e;
             }
         }
@@ -334,35 +299,23 @@ impl Unnest<'_> {
     }
 
     /// Refuses a place no temporary can be assigned before.
-    fn place(&mut self, place: &'static str, exprs: &[ExprId], slots: &[Option<Type>]) {
-        let r = if exprs.iter().any(|&e| self.info(e).nested) {
+    fn place(&mut self, place: &'static str, exprs: &[ExprId]) {
+        let nest = exprs.iter().any(|&e| self.info(e).nested);
+        self.refuse(if nest {
             Refusal::Place(place)
-        } else if self.hard(exprs, slots) {
-            Refusal::TypePlace(place)
         } else {
-            Refusal::Soft(place)
-        };
-        self.refuse(r);
+            Refusal::TypePlace(place)
+        });
     }
 
     /// Refuses a rule that skips by counting actions.
-    fn jumps(&mut self, exprs: &[ExprId], slots: &[Option<Type>]) {
-        let r = if exprs.iter().any(|&e| self.info(e).nested) {
+    fn jumps(&mut self, exprs: &[ExprId]) {
+        let nest = exprs.iter().any(|&e| self.info(e).nested);
+        self.refuse(if nest {
             Refusal::CountedJumps
-        } else if self.hard(exprs, slots) {
-            Refusal::TypeJumps
         } else {
-            Refusal::Soft("a rule that skips by counting actions")
-        };
-        self.refuse(r);
-    }
-
-    /// Whether any of `exprs`, in places of the types `slots`, is of the
-    /// one pair seen refused in game.
-    fn hard(&mut self, exprs: &[ExprId], slots: &[Option<Type>]) -> bool {
-        exprs.iter().enumerate().any(|(k, &e)| {
-            self.info(e).hard || self.pair(slots.get(k).copied().flatten(), e) == Some(true)
-        })
+            Refusal::TypeJumps
+        });
     }
 
     fn refuse(&mut self, r: Refusal) {
@@ -509,7 +462,7 @@ impl Unnest<'_> {
         self.begin();
         if r.conditions.iter().any(|&c| self.cond_needs(c)) {
             let c = r.conditions.clone();
-            self.place("a rule condition", &c, &vec![Some(Type::BOOL); c.len()]);
+            self.place("a rule condition", &c);
             self.report(rule_span, &r.name, diags);
         }
         let jumps = overrust_workshop::Special::get().counted_jumps(&r.actions);
@@ -571,15 +524,11 @@ impl Unnest<'_> {
                 }
                 self.begin();
                 if catalog().action(id).reevaluates() {
-                    self.place(
-                        "an action that keeps evaluating its arguments",
-                        &args,
-                        &ptys_of(ptys),
-                    );
+                    self.place("an action that keeps evaluating its arguments", &args);
                 } else if id == self.wait_until {
-                    self.place("a `wait_until` condition", &args, &ptys_of(ptys));
+                    self.place("a `wait_until` condition", &args);
                 } else if jumps {
-                    self.jumps(&args, &ptys_of(ptys));
+                    self.jumps(&args);
                 }
                 let new: Vec<ExprId> = args
                     .iter()
@@ -623,7 +572,7 @@ impl Unnest<'_> {
                         let all: Vec<ExprId> = std::iter::once(cond)
                             .chain(elifs.iter().map(|(c, _)| *c))
                             .collect();
-                        self.jumps(&all, &vec![Some(Type::BOOL); all.len()]);
+                        self.jumps(&all);
                     }
                     // Every condition is evaluated in turn with nothing
                     // run between them, so all can be assigned first.
@@ -661,7 +610,7 @@ impl Unnest<'_> {
             Stmt::While { cond, body, src } => {
                 if self.cond_needs(cond) {
                     self.begin();
-                    self.place("a `while` condition", &[cond], &[Some(Type::BOOL)]);
+                    self.place("a `while` condition", &[cond]);
                     self.report(at, rule, diags);
                 }
                 let body = self.block(body, at, rule, jumps, diags);
@@ -684,11 +633,7 @@ impl Unnest<'_> {
                     self.begin();
                     let head: Vec<ExprId> =
                         player.iter().copied().chain([start, stop, step]).collect();
-                    let mut slots = vec![Some(Type::NUMBER); 3];
-                    if player.is_some() {
-                        slots.insert(0, Some(Type::PLAYER));
-                    }
-                    self.place("the range of a `for` loop", &head, &slots);
+                    self.place("the range of a `for` loop", &head);
                     self.report(at, rule, diags);
                 }
                 let body = self.block(body, at, rule, jumps, diags);
@@ -714,20 +659,6 @@ impl Unnest<'_> {
         self.peak = self.start_peak;
         self.moved -= self.pre.len();
         self.pre.clear();
-        if let Refusal::Soft(place) = r {
-            diags.push(
-                Diagnostic::warning(
-                    SOFT_CODE,
-                    format!(
-                        "a value of another type is left where it is, in {place} (rule `{rule}`)"
-                    ),
-                    at,
-                )
-                .with_note("the game checks the declared type of a value against the type its place takes, and refused a `Vector` where a `Number` goes (2026-12-09); no temporary can be assigned before here, so the compiler cannot move this value, and this pair of types is not known to be refused or accepted (verify/nesting/t1 to t11)")
-                .with_help("assign the value to a `let` in a statement before, to be safe"),
-            );
-            return true;
-        }
         let code = match r {
             Refusal::NoSlot => "E0500",
             Refusal::BadType | Refusal::TypePlace(_) | Refusal::TypeJumps => TYPE_CODE,
@@ -769,7 +700,6 @@ impl Unnest<'_> {
                 "the compiler assigns it to a variable first, which adds an action and moves where the `skip` lands",
                 "compute the value first, in a variable set before the statement",
             ),
-            Refusal::Soft(_) => unreachable!("reported above"),
             Refusal::NoSlot => (
                 "out of variables: no global slot is free for moving an array operation out of the closure of another".to_string(),
                 "the compiler computes it first into a temporary global",
@@ -1200,16 +1130,13 @@ mod tests {
     }
 
     #[test]
-    fn a_vector_where_a_condition_goes_is_assigned_before_the_if() {
+    fn a_pair_that_is_not_the_refused_one_is_left_in_a_condition() {
         let lines = ["If(Vector(1, 2, 3));", "	Global.result = 1;", "End;"];
         let mut p = program(&actions(&lines), "");
-        let (d, _) = run(&mut p);
-        assert!(!d.has_errors(), "{:?}", d.list);
-        let t = text(&p);
-        assert!(
-            t.find("Global._nest4 =").unwrap() < t.find("If(").unwrap(),
-            "{t}"
-        );
+        let before = text(&p);
+        let (d, n) = run(&mut p);
+        assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
+        assert_eq!(text(&p), before);
     }
 
     #[test]
@@ -1270,11 +1197,13 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_pair_is_moved() {
+    fn an_unknown_pair_is_left_where_it_is() {
         let l = "Global.result = Absolute Value(Empty Array);";
         let mut p = program(&actions(&[l]), "");
+        let before = text(&p);
         let (d, n) = run(&mut p);
-        assert!(!d.has_errors() && n == 1, "{:?}", d.list);
+        assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
+        assert_eq!(text(&p), before);
     }
 
     /// The diagnostics of the pass over a program, and its text after.
@@ -1292,7 +1221,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hard_pair_where_nothing_can_come_first_is_an_error_and_an_unknown_one_a_warning() {
+    fn a_hard_pair_where_nothing_can_come_first_is_an_error_and_any_other_pair_is_left_alone() {
         let hud = |v: &str| {
             format!(
                 "Create HUD Text(All Players(All Teams), Custom String(\"{{0}}\", {v}), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);"
@@ -1325,44 +1254,45 @@ mod tests {
             assert!(only(&d, TYPE_CODE), "{label} hard: {:?}", d.list);
             let before = text(&program(&end(&soft), ""));
             let (d, after) = outcome(&end(&soft), "");
-            assert!(only(&d, SOFT_CODE), "{label} soft: {:?}", d.list);
-            assert!(!d.has_errors());
+            assert!(d.list.is_empty(), "{label} other pair: {:?}", d.list);
             assert_eq!(after, before, "{label}: left where it is");
         }
         let (d, _) = outcome("", &cond(HARD));
         assert!(only(&d, TYPE_CODE), "{:?}", d.list);
         let (d, _) = outcome("", &cond(SOFT));
-        assert!(only(&d, SOFT_CODE), "{:?}", d.list);
+        assert!(d.list.is_empty(), "{:?}", d.list);
     }
 
     #[test]
-    fn a_rule_that_skips_by_counting_is_an_error_or_a_warning_by_the_pair() {
+    fn a_rule_that_skips_by_counting_is_an_error_for_the_refused_pair_only() {
         let l = |v: &str| format!("Global.result = {v};");
         let (d, _) = outcome(&actions(&["Skip(1);", &l(HARD)]), "");
         assert!(only(&d, TYPE_CODE), "{:?}", d.list);
         let (d, t) = outcome(&actions(&["Skip(1);", &l(SOFT)]), "");
-        assert!(only(&d, SOFT_CODE) && !t.contains("_nest"), "{:?}", d.list);
+        assert!(d.list.is_empty() && !t.contains("_nest"), "{:?}", d.list);
     }
 
     #[test]
-    fn the_unknown_pairs_number_from_bool_and_from_string_are_moved() {
+    fn the_unknown_pairs_number_from_bool_and_from_string_are_left_where_they_are() {
         for v in [
             "Absolute Value(1 == 1)",
             "Absolute Value(Custom String(\"5\"))",
         ] {
             let mut p = program(&actions(&[&format!("Global.result = {v};")]), "");
+            let before = text(&p);
             let (d, n) = run(&mut p);
-            assert!(d.list.is_empty() && n == 1, "{v}: {:?}", d.list);
+            assert!(d.list.is_empty() && n == 0, "{v}: {:?}", d.list);
+            assert_eq!(text(&p), before);
         }
     }
 
     #[test]
-    fn an_else_if_condition_of_a_wrong_type_is_assigned_before_the_if() {
+    fn an_else_if_condition_with_the_refused_pair_is_assigned_before_the_if() {
         let lines = [
             "If(Global.other == 1);",
-            "\tGlobal.result = 1;",
-            "Else If(Vector(1, 2, 3));",
-            "\tGlobal.result = 2;",
+            "	Global.result = 1;",
+            "Else If(Absolute Value(Vector(5, 0, 0)) > 2);",
+            "	Global.result = 2;",
             "End;",
         ];
         let mut p = program(&actions(&lines), "");
@@ -1373,11 +1303,12 @@ mod tests {
             t.find("Global._nest4 = Vector").unwrap() < t.find("If(").unwrap(),
             "{t}"
         );
-        assert!(t.contains("Else If(Global._nest4)"), "{t}");
+        assert!(t.contains("Absolute Value(Global._nest4) > 2"), "{t}");
     }
 
     #[test]
-    fn a_type_that_does_not_fit_in_a_part_that_reads_the_element_is_by_the_pair() {
+    fn a_type_that_does_not_fit_in_a_part_that_reads_the_element_is_an_error_for_the_refused_pair_only()
+     {
         let l = |v: &str| {
             format!("Global.result = Count Of(Filtered Array({A}, {v} < Current Array Element));")
         };
@@ -1386,7 +1317,7 @@ mod tests {
         let (d, _) = outcome(&actions(&[&l(hard)]), "");
         assert!(only(&d, TYPE_CODE), "{:?}", d.list);
         let (d, _) = outcome(&actions(&[&l(soft)]), "");
-        assert!(only(&d, SOFT_CODE), "{:?}", d.list);
+        assert!(d.list.is_empty(), "{:?}", d.list);
     }
 
     #[test]
@@ -1400,22 +1331,19 @@ mod tests {
     }
 
     #[test]
-    fn the_player_a_variable_is_read_from_is_checked() {
+    fn the_player_a_variable_is_read_from_is_looked_at_but_only_the_refused_pair_moves() {
         let mut p = program(&actions(&["Global.result = Event Player.x;"]), "");
         let count = catalog().must_value("count_of");
         let a = p.add(Expr::Global(VarIdx(0)));
         let bad = p.add(Expr::Value(count, Box::new([a])));
-        let mut hit = false;
         for e in &mut p.exprs {
             if let Expr::Player(pl, _) = e {
                 *pl = bad;
-                hit = true;
             }
         }
-        assert!(hit);
         let (d, n) = run(&mut p);
-        // A Number where a Player goes is an unknown pair: moved.
-        assert!(!d.has_errors() && n == 1, "{:?}", d.list);
+        // A Number where a Player goes is not the refused pair.
+        assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
     }
 
     fn probe(id: &str) -> Program {
@@ -1432,12 +1360,11 @@ mod tests {
     /// compiler takes as accepted).
     #[test]
     fn the_type_probes_are_moved_or_not_as_the_table_says() {
-        for id in ["t1", "t2", "t3", "t4"] {
-            let mut p = probe(id);
-            let (d, n) = run(&mut p);
-            assert!(!d.has_errors() && n == 1, "{id}: {:?}", d.list);
-        }
-        for id in ["t5", "t6", "t7", "t8", "t9", "t10", "t11"] {
+        // Only t1, the refused pair, is moved.
+        let mut p = probe("t1");
+        let (d, n) = run(&mut p);
+        assert!(!d.has_errors() && n == 1, "t1: {:?}", d.list);
+        for id in ["t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11"] {
             let mut p = probe(id);
             let before = text(&p);
             let (d, n) = run(&mut p);

@@ -182,10 +182,11 @@ variable has none. But the game imported `verify/render.ow` in the same
 sitting, which holds a `Vector` and a `String` where an array goes, and a
 `Number` where a `Bool` goes, so it does not refuse every mismatch.
 
-The pass (`unnest.rs`) therefore moves a value into a temporary only for a
-pair that is not known to be accepted, as it moves a nested closure. The
-table, from every `.ow` in `verify/`, `bench/` and `examples/` and the
-copies of the sitting (the mismatch detector run over each;
+The pass (`unnest.rs`) therefore moves a value into a temporary only for
+the one pair the game has been seen to refuse, as it moves a nested
+closure. Every other pair is left as written. The table, from every `.ow`
+in `verify/`, `bench/` and `examples/` and the copies of the sitting (the
+mismatch detector run over each;
 `C:\OverRust-durable\evidence\pairs-table.txt`):
 
 | Slot type, value type | Where | Status | The pass |
@@ -195,37 +196,44 @@ copies of the sitting (the mismatch detector run over each;
 | Array, String | `Mapped Array(Input Binding String(..), ..)`, render.ow V19 | accepted | leaves |
 | Bool, Number | `If-Then-Else(Count Of(..), ..)`, `Or(Count Of(..), ..)`, render.ow V9, V12 | accepted | leaves |
 | Vector, Player | the Workshop's own defaults (`Event Player` as a position) | accepted | leaves |
-| Array, Number / Bool / Player | none | **extrapolated** from the two Array rows | leaves |
-| every other pair (a Bool, an array or a String where a Number goes, a Number or a Vector where a Bool goes, a Number where a Player goes, ...) | none in any paste | **unknown** | moves; W0536 where it cannot |
+| every other pair (a Number, a Bool or a Player where an array goes; a Bool, an array or a String where a Number goes; ...) | none in any paste | **unknown** | leaves, as written |
 
-The "accepted" rows are seen only for the cases named. Anything an array
-place takes (a Number, a Bool, a Player) and a Bool place taking a Number
-anywhere (as an `If` or `While` condition, say) is **extrapolated** from
-them, not observed: `t7` to `t11` test those. A value declared `Any`
-(`Multiply`, `Value In Array`, `If-Then-Else`) is never checked by the
-compiler, so a vector that reaches a Number place through one is not moved:
-`t5` and `t6` test that. No imported paste holds an unknown pair, and the
-only refused paste holds only the Number/Vector one.
+An earlier version of this branch also moved every unknown pair, on the
+reasoning that moving is safe. It was not free: on the migrated OverPy
+corpus it changed 37 of 464 inputs, six that compiled then failed with
+E0500 (out of variables), and added up to 1,310 elements and 1,281 work
+per second to a program, because each moved value takes a global slot
+and an action. The policy now is to move only what has been seen refused.
+The pass writes no warning for the others: a warning per unknown pair
+would fire for every such value an OverPy program writes, and says nothing
+the programmer can act on. Measured with this policy, on all 92
+`*.m.ovr` in `bench/out/opy_diff` (the migrated corpus held on this
+machine), against `5bd6247`: 0 outputs differ, 0 exit codes change.
 
-Where a value must be moved and nothing can come before it (a rule, `while`
-or `Wait Until` condition, a `for` range, a HUD or effect, a rule that
-skips by counting, a part of a closure that reads the element), the
-Number/Vector pair is the error **E0536** (the game refused it), and any
-other pair is left where it is with the warning **W0536**: not known to be
-refused, and not movable. `verify/nesting/t1` to `t11` are the probes
-(`t1` the refused pair again, `t2` to `t4` unknown pairs, `t5` and `t6`
-values declared `Any`, `t7` to `t11` the extrapolations); the simulator's
-reading of a mismatched value may differ from the game's, so only the
-import is decided. If a `t` probe imports, the pair can move to "accepted"
-in `pair` (`unnest.rs`); if one of `t5` to `t11` is refused, the rule must
-widen.
+The probes `verify/nesting/t1` to `t11` are what will say which other
+pairs need moving, if any: `t1` the refused pair again, `t2` to `t4`
+unknown pairs (a Bool, an array, a String where a Number goes), `t5` and
+`t6` a Vector that reaches a Number place through a value declared `Any`
+(`Multiply`, `Value In Array`: the compiler never checks those), `t7` to
+`t11` a Number, a Bool and a Player in an array place and a Number as the
+condition of an `If` and a `While` (extrapolated from `render.ow`, not
+observed). The simulator's reading of a mismatched value may differ from
+the game's, so only the import is decided. If a probe is refused, the pair
+is added to `pair` in `unnest.rs`.
+
+Where the refused pair cannot be moved (nothing can come before it: a
+rule, `while` or `Wait Until` condition, a `for` range, a HUD or effect, a
+rule that skips by counting, a part of a closure that reads the element),
+it is the error **E0536**. The temporaries are pooled: a moved value is
+assigned in the action just before its reader, so one set of slots serves
+every statement of every rule (`used` restarts at each statement), and a
+program uses at most as many `_nestN` as its busiest statement needs. A
+program that has no value of the refused pair needs none.
 
 Only a cast can put such a value where it is in OverRust source, so only
 OverRust source is checked (Workshop and OverPy input is passed as
-written). Sweep of every committed `.ovr` (default and `--experimental
-all`) against `d2dbc7f`: only `numerics.ovr` and `tests/cases/counters.ovr`
-(`[] as Number`, an unknown pair) change. Since rebased onto `5bd6247`,
-whose `numerics.ovr` reads the vector from a variable (`v9`), only
-`counters.ovr` changes; `verify/render.ovr` and
-`render.ow` are as the game imported them. Stdlib wrappers and struct
-packing emit no mismatched value (the sweep shows none).
+written). No committed `.ovr` program changes against `5bd6247`, in default
+and `--experimental all` (`verify/numerics.ovr` now reads its vector from a
+variable itself, so the paste shows no move; probe `t1` and the unit tests
+do). Stdlib wrappers and struct packing emit no
+mismatched value.
