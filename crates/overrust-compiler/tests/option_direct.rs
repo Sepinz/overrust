@@ -141,3 +141,91 @@ fn a_local_source_follows_the_same_rule() {
     ));
     assert!(copies_var(&out, "target") && !out.contains("_tmp"), "{out}");
 }
+
+/// Compiles `src` as it is and whether it copies `target`.
+fn copies_src(src: &str) -> bool {
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    let out = c.output.unwrap_or_else(|| {
+        panic!(
+            "does not compile:
+{src}
+{:?}",
+            c.diags.list
+        )
+    });
+    copies_var(&out, "target")
+}
+
+const STRUCT_HEAD: &str = "
+global target: Option<Player> = None;
+global n: Number = 0;
+global pos: Vector = vector(0, 0, 0);
+struct S { a: Number }
+impl S {
+    fn clear(&self) -> Number { target = None; self.a }
+    fn pause(&self) { wait(1); }
+    fn quiet(&self) -> Number { self.a }
+}
+";
+
+#[test]
+fn actions_that_keep_reading_their_arguments_keep_the_copy() {
+    // The action reads `x` (here `target`) on later ticks, after `target`
+    // is cleared.
+    copied("if let Some(x) = target { chase_global_var_over_time(n, health(x), 1); }");
+    copied(
+        "if let Some(x) = target { create_hud_text(visible_to: all_players(), header: x,          location: HudLocation::Left, sort_order: 1); }",
+    );
+}
+
+#[test]
+fn actions_that_write_a_variable_by_name_keep_the_copy() {
+    copied("if let Some(x) = target { set_global_var(target, null); n = health(x); }");
+    copied(
+        "if let Some(x) = target { modify_global_var(target, Operation::Add, 1); n = health(x); }",
+    );
+    copied("if let Some(x) = target { chase_global_var_at_rate(target, null, 1); n = health(x); }");
+    copied("let Some(x) = target else { return; }; set_global_var(target, null); n = health(x);");
+}
+
+#[test]
+fn a_player_variable_written_by_name_keeps_the_copy() {
+    let src = "player mark: Option<Player> = None;
+player n: Number = 0;
+rule \"P\" on each_player {
+    if let Some(x) = mark {
+        set_player_var(all_players(), mark, null);
+        n = health(x);
+    }
+}";
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list));
+    assert!(
+        out.lines()
+            .any(|l| l.trim_end().ends_with("= Event Player.mark;")),
+        "{out}"
+    );
+}
+
+#[test]
+fn methods_of_structs_bound_in_the_scope_keep_the_copy() {
+    let rule = |body: &str| {
+        format!(
+            "{STRUCT_HEAD}
+rule \"R\" {{
+{body}
+}}
+"
+        )
+    };
+    assert!(copies_src(&rule(
+        "if let Some(x) = target { let s = S { a: 1 }; n = s.clear(); n = health(x); }"
+    )));
+    assert!(copies_src(&rule(
+        "let Some(x) = target else { return; }; let s = S { a: 1 }; s.pause(); n = health(x);"
+    )));
+    // A method that does nothing of the sort is still not looked into.
+    assert!(copies_src(&rule(
+        "if let Some(x) = target { let s = S { a: 1 }; n = s.quiet(); n = health(x); }"
+    )));
+}

@@ -12,14 +12,29 @@ global who: Player = null;
 global target: Option<Player> = None;
 global flip: Option<Player> = None;
 global late: Option<Player> = None;
+global mw: Option<Player> = None;
 global n: Number = 0;
 global sub_n: Number = 0;
 
-const EXPECTED: Number = 20;
+const EXPECTED: Number = 23;
 
 player seen: Option<Player> = None;
 global seen_ok: Number = 0;
 global seen_cleared: Number = 0;
+
+struct Probe {
+    a: Number,
+}
+
+impl Probe {
+    fn clear(&self) -> Number {
+        target = None;
+        self.a
+    }
+    fn pause(&self) {
+        wait(0.4);
+    }
+}
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -87,6 +102,7 @@ rule "Setup" {
     target = Some(who);
     flip = Some(who);
     late = Some(who);
+    mw = Some(who);
 }
 
 // Another rule changes `flip` while "Wait" waits in the body of its test.
@@ -111,6 +127,22 @@ rule "Later" {
     };
     wait(0.4);
     check(q == who, "let-else keeps the value over a wait");
+}
+
+// A method of a struct bound in the rest of the block waits.
+rule "Method wait" {
+    wait(0.032);
+    let Some(q) = mw else {
+        return;
+    };
+    let pr = Probe { a: 1 };
+    pr.pause();
+    check(q == who, "let-else keeps the value over a method that waits");
+}
+
+rule "Method flip" {
+    wait(0.2);
+    mw = None;
 }
 
 rule "Late flip" {
@@ -171,6 +203,21 @@ rule "Direct" {
     if let Some(p) = target {
         clear_target_sub();
         check(p == who && sub_n == 1 && target.is_none(), "if let keeps the value over a subroutine");
+    }
+    target = Some(who);
+
+    // A catalog action that writes the variable it is given by name.
+    if let Some(p) = target {
+        set_global_var(target, null);
+        check(p == who && target.is_none(), "if let keeps the value over set_global_var");
+    }
+    target = Some(who);
+
+    // A method of a struct bound in the scope that writes it.
+    if let Some(p) = target {
+        let pr = Probe { a: 1 };
+        let r = pr.clear();
+        check(p == who && r == 1 && target.is_none(), "if let keeps the value over a method");
     }
     target = Some(who);
 

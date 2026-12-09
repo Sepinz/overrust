@@ -35,6 +35,20 @@ of the expression it stands in, which the check below does not cover.
   or player variable. A local is held to the same rule, in doubt.
 * It starts no rule and holds no loop of its own, nor calls a function
   that has one.
+* It calls no catalog action that keeps reading its arguments after it
+  runs (`create_*`, `chase_*`, `start_*`, anything with a `reevaluation`
+  parameter): it would read the variable itself after the scope ends
+  (the case ARCHITECTURE.md D13 pins locals for). Any such action in the
+  scope, or in a function it calls, keeps the copy, whether or not it is
+  given `x`.
+* It calls no catalog action that writes a variable it is given by name
+  (`set_global_var`, `modify_player_var`, `chase_*_var_*`, the `For`
+  forms). `stmts_write` now counts one that names the variable.
+* It has no method call that cannot be resolved where the scope is
+  analysed and whose name is a method of some struct. The analysis runs
+  before the scope's own `let`s are bound, so `s.m()` on a struct made in
+  the scope (or in a called function) is not known; it counts as writing,
+  waiting and looping.
 * It is a statement or value that the game evaluates once: not a rule or
   `while` condition, an `else if` condition, a closure, or an argument
   the game keeps evaluating.
@@ -52,12 +66,12 @@ copy stays.
 
 ## Tests
 
-* `tests/option_direct.rs`: 9 tests that compile small rules and look for
+* `tests/option_direct.rs`: 13 tests that compile small rules and look for
   the copy: where it must be gone (each form), and where it must stay (a
   write, a write through a call, a function, a subroutine, a wait, a
   loop, an `if` that holds a wait, a parameter, and the rest of a block
   for `let .. else`).
-* `tests/behaviour/option_direct.ovr`: 20 checks, run by
+* `tests/behaviour/option_direct.ovr`: 23 checks, run by
   `tests/simulate.rs` in every optimisation mode. The cases where the copy
   must stay: a write to the source, a function and a subroutine that clear
   it, a wait during which another rule clears it (`if let` and `let ..
@@ -77,6 +91,28 @@ differently (the compiled text has the same lines, with `_tmp2` and `_tmp3`
 exchanged, and the same cost). They were written with `PIN_WRITE=1`, and
 only these four lines were taken from the result.
 
+## Review findings (2026-12-09), fixed
+
+An adversarial review of `dc65ae1` found three miscompiles; each has a
+probe, now a test in `tests/option_direct.rs` (and, where the simulator
+shows the difference, a check in `tests/behaviour/option_direct.ovr`).
+
+* **H1**, re-evaluated actions outlive the scope: `chase_global_var_over_time(pos,
+  position_of(x), 1)` in an `if let` read the variable itself after
+  `target = None`, giving (0, 0, 0). Same for `create_hud_text`. Fixed
+  by the rule above (the copy stays). Compile-checked, not simulated.
+* **H2**, actions with a `Var` parameter wrote unseen: `set_global_var(target,
+  null)` in scope, then `x` read null. Fixed in `stmts_write`, which
+  `block_may_write` uses, so the existing live `for x in arr` read of a
+  variable such a call writes now copies too. That gap predates this
+  branch. Output changed by that fix on the 142 repository programs
+  (default and speed goals, compared with `5bd6247`): none beyond the
+  option programs already listed. The copy it brings back is only seen
+  in programs that pass an iterated array to such an action in the loop.
+* **H3**, methods of structs bound in the scope were not resolved, so
+  their writes and waits were missed (`n` was 1, not 2). Fixed by being
+  cautious, as above. `method_wait` crossed a wait the same way.
+
 ## Measured saving
 
 Evidence: `C:\OverRust-durable\qual\p2-b2-nocopy-2026-12-09`
@@ -94,10 +130,14 @@ as actions + 0.25 * values, in the three scenarios).
 | | speed | -48 | -1.45, -1.45, -1.45 |
 | `behaviour/option_try.ovr` | both | 0 | 0 (temporaries renumbered) |
 | `behaviour/payload_enums.ovr` | both | 0 | 0 (two slots swapped) |
-| `cases/option_direct.ovr` (new) | default | -10 (192 to 182) | actions 3.4 to 2.9, values 7.8 to 7.3 |
+| `cases/option_direct.ovr` (new) | both | -10 (192 to 182) | -0.62 in each scenario |
+| `behaviour/option_direct.ovr` (new) | both | -34 (of 899) | -1.60, -3.00, -3.00 |
 
-Over the repository: -57 elements in the default goal (-55 in speed), work
-per second -2.35, -3.75, -3.75 (-2.40, -3.80, -3.80 in speed). No
+Over the repository, with the review fixes (`measure2.txt`): 6 programs
+differ, -101 elements in the default goal (-99 in speed), work per second
+-4.57, -7.38, -7.38 (-4.62, -7.42, -7.42 in speed); the first draft
+saved -57 and -2.35, -3.75, -3.75 on the four programs then tracked, which
+the fixes leave as they were. No
 program has more elements or more work in either goal, and none changed
 its exit code. No other program uses an option test, so no other output
 changed (those two that differ only renumber a temporary).
@@ -110,6 +150,15 @@ per second (a hoisted `Health(target)` that the game evaluates when
 change makes possible, not the change's. The case was split into one rule
 per form, which keeps it a test of the change; programs of the repository
 are unaffected.
+
+## Residual risk
+
+* Actions that fire events (`kill`, `damage`, `heal`) are assumed not to
+  run a triggered rule inside the action. If the game ran one
+  synchronously, that rule could write a global or player variable in
+  the scope. `event.kill-death` is unknown in the fidelity ledger, so
+  this is untested in game.
+* `start_rule` is treated as running another rule, and kept as a copy.
 
 ## Limits
 
@@ -129,4 +178,4 @@ are unaffected.
 |---|---|
 | `cargo fmt --all -- --check` | ok |
 | `cargo clippy --workspace --all-targets -- -D warnings` | ok |
-| `cargo test --release --workspace --locked` | 113 suites, 1279 tests passed, 0 failed, 5 ignored (log: `C:\OverRust-durable\evidence\b2-nocopy-tests-2026-12-09.log`) |
+| `cargo test --release --workspace --locked` | 113 suites, 1283 tests passed, 0 failed, 5 ignored (`-j 2`; log: `C:/OverRust-durable/evidence/b2-nocopy-tests-2026-12-09.log`) |

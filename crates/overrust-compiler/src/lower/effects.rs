@@ -252,6 +252,7 @@ impl Lowerer<'_> {
     fn expr_calls_writer(&self, e: AstExpr, sym: Sym, seen: &mut Vec<usize>) -> bool {
         self.expr_any(e, &mut |l, x| {
             l.is_closure_call(x)
+                || l.var_action_names(x, sym)
                 || l.callee_of(x).is_some_and(|fi| {
                     if seen.contains(&fi) {
                         return false;
@@ -263,6 +264,35 @@ impl Lowerer<'_> {
                             .is_some_and(|f| l.block_writes(&f.body, sym, seen))
                 })
         })
+    }
+
+    /// Whether `e` calls a catalog action that writes a variable it is
+    /// given by name (`set_global_var`, `modify_player_var`, `chase_*_var_*`,
+    /// the `For` forms) and names `sym` in its arguments.
+    fn var_action_names(&self, e: AstExpr, sym: Sym) -> bool {
+        let ExprKind::Call { callee, args } = &self.ast.expr(e).kind else {
+            return false;
+        };
+        let ExprKind::Name(i) = &self.ast.expr(*callee).kind else {
+            return false;
+        };
+        if self.callee_of(e).is_some() {
+            return false;
+        }
+        let Some(a) = self.cat.action_by_ident(self.name(i.sym)) else {
+            return false;
+        };
+        self.cat
+            .action(a)
+            .params
+            .iter()
+            .any(|p| p.ty.base == overrust_catalog::BaseTy::Var)
+            && args.iter().any(|a| {
+                self.expr_any(
+                    a.value,
+                    &mut |l, x| matches!(&l.ast.expr(x).kind, ExprKind::Name(n) if n.sym == sym),
+                )
+            })
     }
 
     /// Whether method call `e` calls a `&mut self` method.
@@ -414,6 +444,7 @@ impl Lowerer<'_> {
     pub(crate) fn expr_keeps_variable(&self, e: AstExpr) -> bool {
         !self.expr_any(e, &mut |l, x| {
             l.callee_of(x).is_some()
+                || l.opaque_call(x)
                 || l.is_closure_call(x)
                 || l.expr_waits(x, &mut Vec::new())
                 || l.expr_runs_rules(x)
@@ -423,6 +454,39 @@ impl Lowerer<'_> {
         })
     }
 
+    /// Whether `e` does what the analysis cannot follow: a catalog action
+    /// that keeps reading its arguments after it runs (`create_hud_text`,
+    /// `chase_*`, `start_*`, anything with a reevaluation parameter), one
+    /// that writes a variable given to it by name, or a method call that
+    /// is not resolved to a method (the struct it is called on is bound
+    /// inside the scope, or inside a function) and whose name is a method
+    /// of some struct, which may write, wait or loop.
+    fn opaque_call(&self, e: AstExpr) -> bool {
+        match &self.ast.expr(e).kind {
+            ExprKind::Call { callee, .. } => {
+                let ExprKind::Name(i) = &self.ast.expr(*callee).kind else {
+                    return false;
+                };
+                self.callee_of(e).is_none()
+                    && self.cat.action_by_ident(self.name(i.sym)).is_some_and(|a| {
+                        let f = self.cat.action(a);
+                        f.reevaluates()
+                            || f.params
+                                .iter()
+                                .any(|p| p.ty.base == overrust_catalog::BaseTy::Var)
+                    })
+            }
+            ExprKind::MethodCall { method, .. } => {
+                self.callee_of(e).is_none()
+                    && self
+                        .structs
+                        .iter()
+                        .any(|s| s.methods.iter().any(|&(m, _)| m == method.sym))
+            }
+            _ => false,
+        }
+    }
+
     /// Whether `e` is a call that starts a rule or calls a subroutine.
     fn expr_runs_rules(&self, e: AstExpr) -> bool {
         matches!(&self.ast.expr(e).kind, ExprKind::Call { callee, .. }
@@ -430,7 +494,8 @@ impl Lowerer<'_> {
                 if matches!(self.name(i.sym), "start_rule" | "call_subroutine")))
     }
 
-    /// Whether `stmts` hold a loop, or call a function that does.
+    /// Whether `stmts` hold a loop or an opaque call (see [`Self::opaque_call`]),
+    /// or call a function that does.
     fn stmts_loop(&self, stmts: &[Stmt], seen: &mut Vec<usize>) -> bool {
         let own = stmts.iter().any(|s| match &s.kind {
             StmtKind::While { .. } | StmtKind::For { .. } | StmtKind::Loop { .. } => true,
@@ -453,14 +518,15 @@ impl Lowerer<'_> {
             _ => false,
         });
         own || self.stmts_any(stmts, &mut |l, e| {
-            l.callee_of(e).is_some_and(|fi| {
-                if seen.contains(&fi) {
-                    return false;
-                }
-                seen.push(fi);
-                l.decl_of(fi)
-                    .is_none_or(|f| l.stmts_loop(&f.body.stmts, seen))
-            })
+            l.opaque_call(e)
+                || l.callee_of(e).is_some_and(|fi| {
+                    if seen.contains(&fi) {
+                        return false;
+                    }
+                    seen.push(fi);
+                    l.decl_of(fi)
+                        .is_none_or(|f| l.stmts_loop(&f.body.stmts, seen))
+                })
         })
     }
 }
