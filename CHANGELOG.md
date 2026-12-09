@@ -12,7 +12,7 @@ version may change the language.
 * `--experimental const-tables` (Phase II B6): a constant array written
   more than once is set once in a global at the start, in
   `OverRust: initialize globals`, and read from it, where that saves
-  elements. Off by default until `verify/const-tables.ow` (T1 to T6)
+  elements. Off by default until `verify/const-tables.ow` (T1 to T7)
   passes in game.
 
 * `#[each(team: Team1 | Team2)]` on a rule, a variable, a function or a

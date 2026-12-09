@@ -211,7 +211,7 @@ pub const LIMITS: &[(&str, &str)] = &[
     ),
     (
         "const-tables",
-        "Rests on the globals' initialisation rule running before every          other rule in the first tick, which every `global x = ...`          initialiser already assumes and which was measured (E9,          `s1-init-order`, 2026-12-07). Not yet checked with tables in game          (verify/const-tables.ovr, T1). Each read of a table is a `Global          Variable` instead of the array written out; the server cost of          that read against building the array is not measured.",
+        "Rests on the globals' initialisation rule running before every other rule in the first tick, which every `global x = ...` initialiser already assumes and which was measured (E9, `s1-init-order`, 2026-12-07). Not yet checked with tables in game (verify/const-tables.ovr, T1). Each read of a table is a `Global Variable` instead of the array written out; the server cost of that read against building the array is not measured.",
     ),
 ];
 

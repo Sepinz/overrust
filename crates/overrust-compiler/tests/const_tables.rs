@@ -192,3 +192,123 @@ rule "c" { wait(2); if array_contains([10, 25, 40, 60, 85, 120], 40) { total = t
         "{out}"
     );
 }
+
+fn output_with(src: &str, x: Experimental) -> String {
+    let opts = Options {
+        experimental: x,
+        ..Options::default()
+    };
+    let (c, _) = compile_str("tables.ovr", src, opts);
+    assert!(
+        !c.diags.list.iter().any(|d| d.code.starts_with('E')),
+        "{:?}",
+        c.diags.list
+    );
+    c.output.expect("output")
+}
+
+/// The names of the rules, in order.
+fn rule_names(out: &str) -> Vec<String> {
+    out.match_indices("rule(\"")
+        .map(|(i, _)| {
+            let rest = &out[i + 6..];
+            rest[..rest.find('"').unwrap()].to_string()
+        })
+        .collect()
+}
+
+const PLAYER_ONLY: &str = r#"
+const PRICES: [Number] = [10, 25, 40, 60, 85, 120];
+global total: Number;
+global pick: Number;
+player score: Number = 3;
+rule "a" { total = total + PRICES[pick]; }
+rule "b" { wait(1); total = total + PRICES[pick + 1]; }
+"#;
+
+#[test]
+fn the_table_rule_comes_before_the_player_initialiser() {
+    let out = output(PLAYER_ONLY, true);
+    let names = rule_names(&out);
+    assert_eq!(names[0], "OverRust: initialize globals", "{names:?}");
+    assert_eq!(
+        names[1], "OverRust: initialize player variables",
+        "{names:?}"
+    );
+}
+
+#[test]
+fn with_inspector_off_the_table_is_still_set_first() {
+    // `inspector-off` puts its action in the first rule, or in a new first
+    // rule; the table's assignment must come before any read either way.
+    let mut x = Experimental::only("const-tables");
+    x.enable("inspector-off");
+    for src in [PRICES, PLAYER_ONLY] {
+        let out = output_with(src, x);
+        let names = rule_names(&out);
+        assert_eq!(names[0], "OverRust: initialize globals", "{names:?}");
+        let init = actions_of(&out, "OverRust: initialize globals");
+        let set = init.iter().position(|l| l.starts_with("Global._table"));
+        assert!(set.is_some(), "{init:?}");
+        // Nothing before it reads the table.
+        assert!(
+            init[..set.unwrap()].iter().all(|l| !l.contains("_table")),
+            "{init:?}"
+        );
+        assert!(out.contains("Disable Inspector Recording"), "{out}");
+    }
+}
+
+#[test]
+fn two_tables_get_two_variables() {
+    let src = r#"
+const PRICES: [Number] = [10, 25, 40, 60, 85, 120];
+const SIZES: [Number] = [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5];
+global total: Number = 0;
+global pick: Number = 2;
+rule "a" { total = total + PRICES[pick] + SIZES[pick]; }
+rule "b" { wait(1); total = total + PRICES[pick + 1] + SIZES[pick + 1]; }
+rule "c" { wait(2); total = total + PRICES[pick + 2] + SIZES[pick + 2]; }
+"#;
+    let out = output(src, true);
+    let init = actions_of(&out, "OverRust: initialize globals");
+    let sets: Vec<&String> = init
+        .iter()
+        .filter(|l| l.starts_with("Global._table"))
+        .collect();
+    assert_eq!(sets.len(), 2, "{init:?}");
+    // The two assignments come before everything else in the rule.
+    assert!(init[0].starts_with("Global._table") && init[1].starts_with("Global._table"));
+    let names = global_names(&out);
+    let tables: Vec<&String> = names.iter().filter(|n| n.starts_with("_table")).collect();
+    assert_eq!(tables.len(), 2, "{names:?}");
+    assert_ne!(tables[0], tables[1]);
+    assert_eq!(out.matches("Array(10, 25, 40, 60, 85, 120)").count(), 1);
+    assert_eq!(
+        out.matches("Array(1.500, 2.500").count() + out.matches("Array(1.5, 2.5").count(),
+        1,
+        "{out}"
+    );
+}
+
+#[test]
+fn an_array_that_reads_a_variable_is_not_a_table() {
+    let src = r#"
+global total: Number = 0;
+global pick: Number = 2;
+global x: Number = 7;
+rule "a" { total = total + [x, 25, 40, 60, 85, 120][pick]; }
+rule "b" { wait(1); total = total + [x, 25, 40, 60, 85, 120][pick + 1]; }
+rule "c" { wait(2); total = total + [x, 25, 40, 60, 85, 120][pick + 2]; }
+"#;
+    assert_eq!(output(src, true), output(src, false));
+}
+
+#[test]
+fn the_output_is_the_same_every_time() {
+    let src = include_str!("behaviour/const_tables.ovr");
+    let first = output(src, true);
+    for _ in 0..4 {
+        assert_eq!(output(src, true), first);
+    }
+}

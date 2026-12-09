@@ -5,8 +5,8 @@
 //! global variable, first in `OverRust: initialize globals`, and read from
 //! there everywhere else. Each row reads a table where a read could come
 //! too early or be shared wrongly: a global's initialiser, a global
-//! rule's condition on its first pass, a player's `joined` rule, an
-//! action, a lambda and a table of strings. Every row states what the
+//! rule's condition on its first pass, a player's `joined` rule, an Each
+//! Player rule's condition, an action, a lambda and a table of strings. Every row states what the
 //! simulator predicts: PASS means the game agrees; FAIL means the flag
 //! must not be promoted. See verify/README.md.
 //!
@@ -51,6 +51,8 @@ global copy: [Number] = PRICES;
 global first_pass: Number = -1;
 // T3: set by the host's `joined` rule.
 global joined_read: Number = -1;
+// T7: set by an Each Player rule whose condition reads a table.
+global each_cond: Number = -1;
 
 fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
     if ok {
@@ -85,6 +87,15 @@ fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
 // table must already be set.
 rule "OverRust tables first pass" {
     first_pass = count_of(filtered_array(PRICES, |p| p > limit));
+}
+
+// An Each Player rule's condition, evaluated from the first tick the
+// host is present: true only if the table is already set.
+rule "OverRust tables each player condition" on each_player(team: All, player: All)
+    when event_player() == host_player() && PRICES[idx] == 25 {
+    if each_cond < 0 {
+        each_cond = PRICES[idx * 2] + count_of(NAMES);
+    }
 }
 
 rule "OverRust tables joined" on joined {
@@ -140,4 +151,9 @@ rule "OverRust constant table verification" {
         format!("{} (gold)   {} (3)", NAMES[2 * one], index_of_array_value(NAMES, "platinum")));
 
     stage = 7;
+    report(7, 64, "T7  an Each Player rule's condition reads a table",
+        each_cond == 44,
+        format!("{} (44)", each_cond));
+
+    stage = 8;
 }

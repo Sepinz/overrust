@@ -27,7 +27,7 @@ was written ([optimisation.md](../optimisation.md#const-tables-phase-ii-b6)).
 The game assumption is the one every `global x = ...` initialiser
 already makes: the initialisation rule runs before every other rule in
 the first tick (E9, `s1-init-order`, 2026-12-07). It stays a flag until
-`verify/const-tables.ow` (T1 to T6) passes in game; promotion is the
+`verify/const-tables.ow` (T1 to T7) passes in game; promotion is the
 user's decision.
 
 ## Saving
@@ -35,10 +35,20 @@ user's decision.
 Every tracked `.ovr` of the tree, `overrust stats` with and without the
 flag (`C:\OverRust-durable\evidence\b6-saving-2026-12-09.tsv`): 99
 programs compile; 5 are smaller, none larger, 23 elements saved in all
-(at most 8, `behaviour/eval_order.ovr`). Repeated constant arrays are
+(at most 8). The five, to reproduce with `overrust stats <file>` and
+`overrust stats <file> --experimental const-tables`:
+
+| Program | Elements | With the flag |
+|---|---|---|
+| `tests/behaviour/eval_order.ovr` | 1674 | 1666 |
+| `tests/behaviour/places.ovr` | 911 | 905 |
+| `verify/packed.ovr` | 1008 | 1002 |
+| `verify/verify.ovr` | 2713 | 2711 |
+| `tests/cases/tail_if_caller_local.ovr` | 591 | 590 |
+ Repeated constant arrays are
 rare in this corpus; the new programs show the case the pass is for:
-`behaviour/const_tables.ovr` 246 to 234, `verify/const-tables.ovr` 507
-to 463. The server cost of reading a variable instead of building the
+`behaviour/const_tables.ovr` 246 to 234, `verify/const-tables.ovr` 604
+to 536. The server cost of reading a variable instead of building the
 array is not measured.
 
 ## Tests
@@ -52,7 +62,12 @@ array is not measured.
   `tests/simulate.rs` in every mode and with each flag: tables read in a
   global's initialiser, a first-pass global rule's condition, a `joined`
   rule, a function, a lambda, by index and as strings.
-* `verify/const-tables.ovr` and `.ow`, rows T1 to T6, and
+* `tests/const_tables.rs` also checks, after review: the table rule
+  comes before the player-variable initialiser; with `inspector-off`
+  the table is still set before any read; two tables get two
+  variables, both set first; an array reading a variable is never a
+  table; and the output is the same on every compile.
+* `verify/const-tables.ovr` and `.ow`, rows T1 to T7, and
   `tests/const_tables_mode.rs`: every row passes in the simulator, the
   paste reads both tables from their variables, and the paste is the
   compiled mode.
@@ -64,5 +79,10 @@ _To fill in after the qualification run._
 ## Not yet done
 
 * The in-game run of `verify/const-tables.ow` (next sitting).
-* A table inside another table is not shared separately; an array that
-  is not constant (it reads a variable) is never a table.
+* An array that occurs only inside another table is not counted
+  separately (it is shared only if it also occurs elsewhere); an array
+  that is not constant (it reads a variable) is never a table.
+* The simulator runs rules in list order (measured for global rules,
+  E9), so T1 to T7 passing there shows the values are right, not that
+  the game runs the initialisation rule first: only the in-game run of
+  `verify/const-tables.ow` shows that.

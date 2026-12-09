@@ -1,7 +1,7 @@
 //! The constant table verification mode (`verify/const-tables.ovr`,
 //! Phase II B6), compiled with `--experimental const-tables`: tables read
 //! in a global's initialiser, a global rule's first pass, a player's
-//! `joined` rule, actions, a lambda and a table of strings. Every row must
+//! `joined` rule, an Each Player rule's condition, actions, a lambda and a table of strings. Every row must
 //! pass in the simulator; the paste must read the tables from their
 //! variables; the game's answers, once recorded in
 //! `verify/const-tables-observed.txt`, must match the simulator; and
@@ -56,7 +56,7 @@ fn rows() -> Vec<(String, String, String)> {
 fn every_row_passes_in_the_simulator() {
     let rows = rows();
     let labels: Vec<&str> = rows.iter().map(|r| &r.1[..3]).collect();
-    assert_eq!(labels, ["T1 ", "T2 ", "T3 ", "T4 ", "T5 ", "T6 "]);
+    assert_eq!(labels, ["T1 ", "T2 ", "T3 ", "T4 ", "T5 ", "T6 ", "T7 "]);
     let failed: Vec<_> = rows.iter().filter(|r| r.0 != "PASS").collect();
     assert!(failed.is_empty(), "{failed:?}");
 }

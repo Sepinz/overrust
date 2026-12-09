@@ -48,7 +48,6 @@ fn is_constant(p: &Program, e: ExprId, memo: &mut FxHashMap<ExprId, bool>) -> bo
         Expr::Global(_) | Expr::Player(..) | Expr::VarRef(..) | Expr::SubRef(_) => false,
         Expr::Value(v, args) => {
             let f = overrust_catalog::catalog().value(*v);
-            let args = args.clone();
             f.tags.has(overrust_catalog::Tags::CONST)
                 && !f.tags.has(overrust_catalog::Tags::CTX)
                 && args.iter().all(|&a| is_constant(p, a, memo))
@@ -73,7 +72,7 @@ fn tables_in(
                 *uses.entry(e).or_default() += 1;
                 return;
             }
-            for &a in args.clone().iter() {
+            for &a in args.iter() {
                 tables_in(p, a, memo, uses);
             }
         }
@@ -306,6 +305,8 @@ pub fn share(p: &mut Program) -> u32 {
     // Largest pasted size first; ties by node, so the order is fixed.
     candidates.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.0.cmp(&b.1.0)));
     candidates.truncate(MAX_TRIES);
+    // Each try clones the program and counts it whole: at most MAX_TRIES
+    // times, which stays small next to the other passes.
     let mut free = free_globals(p);
     let mut made = 0;
     let mut elements = count(p).elements;

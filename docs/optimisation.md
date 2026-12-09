@@ -357,7 +357,7 @@ It rests on the initialisation rule running before every other rule in
 the first tick, which every `global x = ...` initialiser already assumes
 and which was measured (E9, `s1-init-order`). Tables read in each place
 a read could come too early are checked by `verify/const-tables.ow`
-(T1 to T6); until the game has shown those rows, the flag stays off.
+(T1 to T7); until the game has shown those rows, the flag stays off.
 The server cost of reading a variable instead of building the array is
 not measured.
 
