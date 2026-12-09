@@ -1,0 +1,853 @@
+# zh-CN settings, aligned from en-US-preset.txt zh-CN.txt en-US-1.txt zh-CN-1.txt en-US-2.txt zh-CN-2.txt en-US-3.txt zh-CN-3.txt en-US-4.txt zh-CN-4.txt en-US-5.txt zh-CN-5.txt
+word	-	disabled	禁用
+word	-	decimal_point	yes
+word	-	percent	n%
+head	heroes	英雄
+head	heroes/General	综合
+head	heroes/General/Ana	安娜
+head	heroes/General/Anran	安燃
+head	heroes/General/Ashe	艾什
+head	heroes/General/Baptiste	巴蒂斯特
+head	heroes/General/Bastion	堡垒
+head	heroes/General/Brigitte	布丽吉塔
+head	heroes/General/Cassidy	卡西迪
+head	heroes/General/D.Mon	D.Mon
+head	heroes/General/D.Va	D.Va
+head	heroes/General/Doctrine	血律
+head	heroes/General/Domina	金驭
+head	heroes/General/Doomfist	末日铁拳
+head	heroes/General/Echo	回声
+head	heroes/General/Emre	埃姆雷
+head	heroes/General/Freja	弗蕾娅
+head	heroes/General/Genji	源氏
+head	heroes/General/Hanzo	半藏
+head	heroes/General/Hazard	骇灾
+head	heroes/General/Illari	伊拉锐
+head	heroes/General/Jetpack Cat	飞天猫
+head	heroes/General/Junker Queen	渣客女王
+head	heroes/General/Junkrat	狂鼠
+head	heroes/General/Juno	朱诺
+head	heroes/General/Kiriko	雾子
+head	heroes/General/Lifeweaver	生命之梭
+head	heroes/General/Lúcio	卢西奥
+head	heroes/General/Mauga	毛加
+head	heroes/General/Mei	美
+head	heroes/General/Mercy	天使
+head	heroes/General/Mizuki	瑞稀
+head	heroes/General/Moira	莫伊拉
+head	heroes/General/Orisa	奥丽莎
+head	heroes/General/Pharah	法老之鹰
+head	heroes/General/Ramattra	拉玛刹
+head	heroes/General/Reaper	死神
+head	heroes/General/Reinhardt	莱因哈特
+head	heroes/General/Roadhog	路霸
+head	heroes/General/Shion	死怨
+head	heroes/General/Sierra	西拉
+head	heroes/General/Sigma	西格玛
+head	heroes/General/Sojourn	索杰恩
+head	heroes/General/Soldier: 76	士兵：76
+head	heroes/General/Sombra	黑影
+head	heroes/General/Symmetra	秩序之光
+head	heroes/General/Torbjörn	托比昂
+head	heroes/General/Tracer	猎空
+head	heroes/General/Vendetta	斩仇
+head	heroes/General/Venture	探奇
+head	heroes/General/Widowmaker	黑百合
+head	heroes/General/Winston	温斯顿
+head	heroes/General/Wrecking Ball	破坏球
+head	heroes/General/Wuyang	无漾
+head	heroes/General/Zarya	查莉娅
+head	heroes/General/Zenyatta	禅雅塔
+head	heroes/General/disabled heroes	禁用英雄
+head	lobby	大厅
+head	main	主程序
+head	modes	模式
+head	modes/Assault	攻防作战
+head	modes/Bounty Hunter	赏金猎手
+head	modes/Capture the Flag	勇夺锦旗
+head	modes/Clash	攻防阵线
+head	modes/Control	占领要点
+head	modes/Elimination	决斗先锋
+head	modes/Escort	运载目标
+head	modes/Flashpoint	闪点作战
+head	modes/Practice Range	训练靶场
+head	modes/Push	机动推进
+head	modes/Skirmish	突击模式
+head	modes/Skirmish/enabled maps	启用地图
+head	modes/Team Deathmatch	团队死斗
+key	heroes/General	Ability Cooldown Time	技能冷却时间
+key	heroes/General	Ammunition Clip Size Scalar	弹夹容量倍率
+key	heroes/General	Damage Dealt	伤害量
+key	heroes/General	Damage Received	受到伤害量
+key	heroes/General	Healing Dealt	治疗量
+key	heroes/General	Healing Received	受到治疗量
+key	heroes/General	Health	生命值
+key	heroes/General	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General	Jump Vertical Speed	垂直跳跃速度
+key	heroes/General	Movement Gravity	移动重力
+key	heroes/General	Movement Speed	移动速度
+key	heroes/General	No Ammunition Requirement	无需装弹
+key	heroes/General	Passive Health Regeneration	被动生命值恢复
+key	heroes/General	Primary Fire	主要攻击模式
+key	heroes/General	Projectile Gravity	投射物重力
+key	heroes/General	Projectile Speed	弹道速度
+key	heroes/General	Quick Melee	快速近身攻击
+key	heroes/General	Receive Headshots Only	仅爆头有效
+key	heroes/General	Role Passives	职责被动
+key	heroes/General	Spawn With Ultimate Ready	重生时终极技能充能完毕
+key	heroes/General	Ultimate Ability	终极技能
+key	heroes/General	Ultimate Duration	终极技能持续时间
+key	heroes/General/Ana	Biotic Grenade	生物手雷
+key	heroes/General/Ana	No Automatic Fire	禁止自动射击
+key	heroes/General/Ana	No Scope	禁止开镜狙击
+key	heroes/General/Ana	Sleep Dart	麻醉镖
+key	heroes/General/Ana	Ultimate Ability Nano Boost	终极技能（纳米激素）
+key	heroes/General/Anran	Dancing Blaze	熠闪舞
+key	heroes/General/Anran	Inferno Rush	怒炎冲
+key	heroes/General/Anran	Secondary Fire	辅助攻击模式
+key	heroes/General/Anran	Ultimate Ability Vermillion Ascent	终极技能（朱羽焚）
+key	heroes/General/Ashe	Coach Gun	短筒猎枪
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Enemy	双筒猎枪击退距离（敌方）
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Self	双筒猎枪击退距离（自身）
+key	heroes/General/Ashe	Dynamite	延时雷管
+key	heroes/General/Ashe	Dynamite Fuse Time Scalar	延时雷管引爆时间
+key	heroes/General/Ashe	Ultimate Ability B.O.B.	终极技能（召唤鲍勃）
+key	heroes/General/Baptiste	Immortality Field	维生力场
+key	heroes/General/Baptiste	Regenerative Burst	愈合冲击
+key	heroes/General/Baptiste	Ultimate Ability Amplification Matrix	终极技能（增幅矩阵）
+key	heroes/General/Bastion	A-36 Tactical Grenade	A-36战术榴弹
+key	heroes/General/Bastion	Reconfigure	切换模式
+key	heroes/General/Bastion	Ultimate Ability Configuration: Artillery	终极技能（火炮模式）
+key	heroes/General/Brigitte	Barrier Shield	屏障护盾
+key	heroes/General/Brigitte	Barrier Shield Recharge Rate	屏障护盾充能速度
+key	heroes/General/Brigitte	Repair Pack	恢复包
+key	heroes/General/Brigitte	Shield Bash	能量盾击
+key	heroes/General/Brigitte	Shield Bash Knockback Scalar	能量盾击击退距离
+key	heroes/General/Brigitte	Ultimate Ability Rally	终极技能（集结号令）
+key	heroes/General/Brigitte	Whip Shot	流星飞锤
+key	heroes/General/Brigitte	Whip Shot Knockback Scalar	流星飞锤击退距离
+key	heroes/General/Cassidy	Combat Roll	战术翻滚
+key	heroes/General/Cassidy	Flashbang	闪光弹
+key	heroes/General/Cassidy	Secondary Fire	辅助攻击模式
+key	heroes/General/Cassidy	Ultimate Ability Deadeye	终极技能（神射手）
+key	heroes/General/D.Mon	Call Mech Knockback Scalar	呼叫机甲击退倍率
+key	heroes/General/D.Mon	Fusion Repeater	聚变连发枪
+key	heroes/General/D.Mon	Power Barrier	强力屏障
+key	heroes/General/D.Mon	Propulsors	助推器
+key	heroes/General/D.Mon	Propulsors Knockback Scalar	助推器击退倍率
+key	heroes/General/D.Mon	Propulsors Maximum Time	助推器最长时间
+key	heroes/General/D.Mon	Propulsors Recharge Rate	助推器充能速度
+key	heroes/General/D.Mon	Spawn Without Mech	无机甲重生
+key	heroes/General/D.Mon	Surging Strike Knockback Scalar	突进刺击击退倍率
+key	heroes/General/D.Mon	Ultimate Ability Limit Break	终极技能（无极斩）
+key	heroes/General/D.Va	Boosters	推进器
+key	heroes/General/D.Va	Boosters Knockback Scalar	推进器击退倍率
+key	heroes/General/D.Va	Call Mech Knockback Scalar	呼叫机甲击退倍率
+key	heroes/General/D.Va	Defense Matrix	防御矩阵
+key	heroes/General/D.Va	Micro Missiles	微型飞弹
+key	heroes/General/D.Va	Self Destruct Knockback Scalar	自毁击退倍率
+key	heroes/General/D.Va	Spawn Without Mech	无机甲重生
+key	heroes/General/D.Va	Ultimate Ability Self-Destruct	终极技能（自毁）
+key	heroes/General/Doctrine	Infuse	灌注
+key	heroes/General/Doctrine	Invigorating Drones	焕生无人机
+key	heroes/General/Doctrine	Invigorating Drones Duration Scalar	焕生无人机持续时间倍率
+key	heroes/General/Doctrine	Shrouded Momentum	迅影疾行
+key	heroes/General/Doctrine	Shrouded Momentum Duration Scalar	迅影疾行持续时间倍率
+key	heroes/General/Doctrine	Ultimate Ability Deliverance	终极技能（救赎恩典）
+key	heroes/General/Domina	Barrier Array	屏障阵列
+key	heroes/General/Domina	Crystal Charge	爆能水晶
+key	heroes/General/Domina	Reconstruction Heal Scalar	护盾重构治疗量倍率
+key	heroes/General/Domina	Sonic Repulsors	音速斥力场
+key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	音速斥力场击退倍率
+key	heroes/General/Domina	Ultimate Ability Panopticon	终极技能（全景牢笼）
+key	heroes/General/Domina	Ultimate Barrier Health Scalar Panopticon	终极技能屏障生命值倍率（全景牢笼）
+key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	弹药恢复时间速率
+key	heroes/General/Doomfist	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Doomfist	Meteor Strike Knockback Scalar	毁天灭地击退倍率
+key	heroes/General/Doomfist	Power Block	悍猛格挡
+key	heroes/General/Doomfist	Power Block Charge Rate	悍猛格挡充能速度
+key	heroes/General/Doomfist	Rocket Punch	火箭重拳
+key	heroes/General/Doomfist	Rocket Punch Knockback Scalar	火箭重拳击退倍率
+key	heroes/General/Doomfist	Seismic Slam	裂地重拳
+key	heroes/General/Doomfist	Ultimate Ability Meteor Strike	终极技能（毁天灭地）
+key	heroes/General/Doomfist	Ultimate Duration	终极技能持续时间
+key	heroes/General/Echo	Flight	飞行
+key	heroes/General/Echo	Focusing Beam	聚焦光线
+key	heroes/General/Echo	Glide	滑翔
+key	heroes/General/Echo	Sticky Bombs	黏性炸弹
+key	heroes/General/Echo	Ultimate Ability Duplicate	终极技能（人格复制）
+key	heroes/General/Emre	Cyber Frag	赛博手雷
+key	heroes/General/Emre	Cyber Frag Knockback Scalar	赛博手雷击退倍率
+key	heroes/General/Emre	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Emre	No Scope	禁止开镜狙击
+key	heroes/General/Emre	No Unscoped Fire	禁止不开镜射击
+key	heroes/General/Emre	Override Protocol Knockback Scalar	覆盖协议击退倍率
+key	heroes/General/Emre	Siphon Blaster	虹吸冲击枪
+key	heroes/General/Emre	Siphon Blaster Duration Scalar	虹吸冲击枪持续时间倍率
+key	heroes/General/Emre	Siphon Blaster Heat Scalar	虹吸冲击枪热量倍率
+key	heroes/General/Emre	Ultimate Ability Override Protocol	终极技能（覆盖协议）
+key	heroes/General/Emre	Ultimate Duration	终极技能持续时间
+key	heroes/General/Freja	Quick Dash	疾冲
+key	heroes/General/Freja	Quick Dash Distance	疾冲距离
+key	heroes/General/Freja	Take Aim	瞄准射击
+key	heroes/General/Freja	Take Aim Duration	瞄准射击持续时间
+key	heroes/General/Freja	Ultimate Ability Bola Shot	终极技能（流星索）
+key	heroes/General/Freja	Updraft	上升气流
+key	heroes/General/Freja	Updraft Height	上升气流高度
+key	heroes/General/Genji	Deflect	闪
+key	heroes/General/Genji	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Genji	Secondary Fire	辅助攻击模式
+key	heroes/General/Genji	Swift Strike	影
+key	heroes/General/Genji	Ultimate Ability Dragonblade	终极技能（斩）
+key	heroes/General/Genji	Ultimate Duration	终极技能持续时间
+key	heroes/General/Hanzo	Lunge	跃
+key	heroes/General/Hanzo	Lunge Cooldown Time	“跃”冷却时间
+key	heroes/General/Hanzo	Lunge Distance Scalar	“跃”距离设置
+key	heroes/General/Hanzo	Projectile Gravity	投射物重力
+key	heroes/General/Hanzo	Sonic Arrow	音
+key	heroes/General/Hanzo	Storm Arrows	岚
+key	heroes/General/Hanzo	Storm Arrows Quantity	“岚”数量
+key	heroes/General/Hanzo	Ultimate Ability Dragonstrike	终极技能（竜）
+key	heroes/General/Hazard	Jagged Wall	尖刺墙
+key	heroes/General/Hazard	Jagged Wall Health	尖刺墙生命值
+key	heroes/General/Hazard	Jagged Wall Knockback	尖刺墙击退
+key	heroes/General/Hazard	Spike Guard	尖刺护体
+key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	尖刺护体移动速度惩罚
+key	heroes/General/Hazard	Spike Guard Resource Cost	尖刺护体资源消耗
+key	heroes/General/Hazard	Spike Guard Resource Regeneration	尖刺护体资源恢复
+key	heroes/General/Hazard	Ultimate Ability Downpour	终极技能（千针雨）
+key	heroes/General/Hazard	Violent Leap	狂跃
+key	heroes/General/Hazard	Violent Leap Distance	狂跃距离
+key	heroes/General/Illari	Healing Pylon	治疗光塔
+key	heroes/General/Illari	Outburst	烈日冲击
+key	heroes/General/Illari	Projectile Gravity	投射物重力
+key	heroes/General/Illari	Secondary Fire	辅助攻击模式
+key	heroes/General/Illari	Solar Energy Maximum	太阳能上限
+key	heroes/General/Illari	Solar Energy Recharge Rate	太阳能充能速度
+key	heroes/General/Illari	Ultimate Ability Captive Sun	终极技能（桎梏灼日）
+key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	生物猫爪弹射程
+key	heroes/General/Jetpack Cat	Frenetic Flight	咻咻飞
+key	heroes/General/Jetpack Cat	Lifeline	救生索
+key	heroes/General/Jetpack Cat	Purr	呼噜噜
+key	heroes/General/Jetpack Cat	Ultimate Ability Catnapper	终极技能（猫猫劫）
+key	heroes/General/Junker Queen	Carnage	血斩
+key	heroes/General/Junker Queen	Commanding Shout	命令怒吼
+key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	锯齿利刃自动召回延迟
+key	heroes/General/Junker Queen	Jagged Blade Gracie	锯齿利刃（格雷西）
+key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	锯齿利刃击退倍率
+key	heroes/General/Junker Queen	Ultimate Ability Rampage	终极技能（轰翻天）
+key	heroes/General/Junkrat	Concussion Mine	震荡地雷
+key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	震荡地雷击退倍率
+key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	榴弹发射器击退倍率
+key	heroes/General/Junkrat	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Junkrat	Steel Trap	捕兽夹
+key	heroes/General/Junkrat	Ultimate Ability RIP-Tire	终极技能（炸弹轮胎）
+key	heroes/General/Junkrat	Ultimate Duration	终极技能持续时间
+key	heroes/General/Juno	Glide Boost	滑翔推进
+key	heroes/General/Juno	Glide Boost Duration Scalar	滑翔推进持续时间倍率
+key	heroes/General/Juno	Hyper Ring	超能环域
+key	heroes/General/Juno	Martian Overboots	火星套靴
+key	heroes/General/Juno	Pulsar Torpedoes	脉冲星飞雷
+key	heroes/General/Juno	Ultimate Ability Orbital Ray	终极技能（轨道射线）
+key	heroes/General/Kiriko	Protection Suzu	铃
+key	heroes/General/Kiriko	Secondary Fire	辅助攻击模式
+key	heroes/General/Kiriko	Swift Step	瞬
+key	heroes/General/Kiriko	Swift Step Distance Scalar	“瞬”距离倍率
+key	heroes/General/Kiriko	Ultimate Ability Kitsune Rush	终极技能（狐）
+key	heroes/General/Lifeweaver	Life Grip	生命之握
+key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	生命之握和愈疗灵花射程
+key	heroes/General/Lifeweaver	Petal Platform	花瓣平台
+key	heroes/General/Lifeweaver	Petal Platform Health	花瓣平台生命值
+key	heroes/General/Lifeweaver	Rejuvenating Dash	回春疾行
+key	heroes/General/Lifeweaver	Rejuvenating Dash Cooldown Time	回春疾行冷却时间
+key	heroes/General/Lifeweaver	Rejuvenating Dash Healing	回春疾行治疗量
+key	heroes/General/Lifeweaver	Tree of Life Health	生命之树生命值
+key	heroes/General/Lifeweaver	Ultimate Ability Tree of Life	终极技能（生命之树）
+key	heroes/General/Lifeweaver	Weapons Enabled	可用武器
+key	heroes/General/Lúcio	Amp It Up	强音
+key	heroes/General/Lúcio	Crossfade	切歌
+key	heroes/General/Lúcio	Soundwave	音波
+key	heroes/General/Lúcio	Soundwave Knockback Scalar	音波击退倍率
+key	heroes/General/Lúcio	Ultimate Ability Sound Barrier	终极技能（音障）
+key	heroes/General/Mauga	Cardiac Overdrive	心脏过载
+key	heroes/General/Mauga	Cardiac Overdrive Healing	心脏过载治疗量
+key	heroes/General/Mauga	Incendiary Chaingun	燃火链式机枪
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Damage	燃火链式机枪点燃伤害
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Duration	燃火链式机枪点燃持续时间
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	燃火链式机枪点燃速度
+key	heroes/General/Mauga	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Mauga	Overrun	蛮力冲撞
+key	heroes/General/Mauga	Overrun Knockback	蛮力冲撞击退
+key	heroes/General/Mauga	Ultimate Ability Cage Fight	终极技能（笼中斗）
+key	heroes/General/Mauga	Ultimate Duration	终极技能持续时间
+key	heroes/General/Mauga	Volatile Chaingun	爆烈链式机枪
+key	heroes/General/Mei	Blizzard Freeze Minimum	暴雪冰冻最小值
+key	heroes/General/Mei	Blizzard Freeze Rate Scalar	暴雪冰冻敌人的速度
+key	heroes/General/Mei	Cryo-Freeze	急冻
+key	heroes/General/Mei	Freeze Stacking	冰冻叠加
+key	heroes/General/Mei	Ice Wall	冰墙
+key	heroes/General/Mei	Secondary Fire	辅助攻击模式
+key	heroes/General/Mei	Ultimate Ability Blizzard	终极技能（暴雪）
+key	heroes/General/Mei	Weapon Freeze Duration Scalar	冰霜枪冰冻敌人的时长
+key	heroes/General/Mei	Weapon Freeze Minimum	冰霜枪冰冻最小值
+key	heroes/General/Mei	Weapon Freeze Rate Scalar	冰霜枪冰冻敌人的速度
+key	heroes/General/Mercy	Angelic Descent	天使降临
+key	heroes/General/Mercy	Flash Heal	快速治疗
+key	heroes/General/Mercy	Guardian Angel	守护天使
+key	heroes/General/Mercy	Resurrect	重生
+key	heroes/General/Mercy	Secondary Fire	辅助攻击模式
+key	heroes/General/Mercy	Sympathetic Recovery	同情愈疗
+key	heroes/General/Mercy	Ultimate Ability Valkyrie	终极技能（女武神）
+key	heroes/General/Mercy	Weapons Enabled	可用武器
+key	heroes/General/Mizuki	Binding Chain	缚魂锁链
+key	heroes/General/Mizuki	Healing Kasa	疗魂斗笠
+key	heroes/General/Mizuki	Katashiro Return	替魂纸人
+key	heroes/General/Mizuki	Katashiro Return Duration Scalar	替魂纸人持续时间倍率
+key	heroes/General/Mizuki	Ultimate Ability Kekkai Sanctuary	终极技能（护魂结界）
+key	heroes/General/Moira	Biotic Energy Maximum	生化能量上限
+key	heroes/General/Moira	Biotic Energy Recharge Rate	生化能量恢复速度
+key	heroes/General/Moira	Biotic Orb	生化之球
+key	heroes/General/Moira	Biotic Orb Max Damage Scalar	生化之球伤害最大值
+key	heroes/General/Moira	Biotic Orb Max Healing Scalar	生化之球治疗最大值
+key	heroes/General/Moira	Fade	消散
+key	heroes/General/Moira	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Moira	Secondary Fire	辅助攻击模式
+key	heroes/General/Moira	Ultimate Ability Coalescence	终极技能（聚合射线）
+key	heroes/General/Moira	Ultimate Duration	终极技能持续时间
+key	heroes/General/Orisa	Energy Javelin	能量标枪
+key	heroes/General/Orisa	Fortify	强固防御
+key	heroes/General/Orisa	Javelin Spin	标枪旋击
+key	heroes/General/Orisa	Ultimate Ability Terra Surge	终极技能（撼地猛刺）
+key	heroes/General/Pharah	Concussive Blast	震荡冲击
+key	heroes/General/Pharah	Concussive Blast Knockback Scalar	震荡冲击击退倍率
+key	heroes/General/Pharah	Hover Jets	悬浮背包
+key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	悬浮背包额外燃料倍率
+key	heroes/General/Pharah	Hover Jets Vertical Speed Scalar	悬浮背包垂直速度
+key	heroes/General/Pharah	Jet Dash	疾冲背包
+key	heroes/General/Pharah	Jump Jet	推进背包
+key	heroes/General/Pharah	Jump Jet Acceleration Scalar	推进背包加速
+key	heroes/General/Pharah	Jump Jet Refuel Scalar	推进背包燃料补充倍率
+key	heroes/General/Pharah	Rocket Launcher Knockback Scalar	火箭发射器击退倍率
+key	heroes/General/Pharah	Ultimate Ability Barrage	终极技能（火箭弹幕）
+key	heroes/General/Ramattra	Block Nemesis Form	铁臂（天罚形态）
+key	heroes/General/Ramattra	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Ramattra	Nemesis Form	天罚形态
+key	heroes/General/Ramattra	Ravenous Vortex	吞噬漩涡
+key	heroes/General/Ramattra	Ultimate Ability Annihilation	终极技能（诛）
+key	heroes/General/Ramattra	Ultimate Duration	终极技能持续时间
+key	heroes/General/Ramattra	Void Barrier Omnic Form	虚空屏障（智械形态）
+key	heroes/General/Reaper	Shadow Step	暗影步
+key	heroes/General/Reaper	Ultimate Ability Death Blossom	终极技能（死亡绽放）
+key	heroes/General/Reaper	Wraith Form	幽灵形态
+key	heroes/General/Reinhardt	Barrier Field	屏障力场
+key	heroes/General/Reinhardt	Charge	冲锋
+key	heroes/General/Reinhardt	Charge Knockback Scalar	冲锋击退倍率
+key	heroes/General/Reinhardt	Fire Strike	烈焰打击
+key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	火箭重锤击退倍率
+key	heroes/General/Reinhardt	Ultimate Ability Earthshatter	终极技能（裂地猛击）
+key	heroes/General/Roadhog	Chain Hook	链钩
+key	heroes/General/Roadhog	Take a Breather	呼吸器
+key	heroes/General/Roadhog	Take a Breather Maximum Time	呼吸器最长时间
+key	heroes/General/Roadhog	Take a Breather Recharge Rate	呼吸器充能速度
+key	heroes/General/Roadhog	Trash Compactor	废品压缩器
+key	heroes/General/Roadhog	Trash Compactor Knockback Scalar	废品压缩器击退倍率
+key	heroes/General/Roadhog	Ultimate Ability Whole Hog	终极技能（鸡飞狗跳）
+key	heroes/General/Roadhog	Whole Hog Knockback Scalar	鸡飞狗跳击退倍率
+key	heroes/General/Shion	Evade	机动闪避
+key	heroes/General/Shion	Evade Distance Scalar	机动闪避距离倍率
+key	heroes/General/Shion	Execution	交叉枪决
+key	heroes/General/Shion	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Shion	Joyride	纵情狂飙
+key	heroes/General/Shion	Joyride Duration Scalar	纵情狂飙持续时间倍率
+key	heroes/General/Shion	Joyride Infinite Duration	纵情狂飙无限持续时间
+key	heroes/General/Shion	Joyride Knockback Scalar	纵情狂飙击退倍率
+key	heroes/General/Shion	Joyride Speed Scalar	纵情狂飙速度倍率
+key	heroes/General/Shion	Ultimate Ability Satsuriku Spree	终极技能（杀戮狂宴）
+key	heroes/General/Shion	Ultimate Duration	终极技能持续时间
+key	heroes/General/Sierra	Anchor Drone	锚点无人机
+key	heroes/General/Sierra	Tracking Shot	追踪弹
+key	heroes/General/Sierra	Tremor Charge	震地手雷
+key	heroes/General/Sierra	Tremor Charge Knockback Scalar	震地手雷击退倍率
+key	heroes/General/Sierra	Ultimate Ability Trailblazer	终极技能（开路先锋）
+key	heroes/General/Sigma	Accretion	质量吸附
+key	heroes/General/Sigma	Accretion Knockback Scalar	质量吸附击退距离
+key	heroes/General/Sigma	Experimental Barrier	实验屏障
+key	heroes/General/Sigma	Kinetic Grasp	动能俘获
+key	heroes/General/Sigma	Ultimate Ability Gravitic Flux	终极技能（引力乱流）
+key	heroes/General/Sojourn	Charged Shot	充能射击
+key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	充能速度 充能射击
+key	heroes/General/Sojourn	Disruptor Shot	干扰弹
+key	heroes/General/Sojourn	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Sojourn	Power Slide	机动滑铲
+key	heroes/General/Sojourn	Secondary Fire	辅助攻击模式
+key	heroes/General/Sojourn	Ultimate Ability Overclock	终极技能（机体超频）
+key	heroes/General/Sojourn	Ultimate Duration	终极技能持续时间
+key	heroes/General/Soldier: 76	Biotic Field	生物力场
+key	heroes/General/Soldier: 76	Helix Rockets	螺旋飞弹
+key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	螺旋飞弹击退倍率
+key	heroes/General/Soldier: 76	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Soldier: 76	Sprint	疾跑
+key	heroes/General/Soldier: 76	Ultimate Ability Tactical Visor	终极技能（战术目镜）
+key	heroes/General/Soldier: 76	Ultimate Duration	终极技能持续时间
+key	heroes/General/Sombra	Cyberspace	赛博空间
+key	heroes/General/Sombra	Hotfix	在线修复
+key	heroes/General/Sombra	Translocator	位移传动
+key	heroes/General/Sombra	Ultimate Ability EMP	终极技能（电磁脉冲）
+key	heroes/General/Symmetra	Secondary Fire	辅助攻击模式
+key	heroes/General/Symmetra	Sentry Turret	哨戒炮
+key	heroes/General/Symmetra	Teleporter	传送面板
+key	heroes/General/Symmetra	Ultimate Ability Photon Barrier	终极技能（光子屏障）
+key	heroes/General/Torbjörn	Deploy Turret	部署炮台
+key	heroes/General/Torbjörn	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Torbjörn	Overload	热力过载
+key	heroes/General/Torbjörn	Overload Duration Scalar	热力过载持续时间
+key	heroes/General/Torbjörn	Secondary Fire	辅助攻击模式
+key	heroes/General/Torbjörn	Ultimate Ability Molten Core	终极技能（熔火核心）
+key	heroes/General/Torbjörn	Ultimate Duration	终极技能持续时间
+key	heroes/General/Torbjörn	Weapons Enabled	可用武器
+key	heroes/General/Tracer	Blink	闪现
+key	heroes/General/Tracer	Recall	闪回
+key	heroes/General/Tracer	Ultimate Ability Pulse Bomb	终极技能（脉冲炸弹）
+key	heroes/General/Vendetta	Projected Edge	锋锐剑气
+key	heroes/General/Vendetta	Soaring Slice	飞空斩击
+key	heroes/General/Vendetta	Ultimate Ability Sundering Blade	终极技能（斩地巨剑）
+key	heroes/General/Vendetta	Warding Stance	招架姿态
+key	heroes/General/Vendetta	Whirlwind Dash	旋风疾步
+key	heroes/General/Venture	Burrow	钻地
+key	heroes/General/Venture	Burrow Duration Scalar	钻地持续时间倍率
+key	heroes/General/Venture	Drill Dash	钻头突刺
+key	heroes/General/Venture	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Venture	Ultimate Ability Tectonic Shock	终极技能（地壳震击）
+key	heroes/General/Venture	Ultimate Duration	终极技能持续时间
+key	heroes/General/Widowmaker	Grappling Hook	抓钩
+key	heroes/General/Widowmaker	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Widowmaker	No Automatic Fire	禁止自动射击
+key	heroes/General/Widowmaker	No Scope	禁止开镜狙击
+key	heroes/General/Widowmaker	Ultimate Ability Infra-Sight	终极技能（红外侦测）
+key	heroes/General/Widowmaker	Ultimate Duration	终极技能持续时间
+key	heroes/General/Widowmaker	Venom Mine	剧毒诡雷
+key	heroes/General/Winston	Barrier Projector	屏障发射器
+key	heroes/General/Winston	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Winston	Jump Pack	喷射背包
+key	heroes/General/Winston	Jump Pack Acceleration Scalar	喷射背包加速
+key	heroes/General/Winston	Jump Pack Knockback Scalar	喷射背包击退倍率
+key	heroes/General/Winston	Primal Rage Melee Knockback Scalar	原始暴怒近身攻击击退倍率
+key	heroes/General/Winston	Secondary Fire	辅助攻击模式
+key	heroes/General/Winston	Ultimate Ability Primal Rage	终极技能（原始暴怒）
+key	heroes/General/Winston	Ultimate Duration	终极技能持续时间
+key	heroes/General/Wrecking Ball	Adaptive Shield	感应护盾
+key	heroes/General/Wrecking Ball	Grappling Claw	工程抓钩
+key	heroes/General/Wrecking Ball	Grappling Claw Knockback Scalar	工程抓钩击退距离
+key	heroes/General/Wrecking Ball	Infinite Ultimate Duration	终极技能持续时间无限
+key	heroes/General/Wrecking Ball	Minefield Knockback Scalar	地雷禁区击退距离
+key	heroes/General/Wrecking Ball	Piledriver	重力坠击
+key	heroes/General/Wrecking Ball	Roll	动力铁球
+key	heroes/General/Wrecking Ball	Roll Always Active	动力铁球始终激活
+key	heroes/General/Wrecking Ball	Ultimate Ability Minefield	终极技能（地雷禁区）
+key	heroes/General/Wrecking Ball	Ultimate Duration	终极技能持续时间
+key	heroes/General/Wuyang	Guardian Wave	翻江浪
+key	heroes/General/Wuyang	Guardian Wave Knockback Scalar	翻江浪击退倍率
+key	heroes/General/Wuyang	Restorative Stream	养神泉
+key	heroes/General/Wuyang	Restorative Stream Drain Rate	养神泉消耗速度
+key	heroes/General/Wuyang	Restorative Stream Recharge Rate	养神泉充能速度
+key	heroes/General/Wuyang	Rushing Torrent	飞流步
+key	heroes/General/Wuyang	Rushing Torrent Duration Scalar	飞流步持续时间倍率
+key	heroes/General/Wuyang	Ultimate Ability Tidal Blast	终极技能（惊涛破）
+key	heroes/General/Wuyang	Water Staff Orb Maximum Control Time	玄武杖水珠最大控制时间
+key	heroes/General/Wuyang	Water Staff Orb Turn Rate	玄武杖水珠转向速度
+key	heroes/General/Zarya	Particle Barrier	粒子屏障
+key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	粒子炮辅助攻击击退倍率
+key	heroes/General/Zarya	Projected Barrier	投射屏障
+key	heroes/General/Zarya	Secondary Fire	辅助攻击模式
+key	heroes/General/Zarya	Ultimate Ability Graviton Surge	终极技能（重力喷涌）
+key	heroes/General/Zenyatta	Orb of Discord	乱
+key	heroes/General/Zenyatta	Orb of Harmony	谐
+key	heroes/General/Zenyatta	Secondary Fire	辅助攻击模式
+key	heroes/General/Zenyatta	Ultimate Ability Transcendence	终极技能（圣）
+key	lobby	Allow Players Who Are In Queue	队列中的玩家可以加入
+key	lobby	Map Rotation	地图轮换
+key	lobby	Match Voice Chat	比赛语音聊天
+key	lobby	Max Spectators	观战者人数上限
+key	lobby	Max Team 1 Players	玩家上限 队伍1
+key	lobby	Max Team 2 Players	玩家上限 队伍2
+key	lobby	Minimum Latency milliseconds	最低延迟（毫秒）
+key	lobby	Pause Game On Player Disconnect	玩家断线时暂停游戏
+key	lobby	Return To Lobby	返回大厅
+key	lobby	Swap Teams After Match	比赛结束后转换队伍
+key	lobby	Team Balancing	队伍平衡
+key	main	Description	描述
+key	modes/Assault	Capture Speed Modifier	占领速度
+key	modes/Assault	Competitive Rules	竞技比赛规则
+key	modes/Assault	Enable Perks	启用威能
+key	modes/Assault	Perk Elimination Catchup Level Amount	追赶等级时造成消灭威能加值
+key	modes/Assault	Perk Generation	威能充能速度
+key	modes/Bounty Hunter	Base Score for Killing a Bounty Target	消灭狩猎目标基础得分
+key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	狩猎目标每次消灭赏金加值
+key	modes/Bounty Hunter	Score per Kill	每次消灭得分
+key	modes/Bounty Hunter	Score per Kill as Bounty Target	狩猎目标每次消灭得分
+key	modes/Capture the Flag	Blitz Flag Locations	闪电赛旗帜位置
+key	modes/Capture the Flag	Damage Interrupts Flag Interaction	受到伤害打断夺旗
+key	modes/Capture the Flag	Flag Carrier Abilities	旗手技能
+key	modes/Capture the Flag	Flag Dropped Lock Time	旗帜掉落后锁定时间
+key	modes/Capture the Flag	Flag Pickup Time	旗帜拾取时间
+key	modes/Capture the Flag	Flag Return Time	旗帜归还时间
+key	modes/Capture the Flag	Flag Score Respawn Time	得分后旗帜刷新时间
+key	modes/Capture the Flag	Game Length Minutes	比赛时长（分）
+key	modes/Capture the Flag	Respawn Speed Buff Duration	复生加速增益时间
+key	modes/Capture the Flag	Team Needs Flag At Base To Score	得分需我方旗帜在基地中
+key	modes/Clash	Capture Speed Modifier	占领速度
+key	modes/Control	Limit Valid Control Points	有效控制点选择
+key	modes/Control	Score To Win	获胜得分
+key	modes/Control	Scoring Speed Modifier	计分速度
+key	modes/Elimination	Capture Objective Tiebreaker	目标点决胜机制
+key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	无目标点决胜机制时平局时限
+key	modes/Elimination	Hero Selection	英雄选择
+key	modes/Elimination	Hero Selection Time	选择英雄时间
+key	modes/Elimination	Limited Choice Pool	英雄池上限
+key	modes/Elimination	Restrict Previously Used Heroes	锁定使用过的英雄
+key	modes/Elimination	Reveal Heroes	显示英雄位置
+key	modes/Elimination	Reveal Heroes After Match Time Elapsed	比赛开始后显示英雄位置时间
+key	modes/Elimination	Tiebreaker After Match Time Elapsed	目标点决胜机制激活时间
+key	modes/Elimination	Time To Capture	占领时间
+key	modes/Escort	Competitive Rules	竞技比赛规则
+key	modes/Escort	Payload Speed Modifier	运载目标速度
+key	modes/Flashpoint	Control Point A	控制点A
+key	modes/Flashpoint	Control Point B	控制点B
+key	modes/Flashpoint	Control Point C	控制点C
+key	modes/Flashpoint	Control Point D	控制点D
+key	modes/Flashpoint	First Active Control Point	首先激活的控制点
+key	modes/Flashpoint	Score To Win	获胜得分
+key	modes/Practice Range	Spawn Training Bots	刷新训练机器人
+key	modes/Practice Range	Training Bot Respawn Time Scalar	训练机器人刷新时间
+key	modes/Practice Range	Training Partner	训练伙伴
+key	modes/Push	TS-1 Push Speed Modifier	TS-1推进速度
+key	modes/Push	TS-1 Walk Speed Modifier	TS-1行走速度
+key	modes/Skirmish	Allow Hero Switching	允许切换英雄
+key	modes/Skirmish	Enemy Health Bars	敌方生命条
+key	modes/Skirmish	Game Mode Start	游戏模式开始
+key	modes/Skirmish	Hero Limit	英雄限制
+key	modes/Skirmish	Kill Cam	阵亡镜头
+key	modes/Skirmish	Kill Feed	消灭提示
+key	modes/Skirmish	Limit Roles	职责限制
+key	modes/Skirmish	Random Hero Role Limit Per Team	每队随机限定英雄职责
+key	modes/Skirmish	Respawn As Random Hero	随机英雄复生
+key	modes/Skirmish	Respawn Time Scalar	复生时间
+key	modes/Skirmish	Skins	皮肤
+key	modes/Skirmish	Spawn Health Packs	急救包刷新
+key	modes/Skirmish	Tank Role Passive Health Bonus	重装职责被动生命值加成
+key	modes/Skirmish	Team Overlay	队伍界面
+key	modes/Team Deathmatch	Enable Perks	启用威能
+key	modes/Team Deathmatch	Game Length In Minutes	比赛时长（分钟）
+key	modes/Team Deathmatch	Imbalanced Team Score To Win	双方队伍获胜得分差异
+key	modes/Team Deathmatch	Mercy Resurrect Counteracts Kills	“天使”重生抵消消灭次数
+key	modes/Team Deathmatch	Score To Win	获胜得分
+key	modes/Team Deathmatch	Self Initiated Respawn	主动复生
+key	modes/Team Deathmatch	Team 1 Score To Win	队伍1获胜所需分数
+key	modes/Team Deathmatch	Team 2 Score To Win	队伍2获胜所需分数
+value	heroes/General|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General|No Ammunition Requirement	On	开启
+value	heroes/General|Passive Health Regeneration	Disabled	禁用
+value	heroes/General|Passive Health Regeneration	Enabled	启用
+value	heroes/General|Primary Fire	Disabled	禁用
+value	heroes/General|Quick Melee	Disabled	禁用
+value	heroes/General|Receive Headshots Only	Enabled	开启
+value	heroes/General|Role Passives	Disabled	禁用
+value	heroes/General|Spawn With Ultimate Ready	Enabled	开启
+value	heroes/General|Ultimate Ability	Disabled	禁用
+value	heroes/General/Ana|Biotic Grenade	Disabled	禁用
+value	heroes/General/Ana|No Automatic Fire	Enabled	开启
+value	heroes/General/Ana|No Scope	Enabled	开启
+value	heroes/General/Ana|Sleep Dart	Disabled	禁用
+value	heroes/General/Ana|Ultimate Ability Nano Boost	Disabled	禁用
+value	heroes/General/Anran|Dancing Blaze	Disabled	禁用
+value	heroes/General/Anran|Inferno Rush	Disabled	禁用
+value	heroes/General/Anran|Secondary Fire	Disabled	禁用
+value	heroes/General/Anran|Ultimate Ability Vermillion Ascent	Disabled	禁用
+value	heroes/General/Ashe|Coach Gun	Disabled	禁用
+value	heroes/General/Ashe|Dynamite	Disabled	禁用
+value	heroes/General/Ashe|Ultimate Ability B.O.B.	Disabled	禁用
+value	heroes/General/Baptiste|Immortality Field	Disabled	禁用
+value	heroes/General/Baptiste|Regenerative Burst	Disabled	禁用
+value	heroes/General/Baptiste|Ultimate Ability Amplification Matrix	Disabled	禁用
+value	heroes/General/Bastion|A-36 Tactical Grenade	Disabled	禁用
+value	heroes/General/Bastion|Reconfigure	Disabled	禁用
+value	heroes/General/Bastion|Ultimate Ability Configuration: Artillery	Disabled	禁用
+value	heroes/General/Brigitte|Barrier Shield	Disabled	禁用
+value	heroes/General/Brigitte|Repair Pack	Disabled	禁用
+value	heroes/General/Brigitte|Shield Bash	Disabled	禁用
+value	heroes/General/Brigitte|Ultimate Ability Rally	Disabled	禁用
+value	heroes/General/Brigitte|Whip Shot	Disabled	禁用
+value	heroes/General/Cassidy|Combat Roll	Disabled	禁用
+value	heroes/General/Cassidy|Flashbang	Disabled	禁用
+value	heroes/General/Cassidy|Secondary Fire	Disabled	禁用
+value	heroes/General/Cassidy|Ultimate Ability Deadeye	Disabled	禁用
+value	heroes/General/D.Mon|Fusion Repeater	Disabled	禁用
+value	heroes/General/D.Mon|Power Barrier	Disabled	禁用
+value	heroes/General/D.Mon|Propulsors	Disabled	禁用
+value	heroes/General/D.Mon|Spawn Without Mech	Enabled	开启
+value	heroes/General/D.Mon|Ultimate Ability Limit Break	Disabled	禁用
+value	heroes/General/D.Va|Boosters	Disabled	禁用
+value	heroes/General/D.Va|Defense Matrix	Disabled	禁用
+value	heroes/General/D.Va|Micro Missiles	Disabled	禁用
+value	heroes/General/D.Va|Spawn Without Mech	Enabled	开启
+value	heroes/General/D.Va|Ultimate Ability Self-Destruct	Disabled	禁用
+value	heroes/General/Doctrine|Infuse	Disabled	禁用
+value	heroes/General/Doctrine|Invigorating Drones	Disabled	禁用
+value	heroes/General/Doctrine|Shrouded Momentum	Disabled	禁用
+value	heroes/General/Doctrine|Ultimate Ability Deliverance	Disabled	禁用
+value	heroes/General/Domina|Barrier Array	Disabled	禁用
+value	heroes/General/Domina|Crystal Charge	Disabled	禁用
+value	heroes/General/Domina|Sonic Repulsors	Disabled	禁用
+value	heroes/General/Domina|Ultimate Ability Panopticon	Disabled	禁用
+value	heroes/General/Doomfist|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Doomfist|Power Block	Disabled	禁用
+value	heroes/General/Doomfist|Rocket Punch	Disabled	禁用
+value	heroes/General/Doomfist|Seismic Slam	Disabled	禁用
+value	heroes/General/Doomfist|Ultimate Ability Meteor Strike	Disabled	禁用
+value	heroes/General/Echo|Flight	Disabled	禁用
+value	heroes/General/Echo|Focusing Beam	Disabled	禁用
+value	heroes/General/Echo|Glide	Disabled	禁用
+value	heroes/General/Echo|Sticky Bombs	Disabled	禁用
+value	heroes/General/Echo|Ultimate Ability Duplicate	Disabled	禁用
+value	heroes/General/Emre|Cyber Frag	Disabled	禁用
+value	heroes/General/Emre|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Emre|No Scope	Enabled	开启
+value	heroes/General/Emre|No Unscoped Fire	Enabled	开启
+value	heroes/General/Emre|Siphon Blaster	Disabled	禁用
+value	heroes/General/Emre|Ultimate Ability Override Protocol	Disabled	禁用
+value	heroes/General/Freja|Quick Dash	Disabled	禁用
+value	heroes/General/Freja|Take Aim	Disabled	禁用
+value	heroes/General/Freja|Ultimate Ability Bola Shot	Disabled	禁用
+value	heroes/General/Freja|Updraft	Disabled	禁用
+value	heroes/General/Genji|Deflect	Disabled	禁用
+value	heroes/General/Genji|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Genji|Secondary Fire	Disabled	禁用
+value	heroes/General/Genji|Swift Strike	Disabled	禁用
+value	heroes/General/Genji|Ultimate Ability Dragonblade	Disabled	禁用
+value	heroes/General/Hanzo|Lunge	Disabled	禁用
+value	heroes/General/Hanzo|Sonic Arrow	Disabled	禁用
+value	heroes/General/Hanzo|Storm Arrows	Disabled	禁用
+value	heroes/General/Hanzo|Ultimate Ability Dragonstrike	Disabled	禁用
+value	heroes/General/Hazard|Jagged Wall	Disabled	禁用
+value	heroes/General/Hazard|Spike Guard	Disabled	禁用
+value	heroes/General/Hazard|Ultimate Ability Downpour	Disabled	禁用
+value	heroes/General/Hazard|Violent Leap	Disabled	禁用
+value	heroes/General/Illari|Healing Pylon	Disabled	禁用
+value	heroes/General/Illari|Outburst	Disabled	禁用
+value	heroes/General/Illari|Secondary Fire	Disabled	禁用
+value	heroes/General/Illari|Ultimate Ability Captive Sun	Disabled	禁用
+value	heroes/General/Jetpack Cat|Frenetic Flight	Disabled	禁用
+value	heroes/General/Jetpack Cat|Lifeline	Disabled	禁用
+value	heroes/General/Jetpack Cat|Purr	Disabled	禁用
+value	heroes/General/Jetpack Cat|Ultimate Ability Catnapper	Disabled	禁用
+value	heroes/General/Junker Queen|Carnage	Disabled	禁用
+value	heroes/General/Junker Queen|Commanding Shout	Disabled	禁用
+value	heroes/General/Junker Queen|Jagged Blade Gracie	Disabled	禁用
+value	heroes/General/Junker Queen|Ultimate Ability Rampage	Disabled	禁用
+value	heroes/General/Junkrat|Concussion Mine	Disabled	禁用
+value	heroes/General/Junkrat|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Junkrat|Steel Trap	Disabled	禁用
+value	heroes/General/Junkrat|Ultimate Ability RIP-Tire	Disabled	禁用
+value	heroes/General/Juno|Glide Boost	Disabled	禁用
+value	heroes/General/Juno|Hyper Ring	Disabled	禁用
+value	heroes/General/Juno|Martian Overboots	Disabled	禁用
+value	heroes/General/Juno|Pulsar Torpedoes	Disabled	禁用
+value	heroes/General/Juno|Ultimate Ability Orbital Ray	Disabled	禁用
+value	heroes/General/Kiriko|Protection Suzu	Disabled	禁用
+value	heroes/General/Kiriko|Secondary Fire	Disabled	禁用
+value	heroes/General/Kiriko|Swift Step	Disabled	禁用
+value	heroes/General/Kiriko|Ultimate Ability Kitsune Rush	Disabled	禁用
+value	heroes/General/Lifeweaver|Life Grip	Disabled	禁用
+value	heroes/General/Lifeweaver|Petal Platform	Disabled	禁用
+value	heroes/General/Lifeweaver|Rejuvenating Dash	Disabled	禁用
+value	heroes/General/Lifeweaver|Ultimate Ability Tree of Life	Disabled	禁用
+value	heroes/General/Lifeweaver|Weapons Enabled	Healing Blossom Only	仅限愈疗灵花
+value	heroes/General/Lúcio|Amp It Up	Disabled	禁用
+value	heroes/General/Lúcio|Crossfade	Disabled	禁用
+value	heroes/General/Lúcio|Soundwave	Disabled	禁用
+value	heroes/General/Lúcio|Ultimate Ability Sound Barrier	Disabled	禁用
+value	heroes/General/Mauga|Cardiac Overdrive	Disabled	禁用
+value	heroes/General/Mauga|Incendiary Chaingun	Disabled	禁用
+value	heroes/General/Mauga|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Mauga|Overrun	Disabled	禁用
+value	heroes/General/Mauga|Ultimate Ability Cage Fight	Disabled	禁用
+value	heroes/General/Mauga|Volatile Chaingun	Disabled	禁用
+value	heroes/General/Mei|Cryo-Freeze	Disabled	禁用
+value	heroes/General/Mei|Freeze Stacking	Enabled	开启
+value	heroes/General/Mei|Ice Wall	Disabled	禁用
+value	heroes/General/Mei|Secondary Fire	Disabled	禁用
+value	heroes/General/Mei|Ultimate Ability Blizzard	Disabled	禁用
+value	heroes/General/Mercy|Angelic Descent	Disabled	禁用
+value	heroes/General/Mercy|Flash Heal	Disabled	禁用
+value	heroes/General/Mercy|Guardian Angel	Disabled	禁用
+value	heroes/General/Mercy|Resurrect	Disabled	禁用
+value	heroes/General/Mercy|Secondary Fire	Disabled	禁用
+value	heroes/General/Mercy|Sympathetic Recovery	Disabled	禁用
+value	heroes/General/Mercy|Ultimate Ability Valkyrie	Disabled	禁用
+value	heroes/General/Mercy|Weapons Enabled	Caduceus Blaster Only	仅限天使冲击枪
+value	heroes/General/Mizuki|Binding Chain	Disabled	禁用
+value	heroes/General/Mizuki|Healing Kasa	Disabled	禁用
+value	heroes/General/Mizuki|Katashiro Return	Disabled	禁用
+value	heroes/General/Mizuki|Ultimate Ability Kekkai Sanctuary	Disabled	禁用
+value	heroes/General/Moira|Biotic Orb	Disabled	禁用
+value	heroes/General/Moira|Fade	Disabled	禁用
+value	heroes/General/Moira|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Moira|Secondary Fire	Disabled	禁用
+value	heroes/General/Moira|Ultimate Ability Coalescence	Disabled	禁用
+value	heroes/General/Orisa|Energy Javelin	Disabled	禁用
+value	heroes/General/Orisa|Fortify	Disabled	禁用
+value	heroes/General/Orisa|Javelin Spin	Disabled	禁用
+value	heroes/General/Orisa|Ultimate Ability Terra Surge	Disabled	禁用
+value	heroes/General/Pharah|Concussive Blast	Disabled	禁用
+value	heroes/General/Pharah|Hover Jets	Disabled	禁用
+value	heroes/General/Pharah|Jet Dash	Disabled	禁用
+value	heroes/General/Pharah|Jump Jet	Disabled	禁用
+value	heroes/General/Pharah|Ultimate Ability Barrage	Disabled	禁用
+value	heroes/General/Ramattra|Block Nemesis Form	Disabled	禁用
+value	heroes/General/Ramattra|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Ramattra|Nemesis Form	Disabled	禁用
+value	heroes/General/Ramattra|Ravenous Vortex	Disabled	禁用
+value	heroes/General/Ramattra|Ultimate Ability Annihilation	Disabled	禁用
+value	heroes/General/Ramattra|Void Barrier Omnic Form	Disabled	禁用
+value	heroes/General/Reaper|Shadow Step	Disabled	禁用
+value	heroes/General/Reaper|Ultimate Ability Death Blossom	Disabled	禁用
+value	heroes/General/Reaper|Wraith Form	Disabled	禁用
+value	heroes/General/Reinhardt|Barrier Field	Disabled	禁用
+value	heroes/General/Reinhardt|Charge	Disabled	禁用
+value	heroes/General/Reinhardt|Fire Strike	Disabled	禁用
+value	heroes/General/Reinhardt|Ultimate Ability Earthshatter	Disabled	禁用
+value	heroes/General/Roadhog|Chain Hook	Disabled	禁用
+value	heroes/General/Roadhog|Take a Breather	Disabled	禁用
+value	heroes/General/Roadhog|Trash Compactor	Disabled	禁用
+value	heroes/General/Roadhog|Ultimate Ability Whole Hog	Disabled	禁用
+value	heroes/General/Shion|Evade	Disabled	禁用
+value	heroes/General/Shion|Execution	Disabled	禁用
+value	heroes/General/Shion|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Shion|Joyride	Disabled	禁用
+value	heroes/General/Shion|Joyride Infinite Duration	Enabled	开启
+value	heroes/General/Shion|Ultimate Ability Satsuriku Spree	Disabled	禁用
+value	heroes/General/Sierra|Anchor Drone	Disabled	禁用
+value	heroes/General/Sierra|Tracking Shot	Disabled	禁用
+value	heroes/General/Sierra|Tremor Charge	Disabled	禁用
+value	heroes/General/Sierra|Ultimate Ability Trailblazer	Disabled	禁用
+value	heroes/General/Sigma|Accretion	Disabled	禁用
+value	heroes/General/Sigma|Experimental Barrier	Disabled	禁用
+value	heroes/General/Sigma|Kinetic Grasp	Disabled	禁用
+value	heroes/General/Sigma|Ultimate Ability Gravitic Flux	Disabled	禁用
+value	heroes/General/Sojourn|Charged Shot	Disabled	禁用
+value	heroes/General/Sojourn|Disruptor Shot	Disabled	禁用
+value	heroes/General/Sojourn|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Sojourn|Power Slide	Disabled	禁用
+value	heroes/General/Sojourn|Secondary Fire	Disabled	禁用
+value	heroes/General/Sojourn|Ultimate Ability Overclock	Disabled	禁用
+value	heroes/General/Soldier: 76|Biotic Field	Disabled	禁用
+value	heroes/General/Soldier: 76|Helix Rockets	Disabled	禁用
+value	heroes/General/Soldier: 76|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Soldier: 76|Sprint	Disabled	禁用
+value	heroes/General/Soldier: 76|Ultimate Ability Tactical Visor	Disabled	禁用
+value	heroes/General/Sombra|Cyberspace	Disabled	禁用
+value	heroes/General/Sombra|Hotfix	Disabled	禁用
+value	heroes/General/Sombra|Translocator	Disabled	禁用
+value	heroes/General/Sombra|Ultimate Ability EMP	Disabled	禁用
+value	heroes/General/Symmetra|Secondary Fire	Disabled	禁用
+value	heroes/General/Symmetra|Sentry Turret	Disabled	禁用
+value	heroes/General/Symmetra|Teleporter	Disabled	禁用
+value	heroes/General/Symmetra|Ultimate Ability Photon Barrier	Disabled	禁用
+value	heroes/General/Torbjörn|Deploy Turret	Disabled	禁用
+value	heroes/General/Torbjörn|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Torbjörn|Overload	Disabled	禁用
+value	heroes/General/Torbjörn|Secondary Fire	Disabled	禁用
+value	heroes/General/Torbjörn|Ultimate Ability Molten Core	Disabled	禁用
+value	heroes/General/Torbjörn|Weapons Enabled	Forge Hammer Only	仅限锻造锤
+value	heroes/General/Tracer|Blink	Disabled	禁用
+value	heroes/General/Tracer|Recall	Disabled	禁用
+value	heroes/General/Tracer|Ultimate Ability Pulse Bomb	Disabled	禁用
+value	heroes/General/Vendetta|Projected Edge	Disabled	禁用
+value	heroes/General/Vendetta|Soaring Slice	Disabled	禁用
+value	heroes/General/Vendetta|Ultimate Ability Sundering Blade	Disabled	禁用
+value	heroes/General/Vendetta|Warding Stance	Disabled	禁用
+value	heroes/General/Vendetta|Whirlwind Dash	Disabled	禁用
+value	heroes/General/Venture|Burrow	Disabled	禁用
+value	heroes/General/Venture|Drill Dash	Disabled	禁用
+value	heroes/General/Venture|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Venture|Ultimate Ability Tectonic Shock	Disabled	禁用
+value	heroes/General/Widowmaker|Grappling Hook	Disabled	禁用
+value	heroes/General/Widowmaker|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Widowmaker|No Automatic Fire	Enabled	开启
+value	heroes/General/Widowmaker|No Scope	Enabled	开启
+value	heroes/General/Widowmaker|Ultimate Ability Infra-Sight	Disabled	禁用
+value	heroes/General/Widowmaker|Venom Mine	Disabled	禁用
+value	heroes/General/Winston|Barrier Projector	Disabled	禁用
+value	heroes/General/Winston|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Winston|Jump Pack	Disabled	禁用
+value	heroes/General/Winston|Secondary Fire	Disabled	禁用
+value	heroes/General/Winston|Ultimate Ability Primal Rage	Disabled	禁用
+value	heroes/General/Wrecking Ball|Adaptive Shield	Disabled	禁用
+value	heroes/General/Wrecking Ball|Grappling Claw	Disabled	禁用
+value	heroes/General/Wrecking Ball|Infinite Ultimate Duration	Enabled	开启
+value	heroes/General/Wrecking Ball|Piledriver	Disabled	禁用
+value	heroes/General/Wrecking Ball|Roll	Disabled	禁用
+value	heroes/General/Wrecking Ball|Roll Always Active	Enabled	开启
+value	heroes/General/Wrecking Ball|Ultimate Ability Minefield	Disabled	禁用
+value	heroes/General/Wuyang|Guardian Wave	Disabled	禁用
+value	heroes/General/Wuyang|Restorative Stream	Disabled	禁用
+value	heroes/General/Wuyang|Rushing Torrent	Disabled	禁用
+value	heroes/General/Wuyang|Ultimate Ability Tidal Blast	Disabled	禁用
+value	heroes/General/Zarya|Particle Barrier	Disabled	禁用
+value	heroes/General/Zarya|Projected Barrier	Disabled	禁用
+value	heroes/General/Zarya|Secondary Fire	Disabled	禁用
+value	heroes/General/Zarya|Ultimate Ability Graviton Surge	Disabled	禁用
+value	heroes/General/Zenyatta|Orb of Discord	Disabled	禁用
+value	heroes/General/Zenyatta|Orb of Harmony	Disabled	禁用
+value	heroes/General/Zenyatta|Secondary Fire	Disabled	禁用
+value	heroes/General/Zenyatta|Ultimate Ability Transcendence	Disabled	禁用
+value	lobby|Allow Players Who Are In Queue	Yes	是
+value	lobby|Map Rotation	Paused	暂停轮换
+value	lobby|Match Voice Chat	Enabled	启用
+value	lobby|Pause Game On Player Disconnect	Yes	是
+value	lobby|Return To Lobby	Never	从不
+value	lobby|Swap Teams After Match	No	否
+value	lobby|Team Balancing	After A Game	完成比赛后
+value	modes/Assault|Competitive Rules	Enabled	开启
+value	modes/Assault|Enable Perks	Off	关闭
+value	modes/Capture the Flag|Blitz Flag Locations	Yes	是
+value	modes/Capture the Flag|Damage Interrupts Flag Interaction	Enabled	开启
+value	modes/Capture the Flag|Flag Carrier Abilities	None	全部禁用
+value	modes/Capture the Flag|Team Needs Flag At Base To Score	Yes	是
+value	modes/Control|Limit Valid Control Points	Second	第二
+value	modes/Elimination|Capture Objective Tiebreaker	Disabled	禁用
+value	modes/Elimination|Hero Selection	Limited	限定
+value	modes/Elimination|Limited Choice Pool	Team Size	队伍人数
+value	modes/Elimination|Restrict Previously Used Heroes	After Round Won	回合胜利后
+value	modes/Elimination|Reveal Heroes	Enabled	开启
+value	modes/Escort|Competitive Rules	On	开启
+value	modes/Flashpoint|Control Point A	Disabled	禁用
+value	modes/Flashpoint|Control Point B	Disabled	禁用
+value	modes/Flashpoint|Control Point C	Disabled	禁用
+value	modes/Flashpoint|Control Point D	Disabled	禁用
+value	modes/Flashpoint|First Active Control Point	Random	随机
+value	modes/Practice Range|Spawn Training Bots	Disabled	禁用
+value	modes/Practice Range|Training Partner	Disabled	禁用
+value	modes/Skirmish|Allow Hero Switching	Disabled	禁用
+value	modes/Skirmish|Enemy Health Bars	Disabled	禁用
+value	modes/Skirmish|Game Mode Start	Immediately	即时
+value	modes/Skirmish|Hero Limit	2 Per Game	每场同一英雄最多2名
+value	modes/Skirmish|Kill Cam	Disabled	禁用
+value	modes/Skirmish|Kill Feed	Disabled	禁用
+value	modes/Skirmish|Limit Roles	2 Of Each Role Per Team	每队同一职责最多2名
+value	modes/Skirmish|Respawn As Random Hero	Enabled	开启
+value	modes/Skirmish|Skins	Disabled	禁用
+value	modes/Skirmish|Spawn Health Packs	Disabled	禁用
+value	modes/Skirmish|Tank Role Passive Health Bonus	Always Enabled	始终启用
+value	modes/Skirmish|Team Overlay	Enabled	开启
+value	modes/Team Deathmatch|Enable Perks	On	开启
+value	modes/Team Deathmatch|Imbalanced Team Score To Win	On	开启
+value	modes/Team Deathmatch|Mercy Resurrect Counteracts Kills	Off	关闭
+value	modes/Team Deathmatch|Self Initiated Respawn	Off	关闭
+dec	modes/Capture the Flag	Flag Dropped Lock Time
+dec	modes/Capture the Flag	Flag Pickup Time
+dec	modes/Capture the Flag	Flag Return Time
+dec	modes/Capture the Flag	Flag Score Respawn Time
+dec	modes/Capture the Flag	Respawn Speed Buff Duration
+name	-	Ana	安娜
+name	-	Workshop Expanse	地图工坊空地

@@ -271,7 +271,19 @@ spilled frames (the format is proposed before it is built).
    two at-index forms) are in every table, from a sitting that also
    copied every settings page in all 15 languages
    ([qualification](../qualification/phase2-C-modify.md)). Those copies
-   are the evidence for the settings names, not yet aligned.
+   are the evidence for the settings names.
+
+   _Settings (2026-12-08; tables rebuilt 2026-12-09):_ a settings table
+   per language (`catalog/locales/settings/`, from the `settings_align`
+   example), and the settings block translated whole when written (E0520
+   for a name the table lacks) and when read (W0708 when it cannot). The
+   game sorts a copied block's entries by their translated names, and
+   most entries share a value, so one copy proved only 104 entries; five
+   presets in which each entry of a block is present in a different set
+   (`bench/settings_presets.py`), copied in all 14 languages, prove 467
+   to 469 of the 472 settings the copies show. Hero and map list names
+   (two so far) still need presets of their own
+   ([qualification](../qualification/phase2-C-settings.md)).
 
    _Preset variant (2026-12-07):_ a client in another text language
    takes a mode only as a saved preset, and a mode with a script error
@@ -290,9 +302,10 @@ spilled frames (the format is proposed before it is built).
    English and for a table file (`overrust_catalog::locale`;
    [qualification](../qualification/phase2-C2.md)). A table is taken
    only whole, and what it cannot write is E0520, never English mixed
-   in. Still open: the settings block (its names are not in the tables),
-   the language server and the playground. The built-in tables are done
-   (2026-12-08): `--workshop-language de-DE`.
+   in. Still open: the language server and the playground. The built-in
+   tables are done (2026-12-08): `--workshop-language de-DE`. The
+   settings block is written through the language's settings table
+   (2026-12-08), which names only what the copies proved.
 3. **Reading**: the parser and decompiler accept text from any client,
    detecting the language from its keywords, with Unicode case folding
    and separators.
@@ -304,8 +317,9 @@ spilled frames (the format is proposed before it is built).
    names; names are matched per class, longest first, with Unicode case
    folding; a name a language gives two elements is an error naming
    both. Event filters and the game's strings come back under their
-   English names. A settings block in another language is kept as
-   written (W0708). The built-in tables still wait for the sitting.
+   English names. A settings block in another language is read back
+   into English by its settings table (2026-12-08), or kept as written
+   (W0708) when the table cannot read all of it.
 4. **Translated strings**: `tr!("key")` with one table per language (in
    the package, gettext `.po` files), the viewer's language detected at
    run time from a localised string the client evaluates, and OverPy's

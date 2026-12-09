@@ -417,13 +417,14 @@ fn a_name_that_cannot_be_read_back_is_refused() {
 }
 
 /// The tables are built in: each loads by its code, case aside, and is
-/// the table file.
+/// the table file, with the language's settings table besides.
 #[test]
 fn every_table_is_built_in() {
     assert_eq!(Lang::builtins().len(), 14);
     for (b, code) in Lang::builtins().iter().zip(LANGS) {
         assert_eq!(b.code, code);
-        assert_eq!(b, lang(code));
+        assert_eq!(b.to_table(), lang(code).to_table());
+        assert!(b.settings().is_some(), "{code}");
         assert_eq!(Lang::builtin(&code.to_lowercase()).as_ref(), Some(b));
     }
     assert!(Lang::builtin("en").is_some_and(|l| l.is_english()));

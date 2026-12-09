@@ -326,19 +326,23 @@ impl<'a> Emitter<'a> {
     fn program(&mut self) {
         self.element_summary();
         if let Some(s) = &self.p.settings {
-            // Settings are written in English, as the source has them.
-            if self.opts.lang.is_some_and(|l| !l.is_english()) {
-                self.problems.push(
-                    "settings: written as in the source; the language tables do not hold settings names yet"
-                        .into(),
-                );
+            // The settings text is copied from the source (in English): a
+            // file saved with Windows line endings must not put CR in the
+            // output. In another language it is translated whole, by the
+            // language's settings table.
+            let mut text = s.trim().replace("\r\n", "\n").replace('\r', "\n");
+            if let Some(l) = self.opts.lang.filter(|l| !l.is_english()) {
+                match l.settings().map(|t| t.to_language(&text)) {
+                    Some(Ok(t)) => text = t,
+                    Some(Err(ps)) => self.problems.extend(ps),
+                    None => self
+                        .problems
+                        .push("settings: the language has no table of settings names".into()),
+                }
             }
             self.out.push_str(self.kw(Kw::Settings));
             self.out.push('\n');
-            // The settings text is copied from the source: a file saved
-            // with Windows line endings must not put CR in the output.
-            self.out
-                .push_str(&s.trim().replace("\r\n", "\n").replace('\r', "\n"));
+            self.out.push_str(&text);
             self.out.push_str("\n\n");
         }
         let has_g = self.p.global_names.iter().any(Option::is_some);
