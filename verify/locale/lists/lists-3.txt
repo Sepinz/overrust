@@ -1,0 +1,369 @@
+settings
+{
+	main
+	{
+		Description: "OR LISTS 3"
+	}
+
+	heroes
+	{
+		General
+		{
+			disabled heroes
+			{
+				Ashe
+				Cassidy
+				Doomfist
+				Freja
+				Illari
+				Juno
+				Mauga
+				Moira
+				Reaper
+				Sierra
+				Sombra
+				Vendetta
+				Wrecking Ball
+			}
+		}
+	}
+
+	modes
+	{
+		Assault
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Capture the Flag
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Clash
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Control
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Deathmatch
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Elimination
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Escort
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Flashpoint
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Hybrid
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Push
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Skirmish
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+
+		Team Deathmatch
+		{
+			disabled maps
+			{
+				Arena Victoriae
+				Blizzard World
+				Castillo
+				Colosseo
+				Eichenwalde
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
+			}
+		}
+	}
+}

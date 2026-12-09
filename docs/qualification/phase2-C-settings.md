@@ -348,13 +348,13 @@ exercised by `locale_settings.rs` and the catalog tests.
 
 * **Switches `On`/`Off` in nine languages** (de-DE, es-ES, es-MX, ja-JP,
   pt-BR, th-TH, tr-TR, zh-CN, zh-TW): E0520 until a paste with the
-  language's `On`/`Off` word imports there. Pasting import check C (the
-  evidence's `import/probe/c-<lang>.txt`) in each and adding the
+  language's `On`/`Off` word imports there. Pasting import check C
+  (`verify/locale/settings-import/`, row 2m of `verify/GUIDE.md`) in each and adding the
   languages it imports in to `SWITCH_IMPORTED` lifts it. Hero switches,
   lists and the `General` block are not yet pasted in any language.
-* Hero and map list names: the tables have two. They need presets of
-  their own, as the settings had; `verify/promo-o9.ovr` (a Control map
-  list) waits on them.
+* Hero and map list names: the tables have two. The presets of their
+  own are row 2m of `verify/GUIDE.md` (`verify/locale/lists/`);
+  `verify/promo-o9.ovr` (a Control map list) waits on them.
 * `Health Pack Respawn Time Scalar`: no copy shows it (the game left it
   out when `Spawn Health Packs` was `Disabled`); a preset with health
   packs on would.

@@ -1,0 +1,30 @@
+//! tr-TR names the game gives two elements (Phase II C, sitting row 2m).
+//! tr-TR writes Speed Of and Velocity Of both `Hız`, and the effects Sphere
+//! and Orb both `Küre`, so OverRust refuses to write either (E0520). This
+//! probe asks the game which one it reads each name as. OverRust cannot
+//! write the names itself, so `bench/locale_name_probe.py` compiles this
+//! file in tr-TR with stand-ins (Facing Direction Of, the Ring effect) and
+//! puts `Hız` and `Küre` in their place: `tr-TR.ow`.
+//!
+//! K1 shows the value of `Hız` for the host standing still: a number (`0`)
+//! is Speed Of, a vector (`(0.00, 0.00, 0.00)`) is Velocity Of. The effect
+//! in front of the host is `Küre`; which effect the game made shows in the
+//! next English copy of the lobby (Sphere or Orb).
+settings {
+    main {
+        Description: "OverRust tr-TR name check"
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+rule "Probe" {
+    wait(1.0);
+    create_hud_text(visible_to: all_players(), header: format!("K1 {}", facing_direction_of(host_player())), location: HudLocation::Left, sort_order: 1);
+    create_effect(visible_to: all_players(), type: Effect::Ring, color: Color::Red, position: position_of(host_player()) + vector(0, 1, 3), radius: 1, reevaluation: EffectReevaluation::None);
+}

@@ -1,0 +1,370 @@
+settings
+{
+	main
+	{
+		Description: "OR LISTS 1"
+	}
+
+	heroes
+	{
+		General
+		{
+			disabled heroes
+			{
+				Ana
+				Bastion
+				Doctrine
+				Echo
+				Hanzo
+				Junker Queen
+				Lifeweaver
+				Mercy
+				Pharah
+				Roadhog
+				Sojourn
+				Torbjörn
+				Widowmaker
+				Zarya
+			}
+		}
+	}
+
+	modes
+	{
+		Assault
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Capture the Flag
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Clash
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Control
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Deathmatch
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Elimination
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Escort
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Flashpoint
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Hybrid
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Push
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Skirmish
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+
+		Team Deathmatch
+		{
+			disabled maps
+			{
+				Aatlis
+				Black Forest
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Hanaoka
+				Horizon Lunar Colony
+				Ilios Well
+				King's Row
+				Lijiang Garden
+				Lijiang Tower
+				Necropolis
+				Nepal Shrine
+				New Queen Street
+				Oasis Gardens
+				Petra
+				Rialto
+				Shambali Monastery
+				Volskaya Industries
+				Workshop Expanse Night
+			}
+		}
+	}
+}
