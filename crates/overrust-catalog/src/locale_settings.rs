@@ -17,13 +17,21 @@
 //!   a number's decimal point (`no`: the game wrote `6.8` as `68`).
 //!
 //! Unlike the element tables, a settings table holds only what the copies
-//! showed, so a translation is all or nothing: a block with a name the
-//! table lacks is not translated, and the caller says so (E0520 when
-//! writing, W0708 when reading). A word value is also taken from another
-//! setting when the copies gave that English word one translation
-//! everywhere. A decimal number is not written in a language that drops
-//! the decimal point, nor read back from one for a setting the copies
-//! gave a decimal: the game's own copy loses it.
+//! showed (how `probe::settings` pairs them, including by elimination, is
+//! described there), so a translation is all or nothing: a block with a
+//! name the table lacks is not translated, and the caller says so (E0520
+//! when writing, W0708 when reading). A word value is translated only for
+//! the setting the copies showed it on. Hero and map lists are translated
+//! only for the names the copies matched, which today are few.
+//!
+//! Numbers: where a language's copies drop the decimal point (`6.8`
+//! copied as `68`), or are not known to keep it, a decimal is not written
+//! and no number is read back, since any of them may have lost its point.
+//!
+//! Names and block headers match without regard to case, and read-back
+//! writes the table's English spelling, so a key's case may change. Text
+//! is compared as given, with no Unicode normalisation: a differently
+//! composed name is refused, not guessed.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -74,7 +82,9 @@ fn number<'a>(v: &'a str, form: Option<&str>) -> Option<(&'a str, bool)> {
         },
     };
     let d = n.strip_prefix('-').unwrap_or(n);
-    (!d.is_empty() && d.chars().all(|c| c.is_ascii_digit() || c == '.')).then_some((n, pct))
+    let (whole, frac) = d.split_once('.').unwrap_or((d, "0"));
+    let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    (digits(whole) && digits(frac)).then_some((n, pct))
 }
 
 impl SettingsTable {
@@ -138,26 +148,22 @@ impl SettingsTable {
         self.keys.len()
     }
 
+    /// Whether the table names no setting.
     pub fn is_empty(&self) -> bool {
         self.keys.is_empty()
     }
 
-    /// The language's text for a word value of `path`/`key`.
+    /// The language's text for a word value of `path`/`key`, only as the
+    /// copies showed it for that setting: one setting's word is not taken
+    /// as another's.
     fn value_to(&self, path: &str, key: &str, en: &str) -> Option<String> {
-        if let Some(v) = self.values.get(&(path.into(), key.into(), en.into())) {
-            return Some(v.clone());
-        }
-        let all: BTreeSet<&String> = self
-            .values
-            .iter()
-            .filter(|((_, _, e), _)| e == en)
-            .map(|(_, v)| v)
-            .collect();
-        (all.len() == 1)
-            .then(|| all.into_iter().next().cloned())
-            .flatten()
+        self.values
+            .get(&(path.into(), key.into(), en.into()))
+            .cloned()
     }
 
+    /// The English of a word value of `path`/`key`, when exactly one of
+    /// the setting's observed words has that text.
     fn value_from(&self, path: &str, key: &str, lo: &str) -> Option<String> {
         let scoped: Vec<&String> = self
             .values
@@ -165,26 +171,7 @@ impl SettingsTable {
             .filter(|((p, k, _), v)| p == path && k == key && fold(v) == fold(lo))
             .map(|((_, _, e), _)| e)
             .collect();
-        if scoped.len() == 1 {
-            return Some(scoped[0].clone());
-        }
-        if !scoped.is_empty() {
-            return None;
-        }
-        // Another setting's value, when that word has one English and one
-        // translated form throughout.
-        let en: BTreeSet<&String> = self
-            .values
-            .iter()
-            .filter(|(_, v)| fold(v) == fold(lo))
-            .map(|((_, _, e), _)| e)
-            .collect();
-        let en = (en.len() == 1)
-            .then(|| en.into_iter().next().cloned())
-            .flatten()?;
-        self.value_to(path, key, &en)
-            .filter(|v| fold(v) == fold(lo))
-            .map(|_| en)
+        (scoped.len() == 1).then(|| scoped[0].clone())
     }
 
     /// The settings block `raw` (from `{` to `}`, English) in the
@@ -436,24 +423,25 @@ impl SettingsTable {
                 format!("{num}%")
             };
             let v = v.as_str();
-            let decimal_key = self
-                .decimal_keys
-                .contains(&(path.to_string(), key_en.clone()));
             match (out, self.decimal_point) {
                 (_, Some(true)) => v.to_string(),
                 (true, _) if v.contains('.') => {
                     return Err(format!(
                         "settings: `{k}: {v}` ({path}): the language's copies drop the decimal \
-                         point, so how it writes a decimal is not known"
+                         point (or are not known to keep it), so how it writes a decimal is \
+                         not known"
                     ));
                 }
-                (false, Some(false)) if decimal_key => {
+                (true, _) => v.to_string(),
+                // Any number may have lost its point (`15` for 1.5): no
+                // setting is proven to take whole numbers only.
+                (false, _) => {
                     return Err(format!(
                         "settings: `{k}: {v}` ({path}): the language's copies drop the decimal \
-                         point, so the number cannot be read back"
+                         point (or are not known to keep it), so the number may have lost one \
+                         and is not read back"
                     ));
                 }
-                _ => v.to_string(),
             }
         } else {
             let en_key = key_en.as_str();
@@ -507,8 +495,9 @@ impl SettingsTable {
         s
     }
 
-    /// Builds a table from aligned names.
-    #[allow(clippy::too_many_arguments)]
+    /// Builds a table from aligned names (the aligner's output, one field
+    /// per kind of row).
+    #[allow(clippy::too_many_arguments)] // one argument per kind of row; only the aligner calls it
     pub fn new(
         headers: BTreeMap<String, String>,
         keys: BTreeMap<(String, String), String>,
@@ -592,7 +581,10 @@ pub const SETTINGS_TABLES: [(&str, &str); 14] = [
     ),
 ];
 
-/// The built-in settings table of a language, if it has one.
+/// The built-in settings table of a language, if it has one. A built-in
+/// table that does not read is left out rather than failing every build;
+/// the tests (`locale_settings.rs`, `locale_roundtrip.rs`) check that
+/// every one reads.
 pub fn builtin(code: &str) -> Option<&'static SettingsTable> {
     static ALL: std::sync::OnceLock<HashMap<&'static str, SettingsTable>> =
         std::sync::OnceLock::new();
@@ -639,14 +631,21 @@ name\t-\tWorkshop Expanse\tAtelier: plaine\n";
     }
 
     const EN: &str = "{\n\tlobby\n\t{\n\t\tMap Rotation: Paused\n\t\tMax Team 1 Players: 6\n\t}\n\n\tmodes\n\t{\n\t\tAssault\n\t\t{\n\t\t\tCapture Speed Modifier: 222%\n\t\t}\n\n\t\tdisabled Capture the Flag\n\t\t{\n\t\t\tFlag Carrier Abilities: None\n\t\t\tFlag Pickup Time: 2\n\t\t}\n\t}\n\n\theroes\n\t{\n\t\tGeneral\n\t\t{\n\t\t\tdisabled heroes\n\t\t\t{\n\t\t\t\tSoldier: 76\n\t\t\t}\n\t\t}\n\t}\n}";
-
     const LO: &str = "{\n\tSalon\n\t{\n\t\tRotation: En pause\n\t\tMax equipe 1: 6\n\t}\n\n\tModi\n\t{\n\t\tAttaque\n\t\t{\n\t\t\tVitesse: 222\u{a0}%\n\t\t}\n\n\t\toff Drapeau\n\t\t{\n\t\t\tCapacites: porteur: Aucune\n\t\t\tRamassage: 2\n\t\t}\n\t}\n\n\tHeros\n\t{\n\t\tGeneral\n\t\t{\n\t\t\theros off\n\t\t\t{\n\t\t\t\tSoldat: 76\n\t\t\t}\n\t\t}\n\t}\n}";
+
+    /// The same language, had its copies kept the decimal point.
+    fn kept() -> SettingsTable {
+        SettingsTable {
+            decimal_point: Some(true),
+            ..table()
+        }
+    }
 
     #[test]
     fn a_block_goes_out_and_comes_back() {
         let t = table();
         assert_eq!(t.to_language(EN).as_deref(), Ok(LO));
-        assert_eq!(t.to_english(LO).as_deref(), Ok(EN));
+        assert_eq!(kept().to_english(LO).as_deref(), Ok(EN));
     }
 
     #[test]
@@ -674,45 +673,102 @@ name\t-\tWorkshop Expanse\tAtelier: plaine\n";
     }
 
     #[test]
-    fn a_decimal_is_neither_written_nor_read_where_the_point_is_dropped() {
-        let mut t = table();
-        t.decimal_keys
-            .insert(("modes/Capture the Flag".into(), "Flag Pickup Time".into()));
-        let e = t
-            .to_language(&EN.replace("Flag Pickup Time: 2", "Flag Pickup Time: 1.3"))
-            .unwrap_err();
-        assert!(e[0].contains("decimal"), "{e:?}");
-        // `13` may be 1.3: a setting the copies gave a decimal is not read.
-        let e = t
-            .to_english(&LO.replace("Ramassage: 2", "Ramassage: 13"))
-            .unwrap_err();
-        assert!(e[0].contains("decimal"), "{e:?}");
-        // Other settings' numbers are.
-        let lo = LO
-            .replace("\t\t\tRamassage: 2\n", "")
-            .replace("Max equipe 1: 6", "Max equipe 1: 5");
-        assert!(t.to_english(&lo).is_ok(), "{:?}", t.to_english(&lo));
+    fn a_decimal_is_not_written_where_the_point_is_dropped_or_unknown() {
+        let en = EN.replace("Flag Pickup Time: 2", "Flag Pickup Time: 1.3");
+        for t in [
+            table(),
+            SettingsTable {
+                decimal_point: None,
+                ..table()
+            },
+        ] {
+            let e = t.to_language(&en).unwrap_err();
+            assert_eq!(e.len(), 1, "{e:?}");
+            assert!(e[0].contains("decimal"), "{e:?}");
+        }
+        let lo = kept().to_language(&en).expect("the point is kept");
+        assert!(lo.contains("Ramassage: 1.3"), "{lo}");
     }
 
     #[test]
-    fn a_word_value_comes_from_another_setting_only_when_it_is_one_word_everywhere() {
-        let mut t = table();
+    fn no_number_is_read_back_where_the_point_is_dropped_or_unknown() {
+        // `1255 %` may be 125.5%, `15` may be 1.5: neither is read, for
+        // any setting, whether or not the copies gave it a decimal.
+        let lo = LO
+            .replace("Vitesse: 222\u{a0}%", "Vitesse: 1255\u{a0}%")
+            .replace("Max equipe 1: 6", "Max equipe 1: 15");
+        for t in [
+            table(),
+            SettingsTable {
+                decimal_point: None,
+                ..table()
+            },
+        ] {
+            let e = t.to_english(&lo).unwrap_err();
+            assert_eq!(e.len(), 3, "{e:?}");
+            assert!(e.iter().all(|p| p.contains("decimal point")), "{e:?}");
+            assert!(e.iter().any(|p| p.contains("1255")), "{e:?}");
+        }
+        let en = kept().to_english(&lo).expect("the point is kept");
+        assert!(en.contains("Capture Speed Modifier: 1255%"), "{en}");
+        // Words and strings still read back where the point is dropped.
+        let words = "{\n\tSalon\n\t{\n\t\tRotation: En pause\n\t}\n}";
+        assert_eq!(
+            table().to_english(words).as_deref(),
+            Ok("{\n\tlobby\n\t{\n\t\tMap Rotation: Paused\n\t}\n}")
+        );
+    }
+
+    #[test]
+    fn a_number_is_a_number_only_with_one_point() {
+        assert!(number("1.2.3", None).is_none());
+        assert!(number("1.", None).is_none());
+        assert!(number(".5", None).is_none());
+        assert_eq!(number("-1.5%", None), Some(("-1.5", true)));
+    }
+
+    #[test]
+    fn a_word_value_is_taken_only_from_its_own_setting() {
+        let mut t = kept();
         t.keys
             .insert(("lobby".into(), "Return To Lobby".into()), "Retour".into());
+        // `Paused` was seen on Map Rotation only: not taken for another.
         let en = EN.replace("Max Team 1 Players: 6", "Return To Lobby: Paused");
-        let lo = t.to_language(&en).expect("Paused has one translation");
-        assert!(lo.contains("Retour: En pause"), "{lo}");
-        assert_eq!(t.to_english(&lo).as_deref(), Ok(en.as_str()));
-        t.values.insert(
-            ("modes/Assault".into(), "Other".into(), "Paused".into()),
-            "Suspendu".into(),
-        );
-        assert!(t.to_language(&en).is_err());
+        let e = t.to_language(&en).unwrap_err();
+        assert!(e[0].contains("Return To Lobby: Paused"), "{e:?}");
+        let lo = LO.replace("Max equipe 1: 6", "Retour: En pause");
+        let e = t.to_english(&lo).unwrap_err();
+        assert!(e[0].contains("Retour: En pause"), "{e:?}");
+    }
+
+    #[test]
+    fn a_partial_block_goes_out_and_comes_back() {
+        // Only some of a block's settings, and an empty block.
+        let en = "{\n\tlobby\n\t{\n\t\tMap Rotation: Paused\n\t}\n\n\tmodes\n\t{\n\t\tAssault\n\t\t{\n\t\t}\n\t}\n}";
+        let lo = "{\n\tSalon\n\t{\n\t\tRotation: En pause\n\t}\n\n\tModi\n\t{\n\t\tAttaque\n\t\t{\n\t\t}\n\t}\n}";
+        assert_eq!(table().to_language(en).as_deref(), Ok(lo));
+        assert_eq!(table().to_english(lo).as_deref(), Ok(en));
+    }
+
+    #[test]
+    fn malformed_text_is_refused_not_guessed() {
+        let t = kept();
+        for bad in [
+            "{ lobby { Max Team 1 Players 6 } }",
+            "{ nowhere { Max Team 1 Players: 6 } }",
+            "{ lobby { Max Team 1 Players: six } }",
+        ] {
+            assert!(t.to_language(bad).is_err(), "{bad}");
+        }
+        // Unbalanced braces and an open string are kept as they are.
+        for odd in ["{ lobby { ", "}}", "{ lobby { \"open }"] {
+            assert!(t.to_language(odd).is_ok(), "{odd}");
+        }
     }
 
     #[test]
     fn a_block_on_one_line_is_translated_too() {
-        let t = table();
+        let t = kept();
         let en = "{ lobby { Max Team 1 Players: 6 Map Rotation: Paused } }";
         // Two settings on one line are not told apart: refused, not guessed.
         assert!(t.to_language(en).is_err());

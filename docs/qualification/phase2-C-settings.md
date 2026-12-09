@@ -33,15 +33,27 @@ names, so neither order nor position pairs a translated line with an
 English one. The aligner pairs an English entry with a translated one
 only when, in every copy, both are absent or both are present with
 values that fit (the same number, the same string, or both words), and
-neither has another such partner in its block. Nothing is inferred
-across blocks, and nothing is guessed: what is not proved is listed and
-left out of the table. Blocks are paired by the element tables' mode
-and hero names, the four sections by their order, and any other block
-when it is the only one left.
+neither has another such partner in its block. Matching repeats, and
+each pair found is taken out of its block, so some pairs are unique
+only once earlier ones are removed: they are proved by elimination
+(the de-DE word values Control `Second` → `Zweiter` and Escort `On` →
+`Ein` are two). Elimination rests on one assumption: the English copy
+and the translated copy of a preset list the same entries. Nothing is
+inferred across blocks, and nothing is guessed: what is not proved is
+listed and left out of the table. Blocks are paired by the element
+tables' mode and hero names, the four sections by their order (when
+both copies have four), and any other block when it is the only one
+left unpaired on both sides (elimination again).
+
+A word value is translated only for the setting the copies showed it
+on; one setting's word is not taken as another's.
 
 With the one copy per language that the 2026-12-08 sitting took, this
 proves 104 of the 474 English entries (ja-JP 103): those with a value no
-other entry of their block has. The rest share a value (every ability
+other entry of their block has, directly or by elimination. Each table
+also has 73 block headers, two word values (ja-JP one) and two list
+names (Ana, Workshop Expanse), so a hero or map list naming anything
+else is refused (E0520) or kept (W0708) for now. The rest share a value (every ability
 switch is `Disabled`; both Max Team Players are `6`; several General
 modifiers are `212%`) and need more copies. `bench/settings_presets.py`
 writes five presets from the English copy in which entry *k* of a block
@@ -57,9 +69,11 @@ largest block (General hero settings, 22 entries) needs five bits.
   decimal settings of Capture the Flag); the others keep `6.8`. The
   Workshop rules in the same copies write `12345.678` with a point. How
   those clients take a decimal on import is not known, so OverRust
-  writes no decimal setting in them (E0520), and does not read back a
-  setting the copies gave a decimal (W0708): its number may have lost
-  the point.
+  writes no decimal setting in them (E0520). It reads back no number
+  from them at all (W0708): any number may have lost its point (`15`
+  for 1.5, `1255%` for 125.5%), and no setting is yet proven to take
+  whole numbers only. The same holds for a language whose copies are not
+  known to keep the point. Words and strings still read back.
 * **Percentages differ.** fr-FR writes `222 %` (a no-break space),
   tr-TR `%222`; the others `222%`.
 * **`disabled` before a mode** is translated in most languages, but
@@ -75,16 +89,23 @@ largest block (General hero settings, 22 entries) needs five bits.
 ## Tests
 
 * `locale_settings` unit tests (catalog): a block goes out and comes
-  back; one on one line too; a missing name refuses the whole block;
-  decimals; a word value from another setting only when that English
-  word has one translation everywhere; malformed rows.
+  back, partial and on one line too; a missing name refuses the whole
+  block; a decimal is not written, and no number is read back, where the
+  point is dropped or not known kept; a number has at most one point; a
+  word value is not taken from another setting; malformed text is
+  refused, not guessed; malformed rows.
 * `probe::settings` unit tests: one copy matches only what it proves
   (`Max Spectators` alone, not the two `6` or the three words); the
   presence presets match all six; how lines split.
 * `crates/overrust-compiler/tests/locale_settings.rs`: every built-in
   language has a table; every setting of each table goes out and comes
-  back; a build in de-DE writes `Max. Anzahl Zuschauer: 3` and reads back
-  as the English source with no W0708; an unknown setting is E0520; a
+  back (numbers only where the point is kept; elsewhere they go out and
+  are refused on the way back); a build in de-DE writes
+  `Max. Anzahl Zuschauer: 3` and reads it back as written with W0708; in
+  ja-JP the same build reads back as the English source with no W0708;
+  de-DE `1255%` is not read back; English output is byte-identical with
+  and without the English language set; ko-KR, es-ES and ru-RU write
+  `disabled` in English and read it back; an unknown setting is E0520; a
   decimal is E0520 in de-DE and written in ja-JP; an unreadable block is
   kept with W0708.
 

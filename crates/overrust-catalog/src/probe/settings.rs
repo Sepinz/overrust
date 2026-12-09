@@ -12,6 +12,13 @@
 //! partner in its block. `bench/settings_presets.py` writes presets in
 //! which no two entries of a block are present in the same copies.
 //!
+//! Matching repeats until nothing changes: each pair found is taken out
+//! of its block, so a later pair may be unique only because earlier ones
+//! were removed (by elimination). That rests on one assumption: an
+//! English copy and a translated copy of the same preset list the same
+//! entries. A pair is therefore proven given that assumption and the
+//! copies, not by its values alone.
+//!
 //! Nothing is inferred across blocks: a key is matched in each block on
 //! its own evidence, so a language that names one English setting two
 //! ways in two blocks is recorded as it is.
@@ -19,7 +26,9 @@
 //! Blocks are matched by name: a mode or a hero by the language's table
 //! (`c:GameMode:*`, `c:Hero:*`), with the word the copy writes before a
 //! disabled mode learned from the copy; the top-level sections by their
-//! order; any other block when it is the only one left on both sides.
+//! order, when both copies have the same number of them; any other block
+//! when it is the only one left unpaired on both sides (elimination
+//! again).
 
 use crate::catalog;
 use crate::locale::Lang;
@@ -465,25 +474,28 @@ impl<'a> Aligner<'a> {
                     )),
                     _ => self.out.percent = Some(form),
                 }
-                if en.contains('.') {
-                    self.out
-                        .decimal_keys
-                        .insert((path.to_string(), key.to_string()));
-                }
+                self.note_decimal(path, key, en, lo);
             }
-            Kind::Num if en.contains('.') => {
-                self.out
-                    .decimal_keys
-                    .insert((path.to_string(), key.to_string()));
-                let kept = lo.contains('.');
-                match self.out.decimal_point {
-                    Some(d) if d != kept => self.out.problems.push(format!(
-                        "{path}: `{key}` decimal point both kept and dropped"
-                    )),
-                    _ => self.out.decimal_point = Some(kept),
-                }
-            }
+            Kind::Num => self.note_decimal(path, key, en, lo),
             _ => {}
+        }
+    }
+
+    /// Whether the copy kept the point of an English decimal (plain or
+    /// percentage).
+    fn note_decimal(&mut self, path: &str, key: &str, en: &str, lo: &str) {
+        if !en.contains('.') {
+            return;
+        }
+        self.out
+            .decimal_keys
+            .insert((path.to_string(), key.to_string()));
+        let kept = lo.contains('.');
+        match self.out.decimal_point {
+            Some(d) if d != kept => self.out.problems.push(format!(
+                "{path}: `{key}` decimal point both kept and dropped"
+            )),
+            _ => self.out.decimal_point = Some(kept),
         }
     }
 

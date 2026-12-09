@@ -15,9 +15,10 @@ use std::collections::BTreeMap;
 
 /// An English block holding every block and setting of `table`, with a
 /// word value where the table has one and `1` (or a string) otherwise.
-/// Settings the copies gave a decimal are left out: where a language
-/// drops the decimal point they are not read back (a test of their own).
-fn every_setting(table: &str) -> String {
+/// Settings the copies gave a decimal are left out, and with `numbers`
+/// false every setting that would get a number: where a language drops
+/// the decimal point no number is read back (a test of its own).
+fn every_setting(table: &str, numbers: bool) -> String {
     let mut heads: Vec<String> = Vec::new();
     let mut keys: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     let mut words: BTreeMap<(String, String), String> = BTreeMap::new();
@@ -52,6 +53,9 @@ fn every_setting(table: &str) -> String {
                 None if k == "Description" => "\"x\"".into(),
                 None => "1".into(),
             };
+        }
+        if !numbers {
+            ks.retain(|(_, v)| v != "1");
         }
     }
     heads.sort();
@@ -98,7 +102,8 @@ fn every_language_has_a_settings_table() {
 fn every_setting_goes_out_and_comes_back() {
     for (code, text) in SETTINGS_TABLES {
         let t = SettingsTable::from_table(text).unwrap_or_else(|e| panic!("{code}: {e:?}"));
-        let en = every_setting(text);
+        let kept = text.contains("word\t-\tdecimal_point\tyes");
+        let en = every_setting(text, kept);
         let lo = t
             .to_language(&en)
             .unwrap_or_else(|e| panic!("{code}: {e:?}"));
@@ -107,7 +112,30 @@ fn every_setting_goes_out_and_comes_back() {
             .to_english(&lo)
             .unwrap_or_else(|e| panic!("{code}: {e:?}"));
         assert_eq!(back, en, "{code}");
+        if !kept {
+            // Numbers go out, but none comes back: each may have lost its
+            // point.
+            let en = every_setting(text, true);
+            let lo = t
+                .to_language(&en)
+                .unwrap_or_else(|e| panic!("{code}: {e:?}"));
+            let e = t.to_english(&lo).unwrap_err();
+            assert!(!e.is_empty(), "{code}");
+            assert!(
+                e.iter().all(|p| p.contains("decimal point")),
+                "{code}: {e:?}"
+            );
+        }
     }
+}
+
+/// Every built-in language reader, as `parse_workshop_in` takes them.
+fn read(text: &str) -> (Option<String>, String, Diagnostics) {
+    let rs: Vec<Reader> = Lang::builtins().iter().cloned().map(Reader::new).collect();
+    let refs: Vec<&Reader> = rs.iter().collect();
+    let mut d = Diagnostics::new();
+    let (prog, code) = parse_workshop_in(text, 0, &refs, &mut d);
+    (prog.settings, code, d)
 }
 
 fn options(code: &str) -> Options {
@@ -132,17 +160,97 @@ fn a_build_writes_its_settings_in_the_language() {
         out.contains("einstellungen\n{\n\tLobby\n\t{\n\t\tMax. Anzahl Zuschauer: 3\n\t}\n}"),
         "{out}"
     );
-    // And reads back as the English it came from, with no W0708.
-    let rs: Vec<Reader> = Lang::builtins().iter().cloned().map(Reader::new).collect();
-    let refs: Vec<&Reader> = rs.iter().collect();
-    let mut d = Diagnostics::new();
-    let (prog, code) = parse_workshop_in(&out, 0, &refs, &mut d);
+    // de-DE copies drop the decimal point, so `3` may have been 0.3: it is
+    // kept as written, and said (W0708).
+    let (settings, code, d) = read(&out);
     assert_eq!(code, "de-DE");
+    let w: Vec<_> = d.list.iter().filter(|x| x.code == "W0708").collect();
+    assert_eq!(w.len(), 1, "{:?}", d.list);
+    assert!(w[0].message.contains("decimal point"), "{}", w[0].message);
+    assert_eq!(
+        settings.as_deref(),
+        Some("{\n\tLobby\n\t{\n\t\tMax. Anzahl Zuschauer: 3\n\t}\n}")
+    );
+}
+
+#[test]
+fn a_build_reads_back_where_the_language_keeps_the_point() {
+    let c = compile_str("a.ovr", SRC, options("ja-JP")).0;
+    let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list));
+    assert!(
+        out.contains("\tロビー\n\t{\n\t\t最大観戦者数: 3\n"),
+        "{out}"
+    );
+    let (settings, code, d) = read(&out);
+    assert_eq!(code, "ja-JP");
     assert!(!d.list.iter().any(|x| x.code == "W0708"), "{:?}", d.list);
     assert_eq!(
-        prog.settings.as_deref(),
+        settings.as_deref(),
         Some("{\n\tlobby\n\t{\n\t\tMax Spectators: 3\n\t}\n}")
     );
+}
+
+#[test]
+fn a_decimal_percentage_is_not_read_back_where_the_point_is_dropped() {
+    // Written from 125.5% by a de-DE client, copied as 1255%.
+    let text = "einstellungen\n{\n\tmodi\n\t{\n\t\tEskorte\n\t\t{\n\t\t\tFrachtgeschwindigkeit: 1255%\n\t\t}\n\t}\n}\n\nregel(\"a\")\n{\n\tevent\n\t{\n\t\tOngoing - Global;\n\t}\n}\n";
+    let (settings, code, d) = read(text);
+    assert_eq!(code, "de-DE");
+    let w: Vec<_> = d.list.iter().filter(|x| x.code == "W0708").collect();
+    assert_eq!(w.len(), 1, "{:?}", d.list);
+    assert!(w[0].message.contains("1255%"), "{}", w[0].message);
+    assert!(settings.is_some_and(|s| s.contains("Frachtgeschwindigkeit: 1255%")));
+}
+
+#[test]
+fn english_output_is_unchanged_by_the_settings_tables() {
+    let base = compile_str("a.ovr", SRC, Options::default()).0;
+    let english: &'static Lang = Box::leak(Box::new(Lang::english()));
+    let en = compile_str(
+        "a.ovr",
+        SRC,
+        Options {
+            emit: EmitOptions {
+                lang: Some(english),
+                ..EmitOptions::default()
+            },
+            ..Options::default()
+        },
+    )
+    .0;
+    let base = base.output.expect("builds");
+    assert_eq!(en.output.as_deref(), Some(base.as_str()));
+    assert!(
+        base.contains("settings\n{\n\tlobby\n\t{\n\t\tMax Spectators: 3\n\t}\n}"),
+        "{base}"
+    );
+}
+
+#[test]
+fn some_languages_write_disabled_in_english() {
+    let src = "settings {\n\tmodes\n\t{\n\t\tdisabled Assault\n\t\t{\n\t\t}\n\t}\n}\nrule \"a\" { wait(1); }\n";
+    for (code, text) in [
+        ("ko-KR", "disabled 점령"),
+        ("es-ES", "disabled Asalto"),
+        ("ru-RU", "disabled Захват точек"),
+        ("de-DE", "deaktiviert Angriff"),
+    ] {
+        let c = compile_str("a.ovr", src, options(code)).0;
+        let out = c
+            .output
+            .unwrap_or_else(|| panic!("{code}: {:?}", c.diags.list));
+        assert!(out.contains(&format!("\t\t{text}\n")), "{code}: {out}");
+        let (settings, _, d) = read(&out);
+        assert!(
+            !d.list.iter().any(|x| x.code == "W0708"),
+            "{code}: {:?}",
+            d.list
+        );
+        assert!(
+            settings.is_some_and(|s| s.contains("\t\tdisabled Assault\n")),
+            "{code}"
+        );
+    }
 }
 
 #[test]

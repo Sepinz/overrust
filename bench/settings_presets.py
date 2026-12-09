@@ -22,12 +22,19 @@ lines the game writes but does not import (OMIT).
 import sys
 from pathlib import Path
 
-# (block header, setting) pairs the game exports but refuses on import
-# (2026-12-08 sitting, NOTES.md), and a setting it writes with no value.
-OMIT = {
-    ("Assault", "Competitive Rules"),
-    ("disabled Capture the Flag", "Blitz Flag Locations"),
-}
+# (block header, setting) pairs the game exports but refuses on import.
+# None so far: the refusals of the 2026-12-08 sitting (NOTES.md) were the
+# switch values below, not the settings.
+OMIT: set[tuple[str, str]] = set()
+
+# Mode and hero switches: the game exports `Enabled`/`Disabled` (and `Yes`)
+# but imports only `On`/`Off` there ("Expected a game mode setting",
+# 2026-12-09 sitting). The copy of the imported preset writes them as the
+# export does again.
+MODE_SWITCH = {"Enabled": "On", "Disabled": "Off", "Yes": "On", "No": "Off"}
+# Settings that take `Enabled`/`Disabled` as choices of a list, not a
+# switch: written as exported.
+NOT_SWITCH = {"Spawn Health Packs"}
 
 
 def entry(line: str):
@@ -78,6 +85,8 @@ def presets(text: str) -> list[str]:
         if kv[1] == "" or (stack[-1][0], kv[0]) in OMIT:
             codes.append(0)
             continue
+        if len(stack) >= 3 and stack[1][0] in ("modes", "heroes") and kv[1] in MODE_SWITCH and kv[0] not in NOT_SWITCH:
+            body[idx] = line[: len(line) - len(kv[1])] + MODE_SWITCH[kv[1]]
         stack[-1][1] += 1
         codes.append(stack[-1][1])
     bits = max(c for c in codes if c is not None).bit_length()
