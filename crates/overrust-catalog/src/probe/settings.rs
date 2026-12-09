@@ -394,21 +394,41 @@ impl<'a> Aligner<'a> {
     fn pairs(&mut self, path: &str, copies: &[Option<(&Block, &Block)>]) {
         type Seen = BTreeMap<String, Vec<Option<String>>>;
         let n = copies.len();
-        let collect = |side: usize| -> Seen {
+        // A name written twice in one block names two settings (it-IT
+        // `Propulsori` is both of Pharah's jets): it cannot be read back as
+        // either, so it is set aside, and so is whatever it would pair with.
+        let collect = |side: usize| -> (Seen, BTreeSet<String>) {
             let mut m: Seen = BTreeMap::new();
+            let mut twice = BTreeSet::new();
             for (i, c) in copies.iter().enumerate() {
                 let Some(c) = c else { continue };
                 let b = if side == 0 { c.0 } else { c.1 };
                 for e in &b.entries {
                     if let Entry::Pair(k, v) = e {
-                        m.entry(k.clone()).or_insert_with(|| vec![None; n])[i] = Some(v.clone());
+                        let slot = &mut m.entry(k.clone()).or_insert_with(|| vec![None; n])[i];
+                        if slot.is_some() {
+                            twice.insert(k.clone());
+                        }
+                        *slot = Some(v.clone());
                     }
                 }
             }
-            m
+            for k in &twice {
+                m.remove(k);
+            }
+            (m, twice)
         };
-        let mut en = collect(0);
-        let mut lo = collect(1);
+        let (mut en, en_twice) = collect(0);
+        let (mut lo, lo_twice) = collect(1);
+        for (k, side) in en_twice
+            .iter()
+            .map(|k| (k, ""))
+            .chain(lo_twice.iter().map(|k| (k, " (translated)")))
+        {
+            self.out
+                .problems
+                .push(format!("{path}: `{k}`{side} names more than one setting"));
+        }
         let fit = |a: &[Option<String>], b: &[Option<String>]| {
             (0..n).all(|i| match (&a[i], &b[i]) {
                 (None, None) => true,
@@ -709,6 +729,51 @@ mod tests {
                 .get(&("lobby".into(), "Swap Teams After Match".into(), "No".into())),
             Some(&"T-No".to_string())
         );
+    }
+
+    #[test]
+    fn a_name_given_to_two_settings_is_left_out() {
+        // As it-IT names both of Pharah's jets `Propulsori`: the copies
+        // prove what each is written as, but a copy cannot be read back.
+        let presets: Vec<Vec<(&str, &str, &str)>> = (0..3)
+            .map(|i| {
+                ENTRIES
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| ((k + 1) >> i) & 1 == 1)
+                    .map(|(_, e)| *e)
+                    .collect()
+            })
+            .collect();
+        // Entry 4 is in preset 2; entry 5 in presets 0 and 2. Merged, the
+        // shared name would look like entry 5 alone.
+        let shared = |t: String| {
+            t.replace("T-Swap Teams After Match", "T-Team Rules")
+                .replace("T-Allow Players Who Are In Queue", "T-Team Rules")
+        };
+        let texts: Vec<(String, String)> = presets
+            .iter()
+            .map(|p| (copy(p, false), shared(copy(p, true))))
+            .collect();
+        let pairs: Vec<(&str, &str)> = texts
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        let s = align(&Lang::english(), &pairs);
+        assert!(s.keys.values().all(|l| l != "T-Team Rules"), "{:?}", s.keys);
+        assert_eq!(s.keys.len(), ENTRIES.len() - 2, "{:?}", s.keys);
+        assert!(
+            s.problems
+                .iter()
+                .any(|p| p.contains("`T-Team Rules` (translated) names more than one setting"))
+        );
+        for k in ["Swap Teams After Match", "Allow Players Who Are In Queue"] {
+            assert!(
+                s.problems
+                    .iter()
+                    .any(|p| p.contains(&format!("`{k}` not matched")))
+            );
+        }
     }
 
     #[test]

@@ -1,4 +1,4 @@
-# th-TH settings, aligned from en-US-preset.txt th-TH.txt
+# th-TH settings, aligned from en-US-preset.txt th-TH.txt en-US-1.txt th-TH-1.txt en-US-2.txt th-TH-2.txt en-US-3.txt th-TH-3.txt en-US-4.txt th-TH-4.txt en-US-5.txt th-TH-5.txt
 word	-	disabled	ปิดใช้งาน
 word	-	decimal_point	yes
 word	-	percent	n%
@@ -75,112 +75,775 @@ head	modes/Push	ดันของ
 head	modes/Skirmish	โหมดปะทะเล็กน้อย
 head	modes/Skirmish/enabled maps	แผนที่ที่เปิดใช้งานแล้ว
 head	modes/Team Deathmatch	เดธแมตช์ประเภททีม
+key	heroes/General	Ability Cooldown Time	เวลาคูลดาวน์ของความสามารถ
+key	heroes/General	Ammunition Clip Size Scalar	ปรับปริมาณกระสุนในคลิป
+key	heroes/General	Damage Dealt	ความเสียหายที่สร้าง
+key	heroes/General	Damage Received	ความเสียหายที่ได้รับ
+key	heroes/General	Healing Dealt	การฮีลที่ทำ
+key	heroes/General	Healing Received	การฮีลที่ได้รับ
+key	heroes/General	Health	พลังชีวิต
+key	heroes/General	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
 key	heroes/General	Jump Vertical Speed	ความเร็วการกระโดดแนวตั้ง
 key	heroes/General	Movement Gravity	แรงโน้มถ่วงของการเคลื่อนที่
 key	heroes/General	Movement Speed	ความเร็วในการเคลื่อนที่
+key	heroes/General	No Ammunition Requirement	ไม่จำกัดกระสุน
+key	heroes/General	Passive Health Regeneration	การฟื้นฟูพลังชีวิตที่เป็นความสามารถติดตัว
+key	heroes/General	Primary Fire	การยิงรูปแบบหลัก
+key	heroes/General	Projectile Gravity	แรงโน้มถ่วงของโพรเจกไทล์
+key	heroes/General	Projectile Speed	ความเร็วโพรเจกไทล์
+key	heroes/General	Quick Melee	การโจมตีระยะประชิดแบบรวดเร็ว
+key	heroes/General	Receive Headshots Only	โดนยิงเข้าหัวเท่านั้น
+key	heroes/General	Role Passives	ความสามารถติดตัวของตำแหน่ง
+key	heroes/General	Spawn With Ultimate Ready	เกิดมาโดยมีอัลติเมทพร้อม
+key	heroes/General	Ultimate Ability	ท่าอัลติเมท
+key	heroes/General	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Ana	Biotic Grenade	ไบโอติกเกรเนด
+key	heroes/General/Ana	No Automatic Fire	ไม่มียิงอัตโนมัติ
+key	heroes/General/Ana	No Scope	ไม่ส่องกล้อง
+key	heroes/General/Ana	Sleep Dart	สลีปดาร์ท
+key	heroes/General/Ana	Ultimate Ability Nano Boost	ท่าอัลติเมท นาโนบูสต์
+key	heroes/General/Anran	Dancing Blaze	แดนซิงเบลซ
+key	heroes/General/Anran	Inferno Rush	อินเฟอร์โนรัช
+key	heroes/General/Anran	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Anran	Ultimate Ability Vermillion Ascent	ท่าอัลติเมท เวอร์มิลเลียนแอสเซนต์
+key	heroes/General/Ashe	Coach Gun	โค้ชกัน
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Enemy	ปรับการกระเด็นถอยหลังของโค้ชกัน ศัตรู
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Self	ปรับการกระเด็นถอยหลังของโค้ชกัน ของตัวเอง
+key	heroes/General/Ashe	Dynamite	ไดนาไมต์
 key	heroes/General/Ashe	Dynamite Fuse Time Scalar	ปรับเวลาจุดระเบิดใหม่ของไดนาไมต์
+key	heroes/General/Ashe	Ultimate Ability B.O.B.	ท่าอัลติเมท B.O.B.
+key	heroes/General/Baptiste	Immortality Field	อิมมอร์แทลิทีฟิลด์
+key	heroes/General/Baptiste	Regenerative Burst	รีเจนเนอเรทีฟเบิร์สต์
+key	heroes/General/Baptiste	Ultimate Ability Amplification Matrix	ท่าอัลติเมท แอมพลิฟิเคชันเมทริกซ์
+key	heroes/General/Bastion	A-36 Tactical Grenade	A-36 แทคติคอลเกรเนด
+key	heroes/General/Bastion	Reconfigure	รีคอนฟิเกอร์
+key	heroes/General/Bastion	Ultimate Ability Configuration: Artillery	ท่าอัลติเมท คอนฟิเกอเรชัน: อาร์ทิลเลอรี
+key	heroes/General/Brigitte	Barrier Shield	บาเรียชิลด์
 key	heroes/General/Brigitte	Barrier Shield Recharge Rate	อัตราการรีชาร์จบาเรียชิลด์
+key	heroes/General/Brigitte	Repair Pack	รีแพร์แพ็ค
+key	heroes/General/Brigitte	Shield Bash	ชิลด์แบช
+key	heroes/General/Brigitte	Shield Bash Knockback Scalar	ปรับการกระเด็นถอยหลังของชิลด์แบช
+key	heroes/General/Brigitte	Ultimate Ability Rally	ท่าอัลติเมท แรลลี่
+key	heroes/General/Brigitte	Whip Shot	วิปช็อต
+key	heroes/General/Brigitte	Whip Shot Knockback Scalar	ปรับการกระเด็นถอยหลังของวิปช็อต
+key	heroes/General/Cassidy	Combat Roll	คอมแบทโรล
+key	heroes/General/Cassidy	Flashbang	แฟลชแบง
+key	heroes/General/Cassidy	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Cassidy	Ultimate Ability Deadeye	ท่าอัลติเมท เดดอาย
+key	heroes/General/D.Mon	Call Mech Knockback Scalar	ปรับการกระเด็นถอยหลังของคอลเมค
+key	heroes/General/D.Mon	Fusion Repeater	ฟิวชันรีพีตเตอร์
+key	heroes/General/D.Mon	Power Barrier	พาวเวอร์บาเรีย
+key	heroes/General/D.Mon	Propulsors	โพรพัลเซอร์
+key	heroes/General/D.Mon	Propulsors Knockback Scalar	ปรับการกระเด็นถอยหลังของโพรพัลเซอร์
 key	heroes/General/D.Mon	Propulsors Maximum Time	โพรพัลเซอร์ เวลาสูงสุด
 key	heroes/General/D.Mon	Propulsors Recharge Rate	โพรพัลเซอร์ อัตราการรีชาร์จ
+key	heroes/General/D.Mon	Spawn Without Mech	เกิดโดยไม่มีหุ่นยนต์
 key	heroes/General/D.Mon	Surging Strike Knockback Scalar	ปรับการกระเด็นถอยหลังของเซิร์จจิงสไตรก์
+key	heroes/General/D.Mon	Ultimate Ability Limit Break	ท่าอัลติเมท ลิมิตเบรก
+key	heroes/General/D.Va	Boosters	บูสเตอร์
+key	heroes/General/D.Va	Boosters Knockback Scalar	ปรับการกระเด็นถอยหลังของบูสเตอร์
+key	heroes/General/D.Va	Call Mech Knockback Scalar	ปรับการกระเด็นถอยหลังของคอลเมค
+key	heroes/General/D.Va	Defense Matrix	ดีเฟนซ์เมทริกซ์
+key	heroes/General/D.Va	Micro Missiles	ไมโครมิสไซล์
 key	heroes/General/D.Va	Self Destruct Knockback Scalar	ปรับการกระเด็นถอยหลังของเซลฟ์เดสตรัคต์
+key	heroes/General/D.Va	Spawn Without Mech	เกิดโดยไม่มีหุ่นยนต์
+key	heroes/General/D.Va	Ultimate Ability Self-Destruct	ท่าอัลติเมท เซลฟ์เดสตรัคต์
+key	heroes/General/Doctrine	Infuse	อินฟิวส์
+key	heroes/General/Doctrine	Invigorating Drones	อินวิกอเรตติ้งโดรน
+key	heroes/General/Doctrine	Invigorating Drones Duration Scalar	ปรับระยะเวลาของอินวิกอเรตติ้งโดรน
+key	heroes/General/Doctrine	Shrouded Momentum	ชราวด์โมเมนตัม
+key	heroes/General/Doctrine	Shrouded Momentum Duration Scalar	ปรับระยะเวลาของชราวด์โมเมนตัม
+key	heroes/General/Doctrine	Ultimate Ability Deliverance	ท่าอัลติเมท เดลิเวอแรนซ์
+key	heroes/General/Domina	Barrier Array	บาเรียอาร์เรย์
+key	heroes/General/Domina	Crystal Charge	คริสตัลชาร์จ
+key	heroes/General/Domina	Reconstruction Heal Scalar	ปรับการฮีลของสร้างใหม่
+key	heroes/General/Domina	Sonic Repulsors	โซนิกรีพัลเซอร์
 key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	ปรับการกระเด็นถอยหลังของโซนิกรีพัลเซอร์
+key	heroes/General/Domina	Ultimate Ability Panopticon	ท่าอัลติเมท แพนออปติคอน
+key	heroes/General/Domina	Ultimate Barrier Health Scalar Panopticon	ปรับพลังชีวิตของบาเรียจากอัลติเมท แพนออปติคอน
 key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	ปรับเวลาฟื้นฟูกระสุน
+key	heroes/General/Doomfist	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Doomfist	Meteor Strike Knockback Scalar	ปรับการกระเด็นถอยหลังของมีทีออร์สไตรก์
+key	heroes/General/Doomfist	Power Block	พาวเวอร์บล็อค
 key	heroes/General/Doomfist	Power Block Charge Rate	อัตราการชาร์จพาวเวอร์บล็อค
+key	heroes/General/Doomfist	Rocket Punch	ร็อกเกตพันช์
+key	heroes/General/Doomfist	Rocket Punch Knockback Scalar	ปรับการกระเด็นถอยหลังของร็อกเกตพันช์
+key	heroes/General/Doomfist	Seismic Slam	ไซสมิคสแลม
+key	heroes/General/Doomfist	Ultimate Ability Meteor Strike	ท่าอัลติเมท มีทีออร์สไตรก์
 key	heroes/General/Doomfist	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Echo	Flight	ไฟลท์
+key	heroes/General/Echo	Focusing Beam	โฟกัสซิงบีม
+key	heroes/General/Echo	Glide	ไกลด์
+key	heroes/General/Echo	Sticky Bombs	สติกกี้บอมบ์
+key	heroes/General/Echo	Ultimate Ability Duplicate	ท่าอัลติเมท ดูพลิเคต
+key	heroes/General/Emre	Cyber Frag	ไซเบอร์แฟรก
+key	heroes/General/Emre	Cyber Frag Knockback Scalar	ปรับการกระเด็นถอยหลังของไซเบอร์แฟรก
+key	heroes/General/Emre	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Emre	No Scope	ไม่ส่องกล้อง
+key	heroes/General/Emre	No Unscoped Fire	ยิงโดยเล็งผ่านกล้องเสมอ
+key	heroes/General/Emre	Override Protocol Knockback Scalar	ปรับการกระเด็นถอยหลังของโอเวอร์ไรด์โปรโตคอล
+key	heroes/General/Emre	Siphon Blaster	ไซฟอนบลาสเตอร์
+key	heroes/General/Emre	Siphon Blaster Duration Scalar	ปรับระยะเวลาไซฟอนบลาสเตอร์
+key	heroes/General/Emre	Siphon Blaster Heat Scalar	ปรับความร้อนไซฟอนบลาสเตอร์
+key	heroes/General/Emre	Ultimate Ability Override Protocol	ท่าอัลติเมท โอเวอร์ไรด์โปรโตคอล
 key	heroes/General/Emre	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Freja	Quick Dash	ควิกแดช
 key	heroes/General/Freja	Quick Dash Distance	ระยะของควิกแดช
+key	heroes/General/Freja	Take Aim	เทคเอม
 key	heroes/General/Freja	Take Aim Duration	ระยะเวลาของเทคเอม
+key	heroes/General/Freja	Ultimate Ability Bola Shot	ท่าอัลติเมท โบลาช็อต
+key	heroes/General/Freja	Updraft	อัพดราฟต์
 key	heroes/General/Freja	Updraft Height	ความสูงของอัพดราฟต์
+key	heroes/General/Genji	Deflect	ดีเฟลคต์
+key	heroes/General/Genji	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Genji	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Genji	Swift Strike	สวิฟต์สไตรก์
+key	heroes/General/Genji	Ultimate Ability Dragonblade	ท่าอัลติเมท ดราก้อนเบลด
 key	heroes/General/Genji	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Hanzo	Lunge	ลันจ์
+key	heroes/General/Hanzo	Lunge Cooldown Time	เวลาคูลดาวน์ของลันจ์
 key	heroes/General/Hanzo	Lunge Distance Scalar	ปรับระยะลันจ์
+key	heroes/General/Hanzo	Projectile Gravity	แรงโน้มถ่วงของโพรเจกไทล์
+key	heroes/General/Hanzo	Sonic Arrow	โซนิกแอร์โรว์
+key	heroes/General/Hanzo	Storm Arrows	สตอร์มแอร์โรว์
 key	heroes/General/Hanzo	Storm Arrows Quantity	จำนวนสตอร์มแอร์โรว์
+key	heroes/General/Hanzo	Ultimate Ability Dragonstrike	ท่าอัลติเมท ดราก้อนสไตรก์
+key	heroes/General/Hazard	Jagged Wall	แจ็กด์วอลล์
 key	heroes/General/Hazard	Jagged Wall Health	พลังชีวิตของแจ็กด์วอลล์
 key	heroes/General/Hazard	Jagged Wall Knockback	การกระเด็นถอยหลังของแจ็กด์วอลล์
+key	heroes/General/Hazard	Spike Guard	สไปค์การ์ด
 key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	การลดความเร็วในการเคลื่อนที่ของสไปค์การ์ด
 key	heroes/General/Hazard	Spike Guard Resource Cost	ค่าทรัพยากรของสไปค์การ์ด
 key	heroes/General/Hazard	Spike Guard Resource Regeneration	การฟื้นฟูทรัพยากรของสไปค์การ์ด
+key	heroes/General/Hazard	Ultimate Ability Downpour	ท่าอัลติเมท ดาวน์พัวร์
+key	heroes/General/Hazard	Violent Leap	ไวโอเลนท์ลีพ
 key	heroes/General/Hazard	Violent Leap Distance	ระยะของไวโอเลนท์ลีพ
+key	heroes/General/Illari	Healing Pylon	ฮีลลิ่งไพลอน
+key	heroes/General/Illari	Outburst	เอาต์เบิร์สต์
+key	heroes/General/Illari	Projectile Gravity	แรงโน้มถ่วงของโพรเจกไทล์
+key	heroes/General/Illari	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Illari	Solar Energy Maximum	พลังงานโซลาร์สูงสุด
+key	heroes/General/Illari	Solar Energy Recharge Rate	อัตราการรีชาร์จพลังงานโซลาร์
+key	heroes/General/Illari	Ultimate Ability Captive Sun	ท่าอัลติเมท แคปทีฟซัน
 key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	ระยะของไบโอติกพอว์เจกไทล์
+key	heroes/General/Jetpack Cat	Frenetic Flight	ฟรีเนติกไฟลต์
+key	heroes/General/Jetpack Cat	Lifeline	ไลฟ์ไลน์
+key	heroes/General/Jetpack Cat	Purr	เพอร์
+key	heroes/General/Jetpack Cat	Ultimate Ability Catnapper	ท่าอัลติเมท แคทแนปเปอร์
+key	heroes/General/Junker Queen	Carnage	คาร์เนจ
+key	heroes/General/Junker Queen	Commanding Shout	คอมมานดิงเชาท์
 key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	ดีเลย์แจ็กด์เบลดก่อนรีคอลอัตโนมัติ
+key	heroes/General/Junker Queen	Jagged Blade Gracie	แจ็กด์เบลด เกรซี่
 key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	ปรับการกระเด็นถอยหลังของแจ็กด์เบลด
+key	heroes/General/Junker Queen	Ultimate Ability Rampage	ท่าอัลติเมท แรมเพจ
+key	heroes/General/Junkrat	Concussion Mine	คอนคัสชันไมน์
 key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	ปรับการกระเด็นถอยหลังของคอนคัสชันไมน์
 key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	ปรับการกระเด็นถอยหลังของแฟรกลันเชอร์
+key	heroes/General/Junkrat	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Junkrat	Steel Trap	สตีลแทร็ป
+key	heroes/General/Junkrat	Ultimate Ability RIP-Tire	ท่าอัลติเมท ริปไทร์
 key	heroes/General/Junkrat	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Juno	Glide Boost	ไกลด์บูสต์
 key	heroes/General/Juno	Glide Boost Duration Scalar	ปรับระยะเวลาไกลด์บูสต์
+key	heroes/General/Juno	Hyper Ring	ไฮเปอร์ริง
+key	heroes/General/Juno	Martian Overboots	มาร์เชียนโอเวอร์บูต
+key	heroes/General/Juno	Pulsar Torpedoes	พัลซาร์ตอร์ปิโด
+key	heroes/General/Juno	Ultimate Ability Orbital Ray	ท่าอัลติเมท ออร์บิทัลเรย์
+key	heroes/General/Kiriko	Protection Suzu	โพรเทคชันซูซุ
+key	heroes/General/Kiriko	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Kiriko	Swift Step	สวิฟต์สเต็ป
 key	heroes/General/Kiriko	Swift Step Distance Scalar	ปรับระยะสวิฟต์สเต็ป
+key	heroes/General/Kiriko	Ultimate Ability Kitsune Rush	ท่าอัลติเมท คิตสึเนะรัช
+key	heroes/General/Lifeweaver	Life Grip	ไลฟ์กริป
 key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	ระยะของไลฟ์กริปและบุปผาแห่งการเยียวยา
+key	heroes/General/Lifeweaver	Petal Platform	เพตเทิลแพลตฟอร์ม
 key	heroes/General/Lifeweaver	Petal Platform Health	พลังชีวิตของเพตเทิลแพลตฟอร์ม
+key	heroes/General/Lifeweaver	Rejuvenating Dash	รีจูวีเนติ้งแดช
+key	heroes/General/Lifeweaver	Rejuvenating Dash Cooldown Time	เวลาคูลดาวน์ของรีจูวีเนติ้งแดช
+key	heroes/General/Lifeweaver	Rejuvenating Dash Healing	การฮีลจากรีจูวีเนติ้งแดช
 key	heroes/General/Lifeweaver	Tree of Life Health	พลังชีวิตของทรีออฟไลฟ์
+key	heroes/General/Lifeweaver	Ultimate Ability Tree of Life	ท่าอัลติเมท ทรีออฟไลฟ์
+key	heroes/General/Lifeweaver	Weapons Enabled	เปิดใช้งานอาวุธแล้ว
+key	heroes/General/Lúcio	Amp It Up	แอมป์อิทอัพ
+key	heroes/General/Lúcio	Crossfade	ครอสเฟด
+key	heroes/General/Lúcio	Soundwave	ซาวนด์เวฟ
 key	heroes/General/Lúcio	Soundwave Knockback Scalar	ปรับการกระเด็นถอยหลังของซาวนด์เวฟ
+key	heroes/General/Lúcio	Ultimate Ability Sound Barrier	ท่าอัลติเมท ซาวนด์บาเรีย
+key	heroes/General/Mauga	Cardiac Overdrive	คาร์ดิแอคโอเวอร์ไดรฟ์
 key	heroes/General/Mauga	Cardiac Overdrive Healing	การฮีลจากคาร์ดิแอคโอเวอร์ไดรฟ์
+key	heroes/General/Mauga	Incendiary Chaingun	อินเซนเดียรี่เชนกัน
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Damage	ความเสียหายติดไฟจากอินเซนเดียรี่เชนกัน
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Duration	ระยะเวลาติดไฟจากอินเซนเดียรี่เชนกัน
 key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	อัตราการติดไฟจากอินเซนเดียรี่เชนกัน
+key	heroes/General/Mauga	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Mauga	Overrun	โอเวอร์รัน
 key	heroes/General/Mauga	Overrun Knockback	กระเด็นถอยหลังด้วยโอเวอร์รัน
+key	heroes/General/Mauga	Ultimate Ability Cage Fight	ท่าอัลติเมท เคจไฟท์
 key	heroes/General/Mauga	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Mauga	Volatile Chaingun	โวลาไทล์เชนกัน
 key	heroes/General/Mei	Blizzard Freeze Minimum	เวลาขั้นต่ำที่บลิซซาร์ดจะแช่แข็ง
+key	heroes/General/Mei	Blizzard Freeze Rate Scalar	ปรับอัตราที่บลิซซาร์ดจะแช่แข็ง
+key	heroes/General/Mei	Cryo-Freeze	ไครโอฟรีซ
+key	heroes/General/Mei	Freeze Stacking	การสแตกการแช่แข็ง
+key	heroes/General/Mei	Ice Wall	ไอซ์วอลล์
+key	heroes/General/Mei	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Mei	Ultimate Ability Blizzard	ท่าอัลติเมท บลิซซาร์ด
 key	heroes/General/Mei	Weapon Freeze Duration Scalar	ปรับระยะเวลาการแช่แข็งด้วยอาวุธ
 key	heroes/General/Mei	Weapon Freeze Minimum	เวลาขั้นต่ำที่อาวุธจะแช่แข็ง
+key	heroes/General/Mei	Weapon Freeze Rate Scalar	ปรับอัตราที่อาวุธจะแช่แข็ง
+key	heroes/General/Mercy	Angelic Descent	แองเจลิกเดสเซนต์
+key	heroes/General/Mercy	Flash Heal	แฟลชฮีล
+key	heroes/General/Mercy	Guardian Angel	การ์เดียนแองเจิล
+key	heroes/General/Mercy	Resurrect	รีเซอร์เร็ก
+key	heroes/General/Mercy	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Mercy	Sympathetic Recovery	ซิมพาแทติครีคัฟเวอรี่
+key	heroes/General/Mercy	Ultimate Ability Valkyrie	ท่าอัลติเมท วาลคิรี่
+key	heroes/General/Mercy	Weapons Enabled	เปิดใช้งานอาวุธแล้ว
+key	heroes/General/Mizuki	Binding Chain	ไบน์ดิงเชน
+key	heroes/General/Mizuki	Healing Kasa	ฮีลลิ่งคาสะ
+key	heroes/General/Mizuki	Katashiro Return	คาตาชิโระรีเทิร์น
 key	heroes/General/Mizuki	Katashiro Return Duration Scalar	ปรับระยะเวลาของคาตาชิโระรีเทิร์น
+key	heroes/General/Mizuki	Ultimate Ability Kekkai Sanctuary	ท่าอัลติเมท เค็กไคแซงชัวรี
 key	heroes/General/Moira	Biotic Energy Maximum	พลังงานชีวภาพสูงสุด
 key	heroes/General/Moira	Biotic Energy Recharge Rate	อัตราการรีชาร์จพลังงานชีวภาพ
+key	heroes/General/Moira	Biotic Orb	ไบโอติกออร์บ
+key	heroes/General/Moira	Biotic Orb Max Damage Scalar	ปรับความเสียหายสูงสุดจากไบโอติกออร์บ
+key	heroes/General/Moira	Biotic Orb Max Healing Scalar	ปรับการฮีลสูงสุดจากไบโอติกออร์บ
+key	heroes/General/Moira	Fade	เฟด
+key	heroes/General/Moira	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Moira	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Moira	Ultimate Ability Coalescence	ท่าอัลติเมท โคเอเลสเซนซ์
 key	heroes/General/Moira	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Orisa	Energy Javelin	เอเนอจี้จาเวลิน
+key	heroes/General/Orisa	Fortify	ฟอร์ทิฟาย
+key	heroes/General/Orisa	Javelin Spin	จาเวลินสปิน
+key	heroes/General/Orisa	Ultimate Ability Terra Surge	ท่าอัลติเมท เทอร์ราเซิร์จ
+key	heroes/General/Pharah	Concussive Blast	คอนคัสซิฟบลาสต์
+key	heroes/General/Pharah	Concussive Blast Knockback Scalar	ปรับการกระเด็นถอยหลังของคอนคัสซิฟบลาสต์
+key	heroes/General/Pharah	Hover Jets	โฮเวอร์เจ็ท
 key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	ปรับเชื้อเพลิงพิเศษโฮเวอร์เจ็ท
+key	heroes/General/Pharah	Hover Jets Vertical Speed Scalar	ปรับความเร็วแนวตั้งของโฮเวอร์เจ็ท
+key	heroes/General/Pharah	Jet Dash	เจ็ทแดช
+key	heroes/General/Pharah	Jump Jet	จัมป์เจ็ท
+key	heroes/General/Pharah	Jump Jet Acceleration Scalar	ปรับการเร่งความเร็วของจัมป์เจ็ท
+key	heroes/General/Pharah	Jump Jet Refuel Scalar	ปรับการเติมเชื้อเพลิงของจัมป์เจ็ท
+key	heroes/General/Pharah	Rocket Launcher Knockback Scalar	ปรับการกระเด็นถอยหลังของร็อกเกตลันเชอร์
+key	heroes/General/Pharah	Ultimate Ability Barrage	ท่าอัลติเมท บาร์ราจ
+key	heroes/General/Ramattra	Block Nemesis Form	บล็อค เนเมซิสฟอร์ม
+key	heroes/General/Ramattra	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Ramattra	Nemesis Form	เนเมซิสฟอร์ม
+key	heroes/General/Ramattra	Ravenous Vortex	แรฟเวอร์นัสวอร์เทกซ์
+key	heroes/General/Ramattra	Ultimate Ability Annihilation	ท่าอัลติเมท อันไนฮิเลชัน
 key	heroes/General/Ramattra	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Ramattra	Void Barrier Omnic Form	วอยด์บาเรีย ออมนิคฟอร์ม
+key	heroes/General/Reaper	Shadow Step	ชาโดว์สเต็ป
+key	heroes/General/Reaper	Ultimate Ability Death Blossom	ท่าอัลติเมท เดธบลอสซัม
+key	heroes/General/Reaper	Wraith Form	เรธฟอร์ม
+key	heroes/General/Reinhardt	Barrier Field	บาเรียฟิลด์
+key	heroes/General/Reinhardt	Charge	ชาร์จ
 key	heroes/General/Reinhardt	Charge Knockback Scalar	ปรับการกระเด็นถอยหลังของชาร์จ
+key	heroes/General/Reinhardt	Fire Strike	ไฟร์สไตรก์
 key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	ปรับการกระเด็นถอยหลังของร็อกเกตแฮมเมอร์
+key	heroes/General/Reinhardt	Ultimate Ability Earthshatter	ท่าอัลติเมท เอิร์ทแชตเตอร์
+key	heroes/General/Roadhog	Chain Hook	เชนฮุค
+key	heroes/General/Roadhog	Take a Breather	เทคอะบรีเธอร์
+key	heroes/General/Roadhog	Take a Breather Maximum Time	เทคอะบรีเธอร์ เวลาสูงสุด
+key	heroes/General/Roadhog	Take a Breather Recharge Rate	เทคอะบรีเธอร์ อัตราการรีชาร์จ
+key	heroes/General/Roadhog	Trash Compactor	แทรชคอมแพกเตอร์
+key	heroes/General/Roadhog	Trash Compactor Knockback Scalar	ปรับการกระเด็นถอยหลังของแทรชคอมแพกเตอร์
+key	heroes/General/Roadhog	Ultimate Ability Whole Hog	ท่าอัลติเมท โฮลฮ็อก
+key	heroes/General/Roadhog	Whole Hog Knockback Scalar	ปรับการกระเด็นถอยหลังของโฮลฮ็อก
+key	heroes/General/Shion	Evade	อีเวด
 key	heroes/General/Shion	Evade Distance Scalar	ปรับระยะของอีเวด
+key	heroes/General/Shion	Execution	เอ็กซีคิวชัน
+key	heroes/General/Shion	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Shion	Joyride	จอยไรด์
 key	heroes/General/Shion	Joyride Duration Scalar	ปรับระยะเวลาของจอยไรด์
+key	heroes/General/Shion	Joyride Infinite Duration	จอยไรด์มีระยะเวลาไม่จำกัด
 key	heroes/General/Shion	Joyride Knockback Scalar	ปรับการกระเด็นถอยหลังของจอยไรด์
 key	heroes/General/Shion	Joyride Speed Scalar	ปรับความเร็วของจอยไรด์
+key	heroes/General/Shion	Ultimate Ability Satsuriku Spree	ท่าอัลติเมท ซัตสึริคุสปรี
 key	heroes/General/Shion	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Sierra	Anchor Drone	แองเคอร์โดรน
+key	heroes/General/Sierra	Tracking Shot	แทร็คกิ้งช็อต
+key	heroes/General/Sierra	Tremor Charge	เทรมอร์ชาร์จ
 key	heroes/General/Sierra	Tremor Charge Knockback Scalar	ปรับการกระเด็นถอยหลังของเทรมอร์ชาร์จ
+key	heroes/General/Sierra	Ultimate Ability Trailblazer	ท่าอัลติเมท เทรลเบลเซอร์
+key	heroes/General/Sigma	Accretion	อะครีชัน
 key	heroes/General/Sigma	Accretion Knockback Scalar	ปรับการกระเด็นถอยหลังของอะครีชัน
+key	heroes/General/Sigma	Experimental Barrier	เอ็กซ์เพอริเมนทัลบาเรีย
+key	heroes/General/Sigma	Kinetic Grasp	คิเนติกแกรสป์
+key	heroes/General/Sigma	Ultimate Ability Gravitic Flux	ท่าอัลติเมท กราวิทิคฟลักซ์
+key	heroes/General/Sojourn	Charged Shot	กระสุนชาร์จ
 key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	กระสุนชาร์จ อัตราการชาร์จพลังงาน
+key	heroes/General/Sojourn	Disruptor Shot	ดิสรัปเตอร์ช็อต
+key	heroes/General/Sojourn	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Sojourn	Power Slide	พาวเวอร์สไลด์
+key	heroes/General/Sojourn	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Sojourn	Ultimate Ability Overclock	ท่าอัลติเมท โอเวอร์คล็อค
 key	heroes/General/Sojourn	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Soldier: 76	Biotic Field	ไบโอติกฟิลด์
+key	heroes/General/Soldier: 76	Helix Rockets	ฮีลิกซ์ร็อกเกต
 key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	ปรับการกระเด็นถอยหลังของฮีลิกซ์ร็อกเกต
+key	heroes/General/Soldier: 76	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Soldier: 76	Sprint	สปรินท์
+key	heroes/General/Soldier: 76	Ultimate Ability Tactical Visor	ท่าอัลติเมท แทคติคอลไวเซอร์
 key	heroes/General/Soldier: 76	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Sombra	Cyberspace	ไซเบอร์สเปซ
+key	heroes/General/Sombra	Hotfix	ฮอตฟิกซ์
+key	heroes/General/Sombra	Translocator	ทรานสโลเคเตอร์
+key	heroes/General/Sombra	Ultimate Ability EMP	ท่าอัลติเมท EMP
+key	heroes/General/Symmetra	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Symmetra	Sentry Turret	เซนทรีเทอร์เร็ต
+key	heroes/General/Symmetra	Teleporter	เทเลพอร์ต
+key	heroes/General/Symmetra	Ultimate Ability Photon Barrier	ท่าอัลติเมท โฟตอนบาเรีย
+key	heroes/General/Torbjörn	Deploy Turret	ดีพลอยเทอร์เร็ต
+key	heroes/General/Torbjörn	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Torbjörn	Overload	โอเวอร์โหลด
 key	heroes/General/Torbjörn	Overload Duration Scalar	ปรับระยะเวลาโอเวอร์โหลด
+key	heroes/General/Torbjörn	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Torbjörn	Ultimate Ability Molten Core	ท่าอัลติเมท โมลเท็นคอร์
 key	heroes/General/Torbjörn	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Torbjörn	Weapons Enabled	เปิดใช้งานอาวุธแล้ว
+key	heroes/General/Tracer	Blink	บลิงค์
+key	heroes/General/Tracer	Recall	รีคอล
+key	heroes/General/Tracer	Ultimate Ability Pulse Bomb	ท่าอัลติเมท พัลส์บอมบ์
+key	heroes/General/Vendetta	Projected Edge	โปรเจคเอดจ์
+key	heroes/General/Vendetta	Soaring Slice	ซอริ่งสไลซ์
+key	heroes/General/Vendetta	Ultimate Ability Sundering Blade	ท่าอัลติเมท ซันเดอริ่งเบลด
+key	heroes/General/Vendetta	Warding Stance	วอร์ดดิงสแตนซ์
+key	heroes/General/Vendetta	Whirlwind Dash	เวิร์ลวินด์แดช
+key	heroes/General/Venture	Burrow	เบอร์โรว์
 key	heroes/General/Venture	Burrow Duration Scalar	ปรับระยะเวลาเบอร์โรว์
+key	heroes/General/Venture	Drill Dash	ดริลล์แดช
+key	heroes/General/Venture	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Venture	Ultimate Ability Tectonic Shock	ท่าอัลติเมท เทคโทนิคช็อค
 key	heroes/General/Venture	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Widowmaker	Grappling Hook	แกรปปลิงฮุค
+key	heroes/General/Widowmaker	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Widowmaker	No Automatic Fire	ไม่มียิงอัตโนมัติ
+key	heroes/General/Widowmaker	No Scope	ไม่ส่องกล้อง
+key	heroes/General/Widowmaker	Ultimate Ability Infra-Sight	ท่าอัลติเมท อินฟราไซต์
 key	heroes/General/Widowmaker	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Widowmaker	Venom Mine	เวนอมไมน์
+key	heroes/General/Winston	Barrier Projector	บาเรียโพรเจกเตอร์
+key	heroes/General/Winston	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Winston	Jump Pack	จัมป์แพ็ค
+key	heroes/General/Winston	Jump Pack Acceleration Scalar	ปรับการเร่งความเร็วของจัมป์แพ็ค
 key	heroes/General/Winston	Jump Pack Knockback Scalar	ปรับการกระเด็นถอยหลังของจัมป์แพ็ค
+key	heroes/General/Winston	Primal Rage Melee Knockback Scalar	ปรับการกระเด็นถอยหลังของการโจมตีระยะประชิดด้วยไพรมอลเรจ
+key	heroes/General/Winston	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Winston	Ultimate Ability Primal Rage	ท่าอัลติเมท ไพรมอลเรจ
 key	heroes/General/Winston	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Wrecking Ball	Adaptive Shield	อะแดปทีฟชิลด์
+key	heroes/General/Wrecking Ball	Grappling Claw	แกรปปลิงคลอว์
+key	heroes/General/Wrecking Ball	Grappling Claw Knockback Scalar	ปรับการกระเด็นถอยหลังของแกรปปลิงคลอว์
+key	heroes/General/Wrecking Ball	Infinite Ultimate Duration	ระยะเวลาอัลติเมทไม่จำกัด
+key	heroes/General/Wrecking Ball	Minefield Knockback Scalar	ปรับการกระเด็นถอยหลังของไมน์ฟิลด์
+key	heroes/General/Wrecking Ball	Piledriver	ไพล์ไดรเวอร์
+key	heroes/General/Wrecking Ball	Roll	โรล
+key	heroes/General/Wrecking Ball	Roll Always Active	เปิดใช้งานการโรลตลอด
+key	heroes/General/Wrecking Ball	Ultimate Ability Minefield	ท่าอัลติเมท ไมน์ฟิลด์
 key	heroes/General/Wrecking Ball	Ultimate Duration	ระยะเวลาอัลติเมท
+key	heroes/General/Wuyang	Guardian Wave	การ์เดียนเวฟ
+key	heroes/General/Wuyang	Guardian Wave Knockback Scalar	ปรับการกระเด็นถอยหลังของการ์เดียนเวฟ
+key	heroes/General/Wuyang	Restorative Stream	เรสโทเรทีฟสตรีม
+key	heroes/General/Wuyang	Restorative Stream Drain Rate	อัตราการใช้ทรัพยากรของเรสโทเรทีฟสตรีม
+key	heroes/General/Wuyang	Restorative Stream Recharge Rate	อัตราการรีชาร์จของเรสโทเรทีฟสตรีม
+key	heroes/General/Wuyang	Rushing Torrent	รัชชิงทอร์เรนต์
+key	heroes/General/Wuyang	Rushing Torrent Duration Scalar	ปรับระยะเวลาของรัชชิงทอร์เรนต์
+key	heroes/General/Wuyang	Ultimate Ability Tidal Blast	ท่าอัลติเมท ไทดัลบลาสต์
+key	heroes/General/Wuyang	Water Staff Orb Maximum Control Time	เวลาควบคุมสูงสุดของออร์บไม้เท้าน้ำ
+key	heroes/General/Wuyang	Water Staff Orb Turn Rate	อัตราการหันของออร์บไม้เท้าน้ำ
+key	heroes/General/Zarya	Particle Barrier	พาร์ติเคิลบาเรีย
 key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	ปรับการกระเด็นถอยหลังของปืนใหญ่อนุภาครอง
+key	heroes/General/Zarya	Projected Barrier	โปรเจคบาเรีย
+key	heroes/General/Zarya	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Zarya	Ultimate Ability Graviton Surge	ท่าอัลติเมท กราวิตอนเซิร์จ
+key	heroes/General/Zenyatta	Orb of Discord	ออร์บออฟดิสคอร์ด
+key	heroes/General/Zenyatta	Orb of Harmony	ออร์บออฟฮาร์โมนี่
+key	heroes/General/Zenyatta	Secondary Fire	การยิงรูปแบบรอง
+key	heroes/General/Zenyatta	Ultimate Ability Transcendence	ท่าอัลติเมท ทรานส์เซนเดนซ์
+key	lobby	Allow Players Who Are In Queue	อนุญาตผู้เล่นที่อยู่ในคิว
+key	lobby	Map Rotation	แผนที่ที่เล่น
+key	lobby	Match Voice Chat	การสนทนาด้วยเสียงในแมตช์
 key	lobby	Max Spectators	ผู้ชมสูงสุด
+key	lobby	Max Team 1 Players	ผู้เล่นสูงสุดทีม ทีม 1
+key	lobby	Max Team 2 Players	ผู้เล่นสูงสุดทีม ทีม 2
 key	lobby	Minimum Latency milliseconds	เวลาแฝงขั้นต่ำ มิลลิวินาที
+key	lobby	Pause Game On Player Disconnect	หยุดเกมเมื่อผู้เล่นหลุดการเชื่อมต่อ
+key	lobby	Return To Lobby	กลับไปที่ล็อบบี้
+key	lobby	Swap Teams After Match	สลับทีมหลังจบแมตช์
+key	lobby	Team Balancing	ความสมดุลของทีม
 key	main	Description	คำอธิบาย
+key	modes/Assault	Capture Speed Modifier	ตัวปรับแต่งความเร็วการยึดครอง
+key	modes/Assault	Competitive Rules	กฎการแข่งขัน
+key	modes/Assault	Enable Perks	เปิดใช้งานพลังเสริม
 key	modes/Assault	Perk Elimination Catchup Level Amount	จำนวนเลเวลที่ได้รับเมื่อกำจัดผู้ที่มีพลังเสริมมากกว่า
+key	modes/Assault	Perk Generation	การชาร์จพลังเสริม
+key	modes/Bounty Hunter	Base Score for Killing a Bounty Target	คะแนนพื้นฐานจากการฆ่าเป้าหมายที่มีค่าหัว
 key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	การเพิ่มค่าหัวต่อการฆ่าสำหรับเป้าหมายที่มีค่าหัว
 key	modes/Bounty Hunter	Score per Kill	คะแนนต่อการฆ่า
+key	modes/Bounty Hunter	Score per Kill as Bounty Target	คะแนนต่อการฆ่าสำหรับเป้าหมายที่มีค่าหัว
+key	modes/Capture the Flag	Blitz Flag Locations	ตำแหน่งธงบลิตซ์
+key	modes/Capture the Flag	Damage Interrupts Flag Interaction	ปฏิสัมพันธ์ความเสียหายขัดขวางธง
+key	modes/Capture the Flag	Flag Carrier Abilities	ความสามารถของผู้แบกธง
 key	modes/Capture the Flag	Flag Dropped Lock Time	เวลาที่ธงถูกล็อคเมื่อธงตก
 key	modes/Capture the Flag	Flag Pickup Time	เวลาเก็บธง
 key	modes/Capture the Flag	Flag Return Time	เวลาคืนธง
 key	modes/Capture the Flag	Flag Score Respawn Time	เวลาเกิดใหม่ของธงที่มีคะแนน
 key	modes/Capture the Flag	Game Length Minutes	ระยะเวลาของเกม นาที
 key	modes/Capture the Flag	Respawn Speed Buff Duration	ระยะเวลาบัฟความเร็วการเกิดใหม่
+key	modes/Capture the Flag	Team Needs Flag At Base To Score	ทีมต้องการธงที่ฐานเพื่อทำคะแนน
 key	modes/Clash	Capture Speed Modifier	ตัวปรับแต่งความเร็วการยึดครอง
 key	modes/Control	Limit Valid Control Points	จุดควบคุมที่ต้องการเล่น
 key	modes/Control	Score To Win	คะแนนที่จะชนะ
 key	modes/Control	Scoring Speed Modifier	ตัวปรับแต่งความเร็วการทำคะแนน
+key	modes/Elimination	Capture Objective Tiebreaker	แมตช์ไทเบรกยึดครองเป้าหมาย
 key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	เสมอหลังจากหมดเวลาแมตช์โดยไม่มีแมตช์ไทเบรก
+key	modes/Elimination	Hero Selection	การเลือกฮีโร่
 key	modes/Elimination	Hero Selection Time	ช่วงเวลาเลือกฮีโร่
+key	modes/Elimination	Limited Choice Pool	รายการตัวเลือกที่จำกัด
+key	modes/Elimination	Restrict Previously Used Heroes	จำกัดฮีโร่ที่ใช้ก่อนหน้านี้
+key	modes/Elimination	Reveal Heroes	เปิดเผยฮีโร่
 key	modes/Elimination	Reveal Heroes After Match Time Elapsed	เปิดเผยฮีโร่หลังจากหมดเวลาแมตช์
 key	modes/Elimination	Tiebreaker After Match Time Elapsed	แมตช์ไทเบรกหลังจากหมดเวลาแมตช์
 key	modes/Elimination	Time To Capture	เวลาในการยึดครอง
 key	modes/Escort	Competitive Rules	กฎการแข่งขัน
 key	modes/Escort	Payload Speed Modifier	ตัวปรับแต่งความเร็วเพย์โหลด
+key	modes/Flashpoint	Control Point A	จุดควบคุม A
+key	modes/Flashpoint	Control Point B	จุดควบคุม B
+key	modes/Flashpoint	Control Point C	จุดควบคุม C
+key	modes/Flashpoint	Control Point D	จุดควบคุม D
+key	modes/Flashpoint	First Active Control Point	จุดควบคุมที่มีการทำงานจุดแรก
 key	modes/Flashpoint	Score To Win	คะแนนที่จะชนะ
+key	modes/Practice Range	Spawn Training Bots	เรียกบอทฝึกฝน
 key	modes/Practice Range	Training Bot Respawn Time Scalar	ปรับเวลาเกิดใหม่ของบอทฝึกฝน
+key	modes/Practice Range	Training Partner	คู่หูฝึกฝน
 key	modes/Push	TS-1 Push Speed Modifier	TS-1 ตัวปรับแต่งความเร็วการดัน
 key	modes/Push	TS-1 Walk Speed Modifier	TS-1 ตัวปรับแต่งความเร็วการเดิน
+key	modes/Skirmish	Allow Hero Switching	สามารถเปลี่ยนฮีโร่ได้
+key	modes/Skirmish	Enemy Health Bars	แถบพลังชีวิตของศัตรู
+key	modes/Skirmish	Game Mode Start	เริ่มโหมดเกม
+key	modes/Skirmish	Hero Limit	จำกัดฮีโร่
+key	modes/Skirmish	Kill Cam	มุมมองผู้สังหาร
+key	modes/Skirmish	Kill Feed	ฟีดการฆ่า
+key	modes/Skirmish	Limit Roles	จำกัดตำแหน่ง
 key	modes/Skirmish	Random Hero Role Limit Per Team	จำกัดตำแหน่งฮีโร่แบบสุ่มต่อทีม
+key	modes/Skirmish	Respawn As Random Hero	สุ่มเลือกฮีโร่เมื่อเกิดใหม่
 key	modes/Skirmish	Respawn Time Scalar	ปรับเวลาเกิดใหม่
+key	modes/Skirmish	Skins	สกิน
+key	modes/Skirmish	Spawn Health Packs	การเกิดแพ็คพลังชีวิต
+key	modes/Skirmish	Tank Role Passive Health Bonus	โบนัสพลังชีวิตติดตัวของตำแหน่งแทงค์
+key	modes/Skirmish	Team Overlay	โอเวอร์เลย์ทีม
+key	modes/Team Deathmatch	Enable Perks	เปิดใช้งานพลังเสริม
 key	modes/Team Deathmatch	Game Length In Minutes	ความยาวเกมในหน่วยนาที
+key	modes/Team Deathmatch	Imbalanced Team Score To Win	คะแนนที่จะชนะของทีมที่ไม่สมดุล
+key	modes/Team Deathmatch	Mercy Resurrect Counteracts Kills	ท่ารีเซอร์เร็กของเมอร์ซี่เป็นการหักล้างการฆ่า
+key	modes/Team Deathmatch	Score To Win	คะแนนที่จะชนะ
+key	modes/Team Deathmatch	Self Initiated Respawn	กดเกิดใหม่เอง
+key	modes/Team Deathmatch	Team 1 Score To Win	คะแนนที่จะชนะของทีม 1
 key	modes/Team Deathmatch	Team 2 Score To Win	คะแนนที่จะชนะของทีม 2
+value	heroes/General|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General|No Ammunition Requirement	On	เปิด
+value	heroes/General|Passive Health Regeneration	Disabled	ปิดใช้งาน
+value	heroes/General|Passive Health Regeneration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General|Primary Fire	Disabled	ปิดใช้งาน
+value	heroes/General|Quick Melee	Disabled	ปิดใช้งาน
+value	heroes/General|Receive Headshots Only	Enabled	เปิดใช้งานแล้ว
+value	heroes/General|Role Passives	Disabled	ปิดใช้งาน
+value	heroes/General|Spawn With Ultimate Ready	Enabled	เปิดใช้งานแล้ว
+value	heroes/General|Ultimate Ability	Disabled	ปิดใช้งาน
+value	heroes/General/Ana|Biotic Grenade	Disabled	ปิดใช้งาน
+value	heroes/General/Ana|No Automatic Fire	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Ana|No Scope	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Ana|Sleep Dart	Disabled	ปิดใช้งาน
+value	heroes/General/Ana|Ultimate Ability Nano Boost	Disabled	ปิดใช้งาน
+value	heroes/General/Anran|Dancing Blaze	Disabled	ปิดใช้งาน
+value	heroes/General/Anran|Inferno Rush	Disabled	ปิดใช้งาน
+value	heroes/General/Anran|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Anran|Ultimate Ability Vermillion Ascent	Disabled	ปิดใช้งาน
+value	heroes/General/Ashe|Coach Gun	Disabled	ปิดใช้งาน
+value	heroes/General/Ashe|Dynamite	Disabled	ปิดใช้งาน
+value	heroes/General/Ashe|Ultimate Ability B.O.B.	Disabled	ปิดใช้งาน
+value	heroes/General/Baptiste|Immortality Field	Disabled	ปิดใช้งาน
+value	heroes/General/Baptiste|Regenerative Burst	Disabled	ปิดใช้งาน
+value	heroes/General/Baptiste|Ultimate Ability Amplification Matrix	Disabled	ปิดใช้งาน
+value	heroes/General/Bastion|A-36 Tactical Grenade	Disabled	ปิดใช้งาน
+value	heroes/General/Bastion|Reconfigure	Disabled	ปิดใช้งาน
+value	heroes/General/Bastion|Ultimate Ability Configuration: Artillery	Disabled	ปิดใช้งาน
+value	heroes/General/Brigitte|Barrier Shield	Disabled	ปิดใช้งาน
+value	heroes/General/Brigitte|Repair Pack	Disabled	ปิดใช้งาน
+value	heroes/General/Brigitte|Shield Bash	Disabled	ปิดใช้งาน
+value	heroes/General/Brigitte|Ultimate Ability Rally	Disabled	ปิดใช้งาน
+value	heroes/General/Brigitte|Whip Shot	Disabled	ปิดใช้งาน
+value	heroes/General/Cassidy|Combat Roll	Disabled	ปิดใช้งาน
+value	heroes/General/Cassidy|Flashbang	Disabled	ปิดใช้งาน
+value	heroes/General/Cassidy|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Cassidy|Ultimate Ability Deadeye	Disabled	ปิดใช้งาน
+value	heroes/General/D.Mon|Fusion Repeater	Disabled	ปิดใช้งาน
+value	heroes/General/D.Mon|Power Barrier	Disabled	ปิดใช้งาน
+value	heroes/General/D.Mon|Propulsors	Disabled	ปิดใช้งาน
+value	heroes/General/D.Mon|Spawn Without Mech	Enabled	เปิดใช้งาน
+value	heroes/General/D.Mon|Ultimate Ability Limit Break	Disabled	ปิดใช้งาน
+value	heroes/General/D.Va|Boosters	Disabled	ปิดใช้งาน
+value	heroes/General/D.Va|Defense Matrix	Disabled	ปิดใช้งาน
+value	heroes/General/D.Va|Micro Missiles	Disabled	ปิดใช้งาน
+value	heroes/General/D.Va|Spawn Without Mech	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/D.Va|Ultimate Ability Self-Destruct	Disabled	ปิดใช้งาน
+value	heroes/General/Doctrine|Infuse	Disabled	ปิดใช้งาน
+value	heroes/General/Doctrine|Invigorating Drones	Disabled	ปิดใช้งาน
+value	heroes/General/Doctrine|Shrouded Momentum	Disabled	ปิดใช้งาน
+value	heroes/General/Doctrine|Ultimate Ability Deliverance	Disabled	ปิดใช้งาน
+value	heroes/General/Domina|Barrier Array	Disabled	ปิดใช้งาน
+value	heroes/General/Domina|Crystal Charge	Disabled	ปิดใช้งาน
+value	heroes/General/Domina|Sonic Repulsors	Disabled	ปิดใช้งาน
+value	heroes/General/Domina|Ultimate Ability Panopticon	Disabled	ปิดใช้งาน
+value	heroes/General/Doomfist|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Doomfist|Power Block	Disabled	ปิดใช้งาน
+value	heroes/General/Doomfist|Rocket Punch	Disabled	ปิดใช้งาน
+value	heroes/General/Doomfist|Seismic Slam	Disabled	ปิดใช้งาน
+value	heroes/General/Doomfist|Ultimate Ability Meteor Strike	Disabled	ปิดใช้งาน
+value	heroes/General/Echo|Flight	Disabled	ปิดใช้งาน
+value	heroes/General/Echo|Focusing Beam	Disabled	ปิดใช้งาน
+value	heroes/General/Echo|Glide	Disabled	ปิดใช้งาน
+value	heroes/General/Echo|Sticky Bombs	Disabled	ปิดใช้งาน
+value	heroes/General/Echo|Ultimate Ability Duplicate	Disabled	ปิดใช้งาน
+value	heroes/General/Emre|Cyber Frag	Disabled	ปิดใช้งาน
+value	heroes/General/Emre|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Emre|No Scope	Enabled	เปิดใช้งาน
+value	heroes/General/Emre|No Unscoped Fire	Enabled	เปิดใช้งาน
+value	heroes/General/Emre|Siphon Blaster	Disabled	ปิดใช้งาน
+value	heroes/General/Emre|Ultimate Ability Override Protocol	Disabled	ปิดใช้งาน
+value	heroes/General/Freja|Quick Dash	Disabled	ปิดใช้งาน
+value	heroes/General/Freja|Take Aim	Disabled	ปิดใช้งาน
+value	heroes/General/Freja|Ultimate Ability Bola Shot	Disabled	ปิดใช้งาน
+value	heroes/General/Freja|Updraft	Disabled	ปิดใช้งาน
+value	heroes/General/Genji|Deflect	Disabled	ปิดใช้งาน
+value	heroes/General/Genji|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Genji|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Genji|Swift Strike	Disabled	ปิดใช้งาน
+value	heroes/General/Genji|Ultimate Ability Dragonblade	Disabled	ปิดใช้งาน
+value	heroes/General/Hanzo|Lunge	Disabled	ปิดใช้งาน
+value	heroes/General/Hanzo|Sonic Arrow	Disabled	ปิดใช้งาน
+value	heroes/General/Hanzo|Storm Arrows	Disabled	ปิดใช้งาน
+value	heroes/General/Hanzo|Ultimate Ability Dragonstrike	Disabled	ปิดใช้งาน
+value	heroes/General/Hazard|Jagged Wall	Disabled	ปิดใช้งาน
+value	heroes/General/Hazard|Spike Guard	Disabled	ปิดใช้งาน
+value	heroes/General/Hazard|Ultimate Ability Downpour	Disabled	ปิดใช้งาน
+value	heroes/General/Hazard|Violent Leap	Disabled	ปิดใช้งาน
+value	heroes/General/Illari|Healing Pylon	Disabled	ปิดใช้งาน
+value	heroes/General/Illari|Outburst	Disabled	ปิดใช้งาน
+value	heroes/General/Illari|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Illari|Ultimate Ability Captive Sun	Disabled	ปิดใช้งาน
+value	heroes/General/Jetpack Cat|Frenetic Flight	Disabled	ปิดใช้งาน
+value	heroes/General/Jetpack Cat|Lifeline	Disabled	ปิดใช้งาน
+value	heroes/General/Jetpack Cat|Purr	Disabled	ปิดใช้งาน
+value	heroes/General/Jetpack Cat|Ultimate Ability Catnapper	Disabled	ปิดใช้งาน
+value	heroes/General/Junker Queen|Carnage	Disabled	ปิดใช้งาน
+value	heroes/General/Junker Queen|Commanding Shout	Disabled	ปิดใช้งาน
+value	heroes/General/Junker Queen|Jagged Blade Gracie	Disabled	ปิดใช้งาน
+value	heroes/General/Junker Queen|Ultimate Ability Rampage	Disabled	ปิดใช้งาน
+value	heroes/General/Junkrat|Concussion Mine	Disabled	ปิดใช้งาน
+value	heroes/General/Junkrat|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Junkrat|Steel Trap	Disabled	ปิดใช้งาน
+value	heroes/General/Junkrat|Ultimate Ability RIP-Tire	Disabled	ปิดใช้งาน
+value	heroes/General/Juno|Glide Boost	Disabled	ปิดใช้งาน
+value	heroes/General/Juno|Hyper Ring	Disabled	ปิดใช้งาน
+value	heroes/General/Juno|Martian Overboots	Disabled	ปิดใช้งาน
+value	heroes/General/Juno|Pulsar Torpedoes	Disabled	ปิดใช้งาน
+value	heroes/General/Juno|Ultimate Ability Orbital Ray	Disabled	ปิดใช้งาน
+value	heroes/General/Kiriko|Protection Suzu	Disabled	ปิดใช้งาน
+value	heroes/General/Kiriko|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Kiriko|Swift Step	Disabled	ปิดใช้งาน
+value	heroes/General/Kiriko|Ultimate Ability Kitsune Rush	Disabled	ปิดใช้งาน
+value	heroes/General/Lifeweaver|Life Grip	Disabled	ปิดใช้งาน
+value	heroes/General/Lifeweaver|Petal Platform	Disabled	ปิดใช้งาน
+value	heroes/General/Lifeweaver|Rejuvenating Dash	Disabled	ปิดใช้งาน
+value	heroes/General/Lifeweaver|Ultimate Ability Tree of Life	Disabled	ปิดใช้งาน
+value	heroes/General/Lifeweaver|Weapons Enabled	Healing Blossom Only	เฉพาะบุปผาแห่งการเยียวยา
+value	heroes/General/Lúcio|Amp It Up	Disabled	ปิดใช้งาน
+value	heroes/General/Lúcio|Crossfade	Disabled	ปิดใช้งาน
+value	heroes/General/Lúcio|Soundwave	Disabled	ปิดใช้งาน
+value	heroes/General/Lúcio|Ultimate Ability Sound Barrier	Disabled	ปิดใช้งาน
+value	heroes/General/Mauga|Cardiac Overdrive	Disabled	ปิดใช้งาน
+value	heroes/General/Mauga|Incendiary Chaingun	Disabled	ปิดใช้งาน
+value	heroes/General/Mauga|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Mauga|Overrun	Disabled	ปิดใช้งาน
+value	heroes/General/Mauga|Ultimate Ability Cage Fight	Disabled	ปิดใช้งาน
+value	heroes/General/Mauga|Volatile Chaingun	Disabled	ปิดใช้งาน
+value	heroes/General/Mei|Cryo-Freeze	Disabled	ปิดใช้งาน
+value	heroes/General/Mei|Freeze Stacking	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Mei|Ice Wall	Disabled	ปิดใช้งาน
+value	heroes/General/Mei|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Mei|Ultimate Ability Blizzard	Disabled	ปิดใช้งาน
+value	heroes/General/Mercy|Angelic Descent	Disabled	ปิดใช้งาน
+value	heroes/General/Mercy|Flash Heal	Disabled	ปิดใช้งาน
+value	heroes/General/Mercy|Guardian Angel	Disabled	ปิดใช้งาน
+value	heroes/General/Mercy|Resurrect	Disabled	ปิดใช้งาน
+value	heroes/General/Mercy|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Mercy|Sympathetic Recovery	Disabled	ปิดใช้งาน
+value	heroes/General/Mercy|Ultimate Ability Valkyrie	Disabled	ปิดใช้งาน
+value	heroes/General/Mercy|Weapons Enabled	Caduceus Blaster Only	คาดูเซียสบลาสเตอร์เท่านั้น
+value	heroes/General/Mizuki|Binding Chain	Disabled	ปิดใช้งาน
+value	heroes/General/Mizuki|Healing Kasa	Disabled	ปิดใช้งาน
+value	heroes/General/Mizuki|Katashiro Return	Disabled	ปิดใช้งาน
+value	heroes/General/Mizuki|Ultimate Ability Kekkai Sanctuary	Disabled	ปิดใช้งาน
+value	heroes/General/Moira|Biotic Orb	Disabled	ปิดใช้งาน
+value	heroes/General/Moira|Fade	Disabled	ปิดใช้งาน
+value	heroes/General/Moira|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Moira|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Moira|Ultimate Ability Coalescence	Disabled	ปิดใช้งาน
+value	heroes/General/Orisa|Energy Javelin	Disabled	ปิดใช้งาน
+value	heroes/General/Orisa|Fortify	Disabled	ปิดใช้งาน
+value	heroes/General/Orisa|Javelin Spin	Disabled	ปิดใช้งาน
+value	heroes/General/Orisa|Ultimate Ability Terra Surge	Disabled	ปิดใช้งาน
+value	heroes/General/Pharah|Concussive Blast	Disabled	ปิดใช้งาน
+value	heroes/General/Pharah|Hover Jets	Disabled	ปิดใช้งาน
+value	heroes/General/Pharah|Jet Dash	Disabled	ปิดใช้งาน
+value	heroes/General/Pharah|Jump Jet	Disabled	ปิดใช้งาน
+value	heroes/General/Pharah|Ultimate Ability Barrage	Disabled	ปิดใช้งาน
+value	heroes/General/Ramattra|Block Nemesis Form	Disabled	ปิดใช้งาน
+value	heroes/General/Ramattra|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Ramattra|Nemesis Form	Disabled	ปิดใช้งาน
+value	heroes/General/Ramattra|Ravenous Vortex	Disabled	ปิดใช้งาน
+value	heroes/General/Ramattra|Ultimate Ability Annihilation	Disabled	ปิดใช้งาน
+value	heroes/General/Ramattra|Void Barrier Omnic Form	Disabled	ปิดใช้งาน
+value	heroes/General/Reaper|Shadow Step	Disabled	ปิดใช้งาน
+value	heroes/General/Reaper|Ultimate Ability Death Blossom	Disabled	ปิดใช้งาน
+value	heroes/General/Reaper|Wraith Form	Disabled	ปิดใช้งาน
+value	heroes/General/Reinhardt|Barrier Field	Disabled	ปิดใช้งาน
+value	heroes/General/Reinhardt|Charge	Disabled	ปิดใช้งาน
+value	heroes/General/Reinhardt|Fire Strike	Disabled	ปิดใช้งาน
+value	heroes/General/Reinhardt|Ultimate Ability Earthshatter	Disabled	ปิดใช้งาน
+value	heroes/General/Roadhog|Chain Hook	Disabled	ปิดใช้งาน
+value	heroes/General/Roadhog|Take a Breather	Disabled	ปิดใช้งาน
+value	heroes/General/Roadhog|Trash Compactor	Disabled	ปิดใช้งาน
+value	heroes/General/Roadhog|Ultimate Ability Whole Hog	Disabled	ปิดใช้งาน
+value	heroes/General/Shion|Evade	Disabled	ปิดใช้งาน
+value	heroes/General/Shion|Execution	Disabled	ปิดใช้งาน
+value	heroes/General/Shion|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Shion|Joyride	Disabled	ปิดใช้งาน
+value	heroes/General/Shion|Joyride Infinite Duration	Enabled	เปิดใช้งาน
+value	heroes/General/Shion|Ultimate Ability Satsuriku Spree	Disabled	ปิดใช้งาน
+value	heroes/General/Sierra|Anchor Drone	Disabled	ปิดใช้งาน
+value	heroes/General/Sierra|Tracking Shot	Disabled	ปิดใช้งาน
+value	heroes/General/Sierra|Tremor Charge	Disabled	ปิดใช้งาน
+value	heroes/General/Sierra|Ultimate Ability Trailblazer	Disabled	ปิดใช้งาน
+value	heroes/General/Sigma|Accretion	Disabled	ปิดใช้งาน
+value	heroes/General/Sigma|Experimental Barrier	Disabled	ปิดใช้งาน
+value	heroes/General/Sigma|Kinetic Grasp	Disabled	ปิดใช้งาน
+value	heroes/General/Sigma|Ultimate Ability Gravitic Flux	Disabled	ปิดใช้งาน
+value	heroes/General/Sojourn|Charged Shot	Disabled	ปิดใช้งาน
+value	heroes/General/Sojourn|Disruptor Shot	Disabled	ปิดใช้งาน
+value	heroes/General/Sojourn|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Sojourn|Power Slide	Disabled	ปิดใช้งาน
+value	heroes/General/Sojourn|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Sojourn|Ultimate Ability Overclock	Disabled	ปิดใช้งาน
+value	heroes/General/Soldier: 76|Biotic Field	Disabled	ปิดใช้งาน
+value	heroes/General/Soldier: 76|Helix Rockets	Disabled	ปิดใช้งาน
+value	heroes/General/Soldier: 76|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Soldier: 76|Sprint	Disabled	ปิดใช้งาน
+value	heroes/General/Soldier: 76|Ultimate Ability Tactical Visor	Disabled	ปิดใช้งาน
+value	heroes/General/Sombra|Cyberspace	Disabled	ปิดใช้งาน
+value	heroes/General/Sombra|Hotfix	Disabled	ปิดใช้งาน
+value	heroes/General/Sombra|Translocator	Disabled	ปิดใช้งาน
+value	heroes/General/Sombra|Ultimate Ability EMP	Disabled	ปิดใช้งาน
+value	heroes/General/Symmetra|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Symmetra|Sentry Turret	Disabled	ปิดใช้งาน
+value	heroes/General/Symmetra|Teleporter	Disabled	ปิดใช้งาน
+value	heroes/General/Symmetra|Ultimate Ability Photon Barrier	Disabled	ปิดใช้งาน
+value	heroes/General/Torbjörn|Deploy Turret	Disabled	ปิดใช้งาน
+value	heroes/General/Torbjörn|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Torbjörn|Overload	Disabled	ปิดใช้งาน
+value	heroes/General/Torbjörn|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Torbjörn|Ultimate Ability Molten Core	Disabled	ปิดใช้งาน
+value	heroes/General/Torbjörn|Weapons Enabled	Forge Hammer Only	ค้อนตีเหล็กเท่านั้น
+value	heroes/General/Tracer|Blink	Disabled	ปิดใช้งาน
+value	heroes/General/Tracer|Recall	Disabled	ปิดใช้งาน
+value	heroes/General/Tracer|Ultimate Ability Pulse Bomb	Disabled	ปิดใช้งาน
+value	heroes/General/Vendetta|Projected Edge	Disabled	ปิดใช้งาน
+value	heroes/General/Vendetta|Soaring Slice	Disabled	ปิดใช้งาน
+value	heroes/General/Vendetta|Ultimate Ability Sundering Blade	Disabled	ปิดใช้งาน
+value	heroes/General/Vendetta|Warding Stance	Disabled	ปิดใช้งาน
+value	heroes/General/Vendetta|Whirlwind Dash	Disabled	ปิดใช้งาน
+value	heroes/General/Venture|Burrow	Disabled	ปิดใช้งาน
+value	heroes/General/Venture|Drill Dash	Disabled	ปิดใช้งาน
+value	heroes/General/Venture|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Venture|Ultimate Ability Tectonic Shock	Disabled	ปิดใช้งาน
+value	heroes/General/Widowmaker|Grappling Hook	Disabled	ปิดใช้งาน
+value	heroes/General/Widowmaker|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Widowmaker|No Automatic Fire	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Widowmaker|No Scope	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Widowmaker|Ultimate Ability Infra-Sight	Disabled	ปิดใช้งาน
+value	heroes/General/Widowmaker|Venom Mine	Disabled	ปิดใช้งาน
+value	heroes/General/Winston|Barrier Projector	Disabled	ปิดใช้งาน
+value	heroes/General/Winston|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Winston|Jump Pack	Disabled	ปิดใช้งาน
+value	heroes/General/Winston|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Winston|Ultimate Ability Primal Rage	Disabled	ปิดใช้งาน
+value	heroes/General/Wrecking Ball|Adaptive Shield	Disabled	ปิดใช้งาน
+value	heroes/General/Wrecking Ball|Grappling Claw	Disabled	ปิดใช้งาน
+value	heroes/General/Wrecking Ball|Infinite Ultimate Duration	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Wrecking Ball|Piledriver	Disabled	ปิดใช้งาน
+value	heroes/General/Wrecking Ball|Roll	Disabled	ปิดใช้งาน
+value	heroes/General/Wrecking Ball|Roll Always Active	Enabled	เปิดใช้งานแล้ว
+value	heroes/General/Wrecking Ball|Ultimate Ability Minefield	Disabled	ปิดใช้งาน
+value	heroes/General/Wuyang|Guardian Wave	Disabled	ปิดใช้งาน
+value	heroes/General/Wuyang|Restorative Stream	Disabled	ปิดใช้งาน
+value	heroes/General/Wuyang|Rushing Torrent	Disabled	ปิดใช้งาน
+value	heroes/General/Wuyang|Ultimate Ability Tidal Blast	Disabled	ปิดใช้งาน
+value	heroes/General/Zarya|Particle Barrier	Disabled	ปิดใช้งาน
+value	heroes/General/Zarya|Projected Barrier	Disabled	ปิดใช้งาน
+value	heroes/General/Zarya|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Zarya|Ultimate Ability Graviton Surge	Disabled	ปิดใช้งาน
+value	heroes/General/Zenyatta|Orb of Discord	Disabled	ปิดใช้งาน
+value	heroes/General/Zenyatta|Orb of Harmony	Disabled	ปิดใช้งาน
+value	heroes/General/Zenyatta|Secondary Fire	Disabled	ปิดใช้งาน
+value	heroes/General/Zenyatta|Ultimate Ability Transcendence	Disabled	ปิดใช้งาน
+value	lobby|Allow Players Who Are In Queue	Yes	ใช่
+value	lobby|Map Rotation	Paused	หยุดชั่วคราว
+value	lobby|Match Voice Chat	Enabled	เปิดใช้งานแล้ว
+value	lobby|Pause Game On Player Disconnect	Yes	ใช่
+value	lobby|Return To Lobby	Never	ไม่กลับ
+value	lobby|Swap Teams After Match	No	ไม่ใช่
+value	lobby|Team Balancing	After A Game	หลังจบเกม
+value	modes/Assault|Competitive Rules	Enabled	เปิดใช้งานแล้ว
+value	modes/Assault|Enable Perks	Off	ปิด
+value	modes/Capture the Flag|Blitz Flag Locations	Yes	ใช่
+value	modes/Capture the Flag|Damage Interrupts Flag Interaction	Enabled	เปิดใช้งานแล้ว
+value	modes/Capture the Flag|Flag Carrier Abilities	None	ไม่มี
+value	modes/Capture the Flag|Team Needs Flag At Base To Score	Yes	ใช่
 value	modes/Control|Limit Valid Control Points	Second	พื้นที่สอง
+value	modes/Elimination|Capture Objective Tiebreaker	Disabled	ปิดใช้งาน
+value	modes/Elimination|Hero Selection	Limited	จำกัด
+value	modes/Elimination|Limited Choice Pool	Team Size	ขนาดทีม
+value	modes/Elimination|Restrict Previously Used Heroes	After Round Won	หลังจากรอบที่ชนะ
+value	modes/Elimination|Reveal Heroes	Enabled	เปิดใช้งานแล้ว
 value	modes/Escort|Competitive Rules	On	เปิด
+value	modes/Flashpoint|Control Point A	Disabled	ปิดใช้งาน
+value	modes/Flashpoint|Control Point B	Disabled	ปิดใช้งาน
+value	modes/Flashpoint|Control Point C	Disabled	ปิดใช้งาน
+value	modes/Flashpoint|Control Point D	Disabled	ปิดใช้งาน
+value	modes/Flashpoint|First Active Control Point	Random	สุ่ม
+value	modes/Practice Range|Spawn Training Bots	Disabled	ปิดใช้งาน
+value	modes/Practice Range|Training Partner	Disabled	ปิดใช้งาน
+value	modes/Skirmish|Allow Hero Switching	Disabled	ปิดใช้งาน
+value	modes/Skirmish|Enemy Health Bars	Disabled	ปิดใช้งาน
+value	modes/Skirmish|Game Mode Start	Immediately	ทันที
+value	modes/Skirmish|Hero Limit	2 Per Game	2 ต่อเกม
+value	modes/Skirmish|Kill Cam	Disabled	ปิดใช้งาน
+value	modes/Skirmish|Kill Feed	Disabled	ปิดใช้งาน
+value	modes/Skirmish|Limit Roles	2 Of Each Role Per Team	ตำแหน่งละ 2 คนต่อทีม
+value	modes/Skirmish|Respawn As Random Hero	Enabled	เปิดใช้งานแล้ว
+value	modes/Skirmish|Skins	Disabled	ปิดใช้งาน
+value	modes/Skirmish|Spawn Health Packs	Disabled	ปิดใช้งาน
+value	modes/Skirmish|Tank Role Passive Health Bonus	Always Enabled	เปิดใช้งานตลอดเวลา
+value	modes/Skirmish|Team Overlay	Enabled	เปิดใช้งานแล้ว
+value	modes/Team Deathmatch|Enable Perks	On	เปิด
+value	modes/Team Deathmatch|Imbalanced Team Score To Win	On	เปิด
+value	modes/Team Deathmatch|Mercy Resurrect Counteracts Kills	Off	ปิด
+value	modes/Team Deathmatch|Self Initiated Respawn	Off	ปิด
 dec	modes/Capture the Flag	Flag Dropped Lock Time
 dec	modes/Capture the Flag	Flag Pickup Time
 dec	modes/Capture the Flag	Flag Return Time

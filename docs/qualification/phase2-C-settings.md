@@ -1,7 +1,8 @@
 # Qualification: the settings block in other languages (Phase II C, in progress)
 
 _2026-12-08, branch `p2/locale-settings`, after
-[phase2-C-modify.md](phase2-C-modify.md)._
+[phase2-C-modify.md](phase2-C-modify.md); tables rebuilt 2026-12-09 from
+the presets sitting._
 
 ## What changed
 
@@ -37,7 +38,10 @@ neither has another such partner in its block. Matching repeats, and
 each pair found is taken out of its block, so some pairs are unique
 only once earlier ones are removed: they are proved by elimination
 (the de-DE word values Control `Second` → `Zweiter` and Escort `On` →
-`Ein` are two). Elimination rests on one assumption: the English copy
+`Ein` are two). A name written twice in one block (it-IT `Propulsori`
+for both of Pharah's jets) names two settings and could not be read
+back as either, so it is set aside with whatever it would pair with.
+Elimination rests on one assumption: the English copy
 and the translated copy of a preset list the same entries. Nothing is
 inferred across blocks, and nothing is guessed: what is not proved is
 listed and left out of the table. Blocks are paired by the element
@@ -48,19 +52,28 @@ left unpaired on both sides (elimination again).
 A word value is translated only for the setting the copies showed it
 on; one setting's word is not taken as another's.
 
-With the one copy per language that the 2026-12-08 sitting took, this
-proves 104 of the 474 English entries (ja-JP 103): those with a value no
-other entry of their block has, directly or by elimination. Each table
-also has 73 block headers, two word values (ja-JP one) and two list
-names (Ana, Workshop Expanse), so a hero or map list naming anything
-else is refused (E0520) or kept (W0708) for now. The rest share a value (every ability
-switch is `Disabled`; both Max Team Players are `6`; several General
-modifiers are `212%`) and need more copies. `bench/settings_presets.py`
-writes five presets from the English copy in which entry *k* of a block
-is present in preset *i* when bit *i* of *k* is set. A setting left out
-takes its default and is not copied, so each entry's presence across
-the five copies is a number no other entry of its block has; the
-largest block (General hero settings, 22 entries) needs five bits.
+The 2026-12-08 sitting took one copy per language, which proved 104 of
+the 474 English entries (ja-JP 103): those with a value no other entry
+of their block has. The rest share a value (every ability switch is
+`Disabled`; both Max Team Players are `6`), so
+`bench/settings_presets.py` writes five presets from the English copy in
+which entry *k* of a block is present in preset *i* when bit *i* of *k*
+is set. A setting left out takes its default and is not copied, so each
+entry's presence across the five copies is a number no other entry of
+its block has; the largest block (General hero settings, 22 entries)
+needs five bits. The 2026-12-09 sitting imported the five presets in
+English and copied each in all 14 languages (evidence
+`settings-presets-2026-12-09`); every copy had the line count of its
+English copy.
+
+The six pairs per language show 472 English settings. The tables now
+hold 469 of them in nine languages; it-IT and ru-RU 467, ja-JP and
+tr-TR 468 (see the findings). The three left out everywhere are
+Vendetta's settings the game writes with no value. Each table
+has 73 block headers, 300 word values (299 in it-IT, ja-JP, ru-RU and
+tr-TR) and still two list names (Ana, Workshop Expanse), so a hero or
+map list naming anything else is refused (E0520) or kept (W0708). What
+each language leaves out is in the evidence's `aligned/*.problems.txt`.
 
 ## Findings
 
@@ -83,8 +96,27 @@ largest block (General hero settings, 22 entries) needs five bits.
   ru-RU names of Workshop Expanse (`Warsztat: Przestwór`). A line's value
   is what follows its last `: `, a string's after `: "`, and a line in a
   hero or map list is a name.
-* **The game writes one setting with no value**: Vendetta's
-  `Soaring Slice Distance:`. The presets leave it out.
+* **The game writes three settings with no value**: Vendetta's
+  `Soaring Slice Distance:`, `Warding Stance Regen Scalar:` and
+  `Whirlwind Dash Distance:`. With nothing to tell them apart, none is
+  in a table.
+* **Two settings share a name** in it-IT (Pharah's Hover Jets and Jump
+  Jet are both `Propulsori`) and ru-RU (Juno's Glide Boost and Glide
+  Boost Duration Scalar are both `Усиление планирования`). Neither of
+  either pair is in its table; the ru-RU table of 2026-12-08 had one of
+  them from a copy that could not show the clash.
+* **tr-TR writes markup into a name**: Junker Queen's `Jagged Blade
+  Gracie` is `Dişli Bıçak <en>Gracie<en>` in the new copies and
+  `Dişli Bıçak Gracie` in the old one, so it is left out.
+* **ja-JP writes a dropdown value as a number**: Control's
+  `Limit Valid Control Points: Second` is `コントロール・ポイント制限: 2`,
+  which does not fit a word, so it is left out.
+* **The game exports what it will not import.** A copy writes mode and
+  hero switches as `Enabled`, `Disabled` or `Yes`, but pasting them back
+  is refused; they import only as `On` and `Off`. `Spawn Health Packs`
+  is a list of choices (`Enabled`, `Disabled`, `Determined By Mode`),
+  not a switch, and keeps its words. `settings_presets.py` writes the
+  presets that way.
 
 ## Tests
 
@@ -96,7 +128,8 @@ largest block (General hero settings, 22 entries) needs five bits.
   refused, not guessed; malformed rows.
 * `probe::settings` unit tests: one copy matches only what it proves
   (`Max Spectators` alone, not the two `6` or the three words); the
-  presence presets match all six; how lines split.
+  presence presets match all six; a name given to two settings is left
+  out (this test fails without the set-aside); how lines split.
 * `crates/overrust-compiler/tests/locale_settings.rs`: every built-in
   language has a table; every setting of each table goes out and comes
   back (numbers only where the point is kept; elsewhere they go out and
@@ -111,10 +144,8 @@ largest block (General hero settings, 22 entries) needs five bits.
 
 ## Not yet done
 
-* **The presets sitting**: in English, import each of the five presets,
-  copy it and save it as a preset; in each of the 14 other languages,
-  apply each and copy it. Then `settings_align` over all six pairs per
-  language, and the tables are rebuilt.
+* Hero and map list names: the tables have two. They need presets of
+  their own, as the settings had.
 * What no copy shows: the Team 1 and Team 2 hero groups, dropdown values
   other than those set, extensions (none could be turned on), Data Center
   and the other settings listed in the 2026-12-08 sitting's notes.

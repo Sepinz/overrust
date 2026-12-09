@@ -1,4 +1,4 @@
-# ru-RU settings, aligned from en-US-preset.txt ru-RU.txt
+# ru-RU settings, aligned from en-US-preset.txt ru-RU.txt en-US-1.txt ru-RU-1.txt en-US-2.txt ru-RU-2.txt en-US-3.txt ru-RU-3.txt en-US-4.txt ru-RU-4.txt en-US-5.txt ru-RU-5.txt
 word	-	disabled	disabled
 word	-	decimal_point	no
 word	-	percent	n%
@@ -75,112 +75,772 @@ head	modes/Push	Натиск
 head	modes/Skirmish	Разминка
 head	modes/Skirmish/enabled maps	enabled maps
 head	modes/Team Deathmatch	Командная схватка
+key	heroes/General	Ability Cooldown Time	Восстановление способностей
+key	heroes/General	Ammunition Clip Size Scalar	Размер боекомплекта
+key	heroes/General	Damage Dealt	Наносимый урон
+key	heroes/General	Damage Received	Получаемый урон
+key	heroes/General	Healing Dealt	Эффективность исходящего исцеления
+key	heroes/General	Healing Received	Получаемое исцеление
+key	heroes/General	Health	Здоровье
+key	heroes/General	Infinite Ultimate Duration	Бесконечные суперспособности
 key	heroes/General	Jump Vertical Speed	Вертикальная скорость при прыжке
 key	heroes/General	Movement Gravity	Гравитация: движение
 key	heroes/General	Movement Speed	Скорость передвижения
+key	heroes/General	No Ammunition Requirement	Бесконечный боекомплект
+key	heroes/General	Passive Health Regeneration	Пассивное восстановление здоровья
+key	heroes/General	Primary Fire	Основной режим огня
+key	heroes/General	Projectile Gravity	Гравитация: снаряды
+key	heroes/General	Projectile Speed	Скорость снарядов
+key	heroes/General	Quick Melee	Быстрая атака ближнего боя
+key	heroes/General	Receive Headshots Only	Получать только выстрелы в голову
+key	heroes/General	Role Passives	Пассивные способности ролей
+key	heroes/General	Spawn With Ultimate Ready	Появление с готовой суперспособностью
+key	heroes/General	Ultimate Ability	Суперспособности
+key	heroes/General	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Ana	Biotic Grenade	Биотическая граната
+key	heroes/General/Ana	No Automatic Fire	Без автоматического режима стрельбы
+key	heroes/General/Ana	No Scope	Без оптического прицела
+key	heroes/General/Ana	Sleep Dart	Транквилизатор
+key	heroes/General/Ana	Ultimate Ability Nano Boost	Суперспособность Стимулятор
+key	heroes/General/Anran	Dancing Blaze	Танцующее пламя
+key	heroes/General/Anran	Inferno Rush	Инфернальный рывок
+key	heroes/General/Anran	Secondary Fire	Доп. режим огня
+key	heroes/General/Anran	Ultimate Ability Vermillion Ascent	Суперспособность Красное вознесение
+key	heroes/General/Ashe	Coach Gun	Обрез
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Enemy	Сила отбрасывания «Обрезом» враг
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Self	Сила отбрасывания «Обрезом» на себя
+key	heroes/General/Ashe	Dynamite	Динамит
 key	heroes/General/Ashe	Dynamite Fuse Time Scalar	Время горения фитиля у «Динамита»
+key	heroes/General/Ashe	Ultimate Ability B.O.B.	Суперспособность БОБ
+key	heroes/General/Baptiste	Immortality Field	Поле бессмертия
+key	heroes/General/Baptiste	Regenerative Burst	Стимулятор регенерации
+key	heroes/General/Baptiste	Ultimate Ability Amplification Matrix	Суперспособность Усиливающая матрица
+key	heroes/General/Bastion	A-36 Tactical Grenade	Тактическая граната A-36
+key	heroes/General/Bastion	Reconfigure	Смена режима
+key	heroes/General/Bastion	Ultimate Ability Configuration: Artillery	Суперспособность Режим артиллерии
+key	heroes/General/Brigitte	Barrier Shield	Персональный барьер
 key	heroes/General/Brigitte	Barrier Shield Recharge Rate	Скорость перезарядки щита
+key	heroes/General/Brigitte	Repair Pack	Ремкомплект
+key	heroes/General/Brigitte	Shield Bash	Удар щитом
+key	heroes/General/Brigitte	Shield Bash Knockback Scalar	Удар щитом: сила отбрасывания
+key	heroes/General/Brigitte	Ultimate Ability Rally	Суперспособность Общий сбор
+key	heroes/General/Brigitte	Whip Shot	Хлесткий удар
+key	heroes/General/Brigitte	Whip Shot Knockback Scalar	Хлесткий удар: сила отбрасывания
+key	heroes/General/Cassidy	Combat Roll	Кувырок
+key	heroes/General/Cassidy	Flashbang	Светошумовая граната
+key	heroes/General/Cassidy	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Cassidy	Ultimate Ability Deadeye	Суперспособность Меткий стрелок
+key	heroes/General/D.Mon	Call Mech Knockback Scalar	Вызов мехи: сила отбрасывания
+key	heroes/General/D.Mon	Fusion Repeater	Атомный пулемет
+key	heroes/General/D.Mon	Power Barrier	Энергетический щит
+key	heroes/General/D.Mon	Propulsors	Двигатели
+key	heroes/General/D.Mon	Propulsors Knockback Scalar	Двигатели: сила отбрасывания
 key	heroes/General/D.Mon	Propulsors Maximum Time	Макс. время: Двигатели
 key	heroes/General/D.Mon	Propulsors Recharge Rate	Скорость зарядки: Двигатели
+key	heroes/General/D.Mon	Spawn Without Mech	Появление без мехи
 key	heroes/General/D.Mon	Surging Strike Knockback Scalar	Мощный выпад: сила отбрасывания
+key	heroes/General/D.Mon	Ultimate Ability Limit Break	Суперспособность Запредельный удар
+key	heroes/General/D.Va	Boosters	Ускорители
+key	heroes/General/D.Va	Boosters Knockback Scalar	Ускорители: сила отбрасывания
+key	heroes/General/D.Va	Call Mech Knockback Scalar	Вызов мехи: сила отбрасывания
+key	heroes/General/D.Va	Defense Matrix	Защитная матрица
+key	heroes/General/D.Va	Micro Missiles	Микроракеты
 key	heroes/General/D.Va	Self Destruct Knockback Scalar	Самоуничтожение: сила отбрасывания
+key	heroes/General/D.Va	Spawn Without Mech	Появление без мехи
+key	heroes/General/D.Va	Ultimate Ability Self-Destruct	Суперспособность Самоуничтожение
+key	heroes/General/Doctrine	Infuse	Насыщение
+key	heroes/General/Doctrine	Invigorating Drones	Живительные дроны
+key	heroes/General/Doctrine	Invigorating Drones Duration Scalar	Множитель длительности «Живительных дронов»
+key	heroes/General/Doctrine	Shrouded Momentum	Ускоряющая завеса
+key	heroes/General/Doctrine	Shrouded Momentum Duration Scalar	Множитель длительности «Ускоряющей завесы»
+key	heroes/General/Doctrine	Ultimate Ability Deliverance	Суперспособность Искупление
+key	heroes/General/Domina	Barrier Array	Барьерная сетка
+key	heroes/General/Domina	Crystal Charge	Кристальный заряд
+key	heroes/General/Domina	Reconstruction Heal Scalar	Реставрация: множитель исцеления
+key	heroes/General/Domina	Sonic Repulsors	Звуковые репульсоры
 key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	Звуковые репульсоры: сила отбрасывания
+key	heroes/General/Domina	Ultimate Ability Panopticon	Суперспособность Паноптикум
+key	heroes/General/Domina	Ultimate Barrier Health Scalar Panopticon	Барьер суперспособности «Паноптикум»: прочность
 key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	Время восстановления боекомплекта
+key	heroes/General/Doomfist	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Doomfist	Meteor Strike Knockback Scalar	Удар метеора: сила отбрасывания
+key	heroes/General/Doomfist	Power Block	Мощный блок
 key	heroes/General/Doomfist	Power Block Charge Rate	Скорость восстановления «Мощного блока»
+key	heroes/General/Doomfist	Rocket Punch	Реактивный удар
+key	heroes/General/Doomfist	Rocket Punch Knockback Scalar	Реактивный удар: сила отбрасывания
+key	heroes/General/Doomfist	Seismic Slam	Дрожь земли
+key	heroes/General/Doomfist	Ultimate Ability Meteor Strike	Суперспособность Удар метеора
 key	heroes/General/Doomfist	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Echo	Flight	Полет
+key	heroes/General/Echo	Focusing Beam	Направленный луч
+key	heroes/General/Echo	Glide	Планирование
+key	heroes/General/Echo	Sticky Bombs	Бомбы-липучки
+key	heroes/General/Echo	Ultimate Ability Duplicate	Суперспособность Дубликация
+key	heroes/General/Emre	Cyber Frag	Кибернетическая граната
+key	heroes/General/Emre	Cyber Frag Knockback Scalar	Кибернетическая граната: сила отбрасывания
+key	heroes/General/Emre	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Emre	No Scope	Без оптического прицела
+key	heroes/General/Emre	No Unscoped Fire	Нельзя стрелять без прицеливания
+key	heroes/General/Emre	Override Protocol Knockback Scalar	Протокол захвата: сила отбрасывания
+key	heroes/General/Emre	Siphon Blaster	Вытягивающий бластер
+key	heroes/General/Emre	Siphon Blaster Duration Scalar	Вытягивающий бластер: длительность
+key	heroes/General/Emre	Siphon Blaster Heat Scalar	Вытягивающий бластер: нагрев
+key	heroes/General/Emre	Ultimate Ability Override Protocol	Суперспособность Протокол захвата
 key	heroes/General/Emre	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Freja	Quick Dash	Быстрый рывок
 key	heroes/General/Freja	Quick Dash Distance	Быстрый рывок: дальность
+key	heroes/General/Freja	Take Aim	Прицеливание
 key	heroes/General/Freja	Take Aim Duration	Прицеливание: длительность
+key	heroes/General/Freja	Ultimate Ability Bola Shot	Суперспособность Выстрел болой
+key	heroes/General/Freja	Updraft	Восходящий поток
 key	heroes/General/Freja	Updraft Height	Восходящий поток: высота
+key	heroes/General/Genji	Deflect	Отражение атак
+key	heroes/General/Genji	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Genji	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Genji	Swift Strike	Молниеносный удар
+key	heroes/General/Genji	Ultimate Ability Dragonblade	Суперспособность Клинок дракона
 key	heroes/General/Genji	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Hanzo	Lunge	Выпад
+key	heroes/General/Hanzo	Lunge Cooldown Time	Время восстановления: Выпад
 key	heroes/General/Hanzo	Lunge Distance Scalar	Дистанция «Выпада»
+key	heroes/General/Hanzo	Projectile Gravity	Гравитация: снаряды
+key	heroes/General/Hanzo	Sonic Arrow	Звуковая стрела
+key	heroes/General/Hanzo	Storm Arrows	Шквал
 key	heroes/General/Hanzo	Storm Arrows Quantity	Количество стрел «Шквала»
+key	heroes/General/Hanzo	Ultimate Ability Dragonstrike	Суперспособность Удар дракона
+key	heroes/General/Hazard	Jagged Wall	Зубчатая стена
 key	heroes/General/Hazard	Jagged Wall Health	Зубчатая стена: прочность
 key	heroes/General/Hazard	Jagged Wall Knockback	Зубчатая стена: отбрасывание
+key	heroes/General/Hazard	Spike Guard	Шипастая оборона
 key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	Шипастая оборона: штраф к скорости передвижения
 key	heroes/General/Hazard	Spike Guard Resource Cost	Шипастая оборона: затрата ресурсов
 key	heroes/General/Hazard	Spike Guard Resource Regeneration	Шипастая оборона: регенерация ресурсов
+key	heroes/General/Hazard	Ultimate Ability Downpour	Суперспособность Ливень
+key	heroes/General/Hazard	Violent Leap	Жестокий наскок
 key	heroes/General/Hazard	Violent Leap Distance	Жестокий наскок: дальность
+key	heroes/General/Illari	Healing Pylon	Станция исцеления
+key	heroes/General/Illari	Outburst	Вспышка
+key	heroes/General/Illari	Projectile Gravity	Гравитация: снаряды
+key	heroes/General/Illari	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Illari	Solar Energy Maximum	Максимум солнечной энергии
+key	heroes/General/Illari	Solar Energy Recharge Rate	Скорость восстановления солнечной энергии
+key	heroes/General/Illari	Ultimate Ability Captive Sun	Суперспособность Пленное солнце
 key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	Биотический лапкомет: дальность
+key	heroes/General/Jetpack Cat	Frenetic Flight	Хаотичный полет
+key	heroes/General/Jetpack Cat	Lifeline	Спасательный трос
+key	heroes/General/Jetpack Cat	Purr	Мурчание
+key	heroes/General/Jetpack Cat	Ultimate Ability Catnapper	Суперспособность Кошки-мышки
+key	heroes/General/Junker Queen	Carnage	Карнаж
+key	heroes/General/Junker Queen	Commanding Shout	Ободряющий клич
 key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	Задержка «Зазубренного клинка» перед автоматическим возвратом
+key	heroes/General/Junker Queen	Jagged Blade Gracie	Зазубренный клинок Грейси
 key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	Множитель отбрасывания «Зазубренного клинка»
+key	heroes/General/Junker Queen	Ultimate Ability Rampage	Суперспособность Буйство
+key	heroes/General/Junkrat	Concussion Mine	Фугасная мина
 key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	Фугасная мина: сила отбрасывания
 key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	Гранатомет: сила отбрасывания
+key	heroes/General/Junkrat	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Junkrat	Steel Trap	Капкан
+key	heroes/General/Junkrat	Ultimate Ability RIP-Tire	Суперспособность Адская шина
 key	heroes/General/Junkrat	Ultimate Duration	Длительность суперспособности
-key	heroes/General/Juno	Glide Boost Duration Scalar	Усиление планирования
+key	heroes/General/Juno	Hyper Ring	Гиперкольцо
+key	heroes/General/Juno	Martian Overboots	Марсианские боты
+key	heroes/General/Juno	Pulsar Torpedoes	Пульсарные торпеды
+key	heroes/General/Juno	Ultimate Ability Orbital Ray	Суперспособность Орбитальный луч
+key	heroes/General/Kiriko	Protection Suzu	Талисман защиты
+key	heroes/General/Kiriko	Secondary Fire	Доп. режим огня
+key	heroes/General/Kiriko	Swift Step	Быстрый шаг
 key	heroes/General/Kiriko	Swift Step Distance Scalar	Быстрый шаг: множитель дистанции
+key	heroes/General/Kiriko	Ultimate Ability Kitsune Rush	Суперспособность Рывок Кицунэ
+key	heroes/General/Lifeweaver	Life Grip	Хватка жизни
 key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	Дальность «Хватки жизни» и «Целебного цветка»
+key	heroes/General/Lifeweaver	Petal Platform	Платформа-лепесток
 key	heroes/General/Lifeweaver	Petal Platform Health	Прочность «Платформы-лепестка»
+key	heroes/General/Lifeweaver	Rejuvenating Dash	Рывок восстановления
+key	heroes/General/Lifeweaver	Rejuvenating Dash Cooldown Time	Время восстановления «Рывка восстановления»
+key	heroes/General/Lifeweaver	Rejuvenating Dash Healing	Исцеление «Рывком восстановления»
 key	heroes/General/Lifeweaver	Tree of Life Health	Прочность «Древа Жизни»
+key	heroes/General/Lifeweaver	Ultimate Ability Tree of Life	Суперспособность Древо Жизни
+key	heroes/General/Lifeweaver	Weapons Enabled	Доступное оружие
+key	heroes/General/Lúcio	Amp It Up	Громкость на полную!
+key	heroes/General/Lúcio	Crossfade	Кроссфейд
+key	heroes/General/Lúcio	Soundwave	Звуковая волна
 key	heroes/General/Lúcio	Soundwave Knockback Scalar	Звуковая волна: сила отбрасывания
+key	heroes/General/Lúcio	Ultimate Ability Sound Barrier	Суперспособность Звуковой барьер
+key	heroes/General/Mauga	Cardiac Overdrive	Разгон сердцебиения
 key	heroes/General/Mauga	Cardiac Overdrive Healing	Исцеление «Разгоном сердцебиения»
+key	heroes/General/Mauga	Incendiary Chaingun	Поджигающий пулемет
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Damage	Поджигающий пулемет: урон от поджога
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Duration	Поджигающий пулемет: время действия поджога
 key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	Поджигающий пулемет: скорость поджога
+key	heroes/General/Mauga	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Mauga	Overrun	Напор
 key	heroes/General/Mauga	Overrun Knockback	Отбрасывание «Напором»
+key	heroes/General/Mauga	Ultimate Ability Cage Fight	Суперспособность Бойня в клетке
 key	heroes/General/Mauga	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Mauga	Volatile Chaingun	Взрывной пулемет
 key	heroes/General/Mei	Blizzard Freeze Minimum	Мин. время заморозки «Вьюгой»
+key	heroes/General/Mei	Blizzard Freeze Rate Scalar	Скорость заморозки «Вьюгой»
+key	heroes/General/Mei	Cryo-Freeze	Криостазис
+key	heroes/General/Mei	Freeze Stacking	Суммирование заморозки
+key	heroes/General/Mei	Ice Wall	Ледяная стена
+key	heroes/General/Mei	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Mei	Ultimate Ability Blizzard	Суперспособность Вьюга
 key	heroes/General/Mei	Weapon Freeze Duration Scalar	Длительность заморозки бластером
 key	heroes/General/Mei	Weapon Freeze Minimum	Мин. время заморозки бластером
+key	heroes/General/Mei	Weapon Freeze Rate Scalar	Скорость заморозки бластером
+key	heroes/General/Mercy	Angelic Descent	Нисхождение ангела
+key	heroes/General/Mercy	Flash Heal	Мгновенное исцеление
+key	heroes/General/Mercy	Guardian Angel	Ангел-хранитель
+key	heroes/General/Mercy	Resurrect	Воскрешение
+key	heroes/General/Mercy	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Mercy	Sympathetic Recovery	Симпатическое восстановление
+key	heroes/General/Mercy	Ultimate Ability Valkyrie	Суперспособность Валькирия
+key	heroes/General/Mercy	Weapons Enabled	Доступное оружие
+key	heroes/General/Mizuki	Binding Chain	Сковывающая цепь
+key	heroes/General/Mizuki	Healing Kasa	Исцеляющая каса
+key	heroes/General/Mizuki	Katashiro Return	Возвращение к катасиро
 key	heroes/General/Mizuki	Katashiro Return Duration Scalar	Возвращение к катасиро: длительность
+key	heroes/General/Mizuki	Ultimate Ability Kekkai Sanctuary	Суперспособность Священный кэккай
 key	heroes/General/Moira	Biotic Energy Maximum	Макс. биотической энергии
 key	heroes/General/Moira	Biotic Energy Recharge Rate	Скорость восполнения биотической энергии
+key	heroes/General/Moira	Biotic Orb	Биотическая сфера
+key	heroes/General/Moira	Biotic Orb Max Damage Scalar	Макс. количество урона от «Биотической сферы»
+key	heroes/General/Moira	Biotic Orb Max Healing Scalar	Макс. исцеление «Биотической сферой»
+key	heroes/General/Moira	Fade	Уход в тень
+key	heroes/General/Moira	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Moira	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Moira	Ultimate Ability Coalescence	Суперспособность Коалесценция
 key	heroes/General/Moira	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Orisa	Energy Javelin	Энергетическое копье
+key	heroes/General/Orisa	Fortify	Защитное поле
+key	heroes/General/Orisa	Javelin Spin	Вращение копьем
+key	heroes/General/Orisa	Ultimate Ability Terra Surge	Суперспособность Встряска земли
+key	heroes/General/Pharah	Concussive Blast	Взрывная волна
+key	heroes/General/Pharah	Concussive Blast Knockback Scalar	Взрывная волна: сила отбрасывания
+key	heroes/General/Pharah	Hover Jets	Парение
 key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	Реактивный рывок: дополнительное топливо
+key	heroes/General/Pharah	Hover Jets Vertical Speed Scalar	Парение: вертикальная скорость
+key	heroes/General/Pharah	Jet Dash	Реактивный рывок
+key	heroes/General/Pharah	Jump Jet	Реактивный ранец
+key	heroes/General/Pharah	Jump Jet Acceleration Scalar	Реактивный ранец: ускорение
+key	heroes/General/Pharah	Jump Jet Refuel Scalar	Реактивный ранец: дозаправка
+key	heroes/General/Pharah	Rocket Launcher Knockback Scalar	Ракетомет: сила отбрасывания
+key	heroes/General/Pharah	Ultimate Ability Barrage	Суперспособность Ракетный залп
+key	heroes/General/Ramattra	Block Nemesis Form	Блок форма Немезиды
+key	heroes/General/Ramattra	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Ramattra	Nemesis Form	Форма Немезиды
+key	heroes/General/Ramattra	Ravenous Vortex	Ненасытный вихрь
+key	heroes/General/Ramattra	Ultimate Ability Annihilation	Суперспособность Аннигиляция
 key	heroes/General/Ramattra	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Ramattra	Void Barrier Omnic Form	Барьер пустоты форма омника
+key	heroes/General/Reaper	Shadow Step	Шаг сквозь тень
+key	heroes/General/Reaper	Ultimate Ability Death Blossom	Суперспособность Цветок смерти
+key	heroes/General/Reaper	Wraith Form	Бестелесность
+key	heroes/General/Reinhardt	Barrier Field	Энергетический барьер
+key	heroes/General/Reinhardt	Charge	Рывок
 key	heroes/General/Reinhardt	Charge Knockback Scalar	Рывок: сила отбрасывания
+key	heroes/General/Reinhardt	Fire Strike	Огненный удар
 key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	Ракетный молот: сила отбрасывания
+key	heroes/General/Reinhardt	Ultimate Ability Earthshatter	Суперспособность Землетрясение
+key	heroes/General/Roadhog	Chain Hook	Цепной крюк
+key	heroes/General/Roadhog	Take a Breather	Передышка
+key	heroes/General/Roadhog	Take a Breather Maximum Time	Макс. время: Передышка
+key	heroes/General/Roadhog	Take a Breather Recharge Rate	Скорость зарядки: Передышка
+key	heroes/General/Roadhog	Trash Compactor	Мусороуплотнитель
+key	heroes/General/Roadhog	Trash Compactor Knockback Scalar	Мусороуплотнитель: сила отбрасывания
+key	heroes/General/Roadhog	Ultimate Ability Whole Hog	Суперспособность Турбосвинство
+key	heroes/General/Roadhog	Whole Hog Knockback Scalar	Турбосвинство: сила отбрасывания
+key	heroes/General/Shion	Evade	Уклонение
 key	heroes/General/Shion	Evade Distance Scalar	Дистанция «Уклонения»
+key	heroes/General/Shion	Execution	Казнь
+key	heroes/General/Shion	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Shion	Joyride	Опасная езда
 key	heroes/General/Shion	Joyride Duration Scalar	Опасная езда: длительность
+key	heroes/General/Shion	Joyride Infinite Duration	Бесконечная длительность «Опасной езды»
 key	heroes/General/Shion	Joyride Knockback Scalar	Опасная езда: сила отбрасывания
 key	heroes/General/Shion	Joyride Speed Scalar	Опасная езда: множитель скорости
+key	heroes/General/Shion	Ultimate Ability Satsuriku Spree	Суперспособность Сацурику
 key	heroes/General/Shion	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Sierra	Anchor Drone	Дрон-крюк
+key	heroes/General/Sierra	Tracking Shot	Отслеживающий выстрел
+key	heroes/General/Sierra	Tremor Charge	Сейсмический заряд
 key	heroes/General/Sierra	Tremor Charge Knockback Scalar	Сейсмический заряд: сила отбрасывания
+key	heroes/General/Sierra	Ultimate Ability Trailblazer	Суперспособность Первопроходец
+key	heroes/General/Sigma	Accretion	Аккреция
 key	heroes/General/Sigma	Accretion Knockback Scalar	Аккреция: сила отбрасывания
+key	heroes/General/Sigma	Experimental Barrier	Экспериментальный барьер
+key	heroes/General/Sigma	Kinetic Grasp	Кинетический захват
+key	heroes/General/Sigma	Ultimate Ability Gravitic Flux	Суперспособность Гравитационный колодец
+key	heroes/General/Sojourn	Charged Shot	Заряженный выстрел
 key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	Заряженный выстрел – скорость восполнения запаса энергии
+key	heroes/General/Sojourn	Disruptor Shot	Дезинтегрирующий выстрел
+key	heroes/General/Sojourn	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Sojourn	Power Slide	Суперподкат
+key	heroes/General/Sojourn	Secondary Fire	Доп. режим огня
+key	heroes/General/Sojourn	Ultimate Ability Overclock	Суперспособность Разгон
 key	heroes/General/Sojourn	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Soldier: 76	Biotic Field	Биотическое поле
+key	heroes/General/Soldier: 76	Helix Rockets	Ракетный удар
 key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	Ракетный удар: сила отбрасывания
+key	heroes/General/Soldier: 76	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Soldier: 76	Sprint	Спринт
+key	heroes/General/Soldier: 76	Ultimate Ability Tactical Visor	Суперспособность Тактический визор
 key	heroes/General/Soldier: 76	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Sombra	Cyberspace	Киберпространство
+key	heroes/General/Sombra	Hotfix	Хотфикс
+key	heroes/General/Sombra	Translocator	Транслокатор
+key	heroes/General/Sombra	Ultimate Ability EMP	Суперспособность Импульс
+key	heroes/General/Symmetra	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Symmetra	Sentry Turret	Защитная турель
+key	heroes/General/Symmetra	Teleporter	Телепортер
+key	heroes/General/Symmetra	Ultimate Ability Photon Barrier	Суперспособность Фотонный барьер
+key	heroes/General/Torbjörn	Deploy Turret	Установка турели
+key	heroes/General/Torbjörn	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Torbjörn	Overload	Перегрузка
 key	heroes/General/Torbjörn	Overload Duration Scalar	Длительность перегрузки
+key	heroes/General/Torbjörn	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Torbjörn	Ultimate Ability Molten Core	Суперспособность Перегрев
 key	heroes/General/Torbjörn	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Torbjörn	Weapons Enabled	Доступное оружие
+key	heroes/General/Tracer	Blink	Скачок
+key	heroes/General/Tracer	Recall	Возврат
+key	heroes/General/Tracer	Ultimate Ability Pulse Bomb	Суперспособность Импульсная бомба
+key	heroes/General/Vendetta	Projected Edge	Рассекающая проекция
+key	heroes/General/Vendetta	Soaring Slice	Летящий клинок
+key	heroes/General/Vendetta	Ultimate Ability Sundering Blade	Суперспособность Раскалывающий клинок
+key	heroes/General/Vendetta	Warding Stance	Защитная стойка
+key	heroes/General/Vendetta	Whirlwind Dash	Вихревой рывок
+key	heroes/General/Venture	Burrow	Закапывание
 key	heroes/General/Venture	Burrow Duration Scalar	Длительность закапывания
+key	heroes/General/Venture	Drill Dash	Буровой рывок
+key	heroes/General/Venture	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Venture	Ultimate Ability Tectonic Shock	Суперспособность Тектонический толчок
 key	heroes/General/Venture	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Widowmaker	Grappling Hook	Крюк
+key	heroes/General/Widowmaker	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Widowmaker	No Automatic Fire	Без автоматического режима стрельбы
+key	heroes/General/Widowmaker	No Scope	Без оптического прицела
+key	heroes/General/Widowmaker	Ultimate Ability Infra-Sight	Суперспособность Инфразрение
 key	heroes/General/Widowmaker	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Widowmaker	Venom Mine	Ядовитая мина
+key	heroes/General/Winston	Barrier Projector	Защитный купол
+key	heroes/General/Winston	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Winston	Jump Pack	Прыжковый ранец
+key	heroes/General/Winston	Jump Pack Acceleration Scalar	Прыжковый ранец: ускорение
 key	heroes/General/Winston	Jump Pack Knockback Scalar	Прыжковый ранец: сила отбрасывания
+key	heroes/General/Winston	Primal Rage Melee Knockback Scalar	Ярость зверя: сила отбрасывания ударами
+key	heroes/General/Winston	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Winston	Ultimate Ability Primal Rage	Суперспособность Ярость зверя
 key	heroes/General/Winston	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Wrecking Ball	Adaptive Shield	Адаптивный щит
+key	heroes/General/Wrecking Ball	Grappling Claw	«Кошка»
+key	heroes/General/Wrecking Ball	Grappling Claw Knockback Scalar	«Кошка»: сила отбрасывания
+key	heroes/General/Wrecking Ball	Infinite Ultimate Duration	Бесконечные суперспособности
+key	heroes/General/Wrecking Ball	Minefield Knockback Scalar	Минное поле: сила отбрасывания
+key	heroes/General/Wrecking Ball	Piledriver	Копер
+key	heroes/General/Wrecking Ball	Roll	Каток
+key	heroes/General/Wrecking Ball	Roll Always Active	«Каток» всегда активен
+key	heroes/General/Wrecking Ball	Ultimate Ability Minefield	Суперспособность Минное поле
 key	heroes/General/Wrecking Ball	Ultimate Duration	Длительность суперспособности
+key	heroes/General/Wuyang	Guardian Wave	Спасительный прибой
+key	heroes/General/Wuyang	Guardian Wave Knockback Scalar	Коэффициент отбрасывания «Спасительным прибоем»
+key	heroes/General/Wuyang	Restorative Stream	Целебный поток
+key	heroes/General/Wuyang	Restorative Stream Drain Rate	Целебный поток: темп оттока
+key	heroes/General/Wuyang	Restorative Stream Recharge Rate	Целебный поток: темп перезарядки
+key	heroes/General/Wuyang	Rushing Torrent	Бурное течение
+key	heroes/General/Wuyang	Rushing Torrent Duration Scalar	Коэффициент длительности «Бурного течения»
+key	heroes/General/Wuyang	Ultimate Ability Tidal Blast	Суперспособность Приливный удар
+key	heroes/General/Wuyang	Water Staff Orb Maximum Control Time	Посох Сюань-у: максимальное время контроля сферы
+key	heroes/General/Wuyang	Water Staff Orb Turn Rate	Посох Сюань-у: темп поворота сферы
+key	heroes/General/Zarya	Particle Barrier	Защитный барьер
 key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	Лучевая пушка: сила отбрасывания взрывом
+key	heroes/General/Zarya	Projected Barrier	Дистанционный барьер
+key	heroes/General/Zarya	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Zarya	Ultimate Ability Graviton Surge	Суперспособность Гравитонный импульс
+key	heroes/General/Zenyatta	Orb of Discord	Сфера диссонанса
+key	heroes/General/Zenyatta	Orb of Harmony	Сфера гармонии
+key	heroes/General/Zenyatta	Secondary Fire	Дополнительный режим огня
+key	heroes/General/Zenyatta	Ultimate Ability Transcendence	Суперспособность Трансцендентность
+key	lobby	Allow Players Who Are In Queue	Открыть для игроков в очереди
+key	lobby	Map Rotation	Смена полей боя
+key	lobby	Match Voice Chat	Голосовой чат матча
 key	lobby	Max Spectators	Максимум зрителей
+key	lobby	Max Team 1 Players	Максимум игроков команда Команда 1
+key	lobby	Max Team 2 Players	Максимум игроков команда Команда 2
 key	lobby	Minimum Latency milliseconds	Минимальная задержка в миллисекундах
+key	lobby	Pause Game On Player Disconnect	Пауза при выходе игрока
+key	lobby	Return To Lobby	Возврат в лобби
+key	lobby	Swap Teams After Match	Смена команд после матча
+key	lobby	Team Balancing	Баланс команд
 key	main	Description	Описание
+key	modes/Assault	Capture Speed Modifier	Скорость захвата
+key	modes/Assault	Competitive Rules	Соревновательные правила
+key	modes/Assault	Enable Perks	Активировать таланты
 key	modes/Assault	Perk Elimination Catchup Level Amount	Количество уровней талантов отстающих за ликвидацию
+key	modes/Assault	Perk Generation	Создание талантов
+key	modes/Bounty Hunter	Base Score for Killing a Bounty Target	Базовые очки за убийство цели охоты
 key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	Бонус к награде за убийство в роли цели охоты
 key	modes/Bounty Hunter	Score per Kill	Очков за убийство
+key	modes/Bounty Hunter	Score per Kill as Bounty Target	Очки за убийство в роли цели охоты
+key	modes/Capture the Flag	Blitz Flag Locations	Быстрый ЗФ: расположение флагов
+key	modes/Capture the Flag	Damage Interrupts Flag Interaction	Урон прерывает действия с флагом
+key	modes/Capture the Flag	Flag Carrier Abilities	Способности флагоносца
 key	modes/Capture the Flag	Flag Dropped Lock Time	Блокировка брошенного флага
 key	modes/Capture the Flag	Flag Pickup Time	Время на подбор флага
 key	modes/Capture the Flag	Flag Return Time	Время возврата флага
 key	modes/Capture the Flag	Flag Score Respawn Time	Появление флага после захвата
 key	modes/Capture the Flag	Game Length Minutes	Время матча в минутах
 key	modes/Capture the Flag	Respawn Speed Buff Duration	Длительность бонуса к скорости после возрождения
+key	modes/Capture the Flag	Team Needs Flag At Base To Score	Для сдачи нужен свой флаг
 key	modes/Clash	Capture Speed Modifier	Скорость захвата
 key	modes/Control	Limit Valid Control Points	Ограничение контрольных точек
 key	modes/Control	Score To Win	Очков для победы
 key	modes/Control	Scoring Speed Modifier	Скорость набора очков с объекта
+key	modes/Elimination	Capture Objective Tiebreaker	Захват объекта при тай-брейке
 key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	Ничья по истечении времени без тай-брейка
+key	modes/Elimination	Hero Selection	Выбор героя
 key	modes/Elimination	Hero Selection Time	Время на выбор героев
+key	modes/Elimination	Limited Choice Pool	Ограниченный выбор героев
+key	modes/Elimination	Restrict Previously Used Heroes	Запрет ранее выбранных героев
+key	modes/Elimination	Reveal Heroes	Обнаружение героев
 key	modes/Elimination	Reveal Heroes After Match Time Elapsed	Обнаружение героев по окончании времени матча
 key	modes/Elimination	Tiebreaker After Match Time Elapsed	Тай-брейк по истечении времени
 key	modes/Elimination	Time To Capture	Время на захват
 key	modes/Escort	Competitive Rules	Соревновательные правила
 key	modes/Escort	Payload Speed Modifier	Скорость груза
+key	modes/Flashpoint	Control Point A	Объект A
+key	modes/Flashpoint	Control Point B	Объект B
+key	modes/Flashpoint	Control Point C	Объект C
+key	modes/Flashpoint	Control Point D	Объект D
+key	modes/Flashpoint	First Active Control Point	Первый активный объект
 key	modes/Flashpoint	Score To Win	Очков для победы
+key	modes/Practice Range	Spawn Training Bots	Возродить тренировочных роботов
 key	modes/Practice Range	Training Bot Respawn Time Scalar	Время возрождения тренировочных роботов
+key	modes/Practice Range	Training Partner	Спарринг-партнер
 key	modes/Push	TS-1 Push Speed Modifier	Модификатор скорости TS-1 при толкании
 key	modes/Push	TS-1 Walk Speed Modifier	Модификатор скорости TS-1 при ходьбе
+key	modes/Skirmish	Allow Hero Switching	Смена героев
+key	modes/Skirmish	Enemy Health Bars	Индикаторы здоровья врагов
+key	modes/Skirmish	Game Mode Start	Начало матча в режиме
+key	modes/Skirmish	Hero Limit	Лимит героев
+key	modes/Skirmish	Kill Cam	Повторы
+key	modes/Skirmish	Kill Feed	Лента убийств
+key	modes/Skirmish	Limit Roles	Ограничение ролей
 key	modes/Skirmish	Random Hero Role Limit Per Team	Ограничение случайных героев по ролям для каждой команды
+key	modes/Skirmish	Respawn As Random Hero	Случайный герой при возрождении
 key	modes/Skirmish	Respawn Time Scalar	Время возрождения
+key	modes/Skirmish	Skins	Облики
+key	modes/Skirmish	Spawn Health Packs	Аптечки
+key	modes/Skirmish	Tank Role Passive Health Bonus	Пассивный бонус к здоровью танков
+key	modes/Skirmish	Team Overlay	Индикаторы команды
+key	modes/Team Deathmatch	Enable Perks	Активировать таланты
 key	modes/Team Deathmatch	Game Length In Minutes	Время матча в минутах
+key	modes/Team Deathmatch	Imbalanced Team Score To Win	Разное количество очков для победы
+key	modes/Team Deathmatch	Mercy Resurrect Counteracts Kills	«Воскрешение» Ангела отменяет убийства
+key	modes/Team Deathmatch	Score To Win	Очков для победы
+key	modes/Team Deathmatch	Self Initiated Respawn	Возрождение вручную
+key	modes/Team Deathmatch	Team 1 Score To Win	Очков для победы команды 1
 key	modes/Team Deathmatch	Team 2 Score To Win	Очков для победы команды 2
+value	heroes/General|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General|No Ammunition Requirement	On	Вкл.
+value	heroes/General|Passive Health Regeneration	Disabled	Откл.
+value	heroes/General|Passive Health Regeneration	Enabled	Вкл.
+value	heroes/General|Primary Fire	Disabled	Откл.
+value	heroes/General|Quick Melee	Disabled	Откл.
+value	heroes/General|Receive Headshots Only	Enabled	Вкл.
+value	heroes/General|Role Passives	Disabled	Откл.
+value	heroes/General|Spawn With Ultimate Ready	Enabled	Вкл.
+value	heroes/General|Ultimate Ability	Disabled	Откл.
+value	heroes/General/Ana|Biotic Grenade	Disabled	Откл.
+value	heroes/General/Ana|No Automatic Fire	Enabled	Вкл.
+value	heroes/General/Ana|No Scope	Enabled	Вкл.
+value	heroes/General/Ana|Sleep Dart	Disabled	Откл.
+value	heroes/General/Ana|Ultimate Ability Nano Boost	Disabled	Откл.
+value	heroes/General/Anran|Dancing Blaze	Disabled	Откл.
+value	heroes/General/Anran|Inferno Rush	Disabled	Откл.
+value	heroes/General/Anran|Secondary Fire	Disabled	Откл.
+value	heroes/General/Anran|Ultimate Ability Vermillion Ascent	Disabled	Откл.
+value	heroes/General/Ashe|Coach Gun	Disabled	Откл.
+value	heroes/General/Ashe|Dynamite	Disabled	Откл.
+value	heroes/General/Ashe|Ultimate Ability B.O.B.	Disabled	Откл.
+value	heroes/General/Baptiste|Immortality Field	Disabled	Откл.
+value	heroes/General/Baptiste|Regenerative Burst	Disabled	Откл.
+value	heroes/General/Baptiste|Ultimate Ability Amplification Matrix	Disabled	Откл.
+value	heroes/General/Bastion|A-36 Tactical Grenade	Disabled	Откл.
+value	heroes/General/Bastion|Reconfigure	Disabled	Откл.
+value	heroes/General/Bastion|Ultimate Ability Configuration: Artillery	Disabled	Откл.
+value	heroes/General/Brigitte|Barrier Shield	Disabled	Откл.
+value	heroes/General/Brigitte|Repair Pack	Disabled	Откл.
+value	heroes/General/Brigitte|Shield Bash	Disabled	Откл.
+value	heroes/General/Brigitte|Ultimate Ability Rally	Disabled	Откл.
+value	heroes/General/Brigitte|Whip Shot	Disabled	Откл.
+value	heroes/General/Cassidy|Combat Roll	Disabled	Откл.
+value	heroes/General/Cassidy|Flashbang	Disabled	Откл.
+value	heroes/General/Cassidy|Secondary Fire	Disabled	Откл.
+value	heroes/General/Cassidy|Ultimate Ability Deadeye	Disabled	Откл.
+value	heroes/General/D.Mon|Fusion Repeater	Disabled	Откл.
+value	heroes/General/D.Mon|Power Barrier	Disabled	Откл.
+value	heroes/General/D.Mon|Propulsors	Disabled	Откл.
+value	heroes/General/D.Mon|Spawn Without Mech	Enabled	Вкл.
+value	heroes/General/D.Mon|Ultimate Ability Limit Break	Disabled	Откл.
+value	heroes/General/D.Va|Boosters	Disabled	Откл.
+value	heroes/General/D.Va|Defense Matrix	Disabled	Откл.
+value	heroes/General/D.Va|Micro Missiles	Disabled	Откл.
+value	heroes/General/D.Va|Spawn Without Mech	Enabled	Вкл.
+value	heroes/General/D.Va|Ultimate Ability Self-Destruct	Disabled	Откл.
+value	heroes/General/Doctrine|Infuse	Disabled	Откл.
+value	heroes/General/Doctrine|Invigorating Drones	Disabled	Откл.
+value	heroes/General/Doctrine|Shrouded Momentum	Disabled	Откл.
+value	heroes/General/Doctrine|Ultimate Ability Deliverance	Disabled	Откл.
+value	heroes/General/Domina|Barrier Array	Disabled	Откл.
+value	heroes/General/Domina|Crystal Charge	Disabled	Откл.
+value	heroes/General/Domina|Sonic Repulsors	Disabled	Откл.
+value	heroes/General/Domina|Ultimate Ability Panopticon	Disabled	Откл.
+value	heroes/General/Doomfist|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Doomfist|Power Block	Disabled	Откл.
+value	heroes/General/Doomfist|Rocket Punch	Disabled	Откл.
+value	heroes/General/Doomfist|Seismic Slam	Disabled	Откл.
+value	heroes/General/Doomfist|Ultimate Ability Meteor Strike	Disabled	Откл.
+value	heroes/General/Echo|Flight	Disabled	Откл.
+value	heroes/General/Echo|Focusing Beam	Disabled	Откл.
+value	heroes/General/Echo|Glide	Disabled	Откл.
+value	heroes/General/Echo|Sticky Bombs	Disabled	Откл.
+value	heroes/General/Echo|Ultimate Ability Duplicate	Disabled	Откл.
+value	heroes/General/Emre|Cyber Frag	Disabled	Откл.
+value	heroes/General/Emre|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Emre|No Scope	Enabled	Вкл.
+value	heroes/General/Emre|No Unscoped Fire	Enabled	Вкл.
+value	heroes/General/Emre|Siphon Blaster	Disabled	Откл.
+value	heroes/General/Emre|Ultimate Ability Override Protocol	Disabled	Откл.
+value	heroes/General/Freja|Quick Dash	Disabled	Откл.
+value	heroes/General/Freja|Take Aim	Disabled	Откл.
+value	heroes/General/Freja|Ultimate Ability Bola Shot	Disabled	Откл.
+value	heroes/General/Freja|Updraft	Disabled	Откл.
+value	heroes/General/Genji|Deflect	Disabled	Откл.
+value	heroes/General/Genji|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Genji|Secondary Fire	Disabled	Откл.
+value	heroes/General/Genji|Swift Strike	Disabled	Откл.
+value	heroes/General/Genji|Ultimate Ability Dragonblade	Disabled	Откл.
+value	heroes/General/Hanzo|Lunge	Disabled	Откл.
+value	heroes/General/Hanzo|Sonic Arrow	Disabled	Откл.
+value	heroes/General/Hanzo|Storm Arrows	Disabled	Откл.
+value	heroes/General/Hanzo|Ultimate Ability Dragonstrike	Disabled	Откл.
+value	heroes/General/Hazard|Jagged Wall	Disabled	Откл.
+value	heroes/General/Hazard|Spike Guard	Disabled	Откл.
+value	heroes/General/Hazard|Ultimate Ability Downpour	Disabled	Откл.
+value	heroes/General/Hazard|Violent Leap	Disabled	Откл.
+value	heroes/General/Illari|Healing Pylon	Disabled	Откл.
+value	heroes/General/Illari|Outburst	Disabled	Откл.
+value	heroes/General/Illari|Secondary Fire	Disabled	Откл.
+value	heroes/General/Illari|Ultimate Ability Captive Sun	Disabled	Откл.
+value	heroes/General/Jetpack Cat|Frenetic Flight	Disabled	Откл.
+value	heroes/General/Jetpack Cat|Lifeline	Disabled	Откл.
+value	heroes/General/Jetpack Cat|Purr	Disabled	Откл.
+value	heroes/General/Jetpack Cat|Ultimate Ability Catnapper	Disabled	Откл.
+value	heroes/General/Junker Queen|Carnage	Disabled	Откл.
+value	heroes/General/Junker Queen|Commanding Shout	Disabled	Откл.
+value	heroes/General/Junker Queen|Jagged Blade Gracie	Disabled	Откл.
+value	heroes/General/Junker Queen|Ultimate Ability Rampage	Disabled	Откл.
+value	heroes/General/Junkrat|Concussion Mine	Disabled	Откл.
+value	heroes/General/Junkrat|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Junkrat|Steel Trap	Disabled	Откл.
+value	heroes/General/Junkrat|Ultimate Ability RIP-Tire	Disabled	Откл.
+value	heroes/General/Juno|Hyper Ring	Disabled	Откл.
+value	heroes/General/Juno|Martian Overboots	Disabled	Откл.
+value	heroes/General/Juno|Pulsar Torpedoes	Disabled	Откл.
+value	heroes/General/Juno|Ultimate Ability Orbital Ray	Disabled	Откл.
+value	heroes/General/Kiriko|Protection Suzu	Disabled	Откл.
+value	heroes/General/Kiriko|Secondary Fire	Disabled	Откл.
+value	heroes/General/Kiriko|Swift Step	Disabled	Откл.
+value	heroes/General/Kiriko|Ultimate Ability Kitsune Rush	Disabled	Откл.
+value	heroes/General/Lifeweaver|Life Grip	Disabled	Откл.
+value	heroes/General/Lifeweaver|Petal Platform	Disabled	Откл.
+value	heroes/General/Lifeweaver|Rejuvenating Dash	Disabled	Откл.
+value	heroes/General/Lifeweaver|Ultimate Ability Tree of Life	Disabled	Откл.
+value	heroes/General/Lifeweaver|Weapons Enabled	Healing Blossom Only	Только «Целебный цветок»
+value	heroes/General/Lúcio|Amp It Up	Disabled	Откл.
+value	heroes/General/Lúcio|Crossfade	Disabled	Откл.
+value	heroes/General/Lúcio|Soundwave	Disabled	Откл.
+value	heroes/General/Lúcio|Ultimate Ability Sound Barrier	Disabled	Откл.
+value	heroes/General/Mauga|Cardiac Overdrive	Disabled	Откл.
+value	heroes/General/Mauga|Incendiary Chaingun	Disabled	Откл.
+value	heroes/General/Mauga|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Mauga|Overrun	Disabled	Откл.
+value	heroes/General/Mauga|Ultimate Ability Cage Fight	Disabled	Откл.
+value	heroes/General/Mauga|Volatile Chaingun	Disabled	Откл.
+value	heroes/General/Mei|Cryo-Freeze	Disabled	Откл.
+value	heroes/General/Mei|Freeze Stacking	Enabled	Вкл.
+value	heroes/General/Mei|Ice Wall	Disabled	Откл.
+value	heroes/General/Mei|Secondary Fire	Disabled	Откл.
+value	heroes/General/Mei|Ultimate Ability Blizzard	Disabled	Откл.
+value	heroes/General/Mercy|Angelic Descent	Disabled	Откл.
+value	heroes/General/Mercy|Flash Heal	Disabled	Откл.
+value	heroes/General/Mercy|Guardian Angel	Disabled	Откл.
+value	heroes/General/Mercy|Resurrect	Disabled	Откл.
+value	heroes/General/Mercy|Secondary Fire	Disabled	Откл.
+value	heroes/General/Mercy|Sympathetic Recovery	Disabled	Откл.
+value	heroes/General/Mercy|Ultimate Ability Valkyrie	Disabled	Откл.
+value	heroes/General/Mercy|Weapons Enabled	Caduceus Blaster Only	Только Кадуцей-бластер
+value	heroes/General/Mizuki|Binding Chain	Disabled	Откл.
+value	heroes/General/Mizuki|Healing Kasa	Disabled	Откл.
+value	heroes/General/Mizuki|Katashiro Return	Disabled	Откл.
+value	heroes/General/Mizuki|Ultimate Ability Kekkai Sanctuary	Disabled	Откл.
+value	heroes/General/Moira|Biotic Orb	Disabled	Откл.
+value	heroes/General/Moira|Fade	Disabled	Откл.
+value	heroes/General/Moira|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Moira|Secondary Fire	Disabled	Откл.
+value	heroes/General/Moira|Ultimate Ability Coalescence	Disabled	Откл.
+value	heroes/General/Orisa|Energy Javelin	Disabled	Откл.
+value	heroes/General/Orisa|Fortify	Disabled	Откл.
+value	heroes/General/Orisa|Javelin Spin	Disabled	Откл.
+value	heroes/General/Orisa|Ultimate Ability Terra Surge	Disabled	Откл.
+value	heroes/General/Pharah|Concussive Blast	Disabled	Откл.
+value	heroes/General/Pharah|Hover Jets	Disabled	Откл.
+value	heroes/General/Pharah|Jet Dash	Disabled	Откл.
+value	heroes/General/Pharah|Jump Jet	Disabled	Откл.
+value	heroes/General/Pharah|Ultimate Ability Barrage	Disabled	Откл.
+value	heroes/General/Ramattra|Block Nemesis Form	Disabled	Откл.
+value	heroes/General/Ramattra|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Ramattra|Nemesis Form	Disabled	Откл.
+value	heroes/General/Ramattra|Ravenous Vortex	Disabled	Откл.
+value	heroes/General/Ramattra|Ultimate Ability Annihilation	Disabled	Откл.
+value	heroes/General/Ramattra|Void Barrier Omnic Form	Disabled	Откл.
+value	heroes/General/Reaper|Shadow Step	Disabled	Откл.
+value	heroes/General/Reaper|Ultimate Ability Death Blossom	Disabled	Откл.
+value	heroes/General/Reaper|Wraith Form	Disabled	Откл.
+value	heroes/General/Reinhardt|Barrier Field	Disabled	Откл.
+value	heroes/General/Reinhardt|Charge	Disabled	Откл.
+value	heroes/General/Reinhardt|Fire Strike	Disabled	Откл.
+value	heroes/General/Reinhardt|Ultimate Ability Earthshatter	Disabled	Откл.
+value	heroes/General/Roadhog|Chain Hook	Disabled	Откл.
+value	heroes/General/Roadhog|Take a Breather	Disabled	Откл.
+value	heroes/General/Roadhog|Trash Compactor	Disabled	Откл.
+value	heroes/General/Roadhog|Ultimate Ability Whole Hog	Disabled	Откл.
+value	heroes/General/Shion|Evade	Disabled	Откл.
+value	heroes/General/Shion|Execution	Disabled	Откл.
+value	heroes/General/Shion|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Shion|Joyride	Disabled	Откл.
+value	heroes/General/Shion|Joyride Infinite Duration	Enabled	Вкл.
+value	heroes/General/Shion|Ultimate Ability Satsuriku Spree	Disabled	Откл.
+value	heroes/General/Sierra|Anchor Drone	Disabled	Откл.
+value	heroes/General/Sierra|Tracking Shot	Disabled	Откл.
+value	heroes/General/Sierra|Tremor Charge	Disabled	Откл.
+value	heroes/General/Sierra|Ultimate Ability Trailblazer	Disabled	Откл.
+value	heroes/General/Sigma|Accretion	Disabled	Откл.
+value	heroes/General/Sigma|Experimental Barrier	Disabled	Откл.
+value	heroes/General/Sigma|Kinetic Grasp	Disabled	Откл.
+value	heroes/General/Sigma|Ultimate Ability Gravitic Flux	Disabled	Откл.
+value	heroes/General/Sojourn|Charged Shot	Disabled	Откл.
+value	heroes/General/Sojourn|Disruptor Shot	Disabled	Откл.
+value	heroes/General/Sojourn|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Sojourn|Power Slide	Disabled	Откл.
+value	heroes/General/Sojourn|Secondary Fire	Disabled	Откл.
+value	heroes/General/Sojourn|Ultimate Ability Overclock	Disabled	Откл.
+value	heroes/General/Soldier: 76|Biotic Field	Disabled	Откл.
+value	heroes/General/Soldier: 76|Helix Rockets	Disabled	Откл.
+value	heroes/General/Soldier: 76|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Soldier: 76|Sprint	Disabled	Откл.
+value	heroes/General/Soldier: 76|Ultimate Ability Tactical Visor	Disabled	Откл.
+value	heroes/General/Sombra|Cyberspace	Disabled	Откл.
+value	heroes/General/Sombra|Hotfix	Disabled	Откл.
+value	heroes/General/Sombra|Translocator	Disabled	Откл.
+value	heroes/General/Sombra|Ultimate Ability EMP	Disabled	Откл.
+value	heroes/General/Symmetra|Secondary Fire	Disabled	Откл.
+value	heroes/General/Symmetra|Sentry Turret	Disabled	Откл.
+value	heroes/General/Symmetra|Teleporter	Disabled	Откл.
+value	heroes/General/Symmetra|Ultimate Ability Photon Barrier	Disabled	Откл.
+value	heroes/General/Torbjörn|Deploy Turret	Disabled	Откл.
+value	heroes/General/Torbjörn|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Torbjörn|Overload	Disabled	Откл.
+value	heroes/General/Torbjörn|Secondary Fire	Disabled	Откл.
+value	heroes/General/Torbjörn|Ultimate Ability Molten Core	Disabled	Откл.
+value	heroes/General/Torbjörn|Weapons Enabled	Forge Hammer Only	Только кузнечный молот
+value	heroes/General/Tracer|Blink	Disabled	Откл.
+value	heroes/General/Tracer|Recall	Disabled	Откл.
+value	heroes/General/Tracer|Ultimate Ability Pulse Bomb	Disabled	Откл.
+value	heroes/General/Vendetta|Projected Edge	Disabled	Откл.
+value	heroes/General/Vendetta|Soaring Slice	Disabled	Откл.
+value	heroes/General/Vendetta|Ultimate Ability Sundering Blade	Disabled	Откл.
+value	heroes/General/Vendetta|Warding Stance	Disabled	Откл.
+value	heroes/General/Vendetta|Whirlwind Dash	Disabled	Откл.
+value	heroes/General/Venture|Burrow	Disabled	Откл.
+value	heroes/General/Venture|Drill Dash	Disabled	Откл.
+value	heroes/General/Venture|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Venture|Ultimate Ability Tectonic Shock	Disabled	Откл.
+value	heroes/General/Widowmaker|Grappling Hook	Disabled	Откл.
+value	heroes/General/Widowmaker|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Widowmaker|No Automatic Fire	Enabled	Вкл.
+value	heroes/General/Widowmaker|No Scope	Enabled	Вкл.
+value	heroes/General/Widowmaker|Ultimate Ability Infra-Sight	Disabled	Откл.
+value	heroes/General/Widowmaker|Venom Mine	Disabled	Откл.
+value	heroes/General/Winston|Barrier Projector	Disabled	Откл.
+value	heroes/General/Winston|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Winston|Jump Pack	Disabled	Откл.
+value	heroes/General/Winston|Secondary Fire	Disabled	Откл.
+value	heroes/General/Winston|Ultimate Ability Primal Rage	Disabled	Откл.
+value	heroes/General/Wrecking Ball|Adaptive Shield	Disabled	Откл.
+value	heroes/General/Wrecking Ball|Grappling Claw	Disabled	Откл.
+value	heroes/General/Wrecking Ball|Infinite Ultimate Duration	Enabled	Вкл.
+value	heroes/General/Wrecking Ball|Piledriver	Disabled	Откл.
+value	heroes/General/Wrecking Ball|Roll	Disabled	Откл.
+value	heroes/General/Wrecking Ball|Roll Always Active	Enabled	Вкл.
+value	heroes/General/Wrecking Ball|Ultimate Ability Minefield	Disabled	Откл.
+value	heroes/General/Wuyang|Guardian Wave	Disabled	Откл.
+value	heroes/General/Wuyang|Restorative Stream	Disabled	Откл.
+value	heroes/General/Wuyang|Rushing Torrent	Disabled	Откл.
+value	heroes/General/Wuyang|Ultimate Ability Tidal Blast	Disabled	Откл.
+value	heroes/General/Zarya|Particle Barrier	Disabled	Откл.
+value	heroes/General/Zarya|Projected Barrier	Disabled	Откл.
+value	heroes/General/Zarya|Secondary Fire	Disabled	Откл.
+value	heroes/General/Zarya|Ultimate Ability Graviton Surge	Disabled	Откл.
+value	heroes/General/Zenyatta|Orb of Discord	Disabled	Откл.
+value	heroes/General/Zenyatta|Orb of Harmony	Disabled	Откл.
+value	heroes/General/Zenyatta|Secondary Fire	Disabled	Откл.
+value	heroes/General/Zenyatta|Ultimate Ability Transcendence	Disabled	Откл.
+value	lobby|Allow Players Who Are In Queue	Yes	Да
+value	lobby|Map Rotation	Paused	Отключена
+value	lobby|Match Voice Chat	Enabled	Вкл.
+value	lobby|Pause Game On Player Disconnect	Yes	Да
+value	lobby|Return To Lobby	Never	Отключен
+value	lobby|Swap Teams After Match	No	Нет
+value	lobby|Team Balancing	After A Game	После матча
+value	modes/Assault|Competitive Rules	Enabled	Вкл.
+value	modes/Assault|Enable Perks	Off	Откл.
+value	modes/Capture the Flag|Blitz Flag Locations	Yes	Да
+value	modes/Capture the Flag|Damage Interrupts Flag Interaction	Enabled	Вкл.
+value	modes/Capture the Flag|Flag Carrier Abilities	None	Отключены
+value	modes/Capture the Flag|Team Needs Flag At Base To Score	Yes	Да
 value	modes/Control|Limit Valid Control Points	Second	Вторая
+value	modes/Elimination|Capture Objective Tiebreaker	Disabled	Откл.
+value	modes/Elimination|Hero Selection	Limited	С ограничениями
+value	modes/Elimination|Limited Choice Pool	Team Size	По размеру команды
+value	modes/Elimination|Restrict Previously Used Heroes	After Round Won	После победы в раунде
+value	modes/Elimination|Reveal Heroes	Enabled	Вкл.
 value	modes/Escort|Competitive Rules	On	Вкл.
+value	modes/Flashpoint|Control Point A	Disabled	Откл.
+value	modes/Flashpoint|Control Point B	Disabled	Откл.
+value	modes/Flashpoint|Control Point C	Disabled	Откл.
+value	modes/Flashpoint|Control Point D	Disabled	Откл.
+value	modes/Flashpoint|First Active Control Point	Random	Случайно
+value	modes/Practice Range|Spawn Training Bots	Disabled	Откл.
+value	modes/Practice Range|Training Partner	Disabled	Откл.
+value	modes/Skirmish|Allow Hero Switching	Disabled	Откл.
+value	modes/Skirmish|Enemy Health Bars	Disabled	Откл.
+value	modes/Skirmish|Game Mode Start	Immediately	Сразу
+value	modes/Skirmish|Hero Limit	2 Per Game	2 на матч
+value	modes/Skirmish|Kill Cam	Disabled	Откл.
+value	modes/Skirmish|Kill Feed	Disabled	Откл.
+value	modes/Skirmish|Limit Roles	2 Of Each Role Per Team	2 героя каждой роли на команду
+value	modes/Skirmish|Respawn As Random Hero	Enabled	Вкл.
+value	modes/Skirmish|Skins	Disabled	Откл.
+value	modes/Skirmish|Spawn Health Packs	Disabled	Откл.
+value	modes/Skirmish|Tank Role Passive Health Bonus	Always Enabled	Всегда включено
+value	modes/Skirmish|Team Overlay	Enabled	Вкл.
+value	modes/Team Deathmatch|Enable Perks	On	Вкл.
+value	modes/Team Deathmatch|Imbalanced Team Score To Win	On	Вкл.
+value	modes/Team Deathmatch|Mercy Resurrect Counteracts Kills	Off	Откл.
+value	modes/Team Deathmatch|Self Initiated Respawn	Off	Откл.
 dec	modes/Capture the Flag	Flag Dropped Lock Time
 dec	modes/Capture the Flag	Flag Pickup Time
 dec	modes/Capture the Flag	Flag Return Time

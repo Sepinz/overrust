@@ -1,4 +1,4 @@
-# ja-JP settings, aligned from en-US-preset.txt ja-JP.txt
+# ja-JP settings, aligned from en-US-preset.txt ja-JP.txt en-US-1.txt ja-JP-1.txt en-US-2.txt ja-JP-2.txt en-US-3.txt ja-JP-3.txt en-US-4.txt ja-JP-4.txt en-US-5.txt ja-JP-5.txt
 word	-	disabled	無効
 word	-	decimal_point	yes
 word	-	percent	n%
@@ -75,110 +75,773 @@ head	modes/Push	プッシュ
 head	modes/Skirmish	スカーミッシュ
 head	modes/Skirmish/enabled maps	有効なマップ
 head	modes/Team Deathmatch	チーム・デスマッチ
+key	heroes/General	Ability Cooldown Time	アビリティのクールダウン時間
+key	heroes/General	Ammunition Clip Size Scalar	弾数変更
+key	heroes/General	Damage Dealt	与ダメージ
+key	heroes/General	Damage Received	被ダメージ
+key	heroes/General	Healing Dealt	回復（相手）
+key	heroes/General	Healing Received	回復（自分）
+key	heroes/General	Health	ライフ
+key	heroes/General	Infinite Ultimate Duration	アルティメット効果時間 無限
 key	heroes/General	Jump Vertical Speed	ジャンプ 垂直速度
 key	heroes/General	Movement Gravity	移動の重力
 key	heroes/General	Movement Speed	移動速度
+key	heroes/General	No Ammunition Requirement	弾数制限なし
+key	heroes/General	Passive Health Regeneration	自己回復パッシブ
+key	heroes/General	Primary Fire	メイン攻撃
+key	heroes/General	Projectile Gravity	弾の重力
+key	heroes/General	Projectile Speed	弾速
+key	heroes/General	Quick Melee	クイック近接攻撃
+key	heroes/General	Receive Headshots Only	ヘッドショットのみ（被弾）
+key	heroes/General	Role Passives	ロール・パッシブ
+key	heroes/General	Spawn With Ultimate Ready	アルティメット 100%チャージでリスポーン
+key	heroes/General	Ultimate Ability	アルティメット・アビリティ
+key	heroes/General	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Ana	Biotic Grenade	バイオティック・グレネード
+key	heroes/General/Ana	No Automatic Fire	オートマチック・モードなし
+key	heroes/General/Ana	No Scope	スコープなし
+key	heroes/General/Ana	Sleep Dart	スリープ・ダーツ
+key	heroes/General/Ana	Ultimate Ability Nano Boost	アルティメット・アビリティ（ナノ・ブースト）
+key	heroes/General/Anran	Dancing Blaze	熠閃舞
+key	heroes/General/Anran	Inferno Rush	怒炎衝
+key	heroes/General/Anran	Secondary Fire	サブ攻撃
+key	heroes/General/Anran	Ultimate Ability Vermillion Ascent	アルティメット・アビリティ（朱羽焚）
+key	heroes/General/Ashe	Coach Gun	コーチ・ガン
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Enemy	〈コーチ・ガン〉ノックバック・スカラー（敵）
+key	heroes/General/Ashe	Coach Gun Knockback Scalar Self	〈コーチ・ガン〉ノックバック・スカラー（自身）
+key	heroes/General/Ashe	Dynamite	ダイナマイト
 key	heroes/General/Ashe	Dynamite Fuse Time Scalar	〈ダイナマイト〉時限スカラー
+key	heroes/General/Ashe	Ultimate Ability B.O.B.	アルティメット・アビリティ（B.O.B）
+key	heroes/General/Baptiste	Immortality Field	イモータリティ・フィールド
+key	heroes/General/Baptiste	Regenerative Burst	リジェネ・バースト
+key	heroes/General/Baptiste	Ultimate Ability Amplification Matrix	アルティメット・アビリティ（アンプリフィケーション・マトリックス）
+key	heroes/General/Bastion	A-36 Tactical Grenade	A-36タクティカル・グレネード
+key	heroes/General/Bastion	Reconfigure	モード変更
+key	heroes/General/Bastion	Ultimate Ability Configuration: Artillery	アルティメット・アビリティ（砲台モード）
+key	heroes/General/Brigitte	Barrier Shield	バリア・シールド
 key	heroes/General/Brigitte	Barrier Shield Recharge Rate	〈バリア・シールド〉リチャージ・レート
+key	heroes/General/Brigitte	Repair Pack	リペア・パック
+key	heroes/General/Brigitte	Shield Bash	シールド・バッシュ
+key	heroes/General/Brigitte	Shield Bash Knockback Scalar	〈シールド・バッシュ〉ノックバック・スカラー
+key	heroes/General/Brigitte	Ultimate Ability Rally	アルティメット・アビリティ（ラリー）
+key	heroes/General/Brigitte	Whip Shot	ウィップ・ショット
+key	heroes/General/Brigitte	Whip Shot Knockback Scalar	〈ウィップ・ショット〉ノックバック・スカラー
+key	heroes/General/Cassidy	Combat Roll	コンバット・ロール
+key	heroes/General/Cassidy	Flashbang	フラッシュバン
+key	heroes/General/Cassidy	Secondary Fire	サブ攻撃
+key	heroes/General/Cassidy	Ultimate Ability Deadeye	アルティメット・アビリティ（デッド・アイ）
+key	heroes/General/D.Mon	Call Mech Knockback Scalar	〈メック召喚〉ノックバック・スカラー
+key	heroes/General/D.Mon	Fusion Repeater	フュージョン・リピーター
+key	heroes/General/D.Mon	Power Barrier	パワー・バリア
+key	heroes/General/D.Mon	Propulsors	ジェット・ドライブ
+key	heroes/General/D.Mon	Propulsors Knockback Scalar	〈ジェット・ドライブ〉ノックバック・スカラー
 key	heroes/General/D.Mon	Propulsors Maximum Time	〈ジェット・ドライブ〉最大時間
 key	heroes/General/D.Mon	Propulsors Recharge Rate	〈ジェット・ドライブ〉リチャージ・レート
+key	heroes/General/D.Mon	Spawn Without Mech	メックなしでリスポーン
 key	heroes/General/D.Mon	Surging Strike Knockback Scalar	〈サージング・ストライク〉ノックバック・スカラー
+key	heroes/General/D.Mon	Ultimate Ability Limit Break	アルティメット・アビリティ（リミット・ブレイク）
+key	heroes/General/D.Va	Boosters	ブースター
+key	heroes/General/D.Va	Boosters Knockback Scalar	〈ブースター〉ノックバック・スカラー
+key	heroes/General/D.Va	Call Mech Knockback Scalar	〈メック召喚〉ノックバック・スカラー
+key	heroes/General/D.Va	Defense Matrix	ディフェンス・マトリックス
+key	heroes/General/D.Va	Micro Missiles	マイクロ・ミサイル
 key	heroes/General/D.Va	Self Destruct Knockback Scalar	〈自爆〉ノックバック・スカラー
+key	heroes/General/D.Va	Spawn Without Mech	メックなしでリスポーン
+key	heroes/General/D.Va	Ultimate Ability Self-Destruct	アルティメット・アビリティ（自爆）
+key	heroes/General/Doctrine	Infuse	強化
+key	heroes/General/Doctrine	Invigorating Drones	ヴァイタル・ドローン
+key	heroes/General/Doctrine	Invigorating Drones Duration Scalar	〈ヴァイタル・ドローン〉持続時間スカラー
+key	heroes/General/Doctrine	Shrouded Momentum	クリムゾン・ヴェール
+key	heroes/General/Doctrine	Shrouded Momentum Duration Scalar	〈クリムゾン・ヴェール〉持続時間スカラー
+key	heroes/General/Doctrine	Ultimate Ability Deliverance	アルティメット・アビリティ（デリヴァランス）
+key	heroes/General/Domina	Barrier Array	バリア・アレイ
+key	heroes/General/Domina	Crystal Charge	クリスタル・チャージ
+key	heroes/General/Domina	Reconstruction Heal Scalar	〈リコンストラクション〉回復スカラー
+key	heroes/General/Domina	Sonic Repulsors	ソニック・リパルサー
 key	heroes/General/Domina	Sonic Repulsors Knockback Scalar	〈ソニック・リパルサー〉ノックバック・スカラー
+key	heroes/General/Domina	Ultimate Ability Panopticon	アルティメット・アビリティ（パノプティコン）
+key	heroes/General/Domina	Ultimate Barrier Health Scalar Panopticon	アルティメット・バリアのライフ・スカラー（パノプティコン）
 key	heroes/General/Doomfist	Ammunition Regeneration Time Scalar	弾薬補充時間 スカラー
+key	heroes/General/Doomfist	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Doomfist	Meteor Strike Knockback Scalar	〈メテオ・ストライク〉ノックバック・スカラー
+key	heroes/General/Doomfist	Power Block	パワー・ブロック
 key	heroes/General/Doomfist	Power Block Charge Rate	〈パワー・ブロック〉チャージ率
+key	heroes/General/Doomfist	Rocket Punch	ロケット・パンチ
+key	heroes/General/Doomfist	Rocket Punch Knockback Scalar	〈ロケット・パンチ〉ノックバック・スカラー
+key	heroes/General/Doomfist	Seismic Slam	サイズミック・スラム
+key	heroes/General/Doomfist	Ultimate Ability Meteor Strike	アルティメット・アビリティ（メテオ・ストライク）
 key	heroes/General/Doomfist	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Echo	Flight	フライト
+key	heroes/General/Echo	Focusing Beam	フォーカス・ビーム
+key	heroes/General/Echo	Glide	グライド
+key	heroes/General/Echo	Sticky Bombs	スティッキー・ボム
+key	heroes/General/Echo	Ultimate Ability Duplicate	アルティメット・アビリティ（コピー）
+key	heroes/General/Emre	Cyber Frag	サイバー・フラグ
+key	heroes/General/Emre	Cyber Frag Knockback Scalar	〈サイバー・フラグ〉ノックバック・スカラー
+key	heroes/General/Emre	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Emre	No Scope	スコープなし
+key	heroes/General/Emre	No Unscoped Fire	非スコープ射撃
+key	heroes/General/Emre	Override Protocol Knockback Scalar	〈オーバーライド・プロトコル〉ノックバック・スカラー
+key	heroes/General/Emre	Siphon Blaster	サイフォン・ブラスター
+key	heroes/General/Emre	Siphon Blaster Duration Scalar	〈サイフォン・ブラスター〉持続時間スカラー
+key	heroes/General/Emre	Siphon Blaster Heat Scalar	〈サイフォン・ブラスター〉ヒート・スカラー
+key	heroes/General/Emre	Ultimate Ability Override Protocol	アルティメット・アビリティ（オーバーライド・プロトコル）
 key	heroes/General/Emre	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Freja	Quick Dash	クイック・ダッシュ
 key	heroes/General/Freja	Quick Dash Distance	〈クイック・ダッシュ〉距離
+key	heroes/General/Freja	Take Aim	テイク・エイム
 key	heroes/General/Freja	Take Aim Duration	〈テイク・エイム〉持続時間
+key	heroes/General/Freja	Ultimate Ability Bola Shot	アルティメット・アビリティ（ボーラ・ショット）
+key	heroes/General/Freja	Updraft	アップドラフト
 key	heroes/General/Freja	Updraft Height	〈アップドラフト〉高さ
+key	heroes/General/Genji	Deflect	木の葉返し
+key	heroes/General/Genji	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Genji	Secondary Fire	サブ攻撃
+key	heroes/General/Genji	Swift Strike	風斬り
+key	heroes/General/Genji	Ultimate Ability Dragonblade	アルティメット・アビリティ（龍撃剣）
 key	heroes/General/Genji	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Hanzo	Lunge	体術
+key	heroes/General/Hanzo	Lunge Cooldown Time	〈体術〉クールダウン時間
 key	heroes/General/Hanzo	Lunge Distance Scalar	〈体術〉距離スカラー
+key	heroes/General/Hanzo	Projectile Gravity	弾の重力
+key	heroes/General/Hanzo	Sonic Arrow	鳴響矢水
+key	heroes/General/Hanzo	Storm Arrows	電光石火
 key	heroes/General/Hanzo	Storm Arrows Quantity	〈電光石火〉数量
+key	heroes/General/Hanzo	Ultimate Ability Dragonstrike	アルティメット・アビリティ（龍撃波）
+key	heroes/General/Hazard	Jagged Wall	ジャギー・ウォール
 key	heroes/General/Hazard	Jagged Wall Health	〈ジャギー・ウォール〉ライフ
 key	heroes/General/Hazard	Jagged Wall Knockback	〈ジャギー・ウォール〉ノックバック
+key	heroes/General/Hazard	Spike Guard	スパイク・ガード
 key	heroes/General/Hazard	Spike Guard Movement Speed Penalty	〈スパイク・ガード移動速度ペナルティ
 key	heroes/General/Hazard	Spike Guard Resource Cost	〈スパイク・ガード〉リソース・コスト
 key	heroes/General/Hazard	Spike Guard Resource Regeneration	〈スパイク・ガード〉リソース回復
+key	heroes/General/Hazard	Ultimate Ability Downpour	アルティメット・アビリティ（ヘヴィ・レイン）
+key	heroes/General/Hazard	Violent Leap	バイオレント・リープ
 key	heroes/General/Hazard	Violent Leap Distance	〈バイオレント・リープ〉距離
+key	heroes/General/Illari	Healing Pylon	ヒーリング・パイロン
+key	heroes/General/Illari	Outburst	アウトバースト
+key	heroes/General/Illari	Projectile Gravity	弾の重力
+key	heroes/General/Illari	Secondary Fire	サブ攻撃
+key	heroes/General/Illari	Solar Energy Maximum	最大ソーラーエネルギー
+key	heroes/General/Illari	Solar Energy Recharge Rate	ソーラーエネルギー リチャージ・レート
+key	heroes/General/Illari	Ultimate Ability Captive Sun	アルティメット・アビリティ（キャプティブ・サン）
 key	heroes/General/Jetpack Cat	Biotic Pawjectile Range	〈バイオティック・パウショット〉射程
+key	heroes/General/Jetpack Cat	Frenetic Flight	ワイルド・フライト
+key	heroes/General/Jetpack Cat	Lifeline	ライフライン
+key	heroes/General/Jetpack Cat	Purr	ゴロゴロ
+key	heroes/General/Jetpack Cat	Ultimate Ability Catnapper	アルティメット・アビリティ（キャットナッパー）
+key	heroes/General/Junker Queen	Carnage	カーネイジ
+key	heroes/General/Junker Queen	Commanding Shout	コマンディング・シャウト
 key	heroes/General/Junker Queen	Jagged Blade Delay Before Automatic Recall	〈ギザギザブレード〉自動呼び戻しディレイ
+key	heroes/General/Junker Queen	Jagged Blade Gracie	ギザギザブレード（グレーシー）
 key	heroes/General/Junker Queen	Jagged Blade Knockback Scalar	〈ギザギザブレード〉ノックバック・スカラー
+key	heroes/General/Junker Queen	Ultimate Ability Rampage	アルティメット・アビリティ（ランペイジ）
+key	heroes/General/Junkrat	Concussion Mine	コンカッション・マイン
 key	heroes/General/Junkrat	Concussion Mine Knockback Scalar	〈コンカッション・マイン〉ノックバック・スカラー
 key	heroes/General/Junkrat	Frag Launcher Knockback Scalar	〈フラグ・ランチャー〉ノックバック・スカラー
+key	heroes/General/Junkrat	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Junkrat	Steel Trap	スティール・トラップ
+key	heroes/General/Junkrat	Ultimate Ability RIP-Tire	アルティメット・アビリティ（RIPタイヤ）
 key	heroes/General/Junkrat	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Juno	Glide Boost	グライド・ブースト
 key	heroes/General/Juno	Glide Boost Duration Scalar	〈グライド・ブースト〉持続時間スカラー
+key	heroes/General/Juno	Hyper Ring	ハイパー・リング
+key	heroes/General/Juno	Martian Overboots	マーシャン・オーバーブーツ
+key	heroes/General/Juno	Pulsar Torpedoes	パルサー・トーピード
+key	heroes/General/Juno	Ultimate Ability Orbital Ray	アルティメット・アビリティ（オービタル・レイ）
+key	heroes/General/Kiriko	Protection Suzu	鈴のご加護
+key	heroes/General/Kiriko	Secondary Fire	サブ攻撃
+key	heroes/General/Kiriko	Swift Step	神出鬼没
 key	heroes/General/Kiriko	Swift Step Distance Scalar	〈神出鬼没〉距離スカラー
+key	heroes/General/Kiriko	Ultimate Ability Kitsune Rush	アルティメット・アビリティ（狐走り）
+key	heroes/General/Lifeweaver	Life Grip	ライフグリップ
 key	heroes/General/Lifeweaver	Life Grip and Healing Blossom Range	〈ライフグリップとヒーリング・ブロッサム〉範囲
+key	heroes/General/Lifeweaver	Petal Platform	ペタル・プラットフォーム
 key	heroes/General/Lifeweaver	Petal Platform Health	〈ペタル・プラットフォーム〉ライフ量
+key	heroes/General/Lifeweaver	Rejuvenating Dash	若返りの風
+key	heroes/General/Lifeweaver	Rejuvenating Dash Cooldown Time	若返りの風 クールダウン時間
+key	heroes/General/Lifeweaver	Rejuvenating Dash Healing	〈若返りの風〉回復量
 key	heroes/General/Lifeweaver	Tree of Life Health	〈命の樹〉ライフ量
+key	heroes/General/Lifeweaver	Ultimate Ability Tree of Life	アルティメット・アビリティ（命の樹）
+key	heroes/General/Lifeweaver	Weapons Enabled	武器有効
+key	heroes/General/Lúcio	Amp It Up	アンプ・イット・アップ
+key	heroes/General/Lúcio	Crossfade	クロスフェード
+key	heroes/General/Lúcio	Soundwave	サウンドウェーブ
 key	heroes/General/Lúcio	Soundwave Knockback Scalar	〈サウンドウェーブ〉ノックバック・スカラー
+key	heroes/General/Lúcio	Ultimate Ability Sound Barrier	アルティメット・アビリティ（サウンド・バリア）
+key	heroes/General/Mauga	Cardiac Overdrive	カーディアック・オーバードライブ
 key	heroes/General/Mauga	Cardiac Overdrive Healing	〈カーディアック・オーバードライブ〉回復量
+key	heroes/General/Mauga	Incendiary Chaingun	焼夷チェーンガン
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Damage	〈焼夷チェーンガン〉燃焼ダメージ
+key	heroes/General/Mauga	Incendiary Chaingun Ignite Duration	〈焼夷チェーンガン〉燃焼時間
 key	heroes/General/Mauga	Incendiary Chaingun Ignite Rate	〈焼夷チェーンガン〉燃焼率
+key	heroes/General/Mauga	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Mauga	Overrun	オーバーラン
 key	heroes/General/Mauga	Overrun Knockback	オーバーラン・ノックバック
+key	heroes/General/Mauga	Ultimate Ability Cage Fight	アルティメット・アビリティ（ケージ・ファイト）
 key	heroes/General/Mauga	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Mauga	Volatile Chaingun	ヴォラタイル・チェーンガン
 key	heroes/General/Mei	Blizzard Freeze Minimum	ブリザード フリーズ最小
+key	heroes/General/Mei	Blizzard Freeze Rate Scalar	ブリザード フリーズ・レート スカラー
+key	heroes/General/Mei	Cryo-Freeze	クリオフリーズ
+key	heroes/General/Mei	Freeze Stacking	フリーズ・スタッキング
+key	heroes/General/Mei	Ice Wall	アイス・ウォール
+key	heroes/General/Mei	Secondary Fire	サブ攻撃
+key	heroes/General/Mei	Ultimate Ability Blizzard	アルティメット・アビリティ（ブリザード）
 key	heroes/General/Mei	Weapon Freeze Duration Scalar	武器 フリーズ効果時間 スカラー
 key	heroes/General/Mei	Weapon Freeze Minimum	武器 フリーズ最小
+key	heroes/General/Mei	Weapon Freeze Rate Scalar	武器 フリーズ・レート スカラー
+key	heroes/General/Mercy	Angelic Descent	エンジェリック・ディセント
+key	heroes/General/Mercy	Flash Heal	フラッシュ・ヒール
+key	heroes/General/Mercy	Guardian Angel	ガーディアン・エンジェル
+key	heroes/General/Mercy	Resurrect	リザレクト
+key	heroes/General/Mercy	Secondary Fire	サブ攻撃
+key	heroes/General/Mercy	Sympathetic Recovery	シンパセティック・リカバリー
+key	heroes/General/Mercy	Ultimate Ability Valkyrie	アルティメット・アビリティ（ヴァルキリー）
+key	heroes/General/Mercy	Weapons Enabled	武器有効
+key	heroes/General/Mizuki	Binding Chain	呪縛
+key	heroes/General/Mizuki	Healing Kasa	快気の笠
+key	heroes/General/Mizuki	Katashiro Return	形代
 key	heroes/General/Mizuki	Katashiro Return Duration Scalar	〈形代〉持続時間スカラー
+key	heroes/General/Mizuki	Ultimate Ability Kekkai Sanctuary	アルティメット・アビリティ（霊域結界）
 key	heroes/General/Moira	Biotic Energy Maximum	バイオティック・エネルギー 最大
 key	heroes/General/Moira	Biotic Energy Recharge Rate	バイオティック・エネルギー リチャージ・レート
+key	heroes/General/Moira	Biotic Orb	バイオティック・オーブ
+key	heroes/General/Moira	Biotic Orb Max Damage Scalar	〈バイオティック・オーブ〉最大ダメージ〉スカラー
+key	heroes/General/Moira	Biotic Orb Max Healing Scalar	〈バイオティック・オーブ〉最大回復〉スカラー
+key	heroes/General/Moira	Fade	フェード
+key	heroes/General/Moira	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Moira	Secondary Fire	サブ攻撃
+key	heroes/General/Moira	Ultimate Ability Coalescence	アルティメット・アビリティ（コアレッセンス）
 key	heroes/General/Moira	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Orisa	Energy Javelin	エネルギー・ジャベリン
+key	heroes/General/Orisa	Fortify	フォーティファイ
+key	heroes/General/Orisa	Javelin Spin	ジャベリン・スピン
+key	heroes/General/Orisa	Ultimate Ability Terra Surge	アルティメット・アビリティ（テラ・サージ）
+key	heroes/General/Pharah	Concussive Blast	コンカッシブ・ブラスト
+key	heroes/General/Pharah	Concussive Blast Knockback Scalar	〈コンカッシブ・ブラスト〉ノックバック・スカラー
+key	heroes/General/Pharah	Hover Jets	ホバー・ジェット
 key	heroes/General/Pharah	Hover Jets Extra Fuel Scalar	〈ホバー・ジェット〉追加燃料スカラー
+key	heroes/General/Pharah	Hover Jets Vertical Speed Scalar	〈ホバー・ジェット〉垂直速度スカラー
+key	heroes/General/Pharah	Jet Dash	ジェット・ダッシュ
+key	heroes/General/Pharah	Jump Jet	ジャンプ・ジェット
+key	heroes/General/Pharah	Jump Jet Acceleration Scalar	〈ジャンプ・ジェット〉加速スカラー
+key	heroes/General/Pharah	Jump Jet Refuel Scalar	〈ジャンプ・ジェット〉補給スカラー
+key	heroes/General/Pharah	Rocket Launcher Knockback Scalar	〈ロケット・ランチャー〉ノックバック・スカラー
+key	heroes/General/Pharah	Ultimate Ability Barrage	アルティメット・アビリティ（バレッジ）
+key	heroes/General/Ramattra	Block Nemesis Form	ブロック（ネメシス・フォーム）
+key	heroes/General/Ramattra	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Ramattra	Nemesis Form	ネメシス・フォーム
+key	heroes/General/Ramattra	Ravenous Vortex	貪欲な渦
+key	heroes/General/Ramattra	Ultimate Ability Annihilation	アルティメット・アビリティ（アナイアレーション）
 key	heroes/General/Ramattra	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Ramattra	Void Barrier Omnic Form	ヴォイド・バリア（オムニック・フォーム）
+key	heroes/General/Reaper	Shadow Step	シャドウ・ステップ
+key	heroes/General/Reaper	Ultimate Ability Death Blossom	アルティメット・アビリティ（デス・ブロッサム）
+key	heroes/General/Reaper	Wraith Form	レイス・フォーム
+key	heroes/General/Reinhardt	Barrier Field	バリア・フィールド
+key	heroes/General/Reinhardt	Charge	チャージ
 key	heroes/General/Reinhardt	Charge Knockback Scalar	〈チャージ〉ノックバック・スカラー
+key	heroes/General/Reinhardt	Fire Strike	ファイア・ストライク
 key	heroes/General/Reinhardt	Rocket Hammer Knockback Scalar	〈ロケット・ハンマー〉ノックバック・スカラー
+key	heroes/General/Reinhardt	Ultimate Ability Earthshatter	アルティメット・アビリティ（アース・シャター）
+key	heroes/General/Roadhog	Chain Hook	チェイン・フック
+key	heroes/General/Roadhog	Take a Breather	テイク・ア・ブリーザー
+key	heroes/General/Roadhog	Take a Breather Maximum Time	〈テイク・ア・ブリーザー〉最大時間
+key	heroes/General/Roadhog	Take a Breather Recharge Rate	〈テイク・ア・ブリーザー〉リチャージ・レート
+key	heroes/General/Roadhog	Trash Compactor	トラッシュ・コンパクター
+key	heroes/General/Roadhog	Trash Compactor Knockback Scalar	〈トラッシュ・コンパクター〉ノックバック・スカラー
+key	heroes/General/Roadhog	Ultimate Ability Whole Hog	アルティメット・アビリティ（ホール・ホッグ）
+key	heroes/General/Roadhog	Whole Hog Knockback Scalar	〈ホール・ホッグ〉ノックバック・スカラー
+key	heroes/General/Shion	Evade	回避
 key	heroes/General/Shion	Evade Distance Scalar	〈回避〉距離スカラー
+key	heroes/General/Shion	Execution	罰
+key	heroes/General/Shion	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Shion	Joyride	凶走
 key	heroes/General/Shion	Joyride Duration Scalar	〈凶走〉持続時間スカラー
+key	heroes/General/Shion	Joyride Infinite Duration	〈凶走〉無限持続時間
 key	heroes/General/Shion	Joyride Knockback Scalar	〈凶走〉ノックバック・スカラー
 key	heroes/General/Shion	Joyride Speed Scalar	〈凶走〉速度スカラー
+key	heroes/General/Shion	Ultimate Ability Satsuriku Spree	アルティメット・アビリティ（殺戮）
 key	heroes/General/Shion	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Sierra	Anchor Drone	アンカー・ドローン
+key	heroes/General/Sierra	Tracking Shot	トラッキング・ショット
+key	heroes/General/Sierra	Tremor Charge	トレマー・チャージ
 key	heroes/General/Sierra	Tremor Charge Knockback Scalar	〈トレマー・チャージ〉ノックバック・スカラー
+key	heroes/General/Sierra	Ultimate Ability Trailblazer	アルティメット・アビリティ（トレイルブレイザー）
+key	heroes/General/Sigma	Accretion	アクリーション
 key	heroes/General/Sigma	Accretion Knockback Scalar	〈アクリーション〉ノックバックのスカラー
+key	heroes/General/Sigma	Experimental Barrier	エクスペリメンタル・バリア
+key	heroes/General/Sigma	Kinetic Grasp	キネティック・グラスプ
+key	heroes/General/Sigma	Ultimate Ability Gravitic Flux	アルティメット・アビリティ（グラビティ・フラックス）
+key	heroes/General/Sojourn	Charged Shot	チャージ・ショット
 key	heroes/General/Sojourn	Charged Shot Energy Charge Rate	チャージ・ショット エネルギー チャージ率
+key	heroes/General/Sojourn	Disruptor Shot	ディスラプター・ショット
+key	heroes/General/Sojourn	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Sojourn	Power Slide	パワー・スライド
+key	heroes/General/Sojourn	Secondary Fire	サブ攻撃
+key	heroes/General/Sojourn	Ultimate Ability Overclock	アルティメット・アビリティ（オーバークロック）
 key	heroes/General/Sojourn	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Soldier: 76	Biotic Field	バイオティック・フィールド
+key	heroes/General/Soldier: 76	Helix Rockets	ヘリックス・ロケット
 key	heroes/General/Soldier: 76	Helix Rockets Knockback Scalar	〈ヘリックス・ロケット〉ノックバック・スカラー
+key	heroes/General/Soldier: 76	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Soldier: 76	Sprint	スプリント
+key	heroes/General/Soldier: 76	Ultimate Ability Tactical Visor	アルティメット・アビリティ（タクティカル・バイザー）
 key	heroes/General/Soldier: 76	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Sombra	Cyberspace	サイバースペース
+key	heroes/General/Sombra	Hotfix	ホットフィクス
+key	heroes/General/Sombra	Translocator	トランズロケーター
+key	heroes/General/Sombra	Ultimate Ability EMP	アルティメット・アビリティ（EMP）
+key	heroes/General/Symmetra	Secondary Fire	サブ攻撃
+key	heroes/General/Symmetra	Sentry Turret	セントリー・タレット
+key	heroes/General/Symmetra	Teleporter	テレポーター
+key	heroes/General/Symmetra	Ultimate Ability Photon Barrier	アルティメット・アビリティ（フォトン・バリア）
+key	heroes/General/Torbjörn	Deploy Turret	タレット設置
+key	heroes/General/Torbjörn	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Torbjörn	Overload	オーバーロード
 key	heroes/General/Torbjörn	Overload Duration Scalar	〈オーバーロード〉効果時間スカラー
+key	heroes/General/Torbjörn	Secondary Fire	サブ攻撃
+key	heroes/General/Torbjörn	Ultimate Ability Molten Core	アルティメット・アビリティ（モルテン・コア）
 key	heroes/General/Torbjörn	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Torbjörn	Weapons Enabled	武器有効
+key	heroes/General/Tracer	Blink	ブリンク
+key	heroes/General/Tracer	Recall	リコール
+key	heroes/General/Tracer	Ultimate Ability Pulse Bomb	アルティメット・アビリティ（パルス・ボム）
+key	heroes/General/Vendetta	Projected Edge	ブレード・ウェーブ
+key	heroes/General/Vendetta	Soaring Slice	ソアリング・スライス
+key	heroes/General/Vendetta	Ultimate Ability Sundering Blade	アルティメット・アビリティ（サンダリング・ブレード）
+key	heroes/General/Vendetta	Warding Stance	ウォーディング・スタンス
+key	heroes/General/Vendetta	Whirlwind Dash	ワールウィンド
+key	heroes/General/Venture	Burrow	バロー
 key	heroes/General/Venture	Burrow Duration Scalar	〈バロー〉持続時間スカラー
+key	heroes/General/Venture	Drill Dash	ドリル・ダッシュ
+key	heroes/General/Venture	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Venture	Ultimate Ability Tectonic Shock	アルティメット・アビリティ（テクトニック・ショック）
 key	heroes/General/Venture	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Widowmaker	Grappling Hook	グラップリング・フック
+key	heroes/General/Widowmaker	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Widowmaker	No Automatic Fire	オートマチック・モードなし
+key	heroes/General/Widowmaker	No Scope	スコープなし
+key	heroes/General/Widowmaker	Ultimate Ability Infra-Sight	アルティメット・アビリティ（インフラサイト）
 key	heroes/General/Widowmaker	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Widowmaker	Venom Mine	ヴェノム・マイン
+key	heroes/General/Winston	Barrier Projector	バリア・プロジェクター
+key	heroes/General/Winston	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Winston	Jump Pack	ジャンプ・パック
+key	heroes/General/Winston	Jump Pack Acceleration Scalar	〈ジャンプ・パック〉加速スカラー
 key	heroes/General/Winston	Jump Pack Knockback Scalar	〈ジャンプ・パック〉ノックバック・スカラー
+key	heroes/General/Winston	Primal Rage Melee Knockback Scalar	〈プライマル・レイジ〉（近接）ノックバック・スカラー
+key	heroes/General/Winston	Secondary Fire	サブ攻撃
+key	heroes/General/Winston	Ultimate Ability Primal Rage	アルティメット・アビリティ（プライマル・レイジ）
 key	heroes/General/Winston	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Wrecking Ball	Adaptive Shield	アダプティブ・シールド
+key	heroes/General/Wrecking Ball	Grappling Claw	グラップリング・クロー
+key	heroes/General/Wrecking Ball	Grappling Claw Knockback Scalar	〈グラップリング・クロー〉ノックバック・スカラー
+key	heroes/General/Wrecking Ball	Infinite Ultimate Duration	アルティメット効果時間 無限
+key	heroes/General/Wrecking Ball	Minefield Knockback Scalar	〈マインフィールド〉ノックバック・スカラー
+key	heroes/General/Wrecking Ball	Piledriver	パイルドライバー
+key	heroes/General/Wrecking Ball	Roll	ロール
+key	heroes/General/Wrecking Ball	Roll Always Active	ロール 常時有効
+key	heroes/General/Wrecking Ball	Ultimate Ability Minefield	アルティメット・アビリティ（マインフィールド）
 key	heroes/General/Wrecking Ball	Ultimate Duration	アルティメット効果時間
+key	heroes/General/Wuyang	Guardian Wave	守衛波浪
+key	heroes/General/Wuyang	Guardian Wave Knockback Scalar	〈守衛波浪〉ノックバック・スカラー
+key	heroes/General/Wuyang	Restorative Stream	養神泉
+key	heroes/General/Wuyang	Restorative Stream Drain Rate	〈養神泉〉消費速度
+key	heroes/General/Wuyang	Restorative Stream Recharge Rate	〈養神泉〉リチャージ・レート
+key	heroes/General/Wuyang	Rushing Torrent	飛流歩
+key	heroes/General/Wuyang	Rushing Torrent Duration Scalar	〈飛流歩〉持続時間スカラー
+key	heroes/General/Wuyang	Ultimate Ability Tidal Blast	アルティメット・アビリティ（驚濤破）
+key	heroes/General/Wuyang	Water Staff Orb Maximum Control Time	〈玄武之杖〉水球最大操作時間
+key	heroes/General/Wuyang	Water Staff Orb Turn Rate	〈玄武之杖〉水球回転レート
+key	heroes/General/Zarya	Particle Barrier	パーティクル・バリア
 key	heroes/General/Zarya	Particle Cannon Secondary Knockback Scalar	〈パーティクル・キャノン〉（サブ攻撃）ノックバック・スカラー
+key	heroes/General/Zarya	Projected Barrier	バリア・ショット
+key	heroes/General/Zarya	Secondary Fire	サブ攻撃
+key	heroes/General/Zarya	Ultimate Ability Graviton Surge	アルティメット・アビリティ（グラビトン・サージ）
+key	heroes/General/Zenyatta	Orb of Discord	不和のオーブ
+key	heroes/General/Zenyatta	Orb of Harmony	調和のオーブ
+key	heroes/General/Zenyatta	Secondary Fire	サブ攻撃
+key	heroes/General/Zenyatta	Ultimate Ability Transcendence	アルティメット・アビリティ（心頭滅却）
+key	lobby	Allow Players Who Are In Queue	待機中のプレイヤーを許可
+key	lobby	Map Rotation	マップ・ローテーション
+key	lobby	Match Voice Chat	マッチ・ボイスチャット
 key	lobby	Max Spectators	最大観戦者数
+key	lobby	Max Team 1 Players	チーム1の最大プレイヤー数
+key	lobby	Max Team 2 Players	チーム2の最大プレイヤー数
 key	lobby	Minimum Latency milliseconds	最小遅延（ミリ秒）
+key	lobby	Pause Game On Player Disconnect	プレイヤーの切断でゲーム一時停止
+key	lobby	Return To Lobby	ロビーに戻る
+key	lobby	Swap Teams After Match	マッチ後にチーム交換
+key	lobby	Team Balancing	チームバランス調整
 key	main	Description	説明
+key	modes/Assault	Capture Speed Modifier	確保速度補正
+key	modes/Assault	Competitive Rules	ライバル・マッチ ルール
+key	modes/Assault	Enable Perks	パークを有効にする
 key	modes/Assault	Perk Elimination Catchup Level Amount	パーク・レベルが優位なプレイヤーをキルした際のキャッチアップ量
+key	modes/Assault	Perk Generation	パーク・チャージ
+key	modes/Bounty Hunter	Base Score for Killing a Bounty Target	賞金首をキルした際の基本スコア
 key	modes/Bounty Hunter	Bounty Increase per Kill as Bounty Target	賞金首としてのキルごとに増加する懸賞金
 key	modes/Bounty Hunter	Score per Kill	キルごとのスコア
+key	modes/Bounty Hunter	Score per Kill as Bounty Target	賞金首としてのキルごとのスコア
+key	modes/Capture the Flag	Blitz Flag Locations	ブリッツ・フラッグの位置
+key	modes/Capture the Flag	Damage Interrupts Flag Interaction	被ダメージでフラッグへのアクション中断
+key	modes/Capture the Flag	Flag Carrier Abilities	フラッグ所持者のアビリティ
 key	modes/Capture the Flag	Flag Dropped Lock Time	フラッグ・ドロップ後のロック時間
 key	modes/Capture the Flag	Flag Pickup Time	フラッグ・ピックアップ時間
 key	modes/Capture the Flag	Flag Return Time	フラッグ・リターン時間
 key	modes/Capture the Flag	Flag Score Respawn Time	フラッグ確保後のリスポーン時間
 key	modes/Capture the Flag	Game Length Minutes	マッチ時間（分）
 key	modes/Capture the Flag	Respawn Speed Buff Duration	リスポーン速度のバフ持続時間
+key	modes/Capture the Flag	Team Needs Flag At Base To Score	スコア獲得に自フラッグ必要
 key	modes/Clash	Capture Speed Modifier	確保速度補正
 key	modes/Control	Score To Win	勝利スコア
 key	modes/Control	Scoring Speed Modifier	スコア・スピード スカラー
+key	modes/Elimination	Capture Objective Tiebreaker	目標確保タイブレーカー
 key	modes/Elimination	Draw After Match Time Elapsed With No Tiebreaker	制限時間到達後に引き分け（タイブレーカーなし）
+key	modes/Elimination	Hero Selection	ヒーロー選択
 key	modes/Elimination	Hero Selection Time	ヒーロー選択時間
+key	modes/Elimination	Limited Choice Pool	選択プール限定
+key	modes/Elimination	Restrict Previously Used Heroes	一度使用したヒーローをロック
+key	modes/Elimination	Reveal Heroes	ヒーローの位置表示
 key	modes/Elimination	Reveal Heroes After Match Time Elapsed	制限時間到達後にヒーローの位置表示
 key	modes/Elimination	Tiebreaker After Match Time Elapsed	制限時間到達後のタイブレーカー
 key	modes/Elimination	Time To Capture	確保時間
 key	modes/Escort	Competitive Rules	ライバル・マッチ ルール
 key	modes/Escort	Payload Speed Modifier	ペイロード速度補正
+key	modes/Flashpoint	Control Point A	コントロール・ポイントA
+key	modes/Flashpoint	Control Point B	コントロール・ポイントB
+key	modes/Flashpoint	Control Point C	コントロール・ポイントC
+key	modes/Flashpoint	Control Point D	コントロール・ポイントD
+key	modes/Flashpoint	First Active Control Point	最初の有効なコントロール・ポイント
 key	modes/Flashpoint	Score To Win	勝利スコア
+key	modes/Practice Range	Spawn Training Bots	トレーニング・ボット リスポーン
 key	modes/Practice Range	Training Bot Respawn Time Scalar	トレーニング・ボット リスポーン時間スカラー
+key	modes/Practice Range	Training Partner	トレーニング・パートナー
 key	modes/Push	TS-1 Push Speed Modifier	TS-1プッシュ速度補正
 key	modes/Push	TS-1 Walk Speed Modifier	TS-1歩行速度補正
+key	modes/Skirmish	Allow Hero Switching	ヒーロー変更許可
+key	modes/Skirmish	Enemy Health Bars	敵のライフ・ゲージ
+key	modes/Skirmish	Game Mode Start	ゲーム・モード開始
+key	modes/Skirmish	Hero Limit	ヒーロー制限
+key	modes/Skirmish	Kill Cam	キル・カメラ
+key	modes/Skirmish	Kill Feed	キル・フィード
+key	modes/Skirmish	Limit Roles	ロール制限
 key	modes/Skirmish	Random Hero Role Limit Per Team	チーム当たりのランダム・ヒーローの制限
+key	modes/Skirmish	Respawn As Random Hero	ランダムなヒーローでリスポーン
 key	modes/Skirmish	Respawn Time Scalar	リスポーン時間スカラー
+key	modes/Skirmish	Skins	スキン
+key	modes/Skirmish	Spawn Health Packs	ライフ・パック リスポーン
+key	modes/Skirmish	Tank Role Passive Health Bonus	タンクのロール・パッシブ ライフ・ボーナス
+key	modes/Skirmish	Team Overlay	チーム・オーバーレイ
+key	modes/Team Deathmatch	Enable Perks	パークを有効にする
 key	modes/Team Deathmatch	Game Length In Minutes	マッチ時間（分）
+key	modes/Team Deathmatch	Imbalanced Team Score To Win	チーム別 勝利スコア
+key	modes/Team Deathmatch	Mercy Resurrect Counteracts Kills	マーシーのリザレクトでキル取消
+key	modes/Team Deathmatch	Score To Win	勝利スコア
+key	modes/Team Deathmatch	Self Initiated Respawn	自主的リスポーン
+key	modes/Team Deathmatch	Team 1 Score To Win	チーム1 勝利スコア
 key	modes/Team Deathmatch	Team 2 Score To Win	チーム2 勝利スコア
+value	heroes/General|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General|No Ammunition Requirement	On	ON
+value	heroes/General|Passive Health Regeneration	Disabled	無効
+value	heroes/General|Passive Health Regeneration	Enabled	有効
+value	heroes/General|Primary Fire	Disabled	無効
+value	heroes/General|Quick Melee	Disabled	無効
+value	heroes/General|Receive Headshots Only	Enabled	有効
+value	heroes/General|Role Passives	Disabled	無効
+value	heroes/General|Spawn With Ultimate Ready	Enabled	有効
+value	heroes/General|Ultimate Ability	Disabled	無効
+value	heroes/General/Ana|Biotic Grenade	Disabled	無効
+value	heroes/General/Ana|No Automatic Fire	Enabled	有効
+value	heroes/General/Ana|No Scope	Enabled	有効
+value	heroes/General/Ana|Sleep Dart	Disabled	無効
+value	heroes/General/Ana|Ultimate Ability Nano Boost	Disabled	無効
+value	heroes/General/Anran|Dancing Blaze	Disabled	無効
+value	heroes/General/Anran|Inferno Rush	Disabled	無効
+value	heroes/General/Anran|Secondary Fire	Disabled	無効
+value	heroes/General/Anran|Ultimate Ability Vermillion Ascent	Disabled	無効
+value	heroes/General/Ashe|Coach Gun	Disabled	無効
+value	heroes/General/Ashe|Dynamite	Disabled	無効
+value	heroes/General/Ashe|Ultimate Ability B.O.B.	Disabled	無効
+value	heroes/General/Baptiste|Immortality Field	Disabled	無効
+value	heroes/General/Baptiste|Regenerative Burst	Disabled	無効
+value	heroes/General/Baptiste|Ultimate Ability Amplification Matrix	Disabled	無効
+value	heroes/General/Bastion|A-36 Tactical Grenade	Disabled	無効
+value	heroes/General/Bastion|Reconfigure	Disabled	無効
+value	heroes/General/Bastion|Ultimate Ability Configuration: Artillery	Disabled	無効
+value	heroes/General/Brigitte|Barrier Shield	Disabled	無効
+value	heroes/General/Brigitte|Repair Pack	Disabled	無効
+value	heroes/General/Brigitte|Shield Bash	Disabled	無効
+value	heroes/General/Brigitte|Ultimate Ability Rally	Disabled	無効
+value	heroes/General/Brigitte|Whip Shot	Disabled	無効
+value	heroes/General/Cassidy|Combat Roll	Disabled	無効
+value	heroes/General/Cassidy|Flashbang	Disabled	無効
+value	heroes/General/Cassidy|Secondary Fire	Disabled	無効
+value	heroes/General/Cassidy|Ultimate Ability Deadeye	Disabled	無効
+value	heroes/General/D.Mon|Fusion Repeater	Disabled	無効
+value	heroes/General/D.Mon|Power Barrier	Disabled	無効
+value	heroes/General/D.Mon|Propulsors	Disabled	無効
+value	heroes/General/D.Mon|Spawn Without Mech	Enabled	有効
+value	heroes/General/D.Mon|Ultimate Ability Limit Break	Disabled	無効
+value	heroes/General/D.Va|Boosters	Disabled	無効
+value	heroes/General/D.Va|Defense Matrix	Disabled	無効
+value	heroes/General/D.Va|Micro Missiles	Disabled	無効
+value	heroes/General/D.Va|Spawn Without Mech	Enabled	有効
+value	heroes/General/D.Va|Ultimate Ability Self-Destruct	Disabled	無効
+value	heroes/General/Doctrine|Infuse	Disabled	無効
+value	heroes/General/Doctrine|Invigorating Drones	Disabled	無効
+value	heroes/General/Doctrine|Shrouded Momentum	Disabled	無効
+value	heroes/General/Doctrine|Ultimate Ability Deliverance	Disabled	無効
+value	heroes/General/Domina|Barrier Array	Disabled	無効
+value	heroes/General/Domina|Crystal Charge	Disabled	無効
+value	heroes/General/Domina|Sonic Repulsors	Disabled	無効
+value	heroes/General/Domina|Ultimate Ability Panopticon	Disabled	無効
+value	heroes/General/Doomfist|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Doomfist|Power Block	Disabled	無効
+value	heroes/General/Doomfist|Rocket Punch	Disabled	無効
+value	heroes/General/Doomfist|Seismic Slam	Disabled	無効
+value	heroes/General/Doomfist|Ultimate Ability Meteor Strike	Disabled	無効
+value	heroes/General/Echo|Flight	Disabled	無効
+value	heroes/General/Echo|Focusing Beam	Disabled	無効
+value	heroes/General/Echo|Glide	Disabled	無効
+value	heroes/General/Echo|Sticky Bombs	Disabled	無効
+value	heroes/General/Echo|Ultimate Ability Duplicate	Disabled	無効
+value	heroes/General/Emre|Cyber Frag	Disabled	無効
+value	heroes/General/Emre|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Emre|No Scope	Enabled	有効
+value	heroes/General/Emre|No Unscoped Fire	Enabled	有効
+value	heroes/General/Emre|Siphon Blaster	Disabled	無効
+value	heroes/General/Emre|Ultimate Ability Override Protocol	Disabled	無効
+value	heroes/General/Freja|Quick Dash	Disabled	無効
+value	heroes/General/Freja|Take Aim	Disabled	無効
+value	heroes/General/Freja|Ultimate Ability Bola Shot	Disabled	無効
+value	heroes/General/Freja|Updraft	Disabled	無効
+value	heroes/General/Genji|Deflect	Disabled	無効
+value	heroes/General/Genji|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Genji|Secondary Fire	Disabled	無効
+value	heroes/General/Genji|Swift Strike	Disabled	無効
+value	heroes/General/Genji|Ultimate Ability Dragonblade	Disabled	無効
+value	heroes/General/Hanzo|Lunge	Disabled	無効
+value	heroes/General/Hanzo|Sonic Arrow	Disabled	無効
+value	heroes/General/Hanzo|Storm Arrows	Disabled	無効
+value	heroes/General/Hanzo|Ultimate Ability Dragonstrike	Disabled	無効
+value	heroes/General/Hazard|Jagged Wall	Disabled	無効
+value	heroes/General/Hazard|Spike Guard	Disabled	無効
+value	heroes/General/Hazard|Ultimate Ability Downpour	Disabled	無効
+value	heroes/General/Hazard|Violent Leap	Disabled	無効
+value	heroes/General/Illari|Healing Pylon	Disabled	無効
+value	heroes/General/Illari|Outburst	Disabled	無効
+value	heroes/General/Illari|Secondary Fire	Disabled	無効
+value	heroes/General/Illari|Ultimate Ability Captive Sun	Disabled	無効
+value	heroes/General/Jetpack Cat|Frenetic Flight	Disabled	無効
+value	heroes/General/Jetpack Cat|Lifeline	Disabled	無効
+value	heroes/General/Jetpack Cat|Purr	Disabled	無効
+value	heroes/General/Jetpack Cat|Ultimate Ability Catnapper	Disabled	無効
+value	heroes/General/Junker Queen|Carnage	Disabled	無効
+value	heroes/General/Junker Queen|Commanding Shout	Disabled	無効
+value	heroes/General/Junker Queen|Jagged Blade Gracie	Disabled	無効
+value	heroes/General/Junker Queen|Ultimate Ability Rampage	Disabled	無効
+value	heroes/General/Junkrat|Concussion Mine	Disabled	無効
+value	heroes/General/Junkrat|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Junkrat|Steel Trap	Disabled	無効
+value	heroes/General/Junkrat|Ultimate Ability RIP-Tire	Disabled	無効
+value	heroes/General/Juno|Glide Boost	Disabled	無効
+value	heroes/General/Juno|Hyper Ring	Disabled	無効
+value	heroes/General/Juno|Martian Overboots	Disabled	無効
+value	heroes/General/Juno|Pulsar Torpedoes	Disabled	無効
+value	heroes/General/Juno|Ultimate Ability Orbital Ray	Disabled	無効
+value	heroes/General/Kiriko|Protection Suzu	Disabled	無効
+value	heroes/General/Kiriko|Secondary Fire	Disabled	無効
+value	heroes/General/Kiriko|Swift Step	Disabled	無効
+value	heroes/General/Kiriko|Ultimate Ability Kitsune Rush	Disabled	無効
+value	heroes/General/Lifeweaver|Life Grip	Disabled	無効
+value	heroes/General/Lifeweaver|Petal Platform	Disabled	無効
+value	heroes/General/Lifeweaver|Rejuvenating Dash	Disabled	無効
+value	heroes/General/Lifeweaver|Ultimate Ability Tree of Life	Disabled	無効
+value	heroes/General/Lifeweaver|Weapons Enabled	Healing Blossom Only	ヒーリング・ブロッサムのみ
+value	heroes/General/Lúcio|Amp It Up	Disabled	無効
+value	heroes/General/Lúcio|Crossfade	Disabled	無効
+value	heroes/General/Lúcio|Soundwave	Disabled	無効
+value	heroes/General/Lúcio|Ultimate Ability Sound Barrier	Disabled	無効
+value	heroes/General/Mauga|Cardiac Overdrive	Disabled	無効
+value	heroes/General/Mauga|Incendiary Chaingun	Disabled	無効
+value	heroes/General/Mauga|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Mauga|Overrun	Disabled	無効
+value	heroes/General/Mauga|Ultimate Ability Cage Fight	Disabled	無効
+value	heroes/General/Mauga|Volatile Chaingun	Disabled	無効
+value	heroes/General/Mei|Cryo-Freeze	Disabled	無効
+value	heroes/General/Mei|Freeze Stacking	Enabled	有効
+value	heroes/General/Mei|Ice Wall	Disabled	無効
+value	heroes/General/Mei|Secondary Fire	Disabled	無効
+value	heroes/General/Mei|Ultimate Ability Blizzard	Disabled	無効
+value	heroes/General/Mercy|Angelic Descent	Disabled	無効
+value	heroes/General/Mercy|Flash Heal	Disabled	無効
+value	heroes/General/Mercy|Guardian Angel	Disabled	無効
+value	heroes/General/Mercy|Resurrect	Disabled	無効
+value	heroes/General/Mercy|Secondary Fire	Disabled	無効
+value	heroes/General/Mercy|Sympathetic Recovery	Disabled	無効
+value	heroes/General/Mercy|Ultimate Ability Valkyrie	Disabled	無効
+value	heroes/General/Mercy|Weapons Enabled	Caduceus Blaster Only	カデュケウス・ブラスターのみ
+value	heroes/General/Mizuki|Binding Chain	Disabled	無効
+value	heroes/General/Mizuki|Healing Kasa	Disabled	無効
+value	heroes/General/Mizuki|Katashiro Return	Disabled	無効
+value	heroes/General/Mizuki|Ultimate Ability Kekkai Sanctuary	Disabled	無効
+value	heroes/General/Moira|Biotic Orb	Disabled	無効
+value	heroes/General/Moira|Fade	Disabled	無効
+value	heroes/General/Moira|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Moira|Secondary Fire	Disabled	無効
+value	heroes/General/Moira|Ultimate Ability Coalescence	Disabled	無効
+value	heroes/General/Orisa|Energy Javelin	Disabled	無効
+value	heroes/General/Orisa|Fortify	Disabled	無効
+value	heroes/General/Orisa|Javelin Spin	Disabled	無効
+value	heroes/General/Orisa|Ultimate Ability Terra Surge	Disabled	無効
+value	heroes/General/Pharah|Concussive Blast	Disabled	無効
+value	heroes/General/Pharah|Hover Jets	Disabled	無効
+value	heroes/General/Pharah|Jet Dash	Disabled	無効
+value	heroes/General/Pharah|Jump Jet	Disabled	無効
+value	heroes/General/Pharah|Ultimate Ability Barrage	Disabled	無効
+value	heroes/General/Ramattra|Block Nemesis Form	Disabled	無効
+value	heroes/General/Ramattra|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Ramattra|Nemesis Form	Disabled	無効
+value	heroes/General/Ramattra|Ravenous Vortex	Disabled	無効
+value	heroes/General/Ramattra|Ultimate Ability Annihilation	Disabled	無効
+value	heroes/General/Ramattra|Void Barrier Omnic Form	Disabled	無効
+value	heroes/General/Reaper|Shadow Step	Disabled	無効
+value	heroes/General/Reaper|Ultimate Ability Death Blossom	Disabled	無効
+value	heroes/General/Reaper|Wraith Form	Disabled	無効
+value	heroes/General/Reinhardt|Barrier Field	Disabled	無効
+value	heroes/General/Reinhardt|Charge	Disabled	無効
+value	heroes/General/Reinhardt|Fire Strike	Disabled	無効
+value	heroes/General/Reinhardt|Ultimate Ability Earthshatter	Disabled	無効
+value	heroes/General/Roadhog|Chain Hook	Disabled	無効
+value	heroes/General/Roadhog|Take a Breather	Disabled	無効
+value	heroes/General/Roadhog|Trash Compactor	Disabled	無効
+value	heroes/General/Roadhog|Ultimate Ability Whole Hog	Disabled	無効
+value	heroes/General/Shion|Evade	Disabled	無効
+value	heroes/General/Shion|Execution	Disabled	無効
+value	heroes/General/Shion|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Shion|Joyride	Disabled	無効
+value	heroes/General/Shion|Joyride Infinite Duration	Enabled	有効
+value	heroes/General/Shion|Ultimate Ability Satsuriku Spree	Disabled	無効
+value	heroes/General/Sierra|Anchor Drone	Disabled	無効
+value	heroes/General/Sierra|Tracking Shot	Disabled	無効
+value	heroes/General/Sierra|Tremor Charge	Disabled	無効
+value	heroes/General/Sierra|Ultimate Ability Trailblazer	Disabled	無効
+value	heroes/General/Sigma|Accretion	Disabled	無効
+value	heroes/General/Sigma|Experimental Barrier	Disabled	無効
+value	heroes/General/Sigma|Kinetic Grasp	Disabled	無効
+value	heroes/General/Sigma|Ultimate Ability Gravitic Flux	Disabled	無効
+value	heroes/General/Sojourn|Charged Shot	Disabled	無効
+value	heroes/General/Sojourn|Disruptor Shot	Disabled	無効
+value	heroes/General/Sojourn|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Sojourn|Power Slide	Disabled	無効
+value	heroes/General/Sojourn|Secondary Fire	Disabled	無効
+value	heroes/General/Sojourn|Ultimate Ability Overclock	Disabled	無効
+value	heroes/General/Soldier: 76|Biotic Field	Disabled	無効
+value	heroes/General/Soldier: 76|Helix Rockets	Disabled	無効
+value	heroes/General/Soldier: 76|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Soldier: 76|Sprint	Disabled	無効
+value	heroes/General/Soldier: 76|Ultimate Ability Tactical Visor	Disabled	無効
+value	heroes/General/Sombra|Cyberspace	Disabled	無効
+value	heroes/General/Sombra|Hotfix	Disabled	無効
+value	heroes/General/Sombra|Translocator	Disabled	無効
+value	heroes/General/Sombra|Ultimate Ability EMP	Disabled	無効
+value	heroes/General/Symmetra|Secondary Fire	Disabled	無効
+value	heroes/General/Symmetra|Sentry Turret	Disabled	無効
+value	heroes/General/Symmetra|Teleporter	Disabled	無効
+value	heroes/General/Symmetra|Ultimate Ability Photon Barrier	Disabled	無効
+value	heroes/General/Torbjörn|Deploy Turret	Disabled	無効
+value	heroes/General/Torbjörn|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Torbjörn|Overload	Disabled	無効
+value	heroes/General/Torbjörn|Secondary Fire	Disabled	無効
+value	heroes/General/Torbjörn|Ultimate Ability Molten Core	Disabled	無効
+value	heroes/General/Torbjörn|Weapons Enabled	Forge Hammer Only	フォージ・ハンマーのみ
+value	heroes/General/Tracer|Blink	Disabled	無効
+value	heroes/General/Tracer|Recall	Disabled	無効
+value	heroes/General/Tracer|Ultimate Ability Pulse Bomb	Disabled	無効
+value	heroes/General/Vendetta|Projected Edge	Disabled	無効
+value	heroes/General/Vendetta|Soaring Slice	Disabled	無効
+value	heroes/General/Vendetta|Ultimate Ability Sundering Blade	Disabled	無効
+value	heroes/General/Vendetta|Warding Stance	Disabled	無効
+value	heroes/General/Vendetta|Whirlwind Dash	Disabled	無効
+value	heroes/General/Venture|Burrow	Disabled	無効
+value	heroes/General/Venture|Drill Dash	Disabled	無効
+value	heroes/General/Venture|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Venture|Ultimate Ability Tectonic Shock	Disabled	無効
+value	heroes/General/Widowmaker|Grappling Hook	Disabled	無効
+value	heroes/General/Widowmaker|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Widowmaker|No Automatic Fire	Enabled	有効
+value	heroes/General/Widowmaker|No Scope	Enabled	有効
+value	heroes/General/Widowmaker|Ultimate Ability Infra-Sight	Disabled	無効
+value	heroes/General/Widowmaker|Venom Mine	Disabled	無効
+value	heroes/General/Winston|Barrier Projector	Disabled	無効
+value	heroes/General/Winston|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Winston|Jump Pack	Disabled	無効
+value	heroes/General/Winston|Secondary Fire	Disabled	無効
+value	heroes/General/Winston|Ultimate Ability Primal Rage	Disabled	無効
+value	heroes/General/Wrecking Ball|Adaptive Shield	Disabled	無効
+value	heroes/General/Wrecking Ball|Grappling Claw	Disabled	無効
+value	heroes/General/Wrecking Ball|Infinite Ultimate Duration	Enabled	有効
+value	heroes/General/Wrecking Ball|Piledriver	Disabled	無効
+value	heroes/General/Wrecking Ball|Roll	Disabled	無効
+value	heroes/General/Wrecking Ball|Roll Always Active	Enabled	有効
+value	heroes/General/Wrecking Ball|Ultimate Ability Minefield	Disabled	無効
+value	heroes/General/Wuyang|Guardian Wave	Disabled	無効
+value	heroes/General/Wuyang|Restorative Stream	Disabled	無効
+value	heroes/General/Wuyang|Rushing Torrent	Disabled	無効
+value	heroes/General/Wuyang|Ultimate Ability Tidal Blast	Disabled	無効
+value	heroes/General/Zarya|Particle Barrier	Disabled	無効
+value	heroes/General/Zarya|Projected Barrier	Disabled	無効
+value	heroes/General/Zarya|Secondary Fire	Disabled	無効
+value	heroes/General/Zarya|Ultimate Ability Graviton Surge	Disabled	無効
+value	heroes/General/Zenyatta|Orb of Discord	Disabled	無効
+value	heroes/General/Zenyatta|Orb of Harmony	Disabled	無効
+value	heroes/General/Zenyatta|Secondary Fire	Disabled	無効
+value	heroes/General/Zenyatta|Ultimate Ability Transcendence	Disabled	無効
+value	lobby|Allow Players Who Are In Queue	Yes	はい
+value	lobby|Map Rotation	Paused	停止
+value	lobby|Match Voice Chat	Enabled	有効
+value	lobby|Pause Game On Player Disconnect	Yes	はい
+value	lobby|Return To Lobby	Never	いいえ
+value	lobby|Swap Teams After Match	No	いいえ
+value	lobby|Team Balancing	After A Game	マッチ後
+value	modes/Assault|Competitive Rules	Enabled	有効
+value	modes/Assault|Enable Perks	Off	OFF
+value	modes/Capture the Flag|Blitz Flag Locations	Yes	はい
+value	modes/Capture the Flag|Damage Interrupts Flag Interaction	Enabled	有効
+value	modes/Capture the Flag|Flag Carrier Abilities	None	使用不可
+value	modes/Capture the Flag|Team Needs Flag At Base To Score	Yes	はい
+value	modes/Elimination|Capture Objective Tiebreaker	Disabled	無効
+value	modes/Elimination|Hero Selection	Limited	制限
+value	modes/Elimination|Limited Choice Pool	Team Size	チームサイズ
+value	modes/Elimination|Restrict Previously Used Heroes	After Round Won	ラウンド勝利後
+value	modes/Elimination|Reveal Heroes	Enabled	有効
 value	modes/Escort|Competitive Rules	On	ON
+value	modes/Flashpoint|Control Point A	Disabled	無効
+value	modes/Flashpoint|Control Point B	Disabled	無効
+value	modes/Flashpoint|Control Point C	Disabled	無効
+value	modes/Flashpoint|Control Point D	Disabled	無効
+value	modes/Flashpoint|First Active Control Point	Random	ランダム
+value	modes/Practice Range|Spawn Training Bots	Disabled	無効
+value	modes/Practice Range|Training Partner	Disabled	無効
+value	modes/Skirmish|Allow Hero Switching	Disabled	無効
+value	modes/Skirmish|Enemy Health Bars	Disabled	無効
+value	modes/Skirmish|Game Mode Start	Immediately	即座
+value	modes/Skirmish|Hero Limit	2 Per Game	2ゲーム
+value	modes/Skirmish|Kill Cam	Disabled	無効
+value	modes/Skirmish|Kill Feed	Disabled	無効
+value	modes/Skirmish|Limit Roles	2 Of Each Role Per Team	両チーム各ロール2名ずつ
+value	modes/Skirmish|Respawn As Random Hero	Enabled	有効
+value	modes/Skirmish|Skins	Disabled	無効
+value	modes/Skirmish|Spawn Health Packs	Disabled	無効
+value	modes/Skirmish|Tank Role Passive Health Bonus	Always Enabled	常に有効
+value	modes/Skirmish|Team Overlay	Enabled	有効
+value	modes/Team Deathmatch|Enable Perks	On	ON
+value	modes/Team Deathmatch|Imbalanced Team Score To Win	On	ON
+value	modes/Team Deathmatch|Mercy Resurrect Counteracts Kills	Off	OFF
+value	modes/Team Deathmatch|Self Initiated Respawn	Off	OFF
 dec	modes/Capture the Flag	Flag Dropped Lock Time
 dec	modes/Capture the Flag	Flag Pickup Time
 dec	modes/Capture the Flag	Flag Return Time

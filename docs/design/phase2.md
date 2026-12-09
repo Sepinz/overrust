@@ -255,14 +255,16 @@ spilled frames (the format is proposed before it is built).
    ([qualification](../qualification/phase2-C-modify.md)). Those copies
    are the evidence for the settings names.
 
-   _Settings (2026-12-08, in progress):_ a settings table per language
-   (`catalog/locales/settings/`, from the `settings_align` example), and
-   the settings block translated whole when written (E0520 for a name the
-   table lacks) and when read (W0708 when it cannot). The game sorts a
-   copied block's entries by their translated names, and most entries
-   share a value, so one copy proves only 104 of the 474 entries; five
+   _Settings (2026-12-08; tables rebuilt 2026-12-09):_ a settings table
+   per language (`catalog/locales/settings/`, from the `settings_align`
+   example), and the settings block translated whole when written (E0520
+   for a name the table lacks) and when read (W0708 when it cannot). The
+   game sorts a copied block's entries by their translated names, and
+   most entries share a value, so one copy proved only 104 entries; five
    presets in which each entry of a block is present in a different set
-   (`bench/settings_presets.py`) prove the rest, and wait for a sitting
+   (`bench/settings_presets.py`), copied in all 14 languages, prove 467
+   to 469 of the 472 settings the copies show. Hero and map list names
+   (two so far) still need presets of their own
    ([qualification](../qualification/phase2-C-settings.md)).
 
    _Preset variant (2026-12-07):_ a client in another text language
