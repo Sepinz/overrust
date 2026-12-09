@@ -536,6 +536,10 @@ where
         if !r.is_finite() || r.abs() > f64::from(f32::MAX) {
             self.rely(f::OVERFLOW.dep());
         }
+        // Flushed to 0 by `f32_num`; seen for one result only (N5).
+        if r != 0.0 && r.abs() < f64::from(f32::MIN_POSITIVE) {
+            self.rely(f::SUBNORMAL.dep());
+        }
         r
     }
 

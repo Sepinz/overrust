@@ -123,7 +123,7 @@ rule "OverRust numerics verification" {
 
     stage = 6;
     // N6 (num.eq-tolerance): check A16 saw `1 + 0.00001 == 1`. The
-    // simulator's band (1/65536 of the larger, at least 1) applies to `!=`
+    // simulator's band (1/65536, absolute) applies to `!=`
     // too, and to vectors component by component.
     let ne = one != one + 0.00001 * one;
     let ve = vector(one, 0, 0) == vector(one + 0.00001 * one, 0, 0);

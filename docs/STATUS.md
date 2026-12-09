@@ -556,7 +556,9 @@ Sitting of 2026-12-01 (Overwatch 2.25.1.0.155284):
 * The game's `==` has a tolerance: `1 + 0.00001 == 1` is True (A16). The
   optimiser folds a comparison of two different constants only when they
   are at least 1 (or 1 %) apart; the size of the tolerance is X9 in
-  `audit.ow`. The simulator still compares exactly.
+  `audit.ow`: the 2026-12-09 sitting bounds it to [1.0e-5, 1e-4),
+  absolute. The simulator holds numbers within 1/65536 equal, and `<`,
+  `<=`, `>` and `>=` take numbers within it as equal (N8).
 * Every power of a negative base is 0 (A17, even `(-2) ** 2`), `Skip`
   counts disabled actions (P1), a `For` with step 0 loops forever (F1),
   and an array keeps 1,000 elements (L4). The simulator now does all
@@ -638,9 +640,9 @@ on either.
   write it (recompiled), not the pasted text as it is: a trailing `End`
   the paste has is not counted, for example.
 * The simulator is a model, not the game. Choices it makes where the game
-  is unmeasured: `==` holds two numbers within 1/65536 (relative, at
-  least 1) equal, the smallest band that agrees with A16 (its true size is
-  X9), and `<` compares exactly; a wait lasts at least one tick; `For` re-evaluates its
+  is unmeasured: `==` holds two numbers within 1/65536 (absolute) equal,
+  inside the bounds A16 and X9 set ([1.0e-5, 1e-4)), and the ordered
+  comparisons take numbers within it as equal (N8); a wait lasts at least one tick; `For` re-evaluates its
   stop and step every iteration; appending to a variable holding 0 gives
   a one-element array; `And`/`Or` evaluate both operands. A rule's
   conditions stop at the first false one (S12, measured); their work is

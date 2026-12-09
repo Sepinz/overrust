@@ -16,4 +16,4 @@
 PASS | Q1  first tick: both global rules run before the player rule | order 1   players 1   first = [1, 2, 100]
 FAIL | Q2  a later tick: global, player, global rules run as listed | later = [1, 2, 100] ([1, 100, 2])
 # as shown: FAIL | Q3  Restart When True restarts a player-event rule | starts 1 (2 per player)   finishes 1 (1 per player)   players 1
-PASS | Q3  Restart When True does not restart a player-event rule | starts 1 (1 per player)   finishes 1 (1 per player)   players 1 [judged]
+PASS | Q3  Restart When True does not restart a player-event rule | starts 1 (1 per player)   finishes 1 (1 per player)   players 1 [judged; 1 player in game, 4 in the simulator, so its detail is not compared]

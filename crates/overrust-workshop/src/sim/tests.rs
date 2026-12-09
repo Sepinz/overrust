@@ -502,7 +502,9 @@ fn the_numerics_sitting_is_followed() {
     ));
     assert_eq!(global(&o, "a"), "{0, 5, 2}");
     assert_eq!(global(&o, "b"), "0");
-    assert_eq!(relied(&o), Vec::<String>::new());
+    // One subnormal result was seen; the flush of every other is derived
+    // from it, so it stays reported.
+    assert_eq!(relied(&o), ["num.subnormal"]);
 }
 
 #[test]
@@ -538,15 +540,32 @@ fn ordered_comparisons_take_the_equality_band() {
     let o = run(&prog(
         r#"rule("r") { event { Ongoing - Global; } actions {
             Global.c = 0.00001;
-            Global.a = Array(1 < 1 + Global.c, 1 >= 1 + Global.c, 1 + Global.c <= 1, 1 + Global.c > 1, 1 < 2);
+            Global.a = Array(1 < 1 + Global.c, 1 >= 1 + Global.c, 1000 < 1000 + 100 * Global.c * 10, 1 < 2);
+            Global.b = Array(1 + Global.c <= 1, 1 + Global.c > 1);
         } }"#,
     ));
     // numerics.ow N8, 2026-12-09: `1 < 1.00001` False, `1 >= 1.00001`
-    // True. Within the band the numbers are equal, so the band's size,
-    // unmeasured, is what the verdicts rest on.
-    assert_eq!(global(&o, "a"), "{False, True, True, False, True}");
+    // True (measured). Check X9: `1000 < 1000.01` True, as the band is
+    // absolute. Within the band the numbers are equal, so the band's size
+    // is what the verdicts rest on.
+    assert_eq!(global(&o, "a"), "{False, True, True, True}");
+    // `<=` and `>` are derived from the two measured, not seen.
+    assert_eq!(global(&o, "b"), "{True, False}");
     assert_eq!(relied(&o), ["num.eq-tolerance"]);
-    assert_eq!(o.reliance.items[0].count, 4);
+}
+
+#[test]
+fn the_equality_band_is_absolute() {
+    // Check X9, 2026-12-09: `1000 + 0.01 == 1000` False (a band relative
+    // to the larger number would hold it), `1 + 0.0001 == 1` False;
+    // check A16: `1 + 0.00001 == 1` True.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.c = 0.00001;
+            Global.a = Array(1000 == 1000 + 1000 * Global.c, 1 == 1 + 10 * Global.c, 1 == 1 + Global.c, 1000 != 1000 + 1000 * Global.c);
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{False, False, True, True}");
 }
 
 #[test]
@@ -778,11 +797,14 @@ fn restart_when_true_does_not_restart_a_waiting_event_rule() {
     ));
     assert_eq!(global(&o, "b"), "1");
     assert_eq!(global(&o, "c"), "1");
-    assert!(
-        relies_on(&o, "sched.restart-event-rule"),
-        "{:?}",
-        relied(&o)
-    );
+    // Recorded once, for the one rise at 0.5 s, not every tick of the wait.
+    let item = o
+        .reliance
+        .items
+        .iter()
+        .find(|i| i.id() == "sched.restart-event-rule")
+        .unwrap_or_else(|| panic!("{:?}", relied(&o)));
+    assert_eq!(item.count, 1);
 }
 
 #[test]

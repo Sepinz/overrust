@@ -14,8 +14,10 @@ pub type Contradiction = (&'static str, &'static str);
 /// `rows` (`(status, label, detail)`). A row listed in `contradictions`
 /// must be recorded as FAIL, and the simulator must still show it as PASS
 /// with exactly the pinned detail, so a change on either side fails here
-/// loudly. Every other row must have the simulator's status. Every listed
-/// contradiction must be recorded.
+/// loudly. Every other row must have the simulator's status. A row whose
+/// detail ends in `[judged]` (the game's values judged against a corrected
+/// prediction, until the paste is run again) must also have the
+/// simulator's detail exactly. Every listed contradiction must be recorded.
 pub fn check(file: &str, rows: &[(String, String, String)], contradictions: &[Contradiction]) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify");
     let text = std::fs::read_to_string(root.join(file)).unwrap();
@@ -25,7 +27,7 @@ pub fn check(file: &str, rows: &[(String, String, String)], contradictions: &[Co
             continue;
         }
         let parts: Vec<&str> = line.splitn(3, '|').map(str::trim).collect();
-        let [status, label, _] = parts[..] else {
+        let [status, label, recorded] = parts[..] else {
             panic!("malformed line in {file}: {line}");
         };
         let sim = rows.iter().find(|r| r.1 == label);
@@ -45,7 +47,16 @@ pub fn check(file: &str, rows: &[(String, String, String)], contradictions: &[Co
                 );
                 seen.push(id);
             }
-            None => assert_eq!(sim.map(|r| r.0.as_str()), Some(status), "{file}: {label}"),
+            None => {
+                assert_eq!(sim.map(|r| r.0.as_str()), Some(status), "{file}: {label}");
+                if let (Some(values), Some(sim)) = (recorded.strip_suffix("[judged]"), sim) {
+                    assert_eq!(
+                        sim.2.as_str(),
+                        values.trim_end(),
+                        "{file}: {label}: the game's values, judged, must be what the simulator shows"
+                    );
+                }
+            }
         }
     }
     for (id, _) in contradictions {

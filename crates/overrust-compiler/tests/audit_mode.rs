@@ -10,6 +10,8 @@ use overrust_workshop::parse_workshop;
 use overrust_workshop::sim::{Config, Value, simulate};
 use std::path::{Path, PathBuf};
 
+mod observed;
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../verify")
 }
@@ -60,19 +62,7 @@ fn every_row_passes_in_the_simulator() {
 
 #[test]
 fn the_game_agrees_once_observed() {
-    let observed = std::fs::read_to_string(root().join("audit-observed.txt")).unwrap();
-    let rows = rows();
-    for line in observed.lines().map(str::trim) {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let parts: Vec<&str> = line.splitn(3, '|').map(str::trim).collect();
-        let [status, label, _] = parts[..] else {
-            panic!("malformed line in audit-observed.txt: {line}");
-        };
-        let sim = rows.iter().find(|r| r.1 == label);
-        assert_eq!(sim.map(|r| r.0.as_str()), Some(status), "{label}");
-    }
+    observed::check("audit-observed.txt", &rows(), &[]);
 }
 
 #[test]

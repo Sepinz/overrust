@@ -98,10 +98,10 @@ macro_rules! registry {
 
 registry! {
     EQ_TOLERANCE = "num.eq-tolerance", Unknown,
-        "check A16: `1 + 0.00001 == 1` holds in game; the band's size and form are pending (X9)",
-        "`==` compared two numbers less than 0.1% apart, judged equal within 1/65536 of the larger (at least 1): the smallest band that holds check A16";
-    ORDER_TOLERANCE = "num.order-tolerance", Measured,
-        "numerics.ow N8 (2026-12-09): `1 < 1.00001` False and `1 >= 1.00001` True; check X9: `1 < 1 + 0.0001` True",
+        "check A16 and numerics.ow N6, N8: `1 + 0.00001` is equal to 1; check X9 (2026-12-09): `1 + 0.0001`, `1 + 0.001` and `1000 + 0.01` are not. An absolute band in [1.0014e-5, 1e-4) fits all of them, a band relative to the larger number does not (it holds 1000 + 0.01 equal); its exact size and its form at large magnitudes are not measured",
+        "`==` compared two numbers less than 0.1% apart, judged equal within 1/65536 (absolute)";
+    ORDER_TOLERANCE = "num.order-tolerance", Derived,
+        "numerics.ow N8 (2026-12-09): `1 < 1.00001` False and `1 >= 1.00001` True; check X9: `1 < 1 + 0.0001` True. `<=` and `>` are taken the same way, not checked",
         "`<`, `<=`, `>` or `>=` took two numbers within the `==` band as equal (the band's size: `num.eq-tolerance`)";
     MOD_NEGATIVE_DIVISOR = "num.modulo-negative-divisor", Unknown,
         "check I1 measured `-7 % 3` (-1, truncated); a negative divisor is not checked",
@@ -112,8 +112,8 @@ registry! {
     OVERFLOW = "num.overflow", Contradicted,
         "numerics.ow N4 (2026-12-09): `3e38 * 10` showed 100000000, not 0; what the value is (a number shown capped, or one held) is not measured: the next sitting's probe asks",
         "a result beyond the 32-bit range (about 3.4e38) became 0";
-    SUBNORMAL = "num.subnormal", Measured,
-        "numerics.ow N5 (2026-12-09): `1e-20 * 1e-20`, scaled back by 1e40, showed 0",
+    SUBNORMAL = "num.subnormal", Derived,
+        "numerics.ow N5 (2026-12-09): `1e-20 * 1e-20` (1e-40), scaled back by 1e40, showed 0; other results between the least subnormal (1.4e-45) and the least normal number are flushed the same way, not checked",
         "a number smaller than the least normal 32-bit number (about 1.2e-38) was flushed to 0";
     TRIG_DOMAIN = "num.trig-domain", Contradicted,
         "numerics.ow N3 (2026-12-09): `asin(2)` showed 90.00 and `acos(-2)` 180.00, so the argument is clamped, but neither equals 90 or 180 (`==` False, and shown with decimals): the game's result is near, not exact, by an amount not measured",

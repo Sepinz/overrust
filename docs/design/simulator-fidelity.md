@@ -134,9 +134,10 @@ pre-package outcome, byte for byte.
 ### S2. Numerics and pure values
 
 * **`==` tolerance.** Model the game's tolerance once X9 measures it.
-  Until then (done 2026-12-03), `==` holds numbers within 1/65536 of the
-  larger (at least 1) equal, the smallest power-of-two band that agrees
-  with A16, everywhere the game compares by `==` (Compare, vectors,
+  Until then (done 2026-12-03), `==` holds numbers within 1/65536 equal.
+  The band was relative to the larger number (at least 1) until X9
+  (2026-12-09) showed `1000 + 0.01` unequal; it is now absolute, which
+  fits A16, N6, N8 and X9. It applies everywhere the game compares by `==` (Compare, vectors,
   `Array Contains`, `Index Of Array Value`, `Remove From Array`).
   Comparisons of numbers less than 0.1% apart are recorded as
   `num.eq-tolerance` (unknown), and `<`, `<=`, `>`, `>=` in that band as

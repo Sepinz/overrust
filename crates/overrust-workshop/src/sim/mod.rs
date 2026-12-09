@@ -1836,9 +1836,17 @@ where
                 }
                 // An event rule is not restarted: its wait runs out as with
                 // Ignore Condition (schedule.ow Q3, 2026-12-09, a Player
-                // Joined Match rule; `sched.restart-event-rule`).
+                // Joined Match rule; `sched.restart-event-rule`). A rise of
+                // the conditions, where an ongoing rule would restart, is
+                // where that choice is made: recorded once per rise, with
+                // when the game may have seen the change.
                 Wait::RestartWhenTrue => {
-                    self.rely(fidelity::RESTART_EVENT_RULE.dep());
+                    let cond = self.conditions(inst.rule, inst.ev);
+                    if cond && !t.prev_cond {
+                        self.sampled_change(inst.rule, true);
+                        self.rely(fidelity::RESTART_EVENT_RULE.dep());
+                    }
+                    t.prev_cond = cond;
                     false
                 }
                 _ => false,
