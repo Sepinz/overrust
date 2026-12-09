@@ -199,15 +199,22 @@ So:
   the copies showed `Enabled`, `Disabled`, `Yes`, `No`, `On` or `Off`,
   other than `Spawn Health Packs`, a list) with the language's
   `On`/`Off` word: the one text every setting its copies showed `On` (or
-  `Off`) has, which there is also the copied word. Before, such a switch
-  was E0520 in every other language, as no copy showed it `On` or `Off`.
-  A switch given as `Enabled` or `Disabled` is still written with the
-  copied word, as in English, where it is refused all the same.
+  `Off`) has, which there is also the copied word. Read back, that word
+  is the copied `Disabled` (or `Enabled`) wherever the copies showed the
+  setting so, which the game takes as the same switch. fr-FR is among
+  the five by inference: its B was refused at the percentage, after the
+  three switch lines (17-19) it had read. Before, such a switch was E0520
+  in every other language, as no copy showed it `On` or `Off`. A switch
+  given as `Enabled` or `Disabled` is still written with the copied
+  word, as in English, where it is refused all the same.
 * **Not proven, so not written**: in the nine languages where the
   `On`/`Off` word differs from the copied word (de-DE, es-ES, es-MX,
   ja-JP, pt-BR, th-TH, tr-TR, zh-CN, zh-TW), a switch given as `On` or
-  `Off` stays E0520, now saying that the switch word is not proven to
-  import there. The word those copies use for `On`/`Off` is known (de-DE
+  `Off` is E0520, saying that the switch word is not proven to import
+  there, and text with it is not read back. That holds for every mode
+  and hero switch, the seven settings below included, whose own copies
+  showed them `On` or `Off`: a copy proves what the game writes, not what
+  it imports. The word those copies use for `On`/`Off` is known (de-DE
   `Ein`/`Aus`, ja-JP `ON`/`OFF`, tr-TR `Açık`/`Kapalı`), but every one of
   them comes from the same seven settings (`No Ammunition Requirement`,
   Escort's `Competitive Rules`, Team Deathmatch's `Enable Perks` and
@@ -234,7 +241,9 @@ So:
   and comes back from it or the copies' form; where a paste of the
   switch word imported, a mode switch given `Off` is written with the
   language's `Off` and reads back as `Off`, and where none has it is
-  refused, saying so, and not read back; its copied `Disabled` still
+  refused, saying so, and not read back, and so is a switch its copies
+  showed `Off`, which goes out and back where the word is proven; its
+  copied `Disabled` still
   goes out and back as it was; a list (`Spawn Health Packs`), a setting
   never shown as a switch and the lobby take no `On`/`Off`; `On`/`Off`
   is the language's only when every copy agrees.
@@ -251,7 +260,10 @@ So:
 * `crates/overrust-compiler/tests/locale_settings.rs`: every built-in
   language has a table; every setting of each table goes out and comes
   back (numbers only where the point is kept; elsewhere they go out and
-  are refused on the way back); a build in de-DE writes
+  are refused on the way back), except, in the nine languages outside
+  `SWITCH_IMPORTED`, the mode switches the copies showed `On` or `Off`,
+  which are refused as not proven to import and only they (the `heroes`
+  block is not in this walk); a build in de-DE writes
   `Max. Anzahl Zuschauer: 3` and reads it back as written with W0708; in
   ja-JP the same build reads back as the English source with no W0708;
   de-DE `1255%` is not read back; English output is byte-identical with
@@ -264,13 +276,17 @@ So:
   `SWITCH_IMPORTED` (it-IT `Off`) and is E0520, saying the switch word is
   not proven to import, in the nine others (de-DE among them); in ko-KR
   it reads back with no W0708 (its `Off` is its copied `Disabled`, and
-  reads back as that).
+  reads back as that); Assault's `Enable Perks: Off` and the heroes'
+  `No Ammunition Requirement: On`, which every language's copies showed
+  so, are E0520 in de-DE and written in it-IT (read back there with no
+  W0708), and de-DE text with `Boni aktivieren: Aus` is not read back
+  (W0708, not proven to import).
 
 ## Evidence
 
 **`p2/locale-general`** (this update): qualification pending. Checked on
 the branch: fmt, clippy `-D warnings`, the release workspace suite (106
-suites, 1211 passed, 0 failed; seven tests more than the base); the
+suites, 1212 passed, 0 failed; eight tests more than the base); the
 14 tables rebuilt from the evidence reproduce byte-for-byte; the
 `verify/` programs with a `settings` block in all 14 languages (below);
 import check A as written above.

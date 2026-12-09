@@ -32,7 +32,8 @@
 //! or `Off` is given the language's word for it (the one text every
 //! setting the copies showed with that word has) only in the languages of
 //! [`SWITCH_IMPORTED`], where a paste with that word imported; elsewhere
-//! it is refused.
+//! it is refused both ways, even where the copies showed that setting
+//! `On` or `Off` (a copy shows what the game writes, not what it imports).
 //!
 //! Numbers: where a language's copies drop the decimal point (`6.8`
 //! copied as `68`), or are not known to keep it, a decimal is not written
@@ -211,6 +212,17 @@ impl SettingsTable {
             .map(|(_, x)| x);
         let first = words.next()?;
         words.all(|w| w == first).then_some(first)
+    }
+
+    /// Whether `en` is `On` or `Off` of a switch in a language where no
+    /// paste with its `On`/`Off` word has imported: then the word is
+    /// neither written nor read back, even for a setting the copies showed
+    /// `On` or `Off` (a copy shows what the game writes, not what it
+    /// imports).
+    fn unproven(&self, path: &str, key: &str, en: &str) -> bool {
+        !self.switch_imported
+            && ["On", "Off"].iter().any(|w| w.eq_ignore_ascii_case(en))
+            && self.is_switch(path, key)
     }
 
     /// `On` or `Off` of a switch the copies did not show with it.
@@ -517,16 +529,25 @@ impl SettingsTable {
             }
         } else {
             let en_key = key_en.as_str();
-            let found = if out {
-                self.value_to(path, en_key, v)
-                    .or_else(|| self.switch_to(path, en_key, v))
+            // The English value: given (out) or as the copies showed it (in).
+            let (raw, en_value) = if out {
+                (self.value_to(path, en_key, v), Some(v.to_string()))
             } else {
-                self.value_from(path, en_key, v)
-                    .or_else(|| self.switch_from(path, en_key, v))
+                let r = self.value_from(path, en_key, v);
+                (r.clone(), r)
+            };
+            let blocked = en_value
+                .as_deref()
+                .is_some_and(|e| self.unproven(path, en_key, e));
+            let found = if blocked {
+                None
+            } else if out {
+                raw.or_else(|| self.switch_to(path, en_key, v))
+            } else {
+                raw.or_else(|| self.switch_from(path, en_key, v))
             };
             found.ok_or_else(|| {
-                let on_off = ["On", "Off"].iter().any(|w| w.eq_ignore_ascii_case(v));
-                if out && on_off && !self.switch_imported && self.is_switch(path, en_key) {
+                if blocked {
                     let lang = self.code.unwrap_or("this language");
                     format!(
                         "settings: `{k}: {v}` ({path}): the switch word is not proven to import in \
@@ -789,6 +810,17 @@ name\t-\tWorkshop Expanse\tAtelier: plaine\n";
         let e = unproven().to_language(en).expect_err("unproven");
         assert!(e[0].contains("not proven to import"), "{e:?}");
         assert!(unproven().to_english(lo).is_err());
+        // So is a switch its copies showed `Off`: a copy proves what the
+        // game writes, not what it imports. Where the word is proven, the
+        // copied word goes out and comes back.
+        let pen = en.replace("Kill Cam: Off", "Enable Perks: Off");
+        let plo = lo.replace("Killcam: Aus", "Perks: Aus");
+        let e = unproven().to_language(&pen).expect_err("unproven");
+        assert!(e[0].contains("not proven to import"), "{e:?}");
+        let e = unproven().to_english(&plo).expect_err("unproven");
+        assert!(e[0].contains("not proven to import"), "{e:?}");
+        assert_eq!(t.to_language(&pen).as_deref(), Ok(plo.as_str()));
+        assert_eq!(t.to_english(&plo).as_deref(), Ok(pen.as_str()));
         // The copied word still goes out and comes back as it was.
         let copied = en.replace("Kill Cam: Off", "Kill Cam: Disabled");
         let back = t.to_language(&copied).expect("writes");
