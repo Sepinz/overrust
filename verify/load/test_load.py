@@ -313,6 +313,13 @@ class DecodeParsing(unittest.TestCase):
         self.assertTrue(any("Inspector arrays ignored (bf)" in w for w in s.warnings))
         self.assertFalse(any("typo" in w for w in s.warnings), s.warnings)
 
+    def test_capital_n_as_the_hud_shows_it(self):
+        # The HUD draws every letter upper-case (load sitting 2, 2026-12-09).
+        s = decode.parse("P:action N=1000 | 20.1 22.5 19.9 20 | 20.0 22.1 22.6 21 | d 2.3\n")
+        self.assertEqual(s.lines["P:action"].n, 1000)
+        s = decode.parse("P:raycast  N = 160 | 1 2 3 4 | 1 2 3 4 | d 0\n")
+        self.assertEqual(s.lines["P:raycast"].n, 160)
+
     def test_number_forms(self):
         s = decode.parse("S12 | .5 \u22121 -0.5 +2 | 1 2 3 4 | d \u22120.1\n")
         self.assertEqual(s.lines["S12"].values[:4], [0.5, -1.0, -0.5, 2.0])
