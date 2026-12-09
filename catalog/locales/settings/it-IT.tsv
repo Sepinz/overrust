@@ -1,4 +1,4 @@
-# it-IT settings, aligned from en-US-preset.txt it-IT.txt en-US-1.txt it-IT-1.txt en-US-2.txt it-IT-2.txt en-US-3.txt it-IT-3.txt en-US-4.txt it-IT-4.txt en-US-5.txt it-IT-5.txt
+# it-IT settings, aligned from en-US-preset.txt it-IT.txt en-US-1.txt it-IT-1.txt en-US-2.txt it-IT-2.txt en-US-3.txt it-IT-3.txt en-US-4.txt it-IT-4.txt en-US-5.txt it-IT-5.txt en-US-g1.txt it-IT-g1.txt en-US-g2.txt it-IT-g2.txt en-US-g3.txt it-IT-g3.txt en-US-g4.txt it-IT-g4.txt en-US-m1.txt it-IT-m1.txt en-US-m2.txt it-IT-m2.txt en-US-m3.txt it-IT-m3.txt en-US-m4.txt it-IT-m4.txt en-US-m5.txt it-IT-m5.txt
 word	-	disabled	disattivato
 word	-	decimal_point	no
 word	-	percent	n%
@@ -66,14 +66,25 @@ head	modes/Assault	Conquista
 head	modes/Bounty Hunter	Cacciatore di Taglie
 head	modes/Capture the Flag	Cattura la bandiera
 head	modes/Clash	Scontro
+head	modes/Clash 6v6	Scontro 6v6
 head	modes/Control	Controllo
+head	modes/Control 6v6	Controllo 6v6
+head	modes/Deathmatch	Deathmatch
 head	modes/Elimination	Eliminazione
 head	modes/Escort	Trasporto
+head	modes/Escort 6v6	Trasporto 6v6
 head	modes/Flashpoint	Punto Critico
+head	modes/Flashpoint 6v6	Punto Critico 6v6
+head	modes/General	Generale
+head	modes/Hybrid	Ibrida
+head	modes/Hybrid 6v6	Ibrida 6v6
+head	modes/Mischief & Magic	Marachelle e Magie
 head	modes/Practice Range	Zona d'addestramento
 head	modes/Push	Scorta
+head	modes/Push 6v6	Scorta 6v6
 head	modes/Skirmish	Schermaglia
 head	modes/Skirmish/enabled maps	mappe abilitate
+head	modes/Stadium Practice Range	Stadium Zona d'addestramento
 head	modes/Team Deathmatch	Deathmatch a squadre
 key	heroes/General	Ability Cooldown Time	Tempo di recupero delle abilità
 key	heroes/General	Ammunition Clip Size Scalar	Dimensioni caricatore
@@ -515,6 +526,20 @@ key	modes/Flashpoint	Control Point C	Punto di controllo C
 key	modes/Flashpoint	Control Point D	Punto di controllo D
 key	modes/Flashpoint	First Active Control Point	Primo punto di controllo attivo
 key	modes/Flashpoint	Score To Win	Punti necessari per vincere
+key	modes/General	Allow Hero Switching	Consenti cambio eroe
+key	modes/General	Enemy Health Bars	Barre di salute dei nemici
+key	modes/General	Game Mode Start	Avvio partita
+key	modes/General	Hero Limit	Limite eroi
+key	modes/General	Kill Cam	KillCam
+key	modes/General	Kill Feed	Dettagli uccisioni
+key	modes/General	Limit Roles	Limite ruoli
+key	modes/General	Random Hero Role Limit Per Team	Limite ruolo eroe casuale per squadra
+key	modes/General	Respawn As Random Hero	Resurrezione come eroe casuale
+key	modes/General	Respawn Time Scalar	Tempo di resurrezione
+key	modes/General	Skins	Modelli
+key	modes/General	Spawn Health Packs	Generazione Medikit
+key	modes/General	Tank Role Passive Health Bonus	Bonus alla salute dell'abilità passiva dei tank
+key	modes/General	Team Overlay	Overlay squadra
 key	modes/Practice Range	Spawn Training Bots	Generazione Addestra-bot
 key	modes/Practice Range	Training Bot Respawn Time Scalar	Frequenza di ricomparsa degli Addestra-bot
 key	modes/Practice Range	Training Partner	Assistente d'Addestramento
@@ -822,6 +847,18 @@ value	modes/Flashpoint|Control Point B	Disabled	Off
 value	modes/Flashpoint|Control Point C	Disabled	Off
 value	modes/Flashpoint|Control Point D	Disabled	Off
 value	modes/Flashpoint|First Active Control Point	Random	Casuale
+value	modes/General|Allow Hero Switching	Disabled	Off
+value	modes/General|Enemy Health Bars	Disabled	Off
+value	modes/General|Game Mode Start	Immediately	Immediatamente
+value	modes/General|Hero Limit	2 Per Game	2 per partita
+value	modes/General|Kill Cam	Disabled	Off
+value	modes/General|Kill Feed	Disabled	Off
+value	modes/General|Limit Roles	2 Of Each Role Per Team	2 di ogni ruolo per squadra
+value	modes/General|Respawn As Random Hero	Enabled	On
+value	modes/General|Skins	Disabled	Off
+value	modes/General|Spawn Health Packs	Disabled	Off
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	Sempre disponibile
+value	modes/General|Team Overlay	Enabled	On
 value	modes/Practice Range|Spawn Training Bots	Disabled	Disattivata
 value	modes/Practice Range|Training Partner	Disabled	Disattivata
 value	modes/Skirmish|Allow Hero Switching	Disabled	Off

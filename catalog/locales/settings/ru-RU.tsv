@@ -1,4 +1,4 @@
-# ru-RU settings, aligned from en-US-preset.txt ru-RU.txt en-US-1.txt ru-RU-1.txt en-US-2.txt ru-RU-2.txt en-US-3.txt ru-RU-3.txt en-US-4.txt ru-RU-4.txt en-US-5.txt ru-RU-5.txt
+# ru-RU settings, aligned from en-US-preset.txt ru-RU.txt en-US-1.txt ru-RU-1.txt en-US-2.txt ru-RU-2.txt en-US-3.txt ru-RU-3.txt en-US-4.txt ru-RU-4.txt en-US-5.txt ru-RU-5.txt en-US-g1.txt ru-RU-g1.txt en-US-g2.txt ru-RU-g2.txt en-US-g3.txt ru-RU-g3.txt en-US-g4.txt ru-RU-g4.txt en-US-m1.txt ru-RU-m1.txt en-US-m2.txt ru-RU-m2.txt en-US-m3.txt ru-RU-m3.txt en-US-m4.txt ru-RU-m4.txt en-US-m5.txt ru-RU-m5.txt
 word	-	disabled	disabled
 word	-	decimal_point	no
 word	-	percent	n%
@@ -66,14 +66,25 @@ head	modes/Assault	Захват точек
 head	modes/Bounty Hunter	Охота за головами
 head	modes/Capture the Flag	Захват флага
 head	modes/Clash	Битва
+head	modes/Clash 6v6	Битва 6х6
 head	modes/Control	Контроль
+head	modes/Control 6v6	Контроль 6х6
+head	modes/Deathmatch	Схватка
 head	modes/Elimination	Ликвидация
 head	modes/Escort	Сопровождение
+head	modes/Escort 6v6	Сопровождение 6х6
 head	modes/Flashpoint	Точка возгорания
+head	modes/Flashpoint 6v6	Точка возгорания 6х6
+head	modes/General	Общие
+head	modes/Hybrid	Гибридный режим
+head	modes/Hybrid 6v6	Гибридный режим 6х6
+head	modes/Mischief & Magic	Шалости и колдовство
 head	modes/Practice Range	Учебный полигон
 head	modes/Push	Натиск
+head	modes/Push 6v6	Натиск 6х6
 head	modes/Skirmish	Разминка
 head	modes/Skirmish/enabled maps	enabled maps
+head	modes/Stadium Practice Range	Стадион Учебный полигон
 head	modes/Team Deathmatch	Командная схватка
 key	heroes/General	Ability Cooldown Time	Восстановление способностей
 key	heroes/General	Ammunition Clip Size Scalar	Размер боекомплекта
@@ -515,6 +526,20 @@ key	modes/Flashpoint	Control Point C	Объект C
 key	modes/Flashpoint	Control Point D	Объект D
 key	modes/Flashpoint	First Active Control Point	Первый активный объект
 key	modes/Flashpoint	Score To Win	Очков для победы
+key	modes/General	Allow Hero Switching	Смена героев
+key	modes/General	Enemy Health Bars	Индикаторы здоровья врагов
+key	modes/General	Game Mode Start	Начало матча в режиме
+key	modes/General	Hero Limit	Лимит героев
+key	modes/General	Kill Cam	Повторы
+key	modes/General	Kill Feed	Лента убийств
+key	modes/General	Limit Roles	Ограничение ролей
+key	modes/General	Random Hero Role Limit Per Team	Ограничение случайных героев по ролям для каждой команды
+key	modes/General	Respawn As Random Hero	Случайный герой при возрождении
+key	modes/General	Respawn Time Scalar	Время возрождения
+key	modes/General	Skins	Облики
+key	modes/General	Spawn Health Packs	Аптечки
+key	modes/General	Tank Role Passive Health Bonus	Пассивный бонус к здоровью танков
+key	modes/General	Team Overlay	Индикаторы команды
 key	modes/Practice Range	Spawn Training Bots	Возродить тренировочных роботов
 key	modes/Practice Range	Training Bot Respawn Time Scalar	Время возрождения тренировочных роботов
 key	modes/Practice Range	Training Partner	Спарринг-партнер
@@ -823,6 +848,18 @@ value	modes/Flashpoint|Control Point B	Disabled	Откл.
 value	modes/Flashpoint|Control Point C	Disabled	Откл.
 value	modes/Flashpoint|Control Point D	Disabled	Откл.
 value	modes/Flashpoint|First Active Control Point	Random	Случайно
+value	modes/General|Allow Hero Switching	Disabled	Откл.
+value	modes/General|Enemy Health Bars	Disabled	Откл.
+value	modes/General|Game Mode Start	Immediately	Сразу
+value	modes/General|Hero Limit	2 Per Game	2 на матч
+value	modes/General|Kill Cam	Disabled	Откл.
+value	modes/General|Kill Feed	Disabled	Откл.
+value	modes/General|Limit Roles	2 Of Each Role Per Team	2 героя каждой роли на команду
+value	modes/General|Respawn As Random Hero	Enabled	Вкл.
+value	modes/General|Skins	Disabled	Откл.
+value	modes/General|Spawn Health Packs	Disabled	Откл.
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	Всегда включено
+value	modes/General|Team Overlay	Enabled	Вкл.
 value	modes/Practice Range|Spawn Training Bots	Disabled	Откл.
 value	modes/Practice Range|Training Partner	Disabled	Откл.
 value	modes/Skirmish|Allow Hero Switching	Disabled	Откл.

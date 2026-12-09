@@ -300,3 +300,64 @@ fn settings_the_table_cannot_read_are_kept_and_said() {
         Some("{\n\tLobby\n\t{\n\t\tUnbekannt: 3\n\t}\n}")
     );
 }
+
+/// The settings every program of `verify/` writes: the `General` block of
+/// `modes`, a switch written `Off` and a percentage.
+const GENERAL: &str = "settings {\n    modes {\n        General {\n            Game Mode Start: Immediately\n            Kill Cam: Off\n            Respawn Time Scalar: 58%\n        }\n    }\n}\n\nrule \"r\" {\n    wait(1.0);\n}\n";
+
+#[test]
+fn the_general_block_of_modes_is_written_in_every_language() {
+    for (code, _) in TABLES {
+        let c = compile_str("a.ovr", GENERAL, options(code)).0;
+        let out = c
+            .output
+            .unwrap_or_else(|| panic!("{code}: {:?}", c.diags.list));
+        // A percentage is `58%` in every language: the game imports only
+        // that (fr-FR `58\u{a0}%` and tr-TR `%58`, as their copies write
+        // it, were refused).
+        assert!(out.contains(": 58%\n"), "{code}: {out}");
+        assert!(!out.contains('\u{a0}') && !out.contains("%58"), "{code}");
+        // The switch is the language's `Off`: the one text every setting
+        // its copies showed `Off` has.
+        let table = SETTINGS_TABLES
+            .iter()
+            .find(|t| t.0 == code)
+            .expect("table")
+            .1;
+        let offs: std::collections::BTreeSet<&str> = table
+            .lines()
+            .filter_map(|l| match l.split('\t').collect::<Vec<_>>().as_slice() {
+                ["value", _, "Off", x] => Some(*x),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offs.len(), 1, "{code}: {offs:?}");
+        let off = offs.iter().next().expect("one");
+        assert!(out.contains(&format!(": {off}\n")), "{code}: {out}");
+        assert!(read(&out).0.is_some(), "{code}");
+    }
+    // de-DE: `Aus`, as its copies write `Off`; `Deaktiviert` is what they
+    // write for `Disabled`, which the game does not import for a switch.
+    let out = compile_str("a.ovr", GENERAL, options("de-DE"))
+        .0
+        .output
+        .expect("de-DE");
+    assert!(out.contains("Killcam: Aus\n"), "{out}");
+    assert!(out.contains("Wiederbelebungszeit: 58%\n"), "{out}");
+}
+
+#[test]
+fn a_switch_reads_back_as_written_where_the_point_is_kept() {
+    // ja-JP keeps the decimal point, so the whole block reads back.
+    let out = compile_str("a.ovr", GENERAL, options("ja-JP"))
+        .0
+        .output
+        .expect("ja-JP");
+    let (settings, _, d) = read(&out);
+    assert!(d.list.iter().all(|x| x.code != "W0708"), "{:?}", d.list);
+    let s = settings.expect("a settings block");
+    assert!(
+        s.contains("Kill Cam: Off") && s.contains("Respawn Time Scalar: 58%"),
+        "{s}"
+    );
+}

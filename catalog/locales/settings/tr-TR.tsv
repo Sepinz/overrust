@@ -1,4 +1,4 @@
-# tr-TR settings, aligned from en-US-preset.txt tr-TR.txt en-US-1.txt tr-TR-1.txt en-US-2.txt tr-TR-2.txt en-US-3.txt tr-TR-3.txt en-US-4.txt tr-TR-4.txt en-US-5.txt tr-TR-5.txt
+# tr-TR settings, aligned from en-US-preset.txt tr-TR.txt en-US-1.txt tr-TR-1.txt en-US-2.txt tr-TR-2.txt en-US-3.txt tr-TR-3.txt en-US-4.txt tr-TR-4.txt en-US-5.txt tr-TR-5.txt en-US-g1.txt tr-TR-g1.txt en-US-g2.txt tr-TR-g2.txt en-US-g3.txt tr-TR-g3.txt en-US-g4.txt tr-TR-g4.txt en-US-m1.txt tr-TR-m1.txt en-US-m2.txt tr-TR-m2.txt en-US-m3.txt tr-TR-m3.txt en-US-m4.txt tr-TR-m4.txt en-US-m5.txt tr-TR-m5.txt
 word	-	disabled	devre dışı
 word	-	decimal_point	no
 word	-	percent	%n
@@ -66,14 +66,25 @@ head	modes/Assault	Taarruz
 head	modes/Bounty Hunter	Ödül Avcısı
 head	modes/Capture the Flag	Bayrak Kapmaca
 head	modes/Clash	Kapışma
+head	modes/Clash 6v6	Kapışma 6v6
 head	modes/Control	Kontrol
+head	modes/Control 6v6	Kontrol 6v6
+head	modes/Deathmatch	Ölüm Maçı
 head	modes/Elimination	Bertaraf
 head	modes/Escort	Koruma
+head	modes/Escort 6v6	Koruma 6v6
 head	modes/Flashpoint	Akın Noktası
+head	modes/Flashpoint 6v6	Akın Noktası 6v6
+head	modes/General	Genel
+head	modes/Hybrid	Hibrit
+head	modes/Hybrid 6v6	Hibrit 6v6
+head	modes/Mischief & Magic	Sihir ve Bela
 head	modes/Practice Range	Poligon
 head	modes/Push	İttir
+head	modes/Push 6v6	İttirme 6v6
 head	modes/Skirmish	Müsademe
 head	modes/Skirmish/enabled maps	açık haritalar
+head	modes/Stadium Practice Range	Stadyum Poligon
 head	modes/Team Deathmatch	Takımlı Ölüm Maçı
 key	heroes/General	Ability Cooldown Time	Kabiliyet Dolum Süresi
 key	heroes/General	Ammunition Clip Size Scalar	Şarjör Mermi Skaleri
@@ -516,6 +527,20 @@ key	modes/Flashpoint	Control Point C	Kontrol Noktası C
 key	modes/Flashpoint	Control Point D	Kontrol Noktası D
 key	modes/Flashpoint	First Active Control Point	İlk Etkin Kontrol Noktası
 key	modes/Flashpoint	Score To Win	Kazanmak İçin Gereken Skor
+key	modes/General	Allow Hero Switching	Kahraman Değiştirmeye İzin Ver
+key	modes/General	Enemy Health Bars	Düşman Can Çubukları
+key	modes/General	Game Mode Start	Oyun Modu Başlangıcı
+key	modes/General	Hero Limit	Kahraman Sınırı
+key	modes/General	Kill Cam	Öldürme Tekrarı
+key	modes/General	Kill Feed	Öldürme Bildirimi
+key	modes/General	Limit Roles	Rolleri Sınırla
+key	modes/General	Random Hero Role Limit Per Team	Takım Başına Rastgele Kahraman Rol Sınırı
+key	modes/General	Respawn As Random Hero	Rastgele Bir Kahraman Olarak Yeniden Doğ
+key	modes/General	Respawn Time Scalar	Yeniden Doğma Süre Skaleri
+key	modes/General	Skins	Görünümler
+key	modes/General	Spawn Health Packs	Sağlık Kiti Türemesi
+key	modes/General	Tank Role Passive Health Bonus	Tank Rolü Pasif Can Bonusu
+key	modes/General	Team Overlay	Takım Arayüzü
 key	modes/Practice Range	Spawn Training Bots	Talim Robotu Yaratımı
 key	modes/Practice Range	Training Bot Respawn Time Scalar	Talim Robotu Yeniden Doğma Süre Skaleri
 key	modes/Practice Range	Training Partner	Talim Arkadaşı
@@ -824,6 +849,18 @@ value	modes/Flashpoint|Control Point B	Disabled	Devre Dışı
 value	modes/Flashpoint|Control Point C	Disabled	Devre Dışı
 value	modes/Flashpoint|Control Point D	Disabled	Devre Dışı
 value	modes/Flashpoint|First Active Control Point	Random	Rastgele
+value	modes/General|Allow Hero Switching	Disabled	Devre Dışı
+value	modes/General|Enemy Health Bars	Disabled	Devre Dışı
+value	modes/General|Game Mode Start	Immediately	Anında
+value	modes/General|Hero Limit	2 Per Game	Oyun Başına 2
+value	modes/General|Kill Cam	Disabled	Devre Dışı
+value	modes/General|Kill Feed	Disabled	Devre Dışı
+value	modes/General|Limit Roles	2 Of Each Role Per Team	Takım Başına Her Rolden 2 Tane
+value	modes/General|Respawn As Random Hero	Enabled	Etkin
+value	modes/General|Skins	Disabled	Devre Dışı
+value	modes/General|Spawn Health Packs	Disabled	Devre Dışı
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	Her Zaman Etkin
+value	modes/General|Team Overlay	Enabled	Etkin
 value	modes/Practice Range|Spawn Training Bots	Disabled	Devre Dışı
 value	modes/Practice Range|Training Partner	Disabled	Devre Dışı
 value	modes/Skirmish|Allow Hero Switching	Disabled	Devre Dışı

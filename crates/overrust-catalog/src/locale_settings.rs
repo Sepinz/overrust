@@ -24,6 +24,14 @@
 //! the setting the copies showed it on. Hero and map lists are translated
 //! only for the names the copies matched, which today are few.
 //!
+//! Percentages are written `n%` in every language, the only form the game
+//! imports; the copies' own form (`word - percent`: fr-FR `n %` with a
+//! no-break space, tr-TR `%n`) is read back too. A mode or hero switch (a
+//! setting the copies showed `Enabled`, `Disabled`, `Yes`, `No`, `On` or
+//! `Off`; the game imports it only as `On` or `Off`) written `On` or `Off`
+//! is given the language's word for it: the one text every setting the
+//! copies showed with that word has.
+//!
 //! Numbers: where a language's copies drop the decimal point (`6.8`
 //! copied as `68`), or are not known to keep it, a decimal is not written
 //! and no number is read back, since any of them may have lost its point.
@@ -49,6 +57,10 @@ pub struct SettingsTable {
 
 const DISABLED_EN: &str = "disabled";
 
+/// A mode setting whose `Enabled` and `Disabled` are choices of a list
+/// (with `Determined By Mode`), not a switch: written as copied.
+const NOT_SWITCH: &str = "Spawn Health Packs";
+
 /// The cut after the last character.
 const END: char = '\0';
 
@@ -69,17 +81,13 @@ fn split_number(n: &str) -> (&str, &str) {
 /// A number and whether it is a percentage, in English (`n%`) or in the
 /// form `form` (`n\u{a0}%`, `%n`).
 fn number<'a>(v: &'a str, form: Option<&str>) -> Option<(&'a str, bool)> {
-    let (n, pct) = match form.and_then(|f| f.split_once('n')) {
-        Some((pre, post)) if !pre.is_empty() || !post.is_empty() => {
-            match v.strip_prefix(pre).and_then(|x| x.strip_suffix(post)) {
-                Some(n) => (n, true),
-                None => (v, false),
-            }
-        }
-        _ => match v.strip_suffix('%') {
-            Some(n) => (n, true),
-            None => (v, false),
-        },
+    let copied = form
+        .and_then(|f| f.split_once('n'))
+        .filter(|(pre, post)| !pre.is_empty() || !post.is_empty())
+        .and_then(|(pre, post)| v.strip_prefix(pre).and_then(|x| x.strip_suffix(post)));
+    let (n, pct) = match copied.or_else(|| v.strip_suffix('%')) {
+        Some(n) => (n, true),
+        None => (v, false),
     };
     let d = n.strip_prefix('-').unwrap_or(n);
     let (whole, frac) = d.split_once('.').unwrap_or((d, "0"));
@@ -160,6 +168,56 @@ impl SettingsTable {
         self.values
             .get(&(path.into(), key.into(), en.into()))
             .cloned()
+    }
+
+    /// Whether `path`/`key` is a mode or hero switch: a setting of a mode or
+    /// hero block the copies showed `Enabled`, `Disabled`, `Yes`, `No`, `On`
+    /// or `Off` (`Spawn Health Packs`, a list of choices, aside). The game
+    /// imports such a setting only as `On` or `Off`, whatever its copy
+    /// writes.
+    fn is_switch(&self, path: &str, key: &str) -> bool {
+        (path.starts_with("modes/") || path.starts_with("heroes/"))
+            && !key.eq_ignore_ascii_case(NOT_SWITCH)
+            && self.values.keys().any(|(p, k, e)| {
+                p == path
+                    && k == key
+                    && ["Enabled", "Disabled", "Yes", "No", "On", "Off"].contains(&e.as_str())
+            })
+    }
+
+    /// The language's `On` or `Off`: the one text every setting the copies
+    /// showed with that word writes it as, else none.
+    fn on_off(&self, en: &str) -> Option<&String> {
+        let mut words = self
+            .values
+            .iter()
+            .filter(|((_, _, e), _)| e == en)
+            .map(|(_, x)| x);
+        let first = words.next()?;
+        words.all(|w| w == first).then_some(first)
+    }
+
+    /// `On` or `Off` of a switch the copies did not show with it.
+    fn switch_to(&self, path: &str, key: &str, en: &str) -> Option<String> {
+        let en = ["On", "Off"]
+            .into_iter()
+            .find(|w| w.eq_ignore_ascii_case(en))?;
+        if !self.is_switch(path, key) {
+            return None;
+        }
+        self.on_off(en).cloned()
+    }
+
+    /// The English `On` or `Off` of a switch's text, when it is one of them.
+    fn switch_from(&self, path: &str, key: &str, lo: &str) -> Option<String> {
+        if !self.is_switch(path, key) {
+            return None;
+        }
+        let en: Vec<&str> = ["On", "Off"]
+            .into_iter()
+            .filter(|w| self.on_off(w).is_some_and(|x| fold(x) == fold(lo)))
+            .collect();
+        (en.len() == 1).then(|| en[0].to_string())
     }
 
     /// The English of a word value of `path`/`key`, when exactly one of
@@ -411,14 +469,10 @@ impl SettingsTable {
             let v = if !pct {
                 num.to_string()
             } else if out {
-                match &self.percent {
-                    Some(f) => f.replacen('n', num, 1),
-                    None => {
-                        return Err(format!(
-                            "settings: `{k}: {v}` ({path}): how the language writes a percentage is not known"
-                        ));
-                    }
-                }
+                // Written `n%` in every language: the game imports only
+                // that (fr-FR `58\u{a0}%` and tr-TR `%58`, as their copies
+                // write it, were refused; `58%` imported in all 14).
+                format!("{num}%")
             } else {
                 format!("{num}%")
             };
@@ -447,8 +501,10 @@ impl SettingsTable {
             let en_key = key_en.as_str();
             let found = if out {
                 self.value_to(path, en_key, v)
+                    .or_else(|| self.switch_to(path, en_key, v))
             } else {
                 self.value_from(path, en_key, v)
+                    .or_else(|| self.switch_from(path, en_key, v))
             };
             found.ok_or_else(|| {
                 format!("settings: `{k}: {v}` ({path}): the value is not in the table")
@@ -643,9 +699,81 @@ name\t-\tWorkshop Expanse\tAtelier: plaine\n";
 
     #[test]
     fn a_block_goes_out_and_comes_back() {
+        // A percentage goes out as `n%`, the only form the game imports,
+        // and comes back from that or the copies' own form.
+        let written = LO.replace("222\u{a0}%", "222%");
         let t = table();
-        assert_eq!(t.to_language(EN).as_deref(), Ok(LO));
+        assert_eq!(t.to_language(EN).as_deref(), Ok(written.as_str()));
         assert_eq!(kept().to_english(LO).as_deref(), Ok(EN));
+        assert_eq!(kept().to_english(&written).as_deref(), Ok(EN));
+    }
+
+    /// A table whose copies showed `Kill Cam` only as `Disabled`, and
+    /// `On`/`Off` on two other settings with one word each.
+    fn switches() -> SettingsTable {
+        SettingsTable::from_table(
+            "head\tmodes\tModi\n\
+             head\tmodes/General\tAllgemein\n\
+             head\tlobby\tSalon\n\
+             key\tmodes/General\tKill Cam\tKillcam\n\
+             key\tmodes/General\tSpawn Health Packs\tMedikits\n\
+             key\tmodes/General\tGame Mode Start\tStart\n\
+             key\tmodes/General\tEnable Perks\tPerks\n\
+             key\tlobby\tReturn To Lobby\tZurueck\n\
+             value\tmodes/General|Kill Cam\tDisabled\tDeaktiviert\n\
+             value\tmodes/General|Spawn Health Packs\tDisabled\tDeaktiviert\n\
+             value\tmodes/General|Game Mode Start\tImmediately\tSofort\n\
+             value\tmodes/General|Enable Perks\tOn\tEin\n\
+             value\tmodes/General|Enable Perks\tOff\tAus\n\
+             value\tlobby|Return To Lobby\tNever\tNie\n",
+        )
+        .expect("reads")
+    }
+
+    #[test]
+    fn a_switch_is_written_with_the_languages_on_and_off() {
+        let t = switches();
+        let en = "{\n\tmodes\n\t{\n\t\tGeneral\n\t\t{\n\t\t\tKill Cam: Off\n\t\t}\n\t}\n}";
+        let lo = "{\n\tModi\n\t{\n\t\tAllgemein\n\t\t{\n\t\t\tKillcam: Aus\n\t\t}\n\t}\n}";
+        assert_eq!(t.to_language(en).as_deref(), Ok(lo));
+        assert_eq!(t.to_english(lo).as_deref(), Ok(en));
+        // The copied word still goes out and comes back as it was.
+        let copied = en.replace("Kill Cam: Off", "Kill Cam: Disabled");
+        let back = t.to_language(&copied).expect("writes");
+        assert!(back.contains("Killcam: Deaktiviert"), "{back}");
+        assert_eq!(t.to_english(&back).as_deref(), Ok(copied.as_str()));
+        // A list of choices, a setting no copy showed as a switch, and the
+        // lobby take no `On`/`Off` they were not shown with.
+        for line in ["Spawn Health Packs: Off", "Game Mode Start: Off"] {
+            let src = en.replace("Kill Cam: Off", line);
+            assert!(t.to_language(&src).is_err(), "{line}");
+        }
+        let lobby = "{\n\tlobby\n\t{\n\t\tReturn To Lobby: Off\n\t}\n}";
+        assert!(t.to_language(lobby).is_err());
+    }
+
+    #[test]
+    fn on_and_off_are_known_only_when_every_copy_agrees() {
+        let mut t = switches();
+        let en = "{\n\tmodes\n\t{\n\t\tGeneral\n\t\t{\n\t\t\tKill Cam: Off\n\t\t}\n\t}\n}";
+        assert!(t.to_language(en).is_ok());
+        // Another setting's copy writes `Off` differently: no one word.
+        t.values.insert(
+            (
+                "modes/General".into(),
+                "Spawn Health Packs".into(),
+                "Off".into(),
+            ),
+            "Abgeschaltet".into(),
+        );
+        assert_eq!(t.on_off("Off"), None);
+        assert_eq!(t.on_off("On").map(String::as_str), Some("Ein"));
+        assert!(
+            t.to_language(en).is_err(),
+            "Kill Cam was shown only as Disabled"
+        );
+        let perks = en.replace("Kill Cam", "Enable Perks");
+        assert!(t.to_language(&perks).is_ok(), "shown with Off itself");
     }
 
     #[test]

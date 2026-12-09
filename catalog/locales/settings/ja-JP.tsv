@@ -1,4 +1,4 @@
-# ja-JP settings, aligned from en-US-preset.txt ja-JP.txt en-US-1.txt ja-JP-1.txt en-US-2.txt ja-JP-2.txt en-US-3.txt ja-JP-3.txt en-US-4.txt ja-JP-4.txt en-US-5.txt ja-JP-5.txt
+# ja-JP settings, aligned from en-US-preset.txt ja-JP.txt en-US-1.txt ja-JP-1.txt en-US-2.txt ja-JP-2.txt en-US-3.txt ja-JP-3.txt en-US-4.txt ja-JP-4.txt en-US-5.txt ja-JP-5.txt en-US-g1.txt ja-JP-g1.txt en-US-g2.txt ja-JP-g2.txt en-US-g3.txt ja-JP-g3.txt en-US-g4.txt ja-JP-g4.txt en-US-m1.txt ja-JP-m1.txt en-US-m2.txt ja-JP-m2.txt en-US-m3.txt ja-JP-m3.txt en-US-m4.txt ja-JP-m4.txt en-US-m5.txt ja-JP-m5.txt
 word	-	disabled	無効
 word	-	decimal_point	yes
 word	-	percent	n%
@@ -66,14 +66,25 @@ head	modes/Assault	アサルト
 head	modes/Bounty Hunter	バウンティ・ハンター
 head	modes/Capture the Flag	キャプチャー・ザ・フラッグ
 head	modes/Clash	クラッシュ
+head	modes/Clash 6v6	クラッシュ 6v6
 head	modes/Control	コントロール
+head	modes/Control 6v6	コントロール 6v6
+head	modes/Deathmatch	デスマッチ
 head	modes/Elimination	エリミネーション
 head	modes/Escort	エスコート
+head	modes/Escort 6v6	エスコート 6v6
 head	modes/Flashpoint	フラッシュポイント
+head	modes/Flashpoint 6v6	フラッシュポイント 6v6
+head	modes/General	一般
+head	modes/Hybrid	ハイブリッド
+head	modes/Hybrid 6v6	ハイブリッド 6v6
+head	modes/Mischief & Magic	まやかしと魔法
 head	modes/Practice Range	練習場
 head	modes/Push	プッシュ
+head	modes/Push 6v6	プッシュ 6v6
 head	modes/Skirmish	スカーミッシュ
 head	modes/Skirmish/enabled maps	有効なマップ
+head	modes/Stadium Practice Range	スタジアム 練習場
 head	modes/Team Deathmatch	チーム・デスマッチ
 key	heroes/General	Ability Cooldown Time	アビリティのクールダウン時間
 key	heroes/General	Ammunition Clip Size Scalar	弾数変更
@@ -516,6 +527,20 @@ key	modes/Flashpoint	Control Point C	コントロール・ポイントC
 key	modes/Flashpoint	Control Point D	コントロール・ポイントD
 key	modes/Flashpoint	First Active Control Point	最初の有効なコントロール・ポイント
 key	modes/Flashpoint	Score To Win	勝利スコア
+key	modes/General	Allow Hero Switching	ヒーロー変更許可
+key	modes/General	Enemy Health Bars	敵のライフ・ゲージ
+key	modes/General	Game Mode Start	ゲーム・モード開始
+key	modes/General	Hero Limit	ヒーロー制限
+key	modes/General	Kill Cam	キル・カメラ
+key	modes/General	Kill Feed	キル・フィード
+key	modes/General	Limit Roles	ロール制限
+key	modes/General	Random Hero Role Limit Per Team	チーム当たりのランダム・ヒーローの制限
+key	modes/General	Respawn As Random Hero	ランダムなヒーローでリスポーン
+key	modes/General	Respawn Time Scalar	リスポーン時間スカラー
+key	modes/General	Skins	スキン
+key	modes/General	Spawn Health Packs	ライフ・パック リスポーン
+key	modes/General	Tank Role Passive Health Bonus	タンクのロール・パッシブ ライフ・ボーナス
+key	modes/General	Team Overlay	チーム・オーバーレイ
 key	modes/Practice Range	Spawn Training Bots	トレーニング・ボット リスポーン
 key	modes/Practice Range	Training Bot Respawn Time Scalar	トレーニング・ボット リスポーン時間スカラー
 key	modes/Practice Range	Training Partner	トレーニング・パートナー
@@ -824,6 +849,18 @@ value	modes/Flashpoint|Control Point B	Disabled	無効
 value	modes/Flashpoint|Control Point C	Disabled	無効
 value	modes/Flashpoint|Control Point D	Disabled	無効
 value	modes/Flashpoint|First Active Control Point	Random	ランダム
+value	modes/General|Allow Hero Switching	Disabled	無効
+value	modes/General|Enemy Health Bars	Disabled	無効
+value	modes/General|Game Mode Start	Immediately	即座
+value	modes/General|Hero Limit	2 Per Game	2ゲーム
+value	modes/General|Kill Cam	Disabled	無効
+value	modes/General|Kill Feed	Disabled	無効
+value	modes/General|Limit Roles	2 Of Each Role Per Team	両チーム各ロール2名ずつ
+value	modes/General|Respawn As Random Hero	Enabled	有効
+value	modes/General|Skins	Disabled	無効
+value	modes/General|Spawn Health Packs	Disabled	無効
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	常に有効
+value	modes/General|Team Overlay	Enabled	有効
 value	modes/Practice Range|Spawn Training Bots	Disabled	無効
 value	modes/Practice Range|Training Partner	Disabled	無効
 value	modes/Skirmish|Allow Hero Switching	Disabled	無効
