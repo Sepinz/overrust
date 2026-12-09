@@ -76,6 +76,11 @@ impl Func {
 pub struct Variant {
     pub ident: &'static str,
     pub wname: &'static str,
+    /// The variant the game holds this one as (`= Ident` in the catalog):
+    /// it accepts this one's name and reads it back as that one's, so the
+    /// two are one value in game (Balanced Overwatch modes, sitting
+    /// 2026-12-06 row 2h).
+    pub same: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -89,6 +94,10 @@ pub struct Enum {
 impl Enum {
     pub fn variant(&self, ident: &str) -> Option<u16> {
         self.by_ident.get(ident).copied()
+    }
+    /// The variant the game holds `v` as, if it is another one.
+    pub fn same_as(&self, v: u16) -> Option<u16> {
+        self.variants[v as usize].same.and_then(|i| self.variant(i))
     }
     pub fn variant_by_wname(&self, wname: &str) -> Option<u16> {
         self.by_wname.get(wname).copied().or_else(|| {

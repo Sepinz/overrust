@@ -327,10 +327,10 @@ Constants are written `Enum::Variant` (`HudLocation::Right`, `Hero::Ana`); where
 | `StadiumPracticeRange` | Stadium Practice Range |  |
 | `TeamDeathmatch` | Team Deathmatch |  |
 | `YetiHunter` | Yeti Hunter |  |
-| `ControlBalancedOverwatch` | Control Balanced Overwatch |  |
-| `EscortBalancedOverwatch` | Escort Balanced Overwatch |  |
-| `HybridBalancedOverwatch` | Hybrid Balanced Overwatch |  |
-| `PushBalancedOverwatch` | Push Balanced Overwatch |  |
+| `ControlBalancedOverwatch` | Control Balanced Overwatch (the game holds it as `Control`) |  |
+| `EscortBalancedOverwatch` | Escort Balanced Overwatch (the game holds it as `Escort`) |  |
+| `HybridBalancedOverwatch` | Hybrid Balanced Overwatch (the game holds it as `Hybrid`) |  |
+| `PushBalancedOverwatch` | Push Balanced Overwatch (the game holds it as `Push`) |  |
 
 ## `HealingModificationReevaluation`
 

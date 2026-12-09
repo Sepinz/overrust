@@ -242,7 +242,17 @@ pub fn parse_catalog(sources: &[(&'static str, &'static str)]) -> Result<Catalog
             let wname = c
                 .quoted()
                 .ok_or_else(|| err(d, format!("expected quoted name for {name}::{ident}")))?;
-            variants.push(Variant { ident, wname });
+            let same = if c.eat('=') {
+                Some(c.word().ok_or_else(|| {
+                    err(
+                        d,
+                        format!("expected a variant after `=` for {name}::{ident}"),
+                    )
+                })?)
+            } else {
+                None
+            };
+            variants.push(Variant { ident, wname, same });
         }
         if let Some(existing) = cat.enums.iter_mut().find(|e| e.name == name) {
             // Merge duplicate declarations (enums are shared between files).

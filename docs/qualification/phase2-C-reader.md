@@ -35,9 +35,17 @@ Reading tr-TR whole found two more, fixed with them:
 
 ## Names two elements share
 
-The tables hold 63 names that one language gives two elements of a
-class (`Reader::collisions`): the four Balanced Overwatch modes in 13 or
-14 languages (54), and nine more pairs.
+The tables hold 9 names that one language gives two elements of a
+class (`Reader::collisions`). Until 2026-12-09 they held 63: the four
+Balanced Overwatch modes also shared their base mode's name in 13 or 14
+languages (54). The game accepts a Balanced Overwatch mode and reads it
+back as its base mode (sitting 2026-12-06 row 2h), so the catalog marks
+each as held as its base (`ControlBalancedOverwatch "Control Balanced
+Overwatch" = Control` in `catalog/enums.def`): the shared name reads as
+the base mode, the base mode is written, and only the Balanced mode is
+refused (E0520, which says to write the base mode), as it would read
+back as the base mode
+(`a_mode_the_game_holds_as_another_reads_as_that_one`).
 
 * Told apart by the call, read by it: tr-TR Hero (a hero constant) and
   Hero Of (a player); de-DE Start Forcing Dummy Bot Name (two arguments)
@@ -48,12 +56,12 @@ class (`Reader::collisions`): the four Balanced Overwatch modes in 13 or
   takes only its constants), are kept; then those taking exactly the
   arguments written (`parse.rs`, `fitting`).
 * Not told apart by anything written: refused when writing (E0520),
-  never written to be read as the other. These are the Balanced
-  Overwatch modes, tr-TR Velocity Of and Speed Of, Sphere and Orb,
+  never written to be read as the other. These are tr-TR Velocity Of and Speed Of, Sphere and Orb,
   th-TH Enable and Disable Game Mode In-World UI, Purple and Violet,
   Ring Explosion and Ring Explosion Sound, and ja-JP and pl-PL Sombra
   Hacking and Hacked Sound. The list is pinned in
-  `tests/data/locale-refused.txt`: 61 pairs, 122 element names.
+  `tests/data/locale-refused.txt`: 7 pairs (14 element names) and the 54
+Balanced Overwatch modes held as their base mode.
 
 ## Built in
 
@@ -75,7 +83,7 @@ names which. A table file (`.tsv`) still works for both.
   ties with it (W0710), or English where the language writes that text
   word for word as English does (ru-RU writes the event values in
   English).
-* `every_collision_is_read_by_context_or_refused`: the 63 collisions,
+* `every_collision_is_read_by_context_or_refused`: the 9 collisions (63 before the Balanced Overwatch aliases),
   two of them read by context; the elements of the other 61 are exactly
   the pinned refusals.
 * English is never read as another language; a stray foreign name in

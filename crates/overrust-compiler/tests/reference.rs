@@ -151,7 +151,11 @@ alone also works. The Workshop name is what the game writes.\n\n"
             let ext = c
                 .extension_of(overrust_catalog::EnumId(i as u16), j as u16)
                 .unwrap_or("");
-            let _ = writeln!(out, "| `{}` | {} | {ext} |", v.ident, v.wname);
+            let held = match v.same {
+                Some(b) => format!(" (the game holds it as `{b}`)"),
+                None => String::new(),
+            };
+            let _ = writeln!(out, "| `{}` | {}{held} | {ext} |", v.ident, v.wname);
         }
         out.push('\n');
     }

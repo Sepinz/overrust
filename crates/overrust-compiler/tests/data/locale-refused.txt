@@ -1,124 +1,70 @@
 # What each language refuses to write (E0520), from
 # locale_roundtrip.rs; OVERRUST_BLESS=1 rewrites it.
-de-DE	Control Balanced Overwatch: `Kontrolle` is also the de-DE name of Control, and nothing written with it tells them apart, so a paste could not say which
-de-DE	Control: `Kontrolle` is also the de-DE name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-de-DE	Escort Balanced Overwatch: `Eskorte` is also the de-DE name of Escort, and nothing written with it tells them apart, so a paste could not say which
-de-DE	Escort: `Eskorte` is also the de-DE name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-de-DE	Hybrid Balanced Overwatch: `Hybrid` is also the de-DE name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-de-DE	Hybrid: `Hybrid` is also the de-DE name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-de-DE	Push Balanced Overwatch: `Schub` is also the de-DE name of Push, and nothing written with it tells them apart, so a paste could not say which
-de-DE	Push: `Schub` is also the de-DE name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-es-ES	Control Balanced Overwatch: `Control` is also the es-ES name of Control, and nothing written with it tells them apart, so a paste could not say which
-es-ES	Control: `Control` is also the es-ES name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-es-ES	Escort Balanced Overwatch: `Escolta` is also the es-ES name of Escort, and nothing written with it tells them apart, so a paste could not say which
-es-ES	Escort: `Escolta` is also the es-ES name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-es-ES	Hybrid Balanced Overwatch: `Híbrido` is also the es-ES name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-es-ES	Hybrid: `Híbrido` is also the es-ES name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-es-ES	Push Balanced Overwatch: `Avance` is also the es-ES name of Push, and nothing written with it tells them apart, so a paste could not say which
-es-ES	Push: `Avance` is also the es-ES name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-es-MX	Control Balanced Overwatch: `Control` is also the es-MX name of Control, and nothing written with it tells them apart, so a paste could not say which
-es-MX	Control: `Control` is also the es-MX name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-es-MX	Escort Balanced Overwatch: `Escolta` is also the es-MX name of Escort, and nothing written with it tells them apart, so a paste could not say which
-es-MX	Escort: `Escolta` is also the es-MX name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-es-MX	Hybrid Balanced Overwatch: `Híbrido` is also the es-MX name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-es-MX	Hybrid: `Híbrido` is also the es-MX name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-es-MX	Push Balanced Overwatch: `Avance` is also the es-MX name of Push, and nothing written with it tells them apart, so a paste could not say which
-es-MX	Push: `Avance` is also the es-MX name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-fr-FR	Escort Balanced Overwatch: `Escorte` is also the fr-FR name of Escort, and nothing written with it tells them apart, so a paste could not say which
-fr-FR	Escort: `Escorte` is also the fr-FR name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-fr-FR	Hybrid Balanced Overwatch: `Hybride` is also the fr-FR name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-fr-FR	Hybrid: `Hybride` is also the fr-FR name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-fr-FR	Push Balanced Overwatch: `Avancée` is also the fr-FR name of Push, and nothing written with it tells them apart, so a paste could not say which
-fr-FR	Push: `Avancée` is also the fr-FR name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-it-IT	Control Balanced Overwatch: `Controllo` is also the it-IT name of Control, and nothing written with it tells them apart, so a paste could not say which
-it-IT	Control: `Controllo` is also the it-IT name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-it-IT	Escort Balanced Overwatch: `Trasporto` is also the it-IT name of Escort, and nothing written with it tells them apart, so a paste could not say which
-it-IT	Escort: `Trasporto` is also the it-IT name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-it-IT	Hybrid Balanced Overwatch: `Ibrida` is also the it-IT name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-it-IT	Hybrid: `Ibrida` is also the it-IT name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-it-IT	Push Balanced Overwatch: `Scorta` is also the it-IT name of Push, and nothing written with it tells them apart, so a paste could not say which
-it-IT	Push: `Scorta` is also the it-IT name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ja-JP	Control Balanced Overwatch: `コントロール` is also the ja-JP name of Control, and nothing written with it tells them apart, so a paste could not say which
-ja-JP	Control: `コントロール` is also the ja-JP name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ja-JP	Escort Balanced Overwatch: `エスコート` is also the ja-JP name of Escort, and nothing written with it tells them apart, so a paste could not say which
-ja-JP	Escort: `エスコート` is also the ja-JP name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ja-JP	Hybrid Balanced Overwatch: `ハイブリッド` is also the ja-JP name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-ja-JP	Hybrid: `ハイブリッド` is also the ja-JP name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ja-JP	Push Balanced Overwatch: `プッシュ` is also the ja-JP name of Push, and nothing written with it tells them apart, so a paste could not say which
-ja-JP	Push: `プッシュ` is also the ja-JP name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
+de-DE	Control Balanced Overwatch: `Kontrolle` is also the de-DE name of Control, which the game holds it as, so it would read back as Control; write Control
+de-DE	Escort Balanced Overwatch: `Eskorte` is also the de-DE name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+de-DE	Hybrid Balanced Overwatch: `Hybrid` is also the de-DE name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+de-DE	Push Balanced Overwatch: `Schub` is also the de-DE name of Push, which the game holds it as, so it would read back as Push; write Push
+es-ES	Control Balanced Overwatch: `Control` is also the es-ES name of Control, which the game holds it as, so it would read back as Control; write Control
+es-ES	Escort Balanced Overwatch: `Escolta` is also the es-ES name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+es-ES	Hybrid Balanced Overwatch: `Híbrido` is also the es-ES name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+es-ES	Push Balanced Overwatch: `Avance` is also the es-ES name of Push, which the game holds it as, so it would read back as Push; write Push
+es-MX	Control Balanced Overwatch: `Control` is also the es-MX name of Control, which the game holds it as, so it would read back as Control; write Control
+es-MX	Escort Balanced Overwatch: `Escolta` is also the es-MX name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+es-MX	Hybrid Balanced Overwatch: `Híbrido` is also the es-MX name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+es-MX	Push Balanced Overwatch: `Avance` is also the es-MX name of Push, which the game holds it as, so it would read back as Push; write Push
+fr-FR	Escort Balanced Overwatch: `Escorte` is also the fr-FR name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+fr-FR	Hybrid Balanced Overwatch: `Hybride` is also the fr-FR name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+fr-FR	Push Balanced Overwatch: `Avancée` is also the fr-FR name of Push, which the game holds it as, so it would read back as Push; write Push
+it-IT	Control Balanced Overwatch: `Controllo` is also the it-IT name of Control, which the game holds it as, so it would read back as Control; write Control
+it-IT	Escort Balanced Overwatch: `Trasporto` is also the it-IT name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+it-IT	Hybrid Balanced Overwatch: `Ibrida` is also the it-IT name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+it-IT	Push Balanced Overwatch: `Scorta` is also the it-IT name of Push, which the game holds it as, so it would read back as Push; write Push
+ja-JP	Control Balanced Overwatch: `コントロール` is also the ja-JP name of Control, which the game holds it as, so it would read back as Control; write Control
+ja-JP	Escort Balanced Overwatch: `エスコート` is also the ja-JP name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+ja-JP	Hybrid Balanced Overwatch: `ハイブリッド` is also the ja-JP name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+ja-JP	Push Balanced Overwatch: `プッシュ` is also the ja-JP name of Push, which the game holds it as, so it would read back as Push; write Push
 ja-JP	Sombra Hacked Sound: `ソンブラの〈ハック〉の音` is also the ja-JP name of Sombra Hacking Sound, and nothing written with it tells them apart, so a paste could not say which
 ja-JP	Sombra Hacking Sound: `ソンブラの〈ハック〉の音` is also the ja-JP name of Sombra Hacked Sound, and nothing written with it tells them apart, so a paste could not say which
-ko-KR	Control Balanced Overwatch: `쟁탈` is also the ko-KR name of Control, and nothing written with it tells them apart, so a paste could not say which
-ko-KR	Control: `쟁탈` is also the ko-KR name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ko-KR	Escort Balanced Overwatch: `호위` is also the ko-KR name of Escort, and nothing written with it tells them apart, so a paste could not say which
-ko-KR	Escort: `호위` is also the ko-KR name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ko-KR	Hybrid Balanced Overwatch: `혼합` is also the ko-KR name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-ko-KR	Hybrid: `혼합` is also the ko-KR name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ko-KR	Push Balanced Overwatch: `밀기` is also the ko-KR name of Push, and nothing written with it tells them apart, so a paste could not say which
-ko-KR	Push: `밀기` is also the ko-KR name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-pl-PL	Control Balanced Overwatch: `Kontrola` is also the pl-PL name of Control, and nothing written with it tells them apart, so a paste could not say which
-pl-PL	Control: `Kontrola` is also the pl-PL name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-pl-PL	Escort Balanced Overwatch: `Eskorta` is also the pl-PL name of Escort, and nothing written with it tells them apart, so a paste could not say which
-pl-PL	Escort: `Eskorta` is also the pl-PL name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-pl-PL	Hybrid Balanced Overwatch: `Hybryda` is also the pl-PL name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-pl-PL	Hybrid: `Hybryda` is also the pl-PL name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-pl-PL	Push Balanced Overwatch: `Przepychanka` is also the pl-PL name of Push, and nothing written with it tells them apart, so a paste could not say which
-pl-PL	Push: `Przepychanka` is also the pl-PL name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
+ko-KR	Control Balanced Overwatch: `쟁탈` is also the ko-KR name of Control, which the game holds it as, so it would read back as Control; write Control
+ko-KR	Escort Balanced Overwatch: `호위` is also the ko-KR name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+ko-KR	Hybrid Balanced Overwatch: `혼합` is also the ko-KR name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+ko-KR	Push Balanced Overwatch: `밀기` is also the ko-KR name of Push, which the game holds it as, so it would read back as Push; write Push
+pl-PL	Control Balanced Overwatch: `Kontrola` is also the pl-PL name of Control, which the game holds it as, so it would read back as Control; write Control
+pl-PL	Escort Balanced Overwatch: `Eskorta` is also the pl-PL name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+pl-PL	Hybrid Balanced Overwatch: `Hybryda` is also the pl-PL name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+pl-PL	Push Balanced Overwatch: `Przepychanka` is also the pl-PL name of Push, which the game holds it as, so it would read back as Push; write Push
 pl-PL	Sombra Hacked Sound: `Sombra – Hakowanie – Dźwięk` is also the pl-PL name of Sombra Hacking Sound, and nothing written with it tells them apart, so a paste could not say which
 pl-PL	Sombra Hacking Sound: `Sombra – Hakowanie – Dźwięk` is also the pl-PL name of Sombra Hacked Sound, and nothing written with it tells them apart, so a paste could not say which
-pt-BR	Control Balanced Overwatch: `Controle` is also the pt-BR name of Control, and nothing written with it tells them apart, so a paste could not say which
-pt-BR	Control: `Controle` is also the pt-BR name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-pt-BR	Escort Balanced Overwatch: `Escolta` is also the pt-BR name of Escort, and nothing written with it tells them apart, so a paste could not say which
-pt-BR	Escort: `Escolta` is also the pt-BR name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-pt-BR	Hybrid Balanced Overwatch: `Híbrido` is also the pt-BR name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-pt-BR	Hybrid: `Híbrido` is also the pt-BR name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-pt-BR	Push Balanced Overwatch: `Avanço` is also the pt-BR name of Push, and nothing written with it tells them apart, so a paste could not say which
-pt-BR	Push: `Avanço` is also the pt-BR name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ru-RU	Control Balanced Overwatch: `Контроль` is also the ru-RU name of Control, and nothing written with it tells them apart, so a paste could not say which
-ru-RU	Control: `Контроль` is also the ru-RU name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ru-RU	Escort Balanced Overwatch: `Сопровождение` is also the ru-RU name of Escort, and nothing written with it tells them apart, so a paste could not say which
-ru-RU	Escort: `Сопровождение` is also the ru-RU name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ru-RU	Hybrid Balanced Overwatch: `Гибридный режим` is also the ru-RU name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-ru-RU	Hybrid: `Гибридный режим` is also the ru-RU name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-ru-RU	Push Balanced Overwatch: `Натиск` is also the ru-RU name of Push, and nothing written with it tells them apart, so a paste could not say which
-ru-RU	Push: `Натиск` is also the ru-RU name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-th-TH	Control Balanced Overwatch: `ควบคุมพื้นที่` is also the th-TH name of Control, and nothing written with it tells them apart, so a paste could not say which
-th-TH	Control: `ควบคุมพื้นที่` is also the th-TH name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
+pt-BR	Control Balanced Overwatch: `Controle` is also the pt-BR name of Control, which the game holds it as, so it would read back as Control; write Control
+pt-BR	Escort Balanced Overwatch: `Escolta` is also the pt-BR name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+pt-BR	Hybrid Balanced Overwatch: `Híbrido` is also the pt-BR name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+pt-BR	Push Balanced Overwatch: `Avanço` is also the pt-BR name of Push, which the game holds it as, so it would read back as Push; write Push
+ru-RU	Control Balanced Overwatch: `Контроль` is also the ru-RU name of Control, which the game holds it as, so it would read back as Control; write Control
+ru-RU	Escort Balanced Overwatch: `Сопровождение` is also the ru-RU name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+ru-RU	Hybrid Balanced Overwatch: `Гибридный режим` is also the ru-RU name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+ru-RU	Push Balanced Overwatch: `Натиск` is also the ru-RU name of Push, which the game holds it as, so it would read back as Push; write Push
+th-TH	Control Balanced Overwatch: `ควบคุมพื้นที่` is also the th-TH name of Control, which the game holds it as, so it would read back as Control; write Control
 th-TH	Disable Game Mode In-World UI: `เปิดใช้งาน UI ในโลกของโหมดเกม` is also the th-TH name of Enable Game Mode In-World UI, and nothing written with it tells them apart, so a paste could not say which
 th-TH	Enable Game Mode In-World UI: `เปิดใช้งาน UI ในโลกของโหมดเกม` is also the th-TH name of Disable Game Mode In-World UI, and nothing written with it tells them apart, so a paste could not say which
-th-TH	Escort Balanced Overwatch: `คุ้มกัน` is also the th-TH name of Escort, and nothing written with it tells them apart, so a paste could not say which
-th-TH	Escort: `คุ้มกัน` is also the th-TH name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-th-TH	Hybrid Balanced Overwatch: `ผสม` is also the th-TH name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-th-TH	Hybrid: `ผสม` is also the th-TH name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
+th-TH	Escort Balanced Overwatch: `คุ้มกัน` is also the th-TH name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+th-TH	Hybrid Balanced Overwatch: `ผสม` is also the th-TH name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
 th-TH	Purple: `ม่วง` is also the th-TH name of Violet, and nothing written with it tells them apart, so a paste could not say which
-th-TH	Push Balanced Overwatch: `ดันของ` is also the th-TH name of Push, and nothing written with it tells them apart, so a paste could not say which
-th-TH	Push: `ดันของ` is also the th-TH name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
+th-TH	Push Balanced Overwatch: `ดันของ` is also the th-TH name of Push, which the game holds it as, so it would read back as Push; write Push
 th-TH	Ring Explosion Sound: `เล่นเสียงระเบิด` is also the th-TH name of Ring Explosion, and nothing written with it tells them apart, so a paste could not say which
 th-TH	Ring Explosion: `เล่นเสียงระเบิด` is also the th-TH name of Ring Explosion Sound, and nothing written with it tells them apart, so a paste could not say which
 th-TH	Violet: `ม่วง` is also the th-TH name of Purple, and nothing written with it tells them apart, so a paste could not say which
-tr-TR	Control Balanced Overwatch: `Kontrol` is also the tr-TR name of Control, and nothing written with it tells them apart, so a paste could not say which
-tr-TR	Control: `Kontrol` is also the tr-TR name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-tr-TR	Escort Balanced Overwatch: `Koruma` is also the tr-TR name of Escort, and nothing written with it tells them apart, so a paste could not say which
-tr-TR	Escort: `Koruma` is also the tr-TR name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-tr-TR	Hybrid Balanced Overwatch: `Hibrit` is also the tr-TR name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-tr-TR	Hybrid: `Hibrit` is also the tr-TR name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
+tr-TR	Control Balanced Overwatch: `Kontrol` is also the tr-TR name of Control, which the game holds it as, so it would read back as Control; write Control
+tr-TR	Escort Balanced Overwatch: `Koruma` is also the tr-TR name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+tr-TR	Hybrid Balanced Overwatch: `Hibrit` is also the tr-TR name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
 tr-TR	Orb: `Küre` is also the tr-TR name of Sphere, and nothing written with it tells them apart, so a paste could not say which
 tr-TR	Speed Of: `Hız` is also the tr-TR name of Velocity Of, and nothing written with it tells them apart, so a paste could not say which
 tr-TR	Sphere: `Küre` is also the tr-TR name of Orb, and nothing written with it tells them apart, so a paste could not say which
 tr-TR	Velocity Of: `Hız` is also the tr-TR name of Speed Of, and nothing written with it tells them apart, so a paste could not say which
-zh-CN	Control Balanced Overwatch: `占领要点` is also the zh-CN name of Control, and nothing written with it tells them apart, so a paste could not say which
-zh-CN	Control: `占领要点` is also the zh-CN name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-zh-CN	Escort Balanced Overwatch: `运载目标` is also the zh-CN name of Escort, and nothing written with it tells them apart, so a paste could not say which
-zh-CN	Escort: `运载目标` is also the zh-CN name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-zh-CN	Hybrid Balanced Overwatch: `攻击护送` is also the zh-CN name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-zh-CN	Hybrid: `攻击护送` is also the zh-CN name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-zh-CN	Push Balanced Overwatch: `机动推进` is also the zh-CN name of Push, and nothing written with it tells them apart, so a paste could not say which
-zh-CN	Push: `机动推进` is also the zh-CN name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-zh-TW	Control Balanced Overwatch: `控制` is also the zh-TW name of Control, and nothing written with it tells them apart, so a paste could not say which
-zh-TW	Control: `控制` is also the zh-TW name of Control Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-zh-TW	Escort Balanced Overwatch: `護送` is also the zh-TW name of Escort, and nothing written with it tells them apart, so a paste could not say which
-zh-TW	Escort: `護送` is also the zh-TW name of Escort Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-zh-TW	Hybrid Balanced Overwatch: `混合` is also the zh-TW name of Hybrid, and nothing written with it tells them apart, so a paste could not say which
-zh-TW	Hybrid: `混合` is also the zh-TW name of Hybrid Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
-zh-TW	Push Balanced Overwatch: `推進` is also the zh-TW name of Push, and nothing written with it tells them apart, so a paste could not say which
-zh-TW	Push: `推進` is also the zh-TW name of Push Balanced Overwatch, and nothing written with it tells them apart, so a paste could not say which
+zh-CN	Control Balanced Overwatch: `占领要点` is also the zh-CN name of Control, which the game holds it as, so it would read back as Control; write Control
+zh-CN	Escort Balanced Overwatch: `运载目标` is also the zh-CN name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+zh-CN	Hybrid Balanced Overwatch: `攻击护送` is also the zh-CN name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+zh-CN	Push Balanced Overwatch: `机动推进` is also the zh-CN name of Push, which the game holds it as, so it would read back as Push; write Push
+zh-TW	Control Balanced Overwatch: `控制` is also the zh-TW name of Control, which the game holds it as, so it would read back as Control; write Control
+zh-TW	Escort Balanced Overwatch: `護送` is also the zh-TW name of Escort, which the game holds it as, so it would read back as Escort; write Escort
+zh-TW	Hybrid Balanced Overwatch: `混合` is also the zh-TW name of Hybrid, which the game holds it as, so it would read back as Hybrid; write Hybrid
+zh-TW	Push Balanced Overwatch: `推進` is also the zh-TW name of Push, which the game holds it as, so it would read back as Push; write Push
