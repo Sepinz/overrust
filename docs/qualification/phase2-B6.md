@@ -75,7 +75,29 @@ array is not measured.
 
 ## Evidence
 
-_To fill in after the qualification run._
+Qualification `C:\OverRust-durable\qual\p2-b6c-2026-12-09` (sealed with
+`SHA256SUMS`), branch at `9f8a27b` against phase2/main (the base
+compiler is that of `8b086f9`, unchanged in `380c886`; `BASE.txt`):
+
+| Check | Result |
+|---|---|
+| fmt, clippy `-D warnings`, `cargo +1.88 check` | pass |
+| `cargo test --release --workspace` | 108 suites, 1228 passed, 0 failed |
+| generators at 2000 programs (serverload, loop builtins, differential, conditions, structs) | pass |
+| fuzz, 200 000 inputs | pass |
+| compare (verbose syntax, portable, decompile, OverPy corpus compile and migrate) | 0 differ |
+| simulate and cost, 462 inputs and the 121-program corpus | 0 differ |
+| behaviour | 0 changed outputs |
+| languages, 135 inputs x 14 | 0 differ |
+| measure (goal-speed work) | 0 programs with more work |
+| promotion pastes | out of date as on the base (they predate the branch) |
+
+The flag is off by default, so no output changes. The first release
+test and generator steps failed to link, because a test binary from a
+stopped earlier run held the file; they were rerun on the same commit
+(`NOTE-rerun.txt`, first logs kept). The two earlier runs,
+`p2-b6-2026-12-09` (21fdd96) and `p2-b6b-2026-12-09` (ac44d93), were
+stopped after review findings and are marked SUPERSEDED.
 
 ## Not yet done
 
