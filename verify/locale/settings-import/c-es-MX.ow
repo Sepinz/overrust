@@ -1,0 +1,40 @@
+configuración
+{
+    principal {
+        Descripción: "OverRust import check C"
+    }
+    sala de espera {
+        Cantidad máxima de espectadores: 2
+        Máximo de jugadores para Equipo 1: 5
+    }
+    modos {
+        deshabilitado Captura la bandera {
+            Tiempo de toma de la bandera: 2
+            Duración del partido minutos: 10
+        }
+        Escaramuza {
+            Iniciar modo de juego: Inmediatamente
+            Cámara mortal: No
+            Diseños: No
+            Superposición de equipo: Activado
+            Límite de héroes: 2 por partida
+            Limitar roles: 2 de cada rol por equipo
+            Límite de roles de héroe aleatorio por equipo: 4
+            Escala de tiempo de reaparición: 58%
+            Bonificación de salud para la pasiva del rol de tanque: Siempre habilitado
+        }
+    }
+}
+
+regla("Import check")
+{
+	evento
+	{
+		En curso - Global;
+	}
+
+	acciones
+	{
+		Esperar(1, Ignorar condición);
+	}
+}

@@ -63,3 +63,20 @@ cargo run -p overrust-catalog --example locale_probe -- verify/locale
 `crates/overrust-compiler/tests/locale_probes.rs` checks that they are
 what this writes, that each parses, that all of them fit in one mode, and
 that every element of the catalog has exactly one rule.
+
+## Settings list names, import check C and tr-TR names (row 2m)
+
+Three folders hold row 2m of [`../GUIDE.md`](../GUIDE.md):
+
+* `lists/lists-1.txt` to `lists-4.txt`, from
+  `bench/settings_list_presets.py`: each disables a quarter of the
+  catalog's heroes and, in twelve modes, a quarter of its maps, so the
+  four copies in a language name every hero and map the game keeps. The
+  settings aligner matches the names through the element tables.
+* `settings-import/c-<language>.ow`: import check C, hand-made from each
+  language's import B paste (evidence `settings-general-2026-12-09`,
+  `import/make_c_probes.py`): its three mode switches in the language's
+  `On`/`Off` word, and `58%`. For the nine languages whose switch word
+  is not yet proven to import (`SWITCH_IMPORTED`).
+* `names/tr-TR.ovr` and `tr-TR.ow` (`bench/locale_name_probe.py`): which
+  element the game reads tr-TR `Hız` and `Küre` as.

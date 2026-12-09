@@ -1,0 +1,40 @@
+einstellungen
+{
+    hauptregeln {
+        Beschreibung: "OverRust import check C"
+    }
+    Lobby {
+        Max. Anzahl Zuschauer: 2
+        Max. Anzahl Spieler Team 1: 5
+    }
+    modi {
+        deaktiviert Flaggeneroberung {
+            Zeit zum Aufnehmen der gegnerischen Flagge: 2
+            Spiellänge in Minuten: 10
+        }
+        Übungsgefecht {
+            Start des Spielmodus: Sofort
+            Killcam: Aus
+            Skins: Aus
+            Team-Overlay: Ein
+            Heldenbegrenzung: 2 pro Match
+            Rollenbegrenzung: 2 jeder Rolle im Team
+            Zufälliges Heldenrollenlimit pro Team: 4
+            Wiederbelebungszeit: 58%
+            Passiver Trefferpunktebonus für Tankrolle: Immer aktiv
+        }
+    }
+}
+
+regel("Import check")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	aktionen
+	{
+		Wait(1, Ignore Condition);
+	}
+}

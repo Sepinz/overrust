@@ -1,0 +1,369 @@
+settings
+{
+	main
+	{
+		Description: "OR LISTS 4"
+	}
+
+	heroes
+	{
+		General
+		{
+			disabled heroes
+			{
+				Baptiste
+				D.Mon
+				D.Va
+				Genji
+				Jetpack Cat
+				Kiriko
+				Mei
+				Orisa
+				Reinhardt
+				Sigma
+				Symmetra
+				Venture
+				Wuyang
+			}
+		}
+	}
+
+	modes
+	{
+		Assault
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Capture the Flag
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Clash
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Control
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Deathmatch
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Elimination
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Escort
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Flashpoint
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Hybrid
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Push
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Skirmish
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+
+		Team Deathmatch
+		{
+			disabled maps
+			{
+				Ayutthaya
+				Blizzard World Winter
+				Château Guillard
+				Dorado
+				Esperança
+				Hanamura Winter
+				Hollywood Halloween
+				Ilios Ruins
+				Kanezaka
+				Lijiang Control Center Lunar New Year
+				Lijiang Night Market Lunar New Year
+				Midtown
+				Nepal Sanctum
+				New Junk City
+				Oasis City Center
+				Paris
+				Redwood Dam
+				Samoa
+				Throne of Anubis
+				Workshop Expanse
+				Workshop Island Night
+			}
+		}
+	}
+}
