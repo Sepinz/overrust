@@ -163,8 +163,44 @@ English settings block written with `Enabled` or `Disabled`.
   decimal is E0520 in de-DE and written in ja-JP; an unreadable block is
   kept with W0708.
 
+## Evidence
+
+Qualification `p2-locset-2026-12-09` (`C:\OverRust-durable\qual`,
+SHA256SUMS) at `0cbb0cd` (this branch with `phase2/main` `bb5f26e`
+merged), against `phase2/main` `bb5f26e` (its compiler is that of
+`1a2007c`; `BASE.txt`). Review: approved at `38dcc80` after two rounds
+(H1, M1–M5 and the duplicate-name findings fixed; the reviewer's own
+checker found every row of the 14 tables proved by the copies).
+
+| Check | Result |
+|---|---|
+| fmt, clippy `-D warnings`, Rust 1.88 check | ok |
+| Release workspace suite | 106 suites, 1204 passed, 0 failed |
+| Generators (2000 programs each), fuzz (200000 iterations) | ok |
+| Compiled output in English, four modes, 460 inputs | 0 differ |
+| Decompile 117 inputs, OverPy corpus 121 programs (compile, migrate, simulate), cost 460 | 0 differ |
+| Behaviour | 0 changed |
+| Every `.ovr` of the tree in all 14 languages, 133 × 14 = 1862 compilations | 0 differ |
+| Size and work | 0 programs with more work |
+
+What the 14-language check shows: no program without a `settings` block
+is written differently in any language. It does not exercise the new
+tables: the 20 programs with a `settings` block are E0520 in every
+language with both compilers (the base: no settings names; this branch:
+`modes/General` is in no table, see *Not yet done*). The tables are
+exercised by `locale_settings.rs` and the catalog tests.
+
 ## Not yet done
 
+* **The `General` block of `modes`** (`Game Mode Start`, `Game Mode Length
+  Scalar` and the other settings for every mode) is in no table: the
+  presets set those settings inside one mode (`modes/Skirmish`), so no
+  copy showed `modes/General`. Every program in this repository with a
+  `settings` block uses it (`verify/*.ovr`, 20 programs), so none of them
+  is written in another language: each is E0520 (`the block General is
+  not in the table`), in all 14. The base refused them too (no settings
+  tables at all), so this is not a regression; a presets sitting with the
+  `General` mode settings would cover them.
 * **Import**: paste a settings block written from each table back into
   that language's client and confirm it imports, with mode and hero
   switches as `On`/`Off` (which the tables would need for every switch,
