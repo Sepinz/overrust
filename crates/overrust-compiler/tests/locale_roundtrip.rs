@@ -205,16 +205,18 @@ fn every_collision_is_read_by_context_or_refused() {
         .filter(|c| expected.contains(&c.as_str()))
         .collect();
     assert_eq!(resolved.len(), expected.len(), "{out:#?}");
-    // 9 names: the 2 above, read by context, and 7 pairs refused. A
+    // 7 names: the 2 above, read by context, and 5 pairs refused (tr-TR's
+    // `Hız` and `Küre` read as the one the game was seen to read them as,
+    // `a_name_the_game_reads_as_one_element_is_that_one`). A
     // Balanced Overwatch mode sharing its base mode's name is not a
     // collision: the name reads as the base mode, which the game holds it
     // as (`a_mode_the_game_holds_as_another_reads_as_that_one`).
-    assert_eq!(out.len(), 9, "{out:#?}");
+    assert_eq!(out.len(), 7, "{out:#?}");
     // No event or block keyword is shared: the emitter checks only
     // actions, values and constants, so a shared event name would be
     // written and fail to read.
     assert!(!out.iter().any(|c| c.contains("\tevent:")), "{out:#?}");
-    // Every element of the other 61 is refused, and nothing else: the
+    // Every element of the other 5 is refused, and nothing else: the
     // pinned list `every_element_reads_back_in_every_language` checks.
     let mut want: Vec<String> = Vec::new();
     for c in out.iter().filter(|c| !expected.contains(&c.as_str())) {
@@ -390,7 +392,7 @@ fn a_shared_name_is_read_by_its_arguments() {
 #[test]
 fn a_name_that_cannot_be_read_back_is_refused() {
     // From the compiler: E0520, and no output.
-    let src = "global a: Number = 0;\nrule \"r\" on each_player(team: All, player: All) {\n    a = speed_of(event_player());\n}\n";
+    let src = "global a: Number = 0;\nrule \"r\" on each_player(team: All, player: All) {\n    a = magnitude_of(velocity_of(event_player()));\n}\n";
     let c = compile_str("a.ovr", src, Options::default()).0;
     assert!(c.output.is_some(), "{:?}", c.diags.list);
     let opts = Options {
@@ -400,8 +402,9 @@ fn a_name_that_cannot_be_read_back_is_refused() {
     let c = compile_str("a.ovr", src, opts).0;
     let e: Vec<_> = c.diags.list.iter().filter(|d| d.code == "E0520").collect();
     assert!(
-        e.iter()
-            .any(|d| d.message.contains("Speed Of") && d.message.contains("Velocity Of")),
+        e.iter().any(
+            |d| d.message.contains("Velocity Of") && d.message.contains("reads it as Speed Of")
+        ),
         "{:?}",
         c.diags.list
     );
@@ -582,7 +585,9 @@ fn a_mode_the_game_holds_as_another_reads_as_that_one() {
     // told to write its base mode instead.
     let held: Vec<&str> = refused
         .lines()
-        .filter(|l| l.contains("and the game reads"))
+        // (A name the game was seen to read as another element says
+        // "reads it as", not "reads ... back as".)
+        .filter(|l| l.contains("and the game reads") && l.contains(" back as "))
         .collect();
     assert_eq!(held.len(), 54, "{held:#?}");
     for l in &held {
@@ -624,5 +629,37 @@ fn de_de_writes_control_and_refuses_its_balanced_mode() {
         e0520[0].message.contains("write Control instead"),
         "{}",
         e0520[0].message
+    );
+}
+
+/// A name two elements share that the game was seen to read as one of
+/// them (tr-TR `Hız` as `Speed Of`, `Küre` as `Orb`, sitting 2026-12-09):
+/// written for that one and read back as it; the other is refused.
+#[test]
+fn a_name_the_game_reads_as_one_element_is_that_one() {
+    let src = "global a: Number = 0;\nrule \"r\" on each_player(team: All, player: All) {\n    a = speed_of(event_player());\n    create_effect(visible_to: null, type: Effect::Orb, color: Color::Red, position: vector(0, 0, 0), radius: 1, reevaluation: EffectReevaluation::None);\n}\n";
+    let opts = Options {
+        emit: emit_options("tr-TR"),
+        ..Options::default()
+    };
+    let c = compile_str("a.ovr", src, opts).0;
+    let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list));
+    assert!(out.contains("Hız(") && out.contains("Küre"), "{out}");
+    // Read back as written: Speed Of and Orb.
+    round_trip("a.ovr", src, "tr-TR");
+    let sphere = src.replace("Effect::Orb", "Effect::Sphere");
+    let opts = Options {
+        emit: emit_options("tr-TR"),
+        ..Options::default()
+    };
+    let c = compile_str("a.ovr", &sphere, opts).0;
+    assert!(c.output.is_none());
+    assert!(
+        c.diags
+            .list
+            .iter()
+            .any(|d| d.code == "E0520" && d.message.contains("reads it as Orb")),
+        "{:?}",
+        c.diags.list
     );
 }

@@ -1,4 +1,5 @@
 # zh-TW settings, aligned from en-US-preset.txt zh-TW.txt en-US-1.txt zh-TW-1.txt en-US-2.txt zh-TW-2.txt en-US-3.txt zh-TW-3.txt en-US-4.txt zh-TW-4.txt en-US-5.txt zh-TW-5.txt en-US-g1.txt zh-TW-g1.txt en-US-g2.txt zh-TW-g2.txt en-US-g3.txt zh-TW-g3.txt en-US-g4.txt zh-TW-g4.txt en-US-m1.txt zh-TW-m1.txt en-US-m2.txt zh-TW-m2.txt en-US-m3.txt zh-TW-m3.txt en-US-m4.txt zh-TW-m4.txt en-US-m5.txt zh-TW-m5.txt
+# + names and list headers aligned from the 2026-12-09 sitting's list presets (lists-1..4, en-US and zh-TW copies; evidence sitting-2026-12-09/lists)
 word	-	disabled	停用
 word	-	decimal_point	yes
 word	-	percent	n%
@@ -888,3 +889,136 @@ dec	modes/Capture the Flag	Flag Score Respawn Time
 dec	modes/Capture the Flag	Respawn Speed Buff Duration
 name	-	Ana	安娜
 name	-	Workshop Expanse	工作坊延伸區域
+head	modes/Assault/disabled maps	停用的地圖
+head	modes/Capture the Flag/disabled maps	停用的地圖
+head	modes/Control/disabled maps	停用的地圖
+head	modes/Deathmatch/disabled maps	停用的地圖
+head	modes/Elimination/disabled maps	停用的地圖
+head	modes/Escort/disabled maps	停用的地圖
+head	modes/Flashpoint/disabled maps	停用的地圖
+head	modes/Hybrid/disabled maps	停用的地圖
+head	modes/Push/disabled maps	停用的地圖
+head	modes/Skirmish/disabled maps	停用的地圖
+head	modes/Team Deathmatch/disabled maps	停用的地圖
+name	-	Aatlis	埃特利斯
+name	-	Anran	安燃
+name	-	Antarctic Peninsula	南極半島
+name	-	Ashe	艾西
+name	-	Ayutthaya	大城
+name	-	Baptiste	巴帝斯特
+name	-	Bastion	壁壘機兵
+name	-	Black Forest	黑森林
+name	-	Black Forest Winter	黑森林（冬境）
+name	-	Blizzard World	暴雪樂園
+name	-	Brigitte	碧姬
+name	-	Busan	釜山
+name	-	Busan Sanctuary Lunar New Year	釜山寺院（春節）
+name	-	Cassidy	卡西迪
+name	-	Castillo	城塞
+name	-	Château Guillard	蓋亞爾城堡
+name	-	Château Guillard Halloween	蓋亞爾城堡（萬聖節）
+name	-	Circuit royal	皇家賽道
+name	-	D.Mon	D.Mon
+name	-	D.Va	D.Va
+name	-	Doctrine	血律
+name	-	Domina	多米娜
+name	-	Doomfist	毀滅拳王
+name	-	Dorado	多拉多
+name	-	Echo	迴音
+name	-	Ecopoint: Antarctica	南極洲生態觀測站
+name	-	Ecopoint: Antarctica Winter	南極洲生態觀測站（冬境）
+name	-	Eichenwalde	愛西瓦德
+name	-	Emre	伊默
+name	-	Freja	弗蕾亞
+name	-	Genji	源氏
+name	-	Hanamura	花村
+name	-	Hanamura Winter	花村（冬境）
+name	-	Hanzo	半藏
+name	-	Havana	哈瓦那
+name	-	Hazard	災害
+name	-	Hollywood	好萊塢
+name	-	Hollywood Halloween	好萊塢（萬聖節主題）
+name	-	Horizon Lunar Colony	地平線月球殖民地
+name	-	Ilios	伊利歐斯
+name	-	Ilios Lighthouse	伊利歐斯燈塔
+name	-	Ilios Ruins	伊利歐斯廢墟
+name	-	Ilios Well	伊利歐斯水井
+name	-	Illari	伊拉里
+name	-	Jetpack Cat	火箭貓
+name	-	Junker Queen	垃圾鎮女王
+name	-	Junkertown	垃圾鎮
+name	-	Junkrat	炸彈鼠
+name	-	Juno	朱諾
+name	-	Kanezaka	鐵坂
+name	-	King's Row	國王大道
+name	-	King's Row Winter	國王大道（冬境）
+name	-	Kiriko	霧子
+name	-	Lifeweaver	織命
+name	-	Lijiang Control Center	灕江天塔控制中心
+name	-	Lijiang Control Center Lunar New Year	灕江控制中心（春節）
+name	-	Lijiang Garden	灕江花園
+name	-	Lijiang Garden Lunar New Year	灕江花園（春節）
+name	-	Lijiang Night Market	灕江夜市
+name	-	Lijiang Night Market Lunar New Year	灕江夜市（春節）
+name	-	Lijiang Tower	灕江天塔
+name	-	Lijiang Tower Lunar New Year	灕江天塔（春節）
+name	-	Lúcio	路西歐
+name	-	Malevento	馬勒馮托
+name	-	Mauga	莫加
+name	-	Mei	小美
+name	-	Mercy	慈悲
+name	-	Midtown	中城區
+name	-	Mizuki	瑞稀
+name	-	Moira	莫伊拉
+name	-	NEON JUNCTION	霓虹交叉口
+name	-	Necropolis	墓室
+name	-	Nepal	尼泊爾
+name	-	Nepal Sanctum	尼泊爾聖所
+name	-	Nepal Shrine	尼泊爾聖壇
+name	-	Nepal Village	尼泊爾村落
+name	-	New Junk City	新垃圾城
+name	-	New Queen Street	新皇后街
+name	-	Numbani	努巴尼
+name	-	Oasis	綠洲城
+name	-	Oasis City Center	綠洲城市都心
+name	-	Oasis Gardens	綠洲城公園
+name	-	Oasis University	綠洲城大學
+name	-	Orisa	歐瑞莎
+name	-	Paraíso	帕拉伊索
+name	-	Paris	巴黎
+name	-	Petra	佩特拉
+name	-	Pharah	法拉
+name	-	Ramattra	拉瑪塔
+name	-	Reaper	死神
+name	-	Reinhardt	萊因哈特
+name	-	Rialto	里亞爾托
+name	-	Roadhog	攔路豬
+name	-	Route 66	66號公路
+name	-	Runasapi	盧納薩庇
+name	-	Shambali Monastery	香巴里僧院
+name	-	Shion	死怨
+name	-	Sierra	席艾拉
+name	-	Sigma	席格馬
+name	-	Sojourn	索潔恩
+name	-	Soldier: 76	士兵76
+name	-	Sombra	駭影
+name	-	Suravasa	蘇拉瓦薩
+name	-	Symmetra	辛梅塔
+name	-	Temple of Anubis	阿努比斯神廟
+name	-	Torbjörn	托比昂
+name	-	Tracer	閃光
+name	-	Vendetta	宿怨
+name	-	Venture	無畏
+name	-	Volskaya Industries	伏斯凱亞工業
+name	-	Watchpoint: Gibraltar	捍衛者基地：直布羅陀
+name	-	Widowmaker	奪命女
+name	-	Winston	溫斯頓
+name	-	Workshop Chamber	工作坊房間
+name	-	Workshop Expanse Night	工作坊延伸區域（夜晚）
+name	-	Workshop Green Screen	工作坊綠幕島
+name	-	Workshop Island	工作坊島嶼
+name	-	Workshop Island Night	工作坊島嶼（夜晚）
+name	-	Wrecking Ball	火爆鋼球
+name	-	Wuyang	無漾
+name	-	Zarya	札莉雅
+name	-	Zenyatta	禪亞塔

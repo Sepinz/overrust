@@ -57,6 +57,23 @@ const NUMBER: &str = "12345.678";
 /// Evidence the aligner keeps that a table does not need.
 const IGNORED: &[&str] = &["k:syntax:", "k:comment:"];
 
+/// Names two elements share in a language that the game was seen to read
+/// as one of them: (language, the table key of the one it reads as, the
+/// evidence). The reader takes the name as that one, and the others that
+/// share it are refused, since they would not read back as themselves.
+pub const READ_AS: &[(&str, &str, &str)] = &[
+    (
+        "tr-TR",
+        "v:speed_of",
+        "the tr-TR names probe of the sitting of 2026-12-09 imported, and its copy in English writes `Hız` as `Speed Of`",
+    ),
+    (
+        "tr-TR",
+        "c:Effect:Orb",
+        "the tr-TR names probe of the sitting of 2026-12-09 imported, and its copy in English writes `Küre` as `Orb`",
+    ),
+];
+
 /// The game's 14 other text languages, as taken from the game
 /// (`catalog/locales/`: sitting 2026-12-05 and the statistic sitting of
 /// 2026-12-08).

@@ -1,4 +1,5 @@
 # ja-JP settings, aligned from en-US-preset.txt ja-JP.txt en-US-1.txt ja-JP-1.txt en-US-2.txt ja-JP-2.txt en-US-3.txt ja-JP-3.txt en-US-4.txt ja-JP-4.txt en-US-5.txt ja-JP-5.txt en-US-g1.txt ja-JP-g1.txt en-US-g2.txt ja-JP-g2.txt en-US-g3.txt ja-JP-g3.txt en-US-g4.txt ja-JP-g4.txt en-US-m1.txt ja-JP-m1.txt en-US-m2.txt ja-JP-m2.txt en-US-m3.txt ja-JP-m3.txt en-US-m4.txt ja-JP-m4.txt en-US-m5.txt ja-JP-m5.txt
+# + names and list headers aligned from the 2026-12-09 sitting's list presets (lists-1..4, en-US and ja-JP copies; evidence sitting-2026-12-09/lists)
 word	-	disabled	無効
 word	-	decimal_point	yes
 word	-	percent	n%
@@ -886,3 +887,136 @@ dec	modes/Capture the Flag	Flag Score Respawn Time
 dec	modes/Capture the Flag	Respawn Speed Buff Duration
 name	-	Ana	アナ
 name	-	Workshop Expanse	WORKSHOP EXPANSE
+head	modes/Assault/disabled maps	無効なマップ
+head	modes/Capture the Flag/disabled maps	無効なマップ
+head	modes/Control/disabled maps	無効なマップ
+head	modes/Deathmatch/disabled maps	無効なマップ
+head	modes/Elimination/disabled maps	無効なマップ
+head	modes/Escort/disabled maps	無効なマップ
+head	modes/Flashpoint/disabled maps	無効なマップ
+head	modes/Hybrid/disabled maps	無効なマップ
+head	modes/Push/disabled maps	無効なマップ
+head	modes/Skirmish/disabled maps	無効なマップ
+head	modes/Team Deathmatch/disabled maps	無効なマップ
+name	-	Aatlis	AATLIS
+name	-	Anran	アンラン
+name	-	Antarctic Peninsula	ANTARCTIC PENINSULA
+name	-	Ashe	アッシュ
+name	-	Ayutthaya	AYUTTHAYA
+name	-	Baptiste	バティスト
+name	-	Bastion	バスティオン
+name	-	Black Forest	BLACK FOREST
+name	-	Black Forest Winter	BLACK FOREST （ウィンター）
+name	-	Blizzard World	BLIZZARD WORLD
+name	-	Brigitte	ブリギッテ
+name	-	Busan	BUSAN
+name	-	Busan Sanctuary Lunar New Year	BUSAN SANCTUARY 旧正月
+name	-	Cassidy	キャスディ
+name	-	Castillo	CASTILLO
+name	-	Château Guillard	CHATEAU GUILLARD
+name	-	Château Guillard Halloween	CHATEAU GUILLARD ハロウィン
+name	-	Circuit royal	CIRCUIT ROYAL
+name	-	D.Mon	D.Mon
+name	-	D.Va	D.Va
+name	-	Doctrine	ドクトリン
+name	-	Domina	ドミナ
+name	-	Doomfist	ドゥームフィスト
+name	-	Dorado	DORADO
+name	-	Echo	エコー
+name	-	Ecopoint: Antarctica	ECOPOINT: ANTARCTICA
+name	-	Ecopoint: Antarctica Winter	ECOPOINT: ANTARCTICA （ウィンター）
+name	-	Eichenwalde	EICHENWALDE
+name	-	Emre	エムレ
+name	-	Freja	フレイヤ
+name	-	Genji	ゲンジ
+name	-	Hanamura	HANAMURA
+name	-	Hanamura Winter	HANAMURA （ウィンター）
+name	-	Hanzo	ハンゾー
+name	-	Havana	HAVANA
+name	-	Hazard	ハザード
+name	-	Hollywood	HOLLYWOOD
+name	-	Hollywood Halloween	HOLLYWOOD （ハロウィン）
+name	-	Horizon Lunar Colony	HORIZON LUNAR COLONY
+name	-	Ilios	ILIOS
+name	-	Ilios Lighthouse	ILIOS LIGHTHOUSE
+name	-	Ilios Ruins	ILIOS RUINS
+name	-	Ilios Well	ILIOS WELL
+name	-	Illari	イラリー
+name	-	Jetpack Cat	ジェットパック・キャット
+name	-	Junker Queen	ジャンカー・クイーン
+name	-	Junkertown	JUNKERTOWN
+name	-	Junkrat	ジャンクラット
+name	-	Juno	ジュノ
+name	-	Kanezaka	KANEZAKA
+name	-	King's Row	KING'S ROW
+name	-	King's Row Winter	KING'S ROW （ウィンター）
+name	-	Kiriko	キリコ
+name	-	Lifeweaver	ライフウィーバー
+name	-	Lijiang Control Center	LIJIANG CONTROL CENTER
+name	-	Lijiang Control Center Lunar New Year	LIJIANG CONTROL CENTER 旧正月
+name	-	Lijiang Garden	LIJIANG GARDEN
+name	-	Lijiang Garden Lunar New Year	LIJIANG GARDEN 旧正月
+name	-	Lijiang Night Market	LIJIANG NIGHT MARKET
+name	-	Lijiang Night Market Lunar New Year	LIJIANG NIGHT MARKET 旧正月
+name	-	Lijiang Tower	LIJIANG TOWER
+name	-	Lijiang Tower Lunar New Year	LIJIANG TOWER 旧正月
+name	-	Lúcio	ルシオ
+name	-	Malevento	MALEVENTO
+name	-	Mauga	マウガ
+name	-	Mei	メイ
+name	-	Mercy	マーシー
+name	-	Midtown	MIDTOWN
+name	-	Mizuki	ミズキ
+name	-	Moira	モイラ
+name	-	NEON JUNCTION	NEON JUNCTION
+name	-	Necropolis	NECROPOLIS
+name	-	Nepal	NEPAL
+name	-	Nepal Sanctum	NEPAL SANCTUM
+name	-	Nepal Shrine	NEPAL SHRINE
+name	-	Nepal Village	NEPAL VILLAGE
+name	-	New Junk City	NEW JUNK CITY
+name	-	New Queen Street	NEW QUEEN STREET
+name	-	Numbani	NUMBANI
+name	-	Oasis	OASIS
+name	-	Oasis City Center	OASIS CITY CENTER
+name	-	Oasis Gardens	OASIS GARDENS
+name	-	Oasis University	OASIS UNIVERSITY
+name	-	Orisa	オリーサ
+name	-	Paraíso	PARAISO
+name	-	Paris	PARIS
+name	-	Petra	PETRA
+name	-	Pharah	ファラ
+name	-	Ramattra	ラマットラ
+name	-	Reaper	リーパー
+name	-	Reinhardt	ラインハルト
+name	-	Rialto	RIALTO
+name	-	Roadhog	ロードホッグ
+name	-	Route 66	ROUTE 66
+name	-	Runasapi	RUNASAPI
+name	-	Shambali Monastery	SHAMBALI MONASTERY
+name	-	Shion	シオン
+name	-	Sierra	シエラ
+name	-	Sigma	シグマ
+name	-	Sojourn	ソジョーン
+name	-	Soldier: 76	ソルジャー76
+name	-	Sombra	ソンブラ
+name	-	Suravasa	SURAVASA
+name	-	Symmetra	シンメトラ
+name	-	Temple of Anubis	TEMPLE OF ANUBIS
+name	-	Torbjörn	トールビョーン
+name	-	Tracer	トレーサー
+name	-	Vendetta	ヴェンデッタ
+name	-	Venture	ベンチャー
+name	-	Volskaya Industries	VOLSKAYA INDUSTRIES
+name	-	Watchpoint: Gibraltar	WATCHPOINT: GIBRALTAR
+name	-	Widowmaker	ウィドウメイカー
+name	-	Winston	ウィンストン
+name	-	Workshop Chamber	WORKSHOP CHAMBER
+name	-	Workshop Expanse Night	WORKSHOP EXPANSE（NIGHT）
+name	-	Workshop Green Screen	WORKSHOP GREEN SCREEN
+name	-	Workshop Island	WORKSHOP ISLAND
+name	-	Workshop Island Night	WORKSHOP ISLAND（NIGHT）
+name	-	Wrecking Ball	レッキング・ボール
+name	-	Wuyang	ウーヤン
+name	-	Zarya	ザリア
+name	-	Zenyatta	ゼニヤッタ

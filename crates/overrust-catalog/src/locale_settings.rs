@@ -64,15 +64,22 @@ pub struct SettingsTable {
 }
 
 /// The languages in which a settings paste with mode switches in the
-/// language's `On`/`Off` word imported (2026-12-09 second presets
-/// sitting): there the copies write `Disabled` and `Off` alike, and the
-/// pasted switches imported (fr-FR through the switches, refused later at
-/// a percentage written as its copies write it). Elsewhere the word is the
-/// one the copies use for `On`/`Off`, but no such paste has imported, so a
-/// switch is not written (E0520).
-pub const SWITCH_IMPORTED: [&str; 5] = ["fr-FR", "it-IT", "ko-KR", "pl-PL", "ru-RU"];
+/// language's `On`/`Off` word imported: fr-FR, it-IT, ko-KR, pl-PL and
+/// ru-RU in the second presets sitting (2026-12-09; there the copies write
+/// `Disabled` and `Off` alike, and fr-FR imported through the switches,
+/// refused later at a percentage written as its copies write it), and the
+/// other nine in import check C of the sitting of 2026-12-09 (row 2m,
+/// `verify/locale/settings-import/c-<language>.ow`, each imported with no
+/// message). A language not listed here would not write a switch (E0520).
+pub const SWITCH_IMPORTED: [&str; 14] = [
+    "de-DE", "es-ES", "es-MX", "fr-FR", "it-IT", "ja-JP", "ko-KR", "pl-PL", "pt-BR", "ru-RU",
+    "th-TH", "tr-TR", "zh-CN", "zh-TW",
+];
 
 const DISABLED_EN: &str = "disabled";
+
+/// The blocks that list a mode's maps.
+const MAP_LISTS: [&str; 2] = ["enabled maps", "disabled maps"];
 
 /// A mode setting whose `Enabled` and `Disabled` are choices of a list
 /// (with `Determined By Mode`), not a switch: written as copied.
@@ -372,6 +379,35 @@ impl SettingsTable {
         }
     }
 
+    /// A mode's map list (`enabled maps` or `disabled maps`, as `list`)
+    /// the copies did not show for that mode: the word the copies wrote for
+    /// that list under every mode they did show it for, if they all wrote
+    /// the same one (sitting 2026-12-09: each language writes one word per
+    /// list, whatever the mode). The English name and the text.
+    fn map_list(&self, parent: &str, list: &str) -> Option<(String, String)> {
+        let mode = parent.strip_prefix("modes/")?;
+        if mode.contains('/') || !MAP_LISTS.iter().any(|l| fold(l) == fold(list)) {
+            return None;
+        }
+        let words: BTreeSet<&String> = self
+            .headers
+            .iter()
+            .filter(|(p, _)| {
+                p.strip_prefix("modes/")
+                    .and_then(|r| r.split_once('/'))
+                    .is_some_and(|(m, l)| !m.contains('/') && fold(l) == fold(list))
+            })
+            .map(|(_, x)| x)
+            .collect();
+        match words.len() {
+            1 => {
+                let en = MAP_LISTS.iter().find(|l| fold(l) == fold(list))?;
+                Some((en.to_string(), words.into_iter().next()?.clone()))
+            }
+            _ => None,
+        }
+    }
+
     /// A block header at `parent`: its English path element and its text.
     fn header(&self, parent: &str, h: &str, out: bool) -> Result<(String, String), String> {
         let join = |c: &str| {
@@ -392,6 +428,7 @@ impl SettingsTable {
                 .iter()
                 .find(|(p, _)| fold(p) == fold(&join(core)))
                 .map(|(p, x)| (p.rsplit('/').next().unwrap_or(p).to_string(), x.clone()))
+                .or_else(|| self.map_list(parent, core))
                 .ok_or_else(not)?;
             if disabled {
                 let d = self.disabled.as_ref().ok_or_else(not)?;
@@ -413,6 +450,24 @@ impl SettingsTable {
                 && fold(h) == fold(&format!("{d} {x}"))
             {
                 forms.push((core.clone(), format!("{DISABLED_EN} {core}")));
+            }
+        }
+        if forms.is_empty()
+            && let Some((core, text)) = MAP_LISTS
+                .iter()
+                .find_map(|l| self.map_list(parent, l))
+                .filter(|(_, x)| fold(h) == fold(x))
+        {
+            forms.push((core.clone(), core));
+            // The other list's word may be the same text: then it is ambiguous.
+            if MAP_LISTS
+                .iter()
+                .filter_map(|l| self.map_list(parent, l))
+                .filter(|(_, x)| fold(x) == fold(&text))
+                .count()
+                > 1
+            {
+                forms.push((String::new(), String::new()));
             }
         }
         match forms.len() {

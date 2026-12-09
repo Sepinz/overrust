@@ -1,4 +1,5 @@
 # ru-RU settings, aligned from en-US-preset.txt ru-RU.txt en-US-1.txt ru-RU-1.txt en-US-2.txt ru-RU-2.txt en-US-3.txt ru-RU-3.txt en-US-4.txt ru-RU-4.txt en-US-5.txt ru-RU-5.txt en-US-g1.txt ru-RU-g1.txt en-US-g2.txt ru-RU-g2.txt en-US-g3.txt ru-RU-g3.txt en-US-g4.txt ru-RU-g4.txt en-US-m1.txt ru-RU-m1.txt en-US-m2.txt ru-RU-m2.txt en-US-m3.txt ru-RU-m3.txt en-US-m4.txt ru-RU-m4.txt en-US-m5.txt ru-RU-m5.txt
+# + names and list headers aligned from the 2026-12-09 sitting's list presets (lists-1..4, en-US and ru-RU copies; evidence sitting-2026-12-09/lists)
 word	-	disabled	disabled
 word	-	decimal_point	no
 word	-	percent	n%
@@ -885,3 +886,136 @@ dec	modes/Capture the Flag	Flag Score Respawn Time
 dec	modes/Capture the Flag	Respawn Speed Buff Duration
 name	-	Ana	Ана
 name	-	Workshop Expanse	Мастерская: поле
+head	modes/Assault/disabled maps	disabled maps
+head	modes/Capture the Flag/disabled maps	disabled maps
+head	modes/Control/disabled maps	disabled maps
+head	modes/Deathmatch/disabled maps	disabled maps
+head	modes/Elimination/disabled maps	disabled maps
+head	modes/Escort/disabled maps	disabled maps
+head	modes/Flashpoint/disabled maps	disabled maps
+head	modes/Hybrid/disabled maps	disabled maps
+head	modes/Push/disabled maps	disabled maps
+head	modes/Skirmish/disabled maps	disabled maps
+head	modes/Team Deathmatch/disabled maps	disabled maps
+name	-	Aatlis	Атлус
+name	-	Anran	Ань Жань
+name	-	Antarctic Peninsula	Антарктический полуостров
+name	-	Ashe	Эш
+name	-	Ayutthaya	Аюттайя
+name	-	Baptiste	Батист
+name	-	Bastion	Бастион
+name	-	Black Forest	Черный лес
+name	-	Black Forest Winter	Черный лес зима
+name	-	Blizzard World	Blizzard World
+name	-	Brigitte	Бригитта
+name	-	Busan	Пусан
+name	-	Busan Sanctuary Lunar New Year	Святилище Пусана Лунный Новый год
+name	-	Cassidy	Кэссиди
+name	-	Castillo	Кастильо
+name	-	Château Guillard	Шато-Гийяр
+name	-	Château Guillard Halloween	Шато-Гийяр Хеллоуин
+name	-	Circuit royal	Королевская трасса
+name	-	D.Mon	D.Mon
+name	-	D.Va	D.Va
+name	-	Doctrine	Догмат
+name	-	Domina	Домина
+name	-	Doomfist	Кулак Смерти
+name	-	Dorado	Дорадо
+name	-	Echo	Эхо
+name	-	Ecopoint: Antarctica	Экостанция: Антарктика
+name	-	Ecopoint: Antarctica Winter	Экостанция: Антарктика зима
+name	-	Eichenwalde	Айхенвальд
+name	-	Emre	Эмре
+name	-	Freja	Фрейя
+name	-	Genji	Гэндзи
+name	-	Hanamura	Ханамура
+name	-	Hanamura Winter	Ханамура зима
+name	-	Hanzo	Хандзо
+name	-	Havana	Гавана
+name	-	Hazard	Азарт
+name	-	Hollywood	Голливуд
+name	-	Hollywood Halloween	Голливуд Хеллоуин
+name	-	Horizon Lunar Colony	Лунная колония «Горизонт»
+name	-	Ilios	Илиос
+name	-	Ilios Lighthouse	Илиос: маяк
+name	-	Ilios Ruins	Илиос: развалины
+name	-	Ilios Well	Илиос: колодец
+name	-	Illari	Иллари
+name	-	Jetpack Cat	Реактивная Киса
+name	-	Junker Queen	Королева Стервятников
+name	-	Junkertown	Джанкертаун
+name	-	Junkrat	Крысавчик
+name	-	Juno	Юнона
+name	-	Kanezaka	Канедзака
+name	-	King's Row	Кингс Роу
+name	-	King's Row Winter	Кингс Роу зима
+name	-	Kiriko	Кирико
+name	-	Lifeweaver	Ткач Жизни
+name	-	Lijiang Control Center	Лицзян: командный центр
+name	-	Lijiang Control Center Lunar New Year	Лицзян: командный центр Лунный Новый год
+name	-	Lijiang Garden	Лицзян: сад
+name	-	Lijiang Garden Lunar New Year	Лицзян: сад Лунный Новый год
+name	-	Lijiang Night Market	Лицзян: ночной рынок
+name	-	Lijiang Night Market Lunar New Year	Лицзян: ночной рынок Лунный Новый год
+name	-	Lijiang Tower	Башня Лицзян
+name	-	Lijiang Tower Lunar New Year	Башня Лицзян Лунный Новый год
+name	-	Lúcio	Лусио
+name	-	Malevento	Малевенто
+name	-	Mauga	Мауга
+name	-	Mei	Мэй
+name	-	Mercy	Ангел
+name	-	Midtown	Мидтаун
+name	-	Mizuki	Мидзуки
+name	-	Moira	Мойра
+name	-	NEON JUNCTION	НЕОНОВАЯ СТАНЦИЯ
+name	-	Necropolis	Некрополь
+name	-	Nepal	Непал
+name	-	Nepal Sanctum	Непал: святилище
+name	-	Nepal Shrine	Непал: алтарь
+name	-	Nepal Village	Непал: деревня
+name	-	New Junk City	Нью-Джанк
+name	-	New Queen Street	Нью-Квин-стрит
+name	-	Numbani	Нумбани
+name	-	Oasis	Оазис
+name	-	Oasis City Center	Оазис: центр города
+name	-	Oasis Gardens	Оазис: сады
+name	-	Oasis University	Оазис: университет
+name	-	Orisa	Ориса
+name	-	Paraíso	Параисо
+name	-	Paris	Париж
+name	-	Petra	Петра
+name	-	Pharah	Фарра
+name	-	Ramattra	Раматтра
+name	-	Reaper	Жнец
+name	-	Reinhardt	Райнхардт
+name	-	Rialto	Риальто
+name	-	Roadhog	Турбосвин
+name	-	Route 66	Шоссе 66
+name	-	Runasapi	Рунасапи
+name	-	Shambali Monastery	Монастырь Шамбала
+name	-	Shion	Сион
+name	-	Sierra	Сьерра
+name	-	Sigma	Сигма
+name	-	Sojourn	Соджорн
+name	-	Soldier: 76	Солдат-76
+name	-	Sombra	Сомбра
+name	-	Suravasa	Сураваса
+name	-	Symmetra	Симметра
+name	-	Temple of Anubis	Храм Анубиса
+name	-	Torbjörn	Торбьорн
+name	-	Tracer	Трейсер
+name	-	Vendetta	Вендетта
+name	-	Venture	Авентюра
+name	-	Volskaya Industries	КБ Вольской
+name	-	Watchpoint: Gibraltar	Пост наблюдения: Гибралтар
+name	-	Widowmaker	Роковая Вдова
+name	-	Winston	Уинстон
+name	-	Workshop Chamber	Мастерская: комната
+name	-	Workshop Expanse Night	Мастерская: поле ночь
+name	-	Workshop Green Screen	Мастерская: зеленый экран
+name	-	Workshop Island	Мастерская: остров
+name	-	Workshop Island Night	Мастерская: остров ночь
+name	-	Wrecking Ball	Таран
+name	-	Wuyang	У Ян
+name	-	Zarya	Заря
+name	-	Zenyatta	Дзенъятта

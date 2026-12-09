@@ -1,4 +1,5 @@
 # de-DE settings, aligned from en-US-preset.txt de-DE.txt en-US-1.txt de-DE-1.txt en-US-2.txt de-DE-2.txt en-US-3.txt de-DE-3.txt en-US-4.txt de-DE-4.txt en-US-5.txt de-DE-5.txt en-US-g1.txt de-DE-g1.txt en-US-g2.txt de-DE-g2.txt en-US-g3.txt de-DE-g3.txt en-US-g4.txt de-DE-g4.txt en-US-m1.txt de-DE-m1.txt en-US-m2.txt de-DE-m2.txt en-US-m3.txt de-DE-m3.txt en-US-m4.txt de-DE-m4.txt en-US-m5.txt de-DE-m5.txt
+# + names and list headers aligned from the 2026-12-09 sitting's list presets (lists-1..4, en-US and de-DE copies; evidence sitting-2026-12-09/lists)
 word	-	disabled	deaktiviert
 word	-	decimal_point	no
 word	-	percent	n%
@@ -888,3 +889,136 @@ dec	modes/Capture the Flag	Flag Score Respawn Time
 dec	modes/Capture the Flag	Respawn Speed Buff Duration
 name	-	Ana	Ana
 name	-	Workshop Expanse	Workshop-Gebiet
+head	modes/Assault/disabled maps	deaktivierte karten
+head	modes/Capture the Flag/disabled maps	deaktivierte karten
+head	modes/Control/disabled maps	deaktivierte karten
+head	modes/Deathmatch/disabled maps	deaktivierte karten
+head	modes/Elimination/disabled maps	deaktivierte karten
+head	modes/Escort/disabled maps	deaktivierte karten
+head	modes/Flashpoint/disabled maps	deaktivierte karten
+head	modes/Hybrid/disabled maps	deaktivierte karten
+head	modes/Push/disabled maps	deaktivierte karten
+head	modes/Skirmish/disabled maps	deaktivierte karten
+head	modes/Team Deathmatch/disabled maps	deaktivierte karten
+name	-	Aatlis	Aatlis
+name	-	Anran	Anran
+name	-	Antarctic Peninsula	Antarktische Halbinsel
+name	-	Ashe	Ashe
+name	-	Ayutthaya	Ayutthaya
+name	-	Baptiste	Baptiste
+name	-	Bastion	Bastion
+name	-	Black Forest	Schwarzwald
+name	-	Black Forest Winter	Schwarzwald Winter
+name	-	Blizzard World	Blizzard World
+name	-	Brigitte	Brigitte
+name	-	Busan	Busan
+name	-	Busan Sanctuary Lunar New Year	Tempel von Busan Neujahr
+name	-	Cassidy	Cassidy
+name	-	Castillo	Castillo
+name	-	Château Guillard	Château Guillard
+name	-	Château Guillard Halloween	Château Guillard Halloween
+name	-	Circuit royal	Circuit Royal
+name	-	D.Mon	D.Mon
+name	-	D.Va	D.Va
+name	-	Doctrine	Doctrine
+name	-	Domina	Dominia
+name	-	Doomfist	Doomfist
+name	-	Dorado	Dorado
+name	-	Echo	Echo
+name	-	Ecopoint: Antarctica	Ecopoint: Antarktis
+name	-	Ecopoint: Antarctica Winter	Ecopoint: Antarktis Winter
+name	-	Eichenwalde	Eichenwalde
+name	-	Emre	Emre
+name	-	Freja	Freja
+name	-	Genji	Genji
+name	-	Hanamura	Hanamura
+name	-	Hanamura Winter	Hanamura Winter
+name	-	Hanzo	Hanzo
+name	-	Havana	Havanna
+name	-	Hazard	Hazard
+name	-	Hollywood	Hollywood
+name	-	Hollywood Halloween	Hollywood Halloween
+name	-	Horizon Lunar Colony	Mondkolonie Horizon
+name	-	Ilios	Ilios
+name	-	Ilios Lighthouse	Ilios – Leuchtturm
+name	-	Ilios Ruins	Ilios – Ruinen
+name	-	Ilios Well	Ilios – Brunnen
+name	-	Illari	Illari
+name	-	Jetpack Cat	Jetpack Cat
+name	-	Junker Queen	Junker Queen
+name	-	Junkertown	Junkertown
+name	-	Junkrat	Junkrat
+name	-	Juno	Juno
+name	-	Kanezaka	Kanezaka
+name	-	King's Row	King's Row
+name	-	King's Row Winter	King's Row Winter
+name	-	Kiriko	Kiriko
+name	-	Lifeweaver	Lifeweaver
+name	-	Lijiang Control Center	Lijiang Tower – Kontrollzentrum
+name	-	Lijiang Control Center Lunar New Year	Lijiang Tower – Kontrollzentrum Neujahr
+name	-	Lijiang Garden	Lijiang Tower – Garten
+name	-	Lijiang Garden Lunar New Year	Lijiang Tower – Garten Neujahr
+name	-	Lijiang Night Market	Lijiang Tower – Nachtmarkt
+name	-	Lijiang Night Market Lunar New Year	Lijiang Tower – Nachtmarkt Neujahr
+name	-	Lijiang Tower	Lijiang Tower
+name	-	Lijiang Tower Lunar New Year	Lijiang Tower Neujahr
+name	-	Lúcio	Lúcio
+name	-	Malevento	Malevento
+name	-	Mauga	Mauga
+name	-	Mei	Mei
+name	-	Mercy	Mercy
+name	-	Midtown	Midtown
+name	-	Mizuki	Mizuki
+name	-	Moira	Moira
+name	-	NEON JUNCTION	NEON JUNCTION
+name	-	Necropolis	Nekropole
+name	-	Nepal	Nepal
+name	-	Nepal Sanctum	Nepal – Sanktum
+name	-	Nepal Shrine	Nepal – Schrein
+name	-	Nepal Village	Nepal – Dorf
+name	-	New Junk City	New Junk City
+name	-	New Queen Street	New Queen Street
+name	-	Numbani	Numbani
+name	-	Oasis	Oasis
+name	-	Oasis City Center	Oasis – Stadtzentrum
+name	-	Oasis Gardens	Oasis – Gärten
+name	-	Oasis University	Oasis – Universität
+name	-	Orisa	Orisa
+name	-	Paraíso	Paraíso
+name	-	Paris	Paris
+name	-	Petra	Petra
+name	-	Pharah	Pharah
+name	-	Ramattra	Ramattra
+name	-	Reaper	Reaper
+name	-	Reinhardt	Reinhardt
+name	-	Rialto	Rialto
+name	-	Roadhog	Roadhog
+name	-	Route 66	Route 66
+name	-	Runasapi	Runasapi
+name	-	Shambali Monastery	Shambali-Kloster
+name	-	Shion	Shion
+name	-	Sierra	Sierra
+name	-	Sigma	Sigma
+name	-	Sojourn	Sojourn
+name	-	Soldier: 76	Soldier: 76
+name	-	Sombra	Sombra
+name	-	Suravasa	Suravasa
+name	-	Symmetra	Symmetra
+name	-	Temple of Anubis	Tempel des Anubis
+name	-	Torbjörn	Torbjörn
+name	-	Tracer	Tracer
+name	-	Vendetta	Vendetta
+name	-	Venture	Venture
+name	-	Volskaya Industries	Volskaya Industries
+name	-	Watchpoint: Gibraltar	Watchpoint: Gibraltar
+name	-	Widowmaker	Widowmaker
+name	-	Winston	Winston
+name	-	Workshop Chamber	Workshop-Raum
+name	-	Workshop Expanse Night	Workshop-Gebiet Nacht
+name	-	Workshop Green Screen	Workshop-Greenscreen
+name	-	Workshop Island	Workshop-Insel
+name	-	Workshop Island Night	Workshop-Insel Nacht
+name	-	Wrecking Ball	Wrecking Ball
+name	-	Wuyang	Wuyang
+name	-	Zarya	Zarya
+name	-	Zenyatta	Zenyatta

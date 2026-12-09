@@ -394,22 +394,11 @@ fn a_switch_is_written_only_where_its_word_is_proven_to_import() {
         .output
         .expect("it-IT");
     assert!(it.contains(": Off\n"), "{it}");
-    // Elsewhere no such paste has imported: refused, saying why.
+    // Every language's switch word has now imported (import check C,
+    // sitting 2026-12-09), so none refuses a switch.
     for (code, _) in TABLES {
-        if SWITCH_IMPORTED.contains(&code) {
-            continue;
-        }
-        let c = compile_str("a.ovr", &src, options(code)).0;
-        assert!(c.output.is_none(), "{code}");
-        let e: Vec<_> = c.diags.list.iter().filter(|x| x.code == "E0520").collect();
-        assert!(
-            e.iter().any(|x| x.message.contains("not proven to import")),
-            "{code}: {:?}",
-            c.diags.list
-        );
+        assert!(SWITCH_IMPORTED.contains(&code), "{code}");
     }
-    let c = compile_str("a.ovr", &src, options("de-DE")).0;
-    assert!(c.output.is_none() && c.diags.list.iter().any(|x| x.message.contains("de-DE")));
 }
 
 #[test]
@@ -434,35 +423,21 @@ fn a_switch_reads_back_as_written_where_the_point_is_kept() {
 const PERKS: &str = "settings {\n    modes {\n        Assault {\n            Enable Perks: Off\n        }\n    }\n}\n\nrule \"r\" {\n    wait(1.0);\n}\n";
 
 #[test]
-fn a_switch_its_copies_showed_off_is_written_only_where_the_word_is_proven() {
-    // de-DE copies write it `Aus`, but no paste of `Aus` has imported.
-    let c = compile_str("a.ovr", PERKS, options("de-DE")).0;
-    assert!(c.output.is_none(), "de-DE");
-    assert!(
-        c.diags
-            .list
-            .iter()
-            .any(|x| x.code == "E0520" && x.message.contains("not proven to import in de-DE")),
-        "{:?}",
-        c.diags.list
-    );
+fn a_switch_its_copies_showed_off_is_written_in_the_copied_word() {
+    // de-DE copies write it `Aus`, and a paste with `Aus` imported (import
+    // check C, sitting 2026-12-09): written so, and read back.
+    let de = compile_str("a.ovr", PERKS, options("de-DE")).0;
+    let de = de
+        .output
+        .unwrap_or_else(|| panic!("de-DE: {:?}", de.diags.list));
+    assert!(de.contains(": Aus\n"), "{de}");
     // So is a hero switch its copies showed `On`.
     let ammo = PERKS.replace(
         "modes {\n        Assault {\n            Enable Perks: Off",
         "heroes {\n        General {\n            No Ammunition Requirement: On",
     );
     let c = compile_str("a.ovr", &ammo, options("de-DE")).0;
-    assert!(
-        c.output.is_none()
-            && c.diags
-                .list
-                .iter()
-                .any(|x| x.message.contains("not proven to import in de-DE")),
-        "{:?}",
-        c.diags.list
-    );
-    let it = compile_str("a.ovr", &ammo, options("it-IT")).0;
-    assert!(it.output.is_some(), "{:?}", it.diags.list);
+    assert!(c.output.is_some(), "{:?}", c.diags.list);
     // it-IT: written, and read back.
     let it = compile_str("a.ovr", PERKS, options("it-IT"))
         .0
@@ -472,21 +447,23 @@ fn a_switch_its_copies_showed_off_is_written_only_where_the_word_is_proven() {
     let (settings, _, d) = read(&it);
     assert!(d.list.iter().all(|x| x.code != "W0708"), "{:?}", d.list);
     assert!(settings.expect("settings").contains("Enable Perks: Off"));
-    // A de-DE text with it is not read back either.
-    let de = compile_str("a.ovr", GENERAL, options("de-DE"))
-        .0
+}
+
+/// A mode's map list the copies did not show for that mode takes the word
+/// every language's copies write for that list under every other mode.
+#[test]
+fn a_map_list_takes_the_word_its_language_writes_for_every_mode() {
+    let src = "settings {\n    modes {\n        Control {\n            enabled maps {\n                Lijiang Tower\n            }\n        }\n    }\n}\n\nrule \"r\" {\n    wait(1.0);\n}\n";
+    let de = compile_str("a.ovr", src, options("de-DE")).0;
+    let de = de
         .output
-        .expect("de-DE")
-        .replace(
-            "Allgemein {",
-            "Angriff {\n            Boni aktivieren: Aus\n        }\n        Allgemein {",
-        );
-    let (_, _, d) = read(&de);
-    assert!(
-        d.list
-            .iter()
-            .any(|x| x.code == "W0708" && x.message.contains("not proven to import")),
-        "{:?}\n{de}",
-        d.list
-    );
+        .unwrap_or_else(|| panic!("de-DE: {:?}", de.diags.list));
+    assert!(de.contains("verfügbare karten {"), "{de}");
+    let (settings, _, d) = read(&de);
+    assert!(d.list.iter().all(|x| x.code != "W0708"), "{:?}", d.list);
+    assert!(settings.expect("settings").contains("enabled maps"));
+    for (code, _) in TABLES {
+        let c = compile_str("a.ovr", src, options(code)).0;
+        assert!(c.output.is_some(), "{code}: {:?}", c.diags.list);
+    }
 }

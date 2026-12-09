@@ -120,6 +120,40 @@ impl Reader {
                 m
             })
             .collect();
+        // A shared name the game was seen to read as one of its elements:
+        // it reads as that one, and the others are refused (below).
+        let mut variants = variants;
+        let mut read_as: Vec<ReadAs> = Vec::new();
+        for &(l, key, why) in overrust_catalog::locale::READ_AS {
+            if l != lang.code {
+                continue;
+            }
+            if let Some(id) = key.strip_prefix("v:").and_then(|i| c.value_by_ident(i)) {
+                for ids in values.values_mut().filter(|ids| ids.contains(&id)) {
+                    for &o in ids.iter().filter(|&&o| o != id) {
+                        let n = lang.value(o).unwrap_or_default().to_string();
+                        read_as.push(((1, 0, o.0), n, c.value(id).wname, why));
+                    }
+                    ids.retain(|&o| o == id);
+                }
+            } else if let Some((e, v)) = key.strip_prefix("c:").and_then(|r| {
+                let (en, var) = r.split_once(':')?;
+                let e = c.enum_by_name(en)?;
+                let v = c.enum_(e).variants.iter().position(|x| x.ident == var)?;
+                Some((e, v as u16))
+            }) {
+                for vs in variants[e.0 as usize]
+                    .values_mut()
+                    .filter(|vs| vs.contains(&v))
+                {
+                    for &o in vs.iter().filter(|&&o| o != v) {
+                        let n = lang.variant(e, o).to_string();
+                        read_as.push(((2, e.0, o), n, c.enum_(e).variants[v as usize].wname, why));
+                    }
+                    vs.retain(|&o| o == v);
+                }
+            }
+        }
         for k in actions.keys().chain(values.keys()).chain(events.keys()) {
             known.insert(k.clone(), ());
         }
@@ -194,6 +228,18 @@ impl Reader {
                 held.wname,
             );
             refused.insert((2, e, v), why);
+        }
+        for (k, name, held, why) in read_as {
+            let en = match k {
+                (1, _, i) => c.value(ValueId(i)).wname,
+                (_, e, v) => c.enums[e as usize].variants[v as usize].wname,
+            };
+            refused.insert(
+                k,
+                format!(
+                    "{en}: `{name}` is also the {code} name of {held}, and the game reads it as {held} ({why}), so it would not stay {en}"
+                ),
+            );
         }
         Reader {
             lang,
@@ -320,6 +366,11 @@ fn told_apart(a: &[overrust_catalog::Param], b: &[overrust_catalog::Param]) -> b
     };
     a.len() != b.len() || a.iter().zip(b).any(|(x, y)| lit(x) != lit(y))
 }
+
+/// A name refused because the game reads it as another element: under
+/// (class, enum, element), its text, the English name of the one it reads
+/// as, and the evidence.
+type ReadAs = ((u8, u16, u16), String, &'static str, &'static str);
 
 /// What one class's lookup holds that cannot be written so that it reads
 /// back.
