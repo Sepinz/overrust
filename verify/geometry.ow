@@ -125,12 +125,12 @@ rule("OverRust geometry verification")
 		Global._tmp2 = Array Contains(Players Within Radius(Global._tmp0, Global._tmp1, All Teams, Off), Global.me);
 		Global._tmp3 = Array Contains(Players Within Radius(Global._tmp0, Global._tmp1 + 0.01, All Teams, Off), Global.me);
 		Global._tmp4 = Array Contains(Players Within Radius(Global._tmp0, Global._tmp1 - 0.01, All Teams, Off), Global.me);
-		Global.detail_5 = Custom String("at {0}: {1} (True)   0.01 more: {2}", Global._tmp1, Global._tmp2, Custom String("{0} (True)   0.01 less: {1} (False)", Global._tmp3, Global._tmp4));
-		If((Global._tmp2 && Global._tmp3) && (!Global._tmp4));
-			Create HUD Text(All Players(All Teams), Custom String("PASS   G5  a player at the radius is within it"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+		Global.detail_5 = Custom String("at {0}: {1} (False)   0.01 more: {2}", Global._tmp1, Global._tmp2, Custom String("{0} (True)   0.01 less: {1} (False)", Global._tmp3, Global._tmp4));
+		If(((!Global._tmp2) && Global._tmp3) && (!Global._tmp4));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   G5  a player at the radius is not within it"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
-			Create HUD Text(All Players(All Teams), Custom String("FAIL   G5  a player at the radius is within it"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   G5  a player at the radius is not within it"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.failed += 1;
 			Global.fail_mask += 16;
 		End;

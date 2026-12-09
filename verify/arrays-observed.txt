@@ -6,10 +6,12 @@
 # Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).
 # 5 passed 2 failed, report code 24, stage 99.
 # FAIL rows are the game's answers where the simulator still differs; the test pins them as known contradictions until the simulator is corrected. Detail: game value (predicted value).
+# Corrected since (p2s/sim-corrections): R5. Its line is the 2026-12-09 values judged against the corrected prediction, marked [judged]; the game's own line, against the earlier prediction, is kept as a comment. R4 stays a contradiction: Index Of gave 2 where the rule is not established.
 PASS | R1  a spill stack of 990 numbers pushes and pops intact | pushed 990 (990)   frames intact 330 (330)   left 0 (0)
 PASS | R2  400 rows of 3 numbers: the 1,000 limit counts rows | *
 PASS | R3  popping a row returns it whole | row length 3 (3)   first value 399 (399)   rows left 399 (399)
 PASS | R6  indexing a number reads it as an array | 0[0] 0 (0)   0[1] 0 (0)   7[0] 7 (7)   7[1] 0 (0)
 PASS | R7  a write at an index of 0 makes an array | length 3 (3)   elements 0, 0, 5 (0, 0, 5)
 FAIL | R4  Index Of and Contains find an equal row | index 2 (1)   contains TRUE (TRUE)
-FAIL | R5  Array Slice at its bounds | slice(-1, 2) length 1 (2)   slice(2, 10) length 2 (2)   slice(1.5, 1) first 30 (20)
+# as shown: FAIL | R5  Array Slice at its bounds | slice(-1, 2) length 1 (2)   slice(2, 10) length 2 (2)   slice(1.5, 1) first 30 (20)
+PASS | R5  Array Slice at its bounds | slice(-1, 2) length 1 (1)   slice(2, 10) length 2 (2)   slice(1.5, 1) first 30 (30) [judged]

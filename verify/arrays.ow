@@ -167,8 +167,8 @@ rule("OverRust array verification")
 		Global._tmp1 = Count Of(Global.part);
 		Global.part = Array Slice(Global.arr, 1.5 * Global.one, 1);
 		Global._tmp2 = First Of(Global.part);
-		Global.detail_5 = Custom String("slice(-1, 2) length {0} (2)   slice(2, 10) length {1} (2)   slice(1.5, 1) first {2} (20)", Global._tmp0, Global._tmp1, Global._tmp2);
-		If(((Global._tmp0 == 2) && (Global._tmp1 == 2)) && (Global._tmp2 == 20));
+		Global.detail_5 = Custom String("slice(-1, 2) length {0} (1)   slice(2, 10) length {1} (2)   slice(1.5, 1) first {2} (30)", Global._tmp0, Global._tmp1, Global._tmp2);
+		If(((Global._tmp0 == 1) && (Global._tmp1 == 2)) && (Global._tmp2 == 30));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   R5  Array Slice at its bounds"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

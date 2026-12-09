@@ -58,13 +58,7 @@ fn every_row_passes_in_the_simulator() {
 
 /// Where the game (2026-12-09) disagreed: kept visible, with the
 /// simulator's detail pinned, until the simulator is corrected.
-const CONTRADICTIONS: &[observed::Contradiction] = &[
-    ("R4", "index 1 (1)   contains True (True)"),
-    (
-        "R5",
-        "slice(-1, 2) length 2 (2)   slice(2, 10) length 2 (2)   slice(1.5, 1) first 20 (20)",
-    ),
-];
+const CONTRADICTIONS: &[observed::Contradiction] = &[("R4", "index 1 (1)   contains True (True)")];
 
 #[test]
 fn the_game_agrees_once_observed() {

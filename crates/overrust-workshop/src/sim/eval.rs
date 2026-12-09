@@ -75,6 +75,9 @@ pub(crate) enum Op {
     Oracle,
     Number,
     Unary(F1),
+    /// `Absolute Value`: of a number, or of a vector its length (numerics.ow
+    /// N9, 2026-12-09: `abs(vector(-3, 4, 0))` is 5).
+    Abs,
     /// Arcsine or arccosine: an argument outside [-1, 1] is clamped.
     Arc(F1),
     Binary(Arith),
@@ -208,7 +211,7 @@ pub(crate) fn ops() -> &'static [Op] {
         let deg = |f: F1| f;
         let table: Vec<(&str, Op)> = vec![
             ("number", Op::Number),
-            ("abs", Op::Unary(f64::abs)),
+            ("abs", Op::Abs),
             ("sqrt", Op::Unary(|x| x.max(0.0).sqrt())),
             ("add", Op::Binary(Arith::Add)),
             ("subtract", Op::Binary(Arith::Sub)),
@@ -411,12 +414,19 @@ fn arith(op: Arith, a: f64, b: f64) -> f64 {
         Arith::Mod => a % b,
         // A negative base gives 0 whatever the exponent ((-2)^2, (-2)^0 and
         // (-2)^1 included), and so does 0 to a negative power (check A17,
-        // 2026-12-01).
-        Arith::Pow if a < 0.0 || (a == 0.0 && b < 0.0) => 0.0,
+        // 2026-12-01) or to the power 0 (numerics.ow N2, 2026-12-09).
+        Arith::Pow if a < 0.0 || (a == 0.0 && b <= 0.0) => 0.0,
         Arith::Pow => a.powf(b),
         Arith::Min => a.min(b),
         Arith::Max => a.max(b),
     }
+}
+
+/// The element a fractional index reads: rounded to the nearest, halves
+/// away from zero as `Round To Integer` (numerics.ow N12, 2026-12-09:
+/// index 1.5 read index 2; `array.fractional-index`).
+pub(crate) fn fractional_index(raw: f64) -> f64 {
+    raw.round()
 }
 
 fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -520,15 +530,11 @@ where
         use super::fidelity as f;
         match op {
             Arith::Mod if b < 0.0 => self.rely(f::MOD_NEGATIVE_DIVISOR.dep()),
-            Arith::Pow if a == 0.0 && b == 0.0 => self.rely(f::ZERO_TO_ZERO.dep()),
             _ => {}
         }
         let r = arith(op, a, b);
         if !r.is_finite() || r.abs() > f64::from(f32::MAX) {
             self.rely(f::OVERFLOW.dep());
-        }
-        if r != 0.0 && r.abs() < f64::from(f32::MIN_POSITIVE) {
-            self.rely(f::SUBNORMAL.dep());
         }
         r
     }
@@ -680,6 +686,10 @@ where
                 Value::Opaque(handle(usize::from(k), n))
             }
             Op::Unary(f) => Value::num(f(self.num_arg(args, 0, ev))),
+            Op::Abs => match self.arg(args, 0, ev) {
+                Value::Vector(v) => Value::num(len3(v)),
+                v => Value::num(self.num_rely(&v).abs()),
+            },
             Op::Arc(f) => {
                 let x = self.num_arg(args, 0, ev);
                 if x.abs() > 1.0 {
@@ -762,16 +772,19 @@ where
                 let r = self.arg(args, 2, ev);
                 if matches!(o, Value::Enum(_, 2..=5)) {
                     let (a, b) = (self.num_rely(&l), self.num_rely(&r));
-                    // Exact: whether the game's tolerance applies to `<` is
-                    // not measured (X9).
-                    if super::fidelity::near_equal(a, b) {
-                        self.rely(super::fidelity::ORDER_TOLERANCE.dep());
+                    // Two numbers within the `==` band are equal to `<` and
+                    // `>=` too (numerics.ow N8, 2026-12-09: `1 < 1.00001` is
+                    // False and `1 >= 1.00001` True). The band's size is
+                    // `num.eq-tolerance`'s.
+                    let (eq, banded) = super::value::num_eq(a, b);
+                    if banded {
+                        self.rely(super::fidelity::EQ_TOLERANCE.dep());
                     }
                     return Value::Bool(match o {
-                        Value::Enum(_, 2) => a < b,
-                        Value::Enum(_, 3) => a <= b,
-                        Value::Enum(_, 4) => a > b,
-                        _ => a >= b,
+                        Value::Enum(_, 2) => a < b && !eq,
+                        Value::Enum(_, 3) => a <= b || eq,
+                        Value::Enum(_, 4) => a > b && !eq,
+                        _ => a >= b || eq,
                     });
                 }
                 let eq = self.eq_rely(&l, &r);
@@ -887,10 +900,13 @@ where
             let p = Value::Player(i as u8);
             let pl = &self.world[i];
             let d = len3(sub3(pl.position, c));
-            let edge = r >= 0.0 && (d == r || fidelity::near_equal(d, r));
-            doubt |= d.is_nan();
-            if (r >= 0.0 && d <= r) || edge {
-                doubt |= edge || !pl.alive;
+            // Strictly inside: a player exactly at the radius is not within
+            // it (geometry.ow G5, 2026-12-09). Near it, the game's rounding
+            // of the distance decides, which is not modelled.
+            let edge = r >= 0.0 && fidelity::near_equal(d, r);
+            doubt |= d.is_nan() || edge;
+            if r >= 0.0 && d < r {
+                doubt |= !pl.alive;
                 out.push(p);
             }
         }
@@ -912,7 +928,7 @@ where
         if raw.fract() != 0.0 {
             self.rely(super::fidelity::ARRAY_FRACTIONAL_INDEX.dep());
         }
-        let i = raw.floor();
+        let i = fractional_index(raw);
         if i < 0.0 {
             self.rely(super::fidelity::ARRAY_NEGATIVE_INDEX.dep());
             return Value::ZERO;
@@ -951,17 +967,23 @@ where
                 let (raw_start, raw_count) = (self.num_arg(args, 1, ev), self.num_arg(args, 2, ev));
                 if raw_start < 0.0
                     || raw_start.fract() != 0.0
-                    || raw_count < 0.0
-                    || raw_count.fract() != 0.0
                     || raw_start + raw_count > a.len() as f64
                 {
                     self.rely(super::fidelity::ARRAY_SLICE_BOUNDS.dep());
                 }
-                let start = raw_start.floor().max(0.0) as usize;
-                let count = raw_count.floor().max(0.0) as usize;
-                let s = start.min(a.len());
-                let e = s.saturating_add(count).min(a.len());
-                Value::array(a[s..e].to_vec())
+                if raw_count < 0.0 || raw_count.fract() != 0.0 {
+                    self.rely(super::fidelity::ARRAY_SLICE_COUNT.dep());
+                }
+                // The slice is the part of [start, start + count) inside the
+                // array, the start rounded as an index is (arrays.ow R5,
+                // 2026-12-09: a start of -1 with 2 gives 1 element, a start
+                // of 1.5 begins at index 2).
+                let n = a.len() as f64;
+                let start = fractional_index(raw_start);
+                let end = start + raw_count.floor().max(0.0);
+                let s = start.clamp(0.0, n) as usize;
+                let e = end.clamp(0.0, n) as usize;
+                Value::array(a[s..e.max(s)].to_vec())
             }
             Op::CountOf => Value::num(self.arg(args, 0, ev).items().len() as f64),
             // Like indexing: 0 for an empty array (check A4).

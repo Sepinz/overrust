@@ -222,7 +222,13 @@ impl Value {
 /// Rounds to the game's 32-bit numbers; NaN, infinities and -0 become 0.
 pub fn f32_num(n: f64) -> f64 {
     let r = f64::from(n as f32);
-    if r.is_finite() && r != 0.0 { r } else { 0.0 }
+    // Numbers below the least normal 32-bit number are flushed to 0
+    // (numerics.ow N5, 2026-12-09: `1e-20 * 1e-20 * 1e30 * 1e10` is 0).
+    if r.is_finite() && r.abs() >= f64::from(f32::MIN_POSITIVE) {
+        r
+    } else {
+        0.0
+    }
 }
 
 /// Writes a number as the game shows it in text: whole numbers without

@@ -108,7 +108,10 @@ rule "Q1 second global" {
 // ------------------------------------------------------------ Q2: a later tick
 
 // The same three rules, started together by one write of `go` (the
-// bound only keeps the array short if `go` ever flickered).
+// bound only keeps the array short if `go` ever flickered). The game ran
+// both global rules before the player rule (sitting of 2026-12-09); the
+// simulator runs them as listed, and neither it nor running global rules
+// first explains the game's order (`sched.order-mixed`).
 rule "Q2 first global" when go == 1 {
     if later.len() < 50 {
         later.push(1);
@@ -130,8 +133,8 @@ rule "Q2 second global" when go == 1 {
 // ------------------------------------------------------------ Q3: Restart When True
 
 // A player-event rule waiting with Restart When True. Its condition goes
-// false and true again during the wait: the simulator starts the actions
-// over, so each player counts two starts and one finish.
+// false and true again during the wait, and the rule is not restarted
+// (sitting of 2026-12-09): each player counts one start and one finish.
 rule "Q3 joined" on joined(team: All, player: All) when gate == 0 {
     starts += 1;
     wait(1.5, WaitBehavior::RestartWhenTrue);
@@ -172,9 +175,9 @@ rule "OverRust scheduling verification" {
     report(2, 2, "Q2  a later tick: global, player, global rules run as listed",
         in_list_order(later),
         format!("order {} (1, then 100 per player, then 2)   players {}", later, all_players().len()));
-    report(3, 4, "Q3  Restart When True restarts a player-event rule",
-        finishes == all_players().len() && starts == 2 * finishes,
-        format!("starts {} (2 per player)   finishes {} (1 per player)   players {}",
+    report(3, 4, "Q3  Restart When True does not restart a player-event rule",
+        finishes == all_players().len() && starts == finishes,
+        format!("starts {} (1 per player)   finishes {} (1 per player)   players {}",
             starts, finishes, all_players().len()));
 
     stage = 99;

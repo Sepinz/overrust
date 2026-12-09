@@ -161,8 +161,9 @@ rule "OverRust array verification" {
 
     stage = 5;
     // R5 (array.slice-bounds): a start before 0, a length past the end,
-    // and a fractional start. The simulator rounds the start down and
-    // clamps it to 0, keeping the length, and clamps the end.
+    // and a fractional start. The slice is the part of [start, start +
+    // length) inside the array, the start rounded to the nearest as an
+    // index is (sitting of 2026-12-09).
     arr = [10 * one, 20, 30, 40];
     part = arr.slice(0 - one, 2);
     let a = part.len();
@@ -170,8 +171,8 @@ rule "OverRust array verification" {
     let b = part.len();
     part = arr.slice(1.5 * one, 1);
     let c = part[0];
-    report(5, 16, "R5  Array Slice at its bounds", a == 2 && b == 2 && c == 20,
-        format!("slice(-1, 2) length {} (2)   slice(2, 10) length {} (2)   slice(1.5, 1) first {} (20)",
+    report(5, 16, "R5  Array Slice at its bounds", a == 1 && b == 2 && c == 30,
+        format!("slice(-1, 2) length {} (1)   slice(2, 10) length {} (2)   slice(1.5, 1) first {} (30)",
             a, b, c));
 
     stage = 6;
