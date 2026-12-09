@@ -43,17 +43,33 @@ still a struct literal; the tests pin it.
 
 ## Evidence
 
-_To fill in by Session 1: folder, base and new binaries, and the numbers
-below._
+Qualification `p2-each-2026-12-09` (`C:\OverRust-durable\qual`,
+SHA256SUMS) at `1a2007c` (this branch with `phase2/main` `cc42ee8`
+merged), against `phase2/main` `cc42ee8` (its compiler is that of
+`65b39c4`; `BASE.txt`). Inputs: every `.ovr` of this tree and the OverPy
+corpus.
 
 | Check | Result |
 |---|---|
-| fmt, clippy `-D warnings`, Rust 1.88 check | PENDING (Session 1) |
-| Release workspace suite | PENDING (Session 1) |
-| Compiled output of the corpus without `#[each]`, base `d3f8383` and new | PENDING (Session 1); in the repo, the golden cases and the two pinned examples |
-| Four modes over the corpus, decompile, OverPy corpus | PENDING (Session 1) |
-| `tests/behaviour/each.ovr`, simulated in every optimisation mode | PENDING (Session 1) |
-| Differential generators at 2,000 programs | PENDING (Session 1) |
+| fmt, clippy `-D warnings`, Rust 1.88 check | ok |
+| Release workspace suite | 105 suites, 1177 passed, 0 failed |
+| Generators (2000 programs each), fuzz (200000 iterations) | ok |
+| Compiled output, four modes, 460 inputs | 3 differ, all `#[each]` programs the base refuses: `behaviour/each.ovr`, `behaviour/each_patterns.ovr`, `cases/each.ovr` (and the error output of `each_copy.err.ovr`, `each_patterns.err.ovr`) |
+| Decompile, 117 inputs | 0 differ |
+| OverPy corpus, 121 programs, compile and migrate (with and without scripts) | 0 differ |
+| Behaviour (`overrust test` on the behaviour programs) | 0 changed |
+| `tests/behaviour/each.ovr` and `each_patterns.ovr` in every optimisation mode | pass (`tests/simulate.rs`) |
+| `overrust test`, the files with tests, default and `--fidelity strict` | 18 of 18 the same |
+| Size and work | nothing to compare: no program both builds compile changes |
+
+Merging `phase2/main` (`1b70d18`) needed the copier to follow what B3 part
+2 and B4 added: `if let` patterns, a variant's struct value and closure
+types. Its review found that a name a pattern binds was copied as an
+expression, so under `#[each(g: score | rank)]` the pattern
+`State::Cooling(score)` captured the alternative `score` and the copy read
+the pattern's value instead of the global (silently). Fixed in `1a2007c`:
+pattern binders are checked like locals (E0346) and never replaced
+(`tests/cases/each_patterns.err.ovr`); re-review approved.
 
 Tests added: `crates/overrust-compiler/tests/each.rs` (21 tests:
 expansion of each item kind, cross-references, the product, stacked
