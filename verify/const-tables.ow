@@ -1,7 +1,7 @@
 settings
 {
     main {
-        Description: "OverRust constant table verification. The report appears after about 3 seconds."
+        Description: "OverRust constant table verification. The report appears after about 3 seconds, once the host is in."
     }
     modes {
         Skirmish {
@@ -169,6 +169,7 @@ rule("OverRust constant table verification")
 			Global.failed += 1;
 			Global.fail_mask += 2;
 		End;
+		Wait Until((Global.joined_read >= 0) && (Global.each_cond >= 0), 10);
 		Global.stage = 3;
 		Global.detail_3 = Custom String("{0} (29)", Global.joined_read);
 		If(Global.joined_read == 29);
