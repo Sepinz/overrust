@@ -130,21 +130,6 @@ impl Reader {
         }
         let mut refused = FxHashMap::default();
         let code = lang.code.clone();
-        for &(e, v, b) in &aliased {
-            let en = &c.enums[e as usize];
-            let id = overrust_catalog::EnumId(e);
-            refused.insert(
-                (2, e, v),
-                format!(
-                    "{}: `{}` is also the {code} name of {}, which the game holds it as, so it would read back as {}; write {}",
-                    en.variants[v as usize].wname,
-                    lang.variant(id, v),
-                    en.variants[b as usize].wname,
-                    en.variants[b as usize].wname,
-                    en.variants[b as usize].ident,
-                ),
-            );
-        }
         refusals(
             Class {
                 lookup: &actions,
@@ -186,6 +171,29 @@ impl Reader {
                 &code,
                 &mut refused,
             );
+        }
+        // A variant held as another whose name it shares here: it would
+        // read back as that one, so it is refused, and the message says to
+        // write that one, unless that one is refused too.
+        for &(e, v, b) in &aliased {
+            let en = &c.enums[e as usize];
+            let id = overrust_catalog::EnumId(e);
+            let (held, base) = (&en.variants[v as usize], &en.variants[b as usize]);
+            let then = if refused.contains_key(&(2, e, b)) {
+                format!("{} cannot be written in {code} either", base.ident)
+            } else {
+                format!("write {} instead", base.ident)
+            };
+            let why = format!(
+                "{}: `{}` is also the {code} name of {}, and the game reads {} back as {}, so it would not stay {}; {then}",
+                held.wname,
+                lang.variant(id, v),
+                base.wname,
+                held.wname,
+                base.wname,
+                held.wname,
+            );
+            refused.insert((2, e, v), why);
         }
         Reader {
             lang,
@@ -260,7 +268,8 @@ impl Reader {
         self.variants[e.0 as usize].get(key).map(Vec::as_slice)
     }
     /// The constants of enum `e` that the name with key `key` reads as
-    /// ([`key`] makes the key of a name).
+    /// ([`key`] makes the key of a name). For tests and tools.
+    #[doc(hidden)]
     pub fn variant_of(&self, e: overrust_catalog::EnumId, key: &str) -> Option<&[u16]> {
         self.variant(e, key)
     }
@@ -348,7 +357,8 @@ fn refusals<I: Copy>(k: Class<'_, I>, code: &str, out: &mut FxHashMap<(u8, u16, 
     }
 }
 
-/// The key under which a name is looked up.
+/// The key under which a name is looked up. For tests and tools.
+#[doc(hidden)]
 pub fn key(name: &str) -> String {
     key_of(name).0
 }

@@ -263,11 +263,12 @@ spilled frames (the format is proposed before it is built).
    es-ES write English ones), the one knowing more of the text's names
    is read. A name a language gives two elements is read by its
    arguments (tr-TR `Kahraman` is Hero for a hero, Hero Of for a
-   player); one nothing tells apart is refused when writing (E0520: seven pairs
-   in de-DE, ja-JP, pl-PL, th-TH and tr-TR). A Balanced Overwatch mode
-   whose name is its base mode's reads as the base mode, which the game
-   holds it as; only the Balanced mode is refused (2026-12-09). The tables are built in, and `decompile` reads
-   every language by default. Left: the settings block.
+   player); one nothing tells apart is refused when writing (E0520:
+   seven pairs in de-DE, ja-JP, pl-PL, th-TH and tr-TR). A Balanced
+   Overwatch mode whose name is its base mode's reads as the base mode,
+   which the game holds it as; only the Balanced mode is refused
+   (2026-12-09). The tables are built in, and `decompile` reads every
+   language by default. Left: the settings block.
 
    _Modifications (2026-12-08):_ the three modifications with no
    operator (`Modify Player Variable(.., Append To Array, ..)` and the

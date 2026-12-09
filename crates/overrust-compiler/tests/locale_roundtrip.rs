@@ -233,9 +233,7 @@ fn every_collision_is_read_by_context_or_refused() {
     // Refused for a shared name; the others have no name yet, or are
     // held by the game as the variant whose name they share.
     .filter(|l| {
-        !l.starts_with('#')
-            && l.contains(" is also the ")
-            && !l.contains("which the game holds it as")
+        !l.starts_with('#') && l.contains(" is also the ") && !l.contains("and the game reads")
     })
     .map(|l| {
         let (code, why) = l.split_once('\t').unwrap();
@@ -580,8 +578,17 @@ fn a_mode_the_game_holds_as_another_reads_as_that_one() {
         root().join("crates/overrust-compiler/tests/data/locale-refused.txt"),
     )
     .unwrap();
-    for l in refused.lines().filter(|l| l.contains("Balanced Overwatch")) {
-        assert!(l.contains("which the game holds it as"), "{l}");
+    // Exactly those 54 are refused as held, each a Balanced Overwatch mode
+    // told to write its base mode instead.
+    let held: Vec<&str> = refused
+        .lines()
+        .filter(|l| l.contains("and the game reads"))
+        .collect();
+    assert_eq!(held.len(), 54, "{held:#?}");
+    for l in &held {
+        let (_, why) = l.split_once('\t').unwrap();
+        assert!(why.contains("Balanced Overwatch: "), "{l}");
+        assert!(why.ends_with(" instead"), "{l}");
     }
     for m in ["Control", "Escort", "Hybrid", "Push"] {
         let written = !refused
@@ -590,4 +597,32 @@ fn a_mode_the_game_holds_as_another_reads_as_that_one() {
             .any(|(_, why)| why.starts_with(&format!("{m}:")));
         assert!(written, "{m} is written");
     }
+}
+
+/// In de-DE, where Control and Control Balanced Overwatch are both
+/// `Kontrolle`, a program comparing the game mode with Control compiles
+/// and reads back; one naming the Balanced mode is refused (E0520) and
+/// told to write Control.
+#[test]
+fn de_de_writes_control_and_refuses_its_balanced_mode() {
+    let src = |m: &str| {
+        format!(
+            "global hit: Number = 0;\nrule \"m\" {{ if current_game_mode() == GameMode::{m} {{ hit = 1; }} }}\n"
+        )
+    };
+    round_trip("m.ovr", &src("Control"), "de-DE");
+    let opts = || Options {
+        emit: emit_options("de-DE"),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("m.ovr", &src("Control"), opts());
+    assert!(c.output.expect("de-DE output").contains("Kontrolle"));
+    let (c, _) = compile_str("m.ovr", &src("ControlBalancedOverwatch"), opts());
+    let e0520: Vec<_> = c.diags.list.iter().filter(|d| d.code == "E0520").collect();
+    assert_eq!(e0520.len(), 1, "{:?}", c.diags.list);
+    assert!(
+        e0520[0].message.contains("write Control instead"),
+        "{}",
+        e0520[0].message
+    );
 }
