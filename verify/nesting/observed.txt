@@ -1,0 +1,2 @@
+# What the game showed for the nesting probes (verify/nesting/*.ow), one line per id:
+# <id> | refused (<message>) / agrees / differs (<reads>) | note

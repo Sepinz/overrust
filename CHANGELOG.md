@@ -159,6 +159,24 @@ version may change the language.
 
 ### Fixed
 
+* The game refused `verify/struct-arrays.ow` ("Cannot nest more than 1
+  level for some of the values in this script", sitting of 2026-12-09):
+  an array operation with a closure stood inside the closure of another,
+  as in `radii.any(|r| zones.max_by(|z| z.radius).radius == r)`. A last
+  pass over the final program now computes such an inner value, when it
+  does not read the outer element, into a temporary global (`_nestN`) in
+  the action before the statement, and reads that, so no program has one
+  inside another's closure. Where it cannot be moved (it reads the outer
+  element or index, draws a random value, or stands in a rule, `while` or
+  `Wait Until` condition, a `for` range or a HUD or effect, or the rule
+  skips by counting actions) it is the new error E0535 instead of a paste
+  the game refuses. A check on the final program runs in every build, and
+  a test runs it over every program in the repository in every mode. One in
+  the array argument (`Filtered Array(Mapped Array(a, ..), ..)`) is
+  unchanged. The game's exact rule is not known: probes are in
+  `verify/nesting/`, and `verify/nesting.ow` checks the fix in game
+  ([qualification](docs/qualification/phase2-nesting.md)).
+
 * A branch of a conditional value ran when it was not taken, in two
   ways, both fixed. (1) A function that ended with an `if` (or an `if`
   whose branches are structs) lowered both branches' statements before a

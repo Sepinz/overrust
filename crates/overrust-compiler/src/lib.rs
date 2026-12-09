@@ -29,6 +29,7 @@ pub mod strmerge;
 mod substitute;
 mod tables;
 pub mod types;
+mod unnest;
 
 use overrust_syntax::ast::{Ast, ItemKind};
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, Interner, SourceMap, Span, parser};
@@ -464,6 +465,9 @@ pub fn compile(
     if opts.optimize {
         optimize_within_limit(&mut prog, &opts, &mut diags);
     }
+    // Last, whatever put an array function inside another's closure there.
+    unnest::unnest(&mut prog, &mut diags);
+    unnest::verify(&prog, &mut diags);
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
     let declared = |list: &[lower::VarInfo]| {
@@ -756,6 +760,8 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     if opts.optimize {
         optimize_within_limit(&mut prog, &opts, &mut diags);
     }
+    unnest::unnest(&mut prog, &mut diags);
+    unnest::verify(&prog, &mut diags);
     prog.omit_trailing_end = !opts.portable;
     let summary = analysis::run(
         &prog,

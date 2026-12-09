@@ -1,0 +1,189 @@
+settings
+{
+    main {
+        Description: "OverRust nesting verification. The report appears after about 5 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: passed
+		1: failed
+		2: fail_mask
+		3: stage
+		4: one
+		5: a
+		6: b
+		7: zones_radius
+		8: zones_owner
+		9: _tmp0
+		10: _tmp1
+		11: _tmp2
+		12: detail
+		13: detail_2
+		14: detail_3
+		15: detail_4
+		16: detail_5
+		17: detail_6
+		18: detail_7
+		19: detail_8
+		20: _hoist20
+		21: _nest21
+		22: _nest22
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = Empty Array;
+		Global.b = Empty Array;
+		Global.zones_radius = Empty Array;
+		Global.zones_owner = Empty Array;
+	}
+}
+
+rule("OverRust nesting verification")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Disable Built-In Game Mode Completion;
+		Create HUD Text(All Players(All Teams), Custom String("OverRust nesting verification   {0} passed   {1} failed", Global.passed, Global.failed), Custom String("report code: {0}   stage {1}", Global.fail_mask, Global.stage), Null, Top, 0, Color(White), Color(Yellow), Color(White), Visible To and String, Default Visibility);
+		Wait(1, Ignore Condition);
+		Global.one = 1;
+		Global.a = Array(Global.one, 2, 3, 4, 5);
+		Global.b = Array(2 * Global.one, 4);
+		Modify Global Variable(zones_radius, Append To Array, 3 * Global.one);
+		Modify Global Variable(zones_owner, Append To Array, 1);
+		Modify Global Variable(zones_radius, Append To Array, 5);
+		Modify Global Variable(zones_owner, Append To Array, 2);
+		Modify Global Variable(zones_radius, Append To Array, 2);
+		Modify Global Variable(zones_owner, Append To Array, 1);
+		Global.stage = 1;
+		Global._nest21 = Is True For Any(Global.b, Current Array Element > 3);
+		Global._tmp0 = Is True For Any(Global.a, Global._nest21);
+		Global.detail = Custom String("{0} (True)", Global._tmp0);
+		If(Global._tmp0);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N1  any inside any"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N1  any inside any"), Global.detail, Null, Left, 1, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 1;
+		End;
+		Global.stage = 2;
+		Global._nest21 = Count Of(Filtered Array(Global.b, Current Array Element > 2)) > 0;
+		Global._tmp0 = Count Of(Filtered Array(Global.a, Global._nest21));
+		Global.detail_2 = Custom String("{0} (5)", Global._tmp0);
+		If(Global._tmp0 == 5);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N2  filter inside filter"), Global.detail_2, Null, Left, 2, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N2  filter inside filter"), Global.detail_2, Null, Left, 2, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 2;
+		End;
+		Global.stage = 3;
+		Global._nest21 = Last Of(Sorted Array(Global.b, Current Array Element));
+		Global._tmp0 = Count Of(Filtered Array(Global.a, Current Array Element == Global._nest21));
+		Global.detail_3 = Custom String("{0} (1)", Global._tmp0);
+		If(Global._tmp0 == 1);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N3  max_by inside filter"), Global.detail_3, Null, Left, 3, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N3  max_by inside filter"), Global.detail_3, Null, Left, 3, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 4;
+		End;
+		Global.stage = 4;
+		Global._tmp0 = Mapped Array(Mapped Array(Global.zones_radius, Current Array Index), Global.zones_radius[Current Array Element]);
+		Global._nest21 = Global.zones_radius[(Count Of(Sorted Array(Mapped Array(Global.zones_radius, Current Array Index), Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Mapped Array(Global.zones_radius, Current Array Index), Global.zones_radius[Current Array Element])) : Count Of(Global.zones_radius)];
+		Global._tmp1 = Is True For Any(Global._tmp0, Global._nest21 == Current Array Element);
+		Global._nest21 = Global.zones_radius[(Count Of(Filtered Array(Mapped Array(Global.zones_radius, Current Array Index), Global.zones_owner[Current Array Element] == 2)) > 0) ? First Of(Filtered Array(Mapped Array(Global.zones_radius, Current Array Index), Global.zones_owner[Current Array Element] == 2)) : Count Of(Global.zones_radius)];
+		Global._tmp2 = Count Of(Filtered Array(Global._tmp0, Current Array Element == Global._nest21));
+		Global.detail_4 = Custom String("max_by {0} (True)   find {1} (1)", Global._tmp1, Global._tmp2);
+		If(Global._tmp1 && (Global._tmp2 == 1));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N4  an array of structs searched inside a closure"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N4  an array of structs searched inside a closure"), Global.detail_4, Null, Left, 4, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 8;
+		End;
+		Global.stage = 5;
+		Global._nest21 = Count Of(Filtered Array(Global.a, Current Array Element > 4)) > 0;
+		Global._nest22 = Is True For Any(Global.b, Global._nest21);
+		Global._tmp0 = Count Of(Filtered Array(Global.a, Global._nest22));
+		Global.detail_5 = Custom String("{0} (5)", Global._tmp0);
+		If(Global._tmp0 == 5);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N5  three deep"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N5  three deep"), Global.detail_5, Null, Left, 5, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 16;
+		End;
+		Global.stage = 6;
+		Global._nest21 = Last Of(Sorted Array(Global.b, Current Array Element));
+		Global._tmp0 = Count Of(Filtered Array(Global.a, (Global._nest21 > Current Array Element) && (Global._nest21 < (Current Array Element + 3))));
+		Global.detail_6 = Custom String("{0} (2)", Global._tmp0);
+		If(Global._tmp0 == 2);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N6  one inner value read twice"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N6  one inner value read twice"), Global.detail_6, Null, Left, 6, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 32;
+		End;
+		Global.stage = 7;
+		Global._tmp0 = 0;
+		Global._nest21 = Is True For Any(Global.b, Current Array Element > 40);
+		Global._nest22 = Is True For Any(Global.b, Current Array Element == 4);
+		If(Is True For Any(Global.a, Global._nest21));
+			Global._tmp0 = 1;
+		Else If(Is True For Any(Global.a, Global._nest22));
+			Global._tmp0 = 2;
+		End;
+		Global.detail_7 = Custom String("{0} (2)", Global._tmp0);
+		If(Global._tmp0 == 2);
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N7  in an if and an else if condition"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N7  in an if and an else if condition"), Global.detail_7, Null, Left, 7, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 64;
+		End;
+		Global.stage = 8;
+		Global._nest21 = Last Of(Sorted Array(Global.b, Current Array Element));
+		Global._tmp0 = Mapped Array(Global.a, Current Array Element + Global._nest21);
+		Global._hoist20 = Global._tmp0[4];
+		Global.detail_8 = Custom String("first {0} (5)   last {1} (9)", First Of(Global._tmp0), Global._hoist20);
+		If((First Of(Global._tmp0) == 5) && (Global._hoist20 == 9));
+			Create HUD Text(All Players(All Teams), Custom String("PASS   N8  inside a mapping"), Global.detail_8, Null, Left, 8, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.passed += 1;
+		Else;
+			Create HUD Text(All Players(All Teams), Custom String("FAIL   N8  inside a mapping"), Global.detail_8, Null, Left, 8, Color(Red), Color(Gray), Color(White), Visible To and String, Default Visibility);
+			Global.failed += 1;
+			Global.fail_mask += 128;
+		End;
+		Global.stage = 99;
+	}
+}
