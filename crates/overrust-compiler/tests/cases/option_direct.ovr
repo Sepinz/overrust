@@ -1,0 +1,141 @@
+// B2: a name bound from an option variable reads the variable itself
+// when nothing in its scope can change it; each rule below that keeps a
+// copy (`_tmp` or the name's own variable) has a reason.
+global target: Option<Player> = None;
+global n: Number = 0;
+global other: Number = 0;
+
+#[subroutine]
+fn sub() {
+    n += 1;
+}
+
+fn clear() {
+    target = None;
+}
+
+// In place: `if let`, `let .. else`, `match` and the values, one rule
+// each (several in one rule read `target` often enough for the hoisting
+// pass to take its own copy of what they read).
+rule "If let" {
+    if let Some(p) = target {
+        n = health(p);
+    }
+}
+
+rule "Let else" {
+    let Some(q) = target else {
+        return;
+    };
+    other = health(q);
+}
+
+rule "Match" {
+    match target {
+        Some(m) => {
+            n = health(m);
+        }
+        None => {
+            n = 0;
+        }
+    }
+}
+
+rule "If let value" {
+    other = if let Some(v) = target {
+        health(v)
+    } else {
+        0
+    };
+}
+
+rule "Match value" {
+    n = match target {
+        Some(v) => health(v),
+        None => 1,
+    };
+}
+
+// Copied: a wait lets other rules write `target`.
+rule "Wait" {
+    if let Some(p) = target {
+        wait(1);
+        n = health(p);
+    }
+}
+
+// Copied: the body writes it.
+rule "Write" {
+    if let Some(p) = target {
+        target = None;
+        n = health(p);
+    }
+}
+
+// Copied: a function that writes it.
+rule "Function" {
+    if let Some(p) = target {
+        clear();
+        n = health(p);
+    }
+}
+
+// Copied: a subroutine may write it.
+rule "Subroutine" {
+    if let Some(p) = target {
+        sub();
+        n = health(p);
+    }
+}
+
+// Copied: a loop in the body.
+rule "Loop" {
+    if let Some(p) = target {
+        for i in 0..2 {
+            n += i;
+        }
+        other = health(p);
+    }
+}
+
+// Copied: the rest of the block waits.
+rule "Let else, wait" {
+    let Some(q) = target else {
+        return;
+    };
+    wait(1);
+    other = health(q);
+}
+
+// Copied: the rest of the block writes it.
+rule "Let else, write" {
+    let Some(q) = target else {
+        return;
+    };
+    target = None;
+    other = health(q);
+}
+
+// Copied: the arm waits.
+rule "Match, wait" {
+    match target {
+        Some(m) => {
+            wait(1);
+            n = health(m);
+        }
+        None => {}
+    }
+}
+
+// Copied: the value calls a function that writes it.
+fn after(p: Player) -> Number {
+    target = None;
+    health(p)
+}
+
+rule "Value, call" {
+    n = match target {
+        Some(v) => after(v),
+        None => 0,
+    };
+}

@@ -29,10 +29,10 @@ crates/overrust-compiler/tests/behaviour/init_joined.ovr	3ed80b2b711ac670:1949	5
 crates/overrust-compiler/tests/behaviour/live.ovr	7e29b92dcbf07495:2145	f80e626ca503cb15:2152
 crates/overrust-compiler/tests/behaviour/live_v03.ovr	9914e550792a8460:2270	4eb90528dda9e128:2277
 crates/overrust-compiler/tests/behaviour/match_exhaustive.ovr	c8f530c91e0bcddd:5327	3a225b505adf4229:5341
-crates/overrust-compiler/tests/behaviour/option.ovr	27f55146a7f501fa:8658	302b588c61ce9fff:8687
-crates/overrust-compiler/tests/behaviour/option_match.ovr	2f99e5dc5b4773d1:6239	6782ef70df6d615b:6246
-crates/overrust-compiler/tests/behaviour/option_try.ovr	518129ec62fc61fe:11627	a64641cc40a22906:11641
-crates/overrust-compiler/tests/behaviour/payload_enums.ovr	b62bf6642173eaca:26709	1c57a4f24f21bc5a:26737
+crates/overrust-compiler/tests/behaviour/option.ovr	4ef4900cb380563f:8573	f7eb241c06d23e0e:8602
+crates/overrust-compiler/tests/behaviour/option_match.ovr	17adcd8897fa27c6:6019	87075926486e9aee:6026
+crates/overrust-compiler/tests/behaviour/option_try.ovr	8853afe909669772:11627	f77d087b578e819a:11641
+crates/overrust-compiler/tests/behaviour/payload_enums.ovr	007913c73cdf32b9:26709	11bd87cd95c8cf17:26737
 crates/overrust-compiler/tests/behaviour/places.ovr	f4301425fd5b5962:7865	98180acd5bd8d5a2:7879
 crates/overrust-compiler/tests/behaviour/places_v03.ovr	e809aea61158b37f:5376	fce3990246f00381:5390
 crates/overrust-compiler/tests/behaviour/recursion_flow.ovr	de7c835c51522bbd:6694	baa404ec647877f5:6729

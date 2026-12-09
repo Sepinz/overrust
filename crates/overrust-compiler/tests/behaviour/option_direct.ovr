@@ -1,0 +1,226 @@
+//! Phase II B2: a name bound by `if let`, `let .. else` and `match` on an
+//! option variable reads the variable itself when nothing in its scope can
+//! change it, and a copy otherwise (tests/simulate.rs, every optimisation
+//! mode). Each check is what Rust computes: the name keeps the value the
+//! option held when it was tested, whatever the body does to the option,
+//! and whatever other rules do while it waits.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global who: Player = null;
+global target: Option<Player> = None;
+global flip: Option<Player> = None;
+global late: Option<Player> = None;
+global n: Number = 0;
+global sub_n: Number = 0;
+
+const EXPECTED: Number = 20;
+
+player seen: Option<Player> = None;
+global seen_ok: Number = 0;
+global seen_cleared: Number = 0;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+/// Clears `target`, the variable the callers tested.
+fn drop_target() {
+    target = None;
+}
+
+#[subroutine]
+fn clear_target_sub() {
+    target = None;
+    sub_n += 1;
+}
+
+/// The parameter reads the caller's variable until the body writes it.
+fn param_kept(o: Option<Player>) -> Bool {
+    let mut ok = false;
+    if let Some(p) = o {
+        target = None;
+        ok = p == who;
+    }
+    ok
+}
+
+/// A value computed after `target` is cleared.
+fn after_clear(p: Player) -> Number {
+    target = None;
+    if p == who { 1 } else { 0 }
+}
+
+fn pick_value(o: Option<Player>) -> Number {
+    match o {
+        Some(p) => if p == who { 2 } else { 1 },
+        None => 0,
+    }
+}
+
+rule "Seen" on each_player(all, all) {
+    wait(0.032);
+    seen = Some(who);
+    // Nothing in the body changes `seen` or waits: read in place.
+    if let Some(t) = seen {
+        if t == who {
+            seen_ok += 1;
+        }
+    }
+    // The body clears it: the name keeps the value.
+    if let Some(t) = seen {
+        seen = None;
+        if t == who && seen.is_none() {
+            seen_cleared += 1;
+        }
+    }
+}
+
+rule "Setup" {
+    wait(0.016);
+    who = all_players()[0];
+    target = Some(who);
+    flip = Some(who);
+    late = Some(who);
+}
+
+// Another rule changes `flip` while "Wait" waits in the body of its test.
+rule "Flip" {
+    wait(0.2);
+    flip = None;
+}
+
+rule "Wait" {
+    wait(0.032);
+    if let Some(p) = flip {
+        wait(0.4);
+        check(p == who, "if let keeps the value over a wait");
+        check(flip.is_none(), "the other rule changed the option");
+    }
+}
+
+rule "Later" {
+    wait(0.032);
+    let Some(q) = late else {
+        return;
+    };
+    wait(0.4);
+    check(q == who, "let-else keeps the value over a wait");
+}
+
+rule "Late flip" {
+    wait(0.2);
+    late = None;
+}
+
+rule "Direct" {
+    wait(0.5);
+    target = Some(who);
+
+    // Nothing writes `target`: read in place.
+    n = 0;
+    if let Some(p) = target {
+        if p == who {
+            n += 1;
+        }
+    }
+    check(n == 1, "if let reads in place");
+
+    {
+        let Some(q) = target else {
+            return;
+        };
+        check(q == who, "let-else reads in place");
+    }
+
+    match target {
+        Some(m) => check(m == who, "match arm reads in place"),
+        None => check(false, "match arm of Some"),
+    }
+    check(
+        match target {
+            Some(m) => m == who,
+            None => false,
+        },
+        "match value reads in place",
+    );
+    check(if let Some(m) = target { m == who } else { false }, "if let value reads in place");
+    check(pick_value(target) == 2, "a parameter of a function");
+    check(pick_value(None) == 0, "a function given None");
+
+    // The body writes the option: the name keeps the value.
+    if let Some(p) = target {
+        target = None;
+        check(p == who && target.is_none(), "if let keeps the value over a write");
+    }
+    target = Some(who);
+
+    // A function that writes it.
+    if let Some(p) = target {
+        drop_target();
+        check(p == who && target.is_none(), "if let keeps the value over a call");
+    }
+    target = Some(who);
+
+    // A subroutine that writes it.
+    if let Some(p) = target {
+        clear_target_sub();
+        check(p == who && sub_n == 1 && target.is_none(), "if let keeps the value over a subroutine");
+    }
+    target = Some(who);
+
+    // The parameter of an inlined function stands for the caller's variable.
+    check(param_kept(target) && target.is_none(), "a parameter keeps the value over a write");
+    target = Some(who);
+
+    // Later statements of the block write it.
+    {
+        let Some(r) = target else {
+            return;
+        };
+        target = None;
+        check(r == who && target.is_none(), "let-else keeps the value over a later write");
+    }
+    target = Some(who);
+
+    // A match arm that writes it.
+    match target {
+        Some(m) => {
+            target = None;
+            check(m == who && target.is_none(), "match arm keeps the value over a write");
+        }
+        None => check(false, "match arm of Some after a write"),
+    }
+    target = Some(who);
+
+    // A loop in the body.
+    if let Some(p) = target {
+        for _i in 0..2 {
+            n += 1;
+        }
+        check(p == who, "if let with a loop in its body");
+    }
+
+    // A value arm that calls a function that writes it.
+    let got = match target {
+        Some(m) => after_clear(m),
+        None => 0,
+    };
+    check(got == 1 && target.is_none(), "match value keeps the value over a call");
+}
+
+rule "Report" {
+    wait(1.0);
+    check(seen_ok == count_of(all_players()), "if let on a player variable");
+    check(seen_cleared == count_of(all_players()), "if let on a player variable, cleared in the body");
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

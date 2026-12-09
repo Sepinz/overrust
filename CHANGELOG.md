@@ -345,6 +345,15 @@ version may change the language.
 
 ### Changed
 
+* `Option<Player>` (Phase II B2): the name bound by `if let Some(x) = v`,
+  `let Some(x) = v else { .. }` and `match v { Some(x) => .. }` reads the
+  variable `v` itself, not a copy of it, when `v` is a plain global,
+  player variable or local and nothing in the scope of `x` can change it:
+  no assignment to `v` or `x`, no wait, no call of a function or
+  subroutine, no loop. Anything else keeps the copy, as before. Fewer
+  elements and less work on every program that uses an option test; none
+  uses more. ([details](docs/qualification/phase2-B2-part3.md))
+
 * The compiler no longer writes an array operation with a closure inside
   the closure of another (`Filtered Array`, `Mapped Array`, `Sorted
   Array`, `Is True For Any/All`), as in `radii.any(|r|

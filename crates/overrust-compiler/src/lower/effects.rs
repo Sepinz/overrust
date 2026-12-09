@@ -9,7 +9,7 @@
 
 use super::{ItemRef, Lowerer};
 use overrust_syntax::Sym;
-use overrust_syntax::ast::{Block, Else, ExprId as AstExpr, ExprKind, ItemKind, StmtKind};
+use overrust_syntax::ast::{Block, Else, ExprId as AstExpr, ExprKind, ItemKind, Stmt, StmtKind};
 
 impl Lowerer<'_> {
     /// The declaration of user function `fi` (a method's too).
@@ -184,7 +184,11 @@ impl Lowerer<'_> {
     }
 
     fn block_writes(&self, b: &Block, sym: Sym, seen: &mut Vec<usize>) -> bool {
-        b.stmts.iter().any(|s| match &s.kind {
+        self.stmts_write(&b.stmts, sym, seen)
+    }
+
+    fn stmts_write(&self, stmts: &[Stmt], sym: Sym, seen: &mut Vec<usize>) -> bool {
+        stmts.iter().any(|s| match &s.kind {
             StmtKind::Assign { target, value, .. } => {
                 self.root_sym(*target) == Some(sym)
                     || self.expr_calls_writer(*target, sym, seen)
@@ -214,14 +218,9 @@ impl Lowerer<'_> {
                     || self.block_writes(then, sym, seen)
                     || match els {
                         Some(Else::Block(b)) => self.block_writes(b, sym, seen),
-                        Some(Else::If(s)) => self.block_writes(
-                            &Block {
-                                stmts: vec![(**s).clone()],
-                                span: s.span,
-                            },
-                            sym,
-                            seen,
-                        ),
+                        Some(Else::If(s)) => {
+                            self.stmts_write(std::slice::from_ref(&**s), sym, seen)
+                        }
                         None => false,
                     }
             }
@@ -337,7 +336,12 @@ impl Lowerer<'_> {
 
     /// Whether `f` holds for an expression anywhere in `b`.
     pub(crate) fn block_any(&self, b: &Block, f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
-        b.stmts.iter().any(|s| self.stmt_any(&s.kind, f))
+        self.stmts_any(&b.stmts, f)
+    }
+
+    /// [`Self::block_any`] for a run of statements.
+    fn stmts_any(&self, stmts: &[Stmt], f: &mut dyn FnMut(&Self, AstExpr) -> bool) -> bool {
+        stmts.iter().any(|s| self.stmt_any(&s.kind, f))
     }
 
     /// Whether `s` holds a `?` anywhere: a function whose body does returns
@@ -384,5 +388,79 @@ impl Lowerer<'_> {
             }
             StmtKind::Break | StmtKind::Continue => false,
         }
+    }
+}
+
+impl Lowerer<'_> {
+    /// Whether the variable `src` still holds what an option test read from
+    /// it while `stmts` run, and a name `bound` standing for that value
+    /// can read `src` directly instead of a copy of it.
+    ///
+    /// Cautious: false whenever `stmts` may write `src` or `bound` (an
+    /// assignment, an element or field of either, a call of a function
+    /// that does, a subroutine or a closure), may wait (so that other rules
+    /// run and write a global or player variable), may start another rule,
+    /// or hold a loop.
+    pub(crate) fn keeps_variable(&self, stmts: &[Stmt], src: Sym, bound: Sym) -> bool {
+        !self.stmts_write(stmts, src, &mut Vec::new())
+            && !self.stmts_write(stmts, bound, &mut Vec::new())
+            && !self.stmts_any(stmts, &mut |l, e| l.expr_waits(e, &mut Vec::new()))
+            && !self.stmts_any(stmts, &mut |l, e| l.expr_runs_rules(e))
+            && !self.stmts_loop(stmts, &mut Vec::new())
+    }
+
+    /// [`Self::keeps_variable`] for the value `e`: it calls no function of
+    /// the program or closure, waits for nothing and changes no array.
+    pub(crate) fn expr_keeps_variable(&self, e: AstExpr) -> bool {
+        !self.expr_any(e, &mut |l, x| {
+            l.callee_of(x).is_some()
+                || l.is_closure_call(x)
+                || l.expr_waits(x, &mut Vec::new())
+                || l.expr_runs_rules(x)
+                || matches!(&l.ast.expr(x).kind, ExprKind::MethodCall { method, .. }
+                    if matches!(l.name(method.sym), "push" | "remove" | "remove_at"))
+                || l.mutates_receiver(x)
+        })
+    }
+
+    /// Whether `e` is a call that starts a rule or calls a subroutine.
+    fn expr_runs_rules(&self, e: AstExpr) -> bool {
+        matches!(&self.ast.expr(e).kind, ExprKind::Call { callee, .. }
+            if matches!(&self.ast.expr(*callee).kind, ExprKind::Name(i)
+                if matches!(self.name(i.sym), "start_rule" | "call_subroutine")))
+    }
+
+    /// Whether `stmts` hold a loop, or call a function that does.
+    fn stmts_loop(&self, stmts: &[Stmt], seen: &mut Vec<usize>) -> bool {
+        let own = stmts.iter().any(|s| match &s.kind {
+            StmtKind::While { .. } | StmtKind::For { .. } | StmtKind::Loop { .. } => true,
+            StmtKind::Block(b) | StmtKind::LetElse { els: b, .. } => {
+                self.stmts_loop(&b.stmts, &mut seen.clone())
+            }
+            StmtKind::If { then, els, .. } => {
+                self.stmts_loop(&then.stmts, &mut seen.clone())
+                    || match els {
+                        Some(Else::Block(b)) => self.stmts_loop(&b.stmts, &mut seen.clone()),
+                        Some(Else::If(s)) => {
+                            self.stmts_loop(std::slice::from_ref(&**s), &mut seen.clone())
+                        }
+                        None => false,
+                    }
+            }
+            StmtKind::Match { arms, .. } => arms
+                .iter()
+                .any(|a| self.stmts_loop(&a.body.stmts, &mut seen.clone())),
+            _ => false,
+        });
+        own || self.stmts_any(stmts, &mut |l, e| {
+            l.callee_of(e).is_some_and(|fi| {
+                if seen.contains(&fi) {
+                    return false;
+                }
+                seen.push(fi);
+                l.decl_of(fi)
+                    .is_none_or(|f| l.stmts_loop(&f.body.stmts, seen))
+            })
+        })
     }
 }
