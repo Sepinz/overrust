@@ -113,11 +113,11 @@ and the rest of the E05xx block in use. E0403 is no longer reported.
   supported; `|x| { expr }` is only a braced expression.
 * A closure result that is a struct is not supported.
 * A named function cannot be passed.
-* Found while testing, not changed (outside this package, present on
-  `d3f8383`): a function whose final value is `if c { f() } else { 0 }`,
-  where `f` has statements, runs those statements whatever `c` is (the
-  tail `if` is lowered without the branch handling an `if` expression
-  elsewhere has). Closures inherit it: use a statement `if`.
+* Found while testing, fixed elsewhere: a function whose final value is
+  `if c { f() } else { 0 }` ran the statements of `f` whatever `c` was.
+  The fix (`p2/tail-if-effects`, in `phase2/main` `879ec50`) is merged
+  into this branch, and `a_tail_if_runs_the_closure_only_when_taken` now
+  runs.
 * Found while testing, not changed: the language server's index of a
   program that imports std holds name references inside the std source,
   past the end of the program's own, which `tests/robustness.rs` rejects
@@ -128,6 +128,26 @@ and the rest of the E05xx block in use. E0403 is no longer reported.
 
 ## Evidence
 
-**PENDING**: Session 1's qualification (compiled output in four modes, the
-OverPy corpus, decompile, `simulate` and `cost`, the release workspace
-suite, and the fuzz) fills this in.
+Qualification `p2-b4-2026-12-09` (`C:\OverRust-durable\qual`, SHA256SUMS)
+at `65b39c4` (this branch with `phase2/main` `879ec50` merged), against
+`phase2/main` `879ec50`. Inputs: every `.ovr` of this tree and the OverPy
+corpus.
+
+| Check | Result |
+|---|---|
+| fmt, clippy `-D warnings`, Rust 1.88 check | ok |
+| Release workspace suite | 104 suites, 1154 passed, 0 failed |
+| Generators (2000 programs each), fuzz (200000 iterations) | ok |
+| Compiled output, four modes, 454 inputs | 4 differ, all closure-parameter programs the base refuses: `std/array.ovr`, `std/tests/array.ovr`, `behaviour/closure_params.ovr`, `cases/closure_params.ovr` |
+| Decompile, 114 inputs | 0 differ |
+| OverPy corpus, 121 programs, compile and migrate (with and without scripts) | 0 differ |
+| Behaviour (`overrust test` on the behaviour programs) | 0 changed |
+| `simulate` and cost | only the same programs (and `closure_params.err.ovr`'s error output) |
+| `overrust test`, the files with tests, default and `--fidelity strict` | 16 of 16 the same; `std/tests/array.ovr` is new (4 passed) |
+| Size and work | nothing to compare: no program both builds compile changes |
+
+A void run (`p2-b4-2026-12-08`, VOID.txt): the output pins
+(`closure_params_pins.tsv`) dated from before the merge, so
+`option_match.ovr`, whose warnings `phase2/main` changed, failed the pin
+test. The pins were rewritten after the merge (`65b39c4`); the
+cross-binary compare above shows the branch changes nothing else.
