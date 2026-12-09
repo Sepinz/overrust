@@ -4,9 +4,11 @@
 # Empty until the first run (behaviour sitting 1).
 #
 # Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).
-# 1 passed 2 failed, report code 6, stage 99. Not yet rows: game (predicted)
-#   Q2  later = [1, 2, 100] ([1, 100, 2]): in a later tick too, both global
-#       rules ran before the Each Player rule, not in list order
-#   Q3  starts 1 (2 per player), finishes 1 (1 per player): Restart When
-#       True did not restart the waiting Player Joined Match rule
+# 1 passed 2 failed, report code 6, stage 99.
+# FAIL rows are the game's answers where the simulator still differs; the test pins them as known contradictions until the simulator is corrected. Detail: game value (predicted value).
+# Q2: in a later tick too, both global rules ran before the Each Player
+# rule, not in list order. Q3: Restart When True did not restart the
+# waiting Player Joined Match rule.
 PASS | Q1  first tick: both global rules run before the player rule | order 1   players 1   first = [1, 2, 100]
+FAIL | Q2  a later tick: global, player, global rules run as listed | later = [1, 2, 100] ([1, 100, 2])
+FAIL | Q3  Restart When True restarts a player-event rule | starts 1 (2 per player)   finishes 1 (1 per player)   players 1
