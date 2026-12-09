@@ -650,6 +650,71 @@ impl Cx<'_> {
             .collect()
     }
 
+    /// A copy of a `match` arm or `if let` pattern. The names a variant
+    /// or `Some` pattern binds (`State::Cooling(t)`, `Chasing { n: t }`,
+    /// `Chasing { n }`) are locals: they are checked like a `let` (E0346)
+    /// and never replaced by an alternative. The rest of a pattern (paths,
+    /// constants) is copied like any expression.
+    fn pattern(&mut self, id: ExprId) -> ExprId {
+        let e = self.ast.expr(id).clone();
+        let kind = match e.kind {
+            ExprKind::Paren(x) => ExprKind::Paren(self.pattern(x)),
+            ExprKind::Call { callee, args }
+                if matches!(
+                    self.ast.expr(callee).kind,
+                    ExprKind::Path(_) | ExprKind::Name(_)
+                ) =>
+            {
+                ExprKind::Call {
+                    callee: self.expr(callee),
+                    args: args
+                        .iter()
+                        .map(|a| Arg {
+                            name: a.name.map(|n| self.ident(n)),
+                            value: self.binder(a.value),
+                        })
+                        .collect(),
+                }
+            }
+            ExprKind::Struct {
+                name,
+                owner: Some(owner),
+                fields,
+                base,
+                rest,
+            } => ExprKind::Struct {
+                name: self.ident(name),
+                owner: Some(self.ident(owner)),
+                fields: fields
+                    .iter()
+                    .map(|f| FieldInit {
+                        name: self.ident(f.name),
+                        value: self.binder(f.value),
+                        shorthand: f.shorthand,
+                    })
+                    .collect(),
+                base: base.map(|b| self.expr(b)),
+                rest,
+            },
+            _ => return self.expr(id),
+        };
+        self.ast.alloc(kind, e.span)
+    }
+
+    /// A field of a variant pattern: a name it binds (checked like a
+    /// local), `_`, or anything else, copied as an expression (the
+    /// compiler refuses it, E0499).
+    fn binder(&mut self, id: ExprId) -> ExprId {
+        let e = self.ast.expr(id).clone();
+        match e.kind {
+            ExprKind::Name(i) if self.int.resolve(i.sym) != "_" => {
+                let b = self.bind(i);
+                self.ast.alloc(ExprKind::Name(b), e.span)
+            }
+            _ => self.expr(id),
+        }
+    }
+
     fn exprs(&mut self, ids: &[ExprId]) -> Vec<ExprId> {
         ids.iter().map(|&e| self.expr(e)).collect()
     }
@@ -725,14 +790,14 @@ impl Cx<'_> {
                 then: self.expr(then),
                 els: self.expr(els),
                 bind: bind.map(|b| self.bind(b)),
-                pat: pat.map(|p| self.expr(p)),
+                pat: pat.map(|p| self.pattern(p)),
             },
             ExprKind::Match { scrutinee, arms } => ExprKind::Match {
                 scrutinee: self.expr(scrutinee),
                 arms: arms
                     .iter()
                     .map(|a| MatchExprArm {
-                        patterns: self.exprs(&a.patterns),
+                        patterns: a.patterns.iter().map(|&p| self.pattern(p)).collect(),
                         wildcard: a.wildcard,
                         value: self.expr(a.value),
                         span: a.span,
@@ -771,7 +836,7 @@ impl Cx<'_> {
                 fields: fields
                     .iter()
                     .map(|f| FieldInit {
-                        name: f.name,
+                        name: self.ident(f.name),
                         value: self.expr(f.value),
                         shorthand: f.shorthand,
                     })
@@ -827,7 +892,7 @@ impl Cx<'_> {
                     Else::If(s) => Else::If(Box::new(self.stmt(s))),
                 }),
                 bind: bind.map(|b| self.bind(b)),
-                pat: pat.map(|p| self.expr(p)),
+                pat: pat.map(|p| self.pattern(p)),
             },
             StmtKind::LetElse { name, init, els } => StmtKind::LetElse {
                 name: self.bind(*name),
@@ -865,7 +930,7 @@ impl Cx<'_> {
                 arms: arms
                     .iter()
                     .map(|a| MatchArm {
-                        patterns: self.exprs(&a.patterns),
+                        patterns: a.patterns.iter().map(|&p| self.pattern(p)).collect(),
                         wildcard: a.wildcard,
                         body: self.block(&a.body),
                         span: a.span,

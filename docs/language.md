@@ -183,6 +183,7 @@ that is not expanded (`score_Team1` is a variable like any other).
   replaced by the alternative, and `{team}` in an identifier or a rule's
   title by its text. Nothing may share a parameter's name, which would
   silently win inside the copies: a local variable, a function parameter,
+  a name a pattern binds (`State::Cooling(t)`, `Some(t)`, `Chasing { n }`),
   or a `global`, `player`, `const`, `fn`, `enum` or `struct` of the same
   file (E0346). Nor may a local have the name an alternative starts with
   (`let Team1 = ..` under `team: Team1 | Team2`), which would capture it
