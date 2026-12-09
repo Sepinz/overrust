@@ -410,3 +410,23 @@ The 21 `verify/*.ovr` programs with a `settings` block in the 14
 languages: **291 of 294 compile** (before: 276 of 294). The 3 refused
 are `entities`, `limits` and `nulls` in tr-TR, which create a Sphere
 effect. `promo-o9` now compiles in all 14.
+
+**`p2/locale-sitting`**: qualification `p2-locs-2026-12-09`
+(`C:\OverRust-durable\qual`, SHA256SUMS) at `457fbef`, against
+`phase2/main` `db4dd82` (`BASE.txt`). Review: one HIGH finding (a
+`disabled maps` block under a mode the copies did not show was written
+but not read back) and three MEDIUM findings, fixed in `2bb6938` (the
+map-list caveat; the tests; the counts), except the reading of `Hız` and
+`Küre`, kept and explained above.
+
+| Check | Result |
+|---|---|
+| fmt, clippy, MSRV 1.88 | ok |
+| Tests (release) | 108 suites, 1233 passed, 0 failed |
+| Generators (2000 programs each), fuzz (200000 iterations) | ok |
+| Compiled output in English, four modes, 463 inputs | 0 differ |
+| Simulate 463 inputs, corpus 121, cost 463 | 0 differ |
+| Behaviour | 0 changed |
+| Decompile 128 inputs | 10 differ: the tr-TR names probe now reads (was E0700 for `Hız`), and the nine import check C pastes read their switches (the block is still kept as written, W0708, now for a lobby number of a language that drops the decimal point) |
+| Every `.ovr` in all 14 languages | 15 differ, all from exit 1 to exit 0: `promo-o9` in all 14 and `v09` in tr-TR, each reading back with no W0708 |
+| Size and work | 0 programs with more work |
