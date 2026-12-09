@@ -9,6 +9,17 @@ version may change the language.
 
 ### Added
 
+* Text languages, from the sitting of 2026-12-09: the names of 54
+  heroes and 70 maps and the map-list headers in all 14 languages; a
+  switch `On` or `Off` written in the copied word in all 14 (it was
+  refused in nine, not yet proven to import); a mode's map list in the
+  word the language writes for it under every other mode, so a settings
+  block listing Control's maps compiles in every language (inferred from
+  the copies; no such paste has been imported outside English yet); and
+  tr-TR
+  `Hız` and `Küre` written for `Speed Of` and `Orb`, which the game
+  reads them as (`Velocity Of` and `Sphere` stay refused, E0520, the
+  message now saying why).
 * Text languages: where a language gives a Balanced Overwatch mode its
   base mode's name (`Kontrolle` for Control and Control Balanced
   Overwatch in de-DE), the name reads as the base mode, which the game

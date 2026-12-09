@@ -1,4 +1,5 @@
 # tr-TR settings, aligned from en-US-preset.txt tr-TR.txt en-US-1.txt tr-TR-1.txt en-US-2.txt tr-TR-2.txt en-US-3.txt tr-TR-3.txt en-US-4.txt tr-TR-4.txt en-US-5.txt tr-TR-5.txt en-US-g1.txt tr-TR-g1.txt en-US-g2.txt tr-TR-g2.txt en-US-g3.txt tr-TR-g3.txt en-US-g4.txt tr-TR-g4.txt en-US-m1.txt tr-TR-m1.txt en-US-m2.txt tr-TR-m2.txt en-US-m3.txt tr-TR-m3.txt en-US-m4.txt tr-TR-m4.txt en-US-m5.txt tr-TR-m5.txt
+# + names and list headers aligned from the 2026-12-09 sitting's list presets (lists-1..4, en-US and tr-TR copies; evidence sitting-2026-12-09/lists)
 word	-	disabled	devre dışı
 word	-	decimal_point	no
 word	-	percent	%n
@@ -886,3 +887,136 @@ dec	modes/Capture the Flag	Flag Score Respawn Time
 dec	modes/Capture the Flag	Respawn Speed Buff Duration
 name	-	Ana	<en>Ana<en>
 name	-	Workshop Expanse	Atölye Düzlüğü
+head	modes/Assault/disabled maps	kapalı haritalar
+head	modes/Capture the Flag/disabled maps	kapalı haritalar
+head	modes/Control/disabled maps	kapalı haritalar
+head	modes/Deathmatch/disabled maps	kapalı haritalar
+head	modes/Elimination/disabled maps	kapalı haritalar
+head	modes/Escort/disabled maps	kapalı haritalar
+head	modes/Flashpoint/disabled maps	kapalı haritalar
+head	modes/Hybrid/disabled maps	kapalı haritalar
+head	modes/Push/disabled maps	kapalı haritalar
+head	modes/Skirmish/disabled maps	kapalı haritalar
+head	modes/Team Deathmatch/disabled maps	kapalı haritalar
+name	-	Aatlis	<en>Aatlis<en>
+name	-	Anran	<en>Anran<en>
+name	-	Antarctic Peninsula	Antarktika Yarımadası
+name	-	Ashe	<en>Ashe<en>
+name	-	Ayutthaya	Ayutthaya
+name	-	Baptiste	<en>Baptiste<en>
+name	-	Bastion	<en>Bastion<en>
+name	-	Black Forest	Kara Orman
+name	-	Black Forest Winter	Kara Orman Kış
+name	-	Blizzard World	Blizzard Dünyası
+name	-	Brigitte	<en>Brigitte<en>
+name	-	Busan	Busan
+name	-	Busan Sanctuary Lunar New Year	Busan Mabedi Ay Yeni Yılı
+name	-	Cassidy	<en>Cassidy<en>
+name	-	Castillo	Kastillo
+name	-	Château Guillard	Guillard Şatosu
+name	-	Château Guillard Halloween	Guillard Şatosu Cadılar Bayramı
+name	-	Circuit royal	<en>Circuit Royal<en>
+name	-	D.Mon	<en>D.Mon<en>
+name	-	D.Va	<en>D.Va<en>
+name	-	Doctrine	Doktrin
+name	-	Domina	<en>Domina<en>
+name	-	Doomfist	<en>Doomfist<en>
+name	-	Dorado	Dorado
+name	-	Echo	<en>Echo<en>
+name	-	Ecopoint: Antarctica	Ekonokta: Antarktika
+name	-	Ecopoint: Antarctica Winter	Ekonokta: Antarktika Kış
+name	-	Eichenwalde	<en>Eichenwalde<en>
+name	-	Emre	<en>Emre<en>
+name	-	Freja	<en>Freja<en>
+name	-	Genji	<en>Genji<en>
+name	-	Hanamura	Hanamura
+name	-	Hanamura Winter	Hanamura Kış
+name	-	Hanzo	<en>Hanzo<en>
+name	-	Havana	Havana
+name	-	Hazard	<en>Hazard<en>
+name	-	Hollywood	Hollywood
+name	-	Hollywood Halloween	Hollywood Cadılar Bayramı
+name	-	Horizon Lunar Colony	Ufuk Ay Kolonisi
+name	-	Ilios	İlyos
+name	-	Ilios Lighthouse	İlyos Deniz Feneri
+name	-	Ilios Ruins	İlyos Harabeleri
+name	-	Ilios Well	İlyos Kuyusu
+name	-	Illari	<en>Illari<en>
+name	-	Jetpack Cat	<en>Roket<en> Kedi
+name	-	Junker Queen	<en>Junker Queen<en>
+name	-	Junkertown	Hurdaköy
+name	-	Junkrat	<en>Junkrat<en>
+name	-	Juno	<en>Juno<en>
+name	-	Kanezaka	Kanezaka
+name	-	King's Row	Kral Yolu
+name	-	King's Row Winter	Kral Yolu Kış
+name	-	Kiriko	<en>Kiriko<en>
+name	-	Lifeweaver	<en>Lifeweaver<en>
+name	-	Lijiang Control Center	Lijiang Kontrol Merkezi
+name	-	Lijiang Control Center Lunar New Year	Lijiang Kontrol Merkezi Ay Yeni Yılı
+name	-	Lijiang Garden	Lijiang Bahçesi
+name	-	Lijiang Garden Lunar New Year	Lijiang Bahçesi Ay Yeni Yılı
+name	-	Lijiang Night Market	Lijiang Gece Pazarı
+name	-	Lijiang Night Market Lunar New Year	Lijiang Gece Pazarı Ay Yeni Yılı
+name	-	Lijiang Tower	<en>Lijiang<en> Kulesi
+name	-	Lijiang Tower Lunar New Year	<en>Lijiang<en> Kulesi Ay Yeni Yılı
+name	-	Lúcio	<en>Lúcio<en>
+name	-	Malevento	Malevento
+name	-	Mauga	<en>Mauga<en>
+name	-	Mei	<en>Mei<en>
+name	-	Mercy	<en>Mercy<en>
+name	-	Midtown	<en>Midtown<en>
+name	-	Mizuki	<en>Mizuki<en>
+name	-	Moira	<en>Moira<en>
+name	-	NEON JUNCTION	NEON KAVŞAĞI
+name	-	Necropolis	Nekropol
+name	-	Nepal	Nepal
+name	-	Nepal Sanctum	Nepal Tapınağı
+name	-	Nepal Shrine	Nepal Mabedi
+name	-	Nepal Village	Nepal Kasabası
+name	-	New Junk City	New Junk <en>City<en>
+name	-	New Queen Street	New Queen Street
+name	-	Numbani	<en>Numbani<en>
+name	-	Oasis	Vaha
+name	-	Oasis City Center	Vaha Şehir Merkezi
+name	-	Oasis Gardens	Vaha Bahçeleri
+name	-	Oasis University	Vaha Üniversitesi
+name	-	Orisa	<en>Orisa<en>
+name	-	Paraíso	<en>Paraíso<en>
+name	-	Paris	Paris
+name	-	Petra	Petra
+name	-	Pharah	<en>Pharah<en>
+name	-	Ramattra	<en>Ramattra<en>
+name	-	Reaper	<en>Reaper<en>
+name	-	Reinhardt	<en>Reinhardt<en>
+name	-	Rialto	<en>Rialto<en>
+name	-	Roadhog	<en>Roadhog<en>
+name	-	Route 66	Route 66
+name	-	Runasapi	<en>Runasapi<en>
+name	-	Shambali Monastery	Şambali Manastırı
+name	-	Shion	<en>Shion<en>
+name	-	Sierra	<en>Sierra<en>
+name	-	Sigma	<en>Sigma<en>
+name	-	Sojourn	<en>Sojourn<en>
+name	-	Soldier: 76	<en>Soldier: 76<en>
+name	-	Sombra	<en>Sombra<en>
+name	-	Suravasa	Suravasa
+name	-	Symmetra	<en>Symmetra<en>
+name	-	Temple of Anubis	Anubis Tapınağı
+name	-	Torbjörn	<en>Torbjörn<en>
+name	-	Tracer	<en>Tracer<en>
+name	-	Vendetta	<en>Vendetta<en>
+name	-	Venture	<en>Venture<en>
+name	-	Volskaya Industries	Volskaya Endüstrileri
+name	-	Watchpoint: Gibraltar	Seyir Noktası: Cebelitarık
+name	-	Widowmaker	<en>Widowmaker<en>
+name	-	Winston	<en>Winston<en>
+name	-	Workshop Chamber	Atölye Odası
+name	-	Workshop Expanse Night	Atölye Düzlüğü Gece
+name	-	Workshop Green Screen	Atölye Yeşil Perde
+name	-	Workshop Island	Atölye Adası
+name	-	Workshop Island Night	Atölye Adası Gece
+name	-	Wrecking Ball	<en>Wrecking Ball<en>
+name	-	Wuyang	<en>Wuyang<en>
+name	-	Zarya	<en>Zarya<en>
+name	-	Zenyatta	<en>Zenyatta<en>

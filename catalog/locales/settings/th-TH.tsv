@@ -1,4 +1,5 @@
 # th-TH settings, aligned from en-US-preset.txt th-TH.txt en-US-1.txt th-TH-1.txt en-US-2.txt th-TH-2.txt en-US-3.txt th-TH-3.txt en-US-4.txt th-TH-4.txt en-US-5.txt th-TH-5.txt en-US-g1.txt th-TH-g1.txt en-US-g2.txt th-TH-g2.txt en-US-g3.txt th-TH-g3.txt en-US-g4.txt th-TH-g4.txt en-US-m1.txt th-TH-m1.txt en-US-m2.txt th-TH-m2.txt en-US-m3.txt th-TH-m3.txt en-US-m4.txt th-TH-m4.txt en-US-m5.txt th-TH-m5.txt
+# + names and list headers aligned from the 2026-12-09 sitting's list presets (lists-1..4, en-US and th-TH copies; evidence sitting-2026-12-09/lists)
 word	-	disabled	ปิดใช้งาน
 word	-	decimal_point	yes
 word	-	percent	n%
@@ -888,3 +889,136 @@ dec	modes/Capture the Flag	Flag Score Respawn Time
 dec	modes/Capture the Flag	Respawn Speed Buff Duration
 name	-	Ana	อานา
 name	-	Workshop Expanse	การขยายเวิร์คช็อป
+head	modes/Assault/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+head	modes/Capture the Flag/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+head	modes/Control/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+head	modes/Deathmatch/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+head	modes/Elimination/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+head	modes/Escort/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+head	modes/Flashpoint/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+head	modes/Hybrid/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+head	modes/Push/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+head	modes/Skirmish/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+head	modes/Team Deathmatch/disabled maps	แผนที่ที่ปิดใช้งานแล้ว
+name	-	Aatlis	แอทลีส
+name	-	Anran	อันหราน
+name	-	Antarctic Peninsula	คาบสมุทรแอนตาร์กติก
+name	-	Ashe	แอช
+name	-	Ayutthaya	อยุธยา
+name	-	Baptiste	บัปทิสต์
+name	-	Bastion	แบสเชียน
+name	-	Black Forest	หมู่บ้านแบล็คฟอเรสต์
+name	-	Black Forest Winter	หมู่บ้านแบล็คฟอเรสต์ ฤดูหนาว
+name	-	Blizzard World	บลิซซาร์ดเวิลด์
+name	-	Brigitte	บริกิตตา
+name	-	Busan	ปูซาน
+name	-	Busan Sanctuary Lunar New Year	สถานที่ศักดิ์สิทธิ์ปูซาน วันตรุษจีน
+name	-	Cassidy	แคสซิดี้
+name	-	Castillo	แคสติลโล
+name	-	Château Guillard	คฤหาสน์กียา
+name	-	Château Guillard Halloween	คฤหาสน์กียา ฮาโลวีน
+name	-	Circuit royal	เซอร์กิตรอยัล
+name	-	D.Mon	ดีม่อน
+name	-	D.Va	ดีว่า
+name	-	Doctrine	ด็อกทริน
+name	-	Domina	โดมินา
+name	-	Doomfist	ดูมฟิสต์
+name	-	Dorado	โดราโด
+name	-	Echo	เอ็คโค่
+name	-	Ecopoint: Antarctica	อีโคพอยต์: แอนตาร์กติกา
+name	-	Ecopoint: Antarctica Winter	อีโคพอยต์: แอนตาร์กติกา ฤดูหนาว
+name	-	Eichenwalde	ไอเค็นวอลด์
+name	-	Emre	เอ็มเร
+name	-	Freja	เฟรยา
+name	-	Genji	เก็นจิ
+name	-	Hanamura	ฮานามุระ
+name	-	Hanamura Winter	ฮานามุระ ฤดูหนาว
+name	-	Hanzo	ฮันโซ
+name	-	Havana	ฮาวานา
+name	-	Hazard	ฮาซาร์ด
+name	-	Hollywood	ฮอลลีวู้ด
+name	-	Hollywood Halloween	ฮอลลีวู้ด ฮาโลวีน
+name	-	Horizon Lunar Colony	อาณานิคมดวงจันทร์ฮอไรซัน
+name	-	Ilios	อิลิออส
+name	-	Ilios Lighthouse	ประภาคารอิลิออส
+name	-	Ilios Ruins	ซากปรักหักพังอิลิออส
+name	-	Ilios Well	บ่อน้ำอิลิออส
+name	-	Illari	อิลลารี
+name	-	Jetpack Cat	เจ็ทแพ็คแคท
+name	-	Junker Queen	จังเกอร์ควีน
+name	-	Junkertown	จังเกอร์ทาวน์
+name	-	Junkrat	จังค์แรต
+name	-	Juno	จูโน
+name	-	Kanezaka	คาเนซากะ
+name	-	King's Row	คิงสโรว์
+name	-	King's Row Winter	คิงสโรว์ ฤดูหนาว
+name	-	Kiriko	คิริโกะ
+name	-	Lifeweaver	ไลฟ์วีเวอร์
+name	-	Lijiang Control Center	ศูนย์ควบคุมลี่เจียง
+name	-	Lijiang Control Center Lunar New Year	ศูนย์ควบคุมลี่เจียง วันตรุษจีน
+name	-	Lijiang Garden	สวนลี่เจียง
+name	-	Lijiang Garden Lunar New Year	สวนลี่เจียง วันตรุษจีน
+name	-	Lijiang Night Market	ตลาดกลางคืนลี่เจียง
+name	-	Lijiang Night Market Lunar New Year	ตลาดกลางคืนลี่เจียง วันตรุษจีน
+name	-	Lijiang Tower	หอคอยลี่เจียง
+name	-	Lijiang Tower Lunar New Year	หอคอยลี่เจียง วันตรุษจีน
+name	-	Lúcio	ลูซิโอ
+name	-	Malevento	มาเลเวนโต
+name	-	Mauga	มาวกา
+name	-	Mei	เหมย
+name	-	Mercy	เมอร์ซี่
+name	-	Midtown	มิดทาวน์
+name	-	Mizuki	มิซึกิ
+name	-	Moira	มอยร่า
+name	-	NEON JUNCTION	นีออนจังก์ชัน
+name	-	Necropolis	เนโครโปลิส
+name	-	Nepal	เนปาล
+name	-	Nepal Sanctum	วิหารเนปาล
+name	-	Nepal Shrine	เทวสถานเนปาล
+name	-	Nepal Village	หมู่บ้านเนปาล
+name	-	New Junk City	นิวจังค์ซิตี้
+name	-	New Queen Street	นิวควีนสตรีท
+name	-	Numbani	นุมบานี
+name	-	Oasis	โอเอซิส
+name	-	Oasis City Center	ใจกลางเมืองโอเอซิส
+name	-	Oasis Gardens	สวนโอเอซิส
+name	-	Oasis University	มหาวิทยาลัยโอเอซิส
+name	-	Orisa	โอริซา
+name	-	Paraíso	พาไรโซ
+name	-	Paris	ปารีส
+name	-	Petra	เพทรา
+name	-	Pharah	ฟาราห์
+name	-	Ramattra	รามัตตรา
+name	-	Reaper	รีปเปอร์
+name	-	Reinhardt	ไรน์ฮาร์ด
+name	-	Rialto	ริอัลโท
+name	-	Roadhog	โร้ดฮ็อก
+name	-	Route 66	รูต 66
+name	-	Runasapi	รูนาซาปี
+name	-	Shambali Monastery	อารามแชมบาลี
+name	-	Shion	ชิออน
+name	-	Sierra	เซียร์รา
+name	-	Sigma	ซิกม่า
+name	-	Sojourn	โซเจิร์น
+name	-	Soldier: 76	โซลเยอร์: 76
+name	-	Sombra	ซอมบรา
+name	-	Suravasa	สุรวาส
+name	-	Symmetra	ซิมเมตรา
+name	-	Temple of Anubis	วิหารแห่งอนูบิส
+name	-	Torbjörn	ทอร์บยอร์น
+name	-	Tracer	เทรเซอร์
+name	-	Vendetta	เวนเดตตา
+name	-	Venture	เวนเจอร์
+name	-	Volskaya Industries	วอลสกาย่า อินดัสตรีส์
+name	-	Watchpoint: Gibraltar	วอตช์พอยต์: ยิบรอลตาร์
+name	-	Widowmaker	วิโดว์เมกเกอร์
+name	-	Winston	วินสตัน
+name	-	Workshop Chamber	ห้องทำงานเวิร์คช็อป
+name	-	Workshop Expanse Night	พื้นที่กว้างของเวิร์คช็อป กลางคืน
+name	-	Workshop Green Screen	เวิร์คช็อปกรีนสกรีน
+name	-	Workshop Island	เกาะเวิร์คช็อป
+name	-	Workshop Island Night	เกาะเวิร์คช็อป กลางคืน
+name	-	Wrecking Ball	เร็กกิงบอล
+name	-	Wuyang	อู๋ย่าง
+name	-	Zarya	ซาเรีย
+name	-	Zenyatta	เซ็นยัตตา

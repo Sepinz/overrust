@@ -56,10 +56,8 @@ th-TH	Violet: `ม่วง` is also the th-TH name of Purple, and nothing writt
 tr-TR	Control Balanced Overwatch: `Kontrol` is also the tr-TR name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 tr-TR	Escort Balanced Overwatch: `Koruma` is also the tr-TR name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
 tr-TR	Hybrid Balanced Overwatch: `Hibrit` is also the tr-TR name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
-tr-TR	Orb: `Küre` is also the tr-TR name of Sphere, and nothing written with it tells them apart, so a paste could not say which
-tr-TR	Speed Of: `Hız` is also the tr-TR name of Velocity Of, and nothing written with it tells them apart, so a paste could not say which
-tr-TR	Sphere: `Küre` is also the tr-TR name of Orb, and nothing written with it tells them apart, so a paste could not say which
-tr-TR	Velocity Of: `Hız` is also the tr-TR name of Speed Of, and nothing written with it tells them apart, so a paste could not say which
+tr-TR	Sphere: `Küre` is also the tr-TR name of Orb, and the game reads it as Orb (the tr-TR names probe of the sitting of 2026-12-09 imported, and its copy in English writes `Küre` as `Orb`), so it would not stay Sphere
+tr-TR	Velocity Of: `Hız` is also the tr-TR name of Speed Of, and the game reads it as Speed Of (the tr-TR names probe of the sitting of 2026-12-09 imported, and its copy in English writes `Hız` as `Speed Of`), so it would not stay Velocity Of
 zh-CN	Control Balanced Overwatch: `占领要点` is also the zh-CN name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 zh-CN	Escort Balanced Overwatch: `运载目标` is also the zh-CN name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
 zh-CN	Hybrid Balanced Overwatch: `攻击护送` is also the zh-CN name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead

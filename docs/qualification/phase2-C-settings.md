@@ -362,3 +362,71 @@ exercised by `locale_settings.rs` and the catalog tests.
 * What no copy shows: the Team 1 and Team 2 hero groups, dropdown values
   other than those set, extensions (none could be turned on), Data Center
   and the other settings listed in the 2026-12-08 sitting's notes.
+
+## Sitting of 2026-12-09 (row 2m): lists, switches, map lists, tr-TR names
+
+Evidence: `C:\OverRust-durable\evidence\sitting-2026-12-09` (`NOTES.md`
+row 2m; `lists/`, `import-c/`). Each language's four list presets
+(lists-1..4, after the drops of `Grímsvötn` and `Blizzard World Winter`,
+which the game refused as names) were applied in that language and
+copied out, beside the same presets copied in English.
+
+* **Names.** `settings_align` matched every language's copies with the
+  English ones: 124 names (54 heroes and 70 maps) and 28 block headers
+  in each of the 14 languages, 0 unmatched. 133 new lines per table
+  (`catalog/locales/settings/<language>.tsv`: 122 names, 11 headers);
+  the other 2 names, 17 headers and 1 key agreed with lines already
+  there; 0 contradicted one.
+* **Switches.** Import check C (`verify/locale/settings-import/c-<language>.ow`)
+  imported with no message in the nine languages not yet proven
+  (de-DE, es-ES, es-MX, ja-JP, pt-BR, th-TH, tr-TR, zh-CN, zh-TW), so
+  `SWITCH_IMPORTED` now holds all 14: a switch `On` or `Off` is written
+  in the copied word everywhere, and no longer refused (E0520) or left
+  unread (W0708).
+* **Map lists.** Each language's copies write one word for `disabled
+  maps` under every mode that showed it, and `enabled maps` was shown
+  only under Skirmish. A mode's map list the copies did not show takes
+  that one word (refused, as before, if the copies wrote more than one).
+  Inferred from the copies, not from a paste: the first paste with such
+  a block in a language other than English is still to be imported.
+  Written and read back alike for every mode, either list, in all 14
+  (`a_map_list_takes_the_word_its_language_writes_for_every_mode`).
+* **Decimals.** The flag pickup time `2` was copied as `20` in de-DE,
+  es-ES, pt-BR and tr-TR and as `2.0` in the other five checked: the
+  same split as the tables' `decimal_point` (no in the first four), so
+  nothing changes. A number from those four is still not read back.
+* **tr-TR names.** The names probe (`names/tr-TR.ow`) imported, and its
+  copy in English writes `Hız` as `Speed Of` and `Küre` as `Orb`. Those
+  two are now written and read back so; `Velocity Of` and `Sphere`,
+  which share the names, are refused (E0520), the message saying that
+  the game reads the name as the other (`READ_AS` in
+  `crates/overrust-catalog/src/locale.rs`). Shared names: 9 to 7. Read
+  back, `Hız` and `Küre` are Speed Of and Orb: that is what the game
+  makes of them when the text is pasted, whatever it copied them from.
+  Whether a copy writes Velocity Of or Sphere as these names is not
+  known; such a copy reads (and pastes) as Speed Of or Orb.
+
+The 21 `verify/*.ovr` programs with a `settings` block in the 14
+languages: **291 of 294 compile** (before: 276 of 294). The 3 refused
+are `entities`, `limits` and `nulls` in tr-TR, which create a Sphere
+effect. `promo-o9` now compiles in all 14.
+
+**`p2/locale-sitting`**: qualification `p2-locs-2026-12-09`
+(`C:\OverRust-durable\qual`, SHA256SUMS) at `457fbef`, against
+`phase2/main` `db4dd82` (`BASE.txt`). Review: one HIGH finding (a
+`disabled maps` block under a mode the copies did not show was written
+but not read back) and three MEDIUM findings, fixed in `2bb6938` (the
+map-list caveat; the tests; the counts), except the reading of `Hız` and
+`Küre`, kept and explained above.
+
+| Check | Result |
+|---|---|
+| fmt, clippy, MSRV 1.88 | ok |
+| Tests (release) | 108 suites, 1233 passed, 0 failed |
+| Generators (2000 programs each), fuzz (200000 iterations) | ok |
+| Compiled output in English, four modes, 463 inputs | 0 differ |
+| Simulate 463 inputs, corpus 121, cost 463 | 0 differ |
+| Behaviour | 0 changed |
+| Decompile 128 inputs | 10 differ: the tr-TR names probe now reads (was E0700 for `Hız`), and the nine import check C pastes read their switches (the block is still kept as written, W0708, now for a lobby number of a language that drops the decimal point) |
+| Every `.ovr` in all 14 languages | 15 differ, all from exit 1 to exit 0: `promo-o9` in all 14 and `v09` in tr-TR, each reading back with no W0708 |
+| Size and work | 0 programs with more work |
