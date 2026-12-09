@@ -35,6 +35,7 @@ enum Hero {
   | Genji "Genji"
   | Hanzo "Hanzo"
   | Hazard "Hazard"
+  | Hudson "Hudson"  # the game's hero list, sitting 2026-12-09 row 2g (version 2.26.0.0 - 135905.1)
   | Illari "Illari"
   | JetpackCat "Jetpack Cat"
   | JunkerQueen "Junker Queen"
@@ -72,8 +73,9 @@ enum Hero {
   | Zarya "Zarya"
   | Zenyatta "Zenyatta"
 }
-# Not yet released: "Hudson" (announced for Season 6, 2026-12-08). Add once
-# live and its Workshop spelling is confirmed.
+# Hudson: live in 2.26.0.0 (sitting 2026-12-09, row 2g, 55 heroes). The English
+# spelling is the hero list's; no copy in another language has shown his name
+# yet (see `NOT_YET_NAMED` in overrust-catalog locale.rs).
 
 # ---------------------------------------------------------------------------
 # Maps (Map value constant). Event / seasonal variants are separate entries.

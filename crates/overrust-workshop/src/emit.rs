@@ -253,7 +253,12 @@ impl<'a> Emitter<'a> {
             Some((e, self.cat.enum_(e).variant_by_wname(text)?))
         });
         match found {
-            Some((e, v)) => self.out.push_str(l.variant(e, v)),
+            Some((e, v)) => {
+                if let Some(p) = self.reader().and_then(|r| r.variant_clash(e, v)) {
+                    self.problems.push(p.to_string());
+                }
+                self.out.push_str(l.variant(e, v));
+            }
             None => {
                 self.problems
                     .push(format!("event filter {text:?}: not in the language table"));

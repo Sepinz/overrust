@@ -119,8 +119,8 @@ they ship.
 
 These do not wait for a release; they land when their input arrives.
 
-* **Hudson** goes into the catalog once the game shows his Workshop name
-  (due 2026-12-08).
+* **Hudson** is in the catalog (English; sitting 2026-12-09). His name in
+  the 14 other languages waits for a copy that shows it (`NOT_YET_NAMED`).
 * **Game strings**: the list of strings `string(...)` accepts, read from
   the game's String dropdown, so a misspelt game string is an error before
   pasting.

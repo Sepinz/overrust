@@ -74,6 +74,31 @@ pub const READ_AS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// Variants a language table does not name yet, because no copy of the
+/// game in that language has shown the name: (language, the table key,
+/// why). Only these may be absent from a table; any other missing key is a
+/// problem. Such a variant is written nowhere in that language (E0520) and
+/// read from nowhere: no name is guessed for it. Remove an entry when the
+/// table names it (an entry for a key the table gives is a problem).
+pub const NOT_YET_NAMED: &[(&str, &str, &str)] = &[
+    ("de-DE", "c:Hero:Hudson", HUDSON_WHY),
+    ("es-ES", "c:Hero:Hudson", HUDSON_WHY),
+    ("es-MX", "c:Hero:Hudson", HUDSON_WHY),
+    ("fr-FR", "c:Hero:Hudson", HUDSON_WHY),
+    ("it-IT", "c:Hero:Hudson", HUDSON_WHY),
+    ("ja-JP", "c:Hero:Hudson", HUDSON_WHY),
+    ("ko-KR", "c:Hero:Hudson", HUDSON_WHY),
+    ("pl-PL", "c:Hero:Hudson", HUDSON_WHY),
+    ("pt-BR", "c:Hero:Hudson", HUDSON_WHY),
+    ("ru-RU", "c:Hero:Hudson", HUDSON_WHY),
+    ("th-TH", "c:Hero:Hudson", HUDSON_WHY),
+    ("tr-TR", "c:Hero:Hudson", HUDSON_WHY),
+    ("zh-CN", "c:Hero:Hudson", HUDSON_WHY),
+    ("zh-TW", "c:Hero:Hudson", HUDSON_WHY),
+];
+
+const HUDSON_WHY: &str = "no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)";
+
 /// The game's 14 other text languages, as taken from the game
 /// (`catalog/locales/`: sitting 2026-12-05 and the statistic sitting of
 /// 2026-12-08).
@@ -107,6 +132,9 @@ pub struct Lang {
     values: Vec<Option<Box<str>>>,
     events: Vec<Box<str>>,
     variants: Vec<Vec<Box<str>>>,
+    /// Variants this language's table does not name yet: (enum, variant,
+    /// why). Their entry in `variants` is empty.
+    unnamed: Vec<(u16, u16, &'static str)>,
     keywords: Vec<Box<str>>,
     /// Every name is the catalog's English (the settings block, which
     /// the tables do not cover, is then written as it is).
@@ -130,6 +158,7 @@ impl Lang {
                 .map(|e| e.variants.iter().map(|v| v.wname.into()).collect())
                 .collect(),
             keywords: KEYWORDS.iter().map(|k| k.2.into()).collect(),
+            unnamed: Vec::new(),
             english: true,
             settings: None,
         }
@@ -183,6 +212,17 @@ impl Lang {
                 problems.push(format!("{key}: given twice"));
             }
         }
+        // The variants this table is allowed not to name (and must not).
+        let mut unnamed: Vec<(u16, u16, &'static str)> = Vec::new();
+        let mut pending: HashMap<&'static str, &'static str> = HashMap::new();
+        for &(l, key, why) in NOT_YET_NAMED {
+            if l == code {
+                if map.remove(key).is_some() {
+                    problems.push(format!("{key}: named, but listed in NOT_YET_NAMED ({why})"));
+                }
+                pending.insert(key, why);
+            }
+        }
         // A text must be a name: not empty (but for the game string
         // `Empty`) and not an operator form (but for values and actions,
         // whose operator form leaves the name unknown).
@@ -229,17 +269,24 @@ impl Lang {
         let variants = c
             .enums
             .iter()
-            .map(|e| {
+            .enumerate()
+            .map(|(ei, e)| {
                 e.variants
                     .iter()
-                    .map(|v| {
+                    .enumerate()
+                    .map(|(vi, v)| {
                         // The game writes a comparison or a modification
                         // as an operator (`a == b`, `x += 1`; sitting
                         // 2026-12-06 row 2h), so its export may not show
                         // the name: the catalog's is kept, and output
                         // writes these as operators too.
                         let op = matches!(e.name, "Operator" | "Operation");
-                        match take(format!("c:{}:{}", e.name, v.ident), op) {
+                        let key = format!("c:{}:{}", e.name, v.ident);
+                        if let Some(&why) = pending.get(key.as_str()) {
+                            unnamed.push((ei as u16, vi as u16, why));
+                            return Box::<str>::default();
+                        }
+                        match take(key, op) {
                             Some(t) if t.starts_with(INFIX) => v.wname.into(),
                             t => t.unwrap_or_default().into(),
                         }
@@ -270,6 +317,7 @@ impl Lang {
             values,
             events,
             variants,
+            unnamed,
             keywords,
             english: false,
             settings: None,
@@ -310,6 +358,12 @@ impl Lang {
         }
         for (e, ts) in c.enums.iter().zip(&self.variants) {
             for (v, t) in e.variants.iter().zip(ts) {
+                if NOT_YET_NAMED
+                    .iter()
+                    .any(|(l, k, _)| *l == self.code && *k == format!("c:{}:{}", e.name, v.ident))
+                {
+                    continue;
+                }
                 line(format!("c:{}:{}", e.name, v.ident), t);
             }
         }
@@ -340,8 +394,19 @@ impl Lang {
     pub fn event(&self, id: EventId) -> &str {
         &self.events[id.0 as usize]
     }
+    /// The name of a variant; empty where the table does not name it yet
+    /// (see [`Lang::not_yet_named`]).
     pub fn variant(&self, e: EnumId, v: u16) -> &str {
         &self.variants[e.0 as usize][v as usize]
+    }
+
+    /// Why the variant has no name in this language yet, if it has none:
+    /// no copy of the game in the language has shown it.
+    pub fn not_yet_named(&self, e: EnumId, v: u16) -> Option<&'static str> {
+        self.unnamed
+            .iter()
+            .find(|u| u.0 == e.0 && u.1 == v)
+            .map(|u| u.2)
     }
 }
 
@@ -401,10 +466,75 @@ mod english {
     #[test]
     fn english_is_known_by_its_names_not_its_code() {
         let en = Lang::english().to_table();
-        assert!(Lang::from_table("de-DE", &en).unwrap().is_english());
+        assert!(Lang::from_table("xx-XX", &en).unwrap().is_english());
         let other = en.replace("k:rule\trule", "k:rule\tregel");
         assert!(!Lang::from_table("en-US", &other).unwrap().is_english());
         let bom = format!("\u{feff}{en}");
         assert!(Lang::from_table("en-US", &bom).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod not_yet_named {
+    use super::*;
+
+    const KEY: &str = "c:Hero:Hudson";
+
+    fn without(table: &str, key: &str) -> String {
+        table
+            .lines()
+            .filter(|l| !l.starts_with(&format!("{key}	")))
+            .map(|l| {
+                format!(
+                    "{l}
+"
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn only_a_listed_variant_may_be_missing() {
+        let en = Lang::english().to_table();
+        // Listed: absent is fine, and the variant is unnamed.
+        let de = Lang::from_table("de-DE", &without(&en, KEY)).unwrap();
+        let c = catalog();
+        let e = c.enum_by_name("Hero").unwrap();
+        let v = c.enum_(e).variant("Hudson").unwrap();
+        assert!(de.not_yet_named(e, v).is_some());
+        let ana = c.enum_(e).variant("Ana").unwrap();
+        assert!(de.not_yet_named(e, ana).is_none());
+        // Listed but given: a problem, so the entry is removed in time.
+        assert!(Lang::from_table("de-DE", &en).is_err());
+        // Not listed (another language, or another key): still missing.
+        let err = Lang::from_table("xx-XX", &without(&en, KEY)).unwrap_err();
+        assert_eq!(err, vec![format!("{KEY}: missing")]);
+        let err =
+            Lang::from_table("de-DE", &without(&without(&en, KEY), "c:Hero:Ana")).unwrap_err();
+        assert_eq!(err, vec!["c:Hero:Ana: missing".to_string()]);
+    }
+
+    #[test]
+    fn the_tables_are_written_back_without_the_unnamed() {
+        let en = Lang::english().to_table();
+        let de = Lang::from_table("de-DE", &without(&en, KEY)).unwrap();
+        let t = de.to_table();
+        assert!(!t.contains(KEY));
+        assert_eq!(Lang::from_table("de-DE", &t).unwrap(), de);
+    }
+
+    #[test]
+    fn every_entry_names_a_language_and_a_variant_of_the_catalog() {
+        let c = catalog();
+        for (l, key, why) in NOT_YET_NAMED {
+            assert!(TABLES.iter().any(|t| t.0 == *l), "{l}");
+            assert!(!why.is_empty());
+            let ok = c.enums.iter().any(|e| {
+                e.variants
+                    .iter()
+                    .any(|v| format!("c:{}:{}", e.name, v.ident) == *key)
+            });
+            assert!(ok, "{key}");
+        }
     }
 }

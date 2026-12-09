@@ -2,51 +2,62 @@
 # locale_roundtrip.rs; OVERRUST_BLESS=1 rewrites it.
 de-DE	Control Balanced Overwatch: `Kontrolle` is also the de-DE name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 de-DE	Escort Balanced Overwatch: `Eskorte` is also the de-DE name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+de-DE	Hudson has no de-DE name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 de-DE	Hybrid Balanced Overwatch: `Hybrid` is also the de-DE name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 de-DE	Push Balanced Overwatch: `Schub` is also the de-DE name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 es-ES	Control Balanced Overwatch: `Control` is also the es-ES name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 es-ES	Escort Balanced Overwatch: `Escolta` is also the es-ES name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+es-ES	Hudson has no es-ES name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 es-ES	Hybrid Balanced Overwatch: `Híbrido` is also the es-ES name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 es-ES	Push Balanced Overwatch: `Avance` is also the es-ES name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 es-MX	Control Balanced Overwatch: `Control` is also the es-MX name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 es-MX	Escort Balanced Overwatch: `Escolta` is also the es-MX name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+es-MX	Hudson has no es-MX name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 es-MX	Hybrid Balanced Overwatch: `Híbrido` is also the es-MX name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 es-MX	Push Balanced Overwatch: `Avance` is also the es-MX name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 fr-FR	Escort Balanced Overwatch: `Escorte` is also the fr-FR name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+fr-FR	Hudson has no fr-FR name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 fr-FR	Hybrid Balanced Overwatch: `Hybride` is also the fr-FR name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 fr-FR	Push Balanced Overwatch: `Avancée` is also the fr-FR name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 it-IT	Control Balanced Overwatch: `Controllo` is also the it-IT name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 it-IT	Escort Balanced Overwatch: `Trasporto` is also the it-IT name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+it-IT	Hudson has no it-IT name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 it-IT	Hybrid Balanced Overwatch: `Ibrida` is also the it-IT name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 it-IT	Push Balanced Overwatch: `Scorta` is also the it-IT name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 ja-JP	Control Balanced Overwatch: `コントロール` is also the ja-JP name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 ja-JP	Escort Balanced Overwatch: `エスコート` is also the ja-JP name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+ja-JP	Hudson has no ja-JP name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 ja-JP	Hybrid Balanced Overwatch: `ハイブリッド` is also the ja-JP name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 ja-JP	Push Balanced Overwatch: `プッシュ` is also the ja-JP name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 ja-JP	Sombra Hacked Sound: `ソンブラの〈ハック〉の音` is also the ja-JP name of Sombra Hacking Sound, and nothing written with it tells them apart, so a paste could not say which
 ja-JP	Sombra Hacking Sound: `ソンブラの〈ハック〉の音` is also the ja-JP name of Sombra Hacked Sound, and nothing written with it tells them apart, so a paste could not say which
 ko-KR	Control Balanced Overwatch: `쟁탈` is also the ko-KR name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 ko-KR	Escort Balanced Overwatch: `호위` is also the ko-KR name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+ko-KR	Hudson has no ko-KR name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 ko-KR	Hybrid Balanced Overwatch: `혼합` is also the ko-KR name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 ko-KR	Push Balanced Overwatch: `밀기` is also the ko-KR name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 pl-PL	Control Balanced Overwatch: `Kontrola` is also the pl-PL name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 pl-PL	Escort Balanced Overwatch: `Eskorta` is also the pl-PL name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+pl-PL	Hudson has no pl-PL name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 pl-PL	Hybrid Balanced Overwatch: `Hybryda` is also the pl-PL name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 pl-PL	Push Balanced Overwatch: `Przepychanka` is also the pl-PL name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 pl-PL	Sombra Hacked Sound: `Sombra – Hakowanie – Dźwięk` is also the pl-PL name of Sombra Hacking Sound, and nothing written with it tells them apart, so a paste could not say which
 pl-PL	Sombra Hacking Sound: `Sombra – Hakowanie – Dźwięk` is also the pl-PL name of Sombra Hacked Sound, and nothing written with it tells them apart, so a paste could not say which
 pt-BR	Control Balanced Overwatch: `Controle` is also the pt-BR name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 pt-BR	Escort Balanced Overwatch: `Escolta` is also the pt-BR name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+pt-BR	Hudson has no pt-BR name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 pt-BR	Hybrid Balanced Overwatch: `Híbrido` is also the pt-BR name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 pt-BR	Push Balanced Overwatch: `Avanço` is also the pt-BR name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 ru-RU	Control Balanced Overwatch: `Контроль` is also the ru-RU name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 ru-RU	Escort Balanced Overwatch: `Сопровождение` is also the ru-RU name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+ru-RU	Hudson has no ru-RU name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 ru-RU	Hybrid Balanced Overwatch: `Гибридный режим` is also the ru-RU name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 ru-RU	Push Balanced Overwatch: `Натиск` is also the ru-RU name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 th-TH	Control Balanced Overwatch: `ควบคุมพื้นที่` is also the th-TH name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 th-TH	Disable Game Mode In-World UI: `เปิดใช้งาน UI ในโลกของโหมดเกม` is also the th-TH name of Enable Game Mode In-World UI, and nothing written with it tells them apart, so a paste could not say which
 th-TH	Enable Game Mode In-World UI: `เปิดใช้งาน UI ในโลกของโหมดเกม` is also the th-TH name of Disable Game Mode In-World UI, and nothing written with it tells them apart, so a paste could not say which
 th-TH	Escort Balanced Overwatch: `คุ้มกัน` is also the th-TH name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+th-TH	Hudson has no th-TH name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 th-TH	Hybrid Balanced Overwatch: `ผสม` is also the th-TH name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 th-TH	Purple: `ม่วง` is also the th-TH name of Violet, and nothing written with it tells them apart, so a paste could not say which
 th-TH	Push Balanced Overwatch: `ดันของ` is also the th-TH name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
@@ -55,14 +66,17 @@ th-TH	Ring Explosion: `เล่นเสียงระเบิด` is also th
 th-TH	Violet: `ม่วง` is also the th-TH name of Purple, and nothing written with it tells them apart, so a paste could not say which
 tr-TR	Control Balanced Overwatch: `Kontrol` is also the tr-TR name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 tr-TR	Escort Balanced Overwatch: `Koruma` is also the tr-TR name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+tr-TR	Hudson has no tr-TR name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 tr-TR	Hybrid Balanced Overwatch: `Hibrit` is also the tr-TR name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 tr-TR	Sphere: `Küre` is also the tr-TR name of Orb, and the game reads it as Orb (the tr-TR names probe of the sitting of 2026-12-09 imported, and its copy in English writes `Küre` as `Orb`), so it would not stay Sphere
 tr-TR	Velocity Of: `Hız` is also the tr-TR name of Speed Of, and the game reads it as Speed Of (the tr-TR names probe of the sitting of 2026-12-09 imported, and its copy in English writes `Hız` as `Speed Of`), so it would not stay Velocity Of
 zh-CN	Control Balanced Overwatch: `占领要点` is also the zh-CN name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 zh-CN	Escort Balanced Overwatch: `运载目标` is also the zh-CN name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+zh-CN	Hudson has no zh-CN name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 zh-CN	Hybrid Balanced Overwatch: `攻击护送` is also the zh-CN name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 zh-CN	Push Balanced Overwatch: `机动推进` is also the zh-CN name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead
 zh-TW	Control Balanced Overwatch: `控制` is also the zh-TW name of Control, and the game reads Control Balanced Overwatch back as Control, so it would not stay Control Balanced Overwatch; write Control instead
 zh-TW	Escort Balanced Overwatch: `護送` is also the zh-TW name of Escort, and the game reads Escort Balanced Overwatch back as Escort, so it would not stay Escort Balanced Overwatch; write Escort instead
+zh-TW	Hudson has no zh-TW name yet: no copy of the game in that language has shown it (the language lists of the sitting of 2026-12-09 held 54 heroes)
 zh-TW	Hybrid Balanced Overwatch: `混合` is also the zh-TW name of Hybrid, and the game reads Hybrid Balanced Overwatch back as Hybrid, so it would not stay Hybrid Balanced Overwatch; write Hybrid instead
 zh-TW	Push Balanced Overwatch: `推進` is also the zh-TW name of Push, and the game reads Push Balanced Overwatch back as Push, so it would not stay Push Balanced Overwatch; write Push instead

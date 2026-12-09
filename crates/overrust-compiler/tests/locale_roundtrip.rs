@@ -663,3 +663,79 @@ fn a_name_the_game_reads_as_one_element_is_that_one() {
         c.diags.list
     );
 }
+
+/// Hudson (sitting 2026-12-09, row 2g) is in the game's hero list, but no
+/// copy in another language has shown his name: English writes him, every
+/// other language refuses (E0520) rather than guess, and nothing reads as him.
+#[test]
+fn hudson_is_written_in_english_and_refused_where_no_name_is_known() {
+    let src = "global h: Hero = Hero::Hudson;\nrule \"r\" on each_player(team: All, player: All) {\n    h = Hero::Hudson;\n}\n";
+    let c = compile_str("h.ovr", src, Options::default()).0;
+    assert!(
+        c.diags.list.iter().all(|d| d.code != "E0520"),
+        "{:?}",
+        c.diags.list
+    );
+    assert!(c.output.expect("English output").contains("Hero(Hudson)"));
+    for code in LANGS {
+        let opts = Options {
+            emit: emit_options(code),
+            ..Options::default()
+        };
+        let c = compile_str("h.ovr", src, opts).0;
+        let want = format!(
+            "Hudson has no {code} name yet: no copy of the game in that language has shown it"
+        );
+        assert!(
+            c.diags
+                .list
+                .iter()
+                .any(|d| d.code == "E0520" && d.message.contains(&want)),
+            "{code}: {:?}",
+            c.diags.list
+        );
+        assert!(c.output.is_none(), "{code}");
+        // The table names him nowhere, so nothing in it reads as him.
+        let cat = overrust_catalog::catalog();
+        let e = cat.enum_by_name("Hero").unwrap();
+        let v = cat.enum_(e).variant("Hudson").unwrap();
+        assert!(lang(code).not_yet_named(e, v).is_some(), "{code}");
+        assert_eq!(lang(code).variant(e, v), "", "{code}");
+        let r = Reader::of(lang(code));
+        assert!(
+            r.variant_of(e, &overrust_workshop::read::key("Hudson"))
+                .is_none(),
+            "{code}"
+        );
+        assert!(
+            r.variant_of(e, &overrust_workshop::read::key("")).is_none(),
+            "{code}"
+        );
+    }
+}
+
+/// English reads his name.
+#[test]
+fn hudson_reads_in_english() {
+    let text = "rule(\"a\")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = Hero(Hudson);
+	}
+}
+";
+    let mut d = Diagnostics::new();
+    let prog = parse_workshop(text, 0, &mut d);
+    assert!(!d.has_errors(), "{:?}", d.list);
+    assert_eq!(
+        emit(&prog, EmitOptions::default()),
+        emit(&prog, EmitOptions::default())
+    );
+    assert!(emit(&prog, EmitOptions::default()).contains("Hero(Hudson)"));
+}

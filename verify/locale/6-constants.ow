@@ -281,6 +281,19 @@ rule("c:Hero:Hazard")
 	}
 }
 
+rule("c:Hero:Hudson")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Set Global Variable(out, Hero(Hudson));
+	}
+}
+
 rule("c:Hero:Illari")
 {
 	event
