@@ -131,12 +131,13 @@ def suggest(raw: str) -> str:
 
 
 def head_of(head: str, m: re.Match) -> float | None:
-    """The `n=` of an experiment line's head; anything else is an error."""
+    """The `n=` of an experiment line's head (any case: the HUD shows `N=`);
+    anything else is an error."""
     if head[:m.start()].strip():
         raise ValueError(f"unexpected `{head[:m.start()].strip()}` before the id")
     rest = head[m.end():]
     n = None
-    nm = re.search(r"\bn\s*=\s*(\S+)", rest)
+    nm = re.search(r"\bn\s*=\s*(\S+)", rest, flags=re.IGNORECASE)
     if nm:
         n = number(nm.group(1))
         rest = rest[:nm.start()] + rest[nm.end():]
