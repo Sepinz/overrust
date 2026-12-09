@@ -147,3 +147,25 @@ statement having become one. No other program in the repository changed:
 all` and `--no-opt=hoist`) writes `_nest` only for `struct_arrays.ovr`,
 and no golden file changed (the `closure_params_pins.tsv` digest of
 `struct_arrays.ovr` was updated). `verify/nesting.ovr` is 685 elements.
+
+## Qualification
+
+`p2/lambda-nesting`: qualification `p2-nest-2026-12-09`
+(`C:\OverRust-durable\qual`, SHA256SUMS) at `4bbd447`, against
+`phase2/main` `b7f8d33` (`BASE.txt`). Review: H1 (E0535 panicked in
+debug builds) and M1–M3, L1, L3 fixed in `8fdc33a`.
+
+| Check | Result |
+|---|---|
+| fmt, clippy, MSRV 1.88 | ok |
+| Tests (release) | 112 suites, 1265 passed, 0 failed |
+| Generators (2000 programs each), fuzz (200000 iterations) | ok |
+| Compiled output, four modes, 464 inputs | 2 differ: `struct_arrays.ovr` and `verify/nesting.ovr` (written nested by the base) |
+| Decompile 156 inputs | 0 differ |
+| Simulate 464 inputs and the corpus | 0 differ |
+| Behaviour | 8 changed outputs (those 2 programs), 0 behave differently |
+| Every `.ovr` in 14 languages | 28 differ: the same 2 programs, each reading back with no W0708 (`NOTE-langs.txt`) |
+| Size and work | 2 programs, elements +23, work per second −17.2; 0 programs with more work |
+
+Whether the game now imports `struct-arrays.ow` is not yet known: see
+Status above and the probes of `verify/nesting/`.
