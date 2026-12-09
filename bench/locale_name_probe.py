@@ -2,7 +2,7 @@
 """Write `verify/locale/names/tr-TR.ow` from `tr-TR.ovr` compiled in tr-TR:
 the stand-ins (Facing Direction Of, the Ring effect) become the two names
 tr-TR gives two elements, `Hız` (Speed Of, Velocity Of) and `Küre` (Sphere,
-Orb), which OverRust refuses to write (E0520).
+Orb), which OverRust refuses to write (E0520). Python 3.10 or later.
 
   overrust compile verify/locale/names/tr-TR.ovr --workshop-language tr-TR -o IN
   python bench/locale_name_probe.py IN verify/locale/names/tr-TR.ow

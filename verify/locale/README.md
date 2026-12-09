@@ -66,17 +66,27 @@ that every element of the catalog has exactly one rule.
 
 ## Settings list names, import check C and tr-TR names (row 2m)
 
-Three folders hold row 2m of [`../GUIDE.md`](../GUIDE.md):
+Three folders hold row 2m of [`../GUIDE.md`](../GUIDE.md). The scripts
+need Python 3.10 or later.
 
-* `lists/lists-1.txt` to `lists-4.txt`, from
-  `bench/settings_list_presets.py`: each disables a quarter of the
-  catalog's heroes and, in twelve modes, a quarter of its maps, so the
-  four copies in a language name every hero and map the game keeps. The
-  settings aligner matches the names through the element tables.
-* `settings-import/c-<language>.ow`: import check C, hand-made from each
-  language's import B paste (evidence `settings-general-2026-12-09`,
-  `import/make_c_probes.py`): its three mode switches in the language's
+* `lists/lists-0.txt` to `lists-4.txt`, from
+  `bench/settings_list_presets.py`. `lists-1` to `lists-4` each disable a
+  quarter of the catalog's heroes and, in twelve modes, a quarter of the
+  mode's maps, so the four copies in a language name every hero and map
+  the game keeps; the settings aligner matches the names through the
+  element tables. Which maps a mode takes is not in the catalog:
+  `lists-0` (step 0) tries the doubtful maps in Skirmish first, to learn
+  whether the game drops a map a mode does not take or refuses the paste.
+  `lists/keep.txt` (`MODE: MAP`) limits a mode to the maps listed for it;
+  `lists/drops.txt` (`MAP` or `MODE: MAP`) holds every drop, read by
+  every run, and `--drop` adds to it. Every run rewrites all five files,
+  the committed ones included.
+* `settings-import/c-<language>.ow`: import check C, from
+  `bench/settings_import_c.py`: each language's import B paste (evidence
+  `settings-general-2026-12-09`, `import/out/b-<lang>.txt`, which is not
+  in the repository) with its three mode switches in the language's
   `On`/`Off` word, and `58%`. For the nine languages whose switch word
-  is not yet proven to import (`SWITCH_IMPORTED`).
+  is not yet proven to import (`SWITCH_IMPORTED`). Rebuilding them needs
+  that evidence folder.
 * `names/tr-TR.ovr` and `tr-TR.ow` (`bench/locale_name_probe.py`): which
   element the game reads tr-TR `Hız` and `Küre` as.
