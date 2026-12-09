@@ -169,3 +169,63 @@ debug builds) and M1–M3, L1, L3 fixed in `8fdc33a`.
 
 Whether the game now imports `struct-arrays.ow` is not yet known: see
 Status above and the probes of `verify/nesting/`.
+
+## Values of another type in a place (`p2/cast-spill`)
+
+The same sitting refused `verify/numerics.ow`: "Encountered a value of an
+incompatible type after 'Value(' on line 183", the line
+`Global._tmp0 = Absolute Value(Vector(Global._hoist26, 4, 0));` from
+`abs(vector(..) as Number)`. Through a variable
+(`_tmp0 = Vector(..); _tmp0 = Absolute Value(_tmp0)`) it imported, so the
+import check looks at the declared return type of a value in a slot, and a
+variable has none. But the game imported `verify/render.ow` in the same
+sitting, which holds a `Vector` and a `String` where an array goes, and a
+`Number` where a `Bool` goes, so it does not refuse every mismatch.
+
+The pass (`unnest.rs`) therefore moves a value into a temporary only for a
+pair that is not known to be accepted, as it moves a nested closure. The
+table, from every `.ow` in `verify/`, `bench/` and `examples/` and the
+copies of the sitting (the mismatch detector run over each;
+`C:\OverRust-durable\evidence\pairs-table.txt`):
+
+| Slot type, value type | Where | Status | The pass |
+|---|---|---|---|
+| Number, Vector | `Absolute Value(Vector(..))`, numerics.ow line 183 | **refused** | moves; E0536 where it cannot |
+| Array, Vector | `First Of(Up)`, render.ow V6, V13, V21 | accepted | leaves |
+| Array, String | `Mapped Array(Input Binding String(..), ..)`, render.ow V19 | accepted | leaves |
+| Bool, Number | `If-Then-Else(Count Of(..), ..)`, `Or(Count Of(..), ..)`, render.ow V9, V12 | accepted | leaves |
+| Vector, Player | the Workshop's own defaults (`Event Player` as a position) | accepted | leaves |
+| Array, Number / Bool / Player | none | **extrapolated** from the two Array rows | leaves |
+| every other pair (a Bool, an array or a String where a Number goes, a Number or a Vector where a Bool goes, a Number where a Player goes, ...) | none in any paste | **unknown** | moves; W0536 where it cannot |
+
+The "accepted" rows are seen only for the cases named. Anything an array
+place takes (a Number, a Bool, a Player) and a Bool place taking a Number
+anywhere (as an `If` or `While` condition, say) is **extrapolated** from
+them, not observed: `t7` to `t11` test those. A value declared `Any`
+(`Multiply`, `Value In Array`, `If-Then-Else`) is never checked by the
+compiler, so a vector that reaches a Number place through one is not moved:
+`t5` and `t6` test that. No imported paste holds an unknown pair, and the
+only refused paste holds only the Number/Vector one.
+
+Where a value must be moved and nothing can come before it (a rule, `while`
+or `Wait Until` condition, a `for` range, a HUD or effect, a rule that
+skips by counting, a part of a closure that reads the element), the
+Number/Vector pair is the error **E0536** (the game refused it), and any
+other pair is left where it is with the warning **W0536**: not known to be
+refused, and not movable. `verify/nesting/t1` to `t11` are the probes
+(`t1` the refused pair again, `t2` to `t4` unknown pairs, `t5` and `t6`
+values declared `Any`, `t7` to `t11` the extrapolations); the simulator's
+reading of a mismatched value may differ from the game's, so only the
+import is decided. If a `t` probe imports, the pair can move to "accepted"
+in `pair` (`unnest.rs`); if one of `t5` to `t11` is refused, the rule must
+widen.
+
+Only a cast can put such a value where it is in OverRust source, so only
+OverRust source is checked (Workshop and OverPy input is passed as
+written). Sweep of every committed `.ovr` (default and `--experimental
+all`) against `d2dbc7f`: only `numerics.ovr` and `tests/cases/counters.ovr`
+(`[] as Number`, an unknown pair) change. Since rebased onto `5bd6247`,
+whose `numerics.ovr` reads the vector from a variable (`v9`), only
+`counters.ovr` changes; `verify/render.ovr` and
+`render.ow` are as the game imported them. Stdlib wrappers and struct
+packing emit no mismatched value (the sweep shows none).

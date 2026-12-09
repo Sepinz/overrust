@@ -174,6 +174,25 @@ version may change the language.
 
 ### Fixed
 
+* The game refused `verify/numerics.ow` ("Encountered a value of an
+  incompatible type after 'Value(' on line 183", sitting of 2026-12-09):
+  `abs(vector(..) as Number)` wrote `Absolute Value(Vector(..))`, and the
+  game compares a value's declared type with the type its place takes (a
+  variable has none). The pass that moves nested array operations out now
+  also assigns such a value, wherever an `as` cast (or anything else)
+  puts one of another type in a place, to a temporary global in the action
+  before, and reads that; where no action can come before (a rule, `while`
+  or `Wait Until` condition, a `for` range, a HUD or effect, a part of a
+  closure that reads the element, a rule that skips by counting actions)
+  it is the new error E0536 for the one pair the game refused, a `Vector` where a `Number` goes, and the warning W0536 (the value stays) for any other pair (OverRust source only). Programs without such a cast compile as
+  before. A pair the game has imported (`verify/render.ow`: a `Vector` or
+  a `String` where an array goes, a `Number` where a `Bool` goes) is left
+  as written; a pair nobody has pasted is moved, as unverified
+  (`verify/nesting/t1` to `t4`). `verify/numerics.ovr` now reads the
+  vector from a variable itself (the simulator corrections), so its paste
+  no longer shows the move; probe `t1` and `tests/cases/counters.ovr` do.
+  Not yet checked in game.
+
 * A branch of a conditional value ran when it was not taken, in two
   ways, both fixed. (1) A function that ended with an `if` (or an `if`
   whose branches are structs) lowered both branches' statements before a

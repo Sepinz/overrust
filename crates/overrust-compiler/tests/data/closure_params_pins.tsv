@@ -53,7 +53,7 @@ crates/overrust-compiler/tests/cases/closure_params.ovr	35055128490f7191:1101	35
 crates/overrust-compiler/tests/cases/comments.ovr	2d1eb9c14fbb4f6d:446	ad479efb3d974687:453
 crates/overrust-compiler/tests/cases/compound-string.err.ovr	d8247706939c6cd8:331	d8247706939c6cd8:331
 crates/overrust-compiler/tests/cases/continue.ovr	99872bf8ab0b1527:1747	99872bf8ab0b1527:1747
-crates/overrust-compiler/tests/cases/counters.ovr	d65c68496ee34272:824	d65c68496ee34272:824
+crates/overrust-compiler/tests/cases/counters.ovr	984455077c66a70b:869	984455077c66a70b:869
 crates/overrust-compiler/tests/cases/disabled-block.err.ovr	8464dc9f4a599438:519	8464dc9f4a599438:519
 crates/overrust-compiler/tests/cases/disabled.err.ovr	6a3f59fce6274caa:196	6a3f59fce6274caa:196
 crates/overrust-compiler/tests/cases/early-return.err.ovr	8f815acf0d3b898a:527	8f815acf0d3b898a:527

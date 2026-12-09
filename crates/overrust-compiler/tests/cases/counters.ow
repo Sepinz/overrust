@@ -3,6 +3,7 @@ variables
 	global:
 		0: i
 		1: ticks
+		2: _nest2
 
 	player:
 		0: j
@@ -50,7 +51,8 @@ rule("Casts")
 
 	actions
 	{
-		Global.ticks = Vector(Empty Array, 1, 0) + Vector(1, 2, 3);
+		Global._nest2 = Empty Array;
+		Global.ticks = Vector(Global._nest2, 1, 0) + Vector(1, 2, 3);
 		Global.ticks = (Global.ticks * (-1)) * 2;
 	}
 }

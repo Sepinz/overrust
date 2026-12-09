@@ -20,7 +20,7 @@ know anything about the Workshop.
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
 | `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
 | `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
-| `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 27 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed (2026-12-10: the fix passes, every probe with a nest is refused). |
+| `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 38 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed (2026-12-10: the fix passes, every probe with a nest is refused). |
 | `locale/` | Locale probes (Phase II C1): every catalog element, one per rule, in seven pastes for one mode, to copy back out in each text language. Steps in [`locale/README.md`](locale/README.md). |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`, and `find`, `min_by` and `max_by` on them and on plain arrays). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
@@ -544,7 +544,7 @@ block, so each replaces the one before. Paste one, and if the game
 imports it, start it and read the line of text after about 2 seconds:
 `probe <id>   reads <value>   expected <value>`. Record, for each id,
 one of: refused (with the message), imported and the two values agree, or
-imported and they differ. 27 pastes, about 30 seconds each.
+imported and they differ. 38 pastes, about 30 seconds each.
 
 | Ids | Nesting | Decides |
 |---|---|---|
@@ -555,6 +555,7 @@ imported and they differ. 27 pastes, about 30 seconds each.
 | `d1` to `d3` | two levels inside per-element arguments | whether depth 2 is refused when depth 1 is not |
 | `a1`, `a2` | a nest (one inside a per-element argument) inside the array argument of a function | whether the array argument counts levels |
 | `r1`, `r2` | the inner function's array argument reads the outer element or index | whether a nest that depends on the outer element is allowed (the compiler refuses it, E0535) |
+| `t1` to `t11` | a value of another type where a type is expected, with no nesting: `t1` a Vector where a Number goes (refused on 2026-12-09, so it must be refused again), `t2` a Bool, `t3` an array, `t4` a String where a Number goes; `t5`, `t6` a Vector through `Multiply` or `Value In Array`, which the compiler types as `Any`; `t7` to `t9` a Number, a Bool, a Player where an array goes, `t10`, `t11` a Number as an `If` and a `While` condition (extrapolated from `render.ow`) | which pairs the game refuses: the compiler moves a pair nobody has pasted into a variable first (E0536) |
 | `p1` to `p6` | in a rule condition, `If`, `Else If`, `While`, `Wait Until` condition, and in a HUD text | where a nest can stand, for the places the compiler cannot put a temporary before |
 
 Read the results in this order. Paste `c0` first: if it does not

@@ -32,6 +32,22 @@ fn a_refused_program_is_an_error_not_a_panic() {
     }
 }
 
+/// The compiler passes a raw Workshop paste through as written: a `t`
+/// probe (a value of another type, which OverRust source would move) comes
+/// out with no temporary.
+#[test]
+fn a_raw_paste_keeps_its_types() {
+    for k in 1..=11 {
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(&probe(&format!("t{k}")), 0, &mut d);
+        let c = compile_program(p, Options::default());
+        let out = c
+            .output
+            .unwrap_or_else(|| panic!("t{k}: {:?}", c.diags.list));
+        assert!(!out.contains("_nest"), "t{k}");
+    }
+}
+
 /// A probe the compiler can write, compiled and run, reads what it expects.
 #[test]
 fn a_compiled_probe_reads_what_it_expects() {
