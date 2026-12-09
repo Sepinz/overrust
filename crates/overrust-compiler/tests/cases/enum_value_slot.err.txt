@@ -1,0 +1,171 @@
+error[E0451]: `HudLocation::Right` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:10:17
+   |
+10 | global g: Any = HudLocation::Right;
+   |                 ^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `Icon::ArrowUp` is used as a value, but the game has no value of `Icon`
+  --> enum_value_slot.err.ovr:11:17
+   |
+11 | global h: Any = Icon::ArrowUp;
+   |                 ^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `ChaseRateReevaluation::DestinationAndRate` is used as a value, but the game has no value of `ChaseRateReevaluation`
+  --> enum_value_slot.err.ovr:27:5
+   |
+27 |     chase_global_var_at_rate(c, ChaseRateReevaluation::DestinationAndRate);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:28:5
+   |
+28 |     small_message(all_players(), HudLocation::Left);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:29:5
+   |
+29 |     v = all_players().index_of(HudLocation::Left);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:31:5
+   |
+31 |     small_message(all_players(), HudLocation::Left as Any);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:32:5
+   |
+32 |     small_message(all_players(), id(HudLocation::Left));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Right` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:33:5
+   |
+33 |     w = give();
+   |     ^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `Icon::ArrowDown` is used as a value, but the game has no value of `Icon`
+  --> enum_value_slot.err.ovr:35:5
+   |
+35 |     w = s.f;
+   |     ^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:37:5
+   |
+37 |     w = HudLocation::Left;
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `Icon::ArrowDown` is used as a value, but the game has no value of `Icon`
+  --> enum_value_slot.err.ovr:38:5
+   |
+38 |     xs = [Icon::ArrowDown, Icon::ArrowUp];
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:39:5
+   |
+39 |     w = if v > 0 { HudLocation::Left } else { HudLocation::Right };
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:40:5
+   |
+40 |     w = match v {
+   |     ^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:44:5
+   |
+44 |     if HudLocation::Left == w {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:47:5
+   |
+47 |     small_message(all_players(), format!("x {}", HudLocation::Left));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Left` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:52:5
+   |
+52 |     small_message(all_players(), x);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Top` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:60:5
+   |
+60 |     if w == HudLocation::Top {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Right` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:65:28
+   |
+65 | rule "In a condition" when w == HudLocation::Right {
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+
+error[E0451]: `HudLocation::Right` is used as a value, but the game has no value of `HudLocation`
+  --> enum_value_slot.err.ovr:77:5
+   |
+77 |     let here = HudLocation::Right;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: such a constant is written only where an action or value asks for it by name; in a variable, an array, a comparison, an `if`, `format!` or an `Any` argument its text would not read back
+   = help: pass the constant directly to the argument that takes it
+

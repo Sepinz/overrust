@@ -7,6 +7,42 @@ version may change the language.
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] - 2026-12-09
+
+A fix release for 1.0.0-rc.2.
+
+### Fixed
+
+* A conditional value ran statements of the branch not taken. Two
+  faults, in 1.0.0-rc.1 and 1.0.0-rc.2:
+  * A function that ended with an `if` (and a struct-valued `if`, in a
+    function or a rule) produced each branch's statements before the
+    `? :` that picks the value, so they ran whichever branch was taken:
+    `fn g() -> Number { if c == 1 { f() } else { 0 } }`, where `f`
+    changes a variable, changed it whether or not `c == 1`.
+  * A branch whose statements changed only a local was kept outside the
+    `If`, which is right for a local the branch made itself but not for
+    one of the caller's: `let v = if c == 1 { ctr.take(3) } else { 0 };`
+    with `take(&mut self)` counting in `ctr`, a local struct, counted
+    with `c == 0`. This affected `if` as a value and as a function's
+    last expression, `else if` chains, `match` as a value, `&&`, `||`,
+    and struct-valued `if`.
+
+  Such a branch now runs inside an `If` / `Else` that stores the value in
+  a temporary. A branch whose statements change only its own locals, and
+  one with no statements, compiles as before.
+  ([details](docs/qualification/v1.0.0-rc.3.md))
+
+* A constant-only enum (`HudLocation::Left`, `Icon::ArrowDown`,
+  `ChaseRateReevaluation::DestinationAndRate`) used as a value is E0451:
+  an `Any` argument, a variable or a `let`, an array, a comparison, an
+  `if` or `match` value, `format!`, `as Any` or a user function. Before,
+  the constant was written bare where the game takes a value
+  (`Global.here = Right;`), which neither the game nor `overrust` could
+  read back. Such a constant may still be passed directly to the argument
+  that asks for it. Found by the mutation fuzzer while qualifying this
+  release; the same fix as on the development branch.
+
 ## [1.0.0-rc.2] - 2026-12-03
 
 A fix release for 1.0.0-rc.1.
@@ -887,6 +923,7 @@ The first public alpha. Requires Rust 1.88 to build from source.
 * A reference of every action, value, constant and event, generated from
   the catalog (`docs/reference/`).
 
+[1.0.0-rc.3]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.1
 [0.9.0]: https://github.com/Sepinz/overrust/releases/tag/v1.0.0-rc.1

@@ -110,7 +110,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0448 | `…` takes … argument… |
 | E0449 | parameter `…` given more than once |
 | E0450 | missing argument `…` for `…` |
-| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value |
+| E0451 | argument must be a constant of a literal type (e.g. `WaitBehavior::IgnoreCondition`), written as one: a constant passed through `as Any` is refused, since the Workshop would receive a wrapped value. Also such a constant used as a value: an `Any` argument, a variable, an array, a comparison, an `if` or `match` value, `format!`, `as Any` or a user function (`small_message(p, HudLocation::Left)`, `w = [Icon::ArrowDown]`); its text would not read back |
 | E0452 | array closures take at most two parameters: `\|element, index\|` |
 | E0453 | argument `…` of `…` must be a variable name |
 | E0454 | `…` is not a subroutine |

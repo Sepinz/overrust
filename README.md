@@ -317,6 +317,7 @@ worked and what didn't helps the most.
 
 | | |
 |---|---|
+| [1.0.0-rc.3](docs/qualification/v1.0.0-rc.3.md) | A fix release: a conditional value ran the statements of the branch not taken |
 | [1.0.0-rc.2](docs/qualification/v1.0.0-rc.2.md) | A fix release: a `for` counter lost across a recursive call |
 | [1.0.0-rc.1](docs/qualification/v1.0.0-rc.1.md) | Integration of 0.1.1–0.9.0 and the website; the release checks |
 | [1.0 audit](docs/qualification/v1.0-audit.md) | The production-readiness audit: what was found and fixed |
