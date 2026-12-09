@@ -107,6 +107,83 @@ pub fn event_values_in_global_rule(prog: &Program, rule: &Rule) -> Vec<ValueId> 
     found
 }
 
+/// The array functions whose second argument runs once per element, with
+/// `Current Array Element` and `Current Array Index` bound to it.
+pub const LAMBDA_FUNCTIONS: &[&str] = &[
+    "filtered_array",
+    "mapped_array",
+    "sorted_array",
+    "is_true_for_all",
+    "is_true_for_any",
+];
+
+/// The values a per-element argument reads its element and index with.
+pub const LAMBDA_CONTEXT: &[&str] = &["current_array_element", "current_array_index"];
+
+fn ids_of(names: &[&str]) -> Vec<ValueId> {
+    let c = catalog();
+    names.iter().map(|n| c.must_value(n)).collect()
+}
+
+/// [`LAMBDA_FUNCTIONS`] as catalog ids.
+pub fn lambda_functions() -> &'static [ValueId] {
+    static V: OnceLock<Vec<ValueId>> = OnceLock::new();
+    V.get_or_init(|| ids_of(LAMBDA_FUNCTIONS))
+}
+
+/// [`LAMBDA_CONTEXT`] as catalog ids.
+pub fn lambda_context() -> &'static [ValueId] {
+    static V: OnceLock<Vec<ValueId>> = OnceLock::new();
+    V.get_or_init(|| ids_of(LAMBDA_CONTEXT))
+}
+
+/// The array functions in `rule` that stand inside the per-element argument
+/// of another, at any depth, each once, in the order found. The game
+/// refuses a paste with one: "Cannot nest more than 1 level for some of
+/// the values in this script" (seen 2026-12-09). An array function in the
+/// array argument of another (`Filtered Array(Mapped Array(a, ..), ..)`)
+/// is not one.
+pub fn nested_lambdas_in_rule(prog: &Program, rule: &Rule) -> Vec<ExprId> {
+    let lambdas = lambda_functions();
+    let mut found = Vec::new();
+    let mut seen = [vec![false; prog.exprs.len()], vec![false; prog.exprs.len()]];
+    let mut todo: Vec<(ExprId, bool)> = rule.conditions.iter().map(|&c| (c, false)).collect();
+    let mut roots = Vec::new();
+    stmt_exprs(&rule.actions, &mut roots);
+    todo.extend(roots.into_iter().map(|e| (e, false)));
+    while let Some((e, in_slot)) = todo.pop() {
+        let Some(done) = seen[usize::from(in_slot)].get_mut(e.0 as usize) else {
+            continue;
+        };
+        if std::mem::replace(done, true) {
+            continue;
+        }
+        match prog.expr(e) {
+            Expr::Value(v, args) => {
+                let lambda = lambdas.contains(v);
+                if lambda && in_slot && !found.contains(&e) {
+                    found.push(e);
+                }
+                for (i, &a) in args.iter().enumerate() {
+                    todo.push((a, in_slot || (lambda && i >= 1)));
+                }
+            }
+            Expr::Player(p, _) => todo.push((*p, in_slot)),
+            _ => {}
+        }
+    }
+    found
+}
+
+/// How many array functions in all of `prog` stand inside the per-element
+/// argument of another (see [`nested_lambdas_in_rule`]).
+pub fn nested_lambda_count(prog: &Program) -> usize {
+    prog.rules
+        .iter()
+        .map(|r| nested_lambdas_in_rule(prog, r).len())
+        .sum()
+}
+
 fn stmt_exprs(stmts: &[Stmt], out: &mut Vec<ExprId>) {
     for s in stmts {
         match s {

@@ -307,6 +307,24 @@ version may change the language.
 
 ### Changed
 
+* The compiler no longer writes an array operation with a closure inside
+  the closure of another (`Filtered Array`, `Mapped Array`, `Sorted
+  Array`, `Is True For Any/All`), as in `radii.any(|r|
+  zones.max_by(|z| z.radius).radius == r)`. The game refused
+  `verify/struct-arrays.ow` ("Cannot nest more than 1 level for some of
+  the values in this script", sitting of 2026-12-09). A last pass computes
+  an inner value that does not read the outer element into a temporary
+  global (`_nestN`) in the action before the statement; what it cannot
+  move (it reads the outer element or index, draws a random value, or
+  stands in a rule, `while` or `Wait Until` condition, a `for` range or a
+  HUD or effect, or the rule skips by counting actions) is the new error
+  E0535. **Whether the game then imports `struct-arrays.ow` is not yet
+  checked**: the other lines of that paste hold a function in the array
+  argument of another (`Filtered Array(Mapped Array(..), ..)`), which this
+  pass leaves alone and no imported paste has had; `verify/nesting.ow` and
+  the probes in `verify/nesting/` (`c1`, `c2` first) decide
+  ([qualification](docs/qualification/phase2-nesting.md)).
+
 * `Statistic::MeleeFinalBlows` is removed. The game's editor does not
   offer it in Player Hero Stat, and refuses a paste that uses it
   (statistic sitting 2026-12-08). A program using it is told so (E0412)

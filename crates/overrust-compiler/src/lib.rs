@@ -29,6 +29,7 @@ pub mod strmerge;
 mod substitute;
 mod tables;
 pub mod types;
+mod unnest;
 
 use overrust_syntax::ast::{Ast, ItemKind};
 use overrust_syntax::{Diagnostic, Diagnostics, FileId, Interner, SourceMap, Span, parser};
@@ -464,6 +465,9 @@ pub fn compile(
     if opts.optimize {
         optimize_within_limit(&mut prog, &opts, &mut diags);
     }
+    // Last, whatever put an array function inside another's closure there.
+    unnest::unnest(&mut prog, &mut diags);
+    unnest::verify(&prog, &mut diags);
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
     let declared = |list: &[lower::VarInfo]| {
@@ -756,6 +760,8 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     if opts.optimize {
         optimize_within_limit(&mut prog, &opts, &mut diags);
     }
+    unnest::unnest(&mut prog, &mut diags);
+    unnest::verify(&prog, &mut diags);
     prog.omit_trailing_end = !opts.portable;
     let summary = analysis::run(
         &prog,
@@ -824,6 +830,14 @@ pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, Source
 /// the program over the element limit, optimises for size instead (with a
 /// warning). The copy this needs is kept only for programs large enough
 /// to be at risk.
+/// The elements `prog` will have once [`unnest`] has moved what it must
+/// into temporaries, which the limit is judged on.
+fn sized(prog: &overrust_workshop::Program) -> u32 {
+    let mut p = prog.clone();
+    unnest::unnest(&mut p, &mut Diagnostics::new());
+    count(&p).elements
+}
+
 fn optimize_within_limit(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
@@ -833,7 +847,7 @@ fn optimize_within_limit(
     let before = at_risk.then(|| prog.clone());
     optimize_ir(prog, opts);
     let Some(before) = before else { return };
-    let n = count(prog).elements;
+    let n = sized(prog);
     if n <= ELEMENT_LIMIT {
         return;
     }
@@ -988,6 +1002,59 @@ fn emit_in_language(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The element limit is judged on the program with the temporaries
+    /// the nesting pass adds (`sized`), not without them.
+    #[test]
+    fn the_limit_is_judged_with_the_temporaries() {
+        let text = "variables
+{
+	global:
+		0: a
+		1: b
+		2: result
+}
+
+rule(\"r\")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.result = Count Of(Filtered Array(Global.a, Count Of(Filtered Array(Global.b, Current Array Element > 2)) > 0));
+	}
+}
+";
+        let mut d = Diagnostics::new();
+        let p = overrust_workshop::parse_workshop(text, 0, &mut d);
+        assert!(!d.has_errors());
+        assert!(sized(&p) > count(&p).elements);
+        // Programs with nothing to move are sized as counted.
+        let plain = "variables
+{
+	global:
+		0: a
+}
+
+rule(\"r\")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = 1;
+	}
+}
+";
+        let q = overrust_workshop::parse_workshop(plain, 0, &mut d);
+        assert_eq!(sized(&q), count(&q).elements);
+    }
 
     /// Profiles taken without threads, as on WebAssembly, are the ones
     /// taken with them.

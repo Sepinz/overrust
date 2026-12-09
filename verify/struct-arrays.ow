@@ -37,6 +37,7 @@ variables
 		33: _hoist33
 		34: _hoist34
 		35: _hoist35
+		36: _nest36
 }
 
 rule("OverRust: initialize globals")
@@ -466,12 +467,14 @@ rule("Picks")
 			Small Message(Global._hoist33, Custom String("FAIL max_by with a key"));
 		End;
 		Global.checks += 1;
-		If(!Is True For Any(Global._tmp4, Global.zones_radius[(Count Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) : Count Of(Global.zones_center_x)] == Current Array Element));
+		Global._nest36 = Global.zones_radius[(Count Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) > 0) ? Last Of(Sorted Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_radius[Current Array Element])) : Count Of(Global.zones_center_x)];
+		If(!Is True For Any(Global._tmp4, Global._nest36 == Current Array Element));
 			Global.failures += 1;
 			Small Message(Global._hoist33, Custom String("FAIL max_by inside a closure"));
 		End;
 		Global.checks += 1;
-		If(!(Count Of(Filtered Array(Global._tmp4, Current Array Element == Global.zones_radius[(Count Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) > 0) ? First Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) : Count Of(Global.zones_center_x)])) == 1));
+		Global._nest36 = Global.zones_radius[(Count Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) > 0) ? First Of(Filtered Array(Mapped Array(Global.zones_center_x, Current Array Index), Global.zones_owner[Current Array Element] == Global.two)) : Count Of(Global.zones_center_x)];
+		If(!(Count Of(Filtered Array(Global._tmp4, Current Array Element == Global._nest36)) == 1));
 			Global.failures += 1;
 			Small Message(Global._hoist33, Custom String("FAIL find inside a closure"));
 		End;

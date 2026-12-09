@@ -1027,6 +1027,11 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
     }
 }
 
+/// The values that draw a random number.
+pub(crate) fn random_values() -> &'static [ValueId] {
+    &ids().random
+}
+
 /// Whether evaluating an expression draws random values.
 pub(crate) fn is_random(p: &Program, e: ExprId) -> bool {
     Facts::default().shape(p, e).random

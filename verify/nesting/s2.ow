@@ -1,0 +1,76 @@
+settings
+{
+    main {
+        Description: "OverRust nesting probe s2: Is True For Any inside Is True For Any. If it imports, one line of text reads the value."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+variables
+{
+	global:
+		0: a
+		1: b
+		2: r
+		3: result
+		4: ready
+}
+
+rule("setup")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.a = Array(1, 2, 3, 4, 5);
+		Global.b = Array(2, 4);
+		Global.r = Array(3, 5, 2);
+		Global.ready = 1;
+	}
+}
+
+rule("probe")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.ready == 1;
+	}
+
+	actions
+	{
+		Global.result = Is True For Any(Global.a, Is True For Any(Global.b, Current Array Element > 3));
+	}
+}
+
+rule("report")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	conditions
+	{
+		Global.ready == 1;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Create HUD Text(All Players(All Teams), Custom String("probe s2   reads {0}   expected True", Global.result), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);
+	}
+}

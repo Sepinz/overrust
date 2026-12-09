@@ -20,6 +20,7 @@ know anything about the Workshop.
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
 | `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
 | `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
+| `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 27 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed; empty until the first run. |
 | `locale/` | Locale probes (Phase II C1): every catalog element, one per rule, in seven pastes for one mode, to copy back out in each text language. Steps in [`locale/README.md`](locale/README.md). |
 | `recursion-spill.ow`, `struct-arrays.ow` | Self-checking programs compiled from `crates/overrust-compiler/tests/behaviour/recursion_spill.ovr` (A3: recursion that saves values on a stack, per player and waiting too) and `struct_arrays.ovr` (A4: methods on arrays of structs, through `Current Array Element` in `Mapped Array`, and `find`, `min_by` and `max_by` on them and on plain arrays). Paste each, start it, and after about 3 seconds a message reads `DONE ok`; anything else (`FAIL ...`, `DONE bad`) is a failure: note the message. |
 | `omit-end.ow` | Separate check A7, from `omit-end.ovr`. Passed in game; kept to re-check after game updates. |
@@ -500,6 +501,70 @@ be in the game.
 A FAIL in any row means packing (A5) must change before it is used.
 Read P1 to P7 with R6 and R7 of `arrays.ow`, which decide whether a
 packed variable may go unwritten until its first field write.
+
+## Nesting checks (`nesting.ow`) and probes (`nesting/`)
+
+On 2026-12-09 the game refused `struct-arrays.ow`: "Error: Cannot nest
+more than 1 level for some of the values in this script." An array
+function with a per-element argument (`Filtered Array`, `Mapped Array`,
+`Sorted Array`, `Is True For Any`, `Is True For All`) stood inside that
+argument of another. The compiler now moves such an inner value into a
+temporary global before the statement; see
+[phase2-nesting](../docs/qualification/phase2-nesting.md). Two things
+remain to be shown in game.
+
+**1. `nesting.ow`: the fix.** Compiled from `nesting.ovr`, which writes
+eight array operations inside the closure of another. Paste and start it
+as `packed.ow` and wait about 5 seconds. It must import, and rows N1 to
+N8 must all read PASS. If the game refuses it, note the message and go
+on to the probes.
+
+| Row | What it checks |
+|---|---|
+| N1 | `any` inside `any` |
+| N2 | `filter` inside `filter` |
+| N3 | `max_by` inside `filter` |
+| N4 | an array of structs searched inside a closure (what the game refused) |
+| N5 | three deep |
+| N6 | one inner value read twice in one closure |
+| N7 | in an `if` and an `else if` condition |
+| N8 | inside a mapping |
+
+**2. `nesting/*.ow`: the game's exact rule.** The compiler cannot write
+these, so `nesting/gen.py` does (`python verify/nesting/gen.py`; `--check`
+tests that they are current). The game refuses a whole paste on its first
+bad value, so each case is a paste of its own, each with a `settings`
+block, so each replaces the one before. Paste one, and if the game
+imports it, start it and read the line of text after about 2 seconds:
+`probe <id>   reads <value>   expected <value>`. Record, for each id,
+one of: refused (with the message), imported and the two values agree, or
+imported and they differ. 27 pastes, about 30 seconds each.
+
+| Ids | Nesting | Decides |
+|---|---|---|
+| `c0` to `c3` | none in a per-element argument: `c0` a plain value, `c1` and `c2` a function in the array argument of another, `c3` two side by side | `c0` the paste works; `c1` and `c2` whether the array argument is fine (believed, not proven) |
+| `s1` to `s6` | one function inside the per-element argument of another, one pair per kind (filter, any, all, map, sort) | whether any one level in a per-element argument is refused, or only some kinds of pair |
+| `s7` | the shape of the refused lines: `Sorted Array(Mapped Array(..))` inside `Is True For Any`, in an index | the refused shape itself, alone |
+| `s8` to `s10` | the inner function in a branch, an index or arithmetic of the per-element argument | whether where it sits in the argument matters |
+| `d1` to `d3` | two levels inside per-element arguments | whether depth 2 is refused when depth 1 is not |
+| `a1`, `a2` | a nest (one inside a per-element argument) inside the array argument of a function | whether the array argument counts levels |
+| `r1`, `r2` | the inner function's array argument reads the outer element or index | whether a nest that depends on the outer element is allowed (the compiler refuses it, E0535) |
+| `p1` to `p6` | in a rule condition, `If`, `Else If`, `While`, `Wait Until` condition, and in a HUD text | where a nest can stand, for the places the compiler cannot put a temporary before |
+
+Read the results in this order. Paste `c0` first: if it does not
+import, the probes are wrong (send the message). Then `c1` and `c2`:
+no paste the game has imported has a function in the array argument of
+another (only `struct-arrays.ow` does, and it was refused), so the belief
+that it is fine is not proven. If `c1` is refused, the compiler's change
+is not enough, because every `max_by`, `find` and `sort_by` is
+`Sorted Array(Mapped Array(..), ..)`; say so first. N4 of `nesting.ow`
+is the only row with one, so a refusal of `nesting.ow` is ambiguous until
+`c1` is read. If `s1` imports, a nest of one level
+is allowed and the rule is narrower than the compiler assumes (see which
+of `s2` to `s10`, `d1` to `d3` are refused). If `s1` is refused and `a1`
+imports, only the per-element argument counts. If `r1` and `r2` import,
+a nest that reads the outer element can be written, and E0535 for it may
+be lifted. Put the results in `nesting/observed.txt`, one line per id.
 
 ## Constant table checks (`const-tables.ow`)
 
