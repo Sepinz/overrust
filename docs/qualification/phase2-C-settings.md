@@ -116,7 +116,10 @@ and changed none. What each language leaves out is in the evidence's
 * **Percentages differ in copies, not in import.** fr-FR copies write
   `222 %` (a no-break space), tr-TR `%222`; the others `222%`. The game
   imports only `222%`, in every language (see *import*), so OverRust now
-  writes that in all of them, and reads back both forms.
+  writes that in all of them. Read back, either form gives `222%`, but
+  only in the six languages whose copies keep the decimal point (es-MX,
+  ja-JP, ko-KR, th-TH, zh-CN, zh-TW); in the eight that drop it no
+  number is read back (above), fr-FR and tr-TR among them.
 * **The game leaves out `Health Pack Respawn Time Scalar`** when `Spawn
   Health Packs` is `Disabled`: OR GENERAL 3 set both, and its copy has
   neither the setting nor a line for it in any language. It is in no
@@ -190,23 +193,32 @@ So:
   `Enabled` and `On`) with one word (it-IT `Off`, ko-KR `비활성화`, pl-PL
   `Wył.`, ru-RU `Откл.`; fr-FR `Désactivé` too, whose B stopped at the
   percentage first) and was refused at the first switch everywhere the
-  two words differ, as in English. OverRust therefore writes a mode or
-  hero switch given as `On` or `Off` (a setting the copies showed
-  `Enabled`, `Disabled`, `Yes`, `No`, `On` or `Off`, other than `Spawn
-  Health Packs`, a list) with the language's `On`/`Off` word: the one
-  text every setting its copies showed `On` (or `Off`) has (de-DE
-  `Ein`/`Aus`, ja-JP `ON`/`OFF`, tr-TR `Açık`/`Kapalı`). Before, such a
-  switch was E0520 in another language, as no copy showed it `On` or
-  `Off`. A switch given as `Enabled` or `Disabled` is still written with
-  the copied word, as in English, where it is refused all the same.
-* **Not yet proven**: that the `On`/`Off` word imports in the nine
-  languages where it differs from the copied word (de-DE, es-ES, es-MX,
-  ja-JP, pt-BR, th-TH, tr-TR, zh-CN, zh-TW). It is the word the game
-  uses for `On`/`Off` in those copies, and it is the rule in English and
-  the five others, but no such paste has been imported.
-  `import/import-c.ovr` (B with its switches `On`/`Off`) and its
-  compiled text in every language (`import/out/c-<lang>.txt`) are ready
-  for that.
+  two words differ, as in English. So in those five languages (fr-FR,
+  it-IT, ko-KR, pl-PL, ru-RU: `SWITCH_IMPORTED`), and only there,
+  OverRust writes a mode or hero switch given as `On` or `Off` (a setting
+  the copies showed `Enabled`, `Disabled`, `Yes`, `No`, `On` or `Off`,
+  other than `Spawn Health Packs`, a list) with the language's
+  `On`/`Off` word: the one text every setting its copies showed `On` (or
+  `Off`) has, which there is also the copied word. Before, such a switch
+  was E0520 in every other language, as no copy showed it `On` or `Off`.
+  A switch given as `Enabled` or `Disabled` is still written with the
+  copied word, as in English, where it is refused all the same.
+* **Not proven, so not written**: in the nine languages where the
+  `On`/`Off` word differs from the copied word (de-DE, es-ES, es-MX,
+  ja-JP, pt-BR, th-TH, tr-TR, zh-CN, zh-TW), a switch given as `On` or
+  `Off` stays E0520, now saying that the switch word is not proven to
+  import there. The word those copies use for `On`/`Off` is known (de-DE
+  `Ein`/`Aus`, ja-JP `ON`/`OFF`, tr-TR `Açık`/`Kapalı`), but every one of
+  them comes from the same seven settings (`No Ammunition Requirement`,
+  Escort's `Competitive Rules`, Team Deathmatch's `Enable Perks` and
+  `Imbalanced Team Score To Win` for `On`; Assault's `Enable Perks`,
+  Team Deathmatch's `Mercy Resurrect Counteracts Kills` and `Self
+  Initiated Respawn` for `Off`), the game's copies of the `General`
+  switches use other words, and es-MX's `Off` is `No`, its word for
+  `No` too. No paste with them has imported. The evidence holds
+  `import/import-c.ovr` (B with its switches `On`/`Off`), compiled in the
+  five languages, and hand-made probes of it for the nine
+  (`import/probe/c-<lang>.txt`).
 * What A and B do not cover: hero switches, lists of heroes and maps,
   the `General` block, and any other setting or value. Only A's and
   B's lines are proven to import.
@@ -219,12 +231,13 @@ So:
   point is dropped or not known kept; a number has at most one point; a
   word value is not taken from another setting; malformed text is
   refused, not guessed; malformed rows; a percentage goes out as `n%`
-  and comes back from it or the copies' form; a mode switch given `Off`
-  is written with the language's `Off` and reads back as `Off`, its
-  copied `Disabled` still goes out and back as it was, and a list
-  (`Spawn Health Packs`), a setting never shown as a switch and the
-  lobby take no `On`/`Off`; `On`/`Off` is the language's only when every
-  copy agrees.
+  and comes back from it or the copies' form; where a paste of the
+  switch word imported, a mode switch given `Off` is written with the
+  language's `Off` and reads back as `Off`, and where none has it is
+  refused, saying so, and not read back; its copied `Disabled` still
+  goes out and back as it was; a list (`Spawn Health Packs`), a setting
+  never shown as a switch and the lobby take no `On`/`Off`; `On`/`Off`
+  is the language's only when every copy agrees.
 * `probe::settings` unit tests: one copy matches only what it proves
   (`Max Spectators` alone, not the two `6` or the three words); the
   presence presets match all six; a name given to two settings is left
@@ -246,14 +259,18 @@ So:
   `disabled` in English and read it back; an unknown setting is E0520; a
   decimal is E0520 in de-DE and written in ja-JP; an unreadable block is
   kept with W0708; the `General` block of `modes` (as `verify/` writes
-  it, with `Kill Cam: Off` and `58%`) is written in all 14 languages with
-  `58%` and the language's `Off`, and in ja-JP reads back as written.
+  it) is written in all 14 languages with `58%`; with `Kill Cam: Off` it
+  is written with the language's `Off` in the five languages of
+  `SWITCH_IMPORTED` (it-IT `Off`) and is E0520, saying the switch word is
+  not proven to import, in the nine others (de-DE among them); in ko-KR
+  it reads back with no W0708 (its `Off` is its copied `Disabled`, and
+  reads back as that).
 
 ## Evidence
 
 **`p2/locale-general`** (this update): qualification pending. Checked on
 the branch: fmt, clippy `-D warnings`, the release workspace suite (106
-suites, 1210 passed, 0 failed; six tests more than the base); the
+suites, 1211 passed, 0 failed; seven tests more than the base); the
 14 tables rebuilt from the evidence reproduce byte-for-byte; the
 `verify/` programs with a `settings` block in all 14 languages (below);
 import check A as written above.
@@ -265,7 +282,13 @@ of the 14 languages: **262 of 280 compile** (base: 0). The 18 refused:
 hits element names the language gives two elements, Control and
 Escort); and in tr-TR only, `entities`, `limits`, `nulls` and `v09`,
 for the tr-TR element names `Küre` (Sphere and Orb) and `Hız` (Speed Of
-and Velocity Of), which have nothing to do with settings.
+and Velocity Of), which have nothing to do with settings. Both element
+clashes fail the same way on the base (`eb7a04f`): this branch changes
+neither the element tables (`catalog/locales/*.tsv`) nor the Workshop
+writer, and the review confirmed these programs are E0520 for the same
+element names in the same languages there. No `verify/` program
+writes a switch `On` or `Off`, so the switch rule does not change the
+count.
 
 **`p2/locale-settings`**: qualification `p2-locset-2026-12-09` (`C:\OverRust-durable\qual`,
 SHA256SUMS) at `0cbb0cd` (this branch with `phase2/main` `bb5f26e`
@@ -294,10 +317,12 @@ exercised by `locale_settings.rs` and the catalog tests.
 
 ## Not yet done
 
-* **Import of `On`/`Off`** in the nine languages whose copies write a
-  switch's `Disabled` differently from `Off`: paste `import-c` (ready in
-  the evidence) in each. Hero switches, lists and the `General` block are
-  not yet pasted in any language.
+* **Switches `On`/`Off` in nine languages** (de-DE, es-ES, es-MX, ja-JP,
+  pt-BR, th-TH, tr-TR, zh-CN, zh-TW): E0520 until a paste with the
+  language's `On`/`Off` word imports there. Pasting import check C (the
+  evidence's `import/probe/c-<lang>.txt`) in each and adding the
+  languages it imports in to `SWITCH_IMPORTED` lifts it. Hero switches,
+  lists and the `General` block are not yet pasted in any language.
 * Hero and map list names: the tables have two. They need presets of
   their own, as the settings had; `verify/promo-o9.ovr` (a Control map
   list) waits on them.

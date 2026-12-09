@@ -6,7 +6,7 @@
 //! written (W0708).
 
 use overrust_catalog::locale::{Lang, TABLES};
-use overrust_catalog::locale_settings::{SETTINGS_TABLES, SettingsTable};
+use overrust_catalog::locale_settings::{SETTINGS_TABLES, SWITCH_IMPORTED, SettingsTable};
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::read::Reader;
@@ -301,9 +301,16 @@ fn settings_the_table_cannot_read_are_kept_and_said() {
     );
 }
 
-/// The settings every program of `verify/` writes: the `General` block of
-/// `modes`, a switch written `Off` and a percentage.
-const GENERAL: &str = "settings {\n    modes {\n        General {\n            Game Mode Start: Immediately\n            Kill Cam: Off\n            Respawn Time Scalar: 58%\n        }\n    }\n}\n\nrule \"r\" {\n    wait(1.0);\n}\n";
+/// The `General` block of `modes`, as every program of `verify/` uses it,
+/// with a percentage; `SWITCH` adds a switch written `Off`.
+const GENERAL: &str = "settings {\n    modes {\n        General {\n            Game Mode Start: Immediately\n            Respawn Time Scalar: 58%\n        }\n    }\n}\n\nrule \"r\" {\n    wait(1.0);\n}\n";
+
+fn with_switch() -> String {
+    GENERAL.replace(
+        "Respawn Time Scalar: 58%\n",
+        "Respawn Time Scalar: 58%\n            Kill Cam: Off\n",
+    )
+}
 
 #[test]
 fn the_general_block_of_modes_is_written_in_every_language() {
@@ -317,8 +324,27 @@ fn the_general_block_of_modes_is_written_in_every_language() {
         // it, were refused).
         assert!(out.contains(": 58%\n"), "{code}: {out}");
         assert!(!out.contains('\u{a0}') && !out.contains("%58"), "{code}");
-        // The switch is the language's `Off`: the one text every setting
-        // its copies showed `Off` has.
+        assert!(read(&out).0.is_some(), "{code}");
+    }
+    let out = compile_str("a.ovr", GENERAL, options("de-DE"))
+        .0
+        .output
+        .expect("de-DE");
+    assert!(out.contains("Allgemein {"), "{out}");
+    assert!(out.contains("Wiederbelebungszeit: 58%\n"), "{out}");
+}
+
+#[test]
+fn a_switch_is_written_only_where_its_word_is_proven_to_import() {
+    let src = with_switch();
+    // Where a paste with the language's `On`/`Off` imported, the switch is
+    // written with it: the one text every setting the copies showed `Off`
+    // has (it-IT copies write `Disabled` as `Off` too).
+    for code in SWITCH_IMPORTED {
+        let c = compile_str("a.ovr", &src, options(code)).0;
+        let out = c
+            .output
+            .unwrap_or_else(|| panic!("{code}: {:?}", c.diags.list));
         let table = SETTINGS_TABLES
             .iter()
             .find(|t| t.0 == code)
@@ -334,30 +360,44 @@ fn the_general_block_of_modes_is_written_in_every_language() {
         assert_eq!(offs.len(), 1, "{code}: {offs:?}");
         let off = offs.iter().next().expect("one");
         assert!(out.contains(&format!(": {off}\n")), "{code}: {out}");
-        assert!(read(&out).0.is_some(), "{code}");
     }
-    // de-DE: `Aus`, as its copies write `Off`; `Deaktiviert` is what they
-    // write for `Disabled`, which the game does not import for a switch.
-    let out = compile_str("a.ovr", GENERAL, options("de-DE"))
+    let it = compile_str("a.ovr", &src, options("it-IT"))
         .0
         .output
-        .expect("de-DE");
-    assert!(out.contains("Killcam: Aus\n"), "{out}");
-    assert!(out.contains("Wiederbelebungszeit: 58%\n"), "{out}");
+        .expect("it-IT");
+    assert!(it.contains(": Off\n"), "{it}");
+    // Elsewhere no such paste has imported: refused, saying why.
+    for (code, _) in TABLES {
+        if SWITCH_IMPORTED.contains(&code) {
+            continue;
+        }
+        let c = compile_str("a.ovr", &src, options(code)).0;
+        assert!(c.output.is_none(), "{code}");
+        let e: Vec<_> = c.diags.list.iter().filter(|x| x.code == "E0520").collect();
+        assert!(
+            e.iter().any(|x| x.message.contains("not proven to import")),
+            "{code}: {:?}",
+            c.diags.list
+        );
+    }
+    let c = compile_str("a.ovr", &src, options("de-DE")).0;
+    assert!(c.output.is_none() && c.diags.list.iter().any(|x| x.message.contains("de-DE")));
 }
 
 #[test]
 fn a_switch_reads_back_as_written_where_the_point_is_kept() {
-    // ja-JP keeps the decimal point, so the whole block reads back.
-    let out = compile_str("a.ovr", GENERAL, options("ja-JP"))
+    // ko-KR keeps the decimal point and its switch word imported, so the
+    // whole block reads back. Its `Off` is the text its copies write for
+    // `Disabled`, and the table reads that as the copied word.
+    let out = compile_str("a.ovr", &with_switch(), options("ko-KR"))
         .0
         .output
-        .expect("ja-JP");
+        .expect("ko-KR");
     let (settings, _, d) = read(&out);
     assert!(d.list.iter().all(|x| x.code != "W0708"), "{:?}", d.list);
     let s = settings.expect("a settings block");
     assert!(
-        s.contains("Kill Cam: Off") && s.contains("Respawn Time Scalar: 58%"),
+        s.contains("Kill Cam: Disabled") && s.contains("Respawn Time Scalar: 58%"),
         "{s}"
     );
 }

@@ -25,12 +25,14 @@
 //! only for the names the copies matched, which today are few.
 //!
 //! Percentages are written `n%` in every language, the only form the game
-//! imports; the copies' own form (`word - percent`: fr-FR `n %` with a
-//! no-break space, tr-TR `%n`) is read back too. A mode or hero switch (a
-//! setting the copies showed `Enabled`, `Disabled`, `Yes`, `No`, `On` or
-//! `Off`; the game imports it only as `On` or `Off`) written `On` or `Off`
-//! is given the language's word for it: the one text every setting the
-//! copies showed with that word has.
+//! imports; where numbers are read back at all (the point is kept), the
+//! copies' own form (`word - percent`) is read back too. A mode or hero
+//! switch (a setting the copies showed `Enabled`, `Disabled`, `Yes`, `No`,
+//! `On` or `Off`; the game imports it only as `On` or `Off`) written `On`
+//! or `Off` is given the language's word for it (the one text every
+//! setting the copies showed with that word has) only in the languages of
+//! [`SWITCH_IMPORTED`], where a paste with that word imported; elsewhere
+//! it is refused.
 //!
 //! Numbers: where a language's copies drop the decimal point (`6.8`
 //! copied as `68`), or are not known to keep it, a decimal is not written
@@ -53,7 +55,21 @@ pub struct SettingsTable {
     disabled: Option<String>,
     decimal_point: Option<bool>,
     percent: Option<String>,
+    /// The language's code, for a built-in table.
+    code: Option<&'static str>,
+    /// Whether a paste with a switch in the language's `On`/`Off` word is
+    /// known to import (built-in tables of [`SWITCH_IMPORTED`]).
+    switch_imported: bool,
 }
+
+/// The languages in which a settings paste with mode switches in the
+/// language's `On`/`Off` word imported (2026-12-09 second presets
+/// sitting): there the copies write `Disabled` and `Off` alike, and the
+/// pasted switches imported (fr-FR through the switches, refused later at
+/// a percentage written as its copies write it). Elsewhere the word is the
+/// one the copies use for `On`/`Off`, but no such paste has imported, so a
+/// switch is not written (E0520).
+pub const SWITCH_IMPORTED: [&str; 5] = ["fr-FR", "it-IT", "ko-KR", "pl-PL", "ru-RU"];
 
 const DISABLED_EN: &str = "disabled";
 
@@ -199,6 +215,9 @@ impl SettingsTable {
 
     /// `On` or `Off` of a switch the copies did not show with it.
     fn switch_to(&self, path: &str, key: &str, en: &str) -> Option<String> {
+        if !self.switch_imported {
+            return None;
+        }
         let en = ["On", "Off"]
             .into_iter()
             .find(|w| w.eq_ignore_ascii_case(en))?;
@@ -210,7 +229,7 @@ impl SettingsTable {
 
     /// The English `On` or `Off` of a switch's text, when it is one of them.
     fn switch_from(&self, path: &str, key: &str, lo: &str) -> Option<String> {
-        if !self.is_switch(path, key) {
+        if !self.switch_imported || !self.is_switch(path, key) {
             return None;
         }
         let en: Vec<&str> = ["On", "Off"]
@@ -466,15 +485,14 @@ impl SettingsTable {
             v.to_string()
         } else if let Some((num, pct)) = number(v, if out { None } else { self.percent.as_deref() })
         {
-            let v = if !pct {
-                num.to_string()
-            } else if out {
-                // Written `n%` in every language: the game imports only
-                // that (fr-FR `58\u{a0}%` and tr-TR `%58`, as their copies
-                // write it, were refused; `58%` imported in all 14).
+            // A percentage is written `n%` in every language: the game
+            // imports only that (fr-FR `58\u{a0}%` and tr-TR `%58`, as
+            // their copies write it, were refused; `58%` imported in all
+            // 14). Read back, either form gives `n%`.
+            let v = if pct {
                 format!("{num}%")
             } else {
-                format!("{num}%")
+                num.to_string()
             };
             let v = v.as_str();
             match (out, self.decimal_point) {
@@ -507,7 +525,16 @@ impl SettingsTable {
                     .or_else(|| self.switch_from(path, en_key, v))
             };
             found.ok_or_else(|| {
-                format!("settings: `{k}: {v}` ({path}): the value is not in the table")
+                let on_off = ["On", "Off"].iter().any(|w| w.eq_ignore_ascii_case(v));
+                if out && on_off && !self.switch_imported && self.is_switch(path, en_key) {
+                    let lang = self.code.unwrap_or("this language");
+                    format!(
+                        "settings: `{k}: {v}` ({path}): the switch word is not proven to import in \
+                         {lang} (a paste with it has not been imported)"
+                    )
+                } else {
+                    format!("settings: `{k}: {v}` ({path}): the value is not in the table")
+                }
             })?
         };
         Ok(format!("{key_text}: {value}"))
@@ -573,6 +600,8 @@ impl SettingsTable {
             disabled,
             decimal_point,
             percent,
+            code: None,
+            switch_imported: false,
         }
     }
 }
@@ -647,7 +676,16 @@ pub fn builtin(code: &str) -> Option<&'static SettingsTable> {
     ALL.get_or_init(|| {
         SETTINGS_TABLES
             .iter()
-            .filter_map(|(c, t)| SettingsTable::from_table(t).ok().map(|t| (*c, t)))
+            .filter_map(|(c, t)| {
+                SettingsTable::from_table(t).ok().map(|t| {
+                    let t = SettingsTable {
+                        code: Some(*c),
+                        switch_imported: SWITCH_IMPORTED.contains(c),
+                        ..t
+                    };
+                    (*c, t)
+                })
+            })
             .collect()
     })
     .iter()
@@ -709,8 +747,17 @@ name\t-\tWorkshop Expanse\tAtelier: plaine\n";
     }
 
     /// A table whose copies showed `Kill Cam` only as `Disabled`, and
-    /// `On`/`Off` on two other settings with one word each.
+    /// `On`/`Off` on two other settings with one word each, in a language
+    /// where a paste of its `On`/`Off` imported.
     fn switches() -> SettingsTable {
+        SettingsTable {
+            switch_imported: true,
+            ..unproven()
+        }
+    }
+
+    /// The same, where no such paste has imported.
+    fn unproven() -> SettingsTable {
         SettingsTable::from_table(
             "head\tmodes\tModi\n\
              head\tmodes/General\tAllgemein\n\
@@ -737,6 +784,11 @@ name\t-\tWorkshop Expanse\tAtelier: plaine\n";
         let lo = "{\n\tModi\n\t{\n\t\tAllgemein\n\t\t{\n\t\t\tKillcam: Aus\n\t\t}\n\t}\n}";
         assert_eq!(t.to_language(en).as_deref(), Ok(lo));
         assert_eq!(t.to_english(lo).as_deref(), Ok(en));
+        // Where no paste of the word has imported, the switch is refused,
+        // saying why, and the word is not read back.
+        let e = unproven().to_language(en).expect_err("unproven");
+        assert!(e[0].contains("not proven to import"), "{e:?}");
+        assert!(unproven().to_english(lo).is_err());
         // The copied word still goes out and comes back as it was.
         let copied = en.replace("Kill Cam: Off", "Kill Cam: Disabled");
         let back = t.to_language(&copied).expect("writes");
