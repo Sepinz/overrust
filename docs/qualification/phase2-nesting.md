@@ -2,6 +2,14 @@
 
 _2026-12-09, branch `p2/lambda-nesting` on `phase2/main` `5918007`._
 
+## Status
+
+**Unverified in game.** The compiler no longer writes the nesting the game
+named, but whether `struct-arrays.ow` then imports is not known: lines
+495, 543 and 544 of the refused paste hold only the array-argument form,
+which this pass leaves alone. `verify/nesting/c1` and `c2` decide whether
+that is enough; `verify/nesting.ow` and the other probes follow.
+
 ## The finding
 
 In the in-game sitting of 2026-12-09 the game refused to import

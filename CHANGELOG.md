@@ -159,24 +159,6 @@ version may change the language.
 
 ### Fixed
 
-* The game refused `verify/struct-arrays.ow` ("Cannot nest more than 1
-  level for some of the values in this script", sitting of 2026-12-09):
-  an array operation with a closure stood inside the closure of another,
-  as in `radii.any(|r| zones.max_by(|z| z.radius).radius == r)`. A last
-  pass over the final program now computes such an inner value, when it
-  does not read the outer element, into a temporary global (`_nestN`) in
-  the action before the statement, and reads that, so no program has one
-  inside another's closure. Where it cannot be moved (it reads the outer
-  element or index, draws a random value, or stands in a rule, `while` or
-  `Wait Until` condition, a `for` range or a HUD or effect, or the rule
-  skips by counting actions) it is the new error E0535 instead of a paste
-  the game refuses. A check on the final program runs in every build, and
-  a test runs it over every program in the repository in every mode. One in
-  the array argument (`Filtered Array(Mapped Array(a, ..), ..)`) is
-  unchanged. The game's exact rule is not known: probes are in
-  `verify/nesting/`, and `verify/nesting.ow` checks the fix in game
-  ([qualification](docs/qualification/phase2-nesting.md)).
-
 * A branch of a conditional value ran when it was not taken, in two
   ways, both fixed. (1) A function that ended with an `if` (or an `if`
   whose branches are structs) lowered both branches' statements before a
@@ -324,6 +306,24 @@ version may change the language.
   used. ([details](docs/qualification/phase2-enum-constants.md))
 
 ### Changed
+
+* The compiler no longer writes an array operation with a closure inside
+  the closure of another (`Filtered Array`, `Mapped Array`, `Sorted
+  Array`, `Is True For Any/All`), as in `radii.any(|r|
+  zones.max_by(|z| z.radius).radius == r)`. The game refused
+  `verify/struct-arrays.ow` ("Cannot nest more than 1 level for some of
+  the values in this script", sitting of 2026-12-09). A last pass computes
+  an inner value that does not read the outer element into a temporary
+  global (`_nestN`) in the action before the statement; what it cannot
+  move (it reads the outer element or index, draws a random value, or
+  stands in a rule, `while` or `Wait Until` condition, a `for` range or a
+  HUD or effect, or the rule skips by counting actions) is the new error
+  E0535. **Whether the game then imports `struct-arrays.ow` is not yet
+  checked**: the other lines of that paste hold a function in the array
+  argument of another (`Filtered Array(Mapped Array(..), ..)`), which this
+  pass leaves alone and no imported paste has had; `verify/nesting.ow` and
+  the probes in `verify/nesting/` (`c1`, `c2` first) decide
+  ([qualification](docs/qualification/phase2-nesting.md)).
 
 * `Statistic::MeleeFinalBlows` is removed. The game's editor does not
   offer it in Player Hero Stat, and refuses a paste that uses it

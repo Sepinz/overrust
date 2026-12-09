@@ -147,7 +147,12 @@ pub fn unnest(p: &mut Program, diags: &mut Diagnostics) -> usize {
 
 /// The final check: nothing is left nested. A failure is a compiler bug
 /// (a debug assertion), reported as E0535 so no refused output is written.
+/// A program the pass has refused (or any program with an error) is not
+/// checked: it leaves the nesting where it is and writes no output.
 pub fn verify(p: &Program, diags: &mut Diagnostics) {
+    if diags.has_errors() {
+        return;
+    }
     for r in &p.rules {
         let left = nested_lambdas_in_rule(p, r);
         debug_assert!(
@@ -155,7 +160,7 @@ pub fn verify(p: &Program, diags: &mut Diagnostics) {
             "rule `{}` still nests an array function in another's per-element argument",
             r.name
         );
-        if !left.is_empty() && !diags.list.iter().any(|d| d.code == CODE) {
+        if !left.is_empty() {
             diags.push(
                 Diagnostic::error(
                     CODE,
@@ -396,7 +401,7 @@ impl Unnest<'_> {
                 self.begin();
                 if catalog().action(id).reevaluates() {
                     self.refuse(Refusal::Place(
-                        "an action that evaluates its arguments again",
+                        "an action that keeps evaluating its arguments",
                     ));
                 } else if id == self.wait_until {
                     self.refuse(Refusal::Place("a `wait_until` condition"));
@@ -821,7 +826,7 @@ mod tests {
             "Create HUD Text(All Players(All Teams), Custom String(\"{{0}}\", {c}), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);"
         );
         let m = refused(&actions(&[&hud]), "");
-        assert!(m.contains("again"), "{m}");
+        assert!(m.contains("keeps evaluating"), "{m}");
     }
 
     #[test]
@@ -861,5 +866,78 @@ mod tests {
         } else {
             assert!(d.list.iter().any(|d| d.code == CODE));
         }
+    }
+
+    #[test]
+    fn an_else_if_condition_sees_what_was_set_before_the_if() {
+        let c = format!("Is True For Any({A}, Is True For Any({B}, Current Array Element > 5))");
+        let lines = [
+            "Global.b = Array(7);".to_string(),
+            "If(Global.other == 1);".to_string(),
+            "\tGlobal.result = 1;".to_string(),
+            format!("Else If({c});"),
+            "\tGlobal.result = 2;".to_string(),
+            "End;".to_string(),
+        ];
+        let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let (p, _) = unnested(&actions(&refs), "");
+        assert!(globals(&p).contains(&("result".into(), "2".into())));
+        let t = text(&p);
+        assert!(
+            t.find("Global.b = Array(7)").unwrap() < t.find("Global._nest4 =").unwrap(),
+            "{t}"
+        );
+    }
+
+    #[test]
+    fn a_statement_after_a_wait_reads_state_changed_across_the_wait() {
+        let c = format!(
+            "Count Of(Filtered Array({A}, Count Of(Filtered Array({B}, Current Array Element > 2)) > 0))"
+        );
+        let l = format!("Global.result = {c};");
+        let (p, _) = unnested(
+            &actions(&["Wait(0.5, Ignore Condition);", "Global.b = Array(1);", &l]),
+            "",
+        );
+        assert!(globals(&p).contains(&("result".into(), "0".into())));
+    }
+
+    #[test]
+    fn a_for_range_with_a_nest_is_refused() {
+        let c = format!(
+            "Count Of(Filtered Array({A}, Count Of(Filtered Array({B}, Current Array Element > 2)) > 0))"
+        );
+        let m = refused(
+            &actions(&[&format!("For Global Variable(other, 0, {c}, 1);"), "End;"]),
+            "",
+        );
+        assert!(m.contains("`for` loop"), "{m}");
+    }
+
+    #[test]
+    fn no_free_global_slot_is_e0500() {
+        let names: String = (0..128).map(|i| format!("\t\t{i}: v{i}\n")).collect();
+        let text_in = format!(
+            "variables\n{{\n\tglobal:\n{names}}}\n\nrule(\"probe\")\n{{\n\tevent\n\t{{\n\t\tOngoing - Global;\n\t}}\n\n\tactions\n\t{{\n\
+             \t\tGlobal.v2 = Count Of(Filtered Array(Global.v0, Count Of(Filtered Array(Global.v1, Current Array Element > 2)) > 0));\n\t}}\n}}\n"
+        );
+        let mut d = Diagnostics::new();
+        let mut p = parse_workshop(&text_in, 0, &mut d);
+        assert!(!d.has_errors(), "{:?}", d.list);
+        let (d, _) = run(&mut p);
+        assert!(d.list.iter().any(|d| d.code == "E0500"), "{:?}", d.list);
+    }
+
+    #[test]
+    fn a_nest_through_a_player_variable_is_moved() {
+        let text_in = "variables\n{\n\tglobal:\n\t\t0: a\n\t\t1: result\n\n\tplayer:\n\t\t0: x\n}\n\n\
+             rule(\"probe\")\n{\n\tevent\n\t{\n\t\tOngoing - Each Player;\n\t\tAll;\n\t\tAll;\n\t}\n\n\tactions\n\t{\n\
+             \t\tGlobal.result = Count Of(Filtered Array(Global.a, Count Of(Filtered Array(Event Player.x, Current Array Element > 0)) > 0));\n\t}\n}\n";
+        let mut d = Diagnostics::new();
+        let mut p = parse_workshop(text_in, 0, &mut d);
+        let (d, n) = run(&mut p);
+        assert!(!d.has_errors() && n == 1, "{:?}", d.list);
+        assert_eq!(nested_lambda_count(&p), 0);
+        assert!(text(&p).contains("Filtered Array(Event Player.x"));
     }
 }
