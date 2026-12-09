@@ -220,6 +220,14 @@ spilled frames (the format is proposed before it is built).
    generic closure types (package F).
 5. **Compile-time expansion**: `#[each(team: Team1 | Team2)]` on rules
    and items, so paired rules and counters are written once.
+
+   _Status (2026-12-08):_ implemented
+   ([phase2-B5.md](../qualification/phase2-B5.md)): on a `rule`, a
+   variable, a `fn` or a `const`; one or several parameters (the
+   product, up to 64 copies), alternatives that are constants, names or
+   paths; `{param}` in identifiers and rule titles; E0340 to E0346;
+   diagnostics point at the source and name the copy. Left: `#[each]` on
+   methods, structs and enums, and `{param}` in strings inside bodies.
 6. **Constant tables**: a `const` array used more than once lives in one
    global, set at start, when that costs fewer elements.
 

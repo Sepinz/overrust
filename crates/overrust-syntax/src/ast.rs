@@ -331,6 +331,17 @@ pub struct Attr {
     pub name: Ident,
     pub args: Vec<Arg>,
     pub span: Span,
+    /// The parameters of `#[each(name: a | b, ...)]`; empty for every
+    /// other attribute.
+    pub each: Vec<EachParam>,
+}
+
+/// One parameter of `#[each]`: `team: Team1 | Team2`.
+#[derive(Clone, Debug)]
+pub struct EachParam {
+    pub name: Ident,
+    /// The alternatives, in order; empty when none was written (E0341).
+    pub alts: Vec<ExprId>,
 }
 
 #[derive(Clone, Debug)]
@@ -502,6 +513,23 @@ pub struct Ast {
     /// each package brings in from others. Empty for a program of one
     /// package.
     pub packages: Packages,
+    /// Spans of identifiers that hold a `{name}` placeholder, in the
+    /// order the lexer met them. `#[each]` expands the ones in its items;
+    /// the rest are errors (E0343).
+    pub placeholders: Vec<Span>,
+    /// The items `#[each]` made, by index in `items`: which alternatives
+    /// each copy was made with.
+    pub expanded: FxHashMap<usize, Expansion>,
+}
+
+/// How one item made by `#[each]` differs from the one it was written as.
+#[derive(Clone, Debug)]
+pub struct Expansion {
+    /// `team = Team1, slot = 0`, for diagnostics.
+    pub label: String,
+    /// ` [Team1, 0]`: appended to the name of a rule written without one,
+    /// and to a name that holds no `{param}`.
+    pub suffix: String,
 }
 
 /// The packages of a program (v0.7). Package 0 is the program's own; a

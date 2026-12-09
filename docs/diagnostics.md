@@ -67,6 +67,13 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0336 | `#[index]` cannot place a struct variable |
 | E0337 | `&mut self` where it cannot work: on a `#[subroutine]` method, or a method called on a value that is not a variable |
 | E0338 | structs cannot be compared with `<`, `<=`, `>`, `>=` |
+| E0340 | `#[each]` has no parameter `…`: a `{name}` in a rule's title or an identifier names one the attribute does not declare |
+| E0341 | `#[each]` parameter `…` has no alternatives |
+| E0342 | `…` is made by two copies of an `#[each]` item, or by two `#[each]` items |
+| E0343 | a `{name}` placeholder outside an `#[each]` item |
+| E0344 | an `#[each]` alternative must be a constant |
+| E0345 | `#[each]` would make … copies; the most is 64 |
+| E0346 | a malformed `#[each]`: on an item it does not apply to, a parameter given twice, a local named like a parameter, an alternative that cannot be part of a name, or an unclosed `{` in a rule's title |
 
 ## Expressions, calls and statements
 
@@ -389,6 +396,37 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
 
 ## Notes on selected codes
 
+* **E0340**: `#[each(team: Team1 | Team2)]` makes one copy of a rule,
+  variable, function or constant per alternative (see "Expansion with
+  `#[each]`" in docs/language.md). A `{name}` in a rule's title or an
+  identifier must name one of the attribute's parameters; the help lists
+  the ones it has. An error inside a copy is shown at the source, with a
+  note naming the alternatives of the copy it was found in; when several
+  copies have the same error, the first is shown.
+* **E0341**: a parameter of `#[each]` needs at least one alternative,
+  written `name: a | b`.
+* **E0342**: two copies of an `#[each]` item would have the same name.
+  Either the item's name holds no `{param}` (`global score` under
+  `#[each(team: ..)]`), or the alternatives repeat (`1 | 1`), or two
+  `#[each]` items make the same name. Write the parameters in the name,
+  as in `score_{team}`.
+* **E0343**: a `{name}` placeholder in an identifier (`score_{team}`) on
+  an item that has no `#[each]`. Put the attribute on the item, or write
+  the name out.
+* **E0344**: an `#[each]` alternative is a literal, a name, a path
+  (`Team::Team1`) or arithmetic on those, never a call, an index or a
+  field.
+* **E0345**: one `#[each]` item makes at most 64 copies, the product of
+  its parameters' alternatives.
+* **E0346**: the `#[each]` is malformed. It is on an item it does not
+  apply to (only `rule`, `global`, `player`, `fn` and `const` take it),
+  a parameter is given twice, a local variable or function parameter in
+  the item has a parameter's name (the parameter would replace it), a
+  declared item of the file has it, a local has the name an alternative
+  starts with (it would capture it), an
+  alternative cannot be written in an identifier (use a name, a path, a
+  whole number or a string of letters, digits and `_`), or a `{` in a
+  rule's title is never closed (`{{` writes a brace).
 * **E0104**: expressions, blocks and operator chains nest at most 256 deep.
 * **E0110**: after 50 syntax errors in a file the rest are suppressed;
   fix the first ones and recompile.

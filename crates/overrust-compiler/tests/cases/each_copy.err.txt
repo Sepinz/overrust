@@ -1,0 +1,17 @@
+error[E0405]: branches have incompatible types `Bool` and `Number`
+ --> each_copy.err.ovr:6:50
+  |
+6 |     let n: Number = if slot == 0 { true } else { 1 };
+  |                                                  ^
+  |
+  = note: in the copy made with slot = 0
+
+warning[W0108]: unused variable `n`
+ --> each_copy.err.ovr:6:9
+  |
+6 |     let n: Number = if slot == 0 { true } else { 1 };
+  |         ^
+  |
+  = note: in the copy made with slot = 0
+  = help: it is never read; remove it, or name it `_n` if that is deliberate
+

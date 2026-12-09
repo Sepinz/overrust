@@ -1,0 +1,43 @@
+// A name a variant or `Some` pattern binds is a local of the copy: like
+// `let`, it may not be named like an `#[each]` parameter or capture an
+// alternative's name (E0346). Without the check, the second rule's
+// `score` copy read the pattern's value instead of the global `score`.
+
+enum State { Idle, Cooling(Number), Chasing { n: Number } }
+global st: State = State::Cooling(7);
+global score: Number = 100;
+global rank: Number = 200;
+global out_score: Number = 0;
+global out_rank: Number = 0;
+global who: Option<Player> = None;
+
+#[each(team: Team1 | Team2)]
+rule "param {team}" {
+    if let State::Cooling(team) = st { wait(team); }
+}
+
+#[each(g: score | rank)]
+rule "capture {g}" {
+    if let State::Cooling(score) = st { out_{g} = g; }
+}
+
+#[each(g: score | rank)]
+rule "match capture {g}" {
+    match st {
+        State::Chasing { n: score } => { out_{g} = g; }
+        _ => {}
+    }
+}
+
+#[each(g: score | rank)]
+rule "shorthand {g}" {
+    if let State::Chasing { n } = st { out_{g} = g + n; }
+}
+
+#[each(team: Team1 | Team2)]
+rule "some {team}" {
+    match who {
+        Some(team) => { wait(1); }
+        None => {}
+    }
+}

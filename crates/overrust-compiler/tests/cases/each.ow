@@ -1,0 +1,158 @@
+variables
+{
+	global:
+		0: score_Team1
+		1: score_Team2
+
+	player:
+		0: kills_Team1
+		1: kills_Team2
+}
+
+rule("Team1 scores")
+{
+	event
+	{
+		Player Dealt Final Blow;
+		Team 1;
+		All;
+	}
+
+	actions
+	{
+		Global.score_Team1 += 3;
+		Event Player.kills_Team1 += 1;
+	}
+}
+
+rule("Team2 scores")
+{
+	event
+	{
+		Player Dealt Final Blow;
+		Team 2;
+		All;
+	}
+
+	actions
+	{
+		Global.score_Team2 += 3;
+		Event Player.kills_Team2 += 1;
+	}
+}
+
+rule("each.ovr:26 [Team1]")
+{
+	event
+	{
+		Player Died;
+		Team 1;
+		All;
+	}
+
+	actions
+	{
+		Global.score_Team1 -= 1;
+	}
+}
+
+rule("each.ovr:26 [Team2]")
+{
+	event
+	{
+		Player Died;
+		Team 2;
+		All;
+	}
+
+	actions
+	{
+		Global.score_Team2 -= 1;
+	}
+}
+
+rule("Check [Team1, 0]")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Small Message(All Players(All Teams), Custom String("0 {0}", Global.score_Team1));
+	}
+}
+
+rule("Check [Team1, 1]")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Small Message(All Players(All Teams), Custom String("1 {0}", Global.score_Team1));
+	}
+}
+
+rule("Check [Team2, 0]")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Small Message(All Players(All Teams), Custom String("0 {0}", Global.score_Team2));
+	}
+}
+
+rule("Check [Team2, 1]")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Wait(1, Ignore Condition);
+		Small Message(All Players(All Teams), Custom String("1 {0}", Global.score_Team2));
+	}
+}
+
+rule("Ana {joined}")
+{
+	event
+	{
+		Player Joined Match;
+		All;
+		Ana;
+	}
+
+	actions
+	{
+		Small Message(Event Player, Custom String("welcome"));
+	}
+}
+
+rule("Genji {joined}")
+{
+	event
+	{
+		Player Joined Match;
+		All;
+		Genji;
+	}
+
+	actions
+	{
+		Small Message(Event Player, Custom String("welcome"));
+	}
+}

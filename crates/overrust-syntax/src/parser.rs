@@ -60,7 +60,15 @@ pub fn parse_file(
     interner: &mut Interner,
     diags: &mut Diagnostics,
 ) -> usize {
+    let errors = |d: &Diagnostics| {
+        d.list
+            .iter()
+            .filter(|d| d.severity == crate::diag::Severity::Error)
+            .count()
+    };
+    let errors_before = errors(diags);
     let lexed = lexer::lex(src, base, diags);
+    let suspects = lexed.suspects;
     let before = ast.items.len();
     let mut p = Parser {
         src,
@@ -79,6 +87,22 @@ pub fn parse_file(
         errors: 0,
     };
     p.parse_items();
+    p.ast.placeholders.extend(lexed.placeholders);
+    if errors(p.diags) > errors_before {
+        for sp in suspects {
+            p.diags.push(
+                Diagnostic::error(
+                    "E0343",
+                    "a `{name}` placeholder outside an `#[each]` item",
+                    sp,
+                )
+                .with_label("only read inside an item with `#[each]`")
+                .with_help(
+                    "put `#[each(name: a | b)]` on the item; to write a struct literal on a name ending in `_`, put a space before `{`",
+                ),
+            );
+        }
+    }
     p.ast.items.len() - before
 }
 
@@ -361,19 +385,49 @@ impl<'a> Parser<'a> {
                 break;
             }
             let Some(name) = self.ident() else { break };
-            let args = if self.peek() == Tok::LParen {
-                self.parse_attr_args()
-            } else {
-                Vec::new()
-            };
+            let is_each = self.interner.resolve(name.sym) == "each";
+            let (mut args, mut each) = (Vec::new(), Vec::new());
+            if self.peek() == Tok::LParen {
+                if is_each {
+                    each = self.parse_each_params();
+                } else {
+                    args = self.parse_attr_args();
+                }
+            }
             self.expect(Tok::RBracket);
             attrs.push(Attr {
                 name,
                 args,
                 span: start.to(self.prev_span()),
+                each,
             });
         }
         attrs
+    }
+
+    /// The parameters of `#[each(team: Team1 | Team2, slot: 0 | 1)]`.
+    fn parse_each_params(&mut self) -> Vec<EachParam> {
+        let mut params = Vec::new();
+        self.bump(); // `(`
+        while !matches!(self.peek(), Tok::RParen | Tok::Eof) {
+            let Some(name) = self.ident() else { break };
+            if !self.expect(Tok::Colon) {
+                break;
+            }
+            let mut alts = Vec::new();
+            while !matches!(self.peek(), Tok::Comma | Tok::RParen | Tok::Eof) {
+                alts.push(self.parse_expr());
+                if !self.eat(Tok::Pipe) {
+                    break;
+                }
+            }
+            params.push(EachParam { name, alts });
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(Tok::RParen);
+        params
     }
 
     /// Attribute arguments: like call arguments, except a bare word (even a

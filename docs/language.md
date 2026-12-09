@@ -158,6 +158,81 @@ In a player rule, a bare player variable means the event player's:
 `kills += 1` is `Event Player.kills += 1`. Another player's variable is
 `p.kills`.
 
+## Expansion with `#[each]`
+
+`#[each(name: a | b | ..)]` on a `rule`, a `global` or `player` variable,
+a `fn` or a `const` writes one copy per alternative, so paired rules and
+counters are written once:
+
+```rust
+#[each(team: Team1 | Team2)]
+global score_{team}: Number = 0;
+
+#[each(team: Team1 | Team2)]
+rule "{team} scores" on final_blow(team: team, player: All) {
+    score_{team} += 1;
+}
+```
+
+This is the same as writing `score_Team1`, `score_Team2` and two rules
+by hand. It happens before anything else reads the program, so the copies
+are ordinary items: they can call each other and be called from code
+that is not expanded (`score_Team1` is a variable like any other).
+
+* **Parameters.** In a copy, the name `team` (as an expression) is
+  replaced by the alternative, and `{team}` in an identifier or a rule's
+  title by its text. Nothing may share a parameter's name, which would
+  silently win inside the copies: a local variable, a function parameter,
+  a name a pattern binds (`State::Cooling(t)`, `Some(t)`, `Chasing { n }`),
+  or a `global`, `player`, `const`, `fn`, `enum` or `struct` of the same
+  file (E0346). Nor may a local have the name an alternative starts with
+  (`let Team1 = ..` under `team: Team1 | Team2`), which would capture it
+  (E0346), but only when the item uses that parameter.
+* **Alternatives** are constants: numbers, strings, `true`/`false`, names
+  and paths (`Team::Team1`, `Hero::Ana`, a `const`), and arithmetic on
+  those. A call, an index or a field is E0344.
+* **Several parameters** make every combination:
+  `#[each(team: Team1 | Team2, slot: 0 | 1)]` makes four copies, the
+  first parameter changing slowest (`Team1/0`, `Team1/1`, `Team2/0`,
+  `Team2/1`). Stacked attributes mean the same
+  (`#[each(team: ..)] #[each(slot: ..)]`); a parameter named twice,
+  in one attribute or two, is E0346. One item makes at most 64 copies
+  (E0345), and a parameter needs an alternative (E0341).
+* **Names.** A name is never made up for you, so every copy's name is
+  predictable:
+  * A variable, function or constant writes the placeholder in its
+    name: `score_{team}`, `grid_{a}_{b}`. The placeholder follows `_` (or
+    another placeholder), and is only read from the attribute to the end
+    of its item, so `Zone_{radius}` anywhere else is still a struct
+    literal. Inside an `#[each]` item, though, `Zone_{radius}` is a
+    placeholder: write a space (`Zone_ {radius}`) for a struct literal. A placeholder with no `#[each]` shows as E0343 when the file
+    has a syntax error (put a space before a `{` that starts a struct
+    literal). It
+    stands for the alternative's text: a name's spelling, the last
+    segment of a path (`Team::Team1` gives `Team1`), a whole number, or a
+    string of letters, digits and `_`; anything else (`0.5`) is E0346. A
+    name with no placeholder would be made twice (E0342), as would two
+    copies that came out alike (`1 | 1`), or two `#[each]` items.
+    Other duplicate names are E0303 as usual.
+  * References use the same placeholder: `score_{team}` in an expanded
+    rule is the copy's own counter, and `score_Team1` names one directly.
+  * A rule's title with `{team}` has it replaced (`{{` and `}}` write
+    braces). A title without one gets the alternatives appended:
+    `"Check"` under `#[each(team: Team1 | Team2, slot: 0 | 1)]` is
+    `"Check [Team1, 0]"`, `"Check [Team1, 1]"`, and so on, and an
+    unnamed rule's `file.ovr:12` becomes `file.ovr:12 [Team1]`. A rule
+    title is limited to 128 characters, after the expansion.
+  * A `{name}` that is not a parameter is E0340; one outside an
+    `#[each]` item is E0343.
+* **Where it applies.** `#[each]` expands the item it is on. Nothing
+  else changes: `#[disabled]`, `#[subroutine]` and `#[index]` repeat on
+  every copy (an `#[index(3)]` on a variable that makes two is E0305).
+  Other items (`enum`, `struct`, `impl`, `mod`) do not take it.
+* **Diagnostics** point at the text as written, and a note says which
+  copy: `in the copy made with team = Team1`. When every copy has the
+  same error, it is shown once, for the first copy. Debug information and
+  the Workshop text use the expanded names (`score_Team1`, `Team1 scores`).
+
 ## Statements
 
 A `///` comment before a statement becomes the Workshop comment of its
