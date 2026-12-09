@@ -3,3 +3,60 @@
 # copied from the HUD (hero names as the game prints them). Record the
 # game build and date on the first line, e.g. `# build 2.xx, 2026-12-xx`.
 # Empty until the first run; the simulator's hero data is built from it.
+#
+# build 2.26.0.0 - 135905.1, 2026-12-09 (English client; shot 2g-heroes, 55 heroes)
+Reaper | 300 | 300 | 0 | 0
+Hanzo | 250 | 250 | 0 | 0
+Pharah | 225 | 225 | 0 | 0
+Bastion | 350 | 250 | 100 | 0
+Genji | 250 | 250 | 0 | 0
+Junkrat | 250 | 250 | 0 | 0
+Lúcio | 225 | 225 | 0 | 0
+Sombra | 225 | 225 | 0 | 0
+Orisa | 450 | 150 | 300 | 0
+Wrecking Ball | 575 | 300 | 125 | 150
+Echo | 225 | 150 | 0 | 75
+Junker Queen | 425 | 425 | 0 | 0
+Lifeweaver | 250 | 200 | 0 | 50
+Freja | 225 | 225 | 0 | 0
+Juno | 225 | 75 | 0 | 150
+Domina | 500 | 100 | 0 | 400
+Anran | 250 | 250 | 0 | 0
+Shion | 250 | 250 | 0 | 0
+Hudson | 275 | 275 | 0 | 0
+Tracer | 175 | 175 | 0 | 0
+Torbjörn | 300 | 225 | 75 | 0
+Winston | 475 | 275 | 200 | 0
+Symmetra | 275 | 125 | 0 | 150
+Roadhog | 600 | 600 | 0 | 0
+Zarya | 400 | 175 | 0 | 225
+D.Va | 525 | 200 | 325 | 0
+Doomfist | 375 | 375 | 0 | 0
+Brigitte | 250 | 175 | 75 | 0
+Sojourn | 225 | 225 | 0 | 0
+Baptiste | 250 | 250 | 0 | 0
+Sigma | 450 | 200 | 0 | 250
+Mauga | 575 | 450 | 125 | 0
+Venture | 250 | 250 | 0 | 0
+Wuyang | 225 | 225 | 0 | 0
+Sierra | 250 | 250 | 0 | 0
+Mizuki | 250 | 250 | 0 | 0
+D.Mon | 525 | 275 | 250 | 0
+Mercy | 225 | 225 | 0 | 0
+Reinhardt | 550 | 250 | 300 | 0
+Widowmaker | 225 | 225 | 0 | 0
+Zenyatta | 250 | 75 | 0 | 175
+Cassidy | 250 | 250 | 0 | 0
+Soldier: 76 | 250 | 250 | 0 | 0
+Mei | 300 | 300 | 0 | 0
+Ana | 250 | 250 | 0 | 0
+Moira | 225 | 225 | 0 | 0
+Ashe | 250 | 250 | 0 | 0
+Kiriko | 250 | 250 | 0 | 0
+Ramattra | 375 | 275 | 100 | 0
+Illari | 250 | 250 | 0 | 0
+Hazard | 500 | 275 | 225 | 0
+Vendetta | 275 | 200 | 75 | 0
+Emre | 250 | 250 | 0 | 0
+Jetpack Cat | 200 | 200 | 0 | 0
+Doctrine | 250 | 250 | 0 | 0

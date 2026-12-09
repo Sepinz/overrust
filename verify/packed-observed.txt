@@ -2,3 +2,13 @@
 #   STATUS | label | detail
 # (status PASS or FAIL; label as shown, e.g. `P1  a packed global reads its initialiser`).
 # Empty until the first run (behaviour sitting 1).
+#
+# Sitting of 2026-12-09 (Overwatch 2.26.0.0 - 135905.1, English client; evidence in C:\OverRust-durable\evidence\sitting-2026-12-09, NOTES.md and shots/).
+# 7 passed 0 failed, report code 0, stage 99 (Skirmish, a flat Workshop map).
+PASS | P1  a packed global reads its initialiser | x 3 (3)   y 4 (4)   r 5 (5)
+PASS | P2  an uninitialised packed global is zeros; a field write | *
+PASS | P3  a whole copy copies the value | copy TRUE   copy x 30 (30)   original x 3 (3)   copy r 6 (6)
+PASS | P4  a literal assigned whole; == and != field by field | equal TRUE   different after a change TRUE   x 7 r 9 (7 9)
+PASS | P5  a packed local across a wait | y after the wait 6 (6)   reassigned x 0 y 1 r 6 (0 1 6)
+PASS | P6  nested and vector fields of a packed struct | c.x 0 c.r 5 (0 5)   at (1.00, 2.00, 3.00)   n 6 (6)   copied c.r 5 (5)
+PASS | P7  packed player variables, written and copied | ran 1 (1)   hp 6 7 9 (6 7 9)   hq 60 7 9 (60 7 9)
