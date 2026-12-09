@@ -35,26 +35,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -63,26 +62,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -91,26 +89,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -119,26 +116,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -147,26 +143,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -175,26 +170,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -203,26 +197,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -231,26 +224,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -259,26 +251,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -287,26 +278,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -315,26 +305,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 
@@ -343,26 +332,25 @@ settings
 			disabled maps
 			{
 				Ayutthaya
-				Blizzard World Winter
-				Château Guillard
-				Dorado
-				Esperança
-				Hanamura Winter
-				Hollywood Halloween
-				Ilios Ruins
-				Kanezaka
-				Lijiang Control Center Lunar New Year
-				Lijiang Night Market Lunar New Year
-				Midtown
-				Nepal Sanctum
-				New Junk City
-				Oasis City Center
-				Paris
-				Redwood Dam
-				Samoa
-				Throne of Anubis
-				Workshop Expanse
-				Workshop Island Night
+				Busan
+				Château Guillard Halloween
+				Ecopoint: Antarctica
+				Gogadoro
+				Havana
+				Ilios
+				Junkenstein's Revenge
+				King's Row Winter
+				Lijiang Garden Lunar New Year
+				Lijiang Tower Lunar New Year
+				NEON JUNCTION
+				Nepal Village
+				Numbani
+				Oasis University
+				Place Lacroix
+				Route 66
+				Suravasa
+				Watchpoint: Gibraltar
+				Workshop Green Screen
 			}
 		}
 	}

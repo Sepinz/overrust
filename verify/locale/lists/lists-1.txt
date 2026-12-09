@@ -37,25 +37,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -65,25 +65,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -93,25 +93,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -121,25 +121,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -149,25 +149,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -177,25 +177,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -205,25 +205,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -233,25 +233,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -261,25 +261,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -289,25 +289,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -317,25 +317,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 
@@ -345,25 +345,25 @@ settings
 			{
 				Aatlis
 				Black Forest
-				Busan
-				Château Guillard Halloween
-				Ecopoint: Antarctica
-				Gogadoro
-				Hanaoka
-				Horizon Lunar Colony
-				Ilios Well
-				King's Row
-				Lijiang Garden
-				Lijiang Tower
-				Necropolis
-				Nepal Shrine
-				New Queen Street
-				Oasis Gardens
-				Petra
-				Rialto
-				Shambali Monastery
-				Volskaya Industries
-				Workshop Expanse Night
+				Busan Sanctuary Lunar New Year
+				Circuit royal
+				Ecopoint: Antarctica Winter
+				Hanamura
+				Hollywood
+				Ilios Lighthouse
+				Junkertown
+				Lijiang Control Center
+				Lijiang Night Market
+				Malevento
+				Nepal
+				Nepal Village Winter
+				Oasis
+				Paraíso
+				Practice Range
+				Runasapi
+				Temple of Anubis
+				Workshop Chamber
+				Workshop Island
 			}
 		}
 	}
