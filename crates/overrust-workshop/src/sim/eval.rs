@@ -1451,7 +1451,7 @@ where
             if s.per_hero && hold == Hold::Slow {
                 for &i in &ps {
                     let hero = self.world.get(usize::from(i)).map_or(u16::MAX, |p| p.hero);
-                    Value::Num(f64::from(hero)).hash_into(&mut h);
+                    Value::Num(self.hero_hash_key(hero)).hash_into(&mut h);
                 }
             }
         }
@@ -1461,7 +1461,7 @@ where
             Hold::PerPlayer => {
                 for &i in &ps {
                     let hero = self.world.get(usize::from(i)).map_or(u16::MAX, |p| p.hero);
-                    Value::Num(f64::from(hero)).hash_into(&mut h);
+                    Value::Num(self.hero_hash_key(hero)).hash_into(&mut h);
                 }
             }
             Hold::Slow => {
@@ -1489,6 +1489,11 @@ where
             self.seated
         } as u64;
         let pick_enum = |e: overrust_catalog::EnumId| {
+            if e == self.sp.hero_enum {
+                // Not a hero added since the results were set (`oracle`).
+                let older = oracle::older_heroes(e);
+                return Value::Enum(e, older[(h % older.len().max(1) as u64) as usize]);
+            }
             let k = catalog().enum_(e).variants.len().max(1) as u64;
             Value::Enum(e, (h % k) as u16)
         };
@@ -1524,6 +1529,15 @@ where
             BaseTy::String => Value::Str(format!("<{:04x}>", h & 0xffff).into()),
             _ => Value::Opaque(h),
         }
+    }
+
+    /// A player's hero as a number to hash: its key among the older heroes
+    /// (see `oracle::hero_key`), and a missing one stays as it was.
+    pub(crate) fn hero_hash_key(&self, hero: u16) -> f64 {
+        if hero == u16::MAX {
+            return f64::from(hero);
+        }
+        oracle::hero_key(self.sp.hero_enum, self.sp.hero_enum, hero) as f64
     }
 
     pub(crate) fn var_name(&self, s: VarScope, i: u16) -> String {

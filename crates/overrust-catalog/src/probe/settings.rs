@@ -249,6 +249,9 @@ fn table_names(lang: &Lang) -> Vec<(String, String)> {
     for name in ["GameMode", "Hero"] {
         if let Some(e) = c.enum_by_name(name) {
             for (i, v) in c.enums[e.0 as usize].variants.iter().enumerate() {
+                if lang.not_yet_named(e, i as u16).is_some() {
+                    continue;
+                }
                 out.push((v.wname.to_string(), lang.variant(e, i as u16).to_string()));
             }
         }
@@ -771,6 +774,9 @@ pub fn align(lang: &Lang, copies: &[(&str, &str)]) -> Settings {
     let mut maps = Vec::new();
     if let Some(e) = c.enum_by_name("Map") {
         for (i, v) in c.enums[e.0 as usize].variants.iter().enumerate() {
+            if lang.not_yet_named(e, i as u16).is_some() {
+                continue;
+            }
             maps.push((v.wname.to_string(), lang.variant(e, i as u16).to_string()));
         }
     }

@@ -192,7 +192,23 @@ impl Lang {
     /// Reads a table (`key<TAB>text` lines; `#` starts a comment line).
     /// Every problem is reported: a missing, unknown or repeated key, an
     /// operator form where a name is needed, an unsupported number form.
+    ///
+    /// This is for the built-in tables (`catalog/locales/`), which leave
+    /// out exactly the variants [`NOT_YET_NAMED`] lists for their code. A
+    /// user's own table is read by [`Lang::from_custom_table`].
     pub fn from_table(code: &str, text: &str) -> Result<Lang, Vec<String>> {
+        Lang::parse_table(code, text, true)
+    }
+
+    /// Reads a user's own table, whatever its code: a variant that
+    /// [`NOT_YET_NAMED`] lists for any language may be left out (it is then
+    /// refused on writing, as in the built-in tables) or named, which is
+    /// taken as the user's own copy. Everything else must be there.
+    pub fn from_custom_table(code: &str, text: &str) -> Result<Lang, Vec<String>> {
+        Lang::parse_table(code, text, false)
+    }
+
+    fn parse_table(code: &str, text: &str, builtin: bool) -> Result<Lang, Vec<String>> {
         let mut problems = Vec::new();
         let mut map: HashMap<&str, &str> = HashMap::new();
         let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -216,11 +232,17 @@ impl Lang {
         let mut unnamed: Vec<(u16, u16, &'static str)> = Vec::new();
         let mut pending: HashMap<&'static str, &'static str> = HashMap::new();
         for &(l, key, why) in NOT_YET_NAMED {
-            if l == code {
-                if map.remove(key).is_some() {
-                    problems.push(format!("{key}: named, but listed in NOT_YET_NAMED ({why})"));
+            if builtin {
+                // A built-in table must leave out exactly its own entries.
+                if l == code {
+                    if map.remove(key).is_some() {
+                        problems.push(format!("{key}: named, but listed in NOT_YET_NAMED ({why})"));
+                    }
+                    pending.insert(key, why);
                 }
-                pending.insert(key, why);
+            } else if !map.contains_key(key) {
+                // A user's table may name such a variant or leave it out.
+                pending.entry(key).or_insert(why);
             }
         }
         // A text must be a name: not empty (but for the game string
@@ -356,12 +378,9 @@ impl Lang {
         for (f, t) in c.values.iter().zip(&self.values) {
             line(format!("v:{}", f.ident), t.as_deref().unwrap_or("infix: "));
         }
-        for (e, ts) in c.enums.iter().zip(&self.variants) {
-            for (v, t) in e.variants.iter().zip(ts) {
-                if NOT_YET_NAMED
-                    .iter()
-                    .any(|(l, k, _)| *l == self.code && *k == format!("c:{}:{}", e.name, v.ident))
-                {
+        for (ei, (e, ts)) in c.enums.iter().zip(&self.variants).enumerate() {
+            for (vi, (v, t)) in e.variants.iter().zip(ts).enumerate() {
+                if self.not_yet_named(EnumId(ei as u16), vi as u16).is_some() {
                     continue;
                 }
                 line(format!("c:{}:{}", e.name, v.ident), t);

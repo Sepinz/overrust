@@ -18,7 +18,12 @@ version may change the language.
   allows (any other missing key is still a problem), and writing him in
   those languages is refused (E0520: "Hudson has no de-DE name yet: ...").
   Nothing reads as him there. An entry is to be removed when a copy shows
-  the name.
+  the name. A table of your own (`--workshop-language x.tsv`) is not held
+  to that list: it may leave him out (he is then refused when written) or
+  name him, whatever its file name. The simulator's `All Heroes` and role
+  lists now hold him (55 heroes); everything it draws or hashes from a
+  hero keys on the hero's place among the older heroes, so a program that
+  never names Hudson draws what it drew before.
 * Text languages, from the sitting of 2026-12-09: the names of 54
   heroes and 70 maps and the map-list headers in all 14 languages; a
   switch `On` or `Off` written in the copied word in all 14 (it was

@@ -29,7 +29,7 @@ fn main() {
     std::fs::write(&output, &out).unwrap_or_else(|e| panic!("{output}: {e}"));
     println!("{}: {} keys", output, found.len());
     // The table must load as a language: report what keeps it from it.
-    if let Err(e) = Lang::from_table("check", &out) {
+    if let Err(e) = Lang::from_custom_table("check", &out) {
         problems.extend(e);
     }
     for p in &problems {

@@ -282,6 +282,62 @@ pub(crate) fn key(v: &Value, h: &mut u64) {
     }
 }
 
+/// Heroes the catalog gained after the simulator's fixed-seed results were
+/// set, by variant name. The catalog keeps heroes in alphabetical order, so
+/// a new one shifts the variant index of every later hero; anything the
+/// simulator draws or hashes from a hero uses [`hero_key`] and
+/// [`older_heroes`] instead of the index, so a program that never names
+/// them draws what it drew before. Add a name here when a hero is added.
+const NEWER_HEROES: &[&str] = &["Hudson"];
+
+/// The variant indices of [`NEWER_HEROES`], and of the other heroes in order.
+fn hero_split(hero_enum: overrust_catalog::EnumId) -> &'static (Vec<u16>, Vec<u16>) {
+    static T: OnceLock<(Vec<u16>, Vec<u16>)> = OnceLock::new();
+    T.get_or_init(|| {
+        let vs = &catalog().enum_(hero_enum).variants;
+        let newer = (0..vs.len() as u16)
+            .filter(|&k| NEWER_HEROES.contains(&vs[k as usize].ident))
+            .collect();
+        let older = (0..vs.len() as u16)
+            .filter(|&k| !NEWER_HEROES.contains(&vs[k as usize].ident))
+            .collect();
+        (newer, older)
+    })
+}
+
+/// The heroes that are not in [`NEWER_HEROES`], as variant indices in order.
+pub(crate) fn older_heroes(hero_enum: overrust_catalog::EnumId) -> &'static [u16] {
+    &hero_split(hero_enum).1
+}
+
+/// A hero's key for hashing and drawing: its index among the older heroes
+/// (what its variant index was before they were added), and for a newer
+/// hero a key past every older one. `v` is not a hero's index when `e` is
+/// not the hero enum: it is returned as it is.
+pub(crate) fn hero_key(
+    e: overrust_catalog::EnumId,
+    hero_enum: overrust_catalog::EnumId,
+    v: u16,
+) -> u64 {
+    if e != hero_enum {
+        return u64::from(v);
+    }
+    let (newer, _) = hero_split(hero_enum);
+    match newer.iter().position(|&n| n == v) {
+        Some(i) => 0x1_0000 + i as u64,
+        None => u64::from(v) - newer.iter().filter(|&&n| n < v).count() as u64,
+    }
+}
+
+/// [`hero_key`] for any enum value: a hero's key, or the variant index.
+pub(crate) fn enum_key(e: overrust_catalog::EnumId, v: u16) -> u64 {
+    static HERO: OnceLock<Option<overrust_catalog::EnumId>> = OnceLock::new();
+    match HERO.get_or_init(|| catalog().enum_by_name("Hero")) {
+        Some(h) => hero_key(e, *h, v),
+        None => u64::from(v),
+    }
+}
+
 /// splitmix64's finaliser: every bit of the result depends on every bit
 /// of `h`.
 pub(crate) fn finish(mut h: u64) -> u64 {
@@ -310,7 +366,9 @@ pub(crate) fn list(v: ValueId, h: u64, seed: u64, hero_enum: overrust_catalog::E
             _ => None,
         };
         let heroes = (0..n)
-            .filter(|&k| role.is_none_or(|r| finish(seed ^ (u64::from(k) + 1)) % 3 == r))
+            .filter(|&k| {
+                role.is_none_or(|r| finish(seed ^ (hero_key(hero_enum, hero_enum, k) + 1)) % 3 == r)
+            })
             .map(|k| Value::Enum(hero_enum, k))
             .collect();
         return Value::array(heroes);
@@ -327,6 +385,32 @@ pub(crate) fn list(v: ValueId, h: u64, seed: u64, hero_enum: overrust_catalog::E
 mod tests {
     use super::super::eval::{Op, ops};
     use super::*;
+
+    /// Hudson sits in the middle of the alphabetical hero list, but no
+    /// older hero's key moves: results for programs that never name him
+    /// stay as they were.
+    #[test]
+    fn a_newer_hero_does_not_move_the_keys_of_the_others() {
+        let c = catalog();
+        let e = c.enum_by_name("Hero").unwrap();
+        let en = c.enum_(e);
+        let hudson = en.variant("Hudson").unwrap();
+        assert!(usize::from(hudson) + 1 < en.variants.len(), "not last");
+        assert!(hero_key(e, e, hudson) >= 0x1_0000);
+        assert!(!older_heroes(e).contains(&hudson));
+        assert_eq!(older_heroes(e).len() + 1, en.variants.len());
+        for (rank, &k) in older_heroes(e).iter().enumerate() {
+            assert_eq!(
+                hero_key(e, e, k),
+                rank as u64,
+                "{}",
+                en.variants[usize::from(k)].ident
+            );
+        }
+        // Another enum's value is its own index.
+        let t = c.enum_by_name("Team").unwrap();
+        assert_eq!(hero_key(t, e, 2), 2);
+    }
 
     #[test]
     fn every_oracle_value_has_a_class() {

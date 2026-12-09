@@ -3,7 +3,7 @@
 # Names are the exact English (en-US) strings the Workshop writes in pasted
 # text, including punctuation and diacritics. Variant idents are PascalCase
 # ASCII. Written by hand in our own format; facts cross-checked against:
-#   - overwatch.blizzard.com/en-us/heroes  (official hero roster, 54 heroes)
+#   - overwatch.blizzard.com/en-us/heroes  (official hero roster, 54 heroes; Hudson, the 55th, from the game, sitting 2026-12-09)
 #   - workshop.codes/wiki  (Color, Button, Icon Reference Sheet, Map,
 #     Game Mode, OW2 Workshop Changes/Bugs articles)
 #   - Blizzard / press coverage of seasons 2025-2026 (Wuyang S18, Vendetta S20,
@@ -14,7 +14,7 @@
 # Compiled: 2026-11-28.
 
 # ---------------------------------------------------------------------------
-# Heroes (54, as of 2026-11-28)
+# Heroes (55; 54 as of 2026-11-28, Hudson added from the sitting of 2026-12-09)
 # ---------------------------------------------------------------------------
 enum Hero {
   | Ana "Ana"
