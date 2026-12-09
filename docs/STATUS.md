@@ -7,7 +7,7 @@ How it was checked:
 [qualification/v1.0.0-rc.1.md](qualification/v1.0.0-rc.1.md); what each
 version added: the reports in [qualification/](qualification/)._
 
-1.0.0-rc.3 (not yet released) fixes a miscompile of rc.1 and rc.2: a
+1.0.0-rc.3 (2026-12-09) fixes a miscompile of rc.1 and rc.2: a
 conditional value could run statements of the branch not taken
 ([qualification/v1.0.0-rc.3.md](qualification/v1.0.0-rc.3.md)).
 

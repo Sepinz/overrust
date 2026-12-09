@@ -1,0 +1,92 @@
+//! 1.0.0-rc.3 in-game smoke test: the two conditional-value miscompiles of
+//! rc.1 and rc.2. Each row shows PASS or FAIL after about 3 seconds.
+//! T1/T2: a function ending with an `if` (rc.2 ran `hits += 1` untaken).
+//! T3/T4: a branch changing the caller's local through `&mut self`.
+//! U rows: the same with the branch taken, whose effects must run.
+
+settings {
+    main {
+        Description: "OverRust 1.0.0-rc.3 tail-if smoke test. Results after about 3 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+global c: Number = 0;
+global d: Number = 1;
+global hits: Number = 0;
+global hits_u: Number = 0;
+global t1: Number = -1;
+global u1: Number = -1;
+global t3: Number = -1;
+global t4: Number = -1;
+global u3: Number = -1;
+global u4: Number = -1;
+
+fn f() -> Number { hits += 1; 5 }
+fn g() -> Number { if c == 1 { f() } else { 0 } }
+fn fu() -> Number { hits_u += 1; 5 }
+fn gu() -> Number { if d == 1 { fu() } else { 0 } }
+
+struct Counter { n: Number }
+impl Counter {
+    fn take(&mut self, add: Number) -> Number { self.n += 1; add }
+    fn tail(&mut self) -> Number { if c == 1 { self.take(3) } else { 0 } }
+    fn tail_u(&mut self) -> Number { if d == 1 { self.take(3) } else { 0 } }
+}
+
+rule "run" {
+    wait(1);
+    t1 = g();
+    u1 = gu();
+    let mut a = Counter { n: 0 };
+    let va = if c == 1 { a.take(3) } else { 0 };
+    t3 = va * 100 + a.n;
+    let mut b = Counter { n: 0 };
+    let vb = b.tail();
+    t4 = vb * 100 + b.n;
+    let mut e = Counter { n: 0 };
+    let ve = if d == 1 { e.take(3) } else { 0 };
+    u3 = ve * 100 + e.n;
+    let mut h = Counter { n: 0 };
+    let vh = h.tail_u();
+    u4 = vh * 100 + h.n;
+}
+
+rule "report" {
+    wait(3);
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("T1 tail if untaken: out {} hits {} (want 0 0)", t1, hits),
+        location: HudLocation::Top,
+        header_color: if t1 == 0 && hits == 0 { Color::Green } else { Color::Red },
+    );
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("U1 tail if taken: out {} hits {} (want 5 1)", u1, hits_u),
+        location: HudLocation::Top,
+        header_color: if u1 == 5 && hits_u == 1 { Color::Green } else { Color::Red },
+    );
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("T3 caller local untaken: {} (want 0)  T4 method tail: {} (want 0)", t3, t4),
+        location: HudLocation::Top,
+        header_color: if t3 == 0 && t4 == 0 { Color::Green } else { Color::Red },
+    );
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("U3 caller local taken: {} (want 301)  U4 method tail: {} (want 301)", u3, u4),
+        location: HudLocation::Top,
+        header_color: if u3 == 301 && u4 == 301 { Color::Green } else { Color::Red },
+    );
+    if t1 == 0 && hits == 0 && u1 == 5 && hits_u == 1 && t3 == 0 && t4 == 0 && u3 == 301 && u4 == 301 {
+        create_hud_text(visible_to: all_players(), header: "PASS  all four rows", location: HudLocation::Top, header_color: Color::Green);
+    } else {
+        create_hud_text(visible_to: all_players(), header: "FAIL  see the red rows", location: HudLocation::Top, header_color: Color::Red);
+    }
+}
