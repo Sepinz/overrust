@@ -99,9 +99,31 @@ stopped earlier run held the file; they were rerun on the same commit
 `p2-b6-2026-12-09` (21fdd96) and `p2-b6b-2026-12-09` (ac44d93), were
 stopped after review findings and are marked SUPERSEDED.
 
+## In game (sitting 2026-12-09)
+
+`verify/const-tables.ow`, row 2o of the sitting, run by Session 2
+(evidence `C:\OverRust-durable\evidence\sitting-2026-12-09`, NOTES.md
+and the shots `2o-const-tables` and `2o-const-tables-inspector`):
+
+* T1, T2, T4, T5 and T6 pass: tables read in a global's initialiser, a
+  global rule's first pass, actions, a lambda and a table of strings.
+* T3 and T7 failed with -1, because the check read them too early. The
+  Workshop Inspector shows the verification rule ran stages 1 to 7 at
+  00:00:01, after its `Wait(1)`, and the host's `joined` and Each Player
+  rules ran later in that second. They read the tables correctly then
+  (`joined_read` 29, `each_cond` 44, the final globals), and
+  `each_early`, the guard that is set if a table is read before it is
+  set, stayed 0.
+* So the table reads are correct in every place checked. The fault was
+  the checker's timing: the simulator runs the host's rules in the
+  first tick, and the game runs them later. The check now waits for
+  both values (`Wait Until`, up to 10 seconds) before T3, and it needs
+  one more in-game run before the flag can be promoted.
+
 ## Not yet done
 
-* The in-game run of `verify/const-tables.ow` (next sitting).
+* T3 and T7 in game, with the corrected wait; then the user's decision on
+  promotion.
 * An array that occurs only inside another table is not counted
   separately (it is shared only if it also occurs elsewhere); an array
   that is not constant (it reads a variable) is never a table.
