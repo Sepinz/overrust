@@ -1,0 +1,65 @@
+//! A tail `if` whose branch assigns an element of a struct's array field
+//! of the caller's (`self.items[0] = 9`), run in the simulator in every
+//! optimisation mode (tests/simulate.rs). Kept apart from tail_if.ovr: a
+//! `#[packed]` struct cannot assign an element of its array field (E0478),
+//! so the packed run skips this file.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global c: Number = 0;
+
+const EXPECTED: Number = 6;
+
+struct Bag {
+    items: Array<Number>,
+    last: Number,
+}
+
+impl Bag {
+    fn set_first(&mut self) -> Number {
+        self.items[0] = 9;
+        self.last += 1;
+        5
+    }
+
+    fn tail_set(&mut self) -> Number {
+        if c == 1 { self.set_first() } else { 0 }
+    }
+}
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+rule "Cases" {
+    wait(0.032);
+    let mut bag = Bag { items: [4, 5], last: 0 };
+    c = 0;
+    let v = bag.tail_set();
+    check(v == 0 && bag.items[0] == 4 && bag.last == 0, "element assignment, untaken");
+    let v = if c == 1 { bag.set_first() } else { 0 };
+    check(v == 0 && bag.items[0] == 4 && bag.last == 0, "element assignment in an if value, untaken");
+    c = 1;
+    let v = bag.tail_set();
+    check(v == 5 && bag.items[0] == 9 && bag.last == 1, "element assignment, taken");
+    bag.items[0] = 4;
+    bag.last = 0;
+    let v = if c == 1 { bag.set_first() } else { 0 };
+    check(v == 5 && bag.items[0] == 9 && bag.last == 1, "element assignment in an if value, taken");
+    check(bag.items[1] == 5, "the other element is unchanged");
+    check(bag.items.len() == 2, "the length is unchanged");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

@@ -53,15 +53,13 @@ These rules make sure it does not happen twice.
      compiler change, which no rule can tell by name;
    * it is over 50 MB, or under `scratch-archive/` anything but text up
      to 5 MB;
-   * it is a program that the store's `OFFSITE-ALLOW.txt` does not list:
+   * it is a program that the store's `OFFSITE-ALLOW.txt` does not pin:
      by any of its extensions (`.ow`, `.opy`, `.ostw`, `.del`, `.ovr`, so
      `x.ow.txt` and `x.ow.bak` too, trailing dots and spaces ignored), or
      by its content: Workshop text in any language (a `rule("..")` line,
      `{`, an indented block and its `{`), OverPy (`rule "..":` and
      `@Event`) or OverRust (`rule ".." on`). Programs stay local unless
-     someone checked they are ours: when a new evidence folder holds our
-     own probes or the game's copies of them, add its pattern there before
-     the next run;
+     they are pinned (below);
    * its SHA-256 equals a file in `bench/competitors` (the corpus and the
      competitor tools are licensed for testing only), or, for text, the
      SHA-256 of its text without any whitespace or BOM equals that of a
@@ -70,10 +68,10 @@ These rules make sure it does not happen twice.
    * it is an archive (zip, gzip, 7z, xz, bzip2, zstd, rar, cab, tar);
    * it is binary (it has a NUL byte) or UTF-16, unless it is an image that
      ends where its format ends (PNG `IEND`, JPEG `FFD9`, GIF `;`, WebP its
-     RIFF size: nothing hidden behind it) or `OFFSITE-ALLOW.txt` lists it
-     (our own `overrust-*.exe` builds are listed there). Worktree bundles
-     are not: their objects would go off-site unscanned, so they stay in
-     the local store, and pushed branches carry the commits;
+     RIFF size: nothing hidden behind it) or `OFFSITE-ALLOW.txt` pins it.
+     New worktree bundles are not pinned: their objects would go off-site
+     unscanned, so they stay in the local store, and pushed branches carry
+     the commits;
    * it holds an e-mail address other than the mirror's noreply identity
      and example addresses;
    * it is text sharing long lines (30 characters or more without their
@@ -110,6 +108,37 @@ These rules make sure it does not happen twice.
    C:/OverRust-mirror --competitors C:/Projects/OverRust/bench/competitors`
    checks every commit and blob in the mirror's history.
 
+   **Pins.** `OFFSITE-ALLOW.txt` lifts the program and binary rules only
+   for a pin, `sha256:<hash>  <exact path>`: those bytes at that path, so a
+   changed file, or the same bytes elsewhere, is refused again. A line that
+   is not a pin lifts nothing; a file it matches is refused as "listed but
+   its SHA-256 is not pinned". Every other rule still applies to pinned
+   files. `bench/mirror_pin.py` writes the list: it checks every version
+   of every file in the mirror's history, and the store files `--add`
+   names, and pins a file only when every other rule passes and its
+   content makes it ours: a blob of OverRust's history; half its long
+   lines from that history; our tools' output (simulator, cargo test,
+   diagnostics), every line of it, naming only programs of that history;
+   an OverRust build whose strings (ASCII and UTF-16) name our crates and
+   pass the text rules, and that names no user's profile folder; a
+   worktree bundle whose commits are ours and whose files all pass; or a
+   file looked at by hand, listed with its hash and reason in the store's
+   `OFFSITE-ACCEPT.txt`. Output counts only when no line is longer than
+   200 characters (a simulator note, 1000), free-text lines (a source
+   excerpt, a continued note) come at most a few in a row, and every
+   program it names, a diagnostic's `-->` included, is in that history.
+   Text naming the current user's profile folder (`C:\Users\<name>`,
+   `C:/Users/<name>`, `/c/Users/<name>`, `c%3A/Users/<name>`; the name is
+   read from USERPROFILE when the guard runs) is refused. The files of the
+   mirror's history from before that rule are pinned by exact path and
+   hash through `OFFSITE-ACCEPT.txt` ("existing history; user-profile path;
+   private repo; not rewritten"); nothing else that names it is pinned, so
+   new logs holding the path stay local. Rule names never make a program ours: a
+   translation of someone else's program keeps them and rewrites every
+   line, so such a program needs a look and an `OFFSITE-ACCEPT.txt` line. Before a backup carries new
+   evidence that needs a pin, run it with `--add 'evidence/<folder>/*'`
+   and `--write`, and read what it does not pin.
+
    What it does not cover (accepted as inherent):
    * The hook runs on this machine only. `git push --no-verify`, another
      clone without the hook, or GitHub's web editor bypass it. `backup.py`
@@ -127,7 +156,8 @@ These rules make sure it does not happen twice.
      private and its history already has them in hundreds of files; a
      refusal would only keep new evidence off-site.
    * The line check finds copies, not paraphrases, and binary files that
-     `OFFSITE-ALLOW.txt` lists are not read. The cache of corpus lines
+     `OFFSITE-ALLOW.txt` pins are read only by `mirror_pin.py` (their
+     strings) when they are pinned. The cache of corpus lines
      (`%LOCALAPPDATA%/overrust-mirror-guard`, JSON keyed by the hash of
      every competitor file and our two heads) is trusted like the guard's
      own copy in `tools/`.

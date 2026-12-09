@@ -1,0 +1,157 @@
+variables
+{
+	global:
+		0: c
+		1: out
+		2: flag
+		3: _tmp0
+		4: _tmp1
+		5: _hoist5
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.flag = False;
+	}
+}
+
+rule("if value")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		For Global Variable(_tmp1, 0, 4, 1);
+			Global._tmp0 += Global._tmp1;
+		End;
+		Global.out = (Global.c == 1) ? Global._tmp0 : 0;
+	}
+}
+
+rule("if value with a local struct")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 3;
+		Global._tmp0 += 1;
+		Global.out = (Global.c == 1) ? Global._tmp0 : 0;
+	}
+}
+
+rule("tail if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		For Global Variable(_tmp1, 0, 4, 1);
+			Global._tmp0 += Global._tmp1;
+		End;
+		Global.out = (Global.c == 1) ? Global._tmp0 : 0;
+	}
+}
+
+rule("tail if with a local struct")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 3;
+		Global._tmp0 += 1;
+		Global.out = (Global.c == 1) ? Global._tmp0 : 0;
+	}
+}
+
+rule("and")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		For Global Variable(_tmp1, 0, 4, 1);
+			Global._tmp0 += Global._tmp1;
+		End;
+		Global.flag = (Global.c == 1) && (Global._tmp0 > 3);
+	}
+}
+
+rule("or")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		For Global Variable(_tmp1, 0, 4, 1);
+			Global._tmp0 += Global._tmp1;
+		End;
+		Global.flag = (Global.c == 0) || (Global._tmp0 > 3);
+	}
+}
+
+rule("struct if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		For Global Variable(_tmp1, 0, 3, 1);
+			Global._tmp0 += Global._tmp1;
+		End;
+		Global._hoist5 = Global.c == 1;
+		Global.out = (Global._hoist5 ? Global._tmp0 : 0) + (Global._hoist5 ? 1 : 2);
+	}
+}
+
+rule("struct tail if")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global._tmp0 = 0;
+		For Global Variable(_tmp1, 0, 3, 1);
+			Global._tmp0 += Global._tmp1;
+		End;
+		Global._hoist5 = Global.c == 1;
+		Global.out = (Global._hoist5 ? Global._tmp0 : 0) + (Global._hoist5 ? 1 : 2);
+	}
+}

@@ -1,4 +1,5 @@
 # aligned from statistic-2026-12-08/observed/zh-CN.txt: key	text
+# a:modify_global_var, a:modify_global_var_at_index, a:modify_player_var, a:modify_player_var_at_index: aligned from locale-settings-2026-12-08/observed/zh-CN.txt
 k:settings	设置
 k:variables	变量
 k:global	全局
@@ -44,14 +45,14 @@ a:start_rule	开始规则
 a:set_global_var	infix: 全局.p0 = 全局.p1
 a:set_global_var_at_index	infix: 全局.p0[全局.p1] = 全局.p2
 a:modify_global_var	修改全局变量
-a:modify_global_var_at_index	infix: 全局.p0[全局.p1] += 全局.p3
+a:modify_global_var_at_index	在索引处修改全局变量
 a:chase_global_var_at_rate	追踪全局变量频率
 a:chase_global_var_over_time	持续追踪全局变量
 a:stop_chasing_global_var	停止追踪全局变量
 a:set_player_var	infix: 全局.p0.p1 = 全局.p2
 a:set_player_var_at_index	infix: 全局.p0.p1[全局.p2] = 全局.p3
-a:modify_player_var	infix: 全局.p0.p1 += 全局.p3
-a:modify_player_var_at_index	infix: 全局.p0.p1[全局.p2] += 全局.p4
+a:modify_player_var	修改玩家变量
+a:modify_player_var_at_index	在索引处修改玩家变量
 a:chase_player_var_at_rate	追踪玩家变量频率
 a:chase_player_var_over_time	持续追踪玩家变量
 a:stop_chasing_player_var	停止追踪玩家变量

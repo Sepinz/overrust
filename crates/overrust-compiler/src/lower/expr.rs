@@ -44,6 +44,12 @@ impl<'a> Lowerer<'a> {
                 (x, t)
             }
             ExprKind::Name(ident) => self.name_expr(*ident, expected),
+            ExprKind::Path(_) if self.peek_struct(id).is_some() => {
+                self.struct_value_expr(id, expected)
+            }
+            ExprKind::Call { callee, .. } if self.is_variant_path(*callee) => {
+                self.struct_value_expr(id, expected)
+            }
             ExprKind::Path(segs) => self.path_expr(segs, e.span, expected),
             ExprKind::Array(elems) => self.array_expr(elems, expected),
             ExprKind::Unary { op, expr } => self.unary(*op, *expr, e.span),
@@ -84,12 +90,21 @@ impl<'a> Lowerer<'a> {
                 then,
                 els,
                 bind: Some(name),
+                ..
             } => self.if_let_value(*name, *cond, *then, *els, expected, e.span),
             ExprKind::If {
                 cond,
                 then,
                 els,
                 bind: None,
+                pat: Some(pat),
+            } => self.enum_if_let_value(*pat, *cond, *then, *els, expected, e.span),
+            ExprKind::If {
+                cond,
+                then,
+                els,
+                bind: None,
+                pat: None,
             } => {
                 if self.calls_sub(*then) || self.calls_sub(*els) {
                     self.conditional_sub_call(e.span);
@@ -118,12 +133,7 @@ impl<'a> Lowerer<'a> {
                 .unwrap_or((self.b.null(), Type::ERROR)),
             ExprKind::Macro { name, args } => self.macro_expr(*name, args, e.span),
             ExprKind::Lambda { .. } => {
-                self.err(
-                    "E0403",
-                    "closures can only be passed to array methods",
-                    e.span,
-                )
-                .with_help("e.g. `players.filter(|p| p.is_alive())`");
+                self.runtime_closure(e.span);
                 (self.b.null(), Type::ERROR)
             }
             ExprKind::Range { .. } => {
@@ -176,6 +186,7 @@ impl<'a> Lowerer<'a> {
                     let t = self.agg_binds[a as usize].ty;
                     self.not_scalar(t, ident.span)
                 }
+                Binding::Closure(_) => self.closure_as_value(ident),
                 Binding::Lambda { depth, index, ty } => {
                     if depth != self.lambda_depth {
                         let n = self.name(ident.sym).to_string();
@@ -284,7 +295,7 @@ impl<'a> Lowerer<'a> {
             .err("E0410", format!("cannot find `{n}` in this scope"), span)
             .with_label("not found");
         if let Some(s) = s {
-            d.help.push(format!("did you mean `{s}`?"));
+            d.did_you_mean(&s);
         }
     }
 
@@ -538,7 +549,7 @@ impl<'a> Lowerer<'a> {
                 self.proven_bool(a, at);
                 self.proven_bool(b, bt);
                 let rhs = self.take_since(&m);
-                if self.local_only(&rhs) {
+                if self.local_only_since(&rhs, &m) {
                     self.restore(rhs);
                     let v = if op == BinOp::And { sp.and } else { sp.or };
                     return (self.b.value(v, &[a, b]), Type::BOOL);
@@ -790,6 +801,13 @@ impl Lowerer<'_> {
         expected: Option<Type>,
         span: Span,
     ) -> (ExprId, Type) {
+        if self
+            .peek_struct(scrutinee)
+            .and_then(|t| self.enum_of_type(t))
+            .is_some()
+        {
+            return self.enum_match_value(scrutinee, arms, expected, span);
+        }
         let (s, st) = self.expr(scrutinee, None);
         if let Some(r) = self.option_match_value(s, st, scrutinee, arms, expected, span) {
             return r;

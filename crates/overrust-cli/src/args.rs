@@ -68,6 +68,10 @@ pub(crate) struct Args {
     pub(crate) junit: Option<PathBuf>,
     /// `--deny LEVEL`: `analyze` fails on a finding this sure or surer.
     pub(crate) deny: Option<overrust_workshop::analysis::Confidence>,
+    /// `--fix`: write the fixes diagnostics carry back to the source.
+    pub(crate) fix: bool,
+    /// `--fix-guesses`: `--fix`, with the fixes that are guesses too.
+    pub(crate) fix_guesses: bool,
     /// `--locked` and `--offline`, for a program in a project.
     pub(crate) flags: crate::project::Flags,
 }
@@ -336,6 +340,7 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
     let mut junit = None;
     let mut deny = None;
     let mut flags = crate::project::Flags::default();
+    let (mut fix, mut fix_guesses) = (false, false);
     let mut simulate = false;
     let mut seconds_set = false;
     let mut help = false;
@@ -441,6 +446,15 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
             "--json" => {
                 cost_json = true;
                 only.push(("--json", &[Command::Cost]));
+            }
+            "--fix" => {
+                fix = true;
+                only.push(("--fix", &[Command::Check, Command::Compile]));
+            }
+            "--fix-guesses" => {
+                fix = true;
+                fix_guesses = true;
+                only.push(("--fix-guesses", &[Command::Check, Command::Compile]));
             }
             "--filter" => {
                 filter = Some(it.next().ok_or("`--filter` needs a test name")?);
@@ -631,6 +645,8 @@ pub(crate) fn parse_args(argv: impl IntoIterator<Item = String>) -> Result<Parse
         strict,
         junit,
         deny,
+        fix,
+        fix_guesses,
         flags,
     })))
 }

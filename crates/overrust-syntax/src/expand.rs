@@ -633,6 +633,10 @@ impl Cx<'_> {
             TypeKind::Named(i) => TypeKind::Named(self.ident(*i)),
             TypeKind::Array(x) => TypeKind::Array(Box::new(self.ty(x))),
             TypeKind::Option(x) => TypeKind::Option(Box::new(self.ty(x))),
+            TypeKind::Fn { params, ret } => TypeKind::Fn {
+                params: params.iter().map(|p| self.ty(p)).collect(),
+                ret: ret.as_ref().map(|r| Box::new(self.ty(r))),
+            },
         };
         Type { kind, span: t.span }
     }
@@ -715,11 +719,13 @@ impl Cx<'_> {
                 then,
                 els,
                 bind,
+                pat,
             } => ExprKind::If {
                 cond: self.expr(cond),
                 then: self.expr(then),
                 els: self.expr(els),
                 bind: bind.map(|b| self.bind(b)),
+                pat: pat.map(|p| self.expr(p)),
             },
             ExprKind::Match { scrutinee, arms } => ExprKind::Match {
                 scrutinee: self.expr(scrutinee),
@@ -752,8 +758,16 @@ impl Cx<'_> {
                 expr: self.expr(expr),
                 ty: self.ty(&ty),
             },
-            ExprKind::Struct { name, fields, base } => ExprKind::Struct {
+            ExprKind::Struct {
+                name,
+                owner,
+                fields,
+                base,
+                rest,
+            } => ExprKind::Struct {
                 name: self.ident(name),
+                owner: owner.map(|o| self.ident(o)),
+                rest,
                 fields: fields
                     .iter()
                     .map(|f| FieldInit {
@@ -804,6 +818,7 @@ impl Cx<'_> {
                 then,
                 els,
                 bind,
+                pat,
             } => StmtKind::If {
                 cond: self.expr(*cond),
                 then: self.block(then),
@@ -812,6 +827,7 @@ impl Cx<'_> {
                     Else::If(s) => Else::If(Box::new(self.stmt(s))),
                 }),
                 bind: bind.map(|b| self.bind(b)),
+                pat: pat.map(|p| self.expr(p)),
             },
             StmtKind::LetElse { name, init, els } => StmtKind::LetElse {
                 name: self.bind(*name),

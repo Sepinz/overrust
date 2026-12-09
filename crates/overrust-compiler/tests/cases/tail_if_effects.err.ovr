@@ -1,0 +1,42 @@
+// A tail `if` with a statement in a branch cannot be used in a condition.
+global c: Number = 0;
+global hits: Number = 0;
+global out: Number = 0;
+
+fn f() -> Number {
+    hits += 1;
+    5
+}
+
+fn t() -> Number {
+    if c == 1 { f() } else { 0 }
+}
+
+rule "while" {
+    while t() > 100 {
+        out += 1;
+    }
+}
+
+rule "when" when t() > 3 {
+    out = 1;
+}
+
+struct A {
+    x: Number,
+}
+
+struct B {
+    x: Number,
+    y: Number,
+}
+
+// Branches that are different structs are an error, not a miscompile.
+fn mk() -> A {
+    if c == 1 { A { x: 1 } } else { B { x: 1, y: 2 } }
+}
+
+rule "mismatch" {
+    let p = mk();
+    out = p.x;
+}

@@ -722,8 +722,10 @@ Order chosen by dependency: each step builds on the one before it.
    then a server-load estimate from simulated work once the runtime
    calibration has run.
 6. ~~Language server~~ and ~~VS Code extension~~: done (2026-11-28).
-   Next: semantic tokens, inlay hints for argument names and types,
-   workspace symbols, an index cache if large programs need one.
+   Semantic tokens, inlay hints for argument names and types, workspace
+   symbols, folding, call hierarchy, a Run test lens, an index cache and
+   a panic-proof request loop followed in Phase II
+   ([qualification](qualification/phase2-E1-E2.md)).
 7. ~~OverPy import~~: compiling and migrating `.opy` done (2026-11-29).
    Lobby settings and extensions in the output: done (2026-11-30), each
    settings block the one OverPy writes on the corpus.

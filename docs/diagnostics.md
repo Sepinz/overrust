@@ -24,7 +24,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0106 | invalid number literal |
 | E0107 | unknown escape sequence |
 | E0108 | `if` expression requires an `else` branch |
-| E0109 | expected expression, found … |
+| E0109 | expected expression, found …; or an operator after the braces of a closure body (`|x| { x } + 1`), which is the whole body |
 | E0110 | too many syntax errors; stopped reporting after … |
 | E0118 | an input limit: a string of over 65,536 characters, an array literal of over 10,000 elements, a call with over 10,000 arguments, or a name of over 1,024 bytes. What is over the limit is dropped. |
 | E0119 | too many errors; stopped reporting after 1000 |
@@ -81,7 +81,7 @@ code stays listed as retired. `…` stands for a name or value filled in.
 |---|---|
 | E0401 | cannot index into a value of type `…` |
 | E0402 | array index must be a `Number`, found `…` |
-| E0403 | closures can only be passed to array methods |
+| E0403 | closures can only be passed to array methods (no longer reported: a closure used as a value is E0532, and one given to a function that takes no closure is E0532 too) |
 | E0404 | ranges can only be used in `for` loops |
 | E0405 | branches have incompatible types `…` and `…` |
 | E0406 | `…` belongs to an outer closure and cannot be used here; or a closure's element passed to a function whose own closure would read it as its element |
@@ -161,6 +161,22 @@ code stays listed as retired. `…` stands for a name or value filled in.
 | E0494 | a projectile's explosion sound (`create_projectile`, `create_homing_projectile`) that the game refuses there: only `Explosion Sound`, `Ring Explosion Sound`, `Buff Explosion Sound` and the hero sounds of the Explosion Sounds extension are taken (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable, nor for a sound OverPy fills in by default. |
 | E0495 | a hero statistic (`Healing Received`, `Shots Fired`, the scoped and critical ones, ..) given to `player_stat`, which the game refuses there: read it with `player_hero_stat` (in-game sitting, 2026-12-06). Checked for a constant written in the program, in OverRust and OverPy alike; not for one held in a variable. |
 | E0496 | `?` where it cannot leave: in a condition the game evaluates again (a `while` condition, a rule condition, an `else if` condition), an argument the game keeps re-evaluating (HUD text and other live arguments) or a closure, or in a function or subroutine that does not return an `Option` (`?` returns `None` from it) |
+| E0497 | an enum with payloads contains itself: a variant holds a value of the enum, directly or through a struct or another enum; it is stored as a tag and the fields of its variants, so it has no finite size |
+| E0498 | `==` or `!=` between two values of an enum with payloads, or against a variant that has fields, or `==`, `!=`, `contains` or `index_of` on a struct or array whose type holds such an enum (the slots a variant does not use hold old values): only a variant that carries nothing can be compared (`state == State::Idle`, which tests the tag); two values with the same tag can carry different fields, so `match` on them |
+| E0499 | a variant of an enum with payloads used wrongly: written without its fields (`State::Cooldown` as a value or a pattern, `State::Idle(3)`), with the wrong number or kind of fields (tuple fields written as named, or the reverse), a pattern that leaves fields out without `..`, binds something other than a name or `_`, or joins variants that bind names with `|` |
+
+## Closure parameters
+
+A function parameter of type `fn(A, B) -> R` takes a closure (phase II B4;
+see [language.md](language.md#closure-parameters)).
+
+| Code | Message |
+|---|---|
+| E0530 | the closure and the type it is given as disagree: a closure with another number of parameters than the type has, one whose body gives another type than the declared result, something that is not a closure (a number, or a function by name), or a function that calls its closure with the wrong number or types of arguments, or uses the result of a closure that gives no value |
+| E0531 | a closure parameter used as a value: stored in a `let`, returned, compared, added, or put in an array. It can only be called, `f(x)`, or passed to an array method or to another function's closure parameter |
+| E0532 | a runtime closure: a closure literal that is stored in a variable or an array, returned, or otherwise not an argument of a function that takes a closure or of an array method; or a closure type (`fn(Number) -> Bool`) anywhere but as a parameter type of an inlined function (a variable, a field, a result) |
+| E0533 | a closure that changes a variable it captures: its body calls `push`, `remove`, `remove_at` or a `&mut self` method on a local (or a struct or array in one) of the code that passes it. A closure only reads the caller's locals. Also a closure given to a `&mut self` method that reads the variable the method is called on: the method has changed it before the closure runs |
+| E0534 | a function with a closure parameter that cannot be inlined: it is a `#[subroutine]` (a method too), or it calls itself; or one call expands over 256 closure bodies (a closure's body is lowered at each call of it, so closures that call closures multiply) |
 
 ## Program limits and modules
 
@@ -300,6 +316,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0108 | unused variable: a `let` that is never read. Name it `_x` to silence it. |
 | W0109 | a subroutine reads a parameter after a wait and is called from more than one rule: a call during the wait overwrites the parameter |
 | W0110 | a recursive subroutine that waits and saves values on the stack is called from more than one rule: their saved values interleave |
+| W0111 | a `match` statement names some cases of an enum, a `Bool` or an option and has no `_` arm: nothing happens for the cases it leaves out; the message lists them (`State::Idle`, `None`) |
 | W0119 | too many warnings; stopped reporting after 1000 |
 | W0436 | `--translation`: the table has no translation of a `tr!` text (or of an OverPy translated string): written untranslated |
 | W0437 | `--translation`: the table's translation of a text shows other arguments (`{}`, `{n}`, `{name}`) than the text: written untranslated |
@@ -431,6 +448,28 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   (one global stack, or one per player). If it waits and two rules run it
   at once, their pushes and pops interleave and each restores the
   other's values. Call it from one rule, or make the calls take turns.
+* **E0497**, **E0498**, **E0499**: enums with payloads (Phase II B3).
+  An enum with payloads is stored as a tag and slots its variants'
+  fields share (see [language.md](language.md#enums-with-payloads)).
+  E0497 refuses a variant holding the enum itself: store an index into an
+  array instead. E0498 refuses `==` between two values, and any comparison of a struct or array that holds one (`contains`, `index_of`, struct `==`): the tag says
+  which variant it is, not what it holds, so compare with a variant that
+  carries nothing, or `match`. E0499 covers the shape of a variant where
+  it is built or matched: `State::Cooldown(3)` and
+  `State::Chasing { target: p }` give every field, a pattern names every
+  field or ends with `..`, and each field is bound to a name or `_`.
+  Other mistakes use the codes of structs: E0412 (no such variant),
+  E0420 (no such field, also reading `state.target`: read it with
+  `match` or `if let`), E0331 (a field missing), E0332 (given twice),
+  E0335 (an array of structs as a field, or an `if let`, `match` or
+  function that would produce an enum value), E0462.
+* **W0111**: a `match` statement with no `_` that does not name every
+  variant of its enum (or `true` and `false`, or `Some` and `None`)
+  does nothing for the others, which is often a forgotten case. Add the
+  arms, or `_ => {}` when ignoring them is meant. Numbers, strings and
+  catalog enums have no finite set of cases and are not checked. A
+  `match` used as a value is E0489 instead.
+
 * **E0118**: the limits are far past what a mode can use (the Workshop
   holds 32,768 elements). They keep pathological input from taking
   minutes or gigabytes.
@@ -452,3 +491,36 @@ W0615 and W0616 like every analysis code; W0654 needs simulated games
   can trip the server's instruction limit and crash the lobby. A loop
   whose trip count is known (a `for` over constant bounds) is not
   reported; its work counts towards W0602 instead.
+
+## Fixes
+
+A diagnostic can carry fixes: edits of the source that remove its cause.
+They are data and never part of the text above: a diagnostic renders the
+same with or without one. `overrust check --fix` (or `compile --fix`)
+writes them back to the files of the program's own folder and reports what
+is left; the language server offers them as quick fixes.
+
+A fix is certain when it is the only sensible reading of the problem, and a
+guess when it is the nearest of several. `--fix` applies the certain ones;
+`--fix-guesses` applies the guesses too. The editor offers both and marks
+only a certain first fix as preferred.
+
+Certain: E0100 for `=` in a condition (writes `==`), and E0100 for a missing
+`;` when what follows plainly begins something new: a statement keyword
+(`let`, `if`, `while`, `for`, `loop`, `break`, `continue`, `return`,
+`match`), `}` or the end of the file, or, on a line of its own, a name or a
+literal. Otherwise the `;` is a guess: `let a = 1 2;` is missing an operator
+as likely as a `;`, and a line that starts with `else`, `,` or `=>` continues
+the statement before it. Guesses, where the help line says "did you mean":
+E0301 (a type), E0320 (an event), E0410 (a name), E0420 (a field) and E0443
+(a function); the fix replaces the misspelt name with the suggestion. Other
+"did you mean" suggestions (a variant written `Enum::Variant`, settings
+names) have no fix yet; the editor still offers the ones it can read from
+the message.
+
+A fix is applied whole or not at all: one whose edits overlap each other, or
+an edit of an earlier fix, is left out. `--fix` computes the fixed text of
+every file first, writes each to a temporary file beside it, and only when
+all are written renames them over the originals (keeping their permissions);
+if a write fails no file is changed. It then compiles again, up to four
+times, since one fix can uncover the next problem.

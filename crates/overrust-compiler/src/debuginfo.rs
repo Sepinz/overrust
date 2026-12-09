@@ -480,7 +480,7 @@ fn value_of(l: &Lowered, until: &[u32], b: Binding, node: usize) -> DebugValue {
                     .collect(),
             )
         }
-        Binding::Lambda { .. } => DebugValue::Inlined,
+        Binding::Lambda { .. } | Binding::Closure(_) => DebugValue::Inlined,
     }
 }
 

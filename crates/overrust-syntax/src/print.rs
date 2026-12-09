@@ -428,6 +428,20 @@ impl<'a> Printer<'a> {
         for v in variants {
             inner.push(Doc::Hard);
             inner.push(text(self.name(v.name).to_string()));
+            match &v.fields {
+                VariantFields::Unit => {}
+                VariantFields::Tuple(tys) => {
+                    let tys: Vec<String> = tys.iter().map(|t| self.ty(t)).collect();
+                    inner.push(text(format!("({})", tys.join(", "))));
+                }
+                VariantFields::Named(fields) => {
+                    let fs: Vec<String> = fields
+                        .iter()
+                        .map(|f| format!("{}: {}", self.name(f.name), self.ty(&f.ty)))
+                        .collect();
+                    inner.push(text(format!(" {{ {} }}", fs.join(", "))));
+                }
+            }
             if let Some(e) = v.value {
                 inner.push(text(" = "));
                 inner.push(self.expr(e));
@@ -509,6 +523,7 @@ impl<'a> Printer<'a> {
     fn ty(&self, t: &Type) -> String {
         // Keep the source spelling (`[T]` or `Array<T>`).
         if self.trivia()
+            && !matches!(t.kind, TypeKind::Fn { .. })
             && let Some(src) = self.src
         {
             return src.slice(t.span).split_whitespace().collect();
@@ -517,6 +532,13 @@ impl<'a> Printer<'a> {
             TypeKind::Named(id) => self.name(*id).to_string(),
             TypeKind::Array(inner) => format!("[{}]", self.ty(inner)),
             TypeKind::Option(inner) => format!("Option<{}>", self.ty(inner)),
+            TypeKind::Fn { params, ret } => {
+                let ps: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                match ret {
+                    Some(r) => format!("fn({}) -> {}", ps.join(", "), self.ty(r)),
+                    None => format!("fn({})", ps.join(", ")),
+                }
+            }
         }
     }
 
@@ -744,6 +766,7 @@ impl<'a> Printer<'a> {
             then,
             els,
             bind,
+            pat,
         } = &s.kind
         else {
             return self.stmt(s);
@@ -751,6 +774,11 @@ impl<'a> Printer<'a> {
         let mut v = vec![text("if ")];
         if let Some(b) = bind {
             v.push(text(format!("let Some({}) = ", self.name(*b))));
+        }
+        if let Some(p) = pat {
+            v.push(text("let "));
+            v.push(self.expr(*p));
+            v.push(text(" = "));
         }
         v.push(self.expr(*cond));
         v.push(text(" "));
@@ -941,11 +969,15 @@ impl<'a> Printer<'a> {
                 then,
                 els,
                 bind,
+                pat,
             } => {
                 let c = self.expr(*cond);
-                let c = match bind {
-                    Some(b) => concat(vec![text(format!("let Some({}) = ", self.name(*b))), c]),
-                    None => c,
+                let c = match (bind, pat) {
+                    (Some(b), _) => {
+                        concat(vec![text(format!("let Some({}) = ", self.name(*b))), c])
+                    }
+                    (None, Some(p)) => concat(vec![text("let "), self.expr(*p), text(" = "), c]),
+                    (None, None) => c,
                 };
                 let t = self.expr(*then);
                 let el = if matches!(self.ast.expr(*els).kind, ExprKind::If { .. }) {
@@ -1016,12 +1048,25 @@ impl<'a> Printer<'a> {
                 let e = self.expr_at(*expr, UNARY);
                 concat(vec![e, text(format!(" as {}", self.ty(ty)))])
             }
-            ExprKind::Struct { name, fields, base } => self.struct_lit(*name, fields, *base),
+            ExprKind::Struct {
+                name,
+                owner,
+                fields,
+                base,
+                rest,
+            } => self.struct_lit(*name, *owner, fields, *base, *rest),
             ExprKind::Error => text("<error>"),
         }
     }
 
-    fn struct_lit(&mut self, name: Ident, fields: &[FieldInit], base: Option<ExprId>) -> Doc {
+    fn struct_lit(
+        &mut self,
+        name: Ident,
+        owner: Option<Ident>,
+        fields: &[FieldInit],
+        base: Option<ExprId>,
+        rest: bool,
+    ) -> Doc {
         let mut items: Vec<Doc> = Vec::new();
         for f in fields {
             if f.shorthand {
@@ -1035,11 +1080,17 @@ impl<'a> Printer<'a> {
             let v = self.expr(b);
             items.push(concat(vec![text(".."), v]));
         }
-        let head = format!("{} {{", self.name(name));
+        if rest {
+            items.push(text(".."));
+        }
+        let head = match owner {
+            Some(o) => format!("{}::{} {{", self.name(o), self.name(name)),
+            None => format!("{} {{", self.name(name)),
+        };
         if items.is_empty() {
             return text(head + "}");
         }
-        let has_base = base.is_some();
+        let has_base = base.is_some() || rest;
         let mut inner = vec![Doc::Line];
         let n = items.len();
         for (i, d) in items.into_iter().enumerate() {
@@ -1405,6 +1456,7 @@ mod tests {
                     then: gen_expr(rng, ast, int, d),
                     els: gen_expr(rng, ast, int, d),
                     bind: None,
+                    pat: None,
                 },
                 8 => ExprKind::Lambda {
                     params: vec![ident(int, "p")],

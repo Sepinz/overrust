@@ -1,6 +1,7 @@
 //! The protocol loop: messages in and out, open documents, projects.
 
-use crate::json::{Json, obj, parse};
+use crate::cache::{Cache, Deps, MISSING, hash_of, hash_text};
+use crate::json::{Json, obj};
 use crate::text::{Encoding, normal, offset, path_of_uri, position, uri_of_path};
 use overrust_compiler::{
     Analysis, FileLoader, Options, PackageInfo, PackageSource, analyze, compile, overpy,
@@ -12,6 +13,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::mpsc::{self, Sender};
+use std::time::{Duration, Instant};
 
 /// Elements by `(file, 1-based line)` (see `srcmap::line_costs`).
 pub struct Costs {
@@ -30,20 +33,101 @@ pub struct Doc {
 }
 
 pub struct Server<W: Write> {
-    out: W,
+    pub(crate) out: W,
     /// Open documents by name: the normal path for `file:` URIs, the URI
     /// itself otherwise.
     pub docs: HashMap<String, Doc>,
     pub enc: Encoding,
     /// Files each project last published diagnostics for, by root.
-    published: HashMap<String, Vec<String>>,
-    shutdown: bool,
-    /// Counts document changes: cached results are valid while it stays.
-    edits: u64,
-    /// The last element costs computed: `(edits, root, costs)`.
-    costs: RefCell<Option<(u64, String, Rc<Costs>)>>,
+    pub(crate) published: HashMap<String, Vec<String>>,
+    pub(crate) shutdown: bool,
+    /// Element costs by root file, cached like the projects.
+    pub(crate) costs: RefCell<Cache<Costs>>,
+    /// The root file of each file asked about: finding it reads the folder,
+    /// so it is remembered until a notification says a folder may differ
+    /// (`didChangeWatchedFiles`, a save, a file opened or closed, or a
+    /// `mod` declaration edited).
+    pub(crate) roots: RefCell<HashMap<String, String>>,
     /// Finds a program's packages; without it, programs have none.
-    packages: Option<PackageSource>,
+    pub(crate) packages: Option<PackageSource>,
+    pub(crate) config: Config,
+    /// Analysed programs, by root file (see [`crate::cache`]).
+    pub(crate) projects: RefCell<Cache<Project>>,
+    /// Compiled programs with their diagnostics, by root file.
+    pub(crate) compiled: RefCell<Cache<Compiled>>,
+    /// Programs whose diagnostics wait for a quiet moment: root file, the
+    /// document to publish for, and when it last changed.
+    pub(crate) pending: BTreeMap<String, (String, Instant)>,
+    /// Whole-document requests waiting for a quiet moment.
+    pub(crate) deferred: Vec<Deferred>,
+    /// Counts the changes that make an answer stale (open, change, close).
+    pub(crate) changes: u64,
+    /// `changes` at each program's last change, by root file.
+    pub(crate) touched: HashMap<String, u64>,
+    /// `changes` at the last change that may have touched any program.
+    pub(crate) touched_all: u64,
+    /// The workspace's folders, for the symbols of files not open.
+    pub folders: Vec<PathBuf>,
+}
+
+/// A function the server calls before it does a piece of work.
+pub type Hook = Box<dyn Fn(&str)>;
+
+/// How the server paces itself, and a way for tests to break it.
+pub struct Config {
+    /// How long after a document's last change its program is compiled
+    /// again for diagnostics. Compiling at every keystroke of a fast typist
+    /// only makes the answers that matter wait.
+    pub debounce: Duration,
+    /// How long a whole-document request (semantic tokens, hints, folding)
+    /// waits for the client to be quiet: a request made stale by a later
+    /// change is then dropped instead of computed.
+    pub idle: Duration,
+    /// Called with a request's method (or `publishDiagnostics`) before the
+    /// server does the work. A test makes it panic to see the server live.
+    pub hook: Option<Hook>,
+}
+
+impl Default for Config {
+    fn default() -> Config {
+        Config {
+            debounce: Duration::from_millis(120),
+            idle: Duration::from_millis(30),
+            hook: None,
+        }
+    }
+}
+
+/// A request waiting to be served when the client is quiet.
+pub(crate) struct Deferred {
+    pub(crate) msg: Json,
+    /// The program it asks about, and `changes` when it came.
+    pub(crate) root: String,
+    pub(crate) seen: u64,
+    pub(crate) at: Instant,
+}
+
+/// Requests about the whole document, which a client repeats after every
+/// edit: they wait for a quiet moment, and an edit in the meantime makes
+/// them stale.
+pub(crate) const DEFERRED: &[&str] = &[
+    "textDocument/semanticTokens/full",
+    "textDocument/inlayHint",
+    "textDocument/codeLens",
+    "textDocument/foldingRange",
+    "textDocument/documentSymbol",
+];
+
+/// A request cancelled by the client (`$/cancelRequest`).
+pub(crate) const REQUEST_CANCELLED: i32 = -32800;
+/// An answer that the document's change made useless.
+pub(crate) const CONTENT_MODIFIED: i32 = -32801;
+
+/// A program compiled as the editor shows it: every diagnostic, heuristic
+/// findings included.
+pub struct Compiled {
+    pub sm: SourceMap,
+    pub list: Vec<Diagnostic>,
 }
 
 /// A program as the compiler sees it: its files and their analysis.
@@ -87,6 +171,46 @@ impl FileLoader for Overlay<'_> {
     }
 }
 
+/// Notes each file the compiler reads, with the hash of what it got: what a
+/// cached result depends on.
+struct Recorder<'a> {
+    inner: &'a Overlay<'a>,
+    seen: RefCell<Vec<(String, u64)>>,
+}
+
+impl<'a> Recorder<'a> {
+    fn new(inner: &'a Overlay<'a>) -> Recorder<'a> {
+        Recorder {
+            inner,
+            seen: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl FileLoader for Recorder<'_> {
+    fn load(&self, path: &Path) -> io::Result<String> {
+        let r = self.inner.load(path);
+        let state = r.as_ref().map_or(MISSING, |t| hash_text(t));
+        let key = normal(path).to_string_lossy().into_owned();
+        self.seen.borrow_mut().push((key, state));
+        r
+    }
+    fn packages(&self) -> Vec<PackageInfo> {
+        self.inner.packages()
+    }
+    fn root_deps(&self) -> Vec<String> {
+        self.inner.root_deps()
+    }
+}
+
+/// What identifies a program's packages in a cached result.
+fn sig_of(overlay: &Overlay<'_>, unresolved: &Option<String>) -> u64 {
+    hash_of(&format!(
+        "{:?}{:?}{unresolved:?}",
+        overlay.packages, overlay.root_deps
+    ))
+}
+
 /// Whether a document is OverPy source (`.opy`).
 pub fn is_overpy(name: &str) -> bool {
     Path::new(name)
@@ -99,70 +223,112 @@ pub fn name_of_uri(uri: &str) -> String {
     path_of_uri(uri).map_or_else(|| uri.to_string(), |p| p.to_string_lossy().into_owned())
 }
 
-/// Whether a line declares `mod <stem>;` (spacing free, `pub` allowed).
-pub fn declares_mod(line: &str, stem: &str) -> bool {
+/// The module a line declares: `mod <name>;` (spacing free, `pub` allowed).
+pub fn mod_decl(line: &str) -> Option<&str> {
     let l = line.trim_start();
     let l = l
         .strip_prefix("pub")
         .filter(|r| r.starts_with(char::is_whitespace))
         .unwrap_or(l);
-    let Some(rest) = l.trim_start().strip_prefix("mod") else {
-        return false;
-    };
+    let rest = l.trim_start().strip_prefix("mod")?;
     if !rest.starts_with(char::is_whitespace) {
-        return false;
+        return None;
     }
     let rest = rest.trim_start();
-    rest.strip_prefix(stem)
-        .is_some_and(|r| r.trim_start().starts_with(';'))
+    let end = rest
+        .find(|c: char| !(c == '_' || c.is_alphanumeric()))
+        .unwrap_or(rest.len());
+    (end > 0 && rest[end..].trim_start().starts_with(';')).then_some(&rest[..end])
+}
+
+/// Whether a line declares `mod <stem>;`.
+pub fn declares_mod(line: &str, stem: &str) -> bool {
+    mod_decl(line) == Some(stem)
+}
+
+/// The modules a text declares.
+fn mod_names(text: &str) -> Vec<&str> {
+    text.lines().filter_map(mod_decl).collect()
 }
 
 /// Runs the server until `exit`. Returns whether `shutdown` came first.
-pub fn run(input: impl BufRead, output: impl Write) -> io::Result<bool> {
+pub fn run(input: impl BufRead + Send, output: impl Write) -> io::Result<bool> {
     run_with(input, output, None)
 }
 
 /// [`run`], with a way to find each program's packages.
 pub fn run_with(
-    input: impl BufRead,
+    input: impl BufRead + Send,
     output: impl Write,
     packages: Option<PackageSource>,
 ) -> io::Result<bool> {
+    run_configured(input, output, packages, Config::default())
+}
+
+/// [`run_with`], paced and hooked as `config` says.
+pub fn run_configured(
+    input: impl BufRead + Send,
+    output: impl Write,
+    packages: Option<PackageSource>,
+    config: Config,
+) -> io::Result<bool> {
     let mut s = Server::new(output);
     s.packages = packages;
-    let mut input = input;
-    while let Some(body) = read_message(&mut input)? {
-        let msg = match parse(&body) {
-            Ok(m) => m,
+    s.config = config;
+    // The input is read on a thread of its own, so that the server sees what
+    // has arrived while it works: a cancelled request is never started, and
+    // a change that makes a request stale is known before the request is
+    // served. The scope ends when the input does, which it always does for
+    // a buffer; see `run_stdio` for the process's own input.
+    std::thread::scope(|scope| {
+        let (tx, rx) = mpsc::channel();
+        scope.spawn(move || read_all(input, &tx));
+        s.serve(&rx)
+    })
+}
+
+/// The server on the process's standard input, with the reading thread
+/// detached: the process may leave at `exit` while the editor still holds
+/// the pipe open.
+pub fn run_stdio(output: impl Write, packages: Option<PackageSource>) -> io::Result<bool> {
+    let mut s = Server::new(output);
+    s.packages = packages;
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || read_all(io::stdin().lock(), &tx));
+    s.serve(&rx)
+}
+
+/// What the reading thread passes on.
+pub(crate) enum Incoming {
+    /// The body of a message.
+    Msg(String),
+    /// The input failed.
+    Err(io::Error),
+}
+
+fn read_all(mut input: impl BufRead, tx: &Sender<Incoming>) {
+    loop {
+        let m = match read_message(&mut input) {
+            Ok(Some(body)) => Incoming::Msg(body),
+            Ok(None) => return,
             Err(e) => {
-                s.send(&obj([
-                    ("jsonrpc", "2.0".into()),
-                    ("id", Json::Null),
-                    (
-                        "error",
-                        obj([("code", (-32700).into()), ("message", e.into())]),
-                    ),
-                ]))?;
-                continue;
+                let _ = tx.send(Incoming::Err(e));
+                return;
             }
         };
-        if msg.get("method").as_str() == Some("exit") {
-            return Ok(s.shutdown);
-        }
-        // A bug in one request must not end the session: the panic is
-        // reported for that request and the server goes on.
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.handle(&msg)));
-        match r {
-            Ok(r) => r?,
-            Err(_) => {
-                let id = msg.get("id");
-                if !id.is_null() {
-                    s.reply_error(id, -32603, "internal error in the OverRust language server")?;
-                }
-            }
+        if tx.send(m).is_err() {
+            return;
         }
     }
-    Ok(s.shutdown)
+}
+
+/// The text of a panic's payload.
+pub(crate) fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
+    p.downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| p.downcast_ref::<&str>().copied())
+        .unwrap_or("a panic")
+        .to_string()
 }
 
 /// Reads up to and including the next `\n` into `buf`, keeping at most
@@ -240,9 +406,18 @@ impl<W: Write> Server<W> {
             enc: Encoding::Utf16,
             published: HashMap::new(),
             shutdown: false,
-            edits: 0,
-            costs: RefCell::new(None),
+            costs: RefCell::new(Cache::default()),
+            roots: RefCell::new(HashMap::new()),
             packages: None,
+            config: Config::default(),
+            projects: RefCell::new(Cache::default()),
+            compiled: RefCell::new(Cache::default()),
+            pending: BTreeMap::new(),
+            deferred: Vec::new(),
+            changes: 0,
+            touched: HashMap::new(),
+            touched_all: 0,
+            folders: Vec::new(),
         }
     }
 
@@ -274,7 +449,7 @@ impl<W: Write> Server<W> {
         self.out.flush()
     }
 
-    fn reply(&mut self, id: &Json, result: Json) -> io::Result<()> {
+    pub(crate) fn reply(&mut self, id: &Json, result: Json) -> io::Result<()> {
         self.send(&obj([
             ("jsonrpc", "2.0".into()),
             ("id", id.clone()),
@@ -282,7 +457,7 @@ impl<W: Write> Server<W> {
         ]))
     }
 
-    fn reply_error(&mut self, id: &Json, code: i32, message: &str) -> io::Result<()> {
+    pub(crate) fn reply_error(&mut self, id: &Json, code: i32, message: &str) -> io::Result<()> {
         self.send(&obj([
             ("jsonrpc", "2.0".into()),
             ("id", id.clone()),
@@ -293,7 +468,7 @@ impl<W: Write> Server<W> {
         ]))
     }
 
-    fn notify(&mut self, method: &str, params: Json) -> io::Result<()> {
+    pub(crate) fn notify(&mut self, method: &str, params: Json) -> io::Result<()> {
         self.send(&obj([
             ("jsonrpc", "2.0".into()),
             ("method", method.into()),
@@ -303,15 +478,11 @@ impl<W: Write> Server<W> {
 
     pub fn handle(&mut self, msg: &Json) -> io::Result<()> {
         let method = msg.get("method").as_str().unwrap_or("");
-        if matches!(
-            method,
-            "textDocument/didOpen"
-                | "textDocument/didChange"
-                | "textDocument/didClose"
-                | "textDocument/didSave"
-                | "workspace/didChangeWatchedFiles"
-        ) {
-            self.edits += 1;
+        if method == "workshop/didChangeWatchedFiles" || method == "workspace/didChangeWatchedFiles"
+        {
+            self.changes += 1;
+            self.touched_all = self.changes;
+            self.roots.borrow_mut().clear();
         }
         let id = msg.get("id");
         let p = msg.get("params");
@@ -336,64 +507,9 @@ impl<W: Write> Server<W> {
                 self.shutdown = true;
                 self.reply(id, Json::Null)
             }
-            "textDocument/didOpen" => {
-                let uri = p
-                    .at(&["textDocument", "uri"])
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string();
-                let text = p
-                    .at(&["textDocument", "text"])
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string();
-                self.docs.insert(
-                    name_of_uri(&uri),
-                    Doc {
-                        uri: uri.clone(),
-                        text,
-                    },
-                );
-                self.publish(&uri)
-            }
-            "textDocument/didChange" => {
-                let uri = p
-                    .at(&["textDocument", "uri"])
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string();
-                // The server asks for full synchronisation, but a change
-                // with a range (an edit) is applied too, in order.
-                let name = name_of_uri(&uri);
-                let mut text = self
-                    .docs
-                    .get(&name)
-                    .map(|d| d.text.clone())
-                    .unwrap_or_default();
-                for c in p.get("contentChanges").as_arr() {
-                    let Some(new) = c.get("text").as_str() else {
-                        continue;
-                    };
-                    let r = c.get("range");
-                    if r.is_null() {
-                        text = new.to_string();
-                        continue;
-                    }
-                    let a = self.offset_in(&text, r.get("start"));
-                    let b = self.offset_in(&text, r.get("end"));
-                    let (lo, hi) = (a.min(b).min(text.len()), a.max(b).min(text.len()));
-                    if text.is_char_boundary(lo) && text.is_char_boundary(hi) {
-                        text.replace_range(lo..hi, new);
-                    }
-                }
-                self.docs.insert(
-                    name,
-                    Doc {
-                        uri: uri.clone(),
-                        text,
-                    },
-                );
-                self.publish(&uri)
+            "textDocument/didOpen" | "textDocument/didChange" => {
+                let uri = self.store_doc(msg);
+                self.after_doc(method == "textDocument/didOpen", &uri)
             }
             "textDocument/didSave" => {
                 let uri = p
@@ -401,6 +517,8 @@ impl<W: Write> Server<W> {
                     .as_str()
                     .unwrap_or("")
                     .to_string();
+                self.roots.borrow_mut().clear();
+                self.unschedule(&uri);
                 self.publish(&uri)
             }
             "textDocument/didClose" => {
@@ -411,7 +529,10 @@ impl<W: Write> Server<W> {
                     .to_string();
                 let name = name_of_uri(&uri);
                 let root = self.root_of(&name);
+                self.touch(&name);
                 self.docs.remove(&name);
+                self.roots.borrow_mut().clear();
+                self.pending.remove(&root);
                 // While another file of the program is open, its diagnostics
                 // stay (now from the file on disk); otherwise they go.
                 if self.docs.keys().any(|k| self.root_of(k) == root) {
@@ -438,7 +559,95 @@ impl<W: Write> Server<W> {
         }
     }
 
+    /// Applies a `didOpen` or `didChange` to the open documents, and returns
+    /// the document's URI. This is separate from compiling so that a bug in
+    /// the compile never loses the text.
+    pub(crate) fn store_doc(&mut self, msg: &Json) -> String {
+        let p = msg.get("params");
+        let uri = p
+            .at(&["textDocument", "uri"])
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        let name = name_of_uri(&uri);
+        if msg.get("method").as_str() == Some("textDocument/didOpen") {
+            let text = p
+                .at(&["textDocument", "text"])
+                .as_str()
+                .unwrap_or("")
+                .to_string();
+            self.docs.insert(
+                name.clone(),
+                Doc {
+                    uri: uri.clone(),
+                    text,
+                },
+            );
+            self.roots.borrow_mut().clear();
+            self.touch(&name);
+            return uri;
+        }
+        // The server asks for full synchronisation, but a change with a
+        // range (an edit) is applied too, in order.
+        let old = self
+            .docs
+            .get(&name)
+            .map(|d| d.text.clone())
+            .unwrap_or_default();
+        let mut text = old.clone();
+        for c in p.get("contentChanges").as_arr() {
+            let Some(new) = c.get("text").as_str() else {
+                continue;
+            };
+            let r = c.get("range");
+            if r.is_null() {
+                text = new.to_string();
+                continue;
+            }
+            let a = self.offset_in(&text, r.get("start"));
+            let b = self.offset_in(&text, r.get("end"));
+            let (lo, hi) = (a.min(b).min(text.len()), a.max(b).min(text.len()));
+            if text.is_char_boundary(lo) && text.is_char_boundary(hi) {
+                text.replace_range(lo..hi, new);
+            }
+        }
+        // Which file includes which changes only with a `mod` line.
+        if mod_names(&old) != mod_names(&text) {
+            self.roots.borrow_mut().clear();
+        }
+        self.docs.insert(
+            name.clone(),
+            Doc {
+                uri: uri.clone(),
+                text,
+            },
+        );
+        self.touch(&name);
+        uri
+    }
+
+    /// What follows a document's text being stored: an opened document is
+    /// compiled now, a changed one when the typing pauses.
+    pub(crate) fn after_doc(&mut self, opened: bool, uri: &str) -> io::Result<()> {
+        if opened {
+            self.unschedule(uri);
+            self.publish(uri)
+        } else {
+            self.schedule(uri);
+            Ok(())
+        }
+    }
+
     fn initialize(&mut self, p: &Json) -> Json {
+        self.folders = p
+            .get("workspaceFolders")
+            .as_arr()
+            .iter()
+            .filter_map(|f| f.get("uri").as_str())
+            .chain(p.get("rootUri").as_str())
+            .filter_map(path_of_uri)
+            .map(|p| normal(&p))
+            .collect();
         let offered = p
             .at(&["capabilities", "general", "positionEncodings"])
             .as_arr();
@@ -475,6 +684,11 @@ impl<W: Write> Server<W> {
                     ("documentFormattingProvider", true.into()),
                     ("documentSymbolProvider", true.into()),
                     ("inlayHintProvider", true.into()),
+                    ("foldingRangeProvider", true.into()),
+                    ("workspaceSymbolProvider", true.into()),
+                    ("callHierarchyProvider", true.into()),
+                    ("codeLensProvider", obj([("resolveProvider", false.into())])),
+                    ("semanticTokensProvider", crate::semantic::provider()),
                     (
                         "codeActionProvider",
                         obj([("codeActionKinds", triggers(&["quickfix"]))]),
@@ -512,10 +726,21 @@ impl<W: Write> Server<W> {
     /// The root file of the program `name` belongs to: a file in the same
     /// directory that declares `mod <name>;`, followed upwards.
     pub fn root_of(&self, name: &str) -> String {
-        let mut cur = PathBuf::from(name);
-        if !cur.is_absolute() {
+        if !Path::new(name).is_absolute() {
             return name.to_string();
         }
+        if let Some(r) = self.roots.borrow().get(name) {
+            return r.clone();
+        }
+        let root = self.find_root(name);
+        self.roots
+            .borrow_mut()
+            .insert(name.to_string(), root.clone());
+        root
+    }
+
+    fn find_root(&self, name: &str) -> String {
+        let mut cur = PathBuf::from(name);
         let mut seen = vec![cur.clone()];
         for _ in 0..16 {
             // A cycle of `mod`s has no root: stop where it closes.
@@ -552,68 +777,72 @@ impl<W: Write> Server<W> {
         })
     }
 
-    /// The project of a document, analysed.
-    pub fn project(&self, name: &str) -> Option<Project> {
+    /// The state of a file a cached result was computed from: its text's
+    /// hash, from the open document or else from disk.
+    fn file_state(&self, name: &str) -> u64 {
+        match self.docs.get(name) {
+            Some(d) => hash_text(&d.text),
+            None => std::fs::read_to_string(name).map_or(MISSING, |t| hash_text(&t)),
+        }
+    }
+
+    /// Whether everything a result was computed from is as it was.
+    fn deps_hold(&self, d: &Deps, sig: u64) -> bool {
+        d.sig == sig && d.files.iter().all(|(f, h)| self.file_state(f) == *h)
+    }
+
+    /// The project of a document, analysed. The result is cached while no
+    /// file of the program changes (see [`crate::cache`]).
+    pub fn project(&self, name: &str) -> Option<Rc<Project>> {
         // OverPy files get diagnostics only (see `publish`).
         if is_overpy(name) {
             return None;
         }
         let root_name = self.root_of(name);
-        let text = self.text_of(&root_name)?;
-        let mut sm = SourceMap::new();
-        let root = sm.add(root_name.clone(), text);
-        let analysis = analyze(&mut sm, root, &self.overlay(&root_name).0);
-        Some(Project { sm, root, analysis })
-    }
-
-    /// The elements each source line costs in the program a document
-    /// belongs to, optimised and unoptimised. Cached until a document
-    /// changes; `None` while the program does not compile.
-    pub fn costs(&self, name: &str) -> Option<Rc<Costs>> {
-        if is_overpy(name) {
-            return None;
-        }
-        let root_name = self.root_of(name);
-        if let Some((at, root, c)) = &*self.costs.borrow()
-            && *at == self.edits
-            && *root == root_name
-        {
-            return Some(c.clone());
-        }
-        let text = self.text_of(&root_name)?;
-        let (overlay, _) = self.overlay(&root_name);
-        let build = |o: Options| {
-            let mut sm = SourceMap::new();
-            let root = sm.add(root_name.clone(), text.clone());
-            let c = compile(&mut sm, root, &overlay, o);
-            overrust_compiler::srcmap::line_costs(&c, &sm)
-        };
-        let optimised = build(Options::default())?;
-        let plain = build(Options {
-            optimize: false,
-            ..Options::default()
-        })?;
-        let c = Rc::new(Costs { optimised, plain });
-        *self.costs.borrow_mut() = Some((self.edits, root_name, c.clone()));
-        Some(c)
-    }
-
-    /// Compiles the program a document belongs to and publishes the
-    /// diagnostics of each of its files.
-    fn publish(&mut self, uri: &str) -> io::Result<()> {
-        let name = name_of_uri(uri);
-        let root_name = self.root_of(&name);
-        let Some(text) = self.text_of(&root_name) else {
-            return Ok(());
-        };
-        let mut sm = SourceMap::new();
-        let root = sm.add(root_name.clone(), text);
         let (overlay, unresolved) = self.overlay(&root_name);
-        let diags = if is_overpy(&root_name) {
+        let sig = sig_of(&overlay, &unresolved);
+        let hit = self
+            .projects
+            .borrow_mut()
+            .get(&root_name, |d| self.deps_hold(d, sig));
+        if hit.is_some() {
+            return hit;
+        }
+        let text = self.text_of(&root_name)?;
+        let seen = Recorder::new(&overlay);
+        let mut sm = SourceMap::new();
+        let root = sm.add(root_name.clone(), text.clone());
+        let analysis = analyze(&mut sm, root, &seen);
+        let mut files = seen.seen.into_inner();
+        files.push((root_name.clone(), hash_text(&text)));
+        let p = Rc::new(Project { sm, root, analysis });
+        self.projects
+            .borrow_mut()
+            .put(root_name, Deps { files, sig }, p.clone());
+        Some(p)
+    }
+
+    /// The program rooted at `root_name` compiled as the editor shows it,
+    /// diagnostics only. Cached like [`Server::project`].
+    pub fn compiled(&self, root_name: &str) -> Option<Rc<Compiled>> {
+        let (overlay, unresolved) = self.overlay(root_name);
+        let sig = sig_of(&overlay, &unresolved);
+        let hit = self
+            .compiled
+            .borrow_mut()
+            .get(root_name, |d| self.deps_hold(d, sig));
+        if hit.is_some() {
+            return hit;
+        }
+        let text = self.text_of(root_name)?;
+        let seen = Recorder::new(&overlay);
+        let mut sm = SourceMap::new();
+        let root = sm.add(root_name.to_string(), text.clone());
+        let diags = if is_overpy(root_name) {
             // An OverPy project: its main file and everything it includes.
             let mut d = Diagnostics::new();
-            let mut load = |p: &Path| overlay.load(p).map_err(|e| e.to_string());
-            overpy::compile(&mut sm, root, Path::new(&root_name), &mut load, &mut d);
+            let mut load = |p: &Path| seen.load(p).map_err(|e| e.to_string());
+            overpy::compile(&mut sm, root, Path::new(root_name), &mut load, &mut d);
             d
         } else {
             // Heuristic findings too: the editor shows them as hints.
@@ -621,7 +850,7 @@ impl<W: Write> Server<W> {
                 analysis: overrust_compiler::analysis::Level::All,
                 ..Options::default()
             };
-            let mut d = compile(&mut sm, root, &overlay, o).diags;
+            let mut d = compile(&mut sm, root, &seen, o).diags;
             if let Some(e) = unresolved {
                 let base = sm.file(root).base;
                 d.list.insert(
@@ -635,12 +864,76 @@ impl<W: Write> Server<W> {
             }
             d
         };
+        let mut files = seen.seen.into_inner();
+        files.push((root_name.to_string(), hash_text(&text)));
+        let c = Rc::new(Compiled {
+            sm,
+            list: diags.list,
+        });
+        self.compiled
+            .borrow_mut()
+            .put(root_name.to_string(), Deps { files, sig }, c.clone());
+        Some(c)
+    }
+
+    /// The elements each source line costs in the program a document
+    /// belongs to, optimised and unoptimised. Cached like [`Server::project`];
+    /// `None` while the program does not compile.
+    pub fn costs(&self, name: &str) -> Option<Rc<Costs>> {
+        if is_overpy(name) {
+            return None;
+        }
+        let root_name = self.root_of(name);
+        let (overlay, unresolved) = self.overlay(&root_name);
+        let sig = sig_of(&overlay, &unresolved);
+        let hit = self
+            .costs
+            .borrow_mut()
+            .get(&root_name, |d| self.deps_hold(d, sig));
+        if hit.is_some() {
+            return hit;
+        }
+        let text = self.text_of(&root_name)?;
+        let seen = Recorder::new(&overlay);
+        let build = |o: Options| {
+            let mut sm = SourceMap::new();
+            let root = sm.add(root_name.clone(), text.clone());
+            let c = compile(&mut sm, root, &seen, o);
+            overrust_compiler::srcmap::line_costs(&c, &sm)
+        };
+        let optimised = build(Options::default())?;
+        let plain = build(Options {
+            optimize: false,
+            ..Options::default()
+        })?;
+        let c = Rc::new(Costs { optimised, plain });
+        let mut files = seen.seen.into_inner();
+        files.push((root_name.clone(), hash_text(&text)));
+        self.costs
+            .borrow_mut()
+            .put(root_name, Deps { files, sig }, c.clone());
+        Some(c)
+    }
+
+    /// Compiles the program a document belongs to (or takes the cached
+    /// compile) and publishes the diagnostics of each of its files.
+    pub(crate) fn publish(&mut self, uri: &str) -> io::Result<()> {
+        // A client that has shut the server down wants nothing more.
+        if self.shutdown {
+            return Ok(());
+        }
+        let name = name_of_uri(uri);
+        let root_name = self.root_of(&name);
+        let Some(compiled) = self.compiled(&root_name) else {
+            return Ok(());
+        };
+        let sm = &compiled.sm;
         let mut by_file: HashMap<String, Vec<Json>> = sm
             .files()
             .map(|(_, f)| (f.name.clone(), Vec::new()))
             .collect();
-        for d in &diags.list {
-            if let Some((file, j)) = self.diagnostic(&sm, d) {
+        for d in &compiled.list {
+            if let Some((file, j)) = self.diagnostic(sm, d) {
                 by_file.entry(file).or_default().push(j);
             }
         }
@@ -713,8 +1006,16 @@ impl<W: Write> Server<W> {
             ("message", message.into()),
             ("relatedInformation", Json::Arr(related)),
         ];
+        let mut data = Vec::new();
         if let Some(c) = d.confidence {
-            fields.push(("data", obj([("confidence", c.into())])));
+            data.push(("confidence", c.into()));
+        }
+        let fixes = self.fixes_json(sm, d);
+        if !fixes.is_empty() {
+            data.push(("fixes", Json::Arr(fixes)));
+        }
+        if !data.is_empty() {
+            fields.push(("data", crate::json::obj_of(data)));
         }
         Some((
             file,
@@ -725,6 +1026,34 @@ impl<W: Write> Server<W> {
                     .collect(),
             ),
         ))
+    }
+
+    /// The fixes a diagnostic carries, as the client gets them in the
+    /// diagnostic's `data`: a title, whether the fix is certain, and the
+    /// edits with the document each applies to.
+    fn fixes_json(&self, sm: &SourceMap, d: &Diagnostic) -> Vec<Json> {
+        d.fixes
+            .iter()
+            .filter_map(|f| {
+                let edits: Option<Vec<Json>> = f
+                    .edits
+                    .iter()
+                    .map(|e| {
+                        let (file, range) = self.range(sm, e.span)?;
+                        Some(obj([
+                            ("uri", self.uri_of(&file).into()),
+                            ("range", range),
+                            ("newText", e.text.clone().into()),
+                        ]))
+                    })
+                    .collect();
+                Some(obj([
+                    ("title", f.title.clone().into()),
+                    ("certain", f.certain.into()),
+                    ("edits", Json::Arr(edits?)),
+                ]))
+            })
+            .collect()
     }
 
     /// A span as (file name, protocol range).

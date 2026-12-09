@@ -1,0 +1,820 @@
+//! A function that ends with an `if` or a `match` whose branch has side
+//! effects (`tail-if-effects`), run in the simulator in every optimisation
+//! mode (tests/simulate.rs). Only the branch taken may run its statements:
+//! each check counts the side effects of the taken and the untaken branch.
+//! The inputs are set by "Setup", so the compiler cannot fold the tests.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global c: Number = 0;
+global hits: Number = 0;
+global other: Number = 0;
+global out: Number = 0;
+global flag: Bool = false;
+global who: Player = null;
+global target: Option<Player> = None;
+global nobody: Option<Player> = None;
+global ph: Phase = Phase::Lobby;
+global ph2: Phase = Phase::Ended;
+global ready: Bool = false;
+global c2: Number = 0;
+global arr: Array<Number> = [];
+global pbad: Number = 0;
+global pran: Number = 0;
+player pv: Number = 0;
+
+enum Phase { Lobby, Playing, Ended }
+
+const EXPECTED: Number = 122;
+
+struct Bag {
+    items: Array<Number>,
+    last: Number,
+}
+
+impl Bag {
+    fn add(&mut self) -> Number {
+        self.items.push(1);
+        5
+    }
+
+    fn drop_first(&mut self) -> Number {
+        self.items.remove_at(0);
+        5
+    }
+
+    fn tail_drop(&mut self) -> Number {
+        if c == 1 { self.drop_first() } else { 0 }
+    }
+
+    fn tail(&mut self) -> Number {
+        if c == 1 { self.add() } else { 0 }
+    }
+
+    fn set_last(&mut self) -> Number {
+        self.last = 7;
+        5
+    }
+
+    fn tail_last(&mut self) -> Number {
+        if c == 1 { self.set_last() } else { 0 }
+    }
+}
+
+struct Counter {
+    n: Number,
+}
+
+impl Counter {
+    fn take(&mut self, add: Number) -> Number {
+        self.n += 1;
+        add
+    }
+
+    /// A tail `if` whose branch changes the caller's own value.
+    fn tail(&mut self) -> Number {
+        if c == 1 { self.take(3) } else { 0 }
+    }
+
+    fn pick(&mut self) -> Number {
+        match c {
+            1 => self.take(3),
+            _ => 0,
+        }
+    }
+
+    fn both(&mut self) -> Bool {
+        c == 1 && self.take(1) == 1
+    }
+
+    fn flip(&mut self) -> Bool {
+        self.n += 1;
+        true
+    }
+
+    fn chain(&mut self) -> Number {
+        if c == 1 { self.take(1) } else if c == 2 { self.take(2) } else { 0 }
+    }
+
+    fn chain_cond(&mut self) -> Number {
+        if c == 1 { 1 } else if self.flip() { 2 } else { 3 }
+    }
+
+    fn mk(&mut self) -> Pt {
+        if c == 1 { Pt { x: self.take(3), y: 1 } } else { Pt { x: 0, y: 2 } }
+    }
+
+    fn tally(&mut self) -> Number {
+        for _i in 0..3 {
+            self.n += 1;
+        }
+        let mut w = 0;
+        while w < 2 {
+            self.n += 10;
+            w += 1;
+        }
+        5
+    }
+
+    fn tail_tally(&mut self) -> Number {
+        if c == 1 { self.tally() } else { 0 }
+    }
+
+    fn either(&mut self) -> Bool {
+        c == 0 || self.take(1) == 1
+    }
+
+    fn nest(&mut self) -> Number {
+        if flag { self.tail() } else { 0 }
+    }
+}
+
+struct Pt {
+    x: Number,
+    y: Number,
+}
+
+global ctr: Counter = Counter { n: 0 };
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn reset(v: Number) {
+    c = v;
+    hits = 0;
+    other = 0;
+    ctr.n = 0;
+}
+
+fn f() -> Number {
+    hits += 1;
+    5
+}
+
+fn h() -> Number {
+    other += 1;
+    6
+}
+
+fn pure_if() -> Number {
+    if c == 1 { 5 } else { 0 }
+}
+
+fn tail_if() -> Number {
+    if c == 1 { f() } else { 0 }
+}
+
+fn tail_if_both() -> Number {
+    if c == 1 { f() } else { h() }
+}
+
+fn tail_else_only() -> Number {
+    if c == 1 { 0 } else { f() }
+}
+
+fn tail_chain() -> Number {
+    if c == 1 { f() } else if c == 2 { h() } else { 0 }
+}
+
+fn tail_chain_cond() -> Number {
+    if c == 1 { 0 } else if f() == 5 { 1 } else { 2 }
+}
+
+fn tail_match() -> Number {
+    match c {
+        1 => f(),
+        2 => h(),
+        _ => 0,
+    }
+}
+
+fn tail_match_one() -> Number {
+    match c {
+        1 => f(),
+        _ => 0,
+    }
+}
+
+fn inner() -> Number {
+    if c == 1 { f() } else { 0 }
+}
+
+fn nested() -> Number {
+    if flag { inner() } else { h() }
+}
+
+fn nested_match() -> Number {
+    match c {
+        1 => tail_match(),
+        _ => h(),
+    }
+}
+
+fn with_args(a: Number, p: Player) -> Number {
+    if a == 1 && p == who { f() } else { 0 }
+}
+
+fn closure_like(a: Number) -> Number {
+    let xs = [1, 2, 3];
+    if xs.filter(|e| e > a).len() > 1 { f() } else { 0 }
+}
+
+fn tail_and() -> Bool {
+    c == 1 && f() == 5
+}
+
+fn tail_or() -> Bool {
+    c == 1 || f() == 5
+}
+
+fn tail_if_bool() -> Bool {
+    if c == 1 { f() == 5 } else { false }
+}
+
+fn tail_if_let(o: Option<Player>) -> Number {
+    // A tail `if let` is not a value yet: bind it, then return it.
+    let v = if let Some(p) = o {
+        if p == who { f() } else { 0 }
+    } else {
+        h()
+    };
+    v
+}
+
+fn tail_match_opt(o: Option<Player>) -> Number {
+    match o {
+        Some(p) => if p == who { f() } else { 0 },
+        None => h(),
+    }
+}
+
+fn tail_match_enum(p: Phase) -> Number {
+    match p {
+        Phase::Lobby => f(),
+        Phase::Playing => 7,
+        Phase::Ended => h(),
+    }
+}
+
+fn method_tail(k: Number) -> Number {
+    if k == 1 { ctr.take(3) } else { 0 }
+}
+
+fn tail_struct() -> Pt {
+    if c == 1 { Pt { x: f(), y: 1 } } else { Pt { x: 0, y: 2 } }
+}
+
+fn tail_struct_chain() -> Pt {
+    if c == 1 {
+        Pt { x: 0, y: 2 }
+    } else if c == 2 {
+        Pt { x: f(), y: h() }
+    } else {
+        Pt { x: 3, y: 3 }
+    }
+}
+
+fn sum_to(n: Number) -> Number {
+    let mut s = 0;
+    for i in 0..n {
+        s += i;
+    }
+    s
+}
+
+fn draw() -> Number {
+    arr.push(random_integer(1, 9));
+    5
+}
+
+fn tail_draw() -> Number {
+    if c == 1 { draw() } else { 0 }
+}
+
+fn slow() -> Number {
+    wait(0.016);
+    hits += 1;
+    5
+}
+
+fn tail_slow() -> Number {
+    if c == 1 { slow() } else { 0 }
+}
+
+fn pbump(p: Player) -> Number {
+    p.pv += 1;
+    5
+}
+
+fn tail_pv(p: Player) -> Number {
+    if c == 1 { pbump(p) } else { 0 }
+}
+
+fn tail_pv_first(p: Player) -> Number {
+    if p.pv == 0 { pbump(p) } else { 0 }
+}
+
+fn tail_pv_never(p: Player) -> Number {
+    if c2 == 1 { pbump(p) } else { 0 }
+}
+
+#[subroutine]
+fn sub_bump() -> Number {
+    hits += 1;
+    5
+}
+
+/// A subroutine call in a branch: the expression forms refuse it (E0466),
+/// a tail `if` takes it.
+fn tail_sub_call() -> Number {
+    if c == 1 { sub_bump() } else { 0 }
+}
+
+#[subroutine]
+fn sub_tail() -> Number {
+    if c == 1 { f() } else { 0 }
+}
+
+#[subroutine]
+fn sub_match() -> Number {
+    match c {
+        1 => f(),
+        _ => 0,
+    }
+}
+
+rule "Setup" {
+    wait(0.016);
+    who = all_players()[0];
+    target = Some(who);
+    nobody = None;
+    ready = true;
+}
+
+rule "Cases" {
+    wait(0.032);
+
+    reset(0);
+    out = pure_if();
+    check(out == 0 && hits == 0, "pure if, else");
+    reset(1);
+    out = pure_if();
+    check(out == 5 && hits == 0, "pure if, then");
+
+    reset(0);
+    out = tail_if();
+    check(out == 0 && hits == 0, "tail if, untaken");
+    reset(1);
+    out = tail_if();
+    check(out == 5 && hits == 1, "tail if, taken");
+
+    reset(0);
+    out = tail_if_both();
+    check(out == 6 && hits == 0 && other == 1, "both effects, else");
+    reset(1);
+    out = tail_if_both();
+    check(out == 5 && hits == 1 && other == 0, "both effects, then");
+
+    reset(0);
+    out = tail_else_only();
+    check(out == 5 && hits == 1, "effect in else, taken");
+    reset(1);
+    out = tail_else_only();
+    check(out == 0 && hits == 0, "effect in else, untaken");
+
+    reset(0);
+    out = tail_chain();
+    check(out == 0 && hits == 0 && other == 0, "chain, none");
+    reset(1);
+    out = tail_chain();
+    check(out == 5 && hits == 1 && other == 0, "chain, first");
+    reset(2);
+    out = tail_chain();
+    check(out == 6 && hits == 0 && other == 1, "chain, second");
+
+    reset(1);
+    out = tail_chain_cond();
+    check(out == 0 && hits == 0, "chain condition not reached");
+    reset(0);
+    out = tail_chain_cond();
+    check(out == 1 && hits == 1, "chain condition reached");
+
+    reset(0);
+    out = tail_match();
+    check(out == 0 && hits == 0 && other == 0, "match, wildcard");
+    reset(1);
+    out = tail_match();
+    check(out == 5 && hits == 1 && other == 0, "match, first");
+    reset(2);
+    out = tail_match();
+    check(out == 6 && hits == 0 && other == 1, "match, second");
+    reset(0);
+    out = tail_match_one();
+    check(out == 0 && hits == 0, "match with one effect, untaken");
+    reset(1);
+    out = tail_match_one();
+    check(out == 5 && hits == 1, "match with one effect, taken");
+
+    flag = true;
+    reset(0);
+    out = nested();
+    check(out == 0 && hits == 0 && other == 0, "nested, inner untaken");
+    reset(1);
+    out = nested();
+    check(out == 5 && hits == 1 && other == 0, "nested, inner taken");
+    flag = false;
+    reset(1);
+    out = nested();
+    check(out == 6 && hits == 0 && other == 1, "nested, outer else");
+    reset(1);
+    out = nested_match();
+    check(out == 5 && hits == 1 && other == 0, "nested match, taken");
+    reset(0);
+    out = nested_match();
+    check(out == 6 && hits == 0 && other == 1, "nested match, else");
+
+    reset(0);
+    out = with_args(1, who);
+    check(out == 5 && hits == 1, "arguments, taken");
+    out = with_args(2, who);
+    check(out == 0 && hits == 1, "arguments, untaken");
+    reset(0);
+    out = closure_like(1);
+    check(out == 5 && hits == 1, "closure inside the condition, taken");
+    out = closure_like(3);
+    check(out == 0 && hits == 1, "closure inside the condition, untaken");
+
+    reset(0);
+    flag = tail_and();
+    check(!flag && hits == 0, "&& short circuits");
+    reset(1);
+    flag = tail_and();
+    check(flag && hits == 1, "&& runs the right side");
+    reset(1);
+    flag = tail_or();
+    check(flag && hits == 0, "|| short circuits");
+    reset(0);
+    flag = tail_or();
+    check(flag && hits == 1, "|| runs the right side");
+    reset(0);
+    flag = tail_if_bool();
+    check(!flag && hits == 0, "bool tail if, untaken");
+    reset(1);
+    flag = tail_if_bool();
+    check(flag && hits == 1, "bool tail if, taken");
+    flag = false;
+
+    reset(0);
+    out = tail_if_let(target);
+    check(out == 5 && hits == 1 && other == 0, "if let, Some");
+    out = tail_if_let(nobody);
+    check(out == 6 && hits == 1 && other == 1, "if let, None");
+
+    reset(0);
+    out = tail_match_opt(target);
+    check(out == 5 && hits == 1 && other == 0, "match option, Some");
+    out = tail_match_opt(nobody);
+    check(out == 6 && hits == 1 && other == 1, "match option, None");
+
+    reset(0);
+    out = tail_match_enum(ph);
+    check(out == 5 && hits == 1 && other == 0, "match enum, first");
+    out = tail_match_enum(Phase::Playing);
+    check(out == 7 && hits == 1 && other == 0, "match enum, pure arm");
+    out = tail_match_enum(ph2);
+    check(out == 6 && hits == 1 && other == 1, "match enum, last");
+
+    reset(0);
+    out = method_tail(0);
+    check(out == 0 && ctr.n == 0, "method call in a branch, untaken");
+    out = method_tail(1);
+    check(out == 3 && ctr.n == 1, "method call in a branch, taken");
+
+    reset(0);
+    let p = tail_struct();
+    check(p.x == 0 && p.y == 2 && hits == 0, "struct tail if, untaken");
+    reset(1);
+    let p = tail_struct();
+    check(p.x == 5 && p.y == 1 && hits == 1, "struct tail if, taken");
+    reset(0);
+    let p = tail_struct_chain();
+    check(p.x == 3 && p.y == 3 && hits == 0 && other == 0, "struct chain, last");
+    reset(1);
+    let p = tail_struct_chain();
+    check(p.x == 0 && p.y == 2 && hits == 0 && other == 0, "struct chain, first");
+    reset(2);
+    let p = tail_struct_chain();
+    check(p.x == 5 && p.y == 6 && hits == 1 && other == 1, "struct chain, second");
+    let q = if c == 2 { Pt { x: f(), y: 0 } } else { Pt { x: 1, y: 1 } };
+    check(q.x == 5 && hits == 2, "struct if value in a rule, taken");
+    reset(0);
+    let q = if c == 2 { Pt { x: f(), y: 0 } } else { Pt { x: 1, y: 1 } };
+    check(q.x == 1 && hits == 0, "struct if value in a rule, untaken");
+
+    reset(0);
+    out = sub_tail();
+    check(out == 0 && hits == 0, "subroutine tail if, untaken");
+    reset(1);
+    out = sub_tail();
+    check(out == 5 && hits == 1, "subroutine tail if, taken");
+    reset(0);
+    out = sub_match();
+    check(out == 0 && hits == 0, "subroutine tail match, untaken");
+    reset(1);
+    out = sub_match();
+    check(out == 5 && hits == 1, "subroutine tail match, taken");
+}
+
+rule "More" {
+    wait(0.04);
+    let mut k = Counter { n: 0 };
+
+    // The caller's own value, changed through `&mut self` in a branch.
+    reset(0);
+    let v = if c == 1 { k.take(3) } else { 0 };
+    check(v == 0 && k.n == 0, "caller local, if value, untaken");
+    reset(1);
+    let v = if c == 1 { k.take(3) } else { 0 };
+    check(v == 3 && k.n == 1, "caller local, if value, taken");
+    k.n = 0;
+    reset(0);
+    let v = k.tail();
+    check(v == 0 && k.n == 0, "caller local, tail if, untaken");
+    reset(1);
+    let v = k.tail();
+    check(v == 3 && k.n == 1, "caller local, tail if, taken");
+    k.n = 0;
+    reset(0);
+    let v = match c { 1 => k.take(3), _ => 0 };
+    check(v == 0 && k.n == 0, "caller local, match value, untaken");
+    reset(1);
+    let v = match c { 1 => k.take(3), _ => 0 };
+    check(v == 3 && k.n == 1, "caller local, match value, taken");
+    k.n = 0;
+    reset(0);
+    let v = k.pick();
+    check(v == 0 && k.n == 0, "caller local, tail match, untaken");
+    reset(1);
+    let v = k.pick();
+    check(v == 3 && k.n == 1, "caller local, tail match, taken");
+    k.n = 0;
+    reset(0);
+    let b = c == 1 && k.take(1) == 1;
+    check(!b && k.n == 0, "caller local, &&, untaken");
+    reset(1);
+    let b = c == 1 && k.take(1) == 1;
+    check(b && k.n == 1, "caller local, &&, taken");
+    k.n = 0;
+    reset(1);
+    let b = c == 0 || k.take(1) == 1;
+    check(b && k.n == 1, "caller local, ||, right side runs");
+    reset(0);
+    let b = c == 0 || k.take(1) == 1;
+    check(b && k.n == 1, "caller local, ||, right side skipped");
+    k.n = 0;
+    reset(0);
+    let b = k.both();
+    check(!b && k.n == 0, "caller local, tail &&, untaken");
+    reset(1);
+    let b = k.both();
+    check(b && k.n == 1, "caller local, tail &&, taken");
+    k.n = 0;
+    flag = true;
+    reset(0);
+    let v = k.nest();
+    check(v == 0 && k.n == 0, "caller local, nested call, untaken");
+    reset(1);
+    let v = k.nest();
+    check(v == 3 && k.n == 1, "caller local, nested call, taken");
+    flag = false;
+    reset(0);
+    k.n = 0;
+    let v = if let Some(_t) = target { k.take(3) } else { 0 };
+    check(v == 3 && k.n == 1, "caller local, if let value, taken");
+    k.n = 0;
+    let v = if let Some(_t) = nobody { k.take(3) } else { 0 };
+    check(v == 0 && k.n == 0, "caller local, if let value, untaken");
+
+    // An array push through `&mut self`.
+    let mut bag = Bag { items: [], last: 0 };
+    reset(0);
+    let v = bag.tail();
+    check(v == 0 && bag.items.len() == 0, "caller local array, untaken");
+    reset(1);
+    let v = bag.tail();
+    check(v == 5 && bag.items.len() == 1, "caller local array, taken");
+
+    // Random: drawn on the taken path only, once.
+    reset(0);
+    arr = [];
+    out = tail_draw();
+    check(out == 0 && arr.len() == 0, "random in a branch, untaken");
+    reset(1);
+    out = tail_draw();
+    check(out == 5 && arr.len() == 1 && arr[0] >= 1 && arr[0] <= 9, "random in a branch, drawn once");
+
+    // A wait in a branch.
+    reset(0);
+    out = tail_slow();
+    check(out == 0 && hits == 0, "wait in a branch, untaken");
+    reset(1);
+    out = tail_slow();
+    check(out == 5 && hits == 1, "wait in a branch, taken");
+
+    // Player variables.
+    let p = all_players()[0];
+    p.pv = 0;
+    reset(0);
+    out = tail_pv(p);
+    check(out == 0 && p.pv == 0, "player variable in a branch, untaken");
+    reset(1);
+    out = tail_pv(p);
+    check(out == 5 && p.pv == 1, "player variable in a branch, taken");
+    p.pv = 0;
+
+    // A subroutine call in a branch.
+    reset(0);
+    out = tail_sub_call();
+    check(out == 0 && hits == 0, "subroutine in a tail branch, untaken");
+    reset(1);
+    out = tail_sub_call();
+    check(out == 5 && hits == 1, "subroutine in a tail branch, taken");
+
+    // In a struct and in an array literal.
+    reset(0);
+    let q = Pt { x: tail_if(), y: 1 };
+    check(q.x == 0 && q.y == 1 && hits == 0, "tail if in a struct literal, untaken");
+    reset(1);
+    let q = Pt { x: tail_if(), y: 1 };
+    check(q.x == 5 && q.y == 1 && hits == 1, "tail if in a struct literal, taken");
+    reset(0);
+    let xs = [tail_if(), 2];
+    check(xs[0] == 0 && xs[1] == 2 && hits == 0, "tail if in an array literal, untaken");
+    reset(1);
+    let xs = [tail_if(), 2];
+    check(xs[0] == 5 && xs[1] == 2 && hits == 1, "tail if in an array literal, taken");
+
+    // Operand order: a left operand is read before the branch runs, a
+    // right operand after.
+    reset(1);
+    out = hits + tail_if();
+    check(out == 5 && hits == 1, "left operand read before the branch");
+    reset(1);
+    out = tail_if() + hits;
+    check(out == 6 && hits == 1, "right operand read after the branch");
+    reset(1);
+    let q = if c == 1 { Pt { x: hits, y: f() } } else { Pt { x: 0, y: 0 } };
+    check(q.x == 0 && q.y == 5 && hits == 1, "struct if, field read before the call");
+    reset(1);
+    let q = if c == 1 { Pt { x: f(), y: hits } } else { Pt { x: 0, y: 0 } };
+    check(q.x == 5 && q.y == 1 && hits == 1, "struct if, field read after the call");
+}
+
+rule "Caller" {
+    wait(0.07);
+    let mut k = Counter { n: 0 };
+
+    // An else-if chain.
+    for cv in 0..3 {
+        c = cv;
+        k.n = 0;
+        let v = if c == 1 { k.take(1) } else if c == 2 { k.take(2) } else { 0 };
+        check(v == cv && k.n == (if cv == 0 { 0 } else { 1 }), "caller local, else-if chain value");
+        k.n = 0;
+        let v = k.chain();
+        check(v == cv && k.n == (if cv == 0 { 0 } else { 1 }), "caller local, else-if chain tail");
+    }
+    // A condition that writes is reached only when the earlier ones fail.
+    c = 1;
+    k.n = 0;
+    let v = if c == 1 { 1 } else if k.flip() { 2 } else { 3 };
+    check(v == 1 && k.n == 0, "caller local, else-if condition not reached");
+    let v = k.chain_cond();
+    check(v == 1 && k.n == 0, "caller local, tail else-if condition not reached");
+    c = 0;
+    let v = if c == 1 { 1 } else if k.flip() { 2 } else { 3 };
+    check(v == 2 && k.n == 1, "caller local, else-if condition reached");
+    k.n = 0;
+    let v = k.chain_cond();
+    check(v == 2 && k.n == 1, "caller local, tail else-if condition reached");
+
+    // A write only in the else branch.
+    k.n = 0;
+    c = 1;
+    let v = if c == 1 { 0 } else { k.take(3) };
+    check(v == 0 && k.n == 0, "caller local, else only, untaken");
+    c = 0;
+    let v = if c == 1 { 0 } else { k.take(3) };
+    check(v == 3 && k.n == 1, "caller local, else only, taken");
+
+    // A struct value.
+    k.n = 0;
+    c = 0;
+    let q = if c == 1 { Pt { x: k.take(3), y: 1 } } else { Pt { x: 0, y: 2 } };
+    check(q.x == 0 && q.y == 2 && k.n == 0, "caller local, struct if, untaken");
+    c = 1;
+    let q = if c == 1 { Pt { x: k.take(3), y: 1 } } else { Pt { x: 0, y: 2 } };
+    check(q.x == 3 && q.y == 1 && k.n == 1, "caller local, struct if, taken");
+    k.n = 0;
+    c = 0;
+    let q = k.mk();
+    check(q.x == 0 && q.y == 2 && k.n == 0, "caller local, struct tail if, untaken");
+    c = 1;
+    let q = k.mk();
+    check(q.x == 3 && q.y == 1 && k.n == 1, "caller local, struct tail if, taken");
+
+    // A tail `||`.
+    k.n = 0;
+    c = 0;
+    let b = k.either();
+    check(b && k.n == 0, "caller local, tail ||, right side skipped");
+    c = 1;
+    let b = k.either();
+    check(b && k.n == 1, "caller local, tail ||, right side runs");
+
+    // Loops in the branch: the counter is the function's own, the write
+    // is the caller's.
+    k.n = 0;
+    c = 0;
+    let v = k.tail_tally();
+    check(v == 0 && k.n == 0, "caller local, loops in a branch, untaken");
+    c = 1;
+    let v = k.tail_tally();
+    check(v == 5 && k.n == 23, "caller local, loops in a branch, taken");
+    c = 1;
+    let v = if c == 1 { sum_to(4) } else { 0 };
+    check(v == 6, "own for counter in a branch");
+    c = 0;
+    let v = if c == 1 { sum_to(4) } else { 0 };
+    check(v == 0, "own for counter, untaken");
+
+    // Three levels.
+    for cv in 0..4 {
+        c = cv;
+        k.n = 0;
+        let v = if c >= 1 { if c >= 2 { if c >= 3 { k.take(3) } else { 0 } } else { 0 } } else { 0 };
+        check(v == (if cv == 3 { 3 } else { 0 }) && k.n == (if cv == 3 { 1 } else { 0 }), "caller local, three levels");
+    }
+
+    // A struct field array: remove and element assignment.
+    let mut bag = Bag { items: [4, 5], last: 0 };
+    c = 0;
+    let v = bag.tail_drop();
+    check(v == 0 && bag.items.len() == 2, "caller local array remove, untaken");
+    c = 1;
+    let v = bag.tail_drop();
+    check(v == 5 && bag.items.len() == 1 && bag.items[0] == 5, "caller local array remove, taken");
+    c = 0;
+    let v = bag.tail_last();
+    check(v == 0 && bag.last == 0, "caller local field assignment, untaken");
+    c = 1;
+    let v = bag.tail_last();
+    check(v == 5 && bag.last == 7, "caller local field assignment, taken");
+
+    // A local array of structs.
+    let mut cs = [Counter { n: 0 }, Counter { n: 0 }];
+    c = 0;
+    let v = if c == 1 { cs[1].take(3) } else { 0 };
+    check(v == 0 && cs[1].n == 0, "caller local struct array, untaken");
+    c = 1;
+    let v = if c == 1 { cs[1].take(3) } else { 0 };
+    check(v == 3 && cs[1].n == 1 && cs[0].n == 0, "caller local struct array, taken");
+    c = 0;
+}
+
+/// A tail `if` in a player rule; checked by "More" once it has run for
+/// every player, so the count of players does not matter.
+rule "Players" on each_player(team: All, player: All) {
+    wait(0.1);
+    let me = event_player();
+    pran += 1;
+    if tail_pv_never(me) != 0 || me.pv != 0 {
+        pbad += 1;
+    }
+    if tail_pv_first(me) != 5 || me.pv != 1 {
+        pbad += 1;
+    }
+    if tail_pv_first(me) != 0 || me.pv != 1 {
+        pbad += 1;
+    }
+}
+
+rule "Players checked" {
+    wait(0.3);
+    check(pran > 0 && pbad == 0, "tail if in a player rule");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

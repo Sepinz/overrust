@@ -195,11 +195,29 @@ spilled frames (the format is proposed before it is built).
    ([phase2-B3.md](../qualification/phase2-B3.md)): a
    `match` used as a value needs no `_` when its arms name every variant
    of a user enum, or `true` and `false`; E0489 lists the cases left
-   out; a function may end with a `match` as its value. Left: enums with
-   payloads, and a warning for a `match` statement that leaves cases out.
+   out; a function may end with a `match` as its value.
+
+   _Status (2026-12-08):_ second part
+   ([phase2-B3-part2.md](../qualification/phase2-B3-part2.md)): enums with
+   payloads, stored as a tag and shared slots, built with
+   `State::Cooldown(5)`, taken apart by `match` and `if let`, compared
+   with a variant that carries nothing; and W0111, a warning for a
+   `match` statement that leaves cases out. Qualification numbers wait
+   for Session 1. Left: a `match` or `if let` that produces an enum
+   value (as for structs), and `let` patterns.
 4. **Closure parameters on `fn`**, inline only: a function can take
    `|p| ...` and the call substitutes it, so std and users can write
    `count_where`, `max_by` and friends. Runtime closures stay refused.
+
+   _Status (2026-12-08):_ done on `p2/closure-params`, qualification
+   pending ([phase2-B4.md](../qualification/phase2-B4.md)):
+   `pred: fn(Number) -> Bool` parameters, closure literals or
+   forwarded closure parameters as arguments, `pred(x)` and
+   `arr.filter(pred)` inside, `std::array` (`count_where`, `any_where`,
+   `all_where`, `sum_by`), errors E0530 to E0534. Captured locals are
+   read only. Left: a named `fn` passed as a closure, closures with
+   statements, closures over struct values that return a struct, and
+   generic closure types (package F).
 5. **Compile-time expansion**: `#[each(team: Team1 | Team2)]` on rules
    and items, so paired rules and counters are written once.
 
@@ -246,10 +264,14 @@ spilled frames (the format is proposed before it is built).
    player); one nothing tells apart is refused when writing (E0520: the
    Balanced Overwatch modes, and seven pairs in de-DE, ja-JP, pl-PL,
    th-TH and tr-TR). The tables are built in, and `decompile` reads
-   every language by default. Left: three modifications with no
+   every language by default. Left: the settings block.
+
+   _Modifications (2026-12-08):_ the three modifications with no
    operator (`Modify Player Variable(.., Append To Array, ..)` and the
-   two at-index forms), whose names no copy has shown, and the settings
-   block.
+   two at-index forms) are in every table, from a sitting that also
+   copied every settings page in all 15 languages
+   ([qualification](../qualification/phase2-C-modify.md)). Those copies
+   are the evidence for the settings names, not yet aligned.
 
    _Preset variant (2026-12-07):_ a client in another text language
    takes a mode only as a saved preset, and a mode with a script error
@@ -357,10 +379,29 @@ and checks of the language detection.
 1. **Language server**: an incremental project cache (parse and analysis
    per file, recompiled on change with a debounce, cancellation), and an
    unwinding build so a panic fails one request instead of the server.
+
+   _Status (2026-12-08):_ done, on `p2/lsp-cache`
+   ([qualification](../qualification/phase2-E1-E2.md)). The cache is per
+   program, not per file: a result is kept with the hash of every file it
+   read and is dropped when one differs, so a change recompiles its own
+   program only (the parse of the unchanged files is not reused). The
+   release profile unwinds; every request and compile runs under
+   `catch_unwind`. A compile in progress is not interrupted: cancellation
+   is of work not yet begun.
 2. **Features**: semantic tokens, workspace symbols, type and
    parameter-name inlay hints, folding, call hierarchy, a "Run test" lens
    and VS Code Test Explorer, and structured fixes on diagnostics
    (`fixes` on `Diagnostic`, used by quick fixes and `--fix`).
+
+   _Status (2026-12-08):_ done except Test Explorer
+   ([qualification](../qualification/phase2-E1-E2.md)): semantic tokens,
+   workspace symbols, type and parameter-name hints, folding, call
+   hierarchy, a Run test lens (VS Code runs `overrust test --filter`; the
+   Test Explorer needs a test controller and is left out), and fixes for
+   E0100 (a missing `;`, `=` in a condition) and, as guesses, E0301,
+   E0320, E0410, E0420 and E0443. The server shows no Workshop text, and a
+   project has no language setting of its own (`--workshop-language` is a
+   `compile` option), so the C2 remainder does not apply.
 3. **Diagnostics**: `overrust --explain CODE`; analysis findings name the
    rules an inlined function belongs to; expression functions take a
    temporary for an expensive argument instead of duplicating it.

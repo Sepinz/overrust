@@ -209,4 +209,46 @@ mod tests {
     fn settings_are_kept_verbatim() {
         same("settings {\n\tmain\n\t{\n\t\tDescription: \"x\"\n\t}\n}\n");
     }
+
+    #[test]
+    fn enum_variants_with_fields_are_kept() {
+        same(
+            "enum State {\n    Idle,\n    Chasing { target: Player },\n    Cooldown(Number),\n    Pair(Number, Bool) = 5,\n}\n",
+        );
+    }
+
+    #[test]
+    fn variant_values_and_patterns_are_kept() {
+        same(concat!(
+            "rule \"x\" {\n",
+            "    s = State::Chasing { target: p };\n",
+            "    s = State::Cooldown(3);\n",
+            "    match s {\n",
+            "        State::Idle => a = 1,\n",
+            "        State::Chasing { target, .. } => a = 2,\n",
+            "        State::Cooldown(_) => a = 3,\n",
+            "    }\n",
+            "    if let State::Cooldown(t) = s {\n",
+            "        a = t;\n",
+            "    } else if let State::Chasing { target: who } = s {\n",
+            "        a = 4;\n",
+            "    }\n",
+            "    b = if let State::Cooldown(t) = s { t } else { 0 };\n",
+            "}\n",
+        ));
+    }
+
+    #[test]
+    fn variant_fields_are_parsed() {
+        use crate::ast::{ItemKind, VariantFields};
+        let src = "enum S { A, B(Number, Player), C { x: Number } }";
+        let parsed = parse(src).expect("parses");
+        let ItemKind::Enum { variants, .. } = &parsed.ast.items[0].kind else {
+            panic!("an enum")
+        };
+        assert!(matches!(variants[0].fields, VariantFields::Unit));
+        assert!(matches!(&variants[1].fields, VariantFields::Tuple(t) if t.len() == 2));
+        assert!(matches!(&variants[2].fields, VariantFields::Named(f) if f.len() == 1));
+        assert!(!variants[0].has_fields() && variants[2].has_fields());
+    }
 }

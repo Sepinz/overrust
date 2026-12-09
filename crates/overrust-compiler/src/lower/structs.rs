@@ -54,6 +54,19 @@ pub struct StructDef {
     /// `#[packed]`: a variable of this type keeps its leaves in one array
     /// variable (Phase II A5).
     pub packed: bool,
+    /// An enum with payloads (Phase II B3): leaf 0 is its tag, the others
+    /// are slots its variants' fields share. See `payload.rs`.
+    pub is_enum: bool,
+    /// Index of the enum in `Lowerer::enums`, once registered.
+    pub enum_idx: Option<u16>,
+    /// The variants of an enum, once laid out.
+    pub variants: Vec<super::payload::VariantDef>,
+}
+
+impl StructDef {
+    pub(super) fn set_laid_out(&mut self) {
+        self.layout = Layout::Done;
+    }
 }
 
 /// A `global` or `player` variable of a struct type.
@@ -122,6 +135,27 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn collect_struct_names(&mut self) {
         let ast = self.ast;
         for (i, item) in ast.items.iter().enumerate() {
+            if let ItemKind::Enum { name, variants } = &item.kind
+                && variants.iter().any(|v| v.has_fields())
+            {
+                self.structs.push(StructDef {
+                    name: name.sym,
+                    span: name.span,
+                    item: i,
+                    fields: Vec::new(),
+                    leaves: Vec::new(),
+                    methods: Vec::new(),
+                    layout: Layout::Pending,
+                    packed: false,
+                    is_enum: true,
+                    enum_idx: None,
+                    variants: Vec::new(),
+                });
+                // Declared as the struct type it is stored as: its name is
+                // a type like a struct's (`ItemRef::Struct`).
+                self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
+                continue;
+            }
             let ItemKind::Struct { name, fields } = &item.kind else {
                 continue;
             };
@@ -146,6 +180,9 @@ impl<'a> Lowerer<'a> {
                 methods: Vec::new(),
                 layout: Layout::Pending,
                 packed: item.attr(self.sym.packed).is_some(),
+                is_enum: false,
+                enum_idx: None,
+                variants: Vec::new(),
             });
             self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
         }
@@ -158,6 +195,7 @@ impl<'a> Lowerer<'a> {
             TypeKind::Array(inner) => self.names_struct(inner),
             // An option of a struct is refused (E0490).
             TypeKind::Option(_) => false,
+            TypeKind::Fn { .. } => false,
         }
     }
 
@@ -167,9 +205,16 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    fn layout(&mut self, si: usize) {
+    pub(super) fn layout(&mut self, si: usize) {
         match self.structs[si].layout {
             Layout::Done => return,
+            Layout::InProgress if self.structs[si].is_enum => {
+                let n = self.name(self.structs[si].name).to_string();
+                self.err("E0497", format!("enum `{n}` contains itself"), self.structs[si].span)
+                    .with_note("an enum with payloads is stored as a tag and the fields of its variants, so no variant can hold a value of the enum itself")
+                    .with_help("store an index into an array instead");
+                return;
+            }
             Layout::InProgress => {
                 let n = self.name(self.structs[si].name).to_string();
                 self.err(
@@ -186,6 +231,10 @@ impl<'a> Lowerer<'a> {
             Layout::Pending => {}
         }
         self.structs[si].layout = Layout::InProgress;
+        if self.structs[si].is_enum {
+            self.layout_enum(si);
+            return;
+        }
         let ast: &'a Ast = self.ast;
         let ItemKind::Struct { fields, .. } = &ast.items[self.structs[si].item].kind else {
             unreachable!("struct items")
@@ -301,6 +350,7 @@ impl<'a> Lowerer<'a> {
                         self.err("E0115", "`self` must be the first parameter", p.name.span);
                     }
                 }
+                self.check_closure_decl(f, sub.is_some());
                 self.fns.push(FnInfo {
                     item: i,
                     inner: Some(j),
@@ -500,6 +550,7 @@ impl<'a> Lowerer<'a> {
                 let o = crate::types::Opt::of(self.quiet_type(inner, self_ty)?)?;
                 Some(Type::of(Base::Option(o)))
             }
+            TypeKind::Fn { .. } => None,
             TypeKind::Named(id) => {
                 let n = self.name(id.sym);
                 if let Some(t) = builtin_type(n) {
@@ -529,7 +580,13 @@ impl<'a> Lowerer<'a> {
 
     pub(crate) fn peek_type(&self, e: AstExpr) -> Option<Type> {
         match &self.ast.expr(e).kind {
+            ExprKind::Struct {
+                owner: Some(owner), ..
+            } => self
+                .enum_named(*owner)
+                .map(|si| Type::of(Base::Struct(si as u16))),
             ExprKind::Struct { name, .. } => self.struct_named(*name),
+            ExprKind::Path(segs) => self.enum_of_path(segs),
             ExprKind::Paren(x) => self.peek_type(*x),
             ExprKind::Cast { ty, .. } => self.quiet_type(ty, self.cur_impl),
             ExprKind::Name(id) => match self.lookup(id.sym) {
@@ -562,7 +619,10 @@ impl<'a> Lowerer<'a> {
                     Some(ItemRef::Fn(fi)) => self.fn_ret_type(*fi as usize),
                     _ => None,
                 },
-                ExprKind::Path(segs) => self.fn_ret_type(self.path_fn(segs)?),
+                ExprKind::Path(segs) => match self.enum_of_path(segs) {
+                    Some(t) => Some(t),
+                    None => self.fn_ret_type(self.path_fn(segs)?),
+                },
                 _ => None,
             },
             ExprKind::MethodCall { recv, method, .. } => {
@@ -795,9 +855,15 @@ impl<'a> Lowerer<'a> {
                 self.check_assign(t, at, span);
                 Some((t, l))
             }
-            ExprKind::Struct { name, fields, base } => {
-                self.struct_literal(*name, fields, *base, span)
-            }
+            ExprKind::Struct {
+                owner: Some(owner),
+                name,
+                fields,
+                ..
+            } => self.variant_literal(*owner, *name, fields, span),
+            ExprKind::Struct {
+                name, fields, base, ..
+            } => self.struct_literal(*name, fields, *base, span),
             ExprKind::Name(id) => self.agg_name(*id, expected, e),
             ExprKind::Field { base, field } => {
                 if let Some(ItemRef::StructVar(k)) = self.item(field).copied()
@@ -842,6 +908,9 @@ impl<'a> Lowerer<'a> {
                 }
                 Some((bt.elem(), out))
             }
+            ExprKind::Path(_) | ExprKind::Call { .. } if self.is_variant_ctor(e) => {
+                self.variant_value(e).map(|(t, l, _)| (t, l))
+            }
             ExprKind::Call { callee, args } => {
                 let v = self.call_val(*callee, args, span)?;
                 self.expect_agg(v, expected, span)
@@ -850,7 +919,7 @@ impl<'a> Lowerer<'a> {
                 let v = self.method_call_val(*recv, *method, args, span, false)?;
                 self.expect_agg(v, expected, span)
             }
-            ExprKind::If { bind: Some(_), .. } => {
+            ExprKind::If { bind: Some(_), .. } | ExprKind::If { pat: Some(_), .. } => {
                 self.err(
                     "E0335",
                     "an `if let` cannot produce a struct value yet",
@@ -864,6 +933,7 @@ impl<'a> Lowerer<'a> {
                 then,
                 els,
                 bind: None,
+                pat: None,
             } => {
                 if self.calls_sub(*then) || self.calls_sub(*els) {
                     self.conditional_sub_call(span);
@@ -878,18 +948,17 @@ impl<'a> Lowerer<'a> {
                 let want = expected
                     .or_else(|| self.peek_struct(*then))
                     .or_else(|| self.peek_struct(*els));
+                // Each branch's statements run only when it is taken.
+                let m = self.mark();
                 let (tt, tl) = self.agg(*then, want)?;
+                let then_stmts = self.take_since(&m);
                 let (ft, fl) = self.agg(*els, Some(tt))?;
+                let else_stmts = self.take_since(&m);
                 if !tt.accepts(ft) {
                     self.check_assign(tt, ft, self.span_of(*els));
                     return None;
                 }
-                let mut out = Vec::with_capacity(tl.len());
-                for (a, b) in tl.iter().zip(&fl) {
-                    let t = self.leaf_ty(a);
-                    let (x, y) = (self.leaf_read(a), self.leaf_read(b));
-                    out.push(Leaf::V(self.b.value(self.sp.if_then_else, &[c, x, y]), t));
-                }
+                let out = self.branch_leaves(m, c, (then_stmts, tl), (else_stmts, fl));
                 Some((tt, out))
             }
             ExprKind::Array(elems) => self.struct_array_literal(elems, expected, span),
@@ -1038,9 +1107,11 @@ impl<'a> Lowerer<'a> {
         field: Ident,
     ) -> Option<(Type, Vec<T>)> {
         let fname = self.name(field.sym).to_string();
+        let is_enum = self.struct_of(bt).is_some_and(|s| s.is_enum);
         let found = (bt.depth == 0)
             .then(|| self.struct_of(bt))
             .flatten()
+            .filter(|s| !s.is_enum)
             .and_then(|s| s.fields.iter().find(|f| f.name == field.sym))
             .map(|f| (f.ty, f.first, f.count));
         let Some((ty, first, count)) = found else {
@@ -1050,6 +1121,7 @@ impl<'a> Lowerer<'a> {
             let s = self.ty_str(bt);
             let cands: Vec<String> = self
                 .struct_of(bt)
+                .filter(|s| !s.is_enum)
                 .map(|s| {
                     s.fields
                         .iter()
@@ -1064,7 +1136,12 @@ impl<'a> Lowerer<'a> {
                 field.span,
             );
             if let Some(sug) = sug {
-                d.help.push(format!("did you mean `{sug}`?"));
+                d.did_you_mean(&sug);
+            }
+            if is_enum {
+                d.help.push(
+                    "the fields of an enum's variants are read with `match` or `if let`".into(),
+                );
             }
             return None;
         };
@@ -1503,9 +1580,24 @@ impl<'a> Lowerer<'a> {
         // As in Rust, the value first, then the place; the value's leaves
         // are kept from what lowering the place did.
         let expected = self.peek_struct(target);
-        let Some((vt, leaves)) = self.agg(value, expected) else {
-            self.place_leaves(target);
-            return;
+        // A variant written as a value leaves the slots it does not use
+        // alone (`filler`).
+        let (vt, leaves, filler) = if self.is_variant_ctor(value) {
+            match self.variant_value(value) {
+                Some(r) => r,
+                None => {
+                    self.place_leaves(target);
+                    return;
+                }
+            }
+        } else {
+            match self.agg(value, expected) {
+                Some((t, l)) => (t, l, Vec::new()),
+                None => {
+                    self.place_leaves(target);
+                    return;
+                }
+            }
         };
         let mut m = self.mark();
         let Some((pt, places)) = self.place_leaves(target) else {
@@ -1530,6 +1622,17 @@ impl<'a> Lowerer<'a> {
             };
             let t = Type::ANY.array();
             self.assign_place(AssignOp::Set, &to, value, t, span, span);
+            return;
+        }
+        if filler.len() == places.len() && filler.iter().any(|&f| f) {
+            let (places, leaves): (Vec<Place>, Vec<Leaf>) = places
+                .iter()
+                .zip(&leaves)
+                .zip(&filler)
+                .filter(|(_, f)| !**f)
+                .map(|((p, l), _)| (*p, *l))
+                .unzip();
+            self.store_leaves(&places, &leaves, span);
             return;
         }
         self.store_leaves(&places, &leaves, span);
@@ -1747,6 +1850,9 @@ impl<'a> Lowerer<'a> {
         r: AstExpr,
         span: Span,
     ) -> (ExprId, Type) {
+        if let Some(done) = self.enum_eq(ne, l, r, span) {
+            return done;
+        }
         let Some((at, al)) = self.agg(l, None) else {
             self.val(r, None);
             return (self.b.null(), Type::ERROR);
@@ -1768,6 +1874,10 @@ impl<'a> Lowerer<'a> {
         if at != bt {
             let (sa, sb) = (self.ty_str(at), self.ty_str(bt));
             self.err("E0416", format!("cannot compare `{sa}` with `{sb}`"), span);
+            return (self.b.null(), Type::ERROR);
+        }
+        if self.holds_enum(at) {
+            self.refuse_enum_compare(at, "cannot compare values of", span);
             return (self.b.null(), Type::ERROR);
         }
         if at.depth > 0 {
@@ -1813,6 +1923,9 @@ impl<'a> Lowerer<'a> {
                         format!("`.{m}()` takes exactly one argument"),
                         span,
                     );
+                    return None;
+                }
+                if self.captured_write(recv, args, span) {
                     return None;
                 }
                 let (_, places) = self.place_leaves(recv)?;

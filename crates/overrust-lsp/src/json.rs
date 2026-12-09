@@ -168,6 +168,11 @@ pub fn obj<const N: usize>(kv: [(&str, Json); N]) -> Json {
     Json::Obj(kv.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
 
+/// An object from a list of key-value pairs.
+pub fn obj_of(kv: Vec<(&str, Json)>) -> Json {
+    Json::Obj(kv.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
 fn write_str(out: &mut String, s: &str) {
     out.push('"');
     for c in s.chars() {

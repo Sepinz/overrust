@@ -325,6 +325,10 @@ impl Lowerer<'_> {
         if !self.check_assign(c.at.elem(), xt, self.span_of(x)) {
             return None;
         }
+        if self.holds_enum(c.at.elem()) {
+            self.refuse_enum_compare(c.at.elem(), "cannot search an array of", self.span_of(x));
+            return None;
+        }
         let mut acc: Option<ExprId> = None;
         for (&(col, t), l) in c.cols.iter().zip(&xl) {
             let v = self.leaf_read(l);
@@ -349,6 +353,13 @@ impl Lowerer<'_> {
         c: &Columns,
         expected: Option<Type>,
     ) -> (ExprId, Type) {
+        // A closure parameter of the enclosing function, passed on.
+        if let Some(info) = self.closure_for_array(arg, c.at) {
+            let span = self.span_of(arg);
+            return self.lower_closure_for_array(&info, span, |l, params, body| {
+                l.struct_closure_with(params, body, c, expected)
+            });
+        }
         let ExprKind::Lambda { params, body } = &self.ast.expr(arg).kind else {
             self.err(
                 "E0335",
@@ -364,6 +375,17 @@ impl Lowerer<'_> {
                 self.span_of(arg),
             );
         }
+        self.struct_closure_with(params, *body, c, expected)
+    }
+
+    /// [`Self::struct_closure`] with the closure's parameters and body.
+    fn struct_closure_with(
+        &mut self,
+        params: &[overrust_syntax::ast::Ident],
+        body: AstExpr,
+        c: &Columns,
+        expected: Option<Type>,
+    ) -> (ExprId, Type) {
         self.lambda_depth += 1;
         self.push_scope();
         let depth = self.lambda_depth;
@@ -394,9 +416,9 @@ impl Lowerer<'_> {
             );
         }
         let saved = std::mem::replace(&mut self.in_condition, true);
-        let (v, t) = self.expr(*body, expected);
+        let (v, t) = self.expr(body, expected);
         if let Some(want) = expected {
-            self.check_assign(want, t, self.span_of(*body));
+            self.check_assign(want, t, self.span_of(body));
         }
         self.in_condition = saved;
         self.drop_scope();
