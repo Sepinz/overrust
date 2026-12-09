@@ -1,4 +1,4 @@
-# th-TH settings, aligned from en-US-preset.txt th-TH.txt en-US-1.txt th-TH-1.txt en-US-2.txt th-TH-2.txt en-US-3.txt th-TH-3.txt en-US-4.txt th-TH-4.txt en-US-5.txt th-TH-5.txt
+# th-TH settings, aligned from en-US-preset.txt th-TH.txt en-US-1.txt th-TH-1.txt en-US-2.txt th-TH-2.txt en-US-3.txt th-TH-3.txt en-US-4.txt th-TH-4.txt en-US-5.txt th-TH-5.txt en-US-g1.txt th-TH-g1.txt en-US-g2.txt th-TH-g2.txt en-US-g3.txt th-TH-g3.txt en-US-g4.txt th-TH-g4.txt en-US-m1.txt th-TH-m1.txt en-US-m2.txt th-TH-m2.txt en-US-m3.txt th-TH-m3.txt en-US-m4.txt th-TH-m4.txt en-US-m5.txt th-TH-m5.txt
 word	-	disabled	ปิดใช้งาน
 word	-	decimal_point	yes
 word	-	percent	n%
@@ -66,14 +66,25 @@ head	modes/Assault	ยึดเป้าหมาย
 head	modes/Bounty Hunter	นักล่าค่าหัว
 head	modes/Capture the Flag	ชิงธง
 head	modes/Clash	ปะทะ
+head	modes/Clash 6v6	ปะทะ 6v6
 head	modes/Control	ควบคุมพื้นที่
+head	modes/Control 6v6	ควบคุมพื้นที่ 6v6
+head	modes/Deathmatch	เดธแมตช์
 head	modes/Elimination	อิลิมิเนชัน
 head	modes/Escort	คุ้มกัน
+head	modes/Escort 6v6	คุ้มกัน 6v6
 head	modes/Flashpoint	แย่งชิงพื้นที่
+head	modes/Flashpoint 6v6	แย่งชิงพื้นที่ 6v6
+head	modes/General	ทั่วไป
+head	modes/Hybrid	ผสม
+head	modes/Hybrid 6v6	ผสม 6v6
+head	modes/Mischief & Magic	เวทมนตร์สุดป่วน
 head	modes/Practice Range	สนามฝึกซ้อม
 head	modes/Push	ดันของ
+head	modes/Push 6v6	ดันของ 6v6
 head	modes/Skirmish	โหมดปะทะเล็กน้อย
 head	modes/Skirmish/enabled maps	แผนที่ที่เปิดใช้งานแล้ว
+head	modes/Stadium Practice Range	สเตเดียม สนามฝึกซ้อม
 head	modes/Team Deathmatch	เดธแมตช์ประเภททีม
 key	heroes/General	Ability Cooldown Time	เวลาคูลดาวน์ของความสามารถ
 key	heroes/General	Ammunition Clip Size Scalar	ปรับปริมาณกระสุนในคลิป
@@ -517,6 +528,20 @@ key	modes/Flashpoint	Control Point C	จุดควบคุม C
 key	modes/Flashpoint	Control Point D	จุดควบคุม D
 key	modes/Flashpoint	First Active Control Point	จุดควบคุมที่มีการทำงานจุดแรก
 key	modes/Flashpoint	Score To Win	คะแนนที่จะชนะ
+key	modes/General	Allow Hero Switching	สามารถเปลี่ยนฮีโร่ได้
+key	modes/General	Enemy Health Bars	แถบพลังชีวิตของศัตรู
+key	modes/General	Game Mode Start	เริ่มโหมดเกม
+key	modes/General	Hero Limit	จำกัดฮีโร่
+key	modes/General	Kill Cam	มุมมองผู้สังหาร
+key	modes/General	Kill Feed	ฟีดการฆ่า
+key	modes/General	Limit Roles	จำกัดตำแหน่ง
+key	modes/General	Random Hero Role Limit Per Team	จำกัดตำแหน่งฮีโร่แบบสุ่มต่อทีม
+key	modes/General	Respawn As Random Hero	สุ่มเลือกฮีโร่เมื่อเกิดใหม่
+key	modes/General	Respawn Time Scalar	ปรับเวลาเกิดใหม่
+key	modes/General	Skins	สกิน
+key	modes/General	Spawn Health Packs	การเกิดแพ็คพลังชีวิต
+key	modes/General	Tank Role Passive Health Bonus	โบนัสพลังชีวิตติดตัวของตำแหน่งแทงค์
+key	modes/General	Team Overlay	โอเวอร์เลย์ทีม
 key	modes/Practice Range	Spawn Training Bots	เรียกบอทฝึกฝน
 key	modes/Practice Range	Training Bot Respawn Time Scalar	ปรับเวลาเกิดใหม่ของบอทฝึกฝน
 key	modes/Practice Range	Training Partner	คู่หูฝึกฝน
@@ -826,6 +851,18 @@ value	modes/Flashpoint|Control Point B	Disabled	ปิดใช้งาน
 value	modes/Flashpoint|Control Point C	Disabled	ปิดใช้งาน
 value	modes/Flashpoint|Control Point D	Disabled	ปิดใช้งาน
 value	modes/Flashpoint|First Active Control Point	Random	สุ่ม
+value	modes/General|Allow Hero Switching	Disabled	ปิดใช้งาน
+value	modes/General|Enemy Health Bars	Disabled	ปิดใช้งาน
+value	modes/General|Game Mode Start	Immediately	ทันที
+value	modes/General|Hero Limit	2 Per Game	2 ต่อเกม
+value	modes/General|Kill Cam	Disabled	ปิดใช้งาน
+value	modes/General|Kill Feed	Disabled	ปิดใช้งาน
+value	modes/General|Limit Roles	2 Of Each Role Per Team	ตำแหน่งละ 2 คนต่อทีม
+value	modes/General|Respawn As Random Hero	Enabled	เปิดใช้งานแล้ว
+value	modes/General|Skins	Disabled	ปิดใช้งาน
+value	modes/General|Spawn Health Packs	Disabled	ปิดใช้งาน
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	เปิดใช้งานตลอดเวลา
+value	modes/General|Team Overlay	Enabled	เปิดใช้งานแล้ว
 value	modes/Practice Range|Spawn Training Bots	Disabled	ปิดใช้งาน
 value	modes/Practice Range|Training Partner	Disabled	ปิดใช้งาน
 value	modes/Skirmish|Allow Hero Switching	Disabled	ปิดใช้งาน

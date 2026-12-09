@@ -76,7 +76,10 @@ pub fn parse(src: &str) -> Option<Block> {
             continue;
         }
         if l == "}" {
-            let b = stack.pop()?;
+            let mut b = stack.pop()?;
+            if stack.len() == 2 {
+                bare_blocks(&mut b);
+            }
             let parent = stack.last_mut()?;
             parent.blocks.push(b);
             if stack.len() == 1 {
@@ -90,6 +93,24 @@ pub fn parse(src: &str) -> Option<Block> {
         i += 1;
     }
     None
+}
+
+/// A top-level section (`modes`) writes a mode with no settings as a bare
+/// line, `Skirmish` with no braces: no list sits directly in a section, so
+/// a bare name there is read as the empty block it stands for.
+fn bare_blocks(section: &mut Block) {
+    let (names, rest): (Vec<Entry>, Vec<Entry>) = std::mem::take(&mut section.entries)
+        .into_iter()
+        .partition(|e| matches!(e, Entry::Name(n) if !n.starts_with('"')));
+    section.entries = rest;
+    for e in names {
+        if let Entry::Name(header) = e {
+            section.blocks.push(Block {
+                header,
+                ..Block::default()
+            });
+        }
+    }
 }
 
 fn entry(l: &str) -> Entry {
@@ -263,8 +284,13 @@ struct Aligner<'a> {
     out: &'a mut Settings,
     /// English path to, for each copy, the pair of blocks.
     blocks: BTreeMap<String, Vec<Option<(&'a Block, &'a Block)>>>,
+    /// English path to, for each copy, the blocks under it left unpaired:
+    /// (copy, English, the language's).
+    left: BTreeMap<String, Vec<Left<'a>>>,
     copies: usize,
 }
+
+type Left<'a> = (usize, Vec<&'a Block>, Vec<&'a Block>);
 
 impl<'a> Aligner<'a> {
     /// Matches the blocks under `en` and `lo` (copy `i`), recursively.
@@ -295,13 +321,16 @@ impl<'a> Aligner<'a> {
         }
         if pending.len() == 1 && free.len() == 1 {
             pairs.push((pending[0], free[0]));
-        } else {
-            for e in pending {
-                self.out
-                    .problems
-                    .push(format!("{path}: no block for `{}`", e.header));
-            }
+        } else if !pending.is_empty() {
+            self.left
+                .entry(path.to_string())
+                .or_default()
+                .push((i, pending, free));
         }
+        self.descend(i, path, pairs);
+    }
+
+    fn descend(&mut self, i: usize, path: &str, pairs: Vec<(&'a Block, &'a Block)>) {
         for (e, l) in pairs {
             let (core, disabled) = core_en(&e.header, path);
             let lcore = self.lo_core(&l.header, disabled);
@@ -312,6 +341,108 @@ impl<'a> Aligner<'a> {
             };
             self.note_header(&p, lcore);
             self.walk(i, &p, e, l);
+        }
+    }
+
+    /// Pairs the blocks no copy could pair on its own (a mode the element
+    /// tables do not name) by the copies they are in: an English block and
+    /// a translated one are paired when, wherever either is present, both
+    /// are, both left unpaired, and no other block of either side is in
+    /// exactly those copies. As with entries, each pair is direct.
+    fn by_presence(&mut self) {
+        let left = std::mem::take(&mut self.left);
+        for (path, mut rows) in left {
+            // First by a name another copy already showed the block has.
+            for (i, pending, free) in &mut rows {
+                let mut found = Vec::new();
+                pending.retain(|e| {
+                    let (core, disabled) = core_en(&e.header, &path);
+                    let p = format!("{path}/{core}");
+                    let hit = (!disabled)
+                        .then(|| self.out.headers.get(&p))
+                        .flatten()
+                        .and_then(|h| {
+                            let f: Vec<_> = free.iter().filter(|b| &b.header == h).collect();
+                            (f.len() == 1).then(|| *f[0])
+                        });
+                    match hit {
+                        Some(l) => {
+                            found.push((*e, l));
+                            false
+                        }
+                        None => true,
+                    }
+                });
+                free.retain(|f| !found.iter().any(|(_, l)| std::ptr::eq(*l, *f)));
+                self.descend(*i, &path, found);
+            }
+            // Header to the copies it is present in, and those it was left in.
+            type Seen = BTreeMap<String, (BTreeSet<usize>, BTreeSet<usize>)>;
+            let (mut en, mut lo): (Seen, Seen) = Default::default();
+            for (i, slot) in self.blocks.get(&path).into_iter().flatten().enumerate() {
+                if let Some((e, l)) = slot {
+                    for b in &e.blocks {
+                        en.entry(b.header.clone()).or_default().0.insert(i);
+                    }
+                    for b in &l.blocks {
+                        lo.entry(b.header.clone()).or_default().0.insert(i);
+                    }
+                }
+            }
+            for (i, pending, free) in &rows {
+                for b in pending {
+                    en.entry(b.header.clone()).or_default().1.insert(*i);
+                }
+                for b in free {
+                    lo.entry(b.header.clone()).or_default().1.insert(*i);
+                }
+            }
+            // Only blocks left in every copy they are in, written once a copy.
+            let once =
+                |side: &[&Block], h: &str| side.iter().filter(|b| b.header == h).count() == 1;
+            let usable = |seen: &Seen| -> Vec<(String, BTreeSet<usize>)> {
+                seen.iter()
+                    .filter(|(_, (at, left))| !left.is_empty() && at == left)
+                    .map(|(h, (at, _))| (h.clone(), at.clone()))
+                    .collect()
+            };
+            let (en_u, lo_u) = (usable(&en), usable(&lo));
+            let mut paired = BTreeSet::new();
+            for (h, at) in &en_u {
+                if core_en(h, &path).1 {
+                    continue;
+                }
+                let l: Vec<_> = lo_u.iter().filter(|(_, a)| a == at).collect();
+                let e_same = en_u.iter().filter(|(_, a)| a == at).count();
+                if l.len() != 1 || e_same != 1 {
+                    continue;
+                }
+                let lh = &l[0].0;
+                let ok = rows.iter().all(|(_, p, f)| {
+                    (!p.iter().any(|b| &b.header == h) || once(p, h))
+                        && (!f.iter().any(|b| &b.header == lh) || once(f, lh))
+                });
+                if !ok {
+                    continue;
+                }
+                paired.insert(h.clone());
+                for (i, p, f) in &rows {
+                    let e = p.iter().find(|b| &b.header == h);
+                    let l = f.iter().find(|b| &b.header == lh);
+                    if let (Some(e), Some(l)) = (e, l) {
+                        self.descend(*i, &path, vec![(*e, *l)]);
+                    }
+                }
+            }
+            for (_, pending, _) in &rows {
+                for e in pending {
+                    if !paired.contains(&e.header) {
+                        self.out
+                            .problems
+                            .push(format!("{path}: no block for `{}`", e.header));
+                    }
+                }
+            }
         }
     }
 
@@ -649,10 +780,15 @@ pub fn align(lang: &Lang, copies: &[(&str, &str)]) -> Settings {
         maps,
         out: &mut out,
         blocks: BTreeMap::new(),
+        left: BTreeMap::new(),
         copies: trees.len(),
     };
     for (i, (e, l)) in trees.iter().enumerate() {
         a.walk(i, "", e, l);
+    }
+    // A pair found by presence may hold blocks of its own left unpaired.
+    while !a.left.is_empty() {
+        a.by_presence();
     }
     a.entries();
     let mut seen = BTreeSet::new();
@@ -880,5 +1016,101 @@ mod tests {
         assert_eq!(number("222\u{a0}%"), Some(("222", Some("n\u{a0}%".into()))));
         assert_eq!(number("%222"), Some(("222", Some("%n".into()))));
         assert!(fits("6.8", "68") && !fits("6.8", "69") && !fits("6", "6%"));
+    }
+
+    #[test]
+    fn blocks_the_tables_do_not_name_pair_by_the_copies_they_are_in() {
+        // Two modes no element table names, as `OR MODES` wrote them: `Zed`
+        // in both copies, `Yon` in the second only.
+        let mk = |modes: &[&str]| {
+            let body: String = modes
+                .iter()
+                .map(|m| {
+                    format!(
+                        "		{m}
+"
+                    )
+                })
+                .collect();
+            format!(
+                "settings
+{{
+	modes
+	{{
+{body}	}}
+}}
+"
+            )
+        };
+        let (e1, l1) = (mk(&["Zed"]), mk(&["T-Zed"]));
+        let (e2, l2) = (mk(&["Yon", "Zed"]), mk(&["T-Zed", "T-Yon"]));
+        let s = align(&Lang::english(), &[(&e1, &l1), (&e2, &l2)]);
+        assert!(s.problems.is_empty(), "{:?}", s.problems);
+        assert_eq!(
+            s.headers.get("modes/Zed").map(String::as_str),
+            Some("T-Zed")
+        );
+        assert_eq!(
+            s.headers.get("modes/Yon").map(String::as_str),
+            Some("T-Yon")
+        );
+        // The second copy alone cannot tell them apart.
+        let s = align(&Lang::english(), &[(&e2, &l2)]);
+        assert!(!s.headers.contains_key("modes/Zed") && !s.headers.contains_key("modes/Yon"));
+        assert_eq!(s.problems.len(), 2, "{:?}", s.problems);
+    }
+
+    #[test]
+    fn a_bare_mode_is_an_empty_block() {
+        // How the game copies modes with no settings (2026-12-09).
+        let en = "settings
+{
+	modes
+	{
+		Assault
+
+		Skirmish
+		{
+			Kill Cam: Off
+		}
+	}
+}
+";
+        let b = parse(en).unwrap();
+        let modes = &b.blocks[0];
+        assert!(modes.entries.is_empty(), "{:?}", modes.entries);
+        let heads: Vec<_> = modes.blocks.iter().map(|b| b.header.as_str()).collect();
+        assert_eq!(heads, ["Skirmish", "Assault"]);
+        assert!(modes.blocks[1].entries.is_empty() && modes.blocks[1].blocks.is_empty());
+        // A list deeper down keeps its names.
+        let l = "settings
+{
+	modes
+	{
+		Skirmish
+		{
+			enabled maps
+			{
+				Ayutthaya 0
+			}
+		}
+	}
+}
+";
+        let maps = &parse(l).unwrap().blocks[0].blocks[0].blocks[0];
+        assert_eq!(maps.entries, [Entry::Name("Ayutthaya 0".into())]);
+        // Aligned in de-DE by the element table's mode names alone.
+        let de = Lang::builtin("de-DE").unwrap();
+        let lo = en
+            .replace("settings", "einstellungen")
+            .replace("modes", "modi")
+            .replace("Assault", "Angriff")
+            .replace("Skirmish", "Übungsgefecht")
+            .replace("Kill Cam: Off", "Killcam: Aus");
+        let s = align(&de, &[(en, &lo)]);
+        assert_eq!(
+            s.headers.get("modes/Assault").map(String::as_str),
+            Some("Angriff")
+        );
     }
 }

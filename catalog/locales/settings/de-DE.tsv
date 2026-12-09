@@ -1,4 +1,4 @@
-# de-DE settings, aligned from en-US-preset.txt de-DE.txt en-US-1.txt de-DE-1.txt en-US-2.txt de-DE-2.txt en-US-3.txt de-DE-3.txt en-US-4.txt de-DE-4.txt en-US-5.txt de-DE-5.txt
+# de-DE settings, aligned from en-US-preset.txt de-DE.txt en-US-1.txt de-DE-1.txt en-US-2.txt de-DE-2.txt en-US-3.txt de-DE-3.txt en-US-4.txt de-DE-4.txt en-US-5.txt de-DE-5.txt en-US-g1.txt de-DE-g1.txt en-US-g2.txt de-DE-g2.txt en-US-g3.txt de-DE-g3.txt en-US-g4.txt de-DE-g4.txt en-US-m1.txt de-DE-m1.txt en-US-m2.txt de-DE-m2.txt en-US-m3.txt de-DE-m3.txt en-US-m4.txt de-DE-m4.txt en-US-m5.txt de-DE-m5.txt
 word	-	disabled	deaktiviert
 word	-	decimal_point	no
 word	-	percent	n%
@@ -66,14 +66,25 @@ head	modes/Assault	Angriff
 head	modes/Bounty Hunter	Kopfgeldjäger
 head	modes/Capture the Flag	Flaggeneroberung
 head	modes/Clash	Clash
+head	modes/Clash 6v6	Clash 6v6
 head	modes/Control	Kontrolle
+head	modes/Control 6v6	Kontrolle 6v6
+head	modes/Deathmatch	Deathmatch
 head	modes/Elimination	Eliminierung
 head	modes/Escort	Eskorte
+head	modes/Escort 6v6	Eskorte 6v6
 head	modes/Flashpoint	Flashpoint
+head	modes/Flashpoint 6v6	Flashpoint 6v6
+head	modes/General	Allgemein
+head	modes/Hybrid	Hybrid
+head	modes/Hybrid 6v6	Hybrid 6v6
+head	modes/Mischief & Magic	Schabernack & Magie
 head	modes/Practice Range	Trainingsbereich
 head	modes/Push	Schub
+head	modes/Push 6v6	Schub 6v6
 head	modes/Skirmish	Übungsgefecht
 head	modes/Skirmish/enabled maps	verfügbare karten
+head	modes/Stadium Practice Range	Stadion Trainingsbereich
 head	modes/Team Deathmatch	Team-Deathmatch
 key	heroes/General	Ability Cooldown Time	Abklingzeit
 key	heroes/General	Ammunition Clip Size Scalar	Magazingröße
@@ -517,6 +528,20 @@ key	modes/Flashpoint	Control Point C	Kontrollpunkt C
 key	modes/Flashpoint	Control Point D	Kontrollpunkt D
 key	modes/Flashpoint	First Active Control Point	Erster aktiver Kontrollpunkt
 key	modes/Flashpoint	Score To Win	Siegpunktzahl
+key	modes/General	Allow Hero Switching	Heldenwechsel zulassen
+key	modes/General	Enemy Health Bars	Gegnerische Trefferpunktebalken
+key	modes/General	Game Mode Start	Start des Spielmodus
+key	modes/General	Hero Limit	Heldenbegrenzung
+key	modes/General	Kill Cam	Killcam
+key	modes/General	Kill Feed	Killfeed
+key	modes/General	Limit Roles	Rollenbegrenzung
+key	modes/General	Random Hero Role Limit Per Team	Zufälliges Heldenrollenlimit pro Team
+key	modes/General	Respawn As Random Hero	Zufälliger Held nach Tod
+key	modes/General	Respawn Time Scalar	Wiederbelebungszeit
+key	modes/General	Skins	Skins
+key	modes/General	Spawn Health Packs	Medikits
+key	modes/General	Tank Role Passive Health Bonus	Passiver Trefferpunktebonus für Tankrolle
+key	modes/General	Team Overlay	Team-Overlay
 key	modes/Practice Range	Spawn Training Bots	Trainingsbots erscheinen lassen
 key	modes/Practice Range	Training Bot Respawn Time Scalar	Wiederbelebungszeit von Trainingsbots
 key	modes/Practice Range	Training Partner	Trainingspartner
@@ -826,6 +851,18 @@ value	modes/Flashpoint|Control Point B	Disabled	Deaktiviert
 value	modes/Flashpoint|Control Point C	Disabled	Deaktiviert
 value	modes/Flashpoint|Control Point D	Disabled	Deaktiviert
 value	modes/Flashpoint|First Active Control Point	Random	Zufällig
+value	modes/General|Allow Hero Switching	Disabled	Deaktiviert
+value	modes/General|Enemy Health Bars	Disabled	Deaktiviert
+value	modes/General|Game Mode Start	Immediately	Sofort
+value	modes/General|Hero Limit	2 Per Game	2 pro Match
+value	modes/General|Kill Cam	Disabled	Deaktiviert
+value	modes/General|Kill Feed	Disabled	Deaktiviert
+value	modes/General|Limit Roles	2 Of Each Role Per Team	2 jeder Rolle im Team
+value	modes/General|Respawn As Random Hero	Enabled	Aktiviert
+value	modes/General|Skins	Disabled	Deaktiviert
+value	modes/General|Spawn Health Packs	Disabled	Deaktiviert
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	Immer aktiv
+value	modes/General|Team Overlay	Enabled	Aktiviert
 value	modes/Practice Range|Spawn Training Bots	Disabled	Deaktiviert
 value	modes/Practice Range|Training Partner	Disabled	Deaktiviert
 value	modes/Skirmish|Allow Hero Switching	Disabled	Deaktiviert

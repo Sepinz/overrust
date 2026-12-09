@@ -1,4 +1,4 @@
-# ko-KR settings, aligned from en-US-preset.txt ko-KR.txt en-US-1.txt ko-KR-1.txt en-US-2.txt ko-KR-2.txt en-US-3.txt ko-KR-3.txt en-US-4.txt ko-KR-4.txt en-US-5.txt ko-KR-5.txt
+# ko-KR settings, aligned from en-US-preset.txt ko-KR.txt en-US-1.txt ko-KR-1.txt en-US-2.txt ko-KR-2.txt en-US-3.txt ko-KR-3.txt en-US-4.txt ko-KR-4.txt en-US-5.txt ko-KR-5.txt en-US-g1.txt ko-KR-g1.txt en-US-g2.txt ko-KR-g2.txt en-US-g3.txt ko-KR-g3.txt en-US-g4.txt ko-KR-g4.txt en-US-m1.txt ko-KR-m1.txt en-US-m2.txt ko-KR-m2.txt en-US-m3.txt ko-KR-m3.txt en-US-m4.txt ko-KR-m4.txt en-US-m5.txt ko-KR-m5.txt
 word	-	disabled	disabled
 word	-	decimal_point	yes
 word	-	percent	n%
@@ -66,14 +66,25 @@ head	modes/Assault	점령
 head	modes/Bounty Hunter	현상금 사냥꾼
 head	modes/Capture the Flag	깃발 뺏기
 head	modes/Clash	격돌
+head	modes/Clash 6v6	격돌 6대6
 head	modes/Control	쟁탈
+head	modes/Control 6v6	쟁탈 6대6
+head	modes/Deathmatch	데스매치
 head	modes/Elimination	섬멸전
 head	modes/Escort	호위
+head	modes/Escort 6v6	호위 6대6
 head	modes/Flashpoint	플래시포인트
+head	modes/Flashpoint 6v6	플래시포인트 6대6
+head	modes/General	일반
+head	modes/Hybrid	혼합
+head	modes/Hybrid 6v6	혼합 6대6
+head	modes/Mischief & Magic	꼭꼭 숨어라
 head	modes/Practice Range	훈련장
 head	modes/Push	밀기
+head	modes/Push 6v6	밀기 6대6
 head	modes/Skirmish	연습 전투
 head	modes/Skirmish/enabled maps	enabled maps
+head	modes/Stadium Practice Range	스타디움 훈련장
 head	modes/Team Deathmatch	팀 데스매치
 key	heroes/General	Ability Cooldown Time	기술 재사용 대기시간
 key	heroes/General	Ammunition Clip Size Scalar	탄창 크기 조정
@@ -517,6 +528,20 @@ key	modes/Flashpoint	Control Point C	C 거점
 key	modes/Flashpoint	Control Point D	D 거점
 key	modes/Flashpoint	First Active Control Point	첫 번째 활성 거점
 key	modes/Flashpoint	Score To Win	승점
+key	modes/General	Allow Hero Switching	영웅 변경 허용
+key	modes/General	Enemy Health Bars	적 생명력 막대
+key	modes/General	Game Mode Start	게임 모드 시작
+key	modes/General	Hero Limit	영웅 제한
+key	modes/General	Kill Cam	처치 영상
+key	modes/General	Kill Feed	실시간 처치 정보
+key	modes/General	Limit Roles	역할 제한
+key	modes/General	Random Hero Role Limit Per Team	팀당 무작위 영웅 역할 제한
+key	modes/General	Respawn As Random Hero	무작위 영웅으로 부활
+key	modes/General	Respawn Time Scalar	부활 시간 조정
+key	modes/General	Skins	스킨
+key	modes/General	Spawn Health Packs	생명력 팩 생성
+key	modes/General	Tank Role Passive Health Bonus	돌격 역할 생명력 보너스 지속 능력
+key	modes/General	Team Overlay	팀 오버레이
 key	modes/Practice Range	Spawn Training Bots	훈련용 봇 생성
 key	modes/Practice Range	Training Bot Respawn Time Scalar	훈련용 봇 재생성 시간 조정
 key	modes/Practice Range	Training Partner	훈련 상대
@@ -826,6 +851,18 @@ value	modes/Flashpoint|Control Point B	Disabled	비활성화
 value	modes/Flashpoint|Control Point C	Disabled	비활성화
 value	modes/Flashpoint|Control Point D	Disabled	비활성화
 value	modes/Flashpoint|First Active Control Point	Random	무작위
+value	modes/General|Allow Hero Switching	Disabled	비활성화
+value	modes/General|Enemy Health Bars	Disabled	비활성화
+value	modes/General|Game Mode Start	Immediately	즉시
+value	modes/General|Hero Limit	2 Per Game	게임당 2명
+value	modes/General|Kill Cam	Disabled	비활성화
+value	modes/General|Kill Feed	Disabled	비활성화
+value	modes/General|Limit Roles	2 Of Each Role Per Team	팀당 역할별로 2명
+value	modes/General|Respawn As Random Hero	Enabled	활성화
+value	modes/General|Skins	Disabled	비활성화
+value	modes/General|Spawn Health Packs	Disabled	비활성화
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	항상 활성화
+value	modes/General|Team Overlay	Enabled	활성화
 value	modes/Practice Range|Spawn Training Bots	Disabled	비활성화
 value	modes/Practice Range|Training Partner	Disabled	비활성화
 value	modes/Skirmish|Allow Hero Switching	Disabled	비활성화

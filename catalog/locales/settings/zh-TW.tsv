@@ -1,4 +1,4 @@
-# zh-TW settings, aligned from en-US-preset.txt zh-TW.txt en-US-1.txt zh-TW-1.txt en-US-2.txt zh-TW-2.txt en-US-3.txt zh-TW-3.txt en-US-4.txt zh-TW-4.txt en-US-5.txt zh-TW-5.txt
+# zh-TW settings, aligned from en-US-preset.txt zh-TW.txt en-US-1.txt zh-TW-1.txt en-US-2.txt zh-TW-2.txt en-US-3.txt zh-TW-3.txt en-US-4.txt zh-TW-4.txt en-US-5.txt zh-TW-5.txt en-US-g1.txt zh-TW-g1.txt en-US-g2.txt zh-TW-g2.txt en-US-g3.txt zh-TW-g3.txt en-US-g4.txt zh-TW-g4.txt en-US-m1.txt zh-TW-m1.txt en-US-m2.txt zh-TW-m2.txt en-US-m3.txt zh-TW-m3.txt en-US-m4.txt zh-TW-m4.txt en-US-m5.txt zh-TW-m5.txt
 word	-	disabled	停用
 word	-	decimal_point	yes
 word	-	percent	n%
@@ -66,14 +66,25 @@ head	modes/Assault	佔領
 head	modes/Bounty Hunter	賞金獵人
 head	modes/Capture the Flag	搶旗
 head	modes/Clash	交鋒
+head	modes/Clash 6v6	交鋒 6v6
 head	modes/Control	控制
+head	modes/Control 6v6	控制 6v6
+head	modes/Deathmatch	死鬥
 head	modes/Elimination	鬥陣對決
 head	modes/Escort	護送
+head	modes/Escort 6v6	護送 6v6
 head	modes/Flashpoint	閃擊點
+head	modes/Flashpoint 6v6	閃擊點 6v6
+head	modes/General	一般
+head	modes/Hybrid	混合
+head	modes/Hybrid 6v6	混合 6v6
+head	modes/Mischief & Magic	戲法與魔法
 head	modes/Practice Range	訓練中心
 head	modes/Push	推進
+head	modes/Push 6v6	推進 6v6
 head	modes/Skirmish	衝突戰
 head	modes/Skirmish/enabled maps	啟用的地圖
+head	modes/Stadium Practice Range	鬥技場 訓練中心
 head	modes/Team Deathmatch	團隊死鬥
 key	heroes/General	Ability Cooldown Time	技能冷卻時間
 key	heroes/General	Ammunition Clip Size Scalar	彈匣大小
@@ -517,6 +528,20 @@ key	modes/Flashpoint	Control Point C	控制點C
 key	modes/Flashpoint	Control Point D	控制點D
 key	modes/Flashpoint	First Active Control Point	第一個開放的控制點
 key	modes/Flashpoint	Score To Win	獲勝分數
+key	modes/General	Allow Hero Switching	允許更換英雄
+key	modes/General	Enemy Health Bars	敵方生命條
+key	modes/General	Game Mode Start	開始遊戲模式
+key	modes/General	Hero Limit	相同英雄限制
+key	modes/General	Kill Cam	死亡重播
+key	modes/General	Kill Feed	擊殺通知
+key	modes/General	Limit Roles	角色類型限制
+key	modes/General	Random Hero Role Limit Per Team	隊伍隨機英雄角色限制
+key	modes/General	Respawn As Random Hero	重生時隨機更換英雄
+key	modes/General	Respawn Time Scalar	重生時間
+key	modes/General	Skins	造型
+key	modes/General	Spawn Health Packs	治療包重生
+key	modes/General	Tank Role Passive Health Bonus	肉盾角色類型被動生命值加成
+key	modes/General	Team Overlay	隊伍介面
 key	modes/Practice Range	Spawn Training Bots	產生訓練機器人
 key	modes/Practice Range	Training Bot Respawn Time Scalar	訓練機器人重生時間
 key	modes/Practice Range	Training Partner	訓練夥伴
@@ -826,6 +851,18 @@ value	modes/Flashpoint|Control Point B	Disabled	停用
 value	modes/Flashpoint|Control Point C	Disabled	停用
 value	modes/Flashpoint|Control Point D	Disabled	停用
 value	modes/Flashpoint|First Active Control Point	Random	隨機
+value	modes/General|Allow Hero Switching	Disabled	停用
+value	modes/General|Enemy Health Bars	Disabled	停用
+value	modes/General|Game Mode Start	Immediately	立刻
+value	modes/General|Hero Limit	2 Per Game	每場遊戲最多2名
+value	modes/General|Kill Cam	Disabled	停用
+value	modes/General|Kill Feed	Disabled	停用
+value	modes/General|Limit Roles	2 Of Each Role Per Team	每隊同一角色類型最多2名
+value	modes/General|Respawn As Random Hero	Enabled	啟用
+value	modes/General|Skins	Disabled	停用
+value	modes/General|Spawn Health Packs	Disabled	停用
+value	modes/General|Tank Role Passive Health Bonus	Always Enabled	永遠啟用
+value	modes/General|Team Overlay	Enabled	啟用
 value	modes/Practice Range|Spawn Training Bots	Disabled	停用
 value	modes/Practice Range|Training Partner	Disabled	停用
 value	modes/Skirmish|Allow Hero Switching	Disabled	停用

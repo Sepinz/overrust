@@ -6,7 +6,7 @@
 //! written (W0708).
 
 use overrust_catalog::locale::{Lang, TABLES};
-use overrust_catalog::locale_settings::{SETTINGS_TABLES, SettingsTable};
+use overrust_catalog::locale_settings::{SETTINGS_TABLES, SWITCH_IMPORTED, builtin};
 use overrust_compiler::{Options, compile_str};
 use overrust_syntax::Diagnostics;
 use overrust_workshop::read::Reader;
@@ -98,12 +98,37 @@ fn every_language_has_a_settings_table() {
     assert!(Lang::english().settings().is_none());
 }
 
+/// `block` without its mode and hero settings written `On` or `Off`.
+fn no_switch_words(block: &str) -> String {
+    block
+        .lines()
+        .filter(|l| !(l.starts_with("\t\t\t") && (l.ends_with(": On") || l.ends_with(": Off"))))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[test]
 fn every_setting_goes_out_and_comes_back() {
     for (code, text) in SETTINGS_TABLES {
-        let t = SettingsTable::from_table(text).unwrap_or_else(|e| panic!("{code}: {e:?}"));
+        let t = builtin(code).unwrap_or_else(|| panic!("{code}"));
         let kept = text.contains("word\t-\tdecimal_point\tyes");
-        let en = every_setting(text, kept);
+        let mut en = every_setting(text, kept);
+        if !SWITCH_IMPORTED.contains(&code) {
+            // A mode or hero switch the copies showed `On` or `Off` is
+            // refused where that word is not proven to import, and only
+            // it; the rest goes out and back without those lines.
+            let e = t.to_language(&en).expect_err(code);
+            assert!(
+                e.iter().all(|p| p.contains("not proven to import")),
+                "{code}: {e:?}"
+            );
+            en = no_switch_words(&en);
+            assert_eq!(
+                e.len(),
+                every_setting(text, kept).lines().count() - en.lines().count(),
+                "{code}"
+            );
+        }
         let lo = t
             .to_language(&en)
             .unwrap_or_else(|e| panic!("{code}: {e:?}"));
@@ -115,7 +140,10 @@ fn every_setting_goes_out_and_comes_back() {
         if !kept {
             // Numbers go out, but none comes back: each may have lost its
             // point.
-            let en = every_setting(text, true);
+            let mut en = every_setting(text, true);
+            if !SWITCH_IMPORTED.contains(&code) {
+                en = no_switch_words(&en);
+            }
             let lo = t
                 .to_language(&en)
                 .unwrap_or_else(|e| panic!("{code}: {e:?}"));
@@ -298,5 +326,167 @@ fn settings_the_table_cannot_read_are_kept_and_said() {
     assert_eq!(
         prog.settings.as_deref(),
         Some("{\n\tLobby\n\t{\n\t\tUnbekannt: 3\n\t}\n}")
+    );
+}
+
+/// The `General` block of `modes`, as every program of `verify/` uses it,
+/// with a percentage; `SWITCH` adds a switch written `Off`.
+const GENERAL: &str = "settings {\n    modes {\n        General {\n            Game Mode Start: Immediately\n            Respawn Time Scalar: 58%\n        }\n    }\n}\n\nrule \"r\" {\n    wait(1.0);\n}\n";
+
+fn with_switch() -> String {
+    GENERAL.replace(
+        "Respawn Time Scalar: 58%\n",
+        "Respawn Time Scalar: 58%\n            Kill Cam: Off\n",
+    )
+}
+
+#[test]
+fn the_general_block_of_modes_is_written_in_every_language() {
+    for (code, _) in TABLES {
+        let c = compile_str("a.ovr", GENERAL, options(code)).0;
+        let out = c
+            .output
+            .unwrap_or_else(|| panic!("{code}: {:?}", c.diags.list));
+        // A percentage is `58%` in every language: the game imports only
+        // that (fr-FR `58\u{a0}%` and tr-TR `%58`, as their copies write
+        // it, were refused).
+        assert!(out.contains(": 58%\n"), "{code}: {out}");
+        assert!(!out.contains('\u{a0}') && !out.contains("%58"), "{code}");
+        assert!(read(&out).0.is_some(), "{code}");
+    }
+    let out = compile_str("a.ovr", GENERAL, options("de-DE"))
+        .0
+        .output
+        .expect("de-DE");
+    assert!(out.contains("Allgemein {"), "{out}");
+    assert!(out.contains("Wiederbelebungszeit: 58%\n"), "{out}");
+}
+
+#[test]
+fn a_switch_is_written_only_where_its_word_is_proven_to_import() {
+    let src = with_switch();
+    // Where a paste with the language's `On`/`Off` imported, the switch is
+    // written with it: the one text every setting the copies showed `Off`
+    // has (it-IT copies write `Disabled` as `Off` too).
+    for code in SWITCH_IMPORTED {
+        let c = compile_str("a.ovr", &src, options(code)).0;
+        let out = c
+            .output
+            .unwrap_or_else(|| panic!("{code}: {:?}", c.diags.list));
+        let table = SETTINGS_TABLES
+            .iter()
+            .find(|t| t.0 == code)
+            .expect("table")
+            .1;
+        let offs: std::collections::BTreeSet<&str> = table
+            .lines()
+            .filter_map(|l| match l.split('\t').collect::<Vec<_>>().as_slice() {
+                ["value", _, "Off", x] => Some(*x),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offs.len(), 1, "{code}: {offs:?}");
+        let off = offs.iter().next().expect("one");
+        assert!(out.contains(&format!(": {off}\n")), "{code}: {out}");
+    }
+    let it = compile_str("a.ovr", &src, options("it-IT"))
+        .0
+        .output
+        .expect("it-IT");
+    assert!(it.contains(": Off\n"), "{it}");
+    // Elsewhere no such paste has imported: refused, saying why.
+    for (code, _) in TABLES {
+        if SWITCH_IMPORTED.contains(&code) {
+            continue;
+        }
+        let c = compile_str("a.ovr", &src, options(code)).0;
+        assert!(c.output.is_none(), "{code}");
+        let e: Vec<_> = c.diags.list.iter().filter(|x| x.code == "E0520").collect();
+        assert!(
+            e.iter().any(|x| x.message.contains("not proven to import")),
+            "{code}: {:?}",
+            c.diags.list
+        );
+    }
+    let c = compile_str("a.ovr", &src, options("de-DE")).0;
+    assert!(c.output.is_none() && c.diags.list.iter().any(|x| x.message.contains("de-DE")));
+}
+
+#[test]
+fn a_switch_reads_back_as_written_where_the_point_is_kept() {
+    // ko-KR keeps the decimal point and its switch word imported, so the
+    // whole block reads back. Its `Off` is the text its copies write for
+    // `Disabled`, and the table reads that as the copied word.
+    let out = compile_str("a.ovr", &with_switch(), options("ko-KR"))
+        .0
+        .output
+        .expect("ko-KR");
+    let (settings, _, d) = read(&out);
+    assert!(d.list.iter().all(|x| x.code != "W0708"), "{:?}", d.list);
+    let s = settings.expect("a settings block");
+    assert!(
+        s.contains("Kill Cam: Disabled") && s.contains("Respawn Time Scalar: 58%"),
+        "{s}"
+    );
+}
+
+/// `Enable Perks` of Assault, which every language's copies showed `Off`.
+const PERKS: &str = "settings {\n    modes {\n        Assault {\n            Enable Perks: Off\n        }\n    }\n}\n\nrule \"r\" {\n    wait(1.0);\n}\n";
+
+#[test]
+fn a_switch_its_copies_showed_off_is_written_only_where_the_word_is_proven() {
+    // de-DE copies write it `Aus`, but no paste of `Aus` has imported.
+    let c = compile_str("a.ovr", PERKS, options("de-DE")).0;
+    assert!(c.output.is_none(), "de-DE");
+    assert!(
+        c.diags
+            .list
+            .iter()
+            .any(|x| x.code == "E0520" && x.message.contains("not proven to import in de-DE")),
+        "{:?}",
+        c.diags.list
+    );
+    // So is a hero switch its copies showed `On`.
+    let ammo = PERKS.replace(
+        "modes {\n        Assault {\n            Enable Perks: Off",
+        "heroes {\n        General {\n            No Ammunition Requirement: On",
+    );
+    let c = compile_str("a.ovr", &ammo, options("de-DE")).0;
+    assert!(
+        c.output.is_none()
+            && c.diags
+                .list
+                .iter()
+                .any(|x| x.message.contains("not proven to import in de-DE")),
+        "{:?}",
+        c.diags.list
+    );
+    let it = compile_str("a.ovr", &ammo, options("it-IT")).0;
+    assert!(it.output.is_some(), "{:?}", it.diags.list);
+    // it-IT: written, and read back.
+    let it = compile_str("a.ovr", PERKS, options("it-IT"))
+        .0
+        .output
+        .expect("it-IT");
+    assert!(it.contains("Attiva vantaggi: Off"), "{it}");
+    let (settings, _, d) = read(&it);
+    assert!(d.list.iter().all(|x| x.code != "W0708"), "{:?}", d.list);
+    assert!(settings.expect("settings").contains("Enable Perks: Off"));
+    // A de-DE text with it is not read back either.
+    let de = compile_str("a.ovr", GENERAL, options("de-DE"))
+        .0
+        .output
+        .expect("de-DE")
+        .replace(
+            "Allgemein {",
+            "Angriff {\n            Boni aktivieren: Aus\n        }\n        Allgemein {",
+        );
+    let (_, _, d) = read(&de);
+    assert!(
+        d.list
+            .iter()
+            .any(|x| x.code == "W0708" && x.message.contains("not proven to import")),
+        "{:?}\n{de}",
+        d.list
     );
 }
