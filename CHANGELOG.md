@@ -14,7 +14,9 @@ version may change the language.
   switch `On` or `Off` written in the copied word in all 14 (it was
   refused in nine, not yet proven to import); a mode's map list in the
   word the language writes for it under every other mode, so a settings
-  block listing Control's maps compiles in every language; and tr-TR
+  block listing Control's maps compiles in every language (inferred from
+  the copies; no such paste has been imported outside English yet); and
+  tr-TR
   `Hız` and `Küre` written for `Speed Of` and `Orb`, which the game
   reads them as (`Velocity Of` and `Sphere` stay refused, E0520, the
   message now saying why).

@@ -363,7 +363,7 @@ fn the_general_block_of_modes_is_written_in_every_language() {
 }
 
 #[test]
-fn a_switch_is_written_only_where_its_word_is_proven_to_import() {
+fn a_switch_is_written_in_every_language_its_word_imported_in() {
     let src = with_switch();
     // Where a paste with the language's `On`/`Off` imported, the switch is
     // written with it: the one text every setting the copies showed `Off`
@@ -453,17 +453,35 @@ fn a_switch_its_copies_showed_off_is_written_in_the_copied_word() {
 /// every language's copies write for that list under every other mode.
 #[test]
 fn a_map_list_takes_the_word_its_language_writes_for_every_mode() {
-    let src = "settings {\n    modes {\n        Control {\n            enabled maps {\n                Lijiang Tower\n            }\n        }\n    }\n}\n\nrule \"r\" {\n    wait(1.0);\n}\n";
-    let de = compile_str("a.ovr", src, options("de-DE")).0;
-    let de = de
-        .output
-        .unwrap_or_else(|| panic!("de-DE: {:?}", de.diags.list));
-    assert!(de.contains("verfügbare karten {"), "{de}");
-    let (settings, _, d) = read(&de);
-    assert!(d.list.iter().all(|x| x.code != "W0708"), "{:?}", d.list);
-    assert!(settings.expect("settings").contains("enabled maps"));
-    for (code, _) in TABLES {
-        let c = compile_str("a.ovr", src, options(code)).0;
-        assert!(c.output.is_some(), "{code}: {:?}", c.diags.list);
+    // Control's `enabled maps` and Clash's `disabled maps`: neither shown
+    // under that mode by the copies. Written in each language's word for
+    // the list, and read back as written.
+    for (mode, list) in [("Control", "enabled maps"), ("Clash", "disabled maps")] {
+        let src = format!(
+            "settings {{\n    modes {{\n        {mode} {{\n            {list} {{\n                Lijiang Tower\n            }}\n        }}\n    }}\n}}\n\nrule \"r\" {{\n    wait(1.0);\n}}\n"
+        );
+        for (code, _) in TABLES {
+            let c = compile_str("a.ovr", &src, options(code)).0;
+            let out = c
+                .output
+                .unwrap_or_else(|| panic!("{code} {mode}: {:?}", c.diags.list));
+            let (settings, _, d) = read(&out);
+            assert!(
+                d.list.iter().all(|x| x.code != "W0708"),
+                "{code} {mode}: {:?}\n{out}",
+                d.list
+            );
+            let s = settings.expect("settings");
+            assert!(s.contains(&format!("{list} {{")), "{code} {mode}: {s}");
+        }
     }
+    let de = compile_str(
+        "a.ovr",
+        "settings {\n    modes {\n        Control {\n            enabled maps {\n                Lijiang Tower\n            }\n        }\n    }\n}\n\nrule \"r\" {\n    wait(1.0);\n}\n",
+        options("de-DE"),
+    )
+    .0
+    .output
+    .expect("de-DE");
+    assert!(de.contains("verfügbare karten {"), "{de}");
 }

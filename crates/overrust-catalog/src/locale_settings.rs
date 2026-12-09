@@ -452,22 +452,16 @@ impl SettingsTable {
                 forms.push((core.clone(), format!("{DISABLED_EN} {core}")));
             }
         }
-        if forms.is_empty()
-            && let Some((core, text)) = MAP_LISTS
-                .iter()
-                .find_map(|l| self.map_list(parent, l))
-                .filter(|(_, x)| fold(h) == fold(x))
-        {
-            forms.push((core.clone(), core));
-            // The other list's word may be the same text: then it is ambiguous.
-            if MAP_LISTS
-                .iter()
-                .filter_map(|l| self.map_list(parent, l))
-                .filter(|(_, x)| fold(x) == fold(&text))
-                .count()
-                > 1
-            {
-                forms.push((String::new(), String::new()));
+        if forms.is_empty() {
+            // A map list the copies did not show for this mode: each list
+            // whose word is the text (two, if both lists had one word,
+            // which is then ambiguous below).
+            for l in MAP_LISTS {
+                if let Some((core, x)) = self.map_list(parent, l)
+                    && fold(h) == fold(&x)
+                {
+                    forms.push((core.clone(), core));
+                }
             }
         }
         match forms.len() {

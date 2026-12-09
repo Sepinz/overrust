@@ -374,8 +374,9 @@ copied out, beside the same presets copied in English.
 * **Names.** `settings_align` matched every language's copies with the
   English ones: 124 names (54 heroes and 70 maps) and 28 block headers
   in each of the 14 languages, 0 unmatched. 133 new lines per table
-  (`catalog/locales/settings/<language>.tsv`), 20 agreeing with lines
-  already there, 0 contradicting one.
+  (`catalog/locales/settings/<language>.tsv`: 122 names, 11 headers);
+  the other 2 names, 17 headers and 1 key agreed with lines already
+  there; 0 contradicted one.
 * **Switches.** Import check C (`verify/locale/settings-import/c-<language>.ow`)
   imported with no message in the nine languages not yet proven
   (de-DE, es-ES, es-MX, ja-JP, pt-BR, th-TH, tr-TR, zh-CN, zh-TW), so
@@ -388,6 +389,8 @@ copied out, beside the same presets copied in English.
   that one word (refused, as before, if the copies wrote more than one).
   Inferred from the copies, not from a paste: the first paste with such
   a block in a language other than English is still to be imported.
+  Written and read back alike for every mode, either list, in all 14
+  (`a_map_list_takes_the_word_its_language_writes_for_every_mode`).
 * **Decimals.** The flag pickup time `2` was copied as `20` in de-DE,
   es-ES, pt-BR and tr-TR and as `2.0` in the other five checked: the
   same split as the tables' `decimal_point` (no in the first four), so
@@ -397,7 +400,11 @@ copied out, beside the same presets copied in English.
   two are now written and read back so; `Velocity Of` and `Sphere`,
   which share the names, are refused (E0520), the message saying that
   the game reads the name as the other (`READ_AS` in
-  `crates/overrust-catalog/src/locale.rs`). Shared names: 9 to 7.
+  `crates/overrust-catalog/src/locale.rs`). Shared names: 9 to 7. Read
+  back, `Hız` and `Küre` are Speed Of and Orb: that is what the game
+  makes of them when the text is pasted, whatever it copied them from.
+  Whether a copy writes Velocity Of or Sphere as these names is not
+  known; such a copy reads (and pastes) as Speed Of or Orb.
 
 The 21 `verify/*.ovr` programs with a `settings` block in the 14
 languages: **291 of 294 compile** (before: 276 of 294). The 3 refused
