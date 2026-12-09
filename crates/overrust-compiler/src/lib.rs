@@ -27,6 +27,7 @@ pub mod srcmap;
 pub mod stdlib;
 pub mod strmerge;
 mod substitute;
+mod tables;
 pub mod types;
 
 use overrust_syntax::ast::{Ast, ItemKind};
@@ -916,6 +917,10 @@ fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
     let mut x = opts.experimental;
     x.inspector_off &= opts.test.is_none();
     serverload::rewrite(prog, &x, &opts.passes);
+    // B6: before hoisting, which then sees the table's reads.
+    if opts.experimental.const_tables {
+        tables::share(prog);
+    }
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
     // O2 orders by a static estimate and needs no profile.

@@ -1,0 +1,143 @@
+//! OverRust constant table verification mode (Phase II B6).
+//!
+//! Checks, inside the real game, the code `--experimental const-tables`
+//! compiles to: a constant array written more than once is set once in a
+//! global variable, first in `OverRust: initialize globals`, and read from
+//! there everywhere else. Each row reads a table where a read could come
+//! too early or be shared wrongly: a global's initialiser, a global
+//! rule's condition on its first pass, a player's `joined` rule, an
+//! action, a lambda and a table of strings. Every row states what the
+//! simulator predicts: PASS means the game agrees; FAIL means the flag
+//! must not be promoted. See verify/README.md.
+//!
+//! Compiled with `--experimental const-tables` (`const-tables.ow`);
+//! crates/overrust-compiler/tests/const_tables_mode.rs checks that the
+//! paste reads each table from its variable and that every row passes
+//! in the simulator.
+//!
+//! Rows are `T*`. Indexes are multiplied by `one`, a global set at run
+//! time, so nothing folds away.
+
+settings {
+    main {
+        Description: "OverRust constant table verification. The report appears after about 3 seconds."
+    }
+    modes {
+        Skirmish {
+        }
+        General {
+            Game Mode Start: Immediately
+        }
+    }
+}
+
+const PRICES: [Number] = [10, 25, 40, 60, 85, 120];
+const NAMES: [String] = ["bronze", "silver", "gold", "platinum"];
+
+// ------------------------------------------------------------ bookkeeping
+
+global passed: Number = 0;
+global failed: Number = 0;
+global fail_mask: Number = 0;
+global stage: Number = 0;
+
+global one: Number = 0;
+global idx: Number = 1;
+global limit: Number = 50;
+
+// T1: a global's initialiser reads the whole table.
+global copy: [Number] = PRICES;
+// T2: set by a global rule on its first pass.
+global first_pass: Number = -1;
+// T3: set by the host's `joined` rule.
+global joined_read: Number = -1;
+
+fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
+    if ok {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("PASS   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Green,
+            subheader_color: Color::Gray,
+        );
+        passed += 1;
+    } else {
+        create_hud_text(
+            visible_to: all_players(),
+            header: format!("FAIL   {}", label),
+            subheader: detail,
+            location: HudLocation::Left,
+            sort_order: row,
+            header_color: Color::Red,
+            subheader_color: Color::Gray,
+        );
+        failed += 1;
+        fail_mask += bit;
+    }
+}
+
+// ------------------------------------------------------------ early reads
+
+// The first pass of a global rule, before any player is present: the
+// table must already be set.
+rule "OverRust tables first pass" {
+    first_pass = count_of(filtered_array(PRICES, |p| p > limit));
+}
+
+rule "OverRust tables joined" on joined {
+    if event_player() == host_player() {
+        joined_read = PRICES[idx] + count_of(NAMES);
+    }
+}
+
+// ------------------------------------------------------------ main rule
+
+rule "OverRust constant table verification" {
+    disable_built_in_game_mode_completion();
+    create_hud_text(
+        visible_to: all_players(),
+        header: format!("OverRust constant table verification   {} passed   {} failed", passed, failed),
+        subheader: format!("report code: {}   stage {}", fail_mask, stage),
+        location: HudLocation::Top,
+        sort_order: 0,
+        header_color: Color::White,
+        subheader_color: Color::Yellow,
+    );
+    wait(1);
+    one = 1;
+
+    stage = 1;
+    report(1, 1, "T1  a global's initialiser reads a table",
+        count_of(copy) == 6 && copy[5 * one] == 120,
+        format!("count {} (6)   last {} (120)", count_of(copy), copy[5 * one]));
+
+    stage = 2;
+    report(2, 2, "T2  a global rule's first pass reads a table",
+        first_pass == 3,
+        format!("prices over 50: {} (3)", first_pass));
+
+    stage = 3;
+    report(3, 4, "T3  a player's joined rule reads a table",
+        joined_read == 29,
+        format!("{} (29)", joined_read));
+
+    stage = 4;
+    report(4, 8, "T4  an action reads a table by index",
+        PRICES[3 * one] == 60 && PRICES[0 * one] == 10,
+        format!("{} (60)   {} (10)", PRICES[3 * one], PRICES[0 * one]));
+
+    stage = 5;
+    report(5, 16, "T5  a lambda reads a table",
+        count_of(mapped_array(PRICES, |p| p * one)) == 6 && array_contains(PRICES, 85 * one),
+        format!("count {} (6)", count_of(mapped_array(PRICES, |p| p * one))));
+
+    stage = 6;
+    report(6, 32, "T6  a table of strings",
+        NAMES[2 * one] == "gold" && index_of_array_value(NAMES, "platinum") == 3,
+        format!("{} (gold)   {} (3)", NAMES[2 * one], index_of_array_value(NAMES, "platinum")));
+
+    stage = 7;
+}

@@ -9,6 +9,12 @@ version may change the language.
 
 ### Added
 
+* `--experimental const-tables` (Phase II B6): a constant array written
+  more than once is set once in a global at the start, in
+  `OverRust: initialize globals`, and read from it, where that saves
+  elements. Off by default until `verify/const-tables.ow` (T1 to T6)
+  passes in game.
+
 * `#[each(team: Team1 | Team2)]` on a rule, a variable, a function or a
   constant writes one copy per alternative, so paired rules and counters
   are written once. `{team}` in a name (`score_{team}`) or a rule's title

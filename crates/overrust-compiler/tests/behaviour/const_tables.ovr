@@ -1,0 +1,58 @@
+//! Constant arrays read in many places (Phase II B6): in a global's
+//! initialiser, in a first-tick global rule's condition, in actions, in a
+//! player rule, inside a lambda and in a function, run in the simulator in
+//! every optimisation mode (tests/simulate.rs), `--experimental
+//! const-tables` among them. Each check is what Rust computes.
+
+const PRICES: [Number] = [10, 25, 40, 60, 85, 120];
+const NAMES: [String] = ["bronze", "silver", "gold", "platinum"];
+
+global checks: Number = 0;
+global failures: Number = 0;
+global start: Number = PRICES[2];
+global first_tick: Number = 0;
+global joined: Number = 0;
+
+const EXPECTED: Number = 9;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+fn price(i: Number) -> Number { PRICES[i] }
+
+rule "first tick" {
+    // A global rule's condition on its first pass, before any player.
+    if count_of(filtered_array(PRICES, |p| p > 50)) == 3 {
+        first_tick = PRICES[5];
+    }
+}
+
+rule "joined" on joined {
+    if event_player() == host_player() {
+        joined = PRICES[1] + count_of(NAMES);
+    }
+}
+
+rule "report" {
+    wait(1);
+    let pick = 3;
+    check(start == 40, "initialiser");
+    check(first_tick == 120, "first tick");
+    check(joined == 29, "player rule");
+    check(PRICES[pick] == 60, "index");
+    check(price(4) == 85, "function");
+    check(array_contains(PRICES, 25), "contains");
+    check(index_of_array_value(NAMES, "gold") == 2, "names");
+    check(NAMES[pick] == "platinum", "name by index");
+    check(count_of(mapped_array(PRICES, |p| p * 2)) == 6, "lambda");
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

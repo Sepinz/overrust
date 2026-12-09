@@ -335,6 +335,32 @@ variable not yet written (arrays R6) and on the simulator's model of
 in-range indexed writes; every packed variable is written whole first,
 so no write goes past an array's end.
 
+## `const-tables` (Phase II B6)
+
+A constant array written more than once (a `const` array read in several
+places, or equal array literals) is set once in a global variable, as
+the first action of `OverRust: initialize globals`, and read from that
+variable wherever it was written:
+
+```
+before: Global.total += Array(10, 25, 40, 60, 85, 120)[Global.pick];   (and in two more rules)
+after:  rule("OverRust: initialize globals") { ... Global._table5 = Array(10, 25, 40, 60, 85, 120); ... }
+        Global.total += Global._table5[Global.pick];
+```
+
+A table is made only when the whole program then counts fewer elements,
+one table at a time, the largest first; the rule is created, first, when
+the program has no initialiser. Eight global variables stay free for
+hoisting's temporaries.
+
+It rests on the initialisation rule running before every other rule in
+the first tick, which every `global x = ...` initialiser already assumes
+and which was measured (E9, `s1-init-order`). Tables read in each place
+a read could come too early are checked by `verify/const-tables.ow`
+(T1 to T6); until the game has shown those rows, the flag stays off.
+The server cost of reading a variable instead of building the array is
+not measured.
+
 ## `inspector-off` (O10)
 
 `Disable Inspector Recording` runs first: as the first action of the

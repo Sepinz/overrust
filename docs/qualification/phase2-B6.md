@@ -1,0 +1,68 @@
+# Qualification: Phase II B6, constant tables
+
+_2026-12-09, branch `p2/const-tables`, against phase2/main `8b086f9`.
+Package B item 6 of [docs/design/phase2.md](../design/phase2.md)._
+
+## What changed
+
+`--experimental const-tables` (off by default). A constant array written
+more than once is set once in a global variable, as the first action of
+`OverRust: initialize globals`, and read from that variable wherever it
+was written ([optimisation.md](../optimisation.md#const-tables-phase-ii-b6)).
+
+* **What is a table**: a constant `Array(..)` (a `const` array or an array
+  literal of constants) that is not inside another one. Expressions are
+  hash-consed, so every copy of one array is one node, counted across
+  every rule's conditions and actions.
+* **When**: one table at a time, the largest pasted size first (at most
+  32 tried); each is kept only if the whole program then counts fewer
+  elements. Eight global variables stay free for hoisting.
+* **Where it is set**: first in the initialisation rule, before the
+  user's initialisers (which may read it); the rule is created as the
+  first rule when the program has none. The variable is `_tableN`, or
+  `_tableN_2` and so on when a user variable has that name.
+* **Where it runs**: after the server-load rewrites, before hoisting, so
+  hoisting sees the table's reads.
+
+The game assumption is the one every `global x = ...` initialiser
+already makes: the initialisation rule runs before every other rule in
+the first tick (E9, `s1-init-order`, 2026-12-07). It stays a flag until
+`verify/const-tables.ow` (T1 to T6) passes in game; promotion is the
+user's decision.
+
+## Saving
+
+Every tracked `.ovr` of the tree, `overrust stats` with and without the
+flag (`C:\OverRust-durable\evidence\b6-saving-2026-12-09.tsv`): 99
+programs compile; 5 are smaller, none larger, 23 elements saved in all
+(at most 8, `behaviour/eval_order.ovr`). Repeated constant arrays are
+rare in this corpus; the new programs show the case the pass is for:
+`behaviour/const_tables.ovr` 246 to 234, `verify/const-tables.ovr` 507
+to 463. The server cost of reading a variable instead of building the
+array is not measured.
+
+## Tests
+
+* `tests/const_tables.rs`: off by default; the table is the init rule's
+  first action and the array is written once; an array used once and a
+  table that saves nothing are left alone; the init rule is created first
+  when there is none; a user variable named `_table2` keeps its name and
+  the names stay unique; equal array literals share one table.
+* `tests/behaviour/const_tables.ovr` (9 checks), run by
+  `tests/simulate.rs` in every mode and with each flag: tables read in a
+  global's initialiser, a first-pass global rule's condition, a `joined`
+  rule, a function, a lambda, by index and as strings.
+* `verify/const-tables.ovr` and `.ow`, rows T1 to T6, and
+  `tests/const_tables_mode.rs`: every row passes in the simulator, the
+  paste reads both tables from their variables, and the paste is the
+  compiled mode.
+
+## Evidence
+
+_To fill in after the qualification run._
+
+## Not yet done
+
+* The in-game run of `verify/const-tables.ow` (next sitting).
+* A table inside another table is not shared separately; an array that
+  is not constant (it reads a variable) is never a table.
