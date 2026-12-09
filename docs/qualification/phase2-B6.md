@@ -1,0 +1,111 @@
+# Qualification: Phase II B6, constant tables
+
+_2026-12-09, branch `p2/const-tables`, against phase2/main `8b086f9`.
+Package B item 6 of [docs/design/phase2.md](../design/phase2.md)._
+
+## What changed
+
+`--experimental const-tables` (off by default). A constant array written
+more than once is set once in a global variable, as the first action of
+`OverRust: initialize globals`, and read from that variable wherever it
+was written ([optimisation.md](../optimisation.md#const-tables-phase-ii-b6)).
+
+* **What is a table**: a constant `Array(..)` (a `const` array or an array
+  literal of constants) that is not inside another one. Expressions are
+  hash-consed, so every copy of one array is one node, counted across
+  every rule's conditions and actions.
+* **When**: one table at a time, the largest pasted size first (at most
+  32 tried); each is kept only if the whole program then counts fewer
+  elements. Eight global variables stay free for hoisting.
+* **Where it is set**: first in the initialisation rule, before the
+  user's initialisers (which may read it); the rule is created as the
+  first rule when the program has none. The variable is `_tableN`, or
+  `_tableN_2` and so on when a user variable has that name.
+* **Where it runs**: after the server-load rewrites, before hoisting, so
+  hoisting sees the table's reads.
+
+The game assumption is the one every `global x = ...` initialiser
+already makes: the initialisation rule runs before every other rule in
+the first tick (E9, `s1-init-order`, 2026-12-07). It stays a flag until
+`verify/const-tables.ow` (T1 to T7) passes in game; promotion is the
+user's decision.
+
+## Saving
+
+Every tracked `.ovr` of the tree, `overrust stats` with and without the
+flag (`C:\OverRust-durable\evidence\b6-saving-2026-12-09.tsv`): 99
+programs compile; 5 are smaller, none larger, 23 elements saved in all
+(at most 8). The five, to reproduce with `overrust stats <file>` and
+`overrust stats <file> --experimental const-tables`:
+
+| Program | Elements | With the flag |
+|---|---|---|
+| `tests/behaviour/eval_order.ovr` | 1674 | 1666 |
+| `tests/behaviour/places.ovr` | 911 | 905 |
+| `verify/packed.ovr` | 1008 | 1002 |
+| `verify/verify.ovr` | 2713 | 2711 |
+| `tests/cases/tail_if_caller_local.ovr` | 591 | 590 |
+
+Repeated constant arrays are
+rare in this corpus; the new programs show the case the pass is for:
+`behaviour/const_tables.ovr` 246 to 234, `verify/const-tables.ovr` 634
+to 554. The server cost of reading a variable instead of building the
+array is not measured.
+
+## Tests
+
+* `tests/const_tables.rs`: off by default; the table is the init rule's
+  first action and the array is written once; an array used once and a
+  table that saves nothing are left alone; the init rule is created first
+  when there is none; a user variable named `_table2` keeps its name and
+  the names stay unique; equal array literals share one table.
+* `tests/behaviour/const_tables.ovr` (9 checks), run by
+  `tests/simulate.rs` in every mode and with each flag: tables read in a
+  global's initialiser, a first-pass global rule's condition, a `joined`
+  rule, a function, a lambda, by index and as strings.
+* `tests/const_tables.rs` also checks, after review: the table rule
+  comes before the player-variable initialiser; with `inspector-off`
+  the table is still set before any read; two tables get two
+  variables, both set first; an array reading a variable is never a
+  table; and the output is the same on every compile.
+* `verify/const-tables.ovr` and `.ow`, rows T1 to T7, and
+  `tests/const_tables_mode.rs`: every row passes in the simulator, the
+  paste reads both tables from their variables, and the paste is the
+  compiled mode.
+
+## Evidence
+
+Qualification `C:\OverRust-durable\qual\p2-b6c-2026-12-09` (sealed with
+`SHA256SUMS`), branch at `9f8a27b` against phase2/main (the base
+compiler is that of `8b086f9`, unchanged in `380c886`; `BASE.txt`):
+
+| Check | Result |
+|---|---|
+| fmt, clippy `-D warnings`, `cargo +1.88 check` | pass |
+| `cargo test --release --workspace` | 108 suites, 1228 passed, 0 failed |
+| generators at 2000 programs (serverload, loop builtins, differential, conditions, structs) | pass |
+| fuzz, 200 000 inputs | pass |
+| compare (verbose syntax, portable, decompile, OverPy corpus compile and migrate) | 0 differ |
+| simulate and cost, 462 inputs and the 121-program corpus | 0 differ |
+| behaviour | 0 changed outputs |
+| languages, 135 inputs x 14 | 0 differ |
+| measure (goal-speed work) | 0 programs with more work |
+| promotion pastes | out of date as on the base (they predate the branch) |
+
+The flag is off by default, so no output changes. The first release
+test and generator steps failed to link, because a test binary from a
+stopped earlier run held the file; they were rerun on the same commit
+(`NOTE-rerun.txt`, first logs kept). The two earlier runs,
+`p2-b6-2026-12-09` (21fdd96) and `p2-b6b-2026-12-09` (ac44d93), were
+stopped after review findings and are marked SUPERSEDED.
+
+## Not yet done
+
+* The in-game run of `verify/const-tables.ow` (next sitting).
+* An array that occurs only inside another table is not counted
+  separately (it is shared only if it also occurs elsewhere); an array
+  that is not constant (it reads a variable) is never a table.
+* The simulator runs rules in list order (measured for global rules,
+  E9), so T1 to T7 passing there shows the values are right, not that
+  the game runs the initialisation rule first: only the in-game run of
+  `verify/const-tables.ow` shows that.

@@ -16,6 +16,7 @@ know anything about the Workshop.
 | `arrays.ow` | Array checks R1 to R7, from `arrays.ovr` (Phase II, S2, A3 and A5): a spill stack of 990 numbers pushed and popped as re-entrant calls do it, 400 rows of 3 numbers against the limit of 1,000, a row popped whole, `Index Of` and `Contains` finding a row, `Array Slice` at its bounds, and indexing and writing at an index of a number. Start it and read the seven rows after about 10 seconds; see [Array checks](#array-checks-arraysow). `arrays-observed.txt` holds what the game showed; empty until the first run. |
 | `schedule.ow` | Scheduling checks Q1 to Q3, from `schedule.ovr` (Phase II, S3): in which order global and Each Player rules run in the first tick and in a later one (check A23), and whether `Restart When True` restarts a waiting player-event rule. Start it and read the three rows after about 5 seconds; see [Scheduling checks](#scheduling-checks-scheduleow). `schedule-observed.txt` holds what the game showed; empty until the first run. |
 | `packed.ow` | Packed struct checks P1 to P7, from `packed.ovr` (Phase II, A5): the code `#[packed]` structs compile to, with each struct variable one array variable: a global's initialiser, an unwritten global as zeros, whole copies, `==` field by field, a local across a wait, nested and vector fields, and the host's player variables. Start it and read the seven rows after about 5 seconds; see [Packed struct checks](#packed-struct-checks-packedow). `packed-observed.txt` holds what the game showed; empty until the first run. |
+| `const-tables.ow` | Constant table checks T1 to T7, from `const-tables.ovr` (Phase II, B6), compiled with `--experimental const-tables`: a constant array set once in a global by the initialisation rule and read from it in a global's initialiser, a global rule's first pass, the host's `joined` rule, an Each Player rule's condition, actions, a lambda and a table of strings. Start it and read the seven rows after about 3 seconds; see [Constant table checks](#constant-table-checks-const-tablesow). `const-tables-observed.txt` holds what the game showed; empty until the first run. |
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
 | `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
 | `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
@@ -500,6 +501,26 @@ A FAIL in any row means packing (A5) must change before it is used.
 Read P1 to P7 with R6 and R7 of `arrays.ow`, which decide whether a
 packed variable may go unwritten until its first field write.
 
+## Constant table checks (`const-tables.ow`)
+
+Paste and start it as `audit.ow` and wait about 3 seconds; you need not
+move. Each row states what the simulator predicts. Send a screenshot
+with every row. T3 and T7 read the host's rules, so the host must be in
+the game.
+
+| Row | What it checks |
+|---|---|
+| T1 | a global's initialiser reads the whole table (`copy = PRICES`) |
+| T2 | a global rule's first pass, before any player, reads a table in a lambda |
+| T3 | the host's `joined` rule reads a table |
+| T4 | actions read a table by index |
+| T5 | a lambda and `Array Contains` read a table |
+| T6 | a table of strings, by index and by `Index Of Array Value` |
+| T7 | an Each Player rule's condition reads a table, from the first tick the host is present; a second rule with the reversed condition shows the table was never read unset (`early 0`) |
+
+A FAIL in any row means `--experimental const-tables` must not be
+promoted.
+
 ## Hero health readings (`heroes.ow`)
 
 Not a pass/fail mode. The paste forces the host to each hero in turn
@@ -891,6 +912,7 @@ overrust compile verify/geometry.ovr -o verify/geometry.ow  # tests/geometry_mod
 overrust compile verify/schedule.ovr -o verify/schedule.ow  # tests/schedule_mode.rs checks it
 overrust compile verify/packed.ovr -o verify/packed.ow      # tests/packed_mode.rs checks it
 overrust compile verify/heroes.ovr -o verify/heroes.ow      # tests/heroes_paste.rs checks it
+overrust compile verify/const-tables.ovr --experimental const-tables -o verify/const-tables.ow  # tests/const_tables_mode.rs checks it
 overrust compile verify/render.ovr -o verify/render.ow      # tests/render_paste.rs checks it
 overrust compile crates/overrust-compiler/tests/behaviour/recursion_spill.ovr -o verify/recursion-spill.ow
 overrust compile crates/overrust-compiler/tests/behaviour/struct_arrays.ovr -o verify/struct-arrays.ow
