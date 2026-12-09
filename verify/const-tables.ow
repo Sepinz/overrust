@@ -26,20 +26,21 @@ variables
 		8: first_pass
 		9: joined_read
 		10: each_cond
-		11: detail
-		12: detail_2
-		13: detail_3
-		14: detail_4
-		15: detail_5
-		16: detail_6
-		17: detail_7
-		18: _table18
+		11: each_early
+		12: detail
+		13: detail_2
+		14: detail_3
+		15: detail_4
+		16: detail_5
+		17: detail_6
+		18: detail_7
 		19: _table19
-		20: _hoist20
+		20: _table20
 		21: _hoist21
 		22: _hoist22
 		23: _hoist23
 		24: _hoist24
+		25: _hoist25
 }
 
 rule("OverRust: initialize globals")
@@ -51,11 +52,11 @@ rule("OverRust: initialize globals")
 
 	actions
 	{
-		Global._table19 = Array(Custom String("bronze"), Custom String("silver"), Custom String("gold"), Custom String("platinum"));
-		Global._table18 = Array(10, 25, 40, 60, 85, 120);
+		Global._table20 = Array(Custom String("bronze"), Custom String("silver"), Custom String("gold"), Custom String("platinum"));
+		Global._table19 = Array(10, 25, 40, 60, 85, 120);
 		Global.idx = 1;
 		Global.limit = 50;
-		Global.copy = Global._table18;
+		Global.copy = Global._table19;
 		Global.first_pass = -1;
 		Global.joined_read = -1;
 		Global.each_cond = -1;
@@ -71,7 +72,7 @@ rule("OverRust tables first pass")
 
 	actions
 	{
-		Global.first_pass = Count Of(Filtered Array(Global._table18, Current Array Element > Global.limit));
+		Global.first_pass = Count Of(Filtered Array(Global._table19, Current Array Element > Global.limit));
 	}
 }
 
@@ -87,13 +88,34 @@ rule("OverRust tables each player condition")
 	conditions
 	{
 		Event Player == Host Player;
-		Global._table18[Global.idx] == 25;
+		Global._table19[Global.idx] == 25;
 	}
 
 	actions
 	{
 		If(Global.each_cond < 0);
-			Global.each_cond = Global._table18[Global.idx * 2] + 4;
+			Global.each_cond = Global._table19[Global.idx * 2] + 4;
+	}
+}
+
+rule("OverRust tables each player early")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	conditions
+	{
+		Event Player == Host Player;
+		Global._table19[Global.idx] != 25;
+	}
+
+	actions
+	{
+		Global.each_early = 1;
 	}
 }
 
@@ -109,7 +131,7 @@ rule("OverRust tables joined")
 	actions
 	{
 		If(Event Player == Host Player);
-			Global.joined_read = Global._table18[Global.idx] + 4;
+			Global.joined_read = Global._table19[Global.idx] + 4;
 	}
 }
 
@@ -127,9 +149,9 @@ rule("OverRust constant table verification")
 		Wait(1, Ignore Condition);
 		Global.one = 1;
 		Global.stage = 1;
-		Global._hoist20 = Global.copy[5 * Global.one];
-		Global.detail = Custom String("count {0} (6)   last {1} (120)", Count Of(Global.copy), Global._hoist20);
-		If((Count Of(Global.copy) == 6) && (Global._hoist20 == 120));
+		Global._hoist21 = Global.copy[5 * Global.one];
+		Global.detail = Custom String("count {0} (6)   last {1} (120)", Count Of(Global.copy), Global._hoist21);
+		If((Count Of(Global.copy) == 6) && (Global._hoist21 == 120));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T1  a global's initialiser reads a table"), Global.detail, Null, Left, 1, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -158,10 +180,10 @@ rule("OverRust constant table verification")
 			Global.fail_mask += 4;
 		End;
 		Global.stage = 4;
-		Global._hoist21 = Global._table18[3 * Global.one];
-		Global._hoist22 = Global._table18[0 * Global.one];
-		Global.detail_4 = Custom String("{0} (60)   {1} (10)", Global._hoist21, Global._hoist22);
-		If((Global._hoist21 == 60) && (Global._hoist22 == 10));
+		Global._hoist22 = Global._table19[3 * Global.one];
+		Global._hoist23 = Global._table19[0 * Global.one];
+		Global.detail_4 = Custom String("{0} (60)   {1} (10)", Global._hoist22, Global._hoist23);
+		If((Global._hoist22 == 60) && (Global._hoist23 == 10));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T4  an action reads a table by index"), Global.detail_4, Null, Left, 4, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -170,8 +192,8 @@ rule("OverRust constant table verification")
 			Global.fail_mask += 8;
 		End;
 		Global.stage = 5;
-		Global.detail_5 = Custom String("count {0} (6)", Count Of(Mapped Array(Global._table18, Current Array Element * Global.one)));
-		If((Count Of(Mapped Array(Global._table18, Current Array Element * Global.one)) == 6) && Array Contains(Global._table18, 85 * Global.one));
+		Global.detail_5 = Custom String("count {0} (6)", Count Of(Mapped Array(Global._table19, Current Array Element * Global.one)));
+		If((Count Of(Mapped Array(Global._table19, Current Array Element * Global.one)) == 6) && Array Contains(Global._table19, 85 * Global.one));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T5  a lambda reads a table"), Global.detail_5, Null, Left, 5, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -180,10 +202,10 @@ rule("OverRust constant table verification")
 			Global.fail_mask += 16;
 		End;
 		Global.stage = 6;
-		Global._hoist23 = Global._table19[2 * Global.one];
-		Global._hoist24 = Index Of Array Value(Global._table19, Custom String("platinum"));
-		Global.detail_6 = Custom String("{0} (gold)   {1} (3)", Global._hoist23, Global._hoist24);
-		If((Global._hoist23 == Custom String("gold")) && (Global._hoist24 == 3));
+		Global._hoist24 = Global._table20[2 * Global.one];
+		Global._hoist25 = Index Of Array Value(Global._table20, Custom String("platinum"));
+		Global.detail_6 = Custom String("{0} (gold)   {1} (3)", Global._hoist24, Global._hoist25);
+		If((Global._hoist24 == Custom String("gold")) && (Global._hoist25 == 3));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T6  a table of strings"), Global.detail_6, Null, Left, 6, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;
@@ -192,8 +214,8 @@ rule("OverRust constant table verification")
 			Global.fail_mask += 32;
 		End;
 		Global.stage = 7;
-		Global.detail_7 = Custom String("{0} (44)", Global.each_cond);
-		If(Global.each_cond == 44);
+		Global.detail_7 = Custom String("{0} (44)   early {1} (0)", Global.each_cond, Global.each_early);
+		If((Global.each_cond == 44) && (Global.each_early == 0));
 			Create HUD Text(All Players(All Teams), Custom String("PASS   T7  an Each Player rule's condition reads a table"), Global.detail_7, Null, Left, 7, Color(Green), Color(Gray), Color(White), Visible To and String, Default Visibility);
 			Global.passed += 1;
 		Else;

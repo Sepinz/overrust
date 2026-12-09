@@ -45,10 +45,11 @@ programs compile; 5 are smaller, none larger, 23 elements saved in all
 | `verify/packed.ovr` | 1008 | 1002 |
 | `verify/verify.ovr` | 2713 | 2711 |
 | `tests/cases/tail_if_caller_local.ovr` | 591 | 590 |
- Repeated constant arrays are
+
+Repeated constant arrays are
 rare in this corpus; the new programs show the case the pass is for:
-`behaviour/const_tables.ovr` 246 to 234, `verify/const-tables.ovr` 604
-to 536. The server cost of reading a variable instead of building the
+`behaviour/const_tables.ovr` 246 to 234, `verify/const-tables.ovr` 634
+to 554. The server cost of reading a variable instead of building the
 array is not measured.
 
 ## Tests

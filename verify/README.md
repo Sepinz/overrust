@@ -516,7 +516,7 @@ the game.
 | T4 | actions read a table by index |
 | T5 | a lambda and `Array Contains` read a table |
 | T6 | a table of strings, by index and by `Index Of Array Value` |
-| T7 | an Each Player rule's condition reads a table, from the first tick the host is present |
+| T7 | an Each Player rule's condition reads a table, from the first tick the host is present; a second rule with the reversed condition shows the table was never read unset (`early 0`) |
 
 A FAIL in any row means `--experimental const-tables` must not be
 promoted.

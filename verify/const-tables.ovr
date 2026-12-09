@@ -53,6 +53,8 @@ global first_pass: Number = -1;
 global joined_read: Number = -1;
 // T7: set by an Each Player rule whose condition reads a table.
 global each_cond: Number = -1;
+// T7: set if that condition ever saw the table unset (it reads as 0).
+global each_early: Number = 0;
 
 fn report(row: Number, bit: Number, label: String, ok: Bool, detail: String) {
     if ok {
@@ -96,6 +98,14 @@ rule "OverRust tables each player condition" on each_player(team: All, player: A
     if each_cond < 0 {
         each_cond = PRICES[idx * 2] + count_of(NAMES);
     }
+}
+
+// The same condition reversed: it fires if the table is read before it
+// is set, since a false condition is checked again until it holds and
+// the rule above would pass late.
+rule "OverRust tables each player early" on each_player(team: All, player: All)
+    when event_player() == host_player() && PRICES[idx] != 25 {
+    each_early = 1;
 }
 
 rule "OverRust tables joined" on joined {
@@ -152,8 +162,8 @@ rule "OverRust constant table verification" {
 
     stage = 7;
     report(7, 64, "T7  an Each Player rule's condition reads a table",
-        each_cond == 44,
-        format!("{} (44)", each_cond));
+        each_cond == 44 && each_early == 0,
+        format!("{} (44)   early {} (0)", each_cond, each_early));
 
     stage = 8;
 }
