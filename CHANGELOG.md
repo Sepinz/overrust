@@ -24,6 +24,21 @@ version may change the language.
   lists now hold him (55 heroes); everything it draws or hashes from a
   hero keys on the hero's place among the older heroes, so a program that
   never names Hudson draws what it drew before.
+* `arr.sum()` and `arr.sum_by(|x| expr)` (`|x, i|` also gives the index),
+  on arrays of numbers and, for `sum_by`, on arrays of structs and their
+  selections (`zones.filter(..).sum_by(|z| z.radius)`); an empty array
+  gives 0. The Workshop has no element that adds up an array, so a sum is
+  a loop into a temporary that adds in index order (the 32-bit sum a `for`
+  loop gives); the closure is a statement of the loop, so an array
+  function in it nests in nothing. A bare `sum()` adds two elements an
+  iteration (a read past the end is 0): 5.86 values and 1.50 actions an
+  element against 6.78 and 1.94 for one, measured with `overrust cost`;
+  it also costs less than `map` then `sum`, a `while` loop, and a halving
+  fold. A loop cannot run in a rule, `while` or `else if` condition, a
+  closure of an array function, or an argument the game keeps
+  evaluating (a HUD text): the new error E0536 says to compute it in a
+  `let`. This completes Phase II A4. Not run in game: five rows in
+  `verify/struct-arrays.ow`. ([details](docs/qualification/phase2-A4-sum.md))
 * Text languages, from the sitting of 2026-12-09: the names of 54
   heroes and 70 maps and the map-list headers in all 14 languages; a
   switch `On` or `Off` written in the copied word in all 14 (it was

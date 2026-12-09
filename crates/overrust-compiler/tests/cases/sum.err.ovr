@@ -1,0 +1,46 @@
+struct Z {
+    r: Number,
+}
+
+global zs: Array<Z> = [];
+global xs: Array<Number> = [];
+global flags: Array<Bool> = [];
+global hit: Bool = false;
+global total: Number = 0;
+
+rule "Condition" when xs.sum() > 3 {
+    hit = true;
+}
+
+rule "While condition" {
+    while xs.sum_by(|x| x) < 10 {
+        total += 1;
+    }
+}
+
+rule "Closure of an array function" {
+    hit = xs.any(|x| x == xs.sum());
+}
+
+rule "HUD text" {
+    create_hud_text(visible_to: all_players(), header: format!("{}", xs.sum()), location: HudLocation::Left, sort_order: 1);
+}
+
+rule "Wrong arguments" {
+    total = xs.sum(|x| x);
+    total = xs.sum_by();
+    total = zs.sum_by(|z| z.r, 2);
+}
+
+rule "Not numbers" {
+    total = flags.sum();
+    total = xs.sum_by(|x| x > 1);
+}
+
+rule "Structs" {
+    total = zs.sum();
+}
+
+rule "Not a closure" {
+    total = xs.sum_by(total);
+}

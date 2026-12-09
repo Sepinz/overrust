@@ -25,7 +25,7 @@ global picked: Array<Zone> = [];
 global seen: Number = 0;
 global no_numbers: Array<Number> = [];
 
-const EXPECTED: Number = 53;
+const EXPECTED: Number = 58;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -146,6 +146,12 @@ rule "Picks" {
     check(radii.any(|r| zones.max_by(|z| z.radius).radius == r), "max_by inside a closure");
     check(radii.filter(|r| r == zones.find(|z| z.owner == two).radius).len() == 1, "find inside a closure");
     check(seen == 1, "find and max_by in a rule condition");
+    // sum and sum_by: a loop over the indices that adds in index order.
+    check(zones.sum_by(|z| z.radius) == 11, "sum_by of a field of an array of structs");
+    check(mine.sum_by(|z| z.center.y) == 9, "sum_by of a selection");
+    check(radii.sum() == 11 && radii.sum_by(|r, i| r * i) == 20, "sum and sum_by on numbers");
+    check(no_numbers.sum() == 0 && zones.filter(|z| z.owner == 9).sum_by(|z| z.radius) == 0, "sum of nothing is 0");
+    check(radii.sum_by(|r| zones.filter(|z| z.radius > r).len()) == 6, "sum_by with an array function inside");
     check(mine.min_by(|z| z.radius).center.x == 3, "min_by of a selection");
     check(no_numbers.find(|n| n > 0) == 0 && no_numbers.max_by(|n| n) == 0, "find and max_by of an empty array of numbers");
     let w = 0;

@@ -187,6 +187,10 @@ pub enum Q {
     AnyBelow(Vec<usize>, i64),
     /// `a.index_of(a[i])`
     IndexOfAt(usize),
+    /// `a.filter(|zq| zq.path < k).sum_by(|zq| zq.path2)`
+    SumBelow(Vec<usize>, i64, Vec<usize>),
+    /// `a.sum_by(|zq, i| zq.path + i)`
+    SumWithIndex(Vec<usize>),
 }
 
 /// A struct value of a known type.

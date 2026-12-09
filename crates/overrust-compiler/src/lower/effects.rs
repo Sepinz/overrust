@@ -252,7 +252,7 @@ impl Lowerer<'_> {
     }
 
     /// Whether `e` calls a function whose body may write `sym`.
-    fn expr_calls_writer(&self, e: AstExpr, sym: Sym, seen: &mut Vec<usize>) -> bool {
+    pub(crate) fn expr_calls_writer(&self, e: AstExpr, sym: Sym, seen: &mut Vec<usize>) -> bool {
         self.expr_any(e, &mut |l, x| {
             l.is_closure_call(x)
                 || l.var_action_names(x, sym)

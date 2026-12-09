@@ -101,7 +101,7 @@ error[E0335]: `.sorted()` is not supported on `[P]`
    |             ^^^^^^^^^^^
    |
    = note: an array of structs is one array per field
-   = help: arrays of structs support `push`, `remove_at`, `len`, `filter`, `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `find`, `min_by`, `max_by`, `any`, `all`, `contains`, `index_of`, `map`, indexing and `for` loops
+   = help: arrays of structs support `push`, `remove_at`, `len`, `filter`, `sort_by`, `shuffled`, `slice`, `first`, `last`, `random`, `find`, `min_by`, `max_by`, `sum_by`, `any`, `all`, `contains`, `index_of`, `map`, indexing and `for` loops
 
 warning[W0108]: unused variable `s`
   --> struct-arrays.err.ovr:35:9

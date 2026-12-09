@@ -23,6 +23,7 @@ pub(crate) mod stmt;
 mod struct_arrays;
 pub(crate) mod structs;
 mod subcall;
+mod sum;
 mod testing;
 
 pub use structs::{AggBind, Hazard, Leaf, StructDef, StructVar, Val};

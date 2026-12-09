@@ -157,6 +157,14 @@ impl W {
                         self.out.push_str(") { 1 } else { 0 })");
                     }
                     Q::IndexOfAt(i) => write!(self.out, "{a}.index_of({a}[{i}])").unwrap(),
+                    Q::SumBelow(p, k, g) => {
+                        write!(self.out, "{a}.filter(|zq| zq{} < ", f(p)).unwrap();
+                        int(*k, &mut self.out);
+                        write!(self.out, ").sum_by(|zq| zq{})", f(g)).unwrap();
+                    }
+                    Q::SumWithIndex(p) => {
+                        write!(self.out, "{a}.sum_by(|zq, zi| zq{} + zi)", f(p)).unwrap();
+                    }
                 }
             }
         }

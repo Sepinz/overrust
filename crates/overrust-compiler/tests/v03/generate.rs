@@ -239,7 +239,7 @@ impl Gen<'_> {
                     let ps = paths(t, Ty::Num);
                     let p = ps[self.r.below(ps.len())].clone();
                     let k = self.r.small();
-                    let q = match self.r.below(5) {
+                    let q = match self.r.below(7) {
                         0 => Q::CountBelow(p, k),
                         1 => Q::MapAt(p, self.r.below(4)),
                         2 => {
@@ -247,6 +247,11 @@ impl Gen<'_> {
                             Q::PickBelow(p, k, self.r.one_in(2), g)
                         }
                         3 => Q::AnyBelow(p, k),
+                        4 => {
+                            let g = ps[self.r.below(ps.len())].clone();
+                            Q::SumBelow(p, k, g)
+                        }
+                        5 => Q::SumWithIndex(p),
                         _ => Q::IndexOfAt(self.r.below(4)),
                     };
                     return E::Query(a, t, q);

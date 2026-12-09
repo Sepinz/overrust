@@ -322,6 +322,22 @@ counter, and it keeps its last value after the loop.
   rule or `while` condition, or inside a closure, nothing can be stored,
   so the selection is evaluated again for each field read: store the
   result in a `let` where the cost matters.
+* `arr.sum()` adds up an array of numbers, `arr.sum_by(|x| expr)` the
+  number the closure gives for each element (`|x, i|` also gives the
+  index; an array of structs reads fields, `zones.sum_by(|z| z.radius)`).
+  An empty array, or an empty selection, gives 0. The Workshop has no
+  element for it, so a sum is a loop that adds the elements one at a time
+  into a temporary, in index order: the result of a sum of non-integers
+  does not depend on the game's evaluation order, and is the 32-bit sum a
+  `for` loop would give. The closure body is a statement of that loop, so
+  it may use array functions of its own (`xs.sum_by(|x| ys.filter(|y| y <
+  x).len())`) without nesting them. A loop cannot run in a rule or
+  `while` condition, an `else if`, a closure of an array function, or an
+  argument the game keeps evaluating (a HUD text, an effect): there `sum`
+  is E0536, and the value goes in a `let` first. `sum()` of an array of
+  structs is E0335 (name the field with `sum_by`). A function you name
+  `sum` still wins over the method on a plain array. Costs:
+  [phase2-A4-sum](qualification/phase2-A4-sum.md).
 * Closures `|e, i|` bind the Current Array Element and Index. A function
   can take a closure too (see [Closure parameters](#closure-parameters)).
 * Enum paths: `Hero::Ana`, `Color::Red`, `WaitBehavior::AbortWhenFalse`.
@@ -435,7 +451,10 @@ let big = count_where(scores, |s| s > limit);
   function's own `i` are different variables, and a closure parameter
   may be named like a function local.
 
-`std::array` has `count_where`, `any_where`, `all_where` and `sum_by`.
+`std::array` has `count_where`, `any_where`, `all_where` and `sum_by`. The
+method `arr.sum_by(|x| ..)` is built in and needs no import; where
+`std::array::sum_by` (or a function of your own with that name) is in
+scope, the function wins over the method, as for every method.
 
 ## Subroutines
 
@@ -559,6 +578,8 @@ players, arrays, other structs, and any other type.
   * `first()`, `last()`, `random()`, `find(|z| ..)`, `min_by(|z| ..)`
     and `max_by(|z| ..)` give one element (every field 0 when there is
     none);
+  * `sum_by(|z| ..)` adds up a number for each element (0 when there is
+    none); see `sum_by` above;
   * `any(|z| ..)`, `all(|z| ..)`, `contains(z)`, `index_of(z)` (-1 if
     absent) and `map(|z| ..)` to a value that is not a struct.
 

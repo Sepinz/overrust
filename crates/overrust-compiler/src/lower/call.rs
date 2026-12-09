@@ -379,6 +379,9 @@ impl<'a> Lowerer<'a> {
             )?;
             return Some(self.scalar(v, span));
         }
+        if matches!(m.as_str(), "sum" | "sum_by") {
+            return self.sum_method(recv, &m, args, span);
+        }
         if matches!(m.as_str(), "find" | "min_by" | "max_by") {
             return self.pick_method(recv, &m, args, span, method.span, stmt);
         }
