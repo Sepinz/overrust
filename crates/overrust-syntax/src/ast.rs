@@ -210,6 +210,12 @@ pub enum TypeKind {
     Array(Box<Type>),
     /// `Option<T>`: a `T` or nothing (Null in the game).
     Option(Box<Type>),
+    /// `fn(A, B) -> R`: a closure parameter's type (inline functions
+    /// only). `ret` is `None` when the closure gives no value.
+    Fn {
+        params: Vec<Type>,
+        ret: Option<Box<Type>>,
+    },
 }
 
 #[derive(Clone, Debug)]

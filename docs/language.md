@@ -247,7 +247,8 @@ counter, and it keeps its last value after the loop.
   rule or `while` condition, or inside a closure, nothing can be stored,
   so the selection is evaluated again for each field read: store the
   result in a `let` where the cost matters.
-* Closures `|e, i|` bind the Current Array Element and Index.
+* Closures `|e, i|` bind the Current Array Element and Index. A function
+  can take a closure too (see [Closure parameters](#closure-parameters)).
 * Enum paths: `Hero::Ana`, `Color::Red`, `WaitBehavior::AbortWhenFalse`.
   Bare variant names work where a literal is expected.
 * Strings: `"text"`, `"a" + b + "c"`, `format!("{} has {kills} kills", p)`.
@@ -289,6 +290,77 @@ innermost loop. `#[subroutine]` functions become Workshop subroutines
 (next section). Their parameters, result and locals live in player
 variables if every caller is a player rule, otherwise in globals.
 `#[subroutine(player)]` or `#[subroutine(global)]` sets that explicitly.
+
+## Closure parameters
+
+An inlined function can take a closure, so a loop or a test is written
+once and the caller says what it asks of each element:
+
+```rust
+fn count_where(arr: [Number], pred: fn(Number) -> Bool) -> Number {
+    arr.filter(pred).len()
+}
+
+let big = count_where(scores, |s| s > limit);
+```
+
+* **The type** is `fn(A, B) -> R`, as in Rust: the parameter types the
+  function will call the closure with, and what it gives. `fn(Player)`
+  gives nothing (call it as a statement). `Any` stands for any type
+  (`fn(Any) -> Bool`), and the closure then sees the type it is called
+  with. A closure type can only be a parameter's type: not a variable,
+  field, array or result (E0532).
+* **The call** passes a closure literal, `|x| expr` (or `|x| { expr }`),
+  or the name of one of the enclosing function's own closure parameters
+  (`fn count(arr, p: fn(Number) -> Bool) -> Number { count_where(arr, p) }`).
+  A named function is not passed; write `|x| f(x)`. A closure that is
+  the wrong shape, or whose body gives another type than the declared
+  result, is E0530. Its body is one expression: a closure with
+  statements is not supported.
+* **Inside the function** the parameter is called, `pred(x)`, or handed
+  to an array method (`arr.filter(pred)`, `.any`, `.map`, ...) or to
+  another function's closure parameter. It is not a value (E0531): it
+  cannot be stored, returned, compared or put in an array.
+* **Nothing is stored at run time.** A function with a closure parameter
+  is always inlined, so it cannot be a `#[subroutine]` or recurse
+  (E0534), and a closure literal anywhere else is E0532. Used as an
+  array method's closure it is the same closure the method takes, with the
+  same limits (at most two parameters, the element of an outer closure
+  is out of reach: E0406).
+* **Evaluation.** `pred(x)` evaluates `x` once, where the call is, and
+  then the closure's body, as often as `pred` is called and only when
+  its call is reached: a closure never called runs nothing, one called
+  twice runs twice. The function's own arguments are evaluated at its
+  call, as for any function. When the closure's body may run
+  statements (it calls a function that has some), the arguments the
+  function reads after calling it are taken before.
+* **Capture.** A closure reads the locals of the code that passes it
+  (and `self`), as they are where it is called. It cannot change them:
+  its body is an expression, and `push`, `remove`, `remove_at` or a
+  `&mut self` method on a captured local is E0533. It may call functions
+  that change globals. A closure given to a `&mut self` method
+  (`c.run(|x| x + c.n)`) may not read anything of the struct it is called
+  on, by name, field path, `self`, or through an inlined function it
+  calls (a call of a `#[subroutine]` in such a closure is refused too,
+  as its reads are not followed; `start_rule(sub, ..)` is accepted, as
+  the rule is queued and reads nothing on the closure's behalf): the
+  method has changed it before the
+  closure runs (E0533). Any field counts, also one the method does not
+  change, and a player variable is judged as a variable, so reading
+  another player's copy of it is refused too (kept conservative). Read
+  the value into a `let` first.
+* **Limits.** A closure's body is lowered again at each call of it, so
+  closures that call closures multiply: one call that expands over 256
+  closure bodies is E0534. A random argument is drawn once, where the
+  closure is called, even if the closure reads it inside an array closure.
+  A braced body is the whole body: `|x| { x } + 1` is E0109 (Rust would
+  read `{ x } + 1`).
+* **Names do not meet.** The function sees none of the closure's names
+  and the closure none of the function's, so a caller's `i` and the
+  function's own `i` are different variables, and a closure parameter
+  may be named like a function local.
+
+`std::array` has `count_where`, `any_where`, `all_where` and `sum_by`.
 
 ## Subroutines
 

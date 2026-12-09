@@ -9,6 +9,7 @@ use overrust_syntax::ast::{Ast, ExprKind, ItemKind};
 
 /// Every module: its name and its source.
 pub const MODULES: &[(&str, &str)] = &[
+    ("array", include_str!("../std/array.ovr")),
     ("hud", include_str!("../std/hud.ovr")),
     ("math", include_str!("../std/math.ovr")),
     ("players", include_str!("../std/players.ovr")),

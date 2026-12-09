@@ -222,6 +222,7 @@ impl<'a> Lowerer<'a> {
                         self.cur_impl
                             .map_or(Type::ERROR, |s| Type::of(Base::Struct(s)))
                     }
+                    (None, Some(t)) if super::closure::is_fn_type(t) => Type::ERROR,
                     (None, Some(t)) => self.resolve_type(t),
                     (None, None) => Type::ANY,
                 };
@@ -377,19 +378,16 @@ impl<'a> Lowerer<'a> {
 
     /// Evaluates the arguments of a call to `fi`, left to right, matching
     /// them to parameters (`None` where the default applies).
-    pub(crate) fn call_args(
-        &mut self,
-        fi: usize,
-        recv: Option<Val>,
-        args: &[Arg],
-    ) -> Vec<Option<(Val, Span)>> {
+    pub(crate) fn call_args(&mut self, fi: usize, recv: Option<Val>, args: &[Arg]) -> CallArgs {
         let f = self.fn_decl(fi);
         let mut vals: Vec<Option<(Val, Span)>> = vec![None; f.params.len()];
+        // The closures given to closure parameters, by parameter.
+        let mut closures: Vec<Option<u32>> = vec![None; f.params.len()];
         let mut next = 0;
         if let Some(v) = recv
             && !vals.is_empty()
         {
-            let rest: Vec<AstExpr> = args.iter().map(|a| a.value).collect();
+            let rest = self.value_args(args);
             let h = self.hazard(&rest);
             let v = self.copy_val_before(v, h);
             vals[0] = Some((v, f.name.span));
@@ -436,6 +434,17 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             self.cur_impl = self.fns[fi].of_struct;
+            if let Some(t) = f.params[idx].ty.as_ref()
+                && super::closure::is_fn_type(t)
+            {
+                // A closure is not evaluated here: it is substituted where
+                // the function calls it.
+                let ci = self.closure_arg(a.value, t, saved_impl);
+                self.cur_impl = saved_impl;
+                closures[idx] = Some(ci);
+                vals[idx] = Some((Val::S(self.b.null(), Type::ERROR), self.span_of(a.value)));
+                continue;
+            }
             let expected = f.params[idx].ty.as_ref().map(|t| self.resolve_type(t));
             self.cur_impl = saved_impl;
             let mut m = self.mark();
@@ -450,12 +459,25 @@ impl<'a> Lowerer<'a> {
                     *slot = Some((self.settle_val(&mut m, w), sp));
                 }
             }
-            let rest: Vec<AstExpr> = args[k + 1..].iter().map(|g| g.value).collect();
+            let rest = self.value_args(&args[k + 1..]);
             let h = self.hazard(&rest);
             let v = self.copy_val_before(v, h);
             vals[idx] = Some((v, self.span_of(a.value)));
         }
-        vals
+        (vals, closures)
+    }
+
+    /// The arguments that are evaluated where the call is: not a closure,
+    /// which is lowered where the function calls it.
+    fn value_args(&self, args: &[Arg]) -> Vec<AstExpr> {
+        args.iter()
+            .map(|a| a.value)
+            .filter(|&v| match &self.ast.expr(v).kind {
+                ExprKind::Lambda { .. } => false,
+                ExprKind::Name(n) => !matches!(self.lookup(n.sym), Some(Binding::Closure(_))),
+                _ => true,
+            })
+            .collect()
     }
 
     /// A call of subroutine `fi`: writes the parameter slots, calls, and
@@ -487,7 +509,7 @@ impl<'a> Lowerer<'a> {
                 .with_help(format!("declare its result type: `fn {n}(...) -> Type`"));
             return None;
         }
-        let vals = self.call_args(fi, recv, args);
+        let (vals, _) = self.call_args(fi, recv, args);
         // Defaults are evaluated without the caller's locals.
         let mut writes: Vec<(u32, ExprId, Type)> = Vec::new();
         for (i, p) in f.params.iter().enumerate() {
@@ -656,6 +678,15 @@ impl<'a> Lowerer<'a> {
             return;
         };
         for (p, sp) in f.params.iter().zip(&sig.params) {
+            // E0534 was reported for the declaration: no more errors for
+            // the body's calls of it.
+            if let Some(t) = p.ty.as_ref()
+                && super::closure::is_fn_type(t)
+            {
+                let ci = self.closure_missing(t);
+                self.bind_at(p.name, Binding::Closure(ci), true);
+                continue;
+            }
             if let Some(k) = sp.konst {
                 self.bind_value(p.name, k, sp.ty, sp.ty, true);
                 continue;
@@ -1238,3 +1269,7 @@ impl<'a> Lowerer<'a> {
         }
     }
 }
+
+/// What [`Lowerer::call_args`] gives: each parameter's argument, and the
+/// closure given to each closure parameter.
+pub(crate) type CallArgs = (Vec<Option<(Val, Span)>>, Vec<Option<u32>>);
