@@ -284,12 +284,25 @@ So:
 
 ## Evidence
 
-**`p2/locale-general`** (this update): qualification pending. Checked on
-the branch: fmt, clippy `-D warnings`, the release workspace suite (106
-suites, 1212 passed, 0 failed; eight tests more than the base); the
-14 tables rebuilt from the evidence reproduce byte-for-byte; the
-`verify/` programs with a `settings` block in all 14 languages (below);
-import check A as written above.
+**`p2/locale-general`** (this update): qualification
+`p2-locgen3-2026-12-09` (`C:\OverRust-durable\qual`, SHA256SUMS) at
+`23cb5a3`, against `phase2/main` `eb7a04f` (its compiler is that of
+`0cbb0cd`; `BASE.txt`). Review: approved at `23cb5a3` after three rounds
+(the On/Off switch words were first written silently in all 14
+languages, then still through the seven settings whose copies hold
+`On`/`Off`; both closed). Runs at `093b1bf` and `86b3176` were stopped
+when the branch moved (`p2-locgen-…`, `p2-locgen2-…`, SUPERSEDED.txt).
+
+| Check | Result |
+|---|---|
+| fmt, clippy `-D warnings`, Rust 1.88 check | ok |
+| Release workspace suite | 106 suites, 1212 passed, 0 failed |
+| Generators (2000 programs each), fuzz (200000 iterations) | ok |
+| Compiled output in English, four modes, 460 inputs | 0 differ |
+| Decompile 117 inputs, OverPy corpus 121 programs | 0 differ |
+| Behaviour | 0 changed |
+| Every `.ovr` of the tree in all 14 languages, 1862 compilations | 262 differ, all programs with a `settings` block the base refuses (E0520) and this branch writes; each of the 262 pastes reads back (`decompile` in that language) with exit 0 and no W0708. 0 differ without a `settings` block |
+| Size and work | 0 programs with more work |
 
 The 20 `verify/*.ovr` programs with a `settings` block, compiled in each
 of the 14 languages: **262 of 280 compile** (base: 0). The 18 refused:
