@@ -242,13 +242,23 @@ pub fn parse_catalog(sources: &[(&'static str, &'static str)]) -> Result<Catalog
             let wname = c
                 .quoted()
                 .ok_or_else(|| err(d, format!("expected quoted name for {name}::{ident}")))?;
-            variants.push(Variant { ident, wname });
+            let same = if c.eat('=') {
+                Some(c.word().ok_or_else(|| {
+                    err(
+                        d,
+                        format!("expected a variant after `=` for {name}::{ident}"),
+                    )
+                })?)
+            } else {
+                None
+            };
+            variants.push(Variant { ident, wname, same });
         }
         if let Some(existing) = cat.enums.iter_mut().find(|e| e.name == name) {
             // Merge duplicate declarations (enums are shared between files).
             for v in variants {
                 match existing.variants.iter().find(|x| x.ident == v.ident) {
-                    Some(x) if x.wname != v.wname => {
+                    Some(x) if x.wname != v.wname || x.same != v.same => {
                         return Err(err(
                             d,
                             format!(
@@ -424,10 +434,42 @@ pub fn parse_catalog(sources: &[(&'static str, &'static str)]) -> Result<Catalog
         e.file = "catalog";
         e
     })?;
+    check_same(&cat)?;
     for &(_, src) in sources {
         note_extensions(&mut cat, src);
     }
     Ok(cat)
+}
+
+/// Each `= Ident` names another variant of its own enum, one that is not
+/// itself held as another: a name the reader would otherwise drop from its
+/// own lookup, or an alias that silently stops being one.
+fn check_same(cat: &Catalog) -> Result<(), CatalogError> {
+    for en in &cat.enums {
+        for v in &en.variants {
+            let Some(b) = v.same else { continue };
+            let why = if b == v.ident {
+                "is itself".to_string()
+            } else {
+                match en.variant(b) {
+                    None => format!("is not a variant of {}", en.name),
+                    Some(i) if en.variants[i as usize].same.is_some() => {
+                        format!(
+                            "is itself held as {}",
+                            en.variants[i as usize].same.unwrap()
+                        )
+                    }
+                    Some(_) => continue,
+                }
+            };
+            return Err(CatalogError {
+                file: "catalog",
+                line: 0,
+                message: format!("{}::{} = {b}: `{b}` {why}", en.name, v.ident),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Records the variants after a `# ext: Name` line of an enum as needing
@@ -520,6 +562,24 @@ action teleport "Teleport" (player: Players = Event Player,
         let ap = c.value(c.value_by_ident("players").unwrap());
         assert_eq!(ap.ret, Ty::PLAYER.array_of());
         assert_eq!(c.enum_(c.enum_by_name("Op").unwrap()).variants.len(), 2);
+    }
+
+    fn same_err(body: &str) -> String {
+        let src: &'static str = Box::leak(format!("enum E {{ {body} }}\n").into_boxed_str());
+        parse_catalog(&[("t.def", src)]).unwrap_err().message
+    }
+
+    #[test]
+    fn a_held_variant_names_another_of_its_enum() {
+        let src: &'static str = "enum E { A \"A\", B \"B\" = A }\n";
+        let c = parse_catalog(&[("t.def", src)]).unwrap();
+        let e = c.enum_(c.enum_by_name("E").unwrap());
+        assert_eq!(e.same_as(1), Some(0));
+        assert_eq!(e.same_as(0), None);
+        assert!(same_err("A \"A\", B \"B\" = C").contains("not a variant"));
+        assert!(same_err("A \"A\" = A").contains("is itself"));
+        assert!(same_err("A \"A\" = B, B \"B\" = A").contains("held as"));
+        assert!(same_err("A \"A\", B \"B\" = A, C \"C\" = B").contains("held as"));
     }
 
     #[test]

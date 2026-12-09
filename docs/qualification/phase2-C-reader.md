@@ -35,9 +35,25 @@ Reading tr-TR whole found two more, fixed with them:
 
 ## Names two elements share
 
-The tables hold 63 names that one language gives two elements of a
-class (`Reader::collisions`): the four Balanced Overwatch modes in 13 or
-14 languages (54), and nine more pairs.
+The tables hold 9 names that one language gives two elements of a
+class (`Reader::collisions`). Until 2026-12-09 they held 63: the four
+Balanced Overwatch modes also shared their base mode's name in 13 or 14
+languages (54). The game accepts a Balanced Overwatch mode and reads it
+back as its base mode (sitting 2026-12-06 row 2h), so the catalog marks
+each as held as its base (`ControlBalancedOverwatch "Control Balanced
+Overwatch" = Control` in `catalog/enums.def`; the catalog refuses an
+`=` naming no variant of the enum, the variant itself, or one held as
+another). Where the names are shared, the name reads as the base mode,
+the base mode is written, and only the Balanced mode is refused (E0520,
+which says to write the base mode instead), as it would read back as
+the base mode (`a_mode_the_game_holds_as_another_reads_as_that_one`,
+`de_de_writes_control_and_refuses_its_balanced_mode`). Where a language
+names them apart (fr-FR Control, tr-TR Push) and in English, the
+Balanced mode is written under its own name, which the game reads back
+as the base mode, as the sitting showed in English. What `==` makes of
+a Balanced mode and its base at run time is not known: the sitting
+showed only the read-back, and the simulator treats them as two
+constants.
 
 * Told apart by the call, read by it: tr-TR Hero (a hero constant) and
   Hero Of (a player); de-DE Start Forcing Dummy Bot Name (two arguments)
@@ -48,12 +64,12 @@ class (`Reader::collisions`): the four Balanced Overwatch modes in 13 or
   takes only its constants), are kept; then those taking exactly the
   arguments written (`parse.rs`, `fitting`).
 * Not told apart by anything written: refused when writing (E0520),
-  never written to be read as the other. These are the Balanced
-  Overwatch modes, tr-TR Velocity Of and Speed Of, Sphere and Orb,
-  th-TH Enable and Disable Game Mode In-World UI, Purple and Violet,
-  Ring Explosion and Ring Explosion Sound, and ja-JP and pl-PL Sombra
-  Hacking and Hacked Sound. The list is pinned in
-  `tests/data/locale-refused.txt`: 61 pairs, 122 element names.
+  never written to be read as the other. These are tr-TR Velocity Of
+  and Speed Of, Sphere and Orb, th-TH Enable and Disable Game Mode
+  In-World UI, Purple and Violet, Ring Explosion and Ring Explosion
+  Sound, and ja-JP and pl-PL Sombra Hacking and Hacked Sound. The list
+  is pinned in `tests/data/locale-refused.txt`: 7 pairs (14 element
+  names) and the 54 Balanced Overwatch modes held as their base mode.
 
 ## Built in
 
@@ -75,9 +91,10 @@ names which. A table file (`.tsv`) still works for both.
   ties with it (W0710), or English where the language writes that text
   word for word as English does (ru-RU writes the event values in
   English).
-* `every_collision_is_read_by_context_or_refused`: the 63 collisions,
-  two of them read by context; the elements of the other 61 are exactly
-  the pinned refusals.
+* `every_collision_is_read_by_context_or_refused`: the 9 collisions
+  (63 before the Balanced Overwatch aliases), two of them read by
+  context; the elements of the other 7 are exactly the pinned refusals
+  other than the 54 held Balanced Overwatch modes.
 * English is never read as another language; a stray foreign name in
   English text (a subroutine called `Ана`) leaves it English, the reader
   trying the next language when the one with more names fails

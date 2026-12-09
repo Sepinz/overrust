@@ -205,8 +205,11 @@ fn every_collision_is_read_by_context_or_refused() {
         .filter(|c| expected.contains(&c.as_str()))
         .collect();
     assert_eq!(resolved.len(), expected.len(), "{out:#?}");
-    // 63 names: the 2 above, read by context, and 61 pairs refused.
-    assert_eq!(out.len(), 63, "{out:#?}");
+    // 9 names: the 2 above, read by context, and 7 pairs refused. A
+    // Balanced Overwatch mode sharing its base mode's name is not a
+    // collision: the name reads as the base mode, which the game holds it
+    // as (`a_mode_the_game_holds_as_another_reads_as_that_one`).
+    assert_eq!(out.len(), 9, "{out:#?}");
     // No event or block keyword is shared: the emitter checks only
     // actions, values and constants, so a shared event name would be
     // written and fail to read.
@@ -227,8 +230,11 @@ fn every_collision_is_read_by_context_or_refused() {
     )
     .unwrap()
     .lines()
-    // Refused for a shared name; the others have no name yet.
-    .filter(|l| !l.starts_with('#') && l.contains(" is also the "))
+    // Refused for a shared name; the others have no name yet, or are
+    // held by the game as the variant whose name they share.
+    .filter(|l| {
+        !l.starts_with('#') && l.contains(" is also the ") && !l.contains("and the game reads")
+    })
     .map(|l| {
         let (code, why) = l.split_once('\t').unwrap();
         format!("{code}\t{}", why.split_once(':').unwrap().0)
@@ -529,5 +535,94 @@ fn english_reads_as_with_english_alone() {
             .any(|x| x.message == "unknown value `Absolute`"),
         "{:?}",
         d.list
+    );
+}
+
+/// A Balanced Overwatch mode is accepted by the game and read back as its
+/// base mode (sitting 2026-12-06 row 2h). Where a language gives both one
+/// name, the name reads as the base mode and the base mode is written; the
+/// Balanced mode alone is refused, since it would read back as the base.
+#[test]
+fn a_mode_the_game_holds_as_another_reads_as_that_one() {
+    let c = overrust_catalog::catalog();
+    let (e, en) = c
+        .enums
+        .iter()
+        .enumerate()
+        .find(|(_, en)| en.name == "GameMode")
+        .unwrap();
+    let e = overrust_catalog::EnumId(e as u16);
+    let pairs: Vec<(u16, u16)> = (0..en.variants.len() as u16)
+        .filter_map(|v| en.same_as(v).map(|b| (v, b)))
+        .collect();
+    assert_eq!(pairs.len(), 4, "the four Balanced Overwatch modes");
+    let mut shared = 0;
+    for code in LANGS {
+        let l = lang(code);
+        let r = Reader::of(l);
+        for &(v, b) in &pairs {
+            let (alias, base) = (l.variant(e, v), l.variant(e, b));
+            let key = |n: &str| overrust_workshop::read::key(n);
+            if key(alias) != key(base) {
+                // Names apart: both read and are written.
+                assert_eq!(r.variant_of(e, &key(alias)), Some(&[v][..]), "{code}");
+                continue;
+            }
+            shared += 1;
+            assert_eq!(r.variant_of(e, &key(base)), Some(&[b][..]), "{code} {base}");
+        }
+    }
+    // Each of the 54 refused Balanced Overwatch names of the refused list.
+    assert_eq!(shared, 54);
+    let refused = std::fs::read_to_string(
+        root().join("crates/overrust-compiler/tests/data/locale-refused.txt"),
+    )
+    .unwrap();
+    // Exactly those 54 are refused as held, each a Balanced Overwatch mode
+    // told to write its base mode instead.
+    let held: Vec<&str> = refused
+        .lines()
+        .filter(|l| l.contains("and the game reads"))
+        .collect();
+    assert_eq!(held.len(), 54, "{held:#?}");
+    for l in &held {
+        let (_, why) = l.split_once('\t').unwrap();
+        assert!(why.contains("Balanced Overwatch: "), "{l}");
+        assert!(why.ends_with(" instead"), "{l}");
+    }
+    for m in ["Control", "Escort", "Hybrid", "Push"] {
+        let written = !refused
+            .lines()
+            .filter_map(|l| l.split_once('\t'))
+            .any(|(_, why)| why.starts_with(&format!("{m}:")));
+        assert!(written, "{m} is written");
+    }
+}
+
+/// In de-DE, where Control and Control Balanced Overwatch are both
+/// `Kontrolle`, a program comparing the game mode with Control compiles
+/// and reads back; one naming the Balanced mode is refused (E0520) and
+/// told to write Control.
+#[test]
+fn de_de_writes_control_and_refuses_its_balanced_mode() {
+    let src = |m: &str| {
+        format!(
+            "global hit: Number = 0;\nrule \"m\" {{ if current_game_mode() == GameMode::{m} {{ hit = 1; }} }}\n"
+        )
+    };
+    round_trip("m.ovr", &src("Control"), "de-DE");
+    let opts = || Options {
+        emit: emit_options("de-DE"),
+        ..Options::default()
+    };
+    let (c, _) = compile_str("m.ovr", &src("Control"), opts());
+    assert!(c.output.expect("de-DE output").contains("Kontrolle"));
+    let (c, _) = compile_str("m.ovr", &src("ControlBalancedOverwatch"), opts());
+    let e0520: Vec<_> = c.diags.list.iter().filter(|d| d.code == "E0520").collect();
+    assert_eq!(e0520.len(), 1, "{:?}", c.diags.list);
+    assert!(
+        e0520[0].message.contains("write Control instead"),
+        "{}",
+        e0520[0].message
     );
 }

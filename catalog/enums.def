@@ -191,10 +191,10 @@ enum GameMode {
   | StadiumPracticeRange "Stadium Practice Range"  # accepted, and read back as "Stadium" (sitting 2026-12-06 row 2h): the same mode
   | TeamDeathmatch "Team Deathmatch"
   | YetiHunter "Yeti Hunter"
-  | ControlBalancedOverwatch "Control Balanced Overwatch"  # accepted, and read back as "Control" (sitting 2026-12-06 row 2h): the same mode
-  | EscortBalancedOverwatch "Escort Balanced Overwatch"  # accepted, and read back as "Escort" (sitting 2026-12-06 row 2h): the same mode
-  | HybridBalancedOverwatch "Hybrid Balanced Overwatch"  # accepted, and read back as "Hybrid" (sitting 2026-12-06 row 2h): the same mode
-  | PushBalancedOverwatch "Push Balanced Overwatch"  # accepted, and read back as "Push" (sitting 2026-12-06 row 2h): the same mode
+  | ControlBalancedOverwatch "Control Balanced Overwatch" = Control  # accepted, and read back as "Control" (sitting 2026-12-06 row 2h): the same mode
+  | EscortBalancedOverwatch "Escort Balanced Overwatch" = Escort  # accepted, and read back as "Escort" (sitting 2026-12-06 row 2h): the same mode
+  | HybridBalancedOverwatch "Hybrid Balanced Overwatch" = Hybrid  # accepted, and read back as "Hybrid" (sitting 2026-12-06 row 2h): the same mode
+  | PushBalancedOverwatch "Push Balanced Overwatch" = Push  # accepted, and read back as "Push" (sitting 2026-12-06 row 2h): the same mode
 }
 # "Lúcioball" is OW1-only and omitted.
 

@@ -83,6 +83,11 @@ impl Reader {
                 .or_default()
                 .push(id);
         }
+        // A variant the game holds as another (`same`) that shares that
+        // one's name here: the name reads as the one the game holds, and the
+        // variant itself is refused when written (below), since its name
+        // would read back as the other.
+        let mut aliased: Vec<(u16, u16, u16)> = Vec::new();
         let variants: Vec<Lookup<u16>> = c
             .enums
             .iter()
@@ -100,6 +105,17 @@ impl Reader {
                         add(key_of(name))
                     };
                     m.entry(key).or_default().push(v as u16);
+                }
+                for vs in m.values_mut() {
+                    let held: Vec<(u16, u16)> = vs
+                        .iter()
+                        .filter_map(|&v| en.same_as(v).map(|b| (v, b)))
+                        .filter(|(_, b)| vs.contains(b))
+                        .collect();
+                    for (v, b) in held {
+                        vs.retain(|&x| x != v);
+                        aliased.push((e as u16, v, b));
+                    }
                 }
                 m
             })
@@ -155,6 +171,29 @@ impl Reader {
                 &code,
                 &mut refused,
             );
+        }
+        // A variant held as another whose name it shares here: it would
+        // read back as that one, so it is refused, and the message says to
+        // write that one, unless that one is refused too.
+        for &(e, v, b) in &aliased {
+            let en = &c.enums[e as usize];
+            let id = overrust_catalog::EnumId(e);
+            let (held, base) = (&en.variants[v as usize], &en.variants[b as usize]);
+            let then = if refused.contains_key(&(2, e, b)) {
+                format!("{} cannot be written in {code} either", base.ident)
+            } else {
+                format!("write {} instead", base.ident)
+            };
+            let why = format!(
+                "{}: `{}` is also the {code} name of {}, and the game reads {} back as {}, so it would not stay {}; {then}",
+                held.wname,
+                lang.variant(id, v),
+                base.wname,
+                held.wname,
+                base.wname,
+                held.wname,
+            );
+            refused.insert((2, e, v), why);
         }
         Reader {
             lang,
@@ -227,6 +266,12 @@ impl Reader {
     }
     pub(crate) fn variant(&self, e: overrust_catalog::EnumId, key: &str) -> Option<&[u16]> {
         self.variants[e.0 as usize].get(key).map(Vec::as_slice)
+    }
+    /// The constants of enum `e` that the name with key `key` reads as
+    /// ([`key`] makes the key of a name). For tests and tools.
+    #[doc(hidden)]
+    pub fn variant_of(&self, e: overrust_catalog::EnumId, key: &str) -> Option<&[u16]> {
+        self.variant(e, key)
     }
 
     /// The names in this language that stand for more than one element of
@@ -310,6 +355,12 @@ fn refusals<I: Copy>(k: Class<'_, I>, code: &str, out: &mut FxHashMap<(u8, u16, 
             }
         }
     }
+}
+
+/// The key under which a name is looked up. For tests and tools.
+#[doc(hidden)]
+pub fn key(name: &str) -> String {
+    key_of(name).0
 }
 
 /// The key of a name: its tokens, lowercased, joined by one space where

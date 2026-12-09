@@ -308,8 +308,9 @@ The 20 `verify/*.ovr` programs with a `settings` block, compiled in each
 of the 14 languages: **262 of 280 compile** (base: 0). The 18 refused:
 `promo-o9` in all 14, whose Control block lists a map
 (`enabled maps`: `Lijiang Tower`) no table names yet (and which also
-hits element names the language gives two elements, Control and
-Escort); and in tr-TR only, `entities`, `limits`, `nulls` and `v09`,
+hit element names the language gave two elements, Control and Escort,
+until the Balanced Overwatch aliases of 2026-12-09 made those names read
+as the base mode; see [phase2-C-reader.md](phase2-C-reader.md)); and in tr-TR only, `entities`, `limits`, `nulls` and `v09`,
 for the tr-TR element names `Küre` (Sphere and Orb) and `Hız` (Speed Of
 and Velocity Of), which have nothing to do with settings. Both element
 clashes fail the same way on the base (`eb7a04f`): this branch changes

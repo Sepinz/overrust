@@ -9,6 +9,16 @@ version may change the language.
 
 ### Added
 
+* Text languages: where a language gives a Balanced Overwatch mode its
+  base mode's name (`Kontrolle` for Control and Control Balanced
+  Overwatch in de-DE), the name reads as the base mode, which the game
+  holds the Balanced mode as, and the base mode is written; only the
+  Balanced mode is refused (E0520, which says to write the base mode).
+  Before, both were refused in 13 or 14 languages. In English, and where
+  a language names the two apart, the Balanced mode is still written
+  under its own name. The catalog marks such a variant with
+  `= BaseVariant` in `catalog/enums.def`.
+
 * `--experimental const-tables` (Phase II B6): a constant array written
   more than once is set once in a global at the start, in
   `OverRust: initialize globals`, and read from it, where that saves
