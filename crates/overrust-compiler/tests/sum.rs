@@ -107,7 +107,7 @@ fn a_loop_is_refused_where_it_cannot_go() {
         "rule \"r\" { create_hud_text(visible_to: all_players(), header: format!(\"{}\", xs.sum()), location: HudLocation::Left, sort_order: 1); }",
     ] {
         let c = codes(body);
-        assert!(c.contains(&"E0536"), "{body}: {c:?}");
+        assert!(c.contains(&"E0537"), "{body}: {c:?}");
     }
 }
 

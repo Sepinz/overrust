@@ -1,4 +1,4 @@
-error[E0536]: `.sum()` is a loop, and cannot run in a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it
+error[E0537]: `.sum()` is a loop, and cannot run in a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it
   --> sum.err.ovr:11:23
    |
 11 | rule "Condition" when xs.sum() > 3 {
@@ -7,7 +7,7 @@ error[E0536]: `.sum()` is a loop, and cannot run in a rule or `while` condition,
    = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
    = help: compute it in a `let` before the statement (`let total = arr.sum();`) and use `total` here
 
-error[E0536]: `.sum_by()` is a loop, and cannot run in a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it
+error[E0537]: `.sum_by()` is a loop, and cannot run in a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it
   --> sum.err.ovr:16:11
    |
 16 |     while xs.sum_by(|x| x) < 10 {
@@ -16,7 +16,7 @@ error[E0536]: `.sum_by()` is a loop, and cannot run in a rule or `while` conditi
    = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
    = help: compute it in a `let` before the statement (`let total = arr.sum_by(|x| ..);`) and use `total` here
 
-error[E0536]: `.sum()` is a loop, and cannot run in a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it
+error[E0537]: `.sum()` is a loop, and cannot run in a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it
   --> sum.err.ovr:22:27
    |
 22 |     hit = xs.any(|x| x == xs.sum());
@@ -25,7 +25,7 @@ error[E0536]: `.sum()` is a loop, and cannot run in a rule or `while` condition,
    = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
    = help: compute it in a `let` before the statement (`let total = arr.sum();`) and use `total` here
 
-error[E0536]: `.sum()` is a loop, and cannot run in an argument the game keeps evaluating (a HUD text, an effect): the loop would run once and leave the value stale
+error[E0537]: `.sum()` is a loop, and cannot run in an argument the game keeps evaluating (a HUD text, an effect): the loop would run once and leave the value stale
   --> sum.err.ovr:26:70
    |
 26 |     create_hud_text(visible_to: all_players(), header: format!("{}", xs.sum()), location: HudLocation::Left, sort_order: 1);

@@ -138,7 +138,7 @@ lowering of places, calls and slots.
    `sum()` and `sum_by(|x| ..)` are a loop into a temporary, adding in
    index order (`docs/qualification/phase2-A4-sum.md`); a bare `sum()`
    adds two elements an iteration. A loop cannot go in a condition, a
-   closure or a HUD argument (E0536). The in-game check is row 2d of
+   closure or a HUD argument (E0537). The in-game check is row 2d of
    the sitting (`verify/struct-arrays.ow`, now with `sum` rows).
 5. **Packed structs (opt-in).** `#[packed]` on a struct, and
    `--experimental packed-structs` for every struct: the fields of a

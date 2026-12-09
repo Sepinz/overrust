@@ -22,7 +22,7 @@
 //! A loop is a statement, so it cannot go where only an expression can: a
 //! rule or `while` condition, a closure of an array function, or an
 //! argument the game keeps evaluating (a HUD text, an effect position).
-//! There `sum` is refused (E0536) rather than computed once and left
+//! There `sum` is refused (E0537) rather than computed once and left
 //! stale.
 
 use super::stmt::{Place, PlaceBase};
@@ -37,7 +37,7 @@ use overrust_workshop::{ExprId, Stmt};
 const SUM_LANES: u32 = 2;
 
 impl Lowerer<'_> {
-    /// Whether a loop can be emitted here; reports E0536 if not.
+    /// Whether a loop can be emitted here; reports E0537 if not.
     pub(crate) fn sum_allowed(&mut self, m: &str, span: Span) -> bool {
         let why = if self.live_args > 0 {
             "an argument the game keeps evaluating (a HUD text, an effect): the loop would run once and leave the value stale"
@@ -51,7 +51,7 @@ impl Lowerer<'_> {
         } else {
             "arr.sum_by(|x| ..)"
         };
-        self.err("E0536", format!("`.{m}()` is a loop, and cannot run in {why}"), span)
+        self.err("E0537", format!("`.{m}()` is a loop, and cannot run in {why}"), span)
             .with_note("the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary")
             .with_help(format!(
                 "compute it in a `let` before the statement (`let total = {call};`) and use `total` here"

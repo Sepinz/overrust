@@ -15,7 +15,7 @@ of A4 is in [phase2-A4.md](phase2-A4.md) and
 
 An empty array, or an empty selection, gives 0. `sum()` of an array of
 structs is E0335 (name a field with `sum_by`), a closure that does not
-give a number is E0313, and `sum` where a loop cannot run is E0536 (below).
+give a number is E0313, and `sum` where a loop cannot run is E0537 (below).
 A user function named `sum` or `sum_by` (and `std::array::sum_by`) still
 wins over the method on a plain array, as for every method.
 
@@ -62,9 +62,9 @@ End;
   computed array, or a closure that calls something that may write it) it
   is copied once to a temporary first.
 
-## Where a loop cannot go: E0536
+## Where a loop cannot go: E0537
 
-A loop is a statement, so `sum` is refused, with the new error E0536 and
+A loop is a statement, so `sum` is refused, with the new error E0537 and
 the advice to compute it in a `let` first, in:
 
 * a rule condition (`when xs.sum() > 3`);
@@ -77,7 +77,7 @@ It goes where a statement can come first: a `let`, an `if` condition, an
 operand, a call argument, a `for` range, a function or subroutine body,
 a player rule, and either side of `&&` and `||`. (A `big_message` text is
 evaluated once, so it is allowed.) `random()` and `shuffled()` of structs
-are refused in the same places for the same reason (E0335); E0536 is new
+are refused in the same places for the same reason (E0335); E0537 is new
 rather than E0335 because the cure differs from E0535's and the message
 names the loop. The existing code E0535 would be wrong: nothing is
 nested.
@@ -144,7 +144,7 @@ these are counts of work, not a load. No sum has been run in game.
 |---|---|
 | `tests/behaviour/sum.ovr`, simulator, every optimisation mode | 43 of 43 checks, `DONE ok` |
 | `tests/behaviour/struct_arrays.ovr` (and `verify/struct-arrays.ow`), five new rows | 58 of 58 checks, `DONE ok` |
-| `tests/sum.rs`, `tests/cases/sum.err.ovr` and `sum.ovr` (golden) | shape of the loop, no nesting, E0536 where it cannot go and where it can, wrong uses |
+| `tests/sum.rs`, `tests/cases/sum.err.ovr` and `sum.ovr` (golden) | shape of the loop, no nesting, E0537 where it cannot go and where it can, wrong uses |
 | struct-array differential (`tests/v03`), two new queries (`filter(..).sum_by(..)` and `sum_by(\|zq, zi\| .. + zi)`), compared with the Rust model | 300 programs and the 100 packed ones, every mode agrees (18 of the first 40 programs use `sum_by`) |
 | fmt, clippy `--workspace --all-targets -D warnings`, release workspace suite | ok; 113 suites, 1280 passed, 0 failed, 5 ignored (`C:OverRust-durableevidence4-sum-tests-2026-12-09.log`). `closure_params_neutral` pins: the two programs that changed (`struct_arrays.ovr`, `struct-arrays.err.ovr`) re-pinned, the three new ones added; every other program compiles as before |
 

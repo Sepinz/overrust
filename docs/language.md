@@ -334,7 +334,7 @@ counter, and it keeps its last value after the loop.
   x).len())`) without nesting them. A loop cannot run in a rule or
   `while` condition, an `else if`, a closure of an array function, or an
   argument the game keeps evaluating (a HUD text, an effect): there `sum`
-  is E0536, and the value goes in a `let` first. `sum()` of an array of
+  is E0537, and the value goes in a `let` first. `sum()` of an array of
   structs is E0335 (name the field with `sum_by`). A function you name
   `sum` still wins over the method on a plain array. Costs:
   [phase2-A4-sum](qualification/phase2-A4-sum.md).

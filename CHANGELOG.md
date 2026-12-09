@@ -36,7 +36,7 @@ version may change the language.
   it also costs less than `map` then `sum`, a `while` loop, and a halving
   fold. A loop cannot run in a rule, `while` or `else if` condition, a
   closure of an array function, or an argument the game keeps
-  evaluating (a HUD text): the new error E0536 says to compute it in a
+  evaluating (a HUD text): the new error E0537 says to compute it in a
   `let`. This completes Phase II A4. Not run in game: five rows in
   `verify/struct-arrays.ow`. ([details](docs/qualification/phase2-A4-sum.md))
 * Text languages, from the sitting of 2026-12-09: the names of 54
