@@ -34,20 +34,24 @@ names, so neither order nor position pairs a translated line with an
 English one. The aligner pairs an English entry with a translated one
 only when, in every copy, both are absent or both are present with
 values that fit (the same number, the same string, or both words), and
-neither has another such partner in its block. Matching repeats, and
-each pair found is taken out of its block, so some pairs are unique
-only once earlier ones are removed: they are proved by elimination
-(the de-DE word values Control `Second` → `Zweiter` and Escort `On` →
-`Ein` are two). A name written twice in one block (it-IT `Propulsori`
-for both of Pharah's jets) names two settings and could not be read
-back as either, so it is set aside with whatever it would pair with.
-Elimination rests on one assumption: the English copy
-and the translated copy of a preset list the same entries. Nothing is
+neither has another such partner in its block. Every pair is direct:
+taking one out changes no other entry's candidates, so nothing is proved
+by elimination. Each pair rests on one assumption: the English copy and
+the translated copy of a preset list the same entries. The aligner
+checks what it can of that: a block is not matched at all when any
+copy's two sides hold different numbers of entries (no block of the
+2026-12-09 copies does), and a name written twice in one block (it-IT
+`Propulsori` for both of Pharah's jets) names two settings and could not
+be read back as either, so it is set aside with whatever it would pair
+with. A name the language gives two settings that never share a copy
+merges into one entry present wherever either is; it pairs with nothing
+unless another entry is present in exactly those copies and that
+entry's own name is missing, which the count check refuses. Nothing is
 inferred across blocks, and nothing is guessed: what is not proved is
 listed and left out of the table. Blocks are paired by the element
 tables' mode and hero names, the four sections by their order (when
 both copies have four), and any other block when it is the only one
-left unpaired on both sides (elimination again).
+left unpaired on both sides.
 
 A word value is translated only for the setting the copies showed it
 on; one setting's word is not taken as another's.
@@ -67,11 +71,11 @@ English and copied each in all 14 languages (evidence
 English copy.
 
 The six pairs per language show 472 English settings. The tables now
-hold 469 of them in nine languages; it-IT and ru-RU 467, ja-JP and
+hold 469 of them in ten languages; it-IT and ru-RU 467, ja-JP and
 tr-TR 468 (see the findings). The three left out everywhere are
 Vendetta's settings the game writes with no value. Each table
-has 73 block headers, 300 word values (299 in it-IT, ja-JP, ru-RU and
-tr-TR) and still two list names (Ana, Workshop Expanse), so a hero or
+has 73 block headers, 300 word values (299 in ja-JP, ru-RU and tr-TR,
+298 in it-IT) and still two list names (Ana, Workshop Expanse), so a hero or
 map list naming anything else is refused (E0520) or kept (W0708). What
 each language leaves out is in the evidence's `aligned/*.problems.txt`.
 
@@ -102,9 +106,10 @@ each language leaves out is in the evidence's `aligned/*.problems.txt`.
   in a table.
 * **Two settings share a name** in it-IT (Pharah's Hover Jets and Jump
   Jet are both `Propulsori`) and ru-RU (Juno's Glide Boost and Glide
-  Boost Duration Scalar are both `Усиление планирования`). Neither of
-  either pair is in its table; the ru-RU table of 2026-12-08 had one of
-  them from a copy that could not show the clash.
+  Boost Duration Scalar are both `Усиление планирования`). Both settings
+  of each pair are left out of its table; the ru-RU table of 2026-12-08
+  had Glide Boost Duration Scalar from a copy that could not show the
+  clash.
 * **tr-TR writes markup into a name**: Junker Queen's `Jagged Blade
   Gracie` is `Dişli Bıçak <en>Gracie<en>` in the new copies and
   `Dişli Bıçak Gracie` in the old one, so it is left out.
@@ -118,6 +123,20 @@ each language leaves out is in the evidence's `aligned/*.problems.txt`.
   not a switch, and keeps its words. `settings_presets.py` writes the
   presets that way.
 
+## What is and is not proven to import
+
+The tables hold what the game writes when it copies a lobby's settings.
+That the game takes the same text back when pasted is not proven for any
+language: no paste written from a table has been imported. It is known
+not to for mode and hero switches: a copy writes them `Enabled`,
+`Disabled` or `Yes`, and pasting those back is refused; they import only
+as `On` and `Off` (`Spawn Health Packs` is a list and keeps its words).
+The tables map the copied words (de-DE: 236 `Disabled` and 36 `Enabled`
+values, 4 `On` and 3 `Off`), so a paste written from them with such a
+switch would be refused, and a switch written `On` or `Off` is E0520 in
+another language because no copy showed it. The same holds for an
+English settings block written with `Enabled` or `Disabled`.
+
 ## Tests
 
 * `locale_settings` unit tests (catalog): a block goes out and comes
@@ -129,7 +148,9 @@ each language leaves out is in the evidence's `aligned/*.problems.txt`.
 * `probe::settings` unit tests: one copy matches only what it proves
   (`Max Spectators` alone, not the two `6` or the three words); the
   presence presets match all six; a name given to two settings is left
-  out (this test fails without the set-aside); how lines split.
+  out (this test fails without the set-aside), and so is one shared by
+  settings never in one copy; a block whose copies list different
+  entries is not matched (fails without the check); how lines split.
 * `crates/overrust-compiler/tests/locale_settings.rs`: every built-in
   language has a table; every setting of each table goes out and comes
   back (numbers only where the point is kept; elsewhere they go out and
@@ -144,6 +165,10 @@ each language leaves out is in the evidence's `aligned/*.problems.txt`.
 
 ## Not yet done
 
+* **Import**: paste a settings block written from each table back into
+  that language's client and confirm it imports, with mode and hero
+  switches as `On`/`Off` (which the tables would need for every switch,
+  from copies or from the import itself).
 * Hero and map list names: the tables have two. They need presets of
   their own, as the settings had.
 * What no copy shows: the Team 1 and Team 2 hero groups, dropdown values

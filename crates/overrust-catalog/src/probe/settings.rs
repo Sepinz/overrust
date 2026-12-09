@@ -12,12 +12,14 @@
 //! partner in its block. `bench/settings_presets.py` writes presets in
 //! which no two entries of a block are present in the same copies.
 //!
-//! Matching repeats until nothing changes: each pair found is taken out
-//! of its block, so a later pair may be unique only because earlier ones
-//! were removed (by elimination). That rests on one assumption: an
-//! English copy and a translated copy of the same preset list the same
-//! entries. A pair is therefore proven given that assumption and the
-//! copies, not by its values alone.
+//! A pair rests on one assumption: an English copy and a translated copy
+//! of the same preset list the same entries. Otherwise a translated line
+//! missing from one copy, or a name the language gives two settings that
+//! never share a copy, could leave a wrong partner as the only fit. The
+//! aligner checks what it can: a block is not matched when any copy's two
+//! sides hold different numbers of entries, and a name written twice in a
+//! block is set aside. Each pair is direct (each fits only the other in
+//! its block); nothing is proved by elimination.
 //!
 //! Nothing is inferred across blocks: a key is matched in each block on
 //! its own evidence, so a language that names one English setting two
@@ -27,8 +29,8 @@
 //! (`c:GameMode:*`, `c:Hero:*`), with the word the copy writes before a
 //! disabled mode learned from the copy; the top-level sections by their
 //! order, when both copies have the same number of them; any other block
-//! when it is the only one left unpaired on both sides (elimination
-//! again).
+//! when it is the only one left unpaired on both sides (blocks, unlike
+//! entries, are paired by elimination).
 
 use crate::catalog;
 use crate::locale::Lang;
@@ -394,6 +396,28 @@ impl<'a> Aligner<'a> {
     fn pairs(&mut self, path: &str, copies: &[Option<(&Block, &Block)>]) {
         type Seen = BTreeMap<String, Vec<Option<String>>>;
         let n = copies.len();
+        // Every pair below assumes the two copies of a preset list the same
+        // entries; a block where a copy breaks that is not matched at all.
+        let count = |b: &Block| {
+            b.entries
+                .iter()
+                .filter(|e| matches!(e, Entry::Pair(..)))
+                .count()
+        };
+        let uneven: Vec<String> = copies
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| c.map(|(e, l)| (i, count(e), count(l))))
+            .filter(|(_, e, l)| e != l)
+            .map(|(i, e, l)| format!("copy {} has {e} English and {l} translated", i + 1))
+            .collect();
+        if !uneven.is_empty() {
+            self.out.problems.push(format!(
+                "{path}: not matched, the copies list different entries ({})",
+                uneven.join("; ")
+            ));
+            return;
+        }
         // A name written twice in one block names two settings (it-IT
         // `Propulsori` is both of Pharah's jets): it cannot be read back as
         // either, so it is set aside, and so is whatever it would pair with.
@@ -436,23 +460,22 @@ impl<'a> Aligner<'a> {
                 _ => false,
             }) && (0..n).any(|i| a[i].is_some())
         };
-        loop {
-            let mut found = None;
-            for (ek, ev) in &en {
-                let c: Vec<&String> = lo
-                    .iter()
-                    .filter(|(_, lv)| fit(ev, lv))
-                    .map(|(k, _)| k)
-                    .collect();
-                if c.len() == 1 {
-                    let lv = &lo[c[0]];
-                    if en.values().filter(|v| fit(v, lv)).count() == 1 {
-                        found = Some((ek.clone(), c[0].clone()));
-                        break;
-                    }
+        // A pair is made only when each fits the other and nothing else in
+        // its block. Taking such a pair out leaves every other entry's
+        // candidates as they were, so one pass finds them all: nothing is
+        // proved by elimination.
+        let found: Vec<(String, String)> = en
+            .iter()
+            .filter_map(|(ek, ev)| {
+                let mut c = lo.iter().filter(|(_, lv)| fit(ev, lv));
+                let (lk, lv) = c.next()?;
+                if c.next().is_some() || en.values().filter(|v| fit(v, lv)).count() != 1 {
+                    return None;
                 }
-            }
-            let Some((ek, lk)) = found else { break };
+                Some((ek.clone(), lk.clone()))
+            })
+            .collect();
+        for (ek, lk) in found {
             let ev = en.remove(&ek).unwrap_or_default();
             let lv = lo.remove(&lk).unwrap_or_default();
             for (a, b) in ev.iter().zip(&lv) {
@@ -774,6 +797,70 @@ mod tests {
                     .any(|p| p.contains(&format!("`{k}` not matched")))
             );
         }
+    }
+
+    /// The presence presets of `ENTRIES`, English and translated, with
+    /// `edit` applied to each translated copy.
+    fn presence_copies(edit: impl Fn(usize, String) -> String) -> Vec<(String, String)> {
+        (0..3)
+            .map(|i| {
+                let p: Vec<_> = ENTRIES
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| ((k + 1) >> i) & 1 == 1)
+                    .map(|(_, e)| *e)
+                    .collect();
+                (copy(&p, false), edit(i, copy(&p, true)))
+            })
+            .collect()
+    }
+
+    fn align_texts(texts: &[(String, String)]) -> Settings {
+        let pairs: Vec<(&str, &str)> = texts
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect();
+        align(&Lang::english(), &pairs)
+    }
+
+    #[test]
+    fn a_name_shared_by_settings_never_in_one_copy_pairs_with_nothing() {
+        // Entries 1 and 2 are never in the same preset; merged, the shared
+        // name is present in presets 0 and 1 like entry 3, whose own name
+        // still fits it, so neither pairs with entry 3.
+        let texts = presence_copies(|_, t| {
+            t.replace("T-Max Team 1 Players", "T-Max Players")
+                .replace("T-Max Team 2 Players", "T-Max Players")
+        });
+        let s = align_texts(&texts);
+        assert!(
+            s.keys.values().all(|l| l != "T-Max Players"),
+            "{:?}",
+            s.keys
+        );
+        assert_eq!(s.keys.len(), ENTRIES.len() - 2, "{:?}", s.keys);
+    }
+
+    #[test]
+    fn a_block_whose_copies_list_different_entries_is_not_matched() {
+        // A translated copy missing a line breaks the assumption every pair
+        // rests on.
+        let texts = presence_copies(|i, t| {
+            if i == 1 {
+                t.replace("\t\tT-Max Team 2 Players: 6\n", "")
+            } else {
+                t
+            }
+        });
+        let s = align_texts(&texts);
+        assert!(s.keys.is_empty(), "{:?}", s.keys);
+        assert!(
+            s.problems
+                .iter()
+                .any(|p| p.contains("copy 2 has 3 English and 2 translated")),
+            "{:?}",
+            s.problems
+        );
     }
 
     #[test]
