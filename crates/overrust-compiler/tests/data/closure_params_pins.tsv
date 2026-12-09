@@ -114,14 +114,14 @@ verify/heroes.ovr	2cf0581887e8e81b:2825	2cf0581887e8e81b:2825
 verify/hud-std.ovr	e4d33269ffd2823e:3171	e4d33269ffd2823e:3171
 verify/language-detect.ovr	abedd99abbe07334:3541	abedd99abbe07334:3541
 verify/limits.ovr	8855ea3d4f4cd8c8:9514	8855ea3d4f4cd8c8:9514
-verify/nulls.ovr	d3792fea86020948:7590	d3792fea86020948:7590
+verify/nulls.ovr	dd034bcc2917bc04:8229	dd034bcc2917bc04:8229
 verify/numerics.ovr	cb6d3d0388a85e8a:12458	cb6d3d0388a85e8a:12458
 verify/omit-end.ovr	89aacc7f90a4671f:811	2e33b4c2190809de:833
 verify/packed.ovr	23c494d4b55883c1:9581	23c494d4b55883c1:9581
 verify/promo-o6.ovr	b1fbcbcbf5a5068d:13326	b1fbcbcbf5a5068d:13326
 verify/promo-o7.ovr	d9840239894569ae:36657	d9840239894569ae:36657
 verify/promo-o9.ovr	3fd2b002e1b6ea39:46835	3fd2b002e1b6ea39:46835
-verify/render.ovr	e16c65a9cba93a6d:10550	e16c65a9cba93a6d:10550
+verify/render.ovr	434f4ed32837b646:11380	434f4ed32837b646:11380
 verify/schedule.ovr	01c519904c3b86c9:5384	c050dc1de2a4ede3:5405
 verify/v09.ovr	672e3870d1a385ce:21122	672e3870d1a385ce:21122
 verify/verify.ovr	c5865a2407a4042d:35197	68868c6b4adda26a:35235

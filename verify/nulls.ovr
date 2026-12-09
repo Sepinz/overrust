@@ -44,11 +44,15 @@ fn null_zero(a: Any) -> String {
     format!("<{}> <{}>", a == null as Any, a == (0 * one) as Any)
 }
 
-fn left(order: Number, label: String, value: String) {
+/// One reading: the row id as the header, the question and the values in
+/// the smaller subheader. A long header in the large font ran across the
+/// other column and under the match clock at 2560x1440 (sitting of
+/// 2026-12-09, shot 2n-nulls).
+fn left(order: Number, id: String, label: String, value: String) {
     create_hud_text(
         visible_to: all_players(),
-        header: label,
-        subheader: value,
+        header: id,
+        subheader: format!("{}   {}", label, value),
         location: HudLocation::Left,
         sort_order: order,
         header_color: Color::White,
@@ -57,11 +61,11 @@ fn left(order: Number, label: String, value: String) {
     );
 }
 
-fn right(order: Number, label: String, value: String) {
+fn right(order: Number, id: String, label: String, value: String) {
     create_hud_text(
         visible_to: all_players(),
-        header: label,
-        subheader: value,
+        header: id,
+        subheader: format!("{}   {}", label, value),
         location: HudLocation::Right,
         sort_order: order,
         header_color: Color::White,
@@ -98,26 +102,30 @@ rule "Readings" {
     empty_text = "";
     a_text = "a";
 
+    // Column titles, above the readings and clear of the match clock.
+    left(0, "Nulls", "U1 to U7, U14", "");
+    right(0, "Nulls", "U8 to U13", "");
+
     // A player that exists, and the same value once the bot has left.
-    left(1, "U1 the host == Null, == 0", null_zero(host as Any));
-    left(2, "U2 a bot == Null, == 0", null_zero(bot as Any));
-    left(3, "U3 an effect's id == Null, == 0; its id as text", format!("{} <{}>", null_zero(effect as Any), effect as Any));
-    left(4, "U4 a text's id == Null, == 0; its id as text", format!("{} <{}>", null_zero(text as Any), text as Any));
-    left(5, "U5 damage, healing modification ids == Null, == 0", format!("{} {}", null_zero(damage_mod as Any), null_zero(heal_mod as Any)));
-    left(6, "U6 damage, heal over time ids == Null, == 0", format!("{} {}", null_zero(dot as Any), null_zero(hot as Any)));
-    left(7, "U7 a health pool's id == Null, == 0", null_zero(pool as Any));
+    left(1, "U1", "the host == Null, == 0", null_zero(host as Any));
+    left(2, "U2", "a bot == Null, == 0", null_zero(bot as Any));
+    left(3, "U3", "an effect's id == Null, == 0; its id as text", format!("{} <{}>", null_zero(effect as Any), effect as Any));
+    left(4, "U4", "a text's id == Null, == 0; its id as text", format!("{} <{}>", null_zero(text as Any), text as Any));
+    left(5, "U5", "damage, healing modification ids == Null, == 0", format!("{} {}", null_zero(damage_mod as Any), null_zero(heal_mod as Any)));
+    left(6, "U6", "damage, heal over time ids == Null, == 0", format!("{} {}", null_zero(dot as Any), null_zero(hot as Any)));
+    left(7, "U7", "a health pool's id == Null, == 0", null_zero(pool as Any));
     // Every hero, team, button and some colours: how many equal Null.
-    right(8, "U8 heroes equal to Null, to 0, of all heroes", format!("<{}> <{}> <{}>", count_of(all_heroes().filter(|h| h as Any == null as Any)), count_of(all_heroes().filter(|h| h as Any == (0 * one) as Any)), count_of(all_heroes())));
-    right(9, "U9 All Teams, Team 1, Team 2 == Null", format!("<{}> <{}> <{}>", Team::AllTeams as Any == null as Any, Team::Team1 as Any == null as Any, Team::Team2 as Any == null as Any));
-    right(10, "U10 Primary Fire, Interact, Jump == Null", format!("<{}> <{}> <{}>", Button::PrimaryFire as Any == null as Any, Button::Interact as Any == null as Any, Button::Jump as Any == null as Any));
-    right(11, "U11 White, Red, Team 1 colour == Null", format!("<{}> <{}> <{}>", Color::White as Any == null as Any, Color::Red as Any == null as Any, Color::Team1 as Any == null as Any));
-    right(12, "U12 vector(0,0,0), vector(1,0,0) == Null; the map, the mode == Null", format!("<{}> <{}> <{}> <{}>", zero_vector == null as Any, some_vector == null as Any, current_map() as Any == null as Any, current_game_mode() as Any == null as Any));
-    right(13, "U13 an empty and a non-empty custom string == Null", format!("<{}> <{}>", empty_text == null as Any, a_text == null as Any));
+    right(8, "U8", "heroes equal to Null, to 0, of all heroes", format!("<{}> <{}> <{}>", count_of(all_heroes().filter(|h| h as Any == null as Any)), count_of(all_heroes().filter(|h| h as Any == (0 * one) as Any)), count_of(all_heroes())));
+    right(9, "U9", "All Teams, Team 1, Team 2 == Null", format!("<{}> <{}> <{}>", Team::AllTeams as Any == null as Any, Team::Team1 as Any == null as Any, Team::Team2 as Any == null as Any));
+    right(10, "U10", "Primary Fire, Interact, Jump == Null", format!("<{}> <{}> <{}>", Button::PrimaryFire as Any == null as Any, Button::Interact as Any == null as Any, Button::Jump as Any == null as Any));
+    right(11, "U11", "White, Red, Team 1 colour == Null", format!("<{}> <{}> <{}>", Color::White as Any == null as Any, Color::Red as Any == null as Any, Color::Team1 as Any == null as Any));
+    right(12, "U12", "vector(0,0,0), vector(1,0,0) == Null; the map, the mode == Null", format!("<{}> <{}> <{}> <{}>", zero_vector == null as Any, some_vector == null as Any, current_map() as Any == null as Any, current_game_mode() as Any == null as Any));
+    right(13, "U13", "an empty and a non-empty custom string == Null", format!("<{}> <{}>", empty_text == null as Any, a_text == null as Any));
 
     // The bot leaves: is the value it left behind Null?
     wait(1);
     destroy_dummy_bot(bot_team, 4);
     destroy_effect(effect);
     wait(1);
-    left(14, "U14 after leaving: the bot == Null, exists; the destroyed effect == Null, exists", format!("{} <{}> {} <{}>", null_zero(bot as Any), entity_exists(bot), null_zero(effect as Any), entity_exists(effect)));
+    left(14, "U14", "after leaving: the bot == Null, exists; the destroyed effect == Null, exists", format!("{} <{}> {} <{}>", null_zero(bot as Any), entity_exists(bot), null_zero(effect as Any), entity_exists(effect)));
 }
