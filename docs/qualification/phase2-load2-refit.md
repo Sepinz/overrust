@@ -41,24 +41,34 @@ raycast, custom_string and entity_pair down with it. Two figures cause it:
 
 * `L2-index_read2` (`x = arr2[3][7]`, rows of 20): +103.6 measured, where
   `L2-index_read` (`x = arr[i]`) is +14.1. The simulator counts twice the
-  values (4000 against 2000), the game takes about 7 times the work.
+  values (4000 against 2000), the game takes roughly 7 times the work
+  (approximate: both figures are noisy, each with its own standard error).
 * `L2-index_write2`: +32.0 measured against +3.6 for `L2-index_write`;
   the simulator counts 400 actions and 1200 values against 1000 values.
 
-Without these two the rest of load2 agrees with the earlier fit: every
-price stays within its earlier interval except condition_check
-(on-change-strict), which drops to 0 (<= 15.0) from 8.69, and chi2 per
-degree of freedom is unchanged (108). Most plausibly a read of a row of
+Without these two, chi2 per degree of freedom returns to the earlier
+fit's (108), and most prices stay within their earlier intervals. Two do
+not (on-change-strict): condition_value rises to 12.026 [11.886, 12.168]
+from 10.435 [10.211, 10.647], and condition_check drops to 0 (<= 15.0)
+from 8.69; the condition figures of load2 read above the earlier model
+(below). Most plausibly a read of a row of
 an array of arrays costs in proportion to the row's length (the row is
 copied), which the simulator's counts (`array_element`) do not model; a
 row length series (rows of 5, 20, 80) would separate a per-element cost
 from a fixed surcharge. `--proposed` (`array_length`) does not explain it:
 array_length 0.010 [0, 0.088].
 
-Other residuals worth a look, unchanged by leaving the nested figures
-out: `L2-condition_value_21` (+57.8 against +38.5) and
-`L2-condition_value_5` (+15.4 against +8.5) both read above the model,
-the same direction as P-condition_value; and S12 again (+5.9, model 0).
+The nested figures explain the rise from 108 to 586; they do not make the
+model adequate. The 108 baseline is itself rejected by refit.py's own
+criterion (a chi2 far above its degrees of freedom: 3355.4 on 31 here,
+1950.8 on 18 before load2). Its largest residuals, without the nested
+figures (on-change-strict, per class, in standard errors): S14 -29.7,
+`L2-condition_value_21` +30.6 (+57.8 measured, +38.5 model),
+P-condition_value +25.8, S12 +16.9 and +9.3 (model 0), and
+`L2-condition_value_5` +10.9 (+15.4 against +8.5). The condition figures
+pull in opposite directions (S14 below the model, the condition-value
+series above), so the condition terms, not only nested reads, need
+another look before any price is adopted.
 
 ## Not done
 
