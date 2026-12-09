@@ -3,10 +3,12 @@ bench/v0.3/structs.ovr	c2936be4b48fcff0:1352	c2936be4b48fcff0:1352
 bench/v0.3/structs_v2.ovr	e6b4eba56337350b:1352	e6b4eba56337350b:1352
 bench/v0.3/sub_params.ovr	8085eb17e8442903:1137	8085eb17e8442903:1137
 bench/v0.3/sub_params_v2.ovr	cec24fec18420dbf:1137	cec24fec18420dbf:1137
+crates/overrust-compiler/std/array.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/hud.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/math.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/players.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/round.ovr	cbf29ce484222325:0	cbf29ce484222325:0
+crates/overrust-compiler/std/tests/array.ovr	860eae39c5870801:379	860eae39c5870801:379
 crates/overrust-compiler/std/tests/math.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/tests/players.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/tests/round.ovr	a08c4d2e51d4d7cb:236	a08c4d2e51d4d7cb:236
@@ -17,6 +19,7 @@ crates/overrust-compiler/std/timer.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/vec.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/std/zone.ovr	cbf29ce484222325:0	cbf29ce484222325:0
 crates/overrust-compiler/tests/behaviour/checks.ovr	ccea62264965f162:23305	c96ad748b486cc58:23437
+crates/overrust-compiler/tests/behaviour/closure_params.ovr	d33b9294cf1a60e0:8276	1b10ff6b9ac284da:8290
 crates/overrust-compiler/tests/behaviour/control.ovr	fd86828cab56f7c6:2532	5a6bbe0baee28468:2546
 crates/overrust-compiler/tests/behaviour/eval_order.ovr	2cfe8b56fff78aeb:15830	84a7ef4c078dec4f:15872
 crates/overrust-compiler/tests/behaviour/eval_order_args.ovr	e590bf3fc63e1803:11286	b63bae8c6a607a61:11328
@@ -27,8 +30,9 @@ crates/overrust-compiler/tests/behaviour/live.ovr	7e29b92dcbf07495:2145	f80e626c
 crates/overrust-compiler/tests/behaviour/live_v03.ovr	9914e550792a8460:2270	4eb90528dda9e128:2277
 crates/overrust-compiler/tests/behaviour/match_exhaustive.ovr	c8f530c91e0bcddd:5327	3a225b505adf4229:5341
 crates/overrust-compiler/tests/behaviour/option.ovr	27f55146a7f501fa:8658	302b588c61ce9fff:8687
-crates/overrust-compiler/tests/behaviour/option_match.ovr	ca00439df3538ec6:6043	fe9ffca1a967b7ee:6050
+crates/overrust-compiler/tests/behaviour/option_match.ovr	2f99e5dc5b4773d1:6239	6782ef70df6d615b:6246
 crates/overrust-compiler/tests/behaviour/option_try.ovr	518129ec62fc61fe:11627	a64641cc40a22906:11641
+crates/overrust-compiler/tests/behaviour/payload_enums.ovr	b62bf6642173eaca:26709	1c57a4f24f21bc5a:26737
 crates/overrust-compiler/tests/behaviour/places.ovr	f4301425fd5b5962:7865	98180acd5bd8d5a2:7879
 crates/overrust-compiler/tests/behaviour/places_v03.ovr	e809aea61158b37f:5376	fce3990246f00381:5390
 crates/overrust-compiler/tests/behaviour/recursion_flow.ovr	de7c835c51522bbd:6694	baa404ec647877f5:6729
@@ -38,10 +42,14 @@ crates/overrust-compiler/tests/behaviour/struct_arrays.ovr	072539ef9f7c9cb3:2784
 crates/overrust-compiler/tests/behaviour/struct_eq_order.ovr	15c4cb8390666f23:4101	97d7c7ac058d08cd:4115
 crates/overrust-compiler/tests/behaviour/structs.ovr	7ebc2cdfa386f2a2:14657	cb5f44c97bfaa506:14699
 crates/overrust-compiler/tests/behaviour/subroutines.ovr	466c865395b8aac8:16816	0f0171b33bd59ab0:16858
+crates/overrust-compiler/tests/behaviour/tail_if.ovr	2fc12bfdb922dd74:53166	b3e686239a4eef86:53201
+crates/overrust-compiler/tests/behaviour/tail_if_field_array.ovr	ea3b626f06087e5b:2508	2e5d3856e451bbcb:2522
 crates/overrust-compiler/tests/cases/args.err.ovr	026c7695e6a76029:1408	026c7695e6a76029:1408
 crates/overrust-compiler/tests/cases/attrs.err.ovr	02edc1ca5e7336e7:562	02edc1ca5e7336e7:562
 crates/overrust-compiler/tests/cases/basics.ovr	b9e705fe71b35ec4:537	b9e705fe71b35ec4:537
 crates/overrust-compiler/tests/cases/bool-proofs.ovr	c574ab84822d1339:523	c574ab84822d1339:523
+crates/overrust-compiler/tests/cases/closure_params.err.ovr	077d98820043456a:6023	077d98820043456a:6023
+crates/overrust-compiler/tests/cases/closure_params.ovr	35055128490f7191:1101	35055128490f7191:1101
 crates/overrust-compiler/tests/cases/comments.ovr	2d1eb9c14fbb4f6d:446	ad479efb3d974687:453
 crates/overrust-compiler/tests/cases/compound-string.err.ovr	d8247706939c6cd8:331	d8247706939c6cd8:331
 crates/overrust-compiler/tests/cases/continue.ovr	99872bf8ab0b1527:1747	99872bf8ab0b1527:1747
@@ -69,6 +77,8 @@ crates/overrust-compiler/tests/cases/option_match.err.ovr	8a21a8c8c013c093:2484	
 crates/overrust-compiler/tests/cases/option_try.err.ovr	cf0a6092596da7f5:3224	cf0a6092596da7f5:3224
 crates/overrust-compiler/tests/cases/outline.ovr	f68a51ba72ee083d:1326	f68a51ba72ee083d:1326
 crates/overrust-compiler/tests/cases/parse.err.ovr	696e74f09ece39fe:346	696e74f09ece39fe:346
+crates/overrust-compiler/tests/cases/payload_enums.err.ovr	091474b60486715a:8303	091474b60486715a:8303
+crates/overrust-compiler/tests/cases/payload_enums.ovr	130d50b56af13b30:1342	130d50b56af13b30:1342
 crates/overrust-compiler/tests/cases/pinning.ovr	5900aae948cc6dad:400	5900aae948cc6dad:400
 crates/overrust-compiler/tests/cases/player-stat.err.ovr	0d96dbfd94e512ca:1022	0d96dbfd94e512ca:1022
 crates/overrust-compiler/tests/cases/portable.ovr	b3b360ad7b594ed3:193	3b1d809553ff09c1:231
@@ -81,6 +91,10 @@ crates/overrust-compiler/tests/cases/structs.err.ovr	28add5c5381bff80:4966	28add
 crates/overrust-compiler/tests/cases/sub-params.err.ovr	967dcf0c5b1095f4:4926	967dcf0c5b1095f4:4926
 crates/overrust-compiler/tests/cases/sub_params.ovr	09413d53e89b8776:1646	09413d53e89b8776:1646
 crates/overrust-compiler/tests/cases/sub_pool.ovr	43f1d6f7767eeb54:7846	43f1d6f7767eeb54:7846
+crates/overrust-compiler/tests/cases/tail_if_branch_local.ovr	fd31124e0258f01d:2016	fd31124e0258f01d:2016
+crates/overrust-compiler/tests/cases/tail_if_caller_local.ovr	92c02260ec699250:6021	92c02260ec699250:6021
+crates/overrust-compiler/tests/cases/tail_if_effects.err.ovr	2cca10b1c53ef583:612	2cca10b1c53ef583:612
+crates/overrust-compiler/tests/cases/tail_if_effects.ovr	b682ffedf1be5aca:3224	b682ffedf1be5aca:3224
 crates/overrust-compiler/tests/cases/tour.ovr	6162e3e9b5eece69:1529	4311b1d5a9592b18:1568
 crates/overrust-compiler/tests/cases/typos.err.ovr	d22eeac696efd4fc:803	d22eeac696efd4fc:803
 crates/overrust-compiler/tests/cases/unknown.err.ovr	c559207ffd787782:499	c559207ffd787782:499
