@@ -1,7 +1,8 @@
 # What the game did with settings-block entries on import ("Import Settings
 # From Clipboard"), one row per entry:
 #   STATUS | kind | entry | detail
-# STATUS is ACCEPTED or REFUSED; kind is hero-setting, map or maps-list.
+# STATUS is ACCEPTED or REFUSED; kind is hero-setting, map, maps-list or
+# value argument (an argument of a rule value rather than a settings entry).
 # For a refusal, the detail is the message the game showed. Readings come
 # from pastes that were otherwise valid, so the entry named is the one the
 # game stopped at.
@@ -14,3 +15,4 @@ REFUSED | hero-setting | Sombra: Hack Cooldown Time | Expected a setting after '
 REFUSED | map | Blizzard World Winter | Expected a map name after 'World' (W0510 accepted it)
 ACCEPTED | map | Blizzard World | the same list with the winter name replaced imported
 REFUSED | maps-list | Skirmish enabled maps { } (empty) | No Map Selected. You must fix or discard your changes.
+REFUSED | value argument | Workshop Setting Combo options read from a variable | The Options parameter of Workshop Setting Combo value must be set to a non-empty Array of Custom Strings.
