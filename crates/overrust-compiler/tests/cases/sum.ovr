@@ -1,0 +1,31 @@
+global xs: Array<Number> = [];
+global out: Number = 0;
+global more: Number = 0;
+
+struct Z {
+    r: Number,
+    w: Number,
+}
+
+global zs: Array<Z> = [];
+
+player scores: Array<Number> = [];
+player score: Number = 0;
+
+rule "Plain" {
+    xs = [1, 2, 3.5];
+    out = xs.sum();
+    out = xs.sum_by(|x, i| x * i) + 1;
+    more = xs.filter(|x| x > 1).sum();
+}
+
+rule "Structs" {
+    zs.push(Z { r: 1, w: 2 });
+    out = zs.sum_by(|z| z.r * z.w);
+    more = zs.filter(|z| z.w > 1).sum_by(|z| z.r);
+}
+
+rule "Player" on each_player(team: All, player: All) {
+    scores = [1, 2];
+    score = scores.sum();
+}

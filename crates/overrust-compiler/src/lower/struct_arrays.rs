@@ -36,7 +36,7 @@ use overrust_workshop::{Expr, ExprId};
 /// The methods [`Lowerer::struct_array_method`] hands to this module.
 pub(crate) const METHODS: &[&str] = &[
     "filter", "sort_by", "shuffled", "slice", "first", "last", "random", "any", "all", "contains",
-    "index_of", "map", "find", "min_by", "max_by",
+    "index_of", "map", "find", "min_by", "max_by", "sum", "sum_by",
 ];
 
 /// The columns of an array of structs: one array value and its type per
@@ -61,7 +61,7 @@ impl Lowerer<'_> {
         span: Span,
     ) -> Option<Val> {
         let want = match m {
-            "first" | "last" | "random" | "shuffled" => 0,
+            "first" | "last" | "random" | "shuffled" | "sum" => 0,
             "slice" => 2,
             _ => 1,
         };
@@ -70,9 +70,21 @@ impl Lowerer<'_> {
             self.err("E0463", format!("`.{m}()` takes {want} argument{s}"), span);
             return None;
         }
+        if matches!(m, "sum" | "sum_by") && !self.sum_allowed(m, span) {
+            return None;
+        }
         let c = self.columns(recv)?;
         if c.cols.is_empty() {
             return None;
+        }
+        match m {
+            "sum" => {
+                self.err("E0335", "an array of structs has no `.sum()`", span)
+                    .with_help("add up one field: `.sum_by(|z| z.field)`");
+                return None;
+            }
+            "sum_by" => return self.struct_sum_by(recv, &c, args[0].value),
+            _ => {}
         }
         let idx = self.indices(&c);
         match m {
@@ -203,6 +215,55 @@ impl Lowerer<'_> {
             }
             _ => None,
         }
+    }
+
+    /// `recv.sum_by(f)`: a loop over the elements (see `sum.rs`), each bound
+    /// as the aggregate of its fields read from the columns at `k`, the
+    /// loop's position or, of a selection, the index it holds there.
+    fn struct_sum_by(&mut self, recv: AstExpr, c: &Columns, f: AstExpr) -> Option<Val> {
+        let mut cols = Vec::with_capacity(c.cols.len());
+        for &(col, t) in &c.cols {
+            let col = if self.sum_reads_in_place(recv, col, Some(f)) {
+                col
+            } else {
+                self.force_snapshot(col, t)
+            };
+            cols.push((col, t));
+        }
+        let base = match c.base {
+            Some(b) if self.sum_reads_in_place(recv, b, Some(f)) => Some(b),
+            Some(b) => Some(self.force_snapshot(b, Type::NUMBER.array())),
+            None => None,
+        };
+        let sp = self.sp;
+        let at = c.at;
+        let count = self.b.value(sp.count_of, &[base.unwrap_or(cols[0].0)]);
+        let (e, t) = self.sum_loop(count, |l, ir| {
+            let k = match base {
+                Some(b) => l.b.value(sp.value_in_array, &[b, ir]),
+                None => ir,
+            };
+            let leaves = cols
+                .iter()
+                .map(|&(col, t)| Leaf::V(l.b.value(sp.value_in_array, &[col, k]), t.elem()))
+                .collect();
+            l.sum_closure(f, at, |l, params, body| {
+                l.push_scope();
+                if let Some(p) = params.first()
+                    && p.sym != l.sym.underscore
+                {
+                    let a = l.new_agg(at.elem(), leaves, true);
+                    l.bind_at(*p, Binding::Agg(a), true);
+                }
+                if let Some(p) = params.get(1) {
+                    l.bind_at(*p, Binding::Value(ir, Type::NUMBER), true);
+                }
+                let r = l.sum_term(body);
+                l.drop_scope();
+                r
+            })
+        })?;
+        Some(Val::S(e, t))
     }
 
     /// The columns of `recv`, an array of structs.

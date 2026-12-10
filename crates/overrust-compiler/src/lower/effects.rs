@@ -13,7 +13,7 @@ use overrust_syntax::ast::{Block, Else, ExprId as AstExpr, ExprKind, ItemKind, S
 
 impl Lowerer<'_> {
     /// The declaration of user function `fi` (a method's too).
-    fn decl_of(&self, fi: usize) -> Option<&overrust_syntax::ast::FnDecl> {
+    pub(crate) fn decl_of(&self, fi: usize) -> Option<&overrust_syntax::ast::FnDecl> {
         match &self.fn_item(fi).kind {
             ItemKind::Fn(f) => Some(f),
             _ => None,
@@ -252,7 +252,7 @@ impl Lowerer<'_> {
     }
 
     /// Whether `e` calls a function whose body may write `sym`.
-    fn expr_calls_writer(&self, e: AstExpr, sym: Sym, seen: &mut Vec<usize>) -> bool {
+    pub(crate) fn expr_calls_writer(&self, e: AstExpr, sym: Sym, seen: &mut Vec<usize>) -> bool {
         self.expr_any(e, &mut |l, x| {
             l.is_closure_call(x)
                 || l.var_action_names(x, sym)

@@ -126,17 +126,20 @@ lowering of places, calls and slots.
    `index_of`, `first`, `last`, `random`, `map` to a scalar, and the new
    `find`, `min_by`, `max_by` and `sum` (also for plain arrays).
 
-   _Status (2026-12-04):_ done except `sum`
-   (`docs/qualification/phase2-A4.md` and
-   `docs/qualification/phase2-A4-picks.md`). `find`, `min_by` and
+   _Status (2026-12-09):_ done. Everything but `sum` was done on
+   2026-12-04 (`docs/qualification/phase2-A4.md` and
+   `docs/qualification/phase2-A4-picks.md`).
+   `find`, `min_by` and
    `max_by` give what `first()` gives when there is no element (0, every
    field 0), not an `Option`: `first()` has no `Option` either, and
    package B should change them together if it adds one. Which element of
    several with the same least or greatest key `min_by` and `max_by` give
    depends on how the game's sort orders ties, which is not checked.
-   `sum` has no Workshop element; it needs a loop or a fold over
-   `Mapped Array`, and is left for later. The in-game check is row 2d of
-   the sitting (`verify/struct-arrays.ow`).
+   `sum()` and `sum_by(|x| ..)` are a loop into a temporary, adding in
+   index order (`docs/qualification/phase2-A4-sum.md`); a bare `sum()`
+   adds two elements an iteration. A loop cannot go in a condition, a
+   closure or a HUD argument (E0537). The in-game check is row 2d of
+   the sitting (`verify/struct-arrays.ow`, now with `sum` rows).
 5. **Packed structs (opt-in).** `#[packed]` on a struct, and
    `--experimental packed-structs` for every struct: the fields of a
    global, player or local struct live in one array variable. Copy and

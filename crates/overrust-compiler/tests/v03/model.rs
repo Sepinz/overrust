@@ -573,6 +573,16 @@ fn query(xs: &[V], q: &Q) -> i64 {
             x.map_or(0, |x| x.at(g).num())
         }
         Q::AnyBelow(p, k) => i64::from(xs.iter().any(|x| below(x, p, *k))),
+        Q::SumBelow(p, k, g) => xs
+            .iter()
+            .filter(|x| below(x, p, *k))
+            .map(|x| x.at(g).num())
+            .sum(),
+        Q::SumWithIndex(p) => xs
+            .iter()
+            .enumerate()
+            .map(|(i, x)| x.at(p).num() + i as i64)
+            .sum(),
         Q::IndexOfAt(i) => {
             let want: Vec<i64> = match xs.get(*i) {
                 Some(x) => leaves(x),
