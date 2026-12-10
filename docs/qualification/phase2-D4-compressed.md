@@ -156,12 +156,12 @@ it reads about 10 values per digit of every number.
 * `tests/compressed_paste.rs`: `verify/compressed.ow` is the compiled
   `verify/compressed.opy`; its 14 compressed rows each compress; their texts
   hold every character and every pair of characters; the simulator shows
-  PASS in all 15 rows.
+  PASS in all 16 rows.
 
 ## What the sitting must confirm
 
 Paste `verify/compressed.ow` (see its header and verify/README.md). It
-shows 15 rows, K1 to K15, each PASS or FAIL after about 6 seconds, with the
+shows 16 rows, K1 to K16, each PASS or FAIL after about 6 seconds, with the
 count of elements decoded and the second element.
 
 | Row | Confirms | If it fails |
@@ -174,6 +174,7 @@ count of elements decoded and the second element.
 | K12 | vectors | `Vector` of three decoded numbers |
 | K13 | 300 numbers over 7 texts | `Append To Array` of arrays, `String Split` on a number |
 | K14 | 990 elements, close to the limit of 1000 | the array is cut |
+| K16 | 60 vectors with one character per coordinate (a 3-character group) | the group is read by position, not as one digit |
 | K15 | a text of 360 characters kept whole through a variable | decides whether several texts could be joined in one Custom String (saving about 3 elements per text); not used by the encoding |
 
 Also to note: whether the paste hangs or stalls for more than a few

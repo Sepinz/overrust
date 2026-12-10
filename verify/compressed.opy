@@ -14,7 +14,7 @@
 # class the game altered: K1 digits 1 to 9, K2 ! ? . , : ;, K3 ' ( ) [ ],
 # K4 * + - / = ^ _, K5 # $ % & @ | ~ `. K6 uses every character, K7 and
 # K8 every pair of them one after the other. K9 to K12 are numbers with
-# decimals, negatives and wide ranges, and vectors. K13 and K14 are long.
+# decimals, negatives and wide ranges, and vectors. K13 and K14 are long, K16 is vectors of one character a coordinate.
 # K15 is a text of 360 characters kept through a variable: whether
 # several texts could be joined in one Custom String. See verify/README.md.
 
@@ -177,6 +177,14 @@ rule "Rows":
     verdict[15] = len(text.split("0")) == 181
     sizes[15] = len(text.split("0"))
     firsts[15] = strLen(text)
+    # K16: 60 vectors of one character per coordinate
+    got = compressed([vect(0, 0, 0), vect(1, 2, 3), vect(2, 4, 6), vect(3, 6, 9), vect(4, 1, 1), vect(0, 3, 4), vect(1, 5, 7), vect(2, 0, 10), vect(3, 2, 2), vect(4, 4, 5), vect(0, 6, 8), vect(1, 1, 0), vect(2, 3, 3), vect(3, 5, 6), vect(4, 0, 9), vect(0, 2, 1), vect(1, 4, 4), vect(2, 6, 7), vect(3, 1, 10), vect(4, 3, 2), vect(0, 5, 5), vect(1, 0, 8), vect(2, 2, 0), vect(3, 4, 3), vect(4, 6, 6), vect(0, 1, 9), vect(1, 3, 1), vect(2, 5, 4), vect(3, 0, 7), vect(4, 2, 10), vect(0, 4, 2), vect(1, 6, 5), vect(2, 1, 8), vect(3, 3, 0), vect(4, 5, 3), vect(0, 0, 6), vect(1, 2, 9), vect(2, 4, 1), vect(3, 6, 4), vect(4, 1, 7), vect(0, 3, 10), vect(1, 5, 2), vect(2, 0, 5), vect(3, 2, 8), vect(4, 4, 0), vect(0, 6, 3), vect(1, 1, 6), vect(2, 3, 9), vect(3, 5, 1), vect(4, 0, 4), vect(0, 2, 7), vect(1, 4, 10), vect(2, 6, 2), vect(3, 1, 5), vect(4, 3, 8), vect(0, 5, 0), vect(1, 0, 3), vect(2, 2, 6), vect(3, 4, 9), vect(4, 6, 1)])
+    want = [vect(0, 0, 0), vect(1, 2, 3), vect(2, 4, 6), vect(3, 6, 9), vect(4, 1, 1), vect(0, 3, 4), vect(1, 5, 7), vect(2, 0, 10), vect(3, 2, 2), vect(4, 4, 5), vect(0, 6, 8), vect(1, 1, 0), vect(2, 3, 3), vect(3, 5, 6), vect(4, 0, 9), vect(0, 2, 1), vect(1, 4, 4), vect(2, 6, 7), vect(3, 1, 10), vect(4, 3, 2), vect(0, 5, 5), vect(1, 0, 8), vect(2, 2, 0), vect(3, 4, 3), vect(4, 6, 6), vect(0, 1, 9), vect(1, 3, 1), vect(2, 5, 4), vect(3, 0, 7), vect(4, 2, 10), vect(0, 4, 2), vect(1, 6, 5), vect(2, 1, 8), vect(3, 3, 0), vect(4, 5, 3), vect(0, 0, 6), vect(1, 2, 9), vect(2, 4, 1), vect(3, 6, 4), vect(4, 1, 7), vect(0, 3, 10), vect(1, 5, 2), vect(2, 0, 5), vect(3, 2, 8), vect(4, 4, 0), vect(0, 6, 3), vect(1, 1, 6), vect(2, 3, 9), vect(3, 5, 1), vect(4, 0, 4), vect(0, 2, 7), vect(1, 4, 10), vect(2, 6, 2), vect(3, 1, 5), vect(4, 3, 8), vect(0, 5, 0), vect(1, 0, 3), vect(2, 2, 6), vect(3, 4, 9), vect(4, 6, 1)]
+    compareVectors()
+    verdict[16] = ok
+    sizes[16] = len(got)
+    firsts[16] = got[1]
+    wait(0.25)
     done = true
 
 rule "Texts":
@@ -196,3 +204,4 @@ rule "Texts":
     hudText(getAllPlayers(), "K13", "300 numbers under 1000: several texts joined by Append To Array", "{} count {} second {}".format("PASS" if verdict[13] else "FAIL", sizes[13], firsts[13]), HudPosition.LEFT, 13, Color.WHITE, Color.YELLOW, Color.GREEN if verdict[13] else Color.RED, HudReeval.VISIBILITY_AND_STRING)
     hudText(getAllPlayers(), "K14", "990 numbers of 1 character: near the array limit of 1000", "{} count {} second {}".format("PASS" if verdict[14] else "FAIL", sizes[14], firsts[14]), HudPosition.LEFT, 14, Color.WHITE, Color.YELLOW, Color.GREEN if verdict[14] else Color.RED, HudReeval.VISIBILITY_AND_STRING)
     hudText(getAllPlayers(), "K15", "a text of 360 characters in a variable, split on 0: 181 parts", "{} count {} length {}".format("PASS" if verdict[15] else "FAIL", sizes[15], firsts[15]), HudPosition.LEFT, 15, Color.WHITE, Color.YELLOW, Color.GREEN if verdict[15] else Color.RED, HudReeval.VISIBILITY_AND_STRING)
+    hudText(getAllPlayers(), "K16", "60 vectors, one character per coordinate (3 characters a group)", "{} count {} second {}".format("PASS" if verdict[16] else "FAIL", sizes[16], firsts[16]), HudPosition.LEFT, 16, Color.WHITE, Color.YELLOW, Color.GREEN if verdict[16] else Color.RED, HudReeval.VISIBILITY_AND_STRING)

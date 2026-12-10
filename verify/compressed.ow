@@ -72,8 +72,9 @@ rule("Subroutine compareVectors")
 
 	actions
 	{
-		Global.ok = Count Of(Global.got) == Count Of(Global.want);
-		For Global Variable(k, 0, Count Of(Global.want), 1);
+		Global._hoist9 = Count Of(Global.want);
+		Global.ok = Count Of(Global.got) == Global._hoist9;
+		For Global Variable(k, 0, Global._hoist9, 1);
 			If((Distance Between(Global.got[Global.k], Global.want[Global.k]) * 1000000) > 0.5);
 				Global.ok = False;
 			End;
@@ -205,6 +206,13 @@ rule("Rows")
 		Global.verdict[15] = Global._hoist14 == 181;
 		Global.sizes[15] = Global._hoist14;
 		Global.firsts[15] = String Length(Global.text);
+		Global.got = Mapped Array(Append To Array(String Split(Custom String("11102340357047!052201450268031?043305560179022103440467051!013202550378042?054301660219033104540577012!024203650418053?01530276"), First Of(Null)), String Split(Custom String("329044105640117023!035204750528014?026303160439055101740227034!046205150138025?037304260549016102140337045!0572"), First Of(Null))), Vector(Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Char In String(Current Array Element, 0)), Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Char In String(Current Array Element, 1)), Index Of String Char(Custom String("123456789!?.,:;'()[]*+-/=^_#$%&@|~`"), Char In String(Current Array Element, 2))));
+		Global.want = Array(Vector(0, 0, 0), Vector(1, 2, 3), Vector(2, 4, 6), Vector(3, 6, 9), Vector(4, 1, 1), Vector(0, 3, 4), Vector(1, 5, 7), Vector(2, 0, 10), Vector(3, 2, 2), Vector(4, 4, 5), Vector(0, 6, 8), Vector(1, 1, 0), Vector(2, 3, 3), Vector(3, 5, 6), Vector(4, 0, 9), Vector(0, 2, 1), Vector(1, 4, 4), Vector(2, 6, 7), Vector(3, 1, 10), Vector(4, 3, 2), Vector(0, 5, 5), Vector(1, 0, 8), Vector(2, 2, 0), Vector(3, 4, 3), Vector(4, 6, 6), Vector(0, 1, 9), Vector(1, 3, 1), Vector(2, 5, 4), Vector(3, 0, 7), Vector(4, 2, 10), Vector(0, 4, 2), Vector(1, 6, 5), Vector(2, 1, 8), Vector(3, 3, 0), Vector(4, 5, 3), Vector(0, 0, 6), Vector(1, 2, 9), Vector(2, 4, 1), Vector(3, 6, 4), Vector(4, 1, 7), Vector(0, 3, 10), Vector(1, 5, 2), Vector(2, 0, 5), Vector(3, 2, 8), Vector(4, 4, 0), Vector(0, 6, 3), Vector(1, 1, 6), Vector(2, 3, 9), Vector(3, 5, 1), Vector(4, 0, 4), Vector(0, 2, 7), Vector(1, 4, 10), Vector(2, 6, 2), Vector(3, 1, 5), Vector(4, 3, 8), Vector(0, 5, 0), Vector(1, 0, 3), Vector(2, 2, 6), Vector(3, 4, 9), Vector(4, 6, 1));
+		Call Subroutine(compareVectors);
+		Global.verdict[16] = Global.ok;
+		Global.sizes[16] = Count Of(Global.got);
+		Global.firsts[16] = Global.got[1];
+		Wait(0.25, Ignore Condition);
 		Global.done = True;
 	}
 }
@@ -234,5 +242,6 @@ rule("Texts")
 		Create HUD Text(All Players(All Teams), Custom String("K13"), Custom String("300 numbers under 1000: several texts joined by Append To Array"), Custom String("{0} count {1} second {2}", Global.verdict[13] ? Custom String("PASS") : Custom String("FAIL"), Global.sizes[13], Global.firsts[13]), Left, 13, Color(White), Color(Yellow), Global.verdict[13] ? Color(Green) : Color(Red), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String("K14"), Custom String("990 numbers of 1 character: near the array limit of 1000"), Custom String("{0} count {1} second {2}", Global.verdict[14] ? Custom String("PASS") : Custom String("FAIL"), Global.sizes[14], Global.firsts[14]), Left, 14, Color(White), Color(Yellow), Global.verdict[14] ? Color(Green) : Color(Red), Visible To and String, Default Visibility);
 		Create HUD Text(All Players(All Teams), Custom String("K15"), Custom String("a text of 360 characters in a variable, split on 0: 181 parts"), Custom String("{0} count {1} length {2}", Global.verdict[15] ? Custom String("PASS") : Custom String("FAIL"), Global.sizes[15], Global.firsts[15]), Left, 15, Color(White), Color(Yellow), Global.verdict[15] ? Color(Green) : Color(Red), Visible To and String, Default Visibility);
+		Create HUD Text(All Players(All Teams), Custom String("K16"), Custom String("60 vectors, one character per coordinate (3 characters a group)"), Custom String("{0} count {1} second {2}", Global.verdict[16] ? Custom String("PASS") : Custom String("FAIL"), Global.sizes[16], Global.firsts[16]), Left, 16, Color(White), Color(Yellow), Global.verdict[16] ? Color(Green) : Color(Red), Visible To and String, Default Visibility);
 	}
 }

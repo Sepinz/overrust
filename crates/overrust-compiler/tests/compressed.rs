@@ -402,3 +402,35 @@ rule \"r\":
     let line = out.reliance.line(10).unwrap_or_default();
     assert!(!line.contains("text.punctuation"), "{line}");
 }
+
+#[test]
+fn the_lowered_decoder_is_the_plan_at_every_kind_and_width() {
+    // Ranges that need each width, as numbers and as vectors (a vector of
+    // width 1 has a 3-character group), run through the simulator.
+    for width in 1..=5u32 {
+        let top = (35f64.powi(width as i32) - 1.0).min(16_000_000.0);
+        let pick = |i: usize| match i % 4 {
+            0 => 0.0,
+            1 => top,
+            2 => (top / 3.0).floor(),
+            _ => (i % 5) as f64,
+        };
+        let xs: Vec<f64> = (0..120).map(pick).collect();
+        let b = compressed(&list_of_numbers(&xs));
+        assert!(encoded(&b), "numbers, width {width}");
+        assert_eq!(numbers_of(&run(&b.ow)), f32s(&xs), "numbers, width {width}");
+        let vs: Vec<[f64; 3]> = (0..90)
+            .map(|i| [pick(i), pick(i + 1), pick(i + 2)])
+            .collect();
+        let b = compressed(&list_of_vectors(&vs));
+        assert!(encoded(&b), "vectors, width {width}");
+        assert_eq!(vectors_of(&run(&b.ow)), f32v(&vs), "vectors, width {width}");
+    }
+    // The review's case: 30 vectors with every coordinate under 35.
+    let vs: Vec<[f64; 3]> = (0..60)
+        .map(|i| [(i % 5) as f64, (2 * i % 7) as f64, (3 * i % 11) as f64])
+        .collect();
+    let b = compressed(&list_of_vectors(&vs));
+    assert!(encoded(&b), "{:?}", b.warnings);
+    assert_eq!(vectors_of(&run(&b.ow)), vs);
+}

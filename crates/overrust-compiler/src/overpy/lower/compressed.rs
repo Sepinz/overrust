@@ -231,11 +231,10 @@ impl Plan {
         let w = self.width as u32;
         // `Index Of String Char(alphabet, group)`, or of its `Char In
         // String(group, j)`.
-        let digit = if self.width == 1 {
-            1 + text + 1
-        } else {
-            1 + text + 4
-        };
+        // A vector's group holds three numbers, so only a number of width 1
+        // is the whole group.
+        let whole = self.width == 1 && self.kind == Kind::Numbers;
+        let digit = if whole { 1 + text + 1 } else { 1 + text + 4 };
         let mut number = w * digit + (w - 1) * 4;
         if self.min != 0 {
             number += 3;
@@ -375,7 +374,7 @@ impl Lower<'_> {
         let group = self.b.value0(self.sp.current_array_element);
         let alphabet = self.literal_text(ALPHABET);
         let digit = |l: &mut Self, j: usize| {
-            let ch = if plan.width == 1 {
+            let ch = if plan.width == 1 && plan.kind == Kind::Numbers {
                 group
             } else {
                 let i = l.b.num((at + j) as f64);
@@ -589,6 +588,28 @@ rule \"r\":
             .map(|v| format!("vect({}, {}, {})", v[0], v[1], v[2]))
             .collect();
         let p = plan(Kind::Vectors, &flat).unwrap();
+        assert_eq!(
+            counted(&format!("compressed([{}])", text.join(", "))),
+            p.cost()
+        );
+
+        // Vectors of width 1: three characters a group, none the whole.
+        let v1: Vec<[f64; 3]> = (0..30)
+            .map(|i| {
+                [
+                    f64::from(i % 5),
+                    f64::from(2 * i % 7),
+                    f64::from(3 * i % 11),
+                ]
+            })
+            .collect();
+        let flat: Vec<f64> = v1.iter().flatten().copied().collect();
+        let text: Vec<String> = v1
+            .iter()
+            .map(|v| format!("vect({}, {}, {})", v[0], v[1], v[2]))
+            .collect();
+        let p = plan(Kind::Vectors, &flat).unwrap();
+        assert_eq!(p.width, 1);
         assert_eq!(
             counted(&format!("compressed([{}])", text.join(", "))),
             p.cost()

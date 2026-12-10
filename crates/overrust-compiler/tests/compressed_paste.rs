@@ -59,8 +59,8 @@ fn texts(ow: &str) -> Vec<String> {
 #[test]
 fn every_row_is_compressed_and_the_texts_cover_the_alphabet() {
     let ow = compiled();
-    // K1 to K14 are `compressed` arrays: a decoder each.
-    assert_eq!(ow.matches("Mapped Array(").count(), 14, "{ow}");
+    // K1 to K14 and K16 are `compressed` arrays: a decoder each.
+    assert_eq!(ow.matches("Mapped Array(").count(), 15, "{ow}");
     let all = texts(&ow);
     let alphabet: Vec<char> = "123456789!?.,:;'()[]*+-/=^_#$%&@|~`".chars().collect();
     // Texts of the data: made of the alphabet and the delimiter only.
@@ -68,7 +68,7 @@ fn every_row_is_compressed_and_the_texts_cover_the_alphabet() {
         .iter()
         .filter(|t| t.len() > 8 && t.chars().all(|c| alphabet.contains(&c) || c == '0'))
         .collect();
-    assert!(data.len() >= 14, "{}", data.len());
+    assert!(data.len() >= 15, "{}", data.len());
     // Every character is read.
     for c in &alphabet {
         assert!(
@@ -114,7 +114,7 @@ fn the_simulator_shows_pass_in_each_row() {
         .filter(|e| e.args.len() == 11)
         .map(|e| [s(e.args.get(1)), s(e.args.get(3))])
         .collect();
-    for i in 1..=15 {
+    for i in 1..=16 {
         let id = format!("K{i}");
         let row = rows
             .iter()
@@ -127,5 +127,6 @@ fn the_simulator_shows_pass_in_each_row() {
     assert!(count("K1").contains("count 28 "), "{}", count("K1"));
     assert!(count("K7").contains("count 613 "), "{}", count("K7"));
     assert!(count("K14").contains("count 990 "), "{}", count("K14"));
+    assert!(count("K16").contains("count 60 "), "{}", count("K16"));
     assert!(count("K15").contains("count 181 "), "{}", count("K15"));
 }
