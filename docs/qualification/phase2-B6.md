@@ -196,9 +196,44 @@ and the shots `2o-const-tables` and `2o-const-tables-inspector`):
   both values (`Wait Until`, up to 10 seconds) before T3; the run of
   2026-12-10 passed all seven (see Not yet done).
 
+## Decision for Phase II (2026-12-10): stays experimental
+
+`--experimental const-tables` stays off by default under every goal.
+
+The user asked for server load to be measured before any default changed,
+judged per goal, with demonstrated neutrality kept apart from inconclusive
+results, and for the optimisation to stay experimental "if the uncertainty
+remains too large". The corpus comparison (evidence
+`C:\OverRust-durable\evidence\ct-promo-d2dd90d-2026-12-10`) proposed a
+size-only default with a cap of 112 declared globals (branch
+`p2/ct-size-default`, prepared, not merged). The in-game load A/B
+(`verify/load/const-tables/results-2026-12-10.md`, two sittings on
+2026-12-10, A = `--no-opt=const-tables`, B = on, 95% interval on B - A
+against delta = 1% of A) gave:
+
+| Unit | Program | Result |
+|---|---|---|
+| U5 | 29 | no rise: -0.45, [-1.05, +0.15], delta 0.20 |
+| U1 | 0 (reduced heroes) | inconclusive after the rerun: -2.47, [-8.51, +3.56], delta 1.05 |
+| U3 | 11 | not measured: B refused (the Workshop Setting Combo fault below) |
+| U8, U9 | 35 | not measured: the program destroys the load bots |
+| U10 | 65 | dropped: no table under the cap |
+| U12, U13 | 69, 6 | not measured: the team modes stopped at players 4 |
+
+One unit of five shows no rise and none shows neutrality, so the criterion
+(every size unit neutral or no rise) is not met, and the uncertainty is
+too large to promote. No further sittings are planned for Phase II.
+`p2/ct-size-default` stays parked.
+
+The sitting also found a fault, fixed on `p2/ct-literal`: a table could
+take the place of a Workshop setting's argument, and the game refused
+`Workshop Setting Combo` with its options in a variable. Tables now skip
+the arguments of every value the catalog tags `[literal]`, as hoisting
+already did (test `a_workshop_setting_s_options_are_never_a_table`).
+
 ## Not yet done
 
-* The user's decision on promotion. T3 and T7 passed in game on
+* Promotion: not in Phase II (see the decision above). T3 and T7 passed in game on
   2026-12-10 with the corrected wait: 7 of 7 pass, report code 0
   (evidence `C:\OverRust-durable\evidenceatch-2026-12-09b`; observed
   lines in `verify/const-tables-observed.txt` on `origin/p2s/batch-2026-12-10`:

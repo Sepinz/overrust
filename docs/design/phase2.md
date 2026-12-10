@@ -241,7 +241,9 @@ spilled frames (the format is proposed before it is built).
 6. **Constant tables**: a `const` array used more than once lives in one
    global, set at start, when that costs fewer elements
    ([phase2-B6.md](../qualification/phase2-B6.md)): `--experimental
-   const-tables`, off until `verify/const-tables.ow` passes in game.
+   const-tables`. `verify/const-tables.ow` passed in game (7 of 7); the
+   load A/B of 2026-12-10 did not demonstrate neutrality, so it stays
+   experimental under every goal (decision in phase2-B6.md).
 
 ### C. Localisation (`p2/locale`)
 
