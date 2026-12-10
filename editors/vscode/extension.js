@@ -7,10 +7,12 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { LanguageClient } = require('vscode-languageclient/node');
+const { activateTests } = require('./test-explorer');
 
 let client;
 let output;
 let extensionPath;
+let tests;
 
 function config() {
   return vscode.workspace.getConfiguration('overrust');
@@ -143,11 +145,11 @@ async function runTest(root, name) {
   if (editor) await editor.document.save();
   output.clear();
   output.show(true);
-  output.appendLine(`overrust test ${path.basename(root)} --filter ${name}`);
+  output.appendLine(`overrust test ${path.basename(root)} --filter ${name} --exact`);
   await new Promise((resolve) => {
     execFile(
       command(),
-      ['test', root, '--color', 'never', '--filter', name],
+      ['test', root, '--color', 'never', '--filter', name, '--exact'],
       { cwd: path.dirname(root), maxBuffer: 64 << 20, timeout: 120000, killSignal: 'SIGKILL' },
       (err, stdout, stderr) => {
         output.append(stdout);
@@ -187,16 +189,30 @@ function activate(context) {
     vscode.debug.registerDebugConfigurationProvider('overrust', { resolveDebugConfiguration }),
     vscode.commands.registerCommand('overrust.restart', async () => {
       if (client) await client.stop();
-      await startClient(context);
+      await startAndDiscover(context);
     }),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
       if (e.affectsConfiguration('overrust.path')) {
         if (client) await client.stop();
-        await startClient(context);
+        await startAndDiscover(context);
       }
     })
   );
-  return startClient(context);
+  // The Test Explorer: tests listed by the language server, run by `overrust test`.
+  tests = activateTests(context, {
+    client: () => (client && client.isRunning() ? client : undefined),
+    command,
+  });
+  return startAndDiscover(context);
+}
+
+/**
+ * Starts the language server, then lists the workspace's tests with it in
+ * the background (activation does not wait for the list).
+ */
+async function startAndDiscover(context) {
+  await startClient(context);
+  if (tests) tests.discoverAll().catch(() => undefined);
 }
 
 /**
