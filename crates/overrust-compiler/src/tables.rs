@@ -61,7 +61,12 @@ fn is_constant(p: &Program, e: ExprId, memo: &mut FxHashMap<ExprId, bool>) -> bo
 }
 
 /// Counts the constant `Array(..)` values of `e` that are not inside
-/// another one.
+/// another one. The arguments of a value whose arguments must be written as
+/// literals (the Workshop settings) are never searched: the game refused
+/// `Workshop Setting Combo` with its options in a variable ("The Options
+/// parameter of Workshop Setting Combo value must be set to a non-empty
+/// Array of Custom Strings", const-tables sitting of 2026-12-10, U3).
+/// Hoisting skips them for the same reason.
 fn tables_in(
     p: &Program,
     e: ExprId,
@@ -70,6 +75,11 @@ fn tables_in(
 ) {
     let array = Special::get().array;
     match p.expr(e) {
+        Expr::Value(v, _)
+            if overrust_catalog::catalog()
+                .value(*v)
+                .tags
+                .has(overrust_catalog::Tags::LITERAL) => {}
         Expr::Value(v, args) => {
             if *v == array && !args.is_empty() && is_constant(p, e, memo) {
                 *uses.entry(e).or_default() += 1;

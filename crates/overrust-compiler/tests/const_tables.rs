@@ -104,6 +104,33 @@ fn a_table_is_set_first_and_read_everywhere() {
     );
 }
 
+/// The options of `Workshop Setting Combo` must be written as an array
+/// literal: the game refused them read from a table (sitting of
+/// 2026-12-10, U3, "The Options parameter of Workshop Setting Combo value
+/// must be set to a non-empty Array of Custom Strings").
+#[test]
+fn a_workshop_setting_s_options_are_never_a_table() {
+    let mut src = String::new();
+    for i in 0..6 {
+        src.push_str(&format!("global c{i}: Number = 0;\n"));
+    }
+    src.push_str("rule \"S\" {\n");
+    for i in 0..6 {
+        src.push_str(&format!(
+            "    c{i} = workshop_setting_combo(\"cat\", \"n{i}\", 0, [\"Every Round\", \"Only Round One\", \"Never At All\", \"Sometimes Maybe\"]);\n"
+        ));
+    }
+    src.push_str("}\n");
+    let out = output(&src, true);
+    assert!(!out.contains("_table"), "{out}");
+    assert_eq!(out.matches("Workshop Setting Combo(").count(), 6, "{out}");
+    assert_eq!(
+        out.matches("Custom String(\"Every Round\")").count(),
+        6,
+        "{out}"
+    );
+}
+
 #[test]
 fn an_array_used_once_stays_written_out() {
     let src = r#"

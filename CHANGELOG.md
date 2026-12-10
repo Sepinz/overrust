@@ -218,6 +218,11 @@ version may change the language.
   there, so only a bare literal moves. Of the 92 migrated corpus programs 2 change
   (`11.m.ovr`, `15.m.ovr`, +4 elements each); programs that put no `Number`
   in a `String` place are byte-identical.
+* `--experimental const-tables` no longer moves the arguments of a Workshop
+  setting into a table. The game refused `Workshop Setting Combo` with its
+  options read from a variable ("The Options parameter of Workshop Setting
+  Combo value must be set to a non-empty Array of Custom Strings",
+  const-tables sitting of 2026-12-10); hoisting already left them alone.
 * The game refused `verify/numerics.ow` ("Encountered a value of an
   incompatible type after 'Value(' on line 183", sitting of 2026-12-09):
   `abs(vector(..) as Number)` wrote `Absolute Value(Vector(..))`, and the
