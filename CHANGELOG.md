@@ -184,14 +184,15 @@ version may change the language.
   before, and reads that; where no action can come before (a rule, `while`
   or `Wait Until` condition, a `for` range, a HUD or effect, a part of a
   closure that reads the element, a rule that skips by counting actions)
-  it is the new error E0536 (OverRust source only). Only that one pair,
-  a `Vector` where a `Number` goes, is moved: any other pair is left as
+  it is the new error E0536 (OverRust source only). Only the pairs the
+  game refused, a `Vector` or a `String` where a `Number` goes, are moved:
+  any other pair is left as
   written (the game imported a `Vector` or a `String` where an array goes
   and a `Number` where a `Bool` goes, `verify/render.ow`), because moving
   the unknown pairs on a guess cost elements and variables in the migrated
   OverPy corpus. Programs without that cast compile as before (the 92
-  migrated corpus programs: 0 differ). `verify/nesting/t1` to `t11` say
-  whether another pair needs moving. `verify/numerics.ovr` now reads the
+  migrated corpus programs: 0 differ). `verify/nesting/t1` to `t11` ran in game
+  on 2026-12-10: only `t1` and `t4` were refused. `verify/numerics.ovr` now reads the
   vector from a variable itself (the simulator corrections), so its paste
   no longer shows the move; probe `t1` does.
   Not yet checked in game.

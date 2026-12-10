@@ -261,20 +261,26 @@ impl Unnest<'_> {
     /// Whether `arg`, a value, has a declared type the game's import check
     /// does not accept in a slot of the type `param` (a variable has no
     /// declared type, so a value read from one is always accepted).
-    /// Whether `arg`, a value, is of the one pair of types the game has
-    /// been seen to refuse in a place: a `Vector` where a `Number` goes
+    /// Whether `arg`, a value, is of a pair of types the game has been seen
+    /// to refuse in a place: a `Vector` or a `String` where a `Number` goes
     /// (`Absolute Value(Vector(..))`, verify/numerics.ow line 183, sitting
-    /// of 2026-12-09). Every other pair is left as written: the game
-    /// imported a `Vector` or a `String` where an array goes and a `Number`
-    /// where a `Bool` goes (verify/render.ow), and moving the others on a
-    /// guess cost elements and variables in the migrated OverPy corpus
-    /// (docs/qualification/phase2-nesting.md). The probes `t1` to `t11` of
-    /// verify/nesting decide whether another pair must be added here.
+    /// of 2026-12-09, and probes t1 and t4 of 2026-12-10). Every other pair
+    /// is left as written: the game imported a `Vector` or a `String` where
+    /// an array goes and a `Number` where a `Bool` goes (verify/render.ow),
+    /// and a Bool or an array where a `Number` goes, a Vector through a
+    /// value declared `Any`, a Number or a Bool where an array goes, a
+    /// Number as a condition (probes t2, t3, t5 to t8, t10, t11); moving
+    /// pairs on a guess cost elements and variables in the migrated OverPy
+    /// corpus (docs/qualification/phase2-nesting.md).
     fn pair(&self, slot: Option<Type>, arg: ExprId) -> bool {
         let (true, Some(slot), Expr::Value(w, _)) = (self.types, slot, self.p.expr(arg)) else {
             return false;
         };
-        slot == Type::NUMBER && Type::from_catalog(catalog().value(*w).ret) == Type::VECTOR
+        slot == Type::NUMBER
+            && matches!(
+                Type::from_catalog(catalog().value(*w).ret),
+                Type::VECTOR | Type::STRING
+            )
     }
 
     fn mismatch(&self, slot: Option<Type>, arg: ExprId) -> bool {
@@ -1273,17 +1279,18 @@ mod tests {
     }
 
     #[test]
-    fn the_unknown_pairs_number_from_bool_and_from_string_are_left_where_they_are() {
-        for v in [
-            "Absolute Value(1 == 1)",
-            "Absolute Value(Custom String(\"5\"))",
-        ] {
-            let mut p = program(&actions(&[&format!("Global.result = {v};")]), "");
-            let before = text(&p);
-            let (d, n) = run(&mut p);
-            assert!(d.list.is_empty() && n == 0, "{v}: {:?}", d.list);
-            assert_eq!(text(&p), before);
-        }
+    fn a_bool_where_a_number_goes_is_left_where_it_is_and_a_string_is_moved() {
+        let mut p = program(
+            &actions(&["Global.result = Absolute Value(Custom String(\"5\"));"]),
+            "",
+        );
+        let (d, n) = run(&mut p);
+        assert!(!d.has_errors() && n == 1, "{:?}", d.list);
+        let mut p = program(&actions(&["Global.result = Absolute Value(1 == 1);"]), "");
+        let before = text(&p);
+        let (d, n) = run(&mut p);
+        assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
+        assert_eq!(text(&p), before);
     }
 
     #[test]
@@ -1360,11 +1367,13 @@ mod tests {
     /// compiler takes as accepted).
     #[test]
     fn the_type_probes_are_moved_or_not_as_the_table_says() {
-        // Only t1, the refused pair, is moved.
-        let mut p = probe("t1");
-        let (d, n) = run(&mut p);
-        assert!(!d.has_errors() && n == 1, "t1: {:?}", d.list);
-        for id in ["t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11"] {
+        // Only t1 and t4, the refused pairs, are moved.
+        for id in ["t1", "t4"] {
+            let mut p = probe(id);
+            let (d, n) = run(&mut p);
+            assert!(!d.has_errors() && n == 1, "{id}: {:?}", d.list);
+        }
+        for id in ["t2", "t3", "t5", "t6", "t7", "t8", "t9", "t10", "t11"] {
             let mut p = probe(id);
             let before = text(&p);
             let (d, n) = run(&mut p);

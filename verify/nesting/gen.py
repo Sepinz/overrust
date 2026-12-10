@@ -92,9 +92,11 @@ CASES: list[tuple[str, str, str, str, str]] = [
     ("p5", "in a Wait Until condition", "until",
      f"Is True For Any({A}, Is True For Any({B}, {E} > 3))", "1"),
     # Values whose declared type is not the one their place takes (no
-    # nesting). The game refused t1 (numerics.ow, 2026-12-09) and imported
-    # a Vector or a String where an array goes and a Number where a Bool
-    # goes (render.ow); t2 to t4 are pairs nobody has pasted. The
+    # nesting). The game refused t1 (numerics.ow, 2026-12-09) and t4
+    # (2026-12-10) and imported a Vector or a String where an array goes and
+    # a Number where a Bool goes (render.ow), and t2, t3, t5 to t8, t10 and
+    # t11 (2026-12-10); t9 imported but reads 0, not 1 (a Player where an
+    # array goes is not a one-element array: a simulator point). The
     # simulator's reading may differ from the game's: only the import is
     # decided.
     ("t1", "a Vector where a Number goes (refused on 2026-12-09)",

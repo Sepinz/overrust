@@ -183,20 +183,30 @@ sitting, which holds a `Vector` and a `String` where an array goes, and a
 `Number` where a `Bool` goes, so it does not refuse every mismatch.
 
 The pass (`unnest.rs`) therefore moves a value into a temporary only for
-the one pair the game has been seen to refuse, as it moves a nested
-closure. Every other pair is left as written. The table, from every `.ow`
-in `verify/`, `bench/` and `examples/` and the copies of the sitting (the
-mismatch detector run over each;
-`C:\OverRust-durable\evidence\pairs-table.txt`):
+the pairs the game has been seen to refuse, as it moves a nested closure.
+Every other pair is left as written. The table, from every `.ow` in
+`verify/`, `bench/` and `examples/`, the copies of the sitting of
+2026-12-09 and the probes `t1` to `t11` run in game on 2026-12-10
+(`verify/nesting/observed.txt`):
 
 | Slot type, value type | Where | Status | The pass |
 |---|---|---|---|
-| Number, Vector | `Absolute Value(Vector(..))`, numerics.ow line 183 | **refused** | moves; E0536 where it cannot |
+| Number, Vector | `Absolute Value(Vector(..))`: numerics.ow line 183; probe `t1` again | **refused** (2026-12-09, 2026-12-10) | moves; E0536 where it cannot |
+| Number, String | `Absolute Value(Custom String("5"))`: probe `t4` | **refused** (2026-12-10) | moves; E0536 where it cannot |
+| Number, Bool | `Absolute Value(1 == 1)`: probe `t2` | accepted (reads 1) | leaves |
+| Number, array | `Absolute Value(Empty Array)`: probe `t3` | accepted (reads 0) | leaves |
+| Number, Vector through a value declared `Any` | `Multiply` (`t5`), `Value In Array` (`t6`): never checked | accepted (read 5, 5) | leaves |
 | Array, Vector | `First Of(Up)`, render.ow V6, V13, V21 | accepted | leaves |
 | Array, String | `Mapped Array(Input Binding String(..), ..)`, render.ow V19 | accepted | leaves |
-| Bool, Number | `If-Then-Else(Count Of(..), ..)`, `Or(Count Of(..), ..)`, render.ow V9, V12 | accepted | leaves |
+| Array, Number | `First Of(Count Of(..))`: probe `t7` | accepted (reads 5) | leaves |
+| Array, Bool | `First Of(.. > ..)`: probe `t8` | accepted (reads True) | leaves |
+| Array, Player | `Count Of(Host Player)`: probe `t9` | accepted, but it reads 0, not 1: a Player where an array goes is **not** a one-element array (a simulator fidelity point for Session 2; the compiler is unchanged) | leaves |
+| Bool, Number | `If-Then-Else(Count Of(..), ..)`, `Or(Count Of(..), ..)`, render.ow V9, V12; as an `If` condition (`t10`) and a `While` condition (`t11`) | accepted | leaves |
 | Vector, Player | the Workshop's own defaults (`Event Player` as a position) | accepted | leaves |
-| every other pair (a Number, a Bool or a Player where an array goes; a Bool, an array or a String where a Number goes; ...) | none in any paste | **unknown** | leaves, as written |
+| every other pair | none | unknown | leaves, as written |
+
+The game's rule, as far as seen: a value declared a `Vector` or a `String`
+is refused where a `Number` goes, and everything else tried is accepted.
 
 An earlier version of this branch also moved every unknown pair, on the
 reasoning that moving is safe. It was not free: on the migrated OverPy
@@ -210,18 +220,13 @@ the programmer can act on. Measured with this policy, on all 92
 `*.m.ovr` in `bench/out/opy_diff` (the migrated corpus held on this
 machine), against `5bd6247`: 0 outputs differ, 0 exit codes change.
 
-The probes `verify/nesting/t1` to `t11` are what will say which other
-pairs need moving, if any: `t1` the refused pair again, `t2` to `t4`
-unknown pairs (a Bool, an array, a String where a Number goes), `t5` and
-`t6` a Vector that reaches a Number place through a value declared `Any`
-(`Multiply`, `Value In Array`: the compiler never checks those), `t7` to
-`t11` a Number, a Bool and a Player in an array place and a Number as the
-condition of an `If` and a `While` (extrapolated from `render.ow`, not
-observed). The simulator's reading of a mismatched value may differ from
-the game's, so only the import is decided. If a probe is refused, the pair
-is added to `pair` in `unnest.rs`.
+The probes `verify/nesting/t1` to `t11` were what said which pairs needed
+moving: `t1` and `t4` are the two refused (the table). The simulator's
+reading of a mismatched value may differ from the game's, so only the
+import is decided; if another pair is found refused, add it to `pair` in
+`unnest.rs`.
 
-Where the refused pair cannot be moved (nothing can come before it: a
+Where a refused pair cannot be moved (nothing can come before it: a
 rule, `while` or `Wait Until` condition, a `for` range, a HUD or effect, a
 rule that skips by counting, a part of a closure that reads the element),
 it is the error **E0536**. The temporaries are pooled: a moved value is
