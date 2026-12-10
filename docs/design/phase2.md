@@ -382,7 +382,6 @@ and checks of the language detection.
    only corpus program that uses them is OverPy's own
    `tests/translations.opy`, which is refused for `_` of run-time values
    too (C4 chooses among literal texts only).
-   `tests/translations.opy`, which is refused for C4 translations too.
 
    _Status (2026-12-10):_ done, on `p2/d2-debug`
    ([qualification](../qualification/phase2-D2.md)), from the readings of
