@@ -582,8 +582,50 @@ rule("game")
         self.assertTrue(out.startswith(self.PROGRAM.split("}\n")[0]))
         self.assertIn("load v2 build B", out)
         self.assertIn('rule("game")', out)
-        self.assertIn("\t\t3: olh_m", out)
+        self.assertIn("\t\t3: olh_s\n", out)
         self.assertNotIn("Subroutine", out)
+
+    def test_wrap_needs_one_free_slot(self):
+        full = "variables\n{\n\tglobal:\n" + "".join(f"\t\t{k}: v{k}\n" for k in range(127)) + "}\n"
+        out = wrap.wrap(full, "B", peaks=True)
+        self.assertIn("\t\t127: olh_s\n", out)
+        with self.assertRaises(ValueError):
+            wrap.wrap(full.replace("}\n", "\t\t127: v127\n}\n"), "B")
+
+    def test_wrap_tag_and_bots(self):
+        out = wrap.wrap(self.PROGRAM, "A", tag="U3", bots=4, bot_team="teams")
+        self.assertIn("U3 load v2 build A", out)
+        self.assertEqual(out.count("Create Dummy Bot("), 4)
+        self.assertEqual(out.count("Team 1, -1"), 2)
+        self.assertEqual(out.count("Team 2, -1"), 2)
+        self.assertIn("players", out)
+        ffa = wrap.wrap(self.PROGRAM, "B", bots=3, bot_team="ffa")
+        self.assertEqual(ffa.count("All Teams, -1"), 3)
+        # The bots exist before the warm-up, so every block sees them.
+        self.assertLess(ffa.index("Create Dummy Bot("), ffa.index("Wait(30"))
+        # Without bots or a tag the sampler is as before.
+        plain = wrap.wrap(self.PROGRAM, "A")
+        self.assertNotIn("Create Dummy Bot", plain)
+        self.assertIn('Custom String("load v2 build A")', plain)
+
+    def test_wrap_peaks(self):
+        out = wrap.wrap(self.PROGRAM, "A", tag="U1", peaks=True)
+        # A second rule samples Server Load Peak every quarter second from the start.
+        self.assertEqual(out.count("rule("), 3)
+        self.assertIn("Server Load Peak", out)
+        self.assertIn("Wait(0.250, Ignore Condition);", out)
+        self.assertIn("peak {", out)
+        self.assertIn("Global.olh_s[6] = Max(Global.olh_s[6], Server Load Peak);", out)
+        self.assertNotIn("Server Load Peak", wrap.wrap(self.PROGRAM, "A"))
+
+    def test_decode_wrap_skips_the_peaks(self):
+        line = "U1 load v2 build {} | 30 31 30 | 30 | block 4 of 4, players 5, peak 41.0 start 88.5\n"
+        self.assertIn("8 pastes, 4 A/B pairs", decode.decode_wrap("".join(line.format(k) for k in "ABBAABBA")))
+
+    def test_decode_wrap_reads_tagged_lines_and_skips_the_status(self):
+        line = "U3 load v2 build {} | 30 31 30 | 30 31 30 | block 6 of 6, players 5\n"
+        eight = "".join(line.format(k) for k in "ABBAABBA")
+        self.assertIn("8 pastes, 4 A/B pairs", decode.decode_wrap(eight))
 
     def test_decode_wrap_needs_eight_pastes(self):
         four = "A | 30 31 30\nB | 26 27 26\nB | 26 26 27\nA | 31 30 30\n"

@@ -273,7 +273,9 @@ B A A B B A (at least 8 pastes) with the same bots and map, and give the
 top lines in that order to `decode.py --wrap`. Each paste is a new
 server, so the noise between pastes includes server-to-server variation:
 expect the result to be inconclusive unless the saving is large. Corpus
-programs are never committed.
+programs are never committed. `--tag` and `--bots` name a series and add dummy
+bots; `load/const-tables/` uses them for the const-tables A/B (plan in
+its README).
 
 ## v0.9 checks (`v09.ow`)
 
@@ -993,4 +995,5 @@ overrust compile crates/overrust-compiler/tests/behaviour/struct_arrays.ovr -o v
 BLESS=1 cargo test -p overrust-compiler --test golden   # refreshes both .ow files
 python verify/load/gen.py                               # refreshes load/*.ow
 python -m unittest discover -s verify/load -p "test_*.py"
+python -m unittest discover -s verify/load/const-tables
 ```
