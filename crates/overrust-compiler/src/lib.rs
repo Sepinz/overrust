@@ -926,16 +926,33 @@ fn envelope_of(ps: &[Profile]) -> Option<Profile> {
 }
 
 fn optimize_ir(prog: &mut overrust_workshop::Program, opts: &Options) {
-    let worlds = opts.scenarios.list();
-    let run = |p: &overrust_workshop::Program| profile_all(p, &worlds, true, None);
     // A test or debug build keeps the Inspector recording (O10).
     let mut x = opts.experimental;
     x.inspector_off &= opts.test.is_none();
     serverload::rewrite(prog, &x, &opts.passes);
-    // B6: before hoisting, which then sees the table's reads.
+    // B6: before hoisting, which then sees the table's reads. The passes
+    // after it can share the same arrays (hoisting does), which `share`
+    // only estimates: the program is finished both ways and the smaller
+    // kept (the one without tables on a tie), so the flag never makes the
+    // output larger.
     if opts.experimental.const_tables {
-        tables::share(prog);
+        let mut with = prog.clone();
+        if tables::share(&mut with) > 0 {
+            optimize_passes(&mut with, opts);
+            optimize_passes(prog, opts);
+            if sized(&with) < sized(prog) {
+                *prog = with;
+            }
+            return;
+        }
     }
+    optimize_passes(prog, opts);
+}
+
+/// The passes of [`optimize_ir`] that follow the rewrites and the tables.
+fn optimize_passes(prog: &mut overrust_workshop::Program, opts: &Options) {
+    let worlds = opts.scenarios.list();
+    let run = |p: &overrust_workshop::Program| profile_all(p, &worlds, true, None);
     let mut profiles: Option<Vec<Profile>> = None;
     // Same behaviour and the same actions: the profiles stay valid.
     // O2 orders by a static estimate and needs no profile.

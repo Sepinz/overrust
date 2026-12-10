@@ -312,3 +312,32 @@ fn the_output_is_the_same_every_time() {
         assert_eq!(output(src, true), first);
     }
 }
+
+/// A constant array read twice in one rule, in a program with no
+/// initialiser rule. Hoisting shares it through a temporary of that rule
+/// anyway, so a table would only add the initialisation rule.
+const HOISTED_ANYWAY: &str = r#"
+const KEYS: [Button] = [Button::Ability1, Button::Ability2, Button::Ultimate];
+global a: Bool;
+global b: Bool;
+global c: Bool;
+rule "pressed" {
+    a = array_contains(KEYS, Button::Interact);
+    b = array_contains(KEYS, Button::Melee);
+    c = array_contains(KEYS, Button::Jump);
+}
+"#;
+
+#[test]
+fn a_table_hoisting_would_share_anyway_is_not_made() {
+    let off = compile(HOISTED_ANYWAY, false);
+    let on = compile(HOISTED_ANYWAY, true);
+    assert!(
+        on.counts.elements <= off.counts.elements,
+        "{} > {}\n{}",
+        on.counts.elements,
+        off.counts.elements,
+        on.output.as_deref().unwrap_or_default()
+    );
+    assert_eq!(on.output, off.output);
+}
