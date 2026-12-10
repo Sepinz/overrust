@@ -34,12 +34,15 @@ fn text(v: &Value) -> Option<&str> {
 /// A separator, pattern or replacement: a text, or a number written as the
 /// game writes it in text (OverPy's optimiser splits on `First Of(Null)`,
 /// the number 0, meaning `"0"`).
+/// A vector or an array is its text in a Custom String (render.ow V13 to
+/// V15: `First Of(Up)` splits at `(0.00, 1.00, 0.00)`, `Empty Array` is
+/// the empty text; `text.pattern`).
 fn pattern(v: &Value) -> Option<String> {
     match v {
         Value::Str(s) => Some(s.to_string()),
-        Value::Num(_) | Value::Null => {
+        Value::Num(_) | Value::Null | Value::Vector(_) | Value::Array(_) => {
             let mut out = String::new();
-            super::value::write_num(&mut out, v.to_num());
+            super::value::write_text(&mut out, v);
             Some(out)
         }
         _ => None,

@@ -2579,7 +2579,8 @@ where
     /// The game's `==` on two values, recording a verdict that rested on
     /// the unmeasured band (`fidelity::EQ_TOLERANCE`).
     pub(crate) fn eq_rely(&mut self, a: &Value, b: &Value) -> bool {
-        if matches!((a, b), (Value::Array(_), Value::Array(_))) {
+        // Two empty arrays are equal by any rule the game might follow.
+        if matches!((a, b), (Value::Array(x), Value::Array(y)) if !(x.is_empty() && y.is_empty())) {
             self.rely(fidelity::ARRAY_COMPARE_ARRAYS.dep());
         }
         let (eq, banded) = a.eq_banded(b);

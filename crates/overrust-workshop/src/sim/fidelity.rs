@@ -139,6 +139,21 @@ registry! {
     COUNT_NON_ARRAY = "array.count-non-array", Derived,
         "nesting/t9 (2026-12-10): `Count Of(Host Player)` showed 0; render.ow V7 (2026-12-09, again 2026-12-10): `Count Of` of 7 and of Null showed 0. `First Of` of a number or a boolean is the value itself (t7, t8, V10), so only the count differs from an array of one. A boolean, vector, string, enum or other value is taken the same way, not checked",
         "`Count Of` of a value that is not an array and not a player, number or null gave 0";
+    TEXT_ARRAY = "text.array", Measured,
+        "render.ow V1 to V4 (2026-12-05): `{1, 2, 3}` showed `1`, `{5}` `5`, an empty array nothing, `{{1, 2}, {3}}` `1`",
+        "an array written into a Custom String showed its first element (an array's own first, and so on), or nothing when empty";
+    TEXT_VECTOR = "text.vector", Measured,
+        "render.ow V6 (2026-12-05): `Up` and `First Of(Up)` showed `(0.00, 1.00, 0.00)`; V5: 3 showed `3` and 0.5 `0.50`, so only a vector's components always have two decimals",
+        "a vector written into a Custom String showed each component with two decimals";
+    TEXT_PATTERN = "text.pattern", Derived,
+        "render.ow V13 to V15 (2026-12-05): `String Split` on `First Of(Up)` split at `(0.00, 1.00, 0.00)`, on `Empty Array` left the text whole, and `String Replace` by `Empty Array` removed the pattern; a non-empty array taken as its first element's text (V1) is not checked",
+        "a vector or an array given to `String Split` or `String Replace` as a separator, pattern or replacement was taken as its text in a Custom String";
+    EMPTY_ARRAY_EQ = "compare.empty-array", Measured,
+        "render.ow V8 (2026-12-05): 0, 7 and Null are not equal to `Empty Array`",
+        "a number or Null compared with an empty array was not equal to it";
+    LOGIC_OPERAND = "logic.operand", Derived,
+        "render.ow V9 (2026-12-05): `Or(3, 0)` showed 3, `Or(0, 5)` 5, `And(True, 5)` 5 and `And(False, 5)` False: each gave an operand, the first that decides (`Or` a true one, `And` a false one) or else the second; other operands are taken the same way, not checked",
+        "`And` or `Or` gave one of its operands rather than True or False";
     ARRAY_SLICE_BOUNDS = "array.slice-bounds", Derived,
         "arrays.ow R5 (2026-12-09): `slice(-1, 2)` of 4 elements has 1, `slice(2, 10)` 2, `slice(1.5, 1)` begins at index 2; other starts before 0 or fractions are taken by the same rule, not each checked",
         "an Array Slice started before 0 or at a fraction, or ran past the end: it kept the part of [start, start + length) inside the array, the start rounded to the nearest as an index is";

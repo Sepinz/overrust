@@ -444,7 +444,6 @@ fn norm3(a: [f64; 3]) -> [f64; 3] {
 
 /// Replaces `{0}`, `{1}` and `{2}` in a format text.
 fn format_text(text: &str, args: &[Value]) -> String {
-    use std::fmt::Write as _;
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(i) = rest.find('{') {
@@ -452,13 +451,10 @@ fn format_text(text: &str, args: &[Value]) -> String {
         let tail = &rest[i..];
         let b = tail.as_bytes();
         if b.len() >= 3 && (b'0'..=b'2').contains(&b[1]) && b[2] == b'}' {
-            match args.get(usize::from(b[1] - b'0')) {
-                // Null shows as 0 in text (check Q4, in game).
-                Some(Value::Null) => out.push('0'),
-                Some(v) => {
-                    let _ = write!(out, "{v}");
-                }
-                None => {}
+            // As the game writes each value (`value::write_text`): Null
+            // as 0 (check Q4), an array as its first element (V1 to V4).
+            if let Some(v) = args.get(usize::from(b[1] - b'0')) {
+                super::value::write_text(&mut out, v);
             }
             rest = &tail[3..];
         } else {
@@ -760,14 +756,21 @@ where
             Op::CurElem => self.elems.last().map_or(Value::Null, |e| e.0.clone()),
             Op::ValueIn => self.value_in(args, ev),
             Op::WithinRadius => self.within_radius(v, args, ev),
+            // An operand, not True or False (render.ow V9,
+            // `logic.operand`): the first if it decides, else the second.
+            // Both are evaluated, as before.
             Op::And | Op::Or => {
-                let l = self.arg(args, 0, ev).truthy();
-                let r = self.arg(args, 1, ev).truthy();
-                Value::Bool(if matches!(op, Op::And) {
-                    l && r
-                } else {
-                    l || r
-                })
+                let l = self.arg(args, 0, ev);
+                let r = self.arg(args, 1, ev);
+                let decides = l.truthy() != matches!(op, Op::And);
+                let pick = if decides { l } else { r };
+                match pick {
+                    Value::Bool(_) => pick,
+                    v => {
+                        self.rely(super::fidelity::LOGIC_OPERAND.dep());
+                        v
+                    }
+                }
             }
             Op::Not => Value::Bool(!self.arg(args, 0, ev).truthy()),
             Op::Compare => {
