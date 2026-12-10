@@ -46,15 +46,50 @@ outside the repository (licences): the pastes are built into a local
 folder. The manifest identifies units by SHA-256 and size only. A
 committed record of a sitting names units (`U1`), never programs.
 
-## Programs
+## Programs and units
 
-The units come from 4 to 6 programs where a table is made. The list
-spans large and small savings and has table reads in hot rules. It is
-chosen from the offline measurement of all 229 programs at d2dd90d (size,
-balanced, speed, flag on and off). Until that list arrives, the tools
-are built and checked on one program with a saving of 197 elements in
-the B6 corpus table. It gives two units: size and balanced share one
-pair, and speed has its own.
+There are five corpus programs, chosen from the offline sweep at d2dd90d
+and built with `overrust-p2main-d2dd90d-s1.exe`. They span the largest
+saving, the most tables, the most variables taken, the largest program
+and a goal-dependent output. The proposed policy promotes const-tables
+for size only, so the size units decide. The question is whether the
+load rises, not whether it falls: the simulator predicts no steady
+change, a one-time start-up cost of about 60 work units, and a busiest
+(first) tick up to 1.5% higher.
+
+| Unit | Goals | Priority |
+|---|---|---|
+| U1 | size, balanced | 1 |
+| U2 | speed | - |
+| U3 | size, balanced | 1 |
+| U4 | speed | - |
+| U5 | size | 1 |
+| U6 | balanced | - |
+| U7 | speed | - |
+| U8 | size, balanced | 1 |
+| U9 | speed | 2 |
+| U10 | size, balanced | 1 |
+| U11 | speed | - |
+
+Units of one program are adjacent: U1-U2, U3-U4, U5-U7, U8-U9 and
+U10-U11. The map from unit to program, the manifest (hashes and sizes)
+and the pastes stay in the local build folder. With the flag on, one
+program leaves a single global slot free. That is why the sampler keeps
+all its state in one array variable.
+
+## Reading
+
+Each unit gives B - A in load units with a t-interval (df 3). Read it
+against the unit's own load level (its A means): an interval whose upper
+end stays under about 1% of that level shows no meaningful rise, even if
+it does not exclude 0. A unit gets 4 more pairs only if its interval
+reaches a rise of more than about 1%.
+
+The status shows two peaks: `peak P start S`. `S` is the highest Server
+Load Peak in the first 30 s (start-up, read every quarter second) and
+`P` is the highest after it. Compare B's `S` with A's for each unit: the
+game closes servers on single-tick bursts, and that is where the tables'
+one-time cost falls.
 
 ## Run length
 
@@ -62,17 +97,14 @@ One paste: import and start about 45 s, warm-up 30 s, 4 blocks of 20 s,
 leaving the match about 30 s, so about 3 min. One unit is 8 pastes,
 about 25 min.
 
-| Units | Pastes | About |
+| Part | Pastes | About |
 |---|---|---|
-| 1 (A4 only, below) | 1 | 3 min |
-| 4 | 32 | 1 h 40 min |
-| 6 | 48 | 2 h 30 min |
-| 8 | 64 | 3 h 20 min |
+| A4 (struct-arrays) | 1 | 3 min |
+| Priority 1: U1, U3, U5, U8, U10 | 40 | 2 h 05 min |
+| Priority 2: U9 | 8 | 25 min |
 
-4 to 6 programs give 4 to 12 units (more when goals differ). Above about
-2 h 30 min, the sitting should be split across two days, unit by unit.
-A unit's 8 pastes are never split across days.
-
+Priority 2 runs only if there is time, or on a second day. A unit's 8
+pastes are never split across days.
 ## The sitting
 
 Run it only when the user is at the game and says to, in Invite Only
@@ -85,9 +117,9 @@ lobbies.
    the five sum rows (sum_by of a field, of a selection, sum and sum_by
    on numbers, the empty sum, sum_by with an array function inside).
    A `FAIL` line names the row.
-2. **The A/B units.** Follow `order.txt`: import `pastes/U<n>-A.ow` or
+2. **The A/B units.** Follow the local `sitting.txt` (A4, then priority 1, then priority 2): import `pastes/U<n>-A.ow` or
    `U<n>-B.ow`, start, and wait until the line shows
-   `block 4 of 4, players N`. Screenshot the line, then leave with
+   `block 4 of 4, players N, peak P start S`. Screenshot the line, then leave with
    Back to Lobby.
 3. **Transcribe** the lines in the order they ran into `results.txt`.
    Run `python verify/load/const-tables/build.py decode results.txt`.

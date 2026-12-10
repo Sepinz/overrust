@@ -32,6 +32,14 @@ class Order(unittest.TestCase):
                          ["U1-A", "U1-B", "U1-B", "U1-A", "U1-A", "U1-B", "U1-B", "U1-A",
                           "U2-A", "U2-B", "U2-B", "U2-A", "U2-A", "U2-B", "U2-B", "U2-A"])
 
+    def test_the_first_goal_runs_first(self):
+        units = [build.Unit("U1", "s", ("speed",), "a", "b"), build.Unit("U2", "s", ("size", "balanced"), "a", "c")]
+        lines = build.order_file(units, 4, "size").splitlines()
+        self.assertEqual(lines[0], "# priority 1: the units of goal size")
+        self.assertEqual(lines[1:9], ["U2-A", "U2-B", "U2-B", "U2-A"] * 2)
+        self.assertEqual(lines[9], "# priority 2: the other goals")
+        self.assertEqual(lines[10], "U1-A")
+
     def test_pairs_must_be_even_and_at_least_four(self):
         for bad in (2, 5):
             with self.assertRaises(ValueError):

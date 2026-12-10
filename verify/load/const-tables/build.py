@@ -14,7 +14,8 @@ unit's A (flag off) and B (flag on) are wrapped by wrap.py with the tag
 U<n>, the same dummy bots and the same lobby settings, and written to
 OUTDIR/pastes/U<n>-A.ow and U<n>-B.ow, with OUTDIR/manifest.tsv (hashes,
 goals, sizes) and OUTDIR/order.txt (the run order: per unit A B B A,
-repeated `--pairs` / 2 times).
+repeated `--pairs` / 2 times; the units of `--first-goal`, size by
+default, first).
 
 The program text is never printed: corpus programs and everything
 compiled from them stay in OUTDIR, outside the repository (licences), and
@@ -89,6 +90,17 @@ def order(tags: list[str], pairs: int) -> list[str]:
     return [f"{t}-{k}" for t in tags for _ in range(pairs // 2) for k in PATTERN]
 
 
+def order_file(units: list[Unit], pairs: int, first_goal: str) -> str:
+    """The run order: the units that measure `first_goal` (priority 1),
+    then the others (priority 2), each unit's pastes together."""
+    one = [u.tag for u in units if first_goal in u.goals]
+    two = [u.tag for u in units if first_goal not in u.goals]
+    out = [f"# priority 1: the units of goal {first_goal}"] + (order(one, pairs) if one else [])
+    if two:
+        out += ["# priority 2: the other goals"] + order(two, pairs)
+    return "\n".join(out) + "\n"
+
+
 def free_for_all(text: str) -> bool:
     """Whether the lobby settings enable only free-for-all modes: dummy
     bots are then made in All Teams, otherwise in Team 1 and Team 2."""
@@ -144,13 +156,14 @@ def cmd_pastes(args) -> int:
         added = False
         for label, text in (("A", u.a), ("B", u.b)):
             text, added = with_settings(text)
-            body = wrap.wrap(text, label, args.blocks, args.block, args.warmup, u.tag, args.bots, team)
+            body = wrap.wrap(text, label, args.blocks, args.block, args.warmup, u.tag, args.bots, team, peaks=True)
             (out / "pastes" / f"{u.tag}-{label}.ow").write_text(body, encoding="utf-8", newline="\n")
         rows.append(f"{u.tag}\t{u.source}\t{','.join(u.goals)}\t{sha(u.a)}\t{sha(u.b)}\t{len(u.a.encode())}\t"
                     f"{len(u.b.encode())}\t{args.bots} {team}\t{'added' if added else 'own'}")
     (out / "manifest.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8", newline="\n")
-    runs = order([u.tag for u in units], args.pairs)
-    (out / "order.txt").write_text("\n".join(runs) + "\n", encoding="utf-8", newline="\n")
+    text = order_file(units, args.pairs, args.first_goal)
+    (out / "order.txt").write_text(text, encoding="utf-8", newline="\n")
+    runs = [s for s in text.splitlines() if not s.startswith("#")]
     per = args.warmup + args.blocks * args.block + args.overhead
     print(f"{len(units)} units, {len(runs)} pastes, about {per} s each: about {len(runs) * per / 60:.0f} min")
     return 0
@@ -178,6 +191,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--block", type=int, default=20)
     p.add_argument("--warmup", type=int, default=30)
     p.add_argument("--bots", type=int, default=4)
+    p.add_argument("--first-goal", default="size", choices=GOALS)
     p.add_argument("--overhead", type=int, default=75, help="seconds to import, start and leave a paste")
     d = sub.add_parser("decode")
     d.add_argument("results")
