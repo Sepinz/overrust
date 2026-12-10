@@ -91,6 +91,37 @@ CASES: list[tuple[str, str, str, str, str]] = [
      f"Count Of(Filtered Array({A}, Count Of(Filtered Array({B}, {E} > 2)) > 0)) < 3", "1"),
     ("p5", "in a Wait Until condition", "until",
      f"Is True For Any({A}, Is True For Any({B}, {E} > 3))", "1"),
+    # Values whose declared type is not the one their place takes (no
+    # nesting). The game refused t1 (numerics.ow, 2026-12-09) and t4
+    # (2026-12-10) and imported a Vector or a String where an array goes and
+    # a Number where a Bool goes (render.ow), and t2, t3, t5 to t8, t10 and
+    # t11 (2026-12-10); t9 imported but reads 0, not 1 (a Player where an
+    # array goes is not a one-element array: a simulator point). The
+    # simulator's reading may differ from the game's: only the import is
+    # decided.
+    ("t1", "a Vector where a Number goes (refused on 2026-12-09)",
+     "set", "Absolute Value(Vector(5, 0, 0))", "5"),
+    ("t2", "a Bool where a Number goes",
+     "set", "Absolute Value(1 == 1)", "1"),
+    ("t3", "an array where a Number goes",
+     "set", "Absolute Value(Empty Array)", "0"),
+    ("t4", "a String where a Number goes",
+     "set", "Absolute Value(Custom String(\"5\"))", "0"),
+    # Values declared Any are never checked by the compiler's rule, so a
+    # vector that reaches a Number place through one is not moved (t5, t6).
+    ("t5", "a Vector from Multiply (declared Any) where a Number goes",
+     "set", "Absolute Value(Vector(5, 0, 0) * Vector(1, 1, 1))", "5"),
+    ("t6", "a Vector from Value In Array (declared Any) where a Number goes",
+     "set", "Absolute Value(Array(Vector(5, 0, 0))[0])", "5"),
+    # What the compiler leaves alone, by extrapolation from render.ow (an
+    # array place took a Vector and a String, a Bool place took a Number):
+    # a Number, a Bool and a Player where an array goes, a Number as the
+    # condition of an If and of a While.
+    ("t7", "a Number where an array goes", "set", f"First Of(Count Of({A}))", "5"),
+    ("t8", "a Bool where an array goes", "set", f"First Of(Count Of({A}) > 1)", "True"),
+    ("t9", "a Player where an array goes", "set", "Count Of(Host Player)", "1"),
+    ("t10", "a Number as the condition of an If", "if", f"Count Of({A})", "1"),
+    ("t11", "a Number as the condition of a While", "while", "Absolute Value(Global.ready - 1)", "1"),
     ("p6", "in the text of a HUD, which the game reads again every tick", "hud",
      f"Count Of(Filtered Array({A}, Count Of(Filtered Array({B}, {E} > 2)) > 0))", "5"),
 ]

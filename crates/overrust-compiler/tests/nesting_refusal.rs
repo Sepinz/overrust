@@ -32,6 +32,22 @@ fn a_refused_program_is_an_error_not_a_panic() {
     }
 }
 
+/// The compiler passes a raw Workshop paste through as written: a `t`
+/// probe (a value of another type, which OverRust source would move) comes
+/// out with no temporary.
+#[test]
+fn a_raw_paste_keeps_its_types() {
+    for k in 1..=11 {
+        let mut d = Diagnostics::new();
+        let p = parse_workshop(&probe(&format!("t{k}")), 0, &mut d);
+        let c = compile_program(p, Options::default());
+        let out = c
+            .output
+            .unwrap_or_else(|| panic!("t{k}: {:?}", c.diags.list));
+        assert!(!out.contains("_nest"), "t{k}");
+    }
+}
+
 /// A probe the compiler can write, compiled and run, reads what it expects.
 #[test]
 fn a_compiled_probe_reads_what_it_expects() {
@@ -85,4 +101,43 @@ fn the_temporaries_are_invisible_to_analysis_and_debug_info() {
     let debug = c.debug.expect("debug info");
     let names = format!("{debug:?}");
     assert!(!names.contains("_nest"), "debug info names a temporary");
+}
+
+/// A nest inside the array argument of another array function (the game
+/// refused probes a1 and a2 on 2026-12-10, "Cannot nest more than 1
+/// level") written in OverRust compiles to a paste with none, in each
+/// mode, and gives the same answer.
+#[test]
+fn a_nest_in_an_array_argument_is_moved_out_of_source() {
+    let head = "global one: Number = 0;\nglobal a: Array<Number> = [];\nglobal b: Array<Number> = [];\nglobal r: Number = 0;\n\
+                rule \"Run\" {\n    one = 1;\n    a = [one, 2, 3, 4, 5];\n    b = [2 * one, 4];\n";
+    let a1 = "    r = a.filter(|x| b.filter(|y| y > 2).len() > 0).filter(|x| x > 1).len();\n}\n";
+    let a2 = "    r = a.map(|x| b.filter(|y| y > 2).len()).filter(|x| x > 0).len();\n}\n";
+    for (id, body, expected) in [("a1", a1, "4"), ("a2", a2, "5")] {
+        let src = format!("{head}{body}");
+        for optimize in [true, false] {
+            let opts = Options {
+                optimize,
+                ..Options::default()
+            };
+            let (c, _) = overrust_compiler::compile_str("a.ovr", &src, opts);
+            let out = c
+                .output
+                .unwrap_or_else(|| panic!("{id}: {:?}", c.diags.list));
+            let mut d = Diagnostics::new();
+            let p = parse_workshop(&out, 0, &mut d);
+            assert_eq!(nested_lambda_count(&p), 0, "{id} optimize={optimize}");
+            assert!(out.contains("_nest"), "{id}: {out}");
+            let cfg = Config {
+                ticks: 120,
+                ..Config::default()
+            };
+            let r = simulate(&p, &cfg)
+                .globals
+                .into_iter()
+                .find(|(n, _)| n == "r")
+                .map(|(_, v)| v.to_string());
+            assert_eq!(r.as_deref(), Some(expected), "{id} optimize={optimize}");
+        }
+    }
 }

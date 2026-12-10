@@ -4,10 +4,11 @@
 //! `Sorted Array`, `Is True For All` or `Is True For Any` stands inside the
 //! per-element argument (the condition, mapping or rank) of another, at any
 //! depth: "Cannot nest more than 1 level for some of the values in this
-//! script" (sitting of 2026-12-09, `verify/struct-arrays.ow`). One in the
-//! array argument (`Filtered Array(Mapped Array(a, ..), ..)`) is believed
-//! fine and is left alone. The exact rule is not known; see
-//! `docs/qualification/phase2-nesting.md`.
+//! script" (sitting of 2026-12-09, `verify/struct-arrays.ow`). A function in
+//! the array argument (`Filtered Array(Mapped Array(a, ..), ..)`) is fine
+//! and is left alone, but a nest inside an array argument is refused too
+//! (probes a1, a2 of 2026-12-10), so a nest is moved wherever it stands;
+//! see `docs/qualification/phase2-nesting.md`.
 //!
 //! This pass runs last, on the final IR, whatever put the nesting there
 //! (user code such as `a.any(|x| b.max_by(..) == x)`, struct-array
@@ -28,6 +29,11 @@
 //! the assignment is the action just before its reader, so no other rule
 //! runs between them.
 //!
+//! The pass also moves a value whose declared type does not fit the place it
+//! stands in (`abs(vector as Number)` writes `Absolute Value(Vector(..))`,
+//! which the game's import refuses; a variable has no declared type) into a
+//! temporary the same way, and refuses (E0536) where it cannot.
+//!
 //! What cannot be moved is an error (E0535), never refused output:
 //!
 //! * an inner function that reads the outer element (or index) in its
@@ -45,10 +51,16 @@
 //! * no free global slot.
 
 use crate::hoist::random_values;
+use crate::types::Type;
 use overrust_catalog::{ActionId, ValueId, catalog};
 use overrust_syntax::{Diagnostic, Diagnostics, FxHashMap, Span};
 use overrust_workshop::check::{lambda_context, lambda_functions, nested_lambdas_in_rule};
 use overrust_workshop::ir::{Expr, ExprId, Program, Rule, Stmt, VarIdx, VarScope};
+
+/// The diagnostic code of a value of another type that cannot be moved.
+pub const TYPE_CODE: &str = "E0536";
+
+const TYPE_NOTE: &str = "the game checks the declared type of a value against the type its place takes, and refuses a mode that puts, say, a `Vector` where a `Number` goes, as `vector as Number` does; the compiler assigns such a value to a variable first, which needs an action before this one, and none can come before or run again with it here";
 
 /// The diagnostic code of a nesting that cannot be moved out.
 pub const CODE: &str = "E0535";
@@ -64,6 +76,9 @@ struct Info {
     random: bool,
     /// Has an array function inside the per-element argument of another.
     nested: bool,
+    /// Has a value in a place whose declared type is not the one the
+    /// value has (an `as` cast puts one there).
+    bad: bool,
 }
 
 /// Why a nesting cannot be moved out.
@@ -73,6 +88,13 @@ enum Refusal {
     Place(&'static str),
     CountedJumps,
     NoSlot,
+    /// A value of another type, where it cannot be moved: it reads the
+    /// element of a per-element argument.
+    BadType,
+    /// A value of another type, in a place no temporary can be assigned
+    /// before.
+    TypePlace(&'static str),
+    TypeJumps,
 }
 
 struct Unnest<'a> {
@@ -86,18 +108,23 @@ struct Unnest<'a> {
     /// Slots used by the statement being rewritten, and most of any.
     used: usize,
     peak: usize,
+    /// `peak` when the statement being rewritten began.
+    start_peak: usize,
     /// Assignments to place before the statement: slot and value.
     pre: Vec<(u16, ExprId)>,
     /// Slot of each value assigned for the statement.
     lifted: FxHashMap<ExprId, u16>,
     refused: Option<Refusal>,
     moved: usize,
+    /// Also fix a value of a type its place does not take (OverRust
+    /// source; Workshop and OverPy input is as the game or OverPy wrote it).
+    types: bool,
 }
 
 /// Moves every array function out of the per-element argument of another,
 /// or reports E0535 where that cannot be done. Returns how many values it
 /// moved into temporaries.
-pub fn unnest(p: &mut Program, diags: &mut Diagnostics) -> usize {
+pub fn unnest(p: &mut Program, diags: &mut Diagnostics, types: bool) -> usize {
     let c = catalog();
     let free: Vec<u16> = (0..128u16)
         .filter(|&i| {
@@ -114,10 +141,12 @@ pub fn unnest(p: &mut Program, diags: &mut Diagnostics) -> usize {
         free,
         used: 0,
         peak: 0,
+        start_peak: 0,
         pre: Vec::new(),
         lifted: FxHashMap::default(),
         refused: None,
         moved: 0,
+        types,
         p,
     };
     let mut rules = std::mem::take(&mut u.p.rules);
@@ -176,6 +205,10 @@ pub fn verify(p: &Program, diags: &mut Diagnostics) {
     }
 }
 
+fn param_ty(params: &[overrust_catalog::Param], k: usize) -> Option<Type> {
+    params.get(k).map(|p| Type::from_catalog(p.ty))
+}
+
 impl Unnest<'_> {
     fn info(&mut self, e: ExprId) -> Info {
         if let Some(i) = self.info.get(&e) {
@@ -189,6 +222,7 @@ impl Unnest<'_> {
                     free_ctx: lambda_context().contains(&v),
                     random: self.random.contains(&v),
                     nested: false,
+                    bad: false,
                 };
                 for (k, &a) in args.iter().enumerate() {
                     let c = self.info(a);
@@ -198,18 +232,97 @@ impl Unnest<'_> {
                     // A per-element argument binds the element.
                     i.free_ctx |= c.free_ctx && !slot;
                     i.nested |= c.nested || (slot && c.has_lambda);
+                    i.bad |= c.bad || self.pair(param_ty(&catalog().value(v).params, k), a);
                 }
                 i
             }
-            Expr::Player(pl, _) => self.info(pl),
+            Expr::Player(pl, _) => {
+                let mut i = self.info(pl);
+                // The player a variable is read from is a player.
+                i.bad |= self.pair(Some(Type::PLAYER), pl);
+                i
+            }
             _ => Info::default(),
         };
         self.info.insert(e, i);
         i
     }
 
-    fn nested(&mut self, e: ExprId) -> bool {
-        self.info(e).nested
+    /// A condition needs work: that, or a type that is not `Bool`.
+    fn cond_needs(&mut self, e: ExprId) -> bool {
+        self.needs(e) || self.mismatch(Some(Type::BOOL), e)
+    }
+
+    /// `e` needs work: a nest to move out or a value of another type.
+    fn needs(&mut self, e: ExprId) -> bool {
+        let i = self.info(e);
+        i.nested || i.bad
+    }
+
+    /// Whether `arg`, a value, has a declared type the game's import check
+    /// does not accept in a slot of the type `param` (a variable has no
+    /// declared type, so a value read from one is always accepted).
+    /// Whether `arg`, a value, is of a pair of types the game has been seen
+    /// to refuse in a place: a `Vector` or a `String` where a `Number` goes
+    /// (`Absolute Value(Vector(..))`, verify/numerics.ow line 183, sitting
+    /// of 2026-12-09, and probes t1 and t4 of 2026-12-10). Every other pair
+    /// is left as written: the game imported a `Vector` or a `String` where
+    /// an array goes and a `Number` where a `Bool` goes (verify/render.ow),
+    /// and a Bool or an array where a `Number` goes, a Vector through a
+    /// value declared `Any`, a Number or a Bool where an array goes, a
+    /// Number as a condition (probes t2, t3, t5 to t8, t10, t11); moving
+    /// pairs on a guess cost elements and variables in the migrated OverPy
+    /// corpus (docs/qualification/phase2-nesting.md).
+    fn pair(&self, slot: Option<Type>, arg: ExprId) -> bool {
+        let (true, Some(slot), Expr::Value(w, _)) = (self.types, slot, self.p.expr(arg)) else {
+            return false;
+        };
+        slot == Type::NUMBER
+            && matches!(
+                Type::from_catalog(catalog().value(*w).ret),
+                Type::VECTOR | Type::STRING
+            )
+    }
+
+    fn mismatch(&self, slot: Option<Type>, arg: ExprId) -> bool {
+        self.pair(slot, arg)
+    }
+
+    /// `e` for a slot of `param`: moved into a temporary if its declared
+    /// type does not fit. In a per-element argument that is possible only
+    /// for a part that does not read the element or draw.
+    fn fit(&mut self, param: Option<Type>, e: ExprId, in_slot: bool) -> ExprId {
+        if !self.mismatch(param, e) {
+            return e;
+        }
+        if in_slot {
+            let i = self.info(e);
+            if i.free_ctx || i.random {
+                self.refuse(Refusal::BadType);
+                return e;
+            }
+        }
+        self.lift(e)
+    }
+
+    /// Refuses a place no temporary can be assigned before.
+    fn place(&mut self, place: &'static str, exprs: &[ExprId]) {
+        let nest = exprs.iter().any(|&e| self.info(e).nested);
+        self.refuse(if nest {
+            Refusal::Place(place)
+        } else {
+            Refusal::TypePlace(place)
+        });
+    }
+
+    /// Refuses a rule that skips by counting actions.
+    fn jumps(&mut self, exprs: &[ExprId]) {
+        let nest = exprs.iter().any(|&e| self.info(e).nested);
+        self.refuse(if nest {
+            Refusal::CountedJumps
+        } else {
+            Refusal::TypeJumps
+        });
     }
 
     fn refuse(&mut self, r: Refusal) {
@@ -219,21 +332,20 @@ impl Unnest<'_> {
     /// `e`, in a place outside every per-element argument, with each
     /// nesting moved out into the temporaries in `pre`.
     fn top(&mut self, e: ExprId) -> ExprId {
-        if !self.nested(e) {
+        if !self.needs(e) {
             return e;
         }
         match self.p.expr(e).clone() {
             Expr::Value(v, args) => {
                 let lambda = lambda_functions().contains(&v);
+                let params = &catalog().value(v).params;
                 let new: Vec<ExprId> = args
                     .iter()
                     .enumerate()
                     .map(|(k, &a)| {
-                        if lambda && k >= 1 {
-                            self.slot(a)
-                        } else {
-                            self.top(a)
-                        }
+                        let in_slot = lambda && k >= 1;
+                        let n = if in_slot { self.slot(a) } else { self.top(a) };
+                        self.fit(param_ty(params, k), n, in_slot)
                     })
                     .collect();
                 if *args == *new {
@@ -244,6 +356,7 @@ impl Unnest<'_> {
             }
             Expr::Player(pl, var) => {
                 let n = self.top(pl);
+                let n = self.fit(Some(Type::PLAYER), n, false);
                 if n == pl {
                     e
                 } else {
@@ -259,12 +372,14 @@ impl Unnest<'_> {
     /// read the element at a time.
     fn slot(&mut self, e: ExprId) -> ExprId {
         let i = self.info(e);
-        if !i.has_lambda {
+        if !i.has_lambda && !i.bad {
             return e;
         }
         if !i.free_ctx && !i.random {
             let v = self.top(e);
-            return self.lift(v);
+            // A part with only a type to fix keeps its place, its own
+            // arguments moved.
+            return if i.has_lambda { self.lift(v) } else { v };
         }
         match self.p.expr(e).clone() {
             Expr::Value(v, args) => {
@@ -277,7 +392,15 @@ impl Unnest<'_> {
                     });
                     return e;
                 }
-                let new: Vec<ExprId> = args.iter().map(|&a| self.slot(a)).collect();
+                let params = &catalog().value(v).params;
+                let new: Vec<ExprId> = args
+                    .iter()
+                    .enumerate()
+                    .map(|(k, &a)| {
+                        let n = self.slot(a);
+                        self.fit(param_ty(params, k), n, true)
+                    })
+                    .collect();
                 if *args == *new {
                     e
                 } else {
@@ -286,6 +409,7 @@ impl Unnest<'_> {
             }
             Expr::Player(pl, var) => {
                 let n = self.slot(pl);
+                let n = self.fit(Some(Type::PLAYER), n, true);
                 if n == pl {
                     e
                 } else {
@@ -316,6 +440,7 @@ impl Unnest<'_> {
     }
 
     fn begin(&mut self) {
+        self.start_peak = self.peak;
         self.used = 0;
         self.pre.clear();
         self.lifted.clear();
@@ -342,8 +467,9 @@ impl Unnest<'_> {
     fn rule(&mut self, r: &mut Rule, diags: &mut Diagnostics) {
         let rule_span = r.origin.unwrap_or(Span::DUMMY);
         self.begin();
-        if r.conditions.iter().any(|&c| self.nested(c)) {
-            self.refuse(Refusal::Place("a rule condition"));
+        if r.conditions.iter().any(|&c| self.cond_needs(c)) {
+            let c = r.conditions.clone();
+            self.place("a rule condition", &c);
             self.report(rule_span, &r.name, diags);
         }
         let jumps = overrust_workshop::Special::get().counted_jumps(&r.actions);
@@ -388,7 +514,12 @@ impl Unnest<'_> {
                 comment,
                 src,
             } => {
-                if !args.iter().any(|&a| self.nested(a)) {
+                let ptys = &catalog().action(id).params;
+                let wrong = args
+                    .iter()
+                    .enumerate()
+                    .any(|(k, &a)| self.mismatch(param_ty(ptys, k), a));
+                if !wrong && !args.iter().any(|&a| self.needs(a)) {
                     out.push(Stmt::Action {
                         id,
                         args,
@@ -400,15 +531,20 @@ impl Unnest<'_> {
                 }
                 self.begin();
                 if catalog().action(id).reevaluates() {
-                    self.refuse(Refusal::Place(
-                        "an action that keeps evaluating its arguments",
-                    ));
+                    self.place("an action that keeps evaluating its arguments", &args);
                 } else if id == self.wait_until {
-                    self.refuse(Refusal::Place("a `wait_until` condition"));
+                    self.place("a `wait_until` condition", &args);
                 } else if jumps {
-                    self.refuse(Refusal::CountedJumps);
+                    self.jumps(&args);
                 }
-                let new: Vec<ExprId> = args.iter().map(|&a| self.top(a)).collect();
+                let new: Vec<ExprId> = args
+                    .iter()
+                    .enumerate()
+                    .map(|(k, &a)| {
+                        let n = self.top(a);
+                        self.fit(param_ty(ptys, k), n, false)
+                    })
+                    .collect();
                 if self.report(at, rule, diags) {
                     out.push(Stmt::Action {
                         id,
@@ -435,22 +571,27 @@ impl Unnest<'_> {
                 els,
                 src,
             } => {
-                let any = self.nested(cond) || elifs.iter().any(|(c, _)| self.nested(*c));
+                let any = self.cond_needs(cond) || elifs.iter().any(|(c, _)| self.cond_needs(*c));
                 let (mut cond, mut elifs) = (cond, elifs);
                 if any {
                     self.begin();
                     if jumps {
-                        self.refuse(Refusal::CountedJumps);
+                        let all: Vec<ExprId> = std::iter::once(cond)
+                            .chain(elifs.iter().map(|(c, _)| *c))
+                            .collect();
+                        self.jumps(&all);
                     }
                     // Every condition is evaluated in turn with nothing
                     // run between them, so all can be assigned first.
-                    let (nc, ne) = (
-                        self.top(cond),
-                        elifs
-                            .iter()
-                            .map(|(c, _)| self.top(*c))
-                            .collect::<Vec<ExprId>>(),
-                    );
+                    let nc = self.top(cond);
+                    let nc = self.fit(Some(Type::BOOL), nc, false);
+                    let ne = elifs
+                        .iter()
+                        .map(|(c, _)| {
+                            let n = self.top(*c);
+                            self.fit(Some(Type::BOOL), n, false)
+                        })
+                        .collect::<Vec<ExprId>>();
                     if !self.report(at, rule, diags) {
                         out.extend(self.assignments(src, false));
                         cond = nc;
@@ -474,9 +615,9 @@ impl Unnest<'_> {
                 });
             }
             Stmt::While { cond, body, src } => {
-                if self.nested(cond) {
+                if self.cond_needs(cond) {
                     self.begin();
-                    self.refuse(Refusal::Place("a `while` condition"));
+                    self.place("a `while` condition", &[cond]);
                     self.report(at, rule, diags);
                 }
                 let body = self.block(body, at, rule, jumps, diags);
@@ -491,14 +632,15 @@ impl Unnest<'_> {
                 body,
                 src,
             } => {
-                let head = player
-                    .iter()
-                    .copied()
-                    .chain([start, stop, step])
-                    .any(|e| self.nested(e));
+                let head = player.is_some_and(|e| self.needs(e))
+                    || [start, stop, step]
+                        .into_iter()
+                        .any(|e| self.needs(e) || self.mismatch(Some(Type::NUMBER), e));
                 if head {
                     self.begin();
-                    self.refuse(Refusal::Place("the range of a `for` loop"));
+                    let head: Vec<ExprId> =
+                        player.iter().copied().chain([start, stop, step]).collect();
+                    self.place("the range of a `for` loop", &head);
                     self.report(at, rule, diags);
                 }
                 let body = self.block(body, at, rule, jumps, diags);
@@ -520,10 +662,14 @@ impl Unnest<'_> {
         let Some(r) = self.refused.take() else {
             return false;
         };
-        let code = if matches!(r, Refusal::NoSlot) {
-            "E0500"
-        } else {
-            CODE
+        // The statement stays as it was: its temporaries are not used.
+        self.peak = self.start_peak;
+        self.moved -= self.pre.len();
+        self.pre.clear();
+        let code = match r {
+            Refusal::NoSlot => "E0500",
+            Refusal::BadType | Refusal::TypePlace(_) | Refusal::TypeJumps => TYPE_CODE,
+            _ => CODE,
         };
         let (msg, note, help) = match r {
             Refusal::ReadsElement => (
@@ -545,6 +691,21 @@ impl Unnest<'_> {
                 "an array operation inside the closure of another, in a rule that skips by counting actions".to_string(),
                 "the compiler computes the inner one first into a temporary, which adds an action and moves where the `skip` lands",
                 "compute the inner value first, in a variable set before the statement",
+            ),
+            Refusal::BadType => (
+                "a value of another type cannot be put where it is: it reads the element of a closure".to_string(),
+                "the game checks the declared type of a value against the type its place takes, and refuses a mode that puts, say, a `Vector` where a `Number` goes, as `vector as Number` does; the compiler assigns such a value to a variable first, which a part that reads `Current Array Element` cannot be",
+                "compute the value first, in a `let` before the statement, and cast the variable",
+            ),
+            Refusal::TypePlace(place) => (
+                format!("a value of another type cannot be put where it is, in {place}"),
+                TYPE_NOTE,
+                "compute the value first, in a `let` before the statement",
+            ),
+            Refusal::TypeJumps => (
+                "a value of another type cannot be put where it is, in a rule that skips by counting actions".to_string(),
+                "the compiler assigns it to a variable first, which adds an action and moves where the `skip` lands",
+                "compute the value first, in a variable set before the statement",
             ),
             Refusal::NoSlot => (
                 "out of variables: no global slot is free for moving an array operation out of the closure of another".to_string(),
@@ -591,7 +752,7 @@ mod tests {
 
     fn run(p: &mut Program) -> (Diagnostics, usize) {
         let mut d = Diagnostics::new();
-        let n = unnest(p, &mut d);
+        let n = unnest(p, &mut d, true);
         (d, n)
     }
 
@@ -766,7 +927,11 @@ mod tests {
     fn refused(actions_text: &str, conditions: &str) -> String {
         let mut p = program(actions_text, conditions);
         let (d, _) = run(&mut p);
-        let e: Vec<_> = d.list.iter().filter(|d| d.code == CODE).collect();
+        let e: Vec<_> = d
+            .list
+            .iter()
+            .filter(|d| d.code == CODE || d.code == TYPE_CODE)
+            .collect();
         assert_eq!(e.len(), 1, "{:?}", d.list);
         e[0].message.clone()
     }
@@ -939,5 +1104,282 @@ mod tests {
         assert!(!d.has_errors() && n == 1, "{:?}", d.list);
         assert_eq!(nested_lambda_count(&p), 0);
         assert!(text(&p).contains("Filtered Array(Event Player.x"));
+    }
+
+    #[test]
+    fn a_vector_where_a_number_goes_is_assigned_to_a_variable_first() {
+        let l = "Global.result = Absolute Value(Vector(Global.other, 4, 0));";
+        let mut p = program(&actions(&[l]), "");
+        let before = globals(&p);
+        let (d, n) = run(&mut p);
+        assert!(!d.has_errors() && n == 1, "{:?}", d.list);
+        let t = text(&p);
+        assert!(
+            t.contains("Global._nest4 = Vector(Global.other, 4, 0);"),
+            "{t}"
+        );
+        assert!(
+            t.contains("Global.result = Absolute Value(Global._nest4);"),
+            "{t}"
+        );
+        assert_eq!(globals(&p), before);
+    }
+
+    #[test]
+    fn values_of_the_right_type_and_a_player_for_a_vector_are_left_alone() {
+        let l1 = "Global.result = Absolute Value(Global.other);";
+        let l2 = "Global.result = Distance Between(Event Player, Vector(1, 2, 3));";
+        let mut p = program(&actions(&[l1, l2]), "");
+        let before = text(&p);
+        let (d, n) = run(&mut p);
+        assert!(d.list.is_empty() && n == 0);
+        assert_eq!(text(&p), before);
+    }
+
+    #[test]
+    fn a_pair_that_is_not_the_refused_one_is_left_in_a_condition() {
+        let lines = ["If(Vector(1, 2, 3));", "	Global.result = 1;", "End;"];
+        let mut p = program(&actions(&lines), "");
+        let before = text(&p);
+        let (d, n) = run(&mut p);
+        assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
+        assert_eq!(text(&p), before);
+    }
+
+    #[test]
+    fn a_wrongly_typed_value_with_no_action_before_it_is_refused() {
+        let v = "Absolute Value(Vector(Global.other, 4, 0)) > 2";
+        let m = refused(
+            "",
+            &format!(
+                "	conditions
+	{{
+		{v};
+	}}
+
+"
+            ),
+        );
+        assert!(
+            m.contains("another type") && m.contains("a rule condition"),
+            "{m}"
+        );
+        let m = refused(&actions(&[&format!("Wait Until({v}, 3);")]), "");
+        assert!(m.contains("another type"), "{m}");
+    }
+
+    #[test]
+    fn a_wrongly_typed_value_that_reads_the_element_is_refused() {
+        let l = format!(
+            "Global.result = Count Of(Filtered Array({A}, Absolute Value(Vector(Current Array Element, 0, 0)) > 2));"
+        );
+        let m = refused(&actions(&[&l]), "");
+        assert!(m.contains("reads the element"), "{m}");
+    }
+
+    #[test]
+    fn a_wrongly_typed_value_that_ignores_the_element_is_moved_out_of_the_closure() {
+        let l = format!(
+            "Global.result = Count Of(Filtered Array({A}, Absolute Value(Vector(Global.other, 0, 0)) < Current Array Element));"
+        );
+        let mut p = program(&actions(&[&l]), "");
+        let (d, n) = run(&mut p);
+        assert!(!d.has_errors() && n == 1, "{:?}", d.list);
+        assert!(text(&p).contains("Global._nest4 = Vector(Global.other, 0, 0);"));
+    }
+
+    #[test]
+    fn the_pairs_the_game_has_imported_are_left_alone() {
+        // verify/render.ow, row 2k: a Vector or a String where an array
+        // goes, a Number where a Bool goes.
+        let l1 = "Global.result = First Of(Up);";
+        let l2 = "Global.result = Mapped Array(Input Binding String(Button(Jump)), Current Array Element);";
+        let l3 = "Global.result = Or(Count Of(Global.a), 0);";
+        let l4 = "Global.result = If-Then-Else(Count Of(Global.a), 1, 2);";
+        let mut p = program(&actions(&[l1, l2, l3, l4]), "");
+        let before = text(&p);
+        let (d, n) = run(&mut p);
+        assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
+        assert_eq!(text(&p), before);
+    }
+
+    #[test]
+    fn an_unknown_pair_is_left_where_it_is() {
+        let l = "Global.result = Absolute Value(Empty Array);";
+        let mut p = program(&actions(&[l]), "");
+        let before = text(&p);
+        let (d, n) = run(&mut p);
+        assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
+        assert_eq!(text(&p), before);
+    }
+
+    /// The diagnostics of the pass over a program, and its text after.
+    fn outcome(actions_text: &str, conditions: &str) -> (Diagnostics, String) {
+        let mut p = program(actions_text, conditions);
+        let (d, _) = run(&mut p);
+        (d, text(&p))
+    }
+
+    const HARD: &str = "Absolute Value(Vector(5, 0, 0))";
+    const SOFT: &str = "Absolute Value(Empty Array)";
+
+    fn only(d: &Diagnostics, code: &str) -> bool {
+        !d.list.is_empty() && d.list.iter().all(|d| d.code == code)
+    }
+
+    #[test]
+    fn a_hard_pair_where_nothing_can_come_first_is_an_error_and_any_other_pair_is_left_alone() {
+        let hud = |v: &str| {
+            format!(
+                "Create HUD Text(All Players(All Teams), Custom String(\"{{0}}\", {v}), Null, Null, Top, 0, Color(White), Color(White), Color(White), Visible To and String, Default Visibility);"
+            )
+        };
+        let cond = |v: &str| format!("\tconditions\n\t{{\n\t\t{v} > 2;\n\t}}\n\n");
+        let w = |v: &str| format!("While({v} > 2);");
+        for (hard, soft, label) in [
+            (hud(HARD), hud(SOFT), "hud"),
+            (w(HARD), w(SOFT), "while"),
+            (
+                format!("Wait Until({HARD} > 2, 3);"),
+                format!("Wait Until({SOFT} > 2, 3);"),
+                "until",
+            ),
+            (
+                format!("For Global Variable(other, 0, {HARD}, 1);"),
+                format!("For Global Variable(other, 0, {SOFT}, 1);"),
+                "for",
+            ),
+        ] {
+            let end = |l: &str| {
+                if label == "while" || label == "for" {
+                    actions(&[l, "End;"])
+                } else {
+                    actions(&[l])
+                }
+            };
+            let (d, _) = outcome(&end(&hard), "");
+            assert!(only(&d, TYPE_CODE), "{label} hard: {:?}", d.list);
+            let before = text(&program(&end(&soft), ""));
+            let (d, after) = outcome(&end(&soft), "");
+            assert!(d.list.is_empty(), "{label} other pair: {:?}", d.list);
+            assert_eq!(after, before, "{label}: left where it is");
+        }
+        let (d, _) = outcome("", &cond(HARD));
+        assert!(only(&d, TYPE_CODE), "{:?}", d.list);
+        let (d, _) = outcome("", &cond(SOFT));
+        assert!(d.list.is_empty(), "{:?}", d.list);
+    }
+
+    #[test]
+    fn a_rule_that_skips_by_counting_is_an_error_for_the_refused_pair_only() {
+        let l = |v: &str| format!("Global.result = {v};");
+        let (d, _) = outcome(&actions(&["Skip(1);", &l(HARD)]), "");
+        assert!(only(&d, TYPE_CODE), "{:?}", d.list);
+        let (d, t) = outcome(&actions(&["Skip(1);", &l(SOFT)]), "");
+        assert!(d.list.is_empty() && !t.contains("_nest"), "{:?}", d.list);
+    }
+
+    #[test]
+    fn a_bool_where_a_number_goes_is_left_where_it_is_and_a_string_is_moved() {
+        let mut p = program(
+            &actions(&["Global.result = Absolute Value(Custom String(\"5\"));"]),
+            "",
+        );
+        let (d, n) = run(&mut p);
+        assert!(!d.has_errors() && n == 1, "{:?}", d.list);
+        let mut p = program(&actions(&["Global.result = Absolute Value(1 == 1);"]), "");
+        let before = text(&p);
+        let (d, n) = run(&mut p);
+        assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
+        assert_eq!(text(&p), before);
+    }
+
+    #[test]
+    fn an_else_if_condition_with_the_refused_pair_is_assigned_before_the_if() {
+        let lines = [
+            "If(Global.other == 1);",
+            "	Global.result = 1;",
+            "Else If(Absolute Value(Vector(5, 0, 0)) > 2);",
+            "	Global.result = 2;",
+            "End;",
+        ];
+        let mut p = program(&actions(&lines), "");
+        let (d, n) = run(&mut p);
+        assert!(!d.has_errors() && n == 1, "{:?}", d.list);
+        let t = text(&p);
+        assert!(
+            t.find("Global._nest4 = Vector").unwrap() < t.find("If(").unwrap(),
+            "{t}"
+        );
+        assert!(t.contains("Absolute Value(Global._nest4) > 2"), "{t}");
+    }
+
+    #[test]
+    fn a_type_that_does_not_fit_in_a_part_that_reads_the_element_is_an_error_for_the_refused_pair_only()
+     {
+        let l = |v: &str| {
+            format!("Global.result = Count Of(Filtered Array({A}, {v} < Current Array Element));")
+        };
+        let hard = "Absolute Value(Vector(Current Array Element, 0, 0))";
+        let soft = "Absolute Value(Array(Current Array Element))";
+        let (d, _) = outcome(&actions(&[&l(hard)]), "");
+        assert!(only(&d, TYPE_CODE), "{:?}", d.list);
+        let (d, _) = outcome(&actions(&[&l(soft)]), "");
+        assert!(d.list.is_empty(), "{:?}", d.list);
+    }
+
+    #[test]
+    fn a_pass_without_types_leaves_a_mismatch_alone() {
+        let mut p = program(&actions(&[&format!("Global.result = {HARD};")]), "");
+        let before = text(&p);
+        let mut d = Diagnostics::new();
+        let n = unnest(&mut p, &mut d, false);
+        assert!(d.list.is_empty() && n == 0);
+        assert_eq!(text(&p), before);
+    }
+
+    #[test]
+    fn the_player_a_variable_is_read_from_is_looked_at_but_only_the_refused_pair_moves() {
+        let mut p = program(&actions(&["Global.result = Event Player.x;"]), "");
+        let count = catalog().must_value("count_of");
+        let a = p.add(Expr::Global(VarIdx(0)));
+        let bad = p.add(Expr::Value(count, Box::new([a])));
+        for e in &mut p.exprs {
+            if let Expr::Player(pl, _) = e {
+                *pl = bad;
+            }
+        }
+        let (d, n) = run(&mut p);
+        // A Number where a Player goes is not the refused pair.
+        assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
+    }
+
+    fn probe(id: &str) -> Program {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../verify/nesting")
+            .join(format!("{id}.ow"));
+        let mut d = Diagnostics::new();
+        parse_workshop(&std::fs::read_to_string(path).unwrap(), 0, &mut d)
+    }
+
+    /// The `t` probes, written as OverRust writes them: t1 to t4 are moved
+    /// (the refused pair, and three unknown ones), the rest are not (a
+    /// value declared `Any` is not checked; the other pairs are those the
+    /// compiler takes as accepted).
+    #[test]
+    fn the_type_probes_are_moved_or_not_as_the_table_says() {
+        // Only t1 and t4, the refused pairs, are moved.
+        for id in ["t1", "t4"] {
+            let mut p = probe(id);
+            let (d, n) = run(&mut p);
+            assert!(!d.has_errors() && n == 1, "{id}: {:?}", d.list);
+        }
+        for id in ["t2", "t3", "t5", "t6", "t7", "t8", "t9", "t10", "t11"] {
+            let mut p = probe(id);
+            let before = text(&p);
+            let (d, n) = run(&mut p);
+            assert!(d.list.is_empty() && n == 0, "{id}: {:?}", d.list);
+            assert_eq!(text(&p), before, "{id}");
+        }
     }
 }

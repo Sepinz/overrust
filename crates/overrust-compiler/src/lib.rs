@@ -463,10 +463,10 @@ pub fn compile(
     prog.subroutine_names = lowered.subroutine_names.clone();
     prog.settings = settings_text(&ast, sm, &mut diags);
     if opts.optimize {
-        optimize_within_limit(&mut prog, &opts, &mut diags);
+        optimize_within_limit(&mut prog, &opts, &mut diags, true);
     }
     // Last, whatever put an array function inside another's closure there.
-    unnest::unnest(&mut prog, &mut diags);
+    unnest::unnest(&mut prog, &mut diags, true);
     unnest::verify(&prog, &mut diags);
     // Verified in game (check A7): blocks that close a rule need no `End`.
     prog.omit_trailing_end = !opts.portable;
@@ -758,9 +758,9 @@ pub fn compile_program(prog: overrust_workshop::Program, opts: Options) -> Compi
     timings.optimize = t.elapsed();
     let t = Instant::now();
     if opts.optimize {
-        optimize_within_limit(&mut prog, &opts, &mut diags);
+        optimize_within_limit(&mut prog, &opts, &mut diags, false);
     }
-    unnest::unnest(&mut prog, &mut diags);
+    unnest::unnest(&mut prog, &mut diags, false);
     unnest::verify(&prog, &mut diags);
     prog.omit_trailing_end = !opts.portable;
     let summary = analysis::run(
@@ -832,9 +832,9 @@ pub fn compile_str(name: &str, src: &str, opts: Options) -> (Compilation, Source
 /// to be at risk.
 /// The elements `prog` will have once [`unnest`] has moved what it must
 /// into temporaries, which the limit is judged on.
-fn sized(prog: &overrust_workshop::Program) -> u32 {
+fn sized(prog: &overrust_workshop::Program, types: bool) -> u32 {
     let mut p = prog.clone();
-    unnest::unnest(&mut p, &mut Diagnostics::new());
+    unnest::unnest(&mut p, &mut Diagnostics::new(), types);
     count(&p).elements
 }
 
@@ -842,12 +842,13 @@ fn optimize_within_limit(
     prog: &mut overrust_workshop::Program,
     opts: &Options,
     diags: &mut Diagnostics,
+    types: bool,
 ) {
     let at_risk = opts.goal != goal::Goal::Size && count(prog).elements > ELEMENT_LIMIT / 4;
     let before = at_risk.then(|| prog.clone());
     optimize_ir(prog, opts);
     let Some(before) = before else { return };
-    let n = sized(prog);
+    let n = sized(prog, types);
     if n <= ELEMENT_LIMIT {
         return;
     }
@@ -1031,7 +1032,7 @@ rule(\"r\")
         let mut d = Diagnostics::new();
         let p = overrust_workshop::parse_workshop(text, 0, &mut d);
         assert!(!d.has_errors());
-        assert!(sized(&p) > count(&p).elements);
+        assert!(sized(&p, true) > count(&p).elements);
         // Programs with nothing to move are sized as counted.
         let plain = "variables
 {
@@ -1053,7 +1054,7 @@ rule(\"r\")
 }
 ";
         let q = overrust_workshop::parse_workshop(plain, 0, &mut d);
-        assert_eq!(sized(&q), count(&q).elements);
+        assert_eq!(sized(&q, true), count(&q).elements);
     }
 
     /// Profiles taken without threads, as on WebAssembly, are the ones

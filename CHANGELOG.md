@@ -174,6 +174,29 @@ version may change the language.
 
 ### Fixed
 
+* The game refused `verify/numerics.ow` ("Encountered a value of an
+  incompatible type after 'Value(' on line 183", sitting of 2026-12-09):
+  `abs(vector(..) as Number)` wrote `Absolute Value(Vector(..))`, and the
+  game compares a value's declared type with the type its place takes (a
+  variable has none). The pass that moves nested array operations out now
+  also assigns such a value, wherever an `as` cast (or anything else)
+  puts one of another type in a place, to a temporary global in the action
+  before, and reads that; where no action can come before (a rule, `while`
+  or `Wait Until` condition, a `for` range, a HUD or effect, a part of a
+  closure that reads the element, a rule that skips by counting actions)
+  it is the new error E0536 (OverRust source only). Only the pairs the
+  game refused, a `Vector` or a `String` where a `Number` goes, are moved:
+  any other pair is left as
+  written (the game imported a `Vector` or a `String` where an array goes
+  and a `Number` where a `Bool` goes, `verify/render.ow`), because moving
+  the unknown pairs on a guess cost elements and variables in the migrated
+  OverPy corpus. Programs without that cast compile as before (the 92
+  migrated corpus programs: 0 differ). `verify/nesting/t1` to `t11` ran in game
+  on 2026-12-10: only `t1` and `t4` were refused. `verify/numerics.ovr` now reads the
+  vector from a variable itself (the simulator corrections), so its paste
+  no longer shows the move; probe `t1` does.
+  Not yet checked in game.
+
 * A branch of a conditional value ran when it was not taken, in two
   ways, both fixed. (1) A function that ended with an `if` (or an `if`
   whose branches are structs) lowered both branches' statements before a
@@ -333,11 +356,11 @@ version may change the language.
   move (it reads the outer element or index, draws a random value, or
   stands in a rule, `while` or `Wait Until` condition, a `for` range or a
   HUD or effect, or the rule skips by counting actions) is the new error
-  E0535. **Whether the game then imports `struct-arrays.ow` is not yet
-  checked**: the other lines of that paste hold a function in the array
-  argument of another (`Filtered Array(Mapped Array(..), ..)`), which this
-  pass leaves alone and no imported paste has had; `verify/nesting.ow` and
-  the probes in `verify/nesting/` (`c1`, `c2` first) decide
+  E0535. The game imported the compiled `struct-arrays.ow` and `verify/nesting.ow` on
+  2026-12-10, and refused every probe with an array function inside the
+  per-element argument of another, wherever it stands, including inside
+  another function's array argument (`a1`, `a2`), which the pass moves
+  too; a function in an array argument alone is fine (`c1`, `c2`)
   ([qualification](docs/qualification/phase2-nesting.md)).
 
 * `Statistic::MeleeFinalBlows` is removed. The game's editor does not
