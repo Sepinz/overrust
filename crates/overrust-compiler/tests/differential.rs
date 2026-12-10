@@ -1271,8 +1271,13 @@ fn render(ast: &RuleAst) -> Option<RuleCase> {
     }
     writeln!(src, "{kw} {grid}: Array<Array<Number>> = [];").unwrap();
     for (f, func) in fns.iter().enumerate() {
-        let ps: Vec<String> = func.params.iter().map(|p| format!("{p}: Number")).collect();
-        writeln!(src, "fn {prefix}f{f}({}) -> Number {{", ps.join(", ")).unwrap();
+        // Every other function is generic over its parameters' type, which
+        // every call gives as Number: it must behave as the plain one.
+        let generic = (idx + f) % 2 == 1 && !func.params.is_empty();
+        let pty = if generic { "T" } else { "Number" };
+        let tp = if generic { "<T>" } else { "" };
+        let ps: Vec<String> = func.params.iter().map(|p| format!("{p}: {pty}")).collect();
+        writeln!(src, "fn {prefix}f{f}{tp}({}) -> Number {{", ps.join(", ")).unwrap();
         for s in &func.body {
             ssrc(s, &prefix, 1, &mut src);
         }

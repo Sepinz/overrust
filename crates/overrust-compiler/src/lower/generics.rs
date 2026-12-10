@@ -28,6 +28,26 @@ pub(crate) struct Infer {
     pub saw_any: Vec<bool>,
     /// Bindings that do not depend on the arguments (`Self`).
     pub fixed: Vec<(Sym, Type)>,
+    /// How many of `names` are the type parameters of a generic struct's
+    /// `impl` (they come first).
+    pub impl_n: usize,
+    /// The generic struct the callee is a method of.
+    pub self_tpl: Option<u16>,
+    /// The type the call is expected to give.
+    pub expected: Option<Type>,
+}
+
+/// What a call says about the types of its callee.
+#[derive(Default)]
+pub(crate) struct CallTypes {
+    /// `f::<A>`: the function's own.
+    pub targs: Option<Vec<Type>>,
+    /// `Pool::<A>::new`: the struct's.
+    pub struct_targs: Option<Vec<Type>>,
+    /// The receiver's type.
+    pub recv_ty: Option<Type>,
+    /// The type the call is expected to give.
+    pub expected: Option<Type>,
 }
 
 impl Infer {
@@ -77,6 +97,17 @@ impl Lowerer<'_> {
     /// type `actual` of its argument.
     pub(crate) fn infer_from(&self, t: &AstType, actual: Type, inf: &mut Infer) {
         match &t.kind {
+            TypeKind::Named(id) if id.sym == self.sym.self_ty && inf.self_tpl.is_some() => {
+                if let Some((tpl, targs)) = self.instance_args(actual)
+                    && Some(tpl) == inf.self_tpl
+                {
+                    for (k, t) in targs.into_iter().enumerate().take(inf.impl_n) {
+                        if inf.bound[k].is_none() {
+                            inf.bound[k] = Some(t);
+                        }
+                    }
+                }
+            }
             TypeKind::Named(id) => {
                 if let Some(k) = inf.names.iter().position(|n| *n == id.sym) {
                     if actual.is_any() {
@@ -98,8 +129,10 @@ impl Lowerer<'_> {
                     self.infer_from(inner, o.inner(), inf);
                 }
             }
-            TypeKind::Generic { args, .. } => {
-                if let Some((_, targs)) = self.instance_args(actual) {
+            TypeKind::Generic { name, args } => {
+                if let Some((tpl, targs)) = self.instance_args(actual)
+                    && matches!(self.item(name), Some(ItemRef::Struct(s)) if *s == tpl)
+                {
                     for (a, t) in args.iter().zip(targs) {
                         self.infer_from(a, t, inf);
                     }
@@ -109,30 +142,32 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Starts inferring the type arguments of a call of `fi`. `targs` are
-    /// the ones written (`f::<Number>`).
-    pub(crate) fn begin_infer(
-        &mut self,
-        fi: usize,
-        targs: Option<Vec<Type>>,
-        span: Span,
-    ) -> Option<Infer> {
+    /// Starts inferring the type arguments of a call of `fi`: those of the
+    /// function (`f::<Number>`), and for a method of a generic struct's
+    /// `impl`, those of the struct (`Pool::<Number>::new`, or the
+    /// receiver's).
+    pub(crate) fn begin_infer(&mut self, fi: usize, ct: CallTypes, span: Span) -> Option<Infer> {
         let f = self.fn_decl(fi);
         let mut fixed = Vec::new();
         if let Some(t) = self.fns[fi].self_ty {
             fixed.push((self.sym.self_ty, t));
         }
-        let names: Vec<Sym> = f.generics.iter().map(|g| g.name.sym).collect();
-        if names.is_empty() && fixed.is_empty() && targs.is_none() {
+        let impl_names = self.impl_params(fi);
+        let impl_n = impl_names.len();
+        let mut names = impl_names;
+        names.extend(f.generics.iter().map(|g| g.name.sym));
+        if names.is_empty() && fixed.is_empty() && ct.targs.is_none() && ct.struct_targs.is_none() {
             return None;
         }
         let mut bound = vec![None; names.len()];
-        if let Some(tys) = targs {
-            if tys.len() == names.len() {
-                bound = tys.into_iter().map(Some).collect();
+        let n = self.name(f.name.sym).to_string();
+        if let Some(tys) = ct.targs {
+            let want = names.len() - impl_n;
+            if tys.len() == want {
+                for (k, t) in tys.into_iter().enumerate() {
+                    bound[impl_n + k] = Some(t);
+                }
             } else {
-                let n = self.name(f.name.sym).to_string();
-                let want = names.len();
                 self.err(
                     "E0538",
                     format!(
@@ -145,30 +180,74 @@ impl Lowerer<'_> {
                 );
             }
         }
-        let saw_any = vec![false; names.len()];
-        Some(Infer {
+        if let Some(tys) = ct.struct_targs {
+            if tys.len() == impl_n {
+                for (k, t) in tys.into_iter().enumerate() {
+                    bound[k] = Some(t);
+                }
+            } else {
+                self.err(
+                    "E0539",
+                    format!(
+                        "the struct of `{n}` takes {impl_n} type argument{}, but {} {} given",
+                        if impl_n == 1 { "" } else { "s" },
+                        tys.len(),
+                        if tys.len() == 1 { "was" } else { "were" }
+                    ),
+                    span,
+                );
+            }
+        }
+        let self_tpl = (impl_n > 0).then(|| self.fns[fi].of_struct).flatten();
+        let mut inf = Infer {
+            saw_any: vec![false; names.len()],
             names,
             bound,
-            saw_any,
             fixed,
-        })
+            impl_n,
+            self_tpl,
+            expected: ct.expected,
+        };
+        if let Some(rt) = ct.recv_ty
+            && let Some((tpl, targs)) = self.instance_args(rt)
+            && Some(tpl) == self_tpl
+        {
+            for (k, t) in targs.into_iter().enumerate().take(impl_n) {
+                inf.bound[k].get_or_insert(t);
+            }
+        }
+        Some(inf)
     }
 
     /// The type a parameter of written type `t` is expected to have, when
     /// every type parameter in it is bound.
     pub(crate) fn expected_param(&mut self, inf: &Infer, t: &AstType) -> Option<Type> {
+        let impl_unbound = inf.impl_n > 0 && inf.bound[..inf.impl_n].iter().any(Option::is_none);
         let unbound = inf
             .names
             .iter()
             .zip(&inf.bound)
-            .any(|(n, b)| b.is_none() && self.type_mentions(t, &[*n]));
+            .any(|(n, b)| b.is_none() && self.type_mentions(t, &[*n]))
+            || (impl_unbound && self.type_mentions(t, &[self.sym.self_ty]));
         if unbound {
             return None;
         }
-        let saved = std::mem::replace(&mut self.tenv, inf.env());
+        let mut env = inf.env();
+        if let Some(inst) = self.instance_of_impl(inf, Span::DUMMY) {
+            env.push((self.sym.self_ty, Type::of(Base::Struct(inst))));
+        }
+        let saved = std::mem::replace(&mut self.tenv, env);
         let r = self.resolve_type(t);
         self.tenv = saved;
         Some(r)
+    }
+
+    /// The instance of the generic struct the impl is for, once its type
+    /// parameters are bound.
+    fn instance_of_impl(&mut self, inf: &Infer, span: Span) -> Option<u16> {
+        let tpl = inf.self_tpl?;
+        let args: Option<Vec<Type>> = inf.bound[..inf.impl_n].iter().copied().collect();
+        Some(self.instantiate(tpl, args?, span))
     }
 
     /// Settles the type arguments of a call once its arguments are
@@ -176,6 +255,10 @@ impl Lowerer<'_> {
     /// callee is lowered in is left in [`Lowerer::inferred_env`].
     pub(crate) fn finish_infer(&mut self, fi: usize, mut inf: Infer, span: Span) {
         let f = self.fn_decl(fi);
+        // What the call is expected to give, for what its arguments left.
+        if let (Some(exp), Some(ret)) = (inf.expected, f.ret.as_ref()) {
+            self.infer_from(ret, exp, &mut inf);
+        }
         for k in 0..inf.names.len() {
             if inf.bound[k].is_some() {
                 continue;
@@ -188,17 +271,61 @@ impl Lowerer<'_> {
                 self.name(f.name.sym).to_string(),
                 self.name(inf.names[k]).to_string(),
             );
-            self.err(
-                "E0540",
-                format!("cannot infer the type `{p}` of `{n}`"),
-                span,
-            )
-            .with_note(format!("no argument gives `{p}` a type"))
-            .with_help(format!("write it: `{n}::<Number>(..)`"));
+            let e = self
+                .err(
+                    "E0540",
+                    format!("cannot infer the type `{p}` of `{n}`"),
+                    span,
+                )
+                .with_note(format!("no argument gives `{p}` a type"));
+            if k < inf.impl_n {
+                e.help.push(format!(
+                    "write the struct's types: `Struct::<Number>::{n}(..)`, or give the result a type"
+                ));
+            } else {
+                e.help.push(format!("write it: `{n}::<Number>(..)`"));
+            }
             inf.bound[k] = Some(Type::ERROR);
         }
-        self.check_bounds(fi, &f.generics, &inf, span);
-        self.inferred_env = Some(inf.env());
+        let mut lists: Vec<GenericParam> = self.impl_generics(fi);
+        lists.extend(f.generics.iter().cloned());
+        self.check_bounds(fi, &lists, &inf, span);
+        let mut env = inf.env();
+        self.inferred_self = None;
+        if let Some(inst) = self.instance_of_impl(&inf, span) {
+            env.push((self.sym.self_ty, Type::of(Base::Struct(inst))));
+            self.inferred_self = Some(inst);
+        }
+        self.inferred_env = Some(env);
+    }
+
+    /// The names the `impl` of method `fi` gives its struct's type
+    /// parameters, in the struct's order (`impl<T> Pool<T>`: `T`).
+    pub(crate) fn impl_params(&self, fi: usize) -> Vec<Sym> {
+        let Some(at) = self.fns[fi].impl_at else {
+            return Vec::new();
+        };
+        let ItemKind::Impl { targs, .. } = &self.ast.items[at].kind else {
+            return Vec::new();
+        };
+        targs
+            .iter()
+            .filter_map(|t| match &t.kind {
+                TypeKind::Named(id) => Some(id.sym),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The type parameters (with bounds) of the `impl` of method `fi`.
+    fn impl_generics(&self, fi: usize) -> Vec<GenericParam> {
+        let Some(at) = self.fns[fi].impl_at else {
+            return Vec::new();
+        };
+        match &self.ast.items[at].kind {
+            ItemKind::Impl { generics, .. } => generics.clone(),
+            _ => Vec::new(),
+        }
     }
 
     /// Each bound type must implement the traits its parameter lists.
@@ -241,24 +368,165 @@ impl Lowerer<'_> {
         t.depth == 0 && self.trait_impls.contains(&(tr, self.impl_key(t)))
     }
 
-    /// The type an `impl` is recorded under: a generic struct'"'"'s instances
+    /// The type an `impl` is recorded under: a generic struct's instances
     /// share the struct.
     pub(crate) fn impl_key(&self, t: Type) -> Type {
-        t
+        match self.instance_args(t) {
+            Some((tpl, _)) => Type::of(Base::Struct(tpl)),
+            None => t,
+        }
     }
 
     /// The type arguments of an instance of a generic struct.
-    pub(crate) fn instance_args(&self, _t: Type) -> Option<(u16, Vec<Type>)> {
-        None
+    pub(crate) fn instance_args(&self, t: Type) -> Option<(u16, Vec<Type>)> {
+        if t.depth != 0 {
+            return None;
+        }
+        let Base::Struct(i) = t.base else { return None };
+        let s = self.structs.get(i as usize)?;
+        Some((s.template?, s.env.iter().map(|(_, t)| *t).collect()))
     }
 }
 
 impl Lowerer<'_> {
     /// `Pool<Number>`: an instance of a generic struct.
-    pub(crate) fn resolve_generic(&mut self, t: &AstType, name: Ident, _args: &[AstType]) -> Type {
+    pub(crate) fn resolve_generic(&mut self, t: &AstType, name: Ident, args: &[AstType]) -> Type {
         let n = self.name(name.sym).to_string();
-        self.err("E0548", format!("`{n}` is not a generic struct"), t.span);
+        let Some(ItemRef::Struct(si)) = self.item(&name).copied() else {
+            let e = if self.item(&name).is_some() {
+                self.err("E0539", format!("`{n}` is not a generic struct"), t.span)
+            } else {
+                self.err("E0301", format!("unknown type `{n}`"), name.span)
+            };
+            let _ = e;
+            return Type::ERROR;
+        };
+        self.note_item(name.span, ItemRef::Struct(si));
+        let want = self.structs[si as usize].generics.len();
+        if want == 0 || self.structs[si as usize].template.is_some() {
+            self.err("E0539", format!("`{n}` is not a generic struct"), t.span)
+                .with_help("only a struct declared `struct Name<T> { .. }` takes type arguments");
+            return Type::ERROR;
+        }
+        if args.len() != want {
+            self.err(
+                "E0539",
+                format!(
+                    "`{n}` takes {want} type argument{}, but {} {} given",
+                    if want == 1 { "" } else { "s" },
+                    args.len(),
+                    if args.len() == 1 { "was" } else { "were" }
+                ),
+                t.span,
+            );
+            return Type::ERROR;
+        }
+        let tys: Vec<Type> = args.iter().map(|a| self.resolve_type(a)).collect();
+        if tys.iter().any(|t| t.is_error()) {
+            return Type::ERROR;
+        }
+        Type::of(Base::Struct(self.instantiate(si, tys, t.span)))
+    }
+
+    /// The use of a generic struct's name with no type arguments.
+    pub(crate) fn needs_type_args(&mut self, id: &Ident, si: u16) -> Type {
+        let n = self.name(id.sym).to_string();
+        let want = self.structs[si as usize].generics.len();
+        self.err(
+            "E0539",
+            format!(
+                "`{n}` takes {want} type argument{}",
+                if want == 1 { "" } else { "s" }
+            ),
+            id.span,
+        )
+        .with_help(format!("write `{n}<..>`"));
         Type::ERROR
+    }
+
+    /// The struct `Pool<Number>`, made from `Pool` with its type parameters
+    /// bound: a struct of its own, laid out when first named.
+    pub(crate) fn instantiate(&mut self, si: u16, targs: Vec<Type>, span: Span) -> u16 {
+        if let Some(&k) = self.inst_cache.get(&(si, targs.clone())) {
+            return k;
+        }
+        let tpl = &self.structs[si as usize];
+        let names = tpl.generics.clone();
+        let (item, sp, packed, tname) = (tpl.item, tpl.span, tpl.packed, tpl.name);
+        let shown: Vec<String> = targs.iter().map(|t| self.ty_str(*t)).collect();
+        let name = self
+            .int
+            .intern(&format!("{}<{}>", self.name(tname), shown.join(", ")));
+        self.structs.push(StructDef {
+            name,
+            span: sp,
+            item,
+            fields: Vec::new(),
+            leaves: Vec::new(),
+            methods: Vec::new(),
+            layout: structs::Layout::Pending,
+            packed,
+            is_enum: false,
+            enum_idx: None,
+            variants: Vec::new(),
+            generics: Vec::new(),
+            template: Some(si),
+            env: names.into_iter().zip(targs.iter().copied()).collect(),
+        });
+        let k = self.structs.len() as u16 - 1;
+        self.inst_cache.insert((si, targs.clone()), k);
+        if self.impls_ready {
+            self.check_instance_bounds(si, &targs, span);
+        } else {
+            self.inst_pending.push((si, targs, span));
+        }
+        self.layout(k as usize);
+        k
+    }
+
+    /// `struct Pool<T: Scored>`: each type argument must implement the
+    /// traits its parameter lists.
+    pub(crate) fn check_instance_bounds(&mut self, si: u16, targs: &[Type], span: Span) {
+        let ast = self.ast;
+        let ItemKind::Struct { generics, name, .. } =
+            &ast.items[self.structs[si as usize].item].kind
+        else {
+            return;
+        };
+        for (g, t) in generics.iter().zip(targs) {
+            for b in &g.bounds {
+                let Some(ti) = self.trait_named(b) else {
+                    continue;
+                };
+                if self.implements(ti, *t) {
+                    continue;
+                }
+                let (ts, tr, p, sn) = (
+                    self.ty_str(*t),
+                    self.name(self.traits[ti as usize].name).to_string(),
+                    self.name(g.name.sym).to_string(),
+                    self.name(name.sym).to_string(),
+                );
+                self.err(
+                    "E0541",
+                    format!("the trait bound `{ts}: {tr}` is not satisfied"),
+                    span,
+                )
+                .with_note(format!(
+                    "`{sn}` needs `{p}: {tr}`, and `{p}` is `{ts}` here"
+                ))
+                .with_help(format!("implement it: `impl {tr} for {ts} {{ .. }}`"));
+            }
+        }
+    }
+
+    /// Runs the bound checks of the instances made while collecting, and
+    /// opens the checks of later ones.
+    pub(crate) fn finish_collecting_instances(&mut self) {
+        self.impls_ready = true;
+        for (si, targs, span) in std::mem::take(&mut self.inst_pending) {
+            self.check_instance_bounds(si, &targs, span);
+        }
     }
 }
 
@@ -268,18 +536,28 @@ impl Lowerer<'_> {
     /// lowered.
     pub(crate) fn set_targs(&mut self, callee: AstExpr) {
         let ast = self.ast;
-        let Some(tf) = ast.turbofish.get(&callee) else {
-            return;
+        let (len, head) = match &ast.expr(callee).kind {
+            ExprKind::Path(segs) => (segs.len(), Some(segs[0])),
+            _ => (1, None),
         };
-        let last = match &ast.expr(callee).kind {
-            ExprKind::Path(segs) => segs.len() - 1,
-            _ => 0,
-        };
-        if tf.seg != last {
-            return;
+        if let Some(tf) = ast.turbofish.get(&callee) {
+            let tys: Vec<Type> = tf.args.iter().map(|t| self.resolve_type(t)).collect();
+            if tf.seg == len - 1 {
+                self.pending_targs = Some(tys);
+            } else if len == 2 {
+                self.pending_struct_targs = Some(tys);
+            }
         }
-        let tys: Vec<Type> = tf.args.iter().map(|t| self.resolve_type(t)).collect();
-        self.pending_targs = Some(tys);
+        // `Self::f(..)` in an `impl` of a generic struct: the struct's types
+        // are the ones of the instance being lowered.
+        if len == 2
+            && self.pending_struct_targs.is_none()
+            && head.is_some_and(|h| self.name(h.sym) == "Self")
+            && let Some(t) = self.self_type()
+            && let Some((_, targs)) = self.instance_args(t)
+        {
+            self.pending_struct_targs = Some(targs);
+        }
     }
 }
 
@@ -434,7 +712,12 @@ impl Lowerer<'_> {
             return None;
         }
         match t.base {
-            Base::Struct(i) => self.structs.get(i as usize).map(|s| s.methods.as_slice()),
+            Base::Struct(i) => {
+                let s = self.structs.get(i as usize)?;
+                // An instance has the methods of its generic struct.
+                let s = s.template.map_or(s, |t| &self.structs[t as usize]);
+                Some(s.methods.as_slice())
+            }
             _ => self.plain_methods.get(&t).map(Vec::as_slice),
         }
     }
@@ -485,7 +768,7 @@ impl Lowerer<'_> {
             }
             Some(_) => {
                 self.err("E0330", format!("`{n}` is not a struct"), ty.span)
-                    .with_help("`impl` blocks add methods to a struct, an enum or a built-in type");
+                    .with_help("`impl` blocks add methods to a `struct`");
                 None
             }
             None => {
@@ -498,9 +781,7 @@ impl Lowerer<'_> {
                     Some(t) => Some(Target { ty: t, st: None }),
                     None => {
                         self.err("E0330", format!("cannot find struct `{n}`"), ty.span)
-                            .with_help(
-                                "`impl` blocks add methods to a struct, an enum or a built-in type",
-                            );
+                            .with_help("`impl` blocks add methods to a `struct`");
                         None
                     }
                 }
@@ -528,12 +809,7 @@ impl Lowerer<'_> {
             let Some(target) = self.impl_target(*ty) else {
                 continue;
             };
-            if !generics.is_empty() || !targs.is_empty() {
-                self.err(
-                    "E0544",
-                    "an `impl` with type parameters needs a generic struct",
-                    ty.span,
-                );
+            if !self.check_impl_generics(target, ty, generics, targs) {
                 continue;
             }
             let mut written: Vec<Sym> = Vec::new();
@@ -561,6 +837,7 @@ impl Lowerer<'_> {
                 self.check_closure_decl(f, sub.is_some());
                 self.check_generic_decl(f, m.attr(self.sym.subroutine).is_some());
                 self.add_method(target, i, j, sub, f.name.sym);
+                self.check_impl_closure_types(f, targs);
             }
             if let Some(tr) = trait_ {
                 self.collect_trait_impl(target, *tr, *ty, items, &written, i);
@@ -583,6 +860,19 @@ impl Lowerer<'_> {
         f: &FnDecl,
     ) -> Option<SubIdx> {
         if m.attr(self.sym.subroutine).is_none() || !f.generics.is_empty() {
+            return None;
+        }
+        if target
+            .st
+            .is_some_and(|s| !self.structs[s as usize].generics.is_empty())
+        {
+            self.err(
+                "E0544",
+                "a method of a generic struct cannot be a `#[subroutine]`",
+                f.name.span,
+            )
+            .with_note("a subroutine is one copy of the code, and each instance of the struct has its own types")
+            .with_help("remove `#[subroutine]`");
             return None;
         }
         if target.st.is_none() {
@@ -645,6 +935,7 @@ impl Lowerer<'_> {
             inner: Some(j),
             of_struct: target.st,
             self_ty: target.st.is_none().then_some(target.ty),
+            impl_at: Some(i),
             sub,
             ctx: Context::Global,
             mixed: false,
@@ -737,6 +1028,7 @@ impl Lowerer<'_> {
                 inner: Some(inner),
                 of_struct: target.st,
                 self_ty: target.st.is_none().then_some(target.ty),
+                impl_at: Some(at),
                 sub: None,
                 ctx: Context::Global,
                 mixed: false,
@@ -760,7 +1052,6 @@ impl Lowerer<'_> {
             )
             .with_help("write each method the trait requires");
         }
-        let _ = at;
     }
 
     /// A method an `impl` writes takes the receiver and as many arguments
@@ -916,24 +1207,38 @@ impl Lowerer<'_> {
     ) -> Option<Type> {
         let f = self.fn_decl(fi);
         let r = f.ret.as_ref()?;
-        let names: Vec<Sym> = f.generics.iter().map(|g| g.name.sym).collect();
+        let mut names = self.impl_params(fi);
+        let impl_n = names.len();
+        names.extend(f.generics.iter().map(|g| g.name.sym));
         if names.is_empty() || !self.type_mentions(r, &names) {
             return self.fn_ret_type(fi);
         }
         let n = names.len();
+        let self_tpl = (impl_n > 0).then(|| self.fns[fi].of_struct).flatten();
         let mut inf = Infer {
             names,
             bound: vec![None; n],
             saw_any: vec![false; n],
             fixed: Vec::new(),
+            impl_n,
+            self_tpl,
+            expected: None,
         };
+        if let Some(rt) = recv.and_then(|r| self.peek_struct(r))
+            && let Some((tpl, targs)) = self.instance_args(rt)
+            && Some(tpl) == self_tpl
+        {
+            for (k, t) in targs.into_iter().enumerate().take(impl_n) {
+                inf.bound[k] = Some(t);
+            }
+        }
         let callee = match &self.ast.expr(call).kind {
             ExprKind::Call { callee, .. } => *callee,
             _ => call,
         };
         if let Some(tf) = self.ast.turbofish.get(&callee) {
-            for (k, t) in tf.args.iter().enumerate().take(n) {
-                inf.bound[k] = self.quiet_type(t, self.self_type(), &[]);
+            for (k, t) in tf.args.iter().enumerate().take(n - impl_n) {
+                inf.bound[impl_n + k] = self.quiet_type(t, self.self_type(), &[]);
             }
         }
         let mut next = 0;
@@ -950,7 +1255,7 @@ impl Lowerer<'_> {
                 }
             };
             if let Some(t) = f.params.get(idx).and_then(|p| p.ty.as_ref())
-                && let Some(at) = self.peek_type(value)
+                && let Some(at) = self.peek_value_type(value)
             {
                 self.infer_from(t, at, &mut inf);
             }
@@ -963,5 +1268,190 @@ impl Lowerer<'_> {
             .self_ty
             .or_else(|| info.of_struct.map(|s| Type::of(Base::Struct(s))));
         self.quiet_type(r, own, &inf.env())
+    }
+}
+
+impl Lowerer<'_> {
+    /// The type parameters of an `impl`: a generic struct's `impl` is
+    /// written `impl<T> Pool<T>`, naming each of the struct's parameters
+    /// once and declaring no other. Any other `impl` has none.
+    fn check_impl_generics(
+        &mut self,
+        target: Target,
+        ty: &Ident,
+        generics: &[GenericParam],
+        targs: &[AstType],
+    ) -> bool {
+        let want = target
+            .st
+            .map_or(0, |s| self.structs[s as usize].generics.len());
+        let n = self.name(ty.sym).to_string();
+        if want == 0 {
+            if generics.is_empty() && targs.is_empty() {
+                return true;
+            }
+            self.err(
+                "E0544",
+                "an `impl` with type parameters needs a generic struct",
+                ty.span,
+            );
+            return false;
+        }
+        let names: Vec<Sym> = targs
+            .iter()
+            .filter_map(|t| match &t.kind {
+                TypeKind::Named(id) => Some(id.sym),
+                _ => None,
+            })
+            .collect();
+        let plain = names.len() == targs.len()
+            && names.len() == want
+            && generics.len() == want
+            && names
+                .iter()
+                .all(|s| generics.iter().filter(|g| g.name.sym == *s).count() == 1);
+        if !plain {
+            let ps: Vec<String> = (0..want)
+                .map(|k| {
+                    if want == 1 {
+                        "T".to_string()
+                    } else {
+                        format!("T{k}")
+                    }
+                })
+                .collect();
+            let ps = ps.join(", ");
+            self.err(
+                "E0539",
+                format!(
+                    "the `impl` of `{n}` must name its {want} type parameter{} once each",
+                    if want == 1 { "" } else { "s" }
+                ),
+                ty.span,
+            )
+            .with_help(format!("write `impl<{ps}> {n}<{ps}>`"))
+            .with_note("an `impl` for one instance (`impl Pool<Number>`) is not supported");
+            return false;
+        }
+        true
+    }
+
+    /// A closure type in a generic `impl` may not name its type
+    /// parameters.
+    fn check_impl_closure_types(&mut self, f: &FnDecl, targs: &[AstType]) {
+        let names: Vec<Sym> = targs
+            .iter()
+            .filter_map(|t| match &t.kind {
+                TypeKind::Named(id) => Some(id.sym),
+                _ => None,
+            })
+            .collect();
+        if names.is_empty() {
+            return;
+        }
+        for p in &f.params {
+            if let Some(t) = &p.ty
+                && matches!(t.kind, TypeKind::Fn { .. })
+                && self.type_mentions(t, &names)
+            {
+                self.err(
+                    "E0544",
+                    "a closure type cannot name a type parameter",
+                    t.span,
+                )
+                .with_help("write the closure's types out (`fn(Number) -> Bool`), or `Any`");
+            }
+        }
+    }
+}
+
+impl Lowerer<'_> {
+    /// The instance of a generic struct a struct literal makes: the one it
+    /// is expected to be, the one whose `impl` it is written in, or what
+    /// its fields' values give the type parameters. A literal of a plain
+    /// struct is its own type.
+    pub(crate) fn literal_instance(
+        &mut self,
+        ty: Type,
+        name: Ident,
+        fields: &[overrust_syntax::ast::FieldInit],
+        expected: Option<Type>,
+        span: Span,
+    ) -> Option<Type> {
+        let Base::Struct(si) = ty.base else {
+            return Some(ty);
+        };
+        if self.structs[si as usize].generics.is_empty() {
+            return Some(ty);
+        }
+        for known in [expected, self.self_type()].into_iter().flatten() {
+            if let Some((tpl, _)) = self.instance_args(known)
+                && tpl == si
+            {
+                return Some(known);
+            }
+        }
+        let ast = self.ast;
+        let ItemKind::Struct {
+            generics,
+            fields: decl,
+            ..
+        } = &ast.items[self.structs[si as usize].item].kind
+        else {
+            return None;
+        };
+        let names: Vec<Sym> = generics.iter().map(|g| g.name.sym).collect();
+        let n = names.len();
+        let mut inf = Infer {
+            names,
+            bound: vec![None; n],
+            saw_any: vec![false; n],
+            fixed: Vec::new(),
+            impl_n: 0,
+            self_tpl: None,
+            expected: None,
+        };
+        for f in fields {
+            if let Some(sf) = decl.iter().find(|d| d.name.sym == f.name.sym)
+                && let Some(t) = self.peek_value_type(f.value)
+            {
+                self.infer_from(&sf.ty, t, &mut inf);
+            }
+        }
+        let tys: Option<Vec<Type>> = inf.bound.iter().copied().collect();
+        let Some(tys) = tys else {
+            let sn = self.name(name.sym).to_string();
+            self.err(
+                "E0540",
+                format!("cannot infer the type arguments of `{sn}`"),
+                span,
+            )
+            .with_note("no field's value says what a type parameter is")
+            .with_help(format!(
+                "give the value a type: `let x: {sn}<Number> = {sn} {{ .. }};`"
+            ));
+            for f in fields {
+                self.val(f.value, None);
+            }
+            return None;
+        };
+        Some(Type::of(Base::Struct(self.instantiate(si, tys, span))))
+    }
+
+    /// The type of a value from the source alone: `peek_type`, and literals.
+    pub(crate) fn peek_value_type(&self, e: AstExpr) -> Option<Type> {
+        match &self.ast.expr(e).kind {
+            ExprKind::Num(_) => Some(Type::NUMBER),
+            ExprKind::Bool(_) => Some(Type::BOOL),
+            ExprKind::Str(_) => Some(Type::STRING),
+            ExprKind::Unary { expr, .. } => self.peek_value_type(*expr),
+            ExprKind::Paren(x) => self.peek_value_type(*x),
+            ExprKind::Name(id) if self.lookup(id.sym).is_none() => match self.item(id) {
+                Some(ItemRef::Global(i)) => Some(self.globals[*i as usize].ty),
+                Some(ItemRef::Player(i)) => Some(self.players[*i as usize].ty),
+                _ => self.peek_type(e),
+            },
+            _ => self.peek_type(e),
+        }
     }
 }

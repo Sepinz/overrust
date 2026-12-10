@@ -36,7 +36,7 @@ pub struct LeafDef {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Layout {
+pub(super) enum Layout {
     Pending,
     InProgress,
     Done,
@@ -50,7 +50,7 @@ pub struct StructDef {
     pub leaves: Vec<LeafDef>,
     /// Functions of its `impl` blocks, by name.
     pub methods: Vec<(Sym, usize)>,
-    layout: Layout,
+    pub(super) layout: Layout,
     /// `#[packed]`: a variable of this type keeps its leaves in one array
     /// variable (Phase II A5).
     pub packed: bool,
@@ -61,6 +61,13 @@ pub struct StructDef {
     pub enum_idx: Option<u16>,
     /// The variants of an enum, once laid out.
     pub variants: Vec<super::payload::VariantDef>,
+    /// The type parameters of a generic struct: it is a template, laid out
+    /// only as the instances that name it.
+    pub generics: Vec<Sym>,
+    /// For an instance (`Pool<Number>`): the template it was made from.
+    pub template: Option<u16>,
+    /// For an instance: what each type parameter stands for.
+    pub env: Vec<(Sym, Type)>,
 }
 
 impl StructDef {
@@ -150,13 +157,21 @@ impl<'a> Lowerer<'a> {
                     is_enum: true,
                     enum_idx: None,
                     variants: Vec::new(),
+                    generics: Vec::new(),
+                    template: None,
+                    env: Vec::new(),
                 });
                 // Declared as the struct type it is stored as: its name is
                 // a type like a struct's (`ItemRef::Struct`).
                 self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
                 continue;
             }
-            let ItemKind::Struct { name, fields, .. } = &item.kind else {
+            let ItemKind::Struct {
+                name,
+                fields,
+                generics,
+            } = &item.kind
+            else {
                 continue;
             };
             let mut seen: Vec<Sym> = Vec::new();
@@ -178,11 +193,18 @@ impl<'a> Lowerer<'a> {
                 fields: Vec::new(),
                 leaves: Vec::new(),
                 methods: Vec::new(),
-                layout: Layout::Pending,
+                layout: if generics.is_empty() {
+                    Layout::Pending
+                } else {
+                    Layout::Done
+                },
                 packed: item.attr(self.sym.packed).is_some(),
                 is_enum: false,
                 enum_idx: None,
                 variants: Vec::new(),
+                generics: generics.iter().map(|g| g.name.sym).collect(),
+                template: None,
+                env: Vec::new(),
             });
             self.declare(*name, ItemRef::Struct(self.structs.len() as u16 - 1));
         }
@@ -244,6 +266,9 @@ impl<'a> Lowerer<'a> {
         };
         let mut defs = Vec::new();
         let mut leaves = Vec::new();
+        // An instance of a generic struct reads its fields with its type
+        // parameters bound.
+        let saved_env = std::mem::replace(&mut self.tenv, self.structs[si].env.clone());
         for f in fields {
             let ty = self.resolve_type(&f.ty);
             let first = leaves.len();
@@ -281,6 +306,7 @@ impl<'a> Lowerer<'a> {
                 span: f.name.span,
             });
         }
+        self.tenv = saved_env;
         let s = &mut self.structs[si];
         s.fields = defs;
         s.leaves = leaves;
@@ -478,8 +504,17 @@ impl<'a> Lowerer<'a> {
                 Some(Type::of(Base::Option(o)))
             }
             TypeKind::Fn { .. } => None,
-            TypeKind::Generic { name, .. } => match self.item(name) {
-                Some(ItemRef::Struct(s)) => Some(Type::of(Base::Struct(*s))),
+            TypeKind::Generic { name, args } => match self.item(name) {
+                Some(ItemRef::Struct(s)) => {
+                    // The instance, if it was made; else the generic struct,
+                    // which is as much as the source says (it is a struct).
+                    let tys: Option<Vec<Type>> = args
+                        .iter()
+                        .map(|a| self.quiet_type(a, self_ty, env))
+                        .collect();
+                    let inst = tys.and_then(|t| self.inst_cache.get(&(*s, t)).copied());
+                    Some(Type::of(Base::Struct(inst.unwrap_or(*s))))
+                }
                 _ => None,
             },
             TypeKind::Named(id) => {
@@ -512,7 +547,8 @@ impl<'a> Lowerer<'a> {
         let r = f.ret.as_ref()?;
         // A result that names the function's own type parameters is the
         // type its call gives them, which is not known from the source.
-        let names: Vec<Sym> = f.generics.iter().map(|g| g.name.sym).collect();
+        let mut names: Vec<Sym> = f.generics.iter().map(|g| g.name.sym).collect();
+        names.extend(self.impl_params(fi));
         if self.type_mentions(r, &names) {
             return None;
         }
@@ -813,7 +849,7 @@ impl<'a> Lowerer<'a> {
             } => self.variant_literal(*owner, *name, fields, span),
             ExprKind::Struct {
                 name, fields, base, ..
-            } => self.struct_literal(*name, fields, *base, span),
+            } => self.struct_literal(*name, fields, *base, span, expected),
             ExprKind::Name(id) => self.agg_name(*id, expected, e),
             ExprKind::Field { base, field } => {
                 if let Some(ItemRef::StructVar(k)) = self.item(field).copied()
@@ -862,6 +898,7 @@ impl<'a> Lowerer<'a> {
                 self.variant_value(e).map(|(t, l, _)| (t, l))
             }
             ExprKind::Call { callee, args } => {
+                self.call_expected = expected;
                 let v = self.call_val(*callee, args, span)?;
                 self.expect_agg(v, expected, span)
             }
@@ -1123,6 +1160,7 @@ impl<'a> Lowerer<'a> {
         fields: &[FieldInit],
         base: Option<AstExpr>,
         span: Span,
+        expected: Option<Type>,
     ) -> Option<(Type, Vec<Leaf>)> {
         let Some(ty) = self.struct_named(name) else {
             let n = self.name(name.sym).to_string();
@@ -1144,6 +1182,7 @@ impl<'a> Lowerer<'a> {
         if let Base::Struct(si) = ty.base {
             self.note_item(name.span, ItemRef::Struct(si));
         }
+        let ty = self.literal_instance(ty, name, fields, expected, span)?;
         let n = self.struct_of(ty).map_or(0, |s| s.leaves.len());
         let mut out: Vec<Option<Leaf>> = vec![None; n];
         let mut given: Vec<Sym> = Vec::new();

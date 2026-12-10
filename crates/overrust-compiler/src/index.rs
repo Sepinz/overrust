@@ -206,7 +206,28 @@ impl Lowerer<'_> {
                     .map(|t| format!(" -> {}", self.sm.snippet(t.span)))
                     .unwrap_or_default();
                 let attr = if sub { "#[subroutine]\n" } else { "" };
-                let detail = format!("{attr}fn {}({}){ret}", self.name(d.name.sym), ps.join(", "));
+                let gens = if d.generics.is_empty() {
+                    String::new()
+                } else {
+                    let gs: Vec<String> = d
+                        .generics
+                        .iter()
+                        .map(|g| {
+                            let bs: Vec<&str> = g.bounds.iter().map(|b| self.name(b.sym)).collect();
+                            if bs.is_empty() {
+                                self.name(g.name.sym).to_string()
+                            } else {
+                                format!("{}: {}", self.name(g.name.sym), bs.join(" + "))
+                            }
+                        })
+                        .collect();
+                    format!("<{}>", gs.join(", "))
+                };
+                let detail = format!(
+                    "{attr}fn {}{gens}({}){ret}",
+                    self.name(d.name.sym),
+                    ps.join(", ")
+                );
                 let kind = if sub {
                     RefKind::Subroutine
                 } else {

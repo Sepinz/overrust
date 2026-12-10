@@ -12,7 +12,7 @@ global data: [Number] = [];
 global v1: Vector = vector(0, 0, 0);
 global v2: Vector = vector(0, 0, 0);
 
-const EXPECTED: Number = 33;
+const EXPECTED: Number = 48;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -139,6 +139,79 @@ impl Bool {
 
 global phase: Phase = Phase::Lobby;
 
+// ---- generic structs
+
+struct Pool<T> {
+    items: [T],
+    cap: Number,
+}
+
+impl<T> Pool<T> {
+    fn new(cap: Number) -> Self {
+        Pool { items: [], cap }
+    }
+    fn full(&self) -> Bool {
+        self.items.len() >= self.cap
+    }
+    fn add(&mut self, x: T) {
+        if !self.full() {
+            self.items.push(x);
+        }
+    }
+    fn first(&self) -> T {
+        self.items[0]
+    }
+    fn size(&self) -> Number {
+        self.items.len()
+    }
+    fn grown(self) -> Pool<T> {
+        Pool { items: self.items, cap: self.cap + 1 }
+    }
+}
+
+struct Pair<A, B> {
+    a: A,
+    b: B,
+}
+
+impl<A, B> Pair<A, B> {
+    fn swap(self) -> Pair<B, A> {
+        Pair { a: self.b, b: self.a }
+    }
+    fn left(self) -> A {
+        self.a
+    }
+}
+
+struct Wrapper<T> {
+    v: T,
+}
+
+impl<T> Wrapper<T> {
+    fn get(self) -> T {
+        self.v
+    }
+    fn map_with<U>(self, other: U) -> Pair<T, U> {
+        Pair { a: self.v, b: other }
+    }
+}
+
+/// A trait implemented for a generic struct, and a bound on a struct.
+impl<T: Scored> Scored for Wrapper<T> {
+    fn score(self) -> Number {
+        self.v.score() + 100
+    }
+}
+
+struct Scoreboard<T: Scored> {
+    best: T,
+}
+
+global nums: Pool<Number> = Pool::<Number>::new(2);
+global vecs: Pool<Vector> = Pool::<Vector>::new(3);
+global wraps: [Wrapper<Number>] = [];
+global board: Scoreboard<Number>;
+
 // ---- generic functions
 
 fn largest<T>(x: T, y: T) -> T {
@@ -245,6 +318,44 @@ rule "Impl on built-in types" {
     check(a.squared().clamp01() == 1, "a chain of Number methods");
     check(flag.as_number() == 1, "a method of Bool");
     check(v1.flat().len2() == 10, "a method on a global");
+}
+
+rule "Generic structs" {
+    wait(0.4);
+
+    nums.add(a);
+    nums.add(b);
+    nums.add(9);
+    check(nums.size() == 2, "a full pool refuses");
+    check(nums.first() == 7, "a method giving T");
+    vecs.add(v1);
+    check(vecs.first() == v1, "a pool of vectors");
+    check(!vecs.full(), "a pool of vectors is not full");
+
+    let p: Pool<Number> = Pool::new(1);
+    check(!p.full(), "a constructor typed by its let");
+    let q = Pool::<Vector>::new(0);
+    check(q.full(), "a constructor with the types written");
+    check(nums.grown().cap == 3, "a method returning its own instance");
+
+    let w = Pair { a: a, b: flag };
+    let s = w.swap();
+    check(s.a == flag && s.b == 7, "two type parameters, swapped");
+    check(w.left() == 7, "a method giving A");
+
+    let wr = Wrapper { v: v1 };
+    check(wr.get() == v1, "a wrapper of a vector");
+    check(wr.map_with(a).b == 7, "a method with type parameters of its own");
+
+    wraps.push(Wrapper { v: 3 });
+    wraps.push(Wrapper { v: 4 });
+    check(wraps[1].v == 4 && wraps.len() == 2, "an array of instances");
+
+    let sc = Wrapper { v: b };
+    check(sc.score() == 103, "a trait implemented for a generic struct");
+    check(best(sc, Wrapper { v: 1 }).v == 3, "a generic struct under a bound");
+    board.best = a;
+    check(board.best == 7, "a struct with a bounded parameter");
 }
 
 rule "Report" {

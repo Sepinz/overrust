@@ -1,0 +1,60 @@
+variables
+{
+	global:
+		0: out
+		1: flag
+		2: ps_items
+		3: ps_cap
+		4: pp_items
+		5: pp_cap
+
+	player:
+		0: _tmp0
+}
+
+rule("OverRust: initialize globals")
+{
+	event
+	{
+		Ongoing - Global;
+	}
+
+	actions
+	{
+		Global.flag = False;
+		Global.ps_items = Empty Array;
+		Global.ps_cap = 2;
+	}
+}
+
+rule("R")
+{
+	event
+	{
+		Ongoing - Each Player;
+		All;
+		All;
+	}
+
+	actions
+	{
+		If(!(Count Of(Global.ps_items) >= Global.ps_cap));
+			Modify Global Variable(ps_items, Append To Array, 5);
+		End;
+		If(!(Count Of(Global.ps_items) >= Global.ps_cap));
+			Modify Global Variable(ps_items, Append To Array, 6);
+		End;
+		If(!(Count Of(Global.ps_items) >= Global.ps_cap));
+			Modify Global Variable(ps_items, Append To Array, 7);
+		End;
+		Global.out = Count Of(Global.ps_items) + First Of(Global.ps_items);
+		Event Player._tmp0 = Event Player;
+		If(!(Count Of(Global.pp_items) >= Global.pp_cap));
+			Modify Global Variable(pp_items, Append To Array, Event Player._tmp0);
+		End;
+		Global.out = 0;
+		Global.flag = True;
+		Global.out = 2;
+		Global.out = False;
+	}
+}

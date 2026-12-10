@@ -25,6 +25,6 @@ rule "Errors" {
     out = largest(1, true);
     out = largest::<Number, Bool>(1, 2);
     out = plain::<Number>(1);
-    out = zero();
+    let z = zero();
     out = largest([], []).len();
 }

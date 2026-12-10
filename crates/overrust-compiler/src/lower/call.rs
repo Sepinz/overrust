@@ -81,6 +81,7 @@ impl<'a> Lowerer<'a> {
             && let Some(fi) = self.path_fn(segs)
         {
             self.set_targs(callee);
+            self.call_expected = expected;
             let v = self.user_call_val(fi, None, args, span, stmt)?;
             return Some(self.scalar(v, span));
         }
@@ -93,6 +94,7 @@ impl<'a> Lowerer<'a> {
         {
             self.note_item(name.span, ItemRef::Fn(fi));
             self.set_targs(callee);
+            self.call_expected = expected;
             let v = self.user_call_val(fi as usize, None, args, span, stmt)?;
             return Some(self.scalar(v, span));
         }
@@ -1244,6 +1246,8 @@ impl<'a> Lowerer<'a> {
     ) -> Option<Val> {
         let f = self.fn_decl(fi);
         let targs = self.pending_targs.take();
+        let struct_targs = self.pending_struct_targs.take();
+        let expected = self.call_expected.take();
         if self.fns[fi].sub.is_some() {
             if targs.is_some() {
                 let n = self.name(f.name.sym).to_string();
@@ -1331,6 +1335,11 @@ impl<'a> Lowerer<'a> {
             Some(Recv::Val(v)) => Some(v),
             None => None,
         };
+        let recv_ty = match (&recv_places, &recv_val) {
+            (Some((t, _)), _) => Some(*t),
+            (None, Some(v)) => Some(v.ty()),
+            _ => None,
+        };
         // Evaluate arguments in the caller's scope. A `&mut self` receiver
         // holds the first parameter: a placeholder stands for it.
         let recv_val = match (&recv_places, recv_val) {
@@ -1340,8 +1349,20 @@ impl<'a> Lowerer<'a> {
         let recv_bases: Vec<super::stmt::PlaceBase> = recv_places
             .as_ref()
             .map_or_else(Vec::new, |(_, p)| p.iter().map(|pl| pl.base).collect());
-        let (mut vals, closure_args) = self.call_args(fi, recv_val, args, span, targs);
+        let (mut vals, closure_args) = self.call_args(
+            fi,
+            recv_val,
+            args,
+            span,
+            super::generics::CallTypes {
+                targs,
+                struct_targs,
+                recv_ty,
+                expected,
+            },
+        );
         let env = self.inferred_env.take();
+        let inst = self.inferred_self.take();
         if !recv_bases.is_empty() {
             let guard = self.receiver_vars(&recv_bases);
             for &ci in closure_args.iter().flatten() {
@@ -1394,7 +1415,8 @@ impl<'a> Lowerer<'a> {
         }
         let saved_loop = std::mem::replace(&mut self.loop_depth, 0);
         let saved_closure_body = std::mem::replace(&mut self.closure_body, 0);
-        let saved_impl = std::mem::replace(&mut self.cur_impl, self.fns[fi].of_struct);
+
+        let saved_impl = std::mem::replace(&mut self.cur_impl, inst.or(self.fns[fi].of_struct));
         self.push_scope();
         for (i, p) in f.params.iter().enumerate() {
             if let Some(t) = p.ty.as_ref()

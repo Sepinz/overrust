@@ -35,10 +35,10 @@ error[E0538]: `plain` takes 0 type arguments, but 1 was given
    |           ^^^^^^^^^^^^^^^^^^
 
 error[E0540]: cannot infer the type `T` of `zero`
-  --> generics.err.ovr:28:11
+  --> generics.err.ovr:28:13
    |
-28 |     out = zero();
-   |           ^^^^^^
+28 |     let z = zero();
+   |             ^^^^^^
    |
    = note: no argument gives `T` a type
    = help: write it: `zero::<Number>(..)`
@@ -50,4 +50,12 @@ error[E0417]: `>` requires numbers, found `[Any]` and `[Any]`
   |        ^^^^^
   |
   = note: in the instantiation with T = [Any]
+
+warning[W0108]: unused variable `z`
+  --> generics.err.ovr:28:9
+   |
+28 |     let z = zero();
+   |         ^
+   |
+   = help: it is never read; remove it, or name it `_z` if that is deliberate
 

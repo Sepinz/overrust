@@ -62,7 +62,7 @@ fn the_wrong_number_of_type_arguments_is_e0538() {
 
 #[test]
 fn a_type_nothing_gives_is_e0540() {
-    assert_eq!(codes(&rule("out = zero();")), ["E0540"]);
+    assert_eq!(codes(&rule("let z = zero();")), ["E0540"]);
     assert!(codes(&rule("out = zero::<Number>();")).is_empty());
 }
 
@@ -173,4 +173,85 @@ fn a_method_of_a_built_in_type_is_found_by_the_value_or_the_path() {
     assert_eq!(output(src), output(path));
     let missing = "impl Number { fn sq(self) -> Number { self * self } }\nglobal out: Number = 3;\nrule \"R\" { out = out.cube(); }";
     assert!(codes(missing).contains(&"E0444"));
+}
+
+const POOL: &str = "global out: Number = 0;\n\
+struct Pool<T> { items: [T], cap: Number }\n\
+impl<T> Pool<T> {\n\
+    fn new(cap: Number) -> Self { Pool { items: [], cap } }\n\
+    fn full(&self) -> Bool { self.items.len() >= self.cap }\n\
+    fn add(&mut self, x: T) { if !self.full() { self.items.push(x); } }\n\
+}\n";
+
+#[test]
+fn a_generic_struct_compiles_like_the_struct_written_out() {
+    let generic = format!(
+        "{POOL}global ps: Pool<Number> = Pool::<Number>::new(2);\nrule \"R\" {{ ps.add(out); out = ps.items.len(); }}"
+    );
+    let concrete = "global out: Number = 0;\n\
+struct PoolN { items: [Number], cap: Number }\n\
+impl PoolN {\n\
+    fn new(cap: Number) -> Self { PoolN { items: [], cap } }\n\
+    fn full(&self) -> Bool { self.items.len() >= self.cap }\n\
+    fn add(&mut self, x: Number) { if !self.full() { self.items.push(x); } }\n\
+}\n\
+global ps: PoolN = PoolN::new(2);\nrule \"R\" { ps.add(out); out = ps.items.len(); }";
+    // The variables are named after the global, so the programs agree.
+    assert_eq!(output(&generic), output(concrete));
+}
+
+#[test]
+fn instances_of_different_types_are_different_structs() {
+    let src = format!(
+        "{POOL}global a: Pool<Number> = Pool::<Number>::new(1);\nglobal b: Pool<Vector> = Pool::<Vector>::new(1);\n\
+         rule \"R\" {{ a.add(1); b.add(vector(1, 2, 3)); b.add(1); }}"
+    );
+    assert!(codes(&src).contains(&"E0313"), "{:?}", codes(&src));
+}
+
+#[test]
+fn the_type_arguments_of_a_struct_are_counted_e0539() {
+    for ty in ["Pool", "Pool<Number, Bool>"] {
+        let src = format!("{POOL}global p: {ty};\nrule \"R\" {{ wait(1); }}");
+        assert_eq!(codes(&src), ["E0539"], "{ty}");
+    }
+    let src = "struct S { x: Number }\nglobal p: S<Number>;\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0539"]);
+    // An impl names the struct's parameters once each.
+    for head in ["impl Pool { }", "impl Pool<Number> { }"] {
+        let src = format!("{POOL}{head}\nrule \"R\" {{ wait(1); }}");
+        assert_eq!(codes(&src), ["E0539"], "{head}");
+    }
+}
+
+#[test]
+fn the_types_of_a_struct_nothing_gives_are_e0540() {
+    let src = format!("{POOL}rule \"R\" {{ let p = Pool::new(3); }}");
+    assert_eq!(codes(&src), ["E0540"]);
+    let src = format!("{POOL}rule \"R\" {{ let p = Pool {{ items: [], cap: 1 }}; }}");
+    assert_eq!(codes(&src), ["E0540"]);
+    // A type on the let, or the types written, give them.
+    let src = format!(
+        "{POOL}rule \"R\" {{ let p: Pool<Number> = Pool::new(3); let q = Pool::<Bool>::new(1); out = p.cap; }}"
+    );
+    assert!(codes(&src).is_empty(), "{:?}", codes(&src));
+}
+
+#[test]
+fn a_bound_on_a_struct_is_checked_where_it_is_named() {
+    let src = "trait Scored { fn score(self) -> Number; }\nimpl Scored for Number { fn score(self) -> Number { self } }\n\
+        struct Box1<T: Scored> { v: T }\nglobal a: Box1<Number>;\nglobal b: Box1<Bool>;\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0541"]);
+}
+
+#[test]
+fn a_generic_struct_method_cannot_be_a_subroutine() {
+    let src = "struct W<T> { v: T }\nimpl<T> W<T> { #[subroutine] fn f(self) -> Number { 0 } }\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0544"]);
+}
+
+#[test]
+fn a_type_parameter_may_come_from_the_type_the_result_is_expected_to_have() {
+    assert!(codes(&rule("out = zero();")).is_empty());
+    assert_eq!(codes(&rule("let z = zero();")), ["E0540"]);
 }

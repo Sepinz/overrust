@@ -106,6 +106,9 @@ pub struct FnInfo {
     /// The built-in type (or plain enum) whose `impl` declares it: what
     /// `Self` names there.
     pub self_ty: Option<Type>,
+    /// The `impl` item it belongs to (a method, a provided method too):
+    /// its type parameters and their bounds.
+    pub impl_at: Option<usize>,
     pub sub: Option<SubIdx>,
     /// Storage context of a subroutine's locals.
     pub ctx: Context,
@@ -265,6 +268,19 @@ pub struct Lowerer<'a> {
     /// The receiver of the method call being lowered, when it was lowered
     /// already to find its type: (the expression, its lowering).
     pub(crate) pre_recv: Option<(overrust_syntax::ast::ExprId, ExprId, Type)>,
+    /// Instances of generic structs made so far, by template and type
+    /// arguments.
+    pub(crate) inst_cache: FxHashMap<(u16, Vec<Type>), u16>,
+    /// Instances made before every `impl` was collected: their bounds are
+    /// checked once it was.
+    pub(crate) inst_pending: Vec<(u16, Vec<Type>, Span)>,
+    pub(crate) impls_ready: bool,
+    /// Type arguments written on a struct in a path (`Pool::<Number>::new`).
+    pub(crate) pending_struct_targs: Option<Vec<Type>>,
+    /// The type the call being lowered is expected to give.
+    pub(crate) call_expected: Option<Type>,
+    /// The instance of a generic struct the callee is a method of.
+    pub(crate) inferred_self: Option<u16>,
     /// Type arguments written at the call being lowered (`f::<Number>`).
     pub(crate) pending_targs: Option<Vec<Type>>,
     /// What a call's arguments gave its callee's type parameters.
@@ -651,6 +667,12 @@ fn lower_impl(
         trait_impls: Default::default(),
         plain_methods: FxHashMap::default(),
         pre_recv: None,
+        inst_cache: FxHashMap::default(),
+        inst_pending: Vec::new(),
+        impls_ready: false,
+        pending_struct_targs: None,
+        call_expected: None,
+        inferred_self: None,
         pending_targs: None,
         inferred_env: None,
         fn_exit_agg: None,
@@ -875,6 +897,9 @@ impl<'a> Lowerer<'a> {
                 }
                 if let Some(ItemRef::Struct(si)) = self.item(id).copied() {
                     self.note_item(id.span, ItemRef::Struct(si));
+                    if !self.structs[si as usize].generics.is_empty() {
+                        return self.needs_type_args(id, si);
+                    }
                     return Type::of(Base::Struct(si));
                 }
                 if n == "Self"
@@ -2023,6 +2048,7 @@ impl<'a> Lowerer<'a> {
                         inner: None,
                         of_struct: None,
                         self_ty: None,
+                        impl_at: None,
                         sub,
                         ctx: Context::Global,
                         mixed: false,
@@ -2037,6 +2063,7 @@ impl<'a> Lowerer<'a> {
         self.layout_structs();
         self.collect_impls();
         self.check_declared_bounds();
+        self.finish_collecting_instances();
         self.collect_struct_vars(&struct_vars, &mut used_g, &mut used_p, next_g, next_p);
         // Resolve deferred global/player types now that enums are known.
         for g in 0..self.globals.len() {

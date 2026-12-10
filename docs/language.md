@@ -573,6 +573,56 @@ and the names of the compiler's array and option methods (`push`,
 The receiver's type decides: where it is not known from the expression
 (`Any`) the call is E0444.
 
+## Generic structs
+
+A struct can take type parameters; each use names the types, and the
+compiler makes a struct of its own for each:
+
+```rust
+struct Pool<T> { items: [T], cap: Number }
+
+impl<T> Pool<T> {
+    fn new(cap: Number) -> Self { Pool { items: [], cap } }
+    fn full(&self) -> Bool { self.items.len() >= self.cap }
+    fn add(&mut self, x: T) { if !self.full() { self.items.push(x); } }
+}
+
+global ps: Pool<Player> = Pool::<Player>::new(8);   // ps_items, ps_cap
+let q: Pool<Number> = Pool::new(3);                 // from the let's type
+ps.add(event_player());
+```
+
+* **Specialised per use.** `Pool<Player>` and `Pool<Number>` are two
+  structs, stored like any struct (one variable per field, `ps_items`,
+  `ps_cap`); a program that never names a generic struct is unchanged.
+  Methods are lowered for the instance they are called on, with `T` and
+  `Self` bound to it.
+* **Where types come from.** In a type, write them: `Pool<Number>`,
+  `Pair<A, B>`. In a call of an associated function they come from the
+  path (`Pool::<Number>::new(3)`), from an argument (`Wrapper::of(x)`
+  with `of(v: T)`), or from the type the result is expected to have (a
+  `let` with a type, a typed parameter or field). A struct literal takes
+  them from the type it is expected to have, from the `impl` it is
+  written in, or from its fields' values when the source says what they
+  are (a local, a global, a literal); `[]` and the result of a Workshop
+  call say nothing. When no source gives them it is E0540, with the
+  fix. A method's own receiver gives them to the method.
+  Inside the `impl`, `Self::f(..)` and `Self { .. }` are the same
+  instance.
+* **`impl<T> Pool<T>`** names the struct's parameters once each, in
+  order, and declares no others (E0539 otherwise: `impl Pool { .. }`
+  and `impl Pool<Number> { .. }`, an `impl` for one instance, are not
+  supported). A method may have type parameters of its own
+  (`fn map_with<U>(self, o: U) -> Pair<T, U>`). A trait is implemented
+  for the struct for every type argument (`impl<T: Scored> Scored for
+  Wrapper<T>`).
+* **Bounds** on a struct (`struct Box1<T: Scored>`) are checked where an
+  instance is named (E0541). The number of type arguments is E0539.
+* **Not supported.** `#[subroutine]` methods (E0544), closure types
+  naming a type parameter (E0544), and a struct value that is an array
+  of a generic struct with an array field (an array of structs cannot
+  hold arrays, E0335, as for any struct).
+
 ## Subroutines
 
 ```rust

@@ -104,3 +104,41 @@ See `crates/overrust-compiler/tests/generics.rs` (errors, equality with
 the hand-written concrete program, the formatter), `tests/cases/generics*`
 (golden outputs and diagnostics) and `tests/behaviour/generics.ovr` (run
 in the simulator in every optimisation mode).
+
+## Decisions taken without the user (conservative)
+
+* **Type arguments of a struct are never guessed.** A struct literal or
+  associated function takes them from the expected type, the enclosing
+  `impl`, an argument, or the source type of a field value (locals,
+  globals, literals, other struct values). Anything else is E0540 with
+  the fix, rather than a default.
+* **`impl Pool<Number> { .. }` (one instance) is refused** (E0539);
+  methods are per struct, for every type argument. A trait impl for a
+  generic struct is likewise for every argument.
+* **Bounds are checked at the call, not in the body.** The body is lowered
+  with the real types (a template), so a method of `T` outside its bounds
+  compiles when the type has it. Rust would refuse it; refusing needs a
+  separate pass over the generic body that nothing else here has.
+* **Methods of built-in types are found by the receiver's type** after
+  lowering the receiver once. Names the compiler gives arrays and options
+  (`push`, `sum`, `find`, `is_some`, ...) are not available to them
+  (E0544), so no receiver is lowered twice. `&mut self` needs a struct.
+* **`Any` passes a bound** (and binds nothing), as `Any` passes every
+  other check.
+* **Struct results of generic calls are found from the source** (the
+  arguments' types, as far as `peek_type` knows them) to decide whether a
+  call gives a struct; when they cannot be, the call is lowered as a
+  scalar and a struct there is E0333.
+* A user enum without payload takes an `impl` and trait impls (it falls
+  out of the built-in case); an enum with payloads already did.
+
+## Qualification
+
+* Existing outputs: every golden file, every pinned program
+  (`closure_params_pins.tsv`) and every differential seed is unchanged;
+  only new files were added under `tests/cases`.
+* New tests: `tests/generics.rs` (24), `tests/behaviour/generics.ovr`
+  (48 checks, every optimisation mode), `tests/cases/{generics,traits,
+  impl_builtin,generic_structs}` with their `.err` pairs, the LSP hover
+  test, and every other generated function in `tests/differential.rs`
+  is now generic over its parameters' type.

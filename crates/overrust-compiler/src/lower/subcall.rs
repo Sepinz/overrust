@@ -384,11 +384,11 @@ impl<'a> Lowerer<'a> {
         recv: Option<Val>,
         args: &[Arg],
         span: Span,
-        targs: Option<Vec<Type>>,
+        ct: super::generics::CallTypes,
     ) -> CallArgs {
         let f = self.fn_decl(fi);
         // Type arguments: what the call writes, then what its arguments give.
-        let mut infer = self.begin_infer(fi, targs, span);
+        let mut infer = self.begin_infer(fi, ct, span);
         let mut vals: Vec<Option<(Val, Span)>> = vec![None; f.params.len()];
         // The closures given to closure parameters, by parameter.
         let mut closures: Vec<Option<u32>> = vec![None; f.params.len()];
@@ -528,7 +528,7 @@ impl<'a> Lowerer<'a> {
                 .with_help(format!("declare its result type: `fn {n}(...) -> Type`"));
             return None;
         }
-        let (vals, _) = self.call_args(fi, recv, args, span, None);
+        let (vals, _) = self.call_args(fi, recv, args, span, Default::default());
         // Defaults are evaluated without the caller's locals.
         let mut writes: Vec<(u32, ExprId, Type)> = Vec::new();
         for (i, p) in f.params.iter().enumerate() {
