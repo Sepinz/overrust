@@ -35,6 +35,8 @@ error[E0303]: `score` is defined more than once
    |
 25 | impl Scored for Zone { fn score(self) -> Number { 1 } }
    |                           ^^^^^
+   |
+   = note: the type already has `score`: written in `impl Scored for Zone`
 
 error[E0543]: `Scored` is implemented for `Zone` more than once
   --> traits.err.ovr:25:6
