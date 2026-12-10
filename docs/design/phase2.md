@@ -348,7 +348,9 @@ spilled frames (the format is proposed before it is built).
    one language. Choosing one per player waits for the language probe in
    the sitting.
 
-   _Per player (2026-12-10, pending an in-game check):_
+   _Per player (2026-12-10; read 2026-12-11 in one client, in English and
+   then French: every text chose the client's language; two clients at
+   once and L3 remain unread, so it stays opt-in):_
    `--per-player-language` with one or more `--translation` tables writes
    each translated text as a choice made where it is shown, from the
    viewer's game strings, whose lengths row 2j measured in all 15
@@ -400,8 +402,10 @@ and checks of the language detection.
    text or a binding's length. E0971 is retired. The differences from
    OverPy are listed in `docs/overpy.md`. No OverRust surface: `format!`
    already writes values, and no Phase II item asks for one. The
-   simulator now writes values into a Custom String as the game did. Not
-   yet read in game: `verify/debug.ow` (pending). `translations.opy`
+   simulator now writes values into a Custom String as the game did.
+   `verify/debug.ow` read 2026-12-11: every row as predicted but D10, not
+   read (the paste took the host too early; fixed, read again in the
+   follow-up check). `translations.opy`
    is still refused, for C4's run-time `_()` (E0973) only.
 3. `#!postCompileHook`: hooks that only reformat are accepted with a
    warning, and others run only with `--allow-hooks`, as an external

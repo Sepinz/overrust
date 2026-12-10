@@ -15,16 +15,22 @@ it. `verify.ow` and `audit.ow` are
 byte for byte the same on every release branch, so one run answers for
 all of them.
 
-## Next sitting: finishing Phase II (about 15 minutes)
+## Follow-up check: finishing Phase II (about 5 minutes)
 
-Only these four rows; everything else in this guide is done or no longer needed. Take every file from phase2/main. Run them in this order, in one custom game lobby, following *Before you start* below:
+The sitting of 2026-12-11 read rows 2p, 2q, 2r and 2t (results in
+`translations-observed.txt`, `debug-observed.txt`, `widths/observed/` and
+`entities-observed.txt`). Three things are left, in one custom game lobby,
+following *Before you start* below; take every file from phase2/main:
 
-1. **2p** `translations.ow`, in English (about 1 minute). If a second client in another text language can join the lobby, both read it; otherwise read it again in another text language at the end.
-2. **2q** `debug.ow` (about 1 minute).
-3. **2t** `entities.ow`: only the N2 text (about 1 minute).
-4. **2r** `widths.ow`: 13 screenshots, one per page (about 3 minutes).
+1. **2s** `compressed.ow` (D4): start, wait about 6 seconds, take
+   screenshots that show rows K1 to K16 (about 2 minutes). See README.md.
+2. **2q again** `debug.ow`: only row **D10** (the paste now waits for the
+   host). Note what it shows (about 1 minute).
+3. **2p again** `translations.ow`: only row **L3**, the in-world text now
+   4 m in front of where you look (about 1 minute). If a second client in
+   another text language can join, both read L1 to L5 at the same time.
 
-Then fill in the lines 2p, 2q, 2r and 2t of the results sheet and send them back with the screenshots. `compressed.ow` (D4) comes later, as its own two-minute check.
+Then fill in lines 2s, 2q (D10) and 2p (L3) of the results sheet.
 
 ## Before you start
 
@@ -261,6 +267,9 @@ Copy this, fill it in and send it back (with the screenshots):
                         differs from the <prediction>: ________
 2r widths.ow            13 screenshots taken? ____   resolution ________   pages retaken: ____
 2t entities.ow          N2 name ________ damage at first ___ a second later ___
+2s compressed.ow        per row K1 to K16: PASS / FAIL, count, second value (screenshots)
+2q debug.ow again      D10 shows ________
+2p translations again  L3 shows ________   (two clients at once? languages ____ / ____)
 3  events.ow            passed ___ failed ___ (screenshot)
 4  strings-numbers.ow   empty line between the two W0914 lines? yes / no
 5  hud-std.ow           scores 3 - 1 at 5 s? ____
