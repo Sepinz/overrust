@@ -7,6 +7,23 @@ version may change the language.
 
 ## [Unreleased]
 
+### Prepared, not merged: const-tables under `--goal size` (branch `p2/ct-size-default`)
+
+Pending in-game load results; to be merged and released only if the
+criteria in `docs/qualification/phase2-B6-promotion.md` are met, with the
+user's approval. Until then `const-tables` stays experimental under every
+goal.
+
+* **const-tables on by default under `--goal size`** (not under balanced,
+  speed or a number: there it stays `--experimental const-tables`).
+  `--no-opt=const-tables` turns it off; `--no-opt` turns every pass off.
+  The W0502 fallback to size does not turn tables on. Output under every
+  other goal is byte-identical to before.
+* **Variable cap, every goal** (with or without the flag): a table is
+  kept only if the finished program, hoisting and nesting temporaries
+  counted, declares at most 112 of the 128 global variables; a program
+  already over 112 gets no table. The constant is `TABLE_GLOBALS_CAP`.
+
 ### Added
 
 * `Hero::Hudson`: the game's 55th hero (version 2.26.0.0 - 135905.1,
