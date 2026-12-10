@@ -310,3 +310,45 @@ fn helper(p: B) -> Number { let k = p.go(); k + 1 }
     let none = format!("{head}rule \"R\" {{ if let Some(x) = target {{ n = health(x); }} }}");
     assert!(!copies_src(&none));
 }
+
+#[test]
+fn a_self_path_in_a_called_method_is_every_method_of_its_name() {
+    let src = "
+global target: Option<Player> = None;
+global n: Number = 0;
+global m: Number = 0;
+struct B { b: Number }
+impl B {
+    fn clear() -> Number { target = None; 7 }
+    fn run(&self) -> Number { let k = Self::clear(); k + self.b }
+}
+rule \"R\" {
+    if let Some(x) = target { let s = B { b: 2 }; m = s.run(); n = health(x); }
+}";
+    assert!(copies_src(src));
+    // The associated function called by its type's name, from a rule.
+    let named = src.replace("let s = B { b: 2 }; m = s.run();", "m = B::clear();");
+    assert!(copies_src(&named));
+}
+
+#[test]
+fn an_assignment_through_a_name_that_is_a_struct_here_but_a_player_there_counts() {
+    // In `clr`, `p` is a player and `p.mark` a player variable. In the
+    // rule, `p` is a struct: the field's root must not be taken as `p`.
+    let src = "
+player mark: Option<Player> = None;
+player pn: Number = 0;
+struct S { a: Number }
+fn clr(p: Player) { p.mark = None; }
+rule \"P\" on each_player {
+    let p = S { a: 1 };
+    if let Some(x) = mark { clr(event_player()); pn = health(x); }
+}";
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    let out = c.output.unwrap_or_else(|| panic!("{:?}", c.diags.list));
+    assert!(
+        out.lines()
+            .any(|l| l.trim_end().ends_with("= Event Player.mark;")),
+        "{out}"
+    );
+}

@@ -16,7 +16,7 @@ global mw: Option<Player> = None;
 global n: Number = 0;
 global sub_n: Number = 0;
 
-const EXPECTED: Number = 26;
+const EXPECTED: Number = 27;
 
 player seen: Option<Player> = None;
 global seen_ok: Number = 0;
@@ -35,6 +35,14 @@ impl Probe {
     }
     fn pause(&self) {
         wait(0.4);
+    }
+    fn clear_assoc() -> Number {
+        target = None;
+        7
+    }
+    fn run(&self) -> Number {
+        let k = Self::clear_assoc();
+        k + self.a
     }
 }
 
@@ -259,6 +267,15 @@ rule "Direct" {
         let pr = Probe { a: 1 };
         let r = pr.clear();
         check(p == who && r == 1 && target.is_none(), "if let keeps the value over a method");
+    }
+    target = Some(who);
+
+    // `Self::f()` in a called method: the impl is the method's, not the
+    // rule's.
+    if let Some(p) = target {
+        let pr = Probe { a: 1 };
+        let r = pr.run();
+        check(p == who && r == 8 && target.is_none(), "if let keeps the value over Self::f in a called method");
     }
     target = Some(who);
 

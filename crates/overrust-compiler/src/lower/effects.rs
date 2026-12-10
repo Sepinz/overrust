@@ -193,7 +193,7 @@ impl Lowerer<'_> {
     fn stmts_write(&self, stmts: &[Stmt], sym: Sym, seen: &mut Vec<usize>) -> bool {
         stmts.iter().any(|s| match &s.kind {
             StmtKind::Assign { target, value, .. } => {
-                self.root_sym(*target) == Some(sym)
+                self.roots_include(*target, sym)
                     || self.expr_calls_writer(*target, sym, seen)
                     || self.expr_calls_writer(*value, sym, seen)
             }
@@ -201,7 +201,7 @@ impl Lowerer<'_> {
                 let mutates = matches!(
                     &self.ast.expr(*e).kind,
                     ExprKind::MethodCall { recv, method, .. }
-                        if self.root_sym(*recv) == Some(sym)
+                        if self.roots_include(*recv, sym)
                             && (matches!(self.name(method.sym), "push" | "remove" | "remove_at")
                                 || self.mut_self(*e))
                 );
@@ -314,16 +314,53 @@ impl Lowerer<'_> {
     fn user_callees(&self, e: AstExpr) -> Vec<usize> {
         match &self.ast.expr(e).kind {
             ExprKind::MethodCall { .. } => self.callees_of(e),
+            // `Self::m(..)` is the method of the impl the code belongs to,
+            // which is not the impl being lowered when the code is a called
+            // body (`cur_impl`): every method of that name. So is
+            // `Type::m(..)` where `Type` is not a plain struct name.
+            ExprKind::Call { callee, .. } => match &self.ast.expr(*callee).kind {
+                ExprKind::Path(segs) if segs.len() == 2 && !self.is_struct_name(&segs[0]) => {
+                    let m = segs[1].sym;
+                    self.structs
+                        .iter()
+                        .flat_map(|st| st.methods.iter())
+                        .filter(|(n, _)| *n == m)
+                        .map(|&(_, f)| f)
+                        .collect()
+                }
+                _ => self.callee_of(e).into_iter().collect(),
+            },
             _ => self.callee_of(e).into_iter().collect(),
+        }
+    }
+
+    /// Whether `id` names a struct item (not `Self`, an enum or anything
+    /// that depends on where the code is lowered).
+    fn is_struct_name(&self, id: &overrust_syntax::ast::Ident) -> bool {
+        self.name(id.sym) != "Self" && matches!(self.item(id), Some(ItemRef::Struct(_)))
+    }
+
+    /// Whether the variable `sym` may be what `e` assigns or mutates:
+    /// `a` for `a`, `a[i]`, `(a)`; for `p.v` both `v` (a player variable)
+    /// and whatever `p` is rooted in (a struct). Which of the two it is
+    /// depends on the type `p` has where the code is lowered, so both count.
+    fn roots_include(&self, e: AstExpr, sym: Sym) -> bool {
+        match &self.ast.expr(e).kind {
+            ExprKind::Name(i) => i.sym == sym,
+            ExprKind::Paren(x) => self.roots_include(*x, sym),
+            ExprKind::Index { base, .. } => self.roots_include(*base, sym),
+            ExprKind::Field { base, field } => field.sym == sym || self.roots_include(*base, sym),
+            _ => false,
         }
     }
 
     /// Whether method call `e` calls a `&mut self` method.
     fn mut_self(&self, e: AstExpr) -> bool {
-        self.callee_of(e)
-            .and_then(|fi| self.decl_of(fi))
-            .and_then(|f| f.params.first())
-            .is_some_and(|p| p.receiver == Some(overrust_syntax::ast::Receiver::RefMut))
+        self.user_callees(e)
+            .into_iter()
+            .filter_map(|fi| self.decl_of(fi))
+            .filter_map(|f| f.params.first())
+            .any(|p| p.receiver == Some(overrust_syntax::ast::Receiver::RefMut))
     }
 
     /// The variable an assignment target or receiver is rooted in:

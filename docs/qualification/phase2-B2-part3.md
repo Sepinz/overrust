@@ -66,12 +66,12 @@ copy stays.
 
 ## Tests
 
-* `tests/option_direct.rs`: 16 tests that compile small rules and look for
+* `tests/option_direct.rs`: 18 tests that compile small rules and look for
   the copy: where it must be gone (each form), and where it must stay (a
   write, a write through a call, a function, a subroutine, a wait, a
   loop, an `if` that holds a wait, a parameter, and the rest of a block
   for `let .. else`).
-* `tests/behaviour/option_direct.ovr`: 26 checks, run by
+* `tests/behaviour/option_direct.ovr`: 27 checks, run by
   `tests/simulate.rs` in every optimisation mode. The cases where the copy
   must stay: a write to the source, a function and a subroutine that clear
   it, a wait during which another rule clears it (`if let` and `let ..
@@ -143,8 +143,55 @@ it as it was. Probes and tests: `m1`, `msyntax`, `shadowstruct`,
 in a called function, `set_player_var` in method syntax).
 
 Output changed for existing programs by the write fix on `for` reads
-(`measure4.txt`, 142 programs, both goals, against `5bd6247`): none; the
+(`measure5.txt`, 142 programs, both goals, against `5bd6247`): none; the
 only programs that differ are the six that use an option test.
+
+## Review findings, round 3 (2026-12-10), fixed
+
+**P1**, a path call `Self::m()` inside a called method's body was resolved
+by `path_fn` against `cur_impl`, the impl of the code being lowered, not
+the impl the body belongs to; from a rule, or from another impl, the
+write in `Self::clear()` was missed (probe `selfpath.ovr`: `n` was 1, not
+2). `user_callees` now takes `Self::m(..)`, and `Type::m(..)` where `Type`
+is not a plain struct name, as every method named `m` of every struct.
+`B::clear()` with `B` a struct name is context-free and resolves as
+before. Tests: `a_self_path_in_a_called_method_is_every_method_of_its_name`
+and a behaviour check.
+
+The effects walk was then read for every other lookup that depends on the
+state of the lowerer where the walk starts rather than on the body walked.
+Checked, with the result:
+
+* `path_fn` / `cur_impl` (the finding), also reached by `callee_of` for
+  a path call: now the union, above. `cur_impl` is read nowhere else in
+  the walk.
+* `callee_of` for a method call (`peek_struct` of the receiver, which
+  looks the receiver up in the current scope): no longer used for method
+  calls; `user_callees` gives the union by name (round 2).
+* `root_sym` of an assignment target or receiver: for `p.v` it returns
+  the root of `p` when `p` is a struct *here*, else the field. In a called
+  body `p` may be a player (`p.mark = None`) while the rule has a struct
+  `p`: the write was missed. Replaced in `stmts_write` by `roots_include`,
+  which counts both the field name and the root of the base. Test:
+  `an_assignment_through_a_name_that_is_a_struct_here_but_a_player_there_counts`.
+  `root_sym` itself is still used where the loop lowers its own iterated
+  array, which is the current scope's.
+* `mut_self` (a `&mut self` receiver): used `callee_of`; now any of the
+  union is `&mut self`.
+* `is_closure_call` (`lookup` of the callee name in the current scope):
+  can only say yes more often than it should in a called body (a name the
+  rule binds as a closure); a closure parameter of the called function is
+  `calls_own_closure`, which reads that function's own parameter list.
+* `calls_own_closure`, `fns[fi].sub`, `decl_of`: of the function, not of
+  the scope.
+* `item` (global items): not scoped.
+* `Self` in struct literals or field types, `cur_fn`, `fn_exit`,
+  `inline_stack` and other lowerer state: not read in `effects.rs`; the
+  analysis does no type resolution beyond the two lookups above.
+* Local names in called bodies: only through `root_sym` and
+  `is_closure_call`, above.
+
+Output changed for existing programs: none (`measure5.txt`).
 
 ## Measured saving
 
@@ -164,9 +211,9 @@ as actions + 0.25 * values, in the three scenarios).
 | `behaviour/option_try.ovr` | both | 0 | 0 (temporaries renumbered) |
 | `behaviour/payload_enums.ovr` | both | 0 | 0 (two slots swapped) |
 | `cases/option_direct.ovr` (new) | both | -10 (192 to 182) | -0.62 in each scenario |
-| `behaviour/option_direct.ovr` (new) | both | -34 (of 1019) | -1.60, -3.00, -3.00 |
+| `behaviour/option_direct.ovr` (new) | both | -34 (of 1055) | -1.60, -3.00, -3.00 |
 
-Over the repository, with the review fixes (`measure4.txt`): 6 programs
+Over the repository, with the review fixes (`measure5.txt`): 6 programs
 differ, -101 elements in the default goal (-99 in speed), work per second
 -4.57, -7.38, -7.38 (-4.62, -7.42, -7.42 in speed); the first draft
 saved -57 and -2.35, -3.75, -3.75 on the four programs then tracked, which
@@ -211,4 +258,4 @@ are unaffected.
 |---|---|
 | `cargo fmt --all -- --check` | ok |
 | `cargo clippy --workspace --all-targets -- -D warnings` | ok |
-| `cargo test --release --workspace --locked` | 113 suites, 1286 tests passed, 0 failed, 5 ignored (`-j 2`; log: `C:/OverRust-durable/evidence/b2-nocopy-tests-2026-12-09.log`) |
+| `cargo test --release --workspace --locked` | 113 suites, 1288 tests passed, 0 failed, 5 ignored (`-j 2`; log: `C:/OverRust-durable/evidence/b2-nocopy-tests-2026-12-09.log`) |
