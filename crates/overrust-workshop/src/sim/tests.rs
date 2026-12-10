@@ -970,6 +970,33 @@ fn late_sampling_misses_a_rise_shorter_than_its_period() {
 }
 
 #[test]
+fn count_of_a_value_that_is_not_an_array_is_0() {
+    // nesting/t9 (2026-12-10): `Count Of(Host Player)` showed 0, not the 1
+    // of an array of one; render.ow V7: `Count Of` of 7 and of Null showed
+    // 0. `First Of` of a value is still the value: t7 (a number, 5) and t8
+    // (a boolean, True) agreed with that.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Wait(2, Ignore Condition);
+            Global.a = Array(Count Of(Host Player), Count Of(7), Count Of(Null));
+            Global.b = Array(5, 5, 5, 5, 5);
+            Global.c = Array(First Of(Count Of(Global.b)), First Of(Count Of(Global.b) > 1));
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "{0, 0, 0}");
+    assert_eq!(global(&o, "c"), "{5, True}");
+    assert!(!relies_on(&o, "array.count-non-array"), "{:?}", relied(&o));
+    // Other kinds are not measured: taken the same way, and reported.
+    let o = run(&prog(
+        r#"rule("r") { event { Ongoing - Global; } actions {
+            Global.a = Count Of(True);
+        } }"#,
+    ));
+    assert_eq!(global(&o, "a"), "0");
+    assert!(relies_on(&o, "array.count-non-array"), "{:?}", relied(&o));
+}
+
+#[test]
 fn indexing_a_value_that_is_not_an_array_is_reported() {
     // 0 is the empty array; any other value an array of itself (the launch
     // article's one-element rule). Neither is checked in game for indexing.
