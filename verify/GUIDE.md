@@ -15,6 +15,17 @@ it. `verify.ow` and `audit.ow` are
 byte for byte the same on every release branch, so one run answers for
 all of them.
 
+## Next sitting: finishing Phase II (about 15 minutes)
+
+Only these four rows; everything else in this guide is done or no longer needed. Take every file from phase2/main. Run them in this order, in one custom game lobby, following *Before you start* below:
+
+1. **2p** `translations.ow`, in English (about 1 minute). If a second client in another text language can join the lobby, both read it; otherwise read it again in another text language at the end.
+2. **2q** `debug.ow` (about 1 minute).
+3. **2t** `entities.ow`: only the N2 text (about 1 minute).
+4. **2r** `widths.ow`: 13 screenshots, one per page (about 3 minutes).
+
+Then fill in the lines 2p, 2q, 2r and 2t of the results sheet and send them back with the screenshots. `compressed.ow` (D4) comes later, as its own two-minute check.
+
 ## Before you start
 
 * A custom game with no other players. The modes add their own bots.
@@ -61,6 +72,7 @@ stage 99 (or the `/ 1` mark) means the mode has finished.
 | 2p | `translations.ow` | start, wait about 2 s (no need to move); ideally with a second client in another text language in the same lobby, both reading; otherwise once in English and once in another language (during row 2h's language switches, as for 2j) | per client: its text language and rows L1 to L7 | Phase II (C4), not blocking | whether `--per-player-language` shows each player their own table: L1 to L3 (HUD, HUD with Local Player, in-world text) should name the viewer's language (ko-KR: `en-US`). L4 (a message) and L5 (a text stored on the server) are information: which language a text evaluated outside a HUD gets. See README.md |
 | 2q | `debug.ow` (OverPy `debug.opy` compiled by OverRust) | start, wait about 2 s (no need to move) | screenshots that show rows D1 to D11 on the right and the three `debug` texts on the left | Phase II (D2), not blocking | whether OverRust's `arrayToString`, `buttonToString` and `debug`, built from row 2k's readings, show in game what the simulator predicts: each row's title has the prediction between `<` and `>`, and the game's value follows `game`. D9 also shows whether a Custom String longer than 128 characters is shown whole. See README.md |
 | 2r | `widths.ow` | in **English**, full screen at native resolution, default HUD scale. Start, wait until you have spawned (the camera rises and looks at the sky; the rows are magenta, in two columns); take a screenshot of the whole screen, press **Interact** for the next page; 13 pages, about 3 minutes. If a cloud or the sun is behind a column, take that page again | the 13 screenshots (any order: the first row of each column has as many bars as the page number) | Phase II (D4), not blocking | the width of 368 characters in the HUD's text font, and of 36 in the subheader and header fonts, which OverPy's `strVisualLength`, `spacesForLength`, `spacesForString` and `createCasedProgressBarIwt` compute from (refused, E0977, until read). `widths/analyse.py` reads them off the screenshots. See README.md |
+| 2t | `entities.ow` | start, wait about 30 s (no need to move); an Ana bot joins, takes damage and leaves. Watch the N2 text on the left | what N2 shows when it appears (whose name, what damage), and again about a second later; the screenshot | Phase II (S6), not blocking | N2 was missed on 2026-12-09. A text made by the bot's damage event: does it re-evaluate in the bot's context (the bot's name), and does it keep the event's damage, or read 0 on later ticks as the simulator assumes? It settles the context part of `entity.reevaluation` (assumed). N1 and N3 to N6 are already recorded; nothing else is needed from this paste |
 | 3 | `events.ow` | start, walk out of the spawn room, **press Interact**, stand still about 30 s | the screenshot | v0.2 | it now runs in Team Deathmatch. Twelve rows passed last time; the other four changed: **T3** expects what was healed, **T5** expects the bot itself as Attacker of `Kill(bot, null)`, **T9** expects Press Button **not** to start an Is Button Held rule, and **T14** checks the score actions in a mode that keeps scores. New row **T18**: Last Created Entity after Create Dummy Bot is the bot (`world.bot-entity`). A FAIL means the simulator changes again |
 | 4 | `strings-numbers.ow` | start, wait 2 s | between the line ending "and the next one?" and the line starting "next line:", **is there an empty line?** | v0.6, not blocking | W0914 drops a HUD whose texts are all Null, as OverPy does, assuming it shows nothing. No gap: the assumption holds. A gap: W0914 must keep such HUDs. (A15 to A17 and P1 on the same screen were answered on 2026-12-01.) |
 | 5 | `hud-std.ow` | start, wait until you have spawned, **press Interact**, then watch about 15 s | **G2 scores**: at 5 s after you pressed, the scores at the top change from `0 - 0` to `3 - 1` | v0.7 | it now runs in Team Deathmatch: Skirmish ignored the score actions, so G2's scores could not change. G1, the countdown, the clock and the players line passed on 2026-12-01 |
@@ -244,7 +256,11 @@ Copy this, fill it in and send it back (with the screenshots):
                         Küre is Sphere / Orb
 2n nulls.ow             screenshots of U1 to U14
 2o const-tables.ow      passed ___ failed ___   T7 detail: ________ (screenshot)
-2p translations.ow      per client (language ________): L1 ____ L2 ____ L3 ____ L4 ____ L5 ____ L6 ____
+2p translations.ow      per client (language ________): L1 ____ L2 ____ L3 ____ L4 ____ L5 ____ L6 ____ L7 ____
+2q debug.ow             screenshots of D1 to D11 and the three debug texts; any row whose game value
+                        differs from the <prediction>: ________
+2r widths.ow            13 screenshots taken? ____   resolution ________   pages retaken: ____
+2t entities.ow          N2 name ________ damage at first ___ a second later ___
 3  events.ow            passed ___ failed ___ (screenshot)
 4  strings-numbers.ow   empty line between the two W0914 lines? yes / no
 5  hud-std.ow           scores 3 - 1 at 5 s? ____
