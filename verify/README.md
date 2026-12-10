@@ -19,6 +19,7 @@ know anything about the Workshop.
 | `const-tables.ow` | Constant table checks T1 to T7, from `const-tables.ovr` (Phase II, B6), compiled with `--experimental const-tables`: a constant array set once in a global by the initialisation rule and read from it in a global's initialiser, a global rule's first pass, the host's `joined` rule, an Each Player rule's condition, actions, a lambda and a table of strings. Start it and read the seven rows after about 3 seconds; see [Constant table checks](#constant-table-checks-const-tablesow). `const-tables-observed.txt` holds what the game showed (2026-12-09, run again 2026-12-10). |
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
 | `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
+| `widths.ow`, `widths/` | Font width readings, from `widths.ovr` written by `widths/gen.py` (Phase II D4): 368 characters drawn in magenta over 13 pages, for OverPy's width functions (E0977 until read). Nothing passes or fails; `widths/analyse.py` reads the screenshots. See [Font width readings](#font-width-readings-widthsow). Pending: never run in game. |
 | `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
 | `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 38 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed (2026-12-10: the fix passes, every probe with a nest is refused). |
 | `translations.ow`, `translations/` | Per-player translation rows L1 to L7, from `translations.ovr` compiled with `--per-player-language` and the 12 tables in `translations/` (Phase II C4): each `tr!` is chosen from the viewer's game strings. Pending: never run in game. Read it in each client, ideally two clients in different text languages in one lobby; see [Per-player translation readings](#per-player-translation-readings-translationsow). |
@@ -682,6 +683,51 @@ String` (a player's own bindings) or player names (V17 to V22). Not read here: t
 limit of a Custom String (check A15 passed at 128 characters) and the
 layout `debug()` gives its text, which only looks different. `tests/render_paste.rs` checks that the paste is the
 compiled source.
+
+## Font width readings (`widths.ow`)
+
+**Pending: not yet run in game.** OverPy's `strVisualLength`,
+`spacesForLength`, `spacesForString` and `createCasedProgressBarIwt` are
+worked out when compiling, from the width of each character in the game's
+font. OverRust has no such table, so it refuses them (E0977). This paste
+draws each character in a row `| ` + the character repeated + ` |`, so
+its width can be measured on a screenshot. Nothing passes or fails.
+
+`widths.ovr` and `widths/layout.json` are written by `widths/gen.py`;
+regenerate both with `python verify/widths/gen.py`, then
+`overrust compile verify/widths.ovr -o verify/widths.ow`.
+
+**What to do.** Play in English, at the screen's native resolution and in
+full screen, with the HUD scale at its default. Start the paste and wait
+until you have spawned. The camera rises high above the map and looks
+straight up, and the game's own HUD is hidden. The rows are magenta, in
+two columns. The top line names the page (`page 1 of 13`). Take a
+screenshot (`Print Screen`) of the whole screen, press **Interact** for
+the next page, and repeat until all 13 pages are taken. Order doesn't
+matter: the first row of each column has as many bars as the page number.
+If clouds or the sun sit behind a column, move the mouse a little (the
+camera doesn't move) or wait for the page to redraw, and take that page
+again.
+
+**Reading them.** `python verify/widths/analyse.py SHOTS... --out
+verify/widths/observed` writes `widths.tsv` (each character's width in
+1/512 of the font's em space, U+2003, the unit OverPy's width functions
+use) and `report.json` (every page, anything that did not read, and how
+the subheader and header fonts scale against the text font). A column
+whose rows can't all be told apart is reported and left out, never
+guessed. `python verify/widths/selftest.py` checks the analyser on
+synthetic pages drawn with a known font.
+
+| Pages | Font | Characters |
+|---|---|---|
+| 1 to 11 | HUD text | ASCII; Latin-1 and Latin Extended-A; the Unicode spaces U+2000 to U+200F, U+202F, U+205F, U+3000; the blank fillers U+3164, U+0E00, U+2800, U+115F, U+1160, U+FFA0; and samples of CJK, kana, Hangul, full-width Latin, Greek, Cyrillic, Hebrew, Arabic, Thai, arrows, shapes and punctuation |
+| 12 | HUD subheader | 36 of them again, of every kind |
+| 13 | HUD header | the same 36 |
+
+Not measured: in-world text, other text languages' clients (a CJK client
+may draw with another font), and pairs of different characters (kerning).
+`tests/widths_paste.rs` checks that the paste is the compiled source and
+that its rows match the layout.
 
 ## OverPy debugging helper checks (`debug.ow`)
 
