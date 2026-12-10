@@ -346,7 +346,11 @@ mod tests {
     fn coercions() {
         assert_eq!(Value::Null.to_num(), 0.0);
         assert!(Value::Null.loose_eq(&Value::ZERO));
-        assert!(Value::array(vec![]).loose_eq(&Value::ZERO));
+        // An empty array equals no number nor Null (render.ow V8); a
+        // non-empty one compares by its first element.
+        assert!(!Value::array(vec![]).loose_eq(&Value::ZERO));
+        assert!(!Value::Null.loose_eq(&Value::array(vec![])));
+        assert!(Value::array(vec![Value::ZERO]).loose_eq(&Value::ZERO));
         assert!(Value::Bool(true).loose_eq(&Value::Num(1.0)));
         assert!(!Value::Bool(true).same(&Value::Num(1.0)));
         assert!(Value::Num(0.1 + 0.2).same(&Value::Num(0.3)));
