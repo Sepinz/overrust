@@ -716,6 +716,14 @@ impl<'a> Lowerer<'a> {
                 "a struct is stored as its fields; the Workshop has no value holding them all",
             )
             .with_help("use one of its fields, or pass it to a function or variable of its type");
+            if self.instance_args(t).is_some() {
+                let s = self.ty_str(t);
+                if let Some(d) = self.diags.list.last_mut() {
+                    d.help.push(format!(
+                        "if this is the result of a generic function or method, annotate the `let` with its type: `let x: {s} = ..`"
+                    ));
+                }
+            }
         }
         (self.b.null(), Type::ERROR)
     }

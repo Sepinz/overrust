@@ -149,6 +149,18 @@ impl<'a> Lowerer<'a> {
         span: Span,
         stmt: bool,
     ) -> Option<(ExprId, Type)> {
+        if self.ast.turbofish.contains_key(&callee) {
+            let n = match &self.ast.expr(callee).kind {
+                ExprKind::Name(id) => self.name(id.sym).to_string(),
+                _ => "this function".to_string(),
+            };
+            self.err(
+                "E0538",
+                format!("`{n}` takes no type arguments"),
+                self.span_of(callee),
+            )
+            .with_note("only a function declared with type parameters (`fn f<T>(..)`) takes them");
+        }
         let ExprKind::Name(name) = self.ast.expr(callee).kind else {
             // `kit::f()` with no package `kit`: the paths that name a
             // package were resolved before lowering.
@@ -1400,7 +1412,7 @@ impl<'a> Lowerer<'a> {
         // can find them.
         // A generic function is lowered with its type parameters bound; it
         // does not see the caller's.
-        let saved_tenv = env.map(|e| std::mem::replace(&mut self.tenv, e));
+        let saved_tenv = std::mem::replace(&mut self.tenv, env.unwrap_or_default());
         let caller_scopes = self.take_scopes();
         self.closure_scopes.push(caller_scopes);
         // The budget is per call that takes a closure and is not inside
@@ -1618,9 +1630,7 @@ impl<'a> Lowerer<'a> {
             self.closure_active -= 1;
         }
         self.cur_impl = saved_impl;
-        if let Some(t) = saved_tenv {
-            self.tenv = t;
-        }
+        self.tenv = saved_tenv;
         Some(result)
     }
 

@@ -255,3 +255,121 @@ fn a_type_parameter_may_come_from_the_type_the_result_is_expected_to_have() {
     assert!(codes(&rule("out = zero();")).is_empty());
     assert_eq!(codes(&rule("let z = zero();")), ["E0540"]);
 }
+
+// ---- the adversarial review
+
+fn diags_text(src: &str) -> String {
+    let (c, sm) = compile_str("t.ovr", src, Options::default());
+    c.diags
+        .list
+        .iter()
+        .map(|d| {
+            overrust_syntax::diag::render(d, &sm, overrust_syntax::diag::RenderOptions::default())
+        })
+        .collect()
+}
+
+#[test]
+fn an_any_argument_cannot_pick_an_impl_for_a_bound() {
+    let src = "global out: Number = 0;\nglobal raw: Any = 7;\nglobal arr: [Any] = [7];\n\
+        trait Measured { fn magnitude(self) -> Number; }\n\
+        impl Measured for Number { fn magnitude(self) -> Number { self * 10 } }\n\
+        fn size<T: Measured>(x: T) -> Number { x.magnitude() }\n\
+        rule \"R\" { out = size(raw); out = size(arr[0]); }";
+    assert_eq!(codes(src), ["E0540", "E0540"]);
+    // Without a bound an Any receiver is as before: the catalog's function.
+    let src = "global out: Number = 0;\nglobal raw: Any = 7;\n\
+        impl Number { fn magnitude(self) -> Number { self * 10 } }\n\
+        rule \"R\" { out = raw.magnitude(); }";
+    assert!(codes(src).is_empty());
+}
+
+#[test]
+fn a_method_two_traits_or_an_impl_provide_twice_is_e0303_in_any_order() {
+    let tr = "trait A { fn f(self) -> Number { 1 } }\ntrait B { fn f(self) -> Number { 2 } }\n";
+    for impls in [
+        "impl A for Number {}\nimpl B for Number {}\n",
+        "impl B for Number {}\nimpl A for Number {}\n",
+    ] {
+        let src = format!("{tr}{impls}rule \"R\" {{ wait(1); }}");
+        assert_eq!(codes(&src), ["E0303"], "{impls}");
+        assert!(diags_text(&src).contains("provided by `impl"), "{impls}");
+    }
+    // Inherent against provided, both ways.
+    let a = "trait A { fn f(self) -> Number { 1 } }\n";
+    for impls in [
+        "impl Number { fn f(self) -> Number { 2 } }\nimpl A for Number {}\n",
+        "impl A for Number {}\nimpl Number { fn f(self) -> Number { 2 } }\n",
+    ] {
+        let src = format!("{a}{impls}rule \"R\" {{ wait(1); }}");
+        assert_eq!(codes(&src), ["E0303"], "{impls}");
+    }
+    // Written against provided: one error, not also a missing method.
+    let src = "trait A { fn f(self) -> Number { 1 } }\ntrait B { fn f(self) -> Number; }\n\
+        impl A for Number {}\nimpl B for Number { fn f(self) -> Number { 2 } }\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0303"]);
+    let src = "trait A { fn f(self) -> Number { 1 } }\ntrait B { fn f(self) -> Number; }\n\
+        impl B for Number { fn f(self) -> Number { 2 } }\nimpl A for Number {}\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0303"]);
+}
+
+#[test]
+fn an_instantiation_that_never_ends_is_e0334_and_terminates() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let src =
+            "struct L<T> { a: Number, b: L<L<T>> }\nglobal g: L<Number>;\nrule \"R\" { wait(1); }";
+        let _ = tx.send(codes(src));
+    });
+    let got = rx
+        .recv_timeout(std::time::Duration::from_secs(60))
+        .expect("the compile ended");
+    assert_eq!(got, ["E0334"]);
+}
+
+#[test]
+fn a_struct_literal_in_a_generic_impl_takes_its_types_from_its_fields() {
+    let src = "struct Pair<A, B> { a: A, b: B }\n\
+        impl<A, B> Pair<A, B> { fn swap(self) -> Pair<B, A> { let s = Pair { a: self.b, b: self.a }; s } }\n\
+        global p: Pair<Number, Vector>;\nglobal q: Pair<Vector, Number>;\nrule \"R\" { q = p.swap(); }";
+    assert!(codes(src).is_empty(), "{:?}", codes(src));
+}
+
+#[test]
+fn a_computed_argument_gives_a_generic_function_its_type() {
+    let src = "global out: Number = 0;\nglobal n: Number = 3;\nstruct Pair<T> { a: T, b: T }\n\
+        fn wrap<T>(x: T) -> Pair<T> { Pair { a: x, b: x } }\nrule \"R\" { let p = wrap(n + 1); out = p.a; }";
+    assert!(codes(src).is_empty(), "{:?}", codes(src));
+    // When it cannot be told, the error says to annotate the let.
+    let src = "global out: Number = 0;\nstruct Pair<T> { a: T, b: T }\n\
+        fn wrap<T>(x: T) -> Pair<T> { Pair { a: x, b: x } }\nrule \"R\" { let p = wrap(position_of(event_player())); out = p.a.x; }";
+    let text = diags_text(src);
+    assert!(
+        text.contains("E0333") && text.contains("annotate the `let`"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_method_type_parameter_may_not_hide_the_impls() {
+    let src = "struct Pool<T> { a: T }\nimpl<T> Pool<T> { fn f<T>(self, x: T) -> T { x } }\n\
+        global p: Pool<Number>;\nglobal o: Vector = vector(0, 0, 0);\nrule \"R\" { o = p.f(vector(1, 2, 3)); }";
+    assert_eq!(codes(src), ["E0544"]);
+}
+
+#[test]
+fn type_arguments_are_not_dropped_or_mislabelled() {
+    assert_eq!(
+        codes("global o: Number = 0;\nrule \"R\" { o = abs::<Number>(o); }"),
+        ["E0538"]
+    );
+    assert_eq!(
+        codes("global o: Number<Number> = 1;\nrule \"R\" { wait(1); }"),
+        ["E0539"]
+    );
+    let src = "trait Scored { fn s(self) -> Number; }\nfn f(x: Scored) -> Number { 1 }\nglobal o: Number = 0;\nrule \"R\" { o = f(1); }";
+    assert!(diags_text(src).contains("fn f<T: Scored>(x: T)"));
+    let src =
+        "fn f<T>(x: T) -> T { x }\nglobal o: Number = 0;\nrule \"R\" { o = o.f::<Number>(); }";
+    assert_eq!(codes(src), ["E0547"]);
+}

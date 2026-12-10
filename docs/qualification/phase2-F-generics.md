@@ -7,10 +7,12 @@ _2026-12-10, branch `p2/generics`, on phase2/main `d2dd90d`. Package F of
 
 Generic functions, generic structs, traits with compile-time methods and
 bounds, and `impl` on built-in types. Static dispatch only. Not in this
-package: associated types, const generics, generic closure types,
-run-time dispatch (`dyn`), `where` clauses, specialised impls
-(`impl Pool<Number>`), `impl Trait` in argument position, and generic
-`#[subroutine]`s. Each is refused with its own error, below.
+package: associated types, const generics, generic enums, `where`
+clauses and trait type parameters (none of these is parsed, so each is a
+syntax error), and run-time dispatch (`dyn`), generic closure types,
+specialised impls (`impl Pool<Number>`), `impl Trait` in argument
+position and generic `#[subroutine]`s (each refused with its own error,
+below).
 
 ## Syntax
 
@@ -82,7 +84,7 @@ unchanged).
 | E0541 | a trait bound that the type does not satisfy |
 | E0542 | unknown trait |
 | E0543 | an `impl` of a trait that misses a required method, adds one the trait does not have, or repeats one |
-| E0544 | a generic form that is not supported: `#[subroutine]`, a closure type naming a type parameter, a specialised `impl`, and similar |
+| E0544 | a generic form that is not supported: `#[subroutine]`, a closure type naming a type parameter, a method type parameter that hides the `impl`'s, and similar (a specialised `impl Pool<Number>` is E0539) |
 | E0545 | `dyn Trait` |
 | E0546 | `impl Trait` as a type |
 | E0547 | type arguments written twice in one path |
@@ -96,7 +98,7 @@ unchanged).
 * Generic `#[subroutine]` (E0544): a subroutine is one copy of the code;
   a generic function is one copy per type.
 * A generic closure type (`fn f<T>(g: fn(T) -> Bool)`, E0544).
-* Associated types, const generics, `where` clauses: not parsed.
+* Associated types, const generics, generic enums, `where` clauses: not parsed.
 
 ## Tests
 
@@ -123,8 +125,10 @@ in the simulator in every optimisation mode).
   lowering the receiver once. Names the compiler gives arrays and options
   (`push`, `sum`, `find`, `is_some`, ...) are not available to them
   (E0544), so no receiver is lowered twice. `&mut self` needs a struct.
-* **`Any` passes a bound** (and binds nothing), as `Any` passes every
-  other check.
+* **`Any` cannot pick an impl.** A type parameter with a bound that is
+  `Any` (an `Any` argument) is E0540: a value with no type has no impl of
+  a trait. Inside a generic body a method a bound names never falls back
+  to the catalog. An `Any` receiver of a plain `x.method()` is unchanged.
 * **Struct results of generic calls are found from the source** (the
   arguments' types, as far as `peek_type` knows them) to decide whether a
   call gives a struct; when they cannot be, the call is lowered as a
@@ -142,3 +146,18 @@ in the simulator in every optimisation mode).
   impl_builtin,generic_structs}` with their `.err` pairs, the LSP hover
   test, and every other generated function in `tests/differential.rs`
   is now generic over its parameters' type.
+
+## Limitations
+
+* **A user method on a built-in type is looked up by the receiver's
+  type.** Where that type is `Any` (a global declared `Any`, an `[Any]`
+  element) the call is the catalog's function of that name if there is
+  one, as for any `Any` receiver: `raw.magnitude()` with `impl Number {
+  fn magnitude(..) }` is `Magnitude Of(raw)`. Advisory only, no warning.
+  Inside a generic body with a bound it is refused instead (E0540).
+* **Instances nest at most 32 deep** (`struct L<T> { b: L<L<T>> }` is
+  E0334).
+* A struct result is recognised from the source when a generic call is
+  the receiver of a `let` (see above); a struct literal used directly as
+  a method receiver whose type parameters come from its fields is not.
+  Bind it with a `let` first.

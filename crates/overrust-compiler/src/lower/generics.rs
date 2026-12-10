@@ -13,9 +13,12 @@
 
 use super::*;
 use overrust_syntax::ast::{
-    ExprId as AstExpr, ExprKind, FnDecl, GenericParam, Ident, Item, ItemKind, Receiver,
-    Type as AstType, TypeKind,
+    BinOp, ExprId as AstExpr, ExprKind, FnDecl, GenericParam, Ident, Item, ItemKind, Receiver,
+    Type as AstType, TypeKind, UnOp,
 };
+
+/// Most instances of generic structs laid out inside one another.
+pub(crate) const MAX_INSTANCE_DEPTH: u32 = 32;
 
 /// Type arguments being inferred for one call.
 pub(crate) struct Infer {
@@ -267,6 +270,11 @@ impl Lowerer<'_> {
                 inf.bound[k] = Some(Type::ANY);
                 continue;
             }
+            // A name declared twice was reported (E0544).
+            if inf.names[..k].contains(&inf.names[k]) {
+                inf.bound[k] = Some(Type::ERROR);
+                continue;
+            }
             let (n, p) = (
                 self.name(f.name.sym).to_string(),
                 self.name(inf.names[k]).to_string(),
@@ -339,6 +347,9 @@ impl Lowerer<'_> {
                 let Some(ti) = self.trait_named(b) else {
                     continue;
                 };
+                if self.any_for_bound(t, ti, span) {
+                    continue;
+                }
                 if self.implements(ti, t) {
                     continue;
                 }
@@ -393,12 +404,14 @@ impl Lowerer<'_> {
     pub(crate) fn resolve_generic(&mut self, t: &AstType, name: Ident, args: &[AstType]) -> Type {
         let n = self.name(name.sym).to_string();
         let Some(ItemRef::Struct(si)) = self.item(&name).copied() else {
-            let e = if self.item(&name).is_some() {
+            if self.item(&name).is_some() || builtin_type(&n).is_some() {
                 self.err("E0539", format!("`{n}` is not a generic struct"), t.span)
+                    .with_help(
+                        "only a struct declared `struct Name<T> { .. }` takes type arguments",
+                    );
             } else {
-                self.err("E0301", format!("unknown type `{n}`"), name.span)
-            };
-            let _ = e;
+                self.err("E0301", format!("unknown type `{n}`"), name.span);
+            }
             return Type::ERROR;
         };
         self.note_item(name.span, ItemRef::Struct(si));
@@ -450,6 +463,22 @@ impl Lowerer<'_> {
         if let Some(&k) = self.inst_cache.get(&(si, targs.clone())) {
             return k;
         }
+        if self.inst_depth >= MAX_INSTANCE_DEPTH {
+            let n = self.name(self.structs[si as usize].name).to_string();
+            if self.inst_depth == MAX_INSTANCE_DEPTH {
+                self.err(
+                    "E0334",
+                    format!("`{n}` makes instances of itself without end"),
+                    span,
+                )
+                .with_note(format!(
+                    "laying out `{n}` needs `{n}` with other type arguments, and so on past {MAX_INSTANCE_DEPTH} levels"
+                ))
+                .with_help("a field's type may not name the struct with larger type arguments");
+                self.inst_depth += 1;
+            }
+            return si;
+        }
         let tpl = &self.structs[si as usize];
         let names = tpl.generics.clone();
         let (item, sp, packed, tname) = (tpl.item, tpl.span, tpl.packed, tpl.name);
@@ -480,7 +509,9 @@ impl Lowerer<'_> {
         } else {
             self.inst_pending.push((si, targs, span));
         }
+        self.inst_depth += 1;
         self.layout(k as usize);
+        self.inst_depth -= 1;
         k
     }
 
@@ -498,6 +529,9 @@ impl Lowerer<'_> {
                 let Some(ti) = self.trait_named(b) else {
                     continue;
                 };
+                if self.any_for_bound(*t, ti, span) {
+                    continue;
+                }
                 if self.implements(ti, *t) {
                     continue;
                 }
@@ -815,16 +849,18 @@ impl Lowerer<'_> {
             let mut written: Vec<Sym> = Vec::new();
             for (j, m) in items.iter().enumerate() {
                 let ItemKind::Fn(f) = &m.kind else { continue };
-                if self.has_method(target, f.name.sym) {
+                written.push(f.name.sym);
+                if let Some(prev) = self.method_fn(target, f.name.sym) {
                     let n = self.name(f.name.sym).to_string();
+                    let from = self.method_origin(prev);
                     self.err(
                         "E0303",
                         format!("`{n}` is defined more than once"),
                         f.name.span,
-                    );
+                    )
+                    .with_note(format!("the type already has `{n}`: {from}"));
                     continue;
                 }
-                written.push(f.name.sym);
                 let sub = self.impl_subroutine(target, ty, m, f);
                 for p in f.params.iter().skip(1) {
                     if p.receiver.is_some() {
@@ -844,11 +880,6 @@ impl Lowerer<'_> {
             }
         }
         self.cur_item = None;
-    }
-
-    fn has_method(&self, t: Target, name: Sym) -> bool {
-        self.methods_of_type(t.ty)
-            .is_some_and(|ms| ms.iter().any(|(n, _)| *n == name))
     }
 
     /// The subroutine a method of a struct declares, if it is one.
@@ -1021,6 +1052,17 @@ impl Lowerer<'_> {
             }
             if required {
                 missing.push(self.name(name).to_string());
+                continue;
+            }
+            if let Some(prev) = self.method_fn(target, name) {
+                let (n, from) = (self.name(name).to_string(), self.method_origin(prev));
+                self.err(
+                    "E0303",
+                    format!("`{n}`, provided by the trait `{tname}`, is defined more than once for `{tyname}`"),
+                    tr.span,
+                )
+                .with_note(format!("the type already has `{n}`: {from}"))
+                .with_help(format!("write `{n}` in this `impl` to say which is meant, or rename one"));
                 continue;
             }
             self.fns.push(FnInfo {
@@ -1349,6 +1391,17 @@ impl Lowerer<'_> {
         if names.is_empty() {
             return;
         }
+        for g in &f.generics {
+            if names.contains(&g.name.sym) {
+                let p = self.name(g.name.sym).to_string();
+                self.err(
+                    "E0544",
+                    format!("the type parameter `{p}` hides the `impl`'s `{p}`"),
+                    g.name.span,
+                )
+                .with_help("give the method's parameter another name");
+            }
+        }
         for p in &f.params {
             if let Some(t) = &p.ty
                 && matches!(t.kind, TypeKind::Fn { .. })
@@ -1384,12 +1437,11 @@ impl Lowerer<'_> {
         if self.structs[si as usize].generics.is_empty() {
             return Some(ty);
         }
-        for known in [expected, self.self_type()].into_iter().flatten() {
-            if let Some((tpl, _)) = self.instance_args(known)
-                && tpl == si
-            {
-                return Some(known);
-            }
+        let same = |l: &Self, t: Option<Type>| {
+            t.filter(|t| l.instance_args(*t).is_some_and(|(tpl, _)| tpl == si))
+        };
+        if let Some(k) = same(self, expected) {
+            return Some(k);
         }
         let ast = self.ast;
         let ItemKind::Struct {
@@ -1419,6 +1471,13 @@ impl Lowerer<'_> {
             }
         }
         let tys: Option<Vec<Type>> = inf.bound.iter().copied().collect();
+        // The fields say what they say; else it is the instance whose `impl`
+        // this is written in.
+        if tys.is_none()
+            && let Some(k) = same(self, self.self_type())
+        {
+            return Some(k);
+        }
         let Some(tys) = tys else {
             let sn = self.name(name.sym).to_string();
             self.err(
@@ -1444,7 +1503,21 @@ impl Lowerer<'_> {
             ExprKind::Num(_) => Some(Type::NUMBER),
             ExprKind::Bool(_) => Some(Type::BOOL),
             ExprKind::Str(_) => Some(Type::STRING),
+            ExprKind::Unary { op: UnOp::Not, .. } => Some(Type::BOOL),
             ExprKind::Unary { expr, .. } => self.peek_value_type(*expr),
+            ExprKind::Binary { op, lhs, rhs } => {
+                if op.is_comparison() || matches!(op, BinOp::And | BinOp::Or) {
+                    return Some(Type::BOOL);
+                }
+                // Arithmetic gives its operand's type (a vector, a string),
+                // or a number.
+                match (self.peek_value_type(*lhs), self.peek_value_type(*rhs)) {
+                    (Some(l), _) if l != Type::NUMBER => Some(l),
+                    (_, Some(r)) if r != Type::NUMBER => Some(r),
+                    (Some(_), Some(_)) => Some(Type::NUMBER),
+                    _ => None,
+                }
+            }
             ExprKind::Paren(x) => self.peek_value_type(*x),
             ExprKind::Name(id) if self.lookup(id.sym).is_none() => match self.item(id) {
                 Some(ItemRef::Global(i)) => Some(self.globals[*i as usize].ty),
@@ -1452,6 +1525,67 @@ impl Lowerer<'_> {
                 _ => self.peek_type(e),
             },
             _ => self.peek_type(e),
+        }
+    }
+}
+
+impl Lowerer<'_> {
+    /// A bound names a trait, so the type must be known to pick the impl:
+    /// `Any` is not (E0540). Returns whether it was reported.
+    fn any_for_bound(&mut self, t: Type, tr: u16, span: Span) -> bool {
+        if !(t.depth == 0 && t.base == Base::Any) {
+            return false;
+        }
+        let name = self.name(self.traits[tr as usize].name).to_string();
+        self.err(
+            "E0540",
+            format!("cannot pick an impl of `{name}` for `Any`"),
+            span,
+        )
+        .with_note("a value of type `Any` has no type to find the impl of a trait for")
+        .with_help(
+            "give the value a type: annotate the variable, or convert the argument (`x as Number`)",
+        );
+        true
+    }
+}
+
+impl Lowerer<'_> {
+    /// The method `name` the type of `t` already has.
+    fn method_fn(&self, t: Target, name: Sym) -> Option<usize> {
+        self.methods_of_type(t.ty)?
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, f)| *f)
+    }
+
+    /// Where method `fi` came from, for a note: an inherent `impl`, or an
+    /// `impl Trait for Type`, which wrote it or took it from the trait.
+    fn method_origin(&self, fi: usize) -> String {
+        let info = &self.fns[fi];
+        let provided = matches!(self.ast.items[info.item].kind, ItemKind::Trait { .. });
+        let Some(at) = info.impl_at else {
+            return "an earlier method".into();
+        };
+        match &self.ast.items[at].kind {
+            ItemKind::Impl {
+                trait_: Some(tr),
+                ty,
+                ..
+            } => format!(
+                "{} `impl {} for {}`",
+                if provided {
+                    "provided by"
+                } else {
+                    "written in"
+                },
+                self.name(tr.sym),
+                self.name(ty.sym)
+            ),
+            ItemKind::Impl { ty, .. } => {
+                format!("an inherent method in `impl {}`", self.name(ty.sym))
+            }
+            _ => "an earlier method".into(),
         }
     }
 }

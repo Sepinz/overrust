@@ -530,7 +530,7 @@ let n = best(3, 9);             // T is Number
   write the type parameter, `fn f<T: Trait>(x: T)`.
 * **Bounds.** `T: A + B` is checked at the call: every type argument must
   implement each trait (E0541, with the `impl` that would fix it). A type
-  of `Any` is let through. The bound states what the caller must provide;
+  of `Any` has no impl to pick (E0540). The bound states what the caller must provide;
   the body is checked with the types it is given, as a template would, so
   it can call a method of `T` that the bound does not list if the type has
   it.

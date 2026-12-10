@@ -12,7 +12,7 @@ global data: [Number] = [];
 global v1: Vector = vector(0, 0, 0);
 global v2: Vector = vector(0, 0, 0);
 
-const EXPECTED: Number = 48;
+const EXPECTED: Number = 54;
 
 fn check(ok: Bool, name: String) {
     checks += 1;
@@ -212,6 +212,83 @@ global vecs: Pool<Vector> = Pool::<Vector>::new(3);
 global wraps: [Wrapper<Number>] = [];
 global board: Scoreboard<Number>;
 
+// ---- review regressions
+
+/// A plain struct's function called from a method of a built-in type or of
+/// a generic struct sees its own `Self`, not the caller's.
+struct Unit {
+    r: Number,
+}
+
+impl Unit {
+    fn k() -> Number {
+        1
+    }
+    fn calc() -> Number {
+        Self::k() * 100
+    }
+    fn make(r: Number) -> Self {
+        Unit { r }
+    }
+    fn get(self) -> Number {
+        self.r
+    }
+    fn twice(self) -> Self {
+        Unit { r: self.r * 2 }
+    }
+}
+
+impl Number {
+    fn k() -> Number {
+        2
+    }
+    fn go(self) -> Number {
+        Unit::calc()
+    }
+    fn via_unit(self) -> Number {
+        Unit::make(3).twice().get() + self
+    }
+}
+
+impl<T> Pool<T> {
+    fn via_unit(&self) -> Number {
+        Unit::make(self.cap).get()
+    }
+}
+
+/// A closure given to a generic function is lowered with the types of the
+/// code that wrote it.
+trait Zero {
+    fn zero() -> Number;
+}
+
+impl Zero for Number {
+    fn zero() -> Number {
+        1
+    }
+}
+
+impl Zero for Vector {
+    fn zero() -> Number {
+        2
+    }
+}
+
+fn callee<T: Zero>(_x: T, f: fn(Number) -> Number) -> Number {
+    f(T::zero())
+}
+
+fn caller<T: Zero>(_y: T) -> Number {
+    callee(3, |k| k * 10 + T::zero())
+}
+
+impl<A, B> Pair<A, B> {
+    fn swap_let(self) -> Pair<B, A> {
+        let s = Pair { a: self.b, b: self.a };
+        s
+    }
+}
+
 // ---- generic functions
 
 fn largest<T>(x: T, y: T) -> T {
@@ -358,8 +435,21 @@ rule "Generic structs" {
     check(board.best == 7, "a struct with a bounded parameter");
 }
 
-rule "Report" {
+rule "Review regressions" {
     wait(0.5);
+
+    check(a.go() == 100, "Self in a function called from a Number method");
+    check(a.via_unit() == 13, "a struct's functions called from a Number method");
+    check(nums.via_unit() == 2, "a struct's functions called from a generic struct's method");
+    check(caller(v1) == 12, "a closure's T is its writer's");
+    check(caller(a) == 11, "a closure's T is its writer's (Number)");
+    let p0 = Pair { a: a, b: v1 };
+    let sw = p0.swap_let();
+    check(sw.a == v1 && sw.b == 7, "a struct literal fields type in a generic impl");
+}
+
+rule "Report" {
+    wait(1);
     if checks == EXPECTED && failures == 0 {
         small_message(all_players(), "DONE ok");
     } else {

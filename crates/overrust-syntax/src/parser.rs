@@ -1691,6 +1691,19 @@ impl<'a> Parser<'a> {
                         let sp = self.span();
                         return self.err_expr(sp);
                     };
+                    if self.peek() == Tok::ColonColon && self.peek_at(1) == Tok::Lt {
+                        // `x.f::<T>()`: read the arguments so the rest parses.
+                        let at = self.bump().span;
+                        let _ = self.parse_type_args();
+                        self.diags.push(
+                            Diagnostic::error(
+                                "E0547",
+                                "type arguments on a method call are not supported",
+                                at.to(self.prev_span()),
+                            )
+                            .with_help("the types are inferred from the arguments; call it as a function (`f::<T>(x)`) to write them"),
+                        );
+                    }
                     if self.peek() == Tok::LParen {
                         let args = self.parse_args(Tok::LParen, Tok::RParen);
                         let span = self.ast.expr(e).span.to(self.prev_span());

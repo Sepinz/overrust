@@ -275,6 +275,8 @@ pub struct Lowerer<'a> {
     /// checked once it was.
     pub(crate) inst_pending: Vec<(u16, Vec<Type>, Span)>,
     pub(crate) impls_ready: bool,
+    /// Instances being laid out inside one another (see [`MAX_INSTANCE_DEPTH`]).
+    pub(crate) inst_depth: u32,
     /// Type arguments written on a struct in a path (`Pool::<Number>::new`).
     pub(crate) pending_struct_targs: Option<Vec<Type>>,
     /// The type the call being lowered is expected to give.
@@ -670,6 +672,7 @@ fn lower_impl(
         inst_cache: FxHashMap::default(),
         inst_pending: Vec::new(),
         impls_ready: false,
+        inst_depth: 0,
         pending_struct_targs: None,
         call_expected: None,
         inferred_self: None,
@@ -826,7 +829,13 @@ impl<'a> Lowerer<'a> {
             .tenv
             .iter()
             .filter(|(n, _)| *n != self.sym.self_ty)
-            .map(|(n, t)| format!("{} = {}", self.name(*n), self.ty_str(*t)))
+            .map(|(n, t)| {
+                let mut s = self.ty_str(*t);
+                if s.chars().count() > 60 {
+                    s = s.chars().take(57).collect::<String>() + "...";
+                }
+                format!("{} = {}", self.name(*n), s)
+            })
             .collect();
         let inst =
             (!with.is_empty()).then(|| format!("in the instantiation with {}", with.join(", ")));
@@ -929,7 +938,13 @@ impl<'a> Lowerer<'a> {
                     "HealthPoolId",
                 ];
                 let s = suggest(&n, cands);
+                let is_trait = matches!(self.item(id), Some(ItemRef::Trait(_)));
                 let d = self.err("E0301", format!("unknown type `{n}`"), id.span);
+                if is_trait {
+                    d.help.push(format!(
+                        "`{n}` is a trait, not a type: write a type parameter, `fn f<T: {n}>(x: T)`"
+                    ));
+                }
                 if let Some(s) = s {
                     d.did_you_mean(s);
                 }
