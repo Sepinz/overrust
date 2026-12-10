@@ -317,6 +317,10 @@ pub struct Lowerer<'a> {
     /// [`Self::live_args`] where the innermost inlined function began: its
     /// own statements run once, before the action that holds the call.
     live_base: u32,
+    /// Set inside an inlined body that a live argument called: the
+    /// function whose statements run once where the game keeps evaluating
+    /// (`Some(None)` when it is not a plain function).
+    live_outer: Option<Option<usize>>,
     /// The item being lowered where statements have no source origin of
     /// their own (a variable's initial value): where errors about them go.
     item_at: Option<Span>,
@@ -628,6 +632,7 @@ fn lower_impl(
         yields: Vec::new(),
         live_args: 0,
         live_base: 0,
+        live_outer: None,
         item_at: None,
         cur_item: None,
         decl_item: FxHashMap::default(),

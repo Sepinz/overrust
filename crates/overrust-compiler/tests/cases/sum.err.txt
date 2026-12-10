@@ -25,7 +25,7 @@ error[E0537]: `.sum()` is a loop, and cannot run in a rule or `while` condition,
    = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
    = help: compute it in a `let` before the statement (`let total = arr.sum();`) and use `total` here
 
-error[E0537]: `.sum()` is a loop, and cannot run in an argument the game keeps evaluating (a HUD text, an effect): the loop would run once and leave the value stale
+error[E0537]: `.sum()` is a loop, and cannot run in an argument the game keeps evaluating (a HUD text, an effect, `wait_until`): the loop would run once and leave the value stale
   --> sum.err.ovr:26:70
    |
 26 |     create_hud_text(visible_to: all_players(), header: format!("{}", xs.sum()), location: HudLocation::Left, sort_order: 1);
@@ -77,4 +77,40 @@ error[E0335]: `.sum_by()` takes a closure (`|x| ...`)
    |
 45 |     total = xs.sum_by(total);
    |                       ^^^^^
+
+error[E0537]: `.sum()` is a loop, and cannot run in an argument the game keeps evaluating (a HUD text, an effect, `wait_until`) (it runs in `total_plus_one`): the loop would run once and leave the value stale
+  --> sum.err.ovr:49:13
+   |
+49 |     let t = xs.sum();
+   |             ^^^^^^^^
+   |
+   = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
+   = help: compute it in a `let` before the statement (`let total = arr.sum();`) and use `total` here
+
+error[E0537]: `.sum_by()` is a loop, and cannot run in a constant, which is computed at compile time
+  --> sum.err.ovr:57:24
+   |
+57 | const SUM_BY: Number = [4, 5].sum_by(|x| x);
+   |                        ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary
+   = help: a sum of a literal array of numbers is folded (`[4, 5, 6].sum()` is 15); otherwise use a `global` and sum it in a rule
+
+error[E0313]: mismatched types: `.sum()` adds up numbers, and this element is not one
+  --> sum.err.ovr:64:14
+   |
+64 |     total = ["a", 1].sum();
+   |              ^^^
+
+error[E0313]: mismatched types: `.sum()` adds up numbers, and this element is not one
+  --> sum.err.ovr:65:17
+   |
+65 |     total = [1, null].sum();
+   |                 ^^^^
+
+error[E0313]: mismatched types: `.sum_by()` adds up numbers, and this closure gives something else
+  --> sum.err.ovr:66:27
+   |
+66 |     total = xs.sum_by(|x| null);
+   |                           ^^^^
 

@@ -127,7 +127,12 @@ impl<'a> Lowerer<'a> {
         // in Rust order: settling applies again.
         let live = std::mem::take(&mut self.live_args);
         let base = std::mem::take(&mut self.live_base);
+        let outer_live = self.live_outer;
+        if live > 0 && outer_live.is_none() {
+            self.live_outer = Some(self.inline_stack.last().copied());
+        }
         self.stmt_at(s);
+        self.live_outer = outer_live;
         self.live_base = base;
         self.live_args = live;
         self.cur_src = outer;

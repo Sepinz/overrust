@@ -169,3 +169,57 @@ fn only_a_bare_sum_takes_two_elements_an_iteration() {
         assert!(one.contains(", 1);"), "{one}");
     }
 }
+
+/// An inlined helper's `let` is a statement that runs once; where its
+/// caller is an argument the game keeps evaluating, the loop is refused too,
+/// naming the helper.
+#[test]
+fn a_helper_called_from_a_live_argument_is_refused() {
+    for call in [
+        "wait_until(total() > 3, 10);",
+        "create_hud_text(visible_to: all_players(), header: format!(\"{}\", total()), location: HudLocation::Left, sort_order: 1);",
+    ] {
+        let src = format!(
+            "{HEAD}fn total() -> Number {{ let t = xs.sum(); t + 1 }}\nrule \"r\" {{ {call} }}"
+        );
+        let (c, _) = compile_str("sum.ovr", &src, Options::default());
+        let d = c.diags.list.iter().find(|d| d.code == "E0537");
+        let d = d.unwrap_or_else(|| panic!("{call}: {:?}", c.diags.list));
+        assert!(d.message.contains("`total`"), "{}", d.message);
+    }
+    // Outside a live argument the same helper is fine.
+    let c =
+        codes("fn total() -> Number { let t = xs.sum(); t + 1 }\nrule \"r\" { out = total(); }");
+    assert!(c.is_empty(), "{c:?}");
+}
+
+/// A sum of a literal array of numbers is folded, so it goes anywhere.
+#[test]
+fn a_literal_sum_is_folded() {
+    let out = ok(
+        "const C: Number = [4, 5, 6].sum();\nrule \"r\" when [1, 2].sum() > 2 { out = C + [].sum(); }",
+    );
+    assert!(out.contains("15"), "{out}");
+    assert!(!out.contains("For Global Variable("), "{out}");
+    let c = codes(
+        "const C: Number = [4, 5].sum_by(|x| x);
+rule \"r\" { out = C; }",
+    );
+    assert!(c.contains(&"E0537"), "{c:?}");
+}
+
+/// An element that is plainly not a number is refused; one whose type is
+/// `Any` is not (the elements must be numbers).
+#[test]
+fn elements_that_are_not_numbers_are_refused() {
+    for body in [
+        "rule \"r\" { out = [\"a\", 1].sum(); }",
+        "rule \"r\" { out = [1, null].sum(); }",
+        "rule \"r\" { out = xs.sum_by(|x| null); }",
+    ] {
+        let c = codes(body);
+        assert!(c.contains(&"E0313"), "{body}: {c:?}");
+    }
+    let c = codes("fn t(a: [Any]) -> Number { a.sum() } rule \"r\" { out = t(xs); }");
+    assert!(c.is_empty(), "{c:?}");
+}

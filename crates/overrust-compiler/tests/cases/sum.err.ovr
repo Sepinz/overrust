@@ -44,3 +44,24 @@ rule "Structs" {
 rule "Not a closure" {
     total = xs.sum_by(total);
 }
+
+fn total_plus_one() -> Number {
+    let t = xs.sum();
+    t + 1
+}
+
+rule "Helper in a live argument" {
+    wait_until(total_plus_one() > 3, 10);
+}
+
+const SUM_BY: Number = [4, 5].sum_by(|x| x);
+
+rule "Constant" {
+    total = SUM_BY;
+}
+
+rule "Not numbers" {
+    total = ["a", 1].sum();
+    total = [1, null].sum();
+    total = xs.sum_by(|x| null);
+}

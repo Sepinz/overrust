@@ -336,7 +336,10 @@ counter, and it keeps its last value after the loop.
   argument the game keeps evaluating (a HUD text, an effect): there `sum`
   is E0537, and the value goes in a `let` first. `sum()` of an array of
   structs is E0335 (name the field with `sum_by`). A function you name
-  `sum` still wins over the method on a plain array. Costs:
+  `sum` still wins over the method on a plain array. A sum of a literal
+  array of numbers is folded (`[4, 5, 6].sum()` is 15). The elements must
+  be numbers: where their type is `Any` (an `[Any]` parameter) it
+  compiles unchecked. Costs:
   [phase2-A4-sum](qualification/phase2-A4-sum.md).
 * Closures `|e, i|` bind the Current Array Element and Index. A function
   can take a closure too (see [Closure parameters](#closure-parameters)).

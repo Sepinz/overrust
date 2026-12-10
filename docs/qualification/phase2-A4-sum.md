@@ -113,9 +113,10 @@ What the figures decide:
 
 * **A loop against the alternatives.** The loop costs fewer values per
   element than a `while` (9.69), than materialising the terms with `map`
-  and then summing (8.77 against 8.72 for the closure, and 9.74 against
-  6.78 for a field of a struct array, plus 1 to 2 array elements an
-  element), and than the only loop-free fold there is (halving: 6.25
+  and then summing (a tie for a closure over plain numbers, 8.77 against
+  8.72 values, though `map` adds about one array element an element; for a
+  field of a struct array the gain is real, 9.74 against 6.78 values, plus
+  1 to 2 array elements an element), and than the only loop-free fold there is (halving: 6.25
   values and one array element per element, and a different order of
   addition). Against the halving fold the unrolled loop is 6% cheaper in
   values and does no array visits.
@@ -125,9 +126,10 @@ What the figures decide:
   8 more elements of program per `sum()` (28 against 20 for the one-element
   loop of the same statement; `overrust stats`). It is used for a bare
   `sum()`, whose term is exact past the end, and not for `sum_by`.
-* **Hoisting `Count Of(xs)` into a local** before the loop gave the same
-  work (a handwritten `let n = xs.len(); for i in 0..n`, 150 values at 20
-  and 290 at 40 at the busiest tick, as without it); not done.
+* **Hoisting `Count Of(xs)` into a local** before the loop gives the
+  same work (a handwritten `let n = xs.len(); for i in 0..n`, 150 values
+  at 20 and 290 at 40 at the busiest tick, as without it); the generic
+  hoist pass already does it where it pays, so the sum lowering does not.
 * **Elements** (`overrust stats`, the program with `out = 0` has 7):
   `xs.sum()` +21, `xs.sum_by(|x| x * 2)` +16, `zones.sum_by(|z| z.r)`
   +13, `zones.filter(..).sum_by(|z| z.r)` +29. The same statements by
@@ -146,7 +148,33 @@ these are counts of work, not a load. No sum has been run in game.
 | `tests/behaviour/struct_arrays.ovr` (and `verify/struct-arrays.ow`), five new rows | 58 of 58 checks, `DONE ok` |
 | `tests/sum.rs`, `tests/cases/sum.err.ovr` and `sum.ovr` (golden) | shape of the loop, no nesting, E0537 where it cannot go and where it can, wrong uses |
 | struct-array differential (`tests/v03`), two new queries (`filter(..).sum_by(..)` and `sum_by(\|zq, zi\| .. + zi)`), compared with the Rust model | 300 programs and the 100 packed ones, every mode agrees (18 of the first 40 programs use `sum_by`) |
-| fmt, clippy `--workspace --all-targets -D warnings`, release workspace suite | ok; 113 suites, 1280 passed, 0 failed, 5 ignored (`C:OverRust-durableevidence4-sum-tests-2026-12-09.log`). `closure_params_neutral` pins: the two programs that changed (`struct_arrays.ovr`, `struct-arrays.err.ovr`) re-pinned, the three new ones added; every other program compiles as before |
+| fmt, clippy `--workspace --all-targets -D warnings`, release workspace suite | ok; 113 suites, 1283 passed, 0 failed, 5 ignored (`C:OverRust-durableevidence4-sum-tests-2026-12-10.log`). `closure_params_neutral` pins: the two programs that changed (`struct_arrays.ovr`, `struct-arrays.err.ovr`) re-pinned, the three new ones added; every other program compiles as before |
+
+## Known limits
+
+* **Helpers (E0537).** A `let` in an inlined helper is a statement that
+  runs once. `sum` in a helper called from a live argument is refused,
+  naming the helper (`wait_until(total() > 3, 10)`, a HUD text). The same
+  hole is **pre-existing for other statement-producing helpers** and is
+  not fixed here (to be fixed separately): with
+  ```
+  fn tot_f() -> Number { let t = ys.filter(|y| y > 1).len(); t + 1 }
+  wait_until(tot_f() > 3, 10);
+  ```
+  the `filter` is computed once into `t`, and the condition reads it
+  stale (probe p21 of the review).
+* **Constants.** A sum of a literal array of numbers is folded at compile
+  time (`[4, 5, 6].sum()` is 15, in 32 bits, in index order); any other
+  sum in a `const` is E0537, without the `let` advice.
+* **`Any` elements.** A literal array with a string, `null` or a bool, and
+  a closure whose body is such a literal, are E0313. Where the element type
+  is genuinely `Any` (an `[Any]` parameter) it compiles: the elements must
+  be numbers, and a vector in one gives a vector in a number slot.
+* **`skip_if`** counts the loop's actions, as it does for any `for` loop
+  (pre-existing).
+* **Concurrent writes.** A `sum_by` closure that waits (through a call)
+  sees writes other rules make to a global array while it runs, as a `for`
+  over a global array does.
 
 ## Not done
 

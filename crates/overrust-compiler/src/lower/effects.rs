@@ -13,7 +13,7 @@ use overrust_syntax::ast::{Block, Else, ExprId as AstExpr, ExprKind, ItemKind, S
 
 impl Lowerer<'_> {
     /// The declaration of user function `fi` (a method's too).
-    fn decl_of(&self, fi: usize) -> Option<&overrust_syntax::ast::FnDecl> {
+    pub(crate) fn decl_of(&self, fi: usize) -> Option<&overrust_syntax::ast::FnDecl> {
         match &self.fn_item(fi).kind {
             ItemKind::Fn(f) => Some(f),
             _ => None,

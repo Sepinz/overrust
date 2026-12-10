@@ -31,7 +31,7 @@ use crate::types::Type;
 use overrust_syntax::ast::ExprId as AstExpr;
 use overrust_syntax::ast::{Arg, ExprKind, Ident};
 use overrust_syntax::{DiagExt, Span};
-use overrust_workshop::{ExprId, Stmt};
+use overrust_workshop::{Expr, ExprId, Stmt};
 
 /// Elements a bare `sum()` adds per loop iteration (see `sum_lanes`).
 const SUM_LANES: u32 = 2;
@@ -39,10 +39,24 @@ const SUM_LANES: u32 = 2;
 impl Lowerer<'_> {
     /// Whether a loop can be emitted here; reports E0537 if not.
     pub(crate) fn sum_allowed(&mut self, m: &str, span: Span) -> bool {
-        let why = if self.live_args > 0 {
-            "an argument the game keeps evaluating (a HUD text, an effect): the loop would run once and leave the value stale"
+        let in_const = self
+            .consts
+            .iter()
+            .any(|c| matches!(c.1, super::ConstState::InProgress));
+        let helper = self
+            .live_outer
+            .flatten()
+            .and_then(|fi| self.decl_of(fi))
+            .map(|f| format!(" (it runs in `{}`)", self.name(f.name.sym)));
+        let why = if in_const {
+            "a constant, which is computed at compile time".to_string()
+        } else if self.live_args > 0 || self.live_outer.is_some() {
+            format!(
+                "an argument the game keeps evaluating (a HUD text, an effect, `wait_until`){}: the loop would run once and leave the value stale",
+                helper.unwrap_or_default()
+            )
         } else if self.in_condition || self.lambda_depth > 0 {
-            "a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it"
+            "a rule or `while` condition, an `else if`, or the closure of an array function: no statement can run before it".to_string()
         } else {
             return true;
         };
@@ -51,11 +65,16 @@ impl Lowerer<'_> {
         } else {
             "arr.sum_by(|x| ..)"
         };
-        self.err("E0537", format!("`.{m}()` is a loop, and cannot run in {why}"), span)
-            .with_note("the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary")
-            .with_help(format!(
+        let d = self
+            .err("E0537", format!("`.{m}()` is a loop, and cannot run in {why}"), span)
+            .with_note("the Workshop has no element that adds up an array, so the sum is a loop that adds into a temporary");
+        if in_const {
+            d.help.push("a sum of a literal array of numbers is folded (`[4, 5, 6].sum()` is 15); otherwise use a `global` and sum it in a rule".into());
+        } else {
+            d.help.push(format!(
                 "compute it in a `let` before the statement (`let total = {call};`) and use `total` here"
             ));
+        }
         false
     }
 
@@ -73,9 +92,6 @@ impl Lowerer<'_> {
             self.err("E0463", format!("`.{m}()` takes {want} argument{s}"), span);
             return None;
         }
-        if !self.sum_allowed(m, span) {
-            return None;
-        }
         let (arr, at) = self.expr(recv, None);
         if at.is_error() {
             return None;
@@ -85,7 +101,19 @@ impl Lowerer<'_> {
             self.err("E0444", format!("no method `{m}` on type `{s}`"), span);
             return None;
         }
-        if m == "sum" && !self.check_assign(Type::NUMBER.array(), at, self.span_of(recv)) {
+        if m == "sum" {
+            if !self.check_assign(Type::NUMBER.array(), at, self.span_of(recv))
+                || !self.literal_is_numbers(recv)
+            {
+                return None;
+            }
+            // A literal array of numbers is added up now, in 32 bits and
+            // in index order, as the loop would.
+            if let Some(total) = self.folded_sum(arr) {
+                return Some((self.b.num(total), Type::NUMBER));
+            }
+        }
+        if !self.sum_allowed(m, span) {
             return None;
         }
         let body = args.first().map(|a| a.value);
@@ -125,6 +153,50 @@ impl Lowerer<'_> {
         })
     }
 
+    /// `[..]` with an element that is not a number (`"a"`, `null`, `true`)
+    /// is refused: its elements are `Any`, which would pass the type check.
+    pub(crate) fn literal_is_numbers(&mut self, recv: AstExpr) -> bool {
+        let ExprKind::Array(xs) = &self.ast.expr(recv).kind else {
+            return true;
+        };
+        let bad = xs.iter().copied().find(|&x| {
+            matches!(
+                self.ast.expr(x).kind,
+                ExprKind::Str(_) | ExprKind::Null | ExprKind::Bool(_)
+            )
+        });
+        if let Some(x) = bad {
+            self.err(
+                "E0313",
+                "mismatched types: `.sum()` adds up numbers, and this element is not one",
+                self.span_of(x),
+            );
+            return false;
+        }
+        true
+    }
+
+    /// The total of `arr` when it is a literal array of number literals.
+    fn folded_sum(&self, arr: ExprId) -> Option<f64> {
+        let Expr::Value(f, args) = self.b.get(arr) else {
+            return None;
+        };
+        if *f == self.sp.empty_array && args.is_empty() {
+            return Some(0.0);
+        }
+        if *f != self.sp.array {
+            return None;
+        }
+        let mut total = 0.0f32;
+        for &a in args.iter() {
+            let Expr::Num(n) = self.b.get(a) else {
+                return None;
+            };
+            total += *n as f32;
+        }
+        Some(f64::from(total))
+    }
+
     /// May the loop read `arr` where it is, rather than from a copy? Not
     /// when it is computed (read again at every step), nor when the closure
     /// could change it.
@@ -158,6 +230,17 @@ impl Lowerer<'_> {
 
     /// The body of a `sum_by` closure, which must give a number.
     pub(crate) fn sum_term(&mut self, body: AstExpr) -> (ExprId, Type) {
+        if matches!(
+            self.ast.expr(body).kind,
+            ExprKind::Null | ExprKind::Str(_) | ExprKind::Bool(_)
+        ) {
+            self.err(
+                "E0313",
+                "mismatched types: `.sum_by()` adds up numbers, and this closure gives something else",
+                self.span_of(body),
+            );
+            return (self.b.null(), Type::ERROR);
+        }
         let (v, t) = self.expr(body, Some(Type::NUMBER));
         self.check_assign(Type::NUMBER, t, self.span_of(body));
         (v, t)
