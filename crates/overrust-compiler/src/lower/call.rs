@@ -80,6 +80,7 @@ impl<'a> Lowerer<'a> {
         if let ExprKind::Path(segs) = &self.ast.expr(callee).kind
             && let Some(fi) = self.path_fn(segs)
         {
+            self.set_targs(callee);
             let v = self.user_call_val(fi, None, args, span, stmt)?;
             return Some(self.scalar(v, span));
         }
@@ -91,6 +92,7 @@ impl<'a> Lowerer<'a> {
             && let Some(ItemRef::Fn(fi)) = self.item(&name).copied()
         {
             self.note_item(name.span, ItemRef::Fn(fi));
+            self.set_targs(callee);
             let v = self.user_call_val(fi as usize, None, args, span, stmt)?;
             return Some(self.scalar(v, span));
         }
@@ -112,6 +114,7 @@ impl<'a> Lowerer<'a> {
         match &self.ast.expr(callee).kind {
             ExprKind::Path(segs) => {
                 if let Some(fi) = self.path_fn(segs) {
+                    self.set_targs(callee);
                     return self.user_call_val(fi, None, args, span, false);
                 }
                 let n: Vec<&str> = segs.iter().map(|s| self.name(s.sym)).collect();
@@ -123,6 +126,7 @@ impl<'a> Lowerer<'a> {
                 match self.item(name).copied() {
                     Some(ItemRef::Fn(fi)) => {
                         self.note_item(name.span, ItemRef::Fn(fi));
+                        self.set_targs(callee);
                         self.user_call_val(fi as usize, None, args, span, false)
                     }
                     _ => self
@@ -1234,7 +1238,12 @@ impl<'a> Lowerer<'a> {
         stmt: bool,
     ) -> Option<Val> {
         let f = self.fn_decl(fi);
+        let targs = self.pending_targs.take();
         if self.fns[fi].sub.is_some() {
+            if targs.is_some() {
+                let n = self.name(f.name.sym).to_string();
+                self.err("E0538", format!("`{n}` takes no type arguments"), span);
+            }
             let recv = match recv {
                 Some(Recv::Val(v)) => Some(v),
                 Some(Recv::Place(e)) => Some(self.val(e, None)),
@@ -1326,7 +1335,8 @@ impl<'a> Lowerer<'a> {
         let recv_bases: Vec<super::stmt::PlaceBase> = recv_places
             .as_ref()
             .map_or_else(Vec::new, |(_, p)| p.iter().map(|pl| pl.base).collect());
-        let (mut vals, closure_args) = self.call_args(fi, recv_val, args);
+        let (mut vals, closure_args) = self.call_args(fi, recv_val, args, span, targs);
+        let env = self.inferred_env.take();
         if !recv_bases.is_empty() {
             let guard = self.receiver_vars(&recv_bases);
             for &ci in closure_args.iter().flatten() {
@@ -1362,6 +1372,9 @@ impl<'a> Lowerer<'a> {
         // Bind parameters in a fresh lexical scope (callee cannot see caller locals).
         // The caller's scopes are kept where a closure passed to this call
         // can find them.
+        // A generic function is lowered with its type parameters bound; it
+        // does not see the caller's.
+        let saved_tenv = env.map(|e| std::mem::replace(&mut self.tenv, e));
         let caller_scopes = self.take_scopes();
         self.closure_scopes.push(caller_scopes);
         // The budget is per call that takes a closure and is not inside
@@ -1395,7 +1408,7 @@ impl<'a> Lowerer<'a> {
                 continue;
             }
             let declared = match p.receiver {
-                Some(_) => self.cur_impl.map(|s| Type::of(Base::Struct(s))),
+                Some(_) => self.self_type(),
                 None => p.ty.as_ref().map(|t| self.resolve_type(t)),
             };
             if i == 0
@@ -1578,6 +1591,9 @@ impl<'a> Lowerer<'a> {
             self.closure_active -= 1;
         }
         self.cur_impl = saved_impl;
+        if let Some(t) = saved_tenv {
+            self.tenv = t;
+        }
         Some(result)
     }
 

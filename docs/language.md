@@ -469,6 +469,38 @@ method `arr.sum_by(|x| ..)` is built in and needs no import; where
 `std::array::sum_by` (or a function of your own with that name) is in
 scope, the function wins over the method, as for every method.
 
+## Generics
+
+A function can take type parameters, and the call says which types they
+are by what it passes:
+
+```rust
+fn largest<T>(a: T, b: T) -> T { if a > b { a } else { b } }
+fn first_of<T>(xs: [T]) -> T { xs[0] }
+
+let n = largest(3, 9);              // T is Number
+let p = first_of(players);          // T is Player
+let m = largest::<Number>(3, 9);    // or write it (turbofish)
+```
+
+* **Monomorphised.** A generic function is inlined like any `fn`, with its
+  type parameters bound to the types of that call: the body is lowered as
+  if `T` were written `Number` there. Nothing of the generic is left at
+  run time, and a program with no generics compiles as before.
+* **Inference.** Each parameter takes the type of the first argument that
+  names it (`a: T`, `xs: [T]`, `o: Option<T>`); a later argument of
+  another type is the usual mismatch (E0313). A parameter no argument
+  gives is E0540: write it with `::<..>`. An argument of type `Any`
+  (`[]`, a cast) gives none and makes the parameter `Any`. The wrong
+  number of type arguments is E0538.
+* **Inside.** The function sees its own type parameters, not its
+  caller's, and a type error in the body says which instantiation it
+  was lowered with (`in the instantiation with T = Vector`). A generic
+  function calls others, generic or not, with its types.
+* **Not supported.** A generic `#[subroutine]` (E0544: one shared copy
+  cannot have a copy per type), and a closure type that names a type
+  parameter (`g: fn(T) -> Bool`, E0544; write the types or `Any`).
+
 ## Subroutines
 
 ```rust

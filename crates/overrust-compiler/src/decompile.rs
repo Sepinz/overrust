@@ -304,9 +304,11 @@ impl Decomp<'_> {
                 items.push(item(
                     a::ItemKind::Fn(a::FnDecl {
                         name,
+                        generics: Vec::new(),
                         params: Vec::new(),
                         ret: None,
                         body,
+                        required: false,
                     }),
                     attrs,
                 ));
@@ -365,9 +367,11 @@ impl Decomp<'_> {
         item(
             a::ItemKind::Fn(a::FnDecl {
                 name: Self::sym_ident(self.subs[s.0 as usize]),
+                generics: Vec::new(),
                 params: Vec::new(),
                 ret: None,
                 body,
+                required: false,
             }),
             attrs,
         )

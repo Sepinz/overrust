@@ -95,7 +95,7 @@ pub fn tokens<W: Write>(s: &Server<W>, p: &Json) -> Json {
     for it in all_items(&pr.analysis.ast) {
         match &it.kind {
             ItemKind::Fn(d) => add(d.name.span.lo, d.name.span.hi, FUNCTION, DECLARATION),
-            ItemKind::Struct { name, fields } => {
+            ItemKind::Struct { name, fields, .. } => {
                 add(name.span.lo, name.span.hi, STRUCT, DECLARATION);
                 for fl in fields {
                     add(fl.name.span.lo, fl.name.span.hi, PROPERTY, DECLARATION);

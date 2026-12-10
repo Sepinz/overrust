@@ -518,6 +518,10 @@ impl<'a> Parser<'a> {
                 self.bump();
                 ItemKind::Fn(self.parse_fn()?)
             }
+            Tok::Ident if self.text(self.span()) == "trait" && self.peek_at(1) == Tok::Ident => {
+                self.bump();
+                self.parse_trait()?
+            }
             Tok::KwRule => {
                 self.bump();
                 ItemKind::Rule(self.parse_rule()?)
@@ -679,6 +683,7 @@ impl<'a> Parser<'a> {
     /// `struct Name { field: Type, ... }`; the keyword is eaten.
     fn parse_struct(&mut self) -> Option<ItemKind> {
         let name = self.ident()?;
+        let generics = self.parse_generics()?;
         self.expect(Tok::LBrace);
         let mut fields = Vec::new();
         while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
@@ -696,14 +701,54 @@ impl<'a> Parser<'a> {
             }
         }
         self.expect(Tok::RBrace);
-        Some(ItemKind::Struct { name, fields })
+        Some(ItemKind::Struct {
+            name,
+            generics,
+            fields,
+        })
     }
 
     /// `impl Name { fn ... }`; the keyword is eaten. Only functions (with
     /// their attributes) go inside.
     fn parse_impl(&mut self) -> Option<ItemKind> {
-        let ty = self.ident()?;
+        let generics = self.parse_generics()?;
+        let first = self.ident()?;
+        let first_args = self.parse_type_args()?;
+        // `impl Trait for Type`
+        let (trait_, ty, targs) = if self.eat(Tok::KwFor) {
+            let ty = self.ident()?;
+            let targs = self.parse_type_args()?;
+            (Some(first), ty, targs)
+        } else {
+            (None, first, first_args)
+        };
         self.expect(Tok::LBrace);
+        let items = self.parse_fn_items(
+            false,
+            "an `impl` block holds the functions of its type only",
+        )?;
+        self.expect(Tok::RBrace);
+        Some(ItemKind::Impl {
+            ty,
+            generics,
+            targs,
+            trait_,
+            items,
+        })
+    }
+
+    /// `trait Name { fn required(self) -> T; fn provided(self) { .. } }`;
+    /// the name `trait` is read.
+    fn parse_trait(&mut self) -> Option<ItemKind> {
+        let name = self.ident()?;
+        self.expect(Tok::LBrace);
+        let items = self.parse_fn_items(true, "a `trait` holds functions only")?;
+        self.expect(Tok::RBrace);
+        Some(ItemKind::Trait { name, items })
+    }
+
+    /// The `fn` items of an `impl` or `trait` block, up to its `}`.
+    fn parse_fn_items(&mut self, in_trait: bool, help: &str) -> Option<Vec<Item>> {
         let mut items = Vec::new();
         while !matches!(self.peek(), Tok::RBrace | Tok::Eof) {
             let start = self.pos;
@@ -714,18 +759,19 @@ impl<'a> Parser<'a> {
             if self.peek() != Tok::KwFn {
                 let sp = self.span();
                 let found = self.peek().describe();
+                let what = if in_trait { "trait" } else { "impl" };
                 self.error(
                     Diagnostic::error(
                         "E0115",
-                        format!("expected `fn` in `impl`, found {found}"),
+                        format!("expected `fn` in `{what}`, found {found}"),
                         sp,
                     )
-                    .with_help("an `impl` block holds the struct's functions only"),
+                    .with_help(help.to_string()),
                 );
                 return None;
             }
             self.bump();
-            let f = self.parse_fn()?;
+            let f = self.parse_fn_in(in_trait)?;
             items.push(Item {
                 kind: ItemKind::Fn(f),
                 attrs,
@@ -737,8 +783,50 @@ impl<'a> Parser<'a> {
                 self.bump();
             }
         }
-        self.expect(Tok::RBrace);
-        Some(ItemKind::Impl { ty, items })
+        Some(items)
+    }
+
+    /// `<T, U: Trait + Other>`, or nothing when no `<` follows.
+    fn parse_generics(&mut self) -> Option<Vec<GenericParam>> {
+        let mut out = Vec::new();
+        if !self.eat(Tok::Lt) {
+            return Some(out);
+        }
+        while !matches!(self.peek(), Tok::Gt | Tok::Eof) {
+            let name = self.ident()?;
+            let mut bounds = Vec::new();
+            if self.eat(Tok::Colon) {
+                loop {
+                    bounds.push(self.ident()?);
+                    if !self.eat(Tok::Plus) {
+                        break;
+                    }
+                }
+            }
+            out.push(GenericParam { name, bounds });
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(Tok::Gt);
+        Some(out)
+    }
+
+    /// `<Number, [Player]>` after a type's name, or nothing when no `<`
+    /// follows.
+    fn parse_type_args(&mut self) -> Option<Vec<Type>> {
+        let mut out = Vec::new();
+        if !self.eat(Tok::Lt) {
+            return Some(out);
+        }
+        while !matches!(self.peek(), Tok::Gt | Tok::Eof) {
+            out.push(self.parse_type()?);
+            if !self.eat(Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(Tok::Gt);
+        Some(out)
     }
 
     /// `self`, `&self` or `&mut self` as a parameter.
@@ -762,7 +850,14 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_fn(&mut self) -> Option<FnDecl> {
+        self.parse_fn_in(false)
+    }
+
+    /// A function; in a `trait`, `;` instead of a body marks a required
+    /// method.
+    fn parse_fn_in(&mut self, in_trait: bool) -> Option<FnDecl> {
         let name = self.ident()?;
+        let generics = self.parse_generics()?;
         self.expect(Tok::LParen);
         let mut params = Vec::new();
         while !matches!(self.peek(), Tok::RParen | Tok::Eof) {
@@ -805,12 +900,28 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
+        if in_trait && self.peek() == Tok::Semi {
+            let at = self.bump().span;
+            return Some(FnDecl {
+                name,
+                generics,
+                params,
+                ret,
+                body: Block {
+                    stmts: Vec::new(),
+                    span: at,
+                },
+                required: true,
+            });
+        }
         let body = self.parse_block()?;
         Some(FnDecl {
             name,
+            generics,
             params,
             ret,
             body,
+            required: false,
         })
     }
 
@@ -915,20 +1026,60 @@ impl<'a> Parser<'a> {
                 span: start.to(self.prev_span()),
             });
         }
-        let name = self.ident()?;
-        // `Array<T>` spelling is also accepted; `Option<T>` is an option.
-        if self.peek() == Tok::Lt {
-            let option = self.text(name.span) == "Option";
-            self.bump();
-            let inner = self.parse_type()?;
-            self.expect(Tok::Gt);
-            let inner = Box::new(inner);
+        if self.peek() == Tok::KwImpl {
+            // `x: impl Trait`
+            let sp = self.bump().span;
+            let tr = self.ident()?;
+            self.diags.push(
+                Diagnostic::error("E0546", "`impl Trait` is not a type here", sp.to(tr.span))
+                    .with_help("name a type parameter instead: `fn f<T: Trait>(x: T)`"),
+            );
             return Some(Type {
-                kind: if option {
-                    TypeKind::Option(inner)
-                } else {
-                    TypeKind::Array(inner)
-                },
+                kind: TypeKind::Named(tr),
+                span: sp.to(tr.span),
+            });
+        }
+        if self.peek() == Tok::Ident
+            && self.text(self.span()) == "dyn"
+            && self.peek_at(1) == Tok::Ident
+        {
+            let sp = self.bump().span;
+            let tr = self.ident()?;
+            self.diags.push(
+                Diagnostic::error("E0545", "`dyn` is not supported", sp.to(tr.span))
+                    .with_note(
+                        "a trait is resolved at compile time and a value is never stored with its type, so there is no run-time dispatch",
+                    )
+                    .with_help("name a type parameter instead: `fn f<T: Trait>(x: T)`"),
+            );
+            return Some(Type {
+                kind: TypeKind::Named(tr),
+                span: sp.to(tr.span),
+            });
+        }
+        let name = self.ident()?;
+        // `Array<T>` spelling is also accepted; `Option<T>` is an option;
+        // any other name takes type arguments (a generic struct).
+        if self.peek() == Tok::Lt {
+            let word = self.text(name.span);
+            let (option, array) = (word == "Option", word == "Array");
+            if option || array {
+                self.bump();
+                let inner = self.parse_type()?;
+                self.expect(Tok::Gt);
+                let inner = Box::new(inner);
+                return Some(Type {
+                    kind: if option {
+                        TypeKind::Option(inner)
+                    } else {
+                        TypeKind::Array(inner)
+                    },
+                    span: start.to(self.prev_span()),
+                });
+            }
+            let args = self.parse_type_args()?;
+            return Some(Type {
+                kind: TypeKind::Generic { name, args },
                 span: start.to(self.prev_span()),
             });
         }
@@ -1666,17 +1817,52 @@ impl<'a> Parser<'a> {
                 }
                 if self.peek() == Tok::ColonColon {
                     let mut segs = vec![first];
+                    // `f::<T>` and `Pool::<T>::new`: type arguments after a
+                    // segment.
+                    let mut turbofish: Option<Turbofish> = None;
                     while self.eat(Tok::ColonColon) {
+                        if self.peek() == Tok::Lt {
+                            let seg = segs.len() - 1;
+                            let Some(args) = self.parse_type_args() else {
+                                break;
+                            };
+                            if turbofish.is_some() {
+                                let sp = self.prev_span();
+                                self.diags.push(
+                                    Diagnostic::error(
+                                        "E0547",
+                                        "type arguments are written once in a path",
+                                        sp,
+                                    )
+                                    .with_help("`Pool::<Number>::new()` or `make::<Number>()`"),
+                                );
+                            } else {
+                                turbofish = Some(Turbofish { seg, args });
+                            }
+                            continue;
+                        }
                         match self.ident() {
                             Some(id) => segs.push(id),
                             None => break,
                         }
                     }
-                    if segs.len() == 2 && t.kind == Tok::Ident && self.struct_literal_ahead() {
+                    if segs.len() == 2
+                        && turbofish.is_none()
+                        && t.kind == Tok::Ident
+                        && self.struct_literal_ahead()
+                    {
                         return self.parse_struct_literal(segs[1], Some(segs[0]));
                     }
                     let span = t.span.to(self.prev_span());
-                    return self.alloc(ExprKind::Path(segs), span);
+                    let e = if segs.len() == 1 {
+                        self.alloc(ExprKind::Name(first), span)
+                    } else {
+                        self.alloc(ExprKind::Path(segs), span)
+                    };
+                    if let Some(tf) = turbofish {
+                        self.ast.turbofish.insert(e, tf);
+                    }
+                    return e;
                 }
                 if t.kind == Tok::Ident && self.struct_literal_ahead() {
                     return self.parse_struct_literal(first, None);

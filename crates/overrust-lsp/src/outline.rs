@@ -52,6 +52,7 @@ pub fn folding<W: Write>(s: &Server<W>, p: &Json) -> Json {
                 ItemKind::Struct { .. }
                     | ItemKind::Enum { .. }
                     | ItemKind::Impl { .. }
+                    | ItemKind::Trait { .. }
                     | ItemKind::Settings { .. }
             ) {
                 add(it.span);
@@ -286,7 +287,21 @@ fn symbols_of(pr: &Project) -> Vec<(String, u32, Span, Span, Option<String>)> {
                     None,
                 );
             }
-            ItemKind::Impl { ty, items } => {
+            ItemKind::Trait { name, items } => {
+                for m in items {
+                    if let ItemKind::Fn(d) = &m.kind {
+                        let owner = int.resolve(name.sym);
+                        add(
+                            int.resolve(d.name.sym),
+                            SYM_METHOD,
+                            m.span,
+                            d.name.span,
+                            Some(owner),
+                        );
+                    }
+                }
+            }
+            ItemKind::Impl { ty, items, .. } => {
                 for m in items {
                     if let ItemKind::Fn(d) = &m.kind {
                         let owner = int.resolve(ty.sym);

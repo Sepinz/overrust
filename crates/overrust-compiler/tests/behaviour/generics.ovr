@@ -1,0 +1,109 @@
+//! Generics and traits (Phase II F), run in the simulator in every
+//! optimisation mode (tests/simulate.rs). Inputs are globals set at run
+//! time, so nothing folds away. The last message is `DONE ok`.
+
+global checks: Number = 0;
+global failures: Number = 0;
+
+global a: Number = 0;
+global b: Number = 0;
+global flag: Bool = false;
+global data: [Number] = [];
+global v1: Vector = vector(0, 0, 0);
+global v2: Vector = vector(0, 0, 0);
+
+const EXPECTED: Number = 14;
+
+fn check(ok: Bool, name: String) {
+    checks += 1;
+    if !ok {
+        failures += 1;
+        small_message(all_players(), format!("FAIL {}", name));
+    }
+}
+
+// ---- generic functions
+
+fn largest<T>(x: T, y: T) -> T {
+    if x > y { x } else { y }
+}
+
+fn pick<T>(c: Bool, x: T, y: T) -> T {
+    if c { x } else { y }
+}
+
+fn first_of<T>(xs: [T]) -> T {
+    xs[0]
+}
+
+fn pair_up<T>(x: T) -> [T] {
+    [x, x]
+}
+
+fn swap_pick<T, U>(_c: Bool, x: T, _y: U) -> T {
+    x
+}
+
+fn count_of<T>(xs: [T]) -> Number {
+    xs.len()
+}
+
+/// Calls another generic function with its own parameter.
+fn largest3<T>(x: T, y: T, z: T) -> T {
+    largest(largest(x, y), z)
+}
+
+/// An explicit type in the body.
+fn zero_of<T>(_x: T) -> Number {
+    let n: Number = 0;
+    n
+}
+
+/// A statement body, with an early return.
+fn clamp_to<T>(x: T, lo: T, hi: T) -> T {
+    if x < lo {
+        return lo;
+    }
+    if x > hi {
+        return hi;
+    }
+    x
+}
+
+rule "Setup" {
+    wait(0.016);
+    a = 7;
+    b = 3;
+    flag = true;
+    data = [4, 5, 6];
+    v1 = vector(1, 2, 3);
+    v2 = vector(4, 5, 6);
+}
+
+rule "Generic functions" {
+    wait(0.1);
+
+    check(largest(a, b) == 7, "largest of numbers");
+    check(largest::<Number>(b, 2) == 3, "largest with an explicit type");
+    check(pick(flag, v1, v2) == v1, "pick of vectors");
+    check(pick(!flag, a, b) == 3, "pick of numbers by a runtime flag");
+    check(first_of(data) == 4, "first_of an array");
+    check(count_of(pair_up(a)) == 2, "an array result");
+    check(count_of(pair_up(v1)) == 2, "an array of vectors");
+    check(swap_pick(flag, a, true) == 7, "two type parameters");
+    check(largest3(a, b, 9) == 9, "a generic calling a generic");
+    check(largest3(b, 8, a) == 8, "a generic calling a generic (middle)");
+    check(zero_of(v1) == 0, "a type parameter used only as an argument");
+    check(clamp_to(a, 1, 5) == 5, "an early return (high)");
+    check(clamp_to(b, 4, 9) == 4, "an early return (low)");
+    check(clamp_to(a, 1, 9) == 7, "an early return (inside)");
+}
+
+rule "Report" {
+    wait(0.5);
+    if checks == EXPECTED && failures == 0 {
+        small_message(all_players(), "DONE ok");
+    } else {
+        small_message(all_players(), format!("DONE bad: {} checks, {} failures", checks, failures));
+    }
+}

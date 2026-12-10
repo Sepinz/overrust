@@ -1,0 +1,53 @@
+error[E0544]: `shared` is generic, so it cannot be a `#[subroutine]`
+  --> generics.err.ovr:16:4
+   |
+16 | fn shared<T>(x: T) -> T {
+   |    ^^^^^^
+   |
+   = note: a subroutine is one copy of the code, shared by every caller, while a generic function is one copy for each type it is used with
+   = help: remove `#[subroutine]`, or write a subroutine for each type
+
+error[E0544]: a closure type cannot name a type parameter
+  --> generics.err.ovr:20:16
+   |
+20 | fn takes<T>(f: fn(T) -> Bool) -> Bool {
+   |                ^^^^^^^^^^^^^
+   |
+   = note: the closure's own types are fixed where the function is declared
+   = help: write the closure's types out (`fn(Number) -> Bool`), or `Any`
+
+error[E0313]: mismatched types: expected `Number`, found `Bool`
+  --> generics.err.ovr:25:22
+   |
+25 |     out = largest(1, true);
+   |                      ^^^^
+
+error[E0538]: `largest` takes 1 type argument, but 2 were given
+  --> generics.err.ovr:26:11
+   |
+26 |     out = largest::<Number, Bool>(1, 2);
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0538]: `plain` takes 0 type arguments, but 1 was given
+  --> generics.err.ovr:27:11
+   |
+27 |     out = plain::<Number>(1);
+   |           ^^^^^^^^^^^^^^^^^^
+
+error[E0540]: cannot infer the type `T` of `zero`
+  --> generics.err.ovr:28:11
+   |
+28 |     out = zero();
+   |           ^^^^^^
+   |
+   = note: no argument gives `T` a type
+   = help: write it: `zero::<Number>(..)`
+
+error[E0417]: `>` requires numbers, found `[Any]` and `[Any]`
+ --> generics.err.ovr:4:8
+  |
+4 |     if a > b { a } else { b }
+  |        ^^^^^
+  |
+  = note: in the instantiation with T = [Any]
+

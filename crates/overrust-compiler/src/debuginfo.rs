@@ -556,7 +556,7 @@ fn items(ast: &Ast, int: &Interner) -> Vec<(String, Span)> {
                     .map_or_else(|| "rule".to_string(), |(n, _)| format!("rule \"{n}\""));
                 out.push((name, item.span));
             }
-            ItemKind::Impl { ty, items } => {
+            ItemKind::Impl { ty, items, .. } => {
                 for m in items {
                     if let ItemKind::Fn(f) = &m.kind {
                         let name = format!("{}::{}", int.resolve(ty.sym), int.resolve(f.name.sym));

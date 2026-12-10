@@ -1,0 +1,99 @@
+//! Generics and traits (Phase II F): what each error says, that a generic
+//! compiles to what the same code written with concrete types compiles
+//! to, and that the formatter keeps the syntax. Behaviour in the simulator
+//! is `tests/behaviour/generics.ovr`.
+
+use overrust_compiler::{Options, compile_str};
+use overrust_syntax::format::format;
+
+fn codes(src: &str) -> Vec<&'static str> {
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    c.diags
+        .list
+        .iter()
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code)
+        .collect()
+}
+
+fn output(src: &str) -> String {
+    let (c, _) = compile_str("t.ovr", src, Options::default());
+    c.output
+        .unwrap_or_else(|| panic!("does not compile: {:?}", c.diags.list))
+}
+
+const PRELUDE: &str = "global out: Number = 0;\nglobal flag: Bool = false;\nglobal v: Vector = vector(0, 0, 0);\n\
+fn largest<T>(a: T, b: T) -> T { if a > b { a } else { b } }\n\
+fn pick<T>(c: Bool, a: T, b: T) -> T { if c { a } else { b } }\n\
+fn zero<T>() -> T { 0 as T }\n";
+
+fn rule(body: &str) -> String {
+    format!("{PRELUDE}rule \"R\" {{\n{body}\n}}\n")
+}
+
+#[test]
+fn a_generic_function_compiles_like_the_concrete_one() {
+    let generic = rule("out = largest(out, 4); v = pick(flag, v, vector(1, 2, 3));");
+    let concrete = "global out: Number = 0;\nglobal flag: Bool = false;\nglobal v: Vector = vector(0, 0, 0);\n\
+        fn largest(a: Number, b: Number) -> Number { if a > b { a } else { b } }\n\
+        fn pick(c: Bool, a: Vector, b: Vector) -> Vector { if c { a } else { b } }\n\
+        rule \"R\" {\nout = largest(out, 4); v = pick(flag, v, vector(1, 2, 3));\n}\n";
+    assert_eq!(output(&generic), output(concrete));
+}
+
+#[test]
+fn type_arguments_may_be_written_or_inferred() {
+    let inferred = rule("out = largest(out, 4);");
+    let written = rule("out = largest::<Number>(out, 4);");
+    assert_eq!(output(&inferred), output(&written));
+}
+
+#[test]
+fn the_wrong_number_of_type_arguments_is_e0538() {
+    assert_eq!(
+        codes(&rule("out = largest::<Number, Bool>(1, 2);")),
+        ["E0538"]
+    );
+    let src = format!(
+        "{PRELUDE}fn plain(x: Number) -> Number {{ x }}\nrule \"R\" {{ out = plain::<Number>(1); }}"
+    );
+    assert_eq!(codes(&src), ["E0538"]);
+}
+
+#[test]
+fn a_type_nothing_gives_is_e0540() {
+    assert_eq!(codes(&rule("out = zero();")), ["E0540"]);
+    assert!(codes(&rule("out = zero::<Number>();")).is_empty());
+}
+
+#[test]
+fn arguments_of_two_types_for_one_parameter_are_a_mismatch() {
+    assert_eq!(codes(&rule("out = largest(1, true);")), ["E0313"]);
+}
+
+#[test]
+fn a_generic_subroutine_is_e0544() {
+    let src = "#[subroutine] fn shared<T>(x: T) -> T { x }\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0544"]);
+}
+
+#[test]
+fn a_closure_type_may_not_name_a_type_parameter() {
+    let src = "fn takes<T>(f: fn(T) -> Bool) -> Bool { true }\nrule \"R\" { wait(1); }";
+    assert_eq!(codes(src), ["E0544"]);
+}
+
+#[test]
+fn dyn_and_impl_trait_arguments_are_refused() {
+    let src = "trait Scored { fn score(self) -> Number; }\nfn f(x: dyn Scored) -> Number { 0 }\nrule \"R\" { wait(1); }";
+    assert!(codes(src).contains(&"E0545"), "{:?}", codes(src));
+    let src = "trait Scored { fn score(self) -> Number; }\nfn f(x: impl Scored) -> Number { 0 }\nrule \"R\" { wait(1); }";
+    assert!(codes(src).contains(&"E0546"), "{:?}", codes(src));
+}
+
+#[test]
+fn the_formatter_keeps_generics() {
+    let src = "fn largest<T: Scored + Other, U>(a: T, b: T) -> T {\n    if a > b {\n        a\n    } else {\n        b\n    }\n}\n\nrule \"R\" {\n    out = largest::<Number>(1, 2);\n    let p: Pool<Number> = Pool::<Number>::new();\n}\n";
+    let formatted = format(src).expect("formats");
+    assert_eq!(formatted, src);
+}

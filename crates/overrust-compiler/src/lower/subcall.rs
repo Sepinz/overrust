@@ -378,8 +378,17 @@ impl<'a> Lowerer<'a> {
 
     /// Evaluates the arguments of a call to `fi`, left to right, matching
     /// them to parameters (`None` where the default applies).
-    pub(crate) fn call_args(&mut self, fi: usize, recv: Option<Val>, args: &[Arg]) -> CallArgs {
+    pub(crate) fn call_args(
+        &mut self,
+        fi: usize,
+        recv: Option<Val>,
+        args: &[Arg],
+        span: Span,
+        targs: Option<Vec<Type>>,
+    ) -> CallArgs {
         let f = self.fn_decl(fi);
+        // Type arguments: what the call writes, then what its arguments give.
+        let mut infer = self.begin_infer(fi, targs, span);
         let mut vals: Vec<Option<(Val, Span)>> = vec![None; f.params.len()];
         // The closures given to closure parameters, by parameter.
         let mut closures: Vec<Option<u32>> = vec![None; f.params.len()];
@@ -445,12 +454,19 @@ impl<'a> Lowerer<'a> {
                 vals[idx] = Some((Val::S(self.b.null(), Type::ERROR), self.span_of(a.value)));
                 continue;
             }
-            let expected = f.params[idx].ty.as_ref().map(|t| self.resolve_type(t));
+            let expected = match (&infer, f.params[idx].ty.as_ref()) {
+                (Some(inf), Some(t)) => self.expected_param(inf, t),
+                (None, Some(t)) => Some(self.resolve_type(t)),
+                _ => None,
+            };
             self.cur_impl = saved_impl;
             let mut m = self.mark();
             let v = self.val(a.value, expected);
             if let Some(et) = expected {
                 self.check_val(et, &v, self.span_of(a.value));
+            }
+            if let (Some(inf), Some(t)) = (infer.as_mut(), f.params[idx].ty.as_ref()) {
+                self.infer_from(t, v.ty(), inf);
             }
             // Arguments are evaluated left to right: what this one's
             // statements change, the earlier ones read before them.
@@ -463,6 +479,9 @@ impl<'a> Lowerer<'a> {
             let h = self.hazard(&rest);
             let v = self.copy_val_before(v, h);
             vals[idx] = Some((v, self.span_of(a.value)));
+        }
+        if let Some(inf) = infer {
+            self.finish_infer(fi, inf, span);
         }
         (vals, closures)
     }
@@ -509,7 +528,7 @@ impl<'a> Lowerer<'a> {
                 .with_help(format!("declare its result type: `fn {n}(...) -> Type`"));
             return None;
         }
-        let (vals, _) = self.call_args(fi, recv, args);
+        let (vals, _) = self.call_args(fi, recv, args, span, None);
         // Defaults are evaluated without the caller's locals.
         let mut writes: Vec<(u32, ExprId, Type)> = Vec::new();
         for (i, p) in f.params.iter().enumerate() {
