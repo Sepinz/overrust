@@ -367,6 +367,12 @@ and checks of the language detection.
 
 1. `Texture` names, the game-string list and string entities from the
    locale probes, with game strings validated in both languages.
+
+   _Status (2026-12-10):_ not done. `Texture.NAME` is refused (E0949):
+   OverPy's id table cannot be copied and no table of our own has been
+   read from the game; a tag can be written in a string with
+   `#!setupTags`. `\&name;` entities are read only for the names OverPy's
+   documentation gives. Needs a sitting that reads the texture ids.
 2. `debug()`, `arrayToString`, `buttonToString`, designed afresh.
 
    _Status (2026-12-04):_ waits on the sitting. OverPy's output for them
@@ -383,7 +389,7 @@ and checks of the language detection.
    `tests/translations.opy`, which is refused for `_` of run-time values
    too (C4 chooses among literal texts only).
 
-   _Status (2026-12-10):_ done, on `p2/d2-debug`
+   _Status (2026-12-10):_ done, merged into phase2/main
    ([qualification](../qualification/phase2-D2.md)), from the readings of
    2026-12-05: the three compile, built only on `Count Of`, `Value In
    Array` within the array, `If-Then-Else`, `== Empty Array` and Custom
@@ -410,6 +416,11 @@ and checks of the language detection.
    it, not as a comment.
 4. `compressed` with our own encoding; string-width functions from a
    width table measured in game.
+
+   _Status (2026-12-10):_ not done. `compressed`, `compress` and the
+   decompressions write the plain array (W0906): same values, more
+   elements. The string-width functions are refused (E0977) until a
+   width table of the game font is measured in game.
 5. `#!rulePrefixTemplate`, `#!debugElementCount`, `@NewPage`; `migrate`
    writes OverPy's `switch` as a `match`.
 
@@ -494,6 +505,12 @@ parameters: generic functions and structs (`Pool<T>`, `Ring<T>`), traits
 with methods resolved at compile time, and `impl` on built-in types
 (`impl Player { .. }`). The largest change to `types.rs`, so it comes
 after B has settled `Option` and payload enums.
+
+_Status (2026-12-10):_ done, merged into phase2/main
+([qualification](../qualification/phase2-F-generics.md)): generic
+functions and structs, traits with default methods and bounds, and
+`impl` on built-in types, all statically dispatched. Associated types,
+const generics, generic enums, `where` clauses and `dyn` are not in it.
 
 ## Order and dependencies
 
