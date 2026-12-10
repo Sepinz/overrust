@@ -305,7 +305,7 @@ Reported when compiling `.opy` files (see [overpy.md](overpy.md)).
 | W0903 | unknown or misplaced annotation |
 | W0904 | `else if` (OverPy drops the condition), or unreachable code after `break` |
 | W0905 | an empty block or a `switch` without cases |
-| W0906 | a feature written in a simpler form (`compressed`, `compress`, `tabular` compression) |
+| W0906 | a feature written in a simpler form: `compressed` (or `decompress...(compress(...))`) when it cannot be compressed or would not save elements (the message says why), `compress` alone, `tabular` compression |
 | W0907 | a file included again: it is not included twice |
 | W0908 | `elif` / `else` without an `if` before it: the block never runs |
 | W0909 | a `break` nested in an `if` inside a `switch`: OverPy writes `Else`, which leaves only that `if` |

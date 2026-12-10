@@ -431,6 +431,16 @@ and checks of the language detection.
    row 2r of `verify/GUIDE.md`): 368 characters in the HUD's text font,
    measured off screenshots by `verify/widths/analyse.py`, in 1/512 of the
    font's em space, the unit OverPy's width functions use.
+   _Status (2026-12-10):_ `compressed` is done on branch
+   `p2/d4-compressed`, pending an in-game check
+   ([qualification](../qualification/phase2-D4-compressed.md)): an
+   encoding of our own, 35 ASCII characters decoded with `String Split`,
+   `Index Of String Char` and `Char In String`, the simulator decoding it
+   identically; `verify/compressed.ow` asks the game whether it keeps
+   every character. Where it would not save elements, or a value is not
+   exact, the plain array is written (W0906, with the reason). The
+   string-width functions are refused (E0977) until a width table of the
+   game font is measured in game.
 5. `#!rulePrefixTemplate`, `#!debugElementCount`, `@NewPage`; `migrate`
    writes OverPy's `switch` as a `match`.
 

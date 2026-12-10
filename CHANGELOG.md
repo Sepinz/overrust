@@ -13,6 +13,18 @@ version may change the language.
   D4). 368 characters are drawn in magenta rows, and
   `verify/widths/analyse.py` measures their widths off screenshots, in
   the unit of OverPy's width functions.
+* `compressed([...])` writes an array of number literals or `vect(...)`
+  literals as text decoded when the program runs (Phase II D4, first
+  half), in an encoding of OverRust's own rather than OverPy's: a few
+  Custom Strings of digits and ASCII punctuation, read back with `String
+  Split`, `Index Of String Char` and `Char In String` (50 integers under
+  1000: 42 elements instead of 102; 300: 87 instead of 602).
+  `decompressNumbers(compress([...]))` and `decompressVectors(compress(...))`
+  are the same. Where it would not save elements, a value cannot be
+  written exactly, or it is inside a lambda, it is the plain array with
+  warning W0906 saying why. The simulator decodes it identically.
+  Pending an in-game check that the game keeps the characters
+  (`verify/compressed.ow`, [qualification](docs/qualification/phase2-D4-compressed.md)).
 * VS Code Test Explorer: the extension's test controller lists the
   `#[test]` functions of the workspace's `.ovr` files by file, runs each
   with `overrust test`, and shows passed, failed (message and the assert's
