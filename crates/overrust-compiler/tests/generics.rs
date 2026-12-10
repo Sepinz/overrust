@@ -373,3 +373,12 @@ fn type_arguments_are_not_dropped_or_mislabelled() {
         "fn f<T>(x: T) -> T { x }\nglobal o: Number = 0;\nrule \"R\" { o = o.f::<Number>(); }";
     assert_eq!(codes(src), ["E0547"]);
 }
+
+#[test]
+fn a_default_that_calls_its_function_is_a_recursive_call() {
+    let src =
+        "fn f(x: Number = f()) -> Number { x }\nglobal o: Number = 0;\nrule \"R\" { o = f(); }";
+    assert_eq!(codes(src), ["E0459"]);
+    let src = "fn a(x = b()) -> Number { x }\nfn b<T>(y: T = a()) -> Number { y }\nglobal o: Number = 0;\nrule \"R\" { o = a(); }";
+    assert!(codes(src).contains(&"E0459"), "{:?}", codes(src));
+}

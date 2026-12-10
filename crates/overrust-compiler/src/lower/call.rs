@@ -1462,7 +1462,14 @@ impl<'a> Lowerer<'a> {
                 Some(v) => v,
                 None => match p.default {
                     // Defaults are evaluated without caller locals.
-                    Some(d) => (self.val(d, declared), span),
+                    // The function is on the stack meanwhile: a default that calls
+                    // it (`fn f(x = f())`) is a recursive call, not an endless one.
+                    Some(d) => {
+                        self.inline_stack.push(fi);
+                        let v = self.val(d, declared);
+                        self.inline_stack.pop();
+                        (v, span)
+                    }
                     None => {
                         let pn = self.name(p.name.sym).to_string();
                         let n = self.name(f.name.sym).to_string();
