@@ -350,8 +350,38 @@ after:  rule("OverRust: initialize globals") { ... Global._table5 = Array(10, 25
 
 A table is made only when the whole program then counts fewer elements,
 one table at a time, the largest first; the rule is created, first, when
-the program has no initialiser. Eight global variables stay free for
-hoisting's temporaries.
+the program has no initialiser.
+
+**Policy per goal.**
+
+| Goal | Tables |
+|---|---|
+| `size` | on unless `--no-opt=const-tables` (or `--no-opt`) |
+| `balanced`, `speed`, a number | off; on only with `--experimental const-tables` |
+| the W0502 fallback to size | on only if the flag was given: it does not turn tables on |
+
+`--goal size --experimental const-tables` is allowed and simply on (the
+flag wins over `--no-opt=const-tables`). Under size the tables cost the
+least compile time and save the same elements as under the other goals;
+under balanced and speed they cost more compile time for no measured
+runtime gain, and a feature that costs compile time stays opt-in
+([phase2-B6-promotion.md](qualification/phase2-B6-promotion.md)).
+
+**Status: prepared, not merged.** The size default is on the branch
+`p2/ct-size-default`. It is to be merged only if the in-game load results
+meet the criteria in that note; until then `const-tables` is experimental
+under every goal.
+
+**Variable cap, every goal.** A table is kept only if the finished
+program (after hoisting and nesting, counting the compiler's own
+`_hoistN`, `_nestN` and `_tableN`) declares at most 112 of the 128 global
+variables, so that 16 stay free; a program that already declares more
+than 112 gets no table. The cap is `TABLE_GLOBALS_CAP` in the compiler.
+Hoisting and nesting took at most 9 globals in 191 programs, so 16 covers
+those and leaves room for the user's later additions: a later edit does
+not meet the variable limit because of a table. The cap is judged in
+`keep_tables`, on the programs as finished; `share` only stops trying
+once the program declares that many before hoisting.
 
 It rests on the initialisation rule running before every other rule in
 the first tick, which every `global x = ...` initialiser already assumes

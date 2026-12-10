@@ -3,6 +3,11 @@
 _2026-12-09, branch `p2/const-tables`, against phase2/main `8b086f9`.
 Package B item 6 of [docs/design/phase2.md](../design/phase2.md)._
 
+_Note (2026-12-10, branch `p2/ct-size-default`, prepared and not merged):
+the reserve of eight free globals described below is replaced by a cap on
+the finished program's declared globals, and tables are on by default
+under `--goal size`; see [phase2-B6-promotion.md](phase2-B6-promotion.md)._
+
 ## What changed
 
 `--experimental const-tables` (off by default). A constant array written
