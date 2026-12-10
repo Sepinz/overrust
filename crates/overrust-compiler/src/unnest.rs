@@ -1242,17 +1242,16 @@ mod tests {
     fn a_number_where_a_string_goes_is_assigned_to_a_variable_first() {
         // Only a bare literal: the probe of 2026-12-10 imported a Number
         // value there (`2 + 0`, `Update Every Frame(2)`, a variable).
-        for v in ["2"] {
-            let l = format!(
-                "Global.result = String Replace(Custom String(\"a\"), Custom String(\"b\"), {v});"
-            );
-            let mut p = program(&actions(&[&l]), "");
-            let (d, n) = run(&mut p);
-            assert!(!d.has_errors() && n == 1, "{v}: {:?}", d.list);
-            let t = text(&p);
-            assert!(t.contains(&format!("Global._nest4 = {v};")), "{t}");
-            assert!(t.contains(", Global._nest4);"), "{t}");
-        }
+        let v = "2";
+        let l = format!(
+            "Global.result = String Replace(Custom String(\"a\"), Custom String(\"b\"), {v});"
+        );
+        let mut p = program(&actions(&[&l]), "");
+        let (d, n) = run(&mut p);
+        assert!(!d.has_errors() && n == 1, "{v}: {:?}", d.list);
+        let t = text(&p);
+        assert!(t.contains(&format!("Global._nest4 = {v};")), "{t}");
+        assert!(t.contains(", Global._nest4);"), "{t}");
     }
 
     #[test]
