@@ -199,6 +199,26 @@ version may change the language.
 
 ### Fixed
 
+* Hoisting (and the pass that moves nested array operations and values of
+  another type into temporaries) no longer moves an expression that reads
+  `Local Player` into a variable. The game accepts a local value only in a
+  visual or HUD action and refused a migrated OverPy program (2026-12-10)
+  with "Local values may only be used in visual or HUD actions" over
+  `Global._hoist15 = Local Player.x;`. Such an expression stays where it is
+  written (hoisting), or is E0535 where the nesting or type fix would have
+  had to move it. Of the 92 migrated corpus programs 2 change (`65.m.ovr`,
+  `81.m.ovr`, +1 element each); no committed `.ovr` program does.
+* A `Number` where a `String` goes (`string_replace(.., (2 + 0) as Any)`,
+  which folds to the literal `2`) is now moved into a pooled `_nestN`
+  temporary like the pairs the game already refused (a `Vector` or a
+  `String` where a `Number` goes), and is E0536 where it cannot be moved.
+  The game refused `String Replace(.., 2)` ("Encountered a value of an
+  incompatible type") on 2026-12-10. Whether only a literal is refused or
+  any `Number` value is, and whether `2 + 0` or `Update Every Frame(2)`
+  would pass, is pending an in-game probe, so every `Number` value in a
+  `String` place moves. Of the 92 migrated corpus programs 2 change
+  (`11.m.ovr`, `15.m.ovr`, +4 elements each); programs that put no `Number`
+  in a `String` place are byte-identical.
 * The game refused `verify/numerics.ow` ("Encountered a value of an
   incompatible type after 'Value(' on line 183", sitting of 2026-12-09):
   `abs(vector(..) as Number)` wrote `Absolute Value(Vector(..))`, and the

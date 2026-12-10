@@ -204,6 +204,7 @@ Every other pair is left as written. The table, from every `.ow` in
 |---|---|---|---|
 | Number, Vector | `Absolute Value(Vector(..))`: numerics.ow line 183; probe `t1` again | **refused** (2026-12-09, 2026-12-10) | moves; E0536 where it cannot |
 | Number, String | `Absolute Value(Custom String("5"))`: probe `t4` | **refused** (2026-12-10) | moves; E0536 where it cannot |
+| String, Number | `String Replace(.., "[X]", 2)` from `(2 + 0) as Any` (folded to the literal `2`), migrated OverPy `Update Every Frame(2)`, sitting of 2026-12-10: "Encountered a value of an incompatible type after 'Global._hoist71,'" | **refused** (2026-12-10). Only a Number *literal* was seen; whether any Number-typed value is refused, and whether `2 + 0` or `Update Every Frame(2)` would pass, is **pending a probe** | moves a literal and any Number-typed value alike; E0536 where it cannot |
 | Number, Bool | `Absolute Value(1 == 1)`: probe `t2` | accepted (reads 1) | leaves |
 | Number, array | `Absolute Value(Empty Array)`: probe `t3` | accepted (reads 0) | leaves |
 | Number, Vector through a value declared `Any` | `Multiply` (`t5`), `Value In Array` (`t6`): never checked | accepted (read 5, 5) | leaves |
@@ -217,7 +218,17 @@ Every other pair is left as written. The table, from every `.ow` in
 | every other pair | none | unknown | leaves, as written |
 
 The game's rule, as far as seen: a value declared a `Vector` or a `String`
-is refused where a `Number` goes, and everything else tried is accepted.
+is refused where a `Number` goes, a `Number` literal is refused where a
+`String` goes, and everything else tried is accepted. The pass takes the
+conservative reading of the last: any `Number` (a literal, which the folder
+makes of `(2 + 0) as Any`, or a value declared `Number`) in a `String`
+place is moved into a `_nestN` temporary, since the game's check is by
+type until a probe says otherwise. The literal needs its own case in `pair`
+because it is an `Expr::Num`, which has no declared type to look up.
+
+Measured against `d2dd90d`: of the 92 migrated corpus programs 2 change
+(`11.m.ovr`, `15.m.ovr`: two moved literals each, +4 elements); no committed
+`.ovr` program changes.
 
 An earlier version of this branch also moved every unknown pair, on the
 reasoning that moving is safe. It was not free: on the migrated OverPy

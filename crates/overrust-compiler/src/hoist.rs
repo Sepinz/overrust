@@ -75,6 +75,11 @@ struct Ids {
     lambdas: Vec<ValueId>,
     lambda_ctx: Vec<ValueId>,
     random: Vec<ValueId>,
+    /// Values the game accepts only in a visual or HUD action (`Local
+    /// Player`: "Local values may only be used in visual or HUD actions"):
+    /// no variable can hold them, so no pass may move one out of the
+    /// action that reads it.
+    local: Vec<ValueId>,
     var_reads: Vec<ValueId>,
     /// Actions that keep re-evaluating their arguments (HUDs, effects,
     /// chases, ...): a temporary read there would be read again later,
@@ -161,6 +166,7 @@ fn ids() -> &'static Ids {
             ]
             .map(v)
             .to_vec(),
+            local: ["local_player"].map(v).to_vec(),
             var_reads: ["global_var", "player_var"].map(v).to_vec(),
             reevaluate: c
                 .actions
@@ -240,6 +246,8 @@ struct Shape {
     /// Uses a lambda's element or index that the expression does not bind.
     free_ctx: bool,
     random: bool,
+    /// Reads a local value (see `Ids::local`).
+    local: bool,
     world: bool,
 }
 
@@ -262,6 +270,7 @@ impl Facts {
                     values: 1,
                     free_ctx: ids.lambda_ctx.contains(&v),
                     random: ids.random.contains(&v),
+                    local: ids.local.contains(&v),
                     world: !f.tags.has(Tags::CONST)
                         && !f.tags.has(Tags::CTX)
                         && !ids.var_reads.contains(&v),
@@ -273,6 +282,7 @@ impl Facts {
                     // A lambda binds the element in its body.
                     s.free_ctx |= k.free_ctx && !(lambda && i > 0);
                     s.random |= k.random;
+                    s.local |= k.local;
                     s.world |= k.world;
                 }
                 s
@@ -787,7 +797,7 @@ impl Pass {
                 continue;
             }
             let sh = self.facts.shape(p, e);
-            if sh.values < 2 || sh.free_ctx || sh.random {
+            if sh.values < 2 || sh.free_ctx || sh.random || sh.local {
                 continue;
             }
             let c = counter.expr(e);
@@ -1030,6 +1040,13 @@ pub fn hoist(p: &mut Program, profile: Option<&Profile>, goal: Goal) -> Hoisted 
 /// The values that draw a random number.
 pub(crate) fn random_values() -> &'static [ValueId] {
     &ids().random
+}
+
+/// Whether an expression reads a local value (`Local Player`), which the
+/// game accepts only in a visual or HUD action: it must stay in the action
+/// that reads it, never be assigned to a variable.
+pub(crate) fn reads_local(p: &Program, e: ExprId) -> bool {
+    Facts::default().shape(p, e).local
 }
 
 /// Whether evaluating an expression draws random values.

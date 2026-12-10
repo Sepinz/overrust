@@ -50,7 +50,7 @@
 //!   lands;
 //! * no free global slot.
 
-use crate::hoist::random_values;
+use crate::hoist::{random_values, reads_local};
 use crate::types::Type;
 use overrust_catalog::{ActionId, ValueId, catalog};
 use overrust_syntax::{Diagnostic, Diagnostics, FxHashMap, Span};
@@ -85,6 +85,9 @@ struct Info {
 enum Refusal {
     ReadsElement,
     Random,
+    /// A part to move into a variable reads `Local Player`, which the game
+    /// accepts only in a visual or HUD action.
+    Local,
     Place(&'static str),
     CountedJumps,
     NoSlot,
@@ -259,13 +262,16 @@ impl Unnest<'_> {
         i.nested || i.bad
     }
 
-    /// Whether `arg`, a value, has a declared type the game's import check
-    /// does not accept in a slot of the type `param` (a variable has no
-    /// declared type, so a value read from one is always accepted).
-    /// Whether `arg`, a value, is of a pair of types the game has been seen
-    /// to refuse in a place: a `Vector` or a `String` where a `Number` goes
+    /// Whether `arg`, a value or a number literal, is of a pair of types
+    /// the game has been seen to refuse in a place (a variable has no
+    /// declared type, so a value read from one is always accepted): a
+    /// `Vector` or a `String` where a `Number` goes
     /// (`Absolute Value(Vector(..))`, verify/numerics.ow line 183, sitting
-    /// of 2026-12-09, and probes t1 and t4 of 2026-12-10). Every other pair
+    /// of 2026-12-09, and probes t1 and t4 of 2026-12-10), and a `Number`
+    /// where a `String` goes (`String Replace(.., 2)`, refused 2026-12-10:
+    /// "Encountered a value of an incompatible type"; whether only a
+    /// literal is refused or any `Number` value is not probed yet, so
+    /// both are moved). Every other pair
     /// is left as written: the game imported a `Vector` or a `String` where
     /// an array goes and a `Number` where a `Bool` goes (verify/render.ow),
     /// and a Bool or an array where a `Number` goes, a Vector through a
@@ -274,14 +280,18 @@ impl Unnest<'_> {
     /// pairs on a guess cost elements and variables in the migrated OverPy
     /// corpus (docs/qualification/phase2-nesting.md).
     fn pair(&self, slot: Option<Type>, arg: ExprId) -> bool {
-        let (true, Some(slot), Expr::Value(w, _)) = (self.types, slot, self.p.expr(arg)) else {
+        let (true, Some(slot)) = (self.types, slot) else {
             return false;
         };
-        slot == Type::NUMBER
-            && matches!(
-                Type::from_catalog(catalog().value(*w).ret),
-                Type::VECTOR | Type::STRING
-            )
+        let ret = match self.p.expr(arg) {
+            // A literal is a `Number` however the program came by it: `(2 + 0)
+            // as Any` is folded to `2` before this pass runs.
+            Expr::Num(_) => Type::NUMBER,
+            Expr::Value(w, _) => Type::from_catalog(catalog().value(*w).ret),
+            _ => return false,
+        };
+        (slot == Type::NUMBER && matches!(ret, Type::VECTOR | Type::STRING))
+            || (slot == Type::STRING && ret == Type::NUMBER)
     }
 
     fn mismatch(&self, slot: Option<Type>, arg: ExprId) -> bool {
@@ -422,6 +432,11 @@ impl Unnest<'_> {
 
     /// A read of a temporary that holds `v`, assigned before the statement.
     fn lift(&mut self, v: ExprId) -> ExprId {
+        // A local value may not be stored in a variable.
+        if reads_local(self.p, v) {
+            self.refuse(Refusal::Local);
+            return v;
+        }
         let t = if let Some(&t) = self.lifted.get(&v) {
             t
         } else {
@@ -681,6 +696,11 @@ impl Unnest<'_> {
                 "an array operation that draws a random value inside the closure of another".to_string(),
                 "the Workshop does not allow an array function with a condition, mapping or rank inside another's, so it would be drawn once instead of once per element",
                 "draw it first, in a `let` before the statement",
+            ),
+            Refusal::Local => (
+                "a value that must move into a temporary reads `Local Player`".to_string(),
+                "the game accepts a local value only inside a visual or HUD action (\"Local values may only be used in visual or HUD actions\"), never in a variable, and the compiler moves this part into a temporary global to satisfy the game's nesting or type checks",
+                "write the closure so the part that reads `local_player()` is not inside another array operation or a place of the wrong type",
             ),
             Refusal::Place(place) => (
                 format!("an array operation inside the closure of another, in {place}"),
@@ -1211,6 +1231,55 @@ mod tests {
         let (d, n) = run(&mut p);
         assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
         assert_eq!(text(&p), before);
+    }
+
+    #[test]
+    fn a_number_where_a_string_goes_is_assigned_to_a_variable_first() {
+        // A literal and a Number value alike (the game's check is by
+        // type; a literal is not known to be the only one refused).
+        for v in ["2", "Absolute Value(Global.other)"] {
+            let l = format!(
+                "Global.result = String Replace(Custom String(\"a\"), Custom String(\"b\"), {v});"
+            );
+            let mut p = program(&actions(&[&l]), "");
+            let (d, n) = run(&mut p);
+            assert!(!d.has_errors() && n == 1, "{v}: {:?}", d.list);
+            let t = text(&p);
+            assert!(t.contains(&format!("Global._nest4 = {v};")), "{t}");
+            assert!(t.contains(", Global._nest4);"), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_string_or_a_variable_in_a_string_place_is_left_alone() {
+        let l1 = "Global.result = String Replace(Custom String(\"a\"), Custom String(\"b\"), Global.other);";
+        let l2 = "Global.result = String Replace(Custom String(\"a\"), Custom String(\"b\"), Custom String(\"c\"));";
+        let mut p = program(&actions(&[l1, l2]), "");
+        let before = text(&p);
+        let (d, n) = run(&mut p);
+        assert!(d.list.is_empty() && n == 0, "{:?}", d.list);
+        assert_eq!(text(&p), before);
+    }
+
+    #[test]
+    fn a_number_in_a_string_place_that_keeps_re_evaluating_is_refused() {
+        let l = "Wait Until(String Replace(Custom String(\"a\"), Custom String(\"b\"), 2) == Custom String(\"a\"), 3);";
+        let m = refused(&actions(&[l]), "");
+        assert!(m.contains("another type"), "{m}");
+    }
+
+    #[test]
+    fn a_part_that_reads_a_local_value_is_never_moved_into_a_variable() {
+        let l = format!(
+            "Global.result = Count Of(Filtered Array({A}, Count Of(Filtered Array({B}, Local Player.x > 1)) > Current Array Element));"
+        );
+        let m = refused(&actions(&[&l]), "");
+        assert!(m.contains("Local Player"), "{m}");
+        // The same nest on a value that is not local is moved.
+        let l = l.replace("Local Player.x", "Event Player.x");
+        let mut p = program(&actions(&[&l]), "");
+        let (d, n) = run(&mut p);
+        assert!(!d.has_errors() && n == 1, "{:?}", d.list);
     }
 
     /// The diagnostics of the pass over a program, and its text after.
