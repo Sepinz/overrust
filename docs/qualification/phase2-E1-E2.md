@@ -225,9 +225,10 @@ _Branch `p2/test-explorer`, from phase2/main `8f01c10`._
 | The other extension tests | `npm test` runs `node --check extension.js`, grammar, server, debug, report and explorer | ok |
 | `npm ci` | Node 24.19.0, npm 12.0.2; the lockfile installs (11 packages, 0 vulnerabilities) | ok |
 
-**Not verified.** No VS Code was run: there is no display here for its
-integration test host, so the Testing view itself, the gutter icons and
-how VS Code shows the messages were not seen. What the controller does
+**Not verified.** No VS Code was run (an integration suite was written
+since; see [In a real VS Code](#in-a-real-vs-code-2026-12-10-written-not-yet-executed)
+for why it has not executed), so the Testing view itself, the gutter
+icons and how VS Code shows the messages were not seen. What the controller does
 with VS Code's API is checked against the stand-in, which follows the
 documented API (`vscode.tests.createTestController`, `TestItem`,
 `TestRun`, `TestRunProfileKind`), not against VS Code. The extension was
@@ -265,3 +266,33 @@ not packaged (`vsce`). `extension.js` itself is syntax-checked only
 | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` | ok |
 | `cargo test --release --workspace --locked` | 114 suites, 1,336 passed, 0 failed, 5 ignored |
 | `npm test` (editors/vscode) | ok |
+
+## In a real VS Code (2026-12-10): written, not yet executed
+
+`npm run test:vscode` (`editors/vscode/test/vscode.js`) starts the
+installed VS Code (`%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe`;
+nothing is downloaded) with a throwaway profile (`--user-data-dir` and
+`--extensions-dir` in a temporary folder, `--disable-extensions`,
+`--disable-workspace-trust`), the extension from `editors/vscode` and the
+suite `test/integration/index.js`, on a temporary workspace whose
+settings set `overrust.path` to the release binary. `activate()` now
+returns `{ tests }` (the controller's handles) for it. The suite activates
+the extension, waits for discovery through the real language client,
+checks the tree (two files, the file without tests left out, names in
+order, the ignored test marked, a name's range), wraps
+`createTestRun` to record the real TestRun's calls, runs the real run
+handler over every item but the long one (`adds` passed, `adds_wrongly`
+failed with its message at `util.ovr:10`, `slow` skipped), then runs the
+long test (about a minute in the simulator) and cancels it after it
+starts (skipped, ended within 20 s). It exits non-zero on any failure.
+
+**Result here: it did not run.** VS Code 1.148.0 refused to start, twice,
+11:01 and 11:13 UTC: "Code is currently being updated. Please wait for
+the update to complete before launching." A background update
+(`CodeSetup-stable-c1c08d4bc3`, started 11:48 local time) holds the
+installer's lock until the VS Code that is open closes; waiting ten
+minutes did not release it, and the open VS Code and the updater were not
+touched. So nothing in this suite has executed, and the controller is
+still verified only against the stand-in (`test/explorer.js`). The suite
+is to be run once VS Code has finished updating: `cd editors/vscode &&
+npm run test:vscode` (the launcher warns when an update is pending).

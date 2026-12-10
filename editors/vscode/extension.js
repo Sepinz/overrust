@@ -174,7 +174,7 @@ async function runTest(root, name) {
   if (problem) output.appendLine(problem);
 }
 
-function activate(context) {
+async function activate(context) {
   extensionPath = context.extensionPath;
   output = vscode.window.createOutputChannel('OverRust');
   context.subscriptions.push(
@@ -217,7 +217,9 @@ function activate(context) {
     command,
     log: (line) => output.appendLine(line),
   });
-  return startAndDiscover(context);
+  await startAndDiscover(context);
+  // For the integration test (test/integration): the Test Explorer's handles.
+  return { tests };
 }
 
 /**
