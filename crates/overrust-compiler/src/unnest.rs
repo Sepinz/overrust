@@ -64,6 +64,8 @@ const TYPE_NOTE: &str = "the game checks the declared type of a value against th
 
 /// The diagnostic code of a nesting that cannot be moved out.
 pub const CODE: &str = "E0535";
+/// A part that reads `Local Player` would have to move into a temporary.
+pub const LOCAL_CODE: &str = "E0538";
 
 /// What an expression holds, for the pass.
 #[derive(Clone, Copy, Default)]
@@ -268,10 +270,11 @@ impl Unnest<'_> {
     /// `Vector` or a `String` where a `Number` goes
     /// (`Absolute Value(Vector(..))`, verify/numerics.ow line 183, sitting
     /// of 2026-12-09, and probes t1 and t4 of 2026-12-10), and a `Number`
-    /// where a `String` goes (`String Replace(.., 2)`, refused 2026-12-10:
-    /// "Encountered a value of an incompatible type"; whether only a
-    /// literal is refused or any `Number` value is not probed yet, so
-    /// both are moved). Every other pair
+    /// literal where a `String` goes (`String Replace(.., 2)`, refused
+    /// 2026-12-10: "Encountered a value of an incompatible type"; the probe
+    /// of the same day imported `2 + 0`, `Update Every Frame(2)`, a variable
+    /// holding 2 and `Custom String("{0}", 2)` there, so only a bare
+    /// literal is moved). Every other pair
     /// is left as written: the game imported a `Vector` or a `String` where
     /// an array goes and a `Number` where a `Bool` goes (verify/render.ow),
     /// and a Bool or an array where a `Number` goes, a Vector through a
@@ -283,6 +286,7 @@ impl Unnest<'_> {
         let (true, Some(slot)) = (self.types, slot) else {
             return false;
         };
+        let literal = matches!(self.p.expr(arg), Expr::Num(_));
         let ret = match self.p.expr(arg) {
             // A literal is a `Number` however the program came by it: `(2 + 0)
             // as Any` is folded to `2` before this pass runs.
@@ -291,7 +295,7 @@ impl Unnest<'_> {
             _ => return false,
         };
         (slot == Type::NUMBER && matches!(ret, Type::VECTOR | Type::STRING))
-            || (slot == Type::STRING && ret == Type::NUMBER)
+            || (slot == Type::STRING && literal)
     }
 
     fn mismatch(&self, slot: Option<Type>, arg: ExprId) -> bool {
@@ -684,6 +688,7 @@ impl Unnest<'_> {
         let code = match r {
             Refusal::NoSlot => "E0500",
             Refusal::BadType | Refusal::TypePlace(_) | Refusal::TypeJumps => TYPE_CODE,
+            Refusal::Local => LOCAL_CODE,
             _ => CODE,
         };
         let (msg, note, help) = match r {
@@ -950,7 +955,7 @@ mod tests {
         let e: Vec<_> = d
             .list
             .iter()
-            .filter(|d| d.code == CODE || d.code == TYPE_CODE)
+            .filter(|d| d.code == CODE || d.code == TYPE_CODE || d.code == LOCAL_CODE)
             .collect();
         assert_eq!(e.len(), 1, "{:?}", d.list);
         e[0].message.clone()
@@ -1235,9 +1240,9 @@ mod tests {
 
     #[test]
     fn a_number_where_a_string_goes_is_assigned_to_a_variable_first() {
-        // A literal and a Number value alike (the game's check is by
-        // type; a literal is not known to be the only one refused).
-        for v in ["2", "Absolute Value(Global.other)"] {
+        // Only a bare literal: the probe of 2026-12-10 imported a Number
+        // value there (`2 + 0`, `Update Every Frame(2)`, a variable).
+        for v in ["2"] {
             let l = format!(
                 "Global.result = String Replace(Custom String(\"a\"), Custom String(\"b\"), {v});"
             );
@@ -1247,6 +1252,20 @@ mod tests {
             let t = text(&p);
             assert!(t.contains(&format!("Global._nest4 = {v};")), "{t}");
             assert!(t.contains(", Global._nest4);"), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_number_value_in_a_string_place_is_left_alone() {
+        for v in ["Absolute Value(Global.other)", "Update Every Frame(2)"] {
+            let l = format!(
+                "Global.result = String Replace(Custom String(\"a\"), Custom String(\"b\"), {v});"
+            );
+            let mut p = program(&actions(&[&l]), "");
+            let before = text(&p);
+            let (d, n) = run(&mut p);
+            assert!(d.list.is_empty() && n == 0, "{v}: {:?}", d.list);
+            assert_eq!(text(&p), before);
         }
     }
 
@@ -1275,6 +1294,8 @@ mod tests {
         );
         let m = refused(&actions(&[&l]), "");
         assert!(m.contains("Local Player"), "{m}");
+        let (d, _) = outcome(&actions(&[&l]), "");
+        assert!(d.list.iter().any(|x| x.code == LOCAL_CODE), "{:?}", d.list);
         // The same nest on a value that is not local is moved.
         let l = l.replace("Local Player.x", "Event Player.x");
         let mut p = program(&actions(&[&l]), "");

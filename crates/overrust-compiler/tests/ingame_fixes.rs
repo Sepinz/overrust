@@ -75,11 +75,11 @@ rule "r" {
 fn a_number_where_a_string_goes_is_moved_into_a_temporary() {
     for goal in [Goal::Size, Goal::Speed] {
         let out = output(NUMBER_IN_STRING, goal);
-        // A literal (folded from `2 + 0`) and a Number value are assigned
-        // first; a variable and a String stay.
+        // A bare literal (folded from `2 + 0`) is assigned first; a Number
+        // value, a variable and a String stay (probe of 2026-12-10).
         assert!(out.contains("Global._nest"), "{out}");
         assert!(!out.contains("Global._hoist2, 2)"), "{out}");
-        assert!(!out.contains("Absolute Value(Global.n)))"), "{out}");
+        assert!(out.contains("Absolute Value(Global.n)))"), "{out}");
         assert!(out.contains("Global._hoist2, Global.n)"), "{out}");
         assert!(out.contains("Custom String(\"s\")"), "{out}");
     }
