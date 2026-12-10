@@ -185,8 +185,15 @@ spilled frames (the format is proposed before it is built).
    _Status (2026-12-07):_ second part
    ([phase2-B2-part2.md](../qualification/phase2-B2-part2.md)): `?` in
    rules, inlined functions and subroutines, `match` on `Some`/`None` as
-   a statement or a value, and `if let` as a value. Left: not copying a
-   variable no statement of the body writes.
+   a statement or a value, and `if let` as a value.
+   _Status (2026-12-09):_ third part
+   ([phase2-B2-part3.md](../qualification/phase2-B2-part3.md)): `if let`,
+   `let .. else` and `match` (statement or value) read a plain variable
+   itself instead of a copy of it when nothing in the scope of the name
+   writes it, waits, calls a function or subroutine, or loops. Left: `?`
+   still copies (its value is used by the rest of an expression, which
+   this analysis does not bound), and so does any source that is not a
+   plain name.
 3. **Exhaustive `match`** over enums (no `_` needed when every variant is
    covered), and **enums with payloads** stored like structs (a tag and
    the union of fields), so state machines carry their data.

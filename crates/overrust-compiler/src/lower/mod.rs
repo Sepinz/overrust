@@ -355,6 +355,9 @@ pub struct Lowerer<'a> {
     inlined: u32,
     /// [`Lowerer::fn_emits`] of each function asked about.
     emits_memo: std::cell::RefCell<FxHashMap<usize, bool>>,
+    /// Set by `block` before a `let Some(..) = .. else`: whether the rest
+    /// of the block keeps the variable it tests (see `let_else`).
+    let_rest: Option<bool>,
     /// Loop nesting depth (for `break`/`continue` validation).
     loop_depth: u32,
     /// Lowering a condition: statements cannot be emitted.
@@ -647,6 +650,7 @@ fn lower_impl(
         inline_stack: Vec::new(),
         inlined: 0,
         emits_memo: Default::default(),
+        let_rest: None,
         loop_depth: 0,
         in_condition: false,
         in_subroutine: false,

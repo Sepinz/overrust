@@ -268,10 +268,58 @@ impl Lowerer<'_> {
     /// Where `name` reads the value an option holds, for the code after
     /// the test that it holds one, and the value to test: a copy, taken
     /// before the test (a `T`, where the option's own variable is not).
-    fn held(&mut self, name: Ident, v: ExprId, o: Opt) -> (Binding, ExprId) {
+    ///
+    /// With `direct`, no copy is made: the name reads the source `v`
+    /// itself (see [`Self::direct_source`]).
+    fn held(&mut self, name: Ident, v: ExprId, o: Opt, direct: bool) -> (Binding, ExprId) {
+        if direct {
+            return (Binding::Value(v, o.inner()), v);
+        }
         let l = self.new_local(name.sym, o.inner());
         self.write_local(l, v);
         (Binding::Local(l), self.read_local(l))
+    }
+
+    /// The variable an option test reads, when its name can read it
+    /// instead of a copy (B2): `src` is a plain name of a global, player
+    /// variable or local, lowered to `v`, in a statement or value that the
+    /// game does not evaluate again. Whether the code it names it in may
+    /// change the variable is then [`Self::keeps_variable`]'s to say.
+    ///
+    /// A name that stands for another value (an inlined parameter, a
+    /// closure's element, another direct name) is never taken: it may read
+    /// a variable the body writes under its own name.
+    fn direct_source(&self, src: AstExpr, v: ExprId) -> Option<overrust_syntax::Sym> {
+        if self.in_condition
+            || self.lambda_depth > 0
+            || self.live_args > 0
+            || !crate::opt::is_stable_read(&self.b, v)
+            || crate::opt::is_constant(&self.b, v)
+        {
+            return None;
+        }
+        self.plain_variable(src)
+    }
+
+    /// The variable `e` names, if it is a plain name (in parentheses or
+    /// not) of a global, player variable or local.
+    pub(crate) fn plain_variable(&self, e: AstExpr) -> Option<overrust_syntax::Sym> {
+        let mut e = e;
+        while let ExprKind::Paren(x) = self.ast.expr(e).kind {
+            e = x;
+        }
+        let ExprKind::Name(id) = self.ast.expr(e).kind else {
+            return None;
+        };
+        match self.lookup(id.sym) {
+            Some(Binding::Local(_)) => Some(id.sym),
+            Some(_) => None,
+            None => matches!(
+                self.item(&id),
+                Some(ItemRef::Global(_) | ItemRef::Player(_))
+            )
+            .then_some(id.sym),
+        }
     }
 
     /// The arms of a `match` on an option: for each arm, `Some(Some(x))`
@@ -355,19 +403,21 @@ impl Lowerer<'_> {
 
     /// The value an option is tested by in a `match`, and where the name
     /// of its `Some` arm reads what it holds: a copy when one can be made,
-    /// so the name keeps the value whatever the arms do to the option.
+    /// so the name keeps the value whatever the arms do to the option; the
+    /// variable itself when `direct` (its arm cannot change it).
     fn option_scrutinee(
         &mut self,
         s: ExprId,
         o: Opt,
         bind: Option<Ident>,
+        direct: bool,
         span: Span,
     ) -> (ExprId, Option<Binding>) {
         let ot = Type::of(Base::Option(o));
         let stable = crate::opt::is_stable_read(&self.b, s) || crate::opt::is_constant(&self.b, s);
         if !self.in_condition && self.lambda_depth == 0 {
             if let Some(name) = bind {
-                let (b, held) = self.held(name, s, o);
+                let (b, held) = self.held(name, s, o, direct);
                 return (held, Some(b));
             }
             if stable {
@@ -418,11 +468,18 @@ impl Lowerer<'_> {
         let o = self.known_option(st, self.span_of(scrutinee))?;
         let cases = self.option_arms(arms, |a| (&a.patterns[..], a.wildcard, a.span));
         let bind = cases.iter().find_map(|c| c.1.flatten());
+        let direct = bind.is_some_and(|n| {
+            self.direct_source(scrutinee, s).is_some_and(|src| {
+                cases.iter().all(|&(i, c)| {
+                    c != Some(Some(n)) || self.keeps_variable(&arms[i].body.stmts, src, n.sym)
+                })
+            })
+        });
         self.push_scope();
         let (test, bound) = if o == Opt::Any {
             (s, bind.map(|_| Binding::Value(s, Type::ERROR)))
         } else {
-            self.option_scrutinee(s, o, bind, span)
+            self.option_scrutinee(s, o, bind, direct, span)
         };
         let null = self.b.null();
         let mut branches: Vec<(ExprId, Vec<Stmt>)> = Vec::new();
@@ -513,7 +570,7 @@ impl Lowerer<'_> {
             .into_iter()
             .map(|(i, c)| (c, arms[i].value))
             .collect();
-        Some(self.option_value(s, o, &cases, expected, span))
+        Some(self.option_value(s, scrutinee, o, &cases, expected, span))
     }
 
     /// `if let Some(name) = cond { then } else { els }` used as a value.
@@ -536,6 +593,7 @@ impl Lowerer<'_> {
         };
         self.option_value(
             s,
+            cond,
             o,
             &[(Some(Some(name)), then), (None, els)],
             expected,
@@ -550,16 +608,25 @@ impl Lowerer<'_> {
     fn option_value(
         &mut self,
         s: ExprId,
+        scrutinee: AstExpr,
         o: Opt,
         cases: &[(Option<Option<Ident>>, AstExpr)],
         expected: Option<Type>,
         span: Span,
     ) -> (ExprId, Type) {
         let bind = cases.iter().find_map(|c| c.0.flatten());
+        // A value cannot assign: its calls, waits and array changes are
+        // all that can change the variable.
+        let direct = bind.is_some_and(|n| {
+            self.direct_source(scrutinee, s).is_some()
+                && cases
+                    .iter()
+                    .all(|&(c, value)| c != Some(Some(n)) || self.expr_keeps_variable(value))
+        });
         let (test, bound) = if o == Opt::Any {
             (s, bind.map(|_| Binding::Value(s, Type::ERROR)))
         } else {
-            self.option_scrutinee(s, o, bind, span)
+            self.option_scrutinee(s, o, bind, direct, span)
         };
         let null = self.b.null();
         let m = self.mark();
@@ -742,7 +809,10 @@ impl Lowerer<'_> {
             return;
         };
         // The binding lives in `then` only; a copy is made before the test.
-        let (bound, held) = self.held(name, v, o);
+        let direct = self
+            .direct_source(cond, v)
+            .is_some_and(|src| self.keeps_variable(&then.stmts, src, name.sym));
+        let (bound, held) = self.held(name, v, o, direct);
         self.push_scope();
         self.bind_at(name, bound, false);
         let null = self.b.null();
@@ -781,6 +851,7 @@ impl Lowerer<'_> {
 
     /// `let Some(name) = init else { els };`: `name` is bound after it.
     pub(crate) fn let_else(&mut self, name: Ident, init: AstExpr, els: &Block, span: Span) {
+        let rest_keeps = self.let_rest.take() == Some(true);
         if self.in_condition {
             self.err("E0474", "`let` is not allowed here", span);
             return;
@@ -800,7 +871,9 @@ impl Lowerer<'_> {
             self.bind_at(name, Binding::Value(null, Type::ERROR), false);
             return;
         };
-        let (bound, held) = self.held(name, v, o);
+        // The rest of the block is where the name is read (see `block`).
+        let direct = rest_keeps && self.direct_source(init, v).is_some();
+        let (bound, held) = self.held(name, v, o, direct);
         let null = self.b.null();
         let c = self.b.compare(held, "Eq", null);
         if self.cur_sub.is_some() {

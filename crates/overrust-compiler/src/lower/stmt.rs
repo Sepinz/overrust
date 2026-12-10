@@ -70,7 +70,14 @@ pub struct Place {
 
 impl<'a> Lowerer<'a> {
     pub fn block(&mut self, b: &Block) {
-        for s in &b.stmts {
+        for (i, s) in b.stmts.iter().enumerate() {
+            if let StmtKind::LetElse { name, init, .. } = &s.kind {
+                // The name of a `let Some(x) = v else` is read for the rest
+                // of the block: may it read `v` itself rather than a copy?
+                self.let_rest = self
+                    .plain_variable(*init)
+                    .map(|src| self.keeps_variable(&b.stmts[i + 1..], src, name.sym));
+            }
             self.stmt(s);
         }
     }
