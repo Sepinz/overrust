@@ -28,8 +28,23 @@ for the Overwatch Workshop.
   (`Ctrl+T`) over the open programs and the `.ovr` files of the folder;
   **call hierarchy** (callers and callees of a function or rule).
 * **Run test:** a lens above each `#[test]` function runs `overrust test`
-  for it and shows the report in the *OverRust* output. (VS Code's Test
-  Explorer is not wired up yet.)
+  for it and shows the report in the *OverRust* output.
+* **Test Explorer:** the *Testing* view lists the `#[test]` functions of
+  every `.ovr` file of the workspace, by file, as the language server
+  finds them (the list follows edits, saves and files created or
+  deleted). *Run* runs each chosen test on its own (`overrust test ROOT
+  --filter NAME --exact --message-format json`, from the program's root
+  file) and shows it passed, failed (with the assert's message, its line,
+  and the last actions on the game) or skipped; an `#[ignore]` test is
+  skipped unless it is run by itself. Stopping a run stops the test that
+  is running (it and the rest show as skipped). *Debug* starts the
+  debugger on one test (its verdict shows in the debug session, not in
+  the Testing view).
+
+  The lens and the Test Explorer need `overrust test --exact`, new after
+  1.0.0-rc.3. With an older `overrust` they fall back to `--filter` alone
+  (noted in the *OverRust* output), which also runs the tests whose names
+  contain the name; only that test's result is shown.
 * **Quick fixes** come from the compiler: a missing `;`, `=` in a
   condition, and the nearest name for a misspelt one (see
   [diagnostics](../../docs/diagnostics.md#fixes)).

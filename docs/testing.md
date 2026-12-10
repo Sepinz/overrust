@@ -303,6 +303,7 @@ a server.
 | Option | |
 |---|---|
 | `--filter TEXT` | Run only the tests whose names contain `TEXT`; an error (exit status 2) if none does, so a misspelt filter fails a CI job. |
+| `--exact` | With `--filter`: run only the test named exactly `TEXT` (`--filter add --exact` does not run `add_more`); an error (exit status 2) if no test has that name, and without `--filter`. The editor's Run test lens and Test Explorer use it. |
 | `--seconds N` | Time limit of the tests that set none (default 10). |
 | `--seed N` | Run every test with random seed `N`, its own `seed:` included. |
 | `--ignored` | Run the `#[ignore]` tests too. |

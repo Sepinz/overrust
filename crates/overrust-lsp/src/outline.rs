@@ -4,7 +4,7 @@
 use crate::json::{Json, obj};
 use crate::server::{Project, Server, name_of_uri};
 use crate::text::LineIndex;
-use crate::walk::{Node, all_items, callables, walk};
+use crate::walk::{Node, all_items, walk};
 use overrust_syntax::Span;
 use overrust_syntax::ast::{ItemKind, StmtKind};
 use std::collections::BTreeSet;
@@ -102,33 +102,56 @@ pub fn folding<W: Write>(s: &Server<W>, p: &Json) -> Json {
 /// The command a "Run test" lens runs (the editor registers it).
 pub const RUN_TEST: &str = "overrust.runTest";
 
+/// One `#[test]` function of a file: its name, the range of its name and
+/// whether it is `#[ignore]`.
+struct TestFn {
+    name: String,
+    range: Json,
+    ignored: bool,
+}
+
+/// The program's root file and the `#[test]` functions written in the file
+/// `name`, in source order. They are the tests `overrust test ROOT` runs:
+/// functions at the top level of the program's own files (not methods, not
+/// a dependency's).
+fn test_fns<W: Write>(s: &Server<W>, name: &str) -> Option<(String, Vec<TestFn>)> {
+    let pr = s.project(name)?;
+    let file = pr.file(name)?;
+    let f = pr.sm.file(file);
+    let ast = &pr.analysis.ast;
+    let int = &pr.analysis.interner;
+    let has = |it: &overrust_syntax::ast::Item, attr: &str| {
+        it.attrs.iter().any(|a| int.resolve(a.name.sym) == attr)
+    };
+    let mut out = Vec::new();
+    for it in &ast.items {
+        let ItemKind::Fn(d) = &it.kind else { continue };
+        let sel = d.name.span;
+        if !has(it, "test") || ast.packages.of(it.span) != 0 || sel.lo < f.base || sel.hi > f.end()
+        {
+            continue;
+        }
+        let Some((_, range)) = s.range(&pr.sm, sel) else {
+            continue;
+        };
+        out.push(TestFn {
+            name: int.resolve(d.name.sym).to_string(),
+            range,
+            ignored: has(it, "ignore"),
+        });
+    }
+    Some((pr.sm.file(pr.root).name.clone(), out))
+}
+
 /// `textDocument/codeLens`: "Run test" above each `#[test]` function.
 pub fn lenses<W: Write>(s: &Server<W>, p: &Json) -> Json {
     let name = name_of_uri(p.at(&["textDocument", "uri"]).as_str().unwrap_or(""));
-    let Some(pr) = s.project(&name) else {
+    let Some((root, tests)) = test_fns(s, &name) else {
         return Json::Arr(Vec::new());
     };
-    let Some(file) = pr.file(&name) else {
-        return Json::Arr(Vec::new());
-    };
-    let f = pr.sm.file(file);
-    let int = &pr.analysis.interner;
-    let root = pr.sm.file(pr.root).name.clone();
-    let mut out = Vec::new();
-    for c in callables(&pr.analysis.ast, int) {
-        let is_test = !c.is_rule
-            && c.item
-                .attrs
-                .iter()
-                .any(|a| int.resolve(a.name.sym) == "test");
-        if !is_test || c.sel.lo < f.base || c.sel.hi > f.end() {
-            continue;
-        }
-        let Some((_, range)) = s.range(&pr.sm, c.sel) else {
-            continue;
-        };
-        out.push(obj([
-            ("range", range),
+    let lens = |t: TestFn| {
+        obj([
+            ("range", t.range),
             (
                 "command",
                 obj([
@@ -136,13 +159,36 @@ pub fn lenses<W: Write>(s: &Server<W>, p: &Json) -> Json {
                     ("command", RUN_TEST.into()),
                     (
                         "arguments",
-                        Json::Arr(vec![root.clone().into(), c.name.clone().into()]),
+                        Json::Arr(vec![root.clone().into(), t.name.into()]),
                     ),
                 ]),
             ),
-        ]));
-    }
-    Json::Arr(out)
+        ])
+    };
+    Json::Arr(tests.into_iter().map(lens).collect())
+}
+
+/// `overrust/tests` (an extension of the protocol, for the editor's test
+/// explorer): the `#[test]` functions of a document, open or on disk, and
+/// the root file of its program, which `overrust test` takes. The answer
+/// is `{ root, tests: [{ name, range, ignored }] }`, or `null` for a file
+/// that is not part of an OverRust program the server can read.
+pub fn tests<W: Write>(s: &Server<W>, p: &Json) -> Json {
+    let name = name_of_uri(p.at(&["textDocument", "uri"]).as_str().unwrap_or(""));
+    let Some((root, tests)) = test_fns(s, &name) else {
+        return Json::Null;
+    };
+    let list = tests
+        .into_iter()
+        .map(|t| {
+            obj([
+                ("name", t.name.into()),
+                ("range", t.range),
+                ("ignored", t.ignored.into()),
+            ])
+        })
+        .collect();
+    obj([("root", root.into()), ("tests", Json::Arr(list))])
 }
 
 /// Directories a workspace search does not enter.

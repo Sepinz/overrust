@@ -423,11 +423,14 @@ and checks of the language detection.
    and VS Code Test Explorer, and structured fixes on diagnostics
    (`fixes` on `Diagnostic`, used by quick fixes and `--fix`).
 
-   _Status (2026-12-08):_ done except Test Explorer
+   _Status (2026-12-10):_ done
    ([qualification](../qualification/phase2-E1-E2.md)): semantic tokens,
    workspace symbols, type and parameter-name hints, folding, call
-   hierarchy, a Run test lens (VS Code runs `overrust test --filter`; the
-   Test Explorer needs a test controller and is left out), and fixes for
+   hierarchy, a Run test lens, VS Code Test Explorer (on
+   `p2/test-explorer`: a test controller fed by the server's
+   `overrust/tests` request, one `overrust test --filter NAME --exact`
+   per test; checked by node tests with a stand-in for VS Code and by an
+   integration suite in a real VS Code 1.150.0 extension host), and fixes for
    E0100 (a missing `;`, `=` in a condition) and, as guesses, E0301,
    E0320, E0410, E0420 and E0443. The server shows no Workshop text, and a
    project has no language setting of its own (`--workshop-language` is a

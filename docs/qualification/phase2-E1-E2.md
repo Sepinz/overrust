@@ -45,13 +45,11 @@ none has a resolver of its own.
 | Inlay hints | the type of a `let` without one (`: Number`), and `name:` before each argument of a call to a function, method, action or value; not for named arguments, an argument that is the name, or `_` parameters. The element-cost hints are unchanged |
 | Folding | blocks, `struct`, `enum`, `impl`, `settings`, `match`, runs of `//` lines; the closing brace stays visible |
 | Call hierarchy | prepare on a function, a call, or a rule; incoming (functions and rules, with the call ranges) and outgoing |
-| Run test lens | above each `#[test]` function; the command `overrust.runTest` (root file, test name) is run by the extension as `overrust test ROOT --filter NAME` |
+| Run test lens | above each `#[test]` function; the command `overrust.runTest` (root file, test name) is run by the extension as `overrust test ROOT --filter NAME` (`--exact` since 2026-12-10) |
 | Quick fixes | from the compiler's fixes, carried in the diagnostic's `data.fixes` |
 
-Not done: VS Code **Test Explorer**. It needs a test controller that
-discovers tests, runs them and maps the report back; the lens covers running
-one test. The TypeScript changes are small (`runTest`, the inlay middleware)
-and **not built or run**: `npm install` was not run here.
+VS Code **Test Explorer** was left out here and is done since; see
+[Test Explorer](#test-explorer-2026-12-10) below.
 
 **Fixes on diagnostics.** `Diagnostic` has a `fixes` list: each fix has a
 title, edits (a span and the new text) and whether it is certain. Fixes are
@@ -156,14 +154,13 @@ profile alone. Compile time is unchanged within noise.
 
 ## Left as it is
 
-* `--filter` matches by substring, so a lens on a test whose name prefixes
-  another runs both.
+* ~~`--filter` matches by substring, so a lens on a test whose name prefixes
+  another runs both.~~ The lens passes `--exact` since 2026-12-10.
 * The inbox is unbounded: a client that floods the server grows it. The
   messages are small and a client that floods is the one that waits.
 * The cache key is a 64-bit hash (SipHash 1-3 of each file's text): a
   collision would serve a stale result for an edit that happens to hash alike.
   Odds of about 2^-64 per edit; not worth the memory of storing the texts.
-* VS Code's Test Explorer.
 * The test of the `didChange` skip can only bound the count of changes run
   (the reader thread races the loop); the rule is exercised, not proved.
 
@@ -174,3 +171,162 @@ profile alone. Compile time is unchanged within noise.
   parsed files.
 * A compile cannot be cancelled once started, so a very slow program still
   delays what follows it by one compile.
+
+## Test Explorer (2026-12-10)
+
+_Branch `p2/test-explorer`, from phase2/main `8f01c10`._
+
+**How it works.**
+
+* **Discovery.** A new request of the language server, `overrust/tests`
+  (`crates/overrust-lsp/src/outline.rs`), answers for a document, open or
+  only on disk, `{ root, tests: [{ name, range, ignored }] }`: the program's
+  root file and the `#[test]` functions written in that file. It shares
+  its code with the Run test lens, and both now pick tests as the compiler
+  does (functions at the top level of the program's own files; a
+  `#[test]` method, which `overrust test` never ran, no longer gets a
+  lens). The extension (`editors/vscode/test-explorer.js`) asks it for each
+  `.ovr` file of the workspace (at most 1000, not under `node_modules`,
+  `target` or `.git`) once the server has started, and again on open, on
+  save, on a change (after 500 ms of quiet) and when a file is created or
+  changed on disk; a deleted file, or one left with no tests, leaves the
+  tree. Tests are grouped by file; an ignored test says so. The extension
+  now also activates when the workspace contains a `.ovr` file, so the
+  Testing view fills without opening one.
+* **Run.** Each chosen test runs in its own process: `overrust test ROOT
+  --filter NAME --exact --message-format json`, from the root's folder,
+  after the dirty `.ovr` documents are saved. `--filter` matched by
+  substring, so **`--exact`** is new in the CLI (as cargo's): with it, the
+  filter is the whole name; no test of that name is an error, exit status
+  2 ("no test is named `x`"). The lens uses it too.
+* **Results.** Each JSON line maps to passed (with the wall time of its
+  process; the game seconds it took go to the test output), failed (the
+  CLI's message, the last actions on the game, the call chain when the
+  assert was inlined, and a location at the assert's file and line, made
+  absolute against the run's folder) or skipped (`ignored`). A test the
+  report does not name (the program does not compile, the binary is
+  missing, the two-minute limit) is errored with what overrust wrote to
+  standard error. An `#[ignore]` test is skipped when its file or the
+  workspace runs, and runs when it is chosen by itself, as on the command
+  line. Cancelling kills the running process; that test and the ones
+  after it are skipped.
+* **Debug.** A Debug profile starts the existing debugger (`program`:
+  the root, `test`: the name) on the first chosen test. Its verdict is in
+  the debug session; it is not mapped back to the Testing view.
+
+**Checks.**
+
+| Check | How | Result |
+|---|---|---|
+| `--exact` | `an_exact_filter_picks_one_name_only` (CLI unit test: `add` alone, `add_more` alone, a part of a name matches nothing) and an argument test (`test --filter add --exact`; `compile --exact` refused) | ok |
+| `overrust/tests` | `the_tests_of_a_file_name_their_root_and_ignore` (LSP, through the real transport): a module on disk names its root, lists only its own tests in order, the ignored flag, the name's range; an absent file answers `null`. The lens test is unchanged and passes | ok |
+| Report and discovery parsing | `editors/vscode/test/report.js` (`npm run test:report`): malformed and repeated entries, every result kind, relative and absolute files, the trace, a missing test; then the release binary on a two-file program (`add` runs alone, `add_more` fails at `util.ovr:3`, an ignored test runs by name, `--exact ad` is exit 2, `--exact` alone is exit 2); after review also the fallback arguments and the recognition of an overrust without `--exact`, the output-limit and time-limit messages, choosing tests (each once; an excluded file wins over its included test) and the files discovery lists past its cap | 40 checks ok |
+| The controller | `editors/vscode/test/explorer.js` (`npm run test:explorer`): `test-explorer.js` loaded with a stand-in for the `vscode` module, talking to the real `overrust lsp` over `vscode-jsonrpc` and running the real `overrust test`. File items only for files with tests; order; ranges; ignored marked; a failure with message, duration and location; ignored skipped with its file and run by itself; `add` does not run `add_more`; exclusions; cancelling kills a running process (node stands in for overrust, waiting 60 s; the run ended in about 0.5 s) and skips it and the rest; Debug launches with the root and the name; a file whose tests are removed leaves the tree. After review also: a deleted folder (reported alone) takes its files' items away; a refresh keeps the items of unchanged tests; a test included with its file runs once; an excluded file wins; a file that cannot be saved errors its tests; a run uses the root after a `mod` line added on disk; an overrust refusing `--exact` (node standing in) is run again without it, and that is logged | 31 checks ok |
+| The other extension tests | `npm test` runs `node --check extension.js`, grammar, server, debug, report and explorer | ok |
+| `npm ci` | Node 24.19.0, npm 12.0.2; the lockfile installs (11 packages, 0 vulnerabilities) | ok |
+
+**Not verified at first.** These checks ran against the stand-in only.
+The controller has since run in a real VS Code extension host; see
+[In a real VS Code](#in-a-real-vs-code-2026-12-10), which found a bug the
+stand-in missed. Still not seen by eye: the Testing view itself, the
+gutter icons and how VS Code draws the messages. The extension was not
+packaged (`vsce`). The inlay middleware of E2 is not exercised by any
+suite.
+
+**After review (2026-12-10).**
+
+* A folder deleted or renamed is reported as the folder alone: a second
+  watcher sees every deletion and drops the items of the files under it;
+  a rename inside VS Code lists the workspace again.
+* Before a run, the chosen tests' files are listed again, so the root is
+  current; when a file's root or tests change on an event, the other
+  listed files of its folder are listed again. A refresh keeps the items
+  of tests that stay (a run request holds items). The language client
+  passes `.ovr` changes on disk to the server (`synchronize.fileEvents`),
+  which forgets the roots it knew; without that, a `mod` line added
+  outside the editor went unseen.
+* A test stopped by cancelling is skipped, not errored.
+* With an overrust older than `--exact` (it reports an unknown option),
+  the explorer runs again with `--filter` alone and says so once in the
+  *OverRust* output; the lens does the same. The README and changelog
+  give the version (newer than 1.0.0-rc.3).
+* `--exact` without `--filter` is an error. The list follows a document
+  closing too. The output limit has its own message. Open documents are
+  listed past the 1000-file cap, which is logged when reached. A test
+  chosen twice runs once, and an excluded file excludes its included
+  tests. A document that cannot be saved errors its tests ("Could not
+  save").
+* Left as they were: the Debug handler, and discovery that may overlap
+  with an event's refresh (the later answer wins).
+
+| Workspace check | Result |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` | ok |
+| `cargo test --release --workspace --locked` | 114 suites, 1,336 passed, 0 failed, 5 ignored |
+| `npm test` (editors/vscode) | ok |
+
+## In a real VS Code (2026-12-10)
+
+`npm run test:vscode` (`editors/vscode/test/vscode.js`) starts the
+installed VS Code (`%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe`;
+nothing is downloaded) with a throwaway profile (`--user-data-dir` and
+`--extensions-dir` in a temporary folder, `--disable-extensions`,
+`--disable-workspace-trust`), the extension from `editors/vscode` and the
+suite `test/integration/index.js`, on a temporary workspace whose
+settings set `overrust.path` to the release binary. `activate()` now
+returns `{ tests }` (the controller's handles) for it. The suite activates
+the extension, waits for discovery through the real language client,
+checks the tree (two files, the file without tests left out, names in
+order, the ignored test marked, a name's range), wraps
+`createTestRun` to record the real TestRun's calls, runs the real run
+handler over every item but the long one (`adds` passed, `adds_wrongly`
+failed with its message at `util.ovr:10`, `slow` skipped), then runs the
+long test (about a minute in the simulator) and cancels it after it
+starts (skipped, ended within 20 s). It exits non-zero on any failure.
+
+**First attempts: it did not start.** VS Code 1.148.0 refused to start,
+twice: "Code is currently being updated. Please wait for the update to
+complete before launching." A background update held the installer's
+lock until the open VS Code closed (the launcher now warns when an update
+is pending).
+
+**First real run (VS Code 1.150.0, after the update), by Session 1:**
+the extension loaded, `activate()` returned the handles, `adds` passed,
+`adds_wrongly` failed at `util.ovr:10` with a duration, and the ignored
+test was skipped. **Discovery failed:** the suite waited its full 60 s and
+every tree check failed; the cancellation step then crashed in VS Code's
+`createTestRun` (`Cannot read properties of undefined (reading
+'parent')`).
+
+*Cause.* The file items were labelled with
+`workspace.asRelativePath(uri, true)`. With `true`, VS Code puts the
+workspace folder's name first even when there is a single folder, so the
+labels were `workspace/main.ovr`, not `main.ovr`. The suite finds files
+by label, so it found none: the tests were discovered, but the suite's
+wait never saw them. Its request for the long test then held `undefined`
+in place of an item, which is what VS Code's `createTestRun` failed on.
+The stand-in's `asRelativePath` ignored that argument, so it could not
+see this.
+
+*Fix.* `asRelativePath(uri)`: VS Code's default, which names the folder
+only when the workspace has several. The stand-in now treats the argument
+as VS Code does; with the old call, `test/explorer.js` fails ("one item
+per file with tests"). The suite now stops with a clear error, not a
+crash, if the long test is not found.
+
+**Second real run (VS Code 1.150.0), after the fix: all 17 checks ok,
+exit status 0.** Discovery took 249 ms. The labels are `main.ovr` and
+`util.ovr`, in order, with the ignored test marked and the name's range.
+The run of all items but the long one recorded these calls on the real
+TestRun:
+
+* `adds` passed;
+* `adds_wrongly` failed with "arithmetic" at the temporary workspace's
+  `util.ovr:10`, with a duration;
+* `slow` was skipped;
+* `long_wait` was not run.
+
+The long test, cancelled one second after it started, was skipped, and
+the run ended 1,052 ms after it began (uncancelled, the test takes about a
+minute). The profile and the workspace were temporary; the user's profile
+was not opened.

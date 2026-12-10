@@ -23,7 +23,8 @@
     "onLanguage:overrust",
     "onLanguage:overpy",
     "onDebugResolve:overrust",
-    "onDebugDynamicConfigurations:overrust"
+    "onDebugDynamicConfigurations:overrust",
+    "workspaceContains:**/*.ovr"
   ],
   "contributes": {
     "languages": [
@@ -261,6 +262,10 @@
   "scripts": {
     "test:grammar": "node test/grammar.js syntaxes/overrust.tmLanguage.json ../../crates/overrust-compiler/tests/cases/tour.ovr ../../verify/verify.ovr ../../verify/calls.ovr ../../crates/overrust-compiler/tests/behaviour/structs.ovr ../../crates/overrust-compiler/tests/behaviour/subroutines.ovr",
     "test:server": "node test/server.js",
-    "test:debug": "node test/debug.js"
+    "test:debug": "node test/debug.js",
+    "test:report": "node test/report.js",
+    "test:explorer": "node test/explorer.js",
+    "test": "node --check extension.js && npm run test:grammar && npm run test:server && npm run test:debug && npm run test:report && npm run test:explorer",
+    "test:vscode": "node test/vscode.js"
   }
 }

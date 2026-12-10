@@ -9,6 +9,22 @@ version may change the language.
 
 ### Added
 
+* VS Code Test Explorer: the extension's test controller lists the
+  `#[test]` functions of the workspace's `.ovr` files by file, runs each
+  with `overrust test`, and shows passed, failed (message and the assert's
+  line) or skipped (`#[ignore]`, unless run by itself); a run can be
+  stopped, and a Debug profile starts the debugger on one test. The list
+  comes from a new language server request, `overrust/tests` (a file's
+  tests, their ranges, whether each is ignored, and the program's root
+  file), which shares its code with the Run test lens. The language
+  client now passes `.ovr` changes on disk to the server, so a `mod` line
+  added outside the editor moves a file to its new program.
+* `overrust test --exact`: with `--filter`, runs only the test with
+  exactly that name, as cargo's `--exact` does (`--exact` alone is an
+  error). The Run test lens uses it, so a lens on `add` no longer runs
+  `add_more` too. The lens and the Test Explorer need an overrust newer
+  than 1.0.0-rc.3 for it; with an older one they fall back to `--filter`
+  alone.
 * `Hero::Hudson`: the game's 55th hero (version 2.26.0.0 - 135905.1,
   sitting of 2026-12-09, row 2g, where the hero list read him with 275
   health, no armour and no shields). English writes him. No copy of the
