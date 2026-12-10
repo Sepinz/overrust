@@ -17,6 +17,7 @@ that did not read). Nothing is guessed: a column whose row count does not
 match the layout is reported and left out.
 """
 import argparse
+import re
 import json
 import pathlib
 import statistics
@@ -87,20 +88,64 @@ def crossing(profile, x_in, step):
     return x + 0.5 + step * frac
 
 
+def vertical_runs(mask, min_len):
+    """Every run of at least min_len magenta pixels down one column: (x, y0, y1)."""
+    runs = []
+    for x in range(mask.shape[1]):
+        col = mask[:, x]
+        if not col.any():
+            continue
+        d = np.diff(np.concatenate(([0], col.astype(np.int8), [0])))
+        for y0, y1 in zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)):
+            if y1 - y0 >= min_len:
+                runs.append((x, int(y0), int(y1)))
+    return runs
+
+
 def read_column(cov):
-    """Every row of one column: (cluster count, extent in pixels) per band."""
+    """Every row of one column, found by its bars: (bar count, extent in pixels).
+
+    The game's HUD font is tall and its accents touch the row above, so
+    rows are not told apart by gaps. They are told apart by the bars: the
+    tallest thin strokes, `|`, at both ends of every row (on the header
+    font, the outline of the plate each row is drawn on). A row's extent is
+    measured in a slice through the middle of its bars, which accents never
+    reach.
+    """
+    mask = cov >= ALPHA_ON
+    runs = vertical_runs(mask, 6)
+    if not runs:
+        return []
+    # The first row (the page marker) is bars only: its runs give the bar height.
+    top = min(r[1] for r in runs)
+    first = [r[2] - r[1] for r in runs if r[1] - top <= 3]
+    bar = float(np.median(first))
+    tall = []
+    for x, y0, y1 in runs:
+        if y1 - y0 < 0.6 * bar:
+            continue
+        if y1 - y0 > 1.3 * bar:  # a bar joined to an accent below: keep the bar
+            y1 = y0 + int(round(bar))
+        tall.append((x, y0, y1))
+    tall.sort(key=lambda r: r[1])
+    groups = []
+    for r in tall:
+        if groups and r[1] - groups[-1][0][1] <= 0.5 * bar:
+            groups[-1].append(r)
+        else:
+            groups.append([r])
     rows = []
-    on_rows = (cov >= ALPHA_ON).any(axis=1)
-    for y0, y1 in bands(on_rows):
-        if y1 - y0 < 4:  # specks, not text
-            continue
-        prof = cov[y0:y1].max(axis=0)
-        cl = clusters(prof)
-        if not cl:
-            continue
-        left = crossing(prof, cl[0][0], -1)
-        right = crossing(prof, cl[-1][1] - 1, +1)
-        rows.append({"y": [int(y0), int(y1)], "clusters": len(cl), "extent": right - left})
+    for g in groups:
+        xs = sorted({r[0] for r in g})
+        strokes = 1 + sum(1 for a, b in zip(xs, xs[1:]) if b - a > 2)
+        y0 = int(np.median([r[1] for r in g]))
+        y1 = int(np.median([r[2] for r in g]))
+        mid = (y0 + y1) // 2
+        half = max(1, int(0.25 * (y1 - y0)))
+        prof = cov[mid - half: mid + half + 1].max(axis=0)
+        left = crossing(prof, xs[0], -1)
+        right = crossing(prof, xs[-1], +1)
+        rows.append({"y": [y0, y1], "clusters": strokes, "extent": right - left})
     return rows
 
 
@@ -119,9 +164,18 @@ def read_page(path, layout):
     cols = [read_column(h) for h in halves]
     problems = []
     markers = [c[0]["clusters"] if c else 0 for c in cols]
-    if markers[0] != markers[1] or not 1 <= markers[0] <= len(layout["pages"]):
+    named = re.search(r"p(\d+)\.png$", str(path))
+    if named:
+        number = int(named.group(1))
+        page = layout["pages"][number - 1]
+        # The header font draws each row on a plate whose outline adds two strokes.
+        extra = 2 if page["field"] == "header" else 0
+        if markers != [number + extra, number + extra]:
+            problems.append(f"{path}: named page {number}, but its markers read {markers}")
+    elif markers[0] == markers[1] and 1 <= markers[0] <= len(layout["pages"]):
+        page = layout["pages"][markers[0] - 1]
+    else:
         return None, [f"{path}: page markers read {markers}, not one page number"]
-    page = layout["pages"][markers[0] - 1]
     readings = {}
     for side, (rows, chars) in enumerate(zip(cols, page["columns"])):
         expect = 2 + len(chars)

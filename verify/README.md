@@ -19,7 +19,7 @@ know anything about the Workshop.
 | `const-tables.ow` | Constant table checks T1 to T7, from `const-tables.ovr` (Phase II, B6), compiled with `--experimental const-tables`: a constant array set once in a global by the initialisation rule and read from it in a global's initialiser, a global rule's first pass, the host's `joined` rule, an Each Player rule's condition, actions, a lambda and a table of strings. Start it and read the seven rows after about 3 seconds; see [Constant table checks](#constant-table-checks-const-tablesow). `const-tables-observed.txt` holds what the game showed (2026-12-09, run again 2026-12-10). |
 | `heroes.ow` | Hero health readings, from `heroes.ovr` (Phase II, S4): `Max Health` and the health, armour and shield pools of every hero, for the simulator's hero data. Nothing passes or fails; see [Hero health readings](#hero-health-readings-heroesow). `heroes-observed.txt` holds the lines; empty until the first run. |
 | `render.ow` | Text rendering readings V1 to V22, from `render.ovr` (Phase II, D2): how the game writes arrays, vectors, Null and input bindings into a Custom String, and what `Count Of`, `First Of`, `Value In Array`, `And`, `Or`, `If-Then-Else`, `String Split`, `String Replace`, `String Slice` and `Mapped Array` do with values they were not made for. Nothing passes or fails; see [Text rendering readings](#text-rendering-readings-renderow). |
-| `widths.ow`, `widths/` | Font width readings, from `widths.ovr` written by `widths/gen.py` (Phase II D4): 368 characters drawn in magenta over 13 pages, for OverPy's width functions (E0977 until read). Nothing passes or fails; `widths/analyse.py` reads the screenshots. See [Font width readings](#font-width-readings-widthsow). Pending: never run in game. |
+| `widths.ow`, `widths/` | Font width readings, from `widths.ovr` written by `widths/gen.py` (Phase II D4): 368 characters drawn in magenta over 13 pages, for OverPy's width functions. Read on 2026-12-11: `widths/observed/widths.tsv`. See [Font width readings](#font-width-readings-widthsow). |
 | `nulls.ow` | Null readings U1 to U14, from `nulls.ovr` (Phase II, B2): for players, the handle types, heroes, teams, buttons, colours, vectors, the map, the mode and texts, whether the game's `==` calls a value equal to Null (and to 0), and whether a bot that left and a destroyed effect read as Null. Decides which types `Option<T>` may hold. Nothing passes or fails; see [Null readings](#null-readings-nullsow). |
 | `nesting.ow`, `nesting/` | Nesting checks N1 to N8, from `nesting.ovr` (2026-12-09): an array operation inside the closure of another, as the compiler now writes it (the inner value computed first into a temporary), and 38 probes of the game's exact rule in `nesting/`, one paste each, written by `nesting/gen.py`. Start `nesting.ow` and read the eight rows after about 5 seconds; see [Nesting checks](#nesting-checks-nestingow-and-probes-nesting). `nesting/observed.txt` holds what the game showed (2026-12-10: the fix passes, every probe with a nest is refused). |
 | `translations.ow`, `translations/` | Per-player translation rows L1 to L7, from `translations.ovr` compiled with `--per-player-language` and the 12 tables in `translations/` (Phase II C4): each `tr!` is chosen from the viewer's game strings. Read 2026-12-11 in one client, in English then French (`translations-observed.txt`); two clients at once and L3 still to read. Read it in each client, ideally two clients in different text languages in one lobby; see [Per-player translation readings](#per-player-translation-readings-translationsow). |
@@ -694,7 +694,29 @@ compiled source.
 
 ## Font width readings (`widths.ow`)
 
-**Pending: not yet run in game.** OverPy's `strVisualLength`,
+**Read on 2026-12-11** (game 2.26.0.0, 2560x1440, English; 13 shots in
+`C:/OverRust-durable/evidence/sitting-2026-12-10/shots/2r-p*.png`, hashes in
+`widths/observed/shots.sha256`). All 368 characters read: the table is
+`widths/observed/widths.tsv`. What the readings showed:
+
+* The HUD font draws every letter as a capital: `a` is as wide as `A`, `é` as
+  `É`, and `ß` is drawn as `SS`, twice as wide as `S`.
+* The Unicode spaces are exact fractions of the em: U+2002 a half, U+2009 a
+  fifth, U+200A a sixteenth; U+3000 is one em; U+200B and the soft hyphen
+  U+00AD draw nothing. The digits are all one width.
+* The subheader font is the text font at 0.745 of its size (every width
+  within 1.7 %), so one table serves both.
+* The header font is another typeface (each row also sits on a plate):
+  its spaces are 1.25 times the text font's, its glyphs anywhere from
+  1.1 to 2.6 times. The table does not apply to it.
+* The HUD columns are centred, not aligned left or right.
+
+The first reading of the screenshots read 170 characters: rows of accented
+capitals touch the row above. `analyse.py` now finds rows by their bars, and
+takes a shot's page from its file name (`...p05.png`), checked against the
+marker.
+
+OverPy's `strVisualLength`,
 `spacesForLength`, `spacesForString` and `createCasedProgressBarIwt` are
 worked out when compiling, from the width of each character in the game's
 font. OverRust has no such table, so it refuses them (E0977). This paste
