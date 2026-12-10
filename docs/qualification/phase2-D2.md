@@ -108,11 +108,19 @@ characters shows whole), and the four bindings. Not yet run.
   it in `bench/out/opy_diff` (`89.m.ovr`, `89.ow`); `--goal speed`:
   identical. 170 decompiled `.ow` files: identical. W06xx findings:
   unchanged.
-* `fake_ta.opy` uses none of the three helpers: in one rule a
-  profile-guided hoist of two comparisons is no longer taken. The
-  simulator's corrections change what the profile sees; which of them
-  does it is not isolated. It is a default-output change from the
-  simulator, for review before integration.
+* `fake_ta.opy` uses none of the three helpers: in the subroutine
+  "Ability Count Text sub" a profile-guided hoist of `Event
+  Player.Checkpoint > 8` and `Count Of(Global.CPposition) > 9` is no
+  longer taken. Reverting each simulator change in turn isolates the
+  cause: `And` and `Or` returning an operand (`logic.operand`). The
+  condition `(Is Using Ability 1 || Ability Cooldown(Ability 1)) >= 1`
+  of "Mission Uppercut & Headbounce" now compares the cooldown, as
+  render.ow V9 says the game does, where it compared True. With the
+  oracle's random per-tick ability state, the rule and the subroutine
+  it calls then run more often, and the hoist no longer pays. The
+  subroutine's own values are the same in both simulators. It is a
+  default-output change from the simulator, for review before
+  integration (trace: `C:\OverRust-durable\session-notes\d2-faketa-hoist-2026-12-10.md`).
 * OverPy corpus, 121 programs: 87 compile before and after (91 with
   `--allow-scripts --allow-hooks`); only `fake_ta.opy`'s output changes.
   The one program that uses a helper, OverPy's `tests/translations.opy`,
